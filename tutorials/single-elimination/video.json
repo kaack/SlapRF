@@ -11,8 +11,8 @@
   "thumbnailFile": "single-elimination-thumbnail.png",
   "introTitle": "Single Elimination\n& Mid-Race Check-In",
   "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, how mid-race check-in and entry locks work, how to handle a pilot leaving early, and how to crown your champion.",
-  "durationSec": 248,
-  "durationLabel": "4:08",
+  "durationSec": 260,
+  "durationLabel": "4:20",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -338,7 +338,7 @@
     },
     {
       "id": "mid-race-checkin-and-entry-lock",
-      "startSec": 116,
+      "startSec": 128,
       "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
       "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
       "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes.",
@@ -458,7 +458,7 @@
     },
     {
       "id": "mid-race-dropout-and-semifinals",
-      "startSec": 169,
+      "startSec": 181,
       "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
       "caption": "Mark an advancing pilot DNC on Pilots Roster in Setup, pinpoint their DNS seat in Semifinals, and complete Semifinals",
       "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals.",
@@ -531,7 +531,7 @@
     },
     {
       "id": "finals-and-champion",
-      "startSec": 203,
+      "startSec": 215,
       "badge": "STEP 6 · GRAND FINAL & CHAMPION",
       "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
       "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion.",

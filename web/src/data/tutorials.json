@@ -90,8 +90,8 @@
       "tryLabel": "Open Practice",
       "summary": "Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.",
       "youtubeVideoId": "",
-      "durationSec": 132,
-      "durationLabel": "2:12",
+      "durationSec": 131,
+      "durationLabel": "2:11",
       "steps": [
         {
           "id": "connect-timer-network",
@@ -116,7 +116,7 @@
         },
         {
           "id": "review-pilot-rssi",
-          "startSec": 107,
+          "startSec": 105,
           "badge": "STEP 4 · LIVE LAP REVIEW & RSSI VIEWER",
           "caption": "Inspect recorded laps and RSSI peaks in Review while practice continues timing live flights",
           "narration": "Open Review to inspect recorded laps, scratch outlier passes, or open the RSSI viewer without interrupting live practice."
@@ -167,8 +167,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.",
       "youtubeVideoId": "",
-      "durationSec": 293,
-      "durationLabel": "4:53",
+      "durationSec": 299,
+      "durationLabel": "4:59",
       "steps": [
         {
           "id": "create-and-setup-format",
@@ -186,28 +186,28 @@
         },
         {
           "id": "track-and-pilots",
-          "startSec": 95,
+          "startSec": 94,
           "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
           "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
           "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup."
         },
         {
           "id": "queue-pilots",
-          "startSec": 124,
+          "startSec": 132,
           "badge": "STEP 4 · QUEUE, SCHEDULE & SETUP",
           "caption": "Queue ready pilots onto sticky VTX channels and inspect generated heats in Queue, Schedule, and Setup",
           "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats across Queue, Schedule, and Setup."
         },
         {
           "id": "run-qualifier-heats",
-          "startSec": 139,
+          "startSec": 147,
           "badge": "STEP 5 · RUN & RE-QUEUE WALK-UP HEATS",
           "caption": "Run Heat 1, re-queue ready pilots onto Heat 2 on sticky channels, and complete Heat 2",
           "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2."
         },
         {
           "id": "complete-and-seed-single-elim",
-          "startSec": 203,
+          "startSec": 208,
           "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
           "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
           "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat."
@@ -265,8 +265,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 248,
-      "durationLabel": "4:08",
+      "durationSec": 260,
+      "durationLabel": "4:20",
       "steps": [
         {
           "id": "create-single-elim",
@@ -291,21 +291,21 @@
         },
         {
           "id": "mid-race-checkin-and-entry-lock",
-          "startSec": 116,
+          "startSec": 128,
           "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
           "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
           "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes."
         },
         {
           "id": "mid-race-dropout-and-semifinals",
-          "startSec": 169,
+          "startSec": 181,
           "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
           "caption": "Mark an advancing pilot DNC on Pilots Roster in Setup, pinpoint their DNS seat in Semifinals, and complete Semifinals",
           "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals."
         },
         {
           "id": "finals-and-champion",
-          "startSec": 203,
+          "startSec": 215,
           "badge": "STEP 6 · GRAND FINAL & CHAMPION",
           "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
           "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion."
