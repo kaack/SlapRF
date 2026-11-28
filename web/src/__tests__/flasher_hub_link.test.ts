@@ -314,4 +314,70 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prev);
     }
   });
+
+  it("keeps wizard viewport height constant across steps and pins the USB/Bluetooth switcher on the right", async () => {
+    const prev = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
+    window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({ usb: base, ble: base });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: true, timingSource: "slaprf_sim", timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="tf-layout" style="width:1120px"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-layout")!, store, api);
+    try {
+      await settle();
+      const vpHeight = (): number =>
+        Math.round(root.querySelector<HTMLElement>("#tf-layout .flasher-wizard-viewport")!.getBoundingClientRect().height);
+      const navBottomY = (): number =>
+        Math.round(root.querySelector<HTMLElement>("#tf-layout .flasher-wizard-nav")!.getBoundingClientRect().bottom);
+
+      const hStep1 = vpHeight();
+      const yStep1 = navBottomY();
+      expect(hStep1).toBeGreaterThanOrEqual(456);
+
+      // Step 2: Choose Role
+      root.querySelector<HTMLElement>("#tf-layout [data-wizard-next]")!.click();
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
+
+      // Step 3: Configure Hub (USB cable -> Bluetooth)
+      root.querySelector<HTMLElement>("#tf-layout [data-wizard-next]")!.click();
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
+
+      const box = root.querySelector<HTMLElement>("#tf-layout [data-hub-link-choice]")!;
+      const seg = box.querySelector<HTMLElement>(".segmented")!;
+      const text = box.querySelector<HTMLElement>(".flasher-hub-link-text")!;
+      const boxUsb = box.getBoundingClientRect();
+      const segUsb = seg.getBoundingClientRect();
+      expect(segUsb.left).toBeGreaterThanOrEqual(text.getBoundingClientRect().right - 2);
+
+      root.querySelector<HTMLElement>('#tf-layout [data-hub-link="ble"]')!.click();
+      const boxAfter = root.querySelector<HTMLElement>("#tf-layout [data-hub-link-choice]")!;
+      const segAfter = boxAfter.querySelector<HTMLElement>(".segmented")!;
+      const textAfter = boxAfter.querySelector<HTMLElement>(".flasher-hub-link-text")!;
+      const boxBle = boxAfter.getBoundingClientRect();
+      const segBle = segAfter.getBoundingClientRect();
+      expect(Math.abs(boxBle.height - boxUsb.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs((boxBle.right - segBle.right) - (boxUsb.right - segUsb.right))).toBeLessThanOrEqual(1);
+      expect(segBle.left).toBeGreaterThanOrEqual(textAfter.getBoundingClientRect().right - 2);
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
+
+      // Step 4: Flash
+      root.querySelector<HTMLElement>("#tf-layout [data-wizard-next]")!.click();
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      stub.restore();
+      resetBleFirmwareImageProbe();
+      if (prev === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+      else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prev);
+    }
+  });
 });

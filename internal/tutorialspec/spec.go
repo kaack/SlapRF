@@ -116,6 +116,7 @@ type ActionSpec struct {
 	OptionID      string  `json:"optionId,omitempty"`
 	DX            float64 `json:"dx,omitempty"`
 	DY            float64 `json:"dy,omitempty"`
+	Zoom          float64 `json:"zoom,omitempty"`
 	AtMS          int     `json:"atMs,omitempty"`
 	MS            int     `json:"ms,omitempty"`
 	GlideMS       int     `json:"glideMs,omitempty"`

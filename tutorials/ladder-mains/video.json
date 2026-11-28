@@ -151,9 +151,9 @@
       "narration": "Inspect the Ladder Mains graph right after Qualifying finishes, showing direct qualifying seeds alongside open bump-up transfer slots.",
       "beats": [
         {
-          "stageDirection": "Starting on Setup with Qualifying R1 already confirmed, glide across Qualifying R1, C-Main, B-Main, and A-Main in word sync with the narrator.",
+          "stageDirection": "Starting on Setup with Qualifying R1 confirmed (5 nodes visible), overview the ladder, then smoothly zoom onto C-Main, B-Main, and A-Main as each Main's direct qualifying seeds are explained.",
           "narration": "Here Qualifying has just finished, seeding all eight pilots across C-Main, B-Main, and A-Main. Seeds five through eight start in C-Main, seeds three and four wait in B-Main, and top qualifiers one and two wait in A-Main.",
-          "holdMs": 550,
+          "holdMs": 500,
           "actions": [
             {
               "type": "hover",
@@ -163,67 +163,61 @@
               "pauseAfterMs": 120
             },
             {
-              "type": "hover",
+              "type": "zoomNode",
               "selector": "[data-round-node=\"s1-c2-c-main\"]",
-              "atMs": 3150,
-              "glideMs": 520,
-              "pauseAfterMs": 120
+              "atMs": 5800,
+              "glideMs": 460
             },
             {
-              "type": "hover",
+              "type": "zoomNode",
               "selector": "[data-round-node=\"s1-c3-b-main\"]",
-              "atMs": 4050,
-              "glideMs": 520,
-              "pauseAfterMs": 120
+              "atMs": 9200,
+              "glideMs": 460
             },
             {
-              "type": "hover",
+              "type": "zoomNode",
               "selector": "[data-round-node=\"s1-c4-a-main\"]",
-              "atMs": 5050,
-              "glideMs": 520,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "hover",
-              "selector": "[data-heat-card=\"C1-1\"]",
-              "atMs": 7300,
-              "glideMs": 520,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "hover",
-              "selector": "[data-heat-card=\"B1-1\"]",
-              "atMs": 9900,
-              "glideMs": 520,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "hover",
-              "selector": "[data-heat-card=\"A1-1\"]",
-              "atMs": 13150,
-              "glideMs": 520,
-              "pauseAfterMs": 240
+              "atMs": 12200,
+              "glideMs": 460,
+              "pauseAfterMs": 220
             }
           ]
         },
         {
-          "stageDirection": "Point directly at the waiting bump-up transfer seat inside B-Main ('1st · C-Main') and A-Main ('1st · B-Main').",
+          "stageDirection": "Zoomed in so seats are clearly legible, point directly at the waiting bump-up transfer seat inside B-Main ('1st · C-Main') and A-Main ('1st · B-Main'), then Fit View.",
           "narration": "Notice the bottom two seats in B-Main and A-Main are held open as bump-up slots, so the top two finishers from each lower Main earn their way into the next Main.",
           "holdMs": 450,
           "actions": [
             {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"s1-c3-b-main\"]",
+              "atMs": 200,
+              "glideMs": 420
+            },
+            {
               "type": "hover",
               "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(3)",
-              "atMs": 600,
-              "glideMs": 560,
-              "pauseAfterMs": 240
+              "glideMs": 360,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"s1-c4-a-main\"]",
+              "atMs": 2800,
+              "glideMs": 420
             },
             {
               "type": "hover",
               "selector": "[data-heat-card=\"A1-1\"] .bkt-seat:nth-child(3)",
-              "atMs": 3200,
-              "glideMs": 560,
+              "glideMs": 360,
               "pauseAfterMs": 280
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "atMs": 5200,
+              "glideMs": 460,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -272,33 +266,38 @@
           ]
         },
         {
-          "stageDirection": "Open Setup and glide the cursor onto B-Main's bottom two seats to pinpoint the bumped-up C-Main winners now seated alongside Seeds #3 and #4.",
+          "stageDirection": "Open Setup, zoom onto B-Main so its seats are clearly visible, glide onto B-Main's bottom two seats to pinpoint the bumped-up C-Main winners alongside Seeds #3 and #4, then Fit View.",
           "narration": "In Setup, watch B-Main's bottom two seats fill automatically with first and second place from C-Main, joining seeds three and four.",
-          "holdMs": 600,
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
-              "pauseBeforeMs": 200,
-              "pauseAfterMs": 300
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"s1-c3-b-main\"]",
+              "glideMs": 460
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(3)",
+              "glideMs": 360,
+              "pauseAfterMs": 480
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(4)",
+              "glideMs": 340,
+              "pauseAfterMs": 480
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 140,
-              "pauseAfterMs": 240
-            },
-            {
-              "type": "hover",
-              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(3)",
-              "glideMs": 580,
-              "pauseAfterMs": 550
-            },
-            {
-              "type": "hover",
-              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(4)",
-              "glideMs": 480,
-              "pauseAfterMs": 550
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -308,12 +307,12 @@
       "id": "b-main-to-a-main-champion",
       "startSec": 86,
       "badge": "STEP 3 · B-MAIN BUMP-UP & A-MAIN FINAL",
-      "caption": "Speed through B-Main to fill A-Main, then run A-Main to crown the event champion",
-      "narration": "Fast-forward through B-Main so its top two finishers bump up into A-Main, then run A-Main to crown the champion.",
+      "caption": "Speed through B-Main, inspect the A-Main lineup and Chase the Ace settings in Setup, then run A-Main",
+      "narration": "Fast-forward through B-Main, check the completed A-Main bracket and Chase the Ace settings in Setup, then run A-Main to crown the champion.",
       "beats": [
         {
           "stageDirection": "Return to Run and speed through B-Main (5x speedrun) so B-Main's top two finishers bump up into A-Main.",
-          "narration": "Back in Run, let's speed through B-Main so its top two finishers bump up to complete the four-pilot A-Main lineup.",
+          "narration": "Back in Run, let's speed through B-Main so its top two finishers bump up into A-Main.",
           "speedrunMultiplier": 5,
           "holdMs": 400,
           "actions": [
@@ -332,8 +331,94 @@
           ]
         },
         {
-          "stageDirection": "With A-Main now staged on the Flight Line (Seeds #1 and #2 plus 1st and 2nd from B-Main), pre-hover Start Heat and run A-Main to completion.",
-          "narration": "Now A-Main is staged with top qualifiers one and two alongside the two B-Main bump-ups. You can also configure A-Main as Chase the Ace, or run it as a single final heat. Click Start Heat.",
+          "stageDirection": "Switch back to Setup, zoom onto A-Main so the four finalists are clearly readable, and glide across A-Main's bottom two seats to show the top two B-Main finishers bumped up alongside top qualifiers #1 and #2.",
+          "narration": "Jumping back to Setup, look at A-Main now: the top two winners from B-Main have bumped all the way up into A-Main alongside top qualifiers one and two.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"s1-c4-a-main\"]",
+              "glideMs": 460
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"A1-1\"] .bkt-seat:nth-child(3)",
+              "glideMs": 360,
+              "pauseAfterMs": 480
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"A1-1\"] .bkt-seat:nth-child(4)",
+              "glideMs": 340,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "While zoomed onto A-Main, open A-Main's Round Settings menu and switch Finals format from Single Heat Final to Chase the Ace Final inside the modal to preview the Chase the Ace options.",
+          "narration": "By default, A-Main is configured as a Single Heat Final, or you can open A-Main's round settings anytime and switch Finals format to Chase the Ace.",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-bkt-ui=\"toggle-node-menu\"][data-round-id=\"s1-c4-a-main\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"open_round_customize\"][data-round-id=\"s1-c4-a-main\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "click",
+              "selector": "button[data-round-finals-fmt]",
+              "pauseBeforeMs": 260,
+              "pauseAfterMs": 520
+            },
+            {
+              "type": "click",
+              "selector": "button[data-cselect-option=\"chase_the_ace\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 650
+            }
+          ]
+        },
+        {
+          "stageDirection": "Close Round Settings via Cancel so A-Main stays a Single Heat Final, click Fit View to zoom back out, then return to Run where A-Main is staged on the Flight Line.",
+          "narration": "Let's close settings and head back to Run to complete A-Main.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-foot button[data-rc-modal-close]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "With A-Main staged on the Flight Line, pre-hover Start Heat while narrator speaks and run A-Main to completion.",
+          "narration": "Click Start Heat to launch the A-Main final.",
           "actionTiming": "after_narration",
           "holdMs": 350,
           "actions": [

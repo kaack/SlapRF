@@ -1172,12 +1172,21 @@ export class RacesView extends Component {
         }
       }, 0);
     };
+    const onFocusGraphTarget = (ev: Event): void => {
+      const ce = ev as CustomEvent<{ element?: Element; zoom?: number; durationMs?: number }>;
+      const targetEl = ce.detail?.element ?? (ev.target instanceof Element ? ev.target : null);
+      if (targetEl) {
+        this.focusGraphTargetElement(targetEl, ce.detail?.zoom, ce.detail?.durationMs ?? 420);
+      }
+    };
     el.addEventListener("pointerdown", onButtonPointerDown, true);
+    el.addEventListener("slaprf:focus-graph-target", onFocusGraphTarget as EventListener);
     window.addEventListener("pointerup", onWindowPointerRelease, true);
     window.addEventListener("pointercancel", onWindowPointerRelease, true);
 
     this.onDispose(() => {
       el.removeEventListener("pointerdown", onButtonPointerDown, true);
+      el.removeEventListener("slaprf:focus-graph-target", onFocusGraphTarget as EventListener);
       window.removeEventListener("pointerup", onWindowPointerRelease, true);
       window.removeEventListener("pointercancel", onWindowPointerRelease, true);
       if (deferredStoreRenderTimer !== null) {
@@ -1610,27 +1619,58 @@ export class RacesView extends Component {
       targetPanY = padY - y * z;
     }
 
+    this.animateCameraTo(viewport, targetPanX, targetPanY, this.bktUi.zoom || 1, 260);
+  }
+
+  private animateCameraTo(
+    viewport: HTMLElement | null,
+    targetPanX: number,
+    targetPanY: number,
+    targetZoom: number,
+    durationMs = 340
+  ): void {
     const startPanX = this.bktUi.panX;
     const startPanY = this.bktUi.panY;
-    if (Math.hypot(targetPanX - startPanX, targetPanY - startPanY) < 2) {
-      return;
-    }
+    const startZoom = this.bktUi.zoom || 1;
+    const nextZoom = clampZoom(targetZoom || 1);
 
     if (this.panAnimFrame) {
       window.cancelAnimationFrame(this.panAnimFrame);
       this.panAnimFrame = 0;
     }
-    const startAt = performance.now();
-    const durationMs = 260;
 
+    if (
+      !viewport ||
+      durationMs <= 0 ||
+      (Math.hypot(targetPanX - startPanX, targetPanY - startPanY) < 1.5 &&
+        Math.abs(nextZoom - startZoom) < 0.008)
+    ) {
+      this.bktUi.panX = targetPanX;
+      this.bktUi.panY = targetPanY;
+      this.bktUi.zoom = nextZoom;
+      if (viewport) applyCanvasCameraDom(viewport, this.bktUi);
+      this.saveCurrentCamera();
+      return;
+    }
+
+    this.bktUi.panX = targetPanX;
+    this.bktUi.panY = targetPanY;
+    this.bktUi.zoom = nextZoom;
+    this.saveCurrentCamera();
+    this.bktUi.panX = startPanX;
+    this.bktUi.panY = startPanY;
+    this.bktUi.zoom = startZoom;
+
+    const startAt = performance.now();
     const step = (now: number): void => {
       if (this.disposed) return;
-      const t = Math.min(1, Math.max(0, (now - startAt) / durationMs));
-      const ease = 1 - Math.pow(1 - t, 3);
+      const u = Math.min(1, Math.max(0, (now - startAt) / durationMs));
+      const ease = u * u * u * (10 - 15 * u + 6 * u * u);
       this.bktUi.panX = startPanX + (targetPanX - startPanX) * ease;
       this.bktUi.panY = startPanY + (targetPanY - startPanY) * ease;
+      this.bktUi.zoom = startZoom + (nextZoom - startZoom) * ease;
       applyCanvasCameraDom(viewport, this.bktUi);
-      if (t < 1) {
+      if (u < 1) {
         this.panAnimFrame = window.requestAnimationFrame(step);
       } else {
         this.panAnimFrame = 0;
@@ -1638,6 +1678,66 @@ export class RacesView extends Component {
       }
     };
     this.panAnimFrame = window.requestAnimationFrame(step);
+  }
+
+  private focusGraphTargetElement(
+    targetEl: Element,
+    explicitZoom?: number,
+    durationMs = 420
+  ): void {
+    const viewport = this.el.querySelector<HTMLElement>("[data-rc-viewport]");
+    if (!viewport) return;
+    const vpRect = viewport.getBoundingClientRect();
+    if (vpRect.width <= 0 || vpRect.height <= 0) return;
+
+    const visibleNodes = viewport.querySelectorAll<HTMLElement>(".rc-nodes:not([hidden]) [data-round-node]");
+    const nodeCount = visibleNodes.length;
+    if (nodeCount < 4 && !(explicitZoom && explicitZoom > 0)) {
+      return;
+    }
+
+    const focusEl =
+      targetEl.closest<HTMLElement>("[data-heat-card], [data-round-node], [data-wire-pill]") ??
+      (targetEl as HTMLElement);
+    const nodeContainer = focusEl.closest<HTMLElement>("[data-round-node]") ?? focusEl;
+    const curZ = this.bktUi.zoom || 1;
+    const elRect = focusEl.getBoundingClientRect();
+    const nodeRect = nodeContainer.getBoundingClientRect();
+    if (elRect.width <= 0 || elRect.height <= 0) return;
+
+    const wx = (elRect.left - vpRect.left - this.bktUi.panX) / curZ;
+    const wy = (elRect.top - vpRect.top - this.bktUi.panY) / curZ;
+    const ww = elRect.width / curZ;
+    const wh = elRect.height / curZ;
+    const nodeW = Math.max(ww, nodeRect.width / curZ);
+    const nodeH = Math.max(wh, nodeRect.height / curZ);
+
+    const hasSubRibbon = Boolean(viewport.querySelector("[data-dte-race-summary]"));
+    const padTop = hasSubRibbon ? 84 : 54;
+    const padBottom = 56;
+    const availH = Math.max(180, vpRect.height - padTop - padBottom);
+    const availW = Math.max(240, vpRect.width - 110);
+
+    let wantZ: number;
+    if (explicitZoom && explicitZoom > 0) {
+      wantZ = explicitZoom;
+    } else if (nodeCount === 4) {
+      wantZ = Math.min(0.85, Math.max(curZ * 1.24, 0.78));
+    } else {
+      wantZ = 1.0;
+    }
+
+    const fitNodeZ = Math.min(availW / Math.max(260, nodeW), availH / Math.max(200, Math.min(nodeH, 540)));
+    const targetZ = clampZoom(Math.max(0.72, Math.min(wantZ, Math.max(0.78, fitNodeZ))));
+    const cxWorld = wx + ww * 0.5;
+    let cyWorld = wy + wh * 0.5;
+    if (nodeContainer !== focusEl && nodeH * targetZ <= availH) {
+      const nwy = (nodeRect.top - vpRect.top - this.bktUi.panY) / curZ;
+      cyWorld = nwy + nodeH * 0.5;
+    }
+    const targetPanX = vpRect.width * 0.5 - cxWorld * targetZ;
+    const targetPanY = padTop + availH * 0.5 - cyWorld * targetZ;
+    this.animateCameraTo(viewport, targetPanX, targetPanY, targetZ, durationMs);
   }
 
   private flashJustAddedElement(
@@ -5775,7 +5875,10 @@ export class RacesView extends Component {
         case "zoom-out":
           zoomAroundCenter(1 / 1.2);
           return;
-        case "fit-view":
+        case "fit-view": {
+          const prevPanX = this.bktUi.panX;
+          const prevPanY = this.bktUi.panY;
+          const prevZoom = this.bktUi.zoom || 1;
           if (this.activeTab === "format") {
             fitCanvasToFormatStages(viewport, this.currentRace, this.bktUi);
           } else if (this.activeTab === "control" || this.activeTab === "review") {
@@ -5783,8 +5886,15 @@ export class RacesView extends Component {
           } else {
             fitCanvasToNodes(this.el, this.bktUi);
           }
-          this.saveCurrentCamera();
+          const nextPanX = this.bktUi.panX;
+          const nextPanY = this.bktUi.panY;
+          const nextZoom = this.bktUi.zoom || 1;
+          this.bktUi.panX = prevPanX;
+          this.bktUi.panY = prevPanY;
+          this.bktUi.zoom = prevZoom;
+          this.animateCameraTo(viewport, nextPanX, nextPanY, nextZoom, 340);
           return;
+        }
         case "stage2-action": {
           this.fabOpen = false;
           this.fabSubmenu = "";

@@ -187,9 +187,9 @@
         {
           "id": "track-and-pilots",
           "startSec": 95,
-          "badge": "STEP 3 · TRACK & PILOT CHECK-IN",
-          "caption": "Inspect timers and the Start/Finish checkered flag in Track, then check in arriving pilots in Pilots",
-          "narration": "Open Track to inspect your timers and the checkered Start gate flag, then open Pilots to check in arriving racers and set Away or DNC."
+          "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
+          "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
+          "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup."
         },
         {
           "id": "queue-pilots",
@@ -377,8 +377,8 @@
           "id": "b-main-to-a-main-champion",
           "startSec": 86,
           "badge": "STEP 3 · B-MAIN BUMP-UP & A-MAIN FINAL",
-          "caption": "Speed through B-Main to fill A-Main, then run A-Main to crown the event champion",
-          "narration": "Fast-forward through B-Main so its top two finishers bump up into A-Main, then run A-Main to crown the champion."
+          "caption": "Speed through B-Main, inspect the A-Main lineup and Chase the Ace settings in Setup, then run A-Main",
+          "narration": "Fast-forward through B-Main, check the completed A-Main bracket and Chase the Ace settings in Setup, then run A-Main to crown the champion."
         }
       ]
     },

@@ -206,14 +206,19 @@
           ]
         },
         {
-          "stageDirection": "Open the Finals round menu and Round Settings to show that Double Elimination defaults to Chase the Ace Finals (with Multi-Heat Points Finals also available) rather than a single-heat final.",
+          "stageDirection": "Zoom onto the Finals node on the 6-node Double Elimination graph, then open its Round Settings to show that Double Elimination defaults to Chase the Ace Finals rather than a single-heat final.",
           "narration": "Notice Double Elimination defaults to Chase the Ace Finals. In Double Elimination you normally avoid a single-heat final so an undefeated Winners finalist cannot lose the whole tournament on one heat. Instead, keep Chase the Ace or choose a multi-heat final.",
           "holdMs": 450,
           "actions": [
             {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"finals\"]",
+              "glideMs": 460
+            },
+            {
               "type": "click",
               "selector": "[data-round-lane=\"finals\"] button[data-bkt-ui=\"toggle-node-menu\"]",
-              "pauseBeforeMs": 220,
+              "pauseBeforeMs": 180,
               "pauseAfterMs": 260
             },
             {
@@ -237,7 +242,7 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Save in Finals Round Settings while narrator speaks, then click Save keeping Chase the Ace Finals (First to 2 Wins).",
+          "stageDirection": "Pre-hover Save in Finals Round Settings while narrator speaks, then click Save and Fit View.",
           "narration": "Click Save to keep Chase the Ace Finals.",
           "actionTiming": "after_narration",
           "holdMs": 350,
@@ -245,7 +250,13 @@
             {
               "type": "click",
               "selector": ".slaprf-modal-backdrop button[data-modal-save]",
-              "pauseAfterMs": 340
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -294,33 +305,43 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup, toggle check-in ON for late Pilot 7 (slot 7) on Pilots Roster, Fit View, and glide the mouse over Pilot 7's newly assigned seat in W1-H2.",
+          "stageDirection": "Switch to Setup, zoom onto Pilots Roster to toggle check-in ON for late Pilot 7 (slot 7), zoom onto W1-H2 to highlight Pilot 7's newly assigned seat, then Fit View.",
           "narration": "Before Heat 2 starts, a seventh pilot arrives. Toggle them on right inside Pilots Roster in Setup, and watch them take the open seat in Heat 2 while Redemption Round 1 updates automatically.",
-          "holdMs": 650,
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 300
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 440
             },
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
-              "pauseBeforeMs": 260,
-              "pauseAfterMs": 340
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 320
             },
             {
-              "type": "clickIfVisible",
-              "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 300
+              "type": "zoomNode",
+              "selector": "[data-heat-card=\"W1-2\"]",
+              "glideMs": 460
             },
             {
               "type": "hover",
               "selector": "[data-drag-seat-heat=\"W1-2\"][data-drag-pilot=\"7\"]",
-              "glideMs": 740,
-              "pauseAfterMs": 850
+              "glideMs": 360,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
             }
           ]
         },
@@ -360,27 +381,38 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup, Fit View to recap Winners Round 1, and hover the locked check-in toggle on Pilot 8 (slot 8) inside Pilots Roster now that Winners Round 1 is closed.",
+          "stageDirection": "Switch to Setup, Fit View briefly, then zoom onto Pilots Roster and hover the locked check-in toggle on Pilot 8 (slot 8) now that Winners Round 1 is closed.",
           "narration": "Back in Setup, now that all starting heats have run, you can see on Pilots Roster that an eighth walk-up pilot can no longer check in because Round 1 is closed.",
-          "holdMs": 550,
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 300
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 140,
-              "pauseAfterMs": 280
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 440
             },
             {
               "type": "hover",
               "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"8\"]",
-              "glideMs": 680,
-              "pauseAfterMs": 850
+              "glideMs": 360,
+              "pauseAfterMs": 700
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -449,21 +481,27 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap the confirmed Winners and Redemption rounds and show all four finalists seeded into Chase the Ace Finals.",
+          "stageDirection": "Switch to Setup (Graph view), Fit View briefly across Winners and Redemption, then zoom onto Chase the Ace Finals to show all four finalists clearly lined up.",
           "narration": "Back in Setup, you can see both the Winners and Redemption rounds are confirmed, and all four finalists are lined up in Chase the Ace Finals.",
-          "holdMs": 650,
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 200,
-              "pauseAfterMs": 320
+              "pauseAfterMs": 280
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 140,
-              "pauseAfterMs": 520
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"finals\"]",
+              "glideMs": 460,
+              "pauseAfterMs": 550
             }
           ]
         },

@@ -189,11 +189,16 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover the Round pill on Qualifying R1 while narrator speaks, then click to open Qualifying & Format Settings.",
+          "stageDirection": "Zoom onto Qualifying R1 while narrator speaks, then click the Round pill to open Qualifying & Format Settings.",
           "narration": "Click the Round pill on Qualifying Round 1 to open Qualifying settings.",
           "actionTiming": "after_narration",
           "holdMs": 350,
           "actions": [
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"qualifying\"]",
+              "glideMs": 440
+            },
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"open_qual_stage_settings\"]",
@@ -202,22 +207,28 @@
           ]
         },
         {
-          "stageDirection": "Inside Qualifying & Format Settings, word-sync clicking 2 heats, hovering Unlimited, and clicking 1 round.",
+          "stageDirection": "Inside Qualifying & Format Settings, smoothly scroll down to Maximum heats per pilot, word-sync clicking 2 heats, hovering Unlimited, and clicking 1 round.",
           "narration": "Here we set Maximum heats per pilot to two, though you can also choose Unlimited, and start with one round so we can add Round 2 manually.",
           "holdMs": 450,
           "actions": [
             {
+              "type": "hover",
+              "selector": ".slaprf-modal-backdrop button[data-stg-pack-preset=\"2\"]",
+              "atMs": 200,
+              "glideMs": 480
+            },
+            {
               "type": "click",
               "selector": ".slaprf-modal-backdrop button[data-stg-pack-preset=\"2\"]",
-              "atMs": 1550,
-              "glideMs": 520,
+              "atMs": 1850,
+              "glideMs": 260,
               "pauseAfterMs": 160
             },
             {
               "type": "hover",
               "selector": ".slaprf-modal-backdrop button[data-stg-pack-preset=\"0\"]",
-              "atMs": 3200,
-              "glideMs": 500,
+              "atMs": 3300,
+              "glideMs": 480,
               "pauseAfterMs": 220
             },
             {
@@ -249,29 +260,28 @@
           ]
         },
         {
-          "stageDirection": "Word-synced hover on the connector wire into Single Elimination, open its gear menu, and pick Top 6.",
+          "stageDirection": "Zoom gently onto the connector wire into Single Elimination, open its gear menu, pick Top 6, and Fit View.",
           "narration": "On the connector into Single Elimination, open the gear menu and select Top 6 so qualifying filters the field down to two Semifinals.",
           "holdMs": 500,
           "actions": [
             {
-              "type": "hover",
-              "selector": "svg.bkt-wires path[data-wire-hit*=\"standings_top\"]",
-              "atMs": 300,
-              "glideMs": 580,
-              "pauseAfterMs": 160
+              "type": "zoomNode",
+              "selector": "[data-wire-pill*=\"standings_top\"]",
+              "atMs": 200,
+              "glideMs": 460
             },
             {
               "type": "click",
               "selector": "[data-wire-pill*=\"standings_top\"] button[data-bkt-ui=\"toggle-wire-menu\"]",
               "atMs": 2400,
-              "glideMs": 420,
+              "glideMs": 360,
               "pauseAfterMs": 180
             },
             {
               "type": "click",
               "selector": "button[data-bkt-wire-preset=\"standings_top:6\"]",
               "atMs": 3800,
-              "glideMs": 450,
+              "glideMs": 420,
               "pauseAfterMs": 300
             }
           ]
@@ -286,15 +296,21 @@
       "narration": "Manually add heats to a round, move pilots without duplicating them in the same round, and append Qualifying Round 2.",
       "beats": [
         {
-          "stageDirection": "Word-synced click on [+] on Qualifying R1 to add Q1-H3, assign Pilot 1 into Q1-H3, and hover Q1-H1 to show Pilot 1 moved out rather than duplicated.",
+          "stageDirection": "Zoom onto Qualifying R1 so manual heat edits are legible, click [+] to add Q1-H3, assign Pilot 1 into Q1-H3, and hover Q1-H1 to show Pilot 1 moved out rather than duplicated.",
           "narration": "To adjust heats manually, click the plus button on Round 1 to add a third heat, and assign a pilot into it. Notice SlapRF moves them out of Heat 1 so nobody runs twice in the same round.",
           "holdMs": 550,
           "actions": [
             {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"qualifying\"]",
+              "atMs": 150,
+              "glideMs": 440
+            },
+            {
               "type": "click",
               "selector": "[data-round-lane=\"qualifying\"] button.bkt-node-add-heat-btn",
               "atMs": 1850,
-              "glideMs": 550,
+              "glideMs": 420,
               "pauseAfterMs": 260
             },
             {
@@ -341,8 +357,15 @@
               "type": "click",
               "selector": "[data-round-lane=\"qualifying\"] [data-heat-card]:nth-of-type(3) button.bkt-seat-btn.is-del-heat",
               "atMs": 2550,
-              "glideMs": 480,
-              "pauseAfterMs": 280
+              "glideMs": 420,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "atMs": 3650,
+              "glideMs": 440,
+              "pauseAfterMs": 380
             }
           ]
         },
@@ -455,70 +478,82 @@
           ]
         },
         {
-          "stageDirection": "Word-synced switch to Setup mid-race, toggle on late-arriving Pilot 7 in Pilots Roster, and hover Pilot 7's newly assigned seat in unstarted Round 2.",
+          "stageDirection": "Switch to Setup mid-race (5 nodes), zoom onto Pilots Roster to toggle on late-arriving Pilot 7, then zoom onto Round 2 to highlight Pilot 7's newly assigned seat and Fit View.",
           "narration": "Suppose a seventh pilot arrives after Round 1. Back in Setup, toggle them on in Pilots Roster, and watch them join unstarted Round 2 automatically.",
-          "holdMs": 550,
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
-              "atMs": 2900,
-              "glideMs": 480,
+              "atMs": 2600,
+              "glideMs": 460,
               "pauseAfterMs": 220
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 420
             },
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
-              "atMs": 4450,
-              "glideMs": 520,
+              "glideMs": 340,
               "pauseAfterMs": 240
             },
             {
-              "type": "clickIfVisible",
-              "selector": "button[data-rc-ui=\"fit-view\"]",
-              "atMs": 5650,
-              "glideMs": 420,
-              "pauseAfterMs": 180
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"2\"]",
+              "glideMs": 440
             },
             {
               "type": "hover",
               "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"2\"] [data-drag-pilot=\"7\"]",
-              "atMs": 6550,
-              "glideMs": 650,
-              "pauseAfterMs": 750
+              "glideMs": 360,
+              "pauseAfterMs": 600
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 380
             }
           ]
         },
         {
-          "stageDirection": "Hold until narrator says 'click Add Qualifying Round', then glide to Add Qualifying Round and click it to append Round 3, click Fit View, and hover Pilot 7 in Round 3.",
+          "stageDirection": "Click Add Qualifying Round to append Round 3 (6 nodes), Fit View for structural context, then zoom onto Round 3 to highlight Pilot 7 in Round 3.",
           "narration": "Even while the race is underway, click Add Qualifying Round to append Round 3 so that late arrival also gets a second heat, while the first six pilots stay capped at two heats.",
-          "holdMs": 550,
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"add_qualifying_round\"]",
               "atMs": 2100,
-              "glideMs": 650,
-              "pauseAfterMs": 320
+              "glideMs": 580,
+              "pauseAfterMs": 300
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "atMs": 3800,
-              "glideMs": 500,
-              "pauseAfterMs": 240
+              "atMs": 3600,
+              "glideMs": 460,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"]",
+              "atMs": 4900,
+              "glideMs": 440
             },
             {
               "type": "hover",
               "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"] [data-drag-pilot=\"7\"]",
-              "atMs": 5250,
-              "glideMs": 680,
-              "pauseAfterMs": 700
+              "glideMs": 340,
+              "pauseAfterMs": 550
             }
           ]
         },
         {
-          "stageDirection": "Click an open seat dropdown on Q3-H1 to show the first six pilots marked '(Max 2 heats)' disabled, then close the dropdown.",
+          "stageDirection": "While zoomed onto Round 3, click an open seat dropdown on Q3-H1 to show the first six pilots marked '(Max 2 heats)' disabled, close the dropdown, and Fit View.",
           "narration": "Opening a seat on Round 3 shows pilots who already have two heats disabled, so nobody exceeds your heat limit.",
           "holdMs": 450,
           "actions": [
@@ -526,14 +561,20 @@
               "type": "click",
               "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"] [data-cselect-trigger][data-bkt-seat-idx]",
               "atMs": 350,
-              "glideMs": 520,
+              "glideMs": 380,
               "pauseAfterMs": 950
             },
             {
               "type": "click",
               "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"] [data-cselect-trigger][data-bkt-seat-idx]",
               "pauseBeforeMs": 180,
-              "pauseAfterMs": 240
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -604,21 +645,27 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup in Graph view and Fit View to show Seeds #1, #4, and #5 in Semifinal 1 and Seeds #2, #3, and #6 in Semifinal 2.",
+          "stageDirection": "Switch to Setup in Graph view, Fit View briefly across the 6 nodes, then zoom onto Semifinals to show Seeds #1, #4, and #5 in Semifinal 1 and Seeds #2, #3, and #6 in Semifinal 2.",
           "narration": "In Setup, those Top 6 qualifiers are snake-seeded across Semifinal 1 and Semifinal 2, feeding the four-pilot Finals.",
-          "holdMs": 650,
+          "holdMs": 600,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 220,
-              "pauseAfterMs": 320
+              "pauseAfterMs": 300
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 650
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"winners\"]",
+              "glideMs": 460,
+              "pauseAfterMs": 550
             }
           ]
         },

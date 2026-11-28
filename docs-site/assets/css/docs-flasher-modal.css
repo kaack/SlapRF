@@ -458,10 +458,10 @@
   opacity: 0.78;
 }
 
-/* Fixed wizard height across all 3 steps + neutral Back / Next / Flash buttons */
+/* Fixed wizard height across all steps + neutral Back / Next / Flash buttons */
 @media (min-width: 641px) {
   .df-modal-body .flasher-wizard-body {
-    min-height: 432px;
+    min-height: 456px;
   }
 }
 

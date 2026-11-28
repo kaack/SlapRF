@@ -344,33 +344,43 @@
       "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes.",
       "beats": [
         {
-          "stageDirection": "Switch to Setup, toggle check-in ON for late arrival Zephyr (slot 10) right on the Pilots Roster card, and glide the mouse over Zephyr's newly assigned seat in Quarterfinal 3 (W1-H3).",
+          "stageDirection": "Switch to Setup (4 nodes), zoom gently onto Pilots Roster to toggle check-in ON for late arrival Zephyr (slot 10), then pan onto Quarterfinal 3 (W1-H3) to highlight Zephyr's newly assigned seat and Fit View.",
           "narration": "Suppose a tenth pilot, Zephyr, arrives after Quarterfinal 1 has finished. Switch to Setup and toggle Zephyr on right inside Pilots Roster. Because Quarterfinals 2 and 3 have not started yet, Zephyr is seated directly into an open Quarterfinal slot.",
-          "holdMs": 650,
+          "holdMs": 600,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 200,
-              "pauseAfterMs": 300
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 440
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"10\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-heat-card=\"W1-3\"]",
+              "glideMs": 460
+            },
+            {
+              "type": "hover",
+              "selector": "[data-drag-seat-heat=\"W1-3\"][data-drag-pilot=\"10\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 650
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 140,
-              "pauseAfterMs": 260
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"10\"]",
-              "pauseBeforeMs": 240,
               "pauseAfterMs": 380
-            },
-            {
-              "type": "hover",
-              "selector": "[data-drag-seat-heat=\"W1-3\"][data-drag-pilot=\"10\"]",
-              "glideMs": 760,
-              "pauseAfterMs": 900
             }
           ]
         },
@@ -427,15 +437,20 @@
           ]
         },
         {
-          "stageDirection": "Still in Setup, hover the locked check-in switch on Blaze (slot 11) inside the Pilots Roster card now that Quarterfinals are complete.",
+          "stageDirection": "Still in Setup, zoom gently onto Pilots Roster and hover the locked check-in switch on Blaze (slot 11) now that Quarterfinals are complete.",
           "narration": "Now that every Quarterfinal heat has run, if an eleventh pilot, Blaze, arrives, you can see right on Pilots Roster that late check-in is locked because Round 1 is already complete.",
-          "holdMs": 600,
+          "holdMs": 550,
           "actions": [
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 440
+            },
             {
               "type": "hover",
               "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"11\"]",
-              "glideMs": 680,
-              "pauseAfterMs": 900
+              "glideMs": 380,
+              "pauseAfterMs": 750
             }
           ]
         }
@@ -449,22 +464,33 @@
       "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals.",
       "beats": [
         {
-          "stageDirection": "In Setup, click DNC on FAERRY (slot 1) inside Pilots Roster, then glide the mouse over FAERRY's seat in Semifinal 1 (W2-H1) to highlight it turning DNS while Quarterfinal 1 stays confirmed.",
+          "stageDirection": "In Setup, click DNC on FAERRY (slot 1) inside Pilots Roster, pan onto Semifinal 1 (W2-H1) to highlight FAERRY's seat turning DNS while Quarterfinal 1 stays confirmed, then Fit View.",
           "narration": "What if a pilot who advanced into Semifinal 1, like FAERRY, needs to pack up and leave early? Click DNC on FAERRY right inside Pilots Roster, and watch their Semifinal 1 seat immediately update to DNS while their completed Quarterfinal result stays intact.",
-          "holdMs": 650,
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"pilot_attendance\"][data-slot-index=\"1\"][data-att-status=\"dnc\"]",
-              "glideMs": 620,
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 420
+              "glideMs": 420,
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-heat-card=\"W2-1\"]",
+              "glideMs": 460
             },
             {
               "type": "hover",
               "selector": "[data-drag-seat-heat=\"W2-1\"][data-drag-pilot=\"1\"]",
-              "glideMs": 780,
-              "pauseAfterMs": 950
+              "glideMs": 360,
+              "pauseAfterMs": 680
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
             }
           ]
         },
@@ -511,21 +537,27 @@
       "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion.",
       "beats": [
         {
-          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap both completed Semifinal heats and show the four finalists now lined up in Finals.",
+          "stageDirection": "Switch to Setup (Graph view), Fit View briefly, then zoom gently onto Finals to show the four advancing finalists lined up.",
           "narration": "Back in Setup, both Semifinal heats are confirmed, and the four advancing finalists are now lined up in the Finals card.",
-          "holdMs": 650,
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 200,
-              "pauseAfterMs": 320
+              "pauseAfterMs": 280
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 140,
-              "pauseAfterMs": 520
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"finals\"]",
+              "glideMs": 460,
+              "pauseAfterMs": 500
             }
           ]
         },

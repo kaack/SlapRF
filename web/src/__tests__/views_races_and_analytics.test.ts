@@ -3970,4 +3970,57 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       document.querySelectorAll(".slaprf-modal-backdrop, .rc-cselect-popover").forEach((el) => el.remove());
     }
   });
+
+  it("keeps .races-page-topbar centered without horizontal overflow or chevron when switching between Run and Review", async () => {
+    const race = buildTwoStageConfiguredRace({
+      raceId: "topbar-sym",
+      activeHeatId: "Q1-H1",
+    });
+    const store = makeStore({
+      pilots: [1, 2, 3, 4].map((i) => makePilot(i)),
+      gates: [makeGate(1)],
+      raceState: race,
+      eventState: { initialized: true, activeRaceId: "topbar-sym", races: [race] },
+    });
+    replaceAppHash("#/races/topbar-sym/live");
+    const { api } = makeMockApiClient(store);
+    const announcer = new Announcer(store);
+    announcer.update({ enabled: false });
+    const root = mountHtml('<div id="topbar-sym-host" style="width:1129px;height:771px"></div>');
+    const view = new RacesView(root.querySelector("#topbar-sym-host")!, store, api, announcer);
+    await flushMicrotasks();
+    try {
+      const measureNav = () => {
+        const left = root.querySelector<HTMLElement>("#topbar-sym-host .races-page-topbar > .rc-topbar-side.is-left")!;
+        const right = root.querySelector<HTMLElement>("#topbar-sym-host .races-page-topbar > .rc-topbar-side.is-right")!;
+        const seg = root.querySelector<HTMLElement>("#topbar-sym-host .races-page-topbar .rc-topleft-seg")!;
+        const wrap = root.querySelector<HTMLElement>("#topbar-sym-host .races-page-topbar .rc-topleft-scroll-wrap")!;
+        return {
+          leftW: Math.round(left.getBoundingClientRect().width),
+          rightW: Math.round(right.getBoundingClientRect().width),
+          segX: Math.round(seg.getBoundingClientRect().x),
+          overflowPx: seg.scrollWidth - seg.clientWidth,
+          canRight: wrap.classList.contains("can-scroll-right"),
+        };
+      };
+
+      const onRun = measureNav();
+      expect(Math.abs(onRun.leftW - onRun.rightW)).toBeLessThanOrEqual(2);
+      expect(onRun.overflowPx).toBeLessThanOrEqual(1);
+      expect(onRun.canRight).toBe(false);
+
+      root.querySelector<HTMLButtonElement>('#topbar-sym-host .rc-topleft-seg [data-race-tab="review"]')!.click();
+      await flushMicrotasks();
+      expect(root.querySelector("#topbar-sym-host .ws-standby-bar, #topbar-sym-host .ws-live-jump-bar")).not.toBeNull();
+
+      const onReview = measureNav();
+      expect(Math.abs(onReview.leftW - onReview.rightW)).toBeLessThanOrEqual(2);
+      expect(Math.abs(onReview.segX - onRun.segX)).toBeLessThanOrEqual(2);
+      expect(onReview.overflowPx).toBeLessThanOrEqual(1);
+      expect(onReview.canRight).toBe(false);
+    } finally {
+      view.destroy();
+      announcer.update({ enabled: false });
+    }
+  });
 });

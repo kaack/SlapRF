@@ -2578,35 +2578,160 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, 
 	log.Printf("[build-tutorials] clean seed verified: %+v", summaryRaw)
 }
 
-func scrollLocatorIntoClearView(loc playwright.Locator) {
-	_, _ = loc.Evaluate(`(el) => {
-		if (!el || typeof el.scrollIntoView !== "function") return;
-		const row = el.closest(".rc-pilot-row, .bkt-pilot-item, tr, [data-heat-card]") || el;
+func scrollLocatorIntoClearView(mouse *xtestClient, loc playwright.Locator) {
+	planRaw, err := loc.Evaluate(`(el) => {
+		if (!el || typeof el.scrollIntoView !== "function") return null;
+		const row = el.closest(".rc-setting-row, .rc-pilot-row, .bkt-pilot-item, tr, [data-heat-card]") || el;
 		let cur = row.parentElement;
-		let scrolledAny = false;
+		let bestRect = null;
+		let maxDelta = 0;
+		let needsScroll = false;
 		while (cur && cur !== document.body && cur !== document.documentElement) {
 			const cs = window.getComputedStyle(cur);
 			if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 4) {
 				const cRect = cur.getBoundingClientRect();
 				const rRect = row.getBoundingClientRect();
 				const isCompactList = cur.hasAttribute("data-pilots-node-list") || cRect.height < 260;
-				const topPad = isCompactList ? 10 : 88;
-				const botPad = isCompactList ? 10 : 28;
+				const isInnerPanel = isCompactList || cur.classList.contains("slaprf-modal-body") || cRect.top > 72;
+				const topPad = isCompactList ? 10 : (isInnerPanel ? 16 : 88);
+				const botPad = isCompactList ? 10 : (isInnerPanel ? 18 : 28);
 				const cssScale = cur.clientHeight > 0 ? (cRect.height / cur.clientHeight) : 1;
 				if (rRect.top < cRect.top + topPad || rRect.bottom > cRect.bottom - botPad) {
 					const availCenter = cRect.top + topPad + Math.max(16, cRect.height - topPad - botPad) * 0.5;
 					const delta = ((rRect.top + rRect.height * 0.5) - availCenter) / (cssScale > 0.05 ? cssScale : 1);
-					cur.scrollTop = Math.max(0, Math.min(cur.scrollHeight - cur.clientHeight, cur.scrollTop + delta));
-					scrolledAny = true;
+					const nextTop = Math.max(0, Math.min(cur.scrollHeight - cur.clientHeight, cur.scrollTop + delta));
+					const actual = Math.abs(nextTop - cur.scrollTop);
+					if (actual > 2) {
+						needsScroll = true;
+						if (actual > maxDelta) maxDelta = actual;
+						if (!bestRect) {
+							bestRect = { left: cRect.left, top: cRect.top, right: cRect.right, bottom: cRect.bottom };
+						}
+					}
 				}
 			}
 			cur = cur.parentElement;
 		}
-		if (!scrolledAny && !el.closest("[data-rc-world]")) {
-			row.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (!needsScroll && !el.closest("[data-rc-world]")) {
+			const se = document.scrollingElement || document.documentElement;
+			if (se && se.scrollHeight > se.clientHeight + 4) {
+				const rRect = row.getBoundingClientRect();
+				if (rRect.top < 88 || rRect.bottom > window.innerHeight - 24) {
+					const availCenter = 88 + Math.max(16, window.innerHeight - 112) * 0.5;
+					const delta = (rRect.top + rRect.height * 0.5) - availCenter;
+					const nextTop = Math.max(0, Math.min(se.scrollHeight - se.clientHeight, se.scrollTop + delta));
+					const actual = Math.abs(nextTop - se.scrollTop);
+					if (actual > 2) {
+						needsScroll = true;
+						maxDelta = actual;
+						bestRect = { left: 0, top: 88, right: window.innerWidth, bottom: window.innerHeight };
+					}
+				}
+			}
 		}
+		if (!needsScroll || !bestRect) return null;
+		return { ...bestRect, maxDelta };
 	}`, nil)
-	time.Sleep(90 * time.Millisecond)
+	if err != nil || planRaw == nil {
+		return
+	}
+	plan, ok := planRaw.(map[string]any)
+	if !ok {
+		return
+	}
+	toFloat := func(v any) float64 {
+		switch n := v.(type) {
+		case float64:
+			return n
+		case int:
+			return float64(n)
+		default:
+			return 0
+		}
+	}
+	left := toFloat(plan["left"])
+	top := toFloat(plan["top"])
+	right := toFloat(plan["right"])
+	bottom := toFloat(plan["bottom"])
+	if mouse != nil && right-left > 80 && bottom-top > 80 {
+		if mouse.curX < left+24 || mouse.curX > right-24 || mouse.curY < top+24 || mouse.curY > bottom-24 {
+			tx := math.Max(left+64, math.Min(right-64, mouse.curX))
+			if math.Abs(tx-mouse.curX) < 12 {
+				tx = left + (right-left)*0.55
+			}
+			ty := top + (bottom-top)*0.52
+			mouse.glide(tx, ty, 280)
+			time.Sleep(60 * time.Millisecond)
+		}
+	}
+
+	_, _ = loc.Evaluate(`async (el) => {
+		if (!el) return;
+		const row = el.closest(".rc-setting-row, .rc-pilot-row, .bkt-pilot-item, tr, [data-heat-card]") || el;
+		const targets = [];
+		let cur = row.parentElement;
+		let maxDelta = 0;
+		while (cur && cur !== document.body && cur !== document.documentElement) {
+			const cs = window.getComputedStyle(cur);
+			if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 4) {
+				const cRect = cur.getBoundingClientRect();
+				const rRect = row.getBoundingClientRect();
+				const isCompactList = cur.hasAttribute("data-pilots-node-list") || cRect.height < 260;
+				const isInnerPanel = isCompactList || cur.classList.contains("slaprf-modal-body") || cRect.top > 72;
+				const topPad = isCompactList ? 10 : (isInnerPanel ? 16 : 88);
+				const botPad = isCompactList ? 10 : (isInnerPanel ? 18 : 28);
+				const cssScale = cur.clientHeight > 0 ? (cRect.height / cur.clientHeight) : 1;
+				if (rRect.top < cRect.top + topPad || rRect.bottom > cRect.bottom - botPad) {
+					const availCenter = cRect.top + topPad + Math.max(16, cRect.height - topPad - botPad) * 0.5;
+					const delta = ((rRect.top + rRect.height * 0.5) - availCenter) / (cssScale > 0.05 ? cssScale : 1);
+					const from = cur.scrollTop;
+					const to = Math.max(0, Math.min(cur.scrollHeight - cur.clientHeight, from + delta));
+					const actual = Math.abs(to - from);
+					if (actual > 2) {
+						targets.push({ node: cur, from, to });
+						if (actual > maxDelta) maxDelta = actual;
+					}
+				}
+			}
+			cur = cur.parentElement;
+		}
+		if (targets.length === 0 && !el.closest("[data-rc-world]")) {
+			const se = document.scrollingElement || document.documentElement;
+			if (se && se.scrollHeight > se.clientHeight + 4) {
+				const rRect = row.getBoundingClientRect();
+				if (rRect.top < 88 || rRect.bottom > window.innerHeight - 24) {
+					const availCenter = 88 + Math.max(16, window.innerHeight - 112) * 0.5;
+					const delta = (rRect.top + rRect.height * 0.5) - availCenter;
+					const from = se.scrollTop;
+					const to = Math.max(0, Math.min(se.scrollHeight - se.clientHeight, from + delta));
+					const actual = Math.abs(to - from);
+					if (actual > 2) {
+						targets.push({ node: se, from, to });
+						maxDelta = actual;
+					}
+				}
+			}
+		}
+		if (targets.length === 0) return;
+		const durMs = Math.max(340, Math.min(540, Math.round(300 + maxDelta * 0.65)));
+		await new Promise((resolve) => {
+			const t0 = performance.now();
+			const step = (now) => {
+				const u = Math.max(0, Math.min(1, (now - t0) / durMs));
+				const ease = u * u * u * (10 - 15 * u + 6 * u * u);
+				for (const item of targets) {
+					item.node.scrollTop = item.from + (item.to - item.from) * ease;
+				}
+				if (u < 1) {
+					requestAnimationFrame(step);
+				} else {
+					requestAnimationFrame(() => resolve());
+				}
+			};
+			requestAnimationFrame(step);
+		});
+	}`, nil)
+	time.Sleep(60 * time.Millisecond)
 }
 
 func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pauseBefore, pauseAfter time.Duration) error {
@@ -2616,7 +2741,7 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 	}); err != nil {
 		return err
 	}
-	scrollLocatorIntoClearView(loc)
+	scrollLocatorIntoClearView(mouse, loc)
 	box, err := loc.BoundingBox()
 	if err != nil || box == nil {
 		return fmt.Errorf("BoundingBox nil: %v", err)
@@ -2704,7 +2829,7 @@ func preHoverFirstActionTarget(page playwright.Page, mouse *xtestClient, act Act
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(4000),
 	}); err == nil {
-		scrollLocatorIntoClearView(loc)
+		scrollLocatorIntoClearView(mouse, loc)
 		if box, bErr := loc.BoundingBox(); bErr == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}
@@ -2818,6 +2943,9 @@ func waitUntilHeatConfirmed(page playwright.Page, targetHeatID string, timeout t
 func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, speedMult float64, act ActionSpec) {
 	before := time.Duration(act.PauseBeforeMS) * time.Millisecond
 	after := time.Duration(act.PauseAfterMS) * time.Millisecond
+	if strings.Contains(act.Selector, `data-rc-ui="fit-view"`) && after < 380*time.Millisecond {
+		after = 380 * time.Millisecond
+	}
 
 	switch act.Type {
 	case "goto":
@@ -2850,7 +2978,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err != nil {
 			workerFatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
 		}
-		scrollLocatorIntoClearView(loc)
+		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}
@@ -2926,7 +3054,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err != nil {
 			workerFatalf("[build-tutorials] dragBy wait %s: %v", act.Selector, err)
 		}
-		scrollLocatorIntoClearView(loc)
+		scrollLocatorIntoClearView(mouse, loc)
 		box, err := loc.BoundingBox()
 		if err != nil || box == nil {
 			workerFatalf("[build-tutorials] dragBy BoundingBox %s: %v", act.Selector, err)
@@ -2969,7 +3097,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err != nil {
 			workerFatalf("[build-tutorials] dragTo wait to %s: %v", act.Selector, err)
 		}
-		scrollLocatorIntoClearView(fromLoc)
+		scrollLocatorIntoClearView(mouse, fromLoc)
 		fromBox, err := fromLoc.BoundingBox()
 		if err != nil || fromBox == nil {
 			workerFatalf("[build-tutorials] dragTo fromBox %s: %v", act.FromSelector, err)
@@ -3371,7 +3499,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err != nil {
 			workerFatalf("[build-tutorials] select wait %s: %v", act.Selector, err)
 		}
-		scrollLocatorIntoClearView(loc)
+		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}
@@ -3385,6 +3513,47 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(after)
 		} else {
 			time.Sleep(240 * time.Millisecond)
+		}
+
+	case "zoomNode":
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] zoomNode wait %s: %v", act.Selector, err)
+		}
+		if before > 0 {
+			time.Sleep(before)
+		}
+		if box, err := loc.BoundingBox(); err == nil && box != nil {
+			glideDur := act.GlideMS
+			if glideDur <= 0 {
+				glideDur = 460
+			}
+			mouse.glide(box.X+box.Width*0.5, box.Y+math.Min(box.Height*0.38, 120), glideDur)
+			time.Sleep(80 * time.Millisecond)
+		}
+		animMs := 420
+		_, _ = loc.Evaluate(`(el, opts) => {
+			if (!el) return;
+			el.dispatchEvent(new CustomEvent("slaprf:focus-graph-target", {
+				bubbles: true,
+				detail: { element: el, zoom: opts.zoom || 0, durationMs: opts.durationMs || 420 }
+			}));
+		}`, map[string]any{"zoom": act.Zoom, "durationMs": animMs})
+		// Smoothly track the node as the camera pans & zooms over animMs
+		steps := 7
+		stepSleep := time.Duration(animMs/steps) * time.Millisecond
+		for s := 0; s < steps; s++ {
+			time.Sleep(stepSleep)
+			if box, err := loc.BoundingBox(); err == nil && box != nil {
+				mouse.glide(box.X+box.Width*0.5, box.Y+math.Min(box.Height*0.38, 140), int(stepSleep/time.Millisecond))
+			}
+		}
+		time.Sleep(70 * time.Millisecond)
+		if after > 0 {
+			time.Sleep(after)
 		}
 
 	case "scrollIntoView":

@@ -5130,7 +5130,12 @@ html[data-theme="light"] .scope-tune-custom-icon {
   display: flex;
   flex-direction: column;
   gap: 13px;
-  min-height: 376px;
+  min-height: 456px;
+}
+@media (max-width: 680px) {
+  .flasher-wizard-body {
+    min-height: 0;
+  }
 }
 .flasher-wizard-intro {
   display: flex;
@@ -5390,14 +5395,17 @@ html[data-theme="light"] .scope-tune-custom-icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 16px;
+  flex-wrap: nowrap;
+  gap: 16px;
+  min-height: 78px;
+  box-sizing: border-box;
   padding: 10px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--border-strong);
   background: var(--surface);
 }
 .flasher-hub-link-text {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -5411,6 +5419,9 @@ html[data-theme="light"] .scope-tune-custom-icon {
   font-weight: 600;
 }
 .flasher-hub-link .segmented {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 2px;
   border-radius: 8px;
   background: var(--surface-2);
@@ -5422,16 +5433,18 @@ html[data-theme="light"] .scope-tune-custom-icon {
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
 }
 html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 680px) {
   .flasher-hub-link {
     flex-direction: column;
     align-items: stretch;
+    min-height: 0;
   }
   .flasher-hub-link .segmented {
     display: flex;
@@ -26137,7 +26150,7 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: minmax(14px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    grid-template-columns: minmax(14px, 1fr) minmax(0, auto) minmax(14px, 1fr);
     align-items: center;
     gap: 0;
     border-top: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
@@ -26150,6 +26163,10 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
     box-sizing: border-box;
     flex: 0 0 auto;
     z-index: 225;
+  }
+
+  .races-page-topbar:has(> .rc-topbar-side.is-right:not(:empty)) {
+    grid-template-columns: minmax(14px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   }
 
   html[data-theme="light"] .races-page-topbar {
@@ -28412,6 +28429,8 @@ html[data-theme="light"] .custom-select-wrap:has(> .dte-seat-pilot-select) .cust
 .races-page-topbar > .ws-live-jump-bar {
   grid-column: 1 / -1;
   width: 100%;
+  min-width: 0;
+  contain: inline-size;
   box-sizing: border-box;
 }
 

@@ -212,14 +212,14 @@
           ]
         },
         {
-          "stageDirection": "Open the connector wire menu between Open Qualifier and Single Elimination, pick Top 6 · Snake, and then open Custom Advancement to highlight Pilot cut, Ranked by, and Bracket Snake fold.",
+          "stageDirection": "Zoom gently onto the connector wire between Open Qualifier and Single Elimination, pick Top 6 · Snake, and then open Custom Advancement to highlight Pilot cut, Ranked by, and Bracket Snake fold.",
           "narration": "Click the connector wire into Single Elimination and select Top 6 Snake so the top six qualifiers form two Semifinal heats. Opening Custom Advancement shows how seeding works: SlapRF ranks pilots by your chosen metric, such as Fastest 3 Consecutive Laps, takes your Top N cutline, and folds seeds in Snake order so top seeds do not face each other in Round 1.",
           "holdMs": 600,
           "actions": [
             {
-              "type": "hover",
-              "selector": "svg.bkt-wires path[data-wire-hit][data-wire-mode=\"standings_top\"]",
-              "pauseAfterMs": 240
+              "type": "zoomNode",
+              "selector": "[data-wire-pill][data-wire-mode=\"standings_top\"]",
+              "glideMs": 460
             },
             {
               "type": "click",
@@ -286,9 +286,9 @@
     {
       "id": "track-and-pilots",
       "startSec": 95,
-      "badge": "STEP 3 · TRACK & PILOT CHECK-IN",
-      "caption": "Inspect timers and the Start/Finish checkered flag in Track, then check in arriving pilots in Pilots",
-      "narration": "Open Track to inspect your timers and the checkered Start gate flag, then open Pilots to check in arriving racers and set Away or DNC.",
+      "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
+      "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
+      "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup.",
       "beats": [
         {
           "stageDirection": "Click Track second in the navigation bar and hover the active Start/Finish checkered flag on timer T1.",
@@ -310,90 +310,101 @@
           ]
         },
         {
-          "stageDirection": "Click Pilots third in the navigation bar and toggle check-in ON for all 8 club pilots.",
-          "narration": "Open Pilots and toggle the switch on the left of each pilot who arrived today to check them into the event.",
+          "stageDirection": "Return to Setup, zoom onto the Pilots Roster card on the graph, and toggle check-in ON for all 8 club pilots directly on the Pilots Roster node without switching to the Pilots tab.",
+          "narration": "Back in Setup, because Visual Nodes gives you a dedicated Pilots Roster card right on the graph, you can check in arriving pilots right here without using the Pilots tab, which is mainly for Table view.",
           "holdMs": 500,
           "actions": [
             {
               "type": "click",
-              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 340
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-node=\"stage1-pilots-in\"]",
+              "glideMs": 460
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"1\"]",
-              "glideMs": 550,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 130
-            },
-            {
-              "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"2\"]",
-              "glideMs": 320,
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
+              "glideMs": 340,
               "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"3\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"4\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"5\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"6\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"5\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"7\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 130
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"6\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
             },
             {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"8\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 240
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 110
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"8\"]",
+              "glideMs": 260,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 200
             }
           ]
         },
         {
-          "stageDirection": "Click AWY on pilot slot 8 (Kyosanym) and DNC on pilot slot 7 (Morbid), leaving 6 active pilots ready for Open Qualifier heats.",
-          "narration": "If a checked-in pilot steps away temporarily, mark them Away, or if someone leaves early, mark them DNC so they stay out of the active queue.",
-          "holdMs": 550,
+          "stageDirection": "Still on the Pilots Roster card in Setup, click AWY on slot 8 and DNC on slot 7, leaving 6 active pilots, then click Fit View.",
+          "narration": "Right on the same Pilots Roster card, mark a checked-in pilot Away if they step out temporarily, or mark them DNC if they leave early so they stay out of the active queue.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-att-status=\"away\"][data-slot-index=\"8\"]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 320
+              "selector": "button[data-bkt-action=\"pilot_attendance\"][data-slot-index=\"8\"][data-att-status=\"away\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
             },
             {
               "type": "click",
-              "selector": "button[data-att-status=\"dnc\"][data-slot-index=\"7\"]",
+              "selector": "button[data-bkt-action=\"pilot_attendance\"][data-slot-index=\"7\"][data-att-status=\"dnc\"]",
               "pauseBeforeMs": 220,
-              "pauseAfterMs": 360
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -603,20 +614,20 @@
           ]
         },
         {
-          "stageDirection": "Open Standings to highlight the ranked Open Qualifier leaderboard (#1 through #6).",
-          "narration": "In Standings, you can inspect every pilot's final qualifying rank from first through sixth.",
+          "stageDirection": "Open Standings to highlight the ranked Open Qualifier leaderboard and explain that the Top 6 advancement cutline comes directly from the configured qualifier advancement setting.",
+          "narration": "In Standings, you can review the final qualifying ranks and advancement cutline. Because we configured our qualifier advancement rule for the Top 6, only the top six qualifiers advance into Single Elimination, and that cutline adjusts automatically to whatever advancement count you configure in settings.",
           "holdMs": 650,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"standings\"]",
               "pauseBeforeMs": 240,
-              "pauseAfterMs": 650
+              "pauseAfterMs": 750
             }
           ]
         },
         {
-          "stageDirection": "Switch to Setup (Graph view) and Fit View to show Seeds #1, #4, and #5 placed into Semifinal Heat 1 and Seeds #2, #3, and #6 placed into Semifinal Heat 2.",
+          "stageDirection": "Switch to Setup (Graph view), Fit View briefly, then zoom onto the Semifinals node to show Seeds #1, #4, and #5 placed into Semifinal Heat 1 and Seeds #2, #3, and #6 placed into Semifinal Heat 2.",
           "narration": "In Setup, watch how Snake seeding placed ranks one, four, and five into Semifinal 1, and ranks two, three, and six into Semifinal 2, feeding the Finals.",
           "holdMs": 700,
           "actions": [
@@ -624,13 +635,19 @@
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 240,
-              "pauseAfterMs": 360
+              "pauseAfterMs": 320
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 650
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"winners\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 550
             }
           ]
         },
