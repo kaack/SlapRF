@@ -323,6 +323,11 @@ func main() {
 	}
 	_ = exec.Command("git", "checkout", "--", "internal/api/generated/version.json").Run()
 
+	// Silence Node 22+/24+ DEP0169 url.parse() deprecation noise emitted by playwright-go's bundled driver
+	if curNodeOpts := os.Getenv("NODE_OPTIONS"); !strings.Contains(curNodeOpts, "--no-deprecation") {
+		_ = os.Setenv("NODE_OPTIONS", strings.TrimSpace(curNodeOpts+" --no-deprecation"))
+	}
+
 	pw, err := playwright.Run()
 	if err != nil {
 		log.Fatalf("[build-tutorials] playwright.Run: %v", err)
@@ -532,6 +537,8 @@ func renderTutorialVideoXvfb(
 		"--enable-gpu-rasterization",
 		"--ignore-gpu-blocklist",
 		"--force-color-profile=srgb",
+		"--autoplay-policy=no-user-gesture-required",
+		"--mute-audio",
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-infobars",
@@ -571,6 +578,7 @@ func renderTutorialVideoXvfb(
 	if page == nil {
 		log.Fatalf("[build-tutorials] failed to attach to kiosk Chrome page")
 	}
+	installWebAudioCaptureInitScript(page)
 
 	speedMult := v.SimSpeedMultiplier
 	if speedMult <= 0 {
@@ -588,6 +596,7 @@ func renderTutorialVideoXvfb(
 		log.Fatalf("[build-tutorials] reload /#/races: %v", err)
 	}
 	waitUntilAppMainScreenReady(page)
+	waitUntilPiperVoiceReady(page, v.ID)
 
 	mouse := startXTestClient(disp)
 	defer mouse.close()
@@ -615,6 +624,9 @@ func renderTutorialVideoXvfb(
 
 	// Mount full-screen 1920x1080 custom Title Card over the 100% loaded Race screen, hide cursor, and export YouTube thumbnail PNG
 	injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
+
+	appAudioStartWall := time.Now()
+	_, _ = page.Evaluate(`() => window.__startSlaprfAudioCapture ? window.__startSlaprfAudioCapture() : null`)
 
 	rawVideoMKV := filepath.Join(workDir, v.ID+"_raw_x11.mkv")
 	ffStdin, ffDone, ffStartWall := startFFmpegX11Grab(disp, xEnv, rawVideoMKV)
@@ -658,7 +670,7 @@ func renderTutorialVideoXvfb(
 			}
 
 			for _, act := range bt.Actions {
-				runStepAction(page, mouse, httpSrv.URL, act)
+				runStepAction(page, mouse, httpSrv.URL, speedMult, act)
 			}
 			actionElapsed := time.Since(clip.startedAt)
 			speechDur := time.Duration(clip.durSec * float64(time.Second))
@@ -681,6 +693,7 @@ func renderTutorialVideoXvfb(
 	_, _ = ffStdin.Write([]byte("q\n"))
 	_ = ffStdin.Close()
 	<-ffDone
+	appAudioWAV := stopAndDecodeWebAudioCapture(page, workDir, v.ID, appAudioStartWall, qSentWall)
 
 	rawDurSec := probeDurationSec(rawVideoMKV)
 	rawDurMs := int64(math.Round(rawDurSec * 1000.0))
@@ -719,7 +732,7 @@ func renderTutorialVideoXvfb(
 		stepStarts[si] = int(math.Floor(float64(off) / 1000.0))
 	}
 
-	muxNarratedMP4(rawVideoMKV, allClips, finalMP4)
+	muxNarratedMP4(rawVideoMKV, appAudioWAV, videoZeroWall.Sub(appAudioStartWall), allClips, finalMP4)
 	return probeDurationSec(finalMP4), stepStarts
 }
 
@@ -967,9 +980,198 @@ func splitCRLF(data []byte, atEOF bool) (advance int, token []byte, err error) {
 	return 0, nil, nil
 }
 
-// seedServerViaPage starts the simulator FIRST, then configures a clean 1-gate Single Timer
-// course on T1 (timerId=2) with T2 & T3 online in reserve so Single Timer is genuinely selected
-// on new races while Multiple Timers reveals Unassigned Timers T2 & T3!
+const webAudioCaptureInitJS = `
+(() => {
+  const OrigAudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!OrigAudioContext || window.__slaprfAudioHookInstalled) return;
+  window.__slaprfAudioHookInstalled = true;
+
+  let sharedCtx = null;
+  let tapDest = null;
+  let recorder = null;
+  let chunks = [];
+
+  function ensureMasterCtx() {
+    if (!sharedCtx) {
+      sharedCtx = new OrigAudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+      tapDest = sharedCtx.createMediaStreamDestination();
+      sharedCtx.__slaprfTapDest = tapDest;
+      // Inaudible 20 Hz -90 dBFS pilot tone keeps MediaRecorder stream continuous from sample 0
+      const pilotOsc = sharedCtx.createOscillator();
+      const pilotGain = sharedCtx.createGain();
+      pilotOsc.frequency.value = 20;
+      pilotGain.gain.value = 0.00003;
+      pilotOsc.connect(pilotGain);
+      pilotGain.connect(tapDest);
+      pilotOsc.start();
+      sharedCtx.close = () => Promise.resolve();
+    }
+    if (sharedCtx.state === "suspended") {
+      sharedCtx.resume().catch(() => {});
+    }
+    return sharedCtx;
+  }
+
+  const origConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function(dest, ...rest) {
+    const res = origConnect.call(this, dest, ...rest);
+    try {
+      if (dest && this.context && dest === this.context.destination && this.context.__slaprfTapDest) {
+        origConnect.call(this, this.context.__slaprfTapDest);
+      }
+    } catch {}
+    return res;
+  };
+
+  function PatchedAudioContext() {
+    return ensureMasterCtx();
+  }
+  PatchedAudioContext.prototype = OrigAudioContext.prototype;
+  window.AudioContext = PatchedAudioContext;
+  if ("webkitAudioContext" in window) {
+    window.webkitAudioContext = PatchedAudioContext;
+  }
+
+  window.__startSlaprfAudioCapture = async () => {
+    const ctx = ensureMasterCtx();
+    if (ctx.state === "suspended") {
+      await ctx.resume().catch(() => {});
+    }
+    chunks = [];
+    const mime =
+      typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+    recorder = new MediaRecorder(tapDest.stream, {
+      mimeType: mime,
+      audioBitsPerSecond: 192000,
+    });
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.start(100);
+    return true;
+  };
+
+  window.__stopSlaprfAudioCapture = () =>
+    new Promise((resolve) => {
+      if (!recorder || recorder.state === "inactive") {
+        resolve("");
+        return;
+      }
+      recorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const step = 0x8000;
+        for (let i = 0; i < bytes.length; i += step) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+        }
+        resolve(btoa(bin));
+      };
+      recorder.stop();
+    });
+})();
+`
+
+func installWebAudioCaptureInitScript(page playwright.Page) {
+	script := webAudioCaptureInitJS
+	if err := page.Context().AddInitScript(playwright.Script{Content: &script}); err != nil {
+		log.Printf("[build-tutorials] warn: AddInitScript WebAudio capture failed: %v", err)
+	}
+}
+
+func waitUntilPiperVoiceReady(page playwright.Page, videoID string) {
+	deadline := time.Now().Add(35 * time.Second)
+	cached := false
+	for time.Now().Before(deadline) {
+		raw, err := page.Evaluate(`async () => {
+			try {
+				if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") return false;
+				const root = await navigator.storage.getDirectory();
+				const dir = await root.getDirectoryHandle("piper");
+				const handle = await dir.getFileHandle("en_US-lessac-medium.onnx");
+				const file = await handle.getFile();
+				return file.size > 1000000;
+			} catch {
+				return false;
+			}
+		}`)
+		if err == nil {
+			if ok, isBool := raw.(bool); isBool && ok {
+				cached = true
+				break
+			}
+		}
+		time.Sleep(350 * time.Millisecond)
+	}
+	if cached {
+		// Give the Piper Web Worker 1.6s after ONNX download to finish WASM session compilation
+		time.Sleep(1600 * time.Millisecond)
+		log.Printf("[build-tutorials] [%s] Piper neural announcer voice (en_US-lessac-medium) preloaded", videoID)
+	} else {
+		log.Printf("[build-tutorials] [%s] warn: Piper ONNX preload timed out; browser fallback active", videoID)
+	}
+}
+
+func stopAndDecodeWebAudioCapture(
+	page playwright.Page,
+	workDir string,
+	videoID string,
+	startedWall time.Time,
+	stoppedWall time.Time,
+) string {
+	raw, err := page.Evaluate(`() => window.__stopSlaprfAudioCapture ? window.__stopSlaprfAudioCapture() : ""`)
+	if err != nil {
+		log.Printf("[build-tutorials] [%s] warn: stop WebAudio capture failed: %v", videoID, err)
+		return ""
+	}
+	b64, _ := raw.(string)
+	if len(b64) == 0 {
+		return ""
+	}
+	webmBytes, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(webmBytes) == 0 {
+		return ""
+	}
+	webmPath := filepath.Join(workDir, videoID+"_app_audio.webm")
+	wavPath := filepath.Join(workDir, videoID+"_app_audio.wav")
+	if err := os.WriteFile(webmPath, webmBytes, 0o644); err != nil {
+		return ""
+	}
+	decCmd := exec.Command(
+		"ffmpeg", "-y",
+		"-i", webmPath,
+		"-ar", "48000",
+		"-ac", "2",
+		"-c:a", "pcm_s16le",
+		wavPath,
+	)
+	if out, err := decCmd.CombinedOutput(); err != nil {
+		log.Printf("[build-tutorials] [%s] warn: decode app audio failed: %v\n%s", videoID, err, string(out))
+		return ""
+	}
+	volOut, _ := exec.Command("ffmpeg", "-i", wavPath, "-af", "volumedetect", "-f", "null", "-").CombinedOutput()
+	maxVolLine := ""
+	for _, ln := range strings.Split(string(volOut), "\n") {
+		if strings.Contains(ln, "max_volume:") {
+			maxVolLine = strings.TrimSpace(ln)
+			break
+		}
+	}
+	log.Printf(
+		"[build-tutorials] [%s] captured live app Announcer audio: %.2fs (wall %.2fs) | %s",
+		videoID,
+		probeDurationSec(wavPath),
+		stoppedWall.Sub(startedWall).Seconds(),
+		maxVolLine,
+	)
+	return wavPath
+}
+
+// seedServerViaPage starts the simulator FIRST, enables the live Race Announcer, and configures a
+// clean 1-gate Single Timer course on T1 (timerId=2) with T2 & T3 online in reserve!
 func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) {
 	_, err := page.Evaluate(`async (speed) => {
 		window.sessionStorage.setItem("slaprf.boot_seen", "1");
@@ -978,6 +1180,16 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 		window.localStorage.removeItem("slaprf.rc.setupViewIntroSeen.v1");
 		window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
 		window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v2");
+		window.localStorage.setItem("gate-timer.announcer", JSON.stringify({
+			enabled: true,
+			qualifierLapCallouts: true,
+			raceLapCallouts: false,
+			keepScreenAwake: true,
+			voiceURI: "piper:en_US-lessac-medium",
+			rate: 1.0,
+			volume: 0.92,
+			testPhrase: ""
+		}));
 
 		await fetch("/v1/practice:control", {
 			method: "POST",
@@ -1068,32 +1280,62 @@ func prepareShortHeatCountdowns(page playwright.Page) {
 		const r = st.raceState;
 		if (!r || !r.raceId) return;
 		const rid = encodeURIComponent(r.raceId);
-		if (r.config && r.config.countdownSec > 1) {
+		if (r.config && (r.config.countdownSec > 2 || r.config.targetLaps > 2)) {
 			await fetch("/v1/race/sessions/" + rid + "/config", {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					config: { ...r.config, countdownSec: 1, targetLaps: Math.min(r.config.targetLaps || 2, 2) },
+					config: { ...r.config, countdownSec: 2, targetLaps: Math.min(r.config.targetLaps || 2, 2) },
 					generate: false,
 					applyToExisting: true
 				})
 			}).catch(() => {});
 		}
 		for (const rnd of (r.rounds || [])) {
-			if ((rnd.countdownSec && rnd.countdownSec > 1) || (rnd.targetLaps && rnd.targetLaps > 2)) {
+			if ((rnd.countdownSec && rnd.countdownSec > 2) || (rnd.targetLaps && rnd.targetLaps > 2)) {
 				await fetch("/v1/race/sessions/" + rid + "/bracket:edit", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						action: "update_round",
 						roundId: rnd.id,
-						countdownSec: 1,
+						countdownSec: 2,
 						targetLaps: rnd.stageFormat === "open_qualifier" ? (rnd.targetLaps || 0) : 2
 					})
 				}).catch(() => {});
 			}
 		}
 	}`)
+}
+
+func setSimSpeed(page playwright.Page, speed float64) {
+	_, _ = page.Evaluate(`async (spd) => {
+		await fetch("/v1/sim", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ running: true, speedMultiplier: spd })
+		}).catch(() => {});
+	}`, speed)
+}
+
+func waitUntilActiveHeatRunning(page playwright.Page, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		raw, err := page.Evaluate(`async () => {
+			const res = await fetch("/v1/state");
+			const st = await res.json();
+			const r = st.raceState;
+			if (!r || !Array.isArray(r.heats)) return "";
+			const h = r.heats.find((x) => x.id === r.activeHeatId) || r.heats[0];
+			return h ? (h.state || "") : "";
+		}`)
+		if err == nil {
+			if s, ok := raw.(string); ok && (s == "running" || s == "finished" || s == "confirmed") {
+				return
+			}
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
 }
 
 func waitUntilHeatConfirmed(page playwright.Page, timeout time.Duration) bool {
@@ -1117,7 +1359,7 @@ func waitUntilHeatConfirmed(page playwright.Page, timeout time.Duration) bool {
 	return false
 }
 
-func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act ActionSpec) {
+func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, speedMult float64, act ActionSpec) {
 	before := time.Duration(act.PauseBeforeMS) * time.Millisecond
 	after := time.Duration(act.PauseAfterMS) * time.Millisecond
 
@@ -1240,8 +1482,10 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 
 	case "startHeat":
 		prepareShortHeatCountdowns(page)
+		// Run countdown at 1x real-time so "Pilots, arm your quads", "In less than 2", and the start horn play uncut!
+		setSimSpeed(page, 1.0)
 		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
-		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 350*time.Millisecond); err != nil {
+		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 250*time.Millisecond); err != nil {
 			log.Fatalf("[build-tutorials] startHeat: %v", err)
 		}
 		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
@@ -1251,16 +1495,21 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		}); err == nil {
 			_ = glideAndClickOS(mouse, preemptBtn, 680, 220*time.Millisecond, 260*time.Millisecond)
 		}
+		waitUntilActiveHeatRunning(page, 9*time.Second)
+		// Let the 0.95s start horn ring out cleanly before accelerating lap passes
+		time.Sleep(750 * time.Millisecond)
+		setSimSpeed(page, speedMult)
 		waitMs := act.MinElapsedMS
 		if waitMs <= 0 {
-			waitMs = 2400
+			waitMs = 2600
 		}
 		time.Sleep(time.Duration(waitMs) * time.Millisecond)
 
 	case "startHeatUntilFinished":
 		prepareShortHeatCountdowns(page)
+		setSimSpeed(page, 1.0)
 		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
-		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 350*time.Millisecond); err != nil {
+		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 250*time.Millisecond); err != nil {
 			log.Fatalf("[build-tutorials] startHeatUntilFinished: %v", err)
 		}
 		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
@@ -1270,14 +1519,23 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		}); err == nil {
 			_ = glideAndClickOS(mouse, preemptBtn, 680, 220*time.Millisecond, 260*time.Millisecond)
 		}
+		waitUntilActiveHeatRunning(page, 9*time.Second)
+		time.Sleep(750 * time.Millisecond)
+		finalsSpeed := speedMult
+		if finalsSpeed > 5.0 {
+			finalsSpeed = 5.0
+		}
+		setSimSpeed(page, finalsSpeed)
 		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
 		if err := confirmLoc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
-			Timeout: playwright.Float(14000),
+			Timeout: playwright.Float(18000),
 		}); err != nil {
 			log.Fatalf("[build-tutorials] startHeatUntilFinished wait confirm ready: %v", err)
 		}
-		time.Sleep(350 * time.Millisecond)
+		setSimSpeed(page, speedMult)
+		// Let winner horn + finish callout settle before moving to Confirm
+		time.Sleep(2400 * time.Millisecond)
 
 	case "waitHeatFinished":
 		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
@@ -1291,13 +1549,21 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 
 	case "stopHeat":
 		stopLoc := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First()
-		if err := glideAndClickOS(mouse, stopLoc, 860, 300*time.Millisecond, 480*time.Millisecond); err != nil {
+		stopPause := after
+		if stopPause < 2600*time.Millisecond {
+			stopPause = 2600 * time.Millisecond
+		}
+		if err := glideAndClickOS(mouse, stopLoc, 860, 300*time.Millisecond, stopPause); err != nil {
 			log.Fatalf("[build-tutorials] stopHeat: %v", err)
 		}
 
 	case "confirmHeat":
+		confirmPause := after
+		if confirmPause < 550*time.Millisecond {
+			confirmPause = 550 * time.Millisecond
+		}
 		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
-		if err := glideAndClickOS(mouse, confirmLoc, 780, 320*time.Millisecond, 500*time.Millisecond); err != nil {
+		if err := glideAndClickOS(mouse, confirmLoc, 780, 320*time.Millisecond, confirmPause); err != nil {
 			log.Fatalf("[build-tutorials] confirmHeat: %v", err)
 		}
 		if !waitUntilHeatConfirmed(page, 4*time.Second) {
@@ -1346,8 +1612,21 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 	}
 }
 
-func muxNarratedMP4(rawVideoMKV string, clips []beatClip, finalMP4 string) {
+func muxNarratedMP4(
+	rawVideoMKV string,
+	appAudioWAV string,
+	videoZeroAfterAppStart time.Duration,
+	clips []beatClip,
+	finalMP4 string,
+) {
+	rawDurSec := probeDurationSec(rawVideoMKV)
 	args := []string{"-y", "-i", rawVideoMKV}
+	hasAppAudio := appAudioWAV != ""
+	clipBaseIdx := 1
+	if hasAppAudio {
+		args = append(args, "-i", appAudioWAV)
+		clipBaseIdx = 2
+	}
 	for _, c := range clips {
 		args = append(args, "-i", c.wavPath)
 	}
@@ -1355,18 +1634,52 @@ func muxNarratedMP4(rawVideoMKV string, clips []beatClip, finalMP4 string) {
 	var filterParts []string
 	var mixInputs []string
 	for i, c := range clips {
-		inIdx := i + 1
+		inIdx := clipBaseIdx + i
 		lbl := fmt.Sprintf("a%d", i)
 		filterParts = append(filterParts, fmt.Sprintf("[%d:a]adelay=%d|%d[%s]", inIdx, c.offsetMs, c.offsetMs, lbl))
 		mixInputs = append(mixInputs, fmt.Sprintf("[%s]", lbl))
 	}
-	filterParts = append(filterParts, fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[aout]", strings.Join(mixInputs, ""), len(clips)))
+	if hasAppAudio {
+		filterParts = append(
+			filterParts,
+			fmt.Sprintf(
+				"%samix=inputs=%d:normalize=0:dropout_transition=0,apad=whole_dur=%.3f,asplit=2[narr_main][narr_sc]",
+				strings.Join(mixInputs, ""),
+				len(clips),
+				rawDurSec,
+			),
+		)
+		trimMs := videoZeroAfterAppStart.Milliseconds()
+		if trimMs >= 0 {
+			filterParts = append(
+				filterParts,
+				fmt.Sprintf("[1:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,volume=0.88,apad=whole_dur=%.3f[app_aligned]", float64(trimMs)/1000.0, rawDurSec),
+			)
+		} else {
+			delayMs := -trimMs
+			filterParts = append(
+				filterParts,
+				fmt.Sprintf("[1:a]adelay=%d|%d,volume=0.88,apad=whole_dur=%.3f[app_aligned]", delayMs, delayMs, rawDurSec),
+			)
+		}
+		filterParts = append(
+			filterParts,
+			"[app_aligned][narr_sc]sidechaincompress=threshold=0.018:ratio=4:attack=15:release=320[app_duck]",
+		)
+		filterParts = append(
+			filterParts,
+			"[narr_main][app_duck]amix=inputs=2:normalize=0:dropout_transition=0[aout]",
+		)
+	} else {
+		filterParts = append(filterParts, fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[aout]", strings.Join(mixInputs, ""), len(clips)))
+	}
 	filterParts = append(filterParts, "[0:v]gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t[vout]")
 
 	args = append(args,
 		"-filter_complex", strings.Join(filterParts, ";"),
 		"-map", "[vout]",
 		"-map", "[aout]",
+		"-t", fmt.Sprintf("%.3f", rawDurSec),
 		"-fps_mode", "cfr",
 		"-r", "60",
 		"-c:v", "libx264",
