@@ -733,43 +733,47 @@ func resolveTTSEngine(provider, omniChar, omniVoicesDir, omniInstruct, omniRefAu
 
 var (
 	omniPronunciationHintRE = regexp.MustCompile(`\{([^{}|]+)\|([^{}|]+)\}`)
+	omniArpabetHintRE       = regexp.MustCompile(`^[A-Z][A-Z0-9 ]*[0-2][A-Z0-9 ]*$`)
 	omniBracketSpanRE       = regexp.MustCompile(`\[[^\[\]]*\]`)
 	omniWordLiveRE          = regexp.MustCompile(`\b[Ll]ive\b`)
+	omniOnDeviceHyphenRE    = regexp.MustCompile(`(?i)\bon-device\b`)
 	omniSubMillisecRE       = regexp.MustCompile(`(?i)\bsub-milliseconds?\b`)
-	omniMillisecRE          = regexp.MustCompile(`(?i)\bmilliseconds?\b`)
 )
 
-// prepareNarrationForOmniVoice expands inline `{word|CMU ARPABET}` hints into OmniVoice's
-// native `[CMU ARPABET]` phoneme override tags and applies default heteronym/compound fixes
-// outside existing `[...]` spans (for example real-time `"live"` -> `[L AY1 V]` instead of
-// `"leave"`, and `"millisecond"` -> `[M IH1 L IH0 S EH2 K AH0 N D]`).
+// prepareNarrationForOmniVoice expands inline `{word|hint}` pronunciation tags (supporting both
+// phonetic respellings like `{live|lyve}` and CMU ARPAbet overrides like `{bass|B EY1 S}`) and
+// applies default heteronym/compound fixes outside existing `[...]` spans (for example real-time
+// `"live"` -> `"lyve"` instead of `"leave"`, and `"on-device"` -> `"on device"`).
 func prepareNarrationForOmniVoice(text string) string {
 	expanded := omniPronunciationHintRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := omniPronunciationHintRE.FindStringSubmatch(m)
 		if len(sub) < 3 {
 			return m
 		}
-		arpabet := strings.Join(strings.Fields(strings.ToUpper(strings.TrimSpace(sub[2]))), " ")
-		if arpabet == "" {
+		hint := strings.TrimSpace(sub[2])
+		if hint == "" {
 			return sub[1]
 		}
-		return "[" + arpabet + "]"
+		if omniArpabetHintRE.MatchString(hint) {
+			return "[" + strings.Join(strings.Fields(hint), " ") + "]"
+		}
+		return hint
 	})
 
 	rewritePlain := func(seg string) string {
-		seg = omniWordLiveRE.ReplaceAllString(seg, "[L AY1 V]")
-		seg = omniSubMillisecRE.ReplaceAllStringFunc(seg, func(w string) string {
-			if strings.HasSuffix(strings.ToLower(w), "s") {
-				return "[S AH2 B M IH1 L IH0 S EH2 K AH0 N D Z]"
+		seg = omniOnDeviceHyphenRE.ReplaceAllStringFunc(seg, func(w string) string {
+			if len(w) > 0 && w[0] == 'O' {
+				return "On device"
 			}
-			return "[S AH2 B M IH1 L IH0 S EH2 K AH0 N D]"
+			return "on device"
 		})
-		seg = omniMillisecRE.ReplaceAllStringFunc(seg, func(w string) string {
-			if strings.HasSuffix(strings.ToLower(w), "s") {
-				return "[M IH1 L IH0 S EH2 K AH0 N D Z]"
+		seg = omniWordLiveRE.ReplaceAllStringFunc(seg, func(w string) string {
+			if len(w) > 0 && w[0] == 'L' {
+				return "Lyve"
 			}
-			return "[M IH1 L IH0 S EH2 K AH0 N D]"
+			return "lyve"
 		})
+		seg = omniSubMillisecRE.ReplaceAllString(seg, "under one millisecond")
 		return seg
 	}
 

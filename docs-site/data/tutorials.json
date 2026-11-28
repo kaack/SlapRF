@@ -132,8 +132,8 @@
       "tryLabel": "Open Practice",
       "summary": "Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.",
       "youtubeVideoId": "",
-      "durationSec": 199,
-      "durationLabel": "3:19",
+      "durationSec": 210,
+      "durationLabel": "3:30",
       "steps": [
         {
           "id": "detector-modes-and-record-laps",
@@ -144,21 +144,21 @@
         },
         {
           "id": "review-laps-and-auto-label",
-          "startSec": 74,
+          "startSec": 73,
           "badge": "STEP 2 · STEP THROUGH LAPS & AUTO-LABEL RSSI",
           "caption": "Open Lap 1 in Review, adjust crossings, step directly to Lap 2 with Next, and click Auto-Label to restore a missed crossing",
           "narration": "Open Review to inspect each lap's RSSI waveform, step from lap to lap without leaving the editor, and run Auto-Label on any missed crossing."
         },
         {
           "id": "distillation-fine-tune-and-train",
-          "startSec": 114,
+          "startSec": 115,
           "badge": "STEP 3 · DISTILLATION, FINE-TUNING & CUSTOM MODELS",
           "caption": "Download the larger local teacher model for auto-labeling, fine-tune SlapRF Base on your verified laps, or train a custom model from scratch",
           "narration": "Open AI Training to see how the larger local labeler distills data for the compact live 1D CNN, then fine-tune the base model or train a custom model from scratch."
         },
         {
           "id": "enable-trained-ai-model",
-          "startSec": 184,
+          "startSec": 196,
           "badge": "STEP 4 · ENABLE YOUR TRAINED MODEL LIVE",
           "caption": "Return to Track, switch Crossing detector to AI, and select your fine-tuned or custom model for live practice and races",
           "narration": "Return to Track, switch Crossing detector to AI, and choose your newly trained model for live detection."

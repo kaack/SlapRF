@@ -2700,10 +2700,12 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(pickerRow.textContent ?? "").toContain("OneEye");
       expect(reviewPane.querySelector(".rc-panel-header")).toBeNull();
       expect(reviewPane.textContent ?? "").toContain("L1");
-      // L1 & L2 missed T1 (`sectors.length < 2`), so Review highlights them in red with `[data-missed-timers]`!
-      expect(
-        reviewPane.querySelector(".practice-review-row.is-missed-timers [data-missed-timers]")
-      ).not.toBeNull();
+      // L1 & L2 missed T1 (`sectors.length < 2`), so Review shows an amber warning icon (`[data-missed-timers]`) next to the lap without tinting the row red!
+      const missedRow = reviewPane.querySelector<HTMLElement>(".practice-review-row.is-missed-timers")!;
+      const missedIcon = missedRow?.querySelector<HTMLElement>("[data-missed-timers]")!;
+      expect(missedIcon).not.toBeNull();
+      expect(getComputedStyle(missedRow).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect(missedIcon.querySelector("svg")?.getAttribute("width")).toBe("16");
       const reviewBreakRow = reviewPane.querySelector<HTMLElement>("[data-lap-break-row]")!;
       expect(reviewBreakRow).not.toBeNull();
       expect(reviewBreakRow.textContent ?? "").toContain("Break · 1m 35s");

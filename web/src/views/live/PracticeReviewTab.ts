@@ -194,7 +194,7 @@ export class PracticeReviewTab extends Component {
         lap.isBestLap && !inv
           ? `<span class="split-best">${fmtTime(lap.lapTimeSec)}</span>`
           : fmtTime(lap.lapTimeSec);
-      const lapCellHtml = `<strong>L${lap.lapNumber}</strong>${hasMissedTimers ? `<span class="practice-review-missed-icon" data-missed-timers title="${esc(missedTitle)}">${icons.alertTriangle(12)}</span>` : ""}`;
+      const lapCellHtml = `<strong>L${lap.lapNumber}</strong>${hasMissedTimers ? `<span class="practice-review-missed-icon" data-missed-timers title="${esc(missedTitle)}">${icons.alertTriangle(16)}</span>` : ""}`;
       const toggleTitle = inv ? "Restore lap" : "Scratch lap";
       const toggleIconHtml = inv ? icons.reset(13) : icons.ban(13);
       const rowSig = `${lap.lapNumber}:${lap.lapTimeSec}:${inv ? 1 : 0}:${lap.isBestLap ? 1 : 0}:${bestSec}:${secSummary}:${missedTitle}`;
