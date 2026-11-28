@@ -6,7 +6,7 @@
   "tryHash": "#/practice",
   "tryLabel": "Open Practice",
   "summary": "Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.",
-  "youtubeVideoId": "",
+  "youtubeVideoId": "0oh68hD4xjs",
   "outputFile": "ai-crossing-detection-tutorial.mp4",
   "thumbnailFile": "ai-crossing-detection-thumbnail.png",
   "introTitle": "AI Crossing Detection\n& Model Training",

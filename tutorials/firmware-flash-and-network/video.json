@@ -6,7 +6,7 @@
   "tryHash": "#/flasher",
   "tryLabel": "Open Flasher",
   "summary": "Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.",
-  "youtubeVideoId": "",
+  "youtubeVideoId": "wcwPPd62tpY",
   "outputFile": "firmware-flash-and-network-tutorial.mp4",
   "thumbnailFile": "firmware-flash-and-network-thumbnail.png",
   "introTitle": "Flashing Firmware &\nTimer Network Setup",

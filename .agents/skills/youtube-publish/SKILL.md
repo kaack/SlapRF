@@ -1,81 +1,81 @@
 ---
 name: youtube-publish
 description: >-
-  Authenticate with the official YouTube Data API v3 over OAuth 2.0 PKCE, upload SlapRF tutorial
-  MP4s and custom Retina thumbnails directly from the CLI (cmd/publish-youtube) without browser
-  automation, manage the ordered SlapRF Tutorials playlist, and replace updated tutorial videos
-  (upload new version, swap playlist position, unlist superseded video, and sync web/docs catalogs).
-  Activate whenever uploading, replacing, or auditing SlapRF videos on YouTube (@SlapRF).
+  Publish, update, and replace SlapRF tutorial MP4s and custom Retina thumbnails on YouTube
+  (@SlapRF) via cmd/publish-youtube using either (A) a visible desktop Chrome window over Chrome
+  DevTools Protocol (-launch-chrome / -cdp http://127.0.0.1:9223, zero API quota limits) or
+  (B) the official YouTube Data API v3 over OAuth 2.0 PKCE. Manages the ordered SlapRF Tutorials
+  playlist, replaces superseded videos (upload new -> unlist old -> update video.json), and syncs
+  web/docs catalogs. Activate whenever uploading, replacing, or auditing SlapRF videos on YouTube.
 ---
 
 # Publishing & Updating SlapRF YouTube Tutorials (`cmd/publish-youtube`)
 
-Use [main.go](../../cmd/publish-youtube/main.go) (`go run ./cmd/publish-youtube`) to publish new or updated tutorial videos directly to the `@SlapRF` YouTube channel via the **YouTube Data API v3** instead of driving YouTube Studio in a browser.
+[main.go](../../cmd/publish-youtube/main.go) and [cdp_studio.go](../../cmd/publish-youtube/cdp_studio.go) (`go run ./cmd/publish-youtube`) support **two first-class publishing backends** so tutorials can be uploaded, thumbnailed, added to the **`SlapRF Tutorials`** playlist, and replaced cleanly without hitting Antigravity's embedded-webview upload sandbox:
+
+1. **Mode A — Visible Desktop Chrome over CDP (`-launch-chrome` + `-cdp http://127.0.0.1:9223`)**:
+   - Zero Google Cloud project setup and **zero `10,000`-unit/day API quota limits** (can publish 12+ videos + custom thumbnails in a single run).
+   - Launches genuine desktop Chrome with a persistent profile (`~/.config/slaprf/chrome-youtube-profile`) and **no** `--enable-automation` flag so Google Sign-In works normally and stays logged in across sessions.
+2. **Mode B — Official YouTube Data API v3 (`-auth` OAuth 2.0 PKCE)**:
+   - Completely headless HTTP API uploads and replacements (`~1,700` quota units/video -> up to ~5 full video uploads/replacements per day on a free `10,000`-unit Google Cloud project).
 
 ---
 
-## 1. One-Time Google Cloud Desktop OAuth 2.0 Setup
+## Mode A: Visible Desktop Chrome + CDP (`-cdp`)
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) under your Google account (`1ifpv`).
-2. Create or select a project and enable **YouTube Data API v3** (`APIs & Services` -> `Library` -> `YouTube Data API v3` -> `Enable`).
-3. Under `APIs & Services` -> `OAuth consent screen` (`Google Auth Platform`):
-   - User Type: **External** (Testing mode is fine; add your `1ifpv` Gmail address under **Test users**).
-   - Scopes: `.../auth/youtube` and `.../auth/youtube.upload`.
-4. Under `APIs & Services` -> `Credentials` -> `+ Create Credentials` -> **OAuth client ID**:
-   - Application type: **Desktop app**
-   - Download the JSON file and save it to `~/.config/slaprf/youtube_client_secret.json` (or set `SLAPRF_YT_CLIENT_ID` and `SLAPRF_YT_CLIENT_SECRET`).
-5. Run the one-time PKCE loopback login and select the **`@SlapRF`** channel when prompted:
+### 1. Launch Persistent Desktop Chrome & Sign In Once
+```bash
+go run ./cmd/publish-youtube -launch-chrome
+```
+- Opens a normal desktop Chrome window at `https://studio.youtube.com` with remote debugging bound to `127.0.0.1:9223` and profile stored in `~/.config/slaprf/chrome-youtube-profile`.
+- Sign in once to the Google account owning **`@SlapRF`** (if not already signed in from a previous run) and select the **SlapRF** channel.
+
+### 2. Upload All Unpublished Tutorials (or One Specific Video) Over CDP
+```bash
+# Upload every tutorial in tutorials/catalog.json with an empty youtubeVideoId:
+go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials
+
+# Upload only one specific tutorial:
+go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials -id <video-id>
+```
+For each video, `cmd/publish-youtube -cdp` attaches over CDP, uploads `<id>-tutorial.mp4` via `SetInputFiles`, fills the title and `0:00 Overview` chapter description, uploads `<id>-thumbnail.png` (skipping cleanly if phone verification for custom thumbnails is not yet unlocked), checks the **`SlapRF Tutorials`** playlist, marks `Not made for kids` + `Public`, captures the 11-char `youtubeVideoId`, writes it immediately to `tutorials/<id>/video.json`, and syncs `web/src/data/tutorials.json` + `docs-site/data/tutorials.json`.
+
+### 3. Replace an Updated Tutorial & Unlist the Old Version Over CDP
+```bash
+# 1. Re-render locally and get user approval:
+go run ./cmd/build-tutorials -out ./_tutorials -id open-qualifier -update-timestamps
+
+# 2. Upload the new version, mark the previous YouTube video Unlisted, and sync catalogs:
+go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials -replace open-qualifier
+```
+
+---
+
+## Mode B: Headless YouTube Data API v3 (`OAuth 2.0 PKCE`)
+
+### 1. One-Time Google Cloud Desktop OAuth Setup
+1. In [Google Cloud Console](https://console.cloud.google.com/), enable **YouTube Data API v3**.
+2. Configure **OAuth consent screen** (`External`, add your Gmail under **Test users**).
+3. Create **Credentials** -> **OAuth client ID** -> **Desktop app**, and save the JSON to `~/.config/slaprf/youtube_client_secret.json`.
+4. Run one-time PKCE login and pick **`@SlapRF`**:
    ```bash
    go run ./cmd/publish-youtube -auth
    ```
-   - Verifies that the selected channel's handle matches `@SlapRF` (preventing accidental uploads to a personal channel) and caches the refresh token with `0600` permissions in `~/.config/slaprf/youtube_token.json`.
 
-> [!NOTE]
-> **Default YouTube Data API v3 Quota (`10,000` units/day)**:
-> Each `videos.insert` upload costs `1,600` units + `50` (`thumbnails.set`) + `50` (`playlistItems.insert`) = **`1,700` units per video** (~5 video uploads/replacements per day on a free unverified project, resetting at midnight Pacific Time). That covers normal 1–5 video updates easily; only use YouTube Studio web upload if publishing 6+ brand-new videos in a single day without a quota extension.
-
----
-
-## 2. Core CLI Commands
-
-### Preview Titles, Chapters & Planned Actions (`-dry-run`)
+### 2. Publish, Check Status, Adopt Drafts, or Replace via API
 ```bash
+# Preview titles & chapter timestamps without calling YouTube:
 go run ./cmd/publish-youtube -media-dir ./_tutorials -dry-run
-go run ./cmd/publish-youtube -media-dir ./_tutorials -replace open-qualifier -dry-run
-```
 
-### Check Channel & Playlist Sync Status (`-status`)
-```bash
+# Check channel & playlist sync status:
 go run ./cmd/publish-youtube -status
-```
 
-### Publish New Tutorials (`youtubeVideoId == ""`)
-Uploads any video in [catalog.json](../../tutorials/catalog.json) that does not yet have a `youtubeVideoId`, sets its custom `*-thumbnail.png`, inserts it into the **`SlapRF Tutorials`** playlist at its catalog position, writes `youtubeVideoId` + `playlistId` + `playlistUrl`, and syncs `web/src/data/tutorials.json` and `docs-site/data/tutorials.json`:
-```bash
-# Publish all unpublished tutorials in catalog order:
+# Publish new tutorials (up to ~5/day on default 10,000-unit quota):
 go run ./cmd/publish-youtube -media-dir ./_tutorials
 
-# Or publish one specific newly created tutorial:
-go run ./cmd/publish-youtube -media-dir ./_tutorials -id <video-id>
-```
+# Replace an updated tutorial (uploads new -> swaps playlist slot -> unlists old -> syncs catalogs):
+go run ./cmd/publish-youtube -media-dir ./_tutorials -replace <video-id>
 
-### Bulk-Configure 6+ New Videos Without Hitting Daily Upload Quota (`-adopt-drafts`)
-When publishing more than 5 brand-new videos in a single day on a default `10,000`-unit project, drag all `*-tutorial.mp4` files into YouTube Studio's `Upload videos` dialog as drafts (`0` API quota), then run `-adopt-drafts` (`~150` quota units/video) to set all titles, chapter descriptions, custom thumbnails, `Public` visibility, ordered `SlapRF Tutorials` playlist items, and `video.json` IDs automatically:
-```bash
+# Configure 6+ Studio draft uploads in bulk (~150 quota units/video):
 go run ./cmd/publish-youtube -media-dir ./_tutorials -adopt-drafts
-```
-
-### Replace an Updated Tutorial & Unlist the Old Version (`-replace <id>`)
-Whenever a tutorial is re-recorded after UI or narration updates, re-render it first with `cmd/build-tutorials`, get user approval on the local MP4, and run `-replace`:
-```bash
-# 1. Re-render the updated tutorial locally and verify frames/audio:
-go run ./cmd/build-tutorials -out ./_tutorials -id open-qualifier -update-timestamps
-
-# 2. Upload the new MP4 + thumbnail, swap its exact slot in the SlapRF Tutorials playlist,
-#    mark the previous YouTube video as "Unlisted", and sync tutorials/ + web/ + docs-site/:
-go run ./cmd/publish-youtube -media-dir ./_tutorials -replace open-qualifier
-
-# 3. Rebuild Hugo docs if deploying docs, run unit tests, and commit:
-go run ./cmd/build-docs
-go test ./cmd/publish-youtube/... ./internal/tutorialspec/... ./web/...
 ```

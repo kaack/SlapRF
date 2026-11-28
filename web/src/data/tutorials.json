@@ -42,7 +42,7 @@
       "tryHash": "#/flasher",
       "tryLabel": "Open Flasher",
       "summary": "Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "wcwPPd62tpY",
       "durationSec": 187,
       "durationLabel": "3:07",
       "steps": [
@@ -91,7 +91,7 @@
       "tryHash": "#/practice",
       "tryLabel": "Open Practice",
       "summary": "Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "d9pgu0D6Uio",
       "durationSec": 131,
       "durationLabel": "2:11",
       "steps": [
@@ -133,7 +133,7 @@
       "tryHash": "#/practice",
       "tryLabel": "Open Practice",
       "summary": "Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "0oh68hD4xjs",
       "durationSec": 210,
       "durationLabel": "3:30",
       "steps": [
@@ -175,7 +175,7 @@
       "tryHash": "#/debug",
       "tryLabel": "Open Debug View",
       "summary": "Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "2zZTUDwAz_w",
       "durationSec": 105,
       "durationLabel": "1:45",
       "steps": [
@@ -210,7 +210,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "vQSiTBRq6Qg",
       "durationSec": 302,
       "durationLabel": "5:02",
       "steps": [
@@ -266,7 +266,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "y9Bh1ZdUZ18",
       "durationSec": 236,
       "durationLabel": "3:56",
       "steps": [
@@ -308,7 +308,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "thK6HE06d8o",
       "durationSec": 260,
       "durationLabel": "4:20",
       "steps": [
@@ -364,7 +364,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "sGP-Hbh4J8Y",
       "durationSec": 297,
       "durationLabel": "4:57",
       "steps": [
@@ -399,7 +399,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "rfhOnUTbWl8",
       "durationSec": 157,
       "durationLabel": "2:37",
       "steps": [
@@ -434,7 +434,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "fXQq2_jFSq4",
       "durationSec": 157,
       "durationLabel": "2:37",
       "steps": [
@@ -476,7 +476,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "PjSPwOcT7yo",
       "durationSec": 121,
       "durationLabel": "2:01",
       "steps": [
@@ -511,7 +511,7 @@
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
       "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.",
-      "youtubeVideoId": "",
+      "youtubeVideoId": "WNZZiOp_g2o",
       "durationSec": 99,
       "durationLabel": "1:39",
       "steps": [

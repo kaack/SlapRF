@@ -49,7 +49,7 @@
       {{- if $v.youtubeVideoId }}
       <div class="sdt-frame">
         <iframe
-          src="https://www.youtube-nocookie.com/embed/{{ $v.youtubeVideoId }}?rel=0&modestbranding=1"
+          src="https://www.youtube-nocookie.com/embed/{{ $v.youtubeVideoId }}?rel=0&modestbranding=1{{- if $cat.channel.playlistId }}&list={{ $cat.channel.playlistId }}{{- end }}"
           title="{{ $v.title }}"
           loading="lazy"
           referrerpolicy="strict-origin-when-cross-origin"

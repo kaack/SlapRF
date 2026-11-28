@@ -124,11 +124,22 @@ func main() {
 		doStatus     = flag.Bool("status", false, "Print authenticated YouTube channel and playlist sync status without uploading")
 		onlyID       = flag.String("id", "", "Upload only this tutorial ID (if not yet uploaded)")
 		replaceID    = flag.String("replace", "", "Upload a new version of this tutorial ID, swap it in the playlist, and unlist the old video")
-		adoptDrafts  = flag.Bool("adopt-drafts", false, "Match uploaded draft/unlisted videos on the channel by filename stem, apply titles/chapters/thumbnails/playlist order, and sync catalogs (uses ~150 quota units/video instead of 1,700)")
-		privacy      = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
-		dryRun       = flag.Bool("dry-run", false, "Print planned YouTube API operations and chapter descriptions without calling YouTube")
+		adoptDrafts   = flag.Bool("adopt-drafts", false, "Match uploaded draft/unlisted videos on the channel by filename stem, apply titles/chapters/thumbnails/playlist order, and sync catalogs (uses ~150 quota units/video instead of 1,700)")
+		launchChrome  = flag.Bool("launch-chrome", false, "Launch a visible desktop Chrome window with CDP enabled on -cdp-port and exit so the user can sign in once")
+		cdpPort       = flag.Int("cdp-port", 9223, "Remote debugging port used by -launch-chrome")
+		chromeProfile = flag.String("chrome-profile", filepath.Join(cfgDir, "chrome-youtube-profile"), "Persistent Chrome user-data-dir for -launch-chrome")
+		cdpEndpoint   = flag.String("cdp", "", "Attach to a visible Chrome window over CDP (e.g. http://127.0.0.1:9223) and publish via YouTube Studio without API quota limits")
+		privacy       = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
+		dryRun        = flag.Bool("dry-run", false, "Print planned YouTube API operations and chapter descriptions without calling YouTube")
 	)
 	flag.Parse()
+
+	if *launchChrome {
+		if err := LaunchVisibleChromeWithCDP(*cdpPort, *chromeProfile, "https://studio.youtube.com"); err != nil {
+			fatalf("launch chrome: %v", err)
+		}
+		return
+	}
 
 	suite, err := tutorialspec.LoadSuite(*tutorialsDir)
 	if err != nil {
@@ -137,6 +148,13 @@ func main() {
 
 	if *dryRun {
 		runDryRun(suite, *mediaDir, *onlyID, *replaceID, *privacy)
+		return
+	}
+
+	if strings.TrimSpace(*cdpEndpoint) != "" {
+		if err := ExecutePublishOverCDP(strings.TrimSpace(*cdpEndpoint), *tutorialsDir, *mediaDir, *webOut, *docsOut, *onlyID, *replaceID, *privacy, *expectHandle); err != nil {
+			fatalf("%v", err)
+		}
 		return
 	}
 
@@ -265,11 +283,19 @@ func BuildYouTubeTitle(v tutorialspec.VideoSpec) string {
 	return strings.TrimSpace(raw[:100])
 }
 
-// BuildYouTubeDescription generates a YouTube description with try-link, docs link, and `0:00 Overview` chapters.
+// BuildYouTubeDescription generates a YouTube-compliant description (<= 4800 chars, no `<` or `>`,
+// and `0:00 Overview` chapters; omits external `https://` URLs by default so new channels without
+// YouTube Advanced Features verification never show a red external-link warning).
 func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 	chapters := make([]string, 0, len(v.Steps)+1)
 	chapters = append(chapters, "0:00 Overview")
 	acronyms := []string{"Rssi", "Vtx", "Ai", "Dsp", "Usb", "Poe", "Rf", "1D", "Cnn", "Pa", "Dnc", "Dns"}
+	sanitize := func(s string) string {
+		s = strings.ReplaceAll(s, "\u2014", "-")
+		s = strings.ReplaceAll(s, "<", "")
+		s = strings.ReplaceAll(s, ">", "")
+		return strings.TrimSpace(s)
+	}
 	for _, st := range v.Steps {
 		badge := st.Badge
 		if idx := strings.Index(badge, "·"); idx >= 0 {
@@ -280,23 +306,18 @@ func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 			badge = strings.ReplaceAll(badge, acr, strings.ToUpper(acr))
 		}
 		badge = strings.ReplaceAll(badge, "Vs ", "vs. ")
-		capClean := strings.ReplaceAll(strings.TrimSpace(st.Caption), "\u2014", "-")
-		badge = strings.ReplaceAll(badge, "\u2014", "-")
+		capClean := sanitize(st.Caption)
+		badge = sanitize(badge)
 		m := st.StartSec / 60
 		s := st.StartSec % 60
 		chapters = append(chapters, fmt.Sprintf("%d:%02d %s: %s", m, s, badge, capClean))
 	}
-	summary := strings.ReplaceAll(tutorialspec.StripPronunciationHints(strings.TrimSpace(v.Summary)), "\u2014", "-")
-	tryURL := "https://slaprf.app/"
-	if strings.TrimSpace(v.TryHash) != "" {
-		tryURL += strings.TrimSpace(v.TryHash)
+	summary := sanitize(tutorialspec.StripPronunciationHints(v.Summary))
+	desc := fmt.Sprintf("%s\n\nChapters:\n%s", summary, strings.Join(chapters, "\n"))
+	if len(desc) > 4800 {
+		desc = strings.TrimSpace(desc[:4800])
 	}
-	return fmt.Sprintf(
-		"%s\n\nTry SlapRF in your browser or download SlapRF Portable: %s\nDocumentation: https://slaprf.app/docs/tutorials/\n\nChapters:\n%s",
-		summary,
-		tryURL,
-		strings.Join(chapters, "\n"),
-	)
+	return desc
 }
 
 func runDryRun(suite *tutorialspec.Suite, mediaDir, onlyID, replaceID, privacy string) {

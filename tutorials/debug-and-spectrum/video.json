@@ -6,7 +6,7 @@
   "tryHash": "#/debug",
   "tryLabel": "Open Debug View",
   "summary": "Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.",
-  "youtubeVideoId": "",
+  "youtubeVideoId": "2zZTUDwAz_w",
   "outputFile": "debug-and-spectrum-tutorial.mp4",
   "thumbnailFile": "debug-and-spectrum-thumbnail.png",
   "introTitle": "Debug View &\nSpectrum Analyzer",
