@@ -6161,9 +6161,10 @@ func (e *Engine) ensureRoundHeatCountLocked(roundID string, desired int) []*doma
 			out = append(out, &e.raceState.Heats[i])
 		}
 	}
-	// Refresh heat titles ("Round 1 · Heat 1" vs "Round 2")
+	// Refresh heat titles ("Round 1 · Heat 1" vs single-heat bracket round; Qualifying rounds always show "· Heat N")
+	isQualRound := r.StageFormat == domain.FormatQualifying || r.BracketLane == "qualifying"
 	for idx, h := range out {
-		if len(out) == 1 {
+		if len(out) == 1 && !isQualRound {
 			h.Title = r.Title
 		} else {
 			h.Title = fmt.Sprintf("%s · Heat %d", r.Title, idx+1)
@@ -7033,11 +7034,12 @@ func (e *Engine) readjustUncompletedHeatsInPartialRoundLocked(
 			finalizeEditedHeatState(uh, stgSettings.QualifyingMetric)
 		}
 
+		isQualRound := r.StageFormat == domain.FormatQualifying || r.BracketLane == "qualifying"
 		idxInRound := 0
 		for i := range e.raceState.Heats {
 			if e.raceState.Heats[i].RoundID == roundID {
 				idxInRound++
-				if totalRoundHeats == 1 {
+				if totalRoundHeats == 1 && !isQualRound {
 					e.raceState.Heats[i].Title = r.Title
 				} else {
 					e.raceState.Heats[i].Title = fmt.Sprintf("%s · Heat %d", r.Title, idxInRound)
@@ -7114,11 +7116,12 @@ func (e *Engine) readjustUncompletedHeatsInPartialRoundLocked(
 				unstartedPtrs[dst].State = domain.HeatWaiting
 			}
 		}
+		isQualRound := r.StageFormat == domain.FormatQualifying || r.BracketLane == "qualifying"
 		idxInRound := 0
 		for i := range e.raceState.Heats {
 			if e.raceState.Heats[i].RoundID == roundID {
 				idxInRound++
-				if totalRoundHeats == 1 {
+				if totalRoundHeats == 1 && !isQualRound {
 					e.raceState.Heats[i].Title = r.Title
 				} else {
 					e.raceState.Heats[i].Title = fmt.Sprintf("%s · Heat %d", r.Title, idxInRound)

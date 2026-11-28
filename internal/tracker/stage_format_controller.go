@@ -1645,11 +1645,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 					th.TargetLaps = settings.TargetLaps
 					th.TimeLimitSec = settings.TimeLimitSec
 					th.ShortLabel = fmt.Sprintf("Q%d-H%d", r.Round, hi+1)
-					if len(targetHeats) == 1 {
-						th.Title = r.Title
-					} else {
-						th.Title = fmt.Sprintf("%s · Heat %d", r.Title, hi+1)
-					}
+					th.Title = fmt.Sprintf("%s · Heat %d", r.Title, hi+1)
 				}
 				populateQualifyingRoundHeatsFromGrid(targetHeats, grid, seatChannels, seedBySlot, r.Round, hasInPortal, settings.QualifyingMetric)
 			}

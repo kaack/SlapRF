@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"strings"
 	"testing"
 
 	"slaprf/internal/domain"
@@ -575,6 +576,9 @@ func TestStructuredQualifyingMaxHeatsPerPilotAndAddHeatRules(t *testing.T) {
 	}
 	if q3Heat.ID == "" {
 		t.Fatalf("expected Q3-H1 created for late Pilot 8")
+	}
+	if !strings.HasSuffix(q3Heat.Title, " · Heat 1") {
+		t.Fatalf("expected single-heat qualifying round title to end with ' · Heat 1', got %q", q3Heat.Title)
 	}
 	seatedInQ3 := 0
 	hasPilot8 := false

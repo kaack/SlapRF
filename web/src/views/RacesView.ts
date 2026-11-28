@@ -10059,7 +10059,11 @@ export class RacesView extends Component {
         ? `Lap timing announcements on (${isQualHeat ? "Qualifier" : "Race"}) — click to turn off`
         : `Lap timing announcements off (${isQualHeat ? "Qualifier" : "Race"}) — click to turn on`;
 
-    const rawHeatTitle = (heat.title || heat.shortLabel || "Heat").trim();
+    let rawHeatTitle = (heat.title || heat.shortLabel || "Heat").trim();
+    if (isQualHeat && !/\b(?:Heat|Pack)\s+\d+/i.test(rawHeatTitle)) {
+      const hNumMatch = /-H(\d+)$/i.exec(heat.shortLabel || "") || /-(\d+)$/.exec(heat.id || "");
+      rawHeatTitle = `${rawHeatTitle} · Heat ${hNumMatch ? hNumMatch[1] : "1"}`;
+    }
     const parenMatch = rawHeatTitle.match(/\(([^)]+)\)\s*$/);
     const parenRule = parenMatch ? parenMatch[1].trim() : "";
     let mobileHeatTitle = rawHeatTitle.replace(/\s*\([^)]*\)\s*$/, "").trim();
@@ -10085,7 +10089,7 @@ export class RacesView extends Component {
                   <span class="rc-lbl-short">Heat ${heat.order} of ${race.heats.length}</span>
                 </div>
                 <div class="race-cockpit-title-row">
-                  <h2><span class="rc-lbl-full">${esc(heat.title)}</span><span class="rc-lbl-short">${esc(mobileHeatTitle)}</span></h2>
+                  <h2><span class="rc-lbl-full">${esc(rawHeatTitle)}</span><span class="rc-lbl-short">${esc(mobileHeatTitle)}</span></h2>
                   ${this.renderHeatGraphJumpBtn(heat, { iconSize: 14 })}
                   <span class="race-state-pill ${effectiveBadge.cls} rc-hide-mobile"><span>${esc(effectiveBadge.label)}</span></span>
                   ${heat.note ? `<span class="note">${esc(heat.note)}</span>` : ""}
