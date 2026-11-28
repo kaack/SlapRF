@@ -144,10 +144,10 @@
       "categoryLabel": "Race Setup & Finals",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Set up a Single Elimination bracket, watch the graph dynamically reshape as pilots check in, handle mid-race walk-ups when seats remain vs. after Round 1 closes, and crown the champion.",
+      "summary": "Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 194,
-      "durationLabel": "3:14",
+      "durationSec": 215,
+      "durationLabel": "3:35",
       "steps": [
         {
           "id": "create-single-elim",
@@ -159,30 +159,37 @@
         {
           "id": "dynamic-graph-reshaping",
           "startSec": 43,
-          "badge": "STEP 2 · DYNAMIC GRAPH RESHAPING",
-          "caption": "Check in pilots on the Pilots Roster card and watch Single Elimination adapt to the field size",
-          "narration": "Toggle pilots on inside the Pilots Roster card and watch the Single Elimination graph reshape automatically as turnout grows."
+          "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
+          "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
+          "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals."
         },
         {
-          "id": "track-and-heat-one",
-          "startSec": 66,
-          "badge": "STEP 3 · TRACK & SEMIFINAL 1",
-          "caption": "Confirm Single Timer T1 in Track and run Semifinal 1",
-          "narration": "Verify Single Timer T1 in Track, then open Run and complete Semifinal 1."
+          "id": "track-and-quarterfinal-one",
+          "startSec": 80,
+          "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
+          "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
+          "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1."
         },
         {
-          "id": "mid-race-checkin",
-          "startSec": 104,
-          "badge": "STEP 4 · MID-RACE WALK-UP ENTRY",
-          "caption": "Check in a 7th pilot while Semifinal 2 still has an open seat, then see entry lock once Round 1 closes",
-          "narration": "Check in a late seventh pilot while Semifinal 2 still has an open seat, run Semifinal 2, and see why an eighth pilot cannot enter once Round 1 is over."
+          "id": "mid-race-checkin-and-entry-lock",
+          "startSec": 118,
+          "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
+          "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
+          "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes."
+        },
+        {
+          "id": "mid-race-dropout-and-semifinals",
+          "startSec": 158,
+          "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
+          "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
+          "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals."
         },
         {
           "id": "finals-and-champion",
-          "startSec": 157,
-          "badge": "STEP 5 · FINALS & CHAMPION",
-          "caption": "Run the four-pilot Single Final and crown the Single Elimination champion",
-          "narration": "Return to Run to race the four advancing finalists and crown your Single Elimination champion."
+          "startSec": 190,
+          "badge": "STEP 6 · GRAND FINAL & CHAMPION",
+          "caption": "Run the four-pilot Grand Final and crown the Single Elimination champion",
+          "narration": "Run the four-pilot Grand Final and crown your Single Elimination champion."
         }
       ]
     },
@@ -237,8 +244,8 @@
           "id": "setup-chase-the-ace",
           "startSec": 14,
           "badge": "STEP 1 · CHASE THE ACE RULES",
-          "caption": "Select Chase the Ace, check in four finalists, and inspect the First to 2 Wins rule",
-          "narration": "Create a race, select Chase the Ace, check in four finalists on the Pilots Roster card, and verify the First to 2 Wins rule."
+          "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
+          "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins."
         },
         {
           "id": "game-one-first-ace",
@@ -320,9 +327,9 @@
         {
           "id": "run-heat-to-finished",
           "startSec": 14,
-          "badge": "STEP 1 · FINISH HEAT & HOLD BEFORE CONFIRM",
-          "caption": "Stage a four-pilot race heat, run it to Finished, and pause before clicking Confirm Heat",
-          "narration": "Create a four-pilot race heat, run it until all pilots finish, and pause on the pre-confirm Flight Line."
+          "badge": "STEP 1 · HOLD BEFORE CONFIRM HEAT",
+          "caption": "Pause on the Flight Line right after a heat finishes so you can verify RSSI crossings before confirming",
+          "narration": "Right after a heat finishes, pause before clicking Confirm Heat so you can verify any pilot's recorded RSSI chart."
         },
         {
           "id": "inspect-rssi-chart",

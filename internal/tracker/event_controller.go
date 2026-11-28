@@ -6279,14 +6279,10 @@ func (e *Engine) ensureRoundHeatCountLocked(roundID string, desired int) []*doma
 			out = append(out, &e.raceState.Heats[i])
 		}
 	}
-	// Refresh heat titles ("Round 1 · Heat 1" vs single-heat bracket round; Qualifying rounds always show "· Heat N")
+	// Refresh heat titles ("Semifinal · Heat 1" / "Round 1 · Heat 1" vs single-heat bracket round; Qualifying rounds always show "· Heat N")
 	isQualRound := r.StageFormat == domain.FormatQualifying || r.BracketLane == "qualifying"
 	for idx, h := range out {
-		if len(out) == 1 && !isQualRound {
-			h.Title = r.Title
-		} else {
-			h.Title = fmt.Sprintf("%s · Heat %d", r.Title, idx+1)
-		}
+		h.Title = race.FormatRoundHeatTitle(r.Title, idx+1, len(out), isQualRound)
 		h.StageName = r.Title
 	}
 	return out
@@ -7195,11 +7191,7 @@ func (e *Engine) readjustUncompletedHeatsInPartialRoundLocked(
 		for i := range e.raceState.Heats {
 			if e.raceState.Heats[i].RoundID == roundID {
 				idxInRound++
-				if totalRoundHeats == 1 && !isQualRound {
-					e.raceState.Heats[i].Title = r.Title
-				} else {
-					e.raceState.Heats[i].Title = fmt.Sprintf("%s · Heat %d", r.Title, idxInRound)
-				}
+				e.raceState.Heats[i].Title = race.FormatRoundHeatTitle(r.Title, idxInRound, totalRoundHeats, isQualRound)
 			}
 		}
 		return
@@ -7277,11 +7269,7 @@ func (e *Engine) readjustUncompletedHeatsInPartialRoundLocked(
 		for i := range e.raceState.Heats {
 			if e.raceState.Heats[i].RoundID == roundID {
 				idxInRound++
-				if totalRoundHeats == 1 && !isQualRound {
-					e.raceState.Heats[i].Title = r.Title
-				} else {
-					e.raceState.Heats[i].Title = fmt.Sprintf("%s · Heat %d", r.Title, idxInRound)
-				}
+				e.raceState.Heats[i].Title = race.FormatRoundHeatTitle(r.Title, idxInRound, totalRoundHeats, isQualRound)
 			}
 		}
 	}

@@ -3331,6 +3331,71 @@ func SyncRoundsMetadata(st *domain.RaceTournamentState) {
 	})
 	st.Rounds = out
 
+	// In non-custom Single Elimination stages (stages with a Finals round and no Redemption/Losers lane),
+	// label the bracket rounds leading into Finals as Quarterfinals -> Semifinals (or Semifinals for 2-round brackets)
+	// and keep heat titles in lockstep ("Semifinal · Heat 1", "Quarterfinal · Heat 1").
+	if st.TemplateID != "custom" {
+		hasLosersByStage := make(map[int]bool)
+		hasFinalsByStage := make(map[int]bool)
+		winnersByStage := make(map[int][]int)
+		heatIndicesByRound := make(map[string][]int)
+		for hi := range st.Heats {
+			heatIndicesByRound[st.Heats[hi].RoundID] = append(heatIndicesByRound[st.Heats[hi].RoundID], hi)
+		}
+		for ri := range st.Rounds {
+			r := &st.Rounds[ri]
+			if domain.IsStagePortalRoundID(r.ID) || strings.HasPrefix(r.ID, "mgp-r") {
+				continue
+			}
+			switch r.BracketLane {
+			case "losers":
+				hasLosersByStage[r.StageIndex] = true
+			case "finals":
+				hasFinalsByStage[r.StageIndex] = true
+			case "winners":
+				winnersByStage[r.StageIndex] = append(winnersByStage[r.StageIndex], ri)
+			}
+		}
+		for sIdx, wIdxs := range winnersByStage {
+			if hasLosersByStage[sIdx] || !hasFinalsByStage[sIdx] || len(wIdxs) == 0 {
+				continue
+			}
+			nW := len(wIdxs)
+			for pos, ri := range wIdxs {
+				r := &st.Rounds[ri]
+				hIdxs := heatIndicesByRound[r.ID]
+				hCount := len(hIdxs)
+				distFromFinals := nW - pos
+				var wantRoundTitle string
+				switch {
+				case distFromFinals == 1:
+					if hCount == 1 {
+						wantRoundTitle = "Semifinal"
+					} else {
+						wantRoundTitle = "Semifinals"
+					}
+				case distFromFinals == 2 && hCount <= 4:
+					if hCount == 1 {
+						wantRoundTitle = "Quarterfinal"
+					} else {
+						wantRoundTitle = "Quarterfinals"
+					}
+				default:
+					wantRoundTitle = fmt.Sprintf("Round %d", pos+1)
+				}
+				if isAutoSingleElimRoundTitle(r.Title) {
+					r.Title = wantRoundTitle
+				}
+				for k, hi := range hIdxs {
+					h := &st.Heats[hi]
+					if isAutoSingleElimHeatTitle(h.Title) {
+						h.Title = FormatRoundHeatTitle(r.Title, k+1, hCount, false)
+					}
+				}
+			}
+		}
+	}
+
 	roundByID := make(map[string]*domain.RaceRound, len(st.Rounds))
 	stages := make(map[int]bool)
 	for i := range st.Rounds {
@@ -3825,4 +3890,49 @@ func defaultRoundTitle(lane string, round int, col int) string {
 	default:
 		return fmt.Sprintf("Round %d", col)
 	}
+}
+
+// FormatRoundHeatTitle builds the per-heat title for a round (converting plural "Semifinals" / "Quarterfinals"
+// round headers into singular "Semifinal · Heat N" / "Quarterfinal · Heat N" titles in Race Control).
+func FormatRoundHeatTitle(roundTitle string, heatIdx int, totalHeats int, isQualRound bool) string {
+	trimmed := strings.TrimSpace(roundTitle)
+	singular := trimmed
+	switch {
+	case strings.EqualFold(trimmed, "Semifinals") || strings.EqualFold(trimmed, "Semi-Finals"):
+		singular = "Semifinal"
+	case strings.EqualFold(trimmed, "Quarterfinals") || strings.EqualFold(trimmed, "Quarter-Finals"):
+		singular = "Quarterfinal"
+	}
+	if totalHeats == 1 && !isQualRound {
+		return singular
+	}
+	return fmt.Sprintf("%s · Heat %d", singular, heatIdx)
+}
+
+func isAutoSingleElimRoundTitle(t string) bool {
+	s := strings.TrimSpace(t)
+	if s == "" ||
+		strings.EqualFold(s, "Semifinals") ||
+		strings.EqualFold(s, "Semifinal") ||
+		strings.EqualFold(s, "Semi-Finals") ||
+		strings.EqualFold(s, "Semi-Final") ||
+		strings.EqualFold(s, "Quarterfinals") ||
+		strings.EqualFold(s, "Quarterfinal") ||
+		strings.EqualFold(s, "Quarter-Finals") ||
+		strings.EqualFold(s, "Quarter-Final") {
+		return true
+	}
+	return strings.HasPrefix(s, "Winners R") || strings.HasPrefix(s, "Round ")
+}
+
+func isAutoSingleElimHeatTitle(t string) bool {
+	s := strings.TrimSpace(t)
+	if s == "" {
+		return true
+	}
+	base := s
+	if idx := strings.Index(s, " · Heat "); idx >= 0 {
+		base = strings.TrimSpace(s[:idx])
+	}
+	return isAutoSingleElimRoundTitle(base) || strings.HasPrefix(base, "Winners Round ")
 }

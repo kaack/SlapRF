@@ -161,6 +161,17 @@ export function formatSpokenHeatLabel(heat: {
   if ((m = /^(?:F\d+-)?GF-H?(\d+)$/i.exec(code))) {
     return Number(m[1]) > 1 ? `Grand Final, Heat ${m[1]}` : "Grand Final";
   }
+  const rawTitle = (heat.title || "").trim();
+  if ((m = /^(Semi|Quarter)-?Finals?\s*[·—-]\s*Heat\s+(\d+)/i.exec(rawTitle))) {
+    const kind = m[1].toLowerCase() === "quarter" ? "Quarterfinal" : "Semifinal";
+    return `${kind}, Heat ${m[2]}`;
+  }
+  if (/^Semifinals?$|^Semi-Finals?$/i.test(rawTitle)) {
+    return "Semifinal";
+  }
+  if (/^Quarterfinals?$|^Quarter-Finals?$/i.test(rawTitle)) {
+    return "Quarterfinal";
+  }
   if ((m = /^W(\d+)-H?(\d+)$/i.exec(code))) {
     return `Winners Round ${m[1]}, Heat ${m[2]}`;
   }
@@ -168,7 +179,7 @@ export function formatSpokenHeatLabel(heat: {
     return `Redemption Round ${m[1]}, Heat ${m[2]}`;
   }
   if ((m = /^SF-H?(\d+)$/i.exec(code))) {
-    return `Semi-Final, Heat ${m[1]}`;
+    return `Semifinal, Heat ${m[1]}`;
   }
   if ((m = /^(OQ|ZQ)-H?(\d+)$/i.exec(code))) {
     const prefixName = m[1].toUpperCase() === "ZQ" ? "Zippy Q" : "Open Qualifier";
@@ -182,8 +193,8 @@ export function formatSpokenHeatLabel(heat: {
   if ((m = /^R(\d+)-H?(\d+)$/i.exec(code))) {
     return `Round ${m[1]}, Heat ${m[2]}`;
   }
-  const rawTitle = (heat.title || code).trim();
-  return rawTitle
+  const fallbackTitle = (rawTitle || code).trim();
+  return fallbackTitle
     .replace(/\bQualifying\s+R(\d+)\b/gi, "Qualifying Round $1")
     .replace(/\bWinners\s+R(\d+)\b/gi, "Winners Round $1")
     .replace(/\b(?:Redemption|Losers)\s+R(\d+)\b/gi, "Redemption Round $1")

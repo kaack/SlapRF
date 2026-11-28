@@ -17,6 +17,13 @@
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 10,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+    },
+    "startHash": "#/races"
+  },
   "steps": [
     {
       "id": "create-double-elim",
@@ -118,21 +125,15 @@
           ]
         },
         {
-          "stageDirection": "Dismiss the switcher tip and fit the graph view.",
-          "narration": "Click Got it to view the starting bracket.",
-          "actionTiming": "after_narration",
+          "stageDirection": "Fit the starting Double Elimination graph (no switcher hint bubble).",
+          "narration": "With zero pilots checked in, the Double Elimination graph starts with placeholder seed slots.",
           "holdMs": 350,
           "actions": [
             {
               "type": "clickIfVisible",
-              "selector": "button[data-setup-intro-act=\"dismiss\"]",
-              "pauseAfterMs": 240
-            },
-            {
-              "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 280
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 260
             }
           ]
         },
@@ -415,44 +416,20 @@
           ]
         },
         {
-          "stageDirection": "With Winners R2 (Winners Final) staged, pre-hover Start Heat while narrator speaks, then click Start Heat.",
-          "narration": "With Winners Round 2 staged, click Start Heat.",
-          "actionTiming": "after_narration",
-          "holdMs": 250,
+          "stageDirection": "Fast-forward (5x speedrun) Winners Round 2 and Redemption Round 2 while narrator explains we are speeding up to reach the Championship Finals.",
+          "narration": "For the sake of this video, I am going to speed up through Winners Round 2 and Redemption Round 2 so we can reach the Championship Finals.",
+          "speedrunMultiplier": 5,
+          "holdMs": 450,
           "actions": [
             {
               "type": "startHeatUntilFinished"
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so top 2 advance to Finals and bottom 2 drop to Redemption R2.",
-          "narration": "Click Confirm Heat to send the top two straight to Finals and drop third and fourth into Redemption Round 2.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
+            },
             {
               "type": "confirmHeat"
-            }
-          ]
-        },
-        {
-          "stageDirection": "With Redemption R2 staged, pre-hover Start Heat while narrator speaks, then click Start Heat.",
-          "narration": "Now click Start Heat for Redemption Round 2.",
-          "actionTiming": "after_narration",
-          "holdMs": 250,
-          "actions": [
+            },
             {
               "type": "startHeatUntilFinished"
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to send the top 2 into Finals.",
-          "narration": "And click Confirm Heat to send the top two survivors into the remaining Finals seats.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
+            },
             {
               "type": "confirmHeat"
             }

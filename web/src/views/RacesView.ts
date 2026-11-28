@@ -8301,6 +8301,16 @@ export class RacesView extends Component {
 
     const seatLabelBySlot = new Map<number, string>();
     for (const h of stageHeats) {
+      if (h.state === "confirmed") continue;
+      for (const s of h.seats) {
+        if (s.pilotSlotIndex > 0 && s.status !== "dns" && !seatLabelBySlot.has(s.pilotSlotIndex)) {
+          const chLbl = formatBandChannelShort(s.band, s.channel) || `R${s.channel}`;
+          seatLabelBySlot.set(s.pilotSlotIndex, `${h.shortLabel} · ${chLbl}`);
+        }
+      }
+    }
+    for (let hi = stageHeats.length - 1; hi >= 0; hi--) {
+      const h = stageHeats[hi];
       for (const s of h.seats) {
         if (s.pilotSlotIndex > 0 && s.status !== "dns" && !seatLabelBySlot.has(s.pilotSlotIndex)) {
           const chLbl = formatBandChannelShort(s.band, s.channel) || `R${s.channel}`;
@@ -10076,6 +10086,8 @@ export class RacesView extends Component {
     if (mobileHeatTitle.length > 16) {
       mobileHeatTitle = mobileHeatTitle
         .replace(/\bChase\s+the\s+Ace\s+Finals\b/gi, "Finals")
+        .replace(/\bQuarterfinals?\b/gi, "QF")
+        .replace(/\bSemifinals?\b/gi, "SF")
         .replace(/\bWinners\s+Round\s+(\d+)\b/gi, "Winners R$1")
         .replace(/\bLosers\s+Round\s+(\d+)\b/gi, "Losers R$1")
         .replace(/\bQualifier\s+Round\s+(\d+)\b/gi, "Qualifier R$1")

@@ -17,123 +17,96 @@
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 10,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Saturday Heat Review"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/bracket:edit",
+        "body": {
+          "action": "apply_template",
+          "templateId": "single_elimination"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/1",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/2",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/3",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/4",
+        "body": {
+          "checkedIn": true
+        }
+      }
+    ],
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+        "pauseAfterMs": 220
+      },
+      {
+        "type": "startHeatUntilFinished"
+      }
+    ]
+  },
   "steps": [
     {
       "id": "run-heat-to-finished",
       "startSec": 14,
-      "badge": "STEP 1 · FINISH HEAT & HOLD BEFORE CONFIRM",
-      "caption": "Stage a four-pilot race heat, run it to Finished, and pause before clicking Confirm Heat",
-      "narration": "Create a four-pilot race heat, run it until all pilots finish, and pause on the pre-confirm Flight Line.",
+      "badge": "STEP 1 · HOLD BEFORE CONFIRM HEAT",
+      "caption": "Pause on the Flight Line right after a heat finishes so you can verify RSSI crossings before confirming",
+      "narration": "Right after a heat finishes, pause before clicking Confirm Heat so you can verify any pilot's recorded RSSI chart.",
       "beats": [
         {
-          "stageDirection": "Create 'Saturday Heat Review', choose Single Elimination in Visual Nodes, check in four pilots on Pilots Roster, and open Run.",
-          "narration": "Here we create a four-pilot race in Setup, check in four pilots, and open the Run tab.",
-          "holdMs": 400,
-          "actions": [
-            {
-              "type": "fill",
-              "selector": "[data-race-dir-search]",
-              "value": "Saturday Heat Review",
-              "typeDelayMs": 46,
-              "pauseAfterMs": 140
-            },
-            {
-              "type": "click",
-              "selector": "button[data-race-act=\"create-race-inline\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 220
-            },
-            {
-              "type": "click",
-              "selector": "button[data-race-act=\"open-race-format\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 300
-            },
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"single_elimination\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 200
-            },
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 280
-            },
-            {
-              "type": "click",
-              "selector": "button[data-pick-setup-view=\"graph\"]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 180
-            },
-            {
-              "type": "click",
-              "selector": "button[data-setup-view-confirm]",
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 280
-            },
-            {
-              "type": "clickIfVisible",
-              "selector": "button[data-setup-intro-act=\"dismiss\"]",
-              "pauseAfterMs": 180
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
-              "glideMs": 300,
-              "pauseBeforeMs": 100,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
-              "glideMs": 300,
-              "pauseBeforeMs": 100,
-              "pauseAfterMs": 120
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
-              "glideMs": 300,
-              "pauseBeforeMs": 100,
-              "pauseAfterMs": 180
-            },
-            {
-              "type": "click",
-              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 260
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run the heat until Finished (without confirming yet).",
-          "narration": "Click Start Heat and run the race until the heat finishes.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
-            {
-              "type": "startHeatUntilFinished"
-            }
-          ]
-        },
-        {
-          "stageDirection": "Hover Confirm Heat and the Flight Line waveform buttons while explaining why you review discrepancies before confirming.",
-          "narration": "Before clicking Confirm Heat, if a pilot questions a missed gate pass or an early trigger, you can inspect their recorded RSSI chart right from the Flight Line.",
-          "holdMs": 450,
+          "stageDirection": "Starting right on the finished pre-confirm Flight Line (prepared by preSetup), hover Confirm Heat and Pilot 1's waveform button.",
+          "narration": "Here our four-pilot heat has just finished and Confirm Heat is ready. Before confirming, if a pilot questions a missed gate pass or an early trigger, you can inspect their recorded RSSI chart right from the Flight Line.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "hover",
+              "selector": "button[data-ctrl=\"confirm\"]",
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
               "selector": "button[data-open-lap-editor=\"1\"]",
-              "pauseAfterMs": 550
+              "pauseAfterMs": 480
             }
           ]
         }

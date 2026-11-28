@@ -183,13 +183,17 @@ func (s *Server) handleGetSim(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handlePatchSim(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Running         *bool `json:"running,omitempty"`
-		SpeedMultiplier *int  `json:"speedMultiplier,omitempty"`
-		TrackWalker     *bool `json:"trackWalker,omitempty"`
+		Running         *bool  `json:"running,omitempty"`
+		SpeedMultiplier *int   `json:"speedMultiplier,omitempty"`
+		TrackWalker     *bool  `json:"trackWalker,omitempty"`
+		Seed            *int64 `json:"seed,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.Seed != nil {
+		s.simulator.SetSeed(*body.Seed)
 	}
 	if body.Running != nil && s.simulator.IsRunning() != *body.Running {
 		s.simulator.SetRunning(*body.Running)

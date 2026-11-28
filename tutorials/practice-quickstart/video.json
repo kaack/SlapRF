@@ -17,6 +17,10 @@
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 8,
+  "uiScale": 1.4,
+  "preSetup": {
+    "startHash": "#/network"
+  },
   "steps": [
     {
       "id": "connect-timer-network",
@@ -26,21 +30,8 @@
       "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status.",
       "beats": [
         {
-          "stageDirection": "Click Network in the left navigation rail to open the hardware connection and topology page.",
-          "narration": "Once you have flashed your timer, open Network in the sidebar to connect your SlapRF Hub or USB timer.",
-          "holdMs": 450,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "a[href=\"#/network\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 360
-            }
-          ]
-        },
-        {
-          "stageDirection": "Hover the connected topology slot and the Connected · H1 status pill in the top bar.",
-          "narration": "Verify your timer appears in the topology card and shows Connected in the top status bar.",
+          "stageDirection": "On Network (opened via preSetup), hover the connected topology slot and the Connected · H1 status card.",
+          "narration": "Once you have flashed your timer, open Network in the sidebar and verify your timer appears in the topology card as Connected.",
           "holdMs": 500,
           "actions": [
             {

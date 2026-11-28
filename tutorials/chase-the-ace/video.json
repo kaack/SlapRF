@@ -17,148 +17,87 @@
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 10,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Friday Ace Shootout"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/bracket:edit",
+        "body": {
+          "action": "apply_template",
+          "templateId": "chase_the_ace"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/1",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/2",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/3",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/4",
+        "body": {
+          "checkedIn": true
+        }
+      }
+    ],
+    "startHash": "#/races"
+  },
   "steps": [
     {
       "id": "setup-chase-the-ace",
       "startSec": 14,
       "badge": "STEP 1 · CHASE THE ACE RULES",
-      "caption": "Select Chase the Ace, check in four finalists, and inspect the First to 2 Wins rule",
-      "narration": "Create a race, select Chase the Ace, check in four finalists on the Pilots Roster card, and verify the First to 2 Wins rule.",
+      "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
+      "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins.",
       "beats": [
         {
-          "stageDirection": "On the clean Race directory, focus the event name input and type 'Friday Ace Shootout'.",
-          "narration": "In the Race tab, enter a name for your Chase the Ace shootout.",
-          "holdMs": 400,
-          "actions": [
-            {
-              "type": "fill",
-              "selector": "[data-race-dir-search]",
-              "value": "Friday Ace Shootout",
-              "typeDelayMs": 52,
-              "pauseAfterMs": 160
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Add to create the race row.",
-          "narration": "Click Add to create the race.",
-          "holdMs": 350,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-race-act=\"create-race-inline\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 260
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Setup while narrator speaks, then click Setup.",
-          "narration": "Then click Setup.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-race-act=\"open-race-format\"]",
-              "pauseAfterMs": 360
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Chase the Ace in the Choose Race Format dialog.",
-          "narration": "Select Chase the Ace. You can run Chase the Ace as a standalone four-pilot shootout like this, or as the Finals round on Single or Double Elimination.",
-          "holdMs": 450,
-          "actions": [
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"chase_the_ace\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 280
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Continue while narrator speaks, then click Continue.",
-          "narration": "Click Continue.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
-              "pauseAfterMs": 360
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Visual Nodes in the layout chooser.",
-          "narration": "Select Visual Nodes.",
-          "holdMs": 300,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-pick-setup-view=\"graph\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 220
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Continue with Visual Nodes while narrator speaks, then click.",
-          "narration": "And click Continue with Visual Nodes.",
-          "actionTiming": "after_narration",
-          "holdMs": 350,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-setup-view-confirm]",
-              "pauseAfterMs": 340
-            }
-          ]
-        },
-        {
-          "stageDirection": "Dismiss the switcher tip, check in slots 1 through 4 on the Pilots Roster card, and hover the spawn note on CTA-G1.",
-          "narration": "Click Got it, then check in four finalists on the Pilots Roster card. Notice that only Game 1 is created up front, and extra games spawn automatically until a contender reaches two wins.",
+          "stageDirection": "Starting directly inside the pre-configured Chase the Ace Setup graph, click Fit View and hover the spawn note on CTA-G1.",
+          "narration": "Here we start directly on a four-pilot Chase the Ace Finals round set to First to 2 Wins. Only Game 1 is created up front, and extra games spawn automatically until a contender reaches two wins.",
           "holdMs": 600,
           "actions": [
             {
               "type": "clickIfVisible",
-              "selector": "button[data-setup-intro-act=\"dismiss\"]",
-              "pauseAfterMs": 220
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
-              "glideMs": 550,
+              "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 160,
-              "pauseAfterMs": 140
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 140
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 140
-            },
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
-              "glideMs": 320,
-              "pauseBeforeMs": 120,
-              "pauseAfterMs": 240
+              "pauseAfterMs": 280
             },
             {
               "type": "hover",
               "selector": "[data-cta-spawn-note]",
-              "pauseAfterMs": 450
+              "pauseAfterMs": 480
             }
           ]
         }

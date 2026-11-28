@@ -58,7 +58,17 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
 - `actionTiming` (`"" | "with_narration" | "after_narration"`):
   - Default (`""` / `"with_narration"`): Voice onset and cursor glide start simultaneously at `t = 0`. Supports per-action `"atMs"` offsets from beat start.
   - `"after_narration"`: Pre-hovers `actions[0]` while the narrator speaks, waits `speechDur + 180ms`, executes `actions[]` with announcer audio at full `0.96` foreground level, and waits for any non-running announcer phrase (`waitUntilAnnouncerQuiet`) before the next beat.
+- `speedrunMultiplier` (`float64`, optional, e.g. `5`): Records `actions[]` normally with a subtle `Fast-Forward` pill, then post-edits that raw video slice at `speedrunMultiplier`x speed (clamped so it never ends before `narration` finishes), silences app audio during the fast-forward, plays normal-speed `narration` over it, and remaps all subsequent narrator/step timestamps seamlessly.
 - `holdMs` (`int`, default `900`): Breathing pause after both speech and actions complete.
+
+### Top-Level `VideoSpec` Pre-Setup, Seed & UI Scale Fields
+- `simSeed` (`int64`, default `42`): Deterministic simulator PRNG seed passed to `PATCH /v1/sim` so every heat produces reproducible lap times and winners.
+- `uiScale` (`float64`, default `1.4`): Chrome `--force-device-scale-factor` on the `1920x1080` Xvfb display (`1.4` = crisp `1371x771` desktop layout with 2-point X11 HiDPI mouse calibration and `1 / devicePixelRatio` full-bleed `1920x1080` Title Card).
+- `preSetup` (`object`, optional): Executed before Title Card mount, WebAudio capture, and `x11grab` frame 0:
+  - `apiCalls[]`: `{ "method": "POST", "path": "/v1/...", "body": {...}, "saveAs": "varName" }` (supports `{{varName.nested.field}}` interpolation in subsequent `path`, `body`, `localStorage`, `startHash`, and `actions`).
+  - `localStorage` / `localStorageRemove` / `sessionStorage` / `sessionStorageRemove`: Storage state applied before reload.
+  - `startHash`: Target route (e.g. `"#/races"`, `"#/network"`, `"#/practice"`) loaded and settled before frame 0.
+  - `actions[]`: Silent UI `ActionSpec` steps (e.g. `startHeatUntilFinished`) completed before recording starts.
 
 ### Action Types (`actions[].type`)
 | `type` | Key Fields | Behavior |
@@ -74,6 +84,7 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
 | `waitHeatFinished` | *(none)* | Waits until `button[data-ctrl="confirm"]:not([disabled])` is visible. |
 | `stopHeat` | *(none)* | Clicks `Finish Heat` (`button[data-ctrl="stop"]`) and waits for *"Race complete, land safely"* to finish. |
 | `confirmHeat` | `pauseAfterMs` | Captures `targetHeatID`, clicks `Confirm Heat`, verifies `targetHeatID` reached `"confirmed"`, and waits for any champion/stage callout to finish. |
+| `panCanvas` | `dx`, `dy`, `selector`, `glideMs` | Smoothly middle-mouse pans `[data-rc-viewport]` by `(dx, dy)` CSS px or centers `selector` inside `[data-rc-viewport]`. |
 | `goto` / `wait` | `url` / `ms` | Navigates to URL or sleeps `ms` milliseconds. |
 
 ---

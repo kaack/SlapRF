@@ -2,6 +2,7 @@ package tutorialspec_test
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -103,5 +104,97 @@ func TestResolveVideoAssetPathAndSaveVideo(t *testing.T) {
 	}
 	if !bytes.Contains(savedBytes, []byte(`"PoE Bridge & Split Gates"`)) {
 		t.Fatalf("expected unescaped '&' in saved JSON, got:\n%s", string(savedBytes))
+	}
+}
+
+func TestPreSetupInterpolationAndPublicCatalogStripping(t *testing.T) {
+	vars := map[string]any{
+		"race": map[string]any{
+			"raceState": map[string]any{
+				"raceId": "race-sunday-1",
+			},
+			"pilots": []any{
+				map[string]any{"slotIndex": float64(9), "callsign": "Valkyrie"},
+			},
+		},
+	}
+
+	gotPath, err := tutorialspec.InterpolatePreSetupString("/v1/race/sessions/{{race.raceState.raceId}}/pilots/{{race.pilots.0.slotIndex}}", vars)
+	if err != nil {
+		t.Fatalf("InterpolatePreSetupString failed: %v", err)
+	}
+	if gotPath != "/v1/race/sessions/race-sunday-1/pilots/9" {
+		t.Fatalf("unexpected interpolated path: %q", gotPath)
+	}
+
+	gotBody, err := tutorialspec.InterpolatePreSetupValue(map[string]any{
+		"slotIndex": "{{race.pilots.0.slotIndex}}",
+		"label":     "Pilot {{race.pilots.0.callsign}}",
+	}, vars)
+	if err != nil {
+		t.Fatalf("InterpolatePreSetupValue failed: %v", err)
+	}
+	bodyMap, _ := gotBody.(map[string]any)
+	if bodyMap["slotIndex"] != float64(9) {
+		t.Fatalf("expected typed float64(9) for exact placeholder, got %#v", bodyMap["slotIndex"])
+	}
+	if bodyMap["label"] != "Pilot Valkyrie" {
+		t.Fatalf("expected interpolated string, got %#v", bodyMap["label"])
+	}
+
+	pub := tutorialspec.BuildPublicCatalog(&tutorialspec.Suite{
+		Videos: []tutorialspec.VideoSpec{
+			{
+				ID:    "cta-demo",
+				Title: "Chase the Ace",
+				PreSetup: &tutorialspec.PreSetupSpec{
+					StartHash: "#/races",
+					APICalls: []tutorialspec.PreSetupAPICall{
+						{Method: "POST", Path: "/v1/pilots", Body: map[string]any{"callsign": "Valkyrie"}},
+					},
+				},
+			},
+		},
+	})
+	pubBytes, err := tutorialspec.MarshalPrettyJSON(pub)
+	if err != nil {
+		t.Fatalf("MarshalPrettyJSON(pub): %v", err)
+	}
+	if bytes.Contains(pubBytes, []byte("preSetup")) || bytes.Contains(pubBytes, []byte("Valkyrie")) {
+		t.Fatalf("expected preSetup to be stripped from PublicCatalog, got:\n%s", string(pubBytes))
+	}
+}
+
+func TestBuildTimelineSegmentsAndSpeedrunMapping(t *testing.T) {
+	// 100s raw video:
+	// - [0, 20]: normal (20s)
+	// - [20, 60]: 40s raw speedrun at 5x -> 8s edited (minEdit=6.5s fits inside 8s!)
+	// - [60, 70]: normal (10s) -> edited [28, 38]
+	// - [70, 85]: 15s raw speedrun requested 5x (=3s), clamped by minEdit=6s -> effMult=2.5x -> 6s edited [38, 44]
+	// - [85, 100]: normal (15s) -> edited [44, 59]
+	segs, totalEdit := tutorialspec.BuildTimelineSegments(100.0, []tutorialspec.SpeedrunSpan{
+		{RawStartSec: 20, RawEndSec: 60, RequestedMult: 5.0, MinEditDurSec: 6.5},
+		{RawStartSec: 70, RawEndSec: 85, RequestedMult: 5.0, MinEditDurSec: 6.0},
+	})
+	if len(segs) != 5 {
+		t.Fatalf("expected 5 segments, got %d: %+v", len(segs), segs)
+	}
+	if math.Abs(totalEdit-59.0) > 1e-6 {
+		t.Fatalf("expected totalEdit=59.0s, got %.6f", totalEdit)
+	}
+	if got := tutorialspec.MapRawToEditSec(segs, 12.5); math.Abs(got-12.5) > 1e-6 {
+		t.Fatalf("expected 12.5 -> 12.5, got %.6f", got)
+	}
+	if got := tutorialspec.MapRawToEditSec(segs, 20.0); math.Abs(got-20.0) > 1e-6 {
+		t.Fatalf("expected 20.0 -> 20.0, got %.6f", got)
+	}
+	if got := tutorialspec.MapRawToEditSec(segs, 40.0); math.Abs(got-24.0) > 1e-6 {
+		t.Fatalf("expected midpoint 40.0 -> 24.0, got %.6f", got)
+	}
+	if got := tutorialspec.MapRawToEditSec(segs, 65.0); math.Abs(got-33.0) > 1e-6 {
+		t.Fatalf("expected post-speedrun 65.0 -> 33.0, got %.6f", got)
+	}
+	if got := tutorialspec.MapRawToEditSec(segs, 90.0); math.Abs(got-49.0) > 1e-6 {
+		t.Fatalf("expected post-second-speedrun 90.0 -> 49.0, got %.6f", got)
 	}
 }

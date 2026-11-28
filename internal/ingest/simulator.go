@@ -145,6 +145,7 @@ type TrackSimulator struct {
 	seqCounter          uint32
 	wasInRaceMode       bool
 	lastRaceRunKey      string
+	deterministicSeed   int64
 	rng                 *rand.Rand
 	stopCh              chan struct{}
 	clock               func() uint64 // Frame timestamps (engine clock; replaceable in tests)
@@ -196,6 +197,29 @@ func (s *TrackSimulator) SetSpeedMultiplier(mult int) {
 	s.mu.Lock()
 	s.speedMultiplier = NormalizeSimSpeedMultiplier(mult)
 	s.mu.Unlock()
+}
+
+// SetSeed configures a deterministic PRNG seed for simulated flight physics and RF noise.
+// Passing 0 restores wall-clock non-deterministic seeding.
+func (s *TrackSimulator) SetSeed(seed int64) {
+	s.mu.Lock()
+	s.deterministicSeed = seed
+	if seed != 0 {
+		s.rng = rand.New(rand.NewSource(seed))
+	} else {
+		s.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
+	}
+	s.resetPilotsLocked()
+	s.mu.Unlock()
+}
+
+func deriveHeatSeed(baseSeed int64, heatID string) int64 {
+	h := uint64(14695981039346656037)
+	for i := 0; i < len(heatID); i++ {
+		h ^= uint64(heatID[i])
+		h *= 1099511628211
+	}
+	return baseSeed ^ int64(h)
 }
 
 // SetHubFrameSink attaches a USB Hub packet sink. When set, simulated timers pack their 50 Hz
@@ -358,35 +382,35 @@ func (s *TrackSimulator) BuildHubHelloStream() []byte {
 
 const benchChargeRatePctPerSec = 0.14 // ~10 min to charge a depleted 6S pack from 16% -> 100%
 
+var defaultSimSlotConfigs = []struct {
+	pos     float64
+	speed   float64
+	weakSec int
+	penalty float64
+	battPct float64
+}{
+	{350.0, 29.5, 2, 0.77, 84.0}, // Slot 1 (FAERRY): Fast, loses time in Sector 3
+	{325.0, 28.4, 3, 0.75, 58.0}, // Slot 2 (MeWo): Loses time in Sector 4
+	{295.0, 27.6, 1, 0.80, 34.0}, // Slot 3 (Din): Loses time in Sector 2
+	{265.0, 26.8, 2, 0.74, 66.0}, // Slot 4 (BigRamon): Struggles in Sector 3
+	{240.0, 28.0, 0, 0.82, 90.0},
+	{215.0, 27.1, 3, 0.78, 76.0},
+	{190.0, 26.4, 1, 0.79, 84.0},
+	{165.0, 25.9, 2, 0.76, 62.0},
+	{140.0, 27.8, 3, 0.77, 88.0},
+	{115.0, 26.9, 1, 0.78, 72.0},
+	{90.0, 27.3, 0, 0.80, 95.0},
+	{65.0, 26.2, 2, 0.75, 80.0},
+	{50.0, 27.0, 3, 0.77, 85.0},
+	{35.0, 26.5, 1, 0.78, 77.0},
+	{20.0, 26.1, 2, 0.76, 91.0},
+	{5.0, 25.8, 0, 0.79, 70.0},
+}
+
 func (s *TrackSimulator) resetPilotsLocked() {
 	// Give each pilot slot a distinct pace, sector bottleneck, and staggered initial battery level
-	baseConfigs := []struct {
-		pos     float64
-		speed   float64
-		weakSec int
-		penalty float64
-		battPct float64
-	}{
-		{350.0, 29.5, 2, 0.77, 84.0}, // Slot 1 (FAERRY): Fast, loses time in Sector 3
-		{325.0, 28.4, 3, 0.75, 58.0}, // Slot 2 (MeWo): Loses time in Sector 4
-		{295.0, 27.6, 1, 0.80, 34.0}, // Slot 3 (Din): Loses time in Sector 2
-		{265.0, 26.8, 2, 0.74, 66.0}, // Slot 4 (BigRamon): Struggles in Sector 3
-		{240.0, 28.0, 0, 0.82, 90.0},
-		{215.0, 27.1, 3, 0.78, 76.0},
-		{190.0, 26.4, 1, 0.79, 84.0},
-		{165.0, 25.9, 2, 0.76, 62.0},
-		{140.0, 27.8, 3, 0.77, 88.0},
-		{115.0, 26.9, 1, 0.78, 72.0},
-		{90.0, 27.3, 0, 0.80, 95.0},
-		{65.0, 26.2, 2, 0.75, 80.0},
-		{50.0, 27.0, 3, 0.77, 85.0},
-		{35.0, 26.5, 1, 0.78, 77.0},
-		{20.0, 26.1, 2, 0.76, 91.0},
-		{5.0, 25.8, 0, 0.79, 70.0},
-	}
-
-	s.pilotStates = make([]simPilotState, len(baseConfigs))
-	for i, cfg := range baseConfigs {
+	s.pilotStates = make([]simPilotState, len(defaultSimSlotConfigs))
+	for i, cfg := range defaultSimSlotConfigs {
 		// Stagger the 2 bench batteries across pilots so some have a 100% READY pack waiting
 		// while others have both bench packs still charging (so Waiting for Charge happens naturally).
 		pack2 := 100.0
@@ -432,6 +456,22 @@ func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot,
 	for i, p := range pilots {
 		if ps, ok := existingBySlot[p.SlotIndex]; ok {
 			aligned[i] = ps
+		} else if p.SlotIndex >= 1 && p.SlotIndex <= len(defaultSimSlotConfigs) {
+			cfg := defaultSimSlotConfigs[p.SlotIndex-1]
+			aligned[i] = simPilotState{
+				slotIndex:       p.SlotIndex,
+				trackPosMeters:  cfg.pos,
+				baseSpeedMps:    cfg.speed,
+				currentSpeedMps: cfg.speed,
+				altitudeMeters:  1.25,
+				weakSectorIdx:   cfg.weakSec,
+				weaknessPenalty: cfg.penalty,
+				status:          domain.SimStatusFlying,
+				batteryPct:      95.0,
+				packPct:         [3]float64{95.0, 100.0, 100.0},
+				activePackIdx:   0,
+				packsFlown:      1,
+			}
 		} else {
 			baseSpd := 26.0 + float64((p.SlotIndex*7)%9)*0.55
 			aligned[i] = simPilotState{
@@ -516,10 +556,13 @@ func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot,
 		runKey := activeHeat.ID + ":running"
 		justStarted := s.lastRaceRunKey != runKey
 		s.lastRaceRunKey = runKey
+		if justStarted && s.deterministicSeed != 0 {
+			s.rng = rand.New(rand.NewSource(deriveHeatSeed(s.deterministicSeed, activeHeat.ID)))
+		}
 		for i := range s.pilotStates {
 			ps := &s.pilotStates[i]
 			seat, inHeat := seatBySlot[ps.slotIndex]
-			if !inHeat || seat.Status == domain.PilotHeatFinished || seat.Status == domain.PilotHeatDNF || seat.Status == domain.PilotHeatDQ {
+			if !inHeat || seat.Status == domain.PilotHeatFinished || seat.Status == domain.PilotHeatDNF || seat.Status == domain.PilotHeatDQ || seat.Status == domain.PilotHeatDNS {
 				ps.pausedByUser = false
 				ps.status = domain.SimStatusPaused
 				ps.currentSpeedMps = 0

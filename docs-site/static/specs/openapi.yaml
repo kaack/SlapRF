@@ -5634,6 +5634,11 @@ paths:
                 trackWalker:
                   type: boolean
                   example: false
+                seed:
+                  type: integer
+                  format: int64
+                  description: Optional deterministic PRNG seed for reproducible flight physics and heat outcomes (`0` restores wall-clock seeding).
+                  example: 42
       responses:
         "200":
           description: Updated full state

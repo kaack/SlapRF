@@ -916,3 +916,68 @@ func TestMidRaceBracketCheckInWithRoomAndEntryClosedLock(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleEliminationQuarterfinalAndSemifinalTitles(t *testing.T) {
+	e := NewEngine()
+	for extra := 1; extra <= 2; extra++ {
+		if err := e.AddPilot("ExtraPilot"+string(rune('0'+extra)), ""); err != nil {
+			t.Fatalf("AddPilot %d: %v", extra, err)
+		}
+	}
+	st, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "SE Titles"})
+	if err != nil {
+		t.Fatalf("create_race: %v", err)
+	}
+	rid := st.RaceID
+	if _, err := e.BracketEditAction(BracketEditPayload{Action: "apply_template", RaceID: rid, TemplateID: "single_elimination"}); err != nil {
+		t.Fatalf("apply_template: %v", err)
+	}
+
+	tr := true
+	// Check in 6 pilots -> 2-round bracket: Semifinals (2 heats) -> Finals (Grand Final)
+	for slot := 1; slot <= 6; slot++ {
+		st, err = e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  slot,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		})
+		if err != nil {
+			t.Fatalf("check in slot %d: %v", slot, err)
+		}
+	}
+	if len(st.Heats) != 3 || st.Heats[0].Title != "Semifinal · Heat 1" || st.Heats[1].Title != "Semifinal · Heat 2" || st.Heats[2].Title != "Grand Final" {
+		t.Fatalf("expected 6-pilot SE titles [Semifinal · Heat 1, Semifinal · Heat 2, Grand Final], got %+v", []string{st.Heats[0].Title, st.Heats[1].Title, st.Heats[2].Title})
+	}
+
+	// Check in 3 more pilots (9 total) -> 3-round bracket: Quarterfinals (3 heats) -> Semifinals (2 heats) -> Finals (Grand Final)
+	for slot := 7; slot <= 9; slot++ {
+		st, err = e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  slot,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		})
+		if err != nil {
+			t.Fatalf("check in slot %d: %v", slot, err)
+		}
+	}
+	if len(st.Heats) != 6 {
+		t.Fatalf("expected 6 heats for 9-pilot SE, got %d", len(st.Heats))
+	}
+	wantTitles := []string{
+		"Quarterfinal · Heat 1",
+		"Quarterfinal · Heat 2",
+		"Quarterfinal · Heat 3",
+		"Semifinal · Heat 1",
+		"Semifinal · Heat 2",
+		"Grand Final",
+	}
+	for i, want := range wantTitles {
+		if st.Heats[i].Title != want {
+			t.Fatalf("heat[%d] (%s) expected title %q, got %q", i, st.Heats[i].ID, want, st.Heats[i].Title)
+		}
+	}
+}

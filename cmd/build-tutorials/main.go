@@ -9,6 +9,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -18,6 +19,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -44,6 +46,13 @@ type beatClip struct {
 	durSec    float64
 	startedAt time.Time
 	offsetMs  int64
+}
+
+type rawSpeedrunRecord struct {
+	startWall     time.Time
+	endWall       time.Time
+	requestedMult float64
+	minEditDurSec float64
 }
 
 const xtestDriverPy = `
@@ -146,13 +155,18 @@ type xtestClient struct {
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
 	reader *bufio.Reader
+	scaleX float64
+	scaleY float64
 	offX   float64
 	offY   float64
 	curX   float64
 	curY   float64
 }
 
-func startXTestClient(display string) *xtestClient {
+func startXTestClient(display string, defaultScale float64) *xtestClient {
+	if defaultScale <= 0 {
+		defaultScale = 1.0
+	}
 	cmd := exec.Command("python3", "-u", "-c", xtestDriverPy, display)
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
@@ -171,7 +185,7 @@ func startXTestClient(display string) *xtestClient {
 	if err != nil || strings.TrimSpace(line) != "ready" {
 		log.Fatalf("[build-tutorials] xtest helper did not report ready: %q (%v)", line, err)
 	}
-	return &xtestClient{cmd: cmd, stdin: stdin, reader: r}
+	return &xtestClient{cmd: cmd, stdin: stdin, reader: r, scaleX: defaultScale, scaleY: defaultScale}
 }
 
 func (x *xtestClient) send(payload map[string]any) {
@@ -185,8 +199,28 @@ func (x *xtestClient) send(payload map[string]any) {
 	}
 }
 
+func (x *xtestClient) cssToX11(tx, ty float64) (float64, float64) {
+	sx := x.scaleX
+	sy := x.scaleY
+	if sx <= 0 {
+		sx = 1.0
+	}
+	if sy <= 0 {
+		sy = 1.0
+	}
+	return tx*sx + x.offX, ty*sy + x.offY
+}
+
+func (x *xtestClient) warpCSS(tx, ty float64) {
+	px, py := x.cssToX11(tx, ty)
+	x.send(map[string]any{"op": "warp", "x": px, "y": py})
+	x.curX = tx
+	x.curY = ty
+}
+
 func (x *xtestClient) glide(tx, ty float64, durMs int) {
-	x.send(map[string]any{"op": "glide", "x": tx + x.offX, "y": ty + x.offY, "durMs": durMs})
+	px, py := x.cssToX11(tx, ty)
+	x.send(map[string]any{"op": "glide", "x": px, "y": py, "durMs": durMs})
 	x.curX = tx
 	x.curY = ty
 }
@@ -217,6 +251,7 @@ func main() {
 	webDir := flag.String("web", "./web", "Source web directory")
 	outDir := flag.String("out", "./_tutorials", "Output directory for rendered .mp4 tutorial videos")
 	onlyID := flag.String("id", "", "Optional single tutorial video ID to render (renders all when empty)")
+	defaultUIScale := flag.Float64("ui-scale", 1.4, "Default Chrome HiDPI device scale factor on 1920x1080 (1.4 = crisp 1371x771 desktop layout)")
 	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
 	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
 	flag.Parse()
@@ -292,7 +327,11 @@ func main() {
 			thumbFile = v.ID + "-thumbnail.png"
 		}
 		thumbPNG := filepath.Join(*outDir, thumbFile)
-		durSec, stepStarts := renderTutorialVideoXvfb(pw, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, finalMP4, thumbPNG)
+		uiScale := v.UIScale
+		if uiScale <= 0 {
+			uiScale = *defaultUIScale
+		}
+		durSec, stepStarts := renderTutorialVideoXvfb(pw, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
 
 		maxSec := v.MaxDurationSec
 		if maxSec <= 0 {
@@ -384,9 +423,13 @@ func renderTutorialVideoXvfb(
 	ttsBaseArgs []string,
 	backdropDataURI string,
 	v VideoSpec,
+	uiScale float64,
 	finalMP4 string,
 	thumbPNG string,
 ) (float64, []int) {
+	if uiScale <= 0 {
+		uiScale = 1.4
+	}
 	workDir, err := os.MkdirTemp("", "slaprf-tut-"+v.ID+"-*")
 	if err != nil {
 		log.Fatalf("[build-tutorials] MkdirTemp workDir: %v", err)
@@ -470,12 +513,11 @@ func renderTutorialVideoXvfb(
 	}()
 	time.Sleep(400 * time.Millisecond)
 
-	xEnv := cleanX11Env(disp)
+	xEnv := cleanX11Env(disp, uiScale)
 
 	cdpPort := pickFreeTCPPort()
 	chromeProfile := filepath.Join(workDir, "chrome-profile")
-	chromeCmd := exec.Command(
-		chromeBin,
+	chromeArgs := []string{
 		"--ozone-platform=x11",
 		"--enable-gpu-rasterization",
 		"--ignore-gpu-blocklist",
@@ -490,13 +532,16 @@ func renderTutorialVideoXvfb(
 		"--password-store=basic",
 		"--force-dark-mode",
 		"--enable-features=WebUIDarkMode",
-		"--user-data-dir="+chromeProfile,
+		"--user-data-dir=" + chromeProfile,
 		fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
 		"--window-position=0,0",
 		"--window-size=1920,1080",
-		"--kiosk",
-		"about:blank",
-	)
+	}
+	if math.Abs(uiScale-1.0) > 0.01 {
+		chromeArgs = append(chromeArgs, fmt.Sprintf("--force-device-scale-factor=%.2f", uiScale))
+	}
+	chromeArgs = append(chromeArgs, "--kiosk", "about:blank")
+	chromeCmd := exec.Command(chromeBin, chromeArgs...)
 	chromeCmd.Env = xEnv
 	if err := chromeCmd.Start(); err != nil {
 		log.Fatalf("[build-tutorials] start Chrome: %v", err)
@@ -527,6 +572,10 @@ func renderTutorialVideoXvfb(
 	if speedMult <= 0 {
 		speedMult = 7
 	}
+	simSeed := v.SimSeed
+	if simSeed == 0 {
+		simSeed = 42
+	}
 	if _, err := page.Goto(httpSrv.URL + "/#/races"); err != nil {
 		log.Fatalf("[build-tutorials] initial goto /#/races: %v", err)
 	}
@@ -534,38 +583,53 @@ func renderTutorialVideoXvfb(
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(10000),
 	})
-	seedServerViaPage(page, httpSrv.URL, speedMult)
+	seedServerViaPage(page, httpSrv.URL, speedMult, simSeed)
 	if _, err := page.Reload(); err != nil {
 		log.Fatalf("[build-tutorials] reload /#/races: %v", err)
 	}
 	waitUntilAppMainScreenReady(page)
 	waitUntilPiperVoiceReady(page, v.ID)
 
-	mouse := startXTestClient(disp)
+	mouse := startXTestClient(disp, uiScale)
 	defer mouse.close()
-	_, _ = page.Evaluate(`() => {
-		window.__lastMouseProbe = null;
-		window.addEventListener("mousemove", (e) => {
-			window.__lastMouseProbe = { x: e.clientX, y: e.clientY };
-		}, { once: true });
-	}`)
-	mouse.send(map[string]any{"op": "warp", "x": 600, "y": 400})
-	mouse.click()
-	mouse.send(map[string]any{"op": "warp", "x": 640, "y": 420})
-	time.Sleep(120 * time.Millisecond)
-	if probeRaw, pErr := page.Evaluate(`() => window.__lastMouseProbe`); pErr == nil && probeRaw != nil {
-		if pm, ok := probeRaw.(map[string]any); ok {
-			px, _ := pm["x"].(float64)
-			py, _ := pm["y"].(float64)
-			if px > 0 && py > 0 {
-				mouse.offX = 640.0 - px
-				mouse.offY = 420.0 - py
-				log.Printf("[build-tutorials] [%s] calibrated X11 viewport offset: dx=%.1f dy=%.1f", v.ID, mouse.offX, mouse.offY)
-			}
+	probePoint := func(x11X, x11Y float64) (float64, float64, bool) {
+		_, _ = page.Evaluate(`() => {
+			window.__lastMouseProbe = null;
+			window.addEventListener("mousemove", (e) => {
+				window.__lastMouseProbe = { x: e.clientX, y: e.clientY };
+			}, { once: true });
+		}`)
+		mouse.send(map[string]any{"op": "warp", "x": x11X, "y": x11Y})
+		time.Sleep(110 * time.Millisecond)
+		probeRaw, pErr := page.Evaluate(`() => window.__lastMouseProbe`)
+		if pErr != nil || probeRaw == nil {
+			return 0, 0, false
 		}
+		pm, ok := probeRaw.(map[string]any)
+		if !ok {
+			return 0, 0, false
+		}
+		px, _ := pm["x"].(float64)
+		py, _ := pm["y"].(float64)
+		return px, py, px > 0 && py > 0
+	}
+	mouse.send(map[string]any{"op": "warp", "x": 300, "y": 200})
+	mouse.click()
+	x1, y1, ok1 := probePoint(320, 220)
+	x2, y2, ok2 := probePoint(1280, 760)
+	if ok1 && ok2 && (x2-x1) > 50 && (y2-y1) > 50 {
+		mouse.scaleX = (1280.0 - 320.0) / (x2 - x1)
+		mouse.scaleY = (760.0 - 220.0) / (y2 - y1)
+		mouse.offX = 320.0 - x1*mouse.scaleX
+		mouse.offY = 220.0 - y1*mouse.scaleY
+		log.Printf("[build-tutorials] [%s] calibrated X11 HiDPI transform: scale=(%.3f, %.3f) off=(%.1f, %.1f)", v.ID, mouse.scaleX, mouse.scaleY, mouse.offX, mouse.offY)
 	}
 
-	// Mount full-screen 1920x1080 custom Title Card over the 100% loaded Race screen, hide cursor, and export YouTube thumbnail PNG
+	// Execute optional per-video preSetup (API calls, localStorage/sessionStorage overrides, startHash, and silent UI setup)
+	// before mounting the Title Card or starting X11/WebAudio capture so frame 0 opens on the exact target state.
+	runPreSetup(page, mouse, httpSrv.URL, v, speedMult)
+
+	// Mount full-screen 1920x1080 custom Title Card over the 100% loaded target screen, hide cursor, and export YouTube thumbnail PNG
 	injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
 
 	appAudioStartWall := time.Now()
@@ -593,12 +657,13 @@ func renderTutorialVideoXvfb(
 		const el = document.getElementById("slaprf-video-title-card");
 		if (el) el.remove();
 	}`)
-	mouse.send(map[string]any{"op": "warp", "x": 960 + mouse.offX, "y": 520 + mouse.offY})
+	mouse.warpCSS(960.0/mouse.scaleX, 520.0/mouse.scaleY)
 	// Calm 800ms settle on the revealed main Race screen before Step 1 voice + cursor glide start simultaneously
 	time.Sleep(800 * time.Millisecond)
 
 	clipIdx := 0
 	stepFirstTime := make([]time.Time, len(v.Steps))
+	var rawSpeedruns []rawSpeedrunRecord
 
 	for si, st := range v.Steps {
 		beats := effectiveBeats(st)
@@ -614,9 +679,27 @@ func renderTutorialVideoXvfb(
 			if bi == 0 {
 				stepFirstTime[si] = clip.startedAt
 			}
-			log.Printf("[build-tutorials] [%s] executing cue %d.%d (%s) timing=%s", v.ID, si+1, bi+1, st.ID, bt.ActionTiming)
+			log.Printf("[build-tutorials] [%s] executing cue %d.%d (%s) timing=%s speedrun=%.1fx", v.ID, si+1, bi+1, st.ID, bt.ActionTiming, bt.SpeedrunMultiplier)
 
-			if bt.ActionTiming == "after_narration" && speechDur > 0 {
+			if bt.SpeedrunMultiplier > 1.001 {
+				setSpeedrunOverlay(page, true)
+				srStartWall := clip.startedAt
+				for _, act := range bt.Actions {
+					runStepAction(page, mouse, httpSrv.URL, speedMult, act)
+				}
+				waitUntilAnnouncerQuiet(page, 450, 8*time.Second)
+				srEndWall := time.Now()
+				setSpeedrunOverlay(page, false)
+				rawSpeedruns = append(rawSpeedruns, rawSpeedrunRecord{
+					startWall:     srStartWall,
+					endWall:       srEndWall,
+					requestedMult: bt.SpeedrunMultiplier,
+					minEditDurSec: clip.durSec + 0.35,
+				})
+				if holdAfterMs > 0 {
+					time.Sleep(time.Duration(holdAfterMs) * time.Millisecond)
+				}
+			} else if bt.ActionTiming == "after_narration" && speechDur > 0 {
 				// Pre-glide the OS cursor onto the primary action button while the narrator speaks,
 				// then trigger the action right after the narrator finishes so the in-app Announcer never overlaps!
 				if len(bt.Actions) > 0 {
@@ -674,6 +757,20 @@ func renderTutorialVideoXvfb(
 		videoZeroWall.Sub(ffStartWall).Milliseconds(),
 	)
 
+	var spans []tutorialspec.SpeedrunSpan
+	for _, sr := range rawSpeedruns {
+		spans = append(spans, tutorialspec.SpeedrunSpan{
+			RawStartSec:   sr.startWall.Sub(videoZeroWall).Seconds(),
+			RawEndSec:     sr.endWall.Sub(videoZeroWall).Seconds(),
+			RequestedMult: sr.requestedMult,
+			MinEditDurSec: sr.minEditDurSec,
+		})
+	}
+	timelineSegs, editedDurSec := tutorialspec.BuildTimelineSegments(rawDurSec, spans)
+	if len(spans) > 0 {
+		log.Printf("[build-tutorials] [%s] post-edit speedrun segments (%d): %.2fs raw -> %.2fs edited", v.ID, len(spans), rawDurSec, editedDurSec)
+	}
+
 	allClips := make([]beatClip, 0, 1+len(clips))
 	allClips = append(allClips, *introClip)
 	for _, c := range clips {
@@ -684,7 +781,9 @@ func renderTutorialVideoXvfb(
 
 	var prevAudioEndMs int64 = 0
 	for i := range allClips {
-		off := allClips[i].startedAt.Sub(videoZeroWall).Milliseconds()
+		rawSec := allClips[i].startedAt.Sub(videoZeroWall).Seconds()
+		editSec := tutorialspec.MapRawToEditSec(timelineSegs, rawSec)
+		off := int64(math.Round(editSec * 1000.0))
 		if off < 180 {
 			off = 180
 		}
@@ -697,19 +796,55 @@ func renderTutorialVideoXvfb(
 
 	stepStarts := make([]int, len(v.Steps))
 	for si := range v.Steps {
-		off := stepFirstTime[si].Sub(videoZeroWall).Milliseconds()
-		if off < 0 {
-			off = 0
+		rawSec := stepFirstTime[si].Sub(videoZeroWall).Seconds()
+		editSec := tutorialspec.MapRawToEditSec(timelineSegs, rawSec)
+		if editSec < 0 {
+			editSec = 0
 		}
-		stepStarts[si] = int(math.Floor(float64(off) / 1000.0))
+		stepStarts[si] = int(math.Floor(editSec))
 	}
 
-	muxNarratedMP4(rawVideoMKV, appAudioWAV, videoZeroWall.Sub(appAudioStartWall), allClips, finalMP4)
+	muxNarratedMP4(rawVideoMKV, appAudioWAV, videoZeroWall.Sub(appAudioStartWall), allClips, timelineSegs, editedDurSec, finalMP4)
 	return probeDurationSec(finalMP4), stepStarts
 }
 
+func setSpeedrunOverlay(page playwright.Page, active bool) {
+	_, _ = page.Evaluate(`(show) => {
+		const id = "slaprf-tutorial-speedrun-pill";
+		const existing = document.getElementById(id);
+		if (!show) {
+			if (existing) existing.remove();
+			return;
+		}
+		if (existing) return;
+		const el = document.createElement("div");
+		el.id = id;
+		el.style.cssText = [
+			"position:fixed",
+			"right:24px",
+			"bottom:24px",
+			"z-index:99999",
+			"display:inline-flex",
+			"align-items:center",
+			"gap:8px",
+			"padding:7px 14px",
+			"border-radius:999px",
+			"background:rgba(15,23,42,0.88)",
+			"border:1px solid rgba(56,189,248,0.48)",
+			"box-shadow:0 8px 24px rgba(0,0,0,0.45)",
+			"color:#e2e8f0",
+			"font:600 12.5px/1.2 Inter,system-ui,-apple-system,sans-serif",
+			"letter-spacing:0.06em",
+			"text-transform:uppercase",
+			"pointer-events:none"
+		].join(";");
+		el.innerHTML = '<span style="color:#38bdf8;font-size:14px">⏩</span><span>Fast-Forward</span>';
+		document.body.appendChild(el);
+	}`, active)
+}
+
 func waitUntilAppMainScreenReady(page playwright.Page) {
-	_ = page.Locator(`[data-race-dir-search]`).First().WaitFor(playwright.LocatorWaitForOptions{
+	_ = page.Locator(`a[href="#/races"], [data-race-dir-search], [data-race-tab]`).First().WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(12000),
 	})
@@ -731,6 +866,193 @@ func waitUntilAppMainScreenReady(page playwright.Page) {
 	}
 	// Extra 950ms post-boot settle so the underlying main screen is completely still
 	time.Sleep(950 * time.Millisecond)
+}
+
+func stringifyStorageValue(val any, vars map[string]any) (string, bool, error) {
+	interp, err := tutorialspec.InterpolatePreSetupValue(val, vars)
+	if err != nil {
+		return "", false, err
+	}
+	if interp == nil {
+		return "", true, nil
+	}
+	if s, ok := interp.(string); ok {
+		return s, false, nil
+	}
+	b, err := json.Marshal(interp)
+	if err != nil {
+		return "", false, err
+	}
+	return string(b), false, nil
+}
+
+func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v VideoSpec, speedMult float64) {
+	if v.PreSetup == nil {
+		return
+	}
+	ps := v.PreSetup
+	vars := make(map[string]any)
+
+	for idx, call := range ps.APICalls {
+		method := strings.ToUpper(strings.TrimSpace(call.Method))
+		if method == "" {
+			if call.Body != nil {
+				method = http.MethodPost
+			} else {
+				method = http.MethodGet
+			}
+		}
+		reqPath, err := tutorialspec.InterpolatePreSetupString(strings.TrimSpace(call.Path), vars)
+		if err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] path interpolation failed: %v", v.ID, idx, err)
+		}
+		if !strings.HasPrefix(reqPath, "/") {
+			reqPath = "/" + reqPath
+		}
+		var bodyReader io.Reader
+		if call.Body != nil {
+			interpBody, bErr := tutorialspec.InterpolatePreSetupValue(call.Body, vars)
+			if bErr != nil {
+				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) body interpolation failed: %v", v.ID, idx, method, reqPath, bErr)
+			}
+			rawJSON, mErr := json.Marshal(interpBody)
+			if mErr != nil {
+				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) marshal body: %v", v.ID, idx, method, reqPath, mErr)
+			}
+			bodyReader = bytes.NewReader(rawJSON)
+		}
+		req, err := http.NewRequest(method, baseURL+reqPath, bodyReader)
+		if err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] build request: %v", v.ID, idx, err)
+		}
+		if bodyReader != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) failed: %v", v.ID, idx, method, reqPath, err)
+		}
+		respBytes, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) HTTP %d: %s", v.ID, idx, method, reqPath, resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		}
+		if saveKey := strings.TrimSpace(call.SaveAs); saveKey != "" && len(bytes.TrimSpace(respBytes)) > 0 {
+			var decoded any
+			if uErr := json.Unmarshal(respBytes, &decoded); uErr != nil {
+				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] saveAs %q JSON decode failed: %v", v.ID, idx, saveKey, uErr)
+			}
+			vars[saveKey] = decoded
+		}
+		log.Printf("[build-tutorials] [%s] preSetup API %d/%d: %s %s -> %d", v.ID, idx+1, len(ps.APICalls), method, reqPath, resp.StatusCode)
+	}
+
+	localSet := make(map[string]string, len(ps.LocalStorage))
+	localRem := append([]string(nil), ps.LocalStorageRemove...)
+	for k, val := range ps.LocalStorage {
+		strVal, isNil, err := stringifyStorageValue(val, vars)
+		if err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup.localStorage[%q]: %v", v.ID, k, err)
+		}
+		if isNil {
+			localRem = append(localRem, k)
+		} else {
+			localSet[k] = strVal
+		}
+	}
+
+	sessSet := make(map[string]string, len(ps.SessionStorage))
+	sessRem := append([]string(nil), ps.SessionStorageRemove...)
+	for k, val := range ps.SessionStorage {
+		strVal, isNil, err := stringifyStorageValue(val, vars)
+		if err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup.sessionStorage[%q]: %v", v.ID, k, err)
+		}
+		if isNil {
+			sessRem = append(sessRem, k)
+		} else {
+			sessSet[k] = strVal
+		}
+	}
+
+	hasStorageChanges := len(localSet) > 0 || len(localRem) > 0 || len(sessSet) > 0 || len(sessRem) > 0
+	if hasStorageChanges {
+		if _, err := page.Evaluate(`(cfg) => {
+			for (const k of (cfg.localRem || [])) window.localStorage.removeItem(k);
+			for (const [k, v] of Object.entries(cfg.localSet || {})) window.localStorage.setItem(k, v);
+			for (const k of (cfg.sessRem || [])) window.sessionStorage.removeItem(k);
+			for (const [k, v] of Object.entries(cfg.sessSet || {})) window.sessionStorage.setItem(k, v);
+		}`, map[string]any{
+			"localSet": localSet,
+			"localRem": localRem,
+			"sessSet":  sessSet,
+			"sessRem":  sessRem,
+		}); err != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup storage update failed: %v", v.ID, err)
+		}
+	}
+
+	startHash, err := tutorialspec.InterpolatePreSetupString(strings.TrimSpace(ps.StartHash), vars)
+	if err != nil {
+		log.Fatalf("[build-tutorials] [%s] preSetup.startHash interpolation failed: %v", v.ID, err)
+	}
+	if startHash != "" {
+		var targetURL string
+		switch {
+		case strings.HasPrefix(startHash, "http://") || strings.HasPrefix(startHash, "https://"):
+			targetURL = startHash
+		case strings.HasPrefix(startHash, "#"):
+			targetURL = baseURL + "/" + startHash
+		case strings.HasPrefix(startHash, "/"):
+			targetURL = baseURL + startHash
+		default:
+			targetURL = baseURL + "/#/" + startHash
+		}
+		if _, gErr := page.Goto(targetURL); gErr != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup goto %s: %v", v.ID, targetURL, gErr)
+		}
+		if _, rErr := page.Reload(); rErr != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup reload %s: %v", v.ID, targetURL, rErr)
+		}
+		waitUntilAppMainScreenReady(page)
+	} else if len(ps.APICalls) > 0 || hasStorageChanges {
+		if _, rErr := page.Reload(); rErr != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup reload: %v", v.ID, rErr)
+		}
+		waitUntilAppMainScreenReady(page)
+	}
+
+	if len(ps.Actions) > 0 {
+		for idx, rawAct := range ps.Actions {
+			act := rawAct
+			if act.URL != "" {
+				u, uErr := tutorialspec.InterpolatePreSetupString(act.URL, vars)
+				if uErr != nil {
+					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] url interpolation: %v", v.ID, idx, uErr)
+				}
+				act.URL = u
+			}
+			if act.Selector != "" {
+				sel, sErr := tutorialspec.InterpolatePreSetupString(act.Selector, vars)
+				if sErr != nil {
+					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] selector interpolation: %v", v.ID, idx, sErr)
+				}
+				act.Selector = sel
+			}
+			if act.Value != "" {
+				val, vErr := tutorialspec.InterpolatePreSetupString(act.Value, vars)
+				if vErr != nil {
+					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] value interpolation: %v", v.ID, idx, vErr)
+				}
+				act.Value = val
+			}
+			log.Printf("[build-tutorials] [%s] preSetup UI action %d/%d: %s %s", v.ID, idx+1, len(ps.Actions), act.Type, act.Selector)
+			runStepAction(page, mouse, baseURL, speedMult, act)
+		}
+		setSimSpeed(page, speedMult)
+		waitUntilAnnouncerQuiet(page, 600, 8*time.Second)
+		time.Sleep(450 * time.Millisecond)
+	}
 }
 
 func injectTitleCardAndCaptureThumbnail(
@@ -759,9 +1081,12 @@ func injectTitleCardAndCaptureThumbnail(
 			}
 			#slaprf-video-title-card {
 				position: fixed;
-				inset: 0;
+				left: 0;
+				top: 0;
 				width: 1920px;
 				height: 1080px;
+				transform: scale(calc(1 / var(--tc-dpr, 1)));
+				transform-origin: 0 0;
 				z-index: 2147483645;
 				background: #090b10;
 				overflow: hidden;
@@ -854,6 +1179,7 @@ func injectTitleCardAndCaptureThumbnail(
 		if (existing) existing.remove();
 		const wrap = document.createElement("div");
 		wrap.id = "slaprf-video-title-card";
+		wrap.style.setProperty("--tc-dpr", String(window.devicePixelRatio || 1));
 		wrap.innerHTML = markup;
 		const img = wrap.querySelector("img.tc-bg");
 		img.src = bgSrc;
@@ -1180,14 +1506,14 @@ func stopAndDecodeWebAudioCapture(
 // seedServerViaPage starts the simulator, wipes all pre-seeded demo practice and race sessions
 // so the workspace starts completely clean and silent, enables the live Race Announcer, and
 // configures a 1-gate Single Timer course on T1 (timerId=2) with T2 & T3 online in reserve!
-func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) {
-	summaryRaw, err := page.Evaluate(`async (speed) => {
+func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, simSeed int64) {
+	summaryRaw, err := page.Evaluate(`async ({ speed, seed }) => {
 		window.sessionStorage.setItem("slaprf.boot_seen", "1");
 		window.localStorage.setItem("slaprf.rc.setupView.v1", "graph");
 		window.localStorage.setItem("slaprf.races.setup_view.v1", "graph");
 		window.localStorage.removeItem("slaprf.rc.setupViewIntroSeen.v1");
 		window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
-		window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v2");
+		window.localStorage.setItem("slaprf.rc.setupSwitcherBubbleSeen.v2", "1");
 		window.localStorage.setItem("gate-timer.announcer", JSON.stringify({
 			enabled: true,
 			qualifierLapCallouts: true,
@@ -1211,11 +1537,11 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 				body: JSON.stringify({ poweredOn: true })
 			}).catch(() => {});
 		}
-		// Start simulator FIRST, then remove all pre-seeded demo practice and race sessions!
+		// Start simulator FIRST with deterministic PRNG seed, then remove all pre-seeded demo practice and race sessions!
 		await fetch("/v1/sim", {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ running: true, speedMultiplier: speed })
+			body: JSON.stringify({ running: true, speedMultiplier: speed, seed })
 		});
 
 		const stRes = await fetch("/v1/state");
@@ -1292,7 +1618,7 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 			races: (vst.eventState?.races || []).length,
 			raceArmed: Boolean(vst.raceArmed)
 		};
-	}`, speedMult)
+	}`, map[string]any{"speed": speedMult, "seed": simSeed})
 	if err != nil {
 		log.Fatalf("[build-tutorials] seed evaluate: %v", err)
 	}
@@ -1554,6 +1880,43 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			_ = glideAndClickOS(mouse, loc, act.GlideMS, before, after)
 		}
 
+	case "panCanvas":
+		vpLoc := page.Locator(`[data-rc-viewport]`).First()
+		if vpBox, err := vpLoc.BoundingBox(); err == nil && vpBox != nil {
+			dx, dy := act.DX, act.DY
+			if dx == 0 && dy == 0 && act.Selector != "" {
+				tgtLoc := page.Locator(act.Selector).First()
+				if tBox, tErr := tgtLoc.BoundingBox(); tErr == nil && tBox != nil {
+					vpCx := vpBox.X + vpBox.Width*0.5
+					vpCy := vpBox.Y + vpBox.Height*0.5
+					tCx := tBox.X + tBox.Width*0.5
+					tCy := tBox.Y + tBox.Height*0.5
+					dx = vpCx - tCx
+					dy = vpCy - tCy
+				}
+			}
+			if math.Hypot(dx, dy) > 8 {
+				sx := vpBox.X + vpBox.Width*0.5
+				sy := vpBox.Y + vpBox.Height*0.5
+				mouse.glide(sx, sy, 480)
+				time.Sleep(120 * time.Millisecond)
+				mouse.send(map[string]any{"op": "down", "button": 2})
+				time.Sleep(80 * time.Millisecond)
+				dur := act.GlideMS
+				if dur <= 0 {
+					dur = 680
+				}
+				mouse.glide(sx+dx, sy+dy, dur)
+				time.Sleep(80 * time.Millisecond)
+				mouse.send(map[string]any{"op": "up", "button": 2})
+				if after > 0 {
+					time.Sleep(after)
+				} else {
+					time.Sleep(240 * time.Millisecond)
+				}
+			}
+		}
+
 	case "openTemplates":
 		modalOpt := page.Locator(`.slaprf-modal-backdrop button[data-modal-pick-tpl]`).First()
 		if vis, _ := modalOpt.IsVisible(); !vis {
@@ -1782,9 +2145,22 @@ func muxNarratedMP4(
 	appAudioWAV string,
 	videoZeroAfterAppStart time.Duration,
 	clips []beatClip,
+	timelineSegs []tutorialspec.TimelineSegment,
+	editedDurSec float64,
 	finalMP4 string,
 ) {
 	rawDurSec := probeDurationSec(rawVideoMKV)
+	if editedDurSec <= 0 {
+		editedDurSec = rawDurSec
+	}
+	hasSpeedrun := false
+	for _, seg := range timelineSegs {
+		if seg.IsSpeedrun {
+			hasSpeedrun = true
+			break
+		}
+	}
+
 	args := []string{"-y", "-i", rawVideoMKV}
 	hasAppAudio := appAudioWAV != ""
 	clipBaseIdx := 1
@@ -1811,22 +2187,79 @@ func muxNarratedMP4(
 				"%samix=inputs=%d:normalize=0:dropout_transition=0,apad=whole_dur=%.3f[narr_main]",
 				strings.Join(mixInputs, ""),
 				len(clips),
-				rawDurSec,
+				editedDurSec,
 			),
 		)
 		duckFilter := buildDuckingVolumeExpr(clips)
 		trimMs := videoZeroAfterAppStart.Milliseconds()
-		if trimMs >= 0 {
-			filterParts = append(
-				filterParts,
-				fmt.Sprintf("[1:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,%s,apad=whole_dur=%.3f[app_duck]", float64(trimMs)/1000.0, duckFilter, rawDurSec),
-			)
+		if !hasSpeedrun {
+			if trimMs >= 0 {
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[1:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,%s,apad=whole_dur=%.3f[app_duck]", float64(trimMs)/1000.0, duckFilter, editedDurSec),
+				)
+			} else {
+				delayMs := -trimMs
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[1:a]adelay=%d|%d,%s,apad=whole_dur=%.3f[app_duck]", delayMs, delayMs, duckFilter, editedDurSec),
+				)
+			}
 		} else {
-			delayMs := -trimMs
-			filterParts = append(
-				filterParts,
-				fmt.Sprintf("[1:a]adelay=%d|%d,%s,apad=whole_dur=%.3f[app_duck]", delayMs, delayMs, duckFilter, rawDurSec),
-			)
+			if trimMs >= 0 {
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[1:a]atrim=start=%.4f,asetpts=PTS-STARTPTS,apad=whole_dur=%.4f[app_raw]", float64(trimMs)/1000.0, rawDurSec+1.0),
+				)
+			} else {
+				delayMs := -trimMs
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[1:a]adelay=%d|%d,apad=whole_dur=%.4f[app_raw]", delayMs, delayMs, rawDurSec+1.0),
+				)
+			}
+			normalCount := 0
+			for _, seg := range timelineSegs {
+				if !seg.IsSpeedrun {
+					normalCount++
+				}
+			}
+			if normalCount == 0 {
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("aevalsrc=0:d=%.4f:s=48000:c=stereo[app_duck]", editedDurSec),
+				)
+			} else {
+				if normalCount == 1 {
+					filterParts = append(filterParts, "[app_raw]anull[ar0]")
+				} else {
+					var arOuts strings.Builder
+					for k := 0; k < normalCount; k++ {
+						fmt.Fprintf(&arOuts, "[ar%d]", k)
+					}
+					filterParts = append(filterParts, fmt.Sprintf("[app_raw]asplit=%d%s", normalCount, arOuts.String()))
+				}
+				var aConcatIns strings.Builder
+				arIdx := 0
+				for j, seg := range timelineSegs {
+					lbl := fmt.Sprintf("aseg%d", j)
+					if seg.IsSpeedrun {
+						editLen := math.Max(0.02, seg.EditEnd-seg.EditStart)
+						filterParts = append(filterParts, fmt.Sprintf("aevalsrc=0:d=%.6f:s=48000:c=stereo[%s]", editLen, lbl))
+					} else {
+						filterParts = append(
+							filterParts,
+							fmt.Sprintf("[ar%d]atrim=start=%.4f:end=%.4f,asetpts=PTS-STARTPTS[%s]", arIdx, seg.RawStart, seg.RawEnd, lbl),
+						)
+						arIdx++
+					}
+					fmt.Fprintf(&aConcatIns, "[%s]", lbl)
+				}
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("%sconcat=n=%d:v=0:a=1,%s,apad=whole_dur=%.3f[app_duck]", aConcatIns.String(), len(timelineSegs), duckFilter, editedDurSec),
+				)
+			}
 		}
 		filterParts = append(
 			filterParts,
@@ -1835,13 +2268,37 @@ func muxNarratedMP4(
 	} else {
 		filterParts = append(filterParts, fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[aout]", strings.Join(mixInputs, ""), len(clips)))
 	}
-	filterParts = append(filterParts, "[0:v]gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t[vout]")
+
+	if !hasSpeedrun {
+		filterParts = append(filterParts, "[0:v]gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t[vout]")
+	} else {
+		var vConcatIns strings.Builder
+		for j, seg := range timelineSegs {
+			lbl := fmt.Sprintf("vseg%d", j)
+			if seg.IsSpeedrun {
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[0:v]trim=start=%.4f:end=%.4f,setpts=(PTS-STARTPTS)/%.6f[%s]", seg.RawStart, seg.RawEnd, seg.Mult, lbl),
+				)
+			} else {
+				filterParts = append(
+					filterParts,
+					fmt.Sprintf("[0:v]trim=start=%.4f:end=%.4f,setpts=PTS-STARTPTS[%s]", seg.RawStart, seg.RawEnd, lbl),
+				)
+			}
+			fmt.Fprintf(&vConcatIns, "[%s]", lbl)
+		}
+		filterParts = append(
+			filterParts,
+			fmt.Sprintf("%sconcat=n=%d:v=1:a=0,gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t[vout]", vConcatIns.String(), len(timelineSegs)),
+		)
+	}
 
 	args = append(args,
 		"-filter_complex", strings.Join(filterParts, ";"),
 		"-map", "[vout]",
 		"-map", "[aout]",
-		"-t", fmt.Sprintf("%.3f", rawDurSec),
+		"-t", fmt.Sprintf("%.3f", editedDurSec),
 		"-fps_mode", "cfr",
 		"-r", "60",
 		"-c:v", "libx264",
@@ -1880,7 +2337,7 @@ func connectCDPRetry(pw *playwright.Playwright, port int, timeout time.Duration)
 	return nil
 }
 
-func cleanX11Env(disp string) []string {
+func cleanX11Env(disp string, uiScale float64) []string {
 	var out []string
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "WAYLAND_DISPLAY=") || strings.HasPrefix(kv, "DISPLAY=") {
@@ -1888,10 +2345,14 @@ func cleanX11Env(disp string) []string {
 		}
 		out = append(out, kv)
 	}
+	cursorSize := 36
+	if uiScale > 1.05 {
+		cursorSize = int(math.Round(34.0 * uiScale))
+	}
 	out = append(out,
 		"DISPLAY="+disp,
 		"XCURSOR_THEME=DMZ-White",
-		"XCURSOR_SIZE=36",
+		fmt.Sprintf("XCURSOR_SIZE=%d", cursorSize),
 	)
 	return out
 }

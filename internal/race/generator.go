@@ -1108,6 +1108,16 @@ func generateSingleElimination(
 		advCount int
 	}
 	prevHeats := make([]seHeatInfo, m)
+	round1TotalAdv := 0
+	for hIdx := 0; hIdx < m; hIdx++ {
+		round1TotalAdv += EffectiveAdvance(adv, len(buckets[hIdx]))
+	}
+	round1IsSemifinal := round1TotalAdv > 0 && round1TotalAdv <= k
+	round1NextCount := 0
+	if !round1IsSemifinal && round1TotalAdv > 0 {
+		round1NextCount = PlanHeatCount(round1TotalAdv, k, adv, 0)
+	}
+	round1IsQuarterfinal := !round1IsSemifinal && round1NextCount > 0 && round1NextCount <= 2 && m <= 4
 
 	// Round 1
 	for hIdx := 0; hIdx < m; hIdx++ {
@@ -1124,6 +1134,14 @@ func generateSingleElimination(
 				lastCh[s.PilotSlotIndex] = domain.EncodeBandChannel(s.Band, s.Channel)
 			}
 		}
+		r1Title := fmt.Sprintf("Round 1 · Heat %d", hIdx+1)
+		if round1IsSemifinal {
+			r1Title = FormatRoundHeatTitle("Semifinals", hIdx+1, m, false)
+		} else if round1IsQuarterfinal {
+			r1Title = FormatRoundHeatTitle("Quarterfinals", hIdx+1, m, false)
+		} else if m == 1 {
+			r1Title = "Round 1"
+		}
 		h := domain.RaceHeat{
 			ID:              hid,
 			StageIndex:      stageIdx,
@@ -1133,7 +1151,7 @@ func generateSingleElimination(
 			Column:          1,
 			Order:           order,
 			BracketLane:     "winners",
-			Title:           fmt.Sprintf("Round 1 · Heat %d", hIdx+1),
+			Title:           r1Title,
 			ShortLabel:      FormatHeatShortLabel(hid),
 			StartMode:       domain.StartModeHeadsUp,
 			TargetLaps:      cfg.TargetLaps,
@@ -1203,6 +1221,19 @@ func generateSingleElimination(
 			heatFeeders = DistributeFeedersAcrossHeats(pool, nextCount, k)
 		}
 
+		nextTotalAdv := 0
+		if !isFinal {
+			for hIdx := 0; hIdx < nextCount; hIdx++ {
+				nextTotalAdv += EffectiveAdvance(adv, len(heatFeeders[hIdx]))
+			}
+		}
+		nextIsSemifinal := !isFinal && nextTotalAdv > 0 && nextTotalAdv <= k
+		nextAfterCount := 0
+		if !isFinal && !nextIsSemifinal && nextTotalAdv > 0 {
+			nextAfterCount = PlanHeatCount(nextTotalAdv, k, adv, 0)
+		}
+		nextIsQuarterfinal := !isFinal && !nextIsSemifinal && nextAfterCount > 0 && nextAfterCount <= 2 && nextCount <= 4
+
 		nextHeats := make([]seHeatInfo, 0, nextCount)
 		for hIdx := 0; hIdx < nextCount; hIdx++ {
 			order++
@@ -1223,12 +1254,14 @@ func generateSingleElimination(
 			} else {
 				lane = "winners"
 				hid = fmt.Sprintf("W%d-%d", roundNum, hIdx+1)
-				title = fmt.Sprintf("Semi-Final · Heat %d", hIdx+1)
-				if nextCount > 2 {
-					title = fmt.Sprintf("Round %d · Heat %d", roundNum, hIdx+1)
-				}
-				if nextCount == 1 {
+				if nextIsSemifinal {
+					title = FormatRoundHeatTitle("Semifinals", hIdx+1, nextCount, false)
+				} else if nextIsQuarterfinal {
+					title = FormatRoundHeatTitle("Quarterfinals", hIdx+1, nextCount, false)
+				} else if nextCount == 1 {
 					title = fmt.Sprintf("Round %d", roundNum)
+				} else {
+					title = fmt.Sprintf("Round %d · Heat %d", roundNum, hIdx+1)
 				}
 			}
 			edges = appendGroupedBracketEdges(edges, feeders, hid, nil)

@@ -3039,6 +3039,18 @@ function renderStagePilotsNode(
 
   const seatedMap = new Map<number, { heatLabel: string; channelLabel: string }>();
   for (const h of allStageHeats) {
+    if (h.state === "confirmed") continue;
+    for (const s of h.seats) {
+      if (s.pilotSlotIndex > 0 && !seatedMap.has(s.pilotSlotIndex)) {
+        seatedMap.set(s.pilotSlotIndex, {
+          heatLabel: h.shortLabel || h.id,
+          channelLabel: s.channelLabel || formatBandChannelShort(s.band, s.channel) || `R${s.channel}`,
+        });
+      }
+    }
+  }
+  for (let hi = allStageHeats.length - 1; hi >= 0; hi--) {
+    const h = allStageHeats[hi];
     for (const s of h.seats) {
       if (s.pilotSlotIndex > 0 && !seatedMap.has(s.pilotSlotIndex)) {
         seatedMap.set(s.pilotSlotIndex, {
@@ -3303,7 +3315,7 @@ function renderStagePilotsNode(
             <button type="button" class="bkt-pilots-filter-btn ${curFilter === "out" ? "is-active" : ""}" data-bkt-ui="pilots-node-filter" data-filter="out">Out (${outCount})</button>
           </div>
         </div>
-        <div class="bkt-pilots-list" data-pilots-node-list>
+        <div class="bkt-pilots-list" data-pilots-node-list data-preserve-scroll="pilots-node-list">
           ${rowsHtml}
           <div class="bkt-pilots-empty note" data-pilots-node-empty ${visibleCount > 0 ? "hidden" : ""}>${esc(emptyNoteText)}</div>
         </div>

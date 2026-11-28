@@ -17,6 +17,12 @@
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 8,
+  "uiScale": 1,
+  "preSetup": {
+    "localStorageRemove": [
+      "slaprf.rc.setupSwitcherBubbleSeen.v2"
+    ]
+  },
   "steps": [
     {
       "id": "create-and-setup-format",
