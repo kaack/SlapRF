@@ -230,6 +230,43 @@ func main() {
 	savePNG(filepath.Join(*outDir, "preview-mobile-1546x423.png"), subCrop(banner, image.Rect(507, 508, 2053, 931)))
 	savePNG(filepath.Join(*outDir, "preview-desktop-2560x423.png"), subCrop(banner, image.Rect(0, 508, 2560, 931)))
 
+	// Build reusable 1920x1080 TPDF-dithered wavy title card backdrop (no app medallion logo)
+	const tcW = 1920
+	const tcH = 1080
+	titleBackdrop := image.NewNRGBA(image.Rect(0, 0, tcW, tcH))
+	for y := 0; y < tcH; y++ {
+		for x := 0; x < tcW; x++ {
+			var rSum, gSum, bSum float64
+			for syOff := 0; syOff < 2; syOff++ {
+				for sxOff := 0; sxOff < 2; sxOff++ {
+					px := float64(x) + (float64(sxOff)+0.25)*0.5
+					py := float64(y) + (float64(syOff)+0.25)*0.5
+					bgX := px * (srcW - 1.0) / float64(tcW-1)
+					bgY := py * (srcH - 1.0) / float64(tcH-1)
+					br, bg, bb := sampleBilinear(srcImg, bgX, bgY)
+					rSum += br
+					gSum += bg
+					bSum += bb
+				}
+			}
+			r := rSum * 0.25
+			g := gSum * 0.25
+			bl := bSum * 0.25
+
+			ignA := math.Mod(52.9829189*math.Mod(0.06711056*float64(x)+0.00583715*float64(y), 1.0), 1.0)
+			ignB := math.Mod(52.9829189*math.Mod(0.06711056*float64(x+17)+0.00583715*float64(y+31), 1.0), 1.0)
+			dither := (ignA - ignB) * 0.85
+
+			titleBackdrop.SetNRGBA(x, y, color.NRGBA{
+				R: clampByte(r + dither),
+				G: clampByte(g + dither),
+				B: clampByte(bl + dither),
+				A: 255,
+			})
+		}
+	}
+	savePNG(filepath.Join(*outDir, "title-card-backdrop.png"), titleBackdrop)
+
 	svgBytes, err := os.ReadFile(*iconSVGPath)
 	if err != nil {
 		log.Fatalf("[build-youtube-assets] read %s: %v", *iconSVGPath, err)

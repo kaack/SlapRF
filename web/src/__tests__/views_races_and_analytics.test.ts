@@ -3502,20 +3502,45 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(finalsNode.querySelector('[data-bkt-action="open_finals_structure_menu"]')).not.toBeNull();
       expect(finalsNode.querySelector("[data-cta-spawn-note]")?.textContent).toContain("CTA-G2");
 
-      // 6. Guided spotlight tour mounts a 4-panel blurred scrim + cutout around Graph|Table switcher and dismisses cleanly
-      window.localStorage.removeItem("slaprf.rc.setupViewIntroSeen.v1");
+      // 6. Centered Setup View Wizard ("Visual Nodes" vs "Table Format") always opens until "Remember my choice" is checked
+      window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
       (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
+      const wizOv = document.querySelector<HTMLElement>(".rc-setup-view-wizard-overlay[data-setup-view-wizard]");
+      expect(wizOv).not.toBeNull();
+      expect(wizOv!.textContent).toContain("How would you like to configure this race?");
+      expect(wizOv!.textContent).toContain("Visual Nodes");
+      expect(wizOv!.textContent).toContain("Table Format");
+      expect(wizOv!.textContent).toContain("Remember my choice");
+
+      // Confirm WITHOUT checking "Remember my choice" -> switches view & shows spotlight, does NOT persist opt-out
+      wizOv!.querySelector<HTMLButtonElement>('[data-pick-setup-view="table"]')!.click();
+      wizOv!.querySelector<HTMLButtonElement>("[data-setup-view-confirm]")!.click();
+      expect(document.querySelector(".rc-setup-view-wizard-overlay")).toBeNull();
+      expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBeNull();
+
       const tourOv = document.querySelector<HTMLElement>(".rc-setup-tour-overlay[data-setup-view-coachmark]");
       expect(tourOv).not.toBeNull();
       expect(tourOv!.querySelectorAll(".rc-setup-tour-scrim").length).toBe(4);
       expect(tourOv!.querySelector(".rc-setup-tour-cutout")).not.toBeNull();
+      expect(tourOv!.textContent).toContain("Want to switch views later?");
       tourOv!.querySelector<HTMLButtonElement>('[data-setup-intro-act="dismiss"]')!.click();
       expect(document.querySelector(".rc-setup-tour-overlay")).toBeNull();
-      expect(window.localStorage.getItem("slaprf.rc.setupViewIntroSeen.v1")).toBe("1");
+      expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBeNull();
+
+      // Prompting again still opens the wizard; checking "Remember my choice" persists opt-out
+      (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
+      const wizOv2 = document.querySelector<HTMLElement>(".rc-setup-view-wizard-overlay[data-setup-view-wizard]")!;
+      expect(wizOv2).not.toBeNull();
+      const rememberCb = wizOv2.querySelector<HTMLInputElement>("[data-setup-view-remember]")!;
+      rememberCb.checked = true;
+      rememberCb.dispatchEvent(new Event("change", { bubbles: true }));
+      wizOv2.querySelector<HTMLButtonElement>("[data-setup-view-confirm]")!.click();
+      expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBe("1");
+      document.querySelector<HTMLButtonElement>('[data-setup-intro-act="dismiss"]')?.click();
     } finally {
       view.destroy();
       announcer.update({ enabled: false });
-      document.querySelectorAll(".slaprf-modal-backdrop, .bkt-wire-drop-menu, .rc-setup-tour-overlay").forEach((el) => el.remove());
+      document.querySelectorAll(".slaprf-modal-backdrop, .bkt-wire-drop-menu, .rc-setup-tour-overlay, .rc-setup-view-wizard-overlay").forEach((el) => el.remove());
     }
   });
 });

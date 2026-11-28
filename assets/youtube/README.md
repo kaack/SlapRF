@@ -7,6 +7,8 @@ Tracked source art, generated YouTube channel branding images, and channel metad
 | File | Dimensions | Purpose |
 | :--- | :--- | :--- |
 | `banner-waves-source.jpg` | `2752 x 1536` | Raw RF neon wave + perspective floor illustration |
+| `title-card-reference.jpg` | `2752 x 1536` | Reference Gemini title card with 3D beveled SlapRF medallion |
+| `title-card-backdrop.png` | `1920 x 1080` | Reusable TPDF-dithered title card and thumbnail backdrop (`cmd/build-tutorials`) |
 | `slaprf-youtube-avatar.png` | `1024 x 1024` | Channel profile picture rendered from `web/icons/icon.svg` |
 | `slaprf-youtube-banner.png` | `2560 x 1440` | Uploadable YouTube banner (`< 6 MB`) with C1-continuous wing taper |
 | `preview-desktop-2560x423.png` | `2560 x 423` | Exact YouTube Desktop banner crop (`y = 508..931`) |

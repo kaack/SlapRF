@@ -17,12 +17,13 @@ SlapRF keeps every tutorial video's description, ordered steps, phrase-level (`b
 - **Canonical Video Manifest (`web/src/data/tutorials.json`)**:
   - Defines channel metadata (`name`, `handle`, `url`), general-purpose catalog `categories` (`getting-started`, `practice`, `qualifying`, `race-setup`, `hardware`), and `videos[]`.
   - Each `videos[]` entry defines:
-    - `id`, `title`, `category`, `categoryLabel`, `summary`, `tryHash`, `youtubeVideoId`, `outputFile`
+    - `id`, `title`, `category`, `categoryLabel`, `summary`, `tryHash`, `youtubeVideoId`, `outputFile`, `thumbnailFile`
+    - `introTitle`, `introSubtitle`, `introNarration` (rendered onto the opening `1920x1080` 3D-medallion Title Card over `assets/youtube/title-card-backdrop.png`, exported to `_tutorials/<thumbnailFile>`, and crossfaded into the already-loaded main screen)
     - `maxDurationSec: 300` (hard 5-minute ceiling enforced by `cmd/build-tutorials`)
-    - `voice` (`en-US-AndrewNeural`), `voiceRate` (`+2%`), and `simSpeedMultiplier` (`8`)
-    - `steps[]`: `id`, `startSec`, `badge`, `caption`, `narration` (step summary shown in the UI catalog), and `beats[]` (phrase-level narration + synchronized cursor actions).
+    - `voice` (`en-US-AndrewNeural`), `voiceRate` (`-5%`), and `simSpeedMultiplier` (`8`)
+    - `steps[]`: `id`, `startSec`, `badge`, `caption`, `narration` (step summary shown in the UI catalog), and `beats[]` (1-action phrase-level narration + synchronized cursor actions).
 - **YouTube Channel Branding Assets (`assets/youtube/` & `cmd/build-youtube-assets`)**:
-  - Tracks `banner-waves-source.jpg`, `slaprf-youtube-avatar.png` (`1024x1024`), `slaprf-youtube-banner.png` (`2560x1440` with C1 wing taper and TPDF dithering), safe-zone crop previews, and channel copy in `assets/youtube/README.md`.
+  - Tracks `banner-waves-source.jpg`, `title-card-reference.jpg`, `title-card-backdrop.png` (`1920x1080`), `slaprf-youtube-avatar.png` (`1024x1024`), `slaprf-youtube-banner.png` (`2560x1440` with C1 wing taper and TPDF dithering), safe-zone crop previews, and channel copy in `assets/youtube/README.md`.
 - **Hugo Mirror (`docs-site/data/tutorials.json`) & In-App View (`web/src/views/TutorialsView.ts`)**:
   - Synced automatically by `cmd/build-tutorials -update-timestamps` and `cmd/build-docs`.
 

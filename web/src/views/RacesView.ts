@@ -187,7 +187,7 @@ interface StoredCanvasPanelsLayout {
 const CANVAS_LAYOUT_STORAGE_KEY = "slaprf.rc.canvasPanels.v13";
 const RACE_CAMERAS_STORAGE_KEY = "slaprf.rc.cameras.v2";
 const DESKTOP_SETUP_VIEW_STORAGE_KEY = "slaprf.rc.setupView.v1";
-export const SETUP_VIEW_INTRO_STORAGE_KEY = "slaprf.rc.setupViewIntroSeen.v1";
+export const SETUP_VIEW_INTRO_STORAGE_KEY = "slaprf.rc.setupViewRemembered.v1";
 
 function hasSeenSetupViewIntro(): boolean {
   try {
@@ -697,6 +697,11 @@ export class RacesView extends Component {
 
   private activeTab: WorkspaceTab = "edit";
   private desktopSetupView: DesktopSetupViewMode = loadStoredDesktopSetupView();
+  private showSetupViewWizard = false;
+  private wizardSelectedSetupView: DesktopSetupViewMode = "graph";
+  private wizardRememberChoice = false;
+  private promptedSetupViewRaceIds = new Set<string>();
+  private setupViewWizardEl: HTMLElement | null = null;
   private showSetupViewIntro = false;
   private setupTourOverlayEl: HTMLElement | null = null;
   private prevRenderedSetupView: "" | DesktopSetupViewMode = "";
@@ -876,6 +881,8 @@ export class RacesView extends Component {
   public override onDeactivate(): void {
     this.isViewActive = false;
     this.dismissAutoPromptTemplateModal();
+    this.showSetupViewWizard = false;
+    this.removeSetupViewWizardOverlay();
     this.showSetupViewIntro = false;
     this.removeSetupTourOverlay();
     closeActiveRoundModal();
@@ -1146,6 +1153,7 @@ export class RacesView extends Component {
         window.clearTimeout(deferredStoreRenderTimer);
         deferredStoreRenderTimer = null;
       }
+      this.removeSetupViewWizardOverlay();
       this.removeSetupTourOverlay();
       this.dismissAutoPromptTemplateModal();
       closeActiveRoundModal();
@@ -2839,9 +2847,11 @@ export class RacesView extends Component {
       this.saveCurrentCamera();
     }
     this.dismissAutoPromptTemplateModal();
-    if (nextTab !== "edit" && this.showSetupViewIntro) {
-      markSetupViewIntroSeen();
+    if (nextTab !== "edit" && (this.showSetupViewIntro || this.showSetupViewWizard)) {
+      this.showSetupViewWizard = false;
+      this.removeSetupViewWizardOverlay();
       this.showSetupViewIntro = false;
+      this.removeSetupTourOverlay();
     }
     closeActiveRoundModal();
     closeActiveDesktopTableModal();
@@ -3216,6 +3226,8 @@ export class RacesView extends Component {
       this.editingTagsForRaceId,
       this.mobileSelectedRaceId,
       this.activeTab,
+      this.showSetupViewWizard ? 1 : 0,
+      this.wizardSelectedSetupView,
       this.showSetupViewIntro ? 1 : 0,
       this.isMobileViewport() ? 1 : 0,
       this.mobileEditorUi.activePageId,
@@ -4276,17 +4288,44 @@ export class RacesView extends Component {
     void doApply();
   }
 
+  private shouldPromptSetupViewWizard(): boolean {
+    if (this.isMobileViewport() || hasSeenSetupViewIntro()) return false;
+    try {
+      if (
+        typeof window !== "undefined" &&
+        (window as { __SLAPRF_E2E_FAST_BOOT__?: boolean }).__SLAPRF_E2E_FAST_BOOT__ &&
+        window.localStorage.getItem("slaprf.rc.forceSetupViewIntro") !== "1"
+      ) {
+        return false;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return true;
+  }
+
   private maybeShowSetupViewIntroCoachmark(): void {
-    if (this.isMobileViewport() || hasSeenSetupViewIntro()) return;
-    this.showSetupViewIntro = true;
+    if (!this.shouldPromptSetupViewWizard()) return;
+    if (this.currentRace.raceId) {
+      this.promptedSetupViewRaceIds.add(this.currentRace.raceId);
+    }
+    this.wizardSelectedSetupView = this.desktopSetupView || "graph";
+    this.wizardRememberChoice = false;
+    this.showSetupViewWizard = true;
+    this.showSetupViewIntro = false;
     this.lastSig = "";
     this.render();
+    window.setTimeout(() => {
+      if (!this.disposed && this.showSetupViewWizard) {
+        this.syncSetupViewWizardDom();
+      }
+    }, 240);
   }
 
   private dismissSetupViewIntroCoachmark(): void {
-    markSetupViewIntroSeen();
     if (!this.showSetupViewIntro) return;
     this.showSetupViewIntro = false;
+    this.removeSetupTourOverlay();
     this.lastSig = "";
     this.render();
   }
@@ -4960,7 +4999,6 @@ export class RacesView extends Component {
     if (e.key === "Escape" && this.showSetupViewIntro) {
       e.preventDefault();
       e.stopPropagation();
-      markSetupViewIntroSeen();
       this.showSetupViewIntro = false;
       this.removeSetupTourOverlay();
       this.lastSig = "";
@@ -5461,8 +5499,8 @@ export class RacesView extends Component {
     const setupIntroBtn = target.closest<HTMLButtonElement>("[data-setup-intro-act]");
     if (setupIntroBtn) {
       const introAct = setupIntroBtn.dataset.setupIntroAct;
-      markSetupViewIntroSeen();
       this.showSetupViewIntro = false;
+      this.removeSetupTourOverlay();
       if (introAct === "switch-other") {
         const nextView: DesktopSetupViewMode =
           this.desktopSetupView === "graph" ? "table" : "graph";
@@ -5484,8 +5522,8 @@ export class RacesView extends Component {
     const setupViewBtn = target.closest<HTMLButtonElement>("[data-setup-view]");
     if (setupViewBtn) {
       if (this.showSetupViewIntro) {
-        markSetupViewIntroSeen();
         this.showSetupViewIntro = false;
+        this.removeSetupTourOverlay();
       }
       const nextView: DesktopSetupViewMode =
         setupViewBtn.dataset.setupView === "table" ? "table" : "graph";
@@ -7762,6 +7800,230 @@ export class RacesView extends Component {
       </div>`;
   }
 
+  private removeSetupViewWizardOverlay(): void {
+    if (this.setupViewWizardEl) {
+      this.setupViewWizardEl.remove();
+      this.setupViewWizardEl = null;
+    }
+  }
+
+  private confirmSetupViewWizardSelection(chosen: DesktopSetupViewMode): void {
+    if (this.wizardRememberChoice) {
+      markSetupViewIntroSeen();
+    }
+    this.showSetupViewWizard = false;
+    this.removeSetupViewWizardOverlay();
+    this.desktopSetupView = chosen;
+    persistDesktopSetupView(chosen);
+    this.showSetupViewIntro = true;
+    this.lastSig = "";
+    this.render();
+    if (chosen === "graph") {
+      const curSt = this.getCurrentViewStage();
+      this.fitAndStoreCurrentCamera(this.activeTab, curSt);
+    }
+    this.triggerDesktopWorkspaceFade(true);
+    window.setTimeout(() => {
+      if (!this.disposed && this.showSetupViewIntro) {
+        this.syncSetupTourSpotlightDom();
+      }
+    }, 220);
+  }
+
+  private syncSetupViewWizardDom(): void {
+    const hasOpenModal = Boolean(
+      document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])")
+    );
+    const shouldShow =
+      !this.disposed &&
+      this.isViewActive &&
+      !this.showDirectory &&
+      this.activeTab === "edit" &&
+      this.showSetupViewWizard &&
+      !this.isMobileViewport() &&
+      !hasOpenModal;
+
+    if (!shouldShow) {
+      this.removeSetupViewWizardOverlay();
+      return;
+    }
+
+    if (!this.setupViewWizardEl) {
+      const ov = document.createElement("div");
+      ov.className = "rc-setup-view-wizard-overlay";
+      ov.setAttribute("data-setup-view-wizard", "");
+      ov.setAttribute("role", "dialog");
+      ov.setAttribute("aria-modal", "true");
+      ov.setAttribute("aria-label", "How would you like to configure this race?");
+      ov.addEventListener("change", (ev) => {
+        const t = ev.target as HTMLInputElement | null;
+        if (t && t.hasAttribute("data-setup-view-remember")) {
+          this.wizardRememberChoice = Boolean(t.checked);
+        }
+      });
+      ov.addEventListener("click", (ev) => {
+        const t = ev.target as HTMLElement | null;
+        if (!t) return;
+        const pickCard = t.closest<HTMLElement>("[data-pick-setup-view]");
+        if (pickCard) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const mode: DesktopSetupViewMode =
+            pickCard.dataset.pickSetupView === "table" ? "table" : "graph";
+          this.wizardSelectedSetupView = mode;
+          this.syncSetupViewWizardDom();
+          return;
+        }
+        if (t.closest("[data-setup-view-confirm]")) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.confirmSetupViewWizardSelection(this.wizardSelectedSetupView);
+        }
+      });
+      ov.addEventListener("dblclick", (ev) => {
+        const t = ev.target as HTMLElement | null;
+        const pickCard = t?.closest<HTMLElement>("[data-pick-setup-view]");
+        if (pickCard) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const mode: DesktopSetupViewMode =
+            pickCard.dataset.pickSetupView === "table" ? "table" : "graph";
+          this.wizardSelectedSetupView = mode;
+          this.confirmSetupViewWizardSelection(mode);
+        }
+      });
+      document.body.appendChild(ov);
+      this.setupViewWizardEl = ov;
+    }
+
+    const sel = this.wizardSelectedSetupView;
+    const renderKey = `${sel}:${this.wizardRememberChoice ? 1 : 0}`;
+    const ov = this.setupViewWizardEl;
+    if (ov.dataset.renderedSel === renderKey) {
+      return;
+    }
+    ov.dataset.renderedSel = renderKey;
+    const confirmLabel =
+      sel === "graph" ? "Continue with Visual Nodes" : "Continue with Table Format";
+
+    ov.innerHTML = `
+      <div class="rc-setup-view-wizard-dialog card">
+        <div class="rc-setup-view-wizard-head">
+          <div class="rc-setup-view-wizard-title-row">
+            <span class="rc-setup-view-wizard-icon">${icons.layers(18)}</span>
+            <div>
+              <h3>How would you like to configure this race?</h3>
+              <p>Choose your preferred layout for editing rounds and heats.</p>
+            </div>
+          </div>
+        </div>
+        <div class="rc-setup-view-wizard-grid" role="listbox" aria-label="Setup layout options">
+          <button
+            type="button"
+            role="option"
+            aria-selected="${sel === "graph" ? "true" : "false"}"
+            class="rc-setup-wizard-card ${sel === "graph" ? "is-selected" : ""}"
+            data-pick-setup-view="graph"
+          >
+            <div class="rc-setup-wizard-preview" aria-hidden="true">
+              <svg viewBox="0 0 300 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="300" height="128" rx="8" fill="#0c1018"/>
+                <g opacity="0.22" fill="#64748b">
+                  <circle cx="24" cy="22" r="1.2"/><circle cx="54" cy="22" r="1.2"/><circle cx="84" cy="22" r="1.2"/><circle cx="114" cy="22" r="1.2"/><circle cx="144" cy="22" r="1.2"/><circle cx="174" cy="22" r="1.2"/><circle cx="204" cy="22" r="1.2"/><circle cx="234" cy="22" r="1.2"/><circle cx="264" cy="22" r="1.2"/>
+                  <circle cx="24" cy="64" r="1.2"/><circle cx="54" cy="64" r="1.2"/><circle cx="84" cy="64" r="1.2"/><circle cx="114" cy="64" r="1.2"/><circle cx="144" cy="64" r="1.2"/><circle cx="174" cy="64" r="1.2"/><circle cx="204" cy="64" r="1.2"/><circle cx="234" cy="64" r="1.2"/><circle cx="264" cy="64" r="1.2"/>
+                  <circle cx="24" cy="106" r="1.2"/><circle cx="54" cy="106" r="1.2"/><circle cx="84" cy="106" r="1.2"/><circle cx="114" cy="106" r="1.2"/><circle cx="144" cy="106" r="1.2"/><circle cx="174" cy="106" r="1.2"/><circle cx="204" cy="106" r="1.2"/><circle cx="234" cy="106" r="1.2"/><circle cx="264" cy="106" r="1.2"/>
+                </g>
+                <rect x="16" y="26" width="68" height="76" rx="6" fill="#151b26" stroke="#2a3548" stroke-width="1.2"/>
+                <rect x="23" y="34" width="34" height="5" rx="2.5" fill="#cbd5e1"/>
+                <circle cx="26" cy="49" r="2.5" fill="#ef4444"/><rect x="33" y="47" width="36" height="4" rx="2" fill="#475569"/>
+                <circle cx="26" cy="61" r="2.5" fill="#38bdf8"/><rect x="33" y="59" width="32" height="4" rx="2" fill="#475569"/>
+                <circle cx="26" cy="73" r="2.5" fill="#22c55e"/><rect x="33" y="71" width="38" height="4" rx="2" fill="#475569"/>
+                <circle cx="26" cy="85" r="2.5" fill="#f59e0b"/><rect x="33" y="83" width="28" height="4" rx="2" fill="#475569"/>
+                <path d="M84 64 C 101 64, 101 52, 116 52" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="84" cy="64" r="3.2" fill="#0c1018" stroke="#22c55e" stroke-width="1.6"/>
+                <circle cx="116" cy="52" r="3.2" fill="#0c1018" stroke="#22c55e" stroke-width="1.6"/>
+                <rect x="116" y="18" width="76" height="68" rx="6" fill="#151b26" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.2"/>
+                <rect x="124" y="26" width="44" height="5" rx="2.5" fill="#e2e8f0"/>
+                <rect x="124" y="39" width="60" height="16" rx="4" fill="#1d2535"/>
+                <rect x="129" y="45" width="24" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="124" y="60" width="60" height="16" rx="4" fill="#1d2535"/>
+                <rect x="129" y="66" width="24" height="4" rx="2" fill="#94a3b8"/>
+                <path d="M192 52 C 206 52, 206 72, 220 72" stroke="#d4ff3a" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="192" cy="52" r="3.2" fill="#0c1018" stroke="#d4ff3a" stroke-width="1.6"/>
+                <circle cx="220" cy="72" r="3.2" fill="#0c1018" stroke="#d4ff3a" stroke-width="1.6"/>
+                <rect x="220" y="42" width="64" height="60" rx="6" fill="#151b26" stroke="#d4ff3a" stroke-opacity="0.7" stroke-width="1.3"/>
+                <rect x="228" y="50" width="34" height="5" rx="2.5" fill="#d4ff3a"/>
+                <rect x="228" y="63" width="48" height="28" rx="4" fill="#1d2535"/>
+                <rect x="233" y="70" width="28" height="4" rx="2" fill="#cbd5e1"/>
+                <rect x="233" y="79" width="20" height="4" rx="2" fill="#64748b"/>
+              </svg>
+            </div>
+            <div class="rc-setup-wizard-card-top">
+              <strong>Visual Nodes</strong>
+              <span class="rc-setup-wizard-check">${icons.check(13)}</span>
+            </div>
+            <span class="rc-setup-wizard-desc">Arrange round cards visually on an interactive canvas and drag wires to connect stages.</span>
+          </button>
+
+          <button
+            type="button"
+            role="option"
+            aria-selected="${sel === "table" ? "true" : "false"}"
+            class="rc-setup-wizard-card ${sel === "table" ? "is-selected" : ""}"
+            data-pick-setup-view="table"
+          >
+            <div class="rc-setup-wizard-preview" aria-hidden="true">
+              <svg viewBox="0 0 300 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="300" height="128" rx="8" fill="#0c1018"/>
+                <rect x="14" y="16" width="84" height="96" rx="6" fill="#141a24" stroke="#2a3548" stroke-width="1.2"/>
+                <rect x="22" y="24" width="46" height="5" rx="2.5" fill="#e2e8f0"/>
+                <rect x="20" y="36" width="72" height="32" rx="4" fill="#1b2332"/>
+                <rect x="26" y="43" width="12" height="4" rx="2" fill="#38bdf8"/><rect x="42" y="43" width="34" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="26" y="53" width="12" height="4" rx="2" fill="#22c55e"/><rect x="42" y="53" width="28" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="20" y="73" width="72" height="32" rx="4" fill="#1b2332"/>
+                <rect x="26" y="80" width="12" height="4" rx="2" fill="#f59e0b"/><rect x="42" y="80" width="32" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="26" y="90" width="12" height="4" rx="2" fill="#ec4899"/><rect x="42" y="90" width="36" height="4" rx="2" fill="#94a3b8"/>
+
+                <rect x="108" y="16" width="84" height="96" rx="6" fill="#141a24" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.2"/>
+                <rect x="116" y="24" width="46" height="5" rx="2.5" fill="#e2e8f0"/>
+                <rect x="114" y="36" width="72" height="32" rx="4" fill="#1b2332"/>
+                <rect x="120" y="43" width="12" height="4" rx="2" fill="#38bdf8"/><rect x="136" y="43" width="34" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="120" y="53" width="12" height="4" rx="2" fill="#22c55e"/><rect x="136" y="53" width="30" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="114" y="73" width="72" height="32" rx="4" fill="#1b2332"/>
+                <rect x="120" y="80" width="12" height="4" rx="2" fill="#f59e0b"/><rect x="136" y="80" width="28" height="4" rx="2" fill="#94a3b8"/>
+                <rect x="120" y="90" width="12" height="4" rx="2" fill="#ec4899"/><rect x="136" y="90" width="34" height="4" rx="2" fill="#94a3b8"/>
+
+                <rect x="202" y="16" width="84" height="96" rx="6" fill="#141a24" stroke="#d4ff3a" stroke-opacity="0.65" stroke-width="1.2"/>
+                <rect x="210" y="24" width="36" height="5" rx="2.5" fill="#d4ff3a"/>
+                <rect x="208" y="36" width="72" height="44" rx="4" fill="#1b2332"/>
+                <rect x="214" y="44" width="12" height="4" rx="2" fill="#38bdf8"/><rect x="230" y="44" width="36" height="4" rx="2" fill="#cbd5e1"/>
+                <rect x="214" y="55" width="12" height="4" rx="2" fill="#22c55e"/><rect x="230" y="55" width="30" height="4" rx="2" fill="#cbd5e1"/>
+                <rect x="214" y="66" width="12" height="4" rx="2" fill="#f59e0b"/><rect x="230" y="66" width="34" height="4" rx="2" fill="#cbd5e1"/>
+              </svg>
+            </div>
+            <div class="rc-setup-wizard-card-top">
+              <strong>Table Format</strong>
+              <span class="rc-setup-wizard-check">${icons.check(13)}</span>
+            </div>
+            <span class="rc-setup-wizard-desc">Manage rounds in side-by-side columns with heats stacked vertically inside each round.</span>
+          </button>
+        </div>
+        <div class="rc-setup-view-wizard-foot">
+          <label class="rc-setup-wizard-remember" data-setup-view-remember-wrap>
+            <input
+              type="checkbox"
+              data-setup-view-remember
+              ${this.wizardRememberChoice ? "checked" : ""}
+            />
+            <span>Remember my choice, don't ask me again</span>
+          </label>
+          <button type="button" class="btn btn-armed" data-setup-view-confirm>
+            ${icons.check(15)}<span>${confirmLabel}</span>
+          </button>
+        </div>
+      </div>`;
+  }
+
   private removeSetupTourOverlay(): void {
     if (this.setupTourOverlayEl) {
       this.setupTourOverlayEl.remove();
@@ -7770,6 +8032,9 @@ export class RacesView extends Component {
   }
 
   private syncSetupTourSpotlightDom(): void {
+    const hasOpenModal = Boolean(
+      document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])")
+    );
     const shouldShow =
       !this.disposed &&
       this.isViewActive &&
@@ -7777,7 +8042,7 @@ export class RacesView extends Component {
       this.activeTab === "edit" &&
       this.showSetupViewIntro &&
       !this.isMobileViewport() &&
-      !document.querySelector(".slaprf-modal-backdrop");
+      !hasOpenModal;
 
     if (!shouldShow) {
       this.removeSetupTourOverlay();
@@ -7797,7 +8062,7 @@ export class RacesView extends Component {
         this.activeTab !== "edit" ||
         !this.showSetupViewIntro ||
         this.isMobileViewport() ||
-        document.querySelector(".slaprf-modal-backdrop")
+        document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])")
       ) {
         this.removeSetupTourOverlay();
         return;
@@ -7836,7 +8101,6 @@ export class RacesView extends Component {
             ev.preventDefault();
             ev.stopPropagation();
             const act = actBtn.dataset.setupIntroAct;
-            markSetupViewIntroSeen();
             this.showSetupViewIntro = false;
             this.removeSetupTourOverlay();
             if (act === "switch-other") {
@@ -7859,7 +8123,6 @@ export class RacesView extends Component {
           if (t.hasAttribute("data-setup-tour-scrim")) {
             ev.preventDefault();
             ev.stopPropagation();
-            markSetupViewIntroSeen();
             this.showSetupViewIntro = false;
             this.removeSetupTourOverlay();
             this.lastSig = "";
@@ -7873,6 +8136,10 @@ export class RacesView extends Component {
       const ov = this.setupTourOverlayEl;
       if (ov.dataset.renderedMode !== this.desktopSetupView) {
         ov.dataset.renderedMode = this.desktopSetupView;
+        const curModeFull =
+          this.desktopSetupView === "graph" ? "Visual Nodes" : "Table Format";
+        const otherModeFull =
+          this.desktopSetupView === "graph" ? "Table Format" : "Visual Nodes";
         ov.innerHTML = `
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="top"></div>
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="bottom"></div>
@@ -7883,24 +8150,14 @@ export class RacesView extends Component {
             <div class="rc-setup-tour-arrow" data-tour-part="arrow" aria-hidden="true"></div>
             <div class="rc-setup-coach-head">
               <div class="rc-setup-tour-title-wrap">
-                <span class="rc-setup-tour-pill">GUIDED TIP</span>
-                <strong>Switch Between Graph &amp; Table View</strong>
+                <span class="rc-setup-tour-pill">SWITCH ANYTIME</span>
+                <strong>Want to switch views later?</strong>
               </div>
               <button type="button" class="rc-setup-coach-close" data-setup-intro-act="dismiss" aria-label="Dismiss guide" title="Dismiss">${icons.close(14)}</button>
             </div>
-            <p class="rc-setup-tour-lead">Here is where you switch between the two ways to configure your race:</p>
-            <div class="rc-setup-coach-modes">
-              <div class="rc-setup-coach-item ${this.desktopSetupView === "graph" ? "is-current" : ""}">
-                <strong>Graph View</strong>
-                <span>Move round cards visually and drag wires between rounds.</span>
-              </div>
-              <div class="rc-setup-coach-item ${this.desktopSetupView === "table" ? "is-current" : ""}">
-                <strong>Table View</strong>
-                <span>Edit side-by-side round columns with heats stacked in each column.</span>
-              </div>
-            </div>
+            <p class="rc-setup-tour-lead">If you want to switch to <strong>${otherModeFull}</strong> or come back to <strong>${curModeFull}</strong>, click here anytime.</p>
             <div class="rc-setup-coach-foot">
-              <button type="button" class="btn btn-ghost btn-xs" data-setup-intro-act="switch-other">Try ${otherModeLabel} View</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-setup-intro-act="switch-other">Switch to ${otherModeLabel}</button>
               <button type="button" class="btn btn-armed btn-xs" data-setup-intro-act="dismiss">Got it</button>
             </div>
           </div>`;
@@ -8673,9 +8930,23 @@ export class RacesView extends Component {
       </div>`;
   }
 
+  private isSetupAwaitingInitialWizard(race: RaceTournamentState): boolean {
+    if (this.showSetupViewWizard) return true;
+    if (!this.shouldPromptSetupViewWizard()) return false;
+    if (race.generated || (race.rounds?.length ?? 0) > 0 || race.heats.length > 0) {
+      return false;
+    }
+    return Boolean(
+      this.autoPromptTemplateClose ||
+        (typeof document !== "undefined" &&
+          document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])"))
+    );
+  }
+
   private renderCanvasEditView(race: RaceTournamentState): string {
     const curStage = this.getCurrentViewStage(race);
     const rootStage = isRootStage(race, curStage);
+    const awaitingWizard = this.isSetupAwaitingInitialWizard(race);
 
     const gridStep = Math.max(8, 20 * this.bktUi.zoom);
     const gx = ((this.bktUi.panX % gridStep) + gridStep) % gridStep;
@@ -8684,7 +8955,7 @@ export class RacesView extends Component {
     return `
       ${this.renderRaceWorkspaceTopBar(race, "edit")}
       <div
-        class="races-canvas tool-${this.bktUi.tool} ${this.bktUi.nodesLocked ? "is-nodes-locked" : ""} ${!rootStage && this.editPilotsPanel.visible ? "has-pilots-panel" : ""}"
+        class="races-canvas tool-${this.bktUi.tool} ${this.bktUi.nodesLocked ? "is-nodes-locked" : ""} ${!rootStage && this.editPilotsPanel.visible ? "has-pilots-panel" : ""} ${awaitingWizard ? "is-awaiting-setup-wizard" : ""}"
         data-rc-viewport
         style="background-size:${gridStep}px ${gridStep}px;background-position:${gx}px ${gy}px"
       >
@@ -10785,12 +11056,16 @@ export class RacesView extends Component {
   }
 
   private renderDesktopTableConfigureView(race: RaceTournamentState): string {
-    return renderDesktopRaceTableEditorHtml(
+    const awaitingWizard = this.isSetupAwaitingInitialWizard(race);
+    const inner = renderDesktopRaceTableEditorHtml(
       race,
       this.desktopTableUi,
       this.renderRaceWorkspaceTopBar(race, "edit", "", "dte-page-topbar"),
       this.renderDesktopSetupViewToggle()
     );
+    return awaitingWizard
+      ? `<div class="is-awaiting-setup-wizard">${inner}</div>`
+      : inner;
   }
 
   private renderMobileConfigureView(race: RaceTournamentState): string {
@@ -11907,8 +12182,40 @@ export class RacesView extends Component {
     });
   }
 
+  private maybeAutoPromptSetupViewWizard(race: RaceTournamentState, stagesList: RaceStage[]): void {
+    if (!this.isViewActive || this.showDirectory || this.isMobileViewport()) return;
+    if (this.activeTab !== "edit") return;
+    if (!race.raceId || !this.shouldPromptSetupViewWizard()) return;
+    if (
+      typeof document !== "undefined" &&
+      document.getElementById("test-root") !== null &&
+      window.localStorage.getItem("slaprf.rc.forceSetupViewIntro") !== "1"
+    ) {
+      return;
+    }
+    const isUnconfigured =
+      !race.generated &&
+      stagesList.length === 0 &&
+      (race.rounds?.length ?? 0) === 0 &&
+      race.heats.length === 0;
+    if (isUnconfigured) return;
+    if (this.promptedSetupViewRaceIds.has(race.raceId)) return;
+
+    this.promptedSetupViewRaceIds.add(race.raceId);
+    requestAnimationFrame(() => {
+      if (this.disposed || !this.isViewActive || this.showDirectory || this.activeTab !== "edit") {
+        return;
+      }
+      if (document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])")) {
+        return;
+      }
+      this.maybeShowSetupViewIntroCoachmark();
+    });
+  }
+
   private render(): void {
     this.renderInner();
+    this.syncSetupViewWizardDom();
     this.syncSetupTourSpotlightDom();
   }
 
@@ -11921,6 +12228,11 @@ export class RacesView extends Component {
     this.lastSig = this.computeSig(race, this.getActiveHeatForRace(race));
 
     if (this.showDirectory || allRaces.length === 0 || !race.raceId) {
+      this.promptedSetupViewRaceIds.clear();
+      this.showSetupViewWizard = false;
+      this.removeSetupViewWizardOverlay();
+      this.showSetupViewIntro = false;
+      this.removeSetupTourOverlay();
       this.dismissAutoPromptTemplateModal();
       closeActiveRoundModal();
       closeActiveDesktopTableModal();
@@ -12075,6 +12387,8 @@ export class RacesView extends Component {
       this.restoreScrollPositions(this.el, savedScroll);
       this.animateSetupViewToggleIfNeeded(prevSetupView, this.desktopSetupView, sameModeRace);
       syncDesktopTableAfterRender(this.el, this.desktopTableUi);
+      this.maybeAutoPromptTemplatePicker(race, stagesList);
+      this.maybeAutoPromptSetupViewWizard(race, stagesList);
       publishWorkspaceTopBar();
       return;
     }
@@ -12178,6 +12492,7 @@ export class RacesView extends Component {
       this.animateTopLeftDrawerIfNeeded(prevModeGroup, nextModeGroup, sameModeRace);
       this.animateSetupViewToggleIfNeeded(prevSetupView, this.desktopSetupView, sameModeRace);
       this.maybeAutoPromptTemplatePicker(race, stagesList);
+      this.maybeAutoPromptSetupViewWizard(race, stagesList);
       publishWorkspaceTopBar();
 
       drawBracketWires(this.el, this.currentRace, this.bktUi);
