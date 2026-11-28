@@ -75,9 +75,9 @@ Follow this exact sequence whenever creating or updating tutorial videos:
      - Zero Node deprecation warnings (`NODE_OPTIONS=--no-deprecation` is set automatically).
    - Extract key PNG frames with `ffmpeg -ss <sec> -i ./_tutorials/<file>.mp4 -frames:v 1` and inspect them via `read_file` to catch any UI layout bugs, unseated heats, clipped callouts, or mistimed clicks before showing the user. If a frame reveals an underlying SlapRF bug, fix and unit-test the app code first, then re-record.
 
-5. **Strict User Approval Gate Before YouTube Upload**:
+5. **Strict User Approval Gate Before YouTube Upload (`youtube-publish` Skill)**:
    - **Never upload to YouTube until the user has reviewed and approved the local `.mp4` file(s) in `./_tutorials/`.**
-   - Once approved and uploaded with `./_tutorials/<id>-thumbnail.png`, set `"youtubeVideoId"` in `tutorials/<id>/video.json`, run `go run ./cmd/build-tutorials -sync-only` (and `go run ./cmd/build-docs` if building docs), and run `go test ./...`.
+   - Once approved, use `go run ./cmd/publish-youtube` (see [SKILL.md](../youtube-publish/SKILL.md)) to upload new tutorials (`-media-dir ./_tutorials`) or replace an updated tutorial (`-media-dir ./_tutorials -replace <id>`, which uploads the new MP4 + thumbnail, swaps its slot in the `SlapRF Tutorials` playlist, marks the old video `Unlisted`, updates `youtubeVideoId` in `tutorials/<id>/video.json`, and syncs `web/src/data/tutorials.json` and `docs-site/data/tutorials.json`), then run `go test ./...`.
 
 ---
 
