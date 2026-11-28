@@ -165,6 +165,7 @@ func main() {
 		nil,
 		swiftcPath,
 		"-swift-version", "5",
+		"-module-name", "SlapRF",
 		"-parse-as-library",
 		"-O",
 		"-sdk", sdkPath,
