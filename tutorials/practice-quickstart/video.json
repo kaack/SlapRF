@@ -161,26 +161,32 @@
           ]
         },
         {
-          "stageDirection": "Switch to the Overview / Live tab, pre-hover Start Practice while narrator speaks, then click Start Practice and let several simulated laps record.",
-          "narration": "Return to the live Overview tab and click Start Practice so SlapRF begins timing every gate pass.",
+          "stageDirection": "Switch to the Run tab in Practice.",
+          "narration": "Return to the Run tab.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start while narrator speaks, then click Start and let simulated practice laps record.",
+          "narration": "Click Start so SlapRF begins timing every gate pass.",
           "actionTiming": "after_narration",
           "holdMs": 400,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-practice-mobile-tab=\"overview\"]",
-              "pauseBeforeMs": 200,
-              "pauseAfterMs": 280
-            },
-            {
-              "type": "click",
               "selector": "button[data-practice-act=\"start-session\"]",
-              "pauseBeforeMs": 220,
               "pauseAfterMs": 350
             },
             {
               "type": "wait",
-              "ms": 6500
+              "ms": 9500
             }
           ]
         },

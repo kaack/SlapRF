@@ -190,7 +190,7 @@
           "actions": [
             {
               "type": "click",
-              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"review\"]",
+              "selector": ".rc-topleft-seg [data-race-tab=\"review\"]",
               "pauseBeforeMs": 220,
               "pauseAfterMs": 480
             }

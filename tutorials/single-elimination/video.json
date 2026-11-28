@@ -11,8 +11,8 @@
   "thumbnailFile": "single-elimination-thumbnail.png",
   "introTitle": "Single Elimination\n& Mid-Race Check-In",
   "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, how mid-race check-in and entry locks work, how to handle a pilot leaving early, and how to crown your champion.",
-  "durationSec": 215,
-  "durationLabel": "3:35",
+  "durationSec": 211,
+  "durationLabel": "3:31",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -51,7 +51,7 @@
   "steps": [
     {
       "id": "create-single-elim",
-      "startSec": 15,
+      "startSec": 16,
       "badge": "STEP 1 · EMPTY SINGLE ELIMINATION",
       "caption": "Create a race, select Single Elimination, and inspect the placeholder bracket with zero checked-in pilots",
       "narration": "Create a new race, select Single Elimination, and open Visual Nodes to see the placeholder bracket before anyone checks in.",
@@ -165,7 +165,7 @@
     },
     {
       "id": "dynamic-graph-reshaping",
-      "startSec": 43,
+      "startSec": 40,
       "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
       "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
       "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals.",
@@ -276,7 +276,7 @@
     },
     {
       "id": "track-and-quarterfinal-one",
-      "startSec": 80,
+      "startSec": 66,
       "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
       "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
       "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1.",
@@ -338,7 +338,7 @@
     },
     {
       "id": "mid-race-checkin-and-entry-lock",
-      "startSec": 118,
+      "startSec": 104,
       "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
       "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
       "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes.",
@@ -417,7 +417,7 @@
     },
     {
       "id": "mid-race-dropout-and-semifinals",
-      "startSec": 158,
+      "startSec": 141,
       "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
       "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
       "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals.",
@@ -472,7 +472,7 @@
     },
     {
       "id": "finals-and-champion",
-      "startSec": 190,
+      "startSec": 173,
       "badge": "STEP 6 · GRAND FINAL & CHAMPION",
       "caption": "Run the four-pilot Grand Final and crown the Single Elimination champion",
       "narration": "Run the four-pilot Grand Final and crown your Single Elimination champion.",

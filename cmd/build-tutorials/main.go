@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/playwright-community/playwright-go"
@@ -250,7 +251,8 @@ func main() {
 	backdropPath := flag.String("backdrop", "./assets/youtube/title-card-backdrop.png", "Default 1920x1080 3D medallion title card backdrop PNG (overridable per video via backdropFile)")
 	webDir := flag.String("web", "./web", "Source web directory")
 	outDir := flag.String("out", "./_tutorials", "Output directory for rendered .mp4 tutorial videos")
-	onlyID := flag.String("id", "", "Optional single tutorial video ID to render (renders all when empty)")
+	onlyID := flag.String("id", "", "Optional tutorial video ID or comma-separated IDs to render (renders all when empty)")
+	jobs := flag.Int("jobs", 1, "Number of tutorial videos to record in parallel (each in its own isolated Xvfb + Chrome + server)")
 	defaultUIScale := flag.Float64("ui-scale", 1.4, "Default Chrome HiDPI device scale factor on 1920x1080 (1.4 = crisp 1371x771 desktop layout)")
 	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
 	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
@@ -298,73 +300,116 @@ func main() {
 		_ = os.Setenv("NODE_OPTIONS", strings.TrimSpace(curNodeOpts+" --no-deprecation"))
 	}
 
-	pw, err := playwright.Run()
+	// Pre-initialize playwright driver binary once on the main goroutine so parallel workers never race on driver extraction
+	pwInit, err := playwright.Run()
 	if err != nil {
 		log.Fatalf("[build-tutorials] playwright.Run: %v", err)
 	}
-	defer pw.Stop()
+	_ = pwInit.Stop()
 
-	renderedCount := 0
+	wantIDs := make(map[string]bool)
+	if strings.TrimSpace(*onlyID) != "" {
+		for _, part := range strings.Split(*onlyID, ",") {
+			if id := strings.TrimSpace(part); id != "" {
+				wantIDs[id] = true
+			}
+		}
+	}
+
+	var targets []int
 	for vi := range suite.Videos {
-		v := &suite.Videos[vi]
-		if *onlyID != "" && v.ID != *onlyID {
+		if len(wantIDs) > 0 && !wantIDs[suite.Videos[vi].ID] {
 			continue
 		}
-		resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
-		backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
-		if bErr != nil {
-			log.Fatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
-		}
-		backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
-
-		outFile := v.OutputFile
-		if outFile == "" {
-			outFile = v.ID + ".mp4"
-		}
-		finalMP4 := filepath.Join(*outDir, outFile)
-		thumbFile := v.ThumbnailFile
-		if thumbFile == "" {
-			thumbFile = v.ID + "-thumbnail.png"
-		}
-		thumbPNG := filepath.Join(*outDir, thumbFile)
-		uiScale := v.UIScale
-		if uiScale <= 0 {
-			uiScale = *defaultUIScale
-		}
-		durSec, stepStarts := renderTutorialVideoXvfb(pw, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
-
-		maxSec := v.MaxDurationSec
-		if maxSec <= 0 {
-			maxSec = 300
-		}
-		if durSec >= float64(maxSec) {
-			log.Fatalf("[build-tutorials] video %q exceeded maxDurationSec (%ds): got %.2fs", v.ID, maxSec, durSec)
-		}
-
-		roundedDur := int(math.Round(durSec))
-		if roundedDur < 1 {
-			roundedDur = 1
-		}
-		v.DurationSec = roundedDur
-		v.DurationLabel = formatMMSS(roundedDur)
-		for si := range v.Steps {
-			if si < len(stepStarts) {
-				v.Steps[si].StartSec = stepStarts[si]
-			}
-		}
-		if *updateTimestamps {
-			if err := tutorialspec.SaveVideo(*tutorialsDir, *v); err != nil {
-				log.Fatalf("[build-tutorials] save %s: %v", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID), err)
-			}
-			log.Printf("[build-tutorials] Updated measured timestamps in %s", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID))
-		}
-		log.Printf("[build-tutorials] Rendered %s -> %s (%s / %.2fs)", v.ID, finalMP4, v.DurationLabel, durSec)
-		renderedCount++
+		targets = append(targets, vi)
 	}
-
-	if renderedCount == 0 {
+	if len(targets) == 0 {
 		log.Fatalf("[build-tutorials] no videos matched -id=%q", *onlyID)
 	}
+
+	numJobs := *jobs
+	if numJobs < 1 {
+		numJobs = 1
+	}
+	if numJobs > len(targets) {
+		numJobs = len(targets)
+	}
+	log.Printf("[build-tutorials] Rendering %d tutorial video(s) with concurrency -jobs=%d", len(targets), numJobs)
+
+	var saveMu sync.Mutex
+	sem := make(chan struct{}, numJobs)
+	var wg sync.WaitGroup
+
+	for _, vi := range targets {
+		vi := vi
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			pwWorker, pErr := playwright.Run()
+			if pErr != nil {
+				log.Fatalf("[build-tutorials] worker playwright.Run: %v", pErr)
+			}
+			defer pwWorker.Stop()
+
+			v := &suite.Videos[vi]
+			resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
+			backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
+			if bErr != nil {
+				log.Fatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
+			}
+			backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
+
+			outFile := v.OutputFile
+			if outFile == "" {
+				outFile = v.ID + ".mp4"
+			}
+			finalMP4 := filepath.Join(*outDir, outFile)
+			thumbFile := v.ThumbnailFile
+			if thumbFile == "" {
+				thumbFile = v.ID + "-thumbnail.png"
+			}
+			thumbPNG := filepath.Join(*outDir, thumbFile)
+			uiScale := v.UIScale
+			if uiScale <= 0 {
+				uiScale = *defaultUIScale
+			}
+			durSec, stepStarts := renderTutorialVideoXvfb(pwWorker, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
+
+			maxSec := v.MaxDurationSec
+			if maxSec <= 0 {
+				maxSec = 300
+			}
+			if durSec >= float64(maxSec) {
+				log.Fatalf("[build-tutorials] video %q exceeded maxDurationSec (%ds): got %.2fs", v.ID, maxSec, durSec)
+			}
+
+			roundedDur := int(math.Round(durSec))
+			if roundedDur < 1 {
+				roundedDur = 1
+			}
+			saveMu.Lock()
+			v.DurationSec = roundedDur
+			v.DurationLabel = formatMMSS(roundedDur)
+			for si := range v.Steps {
+				if si < len(stepStarts) {
+					v.Steps[si].StartSec = stepStarts[si]
+				}
+			}
+			if *updateTimestamps {
+				if err := tutorialspec.SaveVideo(*tutorialsDir, *v); err != nil {
+					saveMu.Unlock()
+					log.Fatalf("[build-tutorials] save %s: %v", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID), err)
+				}
+				log.Printf("[build-tutorials] Updated measured timestamps in %s", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID))
+			}
+			saveMu.Unlock()
+			log.Printf("[build-tutorials] Rendered %s -> %s (%s / %.2fs)", v.ID, finalMP4, v.DurationLabel, durSec)
+		}()
+	}
+	wg.Wait()
 
 	if *updateTimestamps {
 		if err := tutorialspec.SyncPublicCatalogs(*tutorialsDir, *webCatalogPath, *docsCatalogPath); err != nil {
@@ -501,7 +546,8 @@ func renderTutorialVideoXvfb(
 	httpSrv := httptest.NewServer(pSrv.Handler())
 	defer httpSrv.Close()
 
-	dispNum := pickFreeXDisplay()
+	dispNum := reserveFreeXDisplay()
+	defer releaseXDisplay(dispNum)
 	disp := fmt.Sprintf(":%d", dispNum)
 	xvfbCmd := exec.Command("Xvfb", disp, "-screen", "0", "1920x1080x24", "-ac", "-nolisten", "tcp")
 	if err := xvfbCmd.Start(); err != nil {
@@ -517,6 +563,8 @@ func renderTutorialVideoXvfb(
 
 	cdpPort := pickFreeTCPPort()
 	chromeProfile := filepath.Join(workDir, "chrome-profile")
+	dipW := int(math.Ceil(1920.0 / uiScale))
+	dipH := int(math.Ceil(1080.0 / uiScale))
 	chromeArgs := []string{
 		"--ozone-platform=x11",
 		"--enable-gpu-rasterization",
@@ -535,7 +583,7 @@ func renderTutorialVideoXvfb(
 		"--user-data-dir=" + chromeProfile,
 		fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
 		"--window-position=0,0",
-		"--window-size=1920,1080",
+		fmt.Sprintf("--window-size=%d,%d", dipW, dipH),
 	}
 	if math.Abs(uiScale-1.0) > 0.01 {
 		chromeArgs = append(chromeArgs, fmt.Sprintf("--force-device-scale-factor=%.2f", uiScale))
@@ -609,8 +657,20 @@ func renderTutorialVideoXvfb(
 		if !ok {
 			return 0, 0, false
 		}
-		px, _ := pm["x"].(float64)
-		py, _ := pm["y"].(float64)
+		toF := func(val any) float64 {
+			switch n := val.(type) {
+			case float64:
+				return n
+			case int:
+				return float64(n)
+			case int64:
+				return float64(n)
+			default:
+				return 0
+			}
+		}
+		px := toF(pm["x"])
+		py := toF(pm["y"])
 		return px, py, px > 0 && py > 0
 	}
 	mouse.send(map[string]any{"op": "warp", "x": 300, "y": 200})
@@ -977,17 +1037,22 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 
 	hasStorageChanges := len(localSet) > 0 || len(localRem) > 0 || len(sessSet) > 0 || len(sessRem) > 0
 	if hasStorageChanges {
-		if _, err := page.Evaluate(`(cfg) => {
-			for (const k of (cfg.localRem || [])) window.localStorage.removeItem(k);
-			for (const [k, v] of Object.entries(cfg.localSet || {})) window.localStorage.setItem(k, v);
-			for (const k of (cfg.sessRem || [])) window.sessionStorage.removeItem(k);
-			for (const [k, v] of Object.entries(cfg.sessSet || {})) window.sessionStorage.setItem(k, v);
-		}`, map[string]any{
+		cfgJSON, mErr := json.Marshal(map[string]any{
 			"localSet": localSet,
 			"localRem": localRem,
 			"sessSet":  sessSet,
 			"sessRem":  sessRem,
-		}); err != nil {
+		})
+		if mErr != nil {
+			log.Fatalf("[build-tutorials] [%s] preSetup marshal storage: %v", v.ID, mErr)
+		}
+		if _, err := page.Evaluate(`(rawCfg) => {
+			const cfg = JSON.parse(rawCfg);
+			for (const k of (cfg.localRem || [])) window.localStorage.removeItem(k);
+			for (const [k, v] of Object.entries(cfg.localSet || {})) window.localStorage.setItem(k, v);
+			for (const k of (cfg.sessRem || [])) window.sessionStorage.removeItem(k);
+			for (const [k, v] of Object.entries(cfg.sessSet || {})) window.sessionStorage.setItem(k, v);
+		}`, string(cfgJSON)); err != nil {
 			log.Fatalf("[build-tutorials] [%s] preSetup storage update failed: %v", v.ID, err)
 		}
 	}
@@ -1203,6 +1268,12 @@ func injectTitleCardAndCaptureThumbnail(
 
 	if _, err := page.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(thumbPNG),
+		Clip: &playwright.Rect{
+			X:      0,
+			Y:      0,
+			Width:  1920.0 / mouse.scaleX,
+			Height: 1080.0 / mouse.scaleY,
+		},
 	}); err != nil {
 		log.Fatalf("[build-tutorials] screenshot thumbnail %s: %v", thumbPNG, err)
 	}
@@ -2357,17 +2428,35 @@ func cleanX11Env(disp string, uiScale float64) []string {
 	return out
 }
 
-func pickFreeXDisplay() int {
-	for d := 92; d < 140; d++ {
+var (
+	xDispMu           sync.Mutex
+	reservedXDisplays = make(map[int]bool)
+)
+
+func reserveFreeXDisplay() int {
+	xDispMu.Lock()
+	defer xDispMu.Unlock()
+	for d := 92; d < 180; d++ {
+		if reservedXDisplays[d] {
+			continue
+		}
 		lockFile := fmt.Sprintf("/tmp/.X%d-lock", d)
 		sockFile := fmt.Sprintf("/tmp/.X11-unix/X%d", d)
 		if _, err1 := os.Stat(lockFile); os.IsNotExist(err1) {
 			if _, err2 := os.Stat(sockFile); os.IsNotExist(err2) {
+				reservedXDisplays[d] = true
 				return d
 			}
 		}
 	}
+	reservedXDisplays[99] = true
 	return 99
+}
+
+func releaseXDisplay(d int) {
+	xDispMu.Lock()
+	delete(reservedXDisplays, d)
+	xDispMu.Unlock()
 }
 
 func pickFreeTCPPort() int {
