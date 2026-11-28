@@ -1,0 +1,412 @@
+{
+  "id": "single-elimination",
+  "title": "Single Elimination & Mid-Race Check-In",
+  "category": "race-setup",
+  "categoryLabel": "Race Setup & Finals",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Set up a Single Elimination bracket, watch the graph dynamically reshape as pilots check in, handle mid-race walk-ups when seats remain vs. after Round 1 closes, and crown the champion.",
+  "youtubeVideoId": "",
+  "outputFile": "single-elimination-tutorial.mp4",
+  "thumbnailFile": "single-elimination-thumbnail.png",
+  "introTitle": "Single Elimination\n& Mid-Race Check-In",
+  "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket, how the bracket graph reshapes as pilots check in, how mid-race check-in works while Round 1 still has room versus when entry closes, and how to crown your champion.",
+  "durationSec": 235,
+  "durationLabel": "3:55",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 10,
+  "steps": [
+    {
+      "id": "create-single-elim",
+      "startSec": 14,
+      "badge": "STEP 1 · EMPTY SINGLE ELIMINATION",
+      "caption": "Create a race, select Single Elimination, and inspect the placeholder bracket with zero checked-in pilots",
+      "narration": "Create a new race, select Single Elimination, and open Visual Nodes to see the placeholder bracket before anyone checks in.",
+      "beats": [
+        {
+          "stageDirection": "On the clean Race directory, focus the event name input and type 'Sunday Knockout'.",
+          "narration": "In the Race tab, enter a name for your Single Elimination race.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "fill",
+              "selector": "[data-race-dir-search]",
+              "value": "Sunday Knockout",
+              "typeDelayMs": 52,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Add to create the race row.",
+          "narration": "Click Add to create the race.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"create-race-inline\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Setup while narrator speaks, then click Setup after narration ends.",
+          "narration": "Then click Setup to choose your format.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"open-race-format\"]",
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Single Elimination in the Choose Race Format dialog.",
+          "narration": "Select Single Elimination for a direct head-to-head knockout bracket.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"single_elimination\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue while narrator speaks, then click Continue.",
+          "narration": "Click Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Visual Nodes in the layout chooser.",
+          "narration": "Select Visual Nodes.",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-pick-setup-view=\"graph\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue with Visual Nodes while narrator speaks, then click.",
+          "narration": "And click Continue with Visual Nodes.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-setup-view-confirm]",
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Dismiss the switcher tip and fit the graph view showing zero pilots checked in.",
+          "narration": "Click Got it. With zero pilots checked in, the graph starts with placeholder seed slots.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-setup-intro-act=\"dismiss\"]",
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dynamic-graph-reshaping",
+      "startSec": 52,
+      "badge": "STEP 2 · DYNAMIC GRAPH RESHAPING",
+      "caption": "Check in pilots on the Pilots Roster card and watch Single Elimination adapt to the field size",
+      "narration": "Toggle pilots on inside the Pilots Roster card and watch the Single Elimination graph reshape automatically as turnout grows.",
+      "beats": [
+        {
+          "stageDirection": "Toggle check-in ON for slots 1 through 4 directly on the Pilots Roster node and click Fit View to show the bracket collapse into a single 4-pilot Finals heat.",
+          "narration": "As you check in the first four pilots on the Pilots Roster card, the graph reshapes to a single Finals heat because four pilots fit in one four-seat race.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
+              "glideMs": 600,
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Toggle check-in ON for slots 5 and 6 on the Pilots Roster node and click Fit View to show the bracket expand into two Semifinals feeding Finals.",
+          "narration": "Keep checking in a fifth and sixth pilot, and the graph automatically expands to two Semifinal heats where the top two from each heat advance to Finals. It is completely normal for the graph shape to change as your pilot count changes.",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"5\"]",
+              "glideMs": 380,
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"6\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 380
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track-and-heat-one",
+      "startSec": 84,
+      "badge": "STEP 3 · TRACK & SEMIFINAL 1",
+      "caption": "Confirm Single Timer T1 in Track and run Semifinal 1",
+      "narration": "Verify Single Timer T1 in Track, then open Run and complete Semifinal 1.",
+      "beats": [
+        {
+          "stageDirection": "Open Track and hover the active Start/Finish checkered flag on timer T1.",
+          "narration": "Check Track to confirm Single Timer T1 and the Start and Finish flag.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"track\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "hover",
+              "selector": "button.gate-node-start-btn.is-active",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Run to open Race Control with Semifinal 1 staged.",
+          "narration": "Open the Run tab, where Semifinal 1 is staged on the line.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Semifinal 1 to completion.",
+          "narration": "Click Start Heat to launch Semifinal 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to send the top two finishers into Finals.",
+          "narration": "Click Confirm Heat to advance the top two finishers into Finals.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mid-race-checkin",
+      "startSec": 135,
+      "badge": "STEP 4 · MID-RACE WALK-UP ENTRY",
+      "caption": "Check in a 7th pilot while Semifinal 2 still has an open seat, then see entry lock once Round 1 closes",
+      "narration": "Check in a late seventh pilot while Semifinal 2 still has an open seat, run Semifinal 2, and see why an eighth pilot cannot enter once Round 1 is over.",
+      "beats": [
+        {
+          "stageDirection": "Open Setup in Graph view, toggle check-in ON for late Pilot 7 (slot 7) on the Pilots Roster card, and hover Semifinal 2 to show Pilot 7 seated in the open 4th seat.",
+          "narration": "Suppose a seventh pilot arrives after Semifinal 1 has finished. Because Semifinal 2 has not started yet and still has an open fourth seat, checking them in places them directly into Semifinal 2.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
+              "pauseBeforeMs": 260,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-lane=\"winners\"] [data-heat-card]:nth-of-type(2)",
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Run to return to Race Control where 4-pilot Semifinal 2 is staged.",
+          "narration": "Return to Run, where Semifinal 2 now has all four seats filled.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Semifinal 2 to completion.",
+          "narration": "Click Start Heat to run Semifinal 2.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to complete Round 1 and lock the four finalists.",
+          "narration": "And click Confirm Heat to complete Round 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Pilots (or Setup Pilots Roster) and hover the disabled check-in toggle on Pilot 8 (slot 8) now that all Round 1 heats have finished.",
+          "narration": "If an eighth pilot arrives now that every Round 1 heat has already run, it is too late to join the bracket, so late check-in is locked.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-pilots-checkin-toggle=\"8\"]",
+              "pauseAfterMs": 650
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finals-and-champion",
+      "startSec": 200,
+      "badge": "STEP 5 · FINALS & CHAMPION",
+      "caption": "Run the four-pilot Single Final and crown the Single Elimination champion",
+      "narration": "Return to Run to race the four advancing finalists and crown your Single Elimination champion.",
+      "beats": [
+        {
+          "stageDirection": "Click Run to return to Race Control with Finals staged.",
+          "narration": "Return to Run for the four-pilot Finals.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Finals to completion.",
+          "narration": "Click Start Heat to launch the Finals.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to crown the Single Elimination champion.",
+          "narration": "Click Confirm Heat to crown your Single Elimination champion.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 2200
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

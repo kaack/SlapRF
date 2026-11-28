@@ -85,6 +85,12 @@ func GenerateUnifiedTournament(
 		}
 		genRoster = make([]domain.PilotSlot, targetPlaceholderCnt)
 		copy(genRoster, roster)
+		for i := len(roster); i < targetPlaceholderCnt; i++ {
+			genRoster[i] = domain.PilotSlot{
+				SlotIndex: 10000 + i + 1,
+				Callsign:  fmt.Sprintf("Seed #%d", i+1),
+			}
+		}
 	}
 
 	stripSynthesizedRootSeats := func(st *domain.RaceTournamentState) {
@@ -162,15 +168,18 @@ func GenerateUnifiedTournament(
 	cfg.Structure = domain.StructureSingleStage
 	st := GenerateTournament(cfg, genRoster, rngSeed)
 	st.TemplateID = tpl
-	stripSynthesizedRootSeats(&st)
 	if cfg.MainFormat == domain.FormatOpenQualifier && len(roster) < 2 {
+		stripSynthesizedRootSeats(&st)
 		st.Generated = true
 		EnsureStagesMetadata(&st)
 		SyncRoundsMetadata(&st)
 	} else if synthesizedPlaceholders {
 		EnsureStagesMetadata(&st)
 		SyncRoundsMetadata(&st)
+		stripSynthesizedRootSeats(&st)
 		ResolveTournament(&st, roster)
+	} else {
+		stripSynthesizedRootSeats(&st)
 	}
 	return st
 }

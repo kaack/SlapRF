@@ -1953,12 +1953,18 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			cfg.Structure = domain.StructureSingleStage
 			cfg.MainFormat = domain.FormatSingleElimination
 			cfg.Stage2MaxSeeds = 0
+			if req.FinalsFormat == "" {
+				cfg.FinalsFormat = domain.FinalsSingle
+			}
 		case "qual_single_elim", "qualifying_single_elim", "cpq_single_elim":
 			tpl = "qual_single_elim"
 			cfg.Structure = domain.StructureTwoStage
 			cfg.MainFormat = domain.FormatSingleElimination
 			cfg.QualifyingMetric = domain.QualMetricConsecutive3
 			cfg.QualifyingTargetLaps = 0
+			if req.FinalsFormat == "" {
+				cfg.FinalsFormat = domain.FinalsSingle
+			}
 			if req.QualifyingRounds < 1 && cfg.QualifyingRounds < 3 {
 				cfg.QualifyingRounds = 3
 			}
@@ -6233,18 +6239,33 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 	}
 
 	var inConns []domain.RoundConnection
+	hasPilotsInConn := false
+	pilotsInDist := ""
 	for _, c := range e.raceState.Connections {
 		if !c.Invalid && c.ToRoundID == roundID {
+			if c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID) {
+				hasPilotsInConn = true
+				if c.Distribution != "" {
+					pilotsInDist = c.Distribution
+				}
+				continue
+			}
 			inConns = append(inConns, c)
 		}
 	}
 
-	// Case 1: Root / Unconnected round
+	// Case 1: Root / Unconnected round (or fed directly by the Checked-In Pilots roster node)
 	if len(inConns) == 0 {
 		if domain.IsOpenQualRoundID(roundID) || r.StageFormat == domain.FormatOpenQualifier {
 			return // Open Qualifier packs are spawned dynamically from the Flight-Line Queue
 		}
-		if r.SeedSource == "all_active_pilots" {
+		if r.SeedSource == "all_active_pilots" || hasPilotsInConn {
+			if r.SeedSource == "" && hasPilotsInConn {
+				r.SeedSource = "all_active_pilots"
+			}
+			if r.SeedDistribution == "" && pilotsInDist != "" && pilotsInDist != "roster" {
+				r.SeedDistribution = pilotsInDist
+			}
 			pilots := e.activeEventPilotsForGenerationLocked()
 			if r.StageFormat == domain.FormatQualifying {
 				pilots = e.filterQualifyingPilotsByMaxPacksLocked(r.StageIndex, roundID, r.Column, pilots)
@@ -7876,6 +7897,12 @@ func (e *Engine) refreshUnstartedPilotsInRoundsLocked() {
 			qualReconciled[stg.Index] = true
 		}
 	}
+	hasPilotsInConn := make(map[string]bool)
+	for _, c := range e.raceState.Connections {
+		if !c.Invalid && (c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID)) {
+			hasPilotsInConn[c.ToRoundID] = true
+		}
+	}
 	stagesSeen := make(map[int]bool)
 	for _, r := range e.raceState.Rounds {
 		if qualReconciled[r.StageIndex] || domain.IsStagePortalRoundID(r.ID) {
@@ -7886,7 +7913,7 @@ func (e *Engine) refreshUnstartedPilotsInRoundsLocked() {
 			stagesSeen[r.StageIndex] = true
 			continue
 		}
-		if r.SeedSource != "all_active_pilots" {
+		if r.SeedSource != "all_active_pilots" && !hasPilotsInConn[r.ID] {
 			continue
 		}
 		if e.ensureRoundUnstartedLocked(r.ID) != nil {
@@ -8465,12 +8492,15 @@ func (e *Engine) appendHeatToRoundOrColumnLocked(roundID string, lane string, ro
 				prefix = "GF"
 			}
 		}
+	} else if lane == "qualifying" || stageFmt == domain.FormatQualifying {
+		prefix = fmt.Sprintf("Q%d", round)
+		expWin = 0
+		startMode = domain.StartModeStaggered
+		if stageIdx >= 3 {
+			prefix = fmt.Sprintf("S%d-%s", stageIdx, prefix)
+		}
 	} else if e.raceState.TemplateID != "custom" {
 		switch lane {
-		case "qualifying":
-			prefix = fmt.Sprintf("Q%d", round)
-			expWin = 0
-			startMode = domain.StartModeStaggered
 		case "winners":
 			prefix = fmt.Sprintf("W%d", round)
 		case "losers":
@@ -8479,12 +8509,6 @@ func (e *Engine) appendHeatToRoundOrColumnLocked(roundID string, lane string, ro
 			prefix = fmt.Sprintf("M%d", round)
 			expWin = 1
 		}
-		if stageIdx >= 3 {
-			prefix = fmt.Sprintf("S%d-%s", stageIdx, prefix)
-		}
-	} else if stageFmt == domain.FormatQualifying {
-		expWin = 0
-		startMode = domain.StartModeStaggered
 		if stageIdx >= 3 {
 			prefix = fmt.Sprintf("S%d-%s", stageIdx, prefix)
 		}

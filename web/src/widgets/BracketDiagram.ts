@@ -1846,6 +1846,63 @@ function renderWireRuleMenu(conn: RoundConnection, maxPerHeat = 3): string {
       </div>`;
   }
 
+  if (conn.mode === "standings_top") {
+    const standingsPresets = [
+      { label: "All Qualified · Snake", count: 0 },
+      { label: "Top 4 · Snake", count: 4 },
+      { label: "Top 6 · Snake", count: 6 },
+      { label: "Top 8 · Snake", count: 8 },
+    ];
+    const curCut =
+      conn.seedStart && conn.seedStart > 1
+        ? -1
+        : conn.seedEnd && conn.seedEnd > 0
+          ? conn.seedEnd
+          : conn.count && conn.count > 0
+            ? conn.count
+            : 0;
+    const standingsItems = standingsPresets
+      .map((opt) => {
+        const active = curCut === opt.count;
+        return `
+          <button
+            type="button"
+            class="bkt-wire-menu-item ${active ? "is-active" : ""}"
+            data-bkt-wire-preset="standings_top:${opt.count}"
+            data-conn-id="${esc(conn.id)}"
+          >
+            <span class="bkt-wire-menu-item-main">
+              ${icons.trophy(14)}
+              <span class="bkt-wire-menu-label">${esc(opt.label)}</span>
+            </span>
+            ${active ? `<span class="bkt-wire-menu-check">${icons.check(13)}</span>` : ""}
+          </button>`;
+      })
+      .join("");
+    return `
+      <div class="bkt-wire-menu ${conn.invalid ? "is-invalid-menu" : ""}" role="menu" data-bkt-stop-select>
+        ${invalidBanner}
+        <div class="bkt-wire-menu-list">${standingsItems}</div>
+        <div class="bkt-wire-menu-sep"></div>
+        <button
+          type="button"
+          class="bkt-wire-menu-more"
+          data-bkt-action="open_wire_connection"
+          data-conn-id="${esc(conn.id)}"
+        >
+          ${icons.sliders(14)}<span>Custom Advancement…</span>
+        </button>
+        <button
+          type="button"
+          class="bkt-wire-menu-remove"
+          data-bkt-action="disconnect_rounds"
+          data-conn-id="${esc(conn.id)}"
+        >
+          ${icons.trash(14)}<span>Disconnect Line</span>
+        </button>
+      </div>`;
+  }
+
   const items = WIRE_PRESETS.filter(
     (opt) =>
       (opt.mode !== "top_per_heat" && opt.mode !== "bottom_per_heat") ||
@@ -3449,6 +3506,7 @@ function detectUnifiedFinalsStructure(
   );
   if (
     postQualRounds.length >= 2 &&
+    !postQualRounds.some((r) => r.bracketLane === "winners" || r.bracketLane === "losers") &&
     (race.connections ?? []).some(
       (c) => !c.invalid && (c.stageIndex || 1) === stageIdx && c.mode === "top_per_heat"
     )
@@ -3595,8 +3653,15 @@ function renderRoundNode(
     (!stageHasFinalsLane &&
       round.stageFormat === "points_mains" &&
       Math.max(1, round.round || 1) === 1);
+  const hasElimBracketRounds = (race.rounds ?? []).some(
+    (r) => (r.stageIndex || 1) === stgIdx && (r.bracketLane === "winners" || r.bracketLane === "losers")
+  );
   const canSwitchFinalsScope =
-    editableActive && qualRoundsInStage.length > 0 && !postQualStarted && isTopChampionshipCard;
+    editableActive &&
+    qualRoundsInStage.length > 0 &&
+    !hasElimBracketRounds &&
+    !postQualStarted &&
+    isTopChampionshipCard;
   const curFinalsScope = canSwitchFinalsScope ? detectUnifiedFinalsStructure(race, stgIdx) : null;
   const stagePph = stgObj?.settings?.pilotsPerHeat || race.config.pilotsPerHeat || 4;
   const finalsScopeFull =

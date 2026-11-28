@@ -90,50 +90,176 @@
     },
     {
       "id": "managed-qualifier",
-      "title": "Managed Qualifying, Heats & Bump-Up Mains",
+      "title": "Structured Qualifying & Single Elimination",
       "category": "race-setup",
       "categoryLabel": "Race Setup & Finals",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Configure Qualifying + Chase the Ace in Setup, switch to Bump-Up Mains, verify Single Timer T1 and the checkered flag in Track, check in Pilots, and run heats.",
+      "summary": "Configure Qualifying + Single Elimination in Setup, cap or unlock maximum heats per pilot, manually add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
       "youtubeVideoId": "",
-      "durationSec": 155,
-      "durationLabel": "2:35",
+      "durationSec": 409,
+      "durationLabel": "6:49",
       "steps": [
         {
           "id": "create-and-format",
-          "startSec": 8,
-          "badge": "STEP 1 · CREATE & FORMAT",
-          "caption": "Create a club race, pick Qualifying + Chase the Ace, and switch from Table to Graph",
-          "narration": "Create a club race, pick Qualifying plus Chase the Ace in Setup, preview Table Format, and switch to Graph."
+          "startSec": 16,
+          "badge": "STEP 1 · FORMAT & HEAT LIMIT",
+          "caption": "Create a race, pick Qualifying + Single Elim, set maximum heats per pilot, and set the Top 6 cutline",
+          "narration": "Create a club race, select Qualifying plus Single Elimination, set Maximum heats per pilot to two or Unlimited, and set a Top 6 bracket cutline."
         },
         {
-          "id": "add-heats-and-bump-up-mains",
-          "startSec": 42,
-          "badge": "STEP 2 · + ROUND & BUMP-UP MAINS",
-          "caption": "Add heats with [+], append a Qualifying round, and switch Finals to Bump-Up Mains",
-          "narration": "Add or remove heats on any round card, append a Qualifying round, and switch Finals to Bump-Up Mains."
+          "id": "track-and-pilots",
+          "startSec": 81,
+          "badge": "STEP 2 · TRACK & PILOT CHECK-IN",
+          "caption": "Verify the Start/Finish checkered flag in Track and check in six on-time pilots",
+          "narration": "Verify Single Timer T1 and the Start/Finish flag in Track, then check in the six pilots who arrived on time."
         },
         {
-          "id": "track-and-pilots-check",
-          "startSec": 76,
-          "badge": "STEP 3 · TRACK & PILOT CHECK-IN",
-          "caption": "Verify Single Timer T1 and the checkered flag in Track, then check in Pilots",
-          "narration": "Open Track to verify Single Timer T1 and the Start gate checkered flag, then check in attending Pilots."
+          "id": "manual-heats-and-rounds",
+          "startSec": 94,
+          "badge": "STEP 3 · MANUAL HEATS & ROUNDS",
+          "caption": "Add heats to a round, move pilots without duplication, and append Qualifying Round 2",
+          "narration": "Return to Setup to manually add heats to a round, move pilots without duplicating them in the same round, and append Qualifying Round 2."
         },
         {
-          "id": "run-heat-and-live-jump",
-          "startSec": 100,
-          "badge": "STEP 4 · RUN & LIVE BANNER",
-          "caption": "Start Q1-H1 in Run, jump back via the Live banner, and confirm results",
-          "narration": "Start Qualifying Round 1, Heat 1 in Run, return from Setup via the Live banner, and confirm."
+          "id": "mid-race-round-and-cap",
+          "startSec": 118,
+          "badge": "STEP 4 · MID-RACE ROUND & 2-HEAT CAP",
+          "caption": "Run Round 1, check in a late arrival, and add Round 3 mid-race while enforcing the 2-heat limit",
+          "narration": "Run Qualifying Round 1, check in a late-arriving seventh pilot, and add Round 3 mid-race while keeping everyone else capped at two qualifying heats."
         },
         {
-          "id": "review-results",
-          "startSec": 128,
-          "badge": "STEP 5 · REVIEW HEATS",
-          "caption": "Inspect confirmed heat placements and RSSI lap crossings in Review",
-          "narration": "Open Review to inspect confirmed heat placements and individual lap times."
+          "id": "seeding-and-single-elim",
+          "startSec": 214,
+          "badge": "STEP 5 · SEEDING & SINGLE ELIMINATION",
+          "caption": "Finish Qualifying, inspect Top 6 snake seeding in Standings and Setup, and run Single Elimination",
+          "narration": "Complete the remaining qualifying heats, see how the Top 6 snake-seed into Single Elimination Semifinals, and crown the bracket champion."
+        }
+      ]
+    },
+    {
+      "id": "single-elimination",
+      "title": "Single Elimination & Mid-Race Check-In",
+      "category": "race-setup",
+      "categoryLabel": "Race Setup & Finals",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Set up a Single Elimination bracket, watch the graph dynamically reshape as pilots check in, handle mid-race walk-ups when seats remain vs. after Round 1 closes, and crown the champion.",
+      "youtubeVideoId": "",
+      "durationSec": 235,
+      "durationLabel": "3:55",
+      "steps": [
+        {
+          "id": "create-single-elim",
+          "startSec": 14,
+          "badge": "STEP 1 · EMPTY SINGLE ELIMINATION",
+          "caption": "Create a race, select Single Elimination, and inspect the placeholder bracket with zero checked-in pilots",
+          "narration": "Create a new race, select Single Elimination, and open Visual Nodes to see the placeholder bracket before anyone checks in."
+        },
+        {
+          "id": "dynamic-graph-reshaping",
+          "startSec": 52,
+          "badge": "STEP 2 · DYNAMIC GRAPH RESHAPING",
+          "caption": "Check in pilots on the Pilots Roster card and watch Single Elimination adapt to the field size",
+          "narration": "Toggle pilots on inside the Pilots Roster card and watch the Single Elimination graph reshape automatically as turnout grows."
+        },
+        {
+          "id": "track-and-heat-one",
+          "startSec": 84,
+          "badge": "STEP 3 · TRACK & SEMIFINAL 1",
+          "caption": "Confirm Single Timer T1 in Track and run Semifinal 1",
+          "narration": "Verify Single Timer T1 in Track, then open Run and complete Semifinal 1."
+        },
+        {
+          "id": "mid-race-checkin",
+          "startSec": 135,
+          "badge": "STEP 4 · MID-RACE WALK-UP ENTRY",
+          "caption": "Check in a 7th pilot while Semifinal 2 still has an open seat, then see entry lock once Round 1 closes",
+          "narration": "Check in a late seventh pilot while Semifinal 2 still has an open seat, run Semifinal 2, and see why an eighth pilot cannot enter once Round 1 is over."
+        },
+        {
+          "id": "finals-and-champion",
+          "startSec": 200,
+          "badge": "STEP 5 · FINALS & CHAMPION",
+          "caption": "Run the four-pilot Single Final and crown the Single Elimination champion",
+          "narration": "Return to Run to race the four advancing finalists and crown your Single Elimination champion."
+        }
+      ]
+    },
+    {
+      "id": "double-elimination",
+      "title": "Double Elimination & Redemption Bracket",
+      "category": "race-setup",
+      "categoryLabel": "Race Setup & Finals",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.",
+      "youtubeVideoId": "",
+      "durationSec": 285,
+      "durationLabel": "4:45",
+      "steps": [
+        {
+          "id": "create-double-elim",
+          "startSec": 14,
+          "badge": "STEP 1 · DOUBLE ELIMINATION SETUP",
+          "caption": "Create a race, choose Double Elimination, and set Finals to a Single Heat Final for this walkthrough",
+          "narration": "Create a race, select Double Elimination, open Visual Nodes, and switch Finals to a Single Heat Final so we can run the full bracket concisely."
+        },
+        {
+          "id": "mid-race-winners-r1",
+          "startSec": 88,
+          "badge": "STEP 2 · WINNERS R1 & MID-RACE WALK-UP",
+          "caption": "Run Winners Heat 1, seat a late 7th pilot into Winners Heat 2, and see entry lock after Round 1",
+          "narration": "Run Winners Round 1 Heat 1, check in a late seventh pilot while Heat 2 still has room, and see entry lock once Winners Round 1 finishes."
+        },
+        {
+          "id": "redemption-and-finals",
+          "startSec": 185,
+          "badge": "STEP 3 · REDEMPTION & CHAMPIONSHIP FINALS",
+          "caption": "Run Redemption R1, Winners Final, Redemption Final, and Championship Finals to crown the winner",
+          "narration": "Complete Redemption Round 1, Winners Final, Redemption Final, and the four-pilot Championship Finals."
+        }
+      ]
+    },
+    {
+      "id": "chase-the-ace",
+      "title": "Chase the Ace Finals & Multi-Game Rules",
+      "category": "race-setup",
+      "categoryLabel": "Race Setup & Finals",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra games spawn automatically when a rival wins Game 2, and crown the first pilot to reach two wins.",
+      "youtubeVideoId": "",
+      "durationSec": 195,
+      "durationLabel": "3:15",
+      "steps": [
+        {
+          "id": "setup-chase-the-ace",
+          "startSec": 14,
+          "badge": "STEP 1 · CHASE THE ACE RULES",
+          "caption": "Select Chase the Ace, check in four finalists, and inspect the First to 2 Wins rule",
+          "narration": "Create a race, select Chase the Ace, check in four finalists on the Pilots Roster card, and verify the First to 2 Wins rule."
+        },
+        {
+          "id": "game-one-first-ace",
+          "startSec": 64,
+          "badge": "STEP 2 · GAME 1 — FIRST PILOT ON THE ACE",
+          "caption": "Run Game 1 so the winner earns their first Ace star and spawns Game 2",
+          "narration": "Open Run, complete Game 1, and confirm so the Game 1 winner gets on the Ace with one star and Game 2 spawns automatically."
+        },
+        {
+          "id": "game-two-second-contender",
+          "startSec": 105,
+          "badge": "STEP 3 · GAME 2 — RIVAL FORCES GAME 3",
+          "caption": "Mark a crash out in Game 2 so a second pilot gets on the Ace and spawns Game 3",
+          "narration": "Run Game 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Game 3 spawn."
+        },
+        {
+          "id": "game-three-and-standings",
+          "startSec": 155,
+          "badge": "STEP 4 · DECIDING GAME & STANDINGS",
+          "caption": "Run Game 3 so an Ace holder clinches their second win and inspect Final Standings",
+          "narration": "Return to Run for Game 3, confirm the deciding second win to crown the champion, and inspect Final Standings."
         }
       ]
     }

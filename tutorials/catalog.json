@@ -33,6 +33,9 @@
   ],
   "videoIds": [
     "open-qualifier",
-    "managed-qualifier"
+    "managed-qualifier",
+    "single-elimination",
+    "double-elimination",
+    "chase-the-ace"
   ]
 }

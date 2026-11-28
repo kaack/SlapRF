@@ -1,438 +1,804 @@
 {
   "id": "managed-qualifier",
-  "title": "Managed Qualifying, Heats & Bump-Up Mains",
+  "title": "Structured Qualifying & Single Elimination",
   "category": "race-setup",
   "categoryLabel": "Race Setup & Finals",
   "tryHash": "#/races",
   "tryLabel": "Open Race Workspace",
-  "summary": "Configure Qualifying + Chase the Ace in Setup, switch to Bump-Up Mains, verify Single Timer T1 and the checkered flag in Track, check in Pilots, and run heats.",
+  "summary": "Configure Qualifying + Single Elimination in Setup, cap or unlock maximum heats per pilot, manually add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
   "youtubeVideoId": "",
   "outputFile": "managed-qualifier-tutorial.mp4",
   "thumbnailFile": "managed-qualifier-thumbnail.png",
-  "introTitle": "Managed Qualifying\n& Bump-Up Mains",
-  "introNarration": "In this tutorial, I will show you how to set up a Managed Qualifying race in SlapRF, add qualifying rounds, place all pilots into Bump-Up Mains, check in your pilots, and run heats.",
-  "durationSec": 155,
-  "durationLabel": "2:35",
-  "maxDurationSec": 300,
+  "introTitle": "Structured Qualifying\n& Single Elimination",
+  "introNarration": "In this tutorial, I will show you how to run a structured qualifier into Single Elimination, manually add heats and qualifying rounds even mid-race, enforce maximum heats per pilot, and seed your top qualifiers into the bracket.",
+  "durationSec": 409,
+  "durationLabel": "6:49",
+  "maxDurationSec": 440,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
-  "simSpeedMultiplier": 8,
+  "simSpeedMultiplier": 12,
   "steps": [
     {
       "id": "create-and-format",
-      "startSec": 8,
-      "badge": "STEP 1 · CREATE & FORMAT",
-      "caption": "Create a club race, pick Qualifying + Chase the Ace, and switch from Table to Graph",
-      "narration": "Create a club race, pick Qualifying plus Chase the Ace in Setup, preview Table Format, and switch to Graph.",
+      "startSec": 16,
+      "badge": "STEP 1 · FORMAT & HEAT LIMIT",
+      "caption": "Create a race, pick Qualifying + Single Elim, set maximum heats per pilot, and set the Top 6 cutline",
+      "narration": "Create a club race, select Qualifying plus Single Elimination, set Maximum heats per pilot to two or Unlimited, and set a Top 6 bracket cutline.",
       "beats": [
         {
-          "stageDirection": "On the clean Race directory, focus the event name input and type 'Saturday Club Race'.",
-          "narration": "In the Race tab, enter a name for your club race.",
-          "holdMs": 700,
+          "stageDirection": "On the clean Race directory, focus the event name input and type 'Saturday Club Qualifier'.",
+          "narration": "In the Race tab, enter a name for your structured qualifier.",
+          "holdMs": 450,
           "actions": [
             {
               "type": "fill",
               "selector": "[data-race-dir-search]",
-              "value": "Saturday Club Race",
-              "typeDelayMs": 60,
-              "pauseAfterMs": 200
+              "value": "Saturday Club Qualifier",
+              "typeDelayMs": 52,
+              "pauseAfterMs": 160
             }
           ]
         },
         {
-          "stageDirection": "Click Add to create the race row.",
+          "stageDirection": "Click Add to create the new race row.",
           "narration": "Click Add to create the race.",
-          "holdMs": 550,
+          "holdMs": 400,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-race-act=\"create-race-inline\"]",
-              "pauseBeforeMs": 260,
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Setup on the race row while narrator speaks, then click Setup after narration finishes.",
+          "narration": "Then click Setup to open your race workspace.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"open-race-format\"]",
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Qualifying + Single Elim in the Choose Race Format dialog.",
+          "narration": "Select Qualifying plus Single Elimination so qualifying ranks pilots and filters who advances into the knockout bracket.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"qual_single_elim\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue while narrator speaks, then click Continue after narration ends.",
+          "narration": "Click Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Visual Nodes in the layout chooser.",
+          "narration": "Select Visual Nodes in the layout chooser.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-pick-setup-view=\"graph\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue with Visual Nodes while narrator speaks, then click after narration finishes.",
+          "narration": "And click Continue with Visual Nodes.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-setup-view-confirm]",
               "pauseAfterMs": 340
             }
           ]
         },
         {
-          "stageDirection": "Pre-hover Setup while narrator speaks, then click Setup after narration finishes.",
-          "narration": "Then click Setup to open your workspace.",
-          "actionTiming": "after_narration",
-          "holdMs": 500,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-race-act=\"open-race-format\"]",
-              "pauseAfterMs": 420
-            }
-          ]
-        },
-        {
-          "stageDirection": "Select Qualifying + Chase the Ace in the Format Picker modal.",
-          "narration": "Select Qualifying plus Chase the Ace.",
-          "holdMs": 500,
-          "actions": [
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"qual_chase_the_ace\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 320
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Continue while narrator speaks, then click Continue after narration finishes.",
-          "narration": "And click Continue.",
-          "actionTiming": "after_narration",
-          "holdMs": 500,
-          "actions": [
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
-              "pauseAfterMs": 420
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Table Format in the layout chooser.",
-          "narration": "Select Table Format in the layout chooser.",
-          "holdMs": 500,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-pick-setup-view=\"table\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 320
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Continue with Table Format while narrator speaks, then click after narration finishes.",
-          "narration": "And click Continue with Table Format.",
-          "actionTiming": "after_narration",
-          "holdMs": 500,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-setup-view-confirm]",
-              "pauseAfterMs": 420
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Got it on the switcher tip while narrator speaks, then click Got it after narration finishes.",
+          "stageDirection": "Pre-hover Got it on the switcher tip while narrator speaks, then dismiss the tip and fit the graph view.",
           "narration": "Click Got it on the switcher tip.",
           "actionTiming": "after_narration",
-          "holdMs": 500,
+          "holdMs": 400,
           "actions": [
             {
               "type": "clickIfVisible",
               "selector": "button[data-setup-intro-act=\"dismiss\"]",
-              "pauseAfterMs": 360
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Graph in the switcher and click Fit View to edit visual round cards.",
-          "narration": "Click Graph in the switcher to edit visual round cards.",
-          "holdMs": 750,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-setup-view=\"graph\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 380
+              "pauseAfterMs": 260
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 360
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "add-heats-and-bump-up-mains",
-      "startSec": 42,
-      "badge": "STEP 2 · + ROUND & BUMP-UP MAINS",
-      "caption": "Add heats with [+], append a Qualifying round, and switch Finals to Bump-Up Mains",
-      "narration": "Add or remove heats on any round card, append a Qualifying round, and switch Finals to Bump-Up Mains.",
-      "beats": [
-        {
-          "stageDirection": "Click the [+] button on Qualifying Round 1 to append an empty heat, then click delete on the empty heat.",
-          "narration": "Click the plus button on a round card header to add an extra heat, or click delete to remove an empty heat.",
-          "holdMs": 800,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button.bkt-node-add-heat-btn",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 440
-            },
-            {
-              "type": "click",
-              "selector": "button.bkt-seat-btn.is-del-heat",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 400
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 260
             }
           ]
         },
         {
-          "stageDirection": "Click Add Qualifying Round on the round card and click Fit View to show Finals shifting right without overlap.",
-          "narration": "Click Add Qualifying Round, and Finals automatically shifts right to make room.",
-          "holdMs": 900,
-          "actions": [
-            {
-              "type": "click",
-              "selector": "button[data-bkt-action=\"add_qualifying_round\"]",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 480
-            },
-            {
-              "type": "clickIfVisible",
-              "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 400
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click the Qualifying pill on a qualifying round node to inspect fixed VTX heat settings, then close the modal.",
-          "narration": "Click Qualifying on a round card to inspect fixed VTX heat settings, then close the dialog.",
-          "holdMs": 800,
+          "stageDirection": "Pre-hover the Round pill on Qualifying R1 while narrator speaks, then click to open Qualifying & Format Settings.",
+          "narration": "Click the Round pill on Qualifying Round 1 to open Qualifying settings.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-bkt-action=\"open_qual_stage_settings\"]",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 520
-            },
-            {
-              "type": "click",
-              "selector": ".slaprf-modal-backdrop [data-rc-modal-close]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 360
+              "pauseAfterMs": 320
             }
           ]
         },
         {
-          "stageDirection": "Click the Finals pill on the Finals node, select Bump-Up Mains, and fit the graph view.",
-          "narration": "Click the Finals pill and select Bump-Up Mains so every pilot advances into Finals.",
-          "holdMs": 900,
+          "stageDirection": "Inside Qualifying & Format Settings, set Maximum heats per pilot to 2 heats, hover Unlimited to highlight that option, and set Qualifying rounds to 1 round.",
+          "narration": "Typically in a structured qualifier, each pilot runs one heat in a round, then runs their next heat in the next round, so you have as many rounds as your maximum heats per pilot. Here we set Maximum heats per pilot to two, though you can also choose Unlimited, and start with one round so we can add Round 2 manually.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-bkt-action=\"open_finals_structure_menu\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 380
+              "selector": ".slaprf-modal-backdrop button[data-stg-pack-preset=\"2\"]",
+              "pauseBeforeMs": 260,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": ".slaprf-modal-backdrop button[data-stg-pack-preset=\"0\"]",
+              "pauseAfterMs": 450
             },
             {
               "type": "click",
-              "selector": "[data-wire-drop-menu] button[data-wire-drop-opt=\"qual_ladder_mains\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 450
+              "selector": ".slaprf-modal-backdrop button[data-stg-qual-round-preset=\"1\"]",
+              "pauseBeforeMs": 260,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Save in Qualifier Settings while narrator speaks, then click Save after narration ends.",
+          "narration": "Click Save to apply the two-heat qualifying limit.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-stg-save]",
+              "pauseAfterMs": 380
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 400
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the wire connecting Qualifying R1 to Single Elimination, open its gear menu, and pick Top 6 · Snake so only the fastest 6 qualifiers advance.",
+          "narration": "On the connector into Single Elimination, select Top 6 so qualifying filters the field down to two Semifinals.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "svg.bkt-wires path[data-wire-hit*=\"standings_top\"]",
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-wire-pill*=\"standings_top\"] button[data-bkt-ui=\"toggle-wire-menu\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-wire-preset=\"standings_top:6\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 360
             }
           ]
         }
       ]
     },
     {
-      "id": "track-and-pilots-check",
-      "startSec": 76,
-      "badge": "STEP 3 · TRACK & PILOT CHECK-IN",
-      "caption": "Verify Single Timer T1 and the checkered flag in Track, then check in Pilots",
-      "narration": "Open Track to verify Single Timer T1 and the Start gate checkered flag, then check in attending Pilots.",
+      "id": "track-and-pilots",
+      "startSec": 81,
+      "badge": "STEP 2 · TRACK & PILOT CHECK-IN",
+      "caption": "Verify the Start/Finish checkered flag in Track and check in six on-time pilots",
+      "narration": "Verify Single Timer T1 and the Start/Finish flag in Track, then check in the six pilots who arrived on time.",
       "beats": [
         {
-          "stageDirection": "Click Track second in the navigation bar, preview Multiple Timers, switch back to Single Timer T1, and hover the checkered flag.",
-          "narration": "Next in the navigation order, open Track to preview Multiple Timers or Single Timer on T1, where the checkered flag marks the Start gate.",
-          "holdMs": 850,
+          "stageDirection": "Open Track second in the workspace bar and hover the active Start/Finish checkered flag on timer T1.",
+          "narration": "Open Track to confirm Single Timer T1 and the checkered Start and Finish gate.",
+          "holdMs": 450,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"track\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 420
-            },
-            {
-              "type": "click",
-              "selector": "button[data-track-mode=\"multi\"]",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 450
-            },
-            {
-              "type": "click",
-              "selector": "button[data-track-mode=\"single\"]",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 380
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
             },
             {
               "type": "hover",
               "selector": "button.gate-node-start-btn.is-active",
-              "pauseAfterMs": 650
+              "pauseAfterMs": 450
             }
           ]
         },
         {
-          "stageDirection": "Click Pilots third in the navigation bar and toggle ON the check-in switches for the 6 attending club pilots so Qualifying heats rebalance automatically.",
-          "narration": "Then open Pilots and toggle on each attending pilot as unstarted qualifying heats populate automatically.",
-          "holdMs": 800,
+          "stageDirection": "Open Pilots third in the workspace bar (where zero pilots start checked in) and toggle on slots 1 through 6, leaving slot 7 unchecked as a late arrival.",
+          "narration": "In Pilots, everyone starts unchecked. Toggle on the six pilots who arrived on time, leaving late arrivals unchecked for now.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 360
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"1\"]",
-              "glideMs": 700,
-              "pauseBeforeMs": 200,
-              "pauseAfterMs": 160
+              "glideMs": 620,
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 120
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"2\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 160
+              "glideMs": 360,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 120
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"3\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 160
+              "glideMs": 360,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 120
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"4\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 160
+              "glideMs": 360,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 120
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"5\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 160
+              "glideMs": 360,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 120
             },
             {
               "type": "click",
               "selector": "button[data-pilots-checkin-toggle=\"6\"]",
-              "glideMs": 420,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 320
+              "glideMs": 360,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 240
             }
           ]
         }
       ]
     },
     {
-      "id": "run-heat-and-live-jump",
-      "startSec": 100,
-      "badge": "STEP 4 · RUN & LIVE BANNER",
-      "caption": "Start Q1-H1 in Run, jump back via the Live banner, and confirm results",
-      "narration": "Start Qualifying Round 1, Heat 1 in Run, return from Setup via the Live banner, and confirm.",
+      "id": "manual-heats-and-rounds",
+      "startSec": 94,
+      "badge": "STEP 3 · MANUAL HEATS & ROUNDS",
+      "caption": "Add heats to a round, move pilots without duplication, and append Qualifying Round 2",
+      "narration": "Return to Setup to manually add heats to a round, move pilots without duplicating them in the same round, and append Qualifying Round 2.",
       "beats": [
         {
-          "stageDirection": "Click Run fourth in the workspace navigation bar, then click the megaphone to turn off lap announcements for this fast simulated demo.",
-          "narration": "Switch to Run. Because this is a simulated demo, I am going to turn off lap announcements, though you typically keep them on during qualifiers.",
-          "holdMs": 700,
-          "actions": [
-            {
-              "type": "click",
-              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 360
-            },
-            {
-              "type": "click",
-              "selector": "button[data-toggle-race-lap-callouts]",
-              "pauseBeforeMs": 260,
-              "pauseAfterMs": 360
-            }
-          ]
-        },
-        {
-          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat after narration so the 5-second countdown and start horn play in the foreground.",
-          "narration": "Click Start Heat to launch Qualifying Round 1, Heat 1.",
-          "actionTiming": "after_narration",
-          "holdMs": 550,
-          "actions": [
-            {
-              "type": "startHeat",
-              "minElapsedMs": 1200
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click Setup while Q1-H1 is running to show the persistent LIVE · Go to Run banner at the top of the workspace.",
-          "narration": "If you open Setup during a live heat, a Live banner stays visible at the top.",
-          "holdMs": 800,
+          "stageDirection": "Return to Setup, click [+] on Qualifying R1 to add Q1-H3, and assign Pilot 1 into Q1-H3 to show SlapRF moves them out of Q1-H1 rather than duplicating them.",
+          "narration": "Back in Setup, click the plus button on Round 1 to add a third heat. Assigning a pilot moves them out of Heat 1 so nobody runs twice in the same round.",
+          "holdMs": 600,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 450
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-round-lane=\"qualifying\"] button.bkt-node-add-heat-btn",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "[data-round-lane=\"qualifying\"] [data-heat-card]:nth-of-type(3) [data-cselect-trigger][data-bkt-seat-idx]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-cselect-popover] button[data-cselect-option=\"pilot:1\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 380
             }
           ]
         },
         {
-          "stageDirection": "Click the LIVE · Go to Run banner to jump back to Race Control and wait for the heat to finish.",
-          "narration": "Click the Live banner to jump straight back to Run as pilots finish their laps.",
-          "holdMs": 750,
+          "stageDirection": "Move Pilot 1 back into Q1-H1's open seat and delete the empty Q1-H3 card.",
+          "narration": "Move that pilot back into Heat 1 and delete the extra heat to keep two balanced heats.",
+          "holdMs": 450,
           "actions": [
             {
               "type": "click",
-              "selector": "[data-ws-live-jump=\"race\"]",
-              "pauseBeforeMs": 280,
-              "pauseAfterMs": 400
+              "selector": "[data-round-lane=\"qualifying\"] [data-heat-card]:nth-of-type(1) [data-cselect-trigger][data-bkt-seat-idx]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 260
             },
             {
-              "type": "waitHeatFinished"
+              "type": "click",
+              "selector": "[data-cselect-popover] button[data-cselect-option=\"pilot:1\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-round-lane=\"qualifying\"] [data-heat-card]:nth-of-type(3) button.bkt-seat-btn.is-del-heat",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 300
             }
           ]
         },
         {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to save Q1-H1 placements.",
-          "narration": "Click Confirm Heat to lock in the placements.",
+          "stageDirection": "Click Add Qualifying Round on Qualifying R1 and click Fit View to show Qualifying R2 added so every pilot gets their second qualifying heat.",
+          "narration": "Since our limit is two heats per pilot, click Add Qualifying Round to add Round 2 so every checked-in pilot gets their second heat with rotated opponents.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"add_qualifying_round\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 360
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mid-race-round-and-cap",
+      "startSec": 118,
+      "badge": "STEP 4 · MID-RACE ROUND & 2-HEAT CAP",
+      "caption": "Run Round 1, check in a late arrival, and add Round 3 mid-race while enforcing the 2-heat limit",
+      "narration": "Run Qualifying Round 1, check in a late-arriving seventh pilot, and add Round 3 mid-race while keeping everyone else capped at two qualifying heats.",
+      "beats": [
+        {
+          "stageDirection": "Click the Run tab in the workspace bar to open Race Control with Round 1, Heat 1 staged.",
+          "narration": "Open the Run tab, where Round 1, Heat 1 is staged on the line.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the megaphone button next to the heat clock while explaining why lap announcements are muted for the simulated demo, then click after narration finishes.",
+          "narration": "Because this is a simulated demo, I am going to turn off lap announcements, though you typically keep them on during qualifiers.",
           "actionTiming": "after_narration",
-          "holdMs": 850,
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-toggle-race-lap-callouts]",
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat so the 5-second countdown and start horn play in full foreground.",
+          "narration": "Click Start Heat to launch Round 1, Heat 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then click Finish Heat so 'Race complete, land safely' plays in the foreground.",
+          "narration": "Once everyone completes three laps, click Finish Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat right as speech ends to record Heat 1 and stage Round 1, Heat 2.",
+          "narration": "Click Confirm Heat to record Heat 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
           "actions": [
             {
               "type": "confirmHeat"
             }
           ]
+        },
+        {
+          "stageDirection": "With Round 1, Heat 2 now staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat.",
+          "narration": "Now that Round 1, Heat 2 is staged, click Start Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then click Finish Heat.",
+          "narration": "Click Finish Heat to end Heat 2.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to finish Round 1.",
+          "narration": "And click Confirm Heat to complete Round 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Pilots mid-race and toggle on late-arriving Pilot 7 (slot 7), who automatically joins unstarted Round 2.",
+          "narration": "Suppose a seventh pilot arrives after Round 1. Check them in under Pilots, and they automatically join unstarted Round 2.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-pilots-checkin-toggle=\"7\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 320
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Setup while the race is underway, click Add Qualifying Round to append Round 3, and click Fit View to show only the late seventh pilot seated in Q3-H1.",
+          "narration": "Even while the race is underway, you can add Round 3 in Setup so that late arrival can also get a second heat. Because the first six pilots already have two qualifying heats, only the late pilot is placed into Round 3.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"add_qualifying_round\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click an open seat dropdown on Q3-H1 to show the first six pilots marked '(Max 2 heats)' disabled, then close the dropdown.",
+          "narration": "If you open a seat on Round 3, pilots who already have two heats are disabled so nobody can exceed Maximum heats per pilot.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"] [data-cselect-trigger][data-bkt-seat-idx]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 950
+            },
+            {
+              "type": "click",
+              "selector": "[data-round-lane=\"qualifying\"][data-round-col=\"3\"] [data-cselect-trigger][data-bkt-seat-idx]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            }
+          ]
         }
       ]
     },
     {
-      "id": "review-results",
-      "startSec": 128,
-      "badge": "STEP 5 · REVIEW HEATS",
-      "caption": "Inspect confirmed heat placements and RSSI lap crossings in Review",
-      "narration": "Open Review to inspect confirmed heat placements and individual lap times.",
+      "id": "seeding-and-single-elim",
+      "startSec": 214,
+      "badge": "STEP 5 · SEEDING & SINGLE ELIMINATION",
+      "caption": "Finish Qualifying, inspect Top 6 snake seeding in Standings and Setup, and run Single Elimination",
+      "narration": "Complete the remaining qualifying heats, see how the Top 6 snake-seed into Single Elimination Semifinals, and crown the bracket champion.",
       "beats": [
         {
-          "stageDirection": "Click Review in the workspace navigation bar to display confirmed placements and RSSI crossing markers.",
-          "narration": "Open the Review tab to inspect your confirmed heat placements and lap splits.",
-          "holdMs": 1200,
+          "stageDirection": "Click Run to return to Race Control where Round 2, Heat 1 is staged.",
+          "narration": "Return to Run to complete Round 2 and Round 3.",
+          "holdMs": 350,
           "actions": [
             {
               "type": "click",
-              "selector": ".rc-topleft-seg [data-race-tab=\"review\"]",
-              "pauseBeforeMs": 300,
-              "pauseAfterMs": 700
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat for Round 2, Heat 1.",
+          "narration": "Click Start Heat for Round 2, Heat 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then click Finish Heat.",
+          "narration": "Click Finish Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to save Round 2, Heat 1.",
+          "narration": "And click Confirm Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Round 2, Heat 2 now staged, pre-hover Start Heat while narrator speaks, then click Start Heat.",
+          "narration": "With Round 2, Heat 2 staged, click Start Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then click Finish Heat.",
+          "narration": "Click Finish Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to finish Round 2.",
+          "narration": "Click Confirm Heat to finish Round 2.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Round 3, Heat 1 now staged for the late seventh pilot, pre-hover Start Heat while narrator speaks, then click Start Heat.",
+          "narration": "Now click Start Heat on Round 3, Heat 1 for our late arrival.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then click Finish Heat.",
+          "narration": "Click Finish Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 250,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to complete qualifying and seed Single Elimination.",
+          "narration": "And click Confirm Heat to lock in qualifying and seed the bracket.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Standings to show the ranked 7-pilot qualifying leaderboard where the Top 6 advance and the 7th pilot is eliminated.",
+          "narration": "Open Standings to see all seven pilots ranked by fastest three consecutive laps, ruling out seventh place.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"standings\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Setup in Graph view, click Fit View, then preview Table view to show Seeds 1, 4, and 5 in Semifinal 1 and Seeds 2, 3, and 6 in Semifinal 2.",
+          "narration": "In Setup, the Top 6 qualifiers are snake-seeded across Semifinal 1 and Semifinal 2 in both Graph and Table views, where the top two from each heat advance to Finals.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "click",
+              "selector": "button[data-setup-view=\"table\"]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Run to return to Race Control where Single Elimination Semifinal 1 is staged.",
+          "narration": "Return to Run for Single Elimination.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Semifinal 1 until all pilots finish.",
+          "narration": "Click Start Heat to launch Semifinal 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to send the top two finishers into Finals.",
+          "narration": "Click Confirm Heat to send the top two finishers into Finals.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Semifinal 2 now staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat and run Semifinal 2 to completion.",
+          "narration": "With Semifinal 2 staged, click Start Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to fill the remaining Finals seats.",
+          "narration": "And click Confirm Heat to fill the four-pilot Finals.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Finals now staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat and run Finals to completion.",
+          "narration": "Finally, click Start Heat to run the Finals.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so the Race Announcer calls the Single Elimination champion.",
+          "narration": "Click Confirm Heat to crown your Single Elimination champion.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 2200
             }
           ]
         }

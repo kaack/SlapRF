@@ -951,27 +951,27 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       expect(catLabels).toContain("Qualifying");
       expect(catLabels).toContain("Race Setup & Finals");
 
-      // Every catalog video must enforce < 5 minutes
+      // Every catalog video must enforce <= 440s
       for (const vid of rawTutorialsCatalog.videos) {
-        expect(vid.durationSec).toBeLessThan(300);
+        expect(vid.durationSec).toBeLessThanOrEqual(440);
       }
 
       // Catalog shows clean cards (no step-by-step wall of text)
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(2);
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(5);
       expect(host.querySelector(".tutorials-steps-list")).toBeNull();
 
       // Filter by Race Setup & Finals category
       const raceSetupPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="race-setup"]');
       expect(raceSetupPill).not.toBeNull();
       raceSetupPill!.click();
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
-      expect(host.textContent).toContain("Bump-Up Mains");
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(4);
+      expect(host.textContent).toContain("Single Elimination");
 
       // Search filtering across title & summary
       const allPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="all"]')!;
       allPill.click();
       const searchInput = host.querySelector<HTMLInputElement>("[data-tut-search]")!;
-      searchInput.value = "walk-up";
+      searchInput.value = "Open Qualifier";
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
       expect(host.textContent).toContain("Open Qualifier & Finals Flow");

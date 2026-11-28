@@ -2326,6 +2326,7 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
       title: "Finals rule for elimination bracket",
     });
 
+  const isUnifiedSingleStage = (initRace.stages?.length ?? 1) <= 1;
   const isQualStage = stageObj.format === "qualifying";
   const hasQualRoundsInStage = isQualStage || qualRoundsInStage.length > 0;
   const isOpenQualStage = stageObj.format === "open_qualifier";
@@ -2351,7 +2352,7 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
 
   const bodyHtml = `
     <div class="rc-settings-list">
-      <div class="rc-setting-row">
+      <div class="rc-setting-row" ${isUnifiedSingleStage ? "hidden" : ""}>
         <div class="rc-setting-info">
           <span class="rc-setting-title">Stage title</span>
           <span class="rc-setting-desc">Display name shown on the Format board, stage menu, and standings.</span>
@@ -2626,8 +2627,14 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
     </button>
   `;
 
+  const modalHeaderTitle = isUnifiedSingleStage
+    ? hasQualRoundsInStage
+      ? "Qualifying & Format Settings"
+      : "Format Settings"
+    : `Stage ${stageIndex} Settings · “${stageObj.title || `Stage ${stageIndex}`}”`;
+
   const { backdrop, close } = mountModalShell(
-    `Stage ${stageIndex} Settings · “${stageObj.title || `Stage ${stageIndex}`}”`,
+    modalHeaderTitle,
     icons.sliders(17),
     "rc-modal-md",
     bodyHtml,

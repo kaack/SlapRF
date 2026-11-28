@@ -709,3 +709,117 @@ func TestFullDAGDynamicPlaceholderCascadeToFinals(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckInAfterCustomWireEditPopulatesRootQualifyingRound(t *testing.T) {
+	e := NewRealEngine()
+	created, err := e.EventAction(EventActionPayload{
+		Action: "create_race",
+		Name:   "Saturday Club Qualifier",
+	})
+	if err != nil {
+		t.Fatalf("create_race: %v", err)
+	}
+	rid := created.RaceID
+	maxHeats := 2
+	// Newly created races start with 0 checked-in pilots.
+	st, err := e.BracketEditAction(BracketEditPayload{
+		Action:           "apply_template",
+		RaceID:           rid,
+		TemplateID:       "qual_single_elim",
+		QualifyingRounds: 1,
+		MaxPacksPerPilot: &maxHeats,
+	})
+	if err != nil {
+		t.Fatalf("apply_template qual_single_elim: %v", err)
+	}
+	var cutConnID, q1ID, semiID string
+	for _, c := range st.Connections {
+		if c.Mode == "standings_top" {
+			cutConnID = c.ID
+			q1ID = c.FromRoundID
+			semiID = c.ToRoundID
+			break
+		}
+	}
+	if cutConnID == "" {
+		t.Fatalf("missing standings_top connection in qual_single_elim: %+v", st.Connections)
+	}
+	// Customize wire to Top 6 while 0 pilots are checked in.
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:       "update_connection",
+		RaceID:       rid,
+		ConnectionID: cutConnID,
+		LinkMode:     "standings_top",
+		AdvanceCount: 6,
+	})
+	if err != nil {
+		t.Fatalf("update_connection standings_top:6: %v", err)
+	}
+	// Now check in 6 pilots; Q1 must rebuild to 2 heats with 6 seated pilots despite stg.Customized == true and pilots_in portal wire!
+	tr := true
+	for slot := 1; slot <= 6; slot++ {
+		if st, err = e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  slot,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		}); err != nil {
+			t.Fatalf("check in slot %d: %v", slot, err)
+		}
+	}
+	countHeats := func(s domain.RaceTournamentState, rid string) int {
+		n := 0
+		for _, h := range s.Heats {
+			if h.RoundID == rid {
+				n++
+			}
+		}
+		return n
+	}
+	if got := countHeats(st, q1ID); got != 2 {
+		t.Fatalf("expected Q1 to rebuild to 2 heats when 6 pilots check in after custom wire edit, got %d", got)
+	}
+	seatedQ1 := 0
+	for _, h := range st.Heats {
+		if h.RoundID == q1ID {
+			for _, s := range h.Seats {
+				if s.PilotSlotIndex > 0 {
+					seatedQ1++
+				}
+			}
+		}
+	}
+	if seatedQ1 != 6 {
+		t.Fatalf("expected 6 seated pilots in Q1, got %d", seatedQ1)
+	}
+	// Adding a 3rd heat on Q1 even after custom wire edit must name heats Q1-H1, Q1-H2, Q1-H3 (not R1-H*)!
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:  "add_heat",
+		RaceID:  rid,
+		RoundID: q1ID,
+	})
+	if err != nil {
+		t.Fatalf("add_heat on Q1: %v", err)
+	}
+	for _, h := range st.Heats {
+		if h.RoundID == q1ID && !strings.HasPrefix(h.ShortLabel, "Q1-H") {
+			t.Fatalf("expected Q1 heat ShortLabel to start with Q1-H, got %q", h.ShortLabel)
+		}
+		if h.BracketLane == "finals" && !strings.HasPrefix(h.ID, "GF-") {
+			t.Fatalf("expected qual_single_elim Finals heat to default to Single Final (GF-*), got %q (%s)", h.ID, h.Title)
+		}
+	}
+	// Appending Q2 must preserve the custom Top 6 cutline into Semifinals (2 heats of 3 placeholders).
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:     "add_qualifying_round",
+		RaceID:     rid,
+		StageIndex: 1,
+	})
+	if err != nil {
+		t.Fatalf("add_qualifying_round: %v", err)
+	}
+	if got := countHeats(st, semiID); got != 2 {
+		t.Fatalf("expected Semifinals to hold 2 heats for Top 6 qualifiers after adding Q2, got %d", got)
+	}
+}
