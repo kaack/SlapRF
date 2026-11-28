@@ -8350,23 +8350,10 @@ export class RacesView extends Component {
   private renderPilotsPanelResults(race: RaceTournamentState, mode: WorkspaceTab): string {
     const {
       roster,
-      viewStage,
       stageHasHeats,
       seatLabelBySlot,
-      unassignedPilots,
-      inactivePilots,
       filteredPilots,
     } = this.computePilotsPanelViewData(race);
-
-    const quickBatchBar =
-      inactivePilots.length > 0
-        ? `<div class="rc-pilots-batch-bar">
-            <span></span>
-            <button type="button" class="btn btn-ghost btn-xs" data-race-act="check-in-all">
-              Check In All (${inactivePilots.length})
-            </button>
-          </div>`
-        : "";
 
     const countedPilots = new Set<number>();
     for (const h of race.heats ?? []) {
@@ -8480,7 +8467,7 @@ export class RacesView extends Component {
               .join("")}
           </div>`;
 
-    return `${quickBatchBar}${rowsHtml}`;
+    return rowsHtml;
   }
 
   private renderPilotsCanvasPanel(race: RaceTournamentState, mode: WorkspaceTab): string {

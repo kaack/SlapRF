@@ -3037,18 +3037,13 @@ function renderStagePilotsNode(
           </div>
         </div>
         <div class="bkt-pilots-subhead">
-          <span class="note">${
+          <span class="note bkt-pilots-subhead-note">${
             outgoingCount > 0
               ? `Feeding ${outgoingCount} starting round${outgoingCount === 1 ? "" : "s"}`
               : editableActive
                 ? "Drag right port into a starting round"
                 : "Open Stage editor to connect to a starting round"
           }</span>
-          ${
-            editableActive && uncheckedCount > 0
-              ? `<button type="button" class="bkt-pilots-allin-btn" data-bkt-action="pilots_check_in_all" title="Check in all pilots as active">All In</button>`
-              : ""
-          }
         </div>
       </div>
       <div class="bkt-pilots-body" data-bkt-stop-select>

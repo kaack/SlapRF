@@ -15400,6 +15400,22 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  flex-shrink: 0;
+}
+.rc-pilots-batch-bar.is-hidden-slot,
+.bkt-pilots-allin-btn.is-hidden-slot {
+  visibility: hidden;
+  pointer-events: none;
+}
+.rc-page-card.is-pilots-panel .rc-pilots-results {
+  height: 416px;
+  min-height: 416px;
+  max-height: 416px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .rc-pilots-empty {
   padding: 16px 10px;
@@ -19035,7 +19051,18 @@ button.rc-cselect-trigger.rc-ch-cselect {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
   padding: 2px 2px 0 19px;
+  box-sizing: border-box;
+}
+.bkt-pilots-subhead-note {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bkt-pilots-allin-btn {
   height: 20px;
@@ -19049,6 +19076,7 @@ button.rc-cselect-trigger.rc-ch-cselect {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.12s, border-color 0.12s;
 }
 .bkt-pilots-allin-btn:hover {
@@ -19152,7 +19180,9 @@ button.rc-cselect-trigger.rc-ch-cselect {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 560px;
+  height: 316px;
+  min-height: 316px;
+  max-height: 316px;
   overflow-y: auto;
   padding-right: 2px;
 }
