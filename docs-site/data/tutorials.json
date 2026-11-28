@@ -41,8 +41,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Create a race, configure Open Qualifier in Setup, verify the Start/Finish checkered flag in Track, check in arriving pilots, queue and re-queue walk-up packs, inspect heats across Schedule and Setup, and seed Finals.",
       "youtubeVideoId": "",
-      "durationSec": 299,
-      "durationLabel": "4:59",
+      "durationSec": 286,
+      "durationLabel": "4:46",
       "steps": [
         {
           "id": "create-and-setup-format",
@@ -81,7 +81,7 @@
         },
         {
           "id": "seed-and-run-finals",
-          "startSec": 240,
+          "startSec": 227,
           "badge": "STEP 6 · REVIEW HISTORY & RUN FINALS",
           "caption": "Close the qualifier, review completed heats in Setup Table and Graph, and run Finals",
           "narration": "Complete the Open Qualifier, inspect the confirmed heat history and seeded Finals in Setup, then return to Run to crown the champion."
