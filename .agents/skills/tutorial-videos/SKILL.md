@@ -4,11 +4,11 @@ description: >-
   Author, edit, record, verify, and publish SlapRF 1080p 60 FPS tutorial walkthrough videos from
   per-video directories in tutorials/<id>/video.json and tutorials/catalog.json using
   cmd/build-tutorials (isolated Xvfb X11 display, headed GPU Chrome, 120 Hz libXtst cursor
-  choreography, Gemini 3.8 Flash TTS studio voiceover with automatic edge-tts fallback, live
-  WebAudio Race Announcer capture with automatic ducking, and anti-banded H.264 mastering).
-  Activate whenever creating a new tutorial video, editing existing tutorial steps or timings,
-  debugging tutorial audio/cursor sync, or updating #/tutorials, /docs/tutorials/, or YouTube
-  channel assets.
+  choreography, local CUDA OmniVoice studio voiceover with cloned Fola/Orus characters and
+  automatic edge-tts fallback, live WebAudio Race Announcer capture with automatic ducking, and
+  anti-banded H.264 mastering). Activate whenever creating a new tutorial video, editing existing
+  tutorial steps or timings, debugging tutorial audio/cursor sync, or updating #/tutorials,
+  /docs/tutorials/, or YouTube channel assets.
 ---
 
 # Authoring, Editing & Recording SlapRF Tutorial Videos
@@ -29,6 +29,7 @@ tutorials/
 [main.go](../../cmd/build-tutorials/main.go) (as well as `cmd/build-web` and `cmd/build-docs` via [spec.go](../../internal/tutorialspec/spec.go)) automatically compiles `tutorials/` into the slim public catalog JSON consumed by `#/tutorials` (`web/src/data/tutorials.json`) and Hugo `/docs/tutorials/` (`docs-site/data/tutorials.json`) without bundling Playwright selectors or recording beats into `dist/app.js`.
 
 For the full `BeatSpec` / `ActionSpec` schema, harness internals, and SlapRF DOM selector catalog, read [harness-and-recipes.md](./references/harness-and-recipes.md).
+For installing **OmniVoice** (`k2-fsa/OmniVoice`) locally on Ubuntu/Linux (`~/.cache/slaprf-omnivoice-venv`) and cloning/maintaining consistent **Fola** and **Orus** reference voices (`assets/voices/`), read [omnivoice-linux-setup.md](./references/omnivoice-linux-setup.md).
 
 ---
 
@@ -36,14 +37,14 @@ For the full `BeatSpec` / `ActionSpec` schema, harness internals, and SlapRF DOM
 
 Follow this exact sequence whenever creating or updating tutorial videos:
 
-1. **Write Paired `stageDirection` + `narration` Screenplay Beats (Gemini TTS + `edge-tts` Fallback)**:
+1. **Write Paired `stageDirection` + `narration` Screenplay Beats (Local OmniVoice + `edge-tts` Fallback)**:
    - Every object in `steps[].beats[]` **must** include both:
      - `"stageDirection"`: Concrete visual/audible direction describing what happens on screen and in app audio during the cue.
      - `"narration"`: Concise, natural spoken copy following `technical-writing-ste` (zero AI slop, zero em-dashes, accurate FPV race-director terminology).
    - **Dual-Character Local OmniVoice Narrators (`fola` & `orus`) + `edge-tts` Fallback**:
      - Two reference narrator anchors live in `assets/voices/`: **`fola`** (`assets/voices/fola.wav` — primary female narrator, used by default across all tutorials) and **`orus`** (`assets/voices/orus.wav` — male counterpart narrator).
-     - When `~/.cache/slaprf-omnivoice-venv` (`k2-fsa/OmniVoice` on local CUDA) is present, `cmd/build-tutorials` preloads **both** `fola` and `orus` into VRAM automatically. Set `"voice": "orus"` at the video level (`VideoSpec.Voice`) for a solo male-narrated video, or set `"voice": "fola"` / `"voice": "orus"` per beat (`BeatSpec.Voice`) for two-host back-and-forth dialogue!
-     - On machines without local OmniVoice, `-tts-provider auto` falls back automatically to `edge-tts` (or Gemini TTS when `-tts-provider gemini` and `GEMINI_API_KEY` are used; **never** store or log any `GEMINI_API_KEY` inside a git-tracked file).
+     - When `~/.cache/slaprf-omnivoice-venv` (`k2-fsa/OmniVoice` on local CUDA) is present, `cmd/build-tutorials` uses OmniVoice automatically (`-tts-provider auto`) and preloads **both** `fola` and `orus` into VRAM. Set `"voice": "orus"` at the video level (`VideoSpec.Voice`) or pass `-omnivoice-character orus` for a solo male-narrated video, or set `"voice": "fola"` / `"voice": "orus"` per beat (`BeatSpec.Voice`) for two-host back-and-forth dialogue.
+     - On machines without local OmniVoice, `-tts-provider auto` falls back automatically to Python `edge-tts` (see [omnivoice-linux-setup.md](./references/omnivoice-linux-setup.md) to install OmniVoice locally on Ubuntu/Linux).
    - Call out deliberate demo shortcuts explicitly in narration (for example: wiring `Open Qualifier` straight to `Finals` for a short video instead of inserting `Multiple Mains`, `Single Elimination`, or `Double Elimination`; or muting qualifier lap-time announcements next to the clock only because simulated laps are accelerated, whereas real qualifiers keep lap-time callouts on and head-to-head brackets/mains/Finals keep them optional/off so crossings play beeps only).
 
 2. **Enforce Synchronized Clicks, Pointers, Pre-Setup & Speedruns**:

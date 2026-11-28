@@ -88,7 +88,7 @@
   "steps": [
     {
       "id": "run-heat-to-finished",
-      "startSec": 17,
+      "startSec": 16,
       "badge": "STEP 1 · HOLD BEFORE CONFIRM HEAT",
       "caption": "Pause on the Flight Line right after a heat finishes so you can verify RSSI crossings before confirming",
       "narration": "Right after a heat finishes, pause before clicking Confirm Heat so you can verify any pilot's recorded RSSI chart.",
@@ -114,7 +114,7 @@
     },
     {
       "id": "inspect-rssi-chart",
-      "startSec": 31,
+      "startSec": 30,
       "badge": "STEP 2 · OPEN RECORDED RSSI CHART",
       "caption": "Open the Heat RSSI & Crossing Editor and drag a crossing pin to align it under the signal peak",
       "narration": "Click the waveform button on any pilot row to open their recorded 5.8 GHz RSSI chart and drag a crossing pin under the peak.",
@@ -243,7 +243,7 @@
     },
     {
       "id": "confirm-verified-heat",
-      "startSec": 82,
+      "startSec": 81,
       "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
       "caption": "Return to Run and click Confirm Heat to lock in verified standings",
       "narration": "Return to Run and click Confirm Heat to finalize the verified results.",

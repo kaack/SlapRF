@@ -11,8 +11,8 @@
   "thumbnailFile": "single-elimination-thumbnail.png",
   "introTitle": "Single Elimination\n& Mid-Race Check-In",
   "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, how mid-race check-in and entry locks work, how to handle a pilot leaving early, and how to crown your champion.",
-  "durationSec": 249,
-  "durationLabel": "4:09",
+  "durationSec": 248,
+  "durationLabel": "4:08",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -276,15 +276,15 @@
     },
     {
       "id": "track-and-quarterfinal-one",
-      "startSec": 76,
+      "startSec": 75,
       "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
-      "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
-      "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1.",
+      "caption": "Verify the Start and Finish gate timer in Track and run Quarterfinal Heat 1",
+      "narration": "Check Track to verify your Start and Finish gate timer, then open Run and complete Quarterfinal Heat 1.",
       "beats": [
         {
-          "stageDirection": "Open Track and hover the active Start/Finish checkered flag on timer T1.",
-          "narration": "Check Track to confirm Single Timer T1 and the Start and Finish flag.",
-          "holdMs": 380,
+          "stageDirection": "Open Track and hover the active Start/Finish checkered flag on the timer card.",
+          "narration": "Open Track to make sure you have at least one timer on the track as your Start and Exit gate. With a single timer it is selected automatically, and if you have multiple timers, make sure the checkered flag is selected on whichever timer is your Start and Exit gate.",
+          "holdMs": 450,
           "actions": [
             {
               "type": "click",
@@ -295,7 +295,7 @@
             {
               "type": "hover",
               "selector": "button.gate-node-start-btn.is-active",
-              "pauseAfterMs": 400
+              "pauseAfterMs": 600
             }
           ]
         },

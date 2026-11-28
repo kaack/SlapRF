@@ -23,7 +23,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -269,15 +268,13 @@ func main() {
 	onlyID := flag.String("id", "", "Optional tutorial video ID or comma-separated IDs to render (renders all when empty)")
 	jobs := flag.Int("jobs", 0, "Number of tutorial videos to record in parallel (0 = all target videos in parallel up to CPU/2)")
 	defaultUIScale := flag.Float64("ui-scale", 1.4, "Default Chrome HiDPI device scale factor on 1920x1080 (1.4 = crisp 1371x771 desktop layout)")
-	ttsProvider := flag.String("tts-provider", "auto", "TTS provider: auto (local CUDA OmniVoice when installed, else Gemini/edge-tts fallback), omnivoice, gemini, or edge")
+	ttsProvider := flag.String("tts-provider", "auto", "TTS provider: auto (local CUDA OmniVoice when installed, else edge-tts fallback), omnivoice, or edge")
 	omniCharacter := flag.String("omnivoice-character", "fola", "Default OmniVoice narrator character from assets/voices/ (fola or orus)")
 	omniVoicesDir := flag.String("voices-dir", "./assets/voices", "Directory containing fola.wav, orus.wav, and manifest.json for OmniVoice characters")
 	omniInstruct := flag.String("omnivoice-instruct", "female, young adult, moderate pitch, american accent", "OmniVoice Voice Design attributes used only when neither assets/voices/ nor -omnivoice-ref is present")
 	omniRefAudio := flag.String("omnivoice-ref", "", "Optional custom 4-10s reference .wav/.mp3 file to clone via OmniVoice")
 	omniRefText := flag.String("omnivoice-ref-text", "", "Optional transcript matching -omnivoice-ref")
 	omniSeed := flag.Int("omnivoice-seed", 42, "Deterministic seed for OmniVoice synthesis")
-	geminiModel := flag.String("gemini-model", "gemini-3.8-flash-tts", "Gemini TTS model ID used when -tts-provider=gemini")
-	geminiVoice := flag.String("gemini-voice", "Charon", "Gemini TTS prebuilt or custom voice_name used when -tts-provider=gemini")
 	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
 	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
 	flag.Parse()
@@ -303,8 +300,6 @@ func main() {
 
 	tts := resolveTTSEngine(
 		strings.ToLower(strings.TrimSpace(*ttsProvider)),
-		strings.TrimSpace(*geminiModel),
-		strings.TrimSpace(*geminiVoice),
 		strings.ToLower(strings.TrimSpace(*omniCharacter)),
 		strings.TrimSpace(*omniVoicesDir),
 		strings.TrimSpace(*omniInstruct),
@@ -316,13 +311,10 @@ func main() {
 		defer tts.omniWorker.close()
 	}
 	chromeBin := resolveChromeBin()
-	switch {
-	case tts.omniWorker != nil:
-		log.Printf("[build-tutorials] TTS: OmniVoice local CUDA (anchor=%s) | Chrome: %s", tts.omniWorker.anchorID, chromeBin)
-	case tts.geminiAPIKey != "":
-		log.Printf("[build-tutorials] TTS: Gemini (%s, voice=%s) | Chrome: %s", tts.geminiModel, tts.geminiVoice, chromeBin)
-	default:
-		log.Printf("[build-tutorials] TTS: fallback %s %s (no GEMINI_API_KEY set) | Chrome: %s", tts.edgeBin, strings.Join(tts.edgeBaseArgs, " "), chromeBin)
+	if tts.omniWorker != nil {
+		log.Printf("[build-tutorials] TTS: OmniVoice local (%s) | Chrome: %s", tts.omniWorker.anchorID, chromeBin)
+	} else {
+		log.Printf("[build-tutorials] TTS: edge-tts fallback (%s %s) | Chrome: %s", tts.edgeBin, strings.Join(tts.edgeBaseArgs, " "), chromeBin)
 	}
 
 	tmpSite, err := os.MkdirTemp("", "slaprf-tutorials-site-*")
@@ -494,9 +486,6 @@ func effectiveBeats(st StepSpec) []BeatSpec {
 }
 
 var ttsCloudSem = make(chan struct{}, 4)
-var geminiRateMu sync.Mutex
-var geminiModelNextAllowed = make(map[string]time.Time)
-var geminiDailyExhausted = make(map[string]bool)
 var piperInitSem = make(chan struct{}, 4)
 
 type omniVoiceDaemon struct {
@@ -712,70 +701,13 @@ func (d *omniVoiceDaemon) close() {
 
 type ttsEngine struct {
 	omniWorker   *omniVoiceDaemon
-	geminiAPIKey string
-	geminiModel  string
-	geminiVoice  string
 	edgeBin      string
 	edgeBaseArgs []string
 }
 
-func redactSecret(s, secret string) string {
-	if secret == "" {
-		return s
-	}
-	return strings.ReplaceAll(s, secret, "[REDACTED]")
-}
-
-// readEnvKeyFromFile parses `KEY=VALUE` lines from an untracked local env file.
-// Refuses to read any file inside the repo that is tracked by git so an API key
-// can never enter version control.
-func readEnvKeyFromFile(path, wantKey string, enforceGitUntracked bool) string {
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
-		return ""
-	}
-	if enforceGitUntracked {
-		if exec.Command("git", "ls-files", "--error-unmatch", path).Run() == nil {
-			log.Fatalf("[build-tutorials] SECURITY ABORT: %s is tracked by git! Remove it with `git rm --cached %s` before storing API keys.", path, path)
-		}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	for sc.Scan() {
-		ln := strings.TrimSpace(sc.Text())
-		if ln == "" || strings.HasPrefix(ln, "#") {
-			continue
-		}
-		ln = strings.TrimPrefix(ln, "export ")
-		eq := strings.IndexByte(ln, '=')
-		if eq <= 0 {
-			continue
-		}
-		k := strings.TrimSpace(ln[:eq])
-		if k != wantKey {
-			continue
-		}
-		v := strings.TrimSpace(ln[eq+1:])
-		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
-			v = v[1 : len(v)-1]
-		}
-		return strings.TrimSpace(v)
-	}
-	return ""
-}
-
-func resolveTTSEngine(provider, model, defaultGeminiVoice, omniChar, omniVoicesDir, omniInstruct, omniRefAudio, omniRefText string, omniSeed int) ttsEngine {
+func resolveTTSEngine(provider, omniChar, omniVoicesDir, omniInstruct, omniRefAudio, omniRefText string, omniSeed int) ttsEngine {
 	if provider == "" {
 		provider = "auto"
-	}
-	if model == "" {
-		model = "gemini-3.8-flash-tts"
-	}
-	if defaultGeminiVoice == "" {
-		defaultGeminiVoice = "Charon"
 	}
 	if provider == "auto" || provider == "omnivoice" {
 		pyBin := resolveOmniVoicePython()
@@ -788,150 +720,21 @@ func resolveTTSEngine(provider, model, defaultGeminiVoice, omniChar, omniVoicesD
 			log.Fatalf("[build-tutorials] -tts-provider=omnivoice requested, but ~/.cache/slaprf-omnivoice-venv/bin/python not found")
 		}
 	}
-	if provider != "edge" {
-		apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
-		if apiKey == "" {
-			if home, err := os.UserHomeDir(); err == nil && home != "" {
-				apiKey = readEnvKeyFromFile(filepath.Join(home, ".config", "slaprf", "gemini.env"), "GEMINI_API_KEY", false)
-			}
-		}
-		if apiKey == "" {
-			apiKey = readEnvKeyFromFile(".env.local", "GEMINI_API_KEY", true)
-		}
-		if apiKey != "" {
-			return ttsEngine{
-				geminiAPIKey: apiKey,
-				geminiModel:  model,
-				geminiVoice:  defaultGeminiVoice,
-			}
-		}
-		if provider == "gemini" {
-			log.Fatalf("[build-tutorials] -tts-provider=gemini requested, but GEMINI_API_KEY is not set")
-		}
+	if provider != "auto" && provider != "edge" && provider != "edge-tts" {
+		log.Fatalf("[build-tutorials] unsupported -tts-provider=%q (expected auto, omnivoice, or edge)", provider)
 	}
 	edgeBin, edgeArgs := resolveEdgeTTS()
 	return ttsEngine{
-		geminiModel:  model,
-		geminiVoice:  defaultGeminiVoice,
 		edgeBin:      edgeBin,
 		edgeBaseArgs: edgeArgs,
 	}
 }
 
-func buildGeminiSpeechStyle(stageDirection string) string {
-	const baseStyle = "Warm, clear, natural human presenter giving a calm, conversational hands-on walkthrough at a steady pace"
-	sd := strings.TrimSpace(stageDirection)
-	if sd == "" {
-		return baseStyle
-	}
-	if len(sd) > 220 {
-		sd = sd[:220]
-	}
-	return baseStyle + ". Scene context: " + sd
-}
-
-func parsePCMSampleRate(mimeType string) int {
-	for _, part := range strings.Split(mimeType, ";") {
-		kv := strings.TrimSpace(part)
-		if strings.HasPrefix(strings.ToLower(kv), "rate=") {
-			if r, err := strconv.Atoi(strings.TrimSpace(kv[5:])); err == nil && r >= 8000 && r <= 96000 {
-				return r
-			}
-		}
-	}
-	return 24000
-}
-
-func requestGeminiTTSAudio(apiKey, model, voiceName, text, style string, includeStyle bool) ([]byte, string, int, error) {
-	part := map[string]any{
-		"text": text,
-	}
-	if includeStyle && style != "" {
-		part["speech_metadata"] = map[string]any{
-			"style": style,
-		}
-	}
-	payload := map[string]any{
-		"contents": []any{
-			map[string]any{
-				"parts": []any{part},
-			},
-		},
-		"generationConfig": map[string]any{
-			"responseModalities": []string{"AUDIO"},
-			"speechConfig": map[string]any{
-				"voiceConfig": map[string]any{
-					"prebuiltVoiceConfig": map[string]any{
-						"voiceName": voiceName,
-					},
-				},
-			},
-		},
-	}
-	bodyJSON, err := json.Marshal(payload)
-	if err != nil {
-		return nil, "", 0, err
-	}
-	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/" + url.PathEscape(model) + ":generateContent"
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyJSON))
-	if err != nil {
-		return nil, "", 0, fmt.Errorf("%s", redactSecret(err.Error(), apiKey))
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", apiKey)
-
-	client := &http.Client{Timeout: 60 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, "", 0, fmt.Errorf("%s", redactSecret(err.Error(), apiKey))
-	}
-	respBody, rErr := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if rErr != nil {
-		return nil, "", resp.StatusCode, fmt.Errorf("%s", redactSecret(rErr.Error(), apiKey))
-	}
-	if resp.StatusCode != http.StatusOK {
-		snippet := string(respBody)
-		if len(snippet) > 400 {
-			snippet = snippet[:400]
-		}
-		return nil, "", resp.StatusCode, fmt.Errorf("HTTP %d: %s", resp.StatusCode, redactSecret(snippet, apiKey))
-	}
-
-	var parsed struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					InlineData *struct {
-						MimeType string `json:"mimeType"`
-						Data     string `json:"data"`
-					} `json:"inlineData"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
-	}
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		return nil, "", resp.StatusCode, fmt.Errorf("decode Gemini TTS JSON: %w", err)
-	}
-	for _, cand := range parsed.Candidates {
-		for _, p := range cand.Content.Parts {
-			if p.InlineData != nil && p.InlineData.Data != "" {
-				audioBytes, dErr := base64.StdEncoding.DecodeString(p.InlineData.Data)
-				if dErr != nil {
-					return nil, "", resp.StatusCode, fmt.Errorf("base64 decode Gemini TTS audio: %w", dErr)
-				}
-				return audioBytes, p.InlineData.MimeType, resp.StatusCode, nil
-			}
-		}
-	}
-	return nil, "", resp.StatusCode, fmt.Errorf("Gemini TTS response contained no inlineData audio bytes")
-}
-
-// synthesizeTrimmedStereoWAV synthesizes speech via Gemini 3.8 Flash TTS when GEMINI_API_KEY
-// is configured (passing beat stage directions via speech_metadata.style), or falls back
-// automatically to local edge-tts when no GEMINI_API_KEY is present, stripping leading/trailing
-// silence into a 48 kHz 2-channel WAV so sample 0 is exact speech onset.
-func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, stageDirection, text, outWAV string) float64 {
+// synthesizeTrimmedStereoWAV synthesizes speech via local CUDA OmniVoice (using the committed
+// `fola` / `orus` reference voice anchors in `assets/voices/`), or falls back automatically to
+// `edge-tts` when OmniVoice is not installed, stripping leading/trailing silence into a 48 kHz
+// 2-channel WAV so sample 0 is exact speech onset.
+func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, text, outWAV string) float64 {
 	cacheDir := filepath.Join(os.TempDir(), "slaprf-tts-cache")
 	_ = os.MkdirAll(cacheDir, 0o755)
 
@@ -975,160 +778,16 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, stageDirection, text
 		return probeDurationSec(outWAV)
 	}
 
-	geminiVoice := tts.geminiVoice
-	if vTrim := strings.TrimSpace(voice); vTrim != "" && !strings.Contains(vTrim, "Neural") && !strings.Contains(vTrim, "-") {
-		geminiVoice = vTrim
-	}
-	style := buildGeminiSpeechStyle(stageDirection)
-
-	geminiChain := []string{tts.geminiModel, "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"}
-	var dedupChain []string
-	seenModel := make(map[string]bool)
-	for _, m := range geminiChain {
-		if m != "" && !seenModel[m] {
-			seenModel[m] = true
-			dedupChain = append(dedupChain, m)
-		}
-	}
-
-	if tts.geminiAPIKey != "" {
-		for _, m := range dedupChain {
-			candWAV := cachePathFor("gemini|" + m + "|" + geminiVoice + "|" + style + "|" + text)
-			if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
-				if data, rErr := os.ReadFile(candWAV); rErr == nil {
-					if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
-						if dur := probeDurationSec(outWAV); dur > 0.05 {
-							return dur
-						}
-					}
-				}
-			}
-		}
-	} else {
-		candWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + text)
-		if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
-			if data, rErr := os.ReadFile(candWAV); rErr == nil {
-				if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
-					if dur := probeDurationSec(outWAV); dur > 0.05 {
-						return dur
-					}
-				}
-			}
-		}
-	}
-
-	if tts.geminiAPIKey != "" {
-		var audioBytes []byte
-		var mimeType string
-		var usedModel string
-		var lastErr error
-		for _, m := range dedupChain {
-			geminiRateMu.Lock()
-			exhausted := geminiDailyExhausted[m]
-			geminiRateMu.Unlock()
-			if exhausted {
-				continue
-			}
-			includeStyle := !strings.HasPrefix(m, "gemini-2.5-")
-			modelHitDailyCap := false
-			for attempt := 0; attempt < 8; attempt++ {
-				geminiRateMu.Lock()
-				if geminiDailyExhausted[m] {
-					geminiRateMu.Unlock()
-					modelHitDailyCap = true
-					break
-				}
-				now := time.Now()
-				nextAt := geminiModelNextAllowed[m]
-				var sleepDur time.Duration
-				if now.Before(nextAt) {
-					sleepDur = nextAt.Sub(now)
-					geminiModelNextAllowed[m] = nextAt.Add(6300 * time.Millisecond)
-				} else {
-					geminiModelNextAllowed[m] = now.Add(6300 * time.Millisecond)
-				}
-				geminiRateMu.Unlock()
-				if sleepDur > 0 {
-					time.Sleep(sleepDur)
-				}
-
-				var status int
-				audioBytes, mimeType, status, lastErr = requestGeminiTTSAudio(tts.geminiAPIKey, m, geminiVoice, text, style, includeStyle)
-				if lastErr == nil && len(audioBytes) > 128 {
-					usedModel = m
-					break
-				}
-				if status == http.StatusBadRequest && includeStyle && lastErr != nil && strings.Contains(lastErr.Error(), "speech_metadata") {
-					includeStyle = false
-					continue
-				}
-				if status == http.StatusTooManyRequests && lastErr != nil {
-					if strings.Contains(lastErr.Error(), "per_day") || strings.Contains(lastErr.Error(), "PerDay") || strings.Contains(lastErr.Error(), "free_tier_requests, limit: 10") {
-						geminiRateMu.Lock()
-						if !geminiDailyExhausted[m] {
-							geminiDailyExhausted[m] = true
-							log.Printf("[build-tutorials] Gemini TTS model %s reached daily Tier-1 preview quota; cascading remaining uncached cues to next Gemini TTS model", m)
-						}
-						geminiRateMu.Unlock()
-						modelHitDailyCap = true
-						break
-					}
-					geminiRateMu.Lock()
-					backoffUntil := time.Now().Add(20 * time.Second)
-					if backoffUntil.After(geminiModelNextAllowed[m]) {
-						geminiModelNextAllowed[m] = backoffUntil
-					}
-					geminiRateMu.Unlock()
-				}
-			}
-			if usedModel != "" {
-				break
-			}
-			if !modelHitDailyCap && lastErr != nil {
-				break
-			}
-		}
-		if usedModel == "" {
-			errText := "no Gemini TTS model available"
-			if lastErr != nil {
-				errText = redactSecret(lastErr.Error(), tts.geminiAPIKey)
-			}
-			workerFatalf("[build-tutorials] Gemini TTS failed: %s", errText)
-		}
-
-		rawAudioPath := strings.TrimSuffix(outWAV, ".wav") + "_gemini_raw.bin"
-		if err := os.WriteFile(rawAudioPath, audioBytes, 0o600); err != nil {
-			workerFatalf("[build-tutorials] write Gemini raw audio: %v", err)
-		}
-		var ffArgs []string
-		if len(audioBytes) >= 12 && string(audioBytes[:4]) == "RIFF" {
-			ffArgs = []string{
-				"-y", "-i", rawAudioPath,
-				"-af", silenceFilter,
-				"-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
-				outWAV,
-			}
-		} else {
-			sampleRate := strconv.Itoa(parsePCMSampleRate(mimeType))
-			ffArgs = []string{
-				"-y", "-f", "s16le", "-ar", sampleRate, "-ac", "1", "-i", rawAudioPath,
-				"-af", silenceFilter,
-				"-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
-				outWAV,
-			}
-		}
-		if out, err := exec.Command("ffmpeg", ffArgs...).CombinedOutput(); err != nil {
-			workerFatalf("[build-tutorials] ffmpeg Gemini silence-trim failed: %v\n%s", err, string(out))
-		}
-		_ = os.Remove(rawAudioPath)
-		cachedWAV := cachePathFor("gemini|" + usedModel + "|" + geminiVoice + "|" + style + "|" + text)
-		if data, rErr := os.ReadFile(outWAV); rErr == nil && len(data) > 256 {
-			_ = os.WriteFile(cachedWAV, data, 0o644)
-		}
-		return probeDurationSec(outWAV)
-	}
-
 	cachedWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + text)
+	if info, err := os.Stat(cachedWAV); err == nil && info.Size() > 256 {
+		if data, rErr := os.ReadFile(cachedWAV); rErr == nil {
+			if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
+				if dur := probeDurationSec(outWAV); dur > 0.05 {
+					return dur
+				}
+			}
+		}
+	}
 
 	rawMP3 := strings.TrimSuffix(outWAV, ".wav") + "_raw.mp3"
 	args := append([]string{}, tts.edgeBaseArgs...)

@@ -11,8 +11,8 @@
   "thumbnailFile": "open-qualifier-thumbnail.png",
   "introTitle": "Running an\nOpen Qualifier",
   "introNarration": "In this tutorial, I will show you how to set up and run an Open Qualifier, queue and re-queue walk-up heats on sticky VTX channels, and seed your top qualifiers into Single Elimination.",
-  "durationSec": 275,
-  "durationLabel": "4:35",
+  "durationSec": 293,
+  "durationLabel": "4:53",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -291,8 +291,8 @@
       "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup.",
       "beats": [
         {
-          "stageDirection": "Click Track second in the navigation bar and hover the active Start/Finish checkered flag on timer T1.",
-          "narration": "Next, open Track, where the checkered flag marks which timer is your Start and Finish gate.",
+          "stageDirection": "Click Track second in the navigation bar and hover the active Start/Finish checkered flag on the timer card.",
+          "narration": "Next, open Track to make sure you have at least one timer on the track as your Start and Exit gate. If you have multiple timers, make sure the checkered flag is selected on whichever timer is your Start and Exit gate.",
           "holdMs": 550,
           "actions": [
             {
@@ -412,7 +412,7 @@
     },
     {
       "id": "queue-pilots",
-      "startSec": 120,
+      "startSec": 124,
       "badge": "STEP 4 · QUEUE, SCHEDULE & SETUP",
       "caption": "Queue ready pilots onto sticky VTX channels and inspect generated heats in Queue, Schedule, and Setup",
       "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats across Queue, Schedule, and Setup.",
@@ -465,7 +465,7 @@
     },
     {
       "id": "run-qualifier-heats",
-      "startSec": 135,
+      "startSec": 139,
       "badge": "STEP 5 · RUN & RE-QUEUE WALK-UP HEATS",
       "caption": "Run Heat 1, re-queue ready pilots onto Heat 2 on sticky channels, and complete Heat 2",
       "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2.",
@@ -582,7 +582,7 @@
     },
     {
       "id": "complete-and-seed-single-elim",
-      "startSec": 199,
+      "startSec": 203,
       "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
       "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
       "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat.",

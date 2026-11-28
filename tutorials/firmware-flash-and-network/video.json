@@ -11,8 +11,8 @@
   "thumbnailFile": "firmware-flash-and-network-thumbnail.png",
   "introTitle": "Flashing Firmware &\nTimer Network Setup",
   "introNarration": "In this tutorial, I will show you how to flash your Hub timer and connect it in Network, flash wireless Spoke timers so they join the Hub automatically, position your Hub and Spokes for USB, Bluetooth, or Power over Ethernet setups, place timers on a track, and monitor link disconnections.",
-  "durationSec": 190,
-  "durationLabel": "3:10",
+  "durationSec": 187,
+  "durationLabel": "3:07",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -216,7 +216,7 @@
     },
     {
       "id": "connect-solo-hub",
-      "startSec": 61,
+      "startSec": 60,
       "badge": "STEP 2 · CONNECT SOLO HUB IN NETWORK",
       "caption": "Open Network, connect over USB to H1, and see Hub H1 online with no Spokes joined yet",
       "narration": "Open Network and connect to Hub H1 to see the Hub online before any Spoke timers are flashed.",
@@ -287,7 +287,7 @@
     },
     {
       "id": "flash-two-spokes",
-      "startSec": 76,
+      "startSec": 75,
       "badge": "STEP 3 · FLASH SPOKES T1 & T2",
       "caption": "Select the Spoke role, pick labels T1 and T2, and flash two wireless Spoke C5 timers",
       "narration": "Return to Flasher, choose the Spoke role, and flash wireless Spoke timers T1 and T2.",
@@ -489,7 +489,7 @@
     },
     {
       "id": "network-topology-and-placement",
-      "startSec": 123,
+      "startSec": 121,
       "badge": "STEP 4 · WIRELESS TOPOLOGY & GATE PLACEMENT",
       "caption": "Verify Spokes T1 and T2 joined Hub H1 wirelessly and review USB, Bluetooth, and Power over Ethernet gate placement",
       "narration": "Switch back to Network to see T1 and T2 connected wirelessly to Hub H1, and learn where to place your Hub and Spokes on the course.",
@@ -554,7 +554,7 @@
     },
     {
       "id": "track-drag-and-disconnect-alerts",
-      "startSec": 145,
+      "startSec": 144,
       "badge": "STEP 5 · TRACK SETUP & DISCONNECT ALERTS",
       "caption": "Drag T1 and T2 onto a Practice track, then see how Spoke offline states and Hub disconnect voice alerts work",
       "narration": "Create a quick Practice session to drag T1 and T2 onto your track, then return to Network to see how offline Spokes and Hub disconnect alerts behave.",

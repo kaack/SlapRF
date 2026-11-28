@@ -1,6 +1,7 @@
 import { dispatchRacesTopBarCommand, replaceAppHash, Router, setAnalyticsScope } from "../core/router";
 import { TopBar } from "../layout/TopBar";
 import { Announcer } from "../services/announcer";
+import { PracticeReviewTab } from "../views/live/PracticeReviewTab";
 import { PracticeView } from "../views/PracticeView";
 import { PilotSlotsEditor } from "../widgets/PilotSlotsEditor";
 import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
@@ -4021,6 +4022,50 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     } finally {
       view.destroy();
       announcer.update({ enabled: false });
+    }
+  });
+
+  it("keeps Practice Review table column widths constant when scratching or restoring a lap", async () => {
+    const sess = makePracticeSession("prac-review-cols", {
+      name: "Column Stability Session",
+      active: true,
+      pilots: [makeEventPilot(1, { callsign: "FAERRY", checkedIn: true })],
+      laps: [
+        makeLap(1, 1, 1, 11.42, { completedAtUs: 20_000_000, isBestLap: true }),
+        makeLap(2, 1, 2, 11.98, { completedAtUs: 35_000_000, isBestLap: false, invalidated: false }),
+      ],
+    });
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "FAERRY" })],
+      gates: [makeGate(1)],
+      practiceState: { initialized: true, activeSessionId: "prac-review-cols", sessions: [sess] },
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml('<div id="prac-review-host" style="width:1120px;height:760px"></div>');
+    const view = new PracticeReviewTab(root.querySelector("#prac-review-host")!, store, api);
+    await flushMicrotasks();
+    try {
+      const colRects = () =>
+        Array.from(root.querySelectorAll<HTMLElement>("#prac-review-host .practice-review-table thead th")).map((th) => {
+          const r = th.getBoundingClientRect();
+          return { x: Math.round(r.x), w: Math.round(r.width) };
+        });
+
+      const before = colRects();
+      expect(before.length).toBe(5);
+      expect(root.querySelector("#prac-review-host .practice-review-table")?.textContent ?? "").not.toContain("Scratched");
+
+      // Scratch lap 2 -> "vs Best" cell changes from "+0.560" to "Scratched"
+      const scratchBtn = root.querySelector<HTMLButtonElement>('#prac-review-host button[data-review-toggle-lap="2"]');
+      expect(scratchBtn).not.toBeNull();
+      store.togglePracticeLap(2);
+      await flushMicrotasks();
+      expect(root.querySelector("#prac-review-host .practice-review-table")?.textContent ?? "").toContain("Scratched");
+
+      const after = colRects();
+      expect(after).toEqual(before);
+    } finally {
+      view.destroy();
     }
   });
 });

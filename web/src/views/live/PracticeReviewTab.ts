@@ -117,11 +117,11 @@ export class PracticeReviewTab extends Component {
               <table class="table table-compact practice-review-table">
                 <thead>
                   <tr>
-                    <th>Lap</th>
-                    <th>Time</th>
-                    <th>vs Best</th>
+                    <th class="practice-review-lap-col">Lap</th>
+                    <th class="practice-review-time-col">Time</th>
+                    <th class="practice-review-delta-col">vs Best</th>
                     <th class="practice-review-splits-col">Sections</th>
-                    <th style="text-align:right">Actions</th>
+                    <th class="practice-review-actions-col" style="text-align:right">Actions</th>
                   </tr>
                 </thead>
                 <tbody></tbody>

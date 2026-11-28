@@ -29084,9 +29084,16 @@ html[data-theme="light"] .ws-standby-bar.is-emergency .ws-standby-text {
   flex-wrap: wrap;
 }
 
+.practice-review-table {
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
 .practice-review-table th {
   padding: 7px 10px;
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .practice-review-table td {
@@ -29094,6 +29101,47 @@ html[data-theme="light"] .ws-standby-bar.is-emergency .ws-standby-text {
   height: 32px;
   font-size: 12px;
   vertical-align: middle;
+}
+
+.practice-review-table .practice-review-lap-col {
+  width: 78px;
+}
+
+.practice-review-table .practice-review-time-col {
+  width: 108px;
+}
+
+.practice-review-table .practice-review-delta-col {
+  width: 114px;
+  white-space: nowrap;
+}
+
+.practice-review-table .practice-review-splits-col {
+  width: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-review-table th.practice-review-actions-col,
+.practice-review-table td.practice-review-actions-col {
+  width: 116px;
+}
+
+@media (max-width: 640px) {
+  .practice-review-table .practice-review-lap-col {
+    width: 64px;
+  }
+  .practice-review-table .practice-review-time-col {
+    width: auto;
+  }
+  .practice-review-table .practice-review-delta-col {
+    width: 98px;
+  }
+  .practice-review-table th.practice-review-actions-col,
+  .practice-review-table td.practice-review-actions-col {
+    width: 106px;
+  }
 }
 
 .practice-review-table th:first-child,

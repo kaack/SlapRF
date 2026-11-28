@@ -3,9 +3,10 @@ name: dev-setup
 description: >-
   Install, configure, and verify local development dependencies for SlapRF across Windows, macOS,
   and Linux: Go 1.25+, Hugo Extended 0.170.1, Chromium/Playwright for UI and E2E tests, GitHub CLI
-  (gh), Python pyserial/esptool for USB bench tools, Android SDK/NDK/JDK 17 (adb), and ESP-IDF
-  v5.5.1 for Seeed Studio XIAO ESP32-C5 and Waveshare ESP32-P4 PoE Bridge firmware. Activate when
-  setting up a machine or diagnosing missing build/test tools.
+  (gh), Python pyserial/esptool for USB bench tools, Android SDK/NDK/JDK 17 (adb), ESP-IDF v5.5.1
+  for Seeed Studio XIAO ESP32-C5 and Waveshare ESP32-P4 PoE Bridge firmware, and local OmniVoice
+  CUDA TTS on Ubuntu/Linux for tutorial video recording. Activate when setting up a machine or
+  diagnosing missing build/test tools.
 ---
 
 # SlapRF Development Environment Setup
@@ -149,6 +150,15 @@ Install ESP-IDF `v5.5.1` natively so all firmware projects (`firmware/slaprf`, `
   python -m pip install cmake ninja pyserial
   ```
   *(Optional on Ubuntu/Debian if `python3-venv` is missing: `sudo apt-get update && sudo apt-get install -y git wget python3 python3-venv libusb-1.0-0`.)*
+
+### Local OmniVoice CUDA TTS & Xvfb Recorder (`cmd/build-tutorials`, Ubuntu / Linux)
+`cmd/build-tutorials` automatically discovers `~/.cache/slaprf-omnivoice-venv/bin/python` (`k2-fsa/OmniVoice` with our committed `assets/voices/fola.wav` and `assets/voices/orus.wav` cloned character voices, falling back to `edge-tts` if absent):
+```bash
+sudo apt-get update && sudo apt-get install -y ffmpeg xvfb libx11-dev libxtst-dev libsndfile1 sox libsox-fmt-all
+uv venv ~/.cache/slaprf-omnivoice-venv --python 3.12
+uv pip install --python ~/.cache/slaprf-omnivoice-venv/bin/python torch torchaudio omnivoice soundfile huggingface_hub
+```
+For full CUDA verification and reference-anchor voice-cloning instructions (`fola` & `orus`), see `../tutorial-videos/references/omnivoice-linux-setup.md`.
 
 ## Quick Verification Checklist
 Run from the repository root to verify core readiness:
