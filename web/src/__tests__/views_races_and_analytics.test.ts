@@ -2,6 +2,7 @@ import { dispatchRacesTopBarCommand, replaceAppHash, Router, setAnalyticsScope }
 import { TopBar } from "../layout/TopBar";
 import { Announcer } from "../services/announcer";
 import { PracticeView } from "../views/PracticeView";
+import { PilotSlotsEditor } from "../widgets/PilotSlotsEditor";
 import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
 import { focusAnalyticsPilotForScope, PilotView } from "../views/PilotView";
 import {
@@ -3794,6 +3795,179 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       view.destroy();
       announcer.update({ enabled: false });
       document.querySelectorAll(".slaprf-modal-backdrop").forEach((el) => el.remove());
+    }
+  });
+
+  it("switches Pilots Roster filters in-place without border flash, isolates non-credential forms, enforces Maximum heats per pilot UI, and allows deleting pilots with <=2 in roster", async () => {
+    window.localStorage.setItem("slaprf.races.setup_view.v1", "graph");
+    window.localStorage.setItem("slaprf.races.setup_view_chosen.v1", "1");
+    window.localStorage.setItem("slaprf.races.graph_spotlight_seen.v1", "1");
+
+    const q1h1 = makeHeat("Q1-1", {
+      order: 1,
+      roundId: "s1-c1-qualifying",
+      round: 1,
+      column: 1,
+      bracketLane: "qualifying",
+      stageIndex: 1,
+      stageFormat: "qualifying",
+      shortLabel: "Q1-H1",
+      title: "Qualifying R1",
+      state: "confirmed",
+      seats: [makeSeat(1, 1, { callsign: "Alpha", channel: 1, status: "finished" })],
+    });
+    const q2h1 = makeHeat("Q2-1", {
+      order: 2,
+      roundId: "s1-c2-qualifying",
+      round: 2,
+      column: 2,
+      bracketLane: "qualifying",
+      stageIndex: 1,
+      stageFormat: "qualifying",
+      shortLabel: "Q2-H1",
+      title: "Qualifying R2",
+      state: "confirmed",
+      seats: [makeSeat(1, 1, { callsign: "Alpha", channel: 1, status: "finished" })],
+    });
+    const q3h1 = makeHeat("Q3-1", {
+      order: 3,
+      roundId: "s1-c3-qualifying",
+      round: 3,
+      column: 3,
+      bracketLane: "qualifying",
+      stageIndex: 1,
+      stageFormat: "qualifying",
+      shortLabel: "Q3-H1",
+      title: "Qualifying R3",
+      state: "ready",
+      seats: [
+        makeSeat(1, 2, { callsign: "Bravo", channel: 1 }),
+        makeSeat(2, 0, { channel: 3 }),
+      ],
+    });
+
+    const race = makeRaceState({
+      mode: "race",
+      raceId: "qual-cap",
+      slug: "qual-cap",
+      templateId: "qual_single_elim",
+      lifecycle: "running",
+      generated: true,
+      activeStageIndex: 1,
+      activeHeatId: "Q3-1",
+      config: makeRaceSetupConfig({
+        eventName: "Saturday Club Qualifier",
+        qualifyingRounds: 3,
+        maxPacksPerPilot: 2,
+      }),
+      roster: [
+        makeEventPilot(1, { callsign: "Alpha", checkedIn: true, attendance: "active" }),
+        makeEventPilot(2, { callsign: "Bravo", checkedIn: true, attendance: "active" }),
+        makeEventPilot(3, { callsign: "Charlie", checkedIn: false, attendance: "active" }),
+        makeEventPilot(4, { callsign: "Delta", checkedIn: true, attendance: "away" }),
+      ],
+      stages: [
+        makeStage(1, {
+          id: "stage-1",
+          title: "Qualifying",
+          format: "qualifying",
+          status: "live",
+          settings: {
+            pilotsPerHeat: 4,
+            seatChannels: [1, 3, 5, 8],
+            targetLaps: 0,
+            timeLimitSec: 120,
+            qualifyingRounds: 3,
+            qualifyingMetric: "consecutive_3",
+            maxPacksPerPilot: 2,
+            pointsRounds: 3,
+            finalsFormat: "single_final",
+            aceWinsRequired: 2,
+            winnersAdvantageAce: false,
+          },
+        }),
+      ],
+      rounds: [
+        makeRound("s1-c1-qualifying", { stageIndex: 1, round: 1, column: 1, bracketLane: "qualifying", title: "Qualifying R1", stageFormat: "qualifying", seedSource: "all_active_pilots" }),
+        makeRound("s1-c2-qualifying", { stageIndex: 1, round: 2, column: 2, bracketLane: "qualifying", title: "Qualifying R2", stageFormat: "qualifying" }),
+        makeRound("s1-c3-qualifying", { stageIndex: 1, round: 3, column: 3, bracketLane: "qualifying", title: "Qualifying R3", stageFormat: "qualifying" }),
+      ],
+      connections: [
+        { id: "c-q1-q2", stageIndex: 1, fromRoundId: "s1-c1-qualifying", toRoundId: "s1-c2-qualifying", mode: "all_pilots", count: 0 },
+        { id: "c-q2-q3", stageIndex: 1, fromRoundId: "s1-c2-qualifying", toRoundId: "s1-c3-qualifying", mode: "all_pilots", count: 0 },
+      ],
+      heats: [q1h1, q2h1, q3h1],
+    });
+
+    const store = makeStore({
+      pilots: [
+        makePilot(1, { callsign: "Alpha" }),
+        makePilot(2, { callsign: "Bravo" }),
+      ],
+      gates: [makeGate(1)],
+      raceState: race,
+      eventState: { initialized: true, activeRaceId: "qual-cap", races: [race] },
+    });
+    replaceAppHash("#/races/qual-cap/edit");
+    const { api } = makeMockApiClient(store);
+    const announcer = new Announcer(store);
+    announcer.update({ enabled: false });
+
+    const root = mountHtml('<div id="qual-cap-host" style="width:1440px;height:900px"></div><div id="dir-del-host"></div>');
+    const view = new RacesView(root.querySelector("#qual-cap-host")!, store, api, announcer);
+    const dirEditor = new PilotSlotsEditor(root.querySelector("#dir-del-host")!, store, api);
+    await flushMicrotasks();
+
+    try {
+      // 1. Pilot Roster node in Graph view keeps exact DOM node reference & selected class across ALL/IN/FREE/OUT clicks
+      const pilotsNodeBefore = root.querySelector<HTMLElement>('[data-round-node="stage1-pilots-in"]');
+      expect(pilotsNodeBefore).not.toBeNull();
+      const searchForm = pilotsNodeBefore!.querySelector("form[data-non-credential-form]");
+      expect(searchForm).not.toBeNull();
+      expect(searchForm!.querySelectorAll('input[type="password"]').length).toBe(0);
+
+      for (const f of ["in", "unseated", "out", "all"] as const) {
+        const btn = pilotsNodeBefore!.querySelector<HTMLButtonElement>(
+          `[data-bkt-ui="pilots-node-filter"][data-filter="${f}"]`
+        )!;
+        btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+        btn.click();
+        expect(root.querySelector('[data-round-node="stage1-pilots-in"]')).toBe(pilotsNodeBefore);
+        expect(pilotsNodeBefore!.classList.contains("is-selected-node")).toBe(true);
+        expect(btn.classList.contains("is-active")).toBe(true);
+      }
+
+      // 2. Q3-H1 open seat dropdown marks Alpha (2/2 heats) disabled with "(Max 2 heats)"
+      const openSeatTrigger = root.querySelector<HTMLButtonElement>(
+        '[data-bkt-seat-heat="Q3-1"][data-bkt-seat-idx="2"]'
+      );
+      expect(openSeatTrigger).not.toBeNull();
+      openSeatTrigger!.click();
+      await flushMicrotasks();
+      const alphaOpt = document.querySelector<HTMLButtonElement>(
+        '.rc-cselect-popover [data-cselect-option="pilot:1"]'
+      );
+      expect(alphaOpt).not.toBeNull();
+      expect(alphaOpt!.disabled).toBe(true);
+      expect(alphaOpt!.textContent).toContain("(Max 2 heats)");
+
+      // 3. Qualifying settings modal displays "Maximum heats per pilot" (never "packs")
+      root.querySelector<HTMLButtonElement>('button[data-bkt-action="open_qual_stage_settings"]')?.click();
+      await flushMicrotasks();
+      const modalText = document.querySelector(".slaprf-modal-backdrop")?.textContent ?? "";
+      expect(modalText).toContain("Maximum heats per pilot");
+      expect(modalText.toLowerCase()).not.toContain("packs");
+
+      // 4. PilotSlotsEditor (#/pilots) enables delete button even when only 2 pilots exist in roster
+      const delBtns = root.querySelectorAll<HTMLButtonElement>("#dir-del-host [data-remove-pilot]");
+      expect(delBtns.length).toBe(2);
+      expect(delBtns[0].disabled).toBe(false);
+      expect(delBtns[1].disabled).toBe(false);
+    } finally {
+      dirEditor.destroy();
+      view.destroy();
+      announcer.update({ enabled: false });
+      document.querySelectorAll(".slaprf-modal-backdrop, .rc-cselect-popover").forEach((el) => el.remove());
     }
   });
 });

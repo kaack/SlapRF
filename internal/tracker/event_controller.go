@@ -639,24 +639,15 @@ func (e *Engine) syncGlobalPilotsToOpenEventsLocked(added *domain.PilotSlot, rem
 		if r == nil || r.RaceID == "" || r.Lifecycle == domain.LifecycleCompleted || r.Lifecycle == domain.LifecycleScrapped {
 			return
 		}
-		isUntouchedDraft := r.Lifecycle == domain.LifecycleDraft && !hasAnyStartedHeatInState(r)
 		if removedSlot > 0 {
-			if isUntouchedDraft {
-				filtered := make([]domain.EventPilot, 0, len(r.Roster))
-				for _, ep := range r.Roster {
-					if ep.SlotIndex != removedSlot {
-						filtered = append(filtered, ep)
-					}
+			applyAttendanceToRaceLocked(r, removedSlot, false)
+			filtered := make([]domain.EventPilot, 0, len(r.Roster))
+			for _, ep := range r.Roster {
+				if ep.SlotIndex != removedSlot {
+					filtered = append(filtered, ep)
 				}
-				r.Roster = filtered
-			} else {
-				for i := range r.Roster {
-					if r.Roster[i].SlotIndex == removedSlot {
-						r.Roster[i].Attendance = domain.AttendanceForfeit
-					}
-				}
-				applyAttendanceToRaceLocked(r, removedSlot, false)
 			}
+			r.Roster = filtered
 		}
 		for ri := range r.Roster {
 			if gp, ok := globalBySlot[r.Roster[ri].SlotIndex]; ok {
@@ -701,6 +692,9 @@ func (e *Engine) syncGlobalPilotsToOpenEventsLocked(added *domain.PilotSlot, rem
 // in the active Race (`e.raceState.Roster`), falling back to `e.pilots` if the race roster is empty.
 func (e *Engine) activeEventPilotsForGenerationLocked() []domain.PilotSlot {
 	if len(e.raceState.Roster) == 0 {
+		if e.raceState.RaceID != "" {
+			return nil
+		}
 		return append([]domain.PilotSlot(nil), e.pilots...)
 	}
 	globalBySlot := make(map[int]domain.PilotSlot, len(e.pilots))
@@ -734,7 +728,7 @@ func (e *Engine) activeEventPilotsForGenerationLocked() []domain.PilotSlot {
 
 // activeEventRosterAndAttendanceLocked builds the per-race roster + attendance map for `ResolveTournamentWithAttendance`.
 func (e *Engine) activeEventRosterAndAttendanceLocked() ([]domain.PilotSlot, map[int]domain.PilotAttendance) {
-	if len(e.raceState.Roster) == 0 {
+	if len(e.raceState.Roster) == 0 && e.raceState.RaceID == "" {
 		roster := append([]domain.PilotSlot(nil), e.pilots...)
 		att := make(map[int]domain.PilotAttendance, len(roster))
 		for _, p := range roster {
@@ -771,6 +765,15 @@ func (e *Engine) activeEventRosterAndAttendanceLocked() ([]domain.PilotSlot, map
 				PhoneticName: ep.PhoneticName,
 				Color:        ep.Color,
 			})
+		}
+	}
+	for _, h := range e.raceState.Heats {
+		for _, s := range h.Seats {
+			if s.PilotSlotIndex > 0 {
+				if _, exists := att[s.PilotSlotIndex]; !exists {
+					att[s.PilotSlotIndex] = domain.AttendanceForfeit
+				}
+			}
 		}
 	}
 	return roster, att
@@ -2219,6 +2222,22 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		if curQualCount >= 20 {
 			return cloneRaceState(e.raceState), fmt.Errorf("maximum of 20 qualifying rounds reached")
 		}
+		if maxPacks := e.qualifyingMaxPacksLocked(stageIdx); maxPacks > 0 {
+			activePilots := e.activeEventPilotsForGenerationLocked()
+			if len(activePilots) > 0 {
+				curPacks := e.countQualifyingPacksOutsideRoundLocked(stageIdx, "", 0)
+				hasUnderCap := false
+				for _, ap := range activePilots {
+					if curPacks[ap.SlotIndex] < maxPacks {
+						hasUnderCap = true
+						break
+					}
+				}
+				if !hasUnderCap {
+					return cloneRaceState(e.raceState), fmt.Errorf("all active pilots have already reached the %d-heat qualifying limit — increase Maximum heats per pilot or set to Unlimited in Qualifying settings to add another round", maxPacks)
+				}
+			}
+		}
 		nextRounds := curQualCount + 1
 		if nextRounds < 1 {
 			nextRounds = 1
@@ -3392,6 +3411,40 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			if toSeat.PilotSlotIndex > 0 && heatContainsPilotExcept(fromHeat, toSeat.PilotSlotIndex, fromIdx) {
 				return cloneRaceState(e.raceState), fmt.Errorf("%s is already seated in %s", toSeat.Callsign, fromHeat.ShortLabel)
 			}
+			if fromHeat.RoundID != toHeat.RoundID {
+				checkCrossRoundQual := func(pilotSlot int, callsign string, srcHeat, dstHeat *domain.RaceHeat) error {
+					if pilotSlot <= 0 || (dstHeat.StageFormat != domain.FormatQualifying && dstHeat.StageFormat != domain.FormatOpenQualifier) {
+						return nil
+					}
+					if dstHeat.StageFormat == domain.FormatQualifying && dstHeat.RoundID != "" {
+						for i := range e.raceState.Heats {
+							oh := &e.raceState.Heats[i]
+							if oh.ID == dstHeat.ID || oh.ID == srcHeat.ID || oh.RoundID != dstHeat.RoundID || oh.State == domain.HeatAborted {
+								continue
+							}
+							if packContainsPilot(oh, pilotSlot) {
+								return fmt.Errorf("%s is already in %s — each pilot may only run 1 heat per qualifying round", callsign, oh.ShortLabel)
+							}
+						}
+					}
+					if maxPacks := e.qualifyingMaxPacksLocked(dstHeat.StageIndex); maxPacks > 0 {
+						otherPacks := e.countQualifyingPacksOutsideRoundLocked(dstHeat.StageIndex, dstHeat.RoundID, 0)[pilotSlot]
+						if srcHeat.StageIndex == dstHeat.StageIndex && (srcHeat.StageFormat == domain.FormatQualifying || srcHeat.StageFormat == domain.FormatOpenQualifier) && otherPacks > 0 {
+							otherPacks--
+						}
+						if otherPacks+1 > maxPacks {
+							return fmt.Errorf("%s has already reached the %d-heat qualifying limit — increase Maximum heats per pilot or set to Unlimited in Qualifying settings", callsign, maxPacks)
+						}
+					}
+					return nil
+				}
+				if err := checkCrossRoundQual(fromSeat.PilotSlotIndex, fromSeat.Callsign, fromHeat, toHeat); err != nil {
+					return cloneRaceState(e.raceState), err
+				}
+				if err := checkCrossRoundQual(toSeat.PilotSlotIndex, toSeat.Callsign, toHeat, fromHeat); err != nil {
+					return cloneRaceState(e.raceState), err
+				}
+			}
 		}
 
 		swapSeatOccupants(fromSeat, toSeat)
@@ -3432,6 +3485,51 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			if i != sIdx && h.Seats[i].PilotSlotIndex == req.PilotSlotIndex {
 				existingIdx = i
 				break
+			}
+		}
+		if existingIdx < 0 && (h.StageFormat == domain.FormatQualifying || h.StageFormat == domain.FormatOpenQualifier) {
+			if maxPacks := e.qualifyingMaxPacksLocked(h.StageIndex); maxPacks > 0 {
+				otherPacks := 0
+				for i := range e.raceState.Heats {
+					oh := &e.raceState.Heats[i]
+					if oh.ID == h.ID || oh.StageIndex != h.StageIndex || oh.State == domain.HeatAborted {
+						continue
+					}
+					if oh.StageFormat != domain.FormatQualifying && oh.StageFormat != domain.FormatOpenQualifier {
+						continue
+					}
+					// An unstarted heat in the same structured qualifying round will be vacated (moved), not added!
+					if h.StageFormat == domain.FormatQualifying && h.RoundID != "" && oh.RoundID == h.RoundID && isUnstartedHeatState(oh.State) {
+						continue
+					}
+					if packContainsPilot(oh, req.PilotSlotIndex) {
+						otherPacks++
+					}
+				}
+				if otherPacks+1 > maxPacks {
+					return cloneRaceState(e.raceState), fmt.Errorf("%s has already reached the %d-heat qualifying limit — increase Maximum heats per pilot or set to Unlimited in Qualifying settings", ep.Callsign, maxPacks)
+				}
+			}
+			// In a structured Qualifying round, assigning a pilot into a newly added heat (e.g. Q1-H3) moves them
+			// out of any other unstarted heat in the same round so no pilot runs twice in the same round!
+			if h.StageFormat == domain.FormatQualifying && h.RoundID != "" {
+				for i := range e.raceState.Heats {
+					oh := &e.raceState.Heats[i]
+					if oh.ID == h.ID || oh.RoundID != h.RoundID || !isUnstartedHeatState(oh.State) {
+						continue
+					}
+					modifiedOther := false
+					for osi := range oh.Seats {
+						if oh.Seats[osi].PilotSlotIndex == req.PilotSlotIndex {
+							clearSeatOccupant(&oh.Seats[osi], true)
+							oh.Seats[osi].ManualLock = true
+							modifiedOther = true
+						}
+					}
+					if modifiedOther {
+						finalizeEditedHeatState(oh, e.raceState.Config.QualifyingMetric)
+					}
+				}
 			}
 		}
 		if existingIdx >= 0 {
@@ -6148,6 +6246,9 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 		}
 		if r.SeedSource == "all_active_pilots" {
 			pilots := e.activeEventPilotsForGenerationLocked()
+			if r.StageFormat == domain.FormatQualifying {
+				pilots = e.filterQualifyingPilotsByMaxPacksLocked(r.StageIndex, roundID, r.Column, pilots)
+			}
 			if r.BracketLane == "finals" && len(pilots) > maxPerHeat {
 				pilots = pilots[:maxPerHeat]
 			}
@@ -6258,6 +6359,9 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 						seenSlot[ap.SlotIndex] = true
 						srcPilots = append(srcPilots, ap)
 					}
+				}
+				if r.StageFormat == domain.FormatQualifying {
+					srcPilots = e.filterQualifyingPilotsByMaxPacksLocked(r.StageIndex, roundID, r.Column, srcPilots)
 				}
 			}
 			if len(srcPilots) > 0 {
@@ -7786,6 +7890,8 @@ func (e *Engine) refreshUnstartedPilotsInRoundsLocked() {
 			continue
 		}
 		if e.ensureRoundUnstartedLocked(r.ID) != nil {
+			e.cascadeBalancedRoundsFromLocked(r.StageIndex, r.ID)
+			stagesSeen[r.StageIndex] = true
 			continue
 		}
 		e.rebuildSingleRoundLocked(r.ID)

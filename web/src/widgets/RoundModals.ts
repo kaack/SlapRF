@@ -359,8 +359,8 @@ export function openRoundCustomizeModal(opts: RoundCustomizeModalOptions): void 
 
       <div class="rc-setting-row" data-open-qual-only ${isInitiallyOpenQual ? "" : "hidden"}>
         <div class="rc-setting-info">
-          <span class="rc-setting-title">Max packs per pilot</span>
-          <span class="rc-setting-desc">Limit queued flights per pilot (0 = unlimited).</span>
+          <span class="rc-setting-title">Maximum heats per pilot</span>
+          <span class="rc-setting-desc">Limit queued qualifying heats per pilot (0 = unlimited).</span>
         </div>
         <div class="rc-setting-control">
           <input
@@ -2428,7 +2428,7 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
         isOpenQualStage
           ? `<div class="rc-setting-row is-top-aligned">
               <div class="rc-setting-info">
-                <span class="rc-setting-title">Max heats per pilot</span>
+                <span class="rc-setting-title">Maximum heats per pilot</span>
                 <span class="rc-setting-desc">Maximum heats each pilot may fly during the Open Qualifier (0 = unlimited).</span>
                 <div class="races-preset-pills" style="margin-top:6px">
                   <button type="button" class="races-filter-pill ${curMaxPacks === 0 ? "is-active" : ""}" data-stg-pack-preset="0">Unlimited</button>
@@ -2460,8 +2460,8 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
           : hasQualRoundsInStage
             ? `<div class="rc-setting-row is-top-aligned">
                 <div class="rc-setting-info">
-                  <span class="rc-setting-title">Qualifying rounds (heats per pilot)</span>
-                  <span class="rc-setting-desc">Each pilot flies 1 heat per round. Changing the round count dynamically adds or trims rounds on the graph${startedQualRoundSet.size > 0 ? ` (minimum ${minQualRounds} already started)` : ""}.</span>
+                  <span class="rc-setting-title">Qualifying rounds</span>
+                  <span class="rc-setting-desc">Number of qualifying rounds on the board. Changing the round count dynamically adds or trims unstarted rounds${startedQualRoundSet.size > 0 ? ` (minimum ${minQualRounds} already started)` : ""}.</span>
                   <div class="races-preset-pills" style="margin-top:6px">
                     ${[1, 2, 3, 4, 6]
                       .filter((n) => n >= minQualRounds)
@@ -2481,7 +2481,31 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
                     max="20"
                     value="${curQualRounds}"
                   />
-                  <span class="note" data-stg-qual-rounds-note style="display:block;margin-top:4px;text-align:right">${curQualRounds} ${curQualRounds === 1 ? "heat" : "heats"}/pilot</span>
+                  <span class="note" data-stg-qual-rounds-note style="display:block;margin-top:4px;text-align:right">${curQualRounds} ${curQualRounds === 1 ? "round" : "rounds"}</span>
+                </div>
+              </div>
+              <div class="rc-setting-row is-top-aligned">
+                <div class="rc-setting-info">
+                  <span class="rc-setting-title">Maximum heats per pilot</span>
+                  <span class="rc-setting-desc">Maximum qualifying heats any pilot can run across this stage (set 0 for Unlimited).</span>
+                  <div class="races-preset-pills" style="margin-top:6px">
+                    <button type="button" class="races-filter-pill ${curMaxPacks === 0 ? "is-active" : ""}" data-stg-pack-preset="0">Unlimited</button>
+                    <button type="button" class="races-filter-pill ${curMaxPacks === 2 ? "is-active" : ""}" data-stg-pack-preset="2">2 heats</button>
+                    <button type="button" class="races-filter-pill ${curMaxPacks === 3 ? "is-active" : ""}" data-stg-pack-preset="3">3 heats</button>
+                    <button type="button" class="races-filter-pill ${curMaxPacks === 5 ? "is-active" : ""}" data-stg-pack-preset="5">5 heats</button>
+                    <button type="button" class="races-filter-pill ${curMaxPacks === 8 ? "is-active" : ""}" data-stg-pack-preset="8">8 heats</button>
+                  </div>
+                </div>
+                <div class="rc-setting-control">
+                  <input
+                    type="number"
+                    class="input mono"
+                    data-stg-max-packs
+                    min="0"
+                    max="50"
+                    value="${curMaxPacks}"
+                  />
+                  <span class="note" data-stg-max-packs-note style="display:block;margin-top:4px;text-align:right">${curMaxPacks === 0 ? "0 = Unlimited" : `Max ${curMaxPacks} heats/pilot`}</span>
                 </div>
               </div>
               <div class="rc-setting-row">
@@ -2675,7 +2699,7 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
   const syncQualAndPacksUi = () => {
     const qualNoteEl = backdrop.querySelector<HTMLElement>("[data-stg-qual-rounds-note]");
     if (qualNoteEl) {
-      qualNoteEl.textContent = `${curQualRounds} ${curQualRounds === 1 ? "heat" : "heats"}/pilot`;
+      qualNoteEl.textContent = `${curQualRounds} ${curQualRounds === 1 ? "round" : "rounds"}`;
     }
     backdrop.querySelectorAll<HTMLButtonElement>("[data-stg-qual-round-preset]").forEach((btn) => {
       btn.classList.toggle("is-active", Number(btn.dataset.stgQualRoundPreset) === curQualRounds);
@@ -3167,7 +3191,7 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
     <div class="rc-settings-list">
       <div class="rc-setting-row is-top-aligned">
         <div class="rc-setting-info">
-          <span class="rc-setting-title">Heats per pilot</span>
+          <span class="rc-setting-title">Maximum heats per pilot</span>
           <span class="rc-setting-desc">Allow unlimited walk-up heats during the qualifier window (MultiGP standard) or cap maximum heats per pilot.</span>
           <div class="races-preset-pills" style="margin-top:6px">
             <button type="button" class="races-filter-pill ${curMaxPacks === 0 ? "is-active" : ""}" data-oq-pack-preset="0">Unlimited</button>

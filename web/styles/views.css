@@ -19043,8 +19043,15 @@ button.rc-cselect-trigger.rc-ch-cselect {
   border-color: rgba(56, 189, 248, 0.28);
   background: rgba(18, 20, 26, 0.96);
 }
-.bkt-round-node.is-pilots-node:hover {
+.bkt-round-node.is-pilots-node:not(.is-selected-node):hover {
   border-color: rgba(56, 189, 248, 0.45);
+}
+.bkt-round-node.is-pilots-node.is-rc-node.is-selected-node,
+.bkt-round-node.is-pilots-node.is-rc-node.is-selected-node:hover {
+  border-color: var(--text-2);
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.22),
+    0 16px 36px rgba(0, 0, 0, 0.52);
 }
 .bkt-pilots-subhead {
   display: flex;
@@ -21527,14 +21534,17 @@ html[data-theme="light"] .bkt-round-node.is-pilots-node {
   background: var(--node-surface);
   border-color: var(--node-border);
 }
-html[data-theme="light"] .bkt-round-node.is-pilots-node:hover {
+html[data-theme="light"] .bkt-round-node.is-pilots-node:not(.is-selected-node):hover {
   border-color: var(--node-border-hover);
 }
 html[data-theme="light"] .bkt-connect-target-bar:hover {
   background: #d8dfe9;
   border-color: var(--node-border-hover);
 }
-html[data-theme="light"] .bkt-round-node.is-rc-node.is-selected-node {
+html[data-theme="light"] .bkt-round-node.is-rc-node.is-selected-node,
+html[data-theme="light"] .bkt-round-node.is-rc-node.is-selected-node:hover,
+html[data-theme="light"] .bkt-round-node.is-pilots-node.is-rc-node.is-selected-node,
+html[data-theme="light"] .bkt-round-node.is-pilots-node.is-rc-node.is-selected-node:hover {
   border-color: var(--text-2);
   box-shadow:
     0 0 0 1.5px rgba(74, 83, 101, 0.2),

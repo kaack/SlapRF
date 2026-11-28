@@ -846,7 +846,7 @@ export class MultiGPSettingsCard extends Component {
               ${this.statusMsg ? `<div class="option-sub" style="margin-top:6px;color:var(--text)">${esc(this.statusMsg)}</div>` : ""}
               ${this.errorMsg ? `<div class="storage-status-error" style="margin-top:6px">${esc(this.errorMsg)}</div>` : ""}
             </div>
-            <div class="option-actions mgp-key-actions">
+            <form class="option-actions mgp-key-actions" data-non-credential-form autocomplete="off">
               <div class="flasher-pass-wrap">
                 <input
                   type="${this.revealKey ? "text" : "password"}"
@@ -856,6 +856,10 @@ export class MultiGPSettingsCard extends Component {
                   value="${esc(prefs.apiKey)}"
                   autocomplete="off"
                   spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                   aria-label="MultiGP Chapter API Key"
                 />
                 <button
@@ -871,7 +875,7 @@ export class MultiGPSettingsCard extends Component {
               <button type="button" class="btn btn-ghost btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
                 ${this.busy ? "Verifying…" : "Verify"}
               </button>
-            </div>
+            </form>
           </div>
         </div>
         <div class="rules-foot">
@@ -1391,7 +1395,7 @@ export class AuthenticationSettingsCard extends Component {
         </div>
         ${
           this.enabled
-            ? `<div class="option-row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);align-items:flex-end;flex-wrap:wrap;gap:12px">
+            ? `<form class="option-row" data-non-credential-form autocomplete="off" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);align-items:flex-end;flex-wrap:wrap;gap:12px">
                 <div style="display:flex;gap:10px;flex-wrap:wrap;flex:1;min-width:240px">
                   <label class="field" style="flex:1;min-width:140px;margin:0">
                     <span class="field-label" style="text-transform:none;letter-spacing:0.01em">Username</span>
@@ -1435,7 +1439,7 @@ export class AuthenticationSettingsCard extends Component {
                     ${this.busy ? "Saving…" : "Save"}
                   </button>
                 </div>
-              </div>`
+              </form>`
             : ""
         }
       </div>

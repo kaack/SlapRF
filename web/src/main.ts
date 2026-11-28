@@ -51,18 +51,20 @@ function setBootStatus(detail: string, pct?: number): void {
   }
 }
 
+document.addEventListener(
+  "submit",
+  (e) => {
+    if (e.target instanceof HTMLFormElement && e.target.hasAttribute("data-non-credential-form")) {
+      e.preventDefault();
+    }
+  },
+  true
+);
+
 function deactivateBootAuthForm(): void {
   const form = document.getElementById("slaprf-boot-auth") as HTMLFormElement | null;
-  const userIn = document.getElementById("slaprf-boot-auth-user") as HTMLInputElement | null;
-  const passIn = document.getElementById("slaprf-boot-auth-pass") as HTMLInputElement | null;
-  if (userIn) {
-    userIn.disabled = true;
-  }
-  if (passIn) {
-    passIn.value = "";
-    passIn.disabled = true;
-  }
   if (form) {
+    form.innerHTML = "";
     form.hidden = true;
     form.setAttribute("inert", "");
   }
@@ -110,6 +112,10 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
   return new Promise<void>((resolve) => {
     const loader = document.getElementById("slaprf-boot-loader");
     const form = document.getElementById("slaprf-boot-auth") as HTMLFormElement | null;
+    const tpl = document.getElementById("slaprf-boot-auth-tpl") as HTMLTemplateElement | null;
+    if (form && tpl && !form.querySelector("#slaprf-boot-auth-user")) {
+      form.replaceChildren(tpl.content.cloneNode(true));
+    }
     const userIn = document.getElementById("slaprf-boot-auth-user") as HTMLInputElement | null;
     const passIn = document.getElementById("slaprf-boot-auth-pass") as HTMLInputElement | null;
     const rememberChk = document.getElementById("slaprf-boot-auth-remember") as HTMLInputElement | null;

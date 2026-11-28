@@ -617,7 +617,7 @@ function renderDesktopRoundColumn(
             ${icons.zap(16)}
             <div>
               <strong>Dynamic Flight Queue</strong>
-              <p class="note">Queue packs on demand from the Queue tab as pilots step up to fly.</p>
+              <p class="note">Queue heats on demand from the Queue tab as pilots step up to fly.</p>
             </div>
           </div>
           <button type="button" class="btn btn-armed btn-xs" data-dte-open-queue>
@@ -849,6 +849,34 @@ function renderDesktopHeatCard(
     round.stageFormat === "open_qualifier" ||
     (round.bracketLane !== "finals" && roundHeatCount > 1);
   const qualStandings = race.qualStandings ?? [];
+  const stgObj = (race.stages ?? []).find((st) => st.index === (heat.stageIndex || 1));
+  const maxQualPacks =
+    stgObj?.settings?.maxPacksPerPilot ?? ((heat.stageIndex || 1) <= 1 ? (race.config.maxPacksPerPilot ?? 0) : 0);
+  const qualRanInSameRound = new Map<number, string>();
+  const qualPacksOutsideRound = new Map<number, number>();
+  if (heat.stageFormat === "qualifying" || heat.stageFormat === "open_qualifier") {
+    for (const oh of race.heats) {
+      if ((oh.stageIndex || 1) !== (heat.stageIndex || 1) || oh.state === "aborted") continue;
+      if (oh.stageFormat !== "qualifying" && oh.stageFormat !== "open_qualifier") continue;
+      const sameQualRound = heat.stageFormat === "qualifying" && heat.roundId && oh.roundId === heat.roundId;
+      if (sameQualRound) {
+        if (oh.id !== heat.id && !isHeatUnstarted(oh.state)) {
+          for (const os of oh.seats) {
+            if (os.pilotSlotIndex > 0 && os.status !== "dns") {
+              qualRanInSameRound.set(os.pilotSlotIndex, oh.shortLabel || oh.id);
+            }
+          }
+        }
+        continue;
+      }
+      if (oh.id === heat.id) continue;
+      for (const os of oh.seats) {
+        if (os.pilotSlotIndex > 0 && os.status !== "dns" && os.status !== "dq") {
+          qualPacksOutsideRound.set(os.pilotSlotIndex, (qualPacksOutsideRound.get(os.pilotSlotIndex) ?? 0) + 1);
+        }
+      }
+    }
+  }
 
   const seatRowsHtml = heat.seats
     .map((s) => {
@@ -922,16 +950,29 @@ function renderDesktopHeatCard(
       const pilotOptsHtml = Array.from(pilotMap.entries())
         .map(([slotIdx, info]) => {
           const isCur = s.pilotSlotIndex === slotIdx;
+          const ranSameRoundLbl = !isCur ? qualRanInSameRound.get(slotIdx) : undefined;
+          const otherQualPacks = qualPacksOutsideRound.get(slotIdx) ?? 0;
+          const overMaxPacks =
+            !isCur &&
+            maxQualPacks > 0 &&
+            (heat.stageFormat === "qualifying" || heat.stageFormat === "open_qualifier") &&
+            otherQualPacks + 1 > maxQualPacks;
+          const isDisabled = Boolean(ranSameRoundLbl || overMaxPacks);
           const otherHeat = seatedHeatBySlot.get(slotIdx);
-          const suffix =
-            !isCur && otherHeat && otherHeat !== heat.shortLabel ? ` (${otherHeat})` : "";
+          const suffix = ranSameRoundLbl
+            ? ` (Ran ${ranSameRoundLbl})`
+            : overMaxPacks
+              ? ` (Max ${maxQualPacks} heats)`
+              : !isCur && otherHeat && otherHeat !== heat.shortLabel
+                ? ` (${otherHeat})`
+                : "";
           const dotAttr = info.color ? ` data-dot="${esc(adaptColorForTheme(info.color))}"` : "";
           const subAttr = isCur && occupiedProv ? ` data-sub="${esc(occupiedProv)}"` : "";
           const swapAttr =
             isCur && s.channelChanged
               ? ` data-swap="1" data-swap-title="${esc(swapTitleText)}"`
               : "";
-          return `<option value="${slotIdx}"${dotAttr}${subAttr}${swapAttr} ${isCur ? "selected" : ""}>${esc(info.callsign + suffix)}</option>`;
+          return `<option value="${slotIdx}"${dotAttr}${subAttr}${swapAttr} ${isCur ? "selected" : ""}${isDisabled ? " disabled" : ""}>${esc(info.callsign + suffix)}</option>`;
         })
         .join("");
 
@@ -1452,7 +1493,7 @@ function openDesktopSeedNowModal(
           ${icons.siren(14)}
           <span>${
             srcRound?.stageFormat === "open_qualifier"
-              ? `${unflownCount} unstarted queued pack${unflownCount === 1 ? "" : "s"} will be cleared.`
+              ? `${unflownCount} unstarted queued heat${unflownCount === 1 ? "" : "s"} will be cleared.`
               : `${unflownCount} remaining qualifying heat${unflownCount === 1 ? "" : "s"} will be skipped.`
           }</span>
         </div>`

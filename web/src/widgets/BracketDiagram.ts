@@ -1984,7 +1984,8 @@ function renderHeatCard(
   allStageHeats: RaceHeat[],
   activePilots: EventPilot[],
   maxStageSeeds = 0,
-  aceWinsRequired = 2
+  aceWinsRequired = 2,
+  maxQualPacks = 0
 ): string {
   const badge = heatStateBadge(heat.state, heat.inOvertime, heat.note);
   const isSelected = heat.id === activeHeatId;
@@ -1995,6 +1996,32 @@ function renderHeatCard(
   const earlierHeats = heatEditable
     ? allStageHeats.filter((oh) => oh.id !== heat.id && (oh.column || oh.round || 1) < heatCol)
     : [];
+
+  const qualRanInSameRound = new Map<number, string>();
+  const qualPacksOutsideRound = new Map<number, number>();
+  if (heatEditable && (heat.stageFormat === "qualifying" || heat.stageFormat === "open_qualifier")) {
+    for (const oh of allStageHeats) {
+      if (oh.state === "aborted") continue;
+      if (oh.stageFormat !== "qualifying" && oh.stageFormat !== "open_qualifier") continue;
+      const sameQualRound = heat.stageFormat === "qualifying" && heat.roundId && oh.roundId === heat.roundId;
+      if (sameQualRound) {
+        if (oh.id !== heat.id && !isHeatUnstarted(oh.state)) {
+          for (const os of oh.seats) {
+            if (os.pilotSlotIndex > 0 && os.status !== "dns") {
+              qualRanInSameRound.set(os.pilotSlotIndex, oh.shortLabel || oh.id);
+            }
+          }
+        }
+        continue;
+      }
+      if (oh.id === heat.id) continue;
+      for (const os of oh.seats) {
+        if (os.pilotSlotIndex > 0 && os.status !== "dns" && os.status !== "dq") {
+          qualPacksOutsideRound.set(os.pilotSlotIndex, (qualPacksOutsideRound.get(os.pilotSlotIndex) ?? 0) + 1);
+        }
+      }
+    }
+  }
 
   const rows = heat.seats
     .map((s) => {
@@ -2069,11 +2096,26 @@ function renderHeatCard(
         }
 
         for (const p of activePilots) {
+          const isCurSeat = s.pilotSlotIndex === p.slotIndex;
+          const ranSameRoundLbl = !isCurSeat ? qualRanInSameRound.get(p.slotIndex) : undefined;
+          const otherQualPacks = qualPacksOutsideRound.get(p.slotIndex) ?? 0;
+          const overMaxPacks =
+            !isCurSeat &&
+            maxQualPacks > 0 &&
+            (heat.stageFormat === "qualifying" || heat.stageFormat === "open_qualifier") &&
+            otherQualPacks + 1 > maxQualPacks;
+          const optDisabled = Boolean(ranSameRoundLbl || overMaxPacks);
+          const optSuffix = ranSameRoundLbl
+            ? ` (Ran ${ranSameRoundLbl})`
+            : overMaxPacks
+              ? ` (Max ${maxQualPacks} heats)`
+              : "";
           seatOptions.push({
             value: `pilot:${p.slotIndex}`,
-            label: p.callsign,
+            label: `${p.callsign}${optSuffix}`,
             dotColor: p.color,
             group: "Assign Pilot Now",
+            disabled: optDisabled,
           });
         }
 
@@ -2962,6 +3004,9 @@ function renderStagePilotsNode(
                 class="bkt-pilot-item ${isIn ? "is-in" : "is-inactive"} ${isExactMatch ? "is-exact-match" : ""}"
                 data-pilot-search-hay="${esc(hay)}"
                 data-pilot-callsign="${esc(callsignLower)}"
+                data-pilot-is-in="${isIn ? "1" : "0"}"
+                data-pilot-is-free="${isFree ? "1" : "0"}"
+                data-pilot-is-out="${isOut ? "1" : "0"}"
                 data-pilot-tab-match="${matchesTab ? "1" : "0"}"
                 ${isIn && editableActive ? `draggable="true" data-drag-pilot="${p.slotIndex}"` : ""}
                 ${matchesRow ? "" : "hidden"}
@@ -3048,7 +3093,7 @@ function renderStagePilotsNode(
       </div>
       <div class="bkt-pilots-body" data-bkt-stop-select>
         <div class="bkt-pilots-toolbar">
-          <div class="bkt-pilots-search-row">
+          <form class="bkt-pilots-search-row" data-non-credential-form autocomplete="off">
             <div class="bkt-pilots-search-wrap">
               <span class="bkt-pilots-search-icon">${icons.search(12)}</span>
               <input
@@ -3083,7 +3128,7 @@ function renderStagePilotsNode(
                   </button>`
                 : ""
             }
-          </div>
+          </form>
           <div class="bkt-pilots-filter-bar" role="tablist" aria-label="Pilot filter">
             <button type="button" class="bkt-pilots-filter-btn ${curFilter === "all" ? "is-active" : ""}" data-bkt-ui="pilots-node-filter" data-filter="all">All (${roster.length})</button>
             <button type="button" class="bkt-pilots-filter-btn ${curFilter === "in" ? "is-active" : ""}" data-bkt-ui="pilots-node-filter" data-filter="in">In (${inCount})</button>
@@ -3257,7 +3302,7 @@ function renderOpenQualRoundNode(
 
   const maxPacksControlHtml = editableActive
     ? `<div class="bkt-open-qual-packs-ctl" style="display:flex;flex-direction:column;gap:5px">
-        <span class="note" style="font-weight:600;font-size:11.5px">Max heats per pilot</span>
+        <span class="note" style="font-weight:600;font-size:11.5px">Maximum heats per pilot</span>
         <div class="races-preset-pills" style="flex-wrap:nowrap">
           <button type="button" class="races-filter-pill ${maxPacks === 0 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="0" aria-label="Unlimited heats per pilot" title="Unlimited heats per pilot">&infin;</button>
           <button type="button" class="races-filter-pill ${maxPacks === 2 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="2">2</button>
@@ -3767,7 +3812,11 @@ function renderRoundNode(
                     stgObj?.settings?.qualifyingLineupMode === "fixed" ||
                     race.config.qualifyingLineupMode === "fixed";
                   const lineupHint = lineupFixed ? " · Fixed heats" : "";
-                  return `<button type="button" class="bkt-meta-pill" data-bkt-action="open_qual_stage_settings" data-stage-idx="${stgIdx}" data-round-id="${esc(round.id)}" data-bkt-stop-select title="Configure qualifying rounds and heat lineup rotation">${icons.sliders(10)}<span class="rc-lbl-full">Round ${qIdx} of ${qTotal} · ${heats.length} ${heatWord}${lineupHint}</span><span class="rc-lbl-short">R${qIdx}/${qTotal} · ${heats.length}H</span></button>`;
+                  const qualMaxPacks =
+                    stgObj?.settings?.maxPacksPerPilot ??
+                    (stgIdx <= 1 ? (race.config.maxPacksPerPilot ?? 0) : 0);
+                  const maxPacksHint = qualMaxPacks > 0 ? ` · Max ${qualMaxPacks}/pilot` : "";
+                  return `<button type="button" class="bkt-meta-pill" data-bkt-action="open_qual_stage_settings" data-stage-idx="${stgIdx}" data-round-id="${esc(round.id)}" data-bkt-stop-select title="Configure qualifying rounds, max heats per pilot, and lineup rotation">${icons.sliders(10)}<span class="rc-lbl-full">Round ${qIdx} of ${qTotal} · ${heats.length} ${heatWord}${lineupHint}${maxPacksHint}</span><span class="rc-lbl-short">R${qIdx}/${qTotal} · ${heats.length}H</span></button>`;
                 })()
               : ""
           }
@@ -3854,7 +3903,8 @@ function renderRoundNode(
               allStageHeats,
               activePilots,
               maxStageSeeds,
-              roundAceWins
+              roundAceWins,
+              stgObj?.settings?.maxPacksPerPilot ?? (stgIdx <= 1 ? (race.config.maxPacksPerPilot ?? 0) : 0)
             )
           )
           .join("")}
@@ -4195,12 +4245,27 @@ export function handleBracketEditEvent(
       if (found) exactMatchedCallsign = found.callsign;
     }
 
+    const curFilter = ui?.pilotsNodeFilter ?? "all";
+    bodyEl.querySelectorAll<HTMLButtonElement>('[data-bkt-ui="pilots-node-filter"]').forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.filter === curFilter);
+    });
+
     let visibleCount = 0;
     if (listEl) {
       listEl.querySelectorAll<HTMLElement>("[data-pilot-search-hay]").forEach((row) => {
         const hay = row.dataset.pilotSearchHay ?? "";
         const rowCallsign = row.dataset.pilotCallsign ?? "";
-        const tabMatch = row.dataset.pilotTabMatch !== "0";
+        const tabMatch =
+          row.dataset.pilotIsIn !== undefined
+            ? curFilter === "in"
+              ? row.dataset.pilotIsIn === "1"
+              : curFilter === "unseated"
+                ? row.dataset.pilotIsFree === "1"
+                : curFilter === "out"
+                  ? row.dataset.pilotIsOut === "1"
+                  : true
+            : row.dataset.pilotTabMatch !== "0";
+        row.dataset.pilotTabMatch = tabMatch ? "1" : "0";
         if (searchNeedle && rowCallsign === searchNeedle && !exactMatchedCallsign) {
           exactMatchedCallsign = row.querySelector(".bkt-pilot-callsign")?.textContent?.trim() || searchTrimmed;
         }
@@ -4557,7 +4622,7 @@ export function handleBracketEditEvent(
         const nextF = uiBtn.dataset.filter;
         if (nextF === "all" || nextF === "in" || nextF === "unseated" || nextF === "out") {
           ui.pilotsNodeFilter = nextF;
-          ui.rerender();
+          syncPilotsNodeFilterDom(uiBtn.closest(".bkt-pilots-body"));
         }
         return true;
       }
@@ -6106,6 +6171,21 @@ export function bindBracketDragAndDrop(
     ) {
       startNodeDragGesture(e, viewport, roundNode, ui);
       return;
+    }
+
+    if (
+      roundNode &&
+      roundGraph?.dataset.bktEditable === "1" &&
+      !target.closest(".bkt-port") &&
+      !ui.connectingFromRoundId
+    ) {
+      const roundId = roundNode.dataset.roundNode ?? "";
+      if (roundId && !(ui.selectedRoundIds.size === 1 && ui.selectedRoundIds.has(roundId))) {
+        ui.selectedRoundIds = new Set([roundId]);
+        roundGraph
+          .querySelectorAll<HTMLElement>(".bkt-round-node.is-rc-node")
+          .forEach((el) => el.classList.toggle("is-selected-node", el.dataset.roundNode === roundId));
+      }
     }
 
     if (e.pointerType === "touch") {

@@ -3243,13 +3243,18 @@ export class SimView extends Component {
             </label>
             <div class="field">
               <span>Chapter API key</span>
-              <div class="sim-mgp-key-row">
+              <form class="sim-mgp-key-row" data-non-credential-form autocomplete="off">
                 <div class="flasher-pass-wrap sim-mgp-key-wrap">
                   <input
                     readonly
                     type="${this.mgpRevealKey ? "text" : "password"}"
                     class="input flasher-pass-input mono"
                     value="${esc(mgp.apiKey)}"
+                    autocomplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
                     data-testid="sim-mgp-api-key"
                     aria-label="Simulated Chapter API key"
                   />
@@ -3265,7 +3270,7 @@ export class SimView extends Component {
                 </div>
                 <button class="btn btn-sm btn-ghost" type="button" data-action="mgp-copy-key">${this.mgpCopiedKey ? "Copied" : "Copy"}</button>
                 <button class="btn btn-sm btn-ghost" type="button" data-action="mgp-regen-key">Regenerate</button>
-              </div>
+              </form>
             </div>
           </div>
         </div>

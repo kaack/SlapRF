@@ -618,16 +618,17 @@
           </button>
         </div>
       </div>
-      <form id="slaprf-boot-auth" class="slaprf-boot-auth" data-boot-auth-form novalidate hidden inert>
+      <form id="slaprf-boot-auth" class="slaprf-boot-auth" data-boot-auth-form novalidate hidden inert></form>
+      <template id="slaprf-boot-auth-tpl">
         <div class="slaprf-boot-auth-title">Authentication required</div>
         <div id="slaprf-boot-auth-desc" class="slaprf-boot-auth-desc">Enter your username and password to sign in to SlapRF.</div>
         <label class="slaprf-boot-auth-field">
           <span class="slaprf-boot-auth-label">Username</span>
-          <input id="slaprf-boot-auth-user" type="text" class="slaprf-boot-auth-input" data-boot-auth-user autocomplete="username" disabled required />
+          <input id="slaprf-boot-auth-user" type="text" class="slaprf-boot-auth-input" data-boot-auth-user autocomplete="username" required />
         </label>
         <label class="slaprf-boot-auth-field">
           <span class="slaprf-boot-auth-label">Password</span>
-          <input id="slaprf-boot-auth-pass" type="password" class="slaprf-boot-auth-input" data-boot-auth-pass autocomplete="current-password" disabled required />
+          <input id="slaprf-boot-auth-pass" type="password" class="slaprf-boot-auth-input" data-boot-auth-pass autocomplete="current-password" required />
         </label>
         <div id="slaprf-boot-auth-error" class="slaprf-boot-auth-error" data-boot-auth-error role="alert"></div>
         <label class="slaprf-boot-auth-remember">
@@ -637,7 +638,7 @@
         <button id="slaprf-boot-auth-submit" type="submit" class="slaprf-boot-auth-submit" data-boot-auth-submit>
           Sign In
         </button>
-      </form>
+      </template>
       <div id="slaprf-boot-auth-footer" class="slaprf-boot-auth-footer">
         <button id="slaprf-boot-auth-theme" type="button" class="slaprf-boot-auth-theme" data-boot-auth-theme-toggle>
           Light theme

@@ -426,13 +426,11 @@ func (e *Engine) AddPilot(callsign string, phoneticName string) error {
 	return nil
 }
 
-// RemovePilot removes a pilot from the roster (at least 2 pilots must remain).
+// RemovePilot removes a pilot from the global roster. Confirmed/finished heats that already
+// recorded this pilot remain intact in race history, while unstarted seats are vacated and the
+// pilot cannot be added to new races.
 func (e *Engine) RemovePilot(slotIndex int) error {
 	e.mu.Lock()
-	if len(e.pilots) <= 2 {
-		e.mu.Unlock()
-		return fmt.Errorf("at least 2 pilots are required in the roster")
-	}
 	idx := -1
 	for i, p := range e.pilots {
 		if p.SlotIndex == slotIndex {
@@ -443,6 +441,18 @@ func (e *Engine) RemovePilot(slotIndex int) error {
 	if idx < 0 {
 		e.mu.Unlock()
 		return fmt.Errorf("pilot slot %d not found", slotIndex)
+	}
+	for _, h := range e.raceState.Heats {
+		if h.State != domain.HeatCountdown && h.State != domain.HeatRunning && h.State != domain.HeatPaused {
+			continue
+		}
+		for _, s := range h.Seats {
+			if s.PilotSlotIndex == slotIndex && s.Status != domain.PilotHeatDNS && s.Status != domain.PilotHeatDQ {
+				callsign := e.pilots[idx].Callsign
+				e.mu.Unlock()
+				return fmt.Errorf("cannot delete %s while flying in live heat %s", callsign, h.ShortLabel)
+			}
+		}
 	}
 	e.pilots = append(e.pilots[:idx], e.pilots[idx+1:]...)
 	if e.practiceSnap.Saved {
@@ -464,11 +474,14 @@ func (e *Engine) RemovePilot(slotIndex int) error {
 		} else {
 			e.rebuildAllUnstartedNonCustomStagesLocked()
 			e.resolveActiveTournamentLocked()
-		if e.syncNewlyResolvedAllPilotsChainsLocked() {
-			e.resolveActiveTournamentLocked()
+			if e.syncNewlyResolvedAllPilotsChainsLocked() {
+				e.resolveActiveTournamentLocked()
+			}
 		}
-		}
-	} else if e.raceState.Generated {
+	} else if e.raceState.Generated &&
+		e.raceState.Lifecycle != domain.LifecycleCompleted &&
+		e.raceState.Lifecycle != domain.LifecycleScrapped {
+		e.refreshUnstartedPilotsInRoundsLocked()
 		e.resolveActiveTournamentLocked()
 		if e.syncNewlyResolvedAllPilotsChainsLocked() {
 			e.resolveActiveTournamentLocked()

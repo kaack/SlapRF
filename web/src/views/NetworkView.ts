@@ -2955,7 +2955,7 @@ export class NetworkView extends Component {
               ${icons.close(15)}
             </button>
           </div>
-          <div class="slaprf-modal-body" style="display:flex;flex-direction:column;gap:12px">
+          <form class="slaprf-modal-body" data-non-credential-form autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
             <div class="mono" style="font-size:12.5px;color:var(--text-2)">${esc(targetIdentity)}</div>
             ${this.rhError ? `<div class="sim-error-note" style="margin:0">${esc(this.rhError)}</div>` : ""}
             <div style="display:flex;flex-direction:column;gap:5px">
@@ -3001,7 +3001,7 @@ export class NetworkView extends Component {
                 </button>
               </div>
             </div>
-          </div>
+          </form>
           <div class="slaprf-modal-foot" style="justify-content:flex-end">
             <button class="btn btn-armed net-conn-btn" type="button" data-action="rh-cred-submit" ${this.rhBusy ? "disabled" : ""}>
               ${icons.wifi(14)}<span>${this.rhBusy ? "Authenticating…" : "Authenticate"}</span>

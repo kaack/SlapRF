@@ -168,6 +168,13 @@ func ScheduleBalancedQualifyingRound(
 
 	var entries []qualPilotEntry
 	seen := make(map[int]bool)
+	hasExplicitFilter := fallbackPilots != nil
+	allowedBySlot := make(map[int]domain.PilotSlot, len(fallbackPilots))
+	for _, p := range fallbackPilots {
+		if p.SlotIndex > 0 {
+			allowedBySlot[p.SlotIndex] = p
+		}
+	}
 
 	for hi, sh := range srcHeats {
 		if sh == nil {
@@ -176,6 +183,11 @@ func ScheduleBalancedQualifyingRound(
 		for _, s := range sh.Seats {
 			if s.PilotSlotIndex <= 0 || s.Status == domain.PilotHeatDNS || s.Status == domain.PilotHeatDQ || seen[s.PilotSlotIndex] {
 				continue
+			}
+			if hasExplicitFilter {
+				if _, ok := allowedBySlot[s.PilotSlotIndex]; !ok {
+					continue
+				}
 			}
 			seen[s.PilotSlotIndex] = true
 			entries = append(entries, qualPilotEntry{
@@ -190,7 +202,7 @@ func ScheduleBalancedQualifyingRound(
 		}
 	}
 
-	if len(entries) == 0 && len(fallbackPilots) > 0 {
+	if len(fallbackPilots) > 0 {
 		for idx, p := range fallbackPilots {
 			if p.SlotIndex <= 0 || seen[p.SlotIndex] {
 				continue

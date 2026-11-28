@@ -5,7 +5,7 @@
   "categoryLabel": "Qualifying",
   "tryHash": "#/races",
   "tryLabel": "Open Race Workspace",
-  "summary": "Create a race, configure Open Qualifier in Setup, verify the Start/Finish checkered flag in Track, check in arriving pilots, queue and re-queue walk-up packs, inspect heats across Schedule and Setup, and seed Finals.",
+  "summary": "Create a race, configure Open Qualifier in Setup, verify the Start/Finish checkered flag in Track, check in arriving pilots, queue and re-queue walk-up heats, inspect heats across Schedule and Setup, and seed Finals.",
   "youtubeVideoId": "",
   "outputFile": "open-qualifier-tutorial.mp4",
   "thumbnailFile": "open-qualifier-thumbnail.png",

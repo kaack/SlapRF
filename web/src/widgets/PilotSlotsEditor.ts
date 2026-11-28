@@ -145,6 +145,16 @@ export class PilotSlotsEditor extends Component {
     return !!h && (h.state === "countdown" || h.state === "running" || h.state === "paused");
   }
 
+  private isPilotFlyingInLiveHeat(slotIndex: number): boolean {
+    const h = this.store.activeRaceHeat;
+    if (!h || (h.state !== "countdown" && h.state !== "running" && h.state !== "paused")) {
+      return false;
+    }
+    return h.seats.some(
+      (s) => s.pilotSlotIndex === slotIndex && s.status !== "dns" && s.status !== "dq"
+    );
+  }
+
   private hasDuplicateCallsign(callsign: string, excludeSlotIndex: number): boolean {
     const needle = callsign.trim().toLowerCase();
     if (!needle) return false;
@@ -373,7 +383,6 @@ export class PilotSlotsEditor extends Component {
     const pilots = this.store.pilots;
     const st = this.reconcileRecentPills(pilots);
     const shown = this.filterPilots(pilots);
-    const canRemove = pilots.length > 2;
     const rfLocked = this.isLiveHeatLockingChannels();
 
     const trimmedSearch = this.searchQuery.trim();
@@ -411,8 +420,7 @@ export class PilotSlotsEditor extends Component {
             .map((p) =>
               this.renderPilotRow(
                 p,
-                canRemove,
-                rfLocked,
+                this.isPilotFlyingInLiveHeat(p.slotIndex),
                 !!exactMatch && p.slotIndex === exactMatch.slotIndex
               )
             )
@@ -453,11 +461,7 @@ export class PilotSlotsEditor extends Component {
       emptyFilterLabel,
       exactMatch
     );
-    const mobileEditorHtml = this.renderMobilePilotEditor(
-      pilots,
-      canRemove,
-      rfLocked
-    );
+    const mobileEditorHtml = this.renderMobilePilotEditor(pilots);
 
     const isFiltered = Boolean(trimmedSearch || activePill);
     const recentBarHtml = this.renderRecentBar(pilots, st);
@@ -500,9 +504,7 @@ export class PilotSlotsEditor extends Component {
           this.patchOpenMobilePilotDrawer(
             existingOverlay,
             existingMobileEditorSlot,
-            pilots,
-            canRemove,
-            rfLocked
+            pilots
           );
         } else {
           existingMobileEditorSlot.innerHTML = mobileEditorHtml;
@@ -527,21 +529,29 @@ export class PilotSlotsEditor extends Component {
     this.el.innerHTML = `
       <div class="pilot-dir-box-shell">
         <div class="pilot-dir-toolbar">
-          <div class="pilot-dir-search-bar">
+          <form class="pilot-dir-search-bar" data-non-credential-form autocomplete="off">
             <div class="pilot-dir-search-wrap">
               ${icons.search(14)}
               <input
                 type="search"
+                name="pilot_dir_query"
                 class="input pilot-dir-search-input"
                 data-pilot-dir-search
                 placeholder="Search or add pilot..."
                 aria-label="Search or add pilot"
                 value="${esc(this.searchQuery)}"
                 autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
               />
             </div>
             <button class="btn btn-unarmed" type="button" data-action="add-pilot" ${addDisabled ? "disabled" : ""} title="${esc(addBtnTitle)}">${icons.plus(14)}<span>Add</span></button>
-          </div>
+          </form>
         </div>
         <div data-pilot-recent-slot>${recentBarHtml}</div>
         <div class="table-scroll">
@@ -695,11 +705,7 @@ export class PilotSlotsEditor extends Component {
       </div>`;
   }
 
-  private renderMobilePilotEditor(
-    pilots: PilotSlot[],
-    canRemove: boolean,
-    rfLocked: boolean
-  ): string {
+  private renderMobilePilotEditor(pilots: PilotSlot[]): string {
     if (this.mobileSelectedSlot === null) {
       this.lastOpenedDrawerSlot = null;
       return "";
@@ -709,6 +715,7 @@ export class PilotSlotsEditor extends Component {
       this.lastOpenedDrawerSlot = null;
       return "";
     }
+    const pilotLiveLocked = this.isPilotFlyingInLiveHeat(p.slotIndex);
     const shouldAnimateEntry = this.lastOpenedDrawerSlot !== p.slotIndex;
     this.lastOpenedDrawerSlot = p.slotIndex;
 
@@ -751,7 +758,7 @@ export class PilotSlotsEditor extends Component {
               </label>
               <div class="field">
                 <span>Default channel</span>
-                <select class="input" name="channel" ${rfLocked ? "disabled" : ""}>${options}</select>
+                <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
               </div>
             </div>
           </form>
@@ -760,8 +767,8 @@ export class PilotSlotsEditor extends Component {
               type="button"
               class="btn btn-ghost dir-mobile-drawer-btn"
               data-remove-pilot="${p.slotIndex}"
-              ${canRemove && !rfLocked ? "" : "disabled"}
-              title="${canRemove ? `Delete ${esc(p.callsign)}` : "At least 2 pilots are required"}"
+              ${pilotLiveLocked ? "disabled" : ""}
+              title="${pilotLiveLocked ? `Cannot delete ${esc(p.callsign)} while flying in a live heat` : `Delete ${esc(p.callsign)}`}"
               aria-label="Delete ${esc(p.callsign)}"
             >${icons.trash(15)}<span>Delete</span></button>
           </div>
@@ -772,9 +779,7 @@ export class PilotSlotsEditor extends Component {
   private patchOpenMobilePilotDrawer(
     overlay: HTMLElement,
     slotHost: HTMLElement,
-    pilots: PilotSlot[],
-    canRemove: boolean,
-    rfLocked: boolean
+    pilots: PilotSlot[]
   ): void {
     const p =
       this.mobileSelectedSlot !== null
@@ -784,6 +789,7 @@ export class PilotSlotsEditor extends Component {
       slotHost.innerHTML = "";
       return;
     }
+    const pilotLiveLocked = this.isPilotFlyingInLiveHeat(p.slotIndex);
 
     overlay.setAttribute("aria-label", `Edit ${p.callsign}`);
     const form = overlay.querySelector<HTMLFormElement>("form.pilot-dir-mobile-form");
@@ -809,7 +815,7 @@ export class PilotSlotsEditor extends Component {
           includeUnassigned: true,
           unassignedLabel: "No default",
         });
-        chSelect.disabled = rfLocked;
+        chSelect.disabled = pilotLiveLocked;
         chSelect.innerHTML = nextOpts;
         scanCustomSelects(overlay);
       }
@@ -817,16 +823,17 @@ export class PilotSlotsEditor extends Component {
 
     const delBtn = overlay.querySelector<HTMLButtonElement>("[data-remove-pilot]");
     if (delBtn) {
-      delBtn.disabled = !(canRemove && !rfLocked);
-      delBtn.title = canRemove ? `Delete ${p.callsign}` : "At least 2 pilots are required";
+      delBtn.disabled = pilotLiveLocked;
+      delBtn.title = pilotLiveLocked
+        ? `Cannot delete ${p.callsign} while flying in a live heat`
+        : `Delete ${p.callsign}`;
       delBtn.setAttribute("aria-label", `Delete ${p.callsign}`);
     }
   }
 
   private renderPilotRow(
     p: PilotSlot,
-    canRemove: boolean,
-    rfLocked: boolean,
+    pilotLiveLocked: boolean,
     isExactMatch = false
   ): string {
     const options = renderMultiBandSelectOptionsHtml({
@@ -844,9 +851,9 @@ export class PilotSlotsEditor extends Component {
           ${p.mgpPilotId ? `<span class="badge pilot-mgp-badge mono" title="Linked MultiGP Pilot #${p.mgpPilotId}">MGP</span>` : ""}
         </div>
         <input class="input" name="phoneticName" value="${esc(p.phoneticName ?? "")}" maxlength="32" autocomplete="off" />
-        <select class="input" name="channel" ${rfLocked ? "disabled" : ""}>${options}</select>
+        <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
         <div class="pilot-row-remove-cell">
-          <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${canRemove && !rfLocked ? "" : "disabled"} title="${canRemove ? `Remove ${esc(p.callsign)}` : "At least 2 pilots are required"}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(14)}</button>
+          <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(14)}</button>
         </div>
       </form>`;
   }

@@ -811,7 +811,12 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 		next.QualifyingLineupMode = req.QualifyingLineupMode
 	}
 	if req.MaxPacksPerPilot != nil {
-		next.MaxPacksPerPilot = *req.MaxPacksPerPilot
+		mp := *req.MaxPacksPerPilot
+		if mp < 0 {
+			mp = 0
+		}
+		next.MaxPacksPerPilot = mp
+		cfg.MaxPacksPerPilot = mp
 	}
 	if req.PointsRounds >= 1 {
 		next.PointsRounds = req.PointsRounds
@@ -829,6 +834,9 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 	stg.Settings = next
 
 	// Keep legacy top-level Config fields aligned when editing Stage 1 of a 1-stage race
+	if stg.Index == 1 && (stg.Format == domain.FormatQualifying || stg.Format == domain.FormatOpenQualifier) {
+		e.raceState.Config.MaxPacksPerPilot = next.MaxPacksPerPilot
+	}
 	if len(e.raceState.Stages) == 1 && stg.Index == 1 {
 		e.raceState.Config.PilotsPerHeat = next.PilotsPerHeat
 		e.raceState.Config.SeatChannels = append([]uint8(nil), next.SeatChannels...)
@@ -882,17 +890,18 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 	}
 	qualRoundsChanged := hasQualRoundsInStage && req.QualifyingRounds > 0 && prev.QualifyingRounds != next.QualifyingRounds
 	lineupModeChanged := hasQualRoundsInStage && prev.QualifyingLineupMode != next.QualifyingLineupMode
+	maxPacksChanged := hasQualRoundsInStage && prev.MaxPacksPerPilot != next.MaxPacksPerPilot
 
 	if !startedInStage && !stg.Customized && stg.Format != domain.FormatCustom && stg.Format != domain.FormatOpenQualifier {
 		e.rebuildSingleStageLocked(stg.Index)
 		return nil
 	}
 
-	if stg.Format == domain.FormatQualifying && (qualRoundsChanged || lineupModeChanged || pphChanged || chChanged || lapsChanged || timeChanged) {
+	if stg.Format == domain.FormatQualifying && (qualRoundsChanged || lineupModeChanged || maxPacksChanged || pphChanged || chChanged || lapsChanged || timeChanged) {
 		e.reconcileQualifyingStageLocked(stg.Index)
 		return nil
 	}
-	if qualRoundsChanged || lineupModeChanged {
+	if qualRoundsChanged || lineupModeChanged || maxPacksChanged {
 		e.reconcileQualifyingStageLocked(stg.Index)
 		if !pphChanged && !chChanged && !lapsChanged && !timeChanged {
 			return nil
@@ -1015,6 +1024,56 @@ func (e *Engine) reconcileOpenQualifierMaxPacksLocked(
 	race.SyncRoundsMetadata(&e.raceState)
 }
 
+func (e *Engine) qualifyingMaxPacksLocked(stageIdx int) int {
+	if stg := e.findStageByIndexLocked(stageIdx); stg != nil && stg.Settings.MaxPacksPerPilot > 0 {
+		return stg.Settings.MaxPacksPerPilot
+	}
+	if stageIdx <= 1 && e.raceState.Config.MaxPacksPerPilot > 0 {
+		return e.raceState.Config.MaxPacksPerPilot
+	}
+	return 0
+}
+
+func (e *Engine) countQualifyingPacksOutsideRoundLocked(stageIdx int, excludeRoundID string, upToCol int) map[int]int {
+	counts := make(map[int]int)
+	for i := range e.raceState.Heats {
+		h := &e.raceState.Heats[i]
+		if h.StageIndex != stageIdx || h.State == domain.HeatAborted {
+			continue
+		}
+		if h.StageFormat != domain.FormatQualifying && h.StageFormat != domain.FormatOpenQualifier {
+			continue
+		}
+		if excludeRoundID != "" && h.RoundID == excludeRoundID {
+			continue
+		}
+		if upToCol > 0 && isUnstartedHeatState(h.State) && h.Column >= upToCol {
+			continue
+		}
+		for _, s := range h.Seats {
+			if s.PilotSlotIndex > 0 && s.Status != domain.PilotHeatDNS && s.Status != domain.PilotHeatDQ {
+				counts[s.PilotSlotIndex]++
+			}
+		}
+	}
+	return counts
+}
+
+func (e *Engine) filterQualifyingPilotsByMaxPacksLocked(stageIdx int, roundID string, roundCol int, pilots []domain.PilotSlot) []domain.PilotSlot {
+	maxPacks := e.qualifyingMaxPacksLocked(stageIdx)
+	if maxPacks <= 0 || len(pilots) == 0 {
+		return pilots
+	}
+	priorCounts := e.countQualifyingPacksOutsideRoundLocked(stageIdx, roundID, roundCol)
+	out := make([]domain.PilotSlot, 0, len(pilots))
+	for _, p := range pilots {
+		if priorCounts[p.SlotIndex] < maxPacks {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // reconcileQualifyingStageLocked dynamically reconciles the Round nodes, sequential connections, and
 // per-round heat counts of a Regular Qualifying stage (`FormatQualifying`) whenever `QualifyingRounds`,
 // `MaxPacksPerPilot`, `PilotsPerHeat`, or the active pilot roster changes, while leaving any already
@@ -1022,11 +1081,15 @@ func (e *Engine) reconcileOpenQualifierMaxPacksLocked(
 func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 	race.EnsureStagesMetadata(&e.raceState)
 	savedWantRounds := 0
+	savedMaxPacks := 0
+	hasSavedMaxPacks := false
 	var savedLineupMode domain.QualifyingLineupMode
 	if stgPre := e.findStageByIndexLocked(stageIdx); stgPre != nil {
 		normPre := stgPre.Settings.Normalized(e.raceState.Config, domain.FormatQualifying)
 		savedWantRounds = normPre.QualifyingRounds
 		savedLineupMode = normPre.QualifyingLineupMode
+		savedMaxPacks = normPre.MaxPacksPerPilot
+		hasSavedMaxPacks = true
 	}
 	race.SyncRoundsMetadata(&e.raceState)
 
@@ -1051,6 +1114,9 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 	}
 	if savedLineupMode != "" {
 		stg.Settings.QualifyingLineupMode = savedLineupMode
+	}
+	if hasSavedMaxPacks {
+		stg.Settings.MaxPacksPerPilot = savedMaxPacks
 	}
 	settings := stg.Settings.Normalized(e.raceState.Config, domain.FormatQualifying)
 	maxPerHeat := settings.PilotsPerHeat
@@ -1431,6 +1497,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 				partialPilots = append(partialPilots, p)
 			}
 		}
+		partialPilots = e.filterQualifyingPilotsByMaxPacksLocked(stageIdx, r.ID, r.Column, partialPilots)
 		dropHeat := make(map[int]bool)
 		if len(partialPilots) == 0 {
 			for _, hi := range unstartedHeatIdxs {
@@ -1505,13 +1572,13 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 				}
 			}
 		} else {
-			baseHeats := (len(pilots) + maxPerHeat - 1) / maxPerHeat
-			if baseHeats < 1 {
-				baseHeats = 1
-			}
 			for _, rIdx := range unstartedRoundIdxs {
 				r := qualRounds[rIdx]
-				wantH := baseHeats
+				roundPilots := e.filterQualifyingPilotsByMaxPacksLocked(stageIdx, r.ID, r.Column, pilots)
+				wantH := (len(roundPilots) + maxPerHeat - 1) / maxPerHeat
+				if wantH < 1 {
+					wantH = 1
+				}
 				if r.TargetHeats > wantH {
 					wantH = r.TargetHeats
 				}
@@ -1545,20 +1612,29 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 				}
 
 				var grid [][]race.BalancedSlotAssignment
-				if rIdx > 0 && settings.QualifyingLineupMode == domain.QualLineupFixed && len(r1Ptrs) > 0 {
-					if len(r1Ptrs) > len(targetHeats) {
-						targetHeats = e.ensureRoundHeatCountLocked(r.ID, len(r1Ptrs))
+				if len(roundPilots) > 0 {
+					if rIdx > 0 && settings.QualifyingLineupMode == domain.QualifyingLineupMode(domain.QualLineupFixed) && len(r1Ptrs) > 0 {
+						needFixedH := (len(roundPilots) + maxPerHeat - 1) / maxPerHeat
+						if len(roundPilots) == len(pilots) && len(r1Ptrs) > len(targetHeats) {
+							targetHeats = e.ensureRoundHeatCountLocked(r.ID, len(r1Ptrs))
+						} else if needFixedH > len(targetHeats) {
+							targetHeats = e.ensureRoundHeatCountLocked(r.ID, needFixedH)
+						}
+						if len(roundPilots) == len(pilots) {
+							grid = race.ScheduleFixedQualifyingRound(r1Ptrs, len(targetHeats), seatChannels, roundPilots)
+						} else {
+							grid = race.ScheduleBalancedQualifyingRound(srcPtrs, len(targetHeats), seatChannels, priorHeats, roundPilots, r.Round)
+						}
+					} else {
+						grid = race.ScheduleBalancedQualifyingRound(
+							srcPtrs,
+							len(targetHeats),
+							seatChannels,
+							priorHeats,
+							roundPilots,
+							r.Round,
+						)
 					}
-					grid = race.ScheduleFixedQualifyingRound(r1Ptrs, len(targetHeats), seatChannels, pilots)
-				} else {
-					grid = race.ScheduleBalancedQualifyingRound(
-						srcPtrs,
-						len(targetHeats),
-						seatChannels,
-						priorHeats,
-						pilots,
-						r.Round,
-					)
 				}
 				for hi, th := range targetHeats {
 					th.Round = r.Round

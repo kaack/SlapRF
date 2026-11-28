@@ -8503,7 +8503,7 @@ export class RacesView extends Component {
       ? ""
       : `<div class="rc-panel-body rc-pilots-panel-body">
           <div class="rc-pilots-toolbar">
-            <div class="rc-pilots-search-bar">
+            <form class="rc-pilots-search-bar" data-non-credential-form autocomplete="off">
               <div class="rc-pilots-search-row">
                 ${icons.search(15)}
                 <input
@@ -8537,7 +8537,7 @@ export class RacesView extends Component {
                     </button>`
                   : ""
               }
-            </div>
+            </form>
             <div class="segmented rc-pilots-filter-seg" role="tablist" aria-label="Filter race pilots">
               <button type="button" class="${this.pilotsFilter === "all" ? "is-active" : ""}" data-pilots-filter="all">
                 All (${roster.length})
@@ -9345,7 +9345,7 @@ export class RacesView extends Component {
             ${
               !locked
                 ? `<button type="button" class="btn btn-ghost btn-xs" data-oq-act="open_settings" data-stage-idx="${viewStage}" title="Set maximum heats per pilot and Open Qualifier rules">
-                    ${icons.sliders(12)}<span>${maxPacks > 0 ? `Max ${maxPacks} heats/pilot` : "Max heats: Unlimited"}</span>
+                    ${icons.sliders(12)}<span>${maxPacks > 0 ? `Maximum ${maxPacks} heats/pilot` : "Maximum heats: Unlimited"}</span>
                   </button>`
                 : `<span class="note">· ${maxPacks > 0 ? `Max ${maxPacks} heats/pilot` : "Unlimited heats"}</span>`
             }
@@ -9362,7 +9362,7 @@ export class RacesView extends Component {
         </div>
         ${
           !locked
-            ? `<div class="rc-pilots-search-bar oq-search-add-bar">
+            ? `<form class="rc-pilots-search-bar oq-search-add-bar" data-non-credential-form autocomplete="off">
                 <div class="rc-pilots-search-row">
                   ${icons.search(15)}
                   <input
@@ -9398,7 +9398,7 @@ export class RacesView extends Component {
                 >
                   ${icons.plus(12)}<span>Add</span>
                 </button>
-              </div>`
+              </form>`
             : ""
         }
         <div class="oq-flightline-list" data-preserve-scroll="oq-flightline-${viewStage}">
@@ -11076,7 +11076,7 @@ export class RacesView extends Component {
     return `
       <div class="rc-panel-body rc-pilots-panel-body dte-pilots-body">
         <div class="rc-pilots-toolbar">
-          <div class="rc-pilots-search-bar">
+          <form class="rc-pilots-search-bar" data-non-credential-form autocomplete="off">
             <div class="rc-pilots-search-row">
               ${icons.search(15)}
               <input
@@ -11110,7 +11110,7 @@ export class RacesView extends Component {
                   </button>`
                 : ""
             }
-          </div>
+          </form>
           <div class="segmented rc-pilots-filter-seg" role="tablist" aria-label="Filter race pilots">
             <button type="button" class="${this.pilotsFilter === "all" ? "is-active" : ""}" data-pilots-filter="all">
               All (${roster.length})

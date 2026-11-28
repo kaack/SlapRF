@@ -310,8 +310,8 @@ export function formatRoundTimingSubtitle(round: RaceRound, race: RaceTournament
     const packsBit =
       round.stageFormat === "open_qualifier"
         ? maxPacks > 0
-          ? ` · Max ${maxPacks} packs`
-          : " · Unlimited packs"
+          ? ` · Max ${maxPacks} heats`
+          : " · Unlimited heats"
         : "";
     return `${startLbl} · ${clockLbl} · ${metricShort}${packsBit}`;
   }
@@ -399,7 +399,7 @@ function renderConstructPickerCards(attrName: string): string {
     {
       kind: "open_qualifier",
       title: "Open Qualifier",
-      sub: "Walk-up flight queue packs",
+      sub: "Walk-up flight queue heats",
       iconHtml: icons.zap(16),
     },
     {
@@ -1008,7 +1008,7 @@ function renderSingleRoundPage(
             ${icons.zap(18)}
             <div>
               <strong>Dynamic Flight Queue</strong>
-              <p class="note">Packs are queued on demand from the <strong>Queue</strong> tab as pilots walk up to fly.</p>
+              <p class="note">Heats are queued on demand from the <strong>Queue</strong> tab as pilots walk up to fly.</p>
             </div>
           </div>
           <button type="button" class="btn btn-armed btn-sm" data-mre-open-queue>
@@ -1713,7 +1713,7 @@ function openMobileRoundSettingsSheet(
         </label>
 
         <label class="field mre-compact-field" data-sheet-max-packs-cell ${isInitOpenQual ? "" : "hidden"}>
-          <span>Max Packs (0=unlim)</span>
+          <span>Maximum heats (0=unlim)</span>
           <input
             type="number"
             class="input mono"
@@ -3233,7 +3233,7 @@ function openMobileSeedNowSheet(
           ${icons.siren(14)}
           <span>${
             srcRound?.stageFormat === "open_qualifier"
-              ? `${unflownCount} unstarted queued pack${unflownCount === 1 ? "" : "s"} will be cleared.`
+              ? `${unflownCount} unstarted queued heat${unflownCount === 1 ? "" : "s"} will be cleared.`
               : `${unflownCount} remaining qualifying heat${unflownCount === 1 ? "" : "s"} will be skipped.`
           }</span>
         </div>`
