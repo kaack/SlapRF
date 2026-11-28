@@ -188,6 +188,7 @@ const CANVAS_LAYOUT_STORAGE_KEY = "slaprf.rc.canvasPanels.v13";
 const RACE_CAMERAS_STORAGE_KEY = "slaprf.rc.cameras.v2";
 const DESKTOP_SETUP_VIEW_STORAGE_KEY = "slaprf.rc.setupView.v1";
 export const SETUP_VIEW_INTRO_STORAGE_KEY = "slaprf.rc.setupViewRemembered.v1";
+export const SETUP_SWITCHER_BUBBLE_SEEN_KEY = "slaprf.rc.setupSwitcherBubbleSeen.v1";
 
 function hasSeenSetupViewIntro(): boolean {
   try {
@@ -204,6 +205,27 @@ function markSetupViewIntroSeen(): void {
   try {
     if (typeof window !== "undefined") {
       window.localStorage.setItem(SETUP_VIEW_INTRO_STORAGE_KEY, "1");
+    }
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
+
+function hasSeenSetupSwitcherBubble(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(SETUP_SWITCHER_BUBBLE_SEEN_KEY) === "1"
+    );
+  } catch {
+    return true;
+  }
+}
+
+function markSetupSwitcherBubbleSeen(): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SETUP_SWITCHER_BUBBLE_SEEN_KEY, "1");
     }
   } catch {
     // Ignore storage quota / privacy errors
@@ -2848,6 +2870,9 @@ export class RacesView extends Component {
     }
     this.dismissAutoPromptTemplateModal();
     if (nextTab !== "edit" && (this.showSetupViewIntro || this.showSetupViewWizard)) {
+      if (this.showSetupViewIntro) {
+        markSetupSwitcherBubbleSeen();
+      }
       this.showSetupViewWizard = false;
       this.removeSetupViewWizardOverlay();
       this.showSetupViewIntro = false;
@@ -4323,6 +4348,7 @@ export class RacesView extends Component {
   }
 
   private dismissSetupViewIntroCoachmark(): void {
+    markSetupSwitcherBubbleSeen();
     if (!this.showSetupViewIntro) return;
     this.showSetupViewIntro = false;
     this.removeSetupTourOverlay();
@@ -4999,6 +5025,7 @@ export class RacesView extends Component {
     if (e.key === "Escape" && this.showSetupViewIntro) {
       e.preventDefault();
       e.stopPropagation();
+      markSetupSwitcherBubbleSeen();
       this.showSetupViewIntro = false;
       this.removeSetupTourOverlay();
       this.lastSig = "";
@@ -5499,6 +5526,7 @@ export class RacesView extends Component {
     const setupIntroBtn = target.closest<HTMLButtonElement>("[data-setup-intro-act]");
     if (setupIntroBtn) {
       const introAct = setupIntroBtn.dataset.setupIntroAct;
+      markSetupSwitcherBubbleSeen();
       this.showSetupViewIntro = false;
       this.removeSetupTourOverlay();
       if (introAct === "switch-other") {
@@ -5522,6 +5550,7 @@ export class RacesView extends Component {
     const setupViewBtn = target.closest<HTMLButtonElement>("[data-setup-view]");
     if (setupViewBtn) {
       if (this.showSetupViewIntro) {
+        markSetupSwitcherBubbleSeen();
         this.showSetupViewIntro = false;
         this.removeSetupTourOverlay();
       }
@@ -7815,7 +7844,7 @@ export class RacesView extends Component {
     this.removeSetupViewWizardOverlay();
     this.desktopSetupView = chosen;
     persistDesktopSetupView(chosen);
-    this.showSetupViewIntro = true;
+    this.showSetupViewIntro = !hasSeenSetupSwitcherBubble();
     this.lastSig = "";
     this.render();
     if (chosen === "graph") {
@@ -7823,11 +7852,13 @@ export class RacesView extends Component {
       this.fitAndStoreCurrentCamera(this.activeTab, curSt);
     }
     this.triggerDesktopWorkspaceFade(true);
-    window.setTimeout(() => {
-      if (!this.disposed && this.showSetupViewIntro) {
-        this.syncSetupTourSpotlightDom();
-      }
-    }, 220);
+    if (this.showSetupViewIntro) {
+      window.setTimeout(() => {
+        if (!this.disposed && this.showSetupViewIntro) {
+          this.syncSetupTourSpotlightDom();
+        }
+      }, 220);
+    }
   }
 
   private syncSetupViewWizardDom(): void {
@@ -8074,17 +8105,42 @@ export class RacesView extends Component {
       }
       const rect = sw.getBoundingClientRect();
       const vw = window.innerWidth || 1280;
-      const spotLeft = rect.width > 0 ? Math.max(6, Math.round(rect.left - 8)) : vw - 160;
-      const spotTop = rect.height > 0 ? Math.max(6, Math.round(rect.top - 6)) : 120;
-      const spotW = rect.width > 0 ? Math.round(rect.width + 16) : 136;
-      const spotH = rect.height > 0 ? Math.round(rect.height + 12) : 42;
+      const vh = window.innerHeight || 800;
+      const spotLeft = rect.width > 0 ? Math.max(6, Math.round(rect.left - 12)) : vw - 168;
+      const spotTop = rect.height > 0 ? Math.max(6, Math.round(rect.top - 9)) : 116;
+      const spotW = rect.width > 0 ? Math.round(rect.width + 24) : 148;
+      const spotH = rect.height > 0 ? Math.round(rect.height + 18) : 48;
+      const spotRadius = Math.round(spotH * 0.5);
       const spotRight = spotLeft + spotW;
       const spotBottom = spotTop + spotH;
-      const cardW = Math.min(356, Math.max(280, vw - 28));
-      const cardRight = Math.max(14, Math.min(vw - cardW - 14, Math.round(vw - spotRight - 2)));
-      const cardLeft = vw - cardRight - cardW;
-      const spotCenterX = spotLeft + spotW * 0.5;
-      const arrowLeft = Math.max(24, Math.min(cardW - 24, Math.round(spotCenterX - cardLeft - 6)));
+      const spotCenterX = Math.round(spotLeft + spotW * 0.5);
+
+      const cardW = Math.min(308, Math.max(256, vw - 32));
+      const desiredCardLeft = Math.round(spotCenterX - cardW * 0.74);
+      const cardLeft = Math.max(16, Math.min(vw - cardW - 20, desiredCardLeft));
+      const cardTop = spotBottom + 48;
+
+      const arrowStartX = Math.round(cardLeft + cardW * 0.62);
+      const arrowStartY = cardTop - 6;
+      const arrowEndX = spotCenterX;
+      const arrowEndY = spotBottom + 8;
+      const ctrlX = Math.round((arrowStartX + arrowEndX) * 0.5 - 18);
+      const ctrlY = Math.round((arrowStartY + arrowEndY) * 0.5 + 4);
+
+      const dxTip = arrowEndX - ctrlX;
+      const dyTip = arrowEndY - ctrlY;
+      const tipLen = Math.hypot(dxTip, dyTip) || 1;
+      const ux = dxTip / tipLen;
+      const uy = dyTip / tipLen;
+      const headLen = 9.5;
+      const wing = 5.5;
+      const w1x = (arrowEndX - ux * headLen - uy * wing).toFixed(1);
+      const w1y = (arrowEndY - uy * headLen + ux * wing).toFixed(1);
+      const w2x = (arrowEndX - ux * headLen + uy * wing).toFixed(1);
+      const w2y = (arrowEndY - uy * headLen - ux * wing).toFixed(1);
+
+      const maskSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}"><defs><mask id="spot"><rect width="100%" height="100%" fill="white"/><rect x="${spotLeft}" y="${spotTop}" width="${spotW}" height="${spotH}" rx="${spotRadius}" ry="${spotRadius}" fill="black"/></mask></defs><rect width="100%" height="100%" fill="black" mask="url(#spot)"/></svg>`;
+      const maskUrl = `url("data:image/svg+xml,${encodeURIComponent(maskSvg)}")`;
       const otherModeLabel = this.desktopSetupView === "graph" ? "Table" : "Graph";
 
       if (!this.setupTourOverlayEl) {
@@ -8101,6 +8157,7 @@ export class RacesView extends Component {
             ev.preventDefault();
             ev.stopPropagation();
             const act = actBtn.dataset.setupIntroAct;
+            markSetupSwitcherBubbleSeen();
             this.showSetupViewIntro = false;
             this.removeSetupTourOverlay();
             if (act === "switch-other") {
@@ -8123,6 +8180,7 @@ export class RacesView extends Component {
           if (t.hasAttribute("data-setup-tour-scrim")) {
             ev.preventDefault();
             ev.stopPropagation();
+            markSetupSwitcherBubbleSeen();
             this.showSetupViewIntro = false;
             this.removeSetupTourOverlay();
             this.lastSig = "";
@@ -8136,47 +8194,53 @@ export class RacesView extends Component {
       const ov = this.setupTourOverlayEl;
       if (ov.dataset.renderedMode !== this.desktopSetupView) {
         ov.dataset.renderedMode = this.desktopSetupView;
-        const curModeFull =
-          this.desktopSetupView === "graph" ? "Visual Nodes" : "Table Format";
         const otherModeFull =
           this.desktopSetupView === "graph" ? "Table Format" : "Visual Nodes";
         ov.innerHTML = `
+          <div class="rc-setup-tour-backdrop" data-tour-part="backdrop" aria-hidden="true"></div>
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="top"></div>
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="bottom"></div>
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="left"></div>
           <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="right"></div>
-          <div class="rc-setup-tour-cutout" data-tour-part="cutout"></div>
-          <div class="rc-setup-tour-card" data-tour-part="card">
-            <div class="rc-setup-tour-arrow" data-tour-part="arrow" aria-hidden="true"></div>
-            <div class="rc-setup-coach-head">
-              <div class="rc-setup-tour-title-wrap">
-                <span class="rc-setup-tour-pill">SWITCH ANYTIME</span>
-                <strong>Want to switch views later?</strong>
-              </div>
-              <button type="button" class="rc-setup-coach-close" data-setup-intro-act="dismiss" aria-label="Dismiss guide" title="Dismiss">${icons.close(14)}</button>
-            </div>
-            <p class="rc-setup-tour-lead">If you want to switch to <strong>${otherModeFull}</strong> or come back to <strong>${curModeFull}</strong>, click here anytime.</p>
-            <div class="rc-setup-coach-foot">
-              <button type="button" class="btn btn-ghost btn-xs" data-setup-intro-act="switch-other">Switch to ${otherModeLabel}</button>
-              <button type="button" class="btn btn-armed btn-xs" data-setup-intro-act="dismiss">Got it</button>
+          <div class="rc-setup-tour-cutout" data-tour-part="cutout" aria-hidden="true"></div>
+          <svg class="rc-setup-tour-arrow-svg" data-tour-part="arrow-svg" aria-hidden="true"></svg>
+          <div class="rc-setup-tour-bubble" data-tour-part="card">
+            <strong class="rc-setup-tour-bubble-title">Want to switch views later?</strong>
+            <p class="rc-setup-tour-bubble-text">By the way, if you ever want to switch to <strong>${otherModeFull}</strong> or come back here, this is where you switch.</p>
+            <div class="rc-setup-tour-bubble-actions">
+              <button type="button" class="rc-setup-tour-bubble-link" data-setup-intro-act="switch-other">Switch to ${otherModeLabel}</button>
+              <button type="button" class="rc-setup-tour-bubble-btn" data-setup-intro-act="dismiss">Got it</button>
             </div>
           </div>`;
       }
 
+      const partBackdrop = ov.querySelector<HTMLElement>('[data-tour-part="backdrop"]');
       const partTop = ov.querySelector<HTMLElement>('[data-tour-part="top"]');
       const partBot = ov.querySelector<HTMLElement>('[data-tour-part="bottom"]');
       const partLeft = ov.querySelector<HTMLElement>('[data-tour-part="left"]');
       const partRight = ov.querySelector<HTMLElement>('[data-tour-part="right"]');
       const partCutout = ov.querySelector<HTMLElement>('[data-tour-part="cutout"]');
+      const partArrowSvg = ov.querySelector<SVGSVGElement>('[data-tour-part="arrow-svg"]');
       const partCard = ov.querySelector<HTMLElement>('[data-tour-part="card"]');
-      const partArrow = ov.querySelector<HTMLElement>('[data-tour-part="arrow"]');
+      if (partBackdrop) {
+        partBackdrop.style.webkitMaskImage = maskUrl;
+        partBackdrop.style.maskImage = maskUrl;
+      }
       if (partTop) partTop.style.cssText = `left:0;right:0;top:0;height:${spotTop}px`;
       if (partBot) partBot.style.cssText = `left:0;right:0;top:${spotBottom}px;bottom:0`;
       if (partLeft) partLeft.style.cssText = `left:0;width:${spotLeft}px;top:${spotTop}px;height:${spotH}px`;
       if (partRight) partRight.style.cssText = `left:${spotRight}px;right:0;top:${spotTop}px;height:${spotH}px`;
-      if (partCutout) partCutout.style.cssText = `left:${spotLeft}px;top:${spotTop}px;width:${spotW}px;height:${spotH}px`;
-      if (partCard) partCard.style.cssText = `top:${spotBottom + 14}px;right:${cardRight}px;width:${cardW}px`;
-      if (partArrow) partArrow.style.cssText = `left:${arrowLeft}px`;
+      if (partCutout) {
+        partCutout.style.cssText = `left:${spotLeft}px;top:${spotTop}px;width:${spotW}px;height:${spotH}px;border-radius:${spotRadius}px`;
+      }
+      if (partArrowSvg) {
+        partArrowSvg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+        partArrowSvg.innerHTML = `
+          <path d="M ${arrowStartX} ${arrowStartY} Q ${ctrlX} ${ctrlY} ${arrowEndX} ${arrowEndY}" fill="none" class="rc-setup-tour-arrow-stroke" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M ${w1x} ${w1y} L ${arrowEndX} ${arrowEndY} L ${w2x} ${w2y}" fill="none" class="rc-setup-tour-arrow-stroke" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      }
+      if (partCard) partCard.style.cssText = `top:${cardTop}px;left:${cardLeft}px;width:${cardW}px`;
     };
 
     measureAndPlace();

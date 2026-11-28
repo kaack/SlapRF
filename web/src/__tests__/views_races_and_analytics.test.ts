@@ -3502,8 +3502,10 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(finalsNode.querySelector('[data-bkt-action="open_finals_structure_menu"]')).not.toBeNull();
       expect(finalsNode.querySelector("[data-cta-spawn-note]")?.textContent).toContain("CTA-G2");
 
-      // 6. Centered Setup View Wizard ("Visual Nodes" vs "Table Format") always opens until "Remember my choice" is checked
+      // 6. Centered Setup View Wizard ("Visual Nodes" vs "Table Format") always opens until "Remember my choice" is checked,
+      //    while the right-side callout bubble shows only once and never reappears after dismissal.
       window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
+      window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v1");
       (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
       const wizOv = document.querySelector<HTMLElement>(".rc-setup-view-wizard-overlay[data-setup-view-wizard]");
       expect(wizOv).not.toBeNull();
@@ -3512,7 +3514,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(wizOv!.textContent).toContain("Table Format");
       expect(wizOv!.textContent).toContain("Remember my choice");
 
-      // Confirm WITHOUT checking "Remember my choice" -> switches view & shows spotlight, does NOT persist opt-out
+      // Confirm WITHOUT checking "Remember my choice" -> switches view & shows callout bubble once
       wizOv!.querySelector<HTMLButtonElement>('[data-pick-setup-view="table"]')!.click();
       wizOv!.querySelector<HTMLButtonElement>("[data-setup-view-confirm]")!.click();
       expect(document.querySelector(".rc-setup-view-wizard-overlay")).toBeNull();
@@ -3520,14 +3522,15 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
 
       const tourOv = document.querySelector<HTMLElement>(".rc-setup-tour-overlay[data-setup-view-coachmark]");
       expect(tourOv).not.toBeNull();
-      expect(tourOv!.querySelectorAll(".rc-setup-tour-scrim").length).toBe(4);
-      expect(tourOv!.querySelector(".rc-setup-tour-cutout")).not.toBeNull();
-      expect(tourOv!.textContent).toContain("Want to switch views later?");
+      expect(tourOv!.querySelector(".rc-setup-tour-backdrop")).not.toBeNull();
+      expect(tourOv!.querySelector(".rc-setup-tour-bubble")).not.toBeNull();
+      expect(tourOv!.textContent).toContain("this is where you switch");
       tourOv!.querySelector<HTMLButtonElement>('[data-setup-intro-act="dismiss"]')!.click();
       expect(document.querySelector(".rc-setup-tour-overlay")).toBeNull();
       expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBeNull();
+      expect(window.localStorage.getItem("slaprf.rc.setupSwitcherBubbleSeen.v1")).toBe("1");
 
-      // Prompting again still opens the wizard; checking "Remember my choice" persists opt-out
+      // Prompting again still opens the wizard, and confirming does NOT re-show the dismissed callout bubble!
       (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
       const wizOv2 = document.querySelector<HTMLElement>(".rc-setup-view-wizard-overlay[data-setup-view-wizard]")!;
       expect(wizOv2).not.toBeNull();
@@ -3536,7 +3539,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       rememberCb.dispatchEvent(new Event("change", { bubbles: true }));
       wizOv2.querySelector<HTMLButtonElement>("[data-setup-view-confirm]")!.click();
       expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBe("1");
-      document.querySelector<HTMLButtonElement>('[data-setup-intro-act="dismiss"]')?.click();
+      expect(document.querySelector(".rc-setup-tour-overlay")).toBeNull();
     } finally {
       view.destroy();
       announcer.update({ enabled: false });
