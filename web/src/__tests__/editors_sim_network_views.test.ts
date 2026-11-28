@@ -957,14 +957,14 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       }
 
       // Catalog shows clean cards (no step-by-step wall of text)
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(5);
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(7);
       expect(host.querySelector(".tutorials-steps-list")).toBeNull();
 
       // Filter by Race Setup & Finals category
       const raceSetupPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="race-setup"]');
       expect(raceSetupPill).not.toBeNull();
       raceSetupPill!.click();
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(4);
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(5);
       expect(host.textContent).toContain("Single Elimination");
 
       // Search filtering across title & summary

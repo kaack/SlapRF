@@ -1,0 +1,263 @@
+{
+  "id": "heat-rssi-review",
+  "title": "Pre-Confirm Heat Review & RSSI Lap Editing",
+  "category": "race-setup",
+  "categoryLabel": "Race Setup & Finals",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, cross out false spikes or insert missed crossings before confirming, apply marshal adjustments, and lock verified results.",
+  "youtubeVideoId": "",
+  "outputFile": "heat-rssi-review-tutorial.mp4",
+  "thumbnailFile": "heat-rssi-review-thumbnail.png",
+  "introTitle": "Pre-Confirm Heat Review\n& RSSI Lap Editing",
+  "introNarration": "In this tutorial, I will show you how to review a pilot's 5.8 GHz RSSI chart right after a race heat finishes, cross out false triggers or insert missed crossings, and verify every lap before clicking Confirm Heat.",
+  "durationSec": 190,
+  "durationLabel": "3:10",
+  "maxDurationSec": 300,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 10,
+  "steps": [
+    {
+      "id": "run-heat-to-finished",
+      "startSec": 14,
+      "badge": "STEP 1 · FINISH HEAT & HOLD BEFORE CONFIRM",
+      "caption": "Stage a four-pilot race heat, run it to Finished, and pause before clicking Confirm Heat",
+      "narration": "Create a four-pilot race heat, run it until all pilots finish, and pause on the pre-confirm Flight Line.",
+      "beats": [
+        {
+          "stageDirection": "Create 'Saturday Heat Review', choose Single Elimination in Visual Nodes, check in four pilots on Pilots Roster, and open Run.",
+          "narration": "Here we create a four-pilot race in Setup, check in four pilots, and open the Run tab.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "fill",
+              "selector": "[data-race-dir-search]",
+              "value": "Saturday Heat Review",
+              "typeDelayMs": 46,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"create-race-inline\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"open-race-format\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"single_elimination\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-pick-setup-view=\"graph\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-setup-view-confirm]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-setup-intro-act=\"dismiss\"]",
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
+              "glideMs": 300,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
+              "glideMs": 300,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
+              "glideMs": 300,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run the heat until Finished (without confirming yet).",
+          "narration": "Click Start Heat and run the race until the heat finishes.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover Confirm Heat and the Flight Line waveform buttons while explaining why you review discrepancies before confirming.",
+          "narration": "Before clicking Confirm Heat, if a pilot questions a missed gate pass or an early trigger, you can inspect their recorded RSSI chart right from the Flight Line.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-open-lap-editor=\"1\"]",
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspect-rssi-chart",
+      "startSec": 78,
+      "badge": "STEP 2 · INSPECT RECORDED RSSI CHART",
+      "caption": "Open the Heat RSSI & Crossing Editor to compare 5.8 GHz signal peaks against recorded crossings",
+      "narration": "Click the waveform button on any pilot row to compare their recorded 5.8 GHz RSSI curve against every detected crossing.",
+      "beats": [
+        {
+          "stageDirection": "Click the waveform button on Pilot 1 to open HeatLapEditorModal and hover the RSSI SVG curve and crossing pins.",
+          "narration": "Click the waveform icon next to a pilot to open their full-heat RSSI trace, showing the enter and exit thresholds alongside every gate-crossing pin.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-open-lap-editor=\"1\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "hover",
+              "selector": "[data-lap-ed-svg]",
+              "pauseAfterMs": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "adjust-crossings-and-laps",
+      "startSec": 102,
+      "badge": "STEP 3 · ADJUST CROSSINGS & LAPS",
+      "caption": "Cross out a false spike, append or insert a missed crossing on the RSSI curve, and save",
+      "narration": "Cross out false triggers, insert a missed gate crossing on the RSSI chart, and save to recalculate laps and positions.",
+      "beats": [
+        {
+          "stageDirection": "Click the cross-out toggle on the last crossing row in HeatLapEditorModal to show invalidating a false trigger, then click Add Crossing at the end (or restore) so the pilot's valid laps are preserved.",
+          "narration": "If noise caused a false trigger, click the cross-out button on that crossing to drop it. Or if a pass peaked just below threshold, click Add Mode to place a crossing directly on the RSSI peak, or restore the crossing.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-toggle]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-lap-ed-add-mode]",
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-toggle]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Append Crossing (+ End) then Discard (or Close) to show dirty-state protection, then close the modal back to Flight Line.",
+          "narration": "When you make an edit, click Save to recalculate the pilot's lap splits and heat rank, or close the editor once you have verified every pass.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-close]",
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open the Review tab in the top workspace bar to show you can also inspect and unlock any heat from Review.",
+          "narration": "You can also open the Review tab at any time to inspect completed heats and launch the same RSSI editor.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"review\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 480
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "confirm-verified-heat",
+      "startSec": 152,
+      "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
+      "caption": "Return to Run and click Confirm Heat to lock in verified standings",
+      "narration": "Return to Run and click Confirm Heat to finalize the verified results.",
+      "beats": [
+        {
+          "stageDirection": "Return to Run where the verified heat is waiting for confirmation.",
+          "narration": "Return to Run once you are satisfied with the lap review.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to lock the results and call the winner.",
+          "narration": "And click Confirm Heat to lock in the verified results.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 2200
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

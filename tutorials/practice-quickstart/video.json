@@ -1,0 +1,290 @@
+{
+  "id": "practice-quickstart",
+  "title": "Practice Quickstart & RSSI Lap Review",
+  "category": "practice",
+  "categoryLabel": "Practice & Splits",
+  "tryHash": "#/practice",
+  "tryLabel": "Open Practice",
+  "summary": "Connect your flashed timer in Network, create a new practice session, place and configure the timer on Track, run live practice laps, and inspect or adjust crossings in the RSSI viewer.",
+  "youtubeVideoId": "",
+  "outputFile": "practice-quickstart-tutorial.mp4",
+  "thumbnailFile": "practice-quickstart-thumbnail.png",
+  "introTitle": "Practice Quickstart\n& RSSI Lap Review",
+  "introNarration": "In this tutorial, I will show you how to connect your flashed SlapRF timer in Network, create a practice session, configure your timer on the Track, run live practice laps, and inspect or adjust gate crossings in the RSSI viewer.",
+  "durationSec": 215,
+  "durationLabel": "3:35",
+  "maxDurationSec": 340,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 8,
+  "steps": [
+    {
+      "id": "connect-timer-network",
+      "startSec": 14,
+      "badge": "STEP 1 · CONNECT TIMER IN NETWORK",
+      "caption": "Open Network to verify your flashed SlapRF Hub and Timer connection",
+      "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status.",
+      "beats": [
+        {
+          "stageDirection": "Click Network in the left navigation rail to open the hardware connection and topology page.",
+          "narration": "Once you have flashed your timer, open Network in the sidebar to connect your SlapRF Hub or USB timer.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[href=\"#/network\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the connected topology slot and the Connected · H1 status pill in the top bar.",
+          "narration": "Verify your timer appears in the topology card and shows Connected in the top status bar.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"]",
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"net-conn-card\"]",
+              "pauseAfterMs": 380
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "create-practice-and-track",
+      "startSec": 36,
+      "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
+      "caption": "Create a practice session, open Track, place your timer on the course, and verify thresholds",
+      "narration": "Open Practice to create a new session, then configure your timer placement, Start/Finish gate, and crossing thresholds in Track.",
+      "beats": [
+        {
+          "stageDirection": "Click Practice in the left sidebar, type 'Club Pack Practice' in the directory input, and click Add.",
+          "narration": "Switch to Practice in the sidebar, enter a name for your session, and click Add.",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[href=\"#/practice\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "Club Pack Practice",
+              "typeDelayMs": 52,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Open on the newly created practice row while narrator speaks, then click Open.",
+          "narration": "Click Open to enter your practice workspace.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Track in the top workspace bar, switch to Multi-Timer / Custom Track layout to show dragging/placing timers on the track line, then confirm the active Start/Finish checkered flag and thresholds.",
+          "narration": "Open Track to place your timer on the course, confirm the checkered Start and Finish flag, and check your RSSI crossing thresholds and minimum lap time.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "button.gate-node-start-btn.is-active",
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "hover",
+              "selector": "[data-section-anchor=\"crossing-detector\"]",
+              "pauseAfterMs": 450
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "add-pilots-and-fly-laps",
+      "startSec": 84,
+      "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
+      "caption": "Enable active pilots on their VTX channels, start the practice session, and record live laps",
+      "narration": "Toggle on the pilots flying in this session, start practice, and watch live lap splits and callouts arrive.",
+      "beats": [
+        {
+          "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3 so three pilots are active on R1, R3, and R5.",
+          "narration": "In Pilots, toggle on each pilot flying in this practice session and verify their VTX channel.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+              "glideMs": 550,
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"3\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to the Overview / Live tab, pre-hover Start Practice while narrator speaks, then click Start Practice and let several simulated laps record.",
+          "narration": "Return to the live Overview tab and click Start Practice so SlapRF begins timing every gate pass.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 350
+            },
+            {
+              "type": "wait",
+              "ms": 6500
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Pause Practice while narrator speaks, then pause the session after several laps have been recorded.",
+          "narration": "After pilots finish a few laps, click Pause to inspect their times.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"pause-session\"]",
+              "pauseAfterMs": 340
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-pilot-rssi",
+      "startSec": 148,
+      "badge": "STEP 4 · PILOT LAPS & RSSI VIEWER",
+      "caption": "Inspect individual pilot laps in Review, open the RSSI viewer, and adjust crossings or scratch laps",
+      "narration": "Open Review to inspect individual pilot laps, launch the 5.8 GHz RSSI viewer, and unlock or adjust crossings.",
+      "beats": [
+        {
+          "stageDirection": "Click Review in the top workspace bar to list recorded laps and split deltas for the selected pilot.",
+          "narration": "Open Review to inspect each pilot's recorded lap times and split deltas.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"review\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the RSSI viewer button on a recorded lap to open PracticeLapEditorModal showing the 5.8 GHz RSSI trace and gate-crossing markers.",
+          "narration": "Click a lap's RSSI button to open the RSSI viewer and see the exact signal peak and crossing marker for that lap.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-review-open-lap-rssi]",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the lock button inside the RSSI chart to unlock threshold and crossing lines for manual adjustment, then hover the Add Crossing button.",
+          "narration": "Unlock the chart lines anytime to drag a crossing marker, adjust enter and exit thresholds, or insert a missed crossing.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-act=\"toggle-chart-lock\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-act=\"add-crossing\"]",
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Close on the RSSI viewer while narrator speaks, close the modal, and toggle scratch/restore on a lap row in Review.",
+          "narration": "Close the viewer, where you can also scratch or restore any outlier lap with one click.",
+          "actionTiming": "after_narration",
+          "holdMs": 700,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-close]",
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "button[data-review-toggle-lap]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "click",
+              "selector": "button[data-review-toggle-lap]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 450
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

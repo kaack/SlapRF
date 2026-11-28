@@ -36,6 +36,8 @@
     "managed-qualifier",
     "single-elimination",
     "double-elimination",
-    "chase-the-ace"
+    "chase-the-ace",
+    "practice-quickstart",
+    "heat-rssi-review"
   ]
 }
