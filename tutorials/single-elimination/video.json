@@ -11,8 +11,8 @@
   "thumbnailFile": "single-elimination-thumbnail.png",
   "introTitle": "Single Elimination\n& Mid-Race Check-In",
   "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, how mid-race check-in and entry locks work, how to handle a pilot leaving early, and how to crown your champion.",
-  "durationSec": 211,
-  "durationLabel": "3:31",
+  "durationSec": 228,
+  "durationLabel": "3:48",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -165,7 +165,7 @@
     },
     {
       "id": "dynamic-graph-reshaping",
-      "startSec": 40,
+      "startSec": 41,
       "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
       "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
       "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals.",
@@ -276,7 +276,7 @@
     },
     {
       "id": "track-and-quarterfinal-one",
-      "startSec": 66,
+      "startSec": 67,
       "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
       "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
       "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1.",
@@ -338,7 +338,7 @@
     },
     {
       "id": "mid-race-checkin-and-entry-lock",
-      "startSec": 104,
+      "startSec": 105,
       "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
       "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
       "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes.",
@@ -396,8 +396,27 @@
           ]
         },
         {
-          "stageDirection": "Open Pilots and hover the disabled Closed check-in switch on Blaze (slot 11) now that Quarterfinals are complete.",
-          "narration": "Now that every Quarterfinal heat has run, if an eleventh pilot arrives, late check-in is locked because Round 1 is already complete.",
+          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap all three completed Quarterfinal heats and show the six advancing pilots now seated in Semifinals.",
+          "narration": "Jumping back to Setup, all three Quarterfinal heats are now confirmed, and the six advancing pilots have moved into the two Semifinal heats.",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Pilots, scroll Blaze (slot 11) cleanly into view, and hover the disabled Closed check-in switch now that Quarterfinals are complete.",
+          "narration": "Now that every Quarterfinal heat has run, if an eleventh pilot, Blaze, arrives, late check-in is locked because Round 1 is already complete.",
           "holdMs": 550,
           "actions": [
             {
@@ -417,7 +436,7 @@
     },
     {
       "id": "mid-race-dropout-and-semifinals",
-      "startSec": 141,
+      "startSec": 152,
       "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
       "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
       "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals.",
@@ -472,14 +491,46 @@
     },
     {
       "id": "finals-and-champion",
-      "startSec": 173,
+      "startSec": 185,
       "badge": "STEP 6 · GRAND FINAL & CHAMPION",
-      "caption": "Run the four-pilot Grand Final and crown the Single Elimination champion",
-      "narration": "Run the four-pilot Grand Final and crown your Single Elimination champion.",
+      "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
+      "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion.",
       "beats": [
         {
+          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap both completed Semifinal heats and show the four finalists now lined up in Finals.",
+          "narration": "Back in Setup, both Semifinal heats are confirmed, and the four advancing finalists are now lined up in the Finals card.",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Return to Run where the four-pilot Grand Final is staged.",
+          "narration": "Return to Run for the Grand Final.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
           "stageDirection": "With Grand Final staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat and run Grand Final to completion.",
-          "narration": "With the four advancing finalists staged in the Grand Final, click Start Heat.",
+          "narration": "Click Start Heat to launch the Grand Final.",
           "actionTiming": "after_narration",
           "holdMs": 300,
           "actions": [

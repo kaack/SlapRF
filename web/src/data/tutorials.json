@@ -146,8 +146,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 211,
-      "durationLabel": "3:31",
+      "durationSec": 228,
+      "durationLabel": "3:48",
       "steps": [
         {
           "id": "create-single-elim",
@@ -158,38 +158,38 @@
         },
         {
           "id": "dynamic-graph-reshaping",
-          "startSec": 40,
+          "startSec": 41,
           "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
           "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
           "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals."
         },
         {
           "id": "track-and-quarterfinal-one",
-          "startSec": 66,
+          "startSec": 67,
           "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
           "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
           "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1."
         },
         {
           "id": "mid-race-checkin-and-entry-lock",
-          "startSec": 104,
+          "startSec": 105,
           "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
           "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
           "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes."
         },
         {
           "id": "mid-race-dropout-and-semifinals",
-          "startSec": 141,
+          "startSec": 152,
           "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
           "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
           "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals."
         },
         {
           "id": "finals-and-champion",
-          "startSec": 173,
+          "startSec": 185,
           "badge": "STEP 6 · GRAND FINAL & CHAMPION",
-          "caption": "Run the four-pilot Grand Final and crown the Single Elimination champion",
-          "narration": "Run the four-pilot Grand Final and crown your Single Elimination champion."
+          "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
+          "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion."
         }
       ]
     },
@@ -202,26 +202,26 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 285,
-      "durationLabel": "4:45",
+      "durationSec": 252,
+      "durationLabel": "4:12",
       "steps": [
         {
           "id": "create-double-elim",
-          "startSec": 14,
+          "startSec": 15,
           "badge": "STEP 1 · DOUBLE ELIMINATION SETUP",
           "caption": "Create a race, choose Double Elimination, and set Finals to a Single Heat Final for this walkthrough",
           "narration": "Create a race, select Double Elimination, open Visual Nodes, and switch Finals to a Single Heat Final so we can run the full bracket concisely."
         },
         {
           "id": "mid-race-winners-r1",
-          "startSec": 88,
+          "startSec": 78,
           "badge": "STEP 2 · WINNERS R1 & MID-RACE WALK-UP",
           "caption": "Run Winners Heat 1, seat a late 7th pilot into Winners Heat 2, and see entry lock after Round 1",
           "narration": "Run Winners Round 1 Heat 1, check in a late seventh pilot while Heat 2 still has room, and see entry lock once Winners Round 1 finishes."
         },
         {
           "id": "redemption-and-finals",
-          "startSec": 185,
+          "startSec": 164,
           "badge": "STEP 3 · REDEMPTION & CHAMPIONSHIP FINALS",
           "caption": "Run Redemption R1, Winners Final, Redemption Final, and Championship Finals to crown the winner",
           "narration": "Complete Redemption Round 1, Winners Final, Redemption Final, and the four-pilot Championship Finals."
@@ -237,33 +237,33 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra games spawn automatically when a rival wins Game 2, and crown the first pilot to reach two wins.",
       "youtubeVideoId": "",
-      "durationSec": 195,
-      "durationLabel": "3:15",
+      "durationSec": 152,
+      "durationLabel": "2:32",
       "steps": [
         {
           "id": "setup-chase-the-ace",
-          "startSec": 14,
+          "startSec": 15,
           "badge": "STEP 1 · CHASE THE ACE RULES",
           "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
           "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins."
         },
         {
           "id": "game-one-first-ace",
-          "startSec": 64,
+          "startSec": 28,
           "badge": "STEP 2 · GAME 1 — FIRST PILOT ON THE ACE",
           "caption": "Run Game 1 so the winner earns their first Ace star and spawns Game 2",
           "narration": "Open Run, complete Game 1, and confirm so the Game 1 winner gets on the Ace with one star and Game 2 spawns automatically."
         },
         {
           "id": "game-two-second-contender",
-          "startSec": 105,
+          "startSec": 63,
           "badge": "STEP 3 · GAME 2 — RIVAL FORCES GAME 3",
           "caption": "Mark a crash out in Game 2 so a second pilot gets on the Ace and spawns Game 3",
           "narration": "Run Game 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Game 3 spawn."
         },
         {
           "id": "game-three-and-standings",
-          "startSec": 155,
+          "startSec": 108,
           "badge": "STEP 4 · DECIDING GAME & STANDINGS",
           "caption": "Run Game 3 so an Ace holder clinches their second win and inspect Final Standings",
           "narration": "Return to Run for Game 3, confirm the deciding second win to crown the champion, and inspect Final Standings."
@@ -279,33 +279,33 @@
       "tryLabel": "Open Practice",
       "summary": "Connect your flashed timer in Network, create a new practice session, place and configure the timer on Track, run live practice laps, and inspect or adjust crossings in the RSSI viewer.",
       "youtubeVideoId": "",
-      "durationSec": 215,
-      "durationLabel": "3:35",
+      "durationSec": 105,
+      "durationLabel": "1:45",
       "steps": [
         {
           "id": "connect-timer-network",
-          "startSec": 14,
+          "startSec": 16,
           "badge": "STEP 1 · CONNECT TIMER IN NETWORK",
           "caption": "Open Network to verify your flashed SlapRF Hub and Timer connection",
           "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status."
         },
         {
           "id": "create-practice-and-track",
-          "startSec": 36,
+          "startSec": 23,
           "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
           "caption": "Create a practice session, open Track, place your timer on the course, and verify thresholds",
           "narration": "Open Practice to create a new session, then configure your timer placement, Start/Finish gate, and crossing thresholds in Track."
         },
         {
           "id": "add-pilots-and-fly-laps",
-          "startSec": 84,
+          "startSec": 41,
           "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
           "caption": "Enable active pilots on their VTX channels, start the practice session, and record live laps",
           "narration": "Toggle on the pilots flying in this session, start practice, and watch live lap splits and callouts arrive."
         },
         {
           "id": "review-pilot-rssi",
-          "startSec": 148,
+          "startSec": 75,
           "badge": "STEP 4 · PILOT LAPS & RSSI VIEWER",
           "caption": "Inspect individual pilot laps in Review, open the RSSI viewer, and adjust crossings or scratch laps",
           "narration": "Open Review to inspect individual pilot laps, launch the 5.8 GHz RSSI viewer, and unlock or adjust crossings."
@@ -321,33 +321,33 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, cross out false spikes or insert missed crossings before confirming, apply marshal adjustments, and lock verified results.",
       "youtubeVideoId": "",
-      "durationSec": 190,
-      "durationLabel": "3:10",
+      "durationSec": 79,
+      "durationLabel": "1:19",
       "steps": [
         {
           "id": "run-heat-to-finished",
-          "startSec": 14,
+          "startSec": 17,
           "badge": "STEP 1 · HOLD BEFORE CONFIRM HEAT",
           "caption": "Pause on the Flight Line right after a heat finishes so you can verify RSSI crossings before confirming",
           "narration": "Right after a heat finishes, pause before clicking Confirm Heat so you can verify any pilot's recorded RSSI chart."
         },
         {
           "id": "inspect-rssi-chart",
-          "startSec": 78,
+          "startSec": 29,
           "badge": "STEP 2 · INSPECT RECORDED RSSI CHART",
           "caption": "Open the Heat RSSI & Crossing Editor to compare 5.8 GHz signal peaks against recorded crossings",
           "narration": "Click the waveform button on any pilot row to compare their recorded 5.8 GHz RSSI curve against every detected crossing."
         },
         {
           "id": "adjust-crossings-and-laps",
-          "startSec": 102,
+          "startSec": 39,
           "badge": "STEP 3 · ADJUST CROSSINGS & LAPS",
           "caption": "Cross out a false spike, append or insert a missed crossing on the RSSI curve, and save",
           "narration": "Cross out false triggers, insert a missed gate crossing on the RSSI chart, and save to recalculate laps and positions."
         },
         {
           "id": "confirm-verified-heat",
-          "startSec": 152,
+          "startSec": 67,
           "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
           "caption": "Return to Run and click Confirm Heat to lock in verified standings",
           "narration": "Return to Run and click Confirm Heat to finalize the verified results."

@@ -870,35 +870,33 @@ func renderTutorialVideoXvfb(
 
 func setSpeedrunOverlay(page playwright.Page, active bool) {
 	_, _ = page.Evaluate(`(show) => {
-		const id = "slaprf-tutorial-speedrun-pill";
+		const id = "slaprf-tutorial-speedrun-overlay";
+		const styleId = "slaprf-tutorial-speedrun-style";
 		const existing = document.getElementById(id);
+		const existingStyle = document.getElementById(styleId);
 		if (!show) {
 			if (existing) existing.remove();
+			if (existingStyle) existingStyle.remove();
 			return;
 		}
 		if (existing) return;
+		const st = document.createElement("style");
+		st.id = styleId;
+		st.textContent = [
+			"@keyframes slaprfFfPulse { 0%, 100% { opacity: 0.35; transform: translateX(0); } 50% { opacity: 1; transform: translateX(3px); } }",
+			"#slaprf-tutorial-speedrun-overlay { position: fixed; inset: 0; z-index: 2147483640; display: flex; align-items: center; justify-content: center; pointer-events: none; background: radial-gradient(circle at center, rgba(9,13,22,0.18) 0%, rgba(9,13,22,0.34) 100%); }",
+			"#slaprf-tutorial-speedrun-overlay .ff-badge { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 30px; border-radius: 22px; background: rgba(11, 17, 30, 0.72); border: 1px solid rgba(56, 189, 248, 0.38); backdrop-filter: blur(6px); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52); }",
+			"#slaprf-tutorial-speedrun-overlay .ff-icons { display: inline-flex; align-items: center; gap: 2px; color: #38bdf8; }",
+			"#slaprf-tutorial-speedrun-overlay .ff-icons svg:nth-child(1) { animation: slaprfFfPulse 0.9s ease-in-out infinite; }",
+			"#slaprf-tutorial-speedrun-overlay .ff-icons svg:nth-child(2) { animation: slaprfFfPulse 0.9s ease-in-out 0.22s infinite; }",
+			"#slaprf-tutorial-speedrun-overlay .ff-label { color: rgba(241, 245, 249, 0.94); font: 700 13px/1.1 Inter, system-ui, -apple-system, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }"
+		].join("\n");
+		document.head.appendChild(st);
+
 		const el = document.createElement("div");
 		el.id = id;
-		el.style.cssText = [
-			"position:fixed",
-			"right:24px",
-			"bottom:24px",
-			"z-index:99999",
-			"display:inline-flex",
-			"align-items:center",
-			"gap:8px",
-			"padding:7px 14px",
-			"border-radius:999px",
-			"background:rgba(15,23,42,0.88)",
-			"border:1px solid rgba(56,189,248,0.48)",
-			"box-shadow:0 8px 24px rgba(0,0,0,0.45)",
-			"color:#e2e8f0",
-			"font:600 12.5px/1.2 Inter,system-ui,-apple-system,sans-serif",
-			"letter-spacing:0.06em",
-			"text-transform:uppercase",
-			"pointer-events:none"
-		].join(";");
-		el.innerHTML = '<span style="color:#38bdf8;font-size:14px">⏩</span><span>Fast-Forward</span>';
+		const tri = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 4.8c0-.9 1-.14 1.6-.4l11.2 6.8c.7.44.7 1.16 0 1.6L7.1 19.6c-.6.36-1.6.5-1.6-.4V4.8z"/></svg>';
+		el.innerHTML = '<div class="ff-badge"><div class="ff-icons">' + tri + tri + '</div><span class="ff-label">Fast-Forwarding Heats</span></div>';
 		document.body.appendChild(el);
 	}`, active)
 }
@@ -1487,7 +1485,7 @@ func installWebAudioCaptureInitScript(page playwright.Page) {
 }
 
 func waitUntilPiperVoiceReady(page playwright.Page, videoID string) {
-	deadline := time.Now().Add(35 * time.Second)
+	deadline := time.Now().Add(85 * time.Second)
 	cached := false
 	for time.Now().Before(deadline) {
 		raw, err := page.Evaluate(`async () => {
@@ -1696,6 +1694,33 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, 
 	log.Printf("[build-tutorials] clean seed verified: %+v", summaryRaw)
 }
 
+func scrollLocatorIntoClearView(loc playwright.Locator) {
+	_, _ = loc.Evaluate(`(el) => {
+		if (!el || typeof el.scrollIntoView !== "function") return;
+		const row = el.closest(".rc-pilot-row, .bkt-pilot-item, tr, [data-heat-card]") || el;
+		let cur = row.parentElement;
+		let scrolledAny = false;
+		while (cur && cur !== document.body && cur !== document.documentElement) {
+			const cs = window.getComputedStyle(cur);
+			if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 4) {
+				const cRect = cur.getBoundingClientRect();
+				const rRect = row.getBoundingClientRect();
+				const pad = 28;
+				if (rRect.top < cRect.top + pad || rRect.bottom > cRect.bottom - pad) {
+					const delta = (rRect.top + rRect.height * 0.5) - (cRect.top + cRect.height * 0.5);
+					cur.scrollTop = Math.max(0, Math.min(cur.scrollHeight - cur.clientHeight, cur.scrollTop + delta));
+					scrolledAny = true;
+				}
+			}
+			cur = cur.parentElement;
+		}
+		if (!scrolledAny && !el.closest("[data-rc-world]")) {
+			row.scrollIntoView({ block: "nearest", inline: "nearest" });
+		}
+	}`, nil)
+	time.Sleep(90 * time.Millisecond)
+}
+
 func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pauseBefore, pauseAfter time.Duration) error {
 	if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
@@ -1703,7 +1728,7 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 	}); err != nil {
 		return err
 	}
-	_ = loc.ScrollIntoViewIfNeeded()
+	scrollLocatorIntoClearView(loc)
 	box, err := loc.BoundingBox()
 	if err != nil || box == nil {
 		return fmt.Errorf("BoundingBox nil: %v", err)
@@ -1774,7 +1799,7 @@ func preHoverFirstActionTarget(page playwright.Page, mouse *xtestClient, act Act
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(4000),
 	}); err == nil {
-		_ = loc.ScrollIntoViewIfNeeded()
+		scrollLocatorIntoClearView(loc)
 		if box, bErr := loc.BoundingBox(); bErr == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}
@@ -1908,6 +1933,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err != nil {
 			log.Fatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
 		}
+		scrollLocatorIntoClearView(loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}

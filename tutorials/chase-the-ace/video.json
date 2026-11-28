@@ -11,8 +11,8 @@
   "thumbnailFile": "chase-the-ace-thumbnail.png",
   "introTitle": "Chase the Ace Finals\n& Multi-Game Rules",
   "introNarration": "In this tutorial, I will show you how Chase the Ace works in SlapRF, how contenders earn their first Ace star, how extra games spawn automatically until a pilot reaches the required wins, and how the final standings are decided.",
-  "durationSec": 195,
-  "durationLabel": "3:15",
+  "durationSec": 152,
+  "durationLabel": "2:32",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -21,11 +21,11 @@
   "uiScale": 1.4,
   "preSetup": {
     "localStorage": {
-      "slaprf.rc.setupView.v1": "graph",
       "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
       "slaprf.rc.setupViewIntroSeen.v1": "1",
-      "slaprf.rc.setupViewRemembered.v1": "1",
-      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+      "slaprf.rc.setupViewRemembered.v1": "1"
     },
     "apiCalls": [
       {
@@ -73,12 +73,24 @@
         }
       }
     ],
-    "startHash": "#/races"
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 280
+      },
+      {
+        "type": "click",
+        "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+        "pauseAfterMs": 280
+      }
+    ]
   },
   "steps": [
     {
       "id": "setup-chase-the-ace",
-      "startSec": 14,
+      "startSec": 15,
       "badge": "STEP 1 · CHASE THE ACE RULES",
       "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
       "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins.",
@@ -105,7 +117,7 @@
     },
     {
       "id": "game-one-first-ace",
-      "startSec": 64,
+      "startSec": 28,
       "badge": "STEP 2 · GAME 1 — FIRST PILOT ON THE ACE",
       "caption": "Run Game 1 so the winner earns their first Ace star and spawns Game 2",
       "narration": "Open Run, complete Game 1, and confirm so the Game 1 winner gets on the Ace with one star and Game 2 spawns automatically.",
@@ -149,7 +161,7 @@
     },
     {
       "id": "game-two-second-contender",
-      "startSec": 105,
+      "startSec": 63,
       "badge": "STEP 3 · GAME 2 — RIVAL FORCES GAME 3",
       "caption": "Mark a crash out in Game 2 so a second pilot gets on the Ace and spawns Game 3",
       "narration": "Run Game 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Game 3 spawn.",
@@ -218,7 +230,7 @@
     },
     {
       "id": "game-three-and-standings",
-      "startSec": 155,
+      "startSec": 108,
       "badge": "STEP 4 · DECIDING GAME & STANDINGS",
       "caption": "Run Game 3 so an Ace holder clinches their second win and inspect Final Standings",
       "narration": "Return to Run for Game 3, confirm the deciding second win to crown the champion, and inspect Final Standings.",

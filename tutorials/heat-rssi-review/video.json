@@ -11,8 +11,8 @@
   "thumbnailFile": "heat-rssi-review-thumbnail.png",
   "introTitle": "Pre-Confirm Heat Review\n& RSSI Lap Editing",
   "introNarration": "In this tutorial, I will show you how to review a pilot's 5.8 GHz RSSI chart right after a race heat finishes, cross out false triggers or insert missed crossings, and verify every lap before clicking Confirm Heat.",
-  "durationSec": 190,
-  "durationLabel": "3:10",
+  "durationSec": 79,
+  "durationLabel": "1:19",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -21,11 +21,11 @@
   "uiScale": 1.4,
   "preSetup": {
     "localStorage": {
-      "slaprf.rc.setupView.v1": "graph",
       "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
       "slaprf.rc.setupViewIntroSeen.v1": "1",
-      "slaprf.rc.setupViewRemembered.v1": "1",
-      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+      "slaprf.rc.setupViewRemembered.v1": "1"
     },
     "apiCalls": [
       {
@@ -77,8 +77,8 @@
     "actions": [
       {
         "type": "click",
-        "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
-        "pauseAfterMs": 220
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 280
       },
       {
         "type": "startHeatUntilFinished"
@@ -88,7 +88,7 @@
   "steps": [
     {
       "id": "run-heat-to-finished",
-      "startSec": 14,
+      "startSec": 17,
       "badge": "STEP 1 · HOLD BEFORE CONFIRM HEAT",
       "caption": "Pause on the Flight Line right after a heat finishes so you can verify RSSI crossings before confirming",
       "narration": "Right after a heat finishes, pause before clicking Confirm Heat so you can verify any pilot's recorded RSSI chart.",
@@ -114,7 +114,7 @@
     },
     {
       "id": "inspect-rssi-chart",
-      "startSec": 78,
+      "startSec": 29,
       "badge": "STEP 2 · INSPECT RECORDED RSSI CHART",
       "caption": "Open the Heat RSSI & Crossing Editor to compare 5.8 GHz signal peaks against recorded crossings",
       "narration": "Click the waveform button on any pilot row to compare their recorded 5.8 GHz RSSI curve against every detected crossing.",
@@ -141,7 +141,7 @@
     },
     {
       "id": "adjust-crossings-and-laps",
-      "startSec": 102,
+      "startSec": 39,
       "badge": "STEP 3 · ADJUST CROSSINGS & LAPS",
       "caption": "Cross out a false spike, append or insert a missed crossing on the RSSI curve, and save",
       "narration": "Cross out false triggers, insert a missed gate crossing on the RSSI chart, and save to recalculate laps and positions.",
@@ -200,7 +200,7 @@
     },
     {
       "id": "confirm-verified-heat",
-      "startSec": 152,
+      "startSec": 67,
       "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
       "caption": "Return to Run and click Confirm Heat to lock in verified standings",
       "narration": "Return to Run and click Confirm Heat to finalize the verified results.",

@@ -11,8 +11,8 @@
   "thumbnailFile": "practice-quickstart-thumbnail.png",
   "introTitle": "Practice Quickstart\n& RSSI Lap Review",
   "introNarration": "In this tutorial, I will show you how to connect your flashed SlapRF timer in Network, create a practice session, configure your timer on the Track, run live practice laps, and inspect or adjust gate crossings in the RSSI viewer.",
-  "durationSec": 215,
-  "durationLabel": "3:35",
+  "durationSec": 105,
+  "durationLabel": "1:45",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -24,7 +24,7 @@
   "steps": [
     {
       "id": "connect-timer-network",
-      "startSec": 14,
+      "startSec": 16,
       "badge": "STEP 1 · CONNECT TIMER IN NETWORK",
       "caption": "Open Network to verify your flashed SlapRF Hub and Timer connection",
       "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status.",
@@ -50,7 +50,7 @@
     },
     {
       "id": "create-practice-and-track",
-      "startSec": 36,
+      "startSec": 23,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
       "caption": "Create a practice session, open Track, place your timer on the course, and verify thresholds",
       "narration": "Open Practice to create a new session, then configure your timer placement, Start/Finish gate, and crossing thresholds in Track.",
@@ -121,7 +121,7 @@
     },
     {
       "id": "add-pilots-and-fly-laps",
-      "startSec": 84,
+      "startSec": 41,
       "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
       "caption": "Enable active pilots on their VTX channels, start the practice session, and record live laps",
       "narration": "Toggle on the pilots flying in this session, start practice, and watch live lap splits and callouts arrive.",
@@ -207,7 +207,7 @@
     },
     {
       "id": "review-pilot-rssi",
-      "startSec": 148,
+      "startSec": 75,
       "badge": "STEP 4 · PILOT LAPS & RSSI VIEWER",
       "caption": "Inspect individual pilot laps in Review, open the RSSI viewer, and adjust crossings or scratch laps",
       "narration": "Open Review to inspect individual pilot laps, launch the 5.8 GHz RSSI viewer, and unlock or adjust crossings.",
