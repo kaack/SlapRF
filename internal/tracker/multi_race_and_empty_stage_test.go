@@ -18,6 +18,9 @@ func TestDeleteLastStageToEmptyBoardAndCompletedHeatsGuard(t *testing.T) {
 		t.Fatalf("create_race failed: %v", err)
 	}
 	raceID := created.RaceID
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all", RaceID: raceID}); err != nil {
+		t.Fatalf("check_in_all failed: %v", err)
+	}
 
 	withStage, err := e.BracketEditAction(BracketEditPayload{
 		Action:      "add_stage",
@@ -108,6 +111,9 @@ func TestEditSecondRaceWhileFirstRaceIsActivelyRunning(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("create Race A failed: %v", err)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all", RaceID: raceA.RaceID}); err != nil {
+		t.Fatalf("check_in_all Race A failed: %v", err)
 	}
 	cfgA := raceA.Config
 	cfgA.CountdownSec = 0

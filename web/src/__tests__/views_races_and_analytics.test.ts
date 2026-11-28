@@ -3457,11 +3457,11 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     calls.length = 0;
 
     try {
-      // 1. Workspace tabs follow chronological race-day order: Pilots -> Track -> Setup -> Run
+      // 1. Workspace tabs follow chronological race-day order: Setup -> Track -> Pilots -> Run
       const tabLabels = Array.from(
         root.querySelectorAll<HTMLElement>(".rc-topleft-seg > button")
       ).map((b) => b.textContent?.trim());
-      expect(tabLabels.slice(0, 4)).toEqual(["Pilots", "Track", "Setup", "Run"]);
+      expect(tabLabels.slice(0, 4)).toEqual(["Setup", "Track", "Pilots", "Run"]);
 
       // Ensure Graph Setup view is active
       root.querySelector<HTMLButtonElement>('[data-setup-view="graph"]')?.click();

@@ -17,8 +17,13 @@ func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testi
 		t.Fatalf("create_race: %v", err)
 	}
 	rid := created.RaceID
+	for _, ep := range created.Roster {
+		if ep.CheckedIn {
+			t.Fatalf("expected newly created race roster to have 0 checked-in pilots, found slot %d checked in", ep.SlotIndex)
+		}
+	}
 
-	// 1. Start with Qualifying + Chase the Ace (1 round initially, fixed VTX lineups)
+	// 1. Start with Qualifying + Chase the Ace in Setup BEFORE checking in pilots, then check in pilots and verify Q1-H1 & Q1-H2!
 	st, err := e.BracketEditAction(BracketEditPayload{
 		Action:               "apply_template",
 		RaceID:               rid,
@@ -29,6 +34,19 @@ func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testi
 	})
 	if err != nil {
 		t.Fatalf("apply_template: %v", err)
+	}
+	tr := true
+	for _, ep := range created.Roster {
+		st, err = e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  ep.SlotIndex,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		})
+		if err != nil {
+			t.Fatalf("check in slot %d: %v", ep.SlotIndex, err)
+		}
 	}
 	if st.Heats[0].ShortLabel != "Q1-H1" || st.Heats[1].ShortLabel != "Q1-H2" {
 		t.Fatalf("expected Q1-H1 and Q1-H2 short labels, got %q and %q", st.Heats[0].ShortLabel, st.Heats[1].ShortLabel)

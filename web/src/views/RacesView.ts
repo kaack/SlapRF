@@ -7625,12 +7625,12 @@ export class RacesView extends Component {
           <div class="rc-topleft-seg sched-lineup" role="navigation" aria-label="Race Workspace" data-fit-lineup data-rc-topleft-track>
             <button
               type="button"
-              class="rc-topleft-btn rc-mode-btn ${mode === "pilots" ? "is-active" : ""}"
-              data-race-tab="pilots"
-              aria-selected="${mode === "pilots" ? "true" : "false"}"
-              title="Check in pilots, add walk-ups, and set attendance"
+              class="rc-topleft-btn rc-mode-btn ${isConfigureMode ? "is-active" : ""}"
+              data-race-tab="edit"
+              aria-selected="${isConfigureMode ? "true" : "false"}"
+              title="Set up rounds, seeding, and heats"
             >
-              ${icons.pilot(13)}<span>Pilots</span>
+              ${icons.settings(13)}<span>Setup</span>
             </button>
 
             <button
@@ -7645,12 +7645,12 @@ export class RacesView extends Component {
 
             <button
               type="button"
-              class="rc-topleft-btn rc-mode-btn ${isConfigureMode ? "is-active" : ""}"
-              data-race-tab="edit"
-              aria-selected="${isConfigureMode ? "true" : "false"}"
-              title="Set up rounds, seeding, and heats"
+              class="rc-topleft-btn rc-mode-btn ${mode === "pilots" ? "is-active" : ""}"
+              data-race-tab="pilots"
+              aria-selected="${mode === "pilots" ? "true" : "false"}"
+              title="Check in pilots, add walk-ups, and set attendance"
             >
-              ${icons.settings(13)}<span>Setup</span>
+              ${icons.pilot(13)}<span>Pilots</span>
             </button>
             ${
               isOpenQual

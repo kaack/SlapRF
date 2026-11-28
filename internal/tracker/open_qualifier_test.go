@@ -805,3 +805,59 @@ func TestReopenRaceOnCompletedBracketAndChaseTheAce(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenQualifierWalkUpRequeueSharesNextPack(t *testing.T) {
+	e := seedEngineWithPilots(t, 4)
+	if _, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		TemplateID: "open_qualifier",
+	}); err != nil {
+		t.Fatalf("apply_template open_qualifier: %v", err)
+	}
+	e.mu.Lock()
+	e.raceState.Config.CountdownSec = 0
+	e.mu.Unlock()
+
+	if _, err := e.BracketEditAction(BracketEditPayload{Action: "open_qual_enqueue_all"}); err != nil {
+		t.Fatalf("open_qual_enqueue_all: %v", err)
+	}
+	if _, err := e.RaceControlAction("start", "OQ-1"); err != nil {
+		t.Fatalf("start OQ-1: %v", err)
+	}
+	for _, slot := range []int{1, 2, 3, 4} {
+		if _, err := e.MarshalPilotAction(RaceMarshalPayload{HeatID: "OQ-1", PilotSlotIndex: slot, Action: "add_lap"}); err != nil {
+			t.Fatalf("add_lap %d: %v", slot, err)
+		}
+	}
+	if _, err := e.RaceControlAction("stop", "OQ-1"); err != nil {
+		t.Fatalf("stop OQ-1: %v", err)
+	}
+	if _, err := e.RaceControlAction("confirm", "OQ-1"); err != nil {
+		t.Fatalf("confirm OQ-1: %v", err)
+	}
+
+	// Re-queueing walk-up pilots who finished OQ-1 when no other pilots were waiting must group them into OQ-2 together!
+	var st domain.RaceTournamentState
+	var err error
+	for _, slot := range []int{1, 2, 3} {
+		st, err = e.BracketEditAction(BracketEditPayload{
+			Action:         "open_qual_enqueue",
+			PilotSlotIndex: slot,
+		})
+		if err != nil {
+			t.Fatalf("re-enqueue slot %d: %v", slot, err)
+		}
+	}
+	if len(st.Heats) != 2 {
+		t.Fatalf("expected 2 heats (OQ-1 confirmed + OQ-2 with 3 re-queued pilots), got %d heats", len(st.Heats))
+	}
+	activeInOQ2 := 0
+	for _, s := range st.Heats[1].Seats {
+		if s.PilotSlotIndex > 0 {
+			activeInOQ2++
+		}
+	}
+	if activeInOQ2 != 3 {
+		t.Fatalf("expected 3 re-queued pilots in OQ-2, got %d", activeInOQ2)
+	}
+}

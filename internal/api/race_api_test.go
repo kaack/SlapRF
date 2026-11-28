@@ -240,6 +240,22 @@ func TestRaceTagsLifecycleAttendanceAndBracketSurgery(t *testing.T) {
 	if len(st.RaceState.Roster) != 8 {
 		t.Fatalf("expected per-race roster initialized with 8 pilots, got %d", len(st.RaceState.Roster))
 	}
+	for _, ep := range st.RaceState.Roster {
+		if ep.CheckedIn {
+			t.Fatalf("expected newly created race roster to start with no pilots checked in, got slot %d CheckedIn=true", ep.SlotIndex)
+		}
+	}
+	checkInRaceRoster := func(rid string) api.FullStateResponse {
+		t.Helper()
+		var last api.FullStateResponse
+		for slot := 1; slot <= 8; slot++ {
+			last = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", rid, slot), map[string]any{
+				"checkedIn": true,
+			}))
+		}
+		return last
+	}
+	st = checkInRaceRoster(race1ID)
 
 	cfg := st.RaceState.Config
 	cfg.CountdownSec = 0
@@ -261,6 +277,7 @@ func TestRaceTagsLifecycleAttendanceAndBracketSurgery(t *testing.T) {
 	if race2ID == race1ID || st.RaceState.Config.EventName != "Race 2 Spec Class" || st.RaceState.Generated {
 		t.Fatalf("expected empty distinct Race 2 selected, got id=%q name=%q generated=%v", race2ID, st.RaceState.Config.EventName, st.RaceState.Generated)
 	}
+	st = checkInRaceRoster(race2ID)
 
 	// Update tags on non-active Race 1 via PATCH /v1/race/sessions/{race1ID} while Race 2 is active
 	st = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s", race1ID), map[string]any{
@@ -414,7 +431,9 @@ func TestDeleteRacesOngoingGuard(t *testing.T) {
 		"tags": []string{"Friday Night", "Whoops"},
 	}))
 	raceID := st.RaceState.RaceID
-
+	for slot := 1; slot <= 8; slot++ {
+		st = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", raceID, slot), map[string]any{"checkedIn": true}))
+	}
 	st = decodeState(t, reqJSON(t, h, http.MethodPost, fmt.Sprintf("/v1/race/sessions/%s/bracket:edit", raceID), tracker.BracketEditPayload{
 		Action:     "apply_template",
 		TemplateID: "double_elimination",
@@ -476,6 +495,9 @@ func TestCustomRoundBuilderLinkingAndRegenerateUpcoming(t *testing.T) {
 	raceID := st.RaceState.RaceID
 	if st.RaceState.Generated || len(st.RaceState.Heats) != 0 {
 		t.Fatalf("expected brand-new race to start empty, got generated=%v heats=%d", st.RaceState.Generated, len(st.RaceState.Heats))
+	}
+	for slot := 1; slot <= 8; slot++ {
+		st = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", raceID, slot), map[string]any{"checkedIn": true}))
 	}
 
 	st = decodeState(t, reqJSON(t, h, http.MethodPost, fmt.Sprintf("/v1/race/sessions/%s/bracket:edit", raceID), tracker.BracketEditPayload{
@@ -614,6 +636,9 @@ func TestVisualRoundGraphConnectMultiInputAndDisconnect(t *testing.T) {
 		"name": "Node Graph Race",
 	}))
 	raceID := st.RaceState.RaceID
+	for slot := 1; slot <= 8; slot++ {
+		st = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", raceID, slot), map[string]any{"checkedIn": true}))
+	}
 
 	st = decodeState(t, reqJSON(t, h, http.MethodPost, fmt.Sprintf("/v1/race/sessions/%s/bracket:edit", raceID), tracker.BracketEditPayload{
 		Action: "start_custom",
@@ -842,6 +867,9 @@ func TestPausedRaceStartHeatAutoActivatesAndRHDebugStream(t *testing.T) {
 		"name": "Auto-Activate Paused Race",
 	}))
 	raceID := st.RaceState.RaceID
+	for slot := 1; slot <= 8; slot++ {
+		st = decodeState(t, reqJSON(t, h, http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", raceID, slot), map[string]any{"checkedIn": true}))
+	}
 	cfg := st.RaceState.Config
 	cfg.CountdownSec = 0
 	st = decodeState(t, reqJSON(t, h, http.MethodPut, fmt.Sprintf("/v1/race/sessions/%s/config", raceID), map[string]any{

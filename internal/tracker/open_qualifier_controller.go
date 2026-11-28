@@ -125,13 +125,15 @@ func packContainsPilot(h *domain.RaceHeat, slotIndex int) bool {
 	return false
 }
 
-func packHasOtherActivePilots(h *domain.RaceHeat, excludeSlot int) bool {
+func packHasWaitingPilotOutside(h *domain.RaceHeat, lastStarted *domain.RaceHeat, excludeSlot int) bool {
 	if h == nil {
 		return false
 	}
 	for _, s := range h.Seats {
 		if s.PilotSlotIndex > 0 && s.PilotSlotIndex != excludeSlot && s.Status != domain.PilotHeatDNS {
-			return true
+			if !packContainsPilot(lastStarted, s.PilotSlotIndex) {
+				return true
+			}
 		}
 	}
 	return false
@@ -360,7 +362,7 @@ func (e *Engine) openQualEnqueuePilotLocked(slotIndex int, stageIdx int, forceIm
 			minQPos = lastQueuedQueuePos + 2
 		}
 	} else if !forceImmediate && lastStartedPack != nil && packContainsPilot(lastStartedPack, slotIndex) {
-		if len(unstartedIdxs) > 0 && packHasOtherActivePilots(&e.raceState.Heats[unstartedIdxs[0]], slotIndex) {
+		if len(unstartedIdxs) > 0 && packHasWaitingPilotOutside(&e.raceState.Heats[unstartedIdxs[0]], lastStartedPack, slotIndex) {
 			minQPos = 1
 		}
 	}

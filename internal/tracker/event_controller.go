@@ -130,6 +130,10 @@ func (e *Engine) nextUniqueIDLocked(prefix string) string {
 }
 
 func buildEventRosterFromPilots(pilots []domain.PilotSlot) []domain.EventPilot {
+	return buildEventRosterWithCheckedIn(pilots, true)
+}
+
+func buildEventRosterWithCheckedIn(pilots []domain.PilotSlot, checkedIn bool) []domain.EventPilot {
 	out := make([]domain.EventPilot, len(pilots))
 	for i, p := range pilots {
 		out[i] = domain.EventPilot{
@@ -137,7 +141,7 @@ func buildEventRosterFromPilots(pilots []domain.PilotSlot) []domain.EventPilot {
 			Callsign:       p.Callsign,
 			PhoneticName:   p.PhoneticName,
 			Color:          p.Color,
-			CheckedIn:      true,
+			CheckedIn:      checkedIn,
 			Attendance:     domain.AttendanceActive,
 			MultiGPPilotID: p.MultiGPPilotID,
 		}
@@ -677,7 +681,7 @@ func (e *Engine) syncGlobalPilotsToOpenEventsLocked(added *domain.PilotSlot, rem
 					Callsign:     added.Callsign,
 					PhoneticName: added.PhoneticName,
 					Color:        added.Color,
-					CheckedIn:    isUntouchedDraft,
+					CheckedIn:    false,
 					Attendance:   domain.AttendanceActive,
 				})
 			}
@@ -1187,7 +1191,7 @@ func (e *Engine) eventActionBodyLocked(
 			TrackInitialized: true,
 			TrackSnapshot:    e.defaultNewTrackGatesLocked(),
 			Rules:            cloneTimingRulesPtr(nil, domain.DefaultTimingRules()),
-			Roster:           buildEventRosterFromPilots(e.pilots),
+			Roster:           buildEventRosterWithCheckedIn(e.pilots, false),
 			Rounds:           []domain.RaceRound{},
 			Generated:        false,
 			ActiveStageIndex: 1,

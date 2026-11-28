@@ -187,6 +187,7 @@ func TestAPI_PracticeAndRaceMutualPreemptionGuards(t *testing.T) {
 		"name": "Preemption Cup",
 	}, &st)
 	raceID := st.RaceState.RaceID
+	h.APIPost(fmt.Sprintf("/v1/race/sessions/%s/pilots:checkInAll", raceID), map[string]any{}, &st)
 	h.APIPost(fmt.Sprintf("/v1/race/sessions/%s/bracket:edit", raceID), map[string]any{
 		"action":     "apply_template",
 		"templateId": "single_elimination",

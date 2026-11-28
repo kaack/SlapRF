@@ -167,6 +167,9 @@ func TestPracticeSessionCRUDNonDestructivePilotRemovalAndMutualExclusion(t *test
 		t.Fatalf("create_race Race Alpha failed: %v", err)
 	}
 	raceAlphaID := e.raceState.RaceID
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all", RaceID: raceAlphaID}); err != nil {
+		t.Fatalf("check_in_all Race Alpha failed: %v", err)
+	}
 	if _, err := e.BracketEditAction(BracketEditPayload{Action: "apply_template", TemplateID: "double_elimination"}); err != nil {
 		t.Fatalf("apply_template on Race Alpha failed: %v", err)
 	}

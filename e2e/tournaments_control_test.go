@@ -21,6 +21,10 @@ func TestTournamentSetupBracketGraphAndStageJumpLink(t *testing.T) {
 	if err := createRaceBtn.Click(); err != nil {
 		t.Fatalf("click + Race inline: %v", err)
 	}
+	h.WaitUntil("new race created in state", 5*time.Second, func() (bool, error) {
+		return h.APIState().RaceState.RaceID != "", nil
+	})
+	_ = h.WasmMethodJSON("POST", fmt.Sprintf("/v1/race/sessions/%s/pilots:checkInAll", h.APIState().RaceState.RaceID), map[string]any{}, nil)
 
 	openFmtBtn := h.Page.Locator(`button[data-race-act="open-race-format"]`).First()
 	h.MustBeVisible(openFmtBtn, "Configure race button in directory")
@@ -163,6 +167,10 @@ func TestFullRaceControlExecutionAndChampion(t *testing.T) {
 	if err := createRaceBtn.Click(); err != nil {
 		t.Fatalf("click + Race inline: %v", err)
 	}
+	h.WaitUntil("new race created in state", 5*time.Second, func() (bool, error) {
+		return h.APIState().RaceState.RaceID != "", nil
+	})
+	_ = h.WasmMethodJSON("POST", fmt.Sprintf("/v1/race/sessions/%s/pilots:checkInAll", h.APIState().RaceState.RaceID), map[string]any{}, nil)
 
 	openFmtBtn := h.Page.Locator(`button[data-race-act="open-race-format"]`).First()
 	h.MustBeVisible(openFmtBtn, "Configure race button")

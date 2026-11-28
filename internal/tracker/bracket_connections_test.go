@@ -276,6 +276,9 @@ func TestReconnectConnectionEndpointAndDoubleElimAlignment(t *testing.T) {
 	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Double Elim Test"}); err != nil {
 		t.Fatalf("create_race failed: %v", err)
 	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all failed: %v", err)
+	}
 	// Default engine has 8 active pilots; add 4 more -> 12 active pilots (16-bracket: W1..W3, L1..L4, Finals)
 	for i := 1; i <= 4; i++ {
 		_, err := e.EventAction(EventActionPayload{
@@ -609,6 +612,9 @@ func TestPracticeAndRaceCoexistenceRestoresPracticeChannelsAfterHeat(t *testing.
 	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Coexistence Cup"}); err != nil {
 		t.Fatalf("create_race failed: %v", err)
 	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all failed: %v", err)
+	}
 	cfg := domain.DefaultRaceSetupConfig()
 	cfg.CountdownSec = 0
 	cfg.SeatChannels = []uint8{1, 3, 5, 8}
@@ -730,6 +736,9 @@ func TestRaceSettingsPropagateOnlyToUnstartedHeatsAndPreserveStage1(t *testing.T
 	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Mid-Race Edit Cup"}); err != nil {
 		t.Fatalf("create_race failed: %v", err)
 	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all failed: %v", err)
+	}
 	st, err := e.BracketEditAction(BracketEditPayload{
 		Action:        "start_custom",
 		LinkMode:      "all_active_pilots",
@@ -811,6 +820,9 @@ func TestRaceSettingsPropagateOnlyToUnstartedHeatsAndPreserveStage1(t *testing.T
 	}
 	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Two Stage Cup"}); err != nil {
 		t.Fatalf("create_race 2 failed: %v", err)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all 2 failed: %v", err)
 	}
 	st, err = e.BracketEditAction(BracketEditPayload{Action: "apply_template", TemplateID: "qual_double_elim"})
 	if err != nil {
