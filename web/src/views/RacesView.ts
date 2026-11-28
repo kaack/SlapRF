@@ -765,6 +765,7 @@ export class RacesView extends Component {
   private lastConfigureTab: "format" | "edit" = "format";
   private prevRenderedModeGroup: "" | "configure" | "control" = "";
   private prevRenderedModeRaceId = "";
+  private readonly lastControlPanelHtml = new Map<string, string>();
   private promptedTemplateRaceIds = new Set<string>();
   private controlPanels: Record<ControlPanelId, ControlPanelLayout>;
   private reviewPanels: Record<ReviewPanelId, ControlPanelLayout>;
@@ -2540,10 +2541,16 @@ export class RacesView extends Component {
 
     if (!nextHtml) {
       existing?.remove();
+      this.lastControlPanelHtml.delete(panelId);
+    } else if (existing && panelId === "cockpit") {
+      this.patchCockpitSectionInPlace(existing, nextHtml);
+      this.lastControlPanelHtml.set(panelId, nextHtml);
     } else if (existing) {
       existing.outerHTML = nextHtml;
+      this.lastControlPanelHtml.set(panelId, nextHtml);
     } else {
       host.insertAdjacentHTML("beforeend", nextHtml);
+      this.lastControlPanelHtml.set(panelId, nextHtml);
     }
 
     if (panelId === "review_heat") {
@@ -3255,8 +3262,6 @@ export class RacesView extends Component {
       this.wizardSelectedSetupView,
       this.showSetupViewIntro ? 1 : 0,
       this.isMobileViewport() ? 1 : 0,
-      this.mobileEditorUi.activePageId,
-      this.mobileEditorUi.connectToPreviousOnAdd ? 1 : 0,
       this.reviewSelectedHeatId,
       this.raceSignalsSlot ?? 0,
       this.attendanceExpanded ? 1 : 0,
@@ -6207,7 +6212,11 @@ export class RacesView extends Component {
                   const nextHeatId = updated?.nextReadyHeatId || this.currentRace.nextReadyHeatId;
                   if (nextHeatId) {
                     return this.api
-                      .marshalControl("select_heat", { heatId: nextHeatId })
+                      .raceControl(
+                        "select",
+                        nextHeatId,
+                        updated?.raceId || this.currentRace.raceId
+                      )
                       .then(() => undefined)
                       .catch(() => undefined);
                   }
@@ -6289,7 +6298,7 @@ export class RacesView extends Component {
                 ) ?? nextState.heats.find((h) => h.id === nextState.nextReadyHeatId);
               if (nextQualReady) {
                 void this.api
-                  .heatControl(nextQualReady.id, "select", nextState.raceId)
+                  .raceControl("select", nextQualReady.id, nextState.raceId)
                   .catch(this.reportErr);
               }
             })
@@ -7616,16 +7625,6 @@ export class RacesView extends Component {
           <div class="rc-topleft-seg sched-lineup" role="navigation" aria-label="Race Workspace" data-fit-lineup data-rc-topleft-track>
             <button
               type="button"
-              class="rc-topleft-btn rc-mode-btn ${mode === "control" && activeMobileView === "live" ? "is-active" : ""}"
-              data-mobile-ctrl-nav="live"
-              aria-selected="${mode === "control" && activeMobileView === "live" ? "true" : "false"}"
-              title="Run live heats, countdowns, and flight line"
-            >
-              ${icons.flag(13)}<span>Run</span>
-            </button>
-
-            <button
-              type="button"
               class="rc-topleft-btn rc-mode-btn ${mode === "pilots" ? "is-active" : ""}"
               data-race-tab="pilots"
               aria-selected="${mode === "pilots" ? "true" : "false"}"
@@ -7667,6 +7666,15 @@ export class RacesView extends Component {
                    </button>`
                 : ""
             }
+            <button
+              type="button"
+              class="rc-topleft-btn rc-mode-btn ${mode === "control" && activeMobileView === "live" ? "is-active" : ""}"
+              data-mobile-ctrl-nav="live"
+              aria-selected="${mode === "control" && activeMobileView === "live" ? "true" : "false"}"
+              title="Run live heats, countdowns, and flight line"
+            >
+              ${icons.flag(13)}<span>Run</span>
+            </button>
             <button
               type="button"
               class="rc-topleft-btn rc-mode-btn ${mode === "control" && activeMobileView === "schedule" ? "is-active" : ""}"
@@ -7758,15 +7766,16 @@ export class RacesView extends Component {
               : "Live";
         const fullBody =
           jumpHeat.state === "finished"
-            ? `<strong>${esc(hLabel)}</strong> finished · Confirm in Run →`
-            : `<strong>${esc(hLabel)}</strong> <span class="mono" data-live-jump-clock>(${esc(clockTxt)})</span> · Go to Run →`;
-        const shortBody = `<strong>${esc(hLabel)}</strong> · Run →`;
+            ? `<strong>${esc(hLabel)}</strong> finished · Confirm in Run`
+            : `<strong>${esc(hLabel)}</strong> <span class="mono" data-live-jump-clock>(${esc(clockTxt)})</span> · Go to Run`;
+        const shortBody = `<strong>${esc(hLabel)}</strong> · Run`;
         return {
           barCls: "is-ws-live",
           standbyHtml: `
             <button type="button" class="ws-live-jump-bar" data-ws-live-jump="race" data-mobile-ctrl-nav="live" title="Jump back to ${esc(hLabel)} in Run">
               <span class="ws-live-jump-pill"><span class="topbar-ws-live-dot" aria-hidden="true"></span><span>${pillText}</span></span>
               <span class="ws-live-jump-text"><span class="rc-lbl-full">${fullBody}</span><span class="rc-lbl-short">${shortBody}</span></span>
+              <span class="ws-live-jump-arrow" aria-hidden="true">${icons.arrowRight(14)}</span>
             </button>`,
         };
       }
@@ -8509,15 +8518,23 @@ export class RacesView extends Component {
           <div class="rc-pilots-toolbar">
             <div class="rc-pilots-search-bar">
               <div class="rc-pilots-search-row">
-                ${icons.search(13)}
+                ${icons.search(15)}
                 <input
                   type="search"
+                  name="pilot_callsign_query"
                   class="input input-sm rc-pilots-search-input"
                   data-race-field="pilots-search"
                   placeholder="Search or add pilot..."
                   aria-label="Search or add pilot"
                   value="${esc(this.pilotsSearchQuery)}"
                   autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                 />
               </div>
               ${
@@ -8575,17 +8592,13 @@ export class RacesView extends Component {
             </div>
             ${
               mode === "pilots"
-                ? `<div class="rc-panel-actions">
-                    ${
-                      !configured
-                        ? `<button type="button" class="btn btn-armed btn-xs" data-race-tab="edit" data-pilots-next-setup title="Continue to Setup to pick a race format and generate heats">
-                             ${icons.settings(12)}<span class="rc-lbl-full">Next: Setup Heats →</span><span class="rc-lbl-short">Setup →</span>
-                           </button>`
-                        : `<button type="button" class="btn btn-ghost btn-xs" data-mobile-ctrl-nav="live" title="Jump to Run">
-                             ${icons.flag(12)}<span class="rc-lbl-full">Go to Run →</span><span class="rc-lbl-short">Run →</span>
-                           </button>`
-                    }
-                  </div>`
+                ? !configured
+                  ? `<div class="rc-panel-actions">
+                      <button type="button" class="btn btn-armed btn-xs" data-race-tab="edit" data-pilots-next-setup title="Continue to Setup to pick a race format and generate heats">
+                        ${icons.settings(12)}<span class="rc-lbl-full">Next: Setup Heats</span><span class="rc-lbl-short">Setup</span><span class="ws-live-jump-arrow" aria-hidden="true">${icons.arrowRight(13)}</span>
+                      </button>
+                    </div>`
+                  : ""
                 : `<div class="rc-panel-actions">
                     <button type="button" class="rc-panel-icon-btn rc-desktop-collapse-btn" data-rc-panel-collapse="pilots" title="${effectiveCollapsed ? "Expand section" : "Collapse section"}" aria-label="Toggle collapse">
                       ${effectiveCollapsed ? icons.plus(13) : icons.minus(13)}
@@ -9364,14 +9377,22 @@ export class RacesView extends Component {
           !locked
             ? `<div class="rc-pilots-search-bar oq-search-add-bar">
                 <div class="rc-pilots-search-row">
-                  ${icons.search(13)}
+                  ${icons.search(15)}
                   <input
                     type="search"
+                    name="pilot_walkup_query"
                     class="input input-sm rc-pilots-search-input"
                     data-race-field="walkup-callsign"
                     placeholder="Search or add pilot..."
                     value="${esc(this.walkUpCallsign)}"
                     autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
                     aria-label="Search or add pilot"
                   />
                 </div>
@@ -9945,7 +9966,7 @@ export class RacesView extends Component {
                               <span>Choose Qualifying, Mains, or Bracket in Setup</span>
                             </div>
                           </div>
-                          <button type="button" class="btn btn-armed btn-xs" data-race-tab="edit">${icons.settings(13)}<span>Setup →</span></button>
+                          <button type="button" class="btn btn-armed btn-xs" data-race-tab="edit">${icons.settings(13)}<span>Setup</span><span class="ws-live-jump-arrow" aria-hidden="true">${icons.arrowRight(13)}</span></button>
                         </div>
                       </div>
                     </div>`
@@ -10118,7 +10139,7 @@ export class RacesView extends Component {
 
             ${cockpitNoticeHtml}
             <div class="race-cockpit-bottom">
-              <div class="race-transport-bar">
+              <div class="race-transport-bar" data-cockpit-transport-slot>
                 ${this.renderTransportButtons(heat, race)}
               </div>
               ${controllerStripHtml}
@@ -11070,15 +11091,23 @@ export class RacesView extends Component {
         <div class="rc-pilots-toolbar">
           <div class="rc-pilots-search-bar">
             <div class="rc-pilots-search-row">
-              ${icons.search(13)}
+              ${icons.search(15)}
               <input
                 type="search"
+                name="pilot_callsign_query"
                 class="input input-sm rc-pilots-search-input"
                 data-race-field="pilots-search"
                 placeholder="Search or add pilot..."
                 aria-label="Search or add pilot"
                 value="${esc(this.pilotsSearchQuery)}"
                 autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
               />
             </div>
             ${
@@ -12392,6 +12421,9 @@ export class RacesView extends Component {
     if (this.activeTab === "format") {
       this.activeTab = "edit";
     }
+    if (this.activeTab !== "control") {
+      this.lastControlPanelHtml.clear();
+    }
     if (this.activeTab === "pilots") {
       this.el.innerHTML = this.renderMobilePilotsView(race);
       this.restoreScrollPositions(this.el, savedScroll);
@@ -12608,7 +12640,24 @@ export class RacesView extends Component {
       return;
     }
 
+    const existingControlPage = sameModeRace
+      ? this.el.querySelector<HTMLElement>(
+          ':scope > .races-page.is-control-page[data-rc-page="control"]'
+        )
+      : null;
+
+    if (existingControlPage && this.patchControlPageInPlace(existingControlPage, race, savedScroll)) {
+      this.syncRaceSignalsChartDom();
+      fitScheduleLineups(this.el);
+      scanTableScrollIndicators(this.el);
+      this.updateLiveClockDom();
+      this.updateLiveRssiDom();
+      publishWorkspaceTopBar();
+      return;
+    }
+
     this.el.innerHTML = this.renderCanvasControlView(race);
+    this.seedControlPanelHtmlCache(race);
     this.restoreScrollPositions(this.el, savedScroll);
     this.animateTopLeftDrawerIfNeeded(prevModeGroup, nextModeGroup, sameModeRace);
 
@@ -12618,5 +12667,171 @@ export class RacesView extends Component {
     this.updateLiveClockDom();
     this.updateLiveRssiDom();
     publishWorkspaceTopBar();
+  }
+
+  private normalizeTopBarClockHtml(html: string): string {
+    return html.replace(
+      /(<span[^>]*\bdata-live-jump-clock\b[^>]*>)[^<]*(<\/span>)/g,
+      "$1$2"
+    );
+  }
+
+  private seedControlPanelHtmlCache(race: RaceTournamentState): void {
+    this.lastControlPanelHtml.clear();
+    this.lastControlPanelHtml.set(
+      "topbar",
+      this.normalizeTopBarClockHtml(this.renderRaceWorkspaceTopBar(race, "control").trim())
+    );
+    this.lastControlPanelHtml.set("cockpit", this.renderControlCockpitPanel(race).trim());
+    this.lastControlPanelHtml.set("heatline", this.renderControlHeatLinePanel(race).trim());
+    this.lastControlPanelHtml.set("flightline", this.renderControlFlightLinePanel(race).trim());
+    this.lastControlPanelHtml.set("schedule", this.renderControlSchedulePanel(race).trim());
+    this.lastControlPanelHtml.set("standings", this.renderControlStandingsPanel(race).trim());
+    this.lastControlPanelHtml.set("signals", this.renderControlSignalsPanel(race).trim());
+  }
+
+  private patchCockpitSectionInPlace(existingSec: HTMLElement, nextHtml: string): void {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = nextHtml.trim();
+    const nextSec = tpl.content.firstElementChild as HTMLElement | null;
+    if (!nextSec) {
+      existingSec.outerHTML = nextHtml;
+      return;
+    }
+
+    const existingBox = existingSec.querySelector<HTMLElement>(".race-cockpit");
+    const nextBox = nextSec.querySelector<HTMLElement>(".race-cockpit");
+    if (!existingBox || !nextBox) {
+      existingSec.outerHTML = nextHtml;
+      return;
+    }
+
+    const existingHeader = existingSec.querySelector<HTMLElement>(":scope > .rc-panel-header");
+    const nextHeader = nextSec.querySelector<HTMLElement>(":scope > .rc-panel-header");
+    if (existingHeader && nextHeader && existingHeader.innerHTML !== nextHeader.innerHTML) {
+      existingHeader.innerHTML = nextHeader.innerHTML;
+    }
+
+    if (existingBox.className !== nextBox.className) {
+      existingBox.className = nextBox.className;
+    }
+
+    const existingMeta = existingBox.querySelector<HTMLElement>(".race-cockpit-meta");
+    const nextMeta = nextBox.querySelector<HTMLElement>(".race-cockpit-meta");
+    if (existingMeta && nextMeta && existingMeta.innerHTML !== nextMeta.innerHTML) {
+      existingMeta.innerHTML = nextMeta.innerHTML;
+    }
+
+    const existingLapBtn = existingBox.querySelector<HTMLElement>(".race-lap-announce-btn");
+    const nextLapBtn = nextBox.querySelector<HTMLElement>(".race-lap-announce-btn");
+    if (existingLapBtn && nextLapBtn && existingLapBtn.outerHTML !== nextLapBtn.outerHTML) {
+      existingLapBtn.outerHTML = nextLapBtn.outerHTML;
+    }
+
+    const existingNotice = existingBox.querySelector<HTMLElement>("[data-race-cockpit-notice]");
+    const nextNotice = nextBox.querySelector<HTMLElement>("[data-race-cockpit-notice]");
+    if (existingNotice && nextNotice && existingNotice.outerHTML !== nextNotice.outerHTML) {
+      existingNotice.outerHTML = nextNotice.outerHTML;
+    }
+
+    const existingTransport = existingBox.querySelector<HTMLElement>("[data-cockpit-transport-slot]");
+    const nextTransport = nextBox.querySelector<HTMLElement>("[data-cockpit-transport-slot]");
+    if (
+      existingTransport &&
+      nextTransport &&
+      existingTransport.innerHTML !== nextTransport.innerHTML
+    ) {
+      existingTransport.innerHTML = nextTransport.innerHTML;
+    }
+
+    const existingCtrl = existingBox.querySelector<HTMLElement>("[data-race-controller-strip]");
+    const nextCtrl = nextBox.querySelector<HTMLElement>("[data-race-controller-strip]");
+    if (existingCtrl && nextCtrl && existingCtrl.outerHTML !== nextCtrl.outerHTML) {
+      existingCtrl.outerHTML = nextCtrl.outerHTML;
+    }
+  }
+
+  private patchControlPageInPlace(
+    pageEl: HTMLElement,
+    race: RaceTournamentState,
+    savedScroll: Map<string, { top: number; left: number }>
+  ): boolean {
+    const existingTopbar = pageEl.querySelector<HTMLElement>(":scope > .races-page-topbar");
+    const existingCockpit = pageEl.querySelector<HTMLElement>(
+      ':scope > [data-canvas-panel="cockpit"]'
+    );
+    const stackEl = pageEl.querySelector<HTMLElement>(":scope > .races-page-stack");
+    if (!existingTopbar || !existingCockpit || !stackEl) {
+      return false;
+    }
+
+    const isOpenQual = hasOpenQualifierRound(race);
+    const activeMobileView =
+      this.mobileControlView === "queue" && !isOpenQual ? "live" : this.mobileControlView;
+    if (pageEl.dataset.mobileCtrlView !== activeMobileView) {
+      pageEl.dataset.mobileCtrlView = activeMobileView;
+    }
+
+    const nextTopbarHtml = this.renderRaceWorkspaceTopBar(race, "control").trim();
+    const nextTopbarKey = this.normalizeTopBarClockHtml(nextTopbarHtml);
+    if (nextTopbarKey !== this.lastControlPanelHtml.get("topbar")) {
+      existingTopbar.outerHTML = nextTopbarHtml;
+      this.lastControlPanelHtml.set("topbar", nextTopbarKey);
+    }
+
+    const nextCockpitHtml = this.renderControlCockpitPanel(race).trim();
+    if (nextCockpitHtml !== this.lastControlPanelHtml.get("cockpit")) {
+      this.patchCockpitSectionInPlace(existingCockpit, nextCockpitHtml);
+      this.lastControlPanelHtml.set("cockpit", nextCockpitHtml);
+    }
+
+    const stackEntries: Array<{ id: ControlPanelId; html: string }> = [
+      { id: "heatline", html: this.renderControlHeatLinePanel(race).trim() },
+      { id: "flightline", html: this.renderControlFlightLinePanel(race).trim() },
+      { id: "schedule", html: this.renderControlSchedulePanel(race).trim() },
+      { id: "standings", html: this.renderControlStandingsPanel(race).trim() },
+      { id: "signals", html: this.renderControlSignalsPanel(race).trim() },
+    ];
+
+    let structureChanged = false;
+    for (const entry of stackEntries) {
+      const existing = stackEl.querySelector<HTMLElement>(
+        `:scope > [data-canvas-panel="${entry.id}"]`
+      );
+      if (Boolean(existing) !== Boolean(entry.html)) {
+        structureChanged = true;
+        break;
+      }
+    }
+
+    if (structureChanged) {
+      this.raceSignalsChartEl?.remove();
+      stackEl.innerHTML = stackEntries.map((e) => e.html).join("\n");
+      for (const entry of stackEntries) {
+        this.lastControlPanelHtml.set(entry.id, entry.html);
+      }
+    } else {
+      for (const entry of stackEntries) {
+        if (!entry.html) {
+          this.lastControlPanelHtml.set(entry.id, "");
+          continue;
+        }
+        if (entry.html === this.lastControlPanelHtml.get(entry.id)) {
+          continue;
+        }
+        const existing = stackEl.querySelector<HTMLElement>(
+          `:scope > [data-canvas-panel="${entry.id}"]`
+        );
+        if (!existing) continue;
+        if (entry.id === "signals") {
+          this.raceSignalsChartEl?.remove();
+        }
+        existing.outerHTML = entry.html;
+        this.lastControlPanelHtml.set(entry.id, entry.html);
+      }
+    }
+
+    this.restoreScrollPositions(this.el, savedScroll);
+    return true;
   }
 }

@@ -392,7 +392,14 @@ function renderDesktopRoundColumn(
   canEditStructure: boolean
 ): string {
   const roundHeats = (race.heats ?? [])
-    .filter((h) => h.roundId === round.id)
+    .filter(
+      (h) =>
+        h.roundId === round.id ||
+        (round.stageFormat === "open_qualifier" &&
+          h.stageFormat === "open_qualifier" &&
+          (h.stageIndex || 1) === (round.stageIndex || 1) &&
+          (!h.roundId || !roundById.has(h.roundId)))
+    )
     .sort((a, b) => a.order - b.order);
   const anyStartedInRound = roundHeats.some((h) => !isHeatUnstarted(h.state));
   const laneBadge = formatLaneBadge(round);

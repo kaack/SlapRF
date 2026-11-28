@@ -3457,20 +3457,21 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     calls.length = 0;
 
     try {
-      // 1. Run tab is placed first in the workspace tab bar
+      // 1. Workspace tabs follow chronological race-day order: Pilots -> Track -> Setup -> Run
       const tabLabels = Array.from(
         root.querySelectorAll<HTMLElement>(".rc-topleft-seg > button")
       ).map((b) => b.textContent?.trim());
-      expect(tabLabels.slice(0, 4)).toEqual(["Run", "Pilots", "Track", "Setup"]);
+      expect(tabLabels.slice(0, 4)).toEqual(["Pilots", "Track", "Setup", "Run"]);
 
       // Ensure Graph Setup view is active
       root.querySelector<HTMLButtonElement>('[data-setup-view="graph"]')?.click();
       await flushMicrotasks();
 
-      // 2. Viewing Setup while Q1-H1 is running shows the 1-click LIVE jump strip
+      // 2. Viewing Setup while Q1-H1 is running shows the 1-click LIVE jump strip with SVG arrow icon
       const liveJumpBar = root.querySelector<HTMLElement>('[data-ws-live-jump="race"]');
       expect(liveJumpBar).not.toBeNull();
       expect(liveJumpBar?.textContent).toContain("Q1-H1");
+      expect(liveJumpBar?.querySelector(".ws-live-jump-arrow svg")).not.toBeNull();
 
       // 3. Round card header buttons follow exact [+ Add Heat] [Delete] [Hamburger] order
       const q2Node = root.querySelector<HTMLElement>('[data-round-node="r-q2"]')!;
@@ -3541,10 +3542,258 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       wizOv2.querySelector<HTMLButtonElement>("[data-setup-view-confirm]")!.click();
       expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBe("1");
       expect(document.querySelector(".rc-setup-tour-overlay")).toBeNull();
+
+      // 7. Pilots Roster search/add input disables credential autofill and omits "Go to Run" header button
+      root.querySelector<HTMLButtonElement>('[data-race-tab="pilots"]')?.click();
+      await flushMicrotasks();
+      const pilotsInput = root.querySelector<HTMLInputElement>('input[data-race-field="pilots-search"]');
+      expect(pilotsInput).not.toBeNull();
+      expect(pilotsInput!.getAttribute("autocomplete")).toBe("off");
+      expect(pilotsInput!.getAttribute("data-lpignore")).toBe("true");
+      expect(pilotsInput!.getAttribute("data-1p-ignore")).toBe("true");
+      expect(pilotsInput!.getAttribute("data-form-type")).toBe("other");
+      expect(
+        root.querySelector('[data-canvas-panel="pilots"] .rc-panel-header [data-mobile-ctrl-nav="live"]')
+      ).toBeNull();
+
+      // 8. Race Control preserves the exact hovered Finish Heat button DOM node across live lap crossings
+      root.querySelector<HTMLButtonElement>('[data-mobile-ctrl-nav="live"]')?.click();
+      await flushMicrotasks();
+      const stopBtnBefore = root.querySelector<HTMLButtonElement>('button[data-ctrl="stop"]');
+      expect(stopBtnBefore).not.toBeNull();
+      const nextRace = structuredClone(store.raceState);
+      nextRace.heats[0].seats[0].lapsCompleted = 2;
+      nextRace.heats[0].seats[0].totalTimeSec = 26.4;
+      nextRace.heats[0].seats[0].laps = [
+        { lapNumber: 1, splitTimeSec: 13.1, elapsedSec: 13.1, crossingId: 101 },
+        { lapNumber: 2, splitTimeSec: 13.3, elapsedSec: 26.4, crossingId: 102 },
+      ];
+      store.hydrate({
+        ...storeSnapshotFrom(store),
+        raceState: nextRace,
+        eventState: {
+          initialized: true,
+          activeRaceId: "club-ux-race",
+          races: [nextRace],
+        },
+      });
+      await flushMicrotasks();
+      const stopBtnAfter = root.querySelector<HTMLButtonElement>('button[data-ctrl="stop"]');
+      expect(stopBtnAfter).toBe(stopBtnBefore);
+      expect(root.querySelector('[data-canvas-panel="heatline"]')?.textContent).toContain("13.3");
     } finally {
       view.destroy();
       announcer.update({ enabled: false });
       document.querySelectorAll(".slaprf-modal-backdrop, .bkt-wire-drop-menu, .rc-setup-tour-overlay, .rc-setup-view-wizard-overlay").forEach((el) => el.remove());
+    }
+  });
+
+  it("renders generated Open Qualifier heats in both Graph and Table Setup views and selects next ready heat on close", async () => {
+    window.localStorage.setItem("slaprf.rc.setupViewRemembered.v1", "1");
+    window.localStorage.setItem("slaprf.rc.desktopSetupView.v1", "graph");
+    replaceAppHash("#/races/oq-demo/setup");
+
+    const oqSeats = [
+      makeSeat(1, 1, "Alpha", 1, { color: "#38bdf8" }),
+      makeSeat(2, 2, "Bravo", 3, { color: "#fb923c" }),
+    ];
+    const oqRace = makeRaceState({
+      raceId: "oq-demo",
+      templateId: "open_qualifier",
+      generated: true,
+      lifecycle: "active",
+      totalStages: 1,
+      activeStageIndex: 1,
+      activeHeatId: "OQ-1",
+      nextReadyHeatId: "OQ-2",
+      roster: [
+        makeEventPilot(1, "Alpha", { checkedIn: true, attendance: "active" }),
+        makeEventPilot(2, "Bravo", { checkedIn: true, attendance: "active" }),
+      ],
+      stages: [
+        makeStage(1, {
+          id: "stg-oq-1",
+          index: 1,
+          title: "Open Qualifier",
+          format: "open_qualifier",
+          status: "active",
+          prerequisitesMet: true,
+          totalHeats: 3,
+          confirmedHeats: 1,
+        }),
+      ],
+      rounds: [
+        makeRound("stage1-open-qual", {
+          stageIndex: 1,
+          round: 1,
+          column: 1,
+          bracketLane: "open_qual",
+          title: "Open Qualifier",
+          stageFormat: "open_qualifier",
+          startMode: "staggered",
+          targetLaps: 3,
+          timeLimitSec: 120,
+        }),
+        makeRound("r-finals", {
+          stageIndex: 1,
+          round: 2,
+          column: 2,
+          bracketLane: "finals",
+          title: "Finals",
+          stageFormat: "single_final",
+          finalsFormat: "single_final",
+          startMode: "heads_up",
+          targetLaps: 3,
+          timeLimitSec: 120,
+        }),
+      ],
+      connections: [
+        {
+          id: "c-pilots-oq",
+          stageIndex: 1,
+          fromRoundId: "__pilots_in_s1__",
+          toRoundId: "stage1-open-qual",
+          mode: "pilots_in",
+        },
+        {
+          id: "c-oq-fin",
+          stageIndex: 1,
+          fromRoundId: "stage1-open-qual",
+          toRoundId: "r-finals",
+          mode: "standings_top",
+          count: 4,
+          seedStart: 1,
+          seedEnd: 4,
+        },
+      ],
+      heats: [
+        makeHeat("OQ-1", {
+          roundId: "stage1-open-qual",
+          stageIndex: 1,
+          stageName: "Open Qualifier",
+          stageFormat: "open_qualifier",
+          round: 1,
+          column: 1,
+          order: 1,
+          bracketLane: "open_qual",
+          title: "Open Qualifier · Heat 1",
+          shortLabel: "OQ-H1",
+          startMode: "staggered",
+          state: "confirmed",
+          seats: structuredClone(oqSeats),
+        }),
+        makeHeat("OQ-2", {
+          roundId: "stage1-open-qual",
+          stageIndex: 1,
+          stageName: "Open Qualifier",
+          stageFormat: "open_qualifier",
+          round: 1,
+          column: 1,
+          order: 2,
+          bracketLane: "open_qual",
+          title: "Open Qualifier · Heat 2",
+          shortLabel: "OQ-H2",
+          startMode: "staggered",
+          state: "ready",
+          seats: structuredClone(oqSeats),
+        }),
+        makeHeat("FIN-1", {
+          roundId: "r-finals",
+          stageIndex: 1,
+          stageName: "Finals",
+          stageFormat: "single_final",
+          round: 2,
+          column: 2,
+          order: 3,
+          bracketLane: "finals",
+          title: "Finals",
+          shortLabel: "FIN-H1",
+          startMode: "heads_up",
+          state: "waiting",
+          seats: structuredClone(oqSeats),
+        }),
+      ],
+    });
+
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "Alpha" }), makePilot(2, { callsign: "Bravo" })],
+      gates: [makeGate(1)],
+      raceState: oqRace,
+      eventState: {
+        initialized: true,
+        activeRaceId: "oq-demo",
+        races: [oqRace],
+      },
+    });
+    const { api, calls } = makeMockApiClient(store);
+    (api as unknown as Record<string, unknown>).bracketEdit = async (payload: Record<string, unknown>) => {
+      calls.push({ method: "bracketEdit", args: [payload] });
+      if (payload.action === "seed_connection_now") {
+        const seeded = structuredClone(store.raceState);
+        seeded.nextReadyHeatId = "FIN-1";
+        seeded.activeHeatId = "FIN-1";
+        seeded.heats[2].state = "ready";
+        store.hydrate({
+          ...storeSnapshotFrom(store),
+          raceState: seeded,
+          eventState: {
+            initialized: true,
+            activeRaceId: "oq-demo",
+            races: [seeded],
+          },
+        });
+        return seeded;
+      }
+      return store.raceState;
+    };
+
+    const announcer = new Announcer(store);
+    announcer.update({ enabled: false });
+    const root = mountHtml('<div id="oq-ux-host" style="width:1440px;height:900px"></div>');
+    const view = new RacesView(root.querySelector("#oq-ux-host")!, store, api, announcer);
+    await flushMicrotasks();
+
+    try {
+      // Open Qualifier node in Graph view displays both generated heats (OQ-H1 and OQ-H2)
+      const oqNode = root.querySelector<HTMLElement>('[data-round-node="stage1-open-qual"]');
+      expect(oqNode).not.toBeNull();
+      expect(oqNode!.querySelectorAll("[data-heat-card]").length).toBe(2);
+      expect(oqNode!.textContent).toContain("OQ-H1");
+      expect(oqNode!.textContent).toContain("OQ-H2");
+
+      // Switching to Table view also displays both generated Open Qualifier heats
+      root.querySelector<HTMLButtonElement>('[data-setup-view="table"]')?.click();
+      await flushMicrotasks();
+      const oqCol = root.querySelector<HTMLElement>('[data-dte-round-col="stage1-open-qual"]');
+      expect(oqCol).not.toBeNull();
+      expect(oqCol!.querySelectorAll(".dte-heat-card").length).toBe(2);
+      expect(oqCol!.textContent).toContain("OQ-H1");
+      expect(oqCol!.textContent).toContain("OQ-H2");
+
+      // Closing Open Qualifier & Seeding Finals calls api.raceControl("select", "FIN-1", "oq-demo") without error
+      root.querySelector<HTMLButtonElement>('[data-mobile-ctrl-nav="live"]')?.click();
+      await flushMicrotasks();
+      const closeQualBtn = root.querySelector<HTMLButtonElement>('[data-oq-act="complete_qualifier"], [data-stage-ctrl="complete"]');
+      expect(closeQualBtn).not.toBeNull();
+      closeQualBtn!.click();
+      await flushMicrotasks();
+      const confirmBtn = document.querySelector<HTMLButtonElement>(
+        ".slaprf-modal-backdrop [data-modal-confirm]"
+      );
+      expect(confirmBtn).not.toBeNull();
+      confirmBtn!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(
+        calls.some(
+          (c) => c.method === "raceControl" && c.args[0] === "select" && c.args[1] === "FIN-1"
+        )
+      ).toBe(true);
+      expect(document.body.textContent).not.toContain("marshalControl");
+    } finally {
+      view.destroy();
+      announcer.update({ enabled: false });
+      document.querySelectorAll(".slaprf-modal-backdrop").forEach((el) => el.remove());
     }
   });
 });

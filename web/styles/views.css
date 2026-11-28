@@ -18273,7 +18273,7 @@ button.rc-cselect-trigger.is-open .rc-cselect-caret {
 .rc-pilots-search-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
 }
 .rc-pilots-search-row {
@@ -18286,15 +18286,23 @@ button.rc-cselect-trigger.is-open .rc-cselect-caret {
 }
 .rc-pilots-search-row > svg {
   position: absolute;
-  left: 9px;
+  left: 11px;
   color: var(--text-3);
   pointer-events: none;
 }
 .rc-pilots-search-row .rc-pilots-search-input {
   width: 100%;
-  height: 28px;
-  padding-left: 28px;
-  font-size: 12px;
+  height: 38px;
+  min-height: 38px;
+  padding-left: 34px;
+  font-size: 14.5px;
+}
+.rc-pilots-search-bar .bkt-pilots-add-btn {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  gap: 5px;
 }
 .oq-search-add-bar {
   margin-bottom: 4px;
@@ -19073,14 +19081,14 @@ button.rc-cselect-trigger.rc-ch-cselect {
   min-width: 0;
 }
 .bkt-pilots-add-btn {
-  height: 28px;
-  padding: 0 9px;
+  height: 34px;
+  padding: 0 11px;
   flex-shrink: 0;
   white-space: nowrap;
 }
 .bkt-pilots-search-icon {
   position: absolute;
-  left: 9px;
+  left: 10px;
   display: inline-flex;
   align-items: center;
   color: var(--text-3);
@@ -19088,14 +19096,14 @@ button.rc-cselect-trigger.rc-ch-cselect {
 }
 .bkt-pilots-search {
   width: 100%;
-  height: 28px;
-  padding: 0 9px 0 27px;
+  height: 34px;
+  padding: 0 10px 0 30px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
   outline: none;
   transition: border-color 0.12s, background 0.12s;
 }
@@ -19335,6 +19343,15 @@ html[data-theme="light"] .bkt-checkin-switch.is-on .bkt-checkin-thumb {
 /* ==========================================================================
    Open Qualifier Round Node & Flight-Line Pack Queue
    ========================================================================== */
+.bkt-open-qual-packs-bar {
+  padding: 8px 10px;
+  margin: 6px 0 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: default;
+}
+
 .bkt-open-qual-empty {
   display: flex;
   flex-direction: column;
@@ -24716,6 +24733,8 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     align-items: flex-start;
     overflow-x: auto;
     overflow-y: hidden;
+    overflow-anchor: none;
+    scroll-behavior: auto;
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
@@ -24732,6 +24751,7 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     min-width: 100%;
     height: auto;
     min-height: 0;
+    overflow-anchor: none;
     scroll-snap-align: start;
     scroll-snap-stop: always;
     display: flex;
@@ -28353,6 +28373,21 @@ html[data-theme="light"] .ws-live-jump-pill {
   min-width: 0;
 }
 
+.ws-live-jump-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.92;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.ws-live-jump-bar:hover .ws-live-jump-arrow,
+.topbar-ws-live-pill.is-jump-btn:hover .ws-live-jump-arrow {
+  transform: translateX(2px);
+  opacity: 1;
+}
+
 .rc-pilots-checkin-hint {
   margin: 2px 0 0;
   font-size: 12px;
@@ -29408,22 +29443,22 @@ html[data-theme="light"] .practice-review-lap-cell.is-missed {
 @media (max-width: 860px) {
   .rc-pilots-search-row .rc-pilots-search-input,
   .bkt-pilots-search {
-    height: 36px;
-    min-height: 36px;
-    padding-left: 31px;
-    font-size: 13.5px;
+    height: 44px;
+    min-height: 44px;
+    padding-left: 36px;
+    font-size: 16px;
   }
 
   .rc-pilots-search-row > svg,
   .bkt-pilots-search-icon {
-    left: 10px;
+    left: 12px;
   }
 
   .bkt-pilots-add-btn {
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 0 12px !important;
-    font-size: 13px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 0 15px !important;
+    font-size: 14.5px !important;
     gap: 5px;
   }
 }

@@ -766,7 +766,14 @@ function renderSingleRoundPage(
   isActivePage: boolean
 ): string {
   const roundHeats = (race.heats ?? [])
-    .filter((h) => h.roundId === round.id)
+    .filter(
+      (h) =>
+        h.roundId === round.id ||
+        (round.stageFormat === "open_qualifier" &&
+          h.stageFormat === "open_qualifier" &&
+          (h.stageIndex || 1) === (round.stageIndex || 1) &&
+          (!h.roundId || !roundById.has(h.roundId)))
+    )
     .sort((a, b) => a.order - b.order);
   const anyStartedInRound = roundHeats.some((h) => !isHeatUnstarted(h.state));
   const laneBadge = formatLaneBadge(round);
@@ -3284,7 +3291,8 @@ const activeCarouselAnimations = new WeakMap<HTMLElement, () => void>();
 export function scrollMobileCarouselToPage(
   root: ParentNode,
   pageId: string,
-  behavior: ScrollBehavior = "smooth"
+  behavior: ScrollBehavior = "smooth",
+  anchorWindow = false
 ): void {
   const carousel = root.querySelector<HTMLElement>("[data-mre-carousel]");
   if (!carousel) return;
@@ -3297,14 +3305,11 @@ export function scrollMobileCarouselToPage(
 
   const pages = Array.from(carousel.querySelectorAll<HTMLElement>("[data-mre-round-page]"));
   const pageIdx = pages.indexOf(page);
-  const width = carousel.clientWidth;
-  const targetLeft =
-    pageIdx >= 0 && width > 0
-      ? pageIdx * width
-      : Math.max(0, page.offsetLeft - carousel.offsetLeft);
-  const startLeft = carousel.scrollLeft;
-  const delta = targetLeft - startLeft;
-  const dist = Math.abs(delta);
+  const initialWidth = carousel.clientWidth;
+  const initialScrollLeft = carousel.scrollLeft;
+  const startPageProgress =
+    initialWidth > 0 ? initialScrollLeft / initialWidth : Math.max(0, pageIdx);
+
   const markOnlyTargetInView = (): void => {
     pages.forEach((p) => {
       const only = p === page;
@@ -3314,37 +3319,71 @@ export function scrollMobileCarouselToPage(
     });
   };
 
+  if (behavior !== "smooth" || typeof requestAnimationFrame !== "function") {
+    carousel.style.scrollSnapType = "none";
+    syncStepperActiveDom(root, pageId, false);
+    markOnlyTargetInView();
+    carousel.classList.remove("is-swiping");
+    const snapWidth = carousel.clientWidth;
+    const snapTarget =
+      pageIdx >= 0 && snapWidth > 0
+        ? pageIdx * snapWidth
+        : Math.max(0, page.offsetLeft - carousel.offsetLeft);
+    carousel.scrollLeft = snapTarget;
+    delete carousel.dataset.mreProgTarget;
+    delete carousel.dataset.mreProgUntil;
+    carousel.style.scrollSnapType = "";
+    return;
+  }
+
+  // Disable scroll-snap BEFORE expanding offscreen pages so layout reflow never re-snaps scrollLeft.
+  carousel.style.scrollSnapType = "none";
+  carousel.classList.add("is-swiping");
+  pages.forEach((p) => {
+    if (!p.classList.contains("is-in-view")) {
+      p.classList.add("is-in-view");
+    }
+  });
+  syncStepperPillsOnly(root, pageId, true);
+
+  const width = carousel.clientWidth;
+  const startLeft =
+    initialWidth > 0 && width > 0
+      ? Math.round(startPageProgress * width)
+      : initialScrollLeft;
+  const targetLeft =
+    pageIdx >= 0 && width > 0
+      ? pageIdx * width
+      : Math.max(0, page.offsetLeft - carousel.offsetLeft);
+
+  carousel.scrollLeft = startLeft;
+  if (anchorWindow) {
+    anchorMobileRoundSwitchScroll(root);
+    carousel.scrollLeft = startLeft;
+  }
+
+  const delta = targetLeft - startLeft;
+  const dist = Math.abs(delta);
+
   if (dist <= 1) {
     syncStepperActiveDom(root, pageId, false);
     markOnlyTargetInView();
     carousel.classList.remove("is-swiping");
-    carousel.style.scrollSnapType = "";
-    delete carousel.dataset.mreProgTarget;
-    delete carousel.dataset.mreProgUntil;
-    return;
-  }
-
-  if (behavior !== "smooth" || typeof requestAnimationFrame !== "function") {
-    syncStepperActiveDom(root, pageId, false);
-    markOnlyTargetInView();
-    carousel.classList.remove("is-swiping");
-    carousel.style.scrollSnapType = "";
-    delete carousel.dataset.mreProgTarget;
-    delete carousel.dataset.mreProgUntil;
     carousel.scrollLeft = targetLeft;
+    delete carousel.dataset.mreProgTarget;
+    delete carousel.dataset.mreProgUntil;
+    carousel.style.scrollSnapType = "";
     return;
   }
 
   const pagesCrossed = width > 0 ? Math.max(1, Math.round(dist / width)) : 1;
-  const durationMs = Math.min(380, 230 + Math.min(4, pagesCrossed - 1) * 38);
+  const durationMs = Math.min(380, 250 + Math.min(4, pagesCrossed - 1) * 38);
   const startTime = performance.now();
   let rafId = 0;
   let cancelled = false;
 
-  carousel.classList.add("is-swiping");
-  carousel.style.scrollSnapType = "none";
   carousel.dataset.mreProgTarget = String(targetLeft);
-  carousel.dataset.mreProgUntil = String(Date.now() + durationMs + 120);
+  carousel.dataset.mreProgUntil = String(Date.now() + durationMs + 140);
 
   const finish = (snapToTarget: boolean): void => {
     if (cancelled) return;
@@ -3357,20 +3396,30 @@ export function scrollMobileCarouselToPage(
       activeCarouselAnimations.delete(carousel);
     }
     if (snapToTarget) {
-      carousel.dataset.mreProgUntil = String(Date.now() + 80);
-      carousel.scrollLeft = targetLeft;
+      carousel.dataset.mreProgUntil = String(Date.now() + 90);
       syncStepperActiveDom(root, pageId, false);
       markOnlyTargetInView();
       carousel.classList.remove("is-swiping");
+      const finalWidth = carousel.clientWidth;
+      const finalLeft =
+        pageIdx >= 0 && finalWidth > 0
+          ? pageIdx * finalWidth
+          : targetLeft;
+      carousel.scrollLeft = finalLeft;
     }
-    carousel.style.scrollSnapType = "";
     requestAnimationFrame(() => {
       delete carousel.dataset.mreProgTarget;
+      if (!carousel.dataset.mreProgTarget) {
+        carousel.style.scrollSnapType = "";
+      }
     });
   };
 
   const cancelAnim = (): void => finish(false);
-  const onUserInterrupt = (): void => finish(false);
+  const onUserInterrupt = (): void => {
+    if (performance.now() - startTime < 48) return;
+    finish(false);
+  };
 
   carousel.addEventListener("pointerdown", onUserInterrupt, { capture: true, passive: true });
   carousel.addEventListener("touchstart", onUserInterrupt, { capture: true, passive: true });
@@ -3641,10 +3690,7 @@ export function syncMobileCarouselAfterRender(
   );
 }
 
-function syncStepperActiveDom(root: ParentNode, activePageId: string, animate = false): void {
-  root.querySelectorAll<HTMLElement>("[data-mre-round-page]").forEach((page) => {
-    page.classList.toggle("is-active-page", page.dataset.mreRoundPage === activePageId);
-  });
+function syncStepperPillsOnly(root: ParentNode, activePageId: string, animate = false): void {
   const stepper = root.querySelector<HTMLElement>("[data-mre-stepper]");
   if (!stepper) return;
   const pillsWrap = stepper.querySelector<HTMLElement>(".mre-stepper-pills");
@@ -3688,6 +3734,13 @@ function syncStepperActiveDom(root: ParentNode, activePageId: string, animate = 
       pillsWrap.scrollLeft = nextScroll;
     }
   }
+}
+
+function syncStepperActiveDom(root: ParentNode, activePageId: string, animate = false): void {
+  root.querySelectorAll<HTMLElement>("[data-mre-round-page]").forEach((page) => {
+    page.classList.toggle("is-active-page", page.dataset.mreRoundPage === activePageId);
+  });
+  syncStepperPillsOnly(root, activePageId, animate);
 }
 
 export function addConstructFromMobile(
@@ -3815,10 +3868,7 @@ export function handleMobileRaceEditorClick(
     const pid = stepBtn.dataset.mreStep || "";
     if (pid) {
       cb.ui.activePageId = pid;
-      root.querySelector<HTMLElement>("[data-mre-carousel]")?.classList.add("is-swiping");
-      syncStepperActiveDom(root, pid, true);
-      anchorMobileRoundSwitchScroll(root);
-      scrollMobileCarouselToPage(root, pid, "smooth");
+      scrollMobileCarouselToPage(root, pid, "smooth", true);
     }
     return true;
   }
@@ -3828,10 +3878,7 @@ export function handleMobileRaceEditorClick(
     const rid = jumpBtn.dataset.mreJumpRound || "";
     if (rid) {
       cb.ui.activePageId = rid;
-      root.querySelector<HTMLElement>("[data-mre-carousel]")?.classList.add("is-swiping");
-      syncStepperActiveDom(root, rid, true);
-      anchorMobileRoundSwitchScroll(root);
-      scrollMobileCarouselToPage(root, rid, "smooth");
+      scrollMobileCarouselToPage(root, rid, "smooth", true);
     }
     return true;
   }

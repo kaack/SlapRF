@@ -618,16 +618,16 @@
           </button>
         </div>
       </div>
-      <form id="slaprf-boot-auth" class="slaprf-boot-auth" data-boot-auth-form novalidate>
+      <form id="slaprf-boot-auth" class="slaprf-boot-auth" data-boot-auth-form novalidate hidden inert>
         <div class="slaprf-boot-auth-title">Authentication required</div>
         <div id="slaprf-boot-auth-desc" class="slaprf-boot-auth-desc">Enter your username and password to sign in to SlapRF.</div>
         <label class="slaprf-boot-auth-field">
           <span class="slaprf-boot-auth-label">Username</span>
-          <input id="slaprf-boot-auth-user" type="text" class="slaprf-boot-auth-input" data-boot-auth-user autocomplete="username" required />
+          <input id="slaprf-boot-auth-user" type="text" class="slaprf-boot-auth-input" data-boot-auth-user autocomplete="username" disabled required />
         </label>
         <label class="slaprf-boot-auth-field">
           <span class="slaprf-boot-auth-label">Password</span>
-          <input id="slaprf-boot-auth-pass" type="password" class="slaprf-boot-auth-input" data-boot-auth-pass autocomplete="current-password" required />
+          <input id="slaprf-boot-auth-pass" type="password" class="slaprf-boot-auth-input" data-boot-auth-pass autocomplete="current-password" disabled required />
         </label>
         <div id="slaprf-boot-auth-error" class="slaprf-boot-auth-error" data-boot-auth-error role="alert"></div>
         <label class="slaprf-boot-auth-remember">

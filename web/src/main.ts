@@ -51,8 +51,26 @@ function setBootStatus(detail: string, pct?: number): void {
   }
 }
 
+function deactivateBootAuthForm(): void {
+  const form = document.getElementById("slaprf-boot-auth") as HTMLFormElement | null;
+  const userIn = document.getElementById("slaprf-boot-auth-user") as HTMLInputElement | null;
+  const passIn = document.getElementById("slaprf-boot-auth-pass") as HTMLInputElement | null;
+  if (userIn) {
+    userIn.disabled = true;
+  }
+  if (passIn) {
+    passIn.value = "";
+    passIn.disabled = true;
+  }
+  if (form) {
+    form.hidden = true;
+    form.setAttribute("inert", "");
+  }
+}
+
 function dismissBootLoader(): void {
   const loader = document.getElementById("slaprf-boot-loader");
+  deactivateBootAuthForm();
   if (!loader) return;
   loader.classList.remove("is-conflict", "is-connection-lost", "is-auth-required");
   loader.classList.add("is-ready");
@@ -105,6 +123,10 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
       return;
     }
 
+    form.hidden = false;
+    form.removeAttribute("inert");
+    userIn.disabled = false;
+    passIn.disabled = false;
     loader.classList.remove("is-ready", "is-conflict", "is-connection-lost");
     loader.classList.add("is-auth-required");
     if (rememberChk) {
@@ -202,6 +224,7 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
         if (themeToggleBtn) {
           themeToggleBtn.removeEventListener("click", onThemeToggle);
         }
+        deactivateBootAuthForm();
         loader.classList.remove("is-auth-required");
         resolve();
       } finally {
@@ -226,6 +249,7 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
       if (themeToggleBtn) {
         themeToggleBtn.removeEventListener("click", onThemeToggle);
       }
+      deactivateBootAuthForm();
       loader.classList.remove("is-auth-required");
       resolve();
     };

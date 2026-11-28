@@ -436,10 +436,19 @@ export function resolveStageRounds(
   };
 
   if (rawRounds.length > 0) {
+    const rawRoundIds = new Set(rawRounds.map((r) => r.id));
+    const firstOqRound = rawRounds.find(
+      (r) => isOpenQualRoundId(r.id) || r.stageFormat === "open_qualifier"
+    );
     for (const r of rawRounds) {
       const list: RaceHeat[] = [];
       for (const h of stageHeats) {
-        if (h.roundId === r.id) {
+        if (
+          h.roundId === r.id ||
+          (firstOqRound?.id === r.id &&
+            h.stageFormat === "open_qualifier" &&
+            (!h.roundId || !rawRoundIds.has(h.roundId)))
+        ) {
           list.push(h);
         }
       }
@@ -2156,7 +2165,7 @@ function renderHeatCard(
     .join("");
 
   const delHeatBtn =
-    heatEditable && roundHeatCount > 1
+    heatEditable && (roundHeatCount > 1 || heat.stageFormat === "open_qualifier")
       ? `<button type="button" class="bkt-seat-btn is-del-heat" data-bkt-action="delete_heat" data-heat-id="${esc(heat.id)}" title="Remove heat ${esc(heat.shortLabel || heat.id)}">${icons.trash(12)}</button>`
       : "";
 
@@ -3049,12 +3058,20 @@ function renderStagePilotsNode(
               <span class="bkt-pilots-search-icon">${icons.search(12)}</span>
               <input
                 type="search"
+                name="pilot_node_query"
                 class="bkt-pilots-search"
                 data-pilots-node-search
                 data-live-safe
                 placeholder="${editableActive ? "Search or add pilot..." : "Search pilots..."}"
                 value="${esc(searchVal)}"
                 autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
                 aria-label="${editableActive ? "Search or add pilot" : "Search pilots"}"
               />
             </div>
@@ -3243,36 +3260,48 @@ function renderOpenQualRoundNode(
       </div>`
     : "";
 
+  const maxPacksControlHtml = editableActive
+    ? `<div class="bkt-open-qual-packs-ctl" style="display:flex;flex-direction:column;gap:5px">
+        <span class="note" style="font-weight:600;font-size:11.5px">Max heats per pilot</span>
+        <div class="races-preset-pills" style="flex-wrap:nowrap">
+          <button type="button" class="races-filter-pill ${maxPacks === 0 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="0" aria-label="Unlimited heats per pilot" title="Unlimited heats per pilot">&infin;</button>
+          <button type="button" class="races-filter-pill ${maxPacks === 2 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="2">2</button>
+          <button type="button" class="races-filter-pill ${maxPacks === 3 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="3">3</button>
+          <button type="button" class="races-filter-pill ${isCustomMaxPacks ? "is-active" : ""}" data-bkt-action="open_open_qual_settings" data-stage-idx="${stageIdx}" data-round-id="${esc(round.id)}">${isCustomMaxPacks ? `${maxPacks} · More` : "More"}</button>
+        </div>
+      </div>`
+    : "";
+
   const bodyHtml =
-    editableActive || heats.length === 0
+    heats.length === 0
       ? `<div class="bkt-open-qual-empty" data-bkt-stop-select>
           <p class="note">${
             isZippyQ
-              ? "Pilots check in and line up through <strong>MultiGP ZippyQ</strong>. Pull ZippyQ round heats on demand in <strong>Race Control</strong> or queue heats from the Flight Line."
-              : "Pilots fly walk-up qualifying heats on demand in <strong>Race Control</strong>. Queue pilots from the Flight Line as they are ready; VTX channels assign Sticky Raceband slots with anti-back-to-back spacing."
+              ? "Pilots check in and line up through <strong>MultiGP ZippyQ</strong>. Pull ZippyQ round heats on demand in <strong>Run</strong> or queue heats from the <strong>Queue</strong> tab."
+              : "Queue heats on demand in the <strong>Queue</strong> tab as pilots are ready. Sticky Raceband VTX channels assign automatically with anti-back-to-back spacing."
           }</p>
+          ${maxPacksControlHtml ? `<div style="margin-top:10px">${maxPacksControlHtml}</div>` : ""}
           ${
             editableActive
-              ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:5px">
-                  <span class="note" style="font-weight:600;font-size:11.5px">Max heats per pilot</span>
-                  <div class="races-preset-pills" style="flex-wrap:nowrap">
-                    <button type="button" class="races-filter-pill ${maxPacks === 0 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="0" aria-label="Unlimited heats per pilot" title="Unlimited heats per pilot">&infin;</button>
-                    <button type="button" class="races-filter-pill ${maxPacks === 2 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="2">2</button>
-                    <button type="button" class="races-filter-pill ${maxPacks === 3 ? "is-active" : ""}" data-bkt-action="set_open_qual_max_packs" data-stage-idx="${stageIdx}" data-max-packs="3">3</button>
-                    <button type="button" class="races-filter-pill ${isCustomMaxPacks ? "is-active" : ""}" data-bkt-action="open_open_qual_settings" data-stage-idx="${stageIdx}" data-round-id="${esc(round.id)}">${isCustomMaxPacks ? `${maxPacks} · More` : "More"}</button>
-                  </div>
-                </div>`
+              ? `<button type="button" class="btn btn-armed btn-xs" style="margin-top:10px;width:100%;justify-content:center" data-mobile-ctrl-nav="queue" data-bkt-stop-select>
+                  ${icons.zap(12)}<span>Open Queue Tab</span>
+                </button>`
               : ""
           }
         </div>`
-      : `<div class="bkt-round-heats">
+      : `${
+          maxPacksControlHtml
+            ? `<div class="bkt-open-qual-packs-bar" data-bkt-stop-select>${maxPacksControlHtml}</div>`
+            : ""
+        }
+        <div class="bkt-round-heats">
           ${heats
             .map((h) =>
               renderHeatCard(
                 h,
                 activeHeatId,
                 interactive,
-                false,
+                editableActive,
                 heats.length,
                 allStageHeats,
                 activePilots,
@@ -3280,7 +3309,16 @@ function renderOpenQualRoundNode(
               )
             )
             .join("")}
-        </div>`;
+        </div>
+        ${
+          editableActive
+            ? `<div class="bkt-round-foot" data-bkt-stop-select>
+                <button type="button" class="btn btn-ghost btn-xs bkt-add-heat-btn" data-mobile-ctrl-nav="queue">
+                  ${icons.zap(12)}<span>Manage Flight Queue</span>
+                </button>
+              </div>`
+            : ""
+        }`;
 
   return `
     <div
@@ -3338,6 +3376,7 @@ function renderOpenQualRoundNode(
           <span class="bkt-meta-pill">${esc(formatQualifyingMetricLabel(curMetric))}</span>
           <span class="bkt-meta-pill">${maxPacks > 0 ? `Max ${maxPacks}/pilot` : "&infin; heats"}</span>
           <span class="bkt-meta-pill">${formatRaceClock(curTime).slice(0, 5)}</span>
+          ${heats.length > 0 ? `<span class="bkt-meta-pill">${heats.length} ${heats.length === 1 ? "heat" : "heats"}</span>` : ""}
         </div>
         ${openQualMenu}
       </div>

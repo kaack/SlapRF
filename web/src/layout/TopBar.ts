@@ -557,7 +557,7 @@ export class TopBar extends Component {
     const wsLivePillHtml = !wsIsLive
       ? ""
       : canJumpToRun
-        ? `<button type="button" class="topbar-ws-live-pill is-jump-btn" data-ws-live-pill data-action="ws-go-run" title="Jump to live Run tab"><span class="topbar-ws-live-dot" aria-hidden="true"></span><span class="topbar-live-full">LIVE${liveHeatBit} · Go to Run →</span><span class="topbar-live-short">LIVE${liveHeatBit} · Run</span></button>`
+        ? `<button type="button" class="topbar-ws-live-pill is-jump-btn" data-ws-live-pill data-action="ws-go-run" title="Jump to live Run tab"><span class="topbar-ws-live-dot" aria-hidden="true"></span><span class="topbar-live-full">LIVE${liveHeatBit} · Go to Run</span><span class="topbar-live-short">LIVE${liveHeatBit} · Run</span><span class="ws-live-jump-arrow" aria-hidden="true">${icons.arrowRight(13)}</span></button>`
         : `<span class="topbar-ws-live-pill" data-ws-live-pill title="Live RF timing active"><span class="topbar-ws-live-dot" aria-hidden="true"></span><span>LIVE</span></span>`;
 
     const raceCrumbs: Array<{
