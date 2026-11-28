@@ -141,7 +141,7 @@ export function lapCallout(callsign: string, lapTimeSec: number, phoneticName?: 
 }
 
 /**
- * Expands compact heat/game short codes (`Q1-H2`, `W1-H1`, `L1-H1`, `C-H1`, `CTA-G1`, `GF-H1`, `OQ-H1`)
+ * Expands compact heat short codes (`Q1-H2`, `W1-H1`, `L1-H1`, `C-H1`, `CTA-H1`, `GF-H1`, `OQ-H1`)
  * and abbreviated round titles (`Qualifying R2 · Q2-1`) into natural spoken English for TTS callouts
  * while keeping on-screen mobile labels compact.
  */
@@ -155,8 +155,8 @@ export function formatSpokenHeatLabel(heat: {
   if ((m = /^Q(\d+)-H?(\d+)$/i.exec(code))) {
     return `Qualifying Round ${m[1]}, Heat ${m[2]}`;
   }
-  if ((m = /^(?:F\d+-)?CTA-G?(\d+)$/i.exec(code))) {
-    return `Chase the Ace, Game ${m[1]}`;
+  if ((m = /^(?:F\d+-)?CTA-[GH]?(\d+)$/i.exec(code))) {
+    return `Chase the Ace, Heat ${m[1]}`;
   }
   if ((m = /^(?:F\d+-)?GF-H?(\d+)$/i.exec(code))) {
     return Number(m[1]) > 1 ? `Grand Final, Heat ${m[1]}` : "Grand Final";

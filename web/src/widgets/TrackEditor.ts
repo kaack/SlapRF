@@ -288,6 +288,10 @@ export class TrackEditor extends Component {
     if (this.modeOverride === "single") {
       return "single";
     }
+    if (nodes.length === 0 && this.detectedTimers.filter((d) => !d.isHub).length > 1) {
+      this.seenMultiNodes = true;
+      return "multi";
+    }
     return this.seenMultiNodes ? "multi" : "single";
   }
 

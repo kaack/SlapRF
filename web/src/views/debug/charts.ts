@@ -749,18 +749,32 @@ export function drawSignalOverTimeCanvas(
         }
       });
     } else {
+      const groupedByThr = new Map<number, { callsigns: string[]; color: string; isPilot: boolean }>();
       opts.freqs.forEach((f, ch) => {
         if (!opts.enabledChannels[ch]) return;
         const pilot = opts.pilots.find((p) => p.enabled && p.frequencyMhz === f);
         const thr = pilot ? pilot.enterThreshold : ch === 0 ? -58 : null;
         if (thr === null) return;
         const chCol = channelColor(ch);
-        const key = `${thr}:${pilot ? chCol : tokens.warn}`;
-        if (drawnThresholds.has(key)) return;
-        drawnThresholds.add(key);
-
+        const existing = groupedByThr.get(thr);
+        if (!existing) {
+          groupedByThr.set(thr, {
+            callsigns: pilot ? [pilot.callsign] : [],
+            color: pilot ? chCol : tokens.warn,
+            isPilot: Boolean(pilot),
+          });
+        } else if (pilot && !existing.callsigns.includes(pilot.callsign)) {
+          existing.callsigns.push(pilot.callsign);
+          if (!existing.isPilot) {
+            existing.color = chCol;
+            existing.isPilot = true;
+          }
+        }
+      });
+      groupedByThr.forEach((grp, thr) => {
+        const lineCol = grp.callsigns.length > 1 ? tokens.text2 : grp.color;
         const y = Math.round(yOf(thr)) + 0.5;
-        ctx.strokeStyle = pilot ? chCol : tokens.warn;
+        ctx.strokeStyle = lineCol;
         ctx.globalAlpha = 0.55;
         ctx.lineWidth = 1;
         ctx.setLineDash([5, 4]);
@@ -770,11 +784,14 @@ export function drawSignalOverTimeCanvas(
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 0.85;
-        ctx.fillStyle = pilot ? chCol : tokens.warn;
+        ctx.fillStyle = lineCol;
         ctx.font = `9.5px ${tokens.fontMono}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
-        const label = pilot ? `${pilot.callsign} enter ${thr} dBm` : `default enter ${thr} dBm`;
+        const label =
+          grp.callsigns.length > 0
+            ? `${grp.callsigns.join(", ")} enter ${thr} dBm`
+            : `default enter ${thr} dBm`;
         ctx.fillText(label, L + 6, y - 2);
         ctx.globalAlpha = 1;
       });

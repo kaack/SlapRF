@@ -1062,7 +1062,9 @@ func (e *Engine) ConfigureAndGenerateRaceForID(
 			e.raceState.TemplateID == "cpq_mains" ||
 			e.raceState.TemplateID == "qual_chase_the_ace" ||
 			e.raceState.TemplateID == "qual_ladder_mains" ||
-			e.raceState.TemplateID == "ladder_mains"
+			e.raceState.TemplateID == "ladder_mains" ||
+			e.raceState.TemplateID == "qual_multigp_mains" ||
+			e.raceState.TemplateID == "multigp_mains"
 		if e.raceState.TemplateID == "" || e.raceState.TemplateID == "custom" || prevCfg.MainFormat != nextCfg.MainFormat || nextCfg.Structure == domain.StructureTwoStage {
 			if nextCfg.Structure == domain.StructureSingleStage && isMultiPhaseTpl && prevCfg.MainFormat == nextCfg.MainFormat {
 				// Preserve unified multi-phase or ladder template when Structure remains single_stage

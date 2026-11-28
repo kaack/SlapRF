@@ -1151,7 +1151,7 @@ func resolveSingleCTAFinals(
 				Column:          firstCTA.Column,
 				Order:           len(st.Heats) + 1,
 				BracketLane:     "finals",
-				Title:           fmt.Sprintf("Chase the Ace · Game %d (First to %d Wins)", nextNum, reqWins),
+				Title:           fmt.Sprintf("Chase the Ace · Heat %d (First to %d Wins)", nextNum, reqWins),
 				ShortLabel:      FormatHeatShortLabel(nextID),
 				StartMode:       domain.StartModeHeadsUp,
 				TargetLaps:      firstCTA.TargetLaps,
@@ -2020,12 +2020,15 @@ func ComputeStandingsForRoundChain(
 			if s.Seed > 0 {
 				row.Seed = s.Seed
 			}
-			if s.Status == domain.PilotHeatDQ || s.Status == domain.PilotHeatDNS {
+			if s.Status == domain.PilotHeatDNS {
 				continue
 			}
 			row.HeatsFlown++
-			row.TotalLaps += s.LapsCompleted
 			row.Points += s.Points
+			if s.Status == domain.PilotHeatDQ {
+				continue
+			}
+			row.TotalLaps += s.LapsCompleted
 			if s.Position == 1 {
 				row.Wins++
 			}
@@ -2081,7 +2084,24 @@ func ComputeStandingsForFeeder(
 	return ComputeStandingsUpToColumn(st, roster, stageIdx, f.FromRoundColumn)
 }
 
-func sortQualifyingRows(rows []domain.TournamentStanding, metric domain.QualifyingMetric, useQualMetric bool) {
+// assignMultiGPPlacementPoints populates `rows[i].Points = TotalPilots - Rank + 1`
+// (MultiGP standard event points formula) for every ranked pilot who participated (`HeatsFlown > 0`).
+func assignMultiGPPlacementPoints(rows []domain.TournamentStanding) {
+	total := len(rows)
+	for i := range rows {
+		if rows[i].HeatsFlown > 0 {
+			pts := total - i
+			if pts < 1 {
+				pts = 1
+			}
+			rows[i].Points = pts
+		} else {
+			rows[i].Points = 0
+		}
+	}
+}
+
+func sortQualifyingRows(rows []domain.TournamentStanding, metric domain.QualifyingMetric, useQualMetric bool, _ ...int) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
 		if useQualMetric {
@@ -2450,6 +2470,7 @@ func ComputeStageStandingsWithMetric(
 	type elimMeta struct {
 		row            domain.TournamentStanding
 		activeLane     string // "champion" | "finals" | "winners" | "losers" | "eliminated" | "mains" | "cut_qual"
+		division       string // "A" | "B" | "C" ... for FormatPointsMains
 		elimOrder      int    // heat Order where eliminated (higher = survived longer = better rank!)
 		elimHeatPos    int    // finishing position in elimination heat (lower = better!)
 		finalFinishPos int
@@ -2599,6 +2620,7 @@ func ComputeStageStandingsWithMetric(
 			} else {
 				em.activeLane = "mains"
 				if h.Division != "" {
+					em.division = h.Division
 					em.row.BracketStatus = fmt.Sprintf("%s Main", h.Division)
 				}
 			}
@@ -2656,6 +2678,9 @@ func ComputeStageStandingsWithMetric(
 			return a.row.Seed < b.row.Seed
 		}
 		if format == domain.FormatPointsMains || (!hasElimLanes && format != domain.FormatChaseTheAce) {
+			if a.division != "" && b.division != "" && a.division != b.division {
+				return a.division < b.division
+			}
 			if a.row.Points != b.row.Points {
 				return a.row.Points > b.row.Points
 			}
@@ -2664,6 +2689,12 @@ func ComputeStageStandingsWithMetric(
 			}
 			if a.row.TotalLaps != b.row.TotalLaps {
 				return a.row.TotalLaps > b.row.TotalLaps
+			}
+			if (a.row.BestLapSec > 0) != (b.row.BestLapSec > 0) {
+				return a.row.BestLapSec > 0
+			}
+			if a.row.BestLapSec > 0 && a.row.BestLapSec != b.row.BestLapSec {
+				return a.row.BestLapSec < b.row.BestLapSec
 			}
 			return a.row.Seed < b.row.Seed
 		}
@@ -2750,6 +2781,9 @@ func ComputeStageStandingsWithMetric(
 		}
 		out[i] = em.row
 	}
+	if format != domain.FormatPointsMains {
+		assignMultiGPPlacementPoints(out)
+	}
 	return out
 }
 
@@ -2816,12 +2850,15 @@ func ComputeStandingsUpToColumn(
 		}
 		for _, s := range h.Seats {
 			row := stats[s.PilotSlotIndex]
-			if row == nil || s.Status == domain.PilotHeatDQ || s.Status == domain.PilotHeatDNS {
+			if row == nil || s.Status == domain.PilotHeatDNS {
 				continue
 			}
 			row.HeatsFlown++
-			row.TotalLaps += s.LapsCompleted
 			row.Points += s.Points
+			if s.Status == domain.PilotHeatDQ {
+				continue
+			}
+			row.TotalLaps += s.LapsCompleted
 			if s.Position == 1 {
 				row.Wins++
 			}

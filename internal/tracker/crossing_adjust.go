@@ -18,11 +18,18 @@ func absDiffUs(a, b uint64) uint64 {
 	return b - a
 }
 
-func startFinishGateIDFrom(ordered []domain.TrackGate) uint8 {
-	for _, g := range ordered {
+func startFinishGateIndex(ordered []domain.TrackGate) int {
+	for i, g := range ordered {
 		if g.Role == domain.GateRoleStartFinish {
-			return g.GateID
+			return i
 		}
+	}
+	return -1
+}
+
+func startFinishGateIDFrom(ordered []domain.TrackGate) uint8 {
+	if idx := startFinishGateIndex(ordered); idx >= 0 {
+		return ordered[idx].GateID
 	}
 	if len(ordered) > 0 {
 		return ordered[0].GateID
@@ -181,7 +188,8 @@ func (e *Engine) replayPilotCrossingsWithBreaksLocked(
 	}
 
 	sfGateID := startFinishGateIDFrom(orderedGates)
-	hasSFGate := len(orderedGates) > 0 && orderedGates[0].Role == domain.GateRoleStartFinish
+	sfIdx := startFinishGateIndex(orderedGates)
+	hasSFGate := sfIdx >= 0
 	lastAcceptedGateUs := make(map[uint8]uint64, len(orderedGates))
 	var prog pilotProgress
 	rebuiltPilotLaps := make([]domain.LapRecord, 0, len(prevPilotLaps)+1)
@@ -222,7 +230,7 @@ func (e *Engine) replayPilotCrossingsWithBreaksLocked(
 
 		// 2. Sector gate before Start/Finish begins the first lap.
 		if !isSF && prog.lapStartUs == 0 && hasSFGate {
-			sfLbl := gateLabelFromOrdered(orderedGates, detected, orderedGates[0].GateID)
+			sfLbl := gateLabelFromOrdered(orderedGates, detected, orderedGates[sfIdx].GateID)
 			c.InvalidReason = domain.FilterOutOfOrder
 			c.InvalidDetail = fmt.Sprintf("%s before %s (Start/Finish) - waiting for lap start", gateLbl, sfLbl)
 			continue
@@ -248,17 +256,26 @@ func (e *Engine) replayPilotCrossingsWithBreaksLocked(
 			}
 		}
 
-		// 4. Sequential track order around the loop.
+		// 4. Sequential track order around the loop from Start/Finish.
 		if !isSF && prog.lapStartUs != 0 && prog.lastGateID != 0 && len(orderedGates) >= 2 {
+			baseIdx := 0
+			if sfIdx >= 0 {
+				baseIdx = sfIdx
+			}
 			lastIdx := indexOfGate(orderedGates, prog.lastGateID)
 			candIdx := indexOfGate(orderedGates, c.GateID)
-			if lastIdx >= 0 && candIdx >= 0 && candIdx <= lastIdx {
-				nextIdx := (lastIdx + 1) % len(orderedGates)
-				lastLbl := gateLabelFromOrdered(orderedGates, detected, prog.lastGateID)
-				nextLbl := gateLabelFromOrdered(orderedGates, detected, orderedGates[nextIdx].GateID)
-				c.InvalidReason = domain.FilterOutOfOrder
-				c.InvalidDetail = fmt.Sprintf("%s out of track order after %s (expecting %s)", gateLbl, lastLbl, nextLbl)
-				continue
+			if lastIdx >= 0 && candIdx >= 0 {
+				n := len(orderedGates)
+				lastPos := (lastIdx - baseIdx + n) % n
+				candPos := (candIdx - baseIdx + n) % n
+				if candPos <= lastPos {
+					nextIdx := (lastIdx + 1) % n
+					lastLbl := gateLabelFromOrdered(orderedGates, detected, prog.lastGateID)
+					nextLbl := gateLabelFromOrdered(orderedGates, detected, orderedGates[nextIdx].GateID)
+					c.InvalidReason = domain.FilterOutOfOrder
+					c.InvalidDetail = fmt.Sprintf("%s out of track order after %s (expecting %s)", gateLbl, lastLbl, nextLbl)
+					continue
+				}
 			}
 		}
 

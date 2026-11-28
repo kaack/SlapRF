@@ -415,15 +415,9 @@ function renderConstructPickerCards(attrName: string): string {
       iconHtml: icons.checkered(16),
     },
     {
-      kind: "points_mains",
-      title: "Points Round",
-      sub: "Cumulative points division",
-      iconHtml: icons.layers(16),
-    },
-    {
       kind: "finals",
       title: "Finals",
-      sub: "Single heat, Chase the Ace, or Series",
+      sub: "Single heat or Chase the Ace",
       iconHtml: icons.trophy(16),
     },
   ];
@@ -1626,7 +1620,6 @@ function openMobileRoundSettingsSheet(
             <option value="single_elimination" ${curFormat === "single_elimination" ? "selected" : ""}>Head-to-Head</option>
             <option value="qualifying" ${curFormat === "qualifying" ? "selected" : ""}>Timed Qualifying</option>
             <option value="open_qualifier" ${curFormat === "open_qualifier" ? "selected" : ""}>Open Qualifier</option>
-            <option value="points_mains" ${curFormat === "points_mains" ? "selected" : ""}>Points Round</option>
           </select>
         </label>
 
@@ -1635,7 +1628,6 @@ function openMobileRoundSettingsSheet(
           <select class="input" data-sheet-finals-fmt ${anyStarted ? "disabled" : ""}>
             <option value="single_final" ${curFinalsFormat === "single_final" ? "selected" : ""}>Single Final</option>
             <option value="chase_the_ace" ${curFinalsFormat === "chase_the_ace" ? "selected" : ""}>Chase the Ace</option>
-            <option value="points_final" ${curFinalsFormat === "points_final" ? "selected" : ""}>Points Series</option>
           </select>
         </label>
       </div>
@@ -2496,7 +2488,6 @@ function openMobileConnectOutSheet(
     ),
     `<option value="__new:race" ${selectedTarget === "__new:race" ? "selected" : ""}>+ New Race Round</option>`,
     `<option value="__new:losers">+ New Redemption Round</option>`,
-    `<option value="__new:points_mains">+ New Points Round</option>`,
     `<option value="__new:qualifying">+ New Qualifier Round</option>`,
     `<option value="__new:finals" ${selectedTarget === "__new:finals" ? "selected" : ""}>+ New Finals Round</option>`,
   ].join("");

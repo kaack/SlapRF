@@ -94,12 +94,13 @@ func (e *Engine) applyCrossingLocked(pilot domain.PilotSlot, gate domain.TrackGa
 	}
 
 	ordered := e.orderedGatesLocked()
-	if !isSF && prog.lapStartUs == 0 && len(ordered) > 0 && ordered[0].Role == domain.GateRoleStartFinish {
+	sfIdx := startFinishGateIndex(ordered)
+	if !isSF && prog.lapStartUs == 0 && sfIdx >= 0 {
 		return reject(
 			domain.FilterOutOfOrder,
 			"%s before %s (Start/Finish) - waiting for lap start",
 			e.gateLabelLocked(gate.GateID),
-			e.gateLabelLocked(ordered[0].GateID),
+			e.gateLabelLocked(ordered[sfIdx].GateID),
 		)
 	}
 
@@ -193,19 +194,28 @@ func (e *Engine) applyCrossingLocked(pilot domain.PilotSlot, gate domain.TrackGa
 	}
 
 	// 4. Sequential track order: missing intermediate gates is allowed, but sector gates
-	// must advance strictly forward around the loop before returning to Start/Finish.
+	// must advance strictly forward around the loop from Start/Finish before returning to Start/Finish.
 	if !isSF && prog.lapStartUs != 0 && prog.lastGateID != 0 && len(ordered) >= 2 {
+		baseIdx := 0
+		if sfIdx >= 0 {
+			baseIdx = sfIdx
+		}
 		lastIdx := indexOfGate(ordered, prog.lastGateID)
 		candIdx := indexOfGate(ordered, gate.GateID)
-		if lastIdx >= 0 && candIdx >= 0 && candIdx <= lastIdx {
-			nextIdx := (lastIdx + 1) % len(ordered)
-			return reject(
-				domain.FilterOutOfOrder,
-				"%s out of track order after %s (expecting %s)",
-				e.gateLabelLocked(gate.GateID),
-				e.gateLabelLocked(prog.lastGateID),
-				e.gateLabelLocked(ordered[nextIdx].GateID),
-			)
+		if lastIdx >= 0 && candIdx >= 0 {
+			n := len(ordered)
+			lastPos := (lastIdx - baseIdx + n) % n
+			candPos := (candIdx - baseIdx + n) % n
+			if candPos <= lastPos {
+				nextIdx := (lastIdx + 1) % n
+				return reject(
+					domain.FilterOutOfOrder,
+					"%s out of track order after %s (expecting %s)",
+					e.gateLabelLocked(gate.GateID),
+					e.gateLabelLocked(prog.lastGateID),
+					e.gateLabelLocked(ordered[nextIdx].GateID),
+				)
+			}
 		}
 	}
 

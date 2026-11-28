@@ -1132,8 +1132,11 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(formatSpokenHeatLabel({ id: "Q2-3", shortLabel: "Q2-H3" })).toBe(
       "Qualifying Round 2, Heat 3"
     );
+    expect(formatSpokenHeatLabel({ id: "CTA-1", shortLabel: "CTA-H1" })).toBe(
+      "Chase the Ace, Heat 1"
+    );
     expect(formatSpokenHeatLabel({ id: "CTA-1", shortLabel: "CTA-G1" })).toBe(
-      "Chase the Ace, Game 1"
+      "Chase the Ace, Heat 1"
     );
     expect(formatSpokenHeatLabel({ id: "W1-2", shortLabel: "W1-H2" })).toBe(
       "Winners Round 1, Heat 2"

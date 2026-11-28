@@ -579,9 +579,30 @@ const RACE_TEMPLATES: TemplateCardSpec[] = [
   {
     id: "qual_ladder_mains",
     title: "Qualifying + Ladder Mains",
-    tag: "Bump-Up Mains",
+    tag: "Chapter Mains",
     stagesHint: "Qualifying -> C-Main -> B-Main -> A-Main",
-    desc: "RotorHazard-style bump-up ladder: lower mains race first and top finishers bump up into the next Main all the way to A-Main.",
+    desc: "Chapter bump-up ladder: timed qualifying seeds C-Main, B-Main, and A-Main. Lower mains race first and top finishers bump up all the way to A-Main.",
+  },
+  {
+    id: "qual_multigp_mains",
+    title: "Qualifying + MultiGP Mains",
+    tag: "MultiGP Mains",
+    stagesHint: "Qualifying -> B-Main / A-Main Double Elim",
+    desc: "MultiGP Championship cascading Double Elimination brackets: lower Mains run Double Elimination and top finishers bump up into the next Main bracket.",
+  },
+  {
+    id: "ladder_mains",
+    title: "Ladder Mains",
+    tag: "Chapter Mains",
+    stagesHint: "C-Main -> B-Main -> A-Main",
+    desc: "Direct bump-up ladder mains without qualifying: lower mains race first and top finishers bump up into the next Main up to A-Main.",
+  },
+  {
+    id: "multigp_mains",
+    title: "MultiGP Mains",
+    tag: "MultiGP Mains",
+    stagesHint: "B-Main -> A-Main Double Elim",
+    desc: "Direct cascading Double Elimination Mains without qualifying: top finishers from lower Main brackets bump up into A-Main.",
   },
   {
     id: "single_elimination",
@@ -596,13 +617,6 @@ const RACE_TEMPLATES: TemplateCardSpec[] = [
     tag: "Qual + Knockout",
     stagesHint: "Qualifying -> Single Elimination",
     desc: "Qualifying rounds rank pilots by Best 3 Consecutive Laps, then seed into a Single Elimination knockout bracket.",
-  },
-  {
-    id: "qual_mains",
-    title: "Qualifying + A/B/C Mains",
-    tag: "Division Mains",
-    stagesHint: "Qualifying -> A/B/C Mains",
-    desc: "Qualifying heats sort pilots into parallel A, B, and C Main divisions scored by points.",
   },
   {
     id: "chase_the_ace",
@@ -638,13 +652,6 @@ const RACE_TEMPLATES: TemplateCardSpec[] = [
     tag: "Qualifying",
     stagesHint: "Qualifying Rounds",
     desc: "Pre-scheduled multi-round qualifying heats ranked by Fastest 3 Consecutive Laps.",
-  },
-  {
-    id: "cpq_mains",
-    title: "Qualifier + A/B/C Mains",
-    tag: "Qual + Mains",
-    stagesHint: "Qualifier -> A/B/C Mains",
-    desc: "Qualifying heats ranked by Fastest 3 Consecutive Laps sort pilots by pace into A, B, and C Main finals divisions.",
   },
 ];
 
@@ -4792,7 +4799,6 @@ export class RacesView extends Component {
         { id: "fmt:zippyq_qualifier", label: "ZippyQ Qualifier", iconHtml: icons.zap(15) },
         { id: "fmt:single_elimination", label: "Single Elimination", iconHtml: icons.checkered(15) },
         { id: "fmt:double_elimination", label: "Double Elimination", iconHtml: icons.bracket(15) },
-        { id: "fmt:points_mains", label: "Points / Mains", iconHtml: icons.trophy(15) },
         { id: "fmt:custom", label: "Custom Stage", iconHtml: icons.plus(15) }
       );
     } else if (mode === "edit") {
@@ -4802,7 +4808,6 @@ export class RacesView extends Component {
         { id: "node:open_qualifier", label: "Open Qualifier", iconHtml: icons.zap(15) },
         { id: "node:zippyq_qualifier", label: "ZippyQ", iconHtml: icons.zap(15) },
         { id: "node:race", label: "Race Round", iconHtml: icons.checkered(15) },
-        { id: "node:points_mains", label: "Points Round", iconHtml: icons.layers(15) },
         { id: "node:finals", label: "Finals", iconHtml: icons.trophy(15) }
       );
       if (!isRootStage(race, viewStage) && !this.editPilotsPanel.visible) {
@@ -7788,6 +7793,20 @@ export class RacesView extends Component {
     const lifecycle: RaceLifecycle = race.lifecycle ?? (race.isComplete ? "completed" : "draft");
     const isEmergency = Boolean(race.emergencyStopped);
 
+    // On the Run tab of a configured race with heats, Race Control already displays the heat/lifecycle
+    // status pill and header controls; suppressing the redundant Idle/Completed banner prevents vertical
+    // height shifts that push the Flight Line panel out of view across heat transitions.
+    if (
+      inRunView &&
+      isRaceConfigured(race) &&
+      race.heats.length > 0 &&
+      !isEmergency &&
+      lifecycle !== "paused" &&
+      lifecycle !== "scrapped"
+    ) {
+      return { barCls: "is-ws-standby", standbyHtml: "" };
+    }
+
     let toneCls = "is-idle";
     let pillText = "Idle";
     let msgText = "Race is idle - laps aren't counting";
@@ -8812,11 +8831,6 @@ export class RacesView extends Component {
           disabled: maxStagesReached,
         },
         {
-          labelHtml: `<span class="rc-fab-label">Points / Mains</span>`,
-          btnHtml: `<button type="button" class="rc-fab-btn" data-fmt-add-stage="points_mains" ${maxStagesReached ? "disabled" : ""} title="Add Points / A-B-C Mains Stage">${icons.trophy(16)}</button>`,
-          disabled: maxStagesReached,
-        },
-        {
           labelHtml: `<span class="rc-fab-label">Custom Stage</span>`,
           btnHtml: `<button type="button" class="rc-fab-btn" data-fmt-add-stage="custom" ${maxStagesReached ? "disabled" : ""} title="Add Custom Stage">${icons.plus(16)}</button>`,
           disabled: maxStagesReached,
@@ -8839,10 +8853,6 @@ export class RacesView extends Component {
         {
           labelHtml: `<span class="rc-fab-label">Race Round</span>`,
           btnHtml: `<button type="button" class="rc-fab-btn" data-rc-add-node="race" title="Add Head-to-Head Race Round">${icons.checkered(16)}</button>`,
-        },
-        {
-          labelHtml: `<span class="rc-fab-label">Points Round</span>`,
-          btnHtml: `<button type="button" class="rc-fab-btn" data-rc-add-node="points_mains" title="Add Points Round">${icons.layers(16)}</button>`,
         },
         {
           labelHtml: `<span class="rc-fab-label">Finals</span>`,
@@ -12170,7 +12180,7 @@ export class RacesView extends Component {
         }
         rowsHtml.push(`
           <tr class="rc-std-group-row tone-${grp.tone}">
-            <td colspan="7">
+            <td colspan="6">
               <div class="rc-std-group-bar">
                 <span class="rc-std-group-label">${esc(grp.label)}</span>
                 <span class="rc-std-group-count mono">${countInGroup}</span>
@@ -12192,7 +12202,6 @@ export class RacesView extends Component {
             </div>
           </td>
           <td class="mono rc-std-col-wh">${st.wins}${st.aceWins > 0 ? `(${st.aceWins}★)` : ""}/${st.heatsFlown}</td>
-          <td class="mono rc-std-col-secondary">${st.points}</td>
           <td class="mono rc-std-col-secondary">${st.totalLaps}</td>
           <td class="mono">${formatShortSec(st.bestLapSec)}</td>
           <td class="mono">${formatShortSec(st.bestConsecutive3Sec)}</td>
@@ -12207,7 +12216,6 @@ export class RacesView extends Component {
               <th style="width:34px">#</th>
               <th>Pilot</th>
               <th class="rc-std-col-wh" title="Wins / Heats Flown">W/H</th>
-              <th class="rc-std-col-secondary">Pts</th>
               <th class="rc-std-col-secondary">Laps</th>
               <th>Best</th>
               <th>3-Lap</th>

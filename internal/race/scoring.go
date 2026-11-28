@@ -7,17 +7,21 @@ import (
 	"slaprf/internal/domain"
 )
 
-var defaultPointsTable = []int{10, 6, 4, 2, 1, 1, 1, 1}
-
-// PointsForPosition returns championship points awarded for 1-based finishing position.
-func PointsForPosition(pos int, status domain.PilotHeatStatus) int {
+// PointsForPosition returns MultiGP per-heat slot points for 1-based finishing position
+// (`Points = FieldSize - Position + 1`, minimum 1; 0 for DNS/DQ).
+func PointsForPosition(pos int, status domain.PilotHeatStatus, fieldSize ...int) int {
 	if status == domain.PilotHeatDQ || status == domain.PilotHeatDNS || pos <= 0 {
 		return 0
 	}
-	if pos-1 < len(defaultPointsTable) {
-		return defaultPointsTable[pos-1]
+	n := 6
+	if len(fieldSize) > 0 && fieldSize[0] > 0 {
+		n = fieldSize[0]
 	}
-	return 1
+	pts := n - pos + 1
+	if pts < 1 {
+		pts = 1
+	}
+	return pts
 }
 
 // RecomputeHeat derives every seat's laps, split times, consecutive-3 window, rank, points, and
@@ -340,6 +344,8 @@ func rankHeatSeats(heat *domain.RaceHeat, qualMetric domain.QualifyingMetric) {
 	// Apply explicit ManualPosition slots cleanly if only one or some seats were manually positioned
 	ordered := applyManualSlotOverrides(activeIdx, heat.Seats)
 
+	fieldSize := len(ordered)
+	heatSettled := heat.State == domain.HeatFinished || heat.State == domain.HeatConfirmed
 	for rankIdx, seatIdx := range ordered {
 		pos := rankIdx + 1
 		s := &heat.Seats[seatIdx]
@@ -349,11 +355,8 @@ func rankHeatSeats(heat *domain.RaceHeat, qualMetric domain.QualifyingMetric) {
 			s.Advances = false
 			continue
 		}
-		if heat.State == domain.HeatFinished || heat.State == domain.HeatConfirmed || s.LapsCompleted > 0 || len(s.Crossings) > 0 {
-			s.Points = PointsForPosition(pos, s.Status)
-			if s.HoleshotWinner {
-				s.Points += 1
-			}
+		if heatSettled || s.LapsCompleted > 0 || len(s.Crossings) > 0 {
+			s.Points = PointsForPosition(pos, s.Status, fieldSize)
 		}
 		if heat.ExpectedWinners > 0 && pos <= heat.ExpectedWinners {
 			s.Advances = true
@@ -429,6 +432,8 @@ func applyManualSlotOverrides(sorted []int, seats []domain.HeatSeat) []int {
 
 func compareQualifyingSeats(a, b *domain.HeatSeat, metric domain.QualifyingMetric) bool {
 	switch metric {
+	case domain.QualMetricPoints:
+		return compareHeadsUpSeats(a, b)
 	case domain.QualMetricBestLap:
 		if (a.BestLapSec > 0) != (b.BestLapSec > 0) {
 			return a.BestLapSec > 0

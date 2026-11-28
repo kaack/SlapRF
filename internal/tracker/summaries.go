@@ -43,9 +43,13 @@ func (e *Engine) computeSummariesLocked() []domain.PilotTrackSummary {
 		var theoreticalBest float64
 		allSectorsHaveBest := true
 
+		startIdx := startFinishGateIndex(ordered)
+		if startIdx < 0 {
+			startIdx = 0
+		}
 		for sIdx := 1; sIdx <= numSectors; sIdx++ {
-			fromGate := ordered[(sIdx-1)%numSectors].GateID
-			toGate := ordered[sIdx%numSectors].GateID
+			fromGate := ordered[(startIdx+sIdx-1)%numSectors].GateID
+			toGate := ordered[(startIdx+sIdx)%numSectors].GateID
 			hist := e.sectorHistory[sectorKey(pilot.SlotIndex, pairKey(fromGate, toGate))]
 			stat := domain.SectorBottleneckStat{
 				SectorIndex: sIdx,

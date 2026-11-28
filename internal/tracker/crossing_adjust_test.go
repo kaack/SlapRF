@@ -296,3 +296,95 @@ func TestPracticeSessionManualBreakSplitsDeadAirPhantomLap(t *testing.T) {
 		t.Fatalf("expected 3 laps after deleting break, got %d", len(psRestored.Sessions[len(psRestored.Sessions)-1].Laps))
 	}
 }
+
+func TestCircularSectorOrderWhenStartGateIsNotFirst(t *testing.T) {
+	e := NewEngine()
+	e.mu.Lock()
+	e.gates = []domain.TrackGate{
+		{GateID: 1, Name: "T1", Role: domain.GateRoleSectorGate, TrackOrder: 0, AssignedTimerID: 2},
+		{GateID: 2, Name: "T2", Role: domain.GateRoleStartFinish, TrackOrder: 1, AssignedTimerID: 3},
+		{GateID: 3, Name: "T3", Role: domain.GateRoleSectorGate, TrackOrder: 2, AssignedTimerID: 4},
+	}
+	pilot := e.pilots[0]
+	emitLive := func(gateID uint8, tsUs uint64) crossingOutcome {
+		var gate domain.TrackGate
+		for _, g := range e.gates {
+			if g.GateID == gateID {
+				gate = g
+				break
+			}
+		}
+		ev := domain.GateCrossingEvent{
+			EventID:       uint64(tsUs / 1000),
+			TimestampUs:   tsUs,
+			GateID:        gateID,
+			GateName:      gate.Name,
+			SlotIndex:     pilot.SlotIndex,
+			Callsign:      pilot.Callsign,
+			FrequencyMHz:  5880,
+			PeakRSSIDbm:   -55.0,
+			IsStartFinish: gate.Role == domain.GateRoleStartFinish,
+		}
+		out := e.applyCrossingLocked(pilot, gate, ev)
+		if out.rejected == nil {
+			e.crossings = append(e.crossings, ev)
+			if out.lap != nil {
+				e.laps = append(e.laps, *out.lap)
+			}
+		}
+		return out
+	}
+
+	// Crossing T1 before Start/Finish (T2) should be rejected waiting for lap start.
+	if out := emitLive(1, 5_000_000); out.rejected == nil || out.rejected.Reason != domain.FilterOutOfOrder {
+		t.Fatalf("expected T1 before T2 Start/Finish to be rejected OUT_OF_ORDER, got %+v", out.rejected)
+	}
+
+	// Full circular lap starting at #2 (T2): T2 (10s) -> T3 (14s) -> T1 (18s) -> T2 (22s).
+	if out := emitLive(2, 10_000_000); out.rejected != nil {
+		t.Fatalf("unexpected rejection at T2 start: %+v", out.rejected)
+	}
+	if out := emitLive(3, 14_000_000); out.rejected != nil {
+		t.Fatalf("unexpected rejection at T3 sector 1: %+v", out.rejected)
+	}
+	if out := emitLive(1, 18_000_000); out.rejected != nil {
+		t.Fatalf("expected circular wrap to T1 (#1 after #3) to be accepted, got rejection: %+v", out.rejected)
+	}
+	// Out-of-order backtrack from T1 (#1) to T3 (#3) without crossing Start/Finish (#2) must be rejected.
+	if out := emitLive(3, 20_000_000); out.rejected == nil || out.rejected.Reason != domain.FilterOutOfOrder {
+		t.Fatalf("expected backtrack T1 -> T3 before T2 finish to be rejected OUT_OF_ORDER, got %+v", out.rejected)
+	}
+	finish := emitLive(2, 22_000_000)
+	if finish.rejected != nil || finish.lap == nil {
+		t.Fatalf("expected completed lap at T2 finish, got rejected=%+v lap=%+v", finish.rejected, finish.lap)
+	}
+	if len(finish.lap.Sectors) != 3 {
+		t.Fatalf("expected all 3 circular sectors on completed lap, got %d: %+v", len(finish.lap.Sectors), finish.lap.Sectors)
+	}
+	if finish.lap.Sectors[0].FromGateID != 2 || finish.lap.Sectors[0].ToGateID != 3 ||
+		finish.lap.Sectors[1].FromGateID != 3 || finish.lap.Sectors[1].ToGateID != 1 ||
+		finish.lap.Sectors[2].FromGateID != 1 || finish.lap.Sectors[2].ToGateID != 2 {
+		t.Fatalf("unexpected sector sequence: %+v", finish.lap.Sectors)
+	}
+
+	// Replay adjustment must also preserve all 3 circular sectors without OUT_OF_ORDER rejections.
+	replayedCrossings, replayedLaps := e.replayPilotCrossingsLocked(
+		e.crossings,
+		e.laps,
+		e.orderedGatesLocked(),
+		e.detected,
+		e.rules,
+		pilot.SlotIndex,
+		pilot.Callsign,
+	)
+	e.mu.Unlock()
+
+	for _, c := range replayedCrossings {
+		if c.InvalidReason != "" {
+			t.Fatalf("unexpected invalid crossing on replay: %+v", c)
+		}
+	}
+	if len(replayedLaps) != 1 || len(replayedLaps[0].Sectors) != 3 {
+		t.Fatalf("expected 1 replayed lap with 3 sectors, got %+v", replayedLaps)
+	}
+}

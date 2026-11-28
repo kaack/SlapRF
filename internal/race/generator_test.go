@@ -504,16 +504,127 @@ func TestFormatHeatShortLabel(t *testing.T) {
 		{"C1", "C-H1"},
 		{"A2", "A2-H1"},
 		{"GF-1", "GF-H1"},
-		{"CTA-1", "CTA-G1"},
-		{"CTA-2", "CTA-G2"},
-		{"CTA-G2", "CTA-G2"},
+		{"CTA-1", "CTA-H1"},
+		{"CTA-2", "CTA-H2"},
+		{"CTA-G2", "CTA-H2"},
+		{"CTA-H2", "CTA-H2"},
 		{"OQ-1", "OQ-H1"},
 		{"S2-W1-1", "S2-W1-H1"},
-		{"S2-CTA-1", "S2-CTA-G1"},
+		{"S2-CTA-1", "S2-CTA-H1"},
 	}
 	for _, tc := range cases {
 		if got := FormatHeatShortLabel(tc.id); got != tc.want {
 			t.Errorf("FormatHeatShortLabel(%q) = %q, want %q", tc.id, got, tc.want)
+		}
+	}
+}
+
+func TestFourPilotDoubleEliminationBracket(t *testing.T) {
+	for _, finalsFmt := range []domain.FinalsFormat{domain.FinalsChaseTheAce, domain.FinalsSingle} {
+		roster := makeTestRoster(4)
+		cfg := domain.DefaultRaceSetupConfig()
+		cfg.Structure = domain.StructureSingleStage
+		cfg.MainFormat = domain.FormatDoubleElimination
+		cfg.FinalsFormat = finalsFmt
+		cfg.PilotsPerHeat = 4
+
+		st := GenerateTournament(cfg, roster, 42)
+		wantFinalID := "GF-1"
+		if finalsFmt == domain.FinalsChaseTheAce {
+			wantFinalID = "CTA-1"
+		}
+		wantIDs := []string{"W1-1", "W2-1", "L1-1", "W3-1", "L2-1", wantFinalID}
+		if len(st.Heats) != len(wantIDs) {
+			t.Fatalf("finalsFmt=%s: expected %d heats %v, got %d heats %+v", finalsFmt, len(wantIDs), wantIDs, len(st.Heats), st.Heats)
+		}
+		for i, wid := range wantIDs {
+			if st.Heats[i].ID != wid {
+				t.Fatalf("finalsFmt=%s: heat[%d].ID = %q, want %q", finalsFmt, i, st.Heats[i].ID, wid)
+			}
+		}
+		if st.Heats[0].ExpectedWinners != 3 {
+			t.Fatalf("expected W1-1 ExpectedWinners=3 (top 3 advance, 4th drops), got %d", st.Heats[0].ExpectedWinners)
+		}
+		if st.Heats[1].ExpectedWinners != 2 {
+			t.Fatalf("expected W2-1 ExpectedWinners=2 (top 2 advance, 3rd drops), got %d", st.Heats[1].ExpectedWinners)
+		}
+		if st.Heats[3].ExpectedWinners != 1 {
+			t.Fatalf("expected W3-1 ExpectedWinners=1 (1st to Finals, 2nd drops to L2), got %d", st.Heats[3].ExpectedWinners)
+		}
+
+		// Run the entire 4-pilot Double Elimination tournament to completion and verify every pilot gets 2 losses before elimination!
+		for step := 0; step < 12 && !st.IsComplete; step++ {
+			progressed := false
+			for i := range st.Heats {
+				if st.Heats[i].State == domain.HeatReady {
+					simulateConfirmBySeed(&st.Heats[i], cfg)
+					progressed = true
+					break
+				}
+			}
+			ResolveTournament(&st, roster)
+			if !progressed {
+				break
+			}
+		}
+		if !st.IsComplete || st.ChampionSlotIndex != 1 {
+			t.Fatalf("finalsFmt=%s: expected tournament complete with Seed #1 champion, got complete=%v champ=%d", finalsFmt, st.IsComplete, st.ChampionSlotIndex)
+		}
+	}
+
+	// Verify 2-pilot Double Elimination collapses directly into a Chase the Ace Final (CTA-1, First to 2 Wins).
+	{
+		roster2 := makeTestRoster(2)
+		cfg2 := domain.DefaultRaceSetupConfig()
+		cfg2.Structure = domain.StructureSingleStage
+		cfg2.MainFormat = domain.FormatDoubleElimination
+		cfg2.FinalsFormat = domain.FinalsSingle
+		cfg2.PilotsPerHeat = 4
+		st2 := GenerateTournament(cfg2, roster2, 42)
+		if len(st2.Heats) != 1 || st2.Heats[0].ID != "CTA-1" {
+			t.Fatalf("2-pilot DE: expected single CTA-1 final, got %+v", st2.Heats)
+		}
+	}
+
+	// Verify 3-pilot Double Elimination: W1 (3 -> top 2 to W2, 3rd to L1), W2 (2 -> 1st to Finals, 2nd to L1), L1 (2 -> 1st to Finals), 1v1 Finals.
+	{
+		roster3 := makeTestRoster(3)
+		cfg3 := domain.DefaultRaceSetupConfig()
+		cfg3.Structure = domain.StructureSingleStage
+		cfg3.MainFormat = domain.FormatDoubleElimination
+		cfg3.FinalsFormat = domain.FinalsChaseTheAce
+		cfg3.PilotsPerHeat = 4
+		st3 := GenerateTournament(cfg3, roster3, 42)
+		want3 := []string{"W1-1", "W2-1", "L1-1", "CTA-1"}
+		if len(st3.Heats) != len(want3) {
+			t.Fatalf("3-pilot DE: expected %v, got %+v", want3, st3.Heats)
+		}
+		for i, wid := range want3 {
+			if st3.Heats[i].ID != wid {
+				t.Fatalf("3-pilot DE heat[%d] = %q, want %q", i, st3.Heats[i].ID, wid)
+			}
+		}
+	}
+
+	// Verify 5-pilot Double Elimination splits Round 1 into a heat of 3 and a heat of 2 (never a solo pilot heat).
+	{
+		roster5 := makeTestRoster(5)
+		cfg5 := domain.DefaultRaceSetupConfig()
+		cfg5.Structure = domain.StructureSingleStage
+		cfg5.MainFormat = domain.FormatDoubleElimination
+		cfg5.PilotsPerHeat = 4
+		st5 := GenerateTournament(cfg5, roster5, 42)
+		filled := func(h domain.RaceHeat) int {
+			cnt := 0
+			for _, s := range h.Seats {
+				if s.PilotSlotIndex > 0 {
+					cnt++
+				}
+			}
+			return cnt
+		}
+		if len(st5.Heats) < 2 || filled(st5.Heats[0])+filled(st5.Heats[1]) != 5 || filled(st5.Heats[0]) < 2 || filled(st5.Heats[1]) < 2 {
+			t.Fatalf("5-pilot DE expected 3+2 split across W1-1 and W1-2, got %d and %d", filled(st5.Heats[0]), filled(st5.Heats[1]))
 		}
 	}
 }

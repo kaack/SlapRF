@@ -7635,6 +7635,7 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
 }
 .debug-waterfall-section {
   margin-top: 0;
+  scroll-margin-top: calc(var(--topbar-h) + 20px);
 }
 .debug-waterfall-head {
   display: flex;
@@ -9200,7 +9201,7 @@ html[data-theme="light"] .net-mnode.is-selected {
 .race-cockpit {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 .rc-panel-hdr-sep {
   width: 1px;
@@ -9400,12 +9401,14 @@ html[data-theme="light"] .net-mnode.is-selected {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
-  min-height: 15px;
+  height: 18px;
+  min-height: 18px;
 }
 .race-clock-sub {
   font-size: 12px;
+  line-height: 18px;
   color: var(--text-3);
 }
 .race-clock-bar {
@@ -9426,7 +9429,7 @@ html[data-theme="light"] .net-mnode.is-selected {
   align-items: center;
   gap: 9px;
   min-height: 36px;
-  padding: 7px 12px;
+  padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
@@ -9481,7 +9484,7 @@ html[data-theme="light"] .net-mnode.is-selected {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: 10px;
 }
 .race-cockpit-bottom > div:first-child:empty {
   display: none;
@@ -9489,7 +9492,9 @@ html[data-theme="light"] .net-mnode.is-selected {
 
 .race-transport-bar {
   order: 2;
-  padding-top: 13px;
+  padding-top: 10px;
+  min-height: 46px;
+  box-sizing: border-box;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -9580,6 +9585,46 @@ html[data-theme="light"] .net-mnode.is-selected {
   border-color: rgba(251, 113, 133, 0.55);
   background: rgba(251, 113, 133, 0.16);
   color: var(--bad);
+}
+
+@media (min-width: 861px) {
+  .race-cockpit-top {
+    flex-wrap: nowrap;
+  }
+  .race-cockpit-meta {
+    min-width: 0;
+  }
+  .race-cockpit-title-row {
+    flex-wrap: nowrap;
+    min-height: 28px;
+  }
+  .race-cockpit-title-row h2 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .race-cockpit-rules {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .race-cockpit-bottom > .race-controller-strip,
+  .race-cockpit > .race-cockpit-notice:not(.is-placeholder) {
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    overflow: hidden;
+  }
+  .race-cockpit-bottom > .race-controller-strip .race-controller-strip-text,
+  .race-cockpit > .race-cockpit-notice .race-cockpit-notice-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .race-transport-bar {
+    flex-wrap: nowrap;
+  }
 }
 
 .race-controller-strip {
@@ -10583,7 +10628,8 @@ tr.is-selected-row td {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-3);
@@ -10592,11 +10638,19 @@ tr.is-selected-row td {
 .bkt-card-id {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.bkt-card-id > strong {
+  white-space: nowrap;
 }
 .bkt-order {
   color: var(--text-3);
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .bkt-div-pill {
   padding: 1px 6px;
@@ -10606,10 +10660,21 @@ tr.is-selected-row td {
   color: var(--text);
   font-size: 10.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .bkt-seats {
   display: flex;
   flex-direction: column;
+}
+.bkt-cta-spawn-note {
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-3) 50%, var(--surface-2));
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
 }
 .bkt-seat {
   display: flex;
@@ -10929,6 +10994,8 @@ tr.is-away-pilot td {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .bkt-seat.is-editable-seat {
   gap: 5px;
@@ -11075,7 +11142,9 @@ tr.is-away-pilot td {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border-color: var(--border-strong);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   animation: slaprf-modal-card-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -14357,7 +14426,7 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   max-height: none;
 }
 .rc-panel-body.is-cockpit-body {
-  padding: 16px 20px 15px;
+  padding: 12px 20px 12px;
   overflow: visible;
 }
 .rc-canvas-panel.is-heatline-panel {

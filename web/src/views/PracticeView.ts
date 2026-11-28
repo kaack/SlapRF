@@ -257,14 +257,14 @@ export class PracticeView extends Component {
             <div class="sched-lineup-wrap rc-topleft-scroll-wrap">
               <button type="button" class="sched-lineup-cue is-left" data-lineup-scroll="-1" aria-label="Scroll tabs left" title="Scroll left" hidden>${icons.chevronLeft(14)}</button>
               <div class="rc-topleft-seg sched-lineup" role="tablist" aria-label="Practice workspace mode" data-fit-lineup>
-                <button type="button" role="tab" aria-selected="true" class="rc-topleft-btn rc-mode-btn is-active" data-practice-mobile-tab="overview">
-                  ${icons.flag(15)}<span>Run</span>
+                <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="track">
+                  ${icons.gate(15)}<span>Track</span>
                 </button>
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="pilots">
                   ${icons.pilot(15)}<span>Pilots</span>
                 </button>
-                <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="track">
-                  ${icons.gate(15)}<span>Track</span>
+                <button type="button" role="tab" aria-selected="true" class="rc-topleft-btn rc-mode-btn is-active" data-practice-mobile-tab="overview">
+                  ${icons.flag(15)}<span>Run</span>
                 </button>
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="laps">
                   ${icons.timer(15)}<span>Laps</span>
@@ -546,14 +546,16 @@ export class PracticeView extends Component {
       this.pilotPopoverOpen = false;
       closeActivePracticeLapEditorModal();
     } else if (enteringSession) {
-      this.mobilePracticeTab = "overview";
+      const initialPane: MobilePracticeTab =
+        this.trackEditorStore.nodes.length === 0 ? "track" : "overview";
+      this.mobilePracticeTab = initialPane;
       if (this.store.liveFocus !== null) {
         this.store.setLiveFocus(null);
       }
       const wsEl = this.slot("workspace");
-      wsEl.dataset.mobilePracticeView = "overview";
+      wsEl.dataset.mobilePracticeView = initialPane;
       wsEl.querySelectorAll<HTMLElement>("[data-practice-mobile-tab]").forEach((btn) => {
-        const active = btn.dataset.practiceMobileTab === "overview";
+        const active = btn.dataset.practiceMobileTab === initialPane;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-selected", active ? "true" : "false");
       });

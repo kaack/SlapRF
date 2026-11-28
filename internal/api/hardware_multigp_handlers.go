@@ -187,6 +187,7 @@ func (s *Server) handlePatchSim(w http.ResponseWriter, r *http.Request) {
 		SpeedMultiplier *int   `json:"speedMultiplier,omitempty"`
 		TrackWalker     *bool  `json:"trackWalker,omitempty"`
 		Seed            *int64 `json:"seed,omitempty"`
+		ClearTrack      *bool  `json:"clearTrack,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -194,6 +195,9 @@ func (s *Server) handlePatchSim(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Seed != nil {
 		s.simulator.SetSeed(*body.Seed)
+	}
+	if body.ClearTrack != nil && *body.ClearTrack {
+		s.simulator.ClearTrack()
 	}
 	if body.Running != nil && s.simulator.IsRunning() != *body.Running {
 		s.simulator.SetRunning(*body.Running)

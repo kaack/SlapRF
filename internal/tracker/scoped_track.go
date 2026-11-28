@@ -132,10 +132,7 @@ func (e *Engine) enrichTrackGatesLocked(gates []domain.TrackGate) []domain.Track
 // 1-gate Start/Finish layout bound to the primary connected timer (or empty if no timer is online).
 func (e *Engine) defaultNewTrackGatesLocked() []domain.TrackGate {
 	if e.isSimEngine {
-		if len(e.gates) > 0 {
-			return e.snapshotOrderedGatesLocked()
-		}
-		return e.defaultTrackSliceForModeLocked(true)
+		return e.snapshotOrderedGatesLocked()
 	}
 	// Real hardware mode: auto-bind at most 1 online primary timer as Start/Finish (or empty if disconnected).
 	isPrimaryHub := domain.IsSlapRFPrimaryGateHubMode(e.timingHardwareMode)

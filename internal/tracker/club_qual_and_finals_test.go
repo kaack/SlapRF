@@ -156,12 +156,12 @@ func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testi
 			ctaHeat = &st.Heats[i]
 		}
 	}
-	if ctaHeat == nil || ctaHeat.ShortLabel != "CTA-G1" {
-		t.Fatalf("expected CTA-1 with ShortLabel=CTA-G1, got %+v", ctaHeat)
+	if ctaHeat == nil || ctaHeat.ShortLabel != "CTA-H1" {
+		t.Fatalf("expected CTA-1 with ShortLabel=CTA-H1, got %+v", ctaHeat)
 	}
 	origSeed2Pilot := ctaHeat.Seats[1].PilotSlotIndex
 	if origSeed2Pilot <= 0 {
-		t.Fatalf("expected Seed #2 seated in CTA-G1, got %+v", ctaHeat.Seats)
+		t.Fatalf("expected Seed #2 seated in CTA-H1, got %+v", ctaHeat.Seats)
 	}
 
 	// 3. Mark Seed #2 `away` (left early before Finals) -> active qualifiers shift up so all 4 Finals seats stay staged!
@@ -181,10 +181,10 @@ func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testi
 	}
 	for si, s := range ctaHeat.Seats {
 		if s.PilotSlotIndex == origSeed2Pilot {
-			t.Fatalf("expected departed pilot %d removed from unstarted CTA-G1 seat %d", origSeed2Pilot, si+1)
+			t.Fatalf("expected departed pilot %d removed from unstarted CTA-H1 seat %d", origSeed2Pilot, si+1)
 		}
 		if s.PilotSlotIndex <= 0 || s.Status != domain.PilotHeatStaged {
-			t.Fatalf("expected CTA-G1 seat %d filled & staged by promoted qualifier, got %+v", si+1, s)
+			t.Fatalf("expected CTA-H1 seat %d filled & staged by promoted qualifier, got %+v", si+1, s)
 		}
 	}
 
@@ -214,12 +214,12 @@ func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testi
 		if h.ShortLabel == "B-H1" {
 			hasBMain = true
 		}
-		if h.ShortLabel == "CTA-G1" {
+		if h.ShortLabel == "CTA-H1" {
 			hasAMainCTA = true
 		}
 	}
 	if confirmedQualCount != 4 || !hasBMain || !hasAMainCTA {
-		t.Fatalf("expected 4 confirmed qualifying heats preserved + B-H1 + CTA-G1, got confirmedQual=%d hasBMain=%v hasAMainCTA=%v", confirmedQualCount, hasBMain, hasAMainCTA)
+		t.Fatalf("expected 4 confirmed qualifying heats preserved + B-H1 + CTA-H1, got confirmedQual=%d hasBMain=%v hasAMainCTA=%v", confirmedQualCount, hasBMain, hasAMainCTA)
 	}
 }
 
@@ -258,8 +258,8 @@ func TestLegacyShortLabelRestoreAndRaceSettingsWhilePracticeActive(t *testing.T)
 		if h.ID == "Q1-1" && h.ShortLabel != "Q1-H1" {
 			t.Fatalf("expected restored Q1-1 ShortLabel upgraded to Q1-H1, got %q", h.ShortLabel)
 		}
-		if h.ID == "CTA-1" && h.ShortLabel != "CTA-G1" {
-			t.Fatalf("expected restored CTA-1 ShortLabel upgraded to CTA-G1, got %q", h.ShortLabel)
+		if h.ID == "CTA-1" && h.ShortLabel != "CTA-H1" {
+			t.Fatalf("expected restored CTA-1 ShortLabel upgraded to CTA-H1, got %q", h.ShortLabel)
 		}
 	}
 

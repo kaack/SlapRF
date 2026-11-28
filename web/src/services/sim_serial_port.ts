@@ -1055,10 +1055,7 @@ export class SimulatedSerialPort implements SerialPortLike {
           p.emitStatus();
           const d = p.descriptor();
           if (d?.isHub && d.poweredOn) {
-            const hellos = window.slaprfWasm?.flushSimHubHellos?.();
-            if (hellos && hellos.byteLength > 0) {
-              p.emitBytes(hellos);
-            }
+            flushSimHubHellosToPort(p);
           }
         }
       });

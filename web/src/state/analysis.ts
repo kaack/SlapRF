@@ -160,8 +160,10 @@ export interface SectionConsistency {
 }
 
 export function sectionConsistency(store: AppStore, slotIndex: number): SectionConsistency[] {
-  const gates = store.nodes;
-  if (gates.length === 0) return [];
+  const rawGates = store.nodes;
+  if (rawGates.length === 0) return [];
+  const sfIdx = rawGates.findIndex((p) => p.role === "START_FINISH");
+  const gates = sfIdx > 0 ? [...rawGates.slice(sfIdx), ...rawGates.slice(0, sfIdx)] : rawGates;
 
   const groups = new Map<string, { from: number; to: number; times: number[]; exits: number[]; bestExit: number; best: number }>();
   for (let i = 0; i < gates.length; i++) {
@@ -224,7 +226,9 @@ export interface SectionRecord {
 
 /** For every section of the track: each pilot's best, and who holds the record. */
 export function sectionRecords(store: AppStore): SectionRecord[] {
-  const gates = store.nodes;
+  const rawGates = store.nodes;
+  const sfIdx = rawGates.findIndex((p) => p.role === "START_FINISH");
+  const gates = sfIdx > 0 ? [...rawGates.slice(sfIdx), ...rawGates.slice(0, sfIdx)] : rawGates;
   const records: SectionRecord[] = gates.map((p, i) => {
     const to = gates[(i + 1) % gates.length];
     return { key: sectionKey(p.gateId, to.gateId), fromGateId: p.gateId, toGateId: to.gateId, bests: new Map(), recordSlot: null, recordSec: 0 };

@@ -287,7 +287,7 @@ export function openPracticeLapEditorModal(
 
   const initBounds = computeLapBounds(initSess);
   backdrop.innerHTML = `
-    <div class="slaprf-modal lap-editor-modal is-practice-signals-editor" role="dialog" aria-modal="true" aria-label="Lap RSSI Signal">
+    <div class="slaprf-modal card lap-editor-modal is-practice-signals-editor" role="dialog" aria-modal="true" aria-label="Lap RSSI Signal">
       <div class="slaprf-modal-head lap-ed-head" data-lap-ed-head></div>
       <div class="slaprf-modal-body lap-ed-body is-signals-editor-body">
         <div class="rc-signals-card-box">
@@ -302,6 +302,7 @@ export function openPracticeLapEditorModal(
 
   const headEl = backdrop.querySelector<HTMLElement>("[data-lap-ed-head]")!;
   const chartInnerEl = backdrop.querySelector<HTMLElement>("[data-lap-ed-chart-host]")!;
+  let lastHeaderHtml = "";
 
   const renderHeader = (): void => {
     const sess = getSession();
@@ -340,7 +341,7 @@ export function openPracticeLapEditorModal(
       : "Auto-label gate crossings on this lap in track order";
     const autoLabelText = isAutoLabeling ? "Labeling…" : "Auto-Label";
 
-    headEl.innerHTML = `
+    const nextHtml = `
       <div class="lap-ed-head-left">
         <h3>${esc(who)}${esc(lapPart)}</h3>
       </div>
@@ -359,6 +360,9 @@ export function openPracticeLapEditorModal(
           ${icons.close(15)}
         </button>
       </div>`;
+    if (nextHtml === lastHeaderHtml) return;
+    lastHeaderHtml = nextHtml;
+    headEl.innerHTML = nextHtml;
   };
 
   renderHeader();
@@ -404,6 +408,7 @@ export function openPracticeLapEditorModal(
   };
 
   let chartRef: PilotRssiChart | null = null;
+  let updateLastEditorSyncSig = (): void => {};
   const stepToAdjacentLap = (dir: -1 | 1): void => {
     const sess = getSession();
     if (!sess || !chartRef) return;
@@ -423,6 +428,7 @@ export function openPracticeLapEditorModal(
       },
       true
     );
+    updateLastEditorSyncSig();
   };
 
   const chart = new PilotRssiChart(chartInnerEl, reviewStore, scopedApi, {
@@ -552,6 +558,37 @@ export function openPracticeLapEditorModal(
     close();
   };
 
+  const computeEditorSyncSig = (): string => {
+    const sess = getSession();
+    if (!sess) return "none";
+    const bounds = computeLapBounds(sess);
+    const inWindowCrossings = (sess.crossings ?? [])
+      .filter(
+        (c) =>
+          c.slotIndex === selectedPilotSlot &&
+          c.timestampUs >= bounds.hardMinUs &&
+          c.timestampUs <= bounds.hardMaxUs
+      )
+      .map((c) => `${c.eventId}:${c.gateId}:${c.timestampUs}:${c.invalidReason || ""}`)
+      .join(",");
+    const pLaps = getPilotLaps(sess);
+    const curIdx = resolveCurrentLapIndex(sess);
+    const hasPrev = curIdx > 0;
+    const hasNext = curIdx >= 0 && curIdx + 1 < pLaps.length;
+    const breaksSig = (sess.breaks ?? [])
+      .filter((b) => b.slotIndex === selectedPilotSlot)
+      .map((b) => `${b.breakId}:${b.timestampUs}`)
+      .join(",");
+    const tReady = Boolean(
+      rootStore.mlStatus.teacher?.ready || (rootStore.mlStatus.teacher?.packs?.length ?? 0) > 0
+    );
+    return `${lockedLapId ?? ""}:${lockedLapNumber ?? ""}:${bounds.hardMinUs}:${bounds.hardMaxUs}:${bounds.passMinUs}:${bounds.passMaxUs}:${hasPrev ? 1 : 0}:${hasNext ? 1 : 0}:${tReady ? 1 : 0}:${breaksSig}:${inWindowCrossings}`;
+  };
+  let lastEditorSyncSig = computeEditorSyncSig();
+  updateLastEditorSyncSig = () => {
+    lastEditorSyncSig = computeEditorSyncSig();
+  };
+
   const unsubStore = rootStore.subscribe(["practice", "laps", "crossings", "ml"], () => {
     if (!document.body.contains(backdrop)) return;
     const sess = getSession();
@@ -561,6 +598,12 @@ export function openPracticeLapEditorModal(
       if (curIdx >= 0 && pLaps[curIdx]) {
         lockToLap(pLaps[curIdx]);
       }
+    }
+    renderHeader();
+    const nextSig = computeEditorSyncSig();
+    if (nextSig === lastEditorSyncSig) return;
+    lastEditorSyncSig = nextSig;
+    if (sess && (lockedLapId !== null || lockedLapNumber !== null)) {
       const nextBounds = computeLapBounds(sess);
       chart.setLapWindow({
         minUs: nextBounds.hardMinUs,
@@ -573,7 +616,6 @@ export function openPracticeLapEditorModal(
     } else {
       chart.renderControls();
     }
-    renderHeader();
   });
 
   const topbarEl = document.querySelector<HTMLElement>(".topbar");

@@ -1054,7 +1054,7 @@ func ReconcileStagesFromRoundContents(st *domain.RaceTournamentState, rounds []d
 }
 
 // UpgradeLegacyHeatShortLabels upgrades any raw heat IDs stored in `Heat.ShortLabel`
-// (for example `"Q1-1"` -> `"Q1-H1"`, `"CTA-1"` -> `"CTA-G1"`, `"OQ-1"` -> `"OQ-H1"`)
+// (for example `"Q1-1"` -> `"Q1-H1"`, `"CTA-1"` -> `"CTA-H1"`, `"OQ-1"` -> `"OQ-H1"`)
 // and feeder seat `SourceLabel` strings (`"1st · W1-1"` -> `"1st · W1-H1"`) on restored races.
 func UpgradeLegacyHeatShortLabels(st *domain.RaceTournamentState) {
 	if st == nil {
@@ -1069,6 +1069,9 @@ func UpgradeLegacyHeatShortLabels(st *domain.RaceTournamentState) {
 			if upgraded != "" && upgraded != h.ShortLabel {
 				h.ShortLabel = upgraded
 			}
+		}
+		if strings.Contains(h.Title, "Chase the Ace · Game ") {
+			h.Title = strings.Replace(h.Title, "Chase the Ace · Game ", "Chase the Ace · Heat ", 1)
 		}
 		for si := range h.Seats {
 			s := &h.Seats[si]

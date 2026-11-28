@@ -1994,6 +1994,7 @@ function renderWirePillsOverlay(
           <div
             class="bkt-wire-pill-wrap is-readonly is-invalid ${isBottom ? "is-bottom" : ""} ${isPortalWire ? "is-portal-wire" : ""}"
             data-wire-pill="${esc(conn.id)}"
+            data-wire-mode="${esc(conn.mode)}"
             title="${esc(cleanConnectionInvalidReason(conn.invalidReason))}"
           >
             <span class="bkt-wire-act-btn">${icons.siren(12)}</span>
@@ -2004,6 +2005,7 @@ function renderWirePillsOverlay(
         <div
           class="bkt-wire-pill-wrap ${isInvalid ? "is-invalid" : ""} ${isBottom ? "is-bottom" : ""} ${isPortalWire ? "is-portal-wire" : ""} ${isMenuOpen ? "is-open" : ""}"
           data-wire-pill="${esc(conn.id)}"
+          data-wire-mode="${esc(conn.mode)}"
           data-bkt-stop-select
         >
           <button
@@ -2274,15 +2276,22 @@ function renderHeatCard(
     !allStageHeats.some((oh) => oh.id !== heat.id && isChaseHeatId(oh.id));
   const reqAceWins = Math.max(2, aceWinsRequired || 2);
   const ctaSpawnNoteHtml = isFirstChaseGame
-    ? `<div class="bkt-cta-spawn-note" data-cta-spawn-note><span class="rc-lbl-full">Extra games (CTA-G2, CTA-G3...) spawn automatically after each confirmed heat until a contender reaches ${reqAceWins} wins.</span><span class="rc-lbl-short">CTA-G2+ auto-spawn (${reqAceWins}W)</span></div>`
+    ? `<div class="bkt-cta-spawn-note" data-cta-spawn-note><span class="rc-lbl-full">Extra heats (CTA-H2, CTA-H3...) spawn automatically after each confirmed heat until a contender reaches ${reqAceWins} wins.</span><span class="rc-lbl-short">CTA-H2+ auto-spawn (${reqAceWins}W)</span></div>`
     : "";
+
+  const rawCardLabel = heat.shortLabel || heat.id;
+  const divPrefix = heat.division ? `${heat.division}M-` : "";
+  const cardHeatLabel =
+    divPrefix && rawCardLabel.startsWith(divPrefix)
+      ? rawCardLabel.slice(divPrefix.length)
+      : rawCardLabel;
 
   return `
     <div class="bkt-card ${isSelected ? "is-selected" : ""} ${heatEditable ? "is-editable-card" : ""} state-${heat.state}" ${interactive ? `data-select-heat="${esc(heat.id)}" role="button" tabindex="0"` : ""} data-heat-card="${esc(heat.id)}">
       <div class="bkt-card-head">
         <div class="bkt-card-id">
           <span class="bkt-order mono">#${heat.order}</span>
-          <strong>${esc(heat.shortLabel || heat.id)}</strong>
+          <strong>${esc(cardHeatLabel)}</strong>
           ${heat.division ? `<span class="bkt-div-pill">${esc(heat.division)} Main</span>` : ""}
         </div>
         <div class="bkt-card-head-right">
@@ -2574,7 +2583,6 @@ function renderStage1HandoffNode(
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
   const activeMetricLabel =
     metricOptions.find((m) => m.value === curMetric)?.label ?? "Fastest 3 Consecutive Laps";
@@ -4975,15 +4983,15 @@ export function handleBracketEditEvent(
         options: [
           {
             id: "qual_ladder_mains",
-            label: `${curStruct === "qual_ladder_mains" ? "✓ " : ""}All Pilots · Bump-Up Mains (C → B → A)`,
+            label: `${curStruct === "qual_ladder_mains" ? "✓ " : ""}All Pilots · Chapter Bump-Up Mains (C → B → A)`,
             iconHtml: icons.trophy(15),
             title: "Every pilot races a Main; top finishers bump up into the next Main up to A-Main",
           },
           {
-            id: "qual_mains",
-            label: `${curStruct === "qual_mains" ? "✓ " : ""}All Pilots · A / B / C Division Mains`,
-            iconHtml: icons.layers(15),
-            title: "Split all qualified pilots into A-Main, B-Main, C-Main divisions",
+            id: "qual_multigp_mains",
+            label: `${race.templateId === "qual_multigp_mains" ? "✓ " : ""}All Pilots · MultiGP Double-Elim Mains`,
+            iconHtml: icons.bracket(15),
+            title: "Cascading Double Elimination Mains where top finishers bump up into the next Main bracket",
           },
           {
             id: "qual_chase_the_ace",
@@ -5738,6 +5746,7 @@ function updateCanvasWiresFromBoxes(
       if (!hitEl) {
         hitEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
         hitEl.setAttribute("data-wire-hit", conn.id);
+        hitEl.setAttribute("data-wire-mode", conn.mode);
         hitEl.setAttribute("class", `bkt-wire-hit${isInvalid ? " is-invalid" : ""}`);
         if (previewNode) {
           svg.insertBefore(hitEl, previewNode);
@@ -5748,6 +5757,9 @@ function updateCanvasWiresFromBoxes(
         const hitCls = `bkt-wire-hit${isInvalid ? " is-invalid" : ""}`;
         if (hitEl.getAttribute("class") !== hitCls) {
           hitEl.setAttribute("class", hitCls);
+        }
+        if (hitEl.getAttribute("data-wire-mode") !== conn.mode) {
+          hitEl.setAttribute("data-wire-mode", conn.mode);
         }
       }
       hitEl.setAttribute("d", d);
@@ -7275,15 +7287,8 @@ function buildRoundWireDropOptions(
         ? "Connect to a new Redemption / Race round"
         : "Connect to a new Head-to-Head Race round",
   };
-  const pointsOpt: WireDropOption = {
-    id: "points_mains",
-    label: "Points Round",
-    iconHtml: icons.layers(16),
-    title: "Connect to a Points-scored round",
-  };
-
   if (isPilotsInRoundId(fromRoundId)) {
-    return [qualOpt, openQualOpt, zippyOpt, raceOpt, pointsOpt, finalsOpt];
+    return [qualOpt, openQualOpt, zippyOpt, raceOpt, finalsOpt];
   }
   const isQual =
     fromRound?.bracketLane === "qualifying" ||
@@ -7292,12 +7297,12 @@ function buildRoundWireDropOptions(
     fromRound?.stageFormat === "open_qualifier" ||
     isOpenQualRoundId(fromRoundId);
   if (isQual) {
-    return [qualOpt, raceOpt, pointsOpt, finalsOpt];
+    return [qualOpt, raceOpt, finalsOpt];
   }
   if (portDir === "bottom") {
-    return [raceOpt, pointsOpt, finalsOpt];
+    return [raceOpt, finalsOpt];
   }
-  return [raceOpt, pointsOpt, finalsOpt, qualOpt];
+  return [raceOpt, finalsOpt, qualOpt];
 }
 
   const startWireDrag = (e: PointerEvent, outPort: HTMLButtonElement): void => {

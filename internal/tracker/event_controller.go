@@ -2146,6 +2146,21 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			cfg.Structure = domain.StructureSingleStage
 			cfg.MainFormat = domain.FormatSingleElimination
 			cfg.Stage2MaxSeeds = 0
+		case "qual_multigp_mains", "qualifying_multigp_mains":
+			tpl = "qual_multigp_mains"
+			cfg.Structure = domain.StructureSingleStage
+			cfg.MainFormat = domain.FormatDoubleElimination
+			if req.FinalsFormat == "" {
+				cfg.FinalsFormat = domain.FinalsChaseTheAce
+			}
+		case "multigp_mains":
+			tpl = "multigp_mains"
+			cfg.Structure = domain.StructureSingleStage
+			cfg.MainFormat = domain.FormatDoubleElimination
+			cfg.Stage2MaxSeeds = 0
+			if req.FinalsFormat == "" {
+				cfg.FinalsFormat = domain.FinalsChaseTheAce
+			}
 		case "custom":
 			cfg.Structure = domain.StructureSingleStage
 			cfg.Stage2MaxSeeds = 0
@@ -2200,7 +2215,7 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		e.raceState.Config = cfg.Normalized()
 		e.raceState.TemplateID = tpl
 		isMultiPhaseQualTpl := tpl == "qual_double_elim" || tpl == "qual_single_elim" || tpl == "qual_mains" ||
-			tpl == "cpq_mains" || tpl == "qual_chase_the_ace" || tpl == "qual_ladder_mains"
+			tpl == "cpq_mains" || tpl == "qual_chase_the_ace" || tpl == "qual_ladder_mains" || tpl == "qual_multigp_mains"
 		hasStartedQual := false
 		hasStartedNonQual := false
 		for _, h := range e.raceState.Heats {
@@ -2425,6 +2440,13 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			cfg.Structure = domain.StructureSingleStage
 			cfg.MainFormat = domain.FormatSingleElimination
 			cfg.Stage2MaxSeeds = 0
+		case "qual_multigp_mains":
+			cfg.Structure = domain.StructureSingleStage
+			cfg.MainFormat = domain.FormatDoubleElimination
+			cfg.Stage2MaxSeeds = 0
+			if req.FinalsFormat == "" {
+				cfg.FinalsFormat = domain.FinalsChaseTheAce
+			}
 		case "qual_mains":
 			cfg.Structure = domain.StructureTwoStage
 			cfg.MainFormat = domain.FormatPointsMains
@@ -3426,6 +3448,63 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 					}
 					if newStartMode != "" {
 						h.StartMode = newStartMode
+					}
+				}
+			}
+		}
+		if req.QualifyingMetric != "" {
+			if targetR := e.findRoundByIDLocked(targetID); targetR != nil && (targetR.StageFormat == domain.FormatQualifying || targetR.StageFormat == domain.FormatOpenQualifier) {
+				stgIdx := targetR.StageIndex
+				if stgIdx <= 1 {
+					e.raceState.Config.QualifyingMetric = req.QualifyingMetric
+				}
+				for si := range e.raceState.Stages {
+					if e.raceState.Stages[si].Index == stgIdx {
+						e.raceState.Stages[si].Settings.QualifyingMetric = req.QualifyingMetric
+					}
+				}
+				qualRoundIDs := make(map[string]bool)
+				for ri := range e.raceState.Rounds {
+					rr := &e.raceState.Rounds[ri]
+					if (rr.StageIndex == stgIdx || (rr.StageIndex == 0 && stgIdx == 1)) && rr.StageFormat == targetR.StageFormat {
+						rr.QualifyingMetric = req.QualifyingMetric
+						qualRoundIDs[rr.ID] = true
+						if req.QualifyingMetric == domain.QualMetricPoints {
+							if newStartMode != "" {
+								rr.StartMode = newStartMode
+							} else {
+								rr.StartMode = domain.StartModeHeadsUp
+							}
+							if req.TargetLaps > 0 {
+								rr.TargetLaps = req.TargetLaps
+							} else if rr.TargetLaps <= 0 && targetR.StageFormat == domain.FormatQualifying {
+								rr.TargetLaps = e.raceState.Config.TargetLaps
+							}
+						}
+					}
+				}
+				for ci := range e.raceState.Connections {
+					c := &e.raceState.Connections[ci]
+					if qualRoundIDs[c.FromRoundID] && (c.Mode == "standings_top" || c.Mode == "all_pilots_ranked") {
+						c.RankingMetric = req.QualifyingMetric
+					}
+				}
+				for hi := range e.raceState.Heats {
+					hh := &e.raceState.Heats[hi]
+					if qualRoundIDs[hh.RoundID] {
+						if isUnstartedHeatState(hh.State) && req.QualifyingMetric == domain.QualMetricPoints {
+							if newStartMode != "" {
+								hh.StartMode = newStartMode
+							} else {
+								hh.StartMode = domain.StartModeHeadsUp
+							}
+							if req.TargetLaps > 0 {
+								hh.TargetLaps = req.TargetLaps
+							} else if hh.TargetLaps <= 0 && targetR.StageFormat == domain.FormatQualifying {
+								hh.TargetLaps = e.raceState.Config.TargetLaps
+							}
+						}
+						race.RecomputeHeat(hh, req.QualifyingMetric)
 					}
 				}
 			}
@@ -4561,7 +4640,10 @@ func (e *Engine) rebalanceAutoConnectionsIntoLocked(toRoundID string) {
 		perHeat = maxPick
 	}
 
-	for _, ci := range autoIdx {
+	otherCaps := make([]int, len(autoIdx))
+	srcHeats := make([]int, len(autoIdx))
+	usedSeats := 0
+	for k, ci := range autoIdx {
 		c := &e.raceState.Connections[ci]
 		otherModeCap := maxPick
 		for _, oc := range e.raceState.Connections {
@@ -4583,6 +4665,43 @@ func (e *Engine) rebalanceAutoConnectionsIntoLocked(toRoundID string) {
 			cnt = 1
 		}
 		c.Count = cnt
+		otherCaps[k] = otherModeCap
+		nh := e.countRoundHeatsLocked(c.FromRoundID)
+		if nh < 1 {
+			nh = 1
+		}
+		srcHeats[k] = nh
+		usedSeats += nh * cnt
+	}
+
+	// Distribute any remaining seats (e.g. Winners R2 [1 heat] + Redemption R1 [2 heats] -> 4-seat Finals
+	// gives Winners R2 `Top 2` + Redemption R1 `Top 1 / heat` = 4 finalists instead of truncating 4/3 = 1).
+	for usedSeats < avail {
+		bestK := -1
+		for k, ci := range autoIdx {
+			c := &e.raceState.Connections[ci]
+			if c.Count >= otherCaps[k] || usedSeats+srcHeats[k] > avail {
+				continue
+			}
+			if bestK < 0 {
+				bestK = k
+				continue
+			}
+			curFrom := e.findRoundByIDLocked(c.FromRoundID)
+			bestFrom := e.findRoundByIDLocked(e.raceState.Connections[autoIdx[bestK]].FromRoundID)
+			curWinners := curFrom != nil && curFrom.BracketLane == "winners"
+			bestWinners := bestFrom != nil && bestFrom.BracketLane == "winners"
+			if curWinners && !bestWinners {
+				bestK = k
+			} else if curWinners == bestWinners && srcHeats[k] < srcHeats[bestK] {
+				bestK = k
+			}
+		}
+		if bestK < 0 {
+			break
+		}
+		e.raceState.Connections[autoIdx[bestK]].Count++
+		usedSeats += srcHeats[bestK]
 	}
 }
 
@@ -7307,6 +7426,47 @@ func (e *Engine) sortCustomHeatsAndOrderLocked(stageIdx int) {
 	for idx, r := range e.raceState.Rounds {
 		roundOrder[r.ID] = idx
 	}
+	// Compute topological dependency depth per heat within `stageIdx` so any Redemption heat
+	// fed by a later Winners round (e.g. L1 fed by W2 in 6-7 pilot Double Elimination) always
+	// receives a higher `Heat.Order` than the upstream Winners heat it waits on.
+	heatByID := make(map[string]*domain.RaceHeat, len(e.raceState.Heats))
+	for i := range e.raceState.Heats {
+		if e.raceState.Heats[i].StageIndex == stageIdx {
+			heatByID[e.raceState.Heats[i].ID] = &e.raceState.Heats[i]
+		}
+	}
+	memoDepth := make(map[string]int, len(heatByID))
+	visiting := make(map[string]bool, len(heatByID))
+	var depDepth func(id string) int
+	depDepth = func(id string) int {
+		if d, ok := memoDepth[id]; ok {
+			return d
+		}
+		if visiting[id] {
+			return 0
+		}
+		h := heatByID[id]
+		if h == nil {
+			return 0
+		}
+		visiting[id] = true
+		best := 0
+		for _, s := range h.Seats {
+			if s.Feeder != nil && s.Feeder.FromHeatID != "" && s.Feeder.FromHeatID != id {
+				cand := depDepth(s.Feeder.FromHeatID) + 1
+				if cand > best {
+					best = cand
+				}
+			}
+		}
+		delete(visiting, id)
+		memoDepth[id] = best
+		return best
+	}
+	for id := range heatByID {
+		depDepth(id)
+	}
+
 	sort.SliceStable(e.raceState.Heats, func(i, j int) bool {
 		hi := e.raceState.Heats[i]
 		hj := e.raceState.Heats[j]
@@ -7315,6 +7475,10 @@ func (e *Engine) sortCustomHeatsAndOrderLocked(stageIdx int) {
 		}
 		if hi.StageIndex != stageIdx {
 			return false
+		}
+		di, dj := memoDepth[hi.ID], memoDepth[hj.ID]
+		if di != dj {
+			return di < dj
 		}
 		if hi.Column != hj.Column {
 			return hi.Column < hj.Column

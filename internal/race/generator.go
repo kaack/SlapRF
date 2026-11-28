@@ -2,7 +2,6 @@ package race
 
 import (
 	"fmt"
-	"math"
 	"math/rand"
 	"sort"
 	"strings"
@@ -140,6 +139,19 @@ func GenerateUnifiedTournament(
 		st := generateLadderMainsTournament(cfg, genRoster, tpl == "qual_ladder_mains", tpl, rngSeed)
 		stripSynthesizedRootSeats(&st)
 		ResolveTournament(&st, roster)
+		if st.ActiveHeatID == "" && st.NextReadyHeatID != "" {
+			st.ActiveHeatID = st.NextReadyHeatID
+		}
+		return st
+	}
+
+	if tpl == "qual_multigp_mains" || tpl == "multigp_mains" {
+		st := generateMultiGPMainsTournament(cfg, genRoster, tpl == "qual_multigp_mains", tpl, rngSeed)
+		stripSynthesizedRootSeats(&st)
+		ResolveTournament(&st, roster)
+		if st.ActiveHeatID == "" && st.NextReadyHeatID != "" {
+			st.ActiveHeatID = st.NextReadyHeatID
+		}
 		return st
 	}
 
@@ -527,6 +539,392 @@ func generateLadderMainsTournament(
 	return st
 }
 
+// generateMultiGPMainsTournament builds MultiGP Championship-style cascading Double Elimination Mains
+// (e.g. Qualifying -> C-Main Double Elim -> B-Main Double Elim -> A-Main Double Elim), where the top
+// finishers from each lower Main bracket bump up into the next Main bracket alongside direct qualifiers.
+func generateMultiGPMainsTournament(
+	cfg domain.RaceSetupConfig,
+	roster []domain.PilotSlot,
+	withQualifying bool,
+	templateID string,
+	rngSeed int64,
+) domain.RaceTournamentState {
+	cfg = cfg.Normalized()
+	cfg.Structure = domain.StructureSingleStage
+
+	st := domain.RaceTournamentState{
+		TemplateID:       templateID,
+		Lifecycle:        domain.LifecycleDraft,
+		Mode:             domain.ModeRace,
+		Config:           cfg,
+		Generated:        len(roster) >= 2,
+		ActiveStageIndex: 1,
+		TotalStages:      1,
+		Heats:            []domain.RaceHeat{},
+		Edges:            []domain.BracketEdge{},
+		Rounds:           []domain.RaceRound{},
+		Connections:      []domain.RoundConnection{},
+		Standings:        []domain.TournamentStanding{},
+	}
+	if len(roster) < 2 {
+		return st
+	}
+
+	seeded := buildInitialSeeding(roster, cfg.Seeding, rngSeed)
+	k := cfg.PilotsPerHeat
+	if k < 2 {
+		k = 4
+	}
+	adv := k / 2
+	if adv < 1 {
+		adv = 1
+	}
+
+	qRounds := 0
+	lastQualRoundID := ""
+	if withQualifying {
+		qRounds = cfg.QualifyingRounds
+		if qRounds < 1 {
+			qRounds = 2
+		}
+		qualHeats := generateQualifyingHeats(cfg, seeded, 1, 0)
+		for rNum := 1; rNum <= qRounds; rNum++ {
+			rid := fmt.Sprintf("s1-c%d-qualifying", rNum)
+			st.Rounds = append(st.Rounds, domain.RaceRound{
+				ID:               rid,
+				StageIndex:       1,
+				Round:            rNum,
+				Column:           rNum,
+				BracketLane:      "qualifying",
+				Title:            fmt.Sprintf("Qualifying R%d", rNum),
+				StageFormat:      domain.FormatQualifying,
+				StartMode:        domain.StartModeStaggered,
+				TargetLaps:       cfg.QualifyingTargetLaps,
+				TimeLimitSec:     cfg.QualifyingTimeLimitSec,
+				QualifyingMetric: cfg.QualifyingMetric,
+				SeedSource:       map[bool]string{true: "all_active_pilots"}[rNum == 1],
+			})
+			if rNum > 1 {
+				prevID := fmt.Sprintf("s1-c%d-qualifying", rNum-1)
+				st.Connections = append(st.Connections, domain.RoundConnection{
+					ID:          fmt.Sprintf("conn-%s-%s-all_pilots", prevID, rid),
+					StageIndex:  1,
+					FromRoundID: prevID,
+					ToRoundID:   rid,
+					FromPort:    "right",
+					ToPort:      "left",
+					Mode:        "all_pilots",
+				})
+			}
+			lastQualRoundID = rid
+		}
+		for i := range qualHeats {
+			qualHeats[i].RoundID = fmt.Sprintf("s1-c%d-qualifying", qualHeats[i].Round)
+		}
+		st.Heats = append(st.Heats, qualHeats...)
+	}
+
+	effN := len(seeded)
+	if cfg.Stage2MaxSeeds > 0 && cfg.Stage2MaxSeeds < effN {
+		effN = cfg.Stage2MaxSeeds
+	}
+	if effN < 2 {
+		effN = 2
+	}
+
+	type mgpSlice struct {
+		sStart int
+		sEnd   int
+	}
+	targetBracket := 2 * k
+	step := targetBracket - adv
+	if step < 2 {
+		step = 2
+	}
+
+	var slices []mgpSlice
+	if effN > targetBracket {
+		numMains := 1 + (effN-targetBracket+step-1)/step
+		if numMains > 6 {
+			numMains = 6
+		}
+		slices = make([]mgpSlice, numMains)
+		curRank := 1
+		for mIdx := 0; mIdx < numMains-1; mIdx++ {
+			sEnd := curRank + step - 1
+			if sEnd > effN {
+				sEnd = effN
+			}
+			slices[mIdx] = mgpSlice{sStart: curRank, sEnd: sEnd}
+			curRank = sEnd + 1
+		}
+		if curRank > effN {
+			curRank = effN
+		}
+		slices[numMains-1] = mgpSlice{sStart: curRank, sEnd: effN}
+	} else if effN >= k+2 {
+		// Split 6..8 pilots into B-Main Double Elim (6 pilots -> Top 2 bump up) + A-Main!
+		directA := effN - (k + adv)
+		if directA < adv {
+			directA = adv
+		}
+		slices = []mgpSlice{
+			{sStart: 1, sEnd: directA},
+			{sStart: directA + 1, sEnd: effN},
+		}
+	} else {
+		slices = []mgpSlice{{sStart: 1, sEnd: effN}}
+	}
+
+	lastCh := make(map[int]uint8)
+	for _, sp := range seeded {
+		if code := domain.EncodeBandChannel(sp.slot.Band, sp.slot.Channel); code > 0 {
+			lastCh[sp.slot.SlotIndex] = code
+		}
+	}
+
+	numMains := len(slices)
+	colOffset := qRounds
+	order := len(st.Heats)
+	prevFinalHeatID := ""
+	prevMainLetter := ""
+	prevBumpAdv := 0
+
+	for execIdx := 0; execIdx < numMains; execIdx++ {
+		mIdx := numMains - 1 - execIdx
+		letter := string(rune('A' + mIdx))
+		sl := slices[mIdx]
+		seedSliceCount := 0
+		if sl.sEnd >= sl.sStart {
+			seedSliceCount = sl.sEnd - sl.sStart + 1
+		}
+		bumpCount := 0
+		if execIdx > 0 {
+			bumpCount = prevBumpAdv
+		}
+		totalEntrants := seedSliceCount + bumpCount
+		if totalEntrants < 2 {
+			totalEntrants = 2
+		}
+
+		placeholder := make([]seededPilot, totalEntrants)
+		for i := 0; i < totalEntrants; i++ {
+			if !withQualifying && i < seedSliceCount && (sl.sStart+i-1) < len(seeded) {
+				sp := seeded[sl.sStart+i-1]
+				sp.seed = i + 1
+				placeholder[i] = sp
+			} else {
+				placeholder[i] = seededPilot{
+					slot: domain.PilotSlot{
+						SlotIndex: 100 + i,
+						Callsign:  fmt.Sprintf("P%d", i+1),
+					},
+					seed: i + 1,
+				}
+			}
+		}
+
+		subCfg := cfg
+		isTopMain := mIdx == 0
+		if !isTopMain {
+			subCfg.FinalsFormat = domain.FinalsSingle
+		} else if subCfg.FinalsFormat == "" {
+			subCfg.FinalsFormat = domain.FinalsChaseTheAce
+		}
+
+		var subHeats []domain.RaceHeat
+		if isTopMain && totalEntrants <= k && subCfg.FinalsFormat == domain.FinalsChaseTheAce {
+			subHeats = generateChaseTheAceStandalone(subCfg, placeholder, 1, order, lastCh)
+		} else {
+			subHeats, _ = generateDoubleElimination(subCfg, placeholder, 1, order, lastCh)
+		}
+		if !(isTopMain && len(subHeats) == 1 && subHeats[0].ID == "CTA-1") {
+			subHeats, _ = PrefixStageHeats(subHeats, nil, fmt.Sprintf("%sM-", letter))
+		}
+
+		maxSubCol := 0
+		terminalIdx := len(subHeats) - 1
+		for i := range subHeats {
+			h := &subHeats[i]
+			if h.Column > maxSubCol {
+				maxSubCol = h.Column
+			}
+			if h.BracketLane == "finals" {
+				terminalIdx = i
+			}
+		}
+
+		entryRoundID := ""
+		thisFinalHeatID := ""
+		thisBumpAdv := 0
+		for i := range subHeats {
+			h := &subHeats[i]
+			origCol := h.Column
+			h.Column += colOffset
+			h.Round += colOffset
+			h.Division = letter
+			h.StageName = fmt.Sprintf("%s-Main", letter)
+
+			if !isTopMain && i == terminalIdx {
+				h.BracketLane = "winners"
+				h.ExpectedWinners = EffectiveAdvance(adv, len(h.Seats))
+				h.Title = fmt.Sprintf("%s-Main · Bump-Up Final", letter)
+				thisFinalHeatID = h.ID
+				thisBumpAdv = h.ExpectedWinners
+			} else {
+				h.Title = fmt.Sprintf("%s-Main · %s", letter, h.Title)
+			}
+
+			laneSlug := h.BracketLane
+			h.RoundID = fmt.Sprintf("s1-c%d-%s-main-%s", h.Column, strings.ToLower(letter), laneSlug)
+			if origCol == 1 && h.BracketLane != "losers" && entryRoundID == "" {
+				entryRoundID = h.RoundID
+			}
+
+			hasWaitingFeeder := false
+			for si := range h.Seats {
+				s := &h.Seats[si]
+				if s.Feeder == nil && s.Seed >= 1 && s.Seed <= totalEntrants {
+					j := s.Seed
+					if j <= seedSliceCount {
+						absRank := sl.sStart + j - 1
+						if withQualifying {
+							s.PilotSlotIndex = 0
+							s.Callsign = ""
+							s.PhoneticName = ""
+							s.Color = ""
+							s.Seed = absRank
+							s.SourceLabel = fmt.Sprintf("Seed #%d", absRank)
+							s.Feeder = &domain.SeatFeeder{
+								FromRoundID:       lastQualRoundID,
+								FromRoundColumn:   qRounds,
+								FromStandingsRank: absRank,
+								RankingMetric:     cfg.QualifyingMetric,
+							}
+							hasWaitingFeeder = true
+						} else {
+							s.Seed = absRank
+							s.SourceLabel = fmt.Sprintf("Seed #%d", absRank)
+						}
+					} else {
+						b := j - seedSliceCount
+						s.PilotSlotIndex = 0
+						s.Callsign = ""
+						s.PhoneticName = ""
+						s.Color = ""
+						s.Seed = 0
+						s.SourceLabel = fmt.Sprintf("%s · %s-Main", Ordinal(b), prevMainLetter)
+						s.Feeder = &domain.SeatFeeder{
+							FromHeatID: prevFinalHeatID,
+							FromRank:   b,
+						}
+						hasWaitingFeeder = true
+					}
+				} else if s.Feeder != nil {
+					hasWaitingFeeder = true
+				}
+			}
+			if hasWaitingFeeder {
+				h.State = domain.HeatWaiting
+			}
+			RecomputeHeat(h, cfg.QualifyingMetric)
+			order++
+			h.Order = order
+		}
+
+		seenSubRound := make(map[string]bool)
+		for i := range subHeats {
+			h := &subHeats[i]
+			if seenSubRound[h.RoundID] {
+				continue
+			}
+			seenSubRound[h.RoundID] = true
+			rTitle := fmt.Sprintf("%s-Main", letter)
+			if h.BracketLane == "finals" {
+				rTitle = fmt.Sprintf("%s-Main · Finals", letter)
+			} else if !isTopMain && i == terminalIdx {
+				rTitle = fmt.Sprintf("%s-Main · Bump-Up Final", letter)
+			} else if h.BracketLane == "losers" {
+				rTitle = fmt.Sprintf("%s-Main · Redemption R%d", letter, h.Column-colOffset-1)
+			} else {
+				rTitle = fmt.Sprintf("%s-Main · Winners R%d", letter, h.Column-colOffset)
+			}
+			rnd := domain.RaceRound{
+				ID:           h.RoundID,
+				StageIndex:   1,
+				Round:        h.Round,
+				Column:       h.Column,
+				BracketLane:  h.BracketLane,
+				Title:        rTitle,
+				StageFormat:  h.StageFormat,
+				StartMode:    domain.StartModeHeadsUp,
+				TargetLaps:   cfg.TargetLaps,
+				TimeLimitSec: cfg.TimeLimitSec,
+			}
+			if !withQualifying && h.Column == colOffset+1 && h.BracketLane != "losers" {
+				rnd.SeedSource = "all_active_pilots"
+				rnd.SeedDistribution = "snake"
+			}
+			if h.BracketLane == "finals" {
+				rnd.FinalsFormat = subCfg.FinalsFormat
+				rnd.AceWinsRequired = subCfg.AceWinsRequired
+				if rnd.AceWinsRequired < 2 {
+					rnd.AceWinsRequired = 2
+				}
+				rnd.WinnersAdvantageAce = subCfg.WinnersAdvantageAce
+			}
+			st.Rounds = append(st.Rounds, rnd)
+		}
+
+		st.Heats = append(st.Heats, subHeats...)
+		if withQualifying && lastQualRoundID != "" && entryRoundID != "" && seedSliceCount > 0 {
+			st.Connections = append(st.Connections, domain.RoundConnection{
+				ID:            fmt.Sprintf("conn-%s-%s-standings_top", lastQualRoundID, entryRoundID),
+				StageIndex:    1,
+				FromRoundID:   lastQualRoundID,
+				ToRoundID:     entryRoundID,
+				FromPort:      "right",
+				ToPort:        "left",
+				Mode:          "standings_top",
+				Count:         seedSliceCount,
+				CustomCount:   true,
+				SeedStart:     sl.sStart,
+				SeedEnd:       sl.sEnd,
+				Distribution:  "snake",
+				RankingMetric: cfg.QualifyingMetric,
+			})
+		}
+
+		colOffset += maxSubCol
+		prevFinalHeatID = thisFinalHeatID
+		prevMainLetter = letter
+		prevBumpAdv = thisBumpAdv
+	}
+
+	st.Stages = []domain.RaceStage{
+		{
+			ID:         "stage-1",
+			Index:      1,
+			Title:      "MultiGP Mains",
+			Format:     domain.FormatDoubleElimination,
+			Customized: false,
+			Status:     domain.StageStatusActive,
+			Settings:   domain.DefaultStageSettingsFromConfig(cfg, domain.FormatDoubleElimination),
+			HasPos:     true,
+			PosX:       120,
+			PosY:       180,
+		},
+	}
+
+	SyncRoundsMetadata(&st)
+	RebuildEdgesFromFeeders(&st)
+	ResolveTournament(&st, roster)
+	if st.ActiveHeatID == "" && st.NextReadyHeatID != "" {
+		st.ActiveHeatID = st.NextReadyHeatID
+	}
+	return st
+}
+
 // GenerateStage2PlaceholderMainStage pre-builds Stage 2 heats and bracket edges with
 // `FromStageSeed` placeholders ("Seed #1", "Seed #2", ...) so Stage 2 can be viewed,
 // wired, and customized before Stage 1 Qualifying completes.
@@ -613,7 +1011,7 @@ func buildInitialSeeding(roster []domain.PilotSlot, method domain.SeedingMethod,
 
 // FormatHeatShortLabel converts an internal Heat.ID (kept backwards-compatible, e.g. "Q1-1",
 // "W1-2", "L1-1", "C1-1", "GF-1", "CTA-1", "OQ-1") into an unambiguous compact UI label
-// ("Q1-H1", "W1-H2", "L1-H1", "C-H1", "GF-H1", "CTA-G1", "OQ-H1").
+// ("Q1-H1", "W1-H2", "L1-H1", "C-H1", "GF-H1", "CTA-H1", "OQ-H1").
 func FormatHeatShortLabel(heatID string) string {
 	raw := strings.TrimSpace(heatID)
 	if raw == "" {
@@ -651,11 +1049,10 @@ func FormatHeatShortLabel(heatID string) string {
 		}
 		if tailDigits {
 			upperHead := strings.ToUpper(head)
-			// Chase the Ace games: CTA-1 -> CTA-G1, F2-CTA-1 -> F2-CTA-G1
+			// Chase the Ace heats: CTA-1 -> CTA-H1, F2-CTA-1 -> F2-CTA-H1
 			if upperHead == "CTA" || strings.HasSuffix(upperHead, "-CTA") {
-				return stagePrefix + upperHead + "-G" + tail
+				return stagePrefix + upperHead + "-H" + tail
 			}
-			// Already formatted (-H1 or -G1) -> return normalized
 			// Ladder Mains: A1-1..H1-1 -> A-H1..H-H1
 			if len(upperHead) == 2 && upperHead[0] >= 'A' && upperHead[0] <= 'H' && upperHead[1] == '1' {
 				return fmt.Sprintf("%s%c-H%s", stagePrefix, upperHead[0], tail)
@@ -663,6 +1060,21 @@ func FormatHeatShortLabel(heatID string) string {
 			// Direct division/stage prefix: GF-1 -> GF-H1, SF-1 -> SF-H1, OQ-1 -> OQ-H1, ZQ-1 -> ZQ-H1,
 			// Q1-1 -> Q1-H1, W1-1 -> W1-H1, L1-1 -> L1-H1, R1-1 -> R1-H1, M1-1 -> M1-H1, A-1 -> A-H1
 			return stagePrefix + upperHead + "-H" + tail
+		}
+		if len(tail) >= 2 && (tail[0] == 'G' || tail[0] == 'g' || tail[0] == 'H' || tail[0] == 'h') {
+			subDigits := true
+			for i := 1; i < len(tail); i++ {
+				if tail[i] < '0' || tail[i] > '9' {
+					subDigits = false
+					break
+				}
+			}
+			if subDigits {
+				upperHead := strings.ToUpper(head)
+				if upperHead == "CTA" || strings.HasSuffix(upperHead, "-CTA") {
+					return stagePrefix + upperHead + "-H" + tail[1:]
+				}
+			}
 		}
 	}
 
@@ -883,6 +1295,14 @@ func generateQualifyingHeats(
 				}
 			}
 
+			startMode := domain.StartModeStaggered
+			qualLaps := cfg.QualifyingTargetLaps
+			if cfg.QualifyingMetric == domain.QualMetricPoints {
+				startMode = domain.StartModeHeadsUp
+				if qualLaps <= 0 && cfg.TargetLaps > 0 {
+					qualLaps = cfg.TargetLaps
+				}
+			}
 			h := domain.RaceHeat{
 				ID:              heatID,
 				StageIndex:      stageIdx,
@@ -894,8 +1314,8 @@ func generateQualifyingHeats(
 				BracketLane:     "qualifying",
 				Title:           fmt.Sprintf("Qualifying Round %d · Heat %d", round, hIdx+1),
 				ShortLabel:      FormatHeatShortLabel(heatID),
-				StartMode:       domain.StartModeStaggered,
-				TargetLaps:      cfg.QualifyingTargetLaps,
+				StartMode:       startMode,
+				TargetLaps:      qualLaps,
 				TimeLimitSec:    cfg.QualifyingTimeLimitSec,
 				ExpectedWinners: 0,
 				State:           domain.HeatReady,
@@ -975,8 +1395,8 @@ func generateChaseTheAceStandalone(
 		Column:          1,
 		Order:           orderOffset + 1,
 		BracketLane:     "finals",
-		Title:           fmt.Sprintf("Chase the Ace · Game 1 (First to %d Wins)", cfg.AceWinsRequired),
-		ShortLabel:      "CTA-G1",
+		Title:           fmt.Sprintf("Chase the Ace · Heat 1 (First to %d Wins)", cfg.AceWinsRequired),
+		ShortLabel:      "CTA-H1",
 		StartMode:       domain.StartModeHeadsUp,
 		TargetLaps:      cfg.TargetLaps,
 		TimeLimitSec:    cfg.TimeLimitSec,
@@ -1246,7 +1666,7 @@ func generateSingleElimination(
 				expWin = 1
 				if cfg.FinalsFormat == domain.FinalsChaseTheAce {
 					hid = "CTA-1"
-					title = fmt.Sprintf("Chase the Ace · Game 1 (First to %d Wins)", cfg.AceWinsRequired)
+					title = fmt.Sprintf("Chase the Ace · Heat 1 (First to %d Wins)", cfg.AceWinsRequired)
 				} else {
 					hid = "GF-1"
 					title = "Grand Final"
@@ -1343,9 +1763,14 @@ func generateDoubleElimination(
 		adv = 1
 	}
 
-	// Compact case: all pilots fit in a single heat (e.g. <= 4 pilots in 4-up).
+	// Compact case: <= 4 pilots fit in a single starting 4-up heat.
+	// - With <= 2 pilots, run a Chase the Ace Final directly (first to 2 wins).
+	// - With 3 or 4 pilots, build a true Double Elimination bracket (last place drops each round -> 1v1 Finals).
 	if len(seeded) <= k {
-		if cfg.FinalsFormat == domain.FinalsChaseTheAce {
+		if len(seeded) <= 2 {
+			if cfg.AceWinsRequired < 2 {
+				cfg.AceWinsRequired = 2
+			}
 			heats := generateChaseTheAceStandalone(cfg, seeded, stageIdx, orderOffset, lastCh)
 			for i := range heats {
 				heats[i].StageName = "Double Elimination"
@@ -1761,7 +2186,7 @@ func generateDoubleElimination(
 	finalTitle := "Grand Final"
 	if cfg.FinalsFormat == domain.FinalsChaseTheAce {
 		finalID = "CTA-1"
-		finalTitle = fmt.Sprintf("Chase the Ace · Game 1 (First to %d Wins)", cfg.AceWinsRequired)
+		finalTitle = fmt.Sprintf("Chase the Ace · Heat 1 (First to %d Wins)", cfg.AceWinsRequired)
 	}
 	edges = appendGroupedBracketEdges(edges, finalFeeders, finalID, dropByHeat)
 	heats = append(heats, domain.RaceHeat{
@@ -1786,6 +2211,14 @@ func generateDoubleElimination(
 	return heats, edges
 }
 
+// generateCompactDoubleElim builds a true single-loss-protected Double Elimination bracket when all
+// seeded pilots fit inside a single starting heat (for example 4 pilots in 4-up):
+//   - Winners rounds trim 1 pilot per round (`n -> n-1 -> ... -> 2 -> 1`), sending only the last-place
+//     finisher down to the Redemption bracket while advancing the remaining top `m-1` pilots.
+//   - Redemption rounds pair each Winners drop in 1v1 survival heats (`L1 -> L2 -> ... -> 1`), eliminating
+//     a pilot only on their second loss.
+//   - The undefeated Winners Finalist (`1st`) faces the Redemption Final winner (`1st`) 1v1 in Finals
+//     (`CTA-1` when `FinalsChaseTheAce`, otherwise `GF-1`).
 func generateCompactDoubleElim(
 	cfg domain.RaceSetupConfig,
 	seeded []seededPilot,
@@ -1794,13 +2227,76 @@ func generateCompactDoubleElim(
 	lastCh map[int]uint8,
 ) ([]domain.RaceHeat, []domain.BracketEdge) {
 	n := len(seeded)
-	adv := n / 2
-	if adv < 1 {
-		adv = 1
-	}
 	seatsW1 := buildKnownSeats(seeded, cfg.SeatChannels, lastCh, func(sp seededPilot) string {
 		return fmt.Sprintf("Seed #%d", sp.seed)
 	})
+	for _, s := range seatsW1 {
+		if s.PilotSlotIndex > 0 && s.Channel > 0 {
+			lastCh[s.PilotSlotIndex] = domain.EncodeBandChannel(s.Band, s.Channel)
+		}
+	}
+
+	finalID := "GF-1"
+	finalTitle := "Grand Final"
+	if cfg.FinalsFormat == domain.FinalsChaseTheAce {
+		finalID = "CTA-1"
+		finalTitle = fmt.Sprintf("Chase the Ace · Heat 1 (First to %d Wins)", cfg.AceWinsRequired)
+	}
+
+	if n <= 2 {
+		w1 := domain.RaceHeat{
+			ID:              "W1-1",
+			StageIndex:      stageIdx,
+			StageName:       "Double Elimination",
+			StageFormat:     domain.FormatDoubleElimination,
+			Round:           1,
+			Column:          1,
+			Order:           orderOffset + 1,
+			BracketLane:     "winners",
+			Title:           "Winners Final",
+			ShortLabel:      "W1-H1",
+			StartMode:       domain.StartModeHeadsUp,
+			TargetLaps:      cfg.TargetLaps,
+			TimeLimitSec:    cfg.TimeLimitSec,
+			ExpectedWinners: 1,
+			State:           domain.HeatReady,
+			Seats:           seatsW1,
+		}
+		RecomputeHeat(&w1, cfg.QualifyingMetric)
+
+		gfFeeders := []domain.SeatFeeder{{FromHeatID: "W1-1", FromRank: 1}}
+		edges := []domain.BracketEdge{{FromHeatID: "W1-1", ToHeatID: finalID, Ranks: []int{1}}}
+		if n == 2 {
+			gfFeeders = append(gfFeeders, domain.SeatFeeder{FromHeatID: "W1-1", FromRank: 2})
+			edges = append(edges, domain.BracketEdge{FromHeatID: "W1-1", ToHeatID: finalID, Ranks: []int{2}, IsDrop: true})
+		}
+		gf := domain.RaceHeat{
+			ID:              finalID,
+			StageIndex:      stageIdx,
+			StageName:       "Double Elimination",
+			StageFormat:     domain.FormatDoubleElimination,
+			Round:           2,
+			Column:          2,
+			Order:           orderOffset + 2,
+			BracketLane:     "finals",
+			Title:           finalTitle,
+			ShortLabel:      FormatHeatShortLabel(finalID),
+			StartMode:       domain.StartModeHeadsUp,
+			TargetLaps:      cfg.TargetLaps,
+			TimeLimitSec:    cfg.TimeLimitSec,
+			ExpectedWinners: 1,
+			State:           domain.HeatWaiting,
+			Seats:           buildFeederSeats(gfFeeders, cfg.SeatChannels),
+		}
+		return []domain.RaceHeat{w1, gf}, edges
+	}
+
+	var heats []domain.RaceHeat
+	var edges []domain.BracketEdge
+	order := orderOffset
+
+	// Winners Round 1: n entrants -> top (n-1) advance, nth drops to Redemption.
+	order++
 	w1 := domain.RaceHeat{
 		ID:              "W1-1",
 		StageIndex:      stageIdx,
@@ -1808,80 +2304,201 @@ func generateCompactDoubleElim(
 		StageFormat:     domain.FormatDoubleElimination,
 		Round:           1,
 		Column:          1,
-		Order:           orderOffset + 1,
+		Order:           order,
 		BracketLane:     "winners",
-		Title:           "Winners Heat",
+		Title:           "Winners Round 1",
 		ShortLabel:      "W1-H1",
 		StartMode:       domain.StartModeHeadsUp,
 		TargetLaps:      cfg.TargetLaps,
 		TimeLimitSec:    cfg.TimeLimitSec,
-		ExpectedWinners: adv,
+		ExpectedWinners: n - 1,
 		State:           domain.HeatReady,
 		Seats:           seatsW1,
 	}
 	RecomputeHeat(&w1, cfg.QualifyingMetric)
+	heats = append(heats, w1)
 
-	dropRanks := makeRange(adv+1, n)
-	var lFeeders []domain.SeatFeeder
-	for _, r := range dropRanks {
-		lFeeders = append(lFeeders, domain.SeatFeeder{FromHeatID: "W1-1", FromRank: r})
+	prevWinnersID := "W1-1"
+	waitingLoser := domain.SeatFeeder{FromHeatID: "W1-1", FromRank: n}
+	waitingIsDrop := true
+	hasSecondDrop := false
+	wRound := 1
+	lRound := 0
+	col := 1
+	lastLosersCol := 1
+
+	for rem := n - 1; rem >= 2; rem-- {
+		wRound++
+		col++
+		wID := fmt.Sprintf("W%d-1", wRound)
+		wTitle := fmt.Sprintf("Winners Round %d", wRound)
+		if rem == 2 {
+			wTitle = "Winners Final"
+		}
+		wAdv := rem - 1
+		advRanks := makeRange(1, rem)
+		var wFeeders []domain.SeatFeeder
+		for _, r := range advRanks {
+			wFeeders = append(wFeeders, domain.SeatFeeder{FromHeatID: prevWinnersID, FromRank: r})
+		}
+		edges = append(edges, domain.BracketEdge{
+			FromHeatID: prevWinnersID,
+			ToHeatID:   wID,
+			Ranks:      advRanks,
+		})
+
+		if hasSecondDrop {
+			// Pair the previous Winners drop (`rem+1` from `prevWinnersID`) with `waitingLoser`
+			// alongside `wID` in the same column (`fromCol < toCol` for every wire).
+			lRound++
+			lID := fmt.Sprintf("L%d-1", lRound)
+			lTitle := fmt.Sprintf("Redemption Round %d", lRound)
+			newDrop := domain.SeatFeeder{FromHeatID: prevWinnersID, FromRank: rem + 1}
+			lFeeders := []domain.SeatFeeder{waitingLoser, newDrop}
+			edges = append(edges,
+				domain.BracketEdge{
+					FromHeatID: waitingLoser.FromHeatID,
+					ToHeatID:   lID,
+					Ranks:      []int{waitingLoser.FromRank},
+					IsDrop:     waitingIsDrop,
+				},
+				domain.BracketEdge{
+					FromHeatID: newDrop.FromHeatID,
+					ToHeatID:   lID,
+					Ranks:      []int{newDrop.FromRank},
+					IsDrop:     true,
+				},
+			)
+			order++
+			heats = append(heats, domain.RaceHeat{
+				ID:              lID,
+				StageIndex:      stageIdx,
+				StageName:       "Double Elimination",
+				StageFormat:     domain.FormatDoubleElimination,
+				Round:           lRound,
+				Column:          col,
+				Order:           order,
+				BracketLane:     "losers",
+				Title:           lTitle,
+				ShortLabel:      FormatHeatShortLabel(lID),
+				StartMode:       domain.StartModeHeadsUp,
+				TargetLaps:      cfg.TargetLaps,
+				TimeLimitSec:    cfg.TimeLimitSec,
+				ExpectedWinners: 1,
+				State:           domain.HeatWaiting,
+				Seats:           buildFeederSeats(lFeeders, cfg.SeatChannels),
+			})
+			lastLosersCol = col
+			waitingLoser = domain.SeatFeeder{FromHeatID: lID, FromRank: 1}
+			waitingIsDrop = false
+		}
+
+		order++
+		heats = append(heats, domain.RaceHeat{
+			ID:              wID,
+			StageIndex:      stageIdx,
+			StageName:       "Double Elimination",
+			StageFormat:     domain.FormatDoubleElimination,
+			Round:           wRound,
+			Column:          col,
+			Order:           order,
+			BracketLane:     "winners",
+			Title:           wTitle,
+			ShortLabel:      FormatHeatShortLabel(wID),
+			StartMode:       domain.StartModeHeadsUp,
+			TargetLaps:      cfg.TargetLaps,
+			TimeLimitSec:    cfg.TimeLimitSec,
+			ExpectedWinners: wAdv,
+			State:           domain.HeatWaiting,
+			Seats:           buildFeederSeats(wFeeders, cfg.SeatChannels),
+		})
+
+		if rem > 2 {
+			hasSecondDrop = true
+		}
+		prevWinnersID = wID
 	}
-	lAdv := int(math.Max(1, float64(len(dropRanks)/2)))
-	if len(dropRanks) == 1 {
-		lAdv = 1
+
+	lFinalCol := col + 1
+	if lastLosersCol >= lFinalCol {
+		lFinalCol = lastLosersCol + 1
 	}
-	l1 := domain.RaceHeat{
-		ID:              "L1-1",
+	lRound++
+	lFinalID := fmt.Sprintf("L%d-1", lRound)
+	wFinalDrop := domain.SeatFeeder{FromHeatID: prevWinnersID, FromRank: 2}
+	// Put `wFinalDrop` first when `waitingLoser` came from an earlier Losers heat, or `wFinalDrop, waitingLoser`.
+	lFinalFeeders := []domain.SeatFeeder{wFinalDrop, waitingLoser}
+	edges = append(edges,
+		domain.BracketEdge{
+			FromHeatID: wFinalDrop.FromHeatID,
+			ToHeatID:   lFinalID,
+			Ranks:      []int{wFinalDrop.FromRank},
+			IsDrop:     true,
+		},
+		domain.BracketEdge{
+			FromHeatID: waitingLoser.FromHeatID,
+			ToHeatID:   lFinalID,
+			Ranks:      []int{waitingLoser.FromRank},
+			IsDrop:     waitingIsDrop,
+		},
+	)
+	order++
+	heats = append(heats, domain.RaceHeat{
+		ID:              lFinalID,
 		StageIndex:      stageIdx,
 		StageName:       "Double Elimination",
 		StageFormat:     domain.FormatDoubleElimination,
-		Round:           1,
-		Column:          1,
-		Order:           orderOffset + 2,
+		Round:           lRound,
+		Column:          lFinalCol,
+		Order:           order,
 		BracketLane:     "losers",
-		Title:           "Redemption Heat",
-		ShortLabel:      "L1-H1",
+		Title:           "Redemption Final",
+		ShortLabel:      FormatHeatShortLabel(lFinalID),
 		StartMode:       domain.StartModeHeadsUp,
 		TargetLaps:      cfg.TargetLaps,
 		TimeLimitSec:    cfg.TimeLimitSec,
-		ExpectedWinners: lAdv,
+		ExpectedWinners: 1,
 		State:           domain.HeatWaiting,
-		Seats:           buildFeederSeats(lFeeders, cfg.SeatChannels),
-	}
+		Seats:           buildFeederSeats(lFinalFeeders, cfg.SeatChannels),
+	})
 
-	advRanks := makeRange(1, adv)
-	lAdvRanks := makeRange(1, lAdv)
-	var gfFeeders []domain.SeatFeeder
-	for _, r := range advRanks {
-		gfFeeders = append(gfFeeders, domain.SeatFeeder{FromHeatID: "W1-1", FromRank: r})
+	finalCol := lFinalCol + 1
+	gfFeeders := []domain.SeatFeeder{
+		{FromHeatID: prevWinnersID, FromRank: 1},
+		{FromHeatID: lFinalID, FromRank: 1},
 	}
-	for _, r := range lAdvRanks {
-		gfFeeders = append(gfFeeders, domain.SeatFeeder{FromHeatID: "L1-1", FromRank: r})
-	}
-	gf := domain.RaceHeat{
-		ID:              "GF-1",
+	edges = append(edges,
+		domain.BracketEdge{
+			FromHeatID: prevWinnersID,
+			ToHeatID:   finalID,
+			Ranks:      []int{1},
+		},
+		domain.BracketEdge{
+			FromHeatID: lFinalID,
+			ToHeatID:   finalID,
+			Ranks:      []int{1},
+		},
+	)
+	order++
+	heats = append(heats, domain.RaceHeat{
+		ID:              finalID,
 		StageIndex:      stageIdx,
 		StageName:       "Double Elimination",
 		StageFormat:     domain.FormatDoubleElimination,
-		Round:           2,
-		Column:          2,
-		Order:           orderOffset + 3,
+		Round:           wRound + 1,
+		Column:          finalCol,
+		Order:           order,
 		BracketLane:     "finals",
-		Title:           "Grand Final",
-		ShortLabel:      "GF-H1",
+		Title:           finalTitle,
+		ShortLabel:      FormatHeatShortLabel(finalID),
 		StartMode:       domain.StartModeHeadsUp,
 		TargetLaps:      cfg.TargetLaps,
 		TimeLimitSec:    cfg.TimeLimitSec,
 		ExpectedWinners: 1,
 		State:           domain.HeatWaiting,
 		Seats:           buildFeederSeats(gfFeeders, cfg.SeatChannels),
-	}
-	edges := []domain.BracketEdge{
-		{FromHeatID: "W1-1", ToHeatID: "GF-1", Ranks: advRanks},
-		{FromHeatID: "W1-1", ToHeatID: "L1-1", Ranks: dropRanks, IsDrop: true},
-		{FromHeatID: "L1-1", ToHeatID: "GF-1", Ranks: lAdvRanks},
-	}
-	return []domain.RaceHeat{w1, l1, gf}, edges
+	})
+	return heats, edges
 }
 
 // snakeDistribute places seeded pilots into `m` power-of-2 heats using standard tournament bracket

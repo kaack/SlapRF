@@ -3236,7 +3236,7 @@ paths:
       tags: [Race Sessions]
       summary: Mutate rounds, heats, seats, channels, stage DAG connections, qualifying rounds, finals structure, or Open Qualifier flight line
       description: |
-        Applies bracket and schedule mutations (`apply_template`, `update_stage_settings` including `qualifyingLineupMode` `"balanced"` or `"fixed"`, `add_qualifying_round`, `set_finals_structure` across `"qual_ladder_mains"`, `"qual_mains"`, or `"qual_chase_the_ace"`, `add_heat`, `delete_heat`, `move_or_swap_seat`, `set_seat_channel`, and Open Qualifier queue actions).
+        Applies bracket and schedule mutations (`apply_template`, `update_stage_settings` including `qualifyingLineupMode` `"balanced"` or `"fixed"`, `add_qualifying_round`, `set_finals_structure` across `"qual_ladder_mains"`, `"qual_multigp_mains"`, or `"qual_chase_the_ace"`, `add_heat`, `delete_heat`, `move_or_swap_seat`, `set_seat_channel`, and Open Qualifier queue actions).
       operationId: editRaceBracket
       requestBody:
         required: true
@@ -5639,6 +5639,10 @@ paths:
                   format: int64
                   description: Optional deterministic PRNG seed for reproducible flight physics and heat outcomes (`0` restores wall-clock seeding).
                   example: 42
+                clearTrack:
+                  type: boolean
+                  description: When `true`, removes all track gates from the simulator so discovered timers start unassigned.
+                  example: false
       responses:
         "200":
           description: Updated full state

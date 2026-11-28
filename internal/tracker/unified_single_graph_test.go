@@ -64,6 +64,8 @@ func TestUnifiedSingleGraphTemplatesAndLadderMainsProgression(t *testing.T) {
 		"qual_chase_the_ace",
 		"qual_ladder_mains",
 		"ladder_mains",
+		"qual_multigp_mains",
+		"multigp_mains",
 	}
 	for _, tpl := range templates {
 		st, err := e.BracketEditAction(BracketEditPayload{
@@ -142,6 +144,49 @@ func TestUnifiedSingleGraphTemplatesAndLadderMainsProgression(t *testing.T) {
 	st = e.RaceSnapshot()
 	if st.ChampionSlotIndex <= 0 {
 		t.Fatalf("expected ChampionSlotIndex > 0 after completing qual_ladder_mains, got %d", st.ChampionSlotIndex)
+	}
+
+	// Also run 12-pilot Qualifying + MultiGP Mains end-to-end: Q1 -> B-Main Double Elim -> top 2 bump up into A-Main Double Elim -> Champion!
+	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "MultiGP Mains 12"}); err != nil {
+		t.Fatalf("create_race MultiGP Mains 12 failed: %v", err)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all MultiGP Mains 12 failed: %v", err)
+	}
+	cfg2 := e.RaceSnapshot().Config
+	cfg2.QualifyingRounds = 1
+	cfg2.PilotsPerHeat = 4
+	cfg2.CountdownSec = 0
+	e.ConfigureAndGenerateRaceWithOptions(cfg2, false, false)
+
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		TemplateID: "qual_multigp_mains",
+	})
+	if err != nil {
+		t.Fatalf("apply_template qual_multigp_mains for 12 pilots failed: %v", err)
+	}
+	if st.FormatInvalidReason != "" {
+		t.Fatalf("qual_multigp_mains 12 pilots FormatInvalidReason=%q", st.FormatInvalidReason)
+	}
+	safety = 0
+	for {
+		st = e.RaceSnapshot()
+		if st.Lifecycle == domain.LifecycleCompleted || st.ChampionSlotIndex > 0 {
+			break
+		}
+		if st.NextReadyHeatID == "" {
+			t.Fatalf("multigp mains stalled before completion; heats=%+v", st.Heats)
+		}
+		runAndConfirmHeatMarshal(t, e, st.NextReadyHeatID, 3)
+		safety++
+		if safety > 40 {
+			t.Fatalf("exceeded safety cap running multigp mains")
+		}
+	}
+	st = e.RaceSnapshot()
+	if st.ChampionSlotIndex <= 0 {
+		t.Fatalf("expected ChampionSlotIndex > 0 after completing qual_multigp_mains, got %d", st.ChampionSlotIndex)
 	}
 }
 

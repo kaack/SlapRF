@@ -44,26 +44,26 @@ func TestCompetitiveHoleshotAnnouncementAndPointsBonus(t *testing.T) {
 
 	race.RecomputeHeat(&heat, domain.QualMetricConsecutive3)
 
-	// Alpha finished 1st (10 pts, no holeshot) -> 10 pts
+	// Alpha finished 1st in a 2-pilot heat -> MultiGP slot points = N - pos + 1 = 2 - 1 + 1 = 2 pts
 	if heat.Seats[0].Position != 1 {
 		t.Fatalf("expected Alpha position 1, got %d", heat.Seats[0].Position)
 	}
 	if heat.Seats[0].HoleshotWinner {
 		t.Fatalf("expected Alpha HoleshotWinner=false")
 	}
-	if heat.Seats[0].Points != 10 {
-		t.Fatalf("expected Alpha 10 points, got %d", heat.Seats[0].Points)
+	if heat.Seats[0].Points != 2 {
+		t.Fatalf("expected Alpha 2 points for 1st place in 2-pilot heat, got %d", heat.Seats[0].Points)
 	}
 
-	// Bravo finished 2nd (6 pts) + Holeshot bonus (+1 pt) -> 7 pts!
+	// Bravo finished 2nd in a 2-pilot heat -> MultiGP slot points = 2 - 2 + 1 = 1 pt, HoleshotWinner=true
 	if heat.Seats[1].Position != 2 {
 		t.Fatalf("expected Bravo position 2, got %d", heat.Seats[1].Position)
 	}
 	if !heat.Seats[1].HoleshotWinner {
 		t.Fatalf("expected Bravo HoleshotWinner=true")
 	}
-	if heat.Seats[1].Points != 7 {
-		t.Fatalf("expected Bravo 7 points (6 for 2nd + 1 holeshot), got %d", heat.Seats[1].Points)
+	if heat.Seats[1].Points != 1 {
+		t.Fatalf("expected Bravo 1 point for 2nd place in 2-pilot heat, got %d", heat.Seats[1].Points)
 	}
 }
 

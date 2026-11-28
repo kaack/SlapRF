@@ -213,6 +213,17 @@ func (s *TrackSimulator) SetSeed(seed int64) {
 	s.mu.Unlock()
 }
 
+// ClearTrack removes all track gates from the simulated engine while keeping detected timers unassigned.
+func (s *TrackSimulator) ClearTrack() {
+	if s.engine == nil {
+		return
+	}
+	_, gates, _, _, _ := s.engine.StateSnapshot()
+	for _, g := range gates {
+		_ = s.engine.RemoveGate(g.GateID)
+	}
+}
+
 func deriveHeatSeed(baseSeed int64, heatID string) int64 {
 	h := uint64(14695981039346656037)
 	for i := 0; i < len(heatID); i++ {
@@ -446,7 +457,37 @@ func (s *TrackSimulator) resetPilotsLocked() {
 	}
 }
 
-func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot, mode domain.OperatingMode, activeHeat *tracker.SimActiveHeatSummary) {
+func (s *TrackSimulator) startGatePosMeters(gates []domain.TrackGate) float64 {
+	if len(gates) == 0 || s.trackLengthMeters <= 0 {
+		return 0
+	}
+	for idx, g := range gates {
+		if g.Role == domain.GateRoleStartFinish {
+			if idx == 0 {
+				return 0
+			}
+			return float64(idx) * (s.trackLengthMeters / float64(len(gates)))
+		}
+	}
+	return 0
+}
+
+func (s *TrackSimulator) posBeforeStartMeters(gates []domain.TrackGate, backMeters float64) float64 {
+	if s.trackLengthMeters <= 0 {
+		return 0
+	}
+	startPos := s.startGatePosMeters(gates)
+	if startPos == 0 {
+		return math.Max(5.0, s.trackLengthMeters-backMeters)
+	}
+	pos := math.Mod(startPos-backMeters, s.trackLengthMeters)
+	if pos < 0 {
+		pos += s.trackLengthMeters
+	}
+	return pos
+}
+
+func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot, gates []domain.TrackGate, mode domain.OperatingMode, activeHeat *tracker.SimActiveHeatSummary) {
 	// 1. Align `s.pilotStates` with `pilots` by SlotIndex so added/removed pilots map 1:1.
 	existingBySlot := make(map[int]simPilotState, len(s.pilotStates))
 	for _, ps := range s.pilotStates {
@@ -543,8 +584,8 @@ func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot,
 			ps.currentSpeedMps = 0
 			ps.altitudeMeters = 0
 			if inHeat {
-				// Stage right behind Gate 1 (Start/Finish) so pilots launch cleanly through Gate 1 on start horn
-				ps.trackPosMeters = math.Max(10.0, s.trackLengthMeters-12.0-float64(seat.SeatIndex)*2.2)
+				// Stage right behind the Start/Finish gate so pilots launch cleanly through Start/Finish on start horn
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0+float64(seat.SeatIndex)*2.2)
 				ps.activePackIdx = 0
 				ps.batteryPct = 100.0
 				ps.packPct = [3]float64{100.0, 100.0, 100.0}
@@ -567,7 +608,7 @@ func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot,
 				ps.status = domain.SimStatusPaused
 				ps.currentSpeedMps = 0
 				ps.altitudeMeters = 0
-				ps.trackPosMeters = math.Max(10.0, s.trackLengthMeters-28.0)
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 28.0)
 				continue
 			}
 			if justStarted && ps.status == domain.SimStatusPaused {
@@ -599,12 +640,12 @@ func (s *TrackSimulator) startLandingLocked(ps *simPilotState, target domain.Sim
 	}
 }
 
-func (s *TrackSimulator) enterPitAfterFlightLocked(ps *simPilotState) {
+func (s *TrackSimulator) enterPitAfterFlightLocked(ps *simPilotState, gates []domain.TrackGate) {
 	ps.unplugActivePack()
 	ps.altitudeMeters = 0.0
 	ps.currentSpeedMps = 0.0
 	ps.wantPitAtFinish = false
-	ps.trackPosMeters = s.trackLengthMeters - 12.0
+	ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 
 	// If all 3 batteries are currently charging (< 100%), pilot must wait for a pack to finish charging
 	if ps.findReadyPack() < 0 {
@@ -672,9 +713,10 @@ func (s *TrackSimulator) IsRunning() bool {
 	return s.running
 }
 
-// TriggerPackBurst bunches all active pilots tightly right before Gate 1 (Start/Finish)
+// TriggerPackBurst bunches all active pilots tightly right before the Start/Finish gate
 // and puts them in the air at 100% battery to demonstrate 8-channel pack crossing resolution.
 func (s *TrackSimulator) TriggerPackBurst() {
+	_, gates, _, _, _ := s.engine.StateSnapshot()
 	s.mu.Lock()
 	s.trackWalkerActive = false
 	s.trackWalkerTimerSec = 0
@@ -688,8 +730,8 @@ func (s *TrackSimulator) TriggerPackBurst() {
 		ps.stateTimerSec = 0
 		ps.altitudeMeters = 1.25
 		ps.currentSpeedMps = ps.baseSpeedMps
-		// Space pilots 4.5 meters apart (~150 ms apart at 65 mph) approaching Gate 1 (pos = 0m)
-		ps.trackPosMeters = s.trackLengthMeters - 14.0 - float64(i)*4.8
+		// Space pilots 4.5 meters apart (~150 ms apart at 65 mph) approaching Start/Finish
+		ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0+float64(i)*4.8)
 	}
 	s.mu.Unlock()
 }
@@ -699,6 +741,7 @@ func (s *TrackSimulator) TriggerPackBurst() {
 // until the track is cleared; crashed quads stay on the field while being walked out to and move
 // to the pit bench once the recovery walk finishes.
 func (s *TrackSimulator) SetTrackWalker(active bool) {
+	_, gates, _, _, _ := s.engine.StateSnapshot()
 	var clearSlots []int
 	s.mu.Lock()
 	s.trackWalkerActive = active
@@ -741,11 +784,11 @@ func (s *TrackSimulator) SetTrackWalker(active bool) {
 			case domain.SimStatusAvoiding:
 				ps.status = domain.SimStatusFlying
 				ps.altitudeMeters = 1.25
-				ps.trackPosMeters = s.trackLengthMeters - 14.0 - float64(i)*4.0
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0+float64(i)*4.0)
 				clearSlots = append(clearSlots, ps.slotIndex)
 			case domain.SimStatusCrashedRecovery, domain.SimStatusWalkingRecovery:
 				// Recovery walk completed: quad is now back at the pit bench
-				s.enterPitAfterFlightLocked(ps)
+				s.enterPitAfterFlightLocked(ps, gates)
 				clearSlots = append(clearSlots, ps.slotIndex)
 			}
 		}
@@ -813,7 +856,7 @@ func (s *TrackSimulator) TriggerPilotAction(slotIndex int, action string) {
 				ps.currentSpeedMps = 0
 				ps.altitudeMeters = 0
 				ps.wantPitAtFinish = false
-				ps.trackPosMeters = s.trackLengthMeters - 12.0
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 				clearProgress = true
 			}
 		case "pause", "break":
@@ -837,7 +880,7 @@ func (s *TrackSimulator) TriggerPilotAction(slotIndex int, action string) {
 				ps.currentSpeedMps = 0
 				ps.altitudeMeters = 0
 				ps.wantPitAtFinish = false
-				ps.trackPosMeters = s.trackLengthMeters - 12.0
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 				clearProgress = true
 			}
 		case "launch", "resume":
@@ -851,7 +894,7 @@ func (s *TrackSimulator) TriggerPilotAction(slotIndex int, action string) {
 			}
 			ps.wantPitAtFinish = false
 			ps.stateTimerSec = 0
-			ps.trackPosMeters = s.trackLengthMeters - 12.0
+			ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 			if s.trackWalkerActive {
 				ps.status = domain.SimStatusAvoiding
 				ps.altitudeMeters = 14.0
@@ -871,7 +914,7 @@ func (s *TrackSimulator) TriggerPilotAction(slotIndex int, action string) {
 			ps.batteryPct = 100.0
 			ps.wantPitAtFinish = false
 			ps.stateTimerSec = 0
-			ps.trackPosMeters = s.trackLengthMeters - 12.0
+			ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 			if s.trackWalkerActive {
 				ps.status = domain.SimStatusAvoiding
 				ps.altitudeMeters = 14.0
@@ -1166,7 +1209,7 @@ func (s *TrackSimulator) Snapshot() domain.SimState {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.syncPilotRosterAndRaceLocked(pilots, inp.Mode, inp.ActiveHeat)
+	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.ActiveHeat)
 
 	numGates := len(gates)
 	sectorLen := s.trackLengthMeters
@@ -1508,7 +1551,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		s.mu.Unlock()
 		return nil, nil
 	}
-	s.syncPilotRosterAndRaceLocked(pilots, inp.Mode, inp.ActiveHeat)
+	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.ActiveHeat)
 	numGates := len(gates)
 	nowUs := s.clock()
 	s.seqCounter++
@@ -1532,11 +1575,11 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 				case domain.SimStatusAvoiding:
 					ps.status = domain.SimStatusFlying
 					ps.altitudeMeters = 1.25
-					ps.trackPosMeters = s.trackLengthMeters - 14.0 - float64(i)*4.0
+					ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0+float64(i)*4.0)
 					clearSlots = append(clearSlots, ps.slotIndex)
 				case domain.SimStatusCrashedRecovery, domain.SimStatusWalkingRecovery:
 					// Walk completed: quad has been carried off the field back to the pit bench
-					s.enterPitAfterFlightLocked(ps)
+					s.enterPitAfterFlightLocked(ps, gates)
 					clearSlots = append(clearSlots, ps.slotIndex)
 				}
 			}
@@ -1686,7 +1729,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 					ps.stateTimerSec = 60.0 + s.rng.Float64()*30.0
 					ps.currentSpeedMps = 0
 					ps.altitudeMeters = 0
-					ps.trackPosMeters = s.trackLengthMeters - 12.0
+					ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 				case domain.SimStatusPaused:
 					if ps.activePackIdx >= 0 && ps.activePackIdx < 3 {
 						ps.batteryPct = ps.packPct[ps.activePackIdx]
@@ -1695,9 +1738,9 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 					ps.stateTimerSec = 0
 					ps.currentSpeedMps = 0
 					ps.altitudeMeters = 0
-					ps.trackPosMeters = s.trackLengthMeters - 12.0
+					ps.trackPosMeters = s.posBeforeStartMeters(gates, 12.0)
 				default:
-					s.enterPitAfterFlightLocked(ps)
+					s.enterPitAfterFlightLocked(ps, gates)
 				}
 				clearSlots = append(clearSlots, ps.slotIndex)
 			}
@@ -1809,7 +1852,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 				ps.packsFlown++
 				ps.wantPitAtFinish = false
 				ps.stateTimerSec = 0
-				ps.trackPosMeters = s.trackLengthMeters - 10.0
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 10.0)
 				if s.trackWalkerActive {
 					ps.status = domain.SimStatusAvoiding
 					ps.altitudeMeters = 14.0
@@ -1874,10 +1917,19 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			ps.trackPosMeters -= s.trackLengthMeters
 		}
 
-		// Once the pilot finishes their lap through Gate 1 (pos wraps past 0) and is ~10m past
+		// Once the pilot finishes their lap through Start/Finish and is ~10m past
 		// the start/finish gate, if their battery is low, transition into the 5-second LANDING stage
 		// heading back to the pit area before disarming and swapping packs.
-		if !s.prewarming && ps.wantPitAtFinish && prevPos < 10.0 && ps.trackPosMeters >= 10.0 {
+		startPos := s.startGatePosMeters(gates)
+		relPrev := prevPos - startPos
+		if relPrev < 0 {
+			relPrev += s.trackLengthMeters
+		}
+		relNow := ps.trackPosMeters - startPos
+		if relNow < 0 {
+			relNow += s.trackLengthMeters
+		}
+		if !s.prewarming && ps.wantPitAtFinish && relPrev < 10.0 && relNow >= 10.0 {
 			s.startLandingLocked(ps, domain.SimStatusPitSwap)
 		}
 	}
@@ -1984,6 +2036,14 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		}
 		gatePosMeters := float64(gIdx) * sectorLen
 		var rssi [domain.MaxPilotPoolSize]float32
+		floor := gate.NoiseFloorDbm
+		if floor == 0 {
+			floor = -92.0
+		}
+		battMv := gate.BatteryMv
+		if battMv == 0 {
+			battMv = 4100
+		}
 
 		for slotIdx := 0; slotIdx < len(pilots) && slotIdx < domain.MaxPilotPoolSize && slotIdx < len(s.pilotStates); slotIdx++ {
 			noise := float32((s.rng.Float64() - 0.5) * 2.2)
@@ -1996,7 +2056,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 					ps.status == domain.SimStatusTurtleRecovery)
 
 			if !vtxOn {
-				rssi[slotIdx] = gate.NoiseFloorDbm + noise
+				rssi[slotIdx] = floor + noise
 				continue
 			}
 
@@ -2017,8 +2077,8 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			// Peak inside gate (~1.25m) reaches ~ -26 dBm; drops by ~23.5 dB per decade of distance
 			multipathRipple := math.Sin(dx*2.7)*1.8 + math.Cos(dx*1.3)*1.2
 			sigDbm := -24.5 - 23.5*math.Log10(dist3D) + multipathRipple + float64(noise)
-			if sigDbm < float64(gate.NoiseFloorDbm) {
-				sigDbm = float64(gate.NoiseFloorDbm) + float64(noise)*0.5
+			if sigDbm < float64(floor) {
+				sigDbm = float64(floor) + float64(noise)*0.5
 			}
 			if sigDbm > -20.0 {
 				sigDbm = -20.0
@@ -2026,14 +2086,14 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			rssi[slotIdx] = float32(sigDbm)
 		}
 
-		recordTimerSweep(gate.AssignedTimerID, rssi, gate.BatteryMv, gate.NoiseFloorDbm)
+		recordTimerSweep(gate.AssignedTimerID, rssi, battMv, floor)
 		frames = append(frames, domain.TimerTelemetryFrame{
 			TimerID:       gate.AssignedTimerID,
 			SeqNum:        s.seqCounter,
 			TimestampUs:   nowUs,
 			RSSI:          rssi,
-			BatteryMv:     gate.BatteryMv,
-			NoiseFloorDbm: gate.NoiseFloorDbm,
+			BatteryMv:     battMv,
+			NoiseFloorDbm: floor,
 		})
 	}
 	// Gate-less timers (the Hub or an unassigned Spoke) also sweep 5.8 GHz in their TDMA slot,

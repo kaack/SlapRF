@@ -3355,8 +3355,8 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       bracketLane: "finals",
       stageIndex: 1,
       stageFormat: "chase_the_ace",
-      shortLabel: "CTA-G1",
-      title: "Chase the Ace · Game 1",
+      shortLabel: "CTA-H1",
+      title: "Chase the Ace · Heat 1",
       state: "waiting",
       targetLaps: 3,
       timeLimitSec: 120,
@@ -3499,10 +3499,10 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
         )
       ).toBe(true);
 
-      // 5. Finals card exposes the 1-click Finals participation pill AND CTA-G1 shows the auto-spawn note
+      // 5. Finals card exposes the 1-click Finals participation pill AND CTA-H1 shows the auto-spawn note
       const finalsNode = root.querySelector<HTMLElement>('[data-round-node="r-finals"]')!;
       expect(finalsNode.querySelector('[data-bkt-action="open_finals_structure_menu"]')).not.toBeNull();
-      expect(finalsNode.querySelector("[data-cta-spawn-note]")?.textContent).toContain("CTA-G2");
+      expect(finalsNode.querySelector("[data-cta-spawn-note]")?.textContent).toContain("CTA-H2");
 
       // 6. Centered Setup View Wizard ("Visual Nodes" vs "Table Format") always opens until "Remember my choice" is checked,
       //    while the right-side callout bubble shows only once and never reappears after dismissal.

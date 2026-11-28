@@ -147,7 +147,7 @@ function describeFinalsWinnerRule(
     return `Finalists face each other in repeat heats inside this Finals round until one contender reaches ${aceWins} heat wins to claim Champion.${advClause}`;
   }
   if (fmt === "points_final") {
-    return `The same group of finalists races ${seriesHeats} Championship heats head-to-head; highest cumulative points across the Finals series wins Champion.`;
+    return `The same group of finalists races ${seriesHeats} Championship heats head-to-head; lowest cumulative position points (1st = 1 pt, 2nd = 2 pts) wins Champion.`;
   }
   return "Single Championship heat (GF-1) where all finalists face off; 1st place across the line claims Race Champion.";
 }
@@ -221,7 +221,6 @@ export function openRoundCustomizeModal(opts: RoundCustomizeModalOptions): void 
     { value: "single_elimination", label: "Head-to-Head Race" },
     { value: "qualifying", label: "Timed Qualifying" },
     { value: "open_qualifier", label: "Open Qualifier (Flight Queue)" },
-    { value: "points_mains", label: "Points Round" },
   ];
 
   const qualMetricOptions: CanvasSelectOption[] = [
@@ -229,7 +228,6 @@ export function openRoundCustomizeModal(opts: RoundCustomizeModalOptions): void 
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
 
   const startOptions: CanvasSelectOption[] = [
@@ -240,7 +238,6 @@ export function openRoundCustomizeModal(opts: RoundCustomizeModalOptions): void 
   const finalsFmtOptions: CanvasSelectOption[] = [
     { value: "single_final", label: "Single Heat Final" },
     { value: "chase_the_ace", label: "Chase the Ace Final" },
-    { value: "points_final", label: "Points Series Final" },
   ];
 
   const renderLaneSelect = (): string =>
@@ -606,6 +603,13 @@ export function openRoundCustomizeModal(opts: RoundCustomizeModalOptions): void 
       curQualMetric = (val || "consecutive_3") as QualifyingMetric;
       const qWrap = backdrop.querySelector<HTMLElement>("[data-round-qual-metric-wrap]");
       if (qWrap) qWrap.innerHTML = renderQualMetricSelect();
+      if (curQualMetric === "points") {
+        curStart = "heads_up";
+        startWrap.innerHTML = renderStartSelect();
+        if (lapsInp && Number(lapsInp.value) === 0) {
+          lapsInp.value = String(cfg?.targetLaps || 3);
+        }
+      }
       return;
     }
 
@@ -769,7 +773,6 @@ export function openStageHandoffModal(opts: StageHandoffModalOptions): void {
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
 
   const renderMetricSelect = (): string =>
@@ -994,7 +997,11 @@ export function openWireConnectionModal(opts: WireConnectionModalOptions): void 
       : "roster";
   let curSeedStart = realConn?.seedStart && realConn.seedStart > 0 ? realConn.seedStart : 1;
   let curSeedEnd =
-    realConn?.seedEnd && realConn.seedEnd >= curSeedStart ? realConn.seedEnd : seedCap;
+    realConn?.seedEnd && realConn.seedEnd >= curSeedStart
+      ? realConn.seedEnd
+      : realConn?.count && realConn.count >= curSeedStart
+        ? realConn.count
+        : Math.max(pph, seedCap);
   let curSeedDist: "snake" | "sequential" =
     realConn?.distribution === "sequential" ? "sequential" : "snake";
   let curStandingsMetric: QualifyingMetric =
@@ -1078,13 +1085,12 @@ export function openWireConnectionModal(opts: WireConnectionModalOptions): void 
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
 
   const roundModeOptions: CanvasSelectOption[] = [
     { value: "top_per_heat", label: "Top N per heat (Advance)" },
     { value: "bottom_per_heat", label: "Bottom N per heat (Redemption)" },
-    { value: "standings_top", label: "Standings Cut (Qual / Points)" },
+    { value: "standings_top", label: "Standings Cut (Qualifying)" },
     { value: "all_pilots", label: "All pilots · Balanced (Sticky VTX)" },
     { value: "all_pilots_ranked", label: "All pilots · Ranked by standings" },
   ];
@@ -1273,7 +1279,7 @@ export function openWireConnectionModal(opts: WireConnectionModalOptions): void 
             data-wconn-top-n
             min="1"
             max="64"
-            value="${Math.max(1, curSeedEnd || curCount || pph)}"
+            value="${Math.max(1, (realConn?.seedEnd && realConn.seedEnd > 0 ? realConn.seedEnd : 0) || curCount || pph)}"
             ${lockedTarget ? "disabled" : ""}
           />
         </div>
@@ -1991,9 +1997,14 @@ function renderTemplateHeroIcon(id: string, size: number): string {
     case "qual_single_elim":
     case "cpq_single_elim":
       return icons.checkered(size);
+    case "qual_ladder_mains":
+    case "ladder_mains":
     case "qual_mains":
     case "cpq_mains":
       return icons.trophy(size);
+    case "qual_multigp_mains":
+    case "multigp_mains":
+      return icons.bracket(size);
     case "open_qualifier":
     case "cpq_qualifier":
       return icons.timer(size);
@@ -2256,7 +2267,6 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
 
   const qualLineupOptions: CanvasSelectOption[] = [
@@ -2267,7 +2277,6 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
   const finalsOptions: CanvasSelectOption[] = [
     { value: "single_final", label: "Single Heat Final" },
     { value: "chase_the_ace", label: "Chase the Ace Final" },
-    { value: "points_final", label: "Multi-Heat Points Final" },
   ];
 
   const renderPphSelect = (): string =>
@@ -2892,7 +2901,6 @@ export function openStageConnectionModal(opts: StageConnectionModalOptions): voi
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Stage Standings / Points" },
   ];
 
   const fromTitle = fromStg?.title || `Stage ${conn.fromStageIndex}`;
@@ -3180,7 +3188,6 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
     { value: "consecutive_2", label: "Fastest 2 Consecutive Laps" },
     { value: "best_lap", label: "Fastest Single Lap" },
     { value: "laps_in_time", label: "Most Laps in Time" },
-    { value: "points", label: "Qualifying Heat Points" },
   ];
 
   const renderMetricSelect = (): string =>
