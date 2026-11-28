@@ -11,8 +11,8 @@
   "thumbnailFile": "double-elimination-thumbnail.png",
   "introTitle": "Double Elimination\n& Redemption Bracket",
   "introNarration": "In this tutorial, I will show you how to set up a Double Elimination bracket, watch the Winners and Redemption lanes reshape as pilots check in, add a mid-race walk-up while Round 1 still has room, and run the bracket to crown a champion.",
-  "durationSec": 252,
-  "durationLabel": "4:12",
+  "durationSec": 297,
+  "durationLabel": "4:57",
   "maxDurationSec": 420,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -27,10 +27,10 @@
   "steps": [
     {
       "id": "create-double-elim",
-      "startSec": 15,
+      "startSec": 17,
       "badge": "STEP 1 · DOUBLE ELIMINATION SETUP",
-      "caption": "Create a race, choose Double Elimination, and set Finals to a Single Heat Final for this walkthrough",
-      "narration": "Create a race, select Double Elimination, open Visual Nodes, and switch Finals to a Single Heat Final so we can run the full bracket concisely.",
+      "caption": "Create a race, choose Double Elimination, and inspect how Finals uses Chase the Ace or multi-heat rules",
+      "narration": "Create a race, select Double Elimination, inspect how the Winners and Redemption lanes reshape by pilot count, and see why Finals uses Chase the Ace or multi-heat rules.",
       "beats": [
         {
           "stageDirection": "On the clean Race directory, focus the event name input and type 'Club Double Elim'.",
@@ -138,8 +138,8 @@
           ]
         },
         {
-          "stageDirection": "Toggle check-in ON for slots 1 through 4 on the Pilots Roster card and click Fit View to show the compact 4-pilot Double Elimination graph.",
-          "narration": "When you check in the first four pilots on the Pilots Roster card, the graph reshapes into a compact four-pilot Double Elimination bracket with Winners Round 1, Redemption Round 1, and Finals.",
+          "stageDirection": "Toggle check-in ON for slots 1 through 4 on the Pilots Roster card and click Fit View to show the 4-pilot Double Elimination bracket (W1 -> W2 -> W3, L1 -> L2, and 1v1 Finals).",
+          "narration": "When you check in four pilots, SlapRF builds a four-pilot Double Elimination bracket where last place drops into Redemption each round until the undefeated finalist faces the Redemption winner head-to-head.",
           "holdMs": 550,
           "actions": [
             {
@@ -174,13 +174,13 @@
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 160,
-              "pauseAfterMs": 340
+              "pauseAfterMs": 380
             }
           ]
         },
         {
-          "stageDirection": "Toggle check-in ON for slots 5 and 6 and click Fit View to show both the Upper and Redemption lanes expand for 6 pilots.",
-          "narration": "Add a fifth and sixth pilot, and both the Winners lane and the Redemption lane expand automatically so top finishers advance right while bottom finishers drop down for a second chance.",
+          "stageDirection": "Toggle check-in ON for slots 5 and 6 and click Fit View to show Round 1 split into two multi-pilot heats with Upper and Redemption lanes.",
+          "narration": "Add a fifth and sixth pilot, and Round 1 splits into balanced heats with no solo flyers, sending top finishers forward in Winners and bottom finishers down to Redemption.",
           "holdMs": 600,
           "actions": [
             {
@@ -206,8 +206,8 @@
           ]
         },
         {
-          "stageDirection": "Open the Finals round menu, choose Round Settings, and switch Finals format from Chase the Ace Final to Single Heat Final.",
-          "narration": "Double Elimination defaults to Chase the Ace Finals, which we cover in a dedicated tutorial. Here, open Finals settings and select Single Heat Final.",
+          "stageDirection": "Open the Finals round menu and Round Settings to show that Double Elimination defaults to Chase the Ace Finals (with Multi-Heat Points Finals also available) rather than a single-heat final.",
+          "narration": "Notice Double Elimination defaults to Chase the Ace Finals. In Double Elimination you normally avoid a single-heat final so an undefeated Winners finalist cannot lose the whole tournament on one heat. Instead, keep Chase the Ace or choose a multi-heat final.",
           "holdMs": 450,
           "actions": [
             {
@@ -220,25 +220,25 @@
               "type": "click",
               "selector": "button[data-bkt-action=\"open_round_customize\"]",
               "pauseBeforeMs": 180,
-              "pauseAfterMs": 300
+              "pauseAfterMs": 320
             },
             {
               "type": "click",
               "selector": ".slaprf-modal-backdrop [data-cselect-trigger][data-round-finals-fmt]",
-              "pauseBeforeMs": 200,
-              "pauseAfterMs": 260
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 480
             },
             {
               "type": "click",
-              "selector": "[data-cselect-popover] button[data-cselect-option=\"single_final\"]",
-              "pauseBeforeMs": 180,
+              "selector": "[data-cselect-popover] button[data-cselect-option=\"chase_the_ace\"]",
+              "pauseBeforeMs": 220,
               "pauseAfterMs": 280
             }
           ]
         },
         {
-          "stageDirection": "Pre-hover Save in Finals Round Settings while narrator speaks, then click Save.",
-          "narration": "Click Save.",
+          "stageDirection": "Pre-hover Save in Finals Round Settings while narrator speaks, then click Save keeping Chase the Ace Finals (First to 2 Wins).",
+          "narration": "Click Save to keep Chase the Ace Finals.",
           "actionTiming": "after_narration",
           "holdMs": 350,
           "actions": [
@@ -253,7 +253,7 @@
     },
     {
       "id": "mid-race-winners-r1",
-      "startSec": 78,
+      "startSec": 94,
       "badge": "STEP 2 · WINNERS R1 & MID-RACE WALK-UP",
       "caption": "Run Winners Heat 1, seat a late 7th pilot into Winners Heat 2, and see entry lock after Round 1",
       "narration": "Run Winners Round 1 Heat 1, check in a late seventh pilot while Heat 2 still has room, and see entry lock once Winners Round 1 finishes.",
@@ -294,9 +294,9 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup, toggle check-in ON for late Pilot 7 (slot 7) on Pilots Roster, and click Fit View to show Pilot 7 seated in unstarted W1-2 and Redemption R1 updated.",
-          "narration": "Before Heat 2 starts, a seventh pilot arrives. Toggle them on in Pilots Roster, and they join the open seat in Heat 2 while Redemption Round 1 updates to accept both bottom finishers from Heat 2.",
-          "holdMs": 600,
+          "stageDirection": "Switch to Setup, toggle check-in ON for late Pilot 7 (slot 7) on Pilots Roster, Fit View, and glide the mouse over Pilot 7's newly assigned seat in W1-H2.",
+          "narration": "Before Heat 2 starts, a seventh pilot arrives. Toggle them on right inside Pilots Roster in Setup, and watch them take the open seat in Heat 2 while Redemption Round 1 updates automatically.",
+          "holdMs": 650,
           "actions": [
             {
               "type": "click",
@@ -308,13 +308,19 @@
               "type": "click",
               "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
               "pauseBeforeMs": 260,
-              "pauseAfterMs": 360
+              "pauseAfterMs": 340
             },
             {
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
-              "pauseBeforeMs": 180,
-              "pauseAfterMs": 450
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "hover",
+              "selector": "[data-drag-seat-heat=\"W1-2\"][data-drag-pilot=\"7\"]",
+              "glideMs": 740,
+              "pauseAfterMs": 850
             }
           ]
         },
@@ -354,20 +360,27 @@
           ]
         },
         {
-          "stageDirection": "Open Pilots and hover the disabled check-in toggle on Pilot 8 (slot 8) now that Winners Round 1 is closed.",
-          "narration": "Now that all starting heats have run, an eighth walk-up pilot can no longer check in because Round 1 is closed.",
-          "holdMs": 500,
+          "stageDirection": "Switch to Setup, Fit View to recap Winners Round 1, and hover the locked check-in toggle on Pilot 8 (slot 8) inside Pilots Roster now that Winners Round 1 is closed.",
+          "narration": "Back in Setup, now that all starting heats have run, you can see on Pilots Roster that an eighth walk-up pilot can no longer check in because Round 1 is closed.",
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
-              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 220,
               "pauseAfterMs": 300
             },
             {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 280
+            },
+            {
               "type": "hover",
-              "selector": "button[data-pilots-checkin-toggle=\"8\"]",
-              "pauseAfterMs": 600
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"8\"]",
+              "glideMs": 680,
+              "pauseAfterMs": 850
             }
           ]
         }
@@ -375,14 +388,14 @@
     },
     {
       "id": "redemption-and-finals",
-      "startSec": 164,
-      "badge": "STEP 3 · REDEMPTION & CHAMPIONSHIP FINALS",
-      "caption": "Run Redemption R1, Winners Final, Redemption Final, and Championship Finals to crown the winner",
-      "narration": "Complete Redemption Round 1, Winners Final, Redemption Final, and the four-pilot Championship Finals.",
+      "startSec": 189,
+      "badge": "STEP 3 · WINNERS R2, REDEMPTION & FINALS",
+      "caption": "Run Winners Round 2, fast-forward the Redemption survival heats, and clinch two Ace wins in Finals",
+      "narration": "Run Winners Round 2, fast-forward the Redemption survival heats, and run the Chase the Ace Finals to crown the champion.",
       "beats": [
         {
-          "stageDirection": "Click Run to return to Race Control where Redemption Round 1 is staged.",
-          "narration": "Return to Run, where Redemption Round 1 is staged on the line.",
+          "stageDirection": "Click Run to return to Race Control where Winners Round 2 (W2-H1) is staged.",
+          "narration": "Return to Run, where Winners Round 2 is staged. Top two advance undefeated to Finals, while third and fourth drop into Redemption.",
           "holdMs": 350,
           "actions": [
             {
@@ -394,8 +407,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Redemption R1 to completion.",
-          "narration": "Click Start Heat to run Redemption Round 1.",
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run Winners Round 2 to completion.",
+          "narration": "Click Start Heat to run Winners Round 2.",
           "actionTiming": "after_narration",
           "holdMs": 250,
           "actions": [
@@ -405,8 +418,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so top 2 survive and 3rd is eliminated.",
-          "narration": "Click Confirm Heat to advance the top two survivors and eliminate the rest on their second loss.",
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so top 2 advance to Finals and 3rd & 4th drop to Redemption Round 1.",
+          "narration": "Click Confirm Heat to send the top two into Finals and drop third and fourth into Redemption Round 1.",
           "actionTiming": "after_narration",
           "holdMs": 350,
           "actions": [
@@ -416,8 +429,8 @@
           ]
         },
         {
-          "stageDirection": "Fast-forward (5x speedrun) Winners Round 2 and Redemption Round 2 while narrator explains we are speeding up to reach the Championship Finals.",
-          "narration": "For the sake of this video, I am going to speed up through Winners Round 2 and Redemption Round 2 so we can reach the Championship Finals.",
+          "stageDirection": "Fast-forward (5x speedrun) Redemption Round 1 Heats 1 and 2 while narrator explains we are speeding up to reach Finals.",
+          "narration": "For the sake of this video, I am going to speed up through the two Redemption heats, where each winner claims a Finals spot and the remaining pilots are eliminated on their second loss.",
           "speedrunMultiplier": 5,
           "holdMs": 450,
           "actions": [
@@ -436,8 +449,8 @@
           ]
         },
         {
-          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap the confirmed Upper and Redemption rounds and show all four finalists seeded into Finals.",
-          "narration": "Back in Setup, you can see both the Winners and Redemption rounds are confirmed, and the top two from each bracket are now lined up in the Finals card.",
+          "stageDirection": "Switch to Setup (Graph view) and Fit View to recap the confirmed Winners and Redemption rounds and show all four finalists seeded into Chase the Ace Finals.",
+          "narration": "Back in Setup, you can see both the Winners and Redemption rounds are confirmed, and all four finalists are lined up in Chase the Ace Finals.",
           "holdMs": 650,
           "actions": [
             {
@@ -455,21 +468,28 @@
           ]
         },
         {
-          "stageDirection": "Return to Run where Championship Finals is staged.",
-          "narration": "Return to Run for the Championship Finals.",
-          "holdMs": 320,
+          "stageDirection": "Return to Run where Chase the Ace Heat 1 (CTA-H1) is staged, and fast-forward Heat 1 so the winner earns 1 Ace star and spawns Heat 2.",
+          "narration": "In Run, let's speed through Finals Heat 1 so our leader gets on the Ace with one star and spawns Heat 2.",
+          "speedrunMultiplier": 5,
+          "holdMs": 400,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
               "pauseBeforeMs": 200,
               "pauseAfterMs": 260
+            },
+            {
+              "type": "startHeatUntilFinished"
+            },
+            {
+              "type": "confirmHeat"
             }
           ]
         },
         {
-          "stageDirection": "With Finals now staged, pre-hover Start Heat while narrator speaks, then click Start Heat and run Finals to completion.",
-          "narration": "Finally, click Start Heat to launch the Championship Finals.",
+          "stageDirection": "With Chase the Ace Heat 2 now staged, pre-hover Start Heat while narrator speaks, then click Start Heat and run Heat 2 to completion.",
+          "narration": "Now click Start Heat to launch the deciding Heat 2.",
           "actionTiming": "after_narration",
           "holdMs": 300,
           "actions": [
@@ -479,8 +499,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to crown the Double Elimination champion.",
-          "narration": "Click Confirm Heat to crown your Double Elimination champion.",
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to clinch the second Ace win and crown the Double Elimination champion.",
+          "narration": "And click Confirm Heat to clinch the second win and crown your Double Elimination champion.",
           "actionTiming": "after_narration",
           "holdMs": 950,
           "actions": [

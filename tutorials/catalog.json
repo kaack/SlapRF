@@ -32,12 +32,15 @@
     }
   ],
   "videoIds": [
+    "firmware-flash-and-network",
+    "practice-quickstart",
+    "debug-and-spectrum",
     "open-qualifier",
     "managed-qualifier",
     "single-elimination",
     "double-elimination",
+    "ladder-mains",
     "chase-the-ace",
-    "practice-quickstart",
     "heat-rssi-review"
   ]
 }

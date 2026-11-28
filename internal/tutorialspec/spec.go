@@ -95,6 +95,7 @@ type StepSpec struct {
 }
 
 type BeatSpec struct {
+	Voice              string       `json:"voice,omitempty"`              // Optional per-beat narrator character override ("fola" | "orus") for multi-host dialogue
 	StageDirection     string       `json:"stageDirection,omitempty"`
 	Narration          string       `json:"narration"`
 	ActionTiming       string       `json:"actionTiming,omitempty"`       // "with_narration" (default) | "after_narration"
@@ -106,6 +107,9 @@ type BeatSpec struct {
 type ActionSpec struct {
 	Type          string  `json:"type"`
 	URL           string  `json:"url,omitempty"`
+	Method        string  `json:"method,omitempty"`
+	Path          string  `json:"path,omitempty"`
+	Body          any     `json:"body,omitempty"`
 	Selector      string  `json:"selector,omitempty"`
 	Value         string  `json:"value,omitempty"`
 	FromSelector  string  `json:"fromSelector,omitempty"`

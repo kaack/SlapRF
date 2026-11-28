@@ -1,0 +1,16 @@
+{
+  "defaultVoice": "fola",
+  "refText": "Welcome to Slap R F. In this tutorial, I will walk you through setting up and running your race timing system.",
+  "voices": {
+    "fola": {
+      "file": "fola.wav",
+      "gender": "female",
+      "description": "Warm, clear primary female narrator for SlapRF tutorials"
+    },
+    "orus": {
+      "file": "orus.wav",
+      "gender": "male",
+      "description": "Calm, grounded male counterpart narrator for solo or two-host dialogue tutorials"
+    }
+  }
+}

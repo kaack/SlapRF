@@ -1,48 +1,96 @@
 {
   "id": "practice-quickstart",
-  "title": "Practice Quickstart & RSSI Lap Review",
+  "title": "Practice Quickstart & Multi-Timer Track Setup",
   "category": "practice",
   "categoryLabel": "Practice & Splits",
   "tryHash": "#/practice",
   "tryLabel": "Open Practice",
-  "summary": "Connect your flashed timer in Network, create a new practice session, place and configure the timer on Track, run live practice laps, and inspect or adjust crossings in the RSSI viewer.",
+  "summary": "Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.",
   "youtubeVideoId": "",
   "outputFile": "practice-quickstart-tutorial.mp4",
   "thumbnailFile": "practice-quickstart-thumbnail.png",
-  "introTitle": "Practice Quickstart\n& RSSI Lap Review",
-  "introNarration": "In this tutorial, I will show you how to connect your flashed SlapRF timer in Network, create a practice session, configure your timer on the Track, run live practice laps, and inspect or adjust gate crossings in the RSSI viewer.",
-  "durationSec": 105,
-  "durationLabel": "1:45",
+  "introTitle": "Practice Quickstart\n& Track Setup",
+  "introNarration": "In this tutorial, I will show you how to connect to your Hub timer in Network, create a practice session, drag your timers onto the Track in course order, enable pilots, and review laps while practice keeps running.",
+  "durationSec": 132,
+  "durationLabel": "2:12",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
   "simSpeedMultiplier": 8,
+  "simSeed": 42,
   "uiScale": 1.4,
   "preSetup": {
-    "startHash": "#/network"
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/sim/slaprf/hub-usb",
+        "body": {
+          "connected": false
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/5"
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/sim",
+        "body": {
+          "clearTrack": true
+        }
+      }
+    ],
+    "startHash": "#/network",
+    "actions": [
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-action=\"disconnect-usb-slot\"]",
+        "pauseAfterMs": 320
+      }
+    ]
   },
   "steps": [
     {
       "id": "connect-timer-network",
       "startSec": 16,
-      "badge": "STEP 1 · CONNECT TIMER IN NETWORK",
-      "caption": "Open Network to verify your flashed SlapRF Hub and Timer connection",
-      "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status.",
+      "badge": "STEP 1 · CONNECT HUB TIMER IN NETWORK",
+      "caption": "Click Connect USB in Network to connect to your Hub timer and view all discovered timers",
+      "narration": "Open Network, click Connect USB to connect to your Hub timer, and verify your Hub and wireless timers appear in the topology.",
       "beats": [
         {
-          "stageDirection": "On Network (opened via preSetup), hover the connected topology slot and the Connected · H1 status card.",
-          "narration": "Once you have flashed your timer, open Network in the sidebar and verify your timer appears in the topology card as Connected.",
-          "holdMs": 500,
+          "stageDirection": "Starting on Network in disconnected state, click Connect USB to open the serial port picker with Hub H1 selected.",
+          "narration": "In Network, click Connect USB and select your Hub timer.",
+          "holdMs": 350,
           "actions": [
             {
-              "type": "hover",
-              "selector": "[data-slot=\"topology\"]",
-              "pauseAfterMs": 420
+              "type": "click",
+              "selector": "button[data-action=\"connect-add\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-1\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Connect inside the serial port dialog while narrator speaks, click Connect, and hover the populated Hub + Spoke topology.",
+          "narration": "Click Connect, and the topology immediately shows your Hub along with every wireless timer on the course.",
+          "actionTiming": "after_narration",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseAfterMs": 550
             },
             {
               "type": "hover",
-              "selector": "[data-slot=\"net-conn-card\"]",
-              "pauseAfterMs": 380
+              "selector": "[data-slot=\"topology\"]",
+              "pauseAfterMs": 500
             }
           ]
         }
@@ -50,15 +98,15 @@
     },
     {
       "id": "create-practice-and-track",
-      "startSec": 23,
-      "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
-      "caption": "Create a practice session, open Track, place your timer on the course, and verify thresholds",
-      "narration": "Open Practice to create a new session, then configure your timer placement, Start/Finish gate, and crossing thresholds in Track.",
+      "startSec": 29,
+      "badge": "STEP 2 · CREATE PRACTICE & DRAG TIMERS ON TRACK",
+      "caption": "Create a practice session, drag timers onto the Track in physical course order, and click the checkered flag to mark the start gate timer",
+      "narration": "Create a practice session, drag your timers onto the Track in physical course order, and click the checkered flag to mark the start gate timer.",
       "beats": [
         {
-          "stageDirection": "Click Practice in the left sidebar, type 'Club Pack Practice' in the directory input, and click Add.",
-          "narration": "Switch to Practice in the sidebar, enter a name for your session, and click Add.",
-          "holdMs": 400,
+          "stageDirection": "Click Practice in the left sidebar, type 'Club Pack Practice', and click Add.",
+          "narration": "Switch to Practice in the sidebar, enter a session name, and click Add.",
+          "holdMs": 350,
           "actions": [
             {
               "type": "click",
@@ -77,43 +125,85 @@
               "type": "click",
               "selector": "button[data-practice-act=\"create-session-inline\"]",
               "pauseBeforeMs": 200,
-              "pauseAfterMs": 280
+              "pauseAfterMs": 260
             }
           ]
         },
         {
-          "stageDirection": "Pre-hover Open on the newly created practice row while narrator speaks, then click Open.",
-          "narration": "Click Open to enter your practice workspace.",
+          "stageDirection": "Pre-hover Open on the newly created practice row while narrator speaks, then click Open to enter the Track setup tab.",
+          "narration": "Click Open to enter the practice workspace.",
           "actionTiming": "after_narration",
           "holdMs": 350,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-practice-act=\"open-session\"]",
-              "pauseAfterMs": 360
+              "pauseAfterMs": 380
             }
           ]
         },
         {
-          "stageDirection": "Click Track in the top workspace bar, switch to Multi-Timer / Custom Track layout to show dragging/placing timers on the track line, then confirm the active Start/Finish checkered flag and thresholds.",
-          "narration": "Open Track to place your timer on the course, confirm the checkered Start and Finish flag, and check your RSSI crossing thresholds and minimum lap time.",
-          "holdMs": 600,
+          "stageDirection": "Hover across Track, Pilots, and Run in the top menu bar to highlight the natural setup-to-flight tab order.",
+          "narration": "Notice the menu tabs follow the order you normally set up practice: configure your Track first, enable Pilots second, and then start flying in Run.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Drag unassigned timers T1, T2, and T3 onto the empty track line one after another in physical course order.",
+          "narration": "In Track, drag each unassigned timer onto the track line. The order you place them on the line represents the physical order pilots fly through them on the course.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "dragTo",
+              "selector": "[data-empty-placeholder] .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T1\"]",
+              "glideMs": 720,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "dragTo",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(1) .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T2\"]",
+              "dx": 92,
+              "glideMs": 700,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "dragTo",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(2) .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T3\"]",
+              "dx": 92,
+              "glideMs": 700,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the checkered flag button beneath timer #2 (T2) to mark T2 as the Start gate timer.",
+          "narration": "Then click the checkered flag under whichever timer sits at your start gate to mark it as the start gate timer.",
+          "holdMs": 550,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(2) button.gate-node-start-btn",
               "pauseBeforeMs": 220,
-              "pauseAfterMs": 320
-            },
-            {
-              "type": "hover",
-              "selector": "button.gate-node-start-btn.is-active",
-              "pauseAfterMs": 450
-            },
-            {
-              "type": "hover",
-              "selector": "[data-section-anchor=\"crossing-detector\"]",
-              "pauseAfterMs": 450
+              "pauseAfterMs": 500
             }
           ]
         }
@@ -121,14 +211,14 @@
     },
     {
       "id": "add-pilots-and-fly-laps",
-      "startSec": 41,
+      "startSec": 66,
       "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
-      "caption": "Enable active pilots on their VTX channels, start the practice session, and record live laps",
-      "narration": "Toggle on the pilots flying in this session, start practice, and watch live lap splits and callouts arrive.",
+      "caption": "Enable active pilots on their VTX channels, switch to Run, and start live practice",
+      "narration": "Open Pilots to toggle on the pilots flying in this session, then open Run and click Start.",
       "beats": [
         {
-          "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3 so three pilots are active on R1, R3, and R5.",
-          "narration": "In Pilots, toggle on each pilot flying in this practice session and verify their VTX channel.",
+          "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3.",
+          "narration": "Next, open Pilots and toggle on each pilot flying in this session.",
           "holdMs": 450,
           "actions": [
             {
@@ -140,30 +230,30 @@
             {
               "type": "click",
               "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
-              "glideMs": 550,
-              "pauseBeforeMs": 160,
-              "pauseAfterMs": 160
+              "glideMs": 520,
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 150
             },
             {
               "type": "click",
               "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
               "glideMs": 340,
-              "pauseBeforeMs": 140,
-              "pauseAfterMs": 160
+              "pauseBeforeMs": 130,
+              "pauseAfterMs": 150
             },
             {
               "type": "click",
               "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"3\"]",
               "glideMs": 340,
-              "pauseBeforeMs": 140,
-              "pauseAfterMs": 260
+              "pauseBeforeMs": 130,
+              "pauseAfterMs": 240
             }
           ]
         },
         {
-          "stageDirection": "Switch to the Run tab in Practice.",
-          "narration": "Return to the Run tab.",
-          "holdMs": 320,
+          "stageDirection": "Click Run in the workspace bar.",
+          "narration": "Now switch to Run.",
+          "holdMs": 300,
           "actions": [
             {
               "type": "click",
@@ -174,8 +264,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Start while narrator speaks, then click Start and let simulated practice laps record.",
-          "narration": "Click Start so SlapRF begins timing every gate pass.",
+          "stageDirection": "Pre-hover Start while narrator speaks, then click Start and let live practice laps and section splits record.",
+          "narration": "Click Start so SlapRF begins timing every gate pass and section split.",
           "actionTiming": "after_narration",
           "holdMs": 400,
           "actions": [
@@ -191,15 +281,15 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Pause Practice while narrator speaks, then pause the session after several laps have been recorded.",
-          "narration": "After pilots finish a few laps, click Pause to inspect their times.",
-          "actionTiming": "after_narration",
-          "holdMs": 400,
+          "stageDirection": "Keep practice running live while clicking Announcer in the top bar to mute voice callouts during our lap review.",
+          "narration": "For this video, let's turn off the announcer while we review the laps, while practice stays live and keeps recording every pilot still flying in the background.",
+          "holdMs": 450,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-practice-act=\"pause-session\"]",
-              "pauseAfterMs": 340
+              "selector": "button[data-action=\"announcer\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -207,77 +297,70 @@
     },
     {
       "id": "review-pilot-rssi",
-      "startSec": 75,
-      "badge": "STEP 4 · PILOT LAPS & RSSI VIEWER",
-      "caption": "Inspect individual pilot laps in Review, open the RSSI viewer, and adjust crossings or scratch laps",
-      "narration": "Open Review to inspect individual pilot laps, launch the 5.8 GHz RSSI viewer, and unlock or adjust crossings.",
+      "startSec": 107,
+      "badge": "STEP 4 · LIVE LAP REVIEW & RSSI VIEWER",
+      "caption": "Inspect recorded laps and RSSI peaks in Review while practice continues timing live flights",
+      "narration": "Open Review to inspect recorded laps, scratch outlier passes, or open the RSSI viewer without interrupting live practice.",
       "beats": [
         {
-          "stageDirection": "Click Review in the top workspace bar to list recorded laps and split deltas for the selected pilot.",
-          "narration": "Open Review to inspect each pilot's recorded lap times and split deltas.",
+          "stageDirection": "Click Review in the top workspace bar while LIVE remains active in the top bar.",
+          "narration": "Open Review to inspect each pilot's lap times and section splits while laps continue recording in the background.",
           "holdMs": 450,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-practice-mobile-tab=\"review\"]",
               "pauseBeforeMs": 220,
-              "pauseAfterMs": 420
+              "pauseAfterMs": 450
             }
           ]
         },
         {
-          "stageDirection": "Click the RSSI viewer button on a recorded lap to open PracticeLapEditorModal showing the 5.8 GHz RSSI trace and gate-crossing markers.",
-          "narration": "Click a lap's RSSI button to open the RSSI viewer and see the exact signal peak and crossing marker for that lap.",
-          "holdMs": 550,
+          "stageDirection": "Word-synced click on the RSSI viewer button on a recorded lap to open PracticeLapEditorModal, then click the lock icon to unlock chart lines.",
+          "narration": "Click any lap's RSSI icon to inspect its signal peaks, and click the lock icon whenever you want to adjust thresholds or crossings.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-review-open-lap-rssi]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 550
-            }
-          ]
-        },
-        {
-          "stageDirection": "Click the lock button inside the RSSI chart to unlock threshold and crossing lines for manual adjustment, then hover the Add Crossing button.",
-          "narration": "Unlock the chart lines anytime to drag a crossing marker, adjust enter and exit thresholds, or insert a missed crossing.",
-          "holdMs": 600,
-          "actions": [
+              "atMs": 500,
+              "glideMs": 580,
+              "pauseAfterMs": 260
+            },
             {
               "type": "click",
               "selector": "button[data-act=\"toggle-chart-lock\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 380
-            },
-            {
-              "type": "hover",
-              "selector": "button[data-act=\"add-crossing\"]",
-              "pauseAfterMs": 480
+              "atMs": 4100,
+              "glideMs": 550,
+              "pauseAfterMs": 360
             }
           ]
         },
         {
-          "stageDirection": "Pre-hover Close on the RSSI viewer while narrator speaks, close the modal, and toggle scratch/restore on a lap row in Review.",
-          "narration": "Close the viewer, where you can also scratch or restore any outlier lap with one click.",
-          "actionTiming": "after_narration",
+          "stageDirection": "Word-synced close of the RSSI viewer right on 'close the viewer' returning to Review, then click Lap 1 right on 'clicking on them' to invalidate it and click again to restore.",
+          "narration": "We can close the viewer and get back to the review tab where we can invalidate laps by simply clicking on them.",
           "holdMs": 700,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-lap-ed-close]",
+              "atMs": 250,
+              "glideMs": 550,
               "pauseAfterMs": 320
             },
             {
               "type": "click",
-              "selector": "button[data-review-toggle-lap]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 450
+              "selector": "tr[data-review-row-key*=\":1:\"] button[data-review-toggle-lap]",
+              "atMs": 4400,
+              "glideMs": 600,
+              "pauseAfterMs": 900
             },
             {
               "type": "click",
-              "selector": "button[data-review-toggle-lap]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 450
+              "selector": "tr[data-review-row-key*=\":1:\"] button[data-review-toggle-lap]",
+              "glideMs": 260,
+              "pauseBeforeMs": 150,
+              "pauseAfterMs": 650
             }
           ]
         }

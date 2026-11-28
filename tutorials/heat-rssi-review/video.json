@@ -5,14 +5,14 @@
   "categoryLabel": "Race Setup & Finals",
   "tryHash": "#/races",
   "tryLabel": "Open Race Workspace",
-  "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, cross out false spikes or insert missed crossings before confirming, apply marshal adjustments, and lock verified results.",
+  "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.",
   "youtubeVideoId": "",
   "outputFile": "heat-rssi-review-tutorial.mp4",
   "thumbnailFile": "heat-rssi-review-thumbnail.png",
   "introTitle": "Pre-Confirm Heat Review\n& RSSI Lap Editing",
-  "introNarration": "In this tutorial, I will show you how to review a pilot's 5.8 GHz RSSI chart right after a race heat finishes, cross out false triggers or insert missed crossings, and verify every lap before clicking Confirm Heat.",
-  "durationSec": 79,
-  "durationLabel": "1:19",
+  "introNarration": "In this tutorial, I will show you how to review a pilot's 5.8 GHz RSSI chart right after a race heat finishes, drag, invalidate, delete, or add gate crossings, and verify every lap before clicking Confirm Heat.",
+  "durationSec": 94,
+  "durationLabel": "1:34",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -114,26 +114,42 @@
     },
     {
       "id": "inspect-rssi-chart",
-      "startSec": 29,
-      "badge": "STEP 2 · INSPECT RECORDED RSSI CHART",
-      "caption": "Open the Heat RSSI & Crossing Editor to compare 5.8 GHz signal peaks against recorded crossings",
-      "narration": "Click the waveform button on any pilot row to compare their recorded 5.8 GHz RSSI curve against every detected crossing.",
+      "startSec": 31,
+      "badge": "STEP 2 · OPEN RECORDED RSSI CHART",
+      "caption": "Open the Heat RSSI & Crossing Editor and drag a crossing pin to align it under the signal peak",
+      "narration": "Click the waveform button on any pilot row to open their recorded 5.8 GHz RSSI chart and drag a crossing pin under the peak.",
       "beats": [
         {
-          "stageDirection": "Click the waveform button on Pilot 1 to open HeatLapEditorModal and hover the RSSI SVG curve and crossing pins.",
+          "stageDirection": "Click the waveform button on Pilot 1 to open HeatLapEditorModal.",
           "narration": "Click the waveform icon next to a pilot to open their full-heat RSSI trace, showing the enter and exit thresholds alongside every gate-crossing pin.",
-          "holdMs": 600,
+          "holdMs": 450,
           "actions": [
             {
               "type": "click",
               "selector": "button[data-open-lap-editor=\"1\"]",
               "pauseBeforeMs": 220,
               "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Grab the last crossing pin on the RSSI chart, drag it slightly left off the peak, and drag it back directly under the RSSI peak.",
+          "narration": "First, you can grab any crossing pin and drag it left or right so it sits accurately under the signal peak.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "dragBy",
+              "selector": "svg[data-lap-ed-svg] g[data-crossing-pin] .lap-ed-pin-pill:last",
+              "dx": -42,
+              "glideMs": 560,
+              "pauseAfterMs": 340
             },
             {
-              "type": "hover",
-              "selector": "[data-lap-ed-svg]",
-              "pauseAfterMs": 500
+              "type": "dragBy",
+              "selector": "svg[data-lap-ed-svg] g[data-crossing-pin] .lap-ed-pin-pill:last",
+              "dx": 42,
+              "glideMs": 520,
+              "pauseAfterMs": 380
             }
           ]
         }
@@ -141,41 +157,68 @@
     },
     {
       "id": "adjust-crossings-and-laps",
-      "startSec": 39,
-      "badge": "STEP 3 · ADJUST CROSSINGS & LAPS",
-      "caption": "Cross out a false spike, append or insert a missed crossing on the RSSI curve, and save",
-      "narration": "Cross out false triggers, insert a missed gate crossing on the RSSI chart, and save to recalculate laps and positions.",
+      "startSec": 47,
+      "badge": "STEP 3 · INVALIDATE, DELETE & ADD CROSSING",
+      "caption": "Invalidate a crossing, delete it completely, or click Add Crossing and drag the new pin under the RSSI peak",
+      "narration": "Invalidate or delete unwanted crossings, or click Add Crossing to drop a new pin on the trace and drag it right under the peak.",
       "beats": [
         {
-          "stageDirection": "Click the cross-out toggle on the last crossing row in HeatLapEditorModal to show invalidating a false trigger, then click Add Crossing at the end (or restore) so the pilot's valid laps are preserved.",
-          "narration": "If noise caused a false trigger, click the cross-out button on that crossing to drop it. Or if a pass peaked just below threshold, click Add Mode to place a crossing directly on the RSSI peak, or restore the crossing.",
-          "holdMs": 600,
+          "stageDirection": "Click the cross-out (Invalidate) button on the last crossing row so the crossing is marked Ignored while remaining in the table.",
+          "narration": "If you want to invalidate a false trigger while keeping it in the log, click the invalidate button on that row.",
+          "holdMs": 500,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-lap-ed-toggle]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 550
-            },
-            {
-              "type": "hover",
-              "selector": "button[data-lap-ed-add-mode]",
-              "pauseAfterMs": 450
-            },
-            {
-              "type": "click",
-              "selector": "button[data-lap-ed-toggle]",
-              "pauseBeforeMs": 240,
-              "pauseAfterMs": 380
+              "selector": "button[data-lap-ed-toggle]:last",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 520
             }
           ]
         },
         {
-          "stageDirection": "Click Append Crossing (+ End) then Discard (or Close) to show dirty-state protection, then close the modal back to Flight Line.",
-          "narration": "When you make an edit, click Save to recalculate the pilot's lap splits and heat rank, or close the editor once you have verified every pass.",
+          "stageDirection": "Click the trash (Delete) button on that same crossing row to completely remove the crossing from the table and graph.",
+          "narration": "Or if you want to remove the crossing completely, click the delete button.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-delete]:last",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Add Crossing, click on the RSSI graph slightly left of the unmarked peak to drop a new crossing pin, and drag the new pin directly under the center of the RSSI peak.",
+          "narration": "To add a missed crossing, click Add Crossing, click on the chart to drop a new pin, and drag it right under the signal peak.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-add-mode]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "dropAndAlignRssiPeak",
+              "dx": -36,
+              "glideMs": 620,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Save Changes to commit the added crossing and recalculate splits, then pre-hover Close and close the modal after narration.",
+          "narration": "Click Save Changes to recalculate the pilot's lap splits, then close the editor.",
           "actionTiming": "after_narration",
           "holdMs": 400,
           "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-save]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 420
+            },
             {
               "type": "click",
               "selector": "button[data-lap-ed-close]",
@@ -184,7 +227,7 @@
           ]
         },
         {
-          "stageDirection": "Open the Review tab in the top workspace bar to show you can also inspect and unlock any heat from Review.",
+          "stageDirection": "Open the Review tab in the top workspace bar to show you can also inspect completed heats from Review.",
           "narration": "You can also open the Review tab at any time to inspect completed heats and launch the same RSSI editor.",
           "holdMs": 500,
           "actions": [
@@ -200,7 +243,7 @@
     },
     {
       "id": "confirm-verified-heat",
-      "startSec": 67,
+      "startSec": 82,
       "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
       "caption": "Return to Run and click Confirm Heat to lock in verified standings",
       "narration": "Return to Run and click Confirm Heat to finalize the verified results.",

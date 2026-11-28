@@ -11,8 +11,8 @@
   "thumbnailFile": "single-elimination-thumbnail.png",
   "introTitle": "Single Elimination\n& Mid-Race Check-In",
   "introNarration": "In this tutorial, I will show you how to set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, how mid-race check-in and entry locks work, how to handle a pilot leaving early, and how to crown your champion.",
-  "durationSec": 228,
-  "durationLabel": "3:48",
+  "durationSec": 249,
+  "durationLabel": "4:09",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -51,7 +51,7 @@
   "steps": [
     {
       "id": "create-single-elim",
-      "startSec": 16,
+      "startSec": 17,
       "badge": "STEP 1 · EMPTY SINGLE ELIMINATION",
       "caption": "Create a race, select Single Elimination, and inspect the placeholder bracket with zero checked-in pilots",
       "narration": "Create a new race, select Single Elimination, and open Visual Nodes to see the placeholder bracket before anyone checks in.",
@@ -165,9 +165,9 @@
     },
     {
       "id": "dynamic-graph-reshaping",
-      "startSec": 41,
+      "startSec": 43,
       "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
-      "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
+      "caption": "Check in four, six, and nine pilots on the Pilots Roster card to watch Semifinals and Quarterfinals expand automatically",
       "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals.",
       "beats": [
         {
@@ -240,7 +240,7 @@
         },
         {
           "stageDirection": "Toggle check-in ON for slots 7, 8, and 9 (Valkyrie) and click Fit View to show three Quarterfinal heats feeding two Semifinal heats and Finals.",
-          "narration": "Keep checking in up to nine pilots, and SlapRF adds a Quarterfinals layer: three Quarterfinal heats advance their top two into two Semifinals, which feed the four-pilot Finals.",
+          "narration": "Check in three more pilots for nine total, and SlapRF adds a Quarterfinals layer: three Quarterfinal heats advance their top two into two Semifinals, and checking in even more pilots keeps adding heats and elimination rounds automatically with no pilot limit.",
           "holdMs": 650,
           "actions": [
             {
@@ -276,7 +276,7 @@
     },
     {
       "id": "track-and-quarterfinal-one",
-      "startSec": 67,
+      "startSec": 76,
       "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
       "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
       "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1.",
@@ -338,33 +338,45 @@
     },
     {
       "id": "mid-race-checkin-and-entry-lock",
-      "startSec": 105,
+      "startSec": 116,
       "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
       "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
       "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes.",
       "beats": [
         {
-          "stageDirection": "Open Pilots tab, toggle check-in ON for late arrival Zephyr (slot 10), and show Zephyr immediately assigned to W1-H2.",
-          "narration": "Suppose a tenth pilot, Zephyr, arrives after Quarterfinal 1 has finished. Because Quarterfinal 2 has not started yet and still has an open fourth seat, toggling Zephyr on in Pilots seats them directly into Quarterfinal 2.",
-          "holdMs": 600,
+          "stageDirection": "Switch to Setup, toggle check-in ON for late arrival Zephyr (slot 10) right on the Pilots Roster card, and glide the mouse over Zephyr's newly assigned seat in Quarterfinal 3 (W1-H3).",
+          "narration": "Suppose a tenth pilot, Zephyr, arrives after Quarterfinal 1 has finished. Switch to Setup and toggle Zephyr on right inside Pilots Roster. Because Quarterfinals 2 and 3 have not started yet, Zephyr is seated directly into an open Quarterfinal slot.",
+          "holdMs": 650,
           "actions": [
             {
               "type": "click",
-              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
               "pauseBeforeMs": 200,
               "pauseAfterMs": 300
             },
             {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 260
+            },
+            {
               "type": "click",
-              "selector": "button[data-pilots-checkin-toggle=\"10\"]",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"10\"]",
               "pauseBeforeMs": 240,
-              "pauseAfterMs": 500
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "hover",
+              "selector": "[data-drag-seat-heat=\"W1-3\"][data-drag-pilot=\"10\"]",
+              "glideMs": 760,
+              "pauseAfterMs": 900
             }
           ]
         },
         {
-          "stageDirection": "Return to Run where Quarterfinal · Heat 2 now shows 4 pilots including Zephyr.",
-          "narration": "Return to Run, where Quarterfinal Heat 2 now has all four seats filled.",
+          "stageDirection": "Return to Run where Quarterfinal · Heat 2 is staged on the line.",
+          "narration": "Return to Run, where Quarterfinal Heat 2 is staged on the line.",
           "holdMs": 350,
           "actions": [
             {
@@ -415,20 +427,15 @@
           ]
         },
         {
-          "stageDirection": "Open Pilots, scroll Blaze (slot 11) cleanly into view, and hover the disabled Closed check-in switch now that Quarterfinals are complete.",
-          "narration": "Now that every Quarterfinal heat has run, if an eleventh pilot, Blaze, arrives, late check-in is locked because Round 1 is already complete.",
-          "holdMs": 550,
+          "stageDirection": "Still in Setup, hover the locked check-in switch on Blaze (slot 11) inside the Pilots Roster card now that Quarterfinals are complete.",
+          "narration": "Now that every Quarterfinal heat has run, if an eleventh pilot, Blaze, arrives, you can see right on Pilots Roster that late check-in is locked because Round 1 is already complete.",
+          "holdMs": 600,
           "actions": [
             {
-              "type": "click",
-              "selector": ".rc-topleft-seg [data-race-tab=\"pilots\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 320
-            },
-            {
               "type": "hover",
-              "selector": "button[data-pilots-checkin-toggle=\"11\"]",
-              "pauseAfterMs": 650
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"11\"]",
+              "glideMs": 680,
+              "pauseAfterMs": 900
             }
           ]
         }
@@ -436,21 +443,28 @@
     },
     {
       "id": "mid-race-dropout-and-semifinals",
-      "startSec": 152,
+      "startSec": 169,
       "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
-      "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
-      "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals.",
+      "caption": "Mark an advancing pilot DNC on Pilots Roster in Setup, pinpoint their DNS seat in Semifinals, and complete Semifinals",
+      "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals.",
       "beats": [
         {
-          "stageDirection": "Click DNC on Din (slot 3, deterministically seated in Semifinal 1 W2-H1) in Pilots so their completed Quarterfinal stays intact while their Semifinal 1 seat becomes DNS.",
-          "narration": "What if a pilot who advanced into Semifinal 1, like Din, needs to pack up and leave early? Click DNC on their row in Pilots. Their completed Quarterfinal result stays intact, while their upcoming Semifinal seat becomes DNS.",
-          "holdMs": 600,
+          "stageDirection": "In Setup, click DNC on FAERRY (slot 1) inside Pilots Roster, then glide the mouse over FAERRY's seat in Semifinal 1 (W2-H1) to highlight it turning DNS while Quarterfinal 1 stays confirmed.",
+          "narration": "What if a pilot who advanced into Semifinal 1, like FAERRY, needs to pack up and leave early? Click DNC on FAERRY right inside Pilots Roster, and watch their Semifinal 1 seat immediately update to DNS while their completed Quarterfinal result stays intact.",
+          "holdMs": 650,
           "actions": [
             {
               "type": "click",
-              "selector": "button[data-att-status=\"dnc\"][data-slot-index=\"3\"]",
+              "selector": "button[data-bkt-action=\"pilot_attendance\"][data-slot-index=\"1\"][data-att-status=\"dnc\"]",
+              "glideMs": 620,
               "pauseBeforeMs": 240,
-              "pauseAfterMs": 500
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "[data-drag-seat-heat=\"W2-1\"][data-drag-pilot=\"1\"]",
+              "glideMs": 780,
+              "pauseAfterMs": 950
             }
           ]
         },
@@ -491,7 +505,7 @@
     },
     {
       "id": "finals-and-champion",
-      "startSec": 185,
+      "startSec": 203,
       "badge": "STEP 6 · GRAND FINAL & CHAMPION",
       "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
       "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion.",

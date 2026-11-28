@@ -938,10 +938,11 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
 describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player", () => {
   it("renders a clean video card catalog, filters by category and search, and opens a clicked video to watch", () => {
     const host = mountHtml(`<div data-tutorials-host></div>`);
-    const origFirstId = rawTutorialsCatalog.videos[0].youtubeVideoId;
+    const oqVid = rawTutorialsCatalog.videos.find((v) => v.id === "open-qualifier")!;
+    const origOqId = oqVid.youtubeVideoId;
     let view: TutorialsView | null = null;
     try {
-      rawTutorialsCatalog.videos[0].youtubeVideoId = "dQw4w9WgXcQ";
+      oqVid.youtubeVideoId = "dQw4w9WgXcQ";
       pushAppHash("#/tutorials");
       view = new TutorialsView(host);
 
@@ -950,6 +951,7 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       expect(catLabels).toContain("All Tutorials");
       expect(catLabels).toContain("Qualifying");
       expect(catLabels).toContain("Race Setup & Finals");
+      expect(catLabels).toContain("Hardware & Flashing");
 
       // Every catalog video must enforce <= 440s
       for (const vid of rawTutorialsCatalog.videos) {
@@ -957,14 +959,17 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       }
 
       // Catalog shows clean cards (no step-by-step wall of text)
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(7);
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(rawTutorialsCatalog.videos.length);
       expect(host.querySelector(".tutorials-steps-list")).toBeNull();
 
       // Filter by Race Setup & Finals category
       const raceSetupPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="race-setup"]');
       expect(raceSetupPill).not.toBeNull();
       raceSetupPill!.click();
-      expect(host.querySelectorAll("[data-tut-select]").length).toBe(5);
+      const expectedRaceSetupCount = rawTutorialsCatalog.videos.filter(
+        (v) => v.category === "race-setup"
+      ).length;
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(expectedRaceSetupCount);
       expect(host.textContent).toContain("Single Elimination");
 
       // Search filtering across title & summary
@@ -974,7 +979,7 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       searchInput.value = "Open Qualifier";
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
-      expect(host.textContent).toContain("Open Qualifier & Finals Flow");
+      expect(host.textContent).toContain("Running an Open Qualifier");
 
       // Clicking a card opens the watch player with youtube-nocookie iframe, and All Tutorials returns to the grid
       host.querySelector<HTMLButtonElement>('[data-tut-select="open-qualifier"]')!.click();
@@ -987,7 +992,7 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       // Router recognizes #/tutorials
       expect(parseHashState("#/tutorials/managed-qualifier").route).toBe("tutorials");
     } finally {
-      rawTutorialsCatalog.videos[0].youtubeVideoId = origFirstId;
+      oqVid.youtubeVideoId = origOqId;
       view?.destroy();
       host.remove();
       pushAppHash("#/practice");

@@ -1,18 +1,18 @@
 {
   "id": "chase-the-ace",
-  "title": "Chase the Ace Finals & Multi-Game Rules",
+  "title": "Chase the Ace Finals & Multi-Heat Rules",
   "category": "race-setup",
   "categoryLabel": "Race Setup & Finals",
   "tryHash": "#/races",
   "tryLabel": "Open Race Workspace",
-  "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra games spawn automatically when a rival wins Game 2, and crown the first pilot to reach two wins.",
+  "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.",
   "youtubeVideoId": "",
   "outputFile": "chase-the-ace-tutorial.mp4",
   "thumbnailFile": "chase-the-ace-thumbnail.png",
-  "introTitle": "Chase the Ace Finals\n& Multi-Game Rules",
-  "introNarration": "In this tutorial, I will show you how Chase the Ace works in SlapRF, how contenders earn their first Ace star, how extra games spawn automatically until a pilot reaches the required wins, and how the final standings are decided.",
-  "durationSec": 152,
-  "durationLabel": "2:32",
+  "introTitle": "Chase the Ace Finals\n& Multi-Heat Rules",
+  "introNarration": "In this tutorial, I will show you how Chase the Ace works in SlapRF, how contenders earn their first Ace star, how extra heats spawn automatically until a pilot reaches the required wins, and how the final standings are decided.",
+  "durationSec": 157,
+  "durationLabel": "2:37",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -90,14 +90,14 @@
   "steps": [
     {
       "id": "setup-chase-the-ace",
-      "startSec": 15,
+      "startSec": 17,
       "badge": "STEP 1 · CHASE THE ACE RULES",
       "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
-      "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins.",
+      "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra heats spawn automatically until a contender reaches two wins.",
       "beats": [
         {
-          "stageDirection": "Starting directly inside the pre-configured Chase the Ace Setup graph, click Fit View and hover the spawn note on CTA-G1.",
-          "narration": "Here we start directly on a four-pilot Chase the Ace Finals round set to First to 2 Wins. Only Game 1 is created up front, and extra games spawn automatically until a contender reaches two wins.",
+          "stageDirection": "Starting directly inside the pre-configured Chase the Ace Setup graph, click Fit View and hover the padded spawn note on CTA-H1.",
+          "narration": "Here we start directly on a four-pilot Chase the Ace Finals round set to First to 2 Wins. Only Heat 1 is created up front, and extra heats spawn automatically until a contender reaches two wins.",
           "holdMs": 600,
           "actions": [
             {
@@ -116,15 +116,15 @@
       ]
     },
     {
-      "id": "game-one-first-ace",
-      "startSec": 28,
-      "badge": "STEP 2 · GAME 1 — FIRST PILOT ON THE ACE",
-      "caption": "Run Game 1 so the winner earns their first Ace star and spawns Game 2",
-      "narration": "Open Run, complete Game 1, and confirm so the Game 1 winner gets on the Ace with one star and Game 2 spawns automatically.",
+      "id": "heat-one-first-ace",
+      "startSec": 30,
+      "badge": "STEP 2 · HEAT 1 — FIRST PILOT ON THE ACE",
+      "caption": "Run Heat 1 so the winner earns their first Ace star and spawns Heat 2",
+      "narration": "Open Run, complete Heat 1, and confirm so the Heat 1 winner gets on the Ace with one star and Heat 2 spawns automatically.",
       "beats": [
         {
-          "stageDirection": "Click Run to open Race Control with Chase the Ace Game 1 staged.",
-          "narration": "Open the Run tab, where Chase the Ace Game 1 is staged.",
+          "stageDirection": "Click Run to open Race Control with Chase the Ace Heat 1 staged.",
+          "narration": "Open the Run tab, where Chase the Ace Heat 1 is staged.",
           "holdMs": 350,
           "actions": [
             {
@@ -137,7 +137,7 @@
         },
         {
           "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run CTA-1 to completion.",
-          "narration": "Click Start Heat to launch Game 1.",
+          "narration": "Click Start Heat to launch Heat 1.",
           "actionTiming": "after_narration",
           "holdMs": 300,
           "actions": [
@@ -147,8 +147,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so FAERRY gets 1 Ace star and Game 2 pops up.",
-          "narration": "Click Confirm Heat. The Game 1 winner earns one Ace star, and Game 2 spawns automatically.",
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so FAERRY gets 1 Ace star and Heat 2 pops up.",
+          "narration": "Click Confirm Heat. The Heat 1 winner earns one Ace star, and Heat 2 spawns automatically.",
           "actionTiming": "after_narration",
           "holdMs": 450,
           "actions": [
@@ -160,15 +160,15 @@
       ]
     },
     {
-      "id": "game-two-second-contender",
-      "startSec": 63,
-      "badge": "STEP 3 · GAME 2 — RIVAL FORCES GAME 3",
-      "caption": "Mark a crash out in Game 2 so a second pilot gets on the Ace and spawns Game 3",
-      "narration": "Run Game 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Game 3 spawn.",
+      "id": "heat-two-second-contender",
+      "startSec": 67,
+      "badge": "STEP 3 · HEAT 2 — RIVAL FORCES HEAT 3",
+      "caption": "Mark a crash out in Heat 2 so a second pilot gets on the Ace and spawns Heat 3",
+      "narration": "Run Heat 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Heat 3 spawn.",
       "beats": [
         {
-          "stageDirection": "With Chase the Ace Game 2 staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat.",
-          "narration": "With Game 2 now staged, click Start Heat.",
+          "stageDirection": "With Chase the Ace Heat 2 staged on screen, pre-hover Start Heat while narrator speaks, then click Start Heat.",
+          "narration": "With Heat 2 now staged, click Start Heat.",
           "actionTiming": "after_narration",
           "holdMs": 300,
           "actions": [
@@ -178,8 +178,8 @@
           ]
         },
         {
-          "stageDirection": "Open the status menu on slot 1 in CTA-2 and mark Crashed Out (DNF) so slot 2 moves into 1st place for Game 2.",
-          "narration": "Suppose the Ace holder clips a gate on the final lap. Mark them Crashed Out in Status, moving second place up to win Game 2.",
+          "stageDirection": "Open the status menu on slot 1 in CTA-2 and mark Crashed Out (DNF) so slot 2 moves into 1st place for Heat 2.",
+          "narration": "Suppose the Ace holder clips a gate on the final lap. Mark them Crashed Out in Status, moving second place up to win Heat 2.",
           "holdMs": 450,
           "actions": [
             {
@@ -197,8 +197,8 @@
           ]
         },
         {
-          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so two pilots now hold 1 Ace star and Game 3 spawns.",
-          "narration": "Click Confirm Heat. Because two different pilots now have one win each, Game 3 spawns automatically.",
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so two pilots now hold 1 Ace star and Heat 3 spawns.",
+          "narration": "Click Confirm Heat. Because two different pilots now have one win each, Heat 3 spawns automatically.",
           "actionTiming": "after_narration",
           "holdMs": 450,
           "actions": [
@@ -208,8 +208,8 @@
           ]
         },
         {
-          "stageDirection": "Briefly switch to Setup in Graph view to show CTA-G1 and CTA-G2 confirmed and CTA-G3 ready inside the Finals node.",
-          "narration": "In Setup, you can see Games 1 and 2 confirmed and Game 3 staged inside the Finals card.",
+          "stageDirection": "Briefly switch to Setup in Graph view to show CTA-H1 and CTA-H2 confirmed and CTA-H3 ready inside the Finals node.",
+          "narration": "In Setup, you can see Heats 1 and 2 confirmed and Heat 3 staged inside the Finals card.",
           "holdMs": 550,
           "actions": [
             {
@@ -229,15 +229,15 @@
       ]
     },
     {
-      "id": "game-three-and-standings",
-      "startSec": 108,
-      "badge": "STEP 4 · DECIDING GAME & STANDINGS",
-      "caption": "Run Game 3 so an Ace holder clinches their second win and inspect Final Standings",
-      "narration": "Return to Run for Game 3, confirm the deciding second win to crown the champion, and inspect Final Standings.",
+      "id": "heat-three-and-standings",
+      "startSec": 114,
+      "badge": "STEP 4 · DECIDING HEAT & STANDINGS",
+      "caption": "Run Heat 3 so an Ace holder clinches their second win and inspect Final Standings",
+      "narration": "Return to Run for Heat 3, confirm the deciding second win to crown the champion, and inspect Final Standings.",
       "beats": [
         {
-          "stageDirection": "Click Run to return to Race Control with Game 3 staged.",
-          "narration": "Return to Run for the deciding Game 3.",
+          "stageDirection": "Click Run to return to Race Control with Heat 3 staged.",
+          "narration": "Return to Run for the deciding Heat 3.",
           "holdMs": 350,
           "actions": [
             {
@@ -250,7 +250,7 @@
         },
         {
           "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run CTA-3 to completion.",
-          "narration": "Click Start Heat to launch Game 3.",
+          "narration": "Click Start Heat to launch Heat 3.",
           "actionTiming": "after_narration",
           "holdMs": 300,
           "actions": [

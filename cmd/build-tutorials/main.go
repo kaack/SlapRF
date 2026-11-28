@@ -10,7 +10,9 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -21,12 +23,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/playwright-community/playwright-go"
@@ -54,6 +59,16 @@ type rawSpeedrunRecord struct {
 	endWall       time.Time
 	requestedMult float64
 	minEditDurSec float64
+}
+
+type workerAbortError struct {
+	msg string
+}
+
+func workerFatalf(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	log.Print(msg)
+	panic(workerAbortError{msg: msg})
 }
 
 const xtestDriverPy = `
@@ -172,19 +187,19 @@ func startXTestClient(display string, defaultScale float64) *xtestClient {
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		log.Fatalf("[build-tutorials] xtest stdin: %v", err)
+		workerFatalf("[build-tutorials] xtest stdin: %v", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		log.Fatalf("[build-tutorials] xtest stdout: %v", err)
+		workerFatalf("[build-tutorials] xtest stdout: %v", err)
 	}
 	if err := cmd.Start(); err != nil {
-		log.Fatalf("[build-tutorials] start xtest helper: %v", err)
+		workerFatalf("[build-tutorials] start xtest helper: %v", err)
 	}
 	r := bufio.NewReader(stdout)
 	line, err := r.ReadString('\n')
 	if err != nil || strings.TrimSpace(line) != "ready" {
-		log.Fatalf("[build-tutorials] xtest helper did not report ready: %q (%v)", line, err)
+		workerFatalf("[build-tutorials] xtest helper did not report ready: %q (%v)", line, err)
 	}
 	return &xtestClient{cmd: cmd, stdin: stdin, reader: r, scaleX: defaultScale, scaleY: defaultScale}
 }
@@ -193,10 +208,10 @@ func (x *xtestClient) send(payload map[string]any) {
 	b, _ := json.Marshal(payload)
 	b = append(b, '\n')
 	if _, err := x.stdin.Write(b); err != nil {
-		log.Fatalf("[build-tutorials] write xtest: %v", err)
+		workerFatalf("[build-tutorials] write xtest: %v", err)
 	}
 	if _, err := x.reader.ReadString('\n'); err != nil {
-		log.Fatalf("[build-tutorials] read xtest ack: %v", err)
+		workerFatalf("[build-tutorials] read xtest ack: %v", err)
 	}
 }
 
@@ -252,8 +267,17 @@ func main() {
 	webDir := flag.String("web", "./web", "Source web directory")
 	outDir := flag.String("out", "./_tutorials", "Output directory for rendered .mp4 tutorial videos")
 	onlyID := flag.String("id", "", "Optional tutorial video ID or comma-separated IDs to render (renders all when empty)")
-	jobs := flag.Int("jobs", 1, "Number of tutorial videos to record in parallel (each in its own isolated Xvfb + Chrome + server)")
+	jobs := flag.Int("jobs", 0, "Number of tutorial videos to record in parallel (0 = all target videos in parallel up to CPU/2)")
 	defaultUIScale := flag.Float64("ui-scale", 1.4, "Default Chrome HiDPI device scale factor on 1920x1080 (1.4 = crisp 1371x771 desktop layout)")
+	ttsProvider := flag.String("tts-provider", "auto", "TTS provider: auto (local CUDA OmniVoice when installed, else Gemini/edge-tts fallback), omnivoice, gemini, or edge")
+	omniCharacter := flag.String("omnivoice-character", "fola", "Default OmniVoice narrator character from assets/voices/ (fola or orus)")
+	omniVoicesDir := flag.String("voices-dir", "./assets/voices", "Directory containing fola.wav, orus.wav, and manifest.json for OmniVoice characters")
+	omniInstruct := flag.String("omnivoice-instruct", "female, young adult, moderate pitch, american accent", "OmniVoice Voice Design attributes used only when neither assets/voices/ nor -omnivoice-ref is present")
+	omniRefAudio := flag.String("omnivoice-ref", "", "Optional custom 4-10s reference .wav/.mp3 file to clone via OmniVoice")
+	omniRefText := flag.String("omnivoice-ref-text", "", "Optional transcript matching -omnivoice-ref")
+	omniSeed := flag.Int("omnivoice-seed", 42, "Deterministic seed for OmniVoice synthesis")
+	geminiModel := flag.String("gemini-model", "gemini-3.8-flash-tts", "Gemini TTS model ID used when -tts-provider=gemini")
+	geminiVoice := flag.String("gemini-voice", "Charon", "Gemini TTS prebuilt or custom voice_name used when -tts-provider=gemini")
 	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
 	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
 	flag.Parse()
@@ -277,9 +301,29 @@ func main() {
 		log.Fatalf("[build-tutorials] mkdir %s: %v", *outDir, err)
 	}
 
-	ttsBin, ttsBaseArgs := resolveEdgeTTS()
+	tts := resolveTTSEngine(
+		strings.ToLower(strings.TrimSpace(*ttsProvider)),
+		strings.TrimSpace(*geminiModel),
+		strings.TrimSpace(*geminiVoice),
+		strings.ToLower(strings.TrimSpace(*omniCharacter)),
+		strings.TrimSpace(*omniVoicesDir),
+		strings.TrimSpace(*omniInstruct),
+		strings.TrimSpace(*omniRefAudio),
+		strings.TrimSpace(*omniRefText),
+		*omniSeed,
+	)
+	if tts.omniWorker != nil {
+		defer tts.omniWorker.close()
+	}
 	chromeBin := resolveChromeBin()
-	log.Printf("[build-tutorials] TTS: %s %s | Chrome: %s", ttsBin, strings.Join(ttsBaseArgs, " "), chromeBin)
+	switch {
+	case tts.omniWorker != nil:
+		log.Printf("[build-tutorials] TTS: OmniVoice local CUDA (anchor=%s) | Chrome: %s", tts.omniWorker.anchorID, chromeBin)
+	case tts.geminiAPIKey != "":
+		log.Printf("[build-tutorials] TTS: Gemini (%s, voice=%s) | Chrome: %s", tts.geminiModel, tts.geminiVoice, chromeBin)
+	default:
+		log.Printf("[build-tutorials] TTS: fallback %s %s (no GEMINI_API_KEY set) | Chrome: %s", tts.edgeBin, strings.Join(tts.edgeBaseArgs, " "), chromeBin)
+	}
 
 	tmpSite, err := os.MkdirTemp("", "slaprf-tutorials-site-*")
 	if err != nil {
@@ -328,15 +372,20 @@ func main() {
 	}
 
 	numJobs := *jobs
-	if numJobs < 1 {
-		numJobs = 1
+	if numJobs <= 0 {
+		numJobs = runtime.NumCPU() / 2
+		if numJobs < 1 {
+			numJobs = 1
+		}
 	}
 	if numJobs > len(targets) {
 		numJobs = len(targets)
 	}
+	ensurePiperAssetCache()
 	log.Printf("[build-tutorials] Rendering %d tutorial video(s) with concurrency -jobs=%d", len(targets), numJobs)
 
 	var saveMu sync.Mutex
+	var workerErrs []string
 	sem := make(chan struct{}, numJobs)
 	var wg sync.WaitGroup
 
@@ -345,12 +394,24 @@ func main() {
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
+			vID := suite.Videos[vi].ID
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer func() {
+				if r := recover(); r != nil {
+					if wa, ok := r.(workerAbortError); ok {
+						saveMu.Lock()
+						workerErrs = append(workerErrs, fmt.Sprintf("%s: %s", vID, wa.msg))
+						saveMu.Unlock()
+						return
+					}
+					panic(r)
+				}
+			}()
 
 			pwWorker, pErr := playwright.Run()
 			if pErr != nil {
-				log.Fatalf("[build-tutorials] worker playwright.Run: %v", pErr)
+				workerFatalf("[build-tutorials] worker playwright.Run: %v", pErr)
 			}
 			defer pwWorker.Stop()
 
@@ -358,7 +419,7 @@ func main() {
 			resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
 			backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
 			if bErr != nil {
-				log.Fatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
+				workerFatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
 			}
 			backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
 
@@ -376,14 +437,14 @@ func main() {
 			if uiScale <= 0 {
 				uiScale = *defaultUIScale
 			}
-			durSec, stepStarts := renderTutorialVideoXvfb(pwWorker, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
+			durSec, stepStarts := renderTutorialVideoXvfb(pwWorker, chromeBin, tmpSite, tts, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
 
 			maxSec := v.MaxDurationSec
 			if maxSec <= 0 {
 				maxSec = 300
 			}
 			if durSec >= float64(maxSec) {
-				log.Fatalf("[build-tutorials] video %q exceeded maxDurationSec (%ds): got %.2fs", v.ID, maxSec, durSec)
+				workerFatalf("[build-tutorials] video %q exceeded maxDurationSec (%ds): got %.2fs", v.ID, maxSec, durSec)
 			}
 
 			roundedDur := int(math.Round(durSec))
@@ -401,7 +462,7 @@ func main() {
 			if *updateTimestamps {
 				if err := tutorialspec.SaveVideo(*tutorialsDir, *v); err != nil {
 					saveMu.Unlock()
-					log.Fatalf("[build-tutorials] save %s: %v", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID), err)
+					workerFatalf("[build-tutorials] save %s: %v", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID), err)
 				}
 				log.Printf("[build-tutorials] Updated measured timestamps in %s", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID))
 			}
@@ -417,6 +478,9 @@ func main() {
 		}
 		log.Printf("[build-tutorials] Synced public catalogs -> %s, %s", *webCatalogPath, *docsCatalogPath)
 	}
+	if len(workerErrs) > 0 {
+		log.Fatalf("[build-tutorials] %d video(s) failed:\n  - %s", len(workerErrs), strings.Join(workerErrs, "\n  - "))
+	}
 }
 
 func effectiveBeats(st StepSpec) []BeatSpec {
@@ -429,34 +493,688 @@ func effectiveBeats(st StepSpec) []BeatSpec {
 	}}
 }
 
-// synthesizeTrimmedStereoWAV synthesizes speech via edge-tts and strips leading/trailing
-// encoder silence into a 48 kHz 2-channel WAV so sample 0 is exact speech onset.
-func synthesizeTrimmedStereoWAV(ttsBin string, ttsBaseArgs []string, voice, rate, text, outWAV string) float64 {
+var ttsCloudSem = make(chan struct{}, 4)
+var geminiRateMu sync.Mutex
+var geminiModelNextAllowed = make(map[string]time.Time)
+var geminiDailyExhausted = make(map[string]bool)
+var piperInitSem = make(chan struct{}, 4)
+
+type omniVoiceDaemon struct {
+	mu          sync.Mutex
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	stdout      *bufio.Reader
+	defaultChar string
+	anchorID    string
+}
+
+const omniVoiceDaemonPy = `
+import hashlib, json, os, re, sys, torch, soundfile as sf
+from omnivoice import OmniVoice
+
+cfg = json.loads(sys.argv[1])
+device = "cuda:0" if torch.cuda.is_available() else "cpu"
+dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map=device, dtype=dtype)
+sr = getattr(model, "sampling_rate", 24000)
+
+default_char = (cfg.get("default_char") or "fola").strip().lower()
+voices_dir = (cfg.get("voices_dir") or "./assets/voices").strip()
+ref_audio = (cfg.get("ref_audio") or "").strip()
+ref_text = (cfg.get("ref_text") or "").strip()
+instruct = (cfg.get("instruct") or "female, young adult, moderate pitch, american accent").strip()
+seed = int(cfg.get("seed", 42))
+
+vcps = {}
+anchor_labels = []
+
+if ref_audio:
+    vcps["custom"] = model.create_voice_clone_prompt(ref_audio=ref_audio, ref_text=ref_text or None)
+    default_char = "custom"
+    anchor_labels.append("ref:" + os.path.basename(ref_audio))
+else:
+    manifest_path = os.path.join(voices_dir, "manifest.json")
+    shared_ref_txt = "Welcome to Slap R F. In this tutorial, I will walk you through setting up and running your race timing system."
+    if os.path.exists(manifest_path):
+        mdata = json.load(open(manifest_path, "r", encoding="utf-8"))
+        shared_ref_txt = mdata.get("refText") or shared_ref_txt
+        for cname, cinfo in (mdata.get("voices") or {}).items():
+            wav_p = os.path.join(voices_dir, cinfo.get("file", f"{cname}.wav"))
+            if os.path.exists(wav_p) and os.path.getsize(wav_p) > 1024:
+                vcps[cname.lower()] = model.create_voice_clone_prompt(ref_audio=wav_p, ref_text=cinfo.get("refText") or shared_ref_txt)
+                anchor_labels.append(f"{cname.lower()}:{os.path.basename(wav_p)}")
+    if not vcps:
+        anchor_dir = os.path.expanduser("~/.cache/slaprf-omnivoice-anchor")
+        os.makedirs(anchor_dir, exist_ok=True)
+        key_hash = hashlib.sha256(f"{instruct}|{seed}".encode()).hexdigest()[:12]
+        anchor_wav = os.path.join(anchor_dir, f"anchor_{key_hash}.wav")
+        if not os.path.exists(anchor_wav) or os.path.getsize(anchor_wav) < 1024:
+            torch.manual_seed(seed)
+            wavs = model.generate(text=shared_ref_txt, language="en", instruct=instruct, normalize_text=False)
+            arr = wavs[0].squeeze()
+            if hasattr(arr, "cpu"):
+                arr = arr.cpu().numpy()
+            sf.write(anchor_wav, arr, sr)
+        vcps[default_char] = model.create_voice_clone_prompt(ref_audio=anchor_wav, ref_text=shared_ref_txt)
+        anchor_labels.append(f"design:{key_hash}")
+
+if default_char not in vcps:
+    default_char = next(iter(vcps.keys()))
+
+def clean_for_speech(t: str) -> str:
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*GHz\b", r"\1 gigahertz", t)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*MHz\b", r"\1 megahertz", t)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*Hz\b", r"\1 hertz", t)
+    t = re.sub(r"-(\d+)\s*dBm\b", r"minus \1 d B m", t)
+    t = re.sub(r"\bSlapRF\b", "Slap R F", t)
+    return t
+
+anchor_id = f"default={default_char} [{', '.join(anchor_labels)}]"
+sys.stdout.write(json.dumps({"ready": True, "anchor": anchor_id, "device": device}) + "\n")
+sys.stdout.flush()
+
+for raw_line in sys.stdin:
+    raw_line = raw_line.strip()
+    if not raw_line:
+        continue
+    req = json.loads(raw_line)
+    if req.get("op") == "quit":
+        break
+    try:
+        char_key = (req.get("character") or default_char).strip().lower()
+        vcp = vcps.get(char_key) or vcps[default_char]
+        torch.manual_seed(seed + (hash(char_key + "|" + req["text"]) & 0xFFFF))
+        spoken = clean_for_speech(req["text"])
+        out_wavs = model.generate(text=spoken, language="en", voice_clone_prompt=vcp, normalize_text=False)
+        arr = out_wavs[0].squeeze()
+        if hasattr(arr, "cpu"):
+            arr = arr.cpu().numpy()
+        sf.write(req["out"], arr, sr)
+        sys.stdout.write(json.dumps({"ok": True}) + "\n")
+        sys.stdout.flush()
+    except Exception as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": str(e)}) + "\n")
+        sys.stdout.flush()
+`
+
+func resolveOmniVoicePython() string {
+	if p := strings.TrimSpace(os.Getenv("OMNIVOICE_PYTHON")); p != "" {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		cand := filepath.Join(home, ".cache", "slaprf-omnivoice-venv", "bin", "python")
+		if _, sErr := os.Stat(cand); sErr == nil {
+			return cand
+		}
+	}
+	return ""
+}
+
+func startOmniVoiceDaemon(pyBin, defaultChar, voicesDir, instruct, refAudio, refText string, seed int) *omniVoiceDaemon {
+	if defaultChar == "" {
+		defaultChar = "fola"
+	}
+	cfgBytes, _ := json.Marshal(map[string]any{
+		"default_char": defaultChar,
+		"voices_dir":   voicesDir,
+		"instruct":     instruct,
+		"ref_audio":    refAudio,
+		"ref_text":     refText,
+		"seed":         seed,
+	})
+	cmd := exec.Command(pyBin, "-u", "-c", omniVoiceDaemonPy, string(cfgBytes))
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		log.Fatalf("[build-tutorials] OmniVoice stdin pipe: %v", err)
+	}
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		log.Fatalf("[build-tutorials] OmniVoice stdout pipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		log.Fatalf("[build-tutorials] start OmniVoice daemon: %v", err)
+	}
+	reader := bufio.NewReader(stdoutPipe)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		log.Fatalf("[build-tutorials] OmniVoice daemon failed during startup: %v", err)
+	}
+	var readyMsg struct {
+		Ready  bool   `json:"ready"`
+		Anchor string `json:"anchor"`
+	}
+	if jErr := json.Unmarshal([]byte(line), &readyMsg); jErr != nil || !readyMsg.Ready {
+		log.Fatalf("[build-tutorials] invalid OmniVoice ready payload: %s", strings.TrimSpace(line))
+	}
+	return &omniVoiceDaemon{
+		cmd:         cmd,
+		stdin:       stdin,
+		stdout:      reader,
+		defaultChar: defaultChar,
+		anchorID:    readyMsg.Anchor,
+	}
+}
+
+func (d *omniVoiceDaemon) resolveCharacter(voiceSpec string) string {
+	v := strings.ToLower(strings.TrimSpace(voiceSpec))
+	switch v {
+	case "fola", "orus":
+		return v
+	default:
+		if d.defaultChar != "" {
+			return d.defaultChar
+		}
+		return "fola"
+	}
+}
+
+func (d *omniVoiceDaemon) synthesize(character, text, outWAV string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	reqBytes, _ := json.Marshal(map[string]string{
+		"character": character,
+		"text":      text,
+		"out":       outWAV,
+	})
+	if _, err := d.stdin.Write(append(reqBytes, '\n')); err != nil {
+		return err
+	}
+	line, err := d.stdout.ReadString('\n')
+	if err != nil {
+		return err
+	}
+	var resp struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if jErr := json.Unmarshal([]byte(line), &resp); jErr != nil {
+		return fmt.Errorf("bad OmniVoice response: %s", strings.TrimSpace(line))
+	}
+	if !resp.OK {
+		return fmt.Errorf("%s", resp.Error)
+	}
+	return nil
+}
+
+func (d *omniVoiceDaemon) close() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	_, _ = d.stdin.Write([]byte(`{"op":"quit"}` + "\n"))
+	_ = d.stdin.Close()
+	_ = d.cmd.Wait()
+	d.mu.Unlock()
+}
+
+type ttsEngine struct {
+	omniWorker   *omniVoiceDaemon
+	geminiAPIKey string
+	geminiModel  string
+	geminiVoice  string
+	edgeBin      string
+	edgeBaseArgs []string
+}
+
+func redactSecret(s, secret string) string {
+	if secret == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, secret, "[REDACTED]")
+}
+
+// readEnvKeyFromFile parses `KEY=VALUE` lines from an untracked local env file.
+// Refuses to read any file inside the repo that is tracked by git so an API key
+// can never enter version control.
+func readEnvKeyFromFile(path, wantKey string, enforceGitUntracked bool) string {
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return ""
+	}
+	if enforceGitUntracked {
+		if exec.Command("git", "ls-files", "--error-unmatch", path).Run() == nil {
+			log.Fatalf("[build-tutorials] SECURITY ABORT: %s is tracked by git! Remove it with `git rm --cached %s` before storing API keys.", path, path)
+		}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	for sc.Scan() {
+		ln := strings.TrimSpace(sc.Text())
+		if ln == "" || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		ln = strings.TrimPrefix(ln, "export ")
+		eq := strings.IndexByte(ln, '=')
+		if eq <= 0 {
+			continue
+		}
+		k := strings.TrimSpace(ln[:eq])
+		if k != wantKey {
+			continue
+		}
+		v := strings.TrimSpace(ln[eq+1:])
+		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+			v = v[1 : len(v)-1]
+		}
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+func resolveTTSEngine(provider, model, defaultGeminiVoice, omniChar, omniVoicesDir, omniInstruct, omniRefAudio, omniRefText string, omniSeed int) ttsEngine {
+	if provider == "" {
+		provider = "auto"
+	}
+	if model == "" {
+		model = "gemini-3.8-flash-tts"
+	}
+	if defaultGeminiVoice == "" {
+		defaultGeminiVoice = "Charon"
+	}
+	if provider == "auto" || provider == "omnivoice" {
+		pyBin := resolveOmniVoicePython()
+		if pyBin != "" {
+			return ttsEngine{
+				omniWorker: startOmniVoiceDaemon(pyBin, omniChar, omniVoicesDir, omniInstruct, omniRefAudio, omniRefText, omniSeed),
+			}
+		}
+		if provider == "omnivoice" {
+			log.Fatalf("[build-tutorials] -tts-provider=omnivoice requested, but ~/.cache/slaprf-omnivoice-venv/bin/python not found")
+		}
+	}
+	if provider != "edge" {
+		apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+		if apiKey == "" {
+			if home, err := os.UserHomeDir(); err == nil && home != "" {
+				apiKey = readEnvKeyFromFile(filepath.Join(home, ".config", "slaprf", "gemini.env"), "GEMINI_API_KEY", false)
+			}
+		}
+		if apiKey == "" {
+			apiKey = readEnvKeyFromFile(".env.local", "GEMINI_API_KEY", true)
+		}
+		if apiKey != "" {
+			return ttsEngine{
+				geminiAPIKey: apiKey,
+				geminiModel:  model,
+				geminiVoice:  defaultGeminiVoice,
+			}
+		}
+		if provider == "gemini" {
+			log.Fatalf("[build-tutorials] -tts-provider=gemini requested, but GEMINI_API_KEY is not set")
+		}
+	}
+	edgeBin, edgeArgs := resolveEdgeTTS()
+	return ttsEngine{
+		geminiModel:  model,
+		geminiVoice:  defaultGeminiVoice,
+		edgeBin:      edgeBin,
+		edgeBaseArgs: edgeArgs,
+	}
+}
+
+func buildGeminiSpeechStyle(stageDirection string) string {
+	const baseStyle = "Warm, clear, natural human presenter giving a calm, conversational hands-on walkthrough at a steady pace"
+	sd := strings.TrimSpace(stageDirection)
+	if sd == "" {
+		return baseStyle
+	}
+	if len(sd) > 220 {
+		sd = sd[:220]
+	}
+	return baseStyle + ". Scene context: " + sd
+}
+
+func parsePCMSampleRate(mimeType string) int {
+	for _, part := range strings.Split(mimeType, ";") {
+		kv := strings.TrimSpace(part)
+		if strings.HasPrefix(strings.ToLower(kv), "rate=") {
+			if r, err := strconv.Atoi(strings.TrimSpace(kv[5:])); err == nil && r >= 8000 && r <= 96000 {
+				return r
+			}
+		}
+	}
+	return 24000
+}
+
+func requestGeminiTTSAudio(apiKey, model, voiceName, text, style string, includeStyle bool) ([]byte, string, int, error) {
+	part := map[string]any{
+		"text": text,
+	}
+	if includeStyle && style != "" {
+		part["speech_metadata"] = map[string]any{
+			"style": style,
+		}
+	}
+	payload := map[string]any{
+		"contents": []any{
+			map[string]any{
+				"parts": []any{part},
+			},
+		},
+		"generationConfig": map[string]any{
+			"responseModalities": []string{"AUDIO"},
+			"speechConfig": map[string]any{
+				"voiceConfig": map[string]any{
+					"prebuiltVoiceConfig": map[string]any{
+						"voiceName": voiceName,
+					},
+				},
+			},
+		},
+	}
+	bodyJSON, err := json.Marshal(payload)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	endpoint := "https://generativelanguage.googleapis.com/v1beta/models/" + url.PathEscape(model) + ":generateContent"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(bodyJSON))
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("%s", redactSecret(err.Error(), apiKey))
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("%s", redactSecret(err.Error(), apiKey))
+	}
+	respBody, rErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if rErr != nil {
+		return nil, "", resp.StatusCode, fmt.Errorf("%s", redactSecret(rErr.Error(), apiKey))
+	}
+	if resp.StatusCode != http.StatusOK {
+		snippet := string(respBody)
+		if len(snippet) > 400 {
+			snippet = snippet[:400]
+		}
+		return nil, "", resp.StatusCode, fmt.Errorf("HTTP %d: %s", resp.StatusCode, redactSecret(snippet, apiKey))
+	}
+
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					InlineData *struct {
+						MimeType string `json:"mimeType"`
+						Data     string `json:"data"`
+					} `json:"inlineData"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(respBody, &parsed); err != nil {
+		return nil, "", resp.StatusCode, fmt.Errorf("decode Gemini TTS JSON: %w", err)
+	}
+	for _, cand := range parsed.Candidates {
+		for _, p := range cand.Content.Parts {
+			if p.InlineData != nil && p.InlineData.Data != "" {
+				audioBytes, dErr := base64.StdEncoding.DecodeString(p.InlineData.Data)
+				if dErr != nil {
+					return nil, "", resp.StatusCode, fmt.Errorf("base64 decode Gemini TTS audio: %w", dErr)
+				}
+				return audioBytes, p.InlineData.MimeType, resp.StatusCode, nil
+			}
+		}
+	}
+	return nil, "", resp.StatusCode, fmt.Errorf("Gemini TTS response contained no inlineData audio bytes")
+}
+
+// synthesizeTrimmedStereoWAV synthesizes speech via Gemini 3.8 Flash TTS when GEMINI_API_KEY
+// is configured (passing beat stage directions via speech_metadata.style), or falls back
+// automatically to local edge-tts when no GEMINI_API_KEY is present, stripping leading/trailing
+// silence into a 48 kHz 2-channel WAV so sample 0 is exact speech onset.
+func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, stageDirection, text, outWAV string) float64 {
+	cacheDir := filepath.Join(os.TempDir(), "slaprf-tts-cache")
+	_ = os.MkdirAll(cacheDir, 0o755)
+
+	const silenceFilter = "silenceremove=start_periods=1:start_silence=0.02:start_threshold=-46dB,areverse,silenceremove=start_periods=1:start_silence=0.06:start_threshold=-46dB,areverse"
+
+	cachePathFor := func(key string) string {
+		sum := sha256.Sum256([]byte(key))
+		return filepath.Join(cacheDir, hex.EncodeToString(sum[:])+".wav")
+	}
+
+	if tts.omniWorker != nil {
+		charKey := tts.omniWorker.resolveCharacter(voice)
+		candWAV := cachePathFor("omnivoice|" + tts.omniWorker.anchorID + "|" + charKey + "|" + text)
+		if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
+			if data, rErr := os.ReadFile(candWAV); rErr == nil {
+				if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
+					if dur := probeDurationSec(outWAV); dur > 0.05 {
+						return dur
+					}
+				}
+			}
+		}
+		rawWAV := strings.TrimSuffix(outWAV, ".wav") + "_omni_raw.wav"
+		if err := tts.omniWorker.synthesize(charKey, text, rawWAV); err != nil {
+			workerFatalf("[build-tutorials] OmniVoice synthesis failed: %v", err)
+		}
+		trimCmd := exec.Command(
+			"ffmpeg", "-y",
+			"-i", rawWAV,
+			"-af", silenceFilter,
+			"-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+			outWAV,
+		)
+		if out, err := trimCmd.CombinedOutput(); err != nil {
+			workerFatalf("[build-tutorials] ffmpeg OmniVoice silence-trim failed: %v\n%s", err, string(out))
+		}
+		_ = os.Remove(rawWAV)
+		if data, rErr := os.ReadFile(outWAV); rErr == nil && len(data) > 256 {
+			_ = os.WriteFile(candWAV, data, 0o644)
+		}
+		return probeDurationSec(outWAV)
+	}
+
+	geminiVoice := tts.geminiVoice
+	if vTrim := strings.TrimSpace(voice); vTrim != "" && !strings.Contains(vTrim, "Neural") && !strings.Contains(vTrim, "-") {
+		geminiVoice = vTrim
+	}
+	style := buildGeminiSpeechStyle(stageDirection)
+
+	geminiChain := []string{tts.geminiModel, "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"}
+	var dedupChain []string
+	seenModel := make(map[string]bool)
+	for _, m := range geminiChain {
+		if m != "" && !seenModel[m] {
+			seenModel[m] = true
+			dedupChain = append(dedupChain, m)
+		}
+	}
+
+	if tts.geminiAPIKey != "" {
+		for _, m := range dedupChain {
+			candWAV := cachePathFor("gemini|" + m + "|" + geminiVoice + "|" + style + "|" + text)
+			if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
+				if data, rErr := os.ReadFile(candWAV); rErr == nil {
+					if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
+						if dur := probeDurationSec(outWAV); dur > 0.05 {
+							return dur
+						}
+					}
+				}
+			}
+		}
+	} else {
+		candWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + text)
+		if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
+			if data, rErr := os.ReadFile(candWAV); rErr == nil {
+				if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
+					if dur := probeDurationSec(outWAV); dur > 0.05 {
+						return dur
+					}
+				}
+			}
+		}
+	}
+
+	if tts.geminiAPIKey != "" {
+		var audioBytes []byte
+		var mimeType string
+		var usedModel string
+		var lastErr error
+		for _, m := range dedupChain {
+			geminiRateMu.Lock()
+			exhausted := geminiDailyExhausted[m]
+			geminiRateMu.Unlock()
+			if exhausted {
+				continue
+			}
+			includeStyle := !strings.HasPrefix(m, "gemini-2.5-")
+			modelHitDailyCap := false
+			for attempt := 0; attempt < 8; attempt++ {
+				geminiRateMu.Lock()
+				if geminiDailyExhausted[m] {
+					geminiRateMu.Unlock()
+					modelHitDailyCap = true
+					break
+				}
+				now := time.Now()
+				nextAt := geminiModelNextAllowed[m]
+				var sleepDur time.Duration
+				if now.Before(nextAt) {
+					sleepDur = nextAt.Sub(now)
+					geminiModelNextAllowed[m] = nextAt.Add(6300 * time.Millisecond)
+				} else {
+					geminiModelNextAllowed[m] = now.Add(6300 * time.Millisecond)
+				}
+				geminiRateMu.Unlock()
+				if sleepDur > 0 {
+					time.Sleep(sleepDur)
+				}
+
+				var status int
+				audioBytes, mimeType, status, lastErr = requestGeminiTTSAudio(tts.geminiAPIKey, m, geminiVoice, text, style, includeStyle)
+				if lastErr == nil && len(audioBytes) > 128 {
+					usedModel = m
+					break
+				}
+				if status == http.StatusBadRequest && includeStyle && lastErr != nil && strings.Contains(lastErr.Error(), "speech_metadata") {
+					includeStyle = false
+					continue
+				}
+				if status == http.StatusTooManyRequests && lastErr != nil {
+					if strings.Contains(lastErr.Error(), "per_day") || strings.Contains(lastErr.Error(), "PerDay") || strings.Contains(lastErr.Error(), "free_tier_requests, limit: 10") {
+						geminiRateMu.Lock()
+						if !geminiDailyExhausted[m] {
+							geminiDailyExhausted[m] = true
+							log.Printf("[build-tutorials] Gemini TTS model %s reached daily Tier-1 preview quota; cascading remaining uncached cues to next Gemini TTS model", m)
+						}
+						geminiRateMu.Unlock()
+						modelHitDailyCap = true
+						break
+					}
+					geminiRateMu.Lock()
+					backoffUntil := time.Now().Add(20 * time.Second)
+					if backoffUntil.After(geminiModelNextAllowed[m]) {
+						geminiModelNextAllowed[m] = backoffUntil
+					}
+					geminiRateMu.Unlock()
+				}
+			}
+			if usedModel != "" {
+				break
+			}
+			if !modelHitDailyCap && lastErr != nil {
+				break
+			}
+		}
+		if usedModel == "" {
+			errText := "no Gemini TTS model available"
+			if lastErr != nil {
+				errText = redactSecret(lastErr.Error(), tts.geminiAPIKey)
+			}
+			workerFatalf("[build-tutorials] Gemini TTS failed: %s", errText)
+		}
+
+		rawAudioPath := strings.TrimSuffix(outWAV, ".wav") + "_gemini_raw.bin"
+		if err := os.WriteFile(rawAudioPath, audioBytes, 0o600); err != nil {
+			workerFatalf("[build-tutorials] write Gemini raw audio: %v", err)
+		}
+		var ffArgs []string
+		if len(audioBytes) >= 12 && string(audioBytes[:4]) == "RIFF" {
+			ffArgs = []string{
+				"-y", "-i", rawAudioPath,
+				"-af", silenceFilter,
+				"-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+				outWAV,
+			}
+		} else {
+			sampleRate := strconv.Itoa(parsePCMSampleRate(mimeType))
+			ffArgs = []string{
+				"-y", "-f", "s16le", "-ar", sampleRate, "-ac", "1", "-i", rawAudioPath,
+				"-af", silenceFilter,
+				"-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+				outWAV,
+			}
+		}
+		if out, err := exec.Command("ffmpeg", ffArgs...).CombinedOutput(); err != nil {
+			workerFatalf("[build-tutorials] ffmpeg Gemini silence-trim failed: %v\n%s", err, string(out))
+		}
+		_ = os.Remove(rawAudioPath)
+		cachedWAV := cachePathFor("gemini|" + usedModel + "|" + geminiVoice + "|" + style + "|" + text)
+		if data, rErr := os.ReadFile(outWAV); rErr == nil && len(data) > 256 {
+			_ = os.WriteFile(cachedWAV, data, 0o644)
+		}
+		return probeDurationSec(outWAV)
+	}
+
+	cachedWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + text)
+
 	rawMP3 := strings.TrimSuffix(outWAV, ".wav") + "_raw.mp3"
-	args := append([]string{}, ttsBaseArgs...)
+	args := append([]string{}, tts.edgeBaseArgs...)
 	args = append(args,
 		"--voice", voice,
 		"--rate", rate,
 		"--text", text,
 		"--write-media", rawMP3,
 	)
-	cmd := exec.Command(ttsBin, args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Fatalf("[build-tutorials] edge-tts failed: %v\n%s", err, string(out))
+
+	ttsCloudSem <- struct{}{}
+	var lastOut []byte
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt*450) * time.Millisecond)
+		}
+		cmd := exec.Command(tts.edgeBin, args...)
+		lastOut, lastErr = cmd.CombinedOutput()
+		if lastErr == nil {
+			if st, sErr := os.Stat(rawMP3); sErr == nil && st.Size() > 128 {
+				break
+			}
+			lastErr = fmt.Errorf("empty mp3 output")
+		}
+	}
+	<-ttsCloudSem
+	if lastErr != nil {
+		workerFatalf("[build-tutorials] edge-tts failed after retries: %v\n%s", lastErr, string(lastOut))
 	}
 	trimCmd := exec.Command(
 		"ffmpeg", "-y",
 		"-i", rawMP3,
-		"-af", "silenceremove=start_periods=1:start_silence=0.02:start_threshold=-46dB,areverse,silenceremove=start_periods=1:start_silence=0.06:start_threshold=-46dB,areverse",
+		"-af", silenceFilter,
 		"-ar", "48000",
 		"-ac", "2",
 		"-c:a", "pcm_s16le",
 		outWAV,
 	)
 	if out, err := trimCmd.CombinedOutput(); err != nil {
-		log.Fatalf("[build-tutorials] ffmpeg silence-trim failed: %v\n%s", err, string(out))
+		workerFatalf("[build-tutorials] ffmpeg silence-trim failed: %v\n%s", err, string(out))
 	}
 	_ = os.Remove(rawMP3)
+	if data, rErr := os.ReadFile(outWAV); rErr == nil && len(data) > 256 {
+		_ = os.WriteFile(cachedWAV, data, 0o644)
+	}
 	return probeDurationSec(outWAV)
 }
 
@@ -464,8 +1182,7 @@ func renderTutorialVideoXvfb(
 	pw *playwright.Playwright,
 	chromeBin string,
 	siteDir string,
-	ttsBin string,
-	ttsBaseArgs []string,
+	tts ttsEngine,
 	backdropDataURI string,
 	v VideoSpec,
 	uiScale float64,
@@ -477,7 +1194,7 @@ func renderTutorialVideoXvfb(
 	}
 	workDir, err := os.MkdirTemp("", "slaprf-tut-"+v.ID+"-*")
 	if err != nil {
-		log.Fatalf("[build-tutorials] MkdirTemp workDir: %v", err)
+		workerFatalf("[build-tutorials] MkdirTemp workDir: %v", err)
 	}
 	defer os.RemoveAll(workDir)
 
@@ -499,7 +1216,7 @@ func renderTutorialVideoXvfb(
 		introText = fmt.Sprintf("In this tutorial, I will show you %s in SlapRF.", v.Title)
 	}
 	introWAV := filepath.Join(audioDir, "intro_00.wav")
-	introDur := synthesizeTrimmedStereoWAV(ttsBin, ttsBaseArgs, voice, rate, introText, introWAV)
+	introDur := synthesizeTrimmedStereoWAV(tts, voice, rate, "Opening title card welcome for "+v.Title, introText, introWAV)
 	introClip = &beatClip{
 		stepIdx: -1,
 		beatIdx: 0,
@@ -517,8 +1234,12 @@ func renderTutorialVideoXvfb(
 			var wavPath string
 			var dur float64
 			if trimmedNarr != "" {
+				beatVoice := voice
+				if strings.TrimSpace(bt.Voice) != "" {
+					beatVoice = strings.TrimSpace(bt.Voice)
+				}
 				wavPath = filepath.Join(audioDir, fmt.Sprintf("step_%02d_beat_%02d.wav", si, bi))
-				dur = synthesizeTrimmedStereoWAV(ttsBin, ttsBaseArgs, voice, rate, trimmedNarr, wavPath)
+				dur = synthesizeTrimmedStereoWAV(tts, beatVoice, rate, bt.StageDirection, trimmedNarr, wavPath)
 			}
 			clips = append(clips, beatClip{
 				stepIdx: si,
@@ -543,19 +1264,43 @@ func renderTutorialVideoXvfb(
 	})
 	defer pSrv.Close()
 
-	httpSrv := httptest.NewServer(pSrv.Handler())
+	baseHandler := pSrv.Handler()
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/__piper_cache/") {
+			want := strings.TrimPrefix(r.URL.Path, "/__piper_cache/")
+			for _, a := range piperAssets {
+				if a.filename == want || a.opfsName == want {
+					w.Header().Set("Content-Type", a.contentType)
+					w.Header().Set("Content-Length", strconv.Itoa(len(a.body)))
+					_, _ = w.Write(a.body)
+					return
+				}
+			}
+			http.NotFound(w, r)
+			return
+		}
+		baseHandler.ServeHTTP(w, r)
+	}))
 	defer httpSrv.Close()
 
 	dispNum := reserveFreeXDisplay()
-	defer releaseXDisplay(dispNum)
 	disp := fmt.Sprintf(":%d", dispNum)
 	xvfbCmd := exec.Command("Xvfb", disp, "-screen", "0", "1920x1080x24", "-ac", "-nolisten", "tcp")
 	if err := xvfbCmd.Start(); err != nil {
-		log.Fatalf("[build-tutorials] start Xvfb %s: %v", disp, err)
+		releaseXDisplay(dispNum)
+		workerFatalf("[build-tutorials] start Xvfb %s: %v", disp, err)
 	}
 	defer func() {
-		_ = xvfbCmd.Process.Kill()
-		_ = xvfbCmd.Wait()
+		_ = xvfbCmd.Process.Signal(syscall.SIGTERM)
+		done := make(chan error, 1)
+		go func() { done <- xvfbCmd.Wait() }()
+		select {
+		case <-done:
+		case <-time.After(600 * time.Millisecond):
+			_ = xvfbCmd.Process.Kill()
+			<-done
+		}
+		releaseXDisplay(dispNum)
 	}()
 	time.Sleep(400 * time.Millisecond)
 
@@ -592,7 +1337,7 @@ func renderTutorialVideoXvfb(
 	chromeCmd := exec.Command(chromeBin, chromeArgs...)
 	chromeCmd.Env = xEnv
 	if err := chromeCmd.Start(); err != nil {
-		log.Fatalf("[build-tutorials] start Chrome: %v", err)
+		workerFatalf("[build-tutorials] start Chrome: %v", err)
 	}
 	defer func() {
 		_ = chromeCmd.Process.Kill()
@@ -612,9 +1357,10 @@ func renderTutorialVideoXvfb(
 		time.Sleep(150 * time.Millisecond)
 	}
 	if page == nil {
-		log.Fatalf("[build-tutorials] failed to attach to kiosk Chrome page")
+		workerFatalf("[build-tutorials] failed to attach to kiosk Chrome page")
 	}
 	installWebAudioCaptureInitScript(page)
+	installPiperAssetCacheRoutes(page)
 
 	speedMult := v.SimSpeedMultiplier
 	if speedMult <= 0 {
@@ -625,65 +1371,33 @@ func renderTutorialVideoXvfb(
 		simSeed = 42
 	}
 	if _, err := page.Goto(httpSrv.URL + "/#/races"); err != nil {
-		log.Fatalf("[build-tutorials] initial goto /#/races: %v", err)
+		workerFatalf("[build-tutorials] initial goto /#/races: %v", err)
 	}
 	_ = page.Locator(`[data-race-dir-search]`).First().WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(10000),
 	})
+	seedPiperOPFSFromLocalServer(page)
 	seedServerViaPage(page, httpSrv.URL, speedMult, simSeed)
 	if _, err := page.Reload(); err != nil {
-		log.Fatalf("[build-tutorials] reload /#/races: %v", err)
+		workerFatalf("[build-tutorials] reload /#/races: %v", err)
 	}
 	waitUntilAppMainScreenReady(page)
+	piperInitSem <- struct{}{}
 	waitUntilPiperVoiceReady(page, v.ID)
+	<-piperInitSem
 
 	mouse := startXTestClient(disp, uiScale)
 	defer mouse.close()
-	probePoint := func(x11X, x11Y float64) (float64, float64, bool) {
-		_, _ = page.Evaluate(`() => {
-			window.__lastMouseProbe = null;
-			window.addEventListener("mousemove", (e) => {
-				window.__lastMouseProbe = { x: e.clientX, y: e.clientY };
-			}, { once: true });
-		}`)
-		mouse.send(map[string]any{"op": "warp", "x": x11X, "y": x11Y})
-		time.Sleep(110 * time.Millisecond)
-		probeRaw, pErr := page.Evaluate(`() => window.__lastMouseProbe`)
-		if pErr != nil || probeRaw == nil {
-			return 0, 0, false
-		}
-		pm, ok := probeRaw.(map[string]any)
-		if !ok {
-			return 0, 0, false
-		}
-		toF := func(val any) float64 {
-			switch n := val.(type) {
-			case float64:
-				return n
-			case int:
-				return float64(n)
-			case int64:
-				return float64(n)
-			default:
-				return 0
-			}
-		}
-		px := toF(pm["x"])
-		py := toF(pm["y"])
-		return px, py, px > 0 && py > 0
-	}
-	mouse.send(map[string]any{"op": "warp", "x": 300, "y": 200})
+	_ = page.BringToFront()
+	mouse.scaleX = uiScale
+	mouse.scaleY = uiScale
+	mouse.offX = 0
+	mouse.offY = 0
+	mouse.send(map[string]any{"op": "warp", "x": 700, "y": 6})
 	mouse.click()
-	x1, y1, ok1 := probePoint(320, 220)
-	x2, y2, ok2 := probePoint(1280, 760)
-	if ok1 && ok2 && (x2-x1) > 50 && (y2-y1) > 50 {
-		mouse.scaleX = (1280.0 - 320.0) / (x2 - x1)
-		mouse.scaleY = (760.0 - 220.0) / (y2 - y1)
-		mouse.offX = 320.0 - x1*mouse.scaleX
-		mouse.offY = 220.0 - y1*mouse.scaleY
-		log.Printf("[build-tutorials] [%s] calibrated X11 HiDPI transform: scale=(%.3f, %.3f) off=(%.1f, %.1f)", v.ID, mouse.scaleX, mouse.scaleY, mouse.offX, mouse.offY)
-	}
+	time.Sleep(120 * time.Millisecond)
+	log.Printf("[build-tutorials] [%s] X11 kiosk HiDPI transform: scale=(%.3f, %.3f) off=(0.0, 0.0)", v.ID, mouse.scaleX, mouse.scaleY)
 
 	// Execute optional per-video preSetup (API calls, localStorage/sessionStorage overrides, startHash, and silent UI setup)
 	// before mounting the Title Card or starting X11/WebAudio capture so frame 0 opens on the exact target state.
@@ -717,6 +1431,8 @@ func renderTutorialVideoXvfb(
 		const el = document.getElementById("slaprf-video-title-card");
 		if (el) el.remove();
 	}`)
+	mouse.send(map[string]any{"op": "warp", "x": 700, "y": 6})
+	mouse.click()
 	mouse.warpCSS(960.0/mouse.scaleX, 520.0/mouse.scaleY)
 	// Calm 800ms settle on the revealed main Race screen before Step 1 voice + cursor glide start simultaneously
 	time.Sleep(800 * time.Millisecond)
@@ -962,7 +1678,7 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 		}
 		reqPath, err := tutorialspec.InterpolatePreSetupString(strings.TrimSpace(call.Path), vars)
 		if err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] path interpolation failed: %v", v.ID, idx, err)
+			workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] path interpolation failed: %v", v.ID, idx, err)
 		}
 		if !strings.HasPrefix(reqPath, "/") {
 			reqPath = "/" + reqPath
@@ -971,34 +1687,34 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 		if call.Body != nil {
 			interpBody, bErr := tutorialspec.InterpolatePreSetupValue(call.Body, vars)
 			if bErr != nil {
-				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) body interpolation failed: %v", v.ID, idx, method, reqPath, bErr)
+				workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) body interpolation failed: %v", v.ID, idx, method, reqPath, bErr)
 			}
 			rawJSON, mErr := json.Marshal(interpBody)
 			if mErr != nil {
-				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) marshal body: %v", v.ID, idx, method, reqPath, mErr)
+				workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) marshal body: %v", v.ID, idx, method, reqPath, mErr)
 			}
 			bodyReader = bytes.NewReader(rawJSON)
 		}
 		req, err := http.NewRequest(method, baseURL+reqPath, bodyReader)
 		if err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] build request: %v", v.ID, idx, err)
+			workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] build request: %v", v.ID, idx, err)
 		}
 		if bodyReader != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) failed: %v", v.ID, idx, method, reqPath, err)
+			workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) failed: %v", v.ID, idx, method, reqPath, err)
 		}
 		respBytes, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode >= 400 {
-			log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) HTTP %d: %s", v.ID, idx, method, reqPath, resp.StatusCode, strings.TrimSpace(string(respBytes)))
+			workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] (%s %s) HTTP %d: %s", v.ID, idx, method, reqPath, resp.StatusCode, strings.TrimSpace(string(respBytes)))
 		}
 		if saveKey := strings.TrimSpace(call.SaveAs); saveKey != "" && len(bytes.TrimSpace(respBytes)) > 0 {
 			var decoded any
 			if uErr := json.Unmarshal(respBytes, &decoded); uErr != nil {
-				log.Fatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] saveAs %q JSON decode failed: %v", v.ID, idx, saveKey, uErr)
+				workerFatalf("[build-tutorials] [%s] preSetup.apiCalls[%d] saveAs %q JSON decode failed: %v", v.ID, idx, saveKey, uErr)
 			}
 			vars[saveKey] = decoded
 		}
@@ -1010,7 +1726,7 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 	for k, val := range ps.LocalStorage {
 		strVal, isNil, err := stringifyStorageValue(val, vars)
 		if err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup.localStorage[%q]: %v", v.ID, k, err)
+			workerFatalf("[build-tutorials] [%s] preSetup.localStorage[%q]: %v", v.ID, k, err)
 		}
 		if isNil {
 			localRem = append(localRem, k)
@@ -1024,7 +1740,7 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 	for k, val := range ps.SessionStorage {
 		strVal, isNil, err := stringifyStorageValue(val, vars)
 		if err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup.sessionStorage[%q]: %v", v.ID, k, err)
+			workerFatalf("[build-tutorials] [%s] preSetup.sessionStorage[%q]: %v", v.ID, k, err)
 		}
 		if isNil {
 			sessRem = append(sessRem, k)
@@ -1042,7 +1758,7 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 			"sessRem":  sessRem,
 		})
 		if mErr != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup marshal storage: %v", v.ID, mErr)
+			workerFatalf("[build-tutorials] [%s] preSetup marshal storage: %v", v.ID, mErr)
 		}
 		if _, err := page.Evaluate(`(rawCfg) => {
 			const cfg = JSON.parse(rawCfg);
@@ -1051,13 +1767,13 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 			for (const k of (cfg.sessRem || [])) window.sessionStorage.removeItem(k);
 			for (const [k, v] of Object.entries(cfg.sessSet || {})) window.sessionStorage.setItem(k, v);
 		}`, string(cfgJSON)); err != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup storage update failed: %v", v.ID, err)
+			workerFatalf("[build-tutorials] [%s] preSetup storage update failed: %v", v.ID, err)
 		}
 	}
 
 	startHash, err := tutorialspec.InterpolatePreSetupString(strings.TrimSpace(ps.StartHash), vars)
 	if err != nil {
-		log.Fatalf("[build-tutorials] [%s] preSetup.startHash interpolation failed: %v", v.ID, err)
+		workerFatalf("[build-tutorials] [%s] preSetup.startHash interpolation failed: %v", v.ID, err)
 	}
 	if startHash != "" {
 		var targetURL string
@@ -1072,15 +1788,15 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 			targetURL = baseURL + "/#/" + startHash
 		}
 		if _, gErr := page.Goto(targetURL); gErr != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup goto %s: %v", v.ID, targetURL, gErr)
+			workerFatalf("[build-tutorials] [%s] preSetup goto %s: %v", v.ID, targetURL, gErr)
 		}
 		if _, rErr := page.Reload(); rErr != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup reload %s: %v", v.ID, targetURL, rErr)
+			workerFatalf("[build-tutorials] [%s] preSetup reload %s: %v", v.ID, targetURL, rErr)
 		}
 		waitUntilAppMainScreenReady(page)
 	} else if len(ps.APICalls) > 0 || hasStorageChanges {
 		if _, rErr := page.Reload(); rErr != nil {
-			log.Fatalf("[build-tutorials] [%s] preSetup reload: %v", v.ID, rErr)
+			workerFatalf("[build-tutorials] [%s] preSetup reload: %v", v.ID, rErr)
 		}
 		waitUntilAppMainScreenReady(page)
 	}
@@ -1091,26 +1807,54 @@ func runPreSetup(page playwright.Page, mouse *xtestClient, baseURL string, v Vid
 			if act.URL != "" {
 				u, uErr := tutorialspec.InterpolatePreSetupString(act.URL, vars)
 				if uErr != nil {
-					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] url interpolation: %v", v.ID, idx, uErr)
+					workerFatalf("[build-tutorials] [%s] preSetup.actions[%d] url interpolation: %v", v.ID, idx, uErr)
 				}
 				act.URL = u
 			}
 			if act.Selector != "" {
 				sel, sErr := tutorialspec.InterpolatePreSetupString(act.Selector, vars)
 				if sErr != nil {
-					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] selector interpolation: %v", v.ID, idx, sErr)
+					workerFatalf("[build-tutorials] [%s] preSetup.actions[%d] selector interpolation: %v", v.ID, idx, sErr)
 				}
 				act.Selector = sel
 			}
 			if act.Value != "" {
 				val, vErr := tutorialspec.InterpolatePreSetupString(act.Value, vars)
 				if vErr != nil {
-					log.Fatalf("[build-tutorials] [%s] preSetup.actions[%d] value interpolation: %v", v.ID, idx, vErr)
+					workerFatalf("[build-tutorials] [%s] preSetup.actions[%d] value interpolation: %v", v.ID, idx, vErr)
 				}
 				act.Value = val
 			}
 			log.Printf("[build-tutorials] [%s] preSetup UI action %d/%d: %s %s", v.ID, idx+1, len(ps.Actions), act.Type, act.Selector)
-			runStepAction(page, mouse, baseURL, speedMult, act)
+			switch act.Type {
+			case "click":
+				loc := resolveTutorialLocator(page, act.Selector)
+				if wErr := loc.WaitFor(playwright.LocatorWaitForOptions{
+					State:   playwright.WaitForSelectorStateVisible,
+					Timeout: playwright.Float(12000),
+				}); wErr != nil {
+					workerFatalf("[build-tutorials] [%s] preSetup click wait %s: %v", v.ID, act.Selector, wErr)
+				}
+				if cErr := loc.Click(); cErr != nil {
+					workerFatalf("[build-tutorials] [%s] preSetup click %s: %v", v.ID, act.Selector, cErr)
+				}
+				if act.PauseAfterMS > 0 {
+					time.Sleep(time.Duration(act.PauseAfterMS) * time.Millisecond)
+				} else {
+					time.Sleep(220 * time.Millisecond)
+				}
+			case "clickIfVisible":
+				loc := resolveTutorialLocator(page, act.Selector)
+				if wErr := loc.WaitFor(playwright.LocatorWaitForOptions{
+					State:   playwright.WaitForSelectorStateVisible,
+					Timeout: playwright.Float(1500),
+				}); wErr == nil {
+					_ = loc.Click()
+					time.Sleep(200 * time.Millisecond)
+				}
+			default:
+				runStepAction(page, mouse, baseURL, speedMult, act)
+			}
 		}
 		setSimSpeed(page, speedMult)
 		waitUntilAnnouncerQuiet(page, 600, 8*time.Second)
@@ -1256,7 +2000,7 @@ func injectTitleCardAndCaptureThumbnail(
 		"bgSrc":  backdropDataURI,
 	})
 	if err != nil {
-		log.Fatalf("[build-tutorials] inject title card for %s: %v", v.ID, err)
+		workerFatalf("[build-tutorials] inject title card for %s: %v", v.ID, err)
 	}
 
 	// Move OS cursor onto #slaprf-video-title-card (which enforces cursor: none !important) so XFixes hides the pointer
@@ -1273,7 +2017,7 @@ func injectTitleCardAndCaptureThumbnail(
 			Height: 1080.0 / mouse.scaleY,
 		},
 	}); err != nil {
-		log.Fatalf("[build-tutorials] screenshot thumbnail %s: %v", thumbPNG, err)
+		workerFatalf("[build-tutorials] screenshot thumbnail %s: %v", thumbPNG, err)
 	}
 	log.Printf("[build-tutorials] [%s] exported 1920x1080 thumbnail -> %s", v.ID, thumbPNG)
 }
@@ -1297,14 +2041,14 @@ func startFFmpegX11Grab(disp string, env []string, outMKV string) (io.WriteClose
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		log.Fatalf("[build-tutorials] ffmpeg stdin: %v", err)
+		workerFatalf("[build-tutorials] ffmpeg stdin: %v", err)
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		log.Fatalf("[build-tutorials] ffmpeg stderr: %v", err)
+		workerFatalf("[build-tutorials] ffmpeg stderr: %v", err)
 	}
 	if err := cmd.Start(); err != nil {
-		log.Fatalf("[build-tutorials] start ffmpeg x11grab: %v", err)
+		workerFatalf("[build-tutorials] start ffmpeg x11grab: %v", err)
 	}
 
 	startedCh := make(chan time.Time, 1)
@@ -1482,6 +2226,146 @@ func installWebAudioCaptureInitScript(page playwright.Page) {
 	if err := page.Context().AddInitScript(playwright.Script{Content: &script}); err != nil {
 		log.Printf("[build-tutorials] warn: AddInitScript WebAudio capture failed: %v", err)
 	}
+}
+
+type cachedPiperAsset struct {
+	url         string
+	filename    string
+	opfsName    string
+	contentType string
+	body        []byte
+}
+
+var (
+	piperAssetsOnce sync.Once
+	piperAssets     []cachedPiperAsset
+)
+
+func ensurePiperAssetCache() {
+	piperAssetsOnce.Do(func() {
+		specs := []cachedPiperAsset{
+			{
+				url:         "https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.5/dist/piper-o91UDS6e.js",
+				filename:    "piper-o91UDS6e.js",
+				opfsName:    "piper-o91UDS6e.mjs",
+				contentType: "application/javascript",
+			},
+			{
+				url:         "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm",
+				filename:    "piper_phonemize.wasm",
+				opfsName:    "piper_phonemize.wasm",
+				contentType: "application/wasm",
+			},
+			{
+				url:         "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data",
+				filename:    "piper_phonemize.data",
+				opfsName:    "piper_phonemize.data",
+				contentType: "application/octet-stream",
+			},
+			{
+				url:         "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/esm/ort.wasm.min.js",
+				filename:    "ort.wasm.min.js",
+				opfsName:    "ort.wasm.min.mjs",
+				contentType: "application/javascript",
+			},
+			{
+				url:         "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort-wasm-simd.wasm",
+				filename:    "ort-wasm-simd.wasm",
+				opfsName:    "ort-wasm-simd.wasm",
+				contentType: "application/wasm",
+			},
+			{
+				url:         "https://huggingface.co/diffusionstudio/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+				filename:    "en_US-lessac-medium.onnx.json",
+				opfsName:    "en_US-lessac-medium.onnx.json",
+				contentType: "application/json",
+			},
+			{
+				url:         "https://huggingface.co/diffusionstudio/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+				filename:    "en_US-lessac-medium.onnx",
+				opfsName:    "en_US-lessac-medium.onnx",
+				contentType: "application/octet-stream",
+			},
+		}
+		cacheDir := filepath.Join(os.TempDir(), "slaprf-piper-cache")
+		_ = os.MkdirAll(cacheDir, 0o755)
+		client := &http.Client{Timeout: 90 * time.Second}
+		for _, sp := range specs {
+			localPath := filepath.Join(cacheDir, sp.filename)
+			data, err := os.ReadFile(localPath)
+			if err != nil || len(data) < 64 {
+				log.Printf("[build-tutorials] Caching Piper asset %s -> %s", sp.filename, localPath)
+				resp, rErr := client.Get(sp.url)
+				if rErr != nil {
+					log.Printf("[build-tutorials] warn: fetch Piper asset %s failed: %v", sp.url, rErr)
+					continue
+				}
+				body, bErr := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				if bErr != nil || resp.StatusCode != http.StatusOK || len(body) < 64 {
+					log.Printf("[build-tutorials] warn: bad Piper asset response %s (status=%d err=%v)", sp.url, resp.StatusCode, bErr)
+					continue
+				}
+				_ = os.WriteFile(localPath, body, 0o644)
+				data = body
+			}
+			sp.body = data
+			piperAssets = append(piperAssets, sp)
+		}
+		log.Printf("[build-tutorials] Piper offline asset cache ready (%d/7 assets in RAM)", len(piperAssets))
+	})
+}
+
+func installPiperAssetCacheRoutes(page playwright.Page) {
+	for _, asset := range piperAssets {
+		a := asset
+		if err := page.Context().Route(a.url, func(route playwright.Route) {
+			_ = route.Fulfill(playwright.RouteFulfillOptions{
+				Status:      playwright.Int(200),
+				ContentType: playwright.String(a.contentType),
+				Body:        a.body,
+				Headers: map[string]string{
+					"Access-Control-Allow-Origin": "*",
+					"Content-Length":              strconv.Itoa(len(a.body)),
+				},
+			})
+		}); err != nil {
+			log.Printf("[build-tutorials] warn: route %s: %v", a.filename, err)
+		}
+	}
+}
+
+func seedPiperOPFSFromLocalServer(page playwright.Page) {
+	var names []string
+	for _, a := range piperAssets {
+		if a.opfsName != "" {
+			names = append(names, a.opfsName)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	_, _ = page.Evaluate(`async (fileNames) => {
+		try {
+			if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") return;
+			const root = await navigator.storage.getDirectory();
+			const dir = await root.getDirectoryHandle("piper", { create: true });
+			await Promise.all(fileNames.map(async (fn) => {
+				try {
+					const existing = await dir.getFileHandle(fn);
+					const ef = await existing.getFile();
+					if (ef.size > 64) return;
+				} catch {}
+				const resp = await fetch("/__piper_cache/" + encodeURIComponent(fn));
+				if (!resp.ok) return;
+				const buf = await resp.arrayBuffer();
+				const fh = await dir.getFileHandle(fn, { create: true });
+				const writable = await fh.createWritable();
+				await writable.write(buf);
+				await writable.close();
+			}));
+		} catch {}
+	}`, names)
 }
 
 func waitUntilPiperVoiceReady(page playwright.Page, videoID string) {
@@ -1663,10 +2547,10 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, 
 			const keep = gates[0];
 			for (const g of gates) {
 				if (g.gateId !== keep.gateId) {
-					await fetch("/v1/track/nodes/" + encodeURIComponent(g.gateId), { method: "DELETE" }).catch(() => {});
+					await fetch("/v1/track/gates/" + encodeURIComponent(g.gateId), { method: "DELETE" }).catch(() => {});
 				}
 			}
-			await fetch("/v1/track/nodes/" + encodeURIComponent(keep.gateId), {
+			await fetch("/v1/track/gates/" + encodeURIComponent(keep.gateId), {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -1689,7 +2573,7 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, 
 		};
 	}`, map[string]any{"speed": speedMult, "seed": simSeed})
 	if err != nil {
-		log.Fatalf("[build-tutorials] seed evaluate: %v", err)
+		workerFatalf("[build-tutorials] seed evaluate: %v", err)
 	}
 	log.Printf("[build-tutorials] clean seed verified: %+v", summaryRaw)
 }
@@ -1705,9 +2589,13 @@ func scrollLocatorIntoClearView(loc playwright.Locator) {
 			if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 4) {
 				const cRect = cur.getBoundingClientRect();
 				const rRect = row.getBoundingClientRect();
-				const pad = 28;
-				if (rRect.top < cRect.top + pad || rRect.bottom > cRect.bottom - pad) {
-					const delta = (rRect.top + rRect.height * 0.5) - (cRect.top + cRect.height * 0.5);
+				const isCompactList = cur.hasAttribute("data-pilots-node-list") || cRect.height < 260;
+				const topPad = isCompactList ? 10 : 88;
+				const botPad = isCompactList ? 10 : 28;
+				const cssScale = cur.clientHeight > 0 ? (cRect.height / cur.clientHeight) : 1;
+				if (rRect.top < cRect.top + topPad || rRect.bottom > cRect.bottom - botPad) {
+					const availCenter = cRect.top + topPad + Math.max(16, cRect.height - topPad - botPad) * 0.5;
+					const delta = ((rRect.top + rRect.height * 0.5) - availCenter) / (cssScale > 0.05 ? cssScale : 1);
 					cur.scrollTop = Math.max(0, Math.min(cur.scrollHeight - cur.clientHeight, cur.scrollTop + delta));
 					scrolledAny = true;
 				}
@@ -1747,6 +2635,14 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 		hoverWait = 300 * time.Millisecond
 	}
 	time.Sleep(hoverWait)
+	if box2, err2 := loc.BoundingBox(); err2 == nil && box2 != nil {
+		cx2 := box2.X + box2.Width*0.5
+		cy2 := box2.Y + box2.Height*0.5
+		if math.Hypot(cx2-mouse.curX, cy2-mouse.curY) > 3.0 {
+			mouse.glide(cx2, cy2, 95)
+			time.Sleep(40 * time.Millisecond)
+		}
+	}
 	mouse.click()
 
 	if pauseAfter > 0 {
@@ -1781,6 +2677,13 @@ func waitUntilAnnouncerQuiet(page playwright.Page, quietForMs int, timeout time.
 	}
 }
 
+func resolveTutorialLocator(page playwright.Page, sel string) playwright.Locator {
+	if strings.HasSuffix(sel, ":last") {
+		return page.Locator(strings.TrimSuffix(sel, ":last")).Last()
+	}
+	return page.Locator(sel).First()
+}
+
 func preHoverFirstActionTarget(page playwright.Page, mouse *xtestClient, act ActionSpec) {
 	sel := act.Selector
 	switch act.Type {
@@ -1790,11 +2693,13 @@ func preHoverFirstActionTarget(page playwright.Page, mouse *xtestClient, act Act
 		sel = `button[data-ctrl="stop"]:not([disabled])`
 	case "confirmHeat":
 		sel = `button[data-ctrl="confirm"]:not([disabled])`
+	case "dragTo":
+		sel = act.FromSelector
 	}
 	if sel == "" {
 		return
 	}
-	loc := page.Locator(sel).First()
+	loc := resolveTutorialLocator(page, sel)
 	if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(4000),
@@ -1916,22 +2821,34 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 
 	switch act.Type {
 	case "goto":
-		dest := act.URL
-		if strings.HasPrefix(dest, "/") {
-			dest = baseURL + dest
+		rawURL := strings.TrimSpace(act.URL)
+		if (strings.HasPrefix(rawURL, "#/") || strings.HasPrefix(rawURL, "/#/")) && strings.HasPrefix(page.URL(), baseURL) {
+			wantHash := rawURL
+			if strings.HasPrefix(wantHash, "/") {
+				wantHash = wantHash[1:]
+			}
+			_, _ = page.Evaluate(`(h) => { window.location.hash = h; }`, wantHash)
+			time.Sleep(500 * time.Millisecond)
+		} else {
+			dest := rawURL
+			if strings.HasPrefix(dest, "#") {
+				dest = baseURL + "/" + dest
+			} else if strings.HasPrefix(dest, "/") {
+				dest = baseURL + dest
+			}
+			if _, err := page.Goto(dest); err != nil {
+				workerFatalf("[build-tutorials] goto %s: %v", dest, err)
+			}
+			time.Sleep(450 * time.Millisecond)
 		}
-		if _, err := page.Goto(dest); err != nil {
-			log.Fatalf("[build-tutorials] goto %s: %v", dest, err)
-		}
-		time.Sleep(350 * time.Millisecond)
 
 	case "hover":
-		loc := page.Locator(act.Selector).First()
+		loc := resolveTutorialLocator(page, act.Selector)
 		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(10000),
 		}); err != nil {
-			log.Fatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
+			workerFatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
 		}
 		scrollLocatorIntoClearView(loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
@@ -1942,19 +2859,23 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 
 	case "fill":
-		loc := page.Locator(act.Selector).First()
+		loc := resolveTutorialLocator(page, act.Selector)
 		if err := glideAndClickOS(mouse, loc, act.GlideMS, 260*time.Millisecond, 140*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] fill focus %s: %v", act.Selector, err)
+			workerFatalf("[build-tutorials] fill focus %s: %v", act.Selector, err)
 		}
+		_ = loc.Focus()
 		_ = loc.Fill("")
 		delayMs := act.TypeDelayMS
 		if delayMs <= 0 {
 			delayMs = 68
 		}
-		if err := page.Keyboard().Type(act.Value, playwright.KeyboardTypeOptions{
+		if err := loc.PressSequentially(act.Value, playwright.LocatorPressSequentiallyOptions{
 			Delay: playwright.Float(float64(delayMs)),
 		}); err != nil {
-			log.Fatalf("[build-tutorials] type %s: %v", act.Selector, err)
+			workerFatalf("[build-tutorials] type %s: %v", act.Selector, err)
+		}
+		if curVal, vErr := loc.InputValue(); vErr == nil && curVal != act.Value {
+			_ = loc.Fill(act.Value)
 		}
 		if after > 0 {
 			time.Sleep(after)
@@ -1963,18 +2884,208 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 
 	case "click":
-		loc := page.Locator(act.Selector).First()
+		var prevAriaChecked string
+		if strings.Contains(act.Selector, `pilot_checkin_toggle`) || strings.Contains(act.Selector, `data-pilots-checkin-toggle`) {
+			prevAriaChecked, _ = resolveTutorialLocator(page, act.Selector).GetAttribute("aria-checked")
+		}
+		loc := resolveTutorialLocator(page, act.Selector)
 		if err := glideAndClickOS(mouse, loc, act.GlideMS, before, after); err != nil {
-			log.Fatalf("[build-tutorials] click %s: %v", act.Selector, err)
+			workerFatalf("[build-tutorials] click %s: %v", act.Selector, err)
+		}
+		if prevAriaChecked != "" {
+			if curAria, aErr := loc.GetAttribute("aria-checked"); aErr == nil && curAria == prevAriaChecked {
+				_ = loc.Click(playwright.LocatorClickOptions{Force: playwright.Bool(true)})
+				time.Sleep(240 * time.Millisecond)
+			}
+		}
+		if strings.Contains(act.Selector, `a[data-route=`) {
+			if href, hErr := loc.GetAttribute("href"); hErr == nil && strings.HasPrefix(href, "#/") {
+				if curHash, eErr := page.Evaluate(`() => window.location.hash`); eErr == nil {
+					if hs, _ := curHash.(string); !strings.HasPrefix(hs, href) {
+						_ = loc.Click(playwright.LocatorClickOptions{Force: playwright.Bool(true)})
+						time.Sleep(250 * time.Millisecond)
+					}
+				}
+			}
 		}
 
 	case "clickIfVisible":
-		loc := page.Locator(act.Selector).First()
+		loc := resolveTutorialLocator(page, act.Selector)
 		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(1600),
 		}); err == nil {
 			_ = glideAndClickOS(mouse, loc, act.GlideMS, before, after)
+		}
+
+	case "dragBy":
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] dragBy wait %s: %v", act.Selector, err)
+		}
+		scrollLocatorIntoClearView(loc)
+		box, err := loc.BoundingBox()
+		if err != nil || box == nil {
+			workerFatalf("[build-tutorials] dragBy BoundingBox %s: %v", act.Selector, err)
+		}
+		sx := box.X + box.Width*0.5
+		sy := box.Y + box.Height*0.5
+		mouse.glide(sx, sy, 480)
+		if before > 0 {
+			time.Sleep(before)
+		} else {
+			time.Sleep(160 * time.Millisecond)
+		}
+		mouse.down()
+		time.Sleep(90 * time.Millisecond)
+		dur := act.GlideMS
+		if dur <= 0 {
+			dur = 580
+		}
+		mouse.glide(sx+act.DX, sy+act.DY, dur)
+		time.Sleep(140 * time.Millisecond)
+		mouse.up()
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(260 * time.Millisecond)
+		}
+
+	case "dragTo":
+		fromLoc := page.Locator(act.FromSelector).First()
+		if err := fromLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] dragTo wait from %s: %v", act.FromSelector, err)
+		}
+		toLoc := page.Locator(act.Selector).First()
+		if err := toLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] dragTo wait to %s: %v", act.Selector, err)
+		}
+		scrollLocatorIntoClearView(fromLoc)
+		fromBox, err := fromLoc.BoundingBox()
+		if err != nil || fromBox == nil {
+			workerFatalf("[build-tutorials] dragTo fromBox %s: %v", act.FromSelector, err)
+		}
+		toBox, err := toLoc.BoundingBox()
+		if err != nil || toBox == nil {
+			workerFatalf("[build-tutorials] dragTo toBox %s: %v", act.Selector, err)
+		}
+		sx := fromBox.X + fromBox.Width*0.5
+		sy := fromBox.Y + fromBox.Height*0.5
+		ex := toBox.X + toBox.Width*0.5 + act.DX
+		ey := toBox.Y + toBox.Height*0.5 + act.DY
+		mouse.glide(sx, sy, 520)
+		if before > 0 {
+			time.Sleep(before)
+		} else {
+			time.Sleep(180 * time.Millisecond)
+		}
+		mouse.down()
+		time.Sleep(100 * time.Millisecond)
+		mouse.glide(sx, sy-14, 150)
+		dur := act.GlideMS
+		if dur <= 0 {
+			dur = 760
+		}
+		mouse.glide(ex, ey, dur)
+		time.Sleep(260 * time.Millisecond)
+		mouse.up()
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(380 * time.Millisecond)
+		}
+
+	case "dropAndAlignRssiPeak":
+		rawPeak, err := page.Evaluate(`() => {
+			const svg = document.querySelector("svg[data-lap-ed-svg]");
+			const path = svg?.querySelector(".lap-ed-rssi-line");
+			if (!svg || !path) return null;
+			const rect = svg.getBoundingClientRect();
+			const vb = svg.viewBox?.baseVal;
+			const vbW = (vb && vb.width > 0) ? vb.width : rect.width;
+			const vbH = (vb && vb.height > 0) ? vb.height : rect.height;
+			let maxPinX = 48;
+			svg.querySelectorAll("g[data-crossing-pin] .lap-ed-pin-line").forEach((ln) => {
+				const x1 = parseFloat(ln.getAttribute("x1") || "0");
+				if (Number.isFinite(x1) && x1 > maxPinX) maxPinX = x1;
+			});
+			const d = path.getAttribute("d") || "";
+			const re = /([0-9.]+),([0-9.]+)/g;
+			let m;
+			let bestX = vbW * 0.78;
+			let bestY = vbH * 0.5;
+			let found = false;
+			while ((m = re.exec(d)) !== null) {
+				const vx = parseFloat(m[1]);
+				const vy = parseFloat(m[2]);
+				if (!Number.isFinite(vx) || !Number.isFinite(vy)) continue;
+				if (vx <= maxPinX + 24) continue;
+				if (!found || vy < bestY) {
+					bestX = vx;
+					bestY = vy;
+					found = true;
+				}
+			}
+			return {
+				x: rect.left + (bestX / vbW) * rect.width,
+				y: rect.top + Math.max(0.35, Math.min(0.65, bestY / vbH)) * rect.height
+			};
+		}`)
+		if err != nil || rawPeak == nil {
+			workerFatalf("[build-tutorials] dropAndAlignRssiPeak evaluate: %v", err)
+		}
+		pm, _ := rawPeak.(map[string]any)
+		toFloat := func(v any) float64 {
+			switch n := v.(type) {
+			case float64:
+				return n
+			case int:
+				return float64(n)
+			case int64:
+				return float64(n)
+			}
+			return 0
+		}
+		peakX := toFloat(pm["x"])
+		peakY := toFloat(pm["y"])
+		dropDX := act.DX
+		if dropDX == 0 {
+			dropDX = -34
+		}
+		mouse.glide(peakX+dropDX, peakY, 560)
+		time.Sleep(180 * time.Millisecond)
+		mouse.click()
+		time.Sleep(460 * time.Millisecond)
+
+		pinLoc := page.Locator(`svg[data-lap-ed-svg] g[data-crossing-pin] .lap-ed-pin-pill`).Last()
+		if pBox, pErr := pinLoc.BoundingBox(); pErr == nil && pBox != nil {
+			px := pBox.X + pBox.Width*0.5
+			py := pBox.Y + pBox.Height*0.5
+			mouse.glide(px, py, 260)
+			time.Sleep(110 * time.Millisecond)
+			mouse.down()
+			time.Sleep(100 * time.Millisecond)
+			dur := act.GlideMS
+			if dur <= 0 {
+				dur = 620
+			}
+			mouse.glide(peakX, py, dur)
+			time.Sleep(160 * time.Millisecond)
+			mouse.up()
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(380 * time.Millisecond)
 		}
 
 	case "panCanvas":
@@ -2021,12 +3132,12 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			if oVis, _ := openBtn.IsVisible(); !oVis {
 				expandBtn := page.Locator(`button[data-rc-ui="toggle-controls-expand"]`).First()
 				if err := glideAndClickOS(mouse, expandBtn, 900, 280*time.Millisecond, 350*time.Millisecond); err != nil {
-					log.Fatalf("[build-tutorials] openTemplates expand controls: %v", err)
+					workerFatalf("[build-tutorials] openTemplates expand controls: %v", err)
 				}
 			}
 			openBtn = page.Locator(`button[data-dte-open-templates], button[data-rc-ui="open-templates"]`).First()
 			if err := glideAndClickOS(mouse, openBtn, 900, 300*time.Millisecond, 450*time.Millisecond); err != nil {
-				log.Fatalf("[build-tutorials] openTemplates click button: %v", err)
+				workerFatalf("[build-tutorials] openTemplates click button: %v", err)
 			}
 		}
 
@@ -2036,11 +3147,11 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(10000),
 		}); err != nil {
-			log.Fatalf("[build-tutorials] wireDrop wait port %s: %v", act.FromSelector, err)
+			workerFatalf("[build-tutorials] wireDrop wait port %s: %v", act.FromSelector, err)
 		}
 		box, err := portLoc.BoundingBox()
 		if err != nil || box == nil {
-			log.Fatalf("[build-tutorials] wireDrop BoundingBox %s: %v", act.FromSelector, err)
+			workerFatalf("[build-tutorials] wireDrop BoundingBox %s: %v", act.FromSelector, err)
 		}
 		sx := box.X + box.Width*0.5
 		sy := box.Y + box.Height*0.5
@@ -2066,7 +3177,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		optSel := fmt.Sprintf(`[data-wire-drop-menu] button[data-wire-drop-opt=%q]:not([disabled])`, act.OptionID)
 		optLoc := page.Locator(optSel).First()
 		if err := glideAndClickOS(mouse, optLoc, 760, 300*time.Millisecond, 550*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] wireDrop option %s: %v", optSel, err)
+			workerFatalf("[build-tutorials] wireDrop option %s: %v", optSel, err)
 		}
 
 	case "startHeat":
@@ -2075,7 +3186,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		setSimSpeed(page, 1.0)
 		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
 		if err := glideAndClickOS(mouse, startBtn, 920, 260*time.Millisecond, 250*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] startHeat: %v", err)
+			workerFatalf("[build-tutorials] startHeat: %v", err)
 		}
 		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
 		if err := preemptBtn.WaitFor(playwright.LocatorWaitForOptions{
@@ -2097,9 +3208,27 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 	case "startHeatUntilFinished":
 		prepareShortHeatCountdowns(page)
 		setSimSpeed(page, 1.0)
+		nextReadyBtn := page.Locator(`button[data-load-next-ready="1"]`).First()
+		if vis, _ := nextReadyBtn.IsVisible(); vis {
+			_ = glideAndClickOS(mouse, nextReadyBtn, 620, 180*time.Millisecond, 260*time.Millisecond)
+		}
 		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
 		if err := glideAndClickOS(mouse, startBtn, 920, 260*time.Millisecond, 250*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] startHeatUntilFinished: %v", err)
+			diag, _ := page.Evaluate(`async () => {
+				const res = await fetch("/v1/state");
+				const st = await res.json();
+				const r = st.raceState || {};
+				const tb = document.querySelector("[data-cockpit-transport-slot]")?.innerHTML || "";
+				return JSON.stringify({
+					activeHeatId: r.activeHeatId,
+					nextReadyHeatId: r.nextReadyHeatId,
+					isComplete: r.isComplete,
+					connections: (r.connections || []).map((c) => ({from: c.fromRoundId, to: c.toRoundId, mode: c.mode, count: c.count, invalid: c.invalid})),
+					heats: (r.heats || []).map((h) => ({id: h.id, state: h.state, seats: (h.seats || []).map((s) => s.pilotSlotIndex)})),
+					transportHtml: tb.slice(0, 400)
+				});
+			}`)
+			workerFatalf("[build-tutorials] startHeatUntilFinished: %v | diag=%v", err, diag)
 		}
 		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
 		if err := preemptBtn.WaitFor(playwright.LocatorWaitForOptions{
@@ -2120,7 +3249,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(20000),
 		}); err != nil {
-			log.Fatalf("[build-tutorials] startHeatUntilFinished wait confirm ready: %v", err)
+			workerFatalf("[build-tutorials] startHeatUntilFinished wait confirm ready: %v", err)
 		}
 		setSimSpeed(page, speedMult)
 		// Wait past the 1650ms post-airhorn delay so "Race complete, land safely" begins and finishes cleanly
@@ -2133,14 +3262,14 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(14000),
 		}); err != nil {
-			log.Fatalf("[build-tutorials] waitHeatFinished: %v", err)
+			workerFatalf("[build-tutorials] waitHeatFinished: %v", err)
 		}
 		time.Sleep(350 * time.Millisecond)
 
 	case "stopHeat":
 		stopLoc := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First()
 		if err := glideAndClickOS(mouse, stopLoc, 860, 260*time.Millisecond, 2100*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] stopHeat: %v", err)
+			workerFatalf("[build-tutorials] stopHeat: %v", err)
 		}
 		// Wait until "Race complete, land safely" finishes in the foreground
 		waitUntilAnnouncerQuiet(page, 650, 8*time.Second)
@@ -2153,7 +3282,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
 		if err := glideAndClickOS(mouse, confirmLoc, 780, 260*time.Millisecond, confirmPause); err != nil {
-			log.Fatalf("[build-tutorials] confirmHeat: %v", err)
+			workerFatalf("[build-tutorials] confirmHeat: %v", err)
 		}
 		if !waitUntilHeatConfirmed(page, targetHeatID, 4*time.Second) {
 			if vis, _ := confirmLoc.IsVisible(); vis {
@@ -2177,13 +3306,13 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		stopLoc := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First()
 		if vis, _ := stopLoc.IsVisible(); vis {
 			if err := glideAndClickOS(mouse, stopLoc, 860, 300*time.Millisecond, 480*time.Millisecond); err != nil {
-				log.Fatalf("[build-tutorials] finishAndConfirmHeat stop: %v", err)
+				workerFatalf("[build-tutorials] finishAndConfirmHeat stop: %v", err)
 			}
 		}
 		targetHeatID := currentActiveHeatID(page)
 		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
 		if err := glideAndClickOS(mouse, confirmLoc, 760, 300*time.Millisecond, 500*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] finishAndConfirmHeat confirm: %v", err)
+			workerFatalf("[build-tutorials] finishAndConfirmHeat confirm: %v", err)
 		}
 		if !waitUntilHeatConfirmed(page, targetHeatID, 4*time.Second) {
 			// Fallback click if a focus transition swallowed the first confirm
@@ -2198,8 +3327,89 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(time.Duration(act.MS) * time.Millisecond)
 		}
 
+	case "apiCall":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		method := strings.ToUpper(strings.TrimSpace(act.Method))
+		if method == "" {
+			method = http.MethodPost
+		}
+		var bodyReader io.Reader
+		if act.Body != nil {
+			b, err := json.Marshal(act.Body)
+			if err != nil {
+				workerFatalf("[build-tutorials] apiCall marshal %s: %v", act.Path, err)
+			}
+			bodyReader = bytes.NewReader(b)
+		}
+		req, err := http.NewRequest(method, baseURL+act.Path, bodyReader)
+		if err != nil {
+			workerFatalf("[build-tutorials] apiCall request %s: %v", act.Path, err)
+		}
+		if act.Body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			workerFatalf("[build-tutorials] apiCall %s %s: %v", method, act.Path, err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			workerFatalf("[build-tutorials] apiCall %s %s returned HTTP %d", method, act.Path, resp.StatusCode)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "select":
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] select wait %s: %v", act.Selector, err)
+		}
+		scrollLocatorIntoClearView(loc)
+		if box, err := loc.BoundingBox(); err == nil && box != nil {
+			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
+		}
+		if before > 0 {
+			time.Sleep(before)
+		}
+		if _, err := loc.SelectOption(playwright.SelectOptionValues{Values: &[]string{act.Value}}); err != nil {
+			workerFatalf("[build-tutorials] select %s=%s: %v", act.Selector, act.Value, err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(240 * time.Millisecond)
+		}
+
+	case "scrollIntoView":
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] scrollIntoView wait %s: %v", act.Selector, err)
+		}
+		if before > 0 {
+			time.Sleep(before)
+		}
+		_, _ = loc.Evaluate(`(el) => {
+			const block = el.hasAttribute("data-section-anchor") ? "start" : "center";
+			el.scrollIntoView({ behavior: "smooth", block });
+		}`, nil)
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(650 * time.Millisecond)
+		}
+
 	default:
-		log.Fatalf("[build-tutorials] unknown action type %q", act.Type)
+		workerFatalf("[build-tutorials] unknown action type %q", act.Type)
 	}
 }
 
@@ -2414,7 +3624,7 @@ func muxNarratedMP4(
 
 	cmd := exec.Command("ffmpeg", args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Fatalf("[build-tutorials] ffmpeg mux failed: %v\n%s", err, string(out))
+		workerFatalf("[build-tutorials] ffmpeg mux failed: %v\n%s", err, string(out))
 	}
 }
 
@@ -2430,7 +3640,7 @@ func connectCDPRetry(pw *playwright.Playwright, port int, timeout time.Duration)
 		lastErr = err
 		time.Sleep(180 * time.Millisecond)
 	}
-	log.Fatalf("[build-tutorials] ConnectOverCDP %s failed: %v", endpoint, lastErr)
+	workerFatalf("[build-tutorials] ConnectOverCDP %s failed: %v", endpoint, lastErr)
 	return nil
 }
 
@@ -2459,15 +3669,37 @@ var (
 	reservedXDisplays = make(map[int]bool)
 )
 
+func isStaleXLock(lockFile string) bool {
+	data, err := os.ReadFile(lockFile)
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	pid, pErr := strconv.Atoi(strings.TrimSpace(string(data)))
+	if pErr != nil || pid <= 1 {
+		return true
+	}
+	return syscall.Kill(pid, 0) != nil
+}
+
 func reserveFreeXDisplay() int {
 	xDispMu.Lock()
 	defer xDispMu.Unlock()
-	for d := 92; d < 180; d++ {
+	for d := 92; d < 900; d++ {
 		if reservedXDisplays[d] {
 			continue
 		}
 		lockFile := fmt.Sprintf("/tmp/.X%d-lock", d)
 		sockFile := fmt.Sprintf("/tmp/.X11-unix/X%d", d)
+		if _, err1 := os.Stat(lockFile); err1 == nil {
+			if isStaleXLock(lockFile) {
+				_ = os.Remove(lockFile)
+				_ = os.Remove(sockFile)
+			} else {
+				continue
+			}
+		} else if _, err2 := os.Stat(sockFile); err2 == nil {
+			_ = os.Remove(sockFile)
+		}
 		if _, err1 := os.Stat(lockFile); os.IsNotExist(err1) {
 			if _, err2 := os.Stat(sockFile); os.IsNotExist(err2) {
 				reservedXDisplays[d] = true
@@ -2475,12 +3707,14 @@ func reserveFreeXDisplay() int {
 			}
 		}
 	}
-	reservedXDisplays[99] = true
-	return 99
+	workerFatalf("[build-tutorials] no free Xvfb display numbers in :92..:899")
+	return 92
 }
 
 func releaseXDisplay(d int) {
 	xDispMu.Lock()
+	_ = os.Remove(fmt.Sprintf("/tmp/.X%d-lock", d))
+	_ = os.Remove(fmt.Sprintf("/tmp/.X11-unix/X%d", d))
 	delete(reservedXDisplays, d)
 	xDispMu.Unlock()
 }
@@ -2488,7 +3722,7 @@ func releaseXDisplay(d int) {
 func pickFreeTCPPort() int {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		log.Fatalf("[build-tutorials] listen free port: %v", err)
+		workerFatalf("[build-tutorials] listen free port: %v", err)
 	}
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
@@ -2514,11 +3748,11 @@ func probeDurationSec(mediaPath string) float64 {
 	)
 	out, err := cmd.Output()
 	if err != nil {
-		log.Fatalf("[build-tutorials] ffprobe %s: %v", mediaPath, err)
+		workerFatalf("[build-tutorials] ffprobe %s: %v", mediaPath, err)
 	}
 	val, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 	if err != nil {
-		log.Fatalf("[build-tutorials] parse duration %q for %s: %v", string(out), mediaPath, err)
+		workerFatalf("[build-tutorials] parse duration %q for %s: %v", string(out), mediaPath, err)
 	}
 	return val
 }

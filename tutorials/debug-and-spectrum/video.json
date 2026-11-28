@@ -1,0 +1,218 @@
+{
+  "id": "debug-and-spectrum",
+  "title": "Debug View & 5.8 GHz Spectrum Analyzer",
+  "category": "hardware",
+  "categoryLabel": "Hardware & Flashing",
+  "tryHash": "#/debug",
+  "tryLabel": "Open Debug View",
+  "summary": "Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.",
+  "youtubeVideoId": "",
+  "outputFile": "debug-and-spectrum-tutorial.mp4",
+  "thumbnailFile": "debug-and-spectrum-thumbnail.png",
+  "introTitle": "Debug View &\nSpectrum Analyzer",
+  "introNarration": "In this tutorial, I will show you how to use Debug View to check timer hardware health, watch live pilot channel signals across your timers while practice runs, and analyze 5.8 gigahertz noise and interference with the Spectrum and Waterfall views.",
+  "durationSec": 105,
+  "durationLabel": "1:45",
+  "maxDurationSec": 300,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 4,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "apiCalls": [
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions",
+        "body": {
+          "name": "RF Check Practice"
+        },
+        "saveAs": "prac"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 1
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 2
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 3
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 4
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}:start"
+      }
+    ],
+    "startHash": "#/practice",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-action=\"announcer\"]",
+        "pauseAfterMs": 200
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-act=\"open-session\"]",
+        "pauseAfterMs": 320
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-mobile-tab=\"signals\"]",
+        "pauseAfterMs": 900
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "signals-at-each-timer-and-status",
+      "startSec": 18,
+      "badge": "STEP 1 · TIMER SIGNALS & HARDWARE HEALTH",
+      "caption": "View Signals at Each Timer during a live practice, then open Debug View to inspect timer health and 50 Hz channel sweeps",
+      "narration": "Watch pilot signals across each timer while a simulated practice runs, then open Debug View to inspect timer hardware health and live channel sweeps.",
+      "beats": [
+        {
+          "stageDirection": "Starting on Practice -> Signals while simulated pilots fly laps, show the Signals at Each Timer stacked graph with pilot signals rising and falling at each gate.",
+          "narration": "With a simulated practice running in the background, the Signals tab plots each timer on the course so you can watch pilot VTX signals rise and peak as quads pass every gate.",
+          "holdMs": 1800,
+          "actions": [
+            {
+              "type": "wait",
+              "ms": 3800
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Debug in the sidebar to open Debug View on the currently connected timer and scroll to Status & health.",
+          "narration": "For deeper hardware diagnostics and RF analysis, open Debug in the sidebar. Debug View shows telemetry for the timer you are currently connected to, which is typically your Hub, though you can also plug any Spoke timer directly into USB to debug it. Under Status and health, you can verify firmware version, sweep timing, and memory health.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"debug\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "scrollIntoView",
+              "selector": "[data-section-anchor=\"status-health\"]",
+              "pauseBeforeMs": 250,
+              "pauseAfterMs": 1100
+            }
+          ]
+        },
+        {
+          "stageDirection": "Scroll down to Signal over time & channel noise, click Stream, and let live 50 Hz channel traces sweep up and down alongside the Channel noise statistics table.",
+          "narration": "Scroll down to Signal over time and click Stream to plot 50 hertz channel sweeps, pilot thresholds, and per-channel noise statistics so you can verify no background noise is close to triggering false passes.",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "scrollIntoView",
+              "selector": "[data-section-anchor=\"signal-noise\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "click",
+              "selector": "[data-slot=\"signal-head\"] button[data-action=\"signal-freeze\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 4800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spectrum-analyzer-view",
+      "startSec": 67,
+      "badge": "STEP 2 · SPECTRUM SCAN VIEW",
+      "caption": "Stream a live 5.8 GHz spectrum scan across Raceband and Wi-Fi bands to find the cleanest channels",
+      "narration": "Scroll to Spectrum scan and waterfall, start a live scan, and inspect the Spectrum view to spot interference and pick clean channels.",
+      "beats": [
+        {
+          "stageDirection": "Scroll smoothly to Spectrum scan & waterfall and click Stream to start continuous spectrum scanning.",
+          "narration": "Scroll down to Spectrum scan and waterfall and click Stream to sweep the full 5 gigahertz band continuously.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "scrollIntoView",
+              "selector": "[data-section-anchor=\"spectrum-scan\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "click",
+              "selector": "[data-slot=\"scan\"] button[data-action=\"scan-live\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 2800
+            }
+          ]
+        },
+        {
+          "stageDirection": "On the Spectrum scan chart, open the X-axis range menu and zoom to Raceband so active pilot lobes, Max Hold, Average, and Wi-Fi UNII-3 overlap are crystal clear.",
+          "narration": "First, the Spectrum view plots live signal power, running average, and max-hold peaks across frequency, with 5 gigahertz Wi-Fi bands shaded so you can immediately spot interference and choose the quietest Raceband channels.",
+          "holdMs": 700,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-slot=\"scan\"] button[data-action=\"toggle-axis-menu\"][data-menu=\"scan-x\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "button[data-action=\"scan-zoom-range\"][data-start=\"5630\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 3200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "waterfall-spectrogram-view",
+      "startSec": 89,
+      "badge": "STEP 3 · WATERFALL SPECTROGRAM VIEW",
+      "caption": "Scroll to the Waterfall spectrogram to inspect frequency occupancy and intermittent bursts over time",
+      "narration": "Inspect the Waterfall spectrogram below the spectrum trace to track intermittent RF bursts and channel occupancy over time.",
+      "beats": [
+        {
+          "stageDirection": "Scroll smoothly down to the Waterfall spectrogram card and hover across the live scrolling frequency-by-time heatmap.",
+          "narration": "Below the spectrum trace, the Waterfall view stacks each sweep into a scrolling frequency-over-time heatmap, making intermittent Wi-Fi bursts or a rogue VTX powered up in the pits easy to spot at a glance.",
+          "holdMs": 1100,
+          "actions": [
+            {
+              "type": "scrollIntoView",
+              "selector": ".debug-waterfall-section",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 700
+            },
+            {
+              "type": "hover",
+              "selector": "canvas[data-waterfall-canvas]",
+              "pauseAfterMs": 4200
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

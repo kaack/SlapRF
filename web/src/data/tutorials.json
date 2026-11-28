@@ -33,16 +33,142 @@
   ],
   "videos": [
     {
+      "id": "firmware-flash-and-network",
+      "title": "Flashing Firmware & Wireless Timer Network",
+      "category": "hardware",
+      "categoryLabel": "Hardware & Flashing",
+      "tryHash": "#/flasher",
+      "tryLabel": "Open Flasher",
+      "summary": "Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.",
+      "youtubeVideoId": "",
+      "durationSec": 190,
+      "durationLabel": "3:10",
+      "steps": [
+        {
+          "id": "flash-hub-h1",
+          "startSec": 21,
+          "badge": "STEP 1 · FLASH HUB H1",
+          "caption": "Walk through the 4-step Flasher wizard to flash Hub H1 onto your first C5 timer",
+          "narration": "Open Flasher, select Gate Timer and the Hub role, review USB cable and Bluetooth link options, and flash Hub H1 onto your first C5 timer."
+        },
+        {
+          "id": "connect-solo-hub",
+          "startSec": 61,
+          "badge": "STEP 2 · CONNECT SOLO HUB IN NETWORK",
+          "caption": "Open Network, connect over USB to H1, and see Hub H1 online with no Spokes joined yet",
+          "narration": "Open Network and connect to Hub H1 to see the Hub online before any Spoke timers are flashed."
+        },
+        {
+          "id": "flash-two-spokes",
+          "startSec": 76,
+          "badge": "STEP 3 · FLASH SPOKES T1 & T2",
+          "caption": "Select the Spoke role, pick labels T1 and T2, and flash two wireless Spoke C5 timers",
+          "narration": "Return to Flasher, choose the Spoke role, and flash wireless Spoke timers T1 and T2."
+        },
+        {
+          "id": "network-topology-and-placement",
+          "startSec": 123,
+          "badge": "STEP 4 · WIRELESS TOPOLOGY & GATE PLACEMENT",
+          "caption": "Verify Spokes T1 and T2 joined Hub H1 wirelessly and review USB, Bluetooth, and Power over Ethernet gate placement",
+          "narration": "Switch back to Network to see T1 and T2 connected wirelessly to Hub H1, and learn where to place your Hub and Spokes on the course."
+        },
+        {
+          "id": "track-drag-and-disconnect-alerts",
+          "startSec": 145,
+          "badge": "STEP 5 · TRACK SETUP & DISCONNECT ALERTS",
+          "caption": "Drag T1 and T2 onto a Practice track, then see how Spoke offline states and Hub disconnect voice alerts work",
+          "narration": "Create a quick Practice session to drag T1 and T2 onto your track, then return to Network to see how offline Spokes and Hub disconnect alerts behave."
+        }
+      ]
+    },
+    {
+      "id": "practice-quickstart",
+      "title": "Practice Quickstart & Multi-Timer Track Setup",
+      "category": "practice",
+      "categoryLabel": "Practice & Splits",
+      "tryHash": "#/practice",
+      "tryLabel": "Open Practice",
+      "summary": "Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.",
+      "youtubeVideoId": "",
+      "durationSec": 132,
+      "durationLabel": "2:12",
+      "steps": [
+        {
+          "id": "connect-timer-network",
+          "startSec": 16,
+          "badge": "STEP 1 · CONNECT HUB TIMER IN NETWORK",
+          "caption": "Click Connect USB in Network to connect to your Hub timer and view all discovered timers",
+          "narration": "Open Network, click Connect USB to connect to your Hub timer, and verify your Hub and wireless timers appear in the topology."
+        },
+        {
+          "id": "create-practice-and-track",
+          "startSec": 29,
+          "badge": "STEP 2 · CREATE PRACTICE & DRAG TIMERS ON TRACK",
+          "caption": "Create a practice session, drag timers onto the Track in physical course order, and click the checkered flag to mark the start gate timer",
+          "narration": "Create a practice session, drag your timers onto the Track in physical course order, and click the checkered flag to mark the start gate timer."
+        },
+        {
+          "id": "add-pilots-and-fly-laps",
+          "startSec": 66,
+          "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
+          "caption": "Enable active pilots on their VTX channels, switch to Run, and start live practice",
+          "narration": "Open Pilots to toggle on the pilots flying in this session, then open Run and click Start."
+        },
+        {
+          "id": "review-pilot-rssi",
+          "startSec": 107,
+          "badge": "STEP 4 · LIVE LAP REVIEW & RSSI VIEWER",
+          "caption": "Inspect recorded laps and RSSI peaks in Review while practice continues timing live flights",
+          "narration": "Open Review to inspect recorded laps, scratch outlier passes, or open the RSSI viewer without interrupting live practice."
+        }
+      ]
+    },
+    {
+      "id": "debug-and-spectrum",
+      "title": "Debug View & 5.8 GHz Spectrum Analyzer",
+      "category": "hardware",
+      "categoryLabel": "Hardware & Flashing",
+      "tryHash": "#/debug",
+      "tryLabel": "Open Debug View",
+      "summary": "Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.",
+      "youtubeVideoId": "",
+      "durationSec": 105,
+      "durationLabel": "1:45",
+      "steps": [
+        {
+          "id": "signals-at-each-timer-and-status",
+          "startSec": 18,
+          "badge": "STEP 1 · TIMER SIGNALS & HARDWARE HEALTH",
+          "caption": "View Signals at Each Timer during a live practice, then open Debug View to inspect timer health and 50 Hz channel sweeps",
+          "narration": "Watch pilot signals across each timer while a simulated practice runs, then open Debug View to inspect timer hardware health and live channel sweeps."
+        },
+        {
+          "id": "spectrum-analyzer-view",
+          "startSec": 67,
+          "badge": "STEP 2 · SPECTRUM SCAN VIEW",
+          "caption": "Stream a live 5.8 GHz spectrum scan across Raceband and Wi-Fi bands to find the cleanest channels",
+          "narration": "Scroll to Spectrum scan and waterfall, start a live scan, and inspect the Spectrum view to spot interference and pick clean channels."
+        },
+        {
+          "id": "waterfall-spectrogram-view",
+          "startSec": 89,
+          "badge": "STEP 3 · WATERFALL SPECTROGRAM VIEW",
+          "caption": "Scroll to the Waterfall spectrogram to inspect frequency occupancy and intermittent bursts over time",
+          "narration": "Inspect the Waterfall spectrogram below the spectrum trace to track intermittent RF bursts and channel occupancy over time."
+        }
+      ]
+    },
+    {
       "id": "open-qualifier",
-      "title": "Open Qualifier & Finals Flow",
+      "title": "Running an Open Qualifier",
       "category": "qualifying",
       "categoryLabel": "Qualifying",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Create a race, configure Open Qualifier in Setup, verify the Start/Finish checkered flag in Track, check in arriving pilots, queue and re-queue walk-up heats, inspect heats across Schedule and Setup, and seed Finals.",
+      "summary": "Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.",
       "youtubeVideoId": "",
-      "durationSec": 286,
-      "durationLabel": "4:46",
+      "durationSec": 275,
+      "durationLabel": "4:35",
       "steps": [
         {
           "id": "create-and-setup-format",
@@ -52,88 +178,81 @@
           "narration": "Create a new race, pick Open Qualifier and Visual Nodes in Setup, and tour the left-to-right workspace tabs."
         },
         {
-          "id": "connect-finals",
-          "startSec": 55,
-          "badge": "STEP 2 · CONNECT FINALS",
-          "caption": "Wire Open Qualifier to Finals for this short demo, or into brackets/mains at a full event",
-          "narration": "Drag a wire from Open Qualifier to Finals for this short demo, noting that full events typically insert Multiple Mains, Single Elimination, or Double Elimination before Finals."
+          "id": "connect-single-elim-and-seeding",
+          "startSec": 50,
+          "badge": "STEP 2 · CONNECT SINGLE ELIM & SEEDING RULES",
+          "caption": "Wire Open Qualifier into Single Elimination and inspect top-seed cutline, ranking metric, and snake seeding",
+          "narration": "Connect Open Qualifier into a Single Elimination bracket, set a Top 6 cutline, and inspect how ranking and snake seeding assign qualifier seeds into Round 1 heats."
         },
         {
           "id": "track-and-pilots",
-          "startSec": 70,
+          "startSec": 95,
           "badge": "STEP 3 · TRACK & PILOT CHECK-IN",
           "caption": "Inspect timers and the Start/Finish checkered flag in Track, then check in arriving pilots in Pilots",
           "narration": "Open Track to inspect your timers and the checkered Start gate flag, then open Pilots to check in arriving racers and set Away or DNC."
         },
         {
           "id": "queue-pilots",
-          "startSec": 105,
+          "startSec": 120,
           "badge": "STEP 4 · QUEUE, SCHEDULE & SETUP",
-          "caption": "Queue ready pilots and inspect generated heats in Queue, Schedule, Setup Graph, and Setup Table",
-          "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats in Queue, Schedule, Setup Graph, and Setup Table."
+          "caption": "Queue ready pilots onto sticky VTX channels and inspect generated heats in Queue, Schedule, and Setup",
+          "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats across Queue, Schedule, and Setup."
         },
         {
           "id": "run-qualifier-heats",
-          "startSec": 140,
-          "badge": "STEP 5 · RUN & RE-QUEUE WALK-UPS",
-          "caption": "Run Heat 1 with the 5-second countdown, re-queue ready pilots for another pack, and run Heat 2",
-          "narration": "Run Heat 1 with the 5-second announcer countdown, re-queue pilots when they are ready to fly another pack, and complete Heat 2."
+          "startSec": 135,
+          "badge": "STEP 5 · RUN & RE-QUEUE WALK-UP HEATS",
+          "caption": "Run Heat 1, re-queue ready pilots onto Heat 2 on sticky channels, and complete Heat 2",
+          "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2."
         },
         {
-          "id": "seed-and-run-finals",
-          "startSec": 227,
-          "badge": "STEP 6 · REVIEW HISTORY & RUN FINALS",
-          "caption": "Close the qualifier, review completed heats in Setup Table and Graph, and run Finals",
-          "narration": "Complete the Open Qualifier, inspect the confirmed heat history and seeded Finals in Setup, then return to Run to crown the champion."
+          "id": "complete-and-seed-single-elim",
+          "startSec": 199,
+          "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
+          "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
+          "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat."
         }
       ]
     },
     {
       "id": "managed-qualifier",
-      "title": "Structured Qualifying & Single Elimination",
-      "category": "race-setup",
-      "categoryLabel": "Race Setup & Finals",
+      "title": "Running a Managed Qualifier",
+      "category": "qualifying",
+      "categoryLabel": "Qualifying",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Configure Qualifying + Single Elimination in Setup, cap or unlock maximum heats per pilot, manually add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
+      "summary": "Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
       "youtubeVideoId": "",
-      "durationSec": 409,
-      "durationLabel": "6:49",
+      "durationSec": 222,
+      "durationLabel": "3:42",
       "steps": [
         {
-          "id": "create-and-format",
-          "startSec": 16,
-          "badge": "STEP 1 · FORMAT & HEAT LIMIT",
-          "caption": "Create a race, pick Qualifying + Single Elim, set maximum heats per pilot, and set the Top 6 cutline",
-          "narration": "Create a club race, select Qualifying plus Single Elimination, set Maximum heats per pilot to two or Unlimited, and set a Top 6 bracket cutline."
-        },
-        {
-          "id": "track-and-pilots",
-          "startSec": 81,
-          "badge": "STEP 2 · TRACK & PILOT CHECK-IN",
-          "caption": "Verify the Start/Finish checkered flag in Track and check in six on-time pilots",
-          "narration": "Verify Single Timer T1 and the Start/Finish flag in Track, then check in the six pilots who arrived on time."
+          "id": "create-checkin-and-format",
+          "startSec": 18,
+          "badge": "STEP 1 · CHECK-IN, HEAT LIMIT & CUTLINE",
+          "caption": "Create a race, check in six pilots directly on the graph, set maximum heats per pilot, and set Top 6",
+          "narration": "Create a club race, select Qualifying plus Single Elimination, check in six pilots right on the graph, and configure your two-heat limit and Top 6 cutline."
         },
         {
           "id": "manual-heats-and-rounds",
-          "startSec": 94,
-          "badge": "STEP 3 · MANUAL HEATS & ROUNDS",
+          "startSec": 84,
+          "badge": "STEP 2 · MANUAL HEATS & ROUNDS",
           "caption": "Add heats to a round, move pilots without duplication, and append Qualifying Round 2",
-          "narration": "Return to Setup to manually add heats to a round, move pilots without duplicating them in the same round, and append Qualifying Round 2."
+          "narration": "Manually add heats to a round, move pilots without duplicating them in the same round, and append Qualifying Round 2."
         },
         {
           "id": "mid-race-round-and-cap",
-          "startSec": 118,
-          "badge": "STEP 4 · MID-RACE ROUND & 2-HEAT CAP",
-          "caption": "Run Round 1, check in a late arrival, and add Round 3 mid-race while enforcing the 2-heat limit",
-          "narration": "Run Qualifying Round 1, check in a late-arriving seventh pilot, and add Round 3 mid-race while keeping everyone else capped at two qualifying heats."
+          "startSec": 109,
+          "badge": "STEP 3 · MID-RACE ROUND & 2-HEAT CAP",
+          "caption": "Run Round 1, check in a late arrival on the graph, and add Round 3 mid-race while enforcing the 2-heat cap",
+          "narration": "Run Qualifying Round 1, check in a late-arriving seventh pilot on the graph, and add Round 3 mid-race while keeping everyone else capped at two heats."
         },
         {
-          "id": "seeding-and-single-elim",
-          "startSec": 214,
-          "badge": "STEP 5 · SEEDING & SINGLE ELIMINATION",
-          "caption": "Finish Qualifying, inspect Top 6 snake seeding in Standings and Setup, and run Single Elimination",
-          "narration": "Complete the remaining qualifying heats, see how the Top 6 snake-seed into Single Elimination Semifinals, and crown the bracket champion."
+          "id": "seeding-and-fast-forward-bracket",
+          "startSec": 180,
+          "badge": "STEP 4 · SEEDING & SINGLE ELIMINATION",
+          "caption": "Fast-forward remaining qualifying heats, inspect Top 6 Snake seeding, and fast-forward Single Elimination",
+          "narration": "Fast-forward the remaining qualifying heats, inspect how the Top 6 qualifiers snake-seed into Single Elimination, and fast-forward through the bracket."
         }
       ]
     },
@@ -146,47 +265,47 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 228,
-      "durationLabel": "3:48",
+      "durationSec": 249,
+      "durationLabel": "4:09",
       "steps": [
         {
           "id": "create-single-elim",
-          "startSec": 16,
+          "startSec": 17,
           "badge": "STEP 1 · EMPTY SINGLE ELIMINATION",
           "caption": "Create a race, select Single Elimination, and inspect the placeholder bracket with zero checked-in pilots",
           "narration": "Create a new race, select Single Elimination, and open Visual Nodes to see the placeholder bracket before anyone checks in."
         },
         {
           "id": "dynamic-graph-reshaping",
-          "startSec": 41,
+          "startSec": 43,
           "badge": "STEP 2 · QUARTERFINALS, SEMIFINALS & FINALS",
-          "caption": "Check in four, six, and nine pilots on the Pilots Roster card to reshape from Finals to Semifinals and Quarterfinals",
+          "caption": "Check in four, six, and nine pilots on the Pilots Roster card to watch Semifinals and Quarterfinals expand automatically",
           "narration": "Check in pilots on the Pilots Roster card and watch the bracket expand from Finals to Semifinals, and then into Quarterfinals, Semifinals, and Finals."
         },
         {
           "id": "track-and-quarterfinal-one",
-          "startSec": 67,
+          "startSec": 76,
           "badge": "STEP 3 · TRACK & QUARTERFINAL 1",
           "caption": "Confirm Single Timer T1 in Track and run Quarterfinal Heat 1",
           "narration": "Verify Single Timer T1 in Track, then open Run and complete Quarterfinal Heat 1."
         },
         {
           "id": "mid-race-checkin-and-entry-lock",
-          "startSec": 105,
+          "startSec": 116,
           "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
           "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
           "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes."
         },
         {
           "id": "mid-race-dropout-and-semifinals",
-          "startSec": 152,
+          "startSec": 169,
           "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
-          "caption": "Mark an advancing pilot DNC when they have to leave early, inspect DNS on the Flight Line, and speedrun Semifinals",
-          "narration": "Mark an advancing pilot DNC when they need to leave early, verify their Quarterfinal result stays intact while Semifinal 1 marks them DNS, and complete the Semifinals."
+          "caption": "Mark an advancing pilot DNC on Pilots Roster in Setup, pinpoint their DNS seat in Semifinals, and complete Semifinals",
+          "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals."
         },
         {
           "id": "finals-and-champion",
-          "startSec": 185,
+          "startSec": 203,
           "badge": "STEP 6 · GRAND FINAL & CHAMPION",
           "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
           "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion."
@@ -202,113 +321,106 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 252,
-      "durationLabel": "4:12",
+      "durationSec": 297,
+      "durationLabel": "4:57",
       "steps": [
         {
           "id": "create-double-elim",
-          "startSec": 15,
+          "startSec": 17,
           "badge": "STEP 1 · DOUBLE ELIMINATION SETUP",
-          "caption": "Create a race, choose Double Elimination, and set Finals to a Single Heat Final for this walkthrough",
-          "narration": "Create a race, select Double Elimination, open Visual Nodes, and switch Finals to a Single Heat Final so we can run the full bracket concisely."
+          "caption": "Create a race, choose Double Elimination, and inspect how Finals uses Chase the Ace or multi-heat rules",
+          "narration": "Create a race, select Double Elimination, inspect how the Winners and Redemption lanes reshape by pilot count, and see why Finals uses Chase the Ace or multi-heat rules."
         },
         {
           "id": "mid-race-winners-r1",
-          "startSec": 78,
+          "startSec": 94,
           "badge": "STEP 2 · WINNERS R1 & MID-RACE WALK-UP",
           "caption": "Run Winners Heat 1, seat a late 7th pilot into Winners Heat 2, and see entry lock after Round 1",
           "narration": "Run Winners Round 1 Heat 1, check in a late seventh pilot while Heat 2 still has room, and see entry lock once Winners Round 1 finishes."
         },
         {
           "id": "redemption-and-finals",
-          "startSec": 164,
-          "badge": "STEP 3 · REDEMPTION & CHAMPIONSHIP FINALS",
-          "caption": "Run Redemption R1, Winners Final, Redemption Final, and Championship Finals to crown the winner",
-          "narration": "Complete Redemption Round 1, Winners Final, Redemption Final, and the four-pilot Championship Finals."
+          "startSec": 189,
+          "badge": "STEP 3 · WINNERS R2, REDEMPTION & FINALS",
+          "caption": "Run Winners Round 2, fast-forward the Redemption survival heats, and clinch two Ace wins in Finals",
+          "narration": "Run Winners Round 2, fast-forward the Redemption survival heats, and run the Chase the Ace Finals to crown the champion."
+        }
+      ]
+    },
+    {
+      "id": "ladder-mains",
+      "title": "Chapter Ladder Mains & Bump-Up Progression",
+      "category": "race-setup",
+      "categoryLabel": "Race Setup & Finals",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.",
+      "youtubeVideoId": "",
+      "durationSec": 146,
+      "durationLabel": "2:26",
+      "steps": [
+        {
+          "id": "seeded-ladder-overview",
+          "startSec": 17,
+          "badge": "STEP 1 · SEEDED LADDER MAINS GRAPH",
+          "caption": "Inspect C-Main, B-Main, and A-Main right after Qualifying ranks all eight pilots",
+          "narration": "Inspect the Ladder Mains graph right after Qualifying finishes, showing direct qualifying seeds alongside open bump-up transfer slots."
+        },
+        {
+          "id": "run-c-main-bump-up",
+          "startSec": 42,
+          "badge": "STEP 2 · C-MAIN & BUMP-UP TO B-MAIN",
+          "caption": "Run C-Main in Race Control and watch the top two finishers bump up into B-Main",
+          "narration": "Open Run, race C-Main head-to-head, and confirm the heat so first and second place bump up into B-Main."
+        },
+        {
+          "id": "b-main-to-a-main-champion",
+          "startSec": 86,
+          "badge": "STEP 3 · B-MAIN BUMP-UP & A-MAIN FINAL",
+          "caption": "Speed through B-Main to fill A-Main, then run A-Main to crown the event champion",
+          "narration": "Fast-forward through B-Main so its top two finishers bump up into A-Main, then run A-Main to crown the champion."
         }
       ]
     },
     {
       "id": "chase-the-ace",
-      "title": "Chase the Ace Finals & Multi-Game Rules",
+      "title": "Chase the Ace Finals & Multi-Heat Rules",
       "category": "race-setup",
       "categoryLabel": "Race Setup & Finals",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra games spawn automatically when a rival wins Game 2, and crown the first pilot to reach two wins.",
+      "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.",
       "youtubeVideoId": "",
-      "durationSec": 152,
-      "durationLabel": "2:32",
+      "durationSec": 157,
+      "durationLabel": "2:37",
       "steps": [
         {
           "id": "setup-chase-the-ace",
-          "startSec": 15,
+          "startSec": 17,
           "badge": "STEP 1 · CHASE THE ACE RULES",
           "caption": "Inspect a four-pilot Chase the Ace Finals round and the First to 2 Wins rule",
-          "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra games spawn automatically until a contender reaches two wins."
+          "narration": "Inspect a pre-seeded four-pilot Chase the Ace Finals round and see how extra heats spawn automatically until a contender reaches two wins."
         },
         {
-          "id": "game-one-first-ace",
-          "startSec": 28,
-          "badge": "STEP 2 · GAME 1 — FIRST PILOT ON THE ACE",
-          "caption": "Run Game 1 so the winner earns their first Ace star and spawns Game 2",
-          "narration": "Open Run, complete Game 1, and confirm so the Game 1 winner gets on the Ace with one star and Game 2 spawns automatically."
+          "id": "heat-one-first-ace",
+          "startSec": 30,
+          "badge": "STEP 2 · HEAT 1 — FIRST PILOT ON THE ACE",
+          "caption": "Run Heat 1 so the winner earns their first Ace star and spawns Heat 2",
+          "narration": "Open Run, complete Heat 1, and confirm so the Heat 1 winner gets on the Ace with one star and Heat 2 spawns automatically."
         },
         {
-          "id": "game-two-second-contender",
-          "startSec": 63,
-          "badge": "STEP 3 · GAME 2 — RIVAL FORCES GAME 3",
-          "caption": "Mark a crash out in Game 2 so a second pilot gets on the Ace and spawns Game 3",
-          "narration": "Run Game 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Game 3 spawn."
+          "id": "heat-two-second-contender",
+          "startSec": 67,
+          "badge": "STEP 3 · HEAT 2 — RIVAL FORCES HEAT 3",
+          "caption": "Mark a crash out in Heat 2 so a second pilot gets on the Ace and spawns Heat 3",
+          "narration": "Run Heat 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Heat 3 spawn."
         },
         {
-          "id": "game-three-and-standings",
-          "startSec": 108,
-          "badge": "STEP 4 · DECIDING GAME & STANDINGS",
-          "caption": "Run Game 3 so an Ace holder clinches their second win and inspect Final Standings",
-          "narration": "Return to Run for Game 3, confirm the deciding second win to crown the champion, and inspect Final Standings."
-        }
-      ]
-    },
-    {
-      "id": "practice-quickstart",
-      "title": "Practice Quickstart & RSSI Lap Review",
-      "category": "practice",
-      "categoryLabel": "Practice & Splits",
-      "tryHash": "#/practice",
-      "tryLabel": "Open Practice",
-      "summary": "Connect your flashed timer in Network, create a new practice session, place and configure the timer on Track, run live practice laps, and inspect or adjust crossings in the RSSI viewer.",
-      "youtubeVideoId": "",
-      "durationSec": 105,
-      "durationLabel": "1:45",
-      "steps": [
-        {
-          "id": "connect-timer-network",
-          "startSec": 16,
-          "badge": "STEP 1 · CONNECT TIMER IN NETWORK",
-          "caption": "Open Network to verify your flashed SlapRF Hub and Timer connection",
-          "narration": "Once your timer is flashed, open Network to connect your SlapRF timer and verify live RF status."
-        },
-        {
-          "id": "create-practice-and-track",
-          "startSec": 23,
-          "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
-          "caption": "Create a practice session, open Track, place your timer on the course, and verify thresholds",
-          "narration": "Open Practice to create a new session, then configure your timer placement, Start/Finish gate, and crossing thresholds in Track."
-        },
-        {
-          "id": "add-pilots-and-fly-laps",
-          "startSec": 41,
-          "badge": "STEP 3 · PILOTS & LIVE PRACTICE LAPS",
-          "caption": "Enable active pilots on their VTX channels, start the practice session, and record live laps",
-          "narration": "Toggle on the pilots flying in this session, start practice, and watch live lap splits and callouts arrive."
-        },
-        {
-          "id": "review-pilot-rssi",
-          "startSec": 75,
-          "badge": "STEP 4 · PILOT LAPS & RSSI VIEWER",
-          "caption": "Inspect individual pilot laps in Review, open the RSSI viewer, and adjust crossings or scratch laps",
-          "narration": "Open Review to inspect individual pilot laps, launch the 5.8 GHz RSSI viewer, and unlock or adjust crossings."
+          "id": "heat-three-and-standings",
+          "startSec": 114,
+          "badge": "STEP 4 · DECIDING HEAT & STANDINGS",
+          "caption": "Run Heat 3 so an Ace holder clinches their second win and inspect Final Standings",
+          "narration": "Return to Run for Heat 3, confirm the deciding second win to crown the champion, and inspect Final Standings."
         }
       ]
     },
@@ -319,10 +431,10 @@
       "categoryLabel": "Race Setup & Finals",
       "tryHash": "#/races",
       "tryLabel": "Open Race Workspace",
-      "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, cross out false spikes or insert missed crossings before confirming, apply marshal adjustments, and lock verified results.",
+      "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.",
       "youtubeVideoId": "",
-      "durationSec": 79,
-      "durationLabel": "1:19",
+      "durationSec": 94,
+      "durationLabel": "1:34",
       "steps": [
         {
           "id": "run-heat-to-finished",
@@ -333,21 +445,21 @@
         },
         {
           "id": "inspect-rssi-chart",
-          "startSec": 29,
-          "badge": "STEP 2 · INSPECT RECORDED RSSI CHART",
-          "caption": "Open the Heat RSSI & Crossing Editor to compare 5.8 GHz signal peaks against recorded crossings",
-          "narration": "Click the waveform button on any pilot row to compare their recorded 5.8 GHz RSSI curve against every detected crossing."
+          "startSec": 31,
+          "badge": "STEP 2 · OPEN RECORDED RSSI CHART",
+          "caption": "Open the Heat RSSI & Crossing Editor and drag a crossing pin to align it under the signal peak",
+          "narration": "Click the waveform button on any pilot row to open their recorded 5.8 GHz RSSI chart and drag a crossing pin under the peak."
         },
         {
           "id": "adjust-crossings-and-laps",
-          "startSec": 39,
-          "badge": "STEP 3 · ADJUST CROSSINGS & LAPS",
-          "caption": "Cross out a false spike, append or insert a missed crossing on the RSSI curve, and save",
-          "narration": "Cross out false triggers, insert a missed gate crossing on the RSSI chart, and save to recalculate laps and positions."
+          "startSec": 47,
+          "badge": "STEP 3 · INVALIDATE, DELETE & ADD CROSSING",
+          "caption": "Invalidate a crossing, delete it completely, or click Add Crossing and drag the new pin under the RSSI peak",
+          "narration": "Invalidate or delete unwanted crossings, or click Add Crossing to drop a new pin on the trace and drag it right under the peak."
         },
         {
           "id": "confirm-verified-heat",
-          "startSec": 67,
+          "startSec": 82,
           "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
           "caption": "Return to Run and click Confirm Heat to lock in verified standings",
           "narration": "Return to Run and click Confirm Heat to finalize the verified results."

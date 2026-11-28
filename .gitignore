@@ -12,6 +12,12 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Local environment & API keys (never commit secrets)
+.env
+.env.*
+*.env
+*.key
+
 # Local runtime state / build outputs
 *.log
 *.prof

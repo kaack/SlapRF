@@ -1,0 +1,372 @@
+{
+  "id": "ladder-mains",
+  "title": "Chapter Ladder Mains & Bump-Up Progression",
+  "category": "race-setup",
+  "categoryLabel": "Race Setup & Finals",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.",
+  "youtubeVideoId": "",
+  "outputFile": "ladder-mains-tutorial.mp4",
+  "thumbnailFile": "ladder-mains-thumbnail.png",
+  "introTitle": "Chapter Ladder Mains &\nBump-Up Progression",
+  "introNarration": "In this tutorial, I will show you how Chapter Bump-Up Ladder Mains work once Qualifying is complete, how lower-seeded pilots race in C-Main to bump up into B-Main, and how B-Main's top finishers bump up into A-Main to race for the win.",
+  "durationSec": 146,
+  "durationLabel": "2:26",
+  "maxDurationSec": 330,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 9,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Chapter Ladder Mains"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/1",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/2",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/3",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/4",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/5",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/6",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/7",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/8",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/bracket:edit",
+        "body": {
+          "action": "apply_template",
+          "finalsFormat": "single_final",
+          "qualifyingRounds": 1,
+          "templateId": "qual_ladder_mains"
+        }
+      }
+    ],
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 260
+      },
+      {
+        "type": "startHeat",
+        "minElapsedMs": 3200
+      },
+      {
+        "type": "stopHeat"
+      },
+      {
+        "type": "confirmHeat"
+      },
+      {
+        "type": "startHeat",
+        "minElapsedMs": 3200
+      },
+      {
+        "type": "stopHeat"
+      },
+      {
+        "type": "confirmHeat"
+      },
+      {
+        "type": "click",
+        "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+        "pauseAfterMs": 280
+      },
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-rc-ui=\"fit-view\"]",
+        "pauseAfterMs": 280
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "seeded-ladder-overview",
+      "startSec": 17,
+      "badge": "STEP 1 · SEEDED LADDER MAINS GRAPH",
+      "caption": "Inspect C-Main, B-Main, and A-Main right after Qualifying ranks all eight pilots",
+      "narration": "Inspect the Ladder Mains graph right after Qualifying finishes, showing direct qualifying seeds alongside open bump-up transfer slots.",
+      "beats": [
+        {
+          "stageDirection": "Starting on Setup with Qualifying R1 already confirmed, glide across Qualifying R1, C-Main, B-Main, and A-Main in word sync with the narrator.",
+          "narration": "Here Qualifying has just finished, seeding all eight pilots across C-Main, B-Main, and A-Main. Seeds five through eight start in C-Main, seeds three and four wait in B-Main, and top qualifiers one and two wait in A-Main.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-round-node=\"s1-c1-qualifying\"]",
+              "atMs": 100,
+              "glideMs": 480,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-node=\"s1-c2-c-main\"]",
+              "atMs": 3150,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-node=\"s1-c3-b-main\"]",
+              "atMs": 4050,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-node=\"s1-c4-a-main\"]",
+              "atMs": 5050,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"C1-1\"]",
+              "atMs": 7300,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"]",
+              "atMs": 9900,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"A1-1\"]",
+              "atMs": 13150,
+              "glideMs": 520,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Point directly at the waiting bump-up transfer seat inside B-Main ('1st · C-Main') and A-Main ('1st · B-Main').",
+          "narration": "Notice the bottom two seats in B-Main and A-Main are held open as bump-up slots, so the top two finishers from each lower Main earn their way into the next Main.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(3)",
+              "atMs": 600,
+              "glideMs": 560,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"A1-1\"] .bkt-seat:nth-child(3)",
+              "atMs": 3200,
+              "glideMs": 560,
+              "pauseAfterMs": 280
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run-c-main-bump-up",
+      "startSec": 42,
+      "badge": "STEP 2 · C-MAIN & BUMP-UP TO B-MAIN",
+      "caption": "Run C-Main in Race Control and watch the top two finishers bump up into B-Main",
+      "narration": "Open Run, race C-Main head-to-head, and confirm the heat so first and second place bump up into B-Main.",
+      "beats": [
+        {
+          "stageDirection": "Click Run to open Race Control with C-Main staged on the line.",
+          "narration": "Switch to Run, where C-Main is staged with seeds five through eight.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then click Start Heat and run C-Main to the finish.",
+          "narration": "Click Start Heat to launch C-Main.",
+          "actionTiming": "after_narration",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat to advance the top two C-Main finishers into B-Main.",
+          "narration": "Click Confirm Heat so the top two finishers in C-Main bump up into B-Main.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Setup and glide the cursor onto B-Main's bottom two seats to pinpoint the bumped-up C-Main winners now seated alongside Seeds #3 and #4.",
+          "narration": "In Setup, watch B-Main's bottom two seats fill automatically with first and second place from C-Main, joining seeds three and four.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(3)",
+              "glideMs": 580,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "hover",
+              "selector": "[data-heat-card=\"B1-1\"] .bkt-seat:nth-child(4)",
+              "glideMs": 480,
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b-main-to-a-main-champion",
+      "startSec": 86,
+      "badge": "STEP 3 · B-MAIN BUMP-UP & A-MAIN FINAL",
+      "caption": "Speed through B-Main to fill A-Main, then run A-Main to crown the event champion",
+      "narration": "Fast-forward through B-Main so its top two finishers bump up into A-Main, then run A-Main to crown the champion.",
+      "beats": [
+        {
+          "stageDirection": "Return to Run and speed through B-Main (5x speedrun) so B-Main's top two finishers bump up into A-Main.",
+          "narration": "Back in Run, let's speed through B-Main so its top two finishers bump up to complete the four-pilot A-Main lineup.",
+          "speedrunMultiplier": 5,
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "startHeatUntilFinished"
+            },
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "With A-Main now staged on the Flight Line (Seeds #1 and #2 plus 1st and 2nd from B-Main), pre-hover Start Heat and run A-Main to completion.",
+          "narration": "Now A-Main is staged with top qualifiers one and two alongside the two B-Main bump-ups. You can also configure A-Main as Chase the Ace, or run it as a single final heat. Click Start Heat.",
+          "actionTiming": "after_narration",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so the champion callout plays cleanly.",
+          "narration": "Click Confirm Heat to crown your A-Main winner.",
+          "actionTiming": "after_narration",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Standings to show the final ladder results from Champion down through A-Main, B-Main, and C-Main.",
+          "narration": "Finally, open Standings to review the completed podium and overall finishing order across every Main.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"standings\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 1400
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

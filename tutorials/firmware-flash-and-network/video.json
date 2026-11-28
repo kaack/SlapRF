@@ -1,0 +1,675 @@
+{
+  "id": "firmware-flash-and-network",
+  "title": "Flashing Firmware & Wireless Timer Network",
+  "category": "hardware",
+  "categoryLabel": "Hardware & Flashing",
+  "tryHash": "#/flasher",
+  "tryLabel": "Open Flasher",
+  "summary": "Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.",
+  "youtubeVideoId": "",
+  "outputFile": "firmware-flash-and-network-tutorial.mp4",
+  "thumbnailFile": "firmware-flash-and-network-thumbnail.png",
+  "introTitle": "Flashing Firmware &\nTimer Network Setup",
+  "introNarration": "In this tutorial, I will show you how to flash your Hub timer and connect it in Network, flash wireless Spoke timers so they join the Hub automatically, position your Hub and Spokes for USB, Bluetooth, or Power over Ethernet setups, place timers on a track, and monitor link disconnections.",
+  "durationSec": 190,
+  "durationLabel": "3:10",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 4,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/sim/slaprf/hub-usb",
+        "body": {
+          "connected": false
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/5"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/4"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/3"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/2"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/sim/slaprf/timers/1"
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/sim",
+        "body": {
+          "clearTrack": true
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/sim/slaprf/timers",
+        "body": {
+          "role": "unflashed"
+        }
+      }
+    ],
+    "startHash": "#/network",
+    "actions": [
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-action=\"disconnect-usb-slot\"]",
+        "pauseAfterMs": 300
+      },
+      {
+        "type": "goto",
+        "url": "#/flasher"
+      },
+      {
+        "type": "scrollIntoView",
+        "selector": "[data-section-anchor=\"writer\"]",
+        "pauseAfterMs": 400
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "flash-hub-h1",
+      "startSec": 21,
+      "badge": "STEP 1 · FLASH HUB H1",
+      "caption": "Walk through the 4-step Flasher wizard to flash Hub H1 onto your first C5 timer",
+      "narration": "Open Flasher, select Gate Timer and the Hub role, review USB cable and Bluetooth link options, and flash Hub H1 onto your first C5 timer.",
+      "beats": [
+        {
+          "stageDirection": "On Flasher Step 1, select Gate Timer as the narrator names it, then click Next right on 'click Next'.",
+          "narration": "In Flasher, select Gate Timer for your C5 timer and click Next.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-pick-device=\"timer\"]",
+              "atMs": 800,
+              "glideMs": 520,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3150,
+              "glideMs": 520,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Step 2 (Select role), point to Hub, keep Hub selected as the narrator says it, and click Next on 'click Next'.",
+          "narration": "First we need one Hub for our course, so keep Hub selected and click Next.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-pick-role=\"hub\"]",
+              "atMs": 400,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "click",
+              "selector": "button[data-pick-role=\"hub\"]",
+              "atMs": 2350,
+              "glideMs": 260,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3000,
+              "glideMs": 520,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Step 3 (Configure Hub), point to Timer name H1, then hover USB cable while explaining USB setups, then click Bluetooth while explaining wireless Bluetooth setups.",
+          "narration": "The Hub is named H1. Choose USB cable when plugging into your laptop, Android phone, or Power over Ethernet Bridge, or choose Bluetooth when linking wirelessly to your phone, tablet, or laptop.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[aria-label=\"Timer name\"]",
+              "atMs": 300,
+              "glideMs": 520,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-hub-link=\"usb\"]",
+              "atMs": 1650,
+              "glideMs": 520,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-hub-link=\"ble\"]",
+              "atMs": 8150,
+              "glideMs": 520,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch back to USB cable as the narrator selects USB cable, then click Next right on 'click Next'.",
+          "narration": "Here we will use USB cable, so select USB cable and click Next.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-hub-link=\"usb\"]",
+              "atMs": 1850,
+              "glideMs": 520,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3200,
+              "glideMs": 520,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Flash H1 to USB while narrator speaks, then click Flash H1 to USB, select the blank C5 timer, and watch 0% to 100% completion.",
+          "narration": "Click Flash H1 to USB and select your plugged-in C5 timer to write and verify the Hub firmware.",
+          "actionTiming": "after_narration",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-flash-usb=\"1\"]",
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-1\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 2800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "connect-solo-hub",
+      "startSec": 61,
+      "badge": "STEP 2 · CONNECT SOLO HUB IN NETWORK",
+      "caption": "Open Network, connect over USB to H1, and see Hub H1 online with no Spokes joined yet",
+      "narration": "Open Network and connect to Hub H1 to see the Hub online before any Spoke timers are flashed.",
+      "beats": [
+        {
+          "stageDirection": "Open Network in the sidebar, click Connect USB, and select newly flashed Hub H1 in sync with the narrator.",
+          "narration": "Now open Network, click Connect USB, and select Hub H1.",
+          "holdMs": 280,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"network\"]",
+              "atMs": 60,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-action=\"connect-add\"]",
+              "atMs": 1100,
+              "glideMs": 500,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-1\"]",
+              "atMs": 2650,
+              "glideMs": 480,
+              "pauseAfterMs": 200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Connect while narrator speaks, then click Connect so 'Timing system connected' plays cleanly in the foreground.",
+          "narration": "Click Connect.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseAfterMs": 1500
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover Hub H1 in the center of the topology and then an empty Spoke slot.",
+          "narration": "Right now only Hub H1 is online in the center of the topology, with all wireless Spoke slots still empty.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"1\"]",
+              "atMs": 400,
+              "glideMs": 520,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"2\"]",
+              "atMs": 3200,
+              "glideMs": 520,
+              "pauseAfterMs": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flash-two-spokes",
+      "startSec": 76,
+      "badge": "STEP 3 · FLASH SPOKES T1 & T2",
+      "caption": "Select the Spoke role, pick labels T1 and T2, and flash two wireless Spoke C5 timers",
+      "narration": "Return to Flasher, choose the Spoke role, and flash wireless Spoke timers T1 and T2.",
+      "beats": [
+        {
+          "stageDirection": "Plug in a blank Spoke board in simulation, return to Flasher, click Finish, and click Next past Gate Timer in sync with speech.",
+          "narration": "Return to Flasher to set up your wireless gate timers, click Finish, and click Next past Gate Timer.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/slaprf/timers",
+              "body": {
+                "role": "unflashed"
+              },
+              "pauseAfterMs": 80
+            },
+            {
+              "type": "click",
+              "selector": "a[data-route=\"flasher\"]",
+              "atMs": 100,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "scrollIntoView",
+              "selector": "[data-section-anchor=\"writer\"]",
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-finish-wizard=\"1\"]",
+              "atMs": 2650,
+              "glideMs": 480,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3800,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Step 2 (Select role), click Spoke right as 'select Spoke' is spoken, hold on the Spoke card while explaining wireless gate crossings, then click Next on 'click Next'.",
+          "narration": "Now select Spoke so this timer sends gate crossings wirelessly to Hub H1, and click Next.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-pick-role=\"spoke\"]",
+              "atMs": 100,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 4400,
+              "glideMs": 520,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Step 3 (Configure Spoke), hover Timer name showing T1 right as 'timer label T1' is spoken, then click Next right on 'click Next'.",
+          "narration": "Choose timer label T1 for your first wireless Spoke, and click Next.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "select[data-timer-label=\"1\"]",
+              "atMs": 350,
+              "glideMs": 520,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3000,
+              "glideMs": 520,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Flash T1 to USB while narrator speaks, then flash Spoke T1 onto blank C5 timer #2.",
+          "narration": "Click Flash T1 to USB and select your blank C5 timer.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-flash-usb=\"1\"]",
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-2\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 2700
+            }
+          ]
+        },
+        {
+          "stageDirection": "Plug in blank C5 timer #3, click Finish, advance to Role, select Spoke, and advance to Configure Spoke.",
+          "narration": "Now plug in your next C5 timer, click Finish, advance to Role, and select Spoke.",
+          "holdMs": 280,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/slaprf/timers",
+              "body": {
+                "role": "unflashed"
+              },
+              "pauseAfterMs": 100
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-finish-wizard=\"1\"]",
+              "atMs": 2000,
+              "glideMs": 460,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3100,
+              "glideMs": 460,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-pick-role=\"spoke\"]",
+              "atMs": 4250,
+              "glideMs": 460,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 5150,
+              "glideMs": 440,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Point directly at Timer name showing auto-suggested T2, then click Next and flash Spoke T2 onto blank C5 timer #3.",
+          "narration": "Notice SlapRF automatically selects the next label T2, so click Next and flash T2 to USB.",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "select[data-timer-label=\"1\"]",
+              "atMs": 1800,
+              "glideMs": 520,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": "button[data-wizard-next=\"1\"]",
+              "atMs": 3650,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-flash-usb=\"1\"]",
+              "atMs": 4700,
+              "glideMs": 480,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-3\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 2800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network-topology-and-placement",
+      "startSec": 123,
+      "badge": "STEP 4 · WIRELESS TOPOLOGY & GATE PLACEMENT",
+      "caption": "Verify Spokes T1 and T2 joined Hub H1 wirelessly and review USB, Bluetooth, and Power over Ethernet gate placement",
+      "narration": "Switch back to Network to see T1 and T2 connected wirelessly to Hub H1, and learn where to place your Hub and Spokes on the course.",
+      "beats": [
+        {
+          "stageDirection": "Switch to Network and hover Spokes T1 and T2 and Hub H1 in sync with the narrator explaining USB, Bluetooth, and Power over Ethernet placement.",
+          "narration": "Once powered on, Spokes T1 and T2 join Hub H1 automatically in Network. If your Hub connects over USB, you typically leave H1 right next to your timing laptop and place wireless Spokes at each gate. If your Hub connects over Bluetooth or Power over Ethernet, you can place H1 directly at the Start gate and place Spokes at the other gates.",
+          "holdMs": 700,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"network\"]",
+              "atMs": 50,
+              "glideMs": 480,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"2\"]",
+              "atMs": 1250,
+              "glideMs": 520,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"3\"]",
+              "atMs": 2100,
+              "glideMs": 520,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"1\"]",
+              "atMs": 8200,
+              "glideMs": 520,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"2\"]",
+              "atMs": 11600,
+              "glideMs": 520,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"1\"]",
+              "atMs": 17300,
+              "glideMs": 520,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "hover",
+              "selector": "[data-slot=\"topology\"] [data-slot-num=\"3\"]",
+              "atMs": 19900,
+              "glideMs": 520,
+              "pauseAfterMs": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track-drag-and-disconnect-alerts",
+      "startSec": 145,
+      "badge": "STEP 5 · TRACK SETUP & DISCONNECT ALERTS",
+      "caption": "Drag T1 and T2 onto a Practice track, then see how Spoke offline states and Hub disconnect voice alerts work",
+      "narration": "Create a quick Practice session to drag T1 and T2 onto your track, then return to Network to see how offline Spokes and Hub disconnect alerts behave.",
+      "beats": [
+        {
+          "stageDirection": "Open Practice, create 'Field Check', click Open, and drag wireless Spokes T1 and T2 onto the Track line.",
+          "narration": "Open Practice, create a session, and drag your wireless timers T1 and T2 onto the Track in course order.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"practice\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "Field Check",
+              "typeDelayMs": 52,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "dragTo",
+              "selector": "[data-empty-placeholder] .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T1\"]",
+              "glideMs": 680,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "dragTo",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(1) .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T2\"]",
+              "dx": 92,
+              "glideMs": 680,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Return to Network, toggle Spoke T2 power OFF behind the scenes to show T2 go Offline in the topology, then power T2 back ON.",
+          "narration": "Back in Network, if a field Spoke loses power or link, its node immediately shows Offline in the topology and recovers automatically as soon as power returns.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"network\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/slaprf/timers/3:togglePower",
+              "pauseAfterMs": 2200
+            },
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/slaprf/timers/3:togglePower",
+              "pauseAfterMs": 1200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Disconnect on Hub H1 while narrator speaks, then click Disconnect so 'Timing system disconnected' plays in foreground.",
+          "narration": "And if you ever lose connection to the Hub itself, SlapRF alerts you right away.",
+          "actionTiming": "after_narration",
+          "holdMs": 650,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-action=\"disconnect-usb-slot\"]",
+              "pauseAfterMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Connect USB while narrator speaks, then reconnect Hub H1 so 'Timing system connected' plays and all timers finish online.",
+          "narration": "Reconnect Hub H1, and your entire wireless course comes right back online.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-action=\"connect-add\"]",
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-pick-port-id=\"sim-1\"]",
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal=\"connect\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 2000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
