@@ -1,18 +1,19 @@
-// Command build-tutorials generates natural, 1080p 60 FPS MP4 tutorial walkthroughs
+// Command build-tutorials generates natural, calm, 1080p 60 FPS MP4 tutorial walkthroughs
 // directly from the declarative manifest in `web/src/data/tutorials.json`.
 //
-// On Linux with Xvfb + headed Chrome + ffmpeg x11grab, it launches an isolated
-// 1920x1080 virtual X11 display, drives the real OS cursor along 120 Hz minimum-jerk
-// human curves via libXtst (preserving native arrow/hand/text cursor shapes and hover
-// states), records constant-60-FPS video via x11grab, and aligns phrase-level ("beat")
-// edge-tts narration to the exact cursor movements.
+// Each cue ("beat") pairs a single short spoken instruction (silence-trimmed 48 kHz stereo
+// audio) with a single calm 120 Hz minimum-jerk OS mouse glide on an isolated 1920x1080
+// Xvfb display so speech onset and cursor movement begin together and finish with generous
+// breathing room before the next step.
 package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
@@ -58,6 +59,10 @@ type VideoSpec struct {
 	Summary            string     `json:"summary"`
 	YouTubeVideoID     string     `json:"youtubeVideoId"`
 	OutputFile         string     `json:"outputFile"`
+	ThumbnailFile      string     `json:"thumbnailFile,omitempty"`
+	IntroTitle         string     `json:"introTitle,omitempty"`
+	IntroSubtitle      string     `json:"introSubtitle,omitempty"`
+	IntroNarration     string     `json:"introNarration,omitempty"`
 	DurationSec        int        `json:"durationSec"`
 	DurationLabel      string     `json:"durationLabel"`
 	MaxDurationSec     int        `json:"maxDurationSec"`
@@ -79,6 +84,7 @@ type StepSpec struct {
 
 type BeatSpec struct {
 	Narration string       `json:"narration"`
+	HoldMS    int          `json:"holdMs,omitempty"`
 	Actions   []ActionSpec `json:"actions"`
 }
 
@@ -103,7 +109,7 @@ type ActionSpec struct {
 type beatClip struct {
 	stepIdx   int
 	beatIdx   int
-	mp3Path   string
+	wavPath   string
 	durSec    float64
 	startedAt time.Time
 	offsetMs  int64
@@ -155,15 +161,16 @@ for line in sys.stdin:
         dist = math.hypot(dx, dy)
         if dist >= 1.5:
             if dur_ms <= 0:
-                dur_ms = max(340.0, min(820.0, 290.0 + dist * 0.44))
-            arc = min(38.0, max(8.0, dist * 0.07))
+                # Calm, deliberate human mouse glide (780ms - 1250ms)
+                dur_ms = max(780.0, min(1250.0, 620.0 + dist * 0.58))
+            arc = min(42.0, max(10.0, dist * 0.065))
             if tx < cur_x:
                 arc = -arc
             nx = -dy / dist
             ny = dx / dist
             mx = (cur_x + tx) * 0.5 + nx * arc
             my = (cur_y + ty) * 0.5 + ny * arc
-            steps = max(12, int(round(dur_ms / 8.333)))
+            steps = max(24, int(round(dur_ms / 8.333)))
             t0 = time.perf_counter()
             dur_s = dur_ms / 1000.0
             fx, fy = cur_x, cur_y
@@ -195,7 +202,7 @@ for line in sys.stdin:
         btn = int(cmd.get("button", 1))
         xtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
         x11.XFlush(dpy)
-        time.sleep(0.065)
+        time.sleep(0.075)
         xtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
         x11.XFlush(dpy)
     sys.stdout.write("ok\n")
@@ -270,6 +277,7 @@ func (x *xtestClient) close() {
 func main() {
 	manifestPath := flag.String("manifest", "./web/src/data/tutorials.json", "Path to canonical tutorials.json manifest")
 	docsManifestPath := flag.String("docs-manifest", "./docs-site/data/tutorials.json", "Optional Hugo data mirror to keep in sync")
+	backdropPath := flag.String("backdrop", "./assets/youtube/title-card-backdrop.png", "Path to 1920x1080 3D medallion title card backdrop PNG")
 	webDir := flag.String("web", "./web", "Source web directory")
 	outDir := flag.String("out", "./_tutorials", "Output directory for rendered .mp4 tutorial videos")
 	onlyID := flag.String("id", "", "Optional single tutorial video ID to render (renders all when empty)")
@@ -286,6 +294,12 @@ func main() {
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		log.Fatalf("[build-tutorials] parse manifest %s: %v", *manifestPath, err)
 	}
+
+	backdropBytes, err := os.ReadFile(*backdropPath)
+	if err != nil {
+		log.Fatalf("[build-tutorials] read title card backdrop %s: %v", *backdropPath, err)
+	}
+	backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
 
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		log.Fatalf("[build-tutorials] mkdir %s: %v", *outDir, err)
@@ -326,7 +340,12 @@ func main() {
 			outFile = v.ID + ".mp4"
 		}
 		finalMP4 := filepath.Join(*outDir, outFile)
-		durSec, stepStarts := renderTutorialVideoXvfb(pw, chromeBin, tmpSite, ttsBin, ttsBaseArgs, *v, finalMP4)
+		thumbFile := v.ThumbnailFile
+		if thumbFile == "" {
+			thumbFile = v.ID + "-thumbnail.png"
+		}
+		thumbPNG := filepath.Join(*outDir, thumbFile)
+		durSec, stepStarts := renderTutorialVideoXvfb(pw, chromeBin, tmpSite, ttsBin, ttsBaseArgs, backdropDataURI, *v, finalMP4, thumbPNG)
 
 		maxSec := v.MaxDurationSec
 		if maxSec <= 0 {
@@ -383,14 +402,47 @@ func effectiveBeats(st StepSpec) []BeatSpec {
 	}}
 }
 
+// synthesizeTrimmedStereoWAV synthesizes speech via edge-tts and strips leading/trailing
+// encoder silence into a 48 kHz 2-channel WAV so sample 0 is exact speech onset.
+func synthesizeTrimmedStereoWAV(ttsBin string, ttsBaseArgs []string, voice, rate, text, outWAV string) float64 {
+	rawMP3 := strings.TrimSuffix(outWAV, ".wav") + "_raw.mp3"
+	args := append([]string{}, ttsBaseArgs...)
+	args = append(args,
+		"--voice", voice,
+		"--rate", rate,
+		"--text", text,
+		"--write-media", rawMP3,
+	)
+	cmd := exec.Command(ttsBin, args...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		log.Fatalf("[build-tutorials] edge-tts failed: %v\n%s", err, string(out))
+	}
+	trimCmd := exec.Command(
+		"ffmpeg", "-y",
+		"-i", rawMP3,
+		"-af", "silenceremove=start_periods=1:start_silence=0.02:start_threshold=-46dB,areverse,silenceremove=start_periods=1:start_silence=0.06:start_threshold=-46dB,areverse",
+		"-ar", "48000",
+		"-ac", "2",
+		"-c:a", "pcm_s16le",
+		outWAV,
+	)
+	if out, err := trimCmd.CombinedOutput(); err != nil {
+		log.Fatalf("[build-tutorials] ffmpeg silence-trim failed: %v\n%s", err, string(out))
+	}
+	_ = os.Remove(rawMP3)
+	return probeDurationSec(outWAV)
+}
+
 func renderTutorialVideoXvfb(
 	pw *playwright.Playwright,
 	chromeBin string,
 	siteDir string,
 	ttsBin string,
 	ttsBaseArgs []string,
+	backdropDataURI string,
 	v VideoSpec,
 	finalMP4 string,
+	thumbPNG string,
 ) (float64, []int) {
 	workDir, err := os.MkdirTemp("", "slaprf-tut-"+v.ID+"-*")
 	if err != nil {
@@ -407,33 +459,43 @@ func renderTutorialVideoXvfb(
 	}
 	rate := v.VoiceRate
 	if rate == "" {
-		rate = "+2%"
+		rate = "-5%"
 	}
 
+	var introClip *beatClip
+	introText := strings.TrimSpace(v.IntroNarration)
+	if introText == "" {
+		introText = fmt.Sprintf("In this tutorial, I will show you %s in SlapRF.", v.Title)
+	}
+	introWAV := filepath.Join(audioDir, "intro_00.wav")
+	introDur := synthesizeTrimmedStereoWAV(ttsBin, ttsBaseArgs, voice, rate, introText, introWAV)
+	introClip = &beatClip{
+		stepIdx: -1,
+		beatIdx: 0,
+		wavPath: introWAV,
+		durSec:  introDur,
+	}
+	log.Printf("[build-tutorials] [%s] synthesized title card intro: %.2fs", v.ID, introDur)
+
 	var clips []beatClip
+	var beatHoldMs []int
 	for si, st := range v.Steps {
 		beats := effectiveBeats(st)
 		for bi, bt := range beats {
-			mp3Path := filepath.Join(audioDir, fmt.Sprintf("step_%02d_beat_%02d.mp3", si, bi))
-			args := append([]string{}, ttsBaseArgs...)
-			args = append(args,
-				"--voice", voice,
-				"--rate", rate,
-				"--text", bt.Narration,
-				"--write-media", mp3Path,
-			)
-			cmd := exec.Command(ttsBin, args...)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				log.Fatalf("[build-tutorials] edge-tts step %d beat %d (%s) failed: %v\n%s", si+1, bi+1, st.ID, err, string(out))
-			}
-			dur := probeDurationSec(mp3Path)
+			wavPath := filepath.Join(audioDir, fmt.Sprintf("step_%02d_beat_%02d.wav", si, bi))
+			dur := synthesizeTrimmedStereoWAV(ttsBin, ttsBaseArgs, voice, rate, bt.Narration, wavPath)
 			clips = append(clips, beatClip{
 				stepIdx: si,
 				beatIdx: bi,
-				mp3Path: mp3Path,
+				wavPath: wavPath,
 				durSec:  dur,
 			})
-			log.Printf("[build-tutorials] [%s] synthesized step %d.%d (%s): %.2fs", v.ID, si+1, bi+1, st.ID, dur)
+			hold := bt.HoldMS
+			if hold <= 0 {
+				hold = 1050
+			}
+			beatHoldMs = append(beatHoldMs, hold)
+			log.Printf("[build-tutorials] [%s] synthesized cue %d.%d (%s): %.2fs", v.ID, si+1, bi+1, st.ID, dur)
 		}
 	}
 
@@ -448,7 +510,6 @@ func renderTutorialVideoXvfb(
 	httpSrv := httptest.NewServer(pSrv.Handler())
 	defer httpSrv.Close()
 
-	// 1. Start isolated 1920x1080 virtual X11 display (Xvfb)
 	dispNum := pickFreeXDisplay()
 	disp := fmt.Sprintf(":%d", dispNum)
 	xvfbCmd := exec.Command("Xvfb", disp, "-screen", "0", "1920x1080x24", "-ac", "-nolisten", "tcp")
@@ -463,7 +524,6 @@ func renderTutorialVideoXvfb(
 
 	xEnv := cleanX11Env(disp)
 
-	// 2. Launch real headed Chrome in 1920x1080 kiosk mode on Xvfb with CDP port
 	cdpPort := pickFreeTCPPort()
 	chromeProfile := filepath.Join(workDir, "chrome-profile")
 	chromeCmd := exec.Command(
@@ -514,7 +574,7 @@ func renderTutorialVideoXvfb(
 
 	speedMult := v.SimSpeedMultiplier
 	if speedMult <= 0 {
-		speedMult = 8
+		speedMult = 7
 	}
 	if _, err := page.Goto(httpSrv.URL + "/#/races"); err != nil {
 		log.Fatalf("[build-tutorials] initial goto /#/races: %v", err)
@@ -527,14 +587,8 @@ func renderTutorialVideoXvfb(
 	if _, err := page.Reload(); err != nil {
 		log.Fatalf("[build-tutorials] reload /#/races: %v", err)
 	}
-	_ = page.Locator(`[data-race-dir-search]`).First().WaitFor(playwright.LocatorWaitForOptions{
-		State:   playwright.WaitForSelectorStateVisible,
-		Timeout: playwright.Float(10000),
-	})
-	_, _ = page.Evaluate(`() => document.fonts.ready`)
-	time.Sleep(800 * time.Millisecond)
+	waitUntilAppMainScreenReady(page)
 
-	// 3. Connect real OS mouse driver (libXtst), calibrate X11->viewport offset, and position pointer near center
 	mouse := startXTestClient(disp)
 	defer mouse.close()
 	_, _ = page.Evaluate(`() => {
@@ -544,7 +598,7 @@ func renderTutorialVideoXvfb(
 		}, { once: true });
 	}`)
 	mouse.send(map[string]any{"op": "warp", "x": 600, "y": 400})
-	mouse.click() // ensure X11 window has active input focus
+	mouse.click()
 	mouse.send(map[string]any{"op": "warp", "x": 640, "y": 420})
 	time.Sleep(120 * time.Millisecond)
 	if probeRaw, pErr := page.Evaluate(`() => window.__lastMouseProbe`); pErr == nil && probeRaw != nil {
@@ -558,15 +612,35 @@ func renderTutorialVideoXvfb(
 			}
 		}
 	}
-	mouse.send(map[string]any{"op": "warp", "x": 960 + mouse.offX, "y": 520 + mouse.offY})
-	time.Sleep(350 * time.Millisecond)
 
-	// 4. Start constant-60-FPS ffmpeg x11grab into a live-playable .mkv inside outDir so user can watch live!
-	rawVideoMKV := filepath.Join(filepath.Dir(finalMP4), v.ID+"-recording-live.mkv")
-	defer os.Remove(rawVideoMKV)
+	// Mount full-screen 1920x1080 custom Title Card over the 100% loaded Race screen, hide cursor, and export YouTube thumbnail PNG
+	injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
+
+	rawVideoMKV := filepath.Join(workDir, v.ID+"_raw_x11.mkv")
 	ffStdin, ffDone, ffStartWall := startFFmpegX11Grab(disp, xEnv, rawVideoMKV)
 
-	time.Sleep(350 * time.Millisecond)
+	// Wait 650ms so x11grab frame 0 captures the crisp Title Card with ~250ms quiet lead-in before speech starts
+	time.Sleep(650 * time.Millisecond)
+
+	// Narrate opening Title Card intro while holding on the unique Title Card
+	introClip.startedAt = time.Now()
+	time.Sleep(time.Duration(introClip.durSec*float64(time.Second)) + 450*time.Millisecond)
+
+	// Smoothly crossfade out the Title Card to reveal the already-loaded Race screen underneath
+	_, _ = page.Evaluate(`() => {
+		const el = document.getElementById("slaprf-video-title-card");
+		if (el) {
+			el.style.opacity = "0";
+		}
+	}`)
+	time.Sleep(720 * time.Millisecond)
+	_, _ = page.Evaluate(`() => {
+		const el = document.getElementById("slaprf-video-title-card");
+		if (el) el.remove();
+	}`)
+	mouse.send(map[string]any{"op": "warp", "x": 960 + mouse.offX, "y": 520 + mouse.offY})
+	// Calm 800ms settle on the revealed main Race screen before Step 1 voice + cursor glide start simultaneously
+	time.Sleep(800 * time.Millisecond)
 
 	clipIdx := 0
 	stepFirstTime := make([]time.Time, len(v.Steps))
@@ -575,63 +649,260 @@ func renderTutorialVideoXvfb(
 		beats := effectiveBeats(st)
 		for bi, bt := range beats {
 			clip := &clips[clipIdx]
+			holdAfterMs := beatHoldMs[clipIdx]
+
+			// Voice onset AND cursor glide begin at the EXACT same instant!
 			clip.startedAt = time.Now()
 			if bi == 0 {
 				stepFirstTime[si] = clip.startedAt
 			}
 
-			// Brief 110ms vocal lead-in as hand begins moving toward the target control
-			time.Sleep(110 * time.Millisecond)
 			for _, act := range bt.Actions {
 				runStepAction(page, mouse, httpSrv.URL, act)
 			}
+			actionElapsed := time.Since(clip.startedAt)
+			speechDur := time.Duration(clip.durSec * float64(time.Second))
 
-			minBeatDur := time.Duration((clip.durSec + 0.28) * float64(time.Second))
-			if elapsed := time.Since(clip.startedAt); elapsed < minBeatDur {
-				time.Sleep(minBeatDur - elapsed)
+			// Wait until BOTH the spoken cue AND the UI action have finished, plus a calm human pause (holdAfterMs)
+			baseEnd := actionElapsed
+			if speechDur > baseEnd {
+				baseEnd = speechDur
+			}
+			totalBeatTarget := baseEnd + time.Duration(holdAfterMs)*time.Millisecond
+			if rem := totalBeatTarget - time.Since(clip.startedAt); rem > 0 {
+				time.Sleep(rem)
 			}
 			clipIdx++
 		}
 	}
 
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(900 * time.Millisecond)
+	qSentWall := time.Now()
 	_, _ = ffStdin.Write([]byte("q\n"))
 	_ = ffStdin.Close()
 	<-ffDone
 
 	rawDurSec := probeDurationSec(rawVideoMKV)
-	log.Printf("[build-tutorials] [%s] captured 60 FPS X11 video: %.2fs", v.ID, rawDurSec)
+	rawDurMs := int64(math.Round(rawDurSec * 1000.0))
+	// Anchor exact frame-0 wall time from qSentWall - rawDurMs (eliminating ffmpeg startup init skew)
+	videoZeroWall := qSentWall.Add(-time.Duration(rawDurMs) * time.Millisecond)
+	log.Printf(
+		"[build-tutorials] [%s] captured 60 FPS X11 video: %.2fs (startup init skew corrected: %+dms)",
+		v.ID,
+		rawDurSec,
+		videoZeroWall.Sub(ffStartWall).Milliseconds(),
+	)
+
+	allClips := make([]beatClip, 0, 1+len(clips))
+	allClips = append(allClips, *introClip)
+	allClips = append(allClips, clips...)
 
 	var prevAudioEndMs int64 = 0
-	for i := range clips {
-		off := clips[i].startedAt.Sub(ffStartWall).Milliseconds()
-		if off < 80 {
-			off = 80
+	for i := range allClips {
+		off := allClips[i].startedAt.Sub(videoZeroWall).Milliseconds()
+		if off < 180 {
+			off = 180
 		}
-		if i > 0 && off < prevAudioEndMs+140 {
-			off = prevAudioEndMs + 140
+		if i > 0 && off < prevAudioEndMs+380 {
+			off = prevAudioEndMs + 380
 		}
-		clips[i].offsetMs = off
-		prevAudioEndMs = off + int64(math.Round(clips[i].durSec*1000.0))
+		allClips[i].offsetMs = off
+		prevAudioEndMs = off + int64(math.Round(allClips[i].durSec*1000.0))
 	}
 
 	stepStarts := make([]int, len(v.Steps))
 	for si := range v.Steps {
-		off := stepFirstTime[si].Sub(ffStartWall).Milliseconds()
-		if off < 0 || si == 0 {
+		off := stepFirstTime[si].Sub(videoZeroWall).Milliseconds()
+		if off < 0 {
 			off = 0
 		}
 		stepStarts[si] = int(math.Floor(float64(off) / 1000.0))
 	}
 
-	muxNarratedMP4(rawVideoMKV, clips, finalMP4)
+	muxNarratedMP4(rawVideoMKV, allClips, finalMP4)
 	return probeDurationSec(finalMP4), stepStarts
 }
 
-func startFFmpegX11Grab(disp string, env []string, outMP4 string) (io.WriteCloser, <-chan struct{}, time.Time) {
+func waitUntilAppMainScreenReady(page playwright.Page) {
+	_ = page.Locator(`[data-race-dir-search]`).First().WaitFor(playwright.LocatorWaitForOptions{
+		State:   playwright.WaitForSelectorStateVisible,
+		Timeout: playwright.Float(12000),
+	})
+	_, _ = page.Evaluate(`() => document.fonts.ready`)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		readyRaw, err := page.Evaluate(`() => {
+			const loader = document.querySelector(".slaprf-boot-loader");
+			if (!loader) return true;
+			const cs = window.getComputedStyle(loader);
+			return cs.visibility === "hidden" || cs.display === "none" || parseFloat(cs.opacity || "1") <= 0.01;
+		}`)
+		if err == nil {
+			if ok, isBool := readyRaw.(bool); isBool && ok {
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	// Extra 950ms post-boot settle so the underlying main screen is completely still
+	time.Sleep(950 * time.Millisecond)
+}
+
+func injectTitleCardAndCaptureThumbnail(
+	page playwright.Page,
+	mouse *xtestClient,
+	backdropDataURI string,
+	v VideoSpec,
+	thumbPNG string,
+) {
+	cardTitle := strings.TrimSpace(v.IntroTitle)
+	if cardTitle == "" {
+		cardTitle = v.Title
+	}
+	var titleLines []string
+	for _, ln := range strings.Split(cardTitle, "\n") {
+		titleLines = append(titleLines, html.EscapeString(strings.TrimSpace(ln)))
+	}
+	titleHTML := strings.Join(titleLines, "<br/>")
+
+	cardMarkup := fmt.Sprintf(`
+		<style id="slaprf-video-title-card-style">
+			#slaprf-video-title-card, #slaprf-video-title-card * {
+				cursor: none !important;
+				box-sizing: border-box;
+				user-select: none;
+			}
+			#slaprf-video-title-card {
+				position: fixed;
+				inset: 0;
+				width: 1920px;
+				height: 1080px;
+				z-index: 2147483645;
+				background: #090b10;
+				overflow: hidden;
+				opacity: 1;
+				transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+				font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+			}
+			#slaprf-video-title-card .tc-bg {
+				position: absolute;
+				inset: 0;
+				width: 1920px;
+				height: 1080px;
+				object-fit: cover;
+				display: block;
+			}
+			#slaprf-video-title-card .tc-center {
+				position: absolute;
+				left: 50%%;
+				top: 288px;
+				transform: translateX(-50%%);
+				width: 1220px;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				text-align: center;
+			}
+			#slaprf-video-title-card .tc-hero-title {
+				margin: 0;
+				font-size: 94px;
+				font-weight: 800;
+				line-height: 1.08;
+				letter-spacing: -0.032em;
+				color: #ffffff;
+				text-shadow: 0 12px 40px rgba(0, 0, 0, 0.92);
+			}
+			#slaprf-video-title-card .tc-brand-sub {
+				margin-top: 38px;
+				display: inline-flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 12px;
+			}
+			#slaprf-video-title-card .tc-brand-row {
+				display: inline-flex;
+				align-items: baseline;
+				gap: 14px;
+			}
+			#slaprf-video-title-card .tc-brand-name {
+				font-size: 36px;
+				font-weight: 800;
+				letter-spacing: -0.02em;
+				color: #ffffff;
+				text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+			}
+			#slaprf-video-title-card .tc-brand-dot {
+				font-size: 28px;
+				color: rgba(148, 163, 184, 0.6);
+			}
+			#slaprf-video-title-card .tc-brand-tag {
+				font-size: 33px;
+				font-weight: 650;
+				letter-spacing: -0.01em;
+				color: #d4ff3a;
+				text-shadow: 0 0 24px rgba(212, 255, 58, 0.2), 0 4px 18px rgba(0, 0, 0, 0.85);
+			}
+			#slaprf-video-title-card .tc-brand-underline {
+				width: 100%%;
+				height: 3px;
+				border-radius: 999px;
+				background: linear-gradient(90deg, rgba(212, 255, 58, 0.15) 0%%, #d4ff3a 30%%, #38bdf8 75%%, rgba(56, 189, 248, 0.15) 100%%);
+				box-shadow: 0 0 18px rgba(212, 255, 58, 0.32);
+			}
+		</style>
+		<img class="tc-bg" alt="" />
+		<div class="tc-center">
+			<h1 class="tc-hero-title">%s</h1>
+			<div class="tc-brand-sub">
+				<div class="tc-brand-row">
+					<span class="tc-brand-name">SlapRF</span>
+					<span class="tc-brand-dot">&middot;</span>
+					<span class="tc-brand-tag">5.8 GHz FPV Gate Timer</span>
+				</div>
+				<div class="tc-brand-underline"></div>
+			</div>
+		</div>
+	`, titleHTML)
+
+	_, err := page.Evaluate(`async ({ markup, bgSrc }) => {
+		const existing = document.getElementById("slaprf-video-title-card");
+		if (existing) existing.remove();
+		const wrap = document.createElement("div");
+		wrap.id = "slaprf-video-title-card";
+		wrap.innerHTML = markup;
+		const img = wrap.querySelector("img.tc-bg");
+		img.src = bgSrc;
+		document.body.appendChild(wrap);
+		if (img.decode) {
+			await img.decode().catch(() => {});
+		}
+		await document.fonts.ready;
+	}`, map[string]any{
+		"markup": cardMarkup,
+		"bgSrc":  backdropDataURI,
+	})
+	if err != nil {
+		log.Fatalf("[build-tutorials] inject title card for %s: %v", v.ID, err)
+	}
+
+	// Move OS cursor onto #slaprf-video-title-card (which enforces cursor: none !important) so XFixes hides the pointer
+	mouse.send(map[string]any{"op": "warp", "x": 960 + mouse.offX, "y": 240 + mouse.offY})
+	mouse.send(map[string]any{"op": "warp", "x": 962 + mouse.offX, "y": 240 + mouse.offY})
+	time.Sleep(350 * time.Millisecond)
+
+	if _, err := page.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(thumbPNG),
+	}); err != nil {
+		log.Fatalf("[build-tutorials] screenshot thumbnail %s: %v", thumbPNG, err)
+	}
+	log.Printf("[build-tutorials] [%s] exported 1920x1080 thumbnail -> %s", v.ID, thumbPNG)
+}
+
+func startFFmpegX11Grab(disp string, env []string, outMKV string) (io.WriteCloser, <-chan struct{}, time.Time) {
 	cmd := exec.Command(
 		"ffmpeg",
 		"-y",
+		"-thread_queue_size", "1024",
 		"-f", "x11grab",
 		"-framerate", "60",
 		"-draw_mouse", "1",
@@ -641,7 +912,7 @@ func startFFmpegX11Grab(disp string, env []string, outMP4 string) (io.WriteClose
 		"-preset", "ultrafast",
 		"-crf", "10",
 		"-pix_fmt", "yuv420p",
-		outMP4,
+		outMKV,
 	)
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
@@ -696,11 +967,17 @@ func splitCRLF(data []byte, atEOF bool) (advance int, token []byte, err error) {
 	return 0, nil, nil
 }
 
+// seedServerViaPage starts the simulator FIRST, then configures a clean 1-gate Single Timer
+// course on T1 (timerId=2) with T2 & T3 online in reserve so Single Timer is genuinely selected
+// on new races while Multiple Timers reveals Unassigned Timers T2 & T3!
 func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) {
 	_, err := page.Evaluate(`async (speed) => {
 		window.sessionStorage.setItem("slaprf.boot_seen", "1");
+		window.localStorage.setItem("slaprf.rc.setupView.v1", "graph");
 		window.localStorage.setItem("slaprf.races.setup_view.v1", "graph");
 		window.localStorage.removeItem("slaprf.rc.setupViewIntroSeen.v1");
+		window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
+		window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v2");
 
 		await fetch("/v1/practice:control", {
 			method: "POST",
@@ -717,14 +994,21 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 			await fetch("/v1/sim/slaprf/timers/" + tid, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ poweredOn: false })
+				body: JSON.stringify({ poweredOn: true })
 			}).catch(() => {});
 		}
+		// Start simulator BEFORE pruning track nodes so it does not re-add 3 gates afterward
+		await fetch("/v1/sim", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ running: true, speedMultiplier: speed })
+		});
+
 		const stRes = await fetch("/v1/state");
 		const st = await stRes.json();
 		const gates = Array.isArray(st.gates) ? [...st.gates].sort((a, b) => a.trackOrder - b.trackOrder) : [];
-		if (gates.length > 1) {
-			const keep = gates.find((g) => g.role === "START_FINISH") || gates[0];
+		if (gates.length > 0) {
+			const keep = gates[0];
 			for (const g of gates) {
 				if (g.gateId !== keep.gateId) {
 					await fetch("/v1/track/nodes/" + encodeURIComponent(g.gateId), { method: "DELETE" }).catch(() => {});
@@ -735,18 +1019,13 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					gateId: keep.gateId,
-					name: keep.name || "Start / Finish",
-					color: keep.color || "#22c55e",
+					name: "Start / Finish",
+					color: keep.color || "#38bdf8",
 					role: "START_FINISH",
-					assignedTimerId: 1
+					assignedTimerId: 2
 				})
 			}).catch(() => {});
 		}
-		await fetch("/v1/sim", {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ running: true, speedMultiplier: speed })
-		});
 	}`, speedMult)
 	if err != nil {
 		log.Fatalf("[build-tutorials] seed evaluate: %v", err)
@@ -756,7 +1035,7 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64) 
 func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pauseBefore, pauseAfter time.Duration) error {
 	if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
-		Timeout: playwright.Float(10000),
+		Timeout: playwright.Float(12000),
 	}); err != nil {
 		return err
 	}
@@ -770,8 +1049,8 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 	mouse.glide(cx, cy, glideMs)
 
 	hoverWait := pauseBefore
-	if hoverWait < 160*time.Millisecond {
-		hoverWait = 160 * time.Millisecond
+	if hoverWait < 300*time.Millisecond {
+		hoverWait = 300 * time.Millisecond
 	}
 	time.Sleep(hoverWait)
 	mouse.click()
@@ -780,6 +1059,62 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 		time.Sleep(pauseAfter)
 	}
 	return nil
+}
+
+func prepareShortHeatCountdowns(page playwright.Page) {
+	_, _ = page.Evaluate(`async () => {
+		const res = await fetch("/v1/state");
+		const st = await res.json();
+		const r = st.raceState;
+		if (!r || !r.raceId) return;
+		const rid = encodeURIComponent(r.raceId);
+		if (r.config && r.config.countdownSec > 1) {
+			await fetch("/v1/race/sessions/" + rid + "/config", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					config: { ...r.config, countdownSec: 1, targetLaps: Math.min(r.config.targetLaps || 2, 2) },
+					generate: false,
+					applyToExisting: true
+				})
+			}).catch(() => {});
+		}
+		for (const rnd of (r.rounds || [])) {
+			if ((rnd.countdownSec && rnd.countdownSec > 1) || (rnd.targetLaps && rnd.targetLaps > 2)) {
+				await fetch("/v1/race/sessions/" + rid + "/bracket:edit", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						action: "update_round",
+						roundId: rnd.id,
+						countdownSec: 1,
+						targetLaps: rnd.stageFormat === "open_qualifier" ? (rnd.targetLaps || 0) : 2
+					})
+				}).catch(() => {});
+			}
+		}
+	}`)
+}
+
+func waitUntilHeatConfirmed(page playwright.Page, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		ok, err := page.Evaluate(`async () => {
+			const res = await fetch("/v1/state");
+			const st = await res.json();
+			const r = st.raceState;
+			if (!r || !Array.isArray(r.heats)) return false;
+			const h = r.heats.find((x) => x.id === r.activeHeatId) || r.heats[0];
+			return Boolean(h && h.state === "confirmed");
+		}`)
+		if err == nil {
+			if b, isBool := ok.(bool); isBool && b {
+				return true
+			}
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	return false
 }
 
 func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act ActionSpec) {
@@ -795,13 +1130,13 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		if _, err := page.Goto(dest); err != nil {
 			log.Fatalf("[build-tutorials] goto %s: %v", dest, err)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(350 * time.Millisecond)
 
 	case "hover":
 		loc := page.Locator(act.Selector).First()
 		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
-			Timeout: playwright.Float(8000),
+			Timeout: playwright.Float(10000),
 		}); err != nil {
 			log.Fatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
 		}
@@ -814,13 +1149,13 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 
 	case "fill":
 		loc := page.Locator(act.Selector).First()
-		if err := glideAndClickOS(mouse, loc, act.GlideMS, 140*time.Millisecond, 100*time.Millisecond); err != nil {
+		if err := glideAndClickOS(mouse, loc, act.GlideMS, 260*time.Millisecond, 140*time.Millisecond); err != nil {
 			log.Fatalf("[build-tutorials] fill focus %s: %v", act.Selector, err)
 		}
 		_ = loc.Fill("")
 		delayMs := act.TypeDelayMS
 		if delayMs <= 0 {
-			delayMs = 46
+			delayMs = 68
 		}
 		if err := page.Keyboard().Type(act.Value, playwright.KeyboardTypeOptions{
 			Delay: playwright.Float(float64(delayMs)),
@@ -830,7 +1165,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		if after > 0 {
 			time.Sleep(after)
 		} else {
-			time.Sleep(180 * time.Millisecond)
+			time.Sleep(250 * time.Millisecond)
 		}
 
 	case "click":
@@ -843,7 +1178,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		loc := page.Locator(act.Selector).First()
 		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
-			Timeout: playwright.Float(1500),
+			Timeout: playwright.Float(1600),
 		}); err == nil {
 			_ = glideAndClickOS(mouse, loc, act.GlideMS, before, after)
 		}
@@ -851,15 +1186,15 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 	case "openTemplates":
 		modalOpt := page.Locator(`.slaprf-modal-backdrop button[data-modal-pick-tpl]`).First()
 		if vis, _ := modalOpt.IsVisible(); !vis {
-			openBtn := page.Locator(`button[data-rc-ui="open-templates"], button[data-dte-open-templates]`).First()
+			openBtn := page.Locator(`button[data-dte-open-templates], button[data-rc-ui="open-templates"]`).First()
 			if oVis, _ := openBtn.IsVisible(); !oVis {
 				expandBtn := page.Locator(`button[data-rc-ui="toggle-controls-expand"]`).First()
-				if err := glideAndClickOS(mouse, expandBtn, 460, 160*time.Millisecond, 260*time.Millisecond); err != nil {
+				if err := glideAndClickOS(mouse, expandBtn, 900, 280*time.Millisecond, 350*time.Millisecond); err != nil {
 					log.Fatalf("[build-tutorials] openTemplates expand controls: %v", err)
 				}
 			}
-			openBtn = page.Locator(`button[data-rc-ui="open-templates"], button[data-dte-open-templates]`).First()
-			if err := glideAndClickOS(mouse, openBtn, 360, 160*time.Millisecond, 320*time.Millisecond); err != nil {
+			openBtn = page.Locator(`button[data-dte-open-templates], button[data-rc-ui="open-templates"]`).First()
+			if err := glideAndClickOS(mouse, openBtn, 900, 300*time.Millisecond, 450*time.Millisecond); err != nil {
 				log.Fatalf("[build-tutorials] openTemplates click button: %v", err)
 			}
 		}
@@ -868,7 +1203,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		portLoc := page.Locator(act.FromSelector).First()
 		if err := portLoc.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
-			Timeout: playwright.Float(8000),
+			Timeout: playwright.Float(10000),
 		}); err != nil {
 			log.Fatalf("[build-tutorials] wireDrop wait port %s: %v", act.FromSelector, err)
 		}
@@ -881,82 +1216,100 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 		dx := act.DX
 		dy := act.DY
 		if dx == 0 && dy == 0 {
-			dx = 140
-			dy = -170
+			dx = 180
+			dy = -165
 		}
 		ex := sx + dx
 		ey := sy + dy
 
-		mouse.glide(sx, sy, 520)
-		time.Sleep(220 * time.Millisecond)
-		mouse.down()
-		time.Sleep(90 * time.Millisecond)
-		mouse.glide(sx+26, sy, 140)
-		mouse.glide(ex, ey, 720)
-		time.Sleep(260 * time.Millisecond)
-		mouse.up()
+		mouse.glide(sx, sy, 920)
 		time.Sleep(320 * time.Millisecond)
+		mouse.down()
+		time.Sleep(120 * time.Millisecond)
+		mouse.glide(sx+32, sy, 200)
+		mouse.glide(ex, ey, 1100)
+		time.Sleep(380 * time.Millisecond)
+		mouse.up()
+		time.Sleep(450 * time.Millisecond)
 
 		optSel := fmt.Sprintf(`[data-wire-drop-menu] button[data-wire-drop-opt=%q]:not([disabled])`, act.OptionID)
 		optLoc := page.Locator(optSel).First()
-		if err := glideAndClickOS(mouse, optLoc, 400, 180*time.Millisecond, 450*time.Millisecond); err != nil {
+		if err := glideAndClickOS(mouse, optLoc, 760, 300*time.Millisecond, 550*time.Millisecond); err != nil {
 			log.Fatalf("[build-tutorials] wireDrop option %s: %v", optSel, err)
 		}
 
-	case "runHeatFast":
-		_, _ = page.Evaluate(`async () => {
-			const res = await fetch("/v1/state");
-			const st = await res.json();
-			const r = st.raceState;
-			if (!r || !r.raceId) return;
-			const rid = encodeURIComponent(r.raceId);
-			if (r.config && r.config.countdownSec > 1) {
-				await fetch("/v1/race/sessions/" + rid + "/config", {
-					method: "PUT",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						config: { ...r.config, countdownSec: 1, targetLaps: Math.min(r.config.targetLaps || 2, 2) },
-						generate: false,
-						applyToExisting: true
-					})
-				}).catch(() => {});
-			}
-			for (const rnd of (r.rounds || [])) {
-				if ((rnd.countdownSec && rnd.countdownSec > 1) || (rnd.targetLaps && rnd.targetLaps > 2)) {
-					await fetch("/v1/race/sessions/" + rid + "/bracket:edit", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							action: "update_round",
-							roundId: rnd.id,
-							countdownSec: 1,
-							targetLaps: rnd.stageFormat === "open_qualifier" ? (rnd.targetLaps || 0) : 2
-						})
-					}).catch(() => {});
-				}
-			}
-		}`)
-
+	case "startHeat":
+		prepareShortHeatCountdowns(page)
 		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
-		if err := glideAndClickOS(mouse, startBtn, 480, 180*time.Millisecond, 260*time.Millisecond); err != nil {
-			log.Fatalf("[build-tutorials] runHeatFast start: %v", err)
+		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 350*time.Millisecond); err != nil {
+			log.Fatalf("[build-tutorials] startHeat: %v", err)
 		}
 		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
 		if err := preemptBtn.WaitFor(playwright.LocatorWaitForOptions{
 			State:   playwright.WaitForSelectorStateVisible,
-			Timeout: playwright.Float(450),
+			Timeout: playwright.Float(500),
 		}); err == nil {
-			_ = glideAndClickOS(mouse, preemptBtn, 320, 120*time.Millisecond, 200*time.Millisecond)
+			_ = glideAndClickOS(mouse, preemptBtn, 680, 220*time.Millisecond, 260*time.Millisecond)
 		}
-
 		waitMs := act.MinElapsedMS
 		if waitMs <= 0 {
-			waitMs = 2800
+			waitMs = 2400
 		}
 		time.Sleep(time.Duration(waitMs) * time.Millisecond)
 
-		// Wait until countdown has transitioned into running (stop visible) or finished (confirm visible)
-		readyDeadline := time.Now().Add(7 * time.Second)
+	case "startHeatUntilFinished":
+		prepareShortHeatCountdowns(page)
+		startBtn := page.Locator(`button[data-ctrl="start"]:not([disabled])`).First()
+		if err := glideAndClickOS(mouse, startBtn, 920, 320*time.Millisecond, 350*time.Millisecond); err != nil {
+			log.Fatalf("[build-tutorials] startHeatUntilFinished: %v", err)
+		}
+		preemptBtn := page.Locator(`.slaprf-modal-backdrop button[data-preempt-ok]`).First()
+		if err := preemptBtn.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(500),
+		}); err == nil {
+			_ = glideAndClickOS(mouse, preemptBtn, 680, 220*time.Millisecond, 260*time.Millisecond)
+		}
+		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
+		if err := confirmLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(14000),
+		}); err != nil {
+			log.Fatalf("[build-tutorials] startHeatUntilFinished wait confirm ready: %v", err)
+		}
+		time.Sleep(350 * time.Millisecond)
+
+	case "waitHeatFinished":
+		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
+		if err := confirmLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(14000),
+		}); err != nil {
+			log.Fatalf("[build-tutorials] waitHeatFinished: %v", err)
+		}
+		time.Sleep(350 * time.Millisecond)
+
+	case "stopHeat":
+		stopLoc := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First()
+		if err := glideAndClickOS(mouse, stopLoc, 860, 300*time.Millisecond, 480*time.Millisecond); err != nil {
+			log.Fatalf("[build-tutorials] stopHeat: %v", err)
+		}
+
+	case "confirmHeat":
+		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
+		if err := glideAndClickOS(mouse, confirmLoc, 780, 320*time.Millisecond, 500*time.Millisecond); err != nil {
+			log.Fatalf("[build-tutorials] confirmHeat: %v", err)
+		}
+		if !waitUntilHeatConfirmed(page, 4*time.Second) {
+			if vis, _ := confirmLoc.IsVisible(); vis {
+				_ = confirmLoc.Click()
+				waitUntilHeatConfirmed(page, 3*time.Second)
+			}
+		}
+
+	case "finishAndConfirmHeat":
+		// Wait until countdown finishes so either Finish Heat (stop) or Confirm Results (confirm) is ready
+		readyDeadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(readyDeadline) {
 			cVis, _ := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First().IsVisible()
 			sVis, _ := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First().IsVisible()
@@ -965,22 +1318,21 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 			}
 			time.Sleep(150 * time.Millisecond)
 		}
-		// Give running lap-based heats up to 2.5s more to cross finish naturally before clicking stop
-		finDeadline := time.Now().Add(2500 * time.Millisecond)
-		for time.Now().Before(finDeadline) {
-			if vis, _ := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First().IsVisible(); vis {
-				break
-			}
-			time.Sleep(180 * time.Millisecond)
-		}
 		stopLoc := page.Locator(`button[data-ctrl="stop"]:not([disabled])`).First()
 		if vis, _ := stopLoc.IsVisible(); vis {
-			_ = glideAndClickOS(mouse, stopLoc, 380, 140*time.Millisecond, 380*time.Millisecond)
+			if err := glideAndClickOS(mouse, stopLoc, 860, 300*time.Millisecond, 480*time.Millisecond); err != nil {
+				log.Fatalf("[build-tutorials] finishAndConfirmHeat stop: %v", err)
+			}
 		}
-		if act.Confirm {
-			confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
-			if err := glideAndClickOS(mouse, confirmLoc, 420, 180*time.Millisecond, 420*time.Millisecond); err != nil {
-				log.Fatalf("[build-tutorials] runHeatFast confirm: %v", err)
+		confirmLoc := page.Locator(`button[data-ctrl="confirm"]:not([disabled])`).First()
+		if err := glideAndClickOS(mouse, confirmLoc, 760, 300*time.Millisecond, 500*time.Millisecond); err != nil {
+			log.Fatalf("[build-tutorials] finishAndConfirmHeat confirm: %v", err)
+		}
+		if !waitUntilHeatConfirmed(page, 4*time.Second) {
+			// Fallback click if a focus transition swallowed the first confirm
+			if vis, _ := confirmLoc.IsVisible(); vis {
+				_ = confirmLoc.Click()
+				waitUntilHeatConfirmed(page, 3*time.Second)
 			}
 		}
 
@@ -994,10 +1346,10 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, act
 	}
 }
 
-func muxNarratedMP4(rawVideoMP4 string, clips []beatClip, finalMP4 string) {
-	args := []string{"-y", "-i", rawVideoMP4}
+func muxNarratedMP4(rawVideoMKV string, clips []beatClip, finalMP4 string) {
+	args := []string{"-y", "-i", rawVideoMKV}
 	for _, c := range clips {
-		args = append(args, "-i", c.mp3Path)
+		args = append(args, "-i", c.wavPath)
 	}
 
 	var filterParts []string
@@ -1009,22 +1361,23 @@ func muxNarratedMP4(rawVideoMP4 string, clips []beatClip, finalMP4 string) {
 		mixInputs = append(mixInputs, fmt.Sprintf("[%s]", lbl))
 	}
 	filterParts = append(filterParts, fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[aout]", strings.Join(mixInputs, ""), len(clips)))
-
-	var vFilter string
 	filterParts = append(filterParts, "[0:v]gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t[vout]")
-	vFilter = strings.Join(filterParts, ";")
 
 	args = append(args,
-		"-filter_complex", vFilter,
+		"-filter_complex", strings.Join(filterParts, ";"),
 		"-map", "[vout]",
 		"-map", "[aout]",
+		"-fps_mode", "cfr",
+		"-r", "60",
 		"-c:v", "libx264",
+		"-profile:v", "high",
 		"-preset", "fast",
 		"-crf", "17",
 		"-x264-params", "aq-mode=3:aq-strength=1.2:deblock=-1,-1",
 		"-pix_fmt", "yuv420p",
-		"-r", "60",
 		"-c:a", "aac",
+		"-ar", "48000",
+		"-ac", "2",
 		"-b:a", "192k",
 		"-movflags", "+faststart",
 		finalMP4,
