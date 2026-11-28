@@ -45,9 +45,9 @@
       "thumbnailFile": "open-qualifier-thumbnail.png",
       "introTitle": "Open Qualifier\n\u0026 Finals Flow",
       "introNarration": "In this tutorial, I will show you how to set up an Open Qualifier in SlapRF, verify your track and pilot check-in, queue and re-queue walk-up packs, and seed top qualifiers into Finals.",
-      "durationSec": 283,
-      "durationLabel": "4:43",
-      "maxDurationSec": 350,
+      "durationSec": 299,
+      "durationLabel": "4:59",
+      "maxDurationSec": 360,
       "voice": "en-US-AndrewNeural",
       "voiceRate": "-5%",
       "simSpeedMultiplier": 8,
@@ -206,7 +206,7 @@
         },
         {
           "id": "connect-finals",
-          "startSec": 54,
+          "startSec": 55,
           "badge": "STEP 2 · CONNECT FINALS",
           "caption": "Wire Open Qualifier to Finals for this short demo, or into brackets/mains at a full event",
           "narration": "Drag a wire from Open Qualifier to Finals for this short demo, noting that full events typically insert Multiple Mains, Single Elimination, or Double Elimination before Finals.",
@@ -482,14 +482,27 @@
               ]
             },
             {
-              "stageDirection": "Click the megaphone button next to the race clock to mute spoken lap times during fast 8x simulation while keeping the Race Announcer enabled.",
-              "narration": "Click the megaphone next to the clock to mute lap-time callouts for fast simulated laps while keeping the Race Announcer active.",
-              "holdMs": 650,
+              "stageDirection": "Hover the megaphone button next to the race clock while explaining why qualifiers normally keep lap-time announcements on whereas head-to-head brackets, mains, and Finals keep them off so crossings play beeps only.",
+              "narration": "During qualifiers, you normally keep lap-time announcements on so pilots hear their pace, whereas in head-to-head mains, brackets, or Finals they are optional and usually kept off so crossings play beeps only.",
+              "holdMs": 550,
+              "actions": [
+                {
+                  "type": "hover",
+                  "selector": "button[data-toggle-race-lap-callouts]",
+                  "glideMs": 850,
+                  "pauseAfterMs": 450
+                }
+              ]
+            },
+            {
+              "stageDirection": "Keep hovering the megaphone button while explaining we mute it just for this accelerated demo, then click after narration finishes.",
+              "narration": "Because this is a demo, click the megaphone to mute lap-time announcements while running the heat.",
+              "actionTiming": "after_narration",
+              "holdMs": 500,
               "actions": [
                 {
                   "type": "click",
                   "selector": "button[data-toggle-race-lap-callouts]",
-                  "pauseBeforeMs": 280,
                   "pauseAfterMs": 380
                 }
               ]
@@ -623,7 +636,7 @@
         },
         {
           "id": "seed-and-run-finals",
-          "startSec": 226,
+          "startSec": 240,
           "badge": "STEP 6 · REVIEW HISTORY \u0026 RUN FINALS",
           "caption": "Close the qualifier, review completed heats in Setup Table and Graph, and run Finals",
           "narration": "Complete the Open Qualifier, inspect the confirmed heat history and seeded Finals in Setup, then return to Run to crown the champion.",
@@ -1072,9 +1085,9 @@
           "narration": "Start Qualifying Round 1, Heat 1 in Run, return from Setup via the Live banner, and confirm.",
           "beats": [
             {
-              "stageDirection": "Click Run fourth in the workspace navigation bar and mute spoken lap callouts for fast simulated laps.",
-              "narration": "Switch to the Run tab and mute lap-time callouts for fast simulated laps.",
-              "holdMs": 800,
+              "stageDirection": "Click Run fourth in the workspace navigation bar, then click the megaphone to mute spoken lap times for this demo so crossings play beeps only.",
+              "narration": "Switch to Run, and since this is a demo, click the megaphone to mute lap-time announcements so crossings play beeps only.",
+              "holdMs": 750,
               "actions": [
                 {
                   "type": "click",

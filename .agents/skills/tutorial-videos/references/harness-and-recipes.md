@@ -1,0 +1,114 @@
+# SlapRF Tutorial Recording Harness & Reference (`cmd/build-tutorials`)
+
+Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutorials/main.go), the screenplay manifest schema in [tutorials.json](../../../web/src/data/tutorials.json), and common SlapRF UI selectors.
+
+---
+
+## 1. Recording Harness Capabilities & Architecture
+
+1. **Isolated `1920x1080` Xvfb + Headed GPU Chrome + `60 FPS` `x11grab`**:
+   - Never use Playwright's headless `RecordVideo` (which produces choppy variable-rate `~4-12 FPS` WebM captures without an OS cursor).
+   - `cmd/build-tutorials` launches an isolated `Xvfb` display (`1920x1080x24`, `-nolisten tcp`), starts real headed Chrome in `--kiosk` mode with GPU rasterization (`--ozone-platform=x11 --enable-gpu-rasterization --ignore-gpu-blocklist --mute-audio`), calibrates any X11 client-area offset automatically via a `mousemove` probe, and records constant `60 FPS` video via `ffmpeg -f x11grab -framerate 60 -draw_mouse 1`.
+   - Suppresses Node `DEP0169` (`url.parse()`) warnings from `playwright-go`'s bundled driver via `NODE_OPTIONS=--no-deprecation`.
+
+2. **120 Hz Minimum-Jerk OS Cursor (`libXtst`)**:
+   - Embedded Python `libX11` + `libXtst` helper drives the real X11 `DMZ-White` cursor along curved `10u^3 - 15u^4 + 6u^5` minimum-jerk trajectories at `120 Hz` (`780ms–1250ms` default human pace, customizable per action via `glideMs`).
+   - `glideAndClickOS` tracks `curX, curY`: if `preHoverFirstActionTarget` already glided onto the target during `"after_narration"` speech (`dist < 4 px`), the click fires within `60ms` of speech completion instead of adding an extra `300ms` hover delay.
+
+3. **Clean Startup Seeding & 8-Pilot Club Directory (`seedServerViaPage`)**:
+   - Connects simulated USB Hub `H1` + timers `T1`, `T2`, `T3`, starts `/v1/sim`, **stops and deletes all pre-seeded demo Practice and Race sessions** (`POST /v1/practice/sessions/{sessionId}:stop` + `DELETE` + fallback stop if auto-recreated, plus `DELETE /v1/race/sessions/{raceId}`), trims the global pilot directory to slots `1..8`, configures a 1-gate `Start / Finish` course on `T1` (`timerId: 2`), and logs `clean seed verified: map[activePractice: practices:0 raceArmed:false races:0]`.
+   - Preloads the in-browser `Piper` neural announcer voice (`piper:en_US-lessac-medium`) before frame 0 so the first heat countdown speaks immediately with zero cold-start model download delay.
+
+4. **3D-Medallion Opening Title Card & Automatic YouTube Thumbnail**:
+   - Mounts `#slaprf-video-title-card` over the fully booted `/#/races` screen using `assets/youtube/title-card-backdrop.png`, exports a clean `1920x1080` PNG thumbnail (`_tutorials/<thumbnailFile>`), narrates `introNarration`, and smoothly crossfades (`720ms` opacity transition) into the live workspace.
+
+5. **Dual-Track Audio Capture, Turn-Taking & Ducking**:
+   - **Narrator Voice (`edge-tts`)**: Each `introNarration` and `beats[].narration` is synthesized to `48 kHz` stereo WAV and silence-trimmed (`-46 dB`) so sample `0` is exact speech onset.
+   - **In-App Race Announcer (`WebAudio` Init Hook)**: `webAudioCaptureInitJS` tees SlapRF's WebAudio master graph into both a `48 kHz` PCM recorder (`window.__stopSlaprfAudioCapture`) and a real-time `AnalyserNode` (`window.__isSlaprfAudioQuiet(quietForMs)` above `-80 dBFS` `keepAwake`).
+   - **Genuine `5s` Countdown (`"In less than 5"`)**: `startHeat` and `startHeatUntilFinished` preserve `countdownSec: 5` and switch `/v1/sim` to `1.0x` real-time speed during countdown so *"Pilots, arm your quads"*, *"In less than 5"*, and the `0.95s` start horn play uncut before accelerating laps to `simSpeedMultiplier` (`8x`).
+   - **Automatic Volume Ducking (`buildDuckingVolumeExpr`)**: During final `ffmpeg` muxing, in-app audio smoothly ducks (`80ms` attack, `240ms` release) to `0.16` (`-16 dB`) whenever a narrator clip is active and restores to `0.96` in the foreground whenever the narrator is silent.
+   - **Zero-Drift Wall-Clock Sync**: Frame-0 wall time is anchored from `qSentWall - rawDurMs` to eliminate `ffmpeg` `x11grab` startup skew, and H.264 encoding uses `gradfun=strength=1.35:radius=16,noise=c0s=1:allf=t` + `-crf 17 -x264-params aq-mode=3:aq-strength=1.2:deblock=-1,-1` for band-free dark gradients.
+
+---
+
+## 2. `BeatSpec` & `ActionSpec` Schema
+
+```json
+{
+  "stageDirection": "Pre-hover 'Continue with Visual Nodes' while narrator speaks, then click after narration ends.",
+  "narration": "And click Continue with Visual Nodes.",
+  "actionTiming": "after_narration",
+  "holdMs": 450,
+  "actions": [
+    {
+      "type": "click",
+      "selector": "button[data-setup-view-confirm]",
+      "atMs": 0,
+      "glideMs": 850,
+      "pauseBeforeMs": 80,
+      "pauseAfterMs": 420
+    }
+  ]
+}
+```
+
+### Beat Fields
+- `stageDirection` (`string`, **required by convention**): Human-readable visual/audio stage direction logged during synthesis/execution.
+- `narration` (`string`): Spoken sentence for this cue (may be `""` for silent action-only beats).
+- `actionTiming` (`"" | "with_narration" | "after_narration"`):
+  - Default (`""` / `"with_narration"`): Voice onset and cursor glide start simultaneously at `t = 0`. Supports per-action `"atMs"` offsets from beat start.
+  - `"after_narration"`: Pre-hovers `actions[0]` while the narrator speaks, waits `speechDur + 180ms`, executes `actions[]` with announcer audio at full `0.96` foreground level, and waits for any non-running announcer phrase (`waitUntilAnnouncerQuiet`) before the next beat.
+- `holdMs` (`int`, default `900`): Breathing pause after both speech and actions complete.
+
+### Action Types (`actions[].type`)
+| `type` | Key Fields | Behavior |
+| :--- | :--- | :--- |
+| `fill` | `selector`, `value`, `typeDelayMs` (`56`), `pauseAfterMs` | Glides to input, clicks, clears, and types character-by-character. |
+| `click` | `selector`, `glideMs`, `pauseBeforeMs`, `pauseAfterMs`, `atMs` | Waits for visible selector, scrolls into view if needed, glides, hovers, and clicks. |
+| `clickIfVisible` | `selector`, `pauseBeforeMs`, `pauseAfterMs` | Clicks if visible within `1600ms`; no-ops cleanly otherwise. |
+| `hover` | `selector`, `glideMs`, `pauseAfterMs`, `atMs` | Glides onto element center (revealing `:hover` states and tooltips) without clicking. |
+| `openTemplates` | *(none)* | Opens the Race Setup Format Picker modal (`[data-dte-open-templates]` or `[data-rc-ui="open-templates"]`). |
+| `wireDrop` | `fromSelector`, `optionId`, `dx` (`180`), `dy` (`-165`) | Presses mouse down on output port, drags wire onto canvas, releases, and clicks `[data-wire-drop-opt="<optionId>"]`. |
+| `startHeat` | `minElapsedMs` (`3000`) | Runs `5s` countdown + start horn at `1x` real-time speed, then switches to `simSpeedMultiplier` for `minElapsedMs`. |
+| `startHeatUntilFinished` | *(none)* | Runs `5s` countdown + start horn at `1x`, accelerates head-to-head heat (`<= 5x`) until `Confirm Heat` is enabled, and waits for *"Race complete, land safely"* to finish. |
+| `waitHeatFinished` | *(none)* | Waits until `button[data-ctrl="confirm"]:not([disabled])` is visible. |
+| `stopHeat` | *(none)* | Clicks `Finish Heat` (`button[data-ctrl="stop"]`) and waits for *"Race complete, land safely"* to finish. |
+| `confirmHeat` | `pauseAfterMs` | Captures `targetHeatID`, clicks `Confirm Heat`, verifies `targetHeatID` reached `"confirmed"`, and waits for any champion/stage callout to finish. |
+| `goto` / `wait` | `url` / `ms` | Navigates to URL or sleeps `ms` milliseconds. |
+
+---
+
+## 3. High-Value SlapRF UI Selectors for Tutorials
+
+- **Race Directory (`/races`)**:
+  - Name/search input: `[data-race-dir-search]`
+  - Inline `+ Add` button: `button[data-race-act="create-race-inline"]`
+  - Row `Setup` button: `button[data-race-act="open-race-format"]`
+- **Workspace Navigation Bar (Chronological Order)**:
+  - `Setup`: `.rc-topleft-seg [data-race-tab="edit"]`
+  - `Track`: `.rc-topleft-seg [data-race-tab="track"]`
+  - `Pilots`: `.rc-topleft-seg [data-race-tab="pilots"]`
+  - `Queue` (Open Qualifier): `.rc-topleft-seg button[data-mobile-ctrl-nav="queue"]`
+  - `Run`: `.rc-topleft-seg button[data-mobile-ctrl-nav="live"]`
+  - `Schedule`: `.rc-topleft-seg button[data-mobile-ctrl-nav="schedule"]`
+  - `Standings`: `.rc-topleft-seg button[data-mobile-ctrl-nav="standings"]`
+  - `Review`: `.rc-topleft-seg [data-race-tab="review"]`
+  - Live heat jump banner: `[data-ws-live-jump="race"]`
+- **Setup Modals, Switcher & Graph**:
+  - Format template option: `.slaprf-modal-backdrop button[data-modal-pick-tpl="<tpl_id>"]` (`open_qualifier`, `qual_chase_the_ace`, `qual_double_elim`, `single_elimination`, `double_elimination`)
+  - Format modal `Continue`: `.slaprf-modal-backdrop button[data-tpl-confirm]`
+  - Layout wizard cards: `button[data-pick-setup-view="graph"]` (`Visual Nodes`), `button[data-pick-setup-view="table"]` (`Table Format`), confirm `button[data-setup-view-confirm]`
+  - One-time switcher bubble dismiss: `button[data-setup-intro-act="dismiss"]`
+  - Top-right `Graph` / `Table` toggle: `button[data-setup-view="graph"]`, `button[data-setup-view="table"]`
+  - Canvas `Fit View`: `button[data-rc-ui="fit-view"]`
+  - Round output wire port: `[data-round-node]:not(.is-pilots-node) button.bkt-port.is-out[data-round-out]`
+- **Track & Pilots**:
+  - `Single Timer` / `Multiple Timers`: `button[data-track-mode="single"]`, `button[data-track-mode="multi"]`
+  - Active Start/Finish checkered flag: `button.gate-node-start-btn.is-active`
+  - Per-pilot left check-in switch: `button[data-pilots-checkin-toggle="<slotIndex>"]`
+  - Attendance pills (`AWY`, `DQ`, `DNC`): `button[data-att-status="away"][data-slot-index="<slot>"]`, `"dq"`, `"dnc"`
+- **Open Qualifier Queue & Race Control (`Run`)**:
+  - Queue single pilot / Queue all: `button[data-oq-act="enqueue"][data-pilot-slot="<slot>"]`, `button[data-oq-act="enqueue_all"]`
+  - Queue filter pills: `button[data-oq-queue-filter="all"]`, `"queued"`, `"flying"`, `"away"`
+  - Complete Open Qualifier: `button[data-oq-act="complete_qualifier"]:not([disabled])` + `.slaprf-modal-backdrop button[data-modal-confirm]`
+  - Lap-time callouts megaphone toggle: `button[data-toggle-race-lap-callouts]`
