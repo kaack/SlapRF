@@ -935,8 +935,8 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
   });
 });
 
-describe("views/TutorialsView — General-Purpose Video Catalog & YouTube Embeds", () => {
-  it("renders populated categories, filters by category and search, embeds YouTube video IDs, and seeks chapters", () => {
+describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player", () => {
+  it("renders a clean video card catalog, filters by category and search, and opens a clicked video to watch", () => {
     const host = mountHtml(`<div data-tutorials-host></div>`);
     const origFirstId = rawTutorialsCatalog.videos[0].youtubeVideoId;
     let view: TutorialsView | null = null;
@@ -956,17 +956,9 @@ describe("views/TutorialsView — General-Purpose Video Catalog & YouTube Embeds
         expect(vid.durationSec).toBeLessThan(300);
       }
 
-      // First video renders youtube-nocookie iframe and interactive timestamp buttons
-      const iframe = host.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
-      expect(iframe).not.toBeNull();
-      expect(iframe?.src).toContain("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
-
-      const seekBtns = host.querySelectorAll<HTMLButtonElement>("[data-tut-seek]");
-      expect(seekBtns.length).toBeGreaterThan(1);
-      seekBtns[1].click();
-      const soughtIframe = host.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
-      expect(soughtIframe?.src).toContain("autoplay=1");
-      expect(soughtIframe?.src).toContain("start=");
+      // Catalog shows clean cards (no step-by-step wall of text)
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(2);
+      expect(host.querySelector(".tutorials-steps-list")).toBeNull();
 
       // Filter by Race Setup & Finals category
       const raceSetupPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="race-setup"]');
@@ -975,14 +967,22 @@ describe("views/TutorialsView — General-Purpose Video Catalog & YouTube Embeds
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
       expect(host.textContent).toContain("Bump-Up Mains");
 
-      // Search filtering across step captions/narration
+      // Search filtering across title & summary
       const allPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="all"]')!;
       allPill.click();
       const searchInput = host.querySelector<HTMLInputElement>("[data-tut-search]")!;
-      searchInput.value = "Queue All Ready";
+      searchInput.value = "walk-up";
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
       expect(host.textContent).toContain("Open Qualifier & Finals Flow");
+
+      // Clicking a card opens the watch player with youtube-nocookie iframe, and All Tutorials returns to the grid
+      host.querySelector<HTMLButtonElement>('[data-tut-select="open-qualifier"]')!.click();
+      const iframe = host.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
+      expect(iframe).not.toBeNull();
+      expect(iframe?.src).toContain("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+      host.querySelector<HTMLButtonElement>("[data-tut-back]")!.click();
+      expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
 
       // Router recognizes #/tutorials
       expect(parseHashState("#/tutorials/managed-qualifier").route).toBe("tutorials");

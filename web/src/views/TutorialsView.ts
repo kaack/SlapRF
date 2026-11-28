@@ -4,26 +4,15 @@ import { icons } from "../core/icons";
 import { pushAppHash } from "../core/router";
 import rawCatalog from "../data/tutorials.json";
 
-export interface TutorialStepItem {
-  id: string;
-  startSec?: number;
-  badge: string;
-  caption: string;
-  narration: string;
-}
-
 export interface TutorialVideoItem {
   id: string;
   title: string;
   category: string;
   categoryLabel: string;
-  tryHash?: string;
-  tryLabel?: string;
   summary: string;
   youtubeVideoId: string;
   durationSec: number;
   durationLabel: string;
-  steps: TutorialStepItem[];
 }
 
 interface TutorialCatalogManifest {
@@ -39,19 +28,10 @@ interface TutorialCatalogManifest {
 
 const CATALOG = rawCatalog as TutorialCatalogManifest;
 
-function formatStepTimestamp(sec = 0): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${String(rem).padStart(2, "0")}`;
-}
-
 export class TutorialsView extends Component {
   private activeCategory = "all";
   private searchQuery = "";
-  private selectedVideoId: string = CATALOG.videos[0]?.id ?? "";
-  private seekSec: number | null = null;
-  private autoplayRequested = false;
+  private watchingVideoId: string | null = null;
 
   constructor(el: HTMLElement) {
     super(el);
@@ -62,12 +42,20 @@ export class TutorialsView extends Component {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
+      const backBtn = target.closest<HTMLElement>("[data-tut-back]");
+      if (backBtn) {
+        this.watchingVideoId = null;
+        pushAppHash("#/tutorials");
+        this.render();
+        return;
+      }
+
       const catBtn = target.closest<HTMLButtonElement>("[data-tut-cat]");
       if (catBtn) {
         const nextCat = catBtn.dataset.tutCat || "all";
         if (this.activeCategory !== nextCat) {
           this.activeCategory = nextCat;
-          this.ensureSelectionVisible();
+          this.watchingVideoId = null;
           this.render();
         }
         return;
@@ -76,29 +64,11 @@ export class TutorialsView extends Component {
       const cardBtn = target.closest<HTMLElement>("[data-tut-select]");
       if (cardBtn) {
         const vidId = cardBtn.dataset.tutSelect || "";
-        if (vidId && vidId !== this.selectedVideoId) {
-          this.selectedVideoId = vidId;
-          this.seekSec = null;
-          this.autoplayRequested = false;
+        if (vidId) {
+          this.watchingVideoId = vidId;
           pushAppHash(`#/tutorials/${encodeURIComponent(vidId)}`);
           this.render();
         }
-        return;
-      }
-
-      const stepBtn = target.closest<HTMLButtonElement>("[data-tut-seek]");
-      if (stepBtn) {
-        const sec = Math.max(0, Number(stepBtn.dataset.tutSeek ?? 0));
-        this.seekSec = sec;
-        this.autoplayRequested = true;
-        this.refreshPlayerIframeDom();
-        return;
-      }
-
-      const tryBtn = target.closest<HTMLElement>("[data-tut-try-hash]");
-      if (tryBtn) {
-        const dest = tryBtn.dataset.tutTryHash || "#/practice";
-        pushAppHash(dest);
       }
     });
 
@@ -106,7 +76,6 @@ export class TutorialsView extends Component {
       const target = e.target as HTMLElement | null;
       if (target instanceof HTMLInputElement && target.hasAttribute("data-tut-search")) {
         this.searchQuery = target.value;
-        this.ensureSelectionVisible();
         this.refreshCatalogGridDom();
       }
     });
@@ -140,9 +109,11 @@ export class TutorialsView extends Component {
     if (parts[0] === "tutorials" && parts[1]) {
       const decoded = decodeURIComponent(parts[1]);
       if (CATALOG.videos.some((v) => v.id === decoded)) {
-        this.selectedVideoId = decoded;
+        this.watchingVideoId = decoded;
+        return;
       }
     }
+    this.watchingVideoId = null;
   }
 
   private filteredVideos(): TutorialVideoItem[] {
@@ -152,18 +123,9 @@ export class TutorialsView extends Component {
         return false;
       }
       if (!q) return true;
-      const hay = `${v.title} ${v.categoryLabel} ${v.summary} ${v.steps.map((s) => `${s.badge} ${s.caption} ${s.narration}`).join(" ")}`.toLowerCase();
+      const hay = `${v.title} ${v.categoryLabel} ${v.summary}`.toLowerCase();
       return hay.includes(q);
     });
-  }
-
-  private ensureSelectionVisible(): void {
-    const list = this.filteredVideos();
-    if (list.length > 0 && !list.some((v) => v.id === this.selectedVideoId)) {
-      this.selectedVideoId = list[0].id;
-      this.seekSec = null;
-      this.autoplayRequested = false;
-    }
   }
 
   private buildEmbedSrc(video: TutorialVideoItem): string {
@@ -172,24 +134,12 @@ export class TutorialsView extends Component {
       rel: "0",
       modestbranding: "1",
       enablejsapi: "1",
+      autoplay: "1",
     });
-    if (this.seekSec !== null && this.seekSec > 0) {
-      params.set("start", String(Math.floor(this.seekSec)));
-    }
-    if (this.autoplayRequested) {
-      params.set("autoplay", "1");
-    }
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeVideoId)}?${params.toString()}`;
   }
 
-  private renderPlayerHtml(video: TutorialVideoItem | undefined): string {
-    if (!video) {
-      return `
-        <div class="card tutorials-empty-card">
-          <p class="note">No tutorials match your search filter.</p>
-        </div>`;
-    }
-
+  private renderWatchViewHtml(video: TutorialVideoItem): string {
     const embedSrc = this.buildEmbedSrc(video);
     const mediaHtml = embedSrc
       ? `<div class="tutorials-video-frame-wrap">
@@ -197,142 +147,103 @@ export class TutorialsView extends Component {
             data-tut-iframe
             src="${esc(embedSrc)}"
             title="${esc(video.title)}"
-            loading="lazy"
             referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowfullscreen
           ></iframe>
         </div>`
       : `<div class="tutorials-video-placeholder" data-tut-placeholder>
-          <div class="tutorials-video-placeholder-icon">${icons.video(28)}</div>
+          <div class="tutorials-video-placeholder-icon">${icons.play(26)}</div>
           <div class="tutorials-video-placeholder-copy">
-            <strong>${esc(video.title)} (${esc(video.durationLabel)})</strong>
-            <p class="note">Follow the ${video.steps.length}-step walkthrough below or watch on the official ${esc(CATALOG.channel.handle)} YouTube channel.</p>
+            <strong>${esc(video.title)}</strong>
+            <p class="note">Watch on the official ${esc(CATALOG.channel.handle)} YouTube channel.</p>
           </div>
-          <div class="tutorials-video-placeholder-actions">
-            <a class="btn btn-armed btn-sm" href="${esc(CATALOG.channel.url)}" target="_blank" rel="noopener noreferrer">
-              ${icons.video(14)}<span>Watch on YouTube (${esc(CATALOG.channel.handle)})</span>
-            </a>
-            ${
-              video.tryHash
-                ? `<button type="button" class="btn btn-ghost btn-sm" data-tut-try-hash="${esc(video.tryHash)}">
-                    ${icons.arrowRight(14)}<span>${esc(video.tryLabel || "Open in App")}</span>
-                  </button>`
-                : ""
-            }
-          </div>
+          <a class="btn btn-armed btn-sm" href="${esc(CATALOG.channel.url)}" target="_blank" rel="noopener noreferrer">
+            ${icons.video(14)}<span>Open ${esc(CATALOG.channel.handle)} on YouTube</span>
+          </a>
         </div>`;
 
-    const stepsHtml = video.steps
-      .map((st, idx) => {
-        const ts = formatStepTimestamp(st.startSec ?? 0);
-        return `
-          <div class="tutorials-step-row">
-            <div class="tutorials-step-num">${idx + 1}</div>
-            <div class="tutorials-step-body">
-              <div class="tutorials-step-top">
-                <strong>${esc(st.caption)}</strong>
-                ${
-                  video.youtubeVideoId
-                    ? `<button type="button" class="tutorials-step-ts mono" data-tut-seek="${st.startSec ?? 0}" title="Jump video to ${ts}">${icons.play(11)}<span>${ts}</span></button>`
-                    : `<span class="tutorials-step-ts mono is-static">${ts}</span>`
-                }
-              </div>
-              <p class="note">${esc(st.narration)}</p>
-            </div>
-          </div>`;
-      })
-      .join("");
-
     return `
-      <section class="card tutorials-player-card" data-tut-player-card="${esc(video.id)}">
-        <header class="tutorials-player-head">
-          <div class="tutorials-player-meta">
-            <span class="races-tpl-tag">${esc(video.categoryLabel)}</span>
-            <span class="badge mono">${esc(video.durationLabel)} · &lt; 5 min</span>
-          </div>
-          <div class="tutorials-player-title-row">
-            <h2>${esc(video.title)}</h2>
-            <a
-              class="btn btn-ghost btn-xs"
-              href="${esc(video.youtubeVideoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtubeVideoId)}` : CATALOG.channel.url)}"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              ${icons.video(13)}<span>YouTube</span>
-            </a>
-          </div>
-          <p class="note">${esc(video.summary)}</p>
-        </header>
-        <div data-tut-iframe-slot>${mediaHtml}</div>
-        <div class="tutorials-steps-section">
-          <div class="tutorials-steps-heading">Step-by-Step Walkthrough (${video.steps.length} steps)</div>
-          <div class="tutorials-steps-list">${stepsHtml}</div>
+      <div class="tutorials-watch-wrap">
+        <div class="tutorials-watch-nav">
+          <button type="button" class="btn btn-ghost btn-sm" data-tut-back>
+            ${icons.chevronLeft(14)}<span>All Tutorials</span>
+          </button>
+          <a
+            class="btn btn-ghost btn-sm"
+            href="${esc(video.youtubeVideoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtubeVideoId)}` : CATALOG.channel.url)}"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ${icons.video(14)}<span>Watch on YouTube</span>
+          </a>
         </div>
-      </section>`;
+        <article class="card tutorials-player-card" data-tut-player-card="${esc(video.id)}">
+          ${mediaHtml}
+          <div class="tutorials-player-info">
+            <div class="tutorials-player-title-row">
+              <h2>${esc(video.title)}</h2>
+              <span class="badge mono">${esc(video.durationLabel)}</span>
+            </div>
+            <p class="note">${esc(video.summary)}</p>
+          </div>
+        </article>
+      </div>`;
   }
 
   private renderCatalogCardsHtml(videos: TutorialVideoItem[]): string {
     if (videos.length === 0) {
-      return `<div class="note" style="padding:12px 4px">No tutorials match "${esc(this.searchQuery)}".</div>`;
+      return `<div class="card tutorials-empty-card"><p class="note">No tutorials match "${esc(this.searchQuery)}".</p></div>`;
     }
     return videos
       .map((v) => {
-        const active = v.id === this.selectedVideoId;
+        const thumbHtml = v.youtubeVideoId
+          ? `<img class="tutorials-card-thumb-img" src="https://i.ytimg.com/vi/${encodeURIComponent(v.youtubeVideoId)}/hqdefault.jpg" alt="" loading="lazy" />`
+          : `<div class="tutorials-card-thumb-art" aria-hidden="true">
+              <span class="tutorials-card-thumb-brand">SlapRF</span>
+              <strong class="tutorials-card-thumb-art-title">${esc(v.title)}</strong>
+            </div>`;
         return `
           <button
             type="button"
-            class="tutorials-catalog-card ${active ? "is-active" : ""}"
+            class="card tutorials-grid-card"
             data-tut-select="${esc(v.id)}"
-            aria-pressed="${active ? "true" : "false"}"
           >
-            <div class="tutorials-catalog-card-top">
-              <span class="races-tpl-tag">${esc(v.categoryLabel)}</span>
-              <span class="badge mono">${esc(v.durationLabel)}</span>
+            <div class="tutorials-card-thumb">
+              ${thumbHtml}
+              <span class="tutorials-card-play" aria-hidden="true">${icons.play(20)}</span>
+              <span class="tutorials-card-duration mono">${esc(v.durationLabel)}</span>
             </div>
-            <strong class="tutorials-catalog-card-title">${esc(v.title)}</strong>
-            <span class="note tutorials-catalog-card-desc">${esc(v.summary)}</span>
-            <span class="tutorials-catalog-card-foot mono">${v.steps.length} steps</span>
+            <div class="tutorials-card-body">
+              <strong class="tutorials-catalog-card-title">${esc(v.title)}</strong>
+              <p class="note tutorials-catalog-card-desc">${esc(v.summary)}</p>
+            </div>
           </button>`;
       })
       .join("");
   }
 
-  private refreshPlayerIframeDom(): void {
-    const slot = this.el.querySelector<HTMLElement>("[data-tut-iframe-slot]");
-    const video = CATALOG.videos.find((v) => v.id === this.selectedVideoId);
-    if (!slot || !video || !video.youtubeVideoId) return;
-    const embedSrc = this.buildEmbedSrc(video);
-    slot.innerHTML = `
-      <div class="tutorials-video-frame-wrap">
-        <iframe
-          data-tut-iframe
-          src="${esc(embedSrc)}"
-          title="${esc(video.title)}"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen
-        ></iframe>
-      </div>`;
-  }
-
   private refreshCatalogGridDom(): void {
-    const videos = this.filteredVideos();
-    const listEl = this.el.querySelector<HTMLElement>("[data-tut-catalog-list]");
-    const detailEl = this.el.querySelector<HTMLElement>("[data-tut-detail-host]");
-    if (listEl) {
-      listEl.innerHTML = this.renderCatalogCardsHtml(videos);
-    }
-    if (detailEl) {
-      const selected = videos.find((v) => v.id === this.selectedVideoId) ?? videos[0];
-      detailEl.innerHTML = this.renderPlayerHtml(selected);
+    const gridEl = this.el.querySelector<HTMLElement>("[data-tut-catalog-list]");
+    if (gridEl) {
+      gridEl.innerHTML = this.renderCatalogCardsHtml(this.filteredVideos());
     }
   }
 
   private render(): void {
-    const videos = this.filteredVideos();
-    const selected = videos.find((v) => v.id === this.selectedVideoId) ?? videos[0];
+    const watching = this.watchingVideoId
+      ? CATALOG.videos.find((v) => v.id === this.watchingVideoId)
+      : undefined;
 
+    if (watching) {
+      this.el.innerHTML = `
+        <div class="tutorials-page" data-tutorials-root>
+          ${this.renderWatchViewHtml(watching)}
+        </div>`;
+      return;
+    }
+
+    const videos = this.filteredVideos();
     const populatedCatIds = new Set(CATALOG.videos.map((v) => v.category));
     const visibleCategories = CATALOG.categories.filter(
       (c) => c.id === "all" || populatedCatIds.has(c.id)
@@ -361,7 +272,7 @@ export class TutorialsView extends Component {
               type="search"
               class="input input-sm tutorials-search-input"
               data-tut-search
-              placeholder="Search tutorials..."
+              placeholder="Search videos..."
               value="${esc(this.searchQuery)}"
               aria-label="Search tutorials"
             />
@@ -377,13 +288,8 @@ export class TutorialsView extends Component {
           </div>
         </div>
 
-        <div class="tutorials-layout">
-          <aside class="tutorials-catalog-col" aria-label="Video catalog" data-tut-catalog-list>
-            ${this.renderCatalogCardsHtml(videos)}
-          </aside>
-          <div class="tutorials-detail-col" data-tut-detail-host>
-            ${this.renderPlayerHtml(selected)}
-          </div>
+        <div class="tutorials-grid" aria-label="Video catalog" data-tut-catalog-list>
+          ${this.renderCatalogCardsHtml(videos)}
         </div>
       </div>`;
   }
