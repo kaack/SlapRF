@@ -698,6 +698,7 @@ export class RacesView extends Component {
   private activeTab: WorkspaceTab = "edit";
   private desktopSetupView: DesktopSetupViewMode = loadStoredDesktopSetupView();
   private showSetupViewIntro = false;
+  private setupTourOverlayEl: HTMLElement | null = null;
   private prevRenderedSetupView: "" | DesktopSetupViewMode = "";
   private readonly desktopTableUi: DesktopRaceTableUiState =
     createDefaultDesktopRaceTableState();
@@ -876,6 +877,7 @@ export class RacesView extends Component {
     this.isViewActive = false;
     this.dismissAutoPromptTemplateModal();
     this.showSetupViewIntro = false;
+    this.removeSetupTourOverlay();
     closeActiveRoundModal();
     closeActiveDesktopTableModal();
     closeActiveMobileEditorSheet();
@@ -1144,6 +1146,7 @@ export class RacesView extends Component {
         window.clearTimeout(deferredStoreRenderTimer);
         deferredStoreRenderTimer = null;
       }
+      this.removeSetupTourOverlay();
       this.dismissAutoPromptTemplateModal();
       closeActiveRoundModal();
       closeActiveDesktopTableModal();
@@ -3123,6 +3126,7 @@ export class RacesView extends Component {
     if (!this.isViewActive || this.showDirectory) return;
     if (this.activeTab === "edit" && !nowMobile) {
       drawBracketWires(this.el, this.currentRace, this.bktUi);
+      this.syncSetupTourSpotlightDom();
     } else if (this.activeTab === "control" && this.showGraphOnControl) {
       drawBracketWires(this.el, this.currentRace, this.bktUi);
     }
@@ -4953,6 +4957,16 @@ export class RacesView extends Component {
   };
 
   private handleGlobalKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === "Escape" && this.showSetupViewIntro) {
+      e.preventDefault();
+      e.stopPropagation();
+      markSetupViewIntroSeen();
+      this.showSetupViewIntro = false;
+      this.removeSetupTourOverlay();
+      this.lastSig = "";
+      this.render();
+      return;
+    }
     if (!this.isViewActive || this.showDirectory) return;
     if (document.querySelector(".slaprf-modal-backdrop")) return;
     if (e.key === "Escape" && this.showSetupViewIntro) {
@@ -7748,32 +7762,172 @@ export class RacesView extends Component {
       </div>`;
   }
 
+  private removeSetupTourOverlay(): void {
+    if (this.setupTourOverlayEl) {
+      this.setupTourOverlayEl.remove();
+      this.setupTourOverlayEl = null;
+    }
+  }
+
+  private syncSetupTourSpotlightDom(): void {
+    const shouldShow =
+      !this.disposed &&
+      this.isViewActive &&
+      !this.showDirectory &&
+      this.activeTab === "edit" &&
+      this.showSetupViewIntro &&
+      !this.isMobileViewport() &&
+      !document.querySelector(".slaprf-modal-backdrop");
+
+    if (!shouldShow) {
+      this.removeSetupTourOverlay();
+      return;
+    }
+    const switcher = this.el.querySelector<HTMLElement>("[data-setup-view-switcher]");
+    if (!switcher) {
+      this.removeSetupTourOverlay();
+      return;
+    }
+
+    const measureAndPlace = (): void => {
+      if (
+        this.disposed ||
+        !this.isViewActive ||
+        this.showDirectory ||
+        this.activeTab !== "edit" ||
+        !this.showSetupViewIntro ||
+        this.isMobileViewport() ||
+        document.querySelector(".slaprf-modal-backdrop")
+      ) {
+        this.removeSetupTourOverlay();
+        return;
+      }
+      const sw = this.el.querySelector<HTMLElement>("[data-setup-view-switcher]");
+      if (!sw) {
+        this.removeSetupTourOverlay();
+        return;
+      }
+      const rect = sw.getBoundingClientRect();
+      const vw = window.innerWidth || 1280;
+      const spotLeft = rect.width > 0 ? Math.max(6, Math.round(rect.left - 8)) : vw - 160;
+      const spotTop = rect.height > 0 ? Math.max(6, Math.round(rect.top - 6)) : 120;
+      const spotW = rect.width > 0 ? Math.round(rect.width + 16) : 136;
+      const spotH = rect.height > 0 ? Math.round(rect.height + 12) : 42;
+      const spotRight = spotLeft + spotW;
+      const spotBottom = spotTop + spotH;
+      const cardW = Math.min(356, Math.max(280, vw - 28));
+      const cardRight = Math.max(14, Math.min(vw - cardW - 14, Math.round(vw - spotRight - 2)));
+      const cardLeft = vw - cardRight - cardW;
+      const spotCenterX = spotLeft + spotW * 0.5;
+      const arrowLeft = Math.max(24, Math.min(cardW - 24, Math.round(spotCenterX - cardLeft - 6)));
+      const otherModeLabel = this.desktopSetupView === "graph" ? "Table" : "Graph";
+
+      if (!this.setupTourOverlayEl) {
+        const ov = document.createElement("div");
+        ov.className = "rc-setup-tour-overlay";
+        ov.setAttribute("data-setup-view-coachmark", "");
+        ov.setAttribute("role", "dialog");
+        ov.setAttribute("aria-label", "Switch between Graph and Table view");
+        ov.addEventListener("click", (ev) => {
+          const t = ev.target as HTMLElement | null;
+          if (!t) return;
+          const actBtn = t.closest<HTMLElement>("[data-setup-intro-act]");
+          if (actBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const act = actBtn.dataset.setupIntroAct;
+            markSetupViewIntroSeen();
+            this.showSetupViewIntro = false;
+            this.removeSetupTourOverlay();
+            if (act === "switch-other") {
+              const nextView: DesktopSetupViewMode =
+                this.desktopSetupView === "graph" ? "table" : "graph";
+              if (this.desktopSetupView === "graph") {
+                this.saveCurrentCamera();
+              }
+              this.desktopSetupView = nextView;
+              persistDesktopSetupView(nextView);
+              this.lastSig = "";
+              this.render();
+              this.triggerDesktopWorkspaceFade(true);
+            } else {
+              this.lastSig = "";
+              this.render();
+            }
+            return;
+          }
+          if (t.hasAttribute("data-setup-tour-scrim")) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            markSetupViewIntroSeen();
+            this.showSetupViewIntro = false;
+            this.removeSetupTourOverlay();
+            this.lastSig = "";
+            this.render();
+          }
+        });
+        document.body.appendChild(ov);
+        this.setupTourOverlayEl = ov;
+      }
+
+      const ov = this.setupTourOverlayEl;
+      if (ov.dataset.renderedMode !== this.desktopSetupView) {
+        ov.dataset.renderedMode = this.desktopSetupView;
+        ov.innerHTML = `
+          <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="top"></div>
+          <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="bottom"></div>
+          <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="left"></div>
+          <div class="rc-setup-tour-scrim" data-setup-tour-scrim data-tour-part="right"></div>
+          <div class="rc-setup-tour-cutout" data-tour-part="cutout"></div>
+          <div class="rc-setup-tour-card" data-tour-part="card">
+            <div class="rc-setup-tour-arrow" data-tour-part="arrow" aria-hidden="true"></div>
+            <div class="rc-setup-coach-head">
+              <div class="rc-setup-tour-title-wrap">
+                <span class="rc-setup-tour-pill">GUIDED TIP</span>
+                <strong>Switch Between Graph &amp; Table View</strong>
+              </div>
+              <button type="button" class="rc-setup-coach-close" data-setup-intro-act="dismiss" aria-label="Dismiss guide" title="Dismiss">${icons.close(14)}</button>
+            </div>
+            <p class="rc-setup-tour-lead">Here is where you switch between the two ways to configure your race:</p>
+            <div class="rc-setup-coach-modes">
+              <div class="rc-setup-coach-item ${this.desktopSetupView === "graph" ? "is-current" : ""}">
+                <strong>Graph View</strong>
+                <span>Move round cards visually and drag wires between rounds.</span>
+              </div>
+              <div class="rc-setup-coach-item ${this.desktopSetupView === "table" ? "is-current" : ""}">
+                <strong>Table View</strong>
+                <span>Edit side-by-side round columns with heats stacked in each column.</span>
+              </div>
+            </div>
+            <div class="rc-setup-coach-foot">
+              <button type="button" class="btn btn-ghost btn-xs" data-setup-intro-act="switch-other">Try ${otherModeLabel} View</button>
+              <button type="button" class="btn btn-armed btn-xs" data-setup-intro-act="dismiss">Got it</button>
+            </div>
+          </div>`;
+      }
+
+      const partTop = ov.querySelector<HTMLElement>('[data-tour-part="top"]');
+      const partBot = ov.querySelector<HTMLElement>('[data-tour-part="bottom"]');
+      const partLeft = ov.querySelector<HTMLElement>('[data-tour-part="left"]');
+      const partRight = ov.querySelector<HTMLElement>('[data-tour-part="right"]');
+      const partCutout = ov.querySelector<HTMLElement>('[data-tour-part="cutout"]');
+      const partCard = ov.querySelector<HTMLElement>('[data-tour-part="card"]');
+      const partArrow = ov.querySelector<HTMLElement>('[data-tour-part="arrow"]');
+      if (partTop) partTop.style.cssText = `left:0;right:0;top:0;height:${spotTop}px`;
+      if (partBot) partBot.style.cssText = `left:0;right:0;top:${spotBottom}px;bottom:0`;
+      if (partLeft) partLeft.style.cssText = `left:0;width:${spotLeft}px;top:${spotTop}px;height:${spotH}px`;
+      if (partRight) partRight.style.cssText = `left:${spotRight}px;right:0;top:${spotTop}px;height:${spotH}px`;
+      if (partCutout) partCutout.style.cssText = `left:${spotLeft}px;top:${spotTop}px;width:${spotW}px;height:${spotH}px`;
+      if (partCard) partCard.style.cssText = `top:${spotBottom + 14}px;right:${cardRight}px;width:${cardW}px`;
+      if (partArrow) partArrow.style.cssText = `left:${arrowLeft}px`;
+    };
+
+    measureAndPlace();
+    requestAnimationFrame(measureAndPlace);
+  }
+
   private renderDesktopSetupViewToggle(): string {
     const showCoach = this.showSetupViewIntro && !this.isMobileViewport();
-    const otherModeLabel = this.desktopSetupView === "graph" ? "Table" : "Graph";
-    const coachmarkHtml = showCoach
-      ? `<div class="rc-setup-view-coachmark" data-setup-view-coachmark role="region" aria-label="Setup view mode guide">
-          <div class="rc-setup-coach-arrow" aria-hidden="true"></div>
-          <div class="rc-setup-coach-head">
-            <strong>Two Ways to Set Up Rounds</strong>
-            <button type="button" class="rc-setup-coach-close" data-setup-intro-act="dismiss" aria-label="Dismiss guide" title="Dismiss">${icons.close(13)}</button>
-          </div>
-          <div class="rc-setup-coach-modes">
-            <div class="rc-setup-coach-item ${this.desktopSetupView === "graph" ? "is-current" : ""}">
-              <strong>Graph</strong>
-              <span>Move round cards freely and wire progression lines visually.</span>
-            </div>
-            <div class="rc-setup-coach-item ${this.desktopSetupView === "table" ? "is-current" : ""}">
-              <strong>Table</strong>
-              <span>Manage side-by-side round columns with heats stacked in each column.</span>
-            </div>
-          </div>
-          <div class="rc-setup-coach-foot">
-            <button type="button" class="btn btn-ghost btn-xs" data-setup-intro-act="switch-other">Try ${otherModeLabel} View</button>
-            <button type="button" class="btn btn-armed btn-xs" data-setup-intro-act="dismiss">Got it</button>
-          </div>
-        </div>`
-      : "";
     return `
       <div class="rc-setup-view-wrap ${showCoach ? "has-coachmark" : ""}">
         <div
@@ -7798,7 +7952,6 @@ export class RacesView extends Component {
             title="Switch to Table view"
           >Table</button>
         </div>
-        ${coachmarkHtml}
       </div>`;
   }
 
@@ -11755,6 +11908,11 @@ export class RacesView extends Component {
   }
 
   private render(): void {
+    this.renderInner();
+    this.syncSetupTourSpotlightDom();
+  }
+
+  private renderInner(): void {
     this.raceSignalsChartEl?.remove();
     this.raceTrackEl?.remove();
     this.raceAnalyticsEl?.remove();

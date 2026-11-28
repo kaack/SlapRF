@@ -26367,47 +26367,112 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
 }
 
 .rc-setup-view-toggle.has-coachmark-highlight {
-  border-color: var(--accent, #38bdf8);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+  border-color: #d4ff3a;
+  box-shadow: 0 0 0 2px rgba(212, 255, 58, 0.25);
 }
 
-.rc-setup-view-coachmark {
-  position: absolute;
-  top: calc(100% + 11px);
-  right: -6px;
-  width: 308px;
-  padding: 12px 13px;
+.rc-setup-tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  pointer-events: none;
+  animation: slaprf-ws-tab-fade 0.2s ease-out both;
+}
+
+.rc-setup-tour-scrim {
+  position: fixed;
+  background: rgba(6, 9, 15, 0.72);
+  backdrop-filter: blur(4.5px);
+  -webkit-backdrop-filter: blur(4.5px);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.rc-setup-tour-cutout {
+  position: fixed;
   border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.48);
+  border: 2px solid #d4ff3a;
+  box-shadow:
+    0 0 0 4px rgba(212, 255, 58, 0.18),
+    0 8px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.rc-setup-tour-card {
+  position: fixed;
+  padding: 15px 16px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 255, 58, 0.45);
   background: var(--surface, #141821);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  z-index: 260;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
   text-align: left;
   color: var(--text);
+  pointer-events: auto;
 }
 
-.rc-setup-coach-arrow {
+.rc-setup-tour-arrow {
   position: absolute;
-  top: -6px;
-  right: 54px;
-  width: 10px;
-  height: 10px;
+  top: -7px;
+  width: 12px;
+  height: 12px;
   background: var(--surface, #141821);
-  border-top: 1px solid rgba(56, 189, 248, 0.48);
-  border-left: 1px solid rgba(56, 189, 248, 0.48);
+  border-top: 1px solid rgba(212, 255, 58, 0.45);
+  border-left: 1px solid rgba(212, 255, 58, 0.45);
   transform: rotate(45deg);
+}
+
+.rc-setup-tour-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rc-setup-tour-pill {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: rgba(212, 255, 58, 0.16);
+  color: #d4ff3a;
+}
+
+html[data-theme="light"] .rc-setup-tour-pill {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+html[data-theme="light"] .rc-setup-tour-cutout {
+  border-color: #2563eb;
+  box-shadow:
+    0 0 0 4px rgba(37, 99, 235, 0.18),
+    0 8px 28px rgba(15, 23, 42, 0.28);
+}
+
+html[data-theme="light"] .rc-setup-tour-card,
+html[data-theme="light"] .rc-setup-tour-arrow {
+  border-color: rgba(37, 99, 235, 0.4);
+}
+
+.rc-setup-tour-lead {
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--text-2);
 }
 
 .rc-setup-coach-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
 }
 
 .rc-setup-coach-head strong {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
 }
