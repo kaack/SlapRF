@@ -209,8 +209,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.",
       "youtubeVideoId": "",
-      "durationSec": 307,
-      "durationLabel": "5:07",
+      "durationSec": 302,
+      "durationLabel": "5:02",
       "steps": [
         {
           "id": "create-and-setup-format",
@@ -221,14 +221,14 @@
         },
         {
           "id": "connect-single-elim-and-seeding",
-          "startSec": 50,
+          "startSec": 51,
           "badge": "STEP 2 · CONNECT SINGLE ELIM & SEEDING RULES",
           "caption": "Wire Open Qualifier into Single Elimination and inspect top-seed cutline, ranking metric, and snake seeding",
           "narration": "Connect Open Qualifier into a Single Elimination bracket, set a Top 6 cutline, and inspect how ranking and snake seeding assign qualifier seeds into Round 1 heats."
         },
         {
           "id": "track-and-pilots",
-          "startSec": 95,
+          "startSec": 96,
           "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
           "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
           "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup."
@@ -249,7 +249,7 @@
         },
         {
           "id": "complete-and-seed-single-elim",
-          "startSec": 217,
+          "startSec": 213,
           "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
           "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
           "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat."

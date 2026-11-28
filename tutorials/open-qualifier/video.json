@@ -11,8 +11,8 @@
   "thumbnailFile": "open-qualifier-thumbnail.png",
   "introTitle": "Running an\nOpen Qualifier",
   "introNarration": "In this tutorial, I will show you how to set up and run an Open Qualifier, queue and re-queue walk-up heats on sticky VTX channels, and seed your top qualifiers into Single Elimination.",
-  "durationSec": 307,
-  "durationLabel": "5:07",
+  "durationSec": 302,
+  "durationLabel": "5:02",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -173,7 +173,7 @@
     },
     {
       "id": "connect-single-elim-and-seeding",
-      "startSec": 50,
+      "startSec": 51,
       "badge": "STEP 2 · CONNECT SINGLE ELIM & SEEDING RULES",
       "caption": "Wire Open Qualifier into Single Elimination and inspect top-seed cutline, ranking metric, and snake seeding",
       "narration": "Connect Open Qualifier into a Single Elimination bracket, set a Top 6 cutline, and inspect how ranking and snake seeding assign qualifier seeds into Round 1 heats.",
@@ -285,7 +285,7 @@
     },
     {
       "id": "track-and-pilots",
-      "startSec": 95,
+      "startSec": 96,
       "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
       "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
       "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup.",
@@ -471,20 +471,21 @@
       "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2.",
       "beats": [
         {
-          "stageDirection": "Click Run where Open Qualifier Heat 1 is staged, and mute lap callouts for this simulated demo.",
+          "stageDirection": "Click Run immediately so Open Qualifier Heat 1 is visible, then click the megaphone toggle to mute lap callouts for this simulated demo.",
           "narration": "Open Run, where Open Qualifier Heat 1 is staged. For this simulated demo, I am going to mute lap announcements, though you typically keep them on during qualifiers.",
-          "actionTiming": "after_narration",
           "holdMs": 400,
           "actions": [
             {
               "type": "click",
               "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
-              "pauseBeforeMs": 220,
-              "pauseAfterMs": 300
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 340
             },
             {
               "type": "click",
               "selector": "button[data-toggle-race-lap-callouts]",
+              "atMs": 3200,
+              "glideMs": 500,
               "pauseAfterMs": 320
             }
           ]
@@ -582,7 +583,7 @@
     },
     {
       "id": "complete-and-seed-single-elim",
-      "startSec": 217,
+      "startSec": 213,
       "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
       "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
       "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat.",
