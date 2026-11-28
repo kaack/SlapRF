@@ -26651,14 +26651,16 @@ html[data-theme="light"] .rc-setup-wizard-remember input[type="checkbox"]:checke
 .rc-setup-tour-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 7, 14, 0.78);
-  backdrop-filter: blur(14px) saturate(0.82);
-  -webkit-backdrop-filter: blur(14px) saturate(0.82);
+  background: rgba(2, 4, 8, 0.94);
+  backdrop-filter: blur(22px) brightness(0.24) saturate(0.75);
+  -webkit-backdrop-filter: blur(22px) brightness(0.24) saturate(0.75);
   pointer-events: none;
 }
 
 html[data-theme="light"] .rc-setup-tour-backdrop {
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(6, 10, 18, 0.88);
+  backdrop-filter: blur(22px) brightness(0.38) saturate(0.8);
+  -webkit-backdrop-filter: blur(22px) brightness(0.38) saturate(0.8);
 }
 
 .rc-setup-tour-scrim {
@@ -26751,7 +26753,7 @@ html[data-theme="light"] .rc-setup-tour-bubble-text strong {
 .rc-setup-tour-bubble-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
 }
 

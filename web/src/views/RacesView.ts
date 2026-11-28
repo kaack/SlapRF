@@ -188,7 +188,7 @@ const CANVAS_LAYOUT_STORAGE_KEY = "slaprf.rc.canvasPanels.v13";
 const RACE_CAMERAS_STORAGE_KEY = "slaprf.rc.cameras.v2";
 const DESKTOP_SETUP_VIEW_STORAGE_KEY = "slaprf.rc.setupView.v1";
 export const SETUP_VIEW_INTRO_STORAGE_KEY = "slaprf.rc.setupViewRemembered.v1";
-export const SETUP_SWITCHER_BUBBLE_SEEN_KEY = "slaprf.rc.setupSwitcherBubbleSeen.v1";
+export const SETUP_SWITCHER_BUBBLE_SEEN_KEY = "slaprf.rc.setupSwitcherBubbleSeen.v2";
 
 function hasSeenSetupViewIntro(): boolean {
   try {
@@ -8140,7 +8140,6 @@ export class RacesView extends Component {
 
       const maskSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}"><defs><mask id="spot"><rect width="100%" height="100%" fill="white"/><rect x="${spotLeft}" y="${spotTop}" width="${spotW}" height="${spotH}" rx="${spotRadius}" ry="${spotRadius}" fill="black"/></mask></defs><rect width="100%" height="100%" fill="black" mask="url(#spot)"/></svg>`;
       const maskUrl = `url("data:image/svg+xml,${encodeURIComponent(maskSvg)}")`;
-      const otherModeLabel = this.desktopSetupView === "graph" ? "Table" : "Graph";
 
       if (!this.setupTourOverlayEl) {
         const ov = document.createElement("div");
@@ -8205,9 +8204,8 @@ export class RacesView extends Component {
           <svg class="rc-setup-tour-arrow-svg" data-tour-part="arrow-svg" aria-hidden="true"></svg>
           <div class="rc-setup-tour-bubble" data-tour-part="card">
             <strong class="rc-setup-tour-bubble-title">Want to switch views later?</strong>
-            <p class="rc-setup-tour-bubble-text">By the way, if you ever want to switch to <strong>${otherModeFull}</strong> or come back here, this is where you switch.</p>
+            <p class="rc-setup-tour-bubble-text">You can click right here anytime to switch to <strong>${otherModeFull}</strong> or back.</p>
             <div class="rc-setup-tour-bubble-actions">
-              <button type="button" class="rc-setup-tour-bubble-link" data-setup-intro-act="switch-other">Switch to ${otherModeLabel}</button>
               <button type="button" class="rc-setup-tour-bubble-btn" data-setup-intro-act="dismiss">Got it</button>
             </div>
           </div>`;

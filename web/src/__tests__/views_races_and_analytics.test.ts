@@ -3505,7 +3505,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       // 6. Centered Setup View Wizard ("Visual Nodes" vs "Table Format") always opens until "Remember my choice" is checked,
       //    while the right-side callout bubble shows only once and never reappears after dismissal.
       window.localStorage.removeItem("slaprf.rc.setupViewRemembered.v1");
-      window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v1");
+      window.localStorage.removeItem("slaprf.rc.setupSwitcherBubbleSeen.v2");
       (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
       const wizOv = document.querySelector<HTMLElement>(".rc-setup-view-wizard-overlay[data-setup-view-wizard]");
       expect(wizOv).not.toBeNull();
@@ -3524,11 +3524,12 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(tourOv).not.toBeNull();
       expect(tourOv!.querySelector(".rc-setup-tour-backdrop")).not.toBeNull();
       expect(tourOv!.querySelector(".rc-setup-tour-bubble")).not.toBeNull();
-      expect(tourOv!.textContent).toContain("this is where you switch");
+      expect(tourOv!.querySelector('[data-setup-intro-act="switch-other"]')).toBeNull();
+      expect(tourOv!.textContent).toContain("click right here anytime");
       tourOv!.querySelector<HTMLButtonElement>('[data-setup-intro-act="dismiss"]')!.click();
       expect(document.querySelector(".rc-setup-tour-overlay")).toBeNull();
       expect(window.localStorage.getItem("slaprf.rc.setupViewRemembered.v1")).toBeNull();
-      expect(window.localStorage.getItem("slaprf.rc.setupSwitcherBubbleSeen.v1")).toBe("1");
+      expect(window.localStorage.getItem("slaprf.rc.setupSwitcherBubbleSeen.v2")).toBe("1");
 
       // Prompting again still opens the wizard, and confirming does NOT re-show the dismissed callout bubble!
       (view as unknown as { maybeShowSetupViewIntroCoachmark: () => void }).maybeShowSetupViewIntroCoachmark();
