@@ -7941,7 +7941,6 @@ export class RacesView extends Component {
       <div class="rc-setup-view-wizard-dialog card">
         <div class="rc-setup-view-wizard-head">
           <div class="rc-setup-view-wizard-title-row">
-            <span class="rc-setup-view-wizard-icon">${icons.layers(18)}</span>
             <div>
               <h3>How would you like to configure this race?</h3>
               <p>Choose your preferred layout for editing rounds and heats.</p>
@@ -8049,7 +8048,7 @@ export class RacesView extends Component {
             <span>Remember my choice, don't ask me again</span>
           </label>
           <button type="button" class="btn btn-armed" data-setup-view-confirm>
-            ${icons.check(15)}<span>${confirmLabel}</span>
+            <span>${confirmLabel}</span>
           </button>
         </div>
       </div>`;
