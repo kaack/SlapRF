@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -1107,9 +1108,14 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 	hasOutPortal := e.findRoundByIDLocked(outPortalID) != nil
 	hasInPortal := len(race.IncomingStageConnections(&e.raceState, stageIdx)) > 0 && e.findRoundByIDLocked(inPortalID) != nil
 
-	origQualSet := make(map[string]bool, len(qualRounds))
-	for _, qr := range qualRounds {
+	origQualCount := len(qualRounds)
+	origQualSet := make(map[string]bool, origQualCount)
+	var lastOrigQual *domain.RaceRound
+	for i := range qualRounds {
+		qr := qualRounds[i]
 		origQualSet[qr.ID] = true
+		cp := qr
+		lastOrigQual = &cp
 	}
 	var savedCutConns []domain.RoundConnection
 	for _, c := range e.raceState.Connections {
@@ -1201,7 +1207,8 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 		qualRounds = append(qualRounds, nr)
 	}
 
-	// 3. Normalize Round & Column numbering + round metadata on `qualRounds`
+	// 3. Normalize Round & Column numbering + canvas positions on `qualRounds`, and shift downstream rounds so added qualifying rounds never overlap Finals/bracket cards
+	const qualColStrideX = 456.0
 	qualIDSet := make(map[string]int, len(qualRounds))
 	for idx := range qualRounds {
 		rid := qualRounds[idx].ID
@@ -1224,8 +1231,73 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 			}
 		} else {
 			rPtr.SeedSource = ""
+			if !rPtr.HasPos {
+				prevQ := qualRounds[idx-1]
+				if prevQ.HasPos {
+					rPtr.HasPos = true
+					rPtr.PosX = prevQ.PosX + qualColStrideX
+					rPtr.PosY = prevQ.PosY
+				} else if lastOrigQual != nil && lastOrigQual.HasPos {
+					rPtr.HasPos = true
+					rPtr.PosX = lastOrigQual.PosX + float64(idx-(origQualCount-1))*qualColStrideX
+					rPtr.PosY = lastOrigQual.PosY
+				}
+			}
 		}
 		qualRounds[idx] = *rPtr
+	}
+
+	deltaQualCols := len(qualRounds) - origQualCount
+	if deltaQualCols != 0 {
+		var lastQualHasPos bool
+		var lastQualPosX float64
+		if len(qualRounds) > 0 && qualRounds[len(qualRounds)-1].HasPos {
+			lastQualHasPos = true
+			lastQualPosX = qualRounds[len(qualRounds)-1].PosX
+		}
+		// Compute minimum X among downstream non-qualifying rounds before shifting so relative bracket spacing is preserved even if cards were close
+		shiftPx := float64(deltaQualCols) * qualColStrideX
+		if deltaQualCols > 0 && lastQualHasPos {
+			minDownstreamX := math.Inf(1)
+			for i := range e.raceState.Rounds {
+				r := &e.raceState.Rounds[i]
+				if r.StageIndex != stageIdx {
+					continue
+				}
+				if _, isQ := qualIDSet[r.ID]; isQ || domain.IsStagePilotsInID(r.ID) || domain.IsStageHandoffInID(r.ID) || domain.IsOpenQualRoundID(r.ID) {
+					continue
+				}
+				if r.HasPos && r.PosX+shiftPx < minDownstreamX {
+					minDownstreamX = r.PosX + shiftPx
+				}
+			}
+			wantMinX := lastQualPosX + qualColStrideX
+			if !math.IsInf(minDownstreamX, 1) && minDownstreamX < wantMinX {
+				shiftPx += wantMinX - minDownstreamX
+			}
+		}
+		for i := range e.raceState.Rounds {
+			r := &e.raceState.Rounds[i]
+			if r.StageIndex != stageIdx {
+				continue
+			}
+			if _, isQ := qualIDSet[r.ID]; isQ || domain.IsStagePilotsInID(r.ID) || domain.IsStageHandoffInID(r.ID) || domain.IsOpenQualRoundID(r.ID) {
+				continue
+			}
+			nextCol := r.Column + deltaQualCols
+			if nextCol < len(qualRounds)+1 {
+				nextCol = len(qualRounds) + 1
+			}
+			r.Column = nextCol
+			if r.HasPos {
+				r.PosX += shiftPx
+			}
+			for hi := range e.raceState.Heats {
+				if e.raceState.Heats[hi].RoundID == r.ID {
+					e.raceState.Heats[hi].Column = r.Column
+				}
+			}
+		}
 	}
 	if hasOutPortal {
 		if outPtr := e.findRoundByIDLocked(outPortalID); outPtr != nil {

@@ -4661,7 +4661,10 @@ export function handleBracketEditEvent(
       const stageIdx = Number(actionBtn.dataset.stageIdx) || resolveEventStage();
       const curRace = getRace();
       const positions = collectStageRoundPositions(target, curRace, stageIdx, ui);
-      if (ui) ui.openNodeMenuId = "";
+      if (ui) {
+        ui.openNodeMenuId = "";
+        ui.optimisticPositions.clear();
+      }
       void api
         .bracketEdit({ action: "add_qualifying_round", stageIndex: stageIdx, positions })
         .catch(reportErr);

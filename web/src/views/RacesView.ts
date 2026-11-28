@@ -1109,7 +1109,41 @@ export class RacesView extends Component {
       (msg) => this.reportErr(msg)
     );
 
+    let pointerPressActiveUntil = 0;
+    let deferredStoreRenderTimer: number | null = null;
+    const onButtonPointerDown = (ev: PointerEvent): void => {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      const t = ev.target as HTMLElement | null;
+      if (t?.closest("button, a, [role='button'], summary")) {
+        pointerPressActiveUntil = performance.now() + 450;
+      }
+    };
+    const onWindowPointerRelease = (): void => {
+      if (pointerPressActiveUntil <= 0) return;
+      pointerPressActiveUntil = 0;
+      if (deferredStoreRenderTimer !== null) {
+        window.clearTimeout(deferredStoreRenderTimer);
+        deferredStoreRenderTimer = null;
+      }
+      window.setTimeout(() => {
+        if (!this.disposed && this.isViewActive) {
+          this.renderIfNeeded();
+          this.updateLiveClockDom();
+        }
+      }, 0);
+    };
+    el.addEventListener("pointerdown", onButtonPointerDown, true);
+    window.addEventListener("pointerup", onWindowPointerRelease, true);
+    window.addEventListener("pointercancel", onWindowPointerRelease, true);
+
     this.onDispose(() => {
+      el.removeEventListener("pointerdown", onButtonPointerDown, true);
+      window.removeEventListener("pointerup", onWindowPointerRelease, true);
+      window.removeEventListener("pointercancel", onWindowPointerRelease, true);
+      if (deferredStoreRenderTimer !== null) {
+        window.clearTimeout(deferredStoreRenderTimer);
+        deferredStoreRenderTimer = null;
+      }
       this.dismissAutoPromptTemplateModal();
       closeActiveRoundModal();
       closeActiveDesktopTableModal();
@@ -1169,6 +1203,20 @@ export class RacesView extends Component {
           !active.hasAttribute("data-live-safe")
         ) {
           this.updateLiveClockDom();
+          return;
+        }
+        if (pointerPressActiveUntil > performance.now()) {
+          this.updateLiveClockDom();
+          if (deferredStoreRenderTimer === null) {
+            const waitMs = Math.max(16, Math.ceil(pointerPressActiveUntil - performance.now()) + 12);
+            deferredStoreRenderTimer = window.setTimeout(() => {
+              deferredStoreRenderTimer = null;
+              if (!this.disposed && this.isViewActive) {
+                this.renderIfNeeded();
+                this.updateLiveClockDom();
+              }
+            }, waitMs);
+          }
           return;
         }
         if (this.pendingRouteTarget && this.store.hasHydrated) {

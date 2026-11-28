@@ -363,9 +363,9 @@ describe("widgets/PilotSlotsEditor & TrackEditor — Global Pilots & Course Line
     }
   });
 
-  it("defaults 1-gate TrackEditor to Single Timer mode (hiding unassigned tray) and expands Splits on toggle", async () => {
+  it("defaults 1-gate TrackEditor to Single Timer mode (same track line without unassigned tray) and reveals unassigned timers on Multiple Timers", async () => {
     const store = makeStore({
-      gates: [makeGate(1, { name: "Start/Finish", role: "START_FINISH", assignedTimerId: 1, trackOrder: 0 })],
+      gates: [],
       timers: [
         makeDetectedTimer(1, { timerLabel: "H1", isHub: true, online: true }),
         makeDetectedTimer(2, { timerLabel: "T1", isHub: false, online: true }),
@@ -376,26 +376,20 @@ describe("widgets/PilotSlotsEditor & TrackEditor — Global Pilots & Course Line
     const editor = new TrackEditor(root.querySelector("#track-single-host")!, store, api);
 
     try {
-      expect(root.querySelector("[data-single-timer-card]")).not.toBeNull();
+      await flushMicrotasks();
+      const singleBtn = root.querySelector<HTMLButtonElement>("[data-track-mode='single']")!;
+      const multiBtn = root.querySelector<HTMLButtonElement>("[data-track-mode='multi']")!;
+      expect(singleBtn.textContent?.trim()).toBe("Single Timer");
+      expect(multiBtn.textContent?.trim()).toBe("Multiple Timers");
+
+      // Auto-binds T1 onto the standard course line without rendering the unassigned tray
+      expect(calls.some((c) => c.method === "addTrackNode" && c.args[1] === 2)).toBe(true);
+      expect(root.querySelector("[data-track-line]")).not.toBeNull();
       expect(root.querySelector("[data-unassigned-tray]")).toBeNull();
-      expect(root.querySelectorAll(".gate-line-item[data-gate]")).toHaveLength(1);
 
-      const sel = root.querySelector<HTMLSelectElement>("[data-single-timer-select]")!;
-      expect(sel).not.toBeNull();
-      sel.value = "2";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      multiBtn.click();
       await flushMicrotasks();
-      expect(
-        calls.some(
-          (c) =>
-            c.method === "updateTrackNode" &&
-            (c.args[0] as { assignedTimerId?: number }).assignedTimerId === 2
-        )
-      ).toBe(true);
-
-      root.querySelector<HTMLButtonElement>("[data-track-mode='multi']")!.click();
-      await flushMicrotasks();
-      expect(root.querySelector("[data-single-timer-card]")).toBeNull();
+      expect(root.querySelector("[data-track-line]")).not.toBeNull();
       expect(root.querySelector("[data-unassigned-tray]")).not.toBeNull();
     } finally {
       editor.destroy();

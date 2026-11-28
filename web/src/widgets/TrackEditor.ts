@@ -75,6 +75,7 @@ export class TrackEditor extends Component {
   private suppressNextTrackClick = false;
   private modeOverride: "single" | "multi" | null = null;
   private seenMultiNodes = false;
+  private autoBindingSingleTimer = false;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient, opts: TrackEditorOptions = {}) {
     super(el);
@@ -291,17 +292,19 @@ export class TrackEditor extends Component {
   }
 
   private pickPreferredSingleTimer(nodes: TrackNode[], detected: DetectedTimer[]): DetectedTimer | undefined {
-    const onlineHub = detected.find((d) => d.isHub && this.isTimerActive(d));
-    if (onlineHub) return onlineHub;
     const startNode = nodes.find((n) => n.role === "START_FINISH") ?? nodes[0];
     const startTimerId = startNode?.assignedTimerId ?? 0;
     if (startTimerId > 0) {
       const matched = detected.find((d) => d.timerId === startTimerId);
       if (matched) return matched;
     }
-    const anyHub = detected.find((d) => d.isHub);
-    if (anyHub) return anyHub;
-    return detected.find((d) => this.isTimerActive(d)) ?? detected[0];
+    const onlineSpoke = detected.find((d) => !d.isHub && this.isTimerActive(d));
+    if (onlineSpoke) return onlineSpoke;
+    const onlineHub = detected.find((d) => d.isHub && this.isTimerActive(d));
+    if (onlineHub) return onlineHub;
+    const anySpoke = detected.find((d) => !d.isHub);
+    if (anySpoke) return anySpoke;
+    return detected[0];
   }
 
   private async switchToSingleTimerMode(): Promise<void> {
@@ -359,85 +362,6 @@ export class TrackEditor extends Component {
     this.render(true);
   }
 
-  private renderSingleTimerStage(
-    node: TrackNode | undefined,
-    detected: DetectedTimer[],
-    readOnly: boolean
-  ): string {
-    const assignedId = node?.assignedTimerId ?? 0;
-    const hasTimer = Boolean(node && assignedId > 0);
-    const tiedTimer = hasTimer ? detected.find((d) => d.timerId === assignedId) : undefined;
-    const shortCode = hasTimer ? this.formatTimerShortCode(assignedId, detected, node?.timerLabel) : "—";
-    const color = hasTimer ? timerColor(this.store, assignedId) : "#64748b";
-    const isOnline = hasTimer ? this.isTimerActive(tiedTimer, node) : false;
-    const preferred = !hasTimer ? this.pickPreferredSingleTimer([], detected) : undefined;
-    const preferredCode = preferred ? this.formatTimerShortCode(preferred.timerId, detected, preferred.timerLabel) : "";
-
-    const puckHtml = node
-      ? `<div
-          class="gate-line-item is-start is-single-mode ${hasTimer ? "has-timer" : "is-empty-gate"} ${hasTimer && !isOnline ? "is-offline" : ""}"
-          data-gate="${node.gateId}"
-          data-assigned-timer="${assignedId}"
-          data-timer-color="${color}"
-          style="--c:${color}"
-        >
-          <span class="gate-node-circle ${hasTimer ? (isOnline ? "is-filled" : "is-filled is-offline") : "is-unassigned"}">
-            ${hasTimer ? `<span class="gate-node-timer-code mono">${esc(shortCode)}</span>` : `<span class="gate-node-empty-label"></span>`}
-          </span>
-        </div>`
-      : `<div class="gate-line-item is-empty-placeholder is-single-mode" data-empty-placeholder>
-          <span class="gate-node-circle is-unassigned is-empty-slot-circle">
-            <span class="gate-node-empty-label"></span>
-          </span>
-        </div>`;
-
-    const copyHtml = hasTimer
-      ? `<div class="gate-single-timer-copy">
-          <strong>Start / Finish Gate · ${esc(shortCode)}${tiedTimer?.isHub ? " (Hub)" : ""}${isOnline ? "" : " · Offline"}</strong>
-          <span class="gate-single-timer-sub"><span class="rc-lbl-full">Every pass over ${esc(shortCode)} counts a full lap. Switch to Multiple Timers above only if you place extra split gates on the course.</span><span class="rc-lbl-short">Counts full laps at ${esc(shortCode)}.</span></span>
-        </div>`
-      : preferred && !readOnly
-        ? `<div class="gate-single-timer-copy">
-            <strong>No Start / Finish timer assigned yet</strong>
-            <span class="gate-single-timer-sub">Assign ${esc(preferredCode)} as your Start / Finish gate in one click.</span>
-          </div>`
-        : `<div class="gate-single-timer-copy">
-            <strong>No timer connected yet</strong>
-            <span class="gate-single-timer-sub">Connect a timer in the top bar and it will bind automatically as Start / Finish.</span>
-          </div>`;
-
-    const actionHtml = readOnly
-      ? ""
-      : !hasTimer && preferred
-        ? `<button type="button" class="btn btn-armed btn-xs" data-assign-single-timer="${preferred.timerId}">
-             ${icons.checkered(13)}<span>Use ${esc(preferredCode)}</span>
-           </button>`
-        : detected.length > 1
-          ? `<label class="gate-single-timer-picker">
-               <span class="rc-lbl-full">Timer</span>
-               <select class="input input-sm gate-single-timer-select" data-single-timer-select aria-label="Start / Finish timer">
-                 ${detected
-                   .map((d) => {
-                     const code = this.formatTimerShortCode(d.timerId, detected, d.timerLabel);
-                     const roleBit = d.isHub ? " (Hub)" : "";
-                     const offlineBit = this.isTimerActive(d) ? "" : " · Offline";
-                     return `<option value="${d.timerId}" ${d.timerId === assignedId ? "selected" : ""}>${esc(code + roleBit + offlineBit)}</option>`;
-                   })
-                   .join("")}
-               </select>
-             </label>`
-          : "";
-
-    return `
-      <div class="gate-single-timer-card" data-single-timer-card>
-        <div class="gate-single-timer-main">
-          ${puckHtml}
-          ${copyHtml}
-        </div>
-        ${actionHtml ? `<div class="gate-single-timer-actions">${actionHtml}</div>` : ""}
-      </div>`;
-  }
-
   private render(force = false): void {
     const readOnly = this.isReadOnlyFn();
     const nodes = this.orderedNodes;
@@ -449,6 +373,24 @@ export class TrackEditor extends Component {
     const effectiveMode = this.resolveEffectiveMode(nodes);
     const isSingle = effectiveMode === "single";
 
+    if (isSingle && !readOnly && !this.autoBindingSingleTimer) {
+      const preferred = this.pickPreferredSingleTimer(nodes, detected);
+      if (nodes.length === 0 && preferred) {
+        this.autoBindingSingleTimer = true;
+        void this.api
+          .addTrackNode("", preferred.timerId, 0)
+          .finally(() => {
+            this.autoBindingSingleTimer = false;
+          });
+      } else if (nodes.length === 1 && (nodes[0].assignedTimerId ?? 0) <= 0 && preferred) {
+        this.autoBindingSingleTimer = true;
+        void this.save(nodes[0], { role: "START_FINISH", assignedTimerId: preferred.timerId })
+          .finally(() => {
+            this.autoBindingSingleTimer = false;
+          });
+      }
+    }
+
     const modeSwitcherHtml = readOnly
       ? ""
       : `<div class="segmented gate-track-mode-seg" role="tablist" aria-label="Track timer layout" data-track-mode-toggle>
@@ -458,14 +400,14 @@ export class TrackEditor extends Component {
             aria-selected="${isSingle ? "true" : "false"}"
             class="${isSingle ? "is-active" : ""}"
             data-track-mode="single"
-          ><span class="rc-lbl-full">Single Timer (Start / Finish)</span><span class="rc-lbl-short">1 Timer</span></button>
+          >Single Timer</button>
           <button
             type="button"
             role="tab"
             aria-selected="${!isSingle ? "true" : "false"}"
             class="${!isSingle ? "is-active" : ""}"
             data-track-mode="multi"
-          ><span class="rc-lbl-full">Multiple Timers (Splits)</span><span class="rc-lbl-short">Splits</span></button>
+          >Multiple Timers</button>
         </div>`;
 
     const html = `
@@ -483,47 +425,43 @@ export class TrackEditor extends Component {
           </span>
         </div>
 
-        ${
-          isSingle
-            ? this.renderSingleTimerStage(nodes[0], detected, readOnly)
-            : `<div class="gate-track-scroll-shell" data-track-scroll-shell>
-                <button
-                  type="button"
-                  class="pilot-picker-cue gate-track-cue is-left"
-                  data-track-scroll="-1"
-                  aria-label="Scroll track timers left"
-                  title="More timers left"
-                  hidden
-                >${icons.chevronLeft(16)}</button>
-                <div class="gate-track-scroll" data-track-dropzone>
-                  <div class="gate-track-line ${nodes.length === 0 ? "is-empty-line" : ""}" data-track-line role="list" aria-label="Course timer order">
-                    ${
-                      nodes.length === 0
-                        ? this.renderEmptyTimelinePlaceholder()
-                        : nodes
-                            .map((n, idx) =>
-                              this.renderTrackNode(
-                                n,
-                                idx,
-                                nodes,
-                                detected
-                              )
-                            )
-                            .join("")
-                    }
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="pilot-picker-cue gate-track-cue is-right"
-                  data-track-scroll="1"
-                  aria-label="Scroll track timers right"
-                  title="More timers right"
-                  hidden
-                >${icons.chevronRight(16)}</button>
-              </div>
-              ${readOnly ? "" : this.renderUnassignedTray(unassignedTimers)}`
-        }
+        <div class="gate-track-scroll-shell" data-track-scroll-shell>
+          <button
+            type="button"
+            class="pilot-picker-cue gate-track-cue is-left"
+            data-track-scroll="-1"
+            aria-label="Scroll track timers left"
+            title="More timers left"
+            hidden
+          >${icons.chevronLeft(16)}</button>
+          <div class="gate-track-scroll" data-track-dropzone>
+            <div class="gate-track-line ${nodes.length === 0 ? "is-empty-line" : ""}" data-track-line role="list" aria-label="Course timer order">
+              ${
+                nodes.length === 0
+                  ? this.renderEmptyTimelinePlaceholder()
+                  : nodes
+                      .map((n, idx) =>
+                        this.renderTrackNode(
+                          n,
+                          idx,
+                          nodes,
+                          detected
+                        )
+                      )
+                      .join("")
+              }
+            </div>
+          </div>
+          <button
+            type="button"
+            class="pilot-picker-cue gate-track-cue is-right"
+            data-track-scroll="1"
+            aria-label="Scroll track timers right"
+            title="More timers right"
+            hidden
+          >${icons.chevronRight(16)}</button>
+        </div>
+        ${readOnly || isSingle ? "" : this.renderUnassignedTray(unassignedTimers)}
       </div>
     `;
     if (!force && html === this.lastRenderedHtml) {

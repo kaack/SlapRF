@@ -282,3 +282,77 @@ func TestLegacyShortLabelRestoreAndRaceSettingsWhilePracticeActive(t *testing.T)
 		t.Fatalf("expected practice session still active after editing race settings")
 	}
 }
+
+func TestAddQualifyingRoundShiftsDownstreamNodesWithoutOverlap(t *testing.T) {
+	e := NewRealEngine()
+	r, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Graph Shift Race"})
+	if err != nil {
+		t.Fatalf("create_race: %v", err)
+	}
+	_, _ = e.EventAction(EventActionPayload{Action: "check_in_all", RaceID: r.RaceID})
+	st, err := e.BracketEditAction(BracketEditPayload{
+		Action:        "apply_template",
+		RaceID:        r.RaceID,
+		TemplateID:    "qual_chase_the_ace",
+		PilotsPerHeat: 4,
+	})
+	if err != nil {
+		t.Fatalf("apply_template: %v", err)
+	}
+	// Simulate qualifier_rounds=1 with saved canvas coordinates (Q1 at X=552, Finals at X=1008)
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:           "update_stage_settings",
+		RaceID:           r.RaceID,
+		StageIndex:       1,
+		QualifyingRounds: 1,
+	})
+	if err != nil {
+		t.Fatalf("update_stage_settings 1 round: %v", err)
+	}
+
+	var positions []RoundPositionUpdate
+	var q1ID, finalsID string
+	for _, rnd := range st.Rounds {
+		if rnd.StageFormat == domain.FormatQualifying {
+			q1ID = rnd.ID
+			positions = append(positions, RoundPositionUpdate{RoundID: rnd.ID, PosX: 552, PosY: 110})
+		} else if rnd.BracketLane == "finals" {
+			finalsID = rnd.ID
+			positions = append(positions, RoundPositionUpdate{RoundID: rnd.ID, PosX: 1008, PosY: 110})
+		}
+	}
+	if q1ID == "" || finalsID == "" {
+		t.Fatalf("expected Q1 and Finals rounds, got %+v", st.Rounds)
+	}
+
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:     "add_qualifying_round",
+		RaceID:     r.RaceID,
+		StageIndex: 1,
+		Positions:  positions,
+	})
+	if err != nil {
+		t.Fatalf("add_qualifying_round: %v", err)
+	}
+
+	var q1, q2, fin domain.RaceRound
+	for _, rnd := range st.Rounds {
+		switch {
+		case rnd.StageFormat == domain.FormatQualifying && rnd.Round == 1:
+			q1 = rnd
+		case rnd.StageFormat == domain.FormatQualifying && rnd.Round == 2:
+			q2 = rnd
+		case rnd.ID == finalsID:
+			fin = rnd
+		}
+	}
+	if !q2.HasPos || q2.PosX != 1008 || q2.PosY != 110 || q2.Column != 2 {
+		t.Fatalf("expected Q2 placed cleanly at col=2 X=1008 Y=110, got %+v", q2)
+	}
+	if !fin.HasPos || fin.PosX < q2.PosX+456 || fin.Column != 3 {
+		t.Fatalf("expected Finals shifted right to col=3 X>=1464 without overlapping Q2 (X=%.0f), got %+v", q2.PosX, fin)
+	}
+	if q1.PosX != 552 {
+		t.Fatalf("expected Q1 kept at X=552, got %.0f", q1.PosX)
+	}
+}
