@@ -1,5 +1,5 @@
 // Command build-tutorials generates natural, calm, 1080p 60 FPS MP4 tutorial walkthroughs
-// directly from the declarative manifest in `web/src/data/tutorials.json`.
+// directly from the per-video directories in `tutorials/<id>/video.json` and `tutorials/catalog.json`.
 //
 // Each cue ("beat") pairs a single short spoken instruction (silence-trimmed 48 kHz stereo
 // audio) with a single calm 120 Hz minimum-jerk OS mouse glide on an isolated 1920x1080
@@ -29,85 +29,13 @@ import (
 	"github.com/playwright-community/playwright-go"
 
 	"slaprf/internal/portable"
+	"slaprf/internal/tutorialspec"
 )
 
-type Manifest struct {
-	Channel    ChannelInfo    `json:"channel"`
-	Categories []CategoryItem `json:"categories"`
-	Videos     []VideoSpec    `json:"videos"`
-}
-
-type ChannelInfo struct {
-	Name    string `json:"name"`
-	Handle  string `json:"handle"`
-	URL     string `json:"url"`
-	Tagline string `json:"tagline"`
-}
-
-type CategoryItem struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}
-
-type VideoSpec struct {
-	ID                 string     `json:"id"`
-	Title              string     `json:"title"`
-	Category           string     `json:"category"`
-	CategoryLabel      string     `json:"categoryLabel"`
-	TryHash            string     `json:"tryHash,omitempty"`
-	TryLabel           string     `json:"tryLabel,omitempty"`
-	Summary            string     `json:"summary"`
-	YouTubeVideoID     string     `json:"youtubeVideoId"`
-	OutputFile         string     `json:"outputFile"`
-	ThumbnailFile      string     `json:"thumbnailFile,omitempty"`
-	IntroTitle         string     `json:"introTitle,omitempty"`
-	IntroSubtitle      string     `json:"introSubtitle,omitempty"`
-	IntroNarration     string     `json:"introNarration,omitempty"`
-	DurationSec        int        `json:"durationSec"`
-	DurationLabel      string     `json:"durationLabel"`
-	MaxDurationSec     int        `json:"maxDurationSec"`
-	Voice              string     `json:"voice"`
-	VoiceRate          string     `json:"voiceRate"`
-	SimSpeedMultiplier float64    `json:"simSpeedMultiplier"`
-	Steps              []StepSpec `json:"steps"`
-}
-
-type StepSpec struct {
-	ID        string       `json:"id"`
-	StartSec  int          `json:"startSec"`
-	Badge     string       `json:"badge"`
-	Caption   string       `json:"caption"`
-	Narration string       `json:"narration"`
-	Beats     []BeatSpec   `json:"beats,omitempty"`
-	Actions   []ActionSpec `json:"actions,omitempty"`
-}
-
-type BeatSpec struct {
-	StageDirection string       `json:"stageDirection,omitempty"`
-	Narration      string       `json:"narration"`
-	ActionTiming   string       `json:"actionTiming,omitempty"` // "with_narration" (default) | "after_narration"
-	HoldMS         int          `json:"holdMs,omitempty"`
-	Actions        []ActionSpec `json:"actions"`
-}
-
-type ActionSpec struct {
-	Type          string  `json:"type"`
-	URL           string  `json:"url,omitempty"`
-	Selector      string  `json:"selector,omitempty"`
-	Value         string  `json:"value,omitempty"`
-	FromSelector  string  `json:"fromSelector,omitempty"`
-	OptionID      string  `json:"optionId,omitempty"`
-	DX            float64 `json:"dx,omitempty"`
-	DY            float64 `json:"dy,omitempty"`
-	AtMS          int     `json:"atMs,omitempty"`
-	MS            int     `json:"ms,omitempty"`
-	GlideMS       int     `json:"glideMs,omitempty"`
-	TypeDelayMS   int     `json:"typeDelayMs,omitempty"`
-	MinElapsedMS  int     `json:"minElapsedMs,omitempty"`
-	Confirm       bool    `json:"confirm,omitempty"`
-	PauseBeforeMS int     `json:"pauseBeforeMs,omitempty"`
-	PauseAfterMS  int     `json:"pauseAfterMs,omitempty"`
-}
+type VideoSpec = tutorialspec.VideoSpec
+type StepSpec = tutorialspec.StepSpec
+type BeatSpec = tutorialspec.BeatSpec
+type ActionSpec = tutorialspec.ActionSpec
 
 type beatClip struct {
 	stepIdx   int
@@ -282,31 +210,31 @@ func (x *xtestClient) close() {
 }
 
 func main() {
-	manifestPath := flag.String("manifest", "./web/src/data/tutorials.json", "Path to canonical tutorials.json manifest")
-	docsManifestPath := flag.String("docs-manifest", "./docs-site/data/tutorials.json", "Optional Hugo data mirror to keep in sync")
-	backdropPath := flag.String("backdrop", "./assets/youtube/title-card-backdrop.png", "Path to 1920x1080 3D medallion title card backdrop PNG")
+	tutorialsDir := flag.String("dir", "./tutorials", "Directory containing catalog.json and per-video <id>/video.json directories")
+	webCatalogPath := flag.String("web-catalog", "./web/src/data/tutorials.json", "Slim public catalog output path for the web UI")
+	docsCatalogPath := flag.String("docs-catalog", "./docs-site/data/tutorials.json", "Optional Hugo data mirror to keep in sync")
+	backdropPath := flag.String("backdrop", "./assets/youtube/title-card-backdrop.png", "Default 1920x1080 3D medallion title card backdrop PNG (overridable per video via backdropFile)")
 	webDir := flag.String("web", "./web", "Source web directory")
 	outDir := flag.String("out", "./_tutorials", "Output directory for rendered .mp4 tutorial videos")
 	onlyID := flag.String("id", "", "Optional single tutorial video ID to render (renders all when empty)")
-	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to manifest")
+	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
+	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
 	flag.Parse()
 
 	log.SetFlags(log.LstdFlags)
 
-	raw, err := os.ReadFile(*manifestPath)
+	suite, err := tutorialspec.LoadSuite(*tutorialsDir)
 	if err != nil {
-		log.Fatalf("[build-tutorials] read manifest %s: %v", *manifestPath, err)
-	}
-	var manifest Manifest
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		log.Fatalf("[build-tutorials] parse manifest %s: %v", *manifestPath, err)
+		log.Fatalf("[build-tutorials] load suite %s: %v", *tutorialsDir, err)
 	}
 
-	backdropBytes, err := os.ReadFile(*backdropPath)
-	if err != nil {
-		log.Fatalf("[build-tutorials] read title card backdrop %s: %v", *backdropPath, err)
+	if *syncOnly {
+		if err := tutorialspec.SyncPublicCatalogs(*tutorialsDir, *webCatalogPath, *docsCatalogPath); err != nil {
+			log.Fatalf("[build-tutorials] sync public catalogs: %v", err)
+		}
+		log.Printf("[build-tutorials] Synced public catalogs -> %s, %s", *webCatalogPath, *docsCatalogPath)
+		return
 	}
-	backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
 
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		log.Fatalf("[build-tutorials] mkdir %s: %v", *outDir, err)
@@ -342,11 +270,18 @@ func main() {
 	defer pw.Stop()
 
 	renderedCount := 0
-	for vi := range manifest.Videos {
-		v := &manifest.Videos[vi]
+	for vi := range suite.Videos {
+		v := &suite.Videos[vi]
 		if *onlyID != "" && v.ID != *onlyID {
 			continue
 		}
+		resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
+		backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
+		if bErr != nil {
+			log.Fatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
+		}
+		backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
+
 		outFile := v.OutputFile
 		if outFile == "" {
 			outFile = v.ID + ".mp4"
@@ -378,6 +313,12 @@ func main() {
 				v.Steps[si].StartSec = stepStarts[si]
 			}
 		}
+		if *updateTimestamps {
+			if err := tutorialspec.SaveVideo(*tutorialsDir, *v); err != nil {
+				log.Fatalf("[build-tutorials] save %s: %v", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID), err)
+			}
+			log.Printf("[build-tutorials] Updated measured timestamps in %s", tutorialspec.VideoJSONPath(*tutorialsDir, v.ID))
+		}
 		log.Printf("[build-tutorials] Rendered %s -> %s (%s / %.2fs)", v.ID, finalMP4, v.DurationLabel, durSec)
 		renderedCount++
 	}
@@ -387,20 +328,10 @@ func main() {
 	}
 
 	if *updateTimestamps {
-		updatedBytes, err := json.MarshalIndent(manifest, "", "  ")
-		if err != nil {
-			log.Fatalf("[build-tutorials] marshal updated manifest: %v", err)
+		if err := tutorialspec.SyncPublicCatalogs(*tutorialsDir, *webCatalogPath, *docsCatalogPath); err != nil {
+			log.Fatalf("[build-tutorials] sync public catalogs: %v", err)
 		}
-		updatedBytes = append(updatedBytes, '\n')
-		if err := os.WriteFile(*manifestPath, updatedBytes, 0o644); err != nil {
-			log.Fatalf("[build-tutorials] write %s: %v", *manifestPath, err)
-		}
-		if *docsManifestPath != "" {
-			if err := os.MkdirAll(filepath.Dir(*docsManifestPath), 0o755); err == nil {
-				_ = copyFile(*manifestPath, *docsManifestPath)
-			}
-		}
-		log.Printf("[build-tutorials] Updated measured timestamps in %s", *manifestPath)
+		log.Printf("[build-tutorials] Synced public catalogs -> %s, %s", *webCatalogPath, *docsCatalogPath)
 	}
 }
 
@@ -2043,19 +1974,4 @@ func formatMMSS(sec int) string {
 		sec = 0
 	}
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
 }

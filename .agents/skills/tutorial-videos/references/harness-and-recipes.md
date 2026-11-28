@@ -1,6 +1,6 @@
 # SlapRF Tutorial Recording Harness & Reference (`cmd/build-tutorials`)
 
-Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutorials/main.go), the screenplay manifest schema in [tutorials.json](../../../web/src/data/tutorials.json), and common SlapRF UI selectors.
+Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutorials/main.go), per-video directory loading in [spec.go](../../../internal/tutorialspec/spec.go) (`tutorials/catalog.json` + `tutorials/<id>/video.json` + `tutorials/<id>/assets/`), and common SlapRF UI selectors.
 
 ---
 

@@ -1,0 +1,38 @@
+{
+  "channel": {
+    "name": "SlapRF",
+    "handle": "@SlapRF",
+    "url": "https://www.youtube.com/@SlapRF",
+    "tagline": "5.8 GHz FPV drone lap timing, section splits, and race control."
+  },
+  "categories": [
+    {
+      "id": "all",
+      "label": "All Tutorials"
+    },
+    {
+      "id": "getting-started",
+      "label": "Getting Started"
+    },
+    {
+      "id": "practice",
+      "label": "Practice & Splits"
+    },
+    {
+      "id": "qualifying",
+      "label": "Qualifying"
+    },
+    {
+      "id": "race-setup",
+      "label": "Race Setup & Finals"
+    },
+    {
+      "id": "hardware",
+      "label": "Hardware & Flashing"
+    }
+  ],
+  "videoIds": [
+    "open-qualifier",
+    "managed-qualifier"
+  ]
+}

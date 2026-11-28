@@ -11,6 +11,7 @@ import (
 
 	"slaprf/internal/devbundle"
 	"slaprf/internal/firmware"
+	"slaprf/internal/tutorialspec"
 )
 
 func main() {
@@ -27,6 +28,18 @@ func main() {
 		log.Printf("[build-web] Building WASM-free static SPA into %s...", *outDir)
 	} else {
 		log.Printf("[build-web] Building static SPA + WASM demo simulator into %s...", *outDir)
+	}
+
+	tutorialsDir := filepath.Join(filepath.Dir(*webDir), "tutorials")
+	if _, err := os.Stat(filepath.Join(tutorialsDir, "catalog.json")); err == nil {
+		webCat := filepath.Join(*webDir, "src", "data", "tutorials.json")
+		docsCat := ""
+		if *docsDir != "" {
+			docsCat = filepath.Join(*docsDir, "data", "tutorials.json")
+		}
+		if err := tutorialspec.SyncPublicCatalogs(tutorialsDir, webCat, docsCat); err != nil {
+			log.Fatalf("[build-web] sync tutorials catalog from %s: %v", tutorialsDir, err)
+		}
 	}
 
 	if err := os.RemoveAll(*outDir); err != nil {

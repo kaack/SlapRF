@@ -14,6 +14,7 @@ import (
 
 	"slaprf/internal/devbundle"
 	"slaprf/internal/firmware"
+	"slaprf/internal/tutorialspec"
 )
 
 func main() {
@@ -38,8 +39,13 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		log.Fatalf("[build-docs] mkdir %s: %v", dataDir, err)
 	}
+	tutorialsDir := filepath.Join(filepath.Dir(*webDir), "tutorials")
 	tutorialsSrc := filepath.Join(*webDir, "src", "data", "tutorials.json")
-	if _, err := os.Stat(tutorialsSrc); err == nil {
+	if _, err := os.Stat(filepath.Join(tutorialsDir, "catalog.json")); err == nil {
+		if err := tutorialspec.SyncPublicCatalogs(tutorialsDir, tutorialsSrc, filepath.Join(dataDir, "tutorials.json")); err != nil {
+			log.Fatalf("[build-docs] sync tutorials catalog from %s: %v", tutorialsDir, err)
+		}
+	} else if _, err := os.Stat(tutorialsSrc); err == nil {
 		mustCopy(tutorialsSrc, filepath.Join(dataDir, "tutorials.json"))
 	}
 

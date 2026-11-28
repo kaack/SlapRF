@@ -2,17 +2,30 @@
 name: tutorial-videos
 description: >-
   Author, edit, record, verify, and publish SlapRF 1080p 60 FPS tutorial walkthrough videos from
-  the declarative screenplay manifest in web/src/data/tutorials.json using cmd/build-tutorials
-  (isolated Xvfb X11 display, headed GPU Chrome, 120 Hz libXtst cursor choreography, edge-tts
-  voiceover, live WebAudio Race Announcer capture with automatic ducking, and anti-banded H.264
-  mastering). Activate whenever creating a new tutorial video, editing existing tutorial steps or
-  timings, debugging tutorial audio/cursor sync, or updating #/tutorials, /docs/tutorials/, or
-  YouTube channel assets.
+  per-video directories in tutorials/<id>/video.json and tutorials/catalog.json using
+  cmd/build-tutorials (isolated Xvfb X11 display, headed GPU Chrome, 120 Hz libXtst cursor
+  choreography, edge-tts voiceover, live WebAudio Race Announcer capture with automatic ducking,
+  and anti-banded H.264 mastering). Activate whenever creating a new tutorial video, editing
+  existing tutorial steps or timings, debugging tutorial audio/cursor sync, or updating
+  #/tutorials, /docs/tutorials/, or YouTube channel assets.
 ---
 
 # Authoring, Editing & Recording SlapRF Tutorial Videos
 
-SlapRF drives every tutorial video from a single declarative screenplay manifest in [tutorials.json](../../web/src/data/tutorials.json) (mirrored automatically to [tutorials.json](../../docs-site/data/tutorials.json)) and renders constant-frame-rate `1920x1080` `60 FPS` `.mp4` videos via [main.go](../../cmd/build-tutorials/main.go).
+Each SlapRF tutorial video lives in its own self-contained directory under `tutorials/<video-id>/`:
+
+```text
+tutorials/
+├── catalog.json                       # Channel metadata, categories[], and ordered videoIds[]
+├── open-qualifier/
+│   ├── video.json                     # Self-contained VideoSpec (metadata + steps[] + beats[])
+│   └── assets/                        # Per-video assets (optional custom backdropFile, diagrams, fixtures)
+└── managed-qualifier/
+    ├── video.json
+    └── assets/
+```
+
+[main.go](../../cmd/build-tutorials/main.go) (as well as `cmd/build-web` and `cmd/build-docs` via [spec.go](../../internal/tutorialspec/spec.go)) automatically compiles `tutorials/` into the slim public catalog JSON consumed by `#/tutorials` (`web/src/data/tutorials.json`) and Hugo `/docs/tutorials/` (`docs-site/data/tutorials.json`) without bundling Playwright selectors or recording beats into `dist/app.js`.
 
 For the full `BeatSpec` / `ActionSpec` schema, harness internals, and SlapRF DOM selector catalog, read [harness-and-recipes.md](./references/harness-and-recipes.md).
 
@@ -49,22 +62,23 @@ Follow this exact sequence whenever creating or updating tutorial videos:
 
 5. **Strict User Approval Gate Before YouTube Upload**:
    - **Never upload to YouTube until the user has reviewed and approved the local `.mp4` file(s) in `./_tutorials/`.**
-   - Once approved and uploaded with `./_tutorials/<id>-thumbnail.png`, set `"youtubeVideoId"` in `web/src/data/tutorials.json`, copy to `docs-site/data/tutorials.json`, run `go run ./cmd/build-docs`, and run `go test ./...`.
+   - Once approved and uploaded with `./_tutorials/<id>-thumbnail.png`, set `"youtubeVideoId"` in `tutorials/<id>/video.json`, run `go run ./cmd/build-tutorials -sync-only` (and `go run ./cmd/build-docs` if building docs), and run `go test ./...`.
 
 ---
 
 ## 2. Common Recipes
 
 ### Recipe A: Create a New Tutorial Video
-1. Add a new entry to `videos[]` in `web/src/data/tutorials.json` with a unique `id`, `title`, `category` (`getting-started`, `practice`, `qualifying`, `race-setup`, or `hardware`), `categoryLabel`, `tryHash`, `summary`, `outputFile` (`<id>-tutorial.mp4`), `thumbnailFile` (`<id>-thumbnail.png`), 2-line `introTitle`, `introNarration`, `maxDurationSec` (`300`–`360`), `voice` (`en-US-AndrewNeural`), `voiceRate` (`-5%`), and `simSpeedMultiplier` (`8`).
-2. Break the workflow into `4`–`7` logical `steps[]`, each containing short, single-thought `beats[]` with `stageDirection`, `narration`, optional `actionTiming: "after_narration"`, and `1`–`3` `actions[]` (see [harness-and-recipes.md](./references/harness-and-recipes.md) for all action types and selectors).
-3. Remember that newly created races in SlapRF start with **zero checked-in pilots (`checkedIn: false`)** — include checking in arriving pilots via `button[data-pilots-checkin-toggle="<slot>"]` in `Pilots`!
-4. Run `go run ./cmd/build-tutorials -out ./_tutorials -id <id> -update-timestamps`, which automatically updates measured `durationSec`, `durationLabel`, and per-step `startSec` in both `web/src/data/tutorials.json` and `docs-site/data/tutorials.json` and reverts `internal/api/generated/version.json`.
+1. Create `tutorials/<new-id>/video.json` and `tutorials/<new-id>/assets/.keep`, then append `"<new-id>"` to `"videoIds"` in [catalog.json](../../tutorials/catalog.json).
+2. Populate `tutorials/<new-id>/video.json` with `id` (matching the directory name), `title`, `category` (`getting-started`, `practice`, `qualifying`, `race-setup`, or `hardware`), `categoryLabel`, `tryHash`, `summary`, `outputFile` (`<new-id>-tutorial.mp4`), `thumbnailFile` (`<new-id>-thumbnail.png`), optional `backdropFile` (`assets/<file>.png` if overriding the default backdrop), 2-line `introTitle`, `introNarration`, `maxDurationSec` (`300`–`360`), `voice` (`en-US-AndrewNeural`), `voiceRate` (`-5%`), and `simSpeedMultiplier` (`8`).
+3. Break the workflow into `4`–`7` logical `steps[]`, each containing short, single-thought `beats[]` with `stageDirection`, `narration`, optional `actionTiming: "after_narration"`, and `1`–`3` `actions[]` (see [harness-and-recipes.md](./references/harness-and-recipes.md) for all action types and selectors).
+4. Remember that newly created races in SlapRF start with **zero checked-in pilots (`checkedIn: false`)** — include checking in arriving pilots via `button[data-pilots-checkin-toggle="<slot>"]` in `Pilots`!
+5. Run `go run ./cmd/build-tutorials -out ./_tutorials -id <new-id> -update-timestamps`, which writes measured `durationSec`, `durationLabel`, and per-step `startSec` back to `tutorials/<new-id>/video.json` only, syncs the slim public catalogs in `web/src/data/tutorials.json` and `docs-site/data/tutorials.json`, and reverts `internal/api/generated/version.json`.
 
 ### Recipe B: Edit or Re-Time an Existing Tutorial Video
-1. Locate the target `step` and `beat` in `web/src/data/tutorials.json`.
+1. Open `tutorials/<id>/video.json` and locate the target `step` and `beat`.
 2. If a modal or tooltip closes while the narrator is still speaking, split the selection click and confirmation click into two beats and add `"actionTiming": "after_narration"` to the confirmation beat.
-3. Re-run `go run ./cmd/build-tutorials -out ./_tutorials -id <id> -update-timestamps` so all downstream `steps[].startSec` chapter markers recalculate automatically from actual recorded wall-clock onset.
+3. Re-run `go run ./cmd/build-tutorials -out ./_tutorials -id <id> -update-timestamps` (or `go run ./cmd/build-tutorials -sync-only` if you only edited catalog text / `youtubeVideoId` without changing recorded video timing).
 
 ### Recipe C: Choreograph Word-Exact Hover Tours (`atMs`)
 When a single sentence names multiple UI controls in sequence (for example, touring workspace tabs), measure exact `WordBoundary` offsets from `edge-tts` and set `"atMs"` (`~550ms` before each target word so the `~520ms` minimum-jerk glide lands right on the word):
