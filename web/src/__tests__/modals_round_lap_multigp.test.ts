@@ -276,11 +276,47 @@ describe("widgets/HeatLapEditorModal — RSSI Trace, Crossing Pins & Marshal Act
     expect(backdrop.querySelector("[data-lap-ed-svg]")).not.toBeNull();
     expect(backdrop.textContent).toContain("Maverick");
 
-    // Toggle lap validity on crossing 102 and append synthetic lap at end -> staged in draft, then Save dispatches raceMarshal
+    // Append Lap button is removed in favor of unified Add Crossing
+    expect(backdrop.querySelector("[data-lap-ed-add-end]")).toBeNull();
+    // Classic DSP mode renders Enter/Exit threshold handle and metric readout
+    expect(backdrop.querySelector("[data-thresh-handle]")).not.toBeNull();
+    expect(backdrop.querySelector(".is-thresh-metric")).not.toBeNull();
+
+    // Toggle lap validity on crossing 102 and add a Start/Finish crossing via Add Crossing -> appends a lap
     const toggleBtn = backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-toggle='102']")!;
     expect(toggleBtn).not.toBeNull();
     toggleBtn.click();
-    backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-add-end]")!.click();
+    backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-add-mode]")!.click();
+    const sfSvg = backdrop.querySelector<SVGSVGElement>("[data-lap-ed-svg]")!;
+    const sfRect = sfSvg.getBoundingClientRect();
+    sfSvg.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        pointerType: "mouse",
+        clientX: sfRect.left + sfRect.width * 0.85,
+        clientY: sfRect.top + sfRect.height * 0.5,
+      })
+    );
+
+    // Switch to Split 1 (Gate 2) -> Add Crossing adds a split crossing (P1) WITHOUT changing Start/Finish lap count!
+    const lapsBeforeSplit = backdrop.querySelector(".lap-ed-metrics-strip")?.textContent ?? "";
+    backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-gate='2']")!.click();
+    backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-add-mode]")!.click();
+    const splitSvg = backdrop.querySelector<SVGSVGElement>("[data-lap-ed-svg]")!;
+    const splitRect = splitSvg.getBoundingClientRect();
+    splitSvg.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        pointerType: "mouse",
+        clientX: splitRect.left + splitRect.width * 0.5,
+        clientY: splitRect.top + splitRect.height * 0.5,
+      })
+    );
+    expect(backdrop.textContent).toContain("P1");
+    expect(backdrop.querySelector(".lap-ed-metrics-strip")?.textContent ?? "").toBe(lapsBeforeSplit);
+
     backdrop.querySelector<HTMLButtonElement>("[data-lap-ed-save]")!.click();
     await flushMicrotasks();
     await flushMicrotasks();
@@ -296,9 +332,26 @@ describe("widgets/HeatLapEditorModal — RSSI Trace, Crossing Pins & Marshal Act
       calls.some(
         (c) =>
           c.method === "raceMarshal" &&
-          (c.args[0] as { action: string }).action === "add_crossing"
+          (c.args[0] as { action: string; gateId?: number }).action === "add_crossing" &&
+          !(c.args[0] as { gateId?: number }).gateId
       )
     ).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "raceMarshal" &&
+          (c.args[0] as { action: string; gateId?: number }).action === "add_crossing" &&
+          (c.args[0] as { gateId?: number }).gateId === 2
+      )
+    ).toBe(true);
+
+    // Switching Crossing Detector to AI hides Enter/Exit threshold draggables & metric cell in HeatLapEditorModal!
+    store.ingestMLStatus({
+      ...store.mlStatus,
+      config: { ...store.mlStatus.config, detectorMode: "ai", activeModelId: "ai-base-v0" },
+    });
+    expect(backdrop.querySelector("[data-thresh-handle]")).toBeNull();
+    expect(backdrop.querySelector(".is-thresh-metric")).toBeNull();
 
     // Open Pilot 2 (Iceman, LapRF >100 trace) -> renders cleanly without errors
     openHeatLapEditorModal(store, api, "Q1-H1", 2, "race-lap-ed");

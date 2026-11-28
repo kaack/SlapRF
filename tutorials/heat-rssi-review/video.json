@@ -11,8 +11,8 @@
   "thumbnailFile": "heat-rssi-review-thumbnail.png",
   "introTitle": "Pre-Confirm Heat Review\n& RSSI Lap Editing",
   "introNarration": "In this tutorial, I will show you how to review a pilot's 5.8 GHz RSSI chart right after a race heat finishes, drag, invalidate, delete, or add gate crossings, and verify every lap before clicking Confirm Heat.",
-  "durationSec": 94,
-  "durationLabel": "1:34",
+  "durationSec": 99,
+  "durationLabel": "1:39",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -189,8 +189,8 @@
           ]
         },
         {
-          "stageDirection": "Click Add Crossing, click on the RSSI graph slightly left of the unmarked peak to drop a new crossing pin, and drag the new pin directly under the center of the RSSI peak.",
-          "narration": "To add a missed crossing, click Add Crossing, click on the chart to drop a new pin, and drag it right under the signal peak.",
+          "stageDirection": "Click Add Crossing on the Start/Finish timer, click on the RSSI graph slightly left of the unmarked peak to drop a new lap-pass pin, and drag the new pin directly under the center of the RSSI peak.",
+          "narration": "To restore or append a missed lap pass on the Start-Finish timer, or a split pass on any split timer tab, click Add Crossing, click on the chart to drop a pin, and drag it right under the signal peak.",
           "holdMs": 550,
           "actions": [
             {
@@ -243,7 +243,7 @@
     },
     {
       "id": "confirm-verified-heat",
-      "startSec": 81,
+      "startSec": 87,
       "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
       "caption": "Return to Run and click Confirm Heat to lock in verified standings",
       "narration": "Return to Run and click Confirm Heat to finalize the verified results.",

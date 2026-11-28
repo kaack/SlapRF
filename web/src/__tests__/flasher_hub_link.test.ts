@@ -334,12 +334,33 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       const navBottomY = (): number =>
         Math.round(root.querySelector<HTMLElement>("#tf-layout .flasher-wizard-nav")!.getBoundingClientRect().bottom);
 
+      const cardBoxes = () => {
+        const bodyRect = root
+          .querySelector<HTMLElement>("#tf-layout .flasher-wizard-body")!
+          .getBoundingClientRect();
+        return Array.from(
+          root.querySelectorAll<HTMLElement>("#tf-layout .flasher-pictorial-card")
+        ).map((c) => {
+          const r = c.getBoundingClientRect();
+          return {
+            relLeft: Math.round(r.left - bodyRect.left),
+            relTop: Math.round(r.top - bodyRect.top),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+          };
+        });
+      };
+
       const hStep1 = vpHeight();
       const yStep1 = navBottomY();
-      expect(hStep1).toBeGreaterThanOrEqual(456);
+      const step1Cards = cardBoxes();
+      expect(hStep1).toBeGreaterThanOrEqual(484);
+      expect(step1Cards.length).toBe(2);
 
-      // Step 2: Choose Role
+      // Step 2: Choose Role — Hub & Spoke cards appear in the exact same position & size as Gate Timer & PoE Bridge
       root.querySelector<HTMLElement>("#tf-layout [data-wizard-next]")!.click();
+      const step2Cards = cardBoxes();
+      expect(step2Cards).toEqual(step1Cards);
       expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
       expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
 

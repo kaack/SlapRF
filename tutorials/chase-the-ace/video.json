@@ -11,8 +11,8 @@
   "thumbnailFile": "chase-the-ace-thumbnail.png",
   "introTitle": "Chase the Ace Finals\n& Multi-Heat Rules",
   "introNarration": "In this tutorial, I will show you how Chase the Ace works in SlapRF, how contenders earn their first Ace star, how extra heats spawn automatically until a pilot reaches the required wins, and how the final standings are decided.",
-  "durationSec": 159,
-  "durationLabel": "2:39",
+  "durationSec": 157,
+  "durationLabel": "2:37",
   "maxDurationSec": 300,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -161,7 +161,7 @@
     },
     {
       "id": "heat-two-second-contender",
-      "startSec": 67,
+      "startSec": 68,
       "badge": "STEP 3 · HEAT 2 — RIVAL FORCES HEAT 3",
       "caption": "Mark a crash out in Heat 2 so a second pilot gets on the Ace and spawns Heat 3",
       "narration": "Run Heat 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Heat 3 spawn.",
@@ -230,7 +230,7 @@
     },
     {
       "id": "heat-three-and-standings",
-      "startSec": 115,
+      "startSec": 114,
       "badge": "STEP 4 · DECIDING HEAT & STANDINGS",
       "caption": "Run Heat 3 so an Ace holder clinches their second win and inspect Final Standings",
       "narration": "Return to Run for Heat 3, confirm the deciding second win to crown the champion, and inspect Final Standings.",

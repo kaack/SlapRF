@@ -461,7 +461,16 @@
 /* Fixed wizard height across all steps + neutral Back / Next / Flash buttons */
 @media (min-width: 641px) {
   .df-modal-body .flasher-wizard-body {
-    min-height: 456px;
+    min-height: 484px;
+  }
+  .df-modal-body .flasher-wizard-intro {
+    min-height: 62px;
+  }
+  .df-modal-body .flasher-pictorial-card {
+    min-height: 222px;
+  }
+  .df-modal-body .flasher-pictorial-desc {
+    min-height: calc(2 * 1.5em);
   }
 }
 

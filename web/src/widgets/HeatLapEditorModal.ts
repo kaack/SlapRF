@@ -2,9 +2,9 @@ import { computeDirectionalPinch, computeWheelZoomFactors, PinchPoint, scrollOut
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
-import { enterThresholdAt, exitThresholdAt, gateLabel, laprfThresholdAt, rhThresholdAt } from "../state/selectors";
+import { enterThresholdAt, exitThresholdAt, gateLabel, isAiDetectorActive, laprfThresholdAt, rhThresholdAt } from "../state/selectors";
 import { AppStore } from "../state/store";
-import { HeatCrossing, HeatRssiSample, HeatSeat, isLapRFMode, isRotorHazardMode, isSlapRFMode, RaceHeat, RaceTournamentState, TimingHardwareMode } from "../types/models";
+import { HeatCrossing, HeatRssiSample, HeatSeat, HeatSplitCrossing, isLapRFMode, isRotorHazardMode, isSlapRFMode, RaceHeat, RaceTournamentState, TimingHardwareMode } from "../types/models";
 import { showToast } from "./Toast";
 
 const BAND_LETTER: Record<number, string> = { 0: "R", 1: "R", 2: "A", 3: "B", 4: "E", 5: "F", 6: "D" };
@@ -24,6 +24,8 @@ interface DerivedCrossingRow {
   offsetMs: number;
   label: string;
   isHoleshot: boolean;
+  isSplitGate: boolean;
+  splitLapContext?: string;
   isExtra: boolean;
   lapNumber: number;
   splitSec: number | null;
@@ -162,6 +164,7 @@ function deriveCrossings(
         offsetMs,
         label: "INV",
         isHoleshot: false,
+        isSplitGate: false,
         isExtra: false,
         lapNumber: -1,
         splitSec: null,
@@ -182,6 +185,7 @@ function deriveCrossings(
         offsetMs,
         label: "HS",
         isHoleshot: true,
+        isSplitGate: false,
         isExtra: false,
         lapNumber: 0,
         splitSec: hsSec,
@@ -207,6 +211,7 @@ function deriveCrossings(
         offsetMs,
         label: `L${countedLaps}`,
         isHoleshot: false,
+        isSplitGate: false,
         isExtra: false,
         lapNumber: countedLaps,
         splitSec,
@@ -220,6 +225,7 @@ function deriveCrossings(
         offsetMs,
         label: `+L${countedLaps + 1}`,
         isHoleshot: false,
+        isSplitGate: false,
         isExtra: true,
         lapNumber: countedLaps + 1,
         splitSec,
@@ -379,6 +385,7 @@ export function openHeatLapEditorModal(
   let customY: { minDbm: number; maxDbm: number } | null = null;
   let panAnimFrame = 0;
   let draftCrossings: HeatCrossing[] | null = null;
+  const draftSplitCrossingsByGate = new Map<number, HeatSplitCrossing[]>();
   const draftThresholdsByGate = new Map<
     number,
     { enterDb: number; exitDb: number; hwMode: TimingHardwareMode }
@@ -386,14 +393,116 @@ export function openHeatLapEditorModal(
   let nextDraftCrossingId = -1;
   let isSaving = false;
 
+  const isStartFinishGate = (gateId: number, race?: RaceTournamentState): boolean => {
+    const snapGate = race?.trackSnapshot?.find((g) => g.gateId === gateId);
+    if (snapGate) return snapGate.role === "START_FINISH";
+    const liveGate = store.node(gateId);
+    if (liveGate) return liveGate.role === "START_FINISH";
+    return gateId === defaultSfGateId;
+  };
+
+  const extractRawSplitCrossingsForGate = (seat: HeatSeat, gateId: number): HeatSplitCrossing[] =>
+    (seat.splitCrossings ?? []).filter((sc) => sc.gateId === gateId);
+
+  const traceForSelectedGate = (seat: HeatSeat, gateId: number, race?: RaceTournamentState): HeatRssiSample[] => {
+    if (isStartFinishGate(gateId, race)) {
+      return seat.rssiTrace ?? [];
+    }
+    return seat.gateRssiTraces?.[String(gateId)] ?? [];
+  };
+
+  const deriveSplitGateRows = (
+    heat: RaceHeat,
+    seat: HeatSeat,
+    gateId: number,
+    sfSummary: DerivedCrossingsSummary
+  ): DerivedCrossingRow[] => {
+    const rawSplits =
+      draftSplitCrossingsByGate.get(gateId) ?? extractRawSplitCrossingsForGate(seat, gateId);
+    if (rawSplits.length === 0) return [];
+    const rawSf = draftCrossings ?? extractRawCrossings(heat, seat);
+    const anchorUs = getAnchorUs(heat, seat, rawSf);
+    const validSfRows = sfSummary.rows.filter((r) => !r.crossing.invalidated && !r.isExtra);
+    let passIdx = 0;
+    return rawSplits.map((sc) => {
+      const offsetMs = Math.round((sc.timestampUs - anchorUs) / 1000);
+      const peakDbm = sc.peakRssiDbm && sc.peakRssiDbm !== 0 ? Math.round(sc.peakRssiDbm) : null;
+      const asCrossing: HeatCrossing = {
+        crossingId: sc.crossingId,
+        timestampUs: sc.timestampUs,
+        peakRssiDbm: sc.peakRssiDbm,
+        invalidated: sc.invalidated,
+        manual: sc.manual,
+      };
+      if (sc.invalidated) {
+        return {
+          crossing: asCrossing,
+          offsetMs,
+          label: "INV",
+          isHoleshot: false,
+          isSplitGate: true,
+          isExtra: false,
+          lapNumber: -1,
+          splitSec: null,
+          isBestLap: false,
+          isBestConsec: false,
+          peakDbm,
+        };
+      }
+      passIdx++;
+      let splitSec: number | null = null;
+      let splitLapContext: string | undefined;
+      for (let i = 1; i < validSfRows.length; i++) {
+        const prevSf = validSfRows[i - 1];
+        const nextSf = validSfRows[i];
+        if (offsetMs > prevSf.offsetMs && offsetMs < nextSf.offsetMs) {
+          splitSec = Math.max(0, (offsetMs - prevSf.offsetMs) / 1000);
+          splitLapContext = `L${nextSf.lapNumber}`;
+          break;
+        }
+      }
+      if (splitSec === null && validSfRows.length > 0) {
+        const lastSf = validSfRows[validSfRows.length - 1];
+        if (offsetMs > lastSf.offsetMs) {
+          splitSec = Math.max(0, (offsetMs - lastSf.offsetMs) / 1000);
+        }
+      }
+      return {
+        crossing: asCrossing,
+        offsetMs,
+        label: `P${passIdx}`,
+        isHoleshot: false,
+        isSplitGate: true,
+        splitLapContext,
+        isExtra: false,
+        lapNumber: passIdx,
+        splitSec,
+        isBestLap: false,
+        isBestConsec: false,
+        peakDbm,
+      };
+    });
+  };
+
   const hasUnsavedChanges = (): boolean =>
-    draftCrossings !== null || draftThresholdsByGate.size > 0;
+    draftCrossings !== null ||
+    draftSplitCrossingsByGate.size > 0 ||
+    draftThresholdsByGate.size > 0;
 
   const ensureDraftCrossings = (heat: RaceHeat, seat: HeatSeat): HeatCrossing[] => {
     if (!draftCrossings) {
       draftCrossings = extractRawCrossings(heat, seat).map((c) => ({ ...c }));
     }
     return draftCrossings;
+  };
+
+  const ensureDraftSplitCrossings = (seat: HeatSeat, gateId: number): HeatSplitCrossing[] => {
+    let draft = draftSplitCrossingsByGate.get(gateId);
+    if (!draft) {
+      draft = extractRawSplitCrossingsForGate(seat, gateId).map((sc) => ({ ...sc }));
+      draftSplitCrossingsByGate.set(gateId, draft);
+    }
+    return draft;
   };
 
   let dragState: {
@@ -424,6 +533,11 @@ export function openHeatLapEditorModal(
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-label", "Lap Timings & RSSI Gate Crossing Editor");
+  const markBackdropEntered = (): void => {
+    backdrop.classList.add("is-entered");
+  };
+  backdrop.addEventListener("animationend", markBackdropEntered, { once: true });
+  window.setTimeout(markBackdropEntered, 280);
 
   const resolveRace = (): RaceTournamentState | undefined => {
     const races = store.races ?? [];
@@ -579,10 +693,23 @@ export function openHeatLapEditorModal(
     });
   };
 
+  const activeRowsForGate = (
+    heat: RaceHeat,
+    seat: HeatSeat,
+    race?: RaceTournamentState
+  ): { sfSummary: DerivedCrossingsSummary; rows: DerivedCrossingRow[]; isSf: boolean } => {
+    const sfSummary = deriveCrossings(heat, seat, race, draftCrossings);
+    const isSf = isStartFinishGate(selectedGateId, race);
+    const rows = isSf
+      ? sfSummary.rows
+      : deriveSplitGateRows(heat, seat, selectedGateId, sfSummary);
+    return { sfSummary, rows, isSf };
+  };
+
   const scrollCrossingIntoView = (crossingId: number): void => {
     const { race, heat, seat } = getHeatAndSeat();
     if (!heat || !seat) return;
-    const { rows } = deriveCrossings(heat, seat, race, draftCrossings);
+    const { rows } = activeRowsForGate(heat, seat, race);
     const idx = rows.findIndex((r) => r.crossing.crossingId === crossingId);
     if (idx < 0) return;
 
@@ -605,7 +732,7 @@ export function openHeatLapEditorModal(
     const lapSpan = Math.max(2500, endMs - startMs);
     const plotW = getPlotW();
     const maxVisibleLaps = Math.max(1, Math.floor(plotW / 190));
-    const trace = seat.rssiTrace ?? [];
+    const trace = traceForSelectedGate(seat, selectedGateId, race);
     const fullDom = computeFullTimeDomainMs(heat, trace, rows);
 
     let targetDom: { minMs: number; maxMs: number };
@@ -768,10 +895,16 @@ export function openHeatLapEditorModal(
     return bestDist <= 600 ? trace[bestIdx].r : null;
   };
 
-  const renderGraphSvg = (heat: RaceHeat, seat: HeatSeat, rows: DerivedCrossingRow[]): string => {
+  const renderGraphSvg = (
+    heat: RaceHeat,
+    seat: HeatSeat,
+    rows: DerivedCrossingRow[],
+    race?: RaceTournamentState
+  ): string => {
     const plotW = getPlotW();
-    const trace = seat.rssiTrace ?? [];
+    const trace = traceForSelectedGate(seat, selectedGateId, race);
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
+    const isAiMode = isAiDetectorActive(store, hwMode);
     if (lastSeatHwMode !== hwMode) {
       lastSeatHwMode = hwMode;
       customY = null;
@@ -841,14 +974,15 @@ export function openHeatLapEditorModal(
         <text x="${x}" y="${SVG_H - 8}" class="lap-ed-axis-lbl" text-anchor="middle">${secLbl}</text>`);
     }
 
-    // Threshold line(s): single Threshold in LapRF mode, Enter & Exit in SlapRF and RotorHazard modes
+    // Threshold line(s): hidden in AI crossing detector mode; single Threshold in LapRF mode; Enter & Exit in SlapRF and RotorHazard modes
     const enterY = dbmToY(enterDb);
     const exitY = dbmToY(exitDb);
-    const enterVisible = enterY >= PAD_T - 2 && enterY <= SVG_H - PAD_B + 2;
-    const exitVisible = !isLapRFMode(hwMode) && exitY >= PAD_T - 2 && exitY <= SVG_H - PAD_B + 2;
+    const enterVisible = !isAiMode && enterY >= PAD_T - 2 && enterY <= SVG_H - PAD_B + 2;
+    const exitVisible = !isAiMode && !isLapRFMode(hwMode) && exitY >= PAD_T - 2 && exitY <= SVG_H - PAD_B + 2;
     const enterYf = enterY.toFixed(1);
     const exitYf = exitY.toFixed(1);
     const canDragThresh =
+      !isAiMode &&
       !store.isHistoricalTrack &&
       Boolean(store.node(selectedGateId)) &&
       (store.timingHardwareMode === hwMode ||
@@ -1020,18 +1154,21 @@ export function openHeatLapEditorModal(
   const computeSigs = (
     heat: RaceHeat,
     seat: HeatSeat,
-    summary: DerivedCrossingsSummary
+    summary: DerivedCrossingsSummary,
+    activeRows: DerivedCrossingRow[],
+    race?: RaceTournamentState
   ): { tableSig: string; traceSig: string } => {
     const occupied = heat.seats.filter((s) => s.pilotSlotIndex > 0);
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
+    const isAiMode = isAiDetectorActive(store, hwMode);
     const gatesSig = store.nodes.map((g) => `${g.gateId}:${gateLabel(store, g.gateId)}`).join(",");
     const pilotsSig = occupied
       .map((s) => `${s.pilotSlotIndex}:${s.callsign}:${s.color || ""}:${s.band}:${s.channel}:${s.lapsCompleted}`)
       .join("|");
-    const rowsSig = summary.rows
+    const rowsSig = activeRows
       .map(
         (r) =>
-          `${r.crossing.crossingId}:${r.label}:${r.offsetMs}:${r.splitSec ?? ""}:${r.isBestLap ? 1 : 0}:${r.isBestConsec ? 1 : 0}:${r.isExtra ? 1 : 0}:${r.peakDbm ?? ""}:${r.crossing.invalidated ? 1 : 0}:${r.crossing.manual ? 1 : 0}`
+          `${r.crossing.crossingId}:${r.label}:${r.offsetMs}:${r.splitSec ?? ""}:${r.splitLapContext ?? ""}:${r.isBestLap ? 1 : 0}:${r.isBestConsec ? 1 : 0}:${r.isExtra ? 1 : 0}:${r.peakDbm ?? ""}:${r.crossing.invalidated ? 1 : 0}:${r.crossing.manual ? 1 : 0}`
       )
       .join(";");
     const tableSig = [
@@ -1046,6 +1183,7 @@ export function openHeatLapEditorModal(
       addMode ? 1 : 0,
       hasUnsavedChanges() ? 1 : 0,
       isSaving ? 1 : 0,
+      isAiMode ? 1 : 0,
       enterDb,
       exitDb,
       hwMode,
@@ -1055,6 +1193,7 @@ export function openHeatLapEditorModal(
       seat.status,
       seat.statusOverridden ? 1 : 0,
       seat.lapsCompleted,
+      summary.countedLaps,
       (seat.holeshotSec ?? 0).toFixed(3),
       (seat.bestLapSec ?? 0).toFixed(3),
       (seat.totalTimeSec ?? 0).toFixed(3),
@@ -1066,9 +1205,9 @@ export function openHeatLapEditorModal(
       rowsSig,
     ].join("#");
 
-    const trace = seat.rssiTrace ?? [];
+    const trace = traceForSelectedGate(seat, selectedGateId, race);
     const lastPt = trace.length > 0 ? trace[trace.length - 1] : undefined;
-    const traceSig = `${trace.length}:${lastPt ? `${lastPt.t}:${lastPt.r}` : ""}:${Math.round((heat.elapsedSec || 0) * 10)}`;
+    const traceSig = `${selectedGateId}:${trace.length}:${lastPt ? `${lastPt.t}:${lastPt.r}` : ""}:${Math.round((heat.elapsedSec || 0) * 10)}`;
     return { tableSig, traceSig };
   };
 
@@ -1089,20 +1228,26 @@ export function openHeatLapEditorModal(
     const savedBodyScrollTop = !resetScroll && prevBody ? prevBody.scrollTop : 0;
 
     const locked = heat.state === "confirmed";
-    const summary = deriveCrossings(heat, seat, race, draftCrossings);
-    const { rows, bestConsecSec, consecWindow } = summary;
-    const sigs = computeSigs(heat, seat, summary);
+    const { sfSummary: summary, rows, isSf } = activeRowsForGate(heat, seat, race);
+    const { bestConsecSec, consecWindow } = summary;
+    const sigs = computeSigs(heat, seat, summary, rows, race);
     lastTableSig = sigs.tableSig;
     lastTraceSig = sigs.traceSig;
     const chLabel = seat.channel > 0 ? bandChannelShort(seat.band, seat.channel) : "—";
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
+    const isAiMode = isAiDetectorActive(store, hwMode);
+    const selectedGateLbl = gateLabel(store, selectedGateId);
     const gateChipsHtml =
       store.nodes.length > 1
         ? `<div class="lap-ed-gate-pills">${store.nodes
             .map((g) => {
               const gActive = g.gateId === selectedGateId;
               const gLbl = gateLabel(store, g.gateId);
-              return `<button type="button" class="btn ${gActive ? "btn-armed" : "btn-ghost"} btn-xs" data-lap-ed-gate="${g.gateId}" title="Inspect/adjust thresholds for ${esc(gLbl)}">${esc(gLbl)}</button>`;
+              const gIsSf = isStartFinishGate(g.gateId, race);
+              const gTitle = gIsSf
+                ? `Inspect Start/Finish (${gLbl}) crossings and laps`
+                : `Inspect split timer ${gLbl} crossings`;
+              return `<button type="button" class="btn ${gActive ? "btn-armed" : "btn-ghost"} btn-xs" data-lap-ed-gate="${g.gateId}" title="${esc(gTitle)}">${esc(gLbl)}</button>`;
             })
             .join("")}</div>`
         : "";
@@ -1117,7 +1262,7 @@ export function openHeatLapEditorModal(
     const bestStr = bestVal > 0 ? `${bestVal.toFixed(2)}s` : "—";
     const bestConsecStr = bestConsecSec !== null && bestConsecSec > 0 ? `${bestConsecSec.toFixed(2)}s` : "—";
     const hsStr =
-      rows.some((r) => r.isHoleshot) && heat.startMode === "heads_up"
+      summary.rows.some((r) => r.isHoleshot) && heat.startMode === "heads_up"
         ? `${hsVal.toFixed(2)}s`
         : "—";
     const totalStr =
@@ -1127,7 +1272,7 @@ export function openHeatLapEditorModal(
 
     const tableRowsHtml =
       rows.length === 0
-        ? `<tr><td colspan="6" class="muted" style="text-align:center; padding: 18px 12px;">No gate crossings recorded for ${esc(seat.callsign)} yet. Click <strong>Add Crossing</strong> above or double-click an RSSI peak to add one.</td></tr>`
+        ? `<tr><td colspan="6" class="muted" style="text-align:center; padding: 18px 12px;">No ${isSf ? "Start/Finish" : esc(selectedGateLbl)} crossings recorded for ${esc(seat.callsign)} yet. Click <strong>Add Crossing</strong> above or double-click an RSSI peak to add one.</td></tr>`
         : rows
             .map((r) => {
               const inv = Boolean(r.crossing.invalidated);
@@ -1137,9 +1282,13 @@ export function openHeatLapEditorModal(
                 ? `<span class="muted">Ignored</span>`
                 : r.isHoleshot
                   ? `<span class="lap-ed-num mono muted">${r.splitSec !== null ? `${r.splitSec.toFixed(2)}s` : "0.00s"}</span>`
-                  : r.splitSec !== null
-                    ? `${r.isBestLap ? "🔥 " : ""}<span class="lap-ed-num mono ${r.isBestConsec ? "is-best-consec-time" : ""} ${r.isExtra ? "muted" : ""}" ${r.isExtra ? 'title="Extra pass recorded after target laps completed"' : ""}>${r.splitSec.toFixed(2)}s</span>`
-                    : "—";
+                  : r.isSplitGate
+                    ? r.splitSec !== null
+                      ? `<span class="lap-ed-num mono">${r.splitLapContext ? `${esc(r.splitLapContext)} · ` : ""}${r.splitSec.toFixed(2)}s</span>`
+                      : `<span class="muted">—</span>`
+                    : r.splitSec !== null
+                      ? `${r.isBestLap ? "🔥 " : ""}<span class="lap-ed-num mono ${r.isBestConsec ? "is-best-consec-time" : ""} ${r.isExtra ? "muted" : ""}" ${r.isExtra ? 'title="Extra pass recorded after target laps completed"' : ""}>${r.splitSec.toFixed(2)}s</span>`
+                      : "—";
               const rssiCell =
                 r.peakDbm !== null
                   ? `<span class="lap-ed-num mono">${r.peakDbm}<span class="lap-ed-rssi-unit">${isSlapRFMode(hwMode) ? " dBm" : ""}</span></span>`
@@ -1147,6 +1296,7 @@ export function openHeatLapEditorModal(
               const srcCell = r.crossing.manual
                 ? `<span class="muted">Manual</span>`
                 : `<span class="muted">Timer</span>`;
+              const canEditRow = !r.isHoleshot || rows.length === 1;
               return `
                 <tr class="lap-ed-row ${inv ? "is-invalid-row" : ""} ${r.isExtra ? "is-extra-row" : ""} ${isSelectedRow ? "is-selected" : ""}" data-lap-ed-row="${r.crossing.crossingId}">
                   <td class="lap-ed-num mono lap-ed-col-pass" ${r.isExtra ? 'title="Extra pass recorded after target laps completed"' : ""}>${esc(r.label)}</td>
@@ -1156,11 +1306,15 @@ export function openHeatLapEditorModal(
                   <td class="lap-ed-col-src">${srcCell}</td>
                   <td class="lap-ed-col-act">
                     ${
-                      r.isHoleshot
+                      !canEditRow
                         ? `<span class="muted">—</span>`
-                        : `<button type="button" class="btn btn-ghost lap-ed-act-btn" data-lap-ed-toggle="${r.crossing.crossingId}" ${locked ? "disabled" : ""} title="${inv ? "Restore crossing" : "Cross out crossing"}" aria-label="${inv ? "Restore crossing" : "Cross out crossing"}">
-                            ${inv ? icons.reset(16) : icons.ban(16)}
-                          </button>
+                        : `${
+                            !r.isHoleshot
+                              ? `<button type="button" class="btn btn-ghost lap-ed-act-btn" data-lap-ed-toggle="${r.crossing.crossingId}" ${locked ? "disabled" : ""} title="${inv ? "Restore crossing" : "Cross out crossing"}" aria-label="${inv ? "Restore crossing" : "Cross out crossing"}">
+                                  ${inv ? icons.reset(16) : icons.ban(16)}
+                                </button>`
+                              : ""
+                          }
                           <button type="button" class="btn btn-ghost lap-ed-act-btn lap-ed-del-btn" data-lap-ed-delete="${r.crossing.crossingId}" ${locked ? "disabled" : ""} title="Delete crossing" aria-label="Delete crossing">
                             ${icons.trash(16)}
                           </button>`
@@ -1172,6 +1326,18 @@ export function openHeatLapEditorModal(
 
     const hasCustomView = Boolean(customX || customY);
     const isDirty = hasUnsavedChanges();
+    const addBtnTitle = isSf
+      ? `Click a point on the ${selectedGateLbl} RSSI graph to add a Start/Finish crossing (adds or splits a lap)`
+      : `Click a point on the ${selectedGateLbl} RSSI graph to add a split crossing on ${selectedGateLbl}`;
+    const graphCaption = isAiMode
+      ? `Drag pins to adjust crossings, drag X/Y axes or scroll to zoom & pan, or double-click a spike to add a ${isSf ? "lap pass" : "crossing"}.`
+      : `Drag pins to adjust splits, slide Enter/Exit threshold lines, drag X/Y axes or scroll to zoom & pan, or double-click a spike to add a ${isSf ? "pass" : "crossing"}.`;
+    const splitColHeader = isSf
+      ? `<span class="lap-ed-lbl-full">Lap Split</span><span class="lap-ed-lbl-short">Split</span>`
+      : `<span class="lap-ed-lbl-full">Sector Split</span><span class="lap-ed-lbl-short">Sector</span>`;
+    const threshMetricHtml = isAiMode
+      ? ""
+      : `<div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isRotorHazardMode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>`;
     const heatAcronym = (() => {
       if (heat.shortLabel && heat.shortLabel.trim()) {
         return heat.shortLabel.trim();
@@ -1208,7 +1374,7 @@ export function openHeatLapEditorModal(
             <div class="lap-ed-metric"><span class="lap-ed-metric-lbl">Best Lap</span><span class="lap-ed-metric-val mono">${bestStr}</span></div>
             <div class="lap-ed-metric"><span class="lap-ed-metric-lbl">Holeshot</span><span class="lap-ed-metric-val mono">${hsStr}</span></div>
             <div class="lap-ed-metric"><span class="lap-ed-metric-lbl"><span class="lap-ed-lbl-full">Total Time</span><span class="lap-ed-lbl-short">Total</span></span><span class="lap-ed-metric-val mono">${totalStr}</span></div>
-            <div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isRotorHazardMode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>
+            ${threshMetricHtml}
           </div>
 
           ${
@@ -1228,20 +1394,17 @@ export function openHeatLapEditorModal(
               <button type="button" class="btn btn-ghost btn-xs" data-lap-ed-reset-view ${hasCustomView ? "" : "hidden"} title="Reset zoom and axis scales">
                 ${icons.maximize(13)}<span>Reset View</span>
               </button>
-              <button type="button" class="btn ${addMode ? "btn-armed" : "btn-ghost"} btn-xs" data-lap-ed-add-mode ${locked ? "disabled" : ""} title="Click a point on the RSSI graph to insert a gate crossing">
+              <button type="button" class="btn ${addMode ? "btn-armed" : "btn-ghost"} btn-xs" data-lap-ed-add-mode ${locked ? "disabled" : ""} title="${esc(addBtnTitle)}">
                 ${icons.plus(13)}<span>${addMode ? "Click Graph to Drop…" : "Add Crossing"}</span>
-              </button>
-              <button type="button" class="btn btn-ghost btn-xs" data-lap-ed-add-end ${locked ? "disabled" : ""} title="Append synthetic lap crossing at the end">
-                ${icons.plus(13)}<span>Append Lap</span>
               </button>
             </div>
           </div>
 
           <div class="lap-ed-graph-card">
             <div class="lap-ed-svg-wrap" data-lap-ed-svg-wrap>
-              ${renderGraphSvg(heat, seat, rows)}
+              ${renderGraphSvg(heat, seat, rows, race)}
             </div>
-            <div class="lap-ed-graph-caption">Drag pins to adjust splits, slide Enter/Exit threshold lines, drag X/Y axes or scroll to zoom &amp; pan, or double-click a spike to add a pass.</div>
+            <div class="lap-ed-graph-caption">${esc(graphCaption)}</div>
           </div>
 
           <div class="lap-ed-table-wrap">
@@ -1250,7 +1413,7 @@ export function openHeatLapEditorModal(
                 <tr>
                   <th class="lap-ed-col-pass">Pass</th>
                   <th class="lap-ed-col-gate"><span class="lap-ed-lbl-full">Gate Time</span><span class="lap-ed-lbl-short">Gate</span></th>
-                  <th class="lap-ed-col-split"><span class="lap-ed-lbl-full">Lap Split</span><span class="lap-ed-lbl-short">Split</span></th>
+                  <th class="lap-ed-col-split">${splitColHeader}</th>
                   <th class="lap-ed-col-rssi"><span class="lap-ed-lbl-full">Peak RSSI</span><span class="lap-ed-lbl-short">RSSI</span></th>
                   <th class="lap-ed-col-src">Source</th>
                   <th class="lap-ed-col-act" aria-label="Actions"><span class="lap-ed-lbl-full">Actions</span></th>
@@ -1293,9 +1456,9 @@ export function openHeatLapEditorModal(
     if (wrap.clientWidth > 120) {
       svgW = Math.round(wrap.clientWidth);
     }
-    const summary = deriveCrossings(heat, seat, race, draftCrossings);
-    lastTraceSig = computeSigs(heat, seat, summary).traceSig;
-    wrap.innerHTML = renderGraphSvg(heat, seat, summary.rows);
+    const { sfSummary, rows } = activeRowsForGate(heat, seat, race);
+    lastTraceSig = computeSigs(heat, seat, sfSummary, rows, race).traceSig;
+    wrap.innerHTML = renderGraphSvg(heat, seat, rows, race);
     syncResetViewBtn();
   };
 
@@ -1310,93 +1473,107 @@ export function openHeatLapEditorModal(
   };
 
   const stageAddCrossing = (offsetMs: number): void => {
-    const { heat, seat } = getHeatAndSeat();
+    const { race, heat, seat } = getHeatAndSeat();
     if (!heat || !seat) return;
-    const draft = ensureDraftCrossings(heat, seat);
-    const anchorUs = getAnchorUs(heat, seat, draft.length > 0 ? draft : extractRawCrossings(heat, seat));
-    const peak = sampleTraceAtMs(seat.rssiTrace ?? [], offsetMs);
-    draft.push({
-      crossingId: nextDraftCrossingId--,
-      timestampUs: Math.max(1000, anchorUs + offsetMs * 1000),
-      peakRssiDbm: peak !== null ? peak : undefined,
-      manual: true,
-    });
-    draft.sort((a, b) => a.timestampUs - b.timestampUs);
+    const rawSf = draftCrossings ?? extractRawCrossings(heat, seat);
+    const anchorUs = getAnchorUs(heat, seat, rawSf);
+    const trace = traceForSelectedGate(seat, selectedGateId, race);
+    const peak = sampleTraceAtMs(trace, offsetMs);
+    if (isStartFinishGate(selectedGateId, race)) {
+      const draft = ensureDraftCrossings(heat, seat);
+      draft.push({
+        crossingId: nextDraftCrossingId--,
+        timestampUs: Math.max(1000, anchorUs + offsetMs * 1000),
+        peakRssiDbm: peak !== null ? peak : undefined,
+        manual: true,
+      });
+      draft.sort((a, b) => a.timestampUs - b.timestampUs);
+    } else {
+      const draft = ensureDraftSplitCrossings(seat, selectedGateId);
+      draft.push({
+        crossingId: nextDraftCrossingId--,
+        gateId: selectedGateId,
+        gateName: gateLabel(store, selectedGateId),
+        timestampUs: Math.max(1000, anchorUs + offsetMs * 1000),
+        peakRssiDbm: peak !== null ? peak : undefined,
+        manual: true,
+      });
+      draft.sort((a, b) => a.timestampUs - b.timestampUs);
+    }
     renderModal(false);
   };
 
   const stageMoveCrossing = (crossingId: number, offsetMs: number): void => {
-    const { heat, seat } = getHeatAndSeat();
+    const { race, heat, seat } = getHeatAndSeat();
     if (!heat || !seat) return;
-    const draft = ensureDraftCrossings(heat, seat);
-    const anchorUs = getAnchorUs(heat, seat, draft);
-    const target = draft.find((c) => c.crossingId === crossingId);
-    if (!target) return;
-    target.timestampUs = Math.max(1000, anchorUs + offsetMs * 1000);
-    const peak = sampleTraceAtMs(seat.rssiTrace ?? [], offsetMs);
-    if (peak !== null) {
-      target.peakRssiDbm = peak;
+    const rawSf = draftCrossings ?? extractRawCrossings(heat, seat);
+    const anchorUs = getAnchorUs(heat, seat, rawSf);
+    const trace = traceForSelectedGate(seat, selectedGateId, race);
+    const peak = sampleTraceAtMs(trace, offsetMs);
+    if (isStartFinishGate(selectedGateId, race)) {
+      const draft = ensureDraftCrossings(heat, seat);
+      const target = draft.find((c) => c.crossingId === crossingId);
+      if (!target) return;
+      target.timestampUs = Math.max(1000, anchorUs + offsetMs * 1000);
+      if (peak !== null) {
+        target.peakRssiDbm = peak;
+      }
+      target.manual = true;
+      draft.sort((a, b) => a.timestampUs - b.timestampUs);
+    } else {
+      const draft = ensureDraftSplitCrossings(seat, selectedGateId);
+      const target = draft.find((sc) => sc.crossingId === crossingId);
+      if (!target) return;
+      target.timestampUs = Math.max(1000, anchorUs + offsetMs * 1000);
+      if (peak !== null) {
+        target.peakRssiDbm = peak;
+      }
+      target.manual = true;
+      draft.sort((a, b) => a.timestampUs - b.timestampUs);
     }
-    target.manual = true;
-    draft.sort((a, b) => a.timestampUs - b.timestampUs);
     renderModal(false);
   };
 
   const stageToggleCrossing = (crossingId: number): void => {
-    const { heat, seat } = getHeatAndSeat();
+    const { race, heat, seat } = getHeatAndSeat();
     if (!heat || !seat) return;
-    const draft = ensureDraftCrossings(heat, seat);
-    const idx = draft.findIndex((c) => c.crossingId === crossingId);
-    if (idx <= 0) return;
-    draft[idx].invalidated = !draft[idx].invalidated;
+    if (isStartFinishGate(selectedGateId, race)) {
+      const draft = ensureDraftCrossings(heat, seat);
+      const idx = draft.findIndex((c) => c.crossingId === crossingId);
+      if (idx <= 0) return;
+      draft[idx].invalidated = !draft[idx].invalidated;
+    } else {
+      const draft = ensureDraftSplitCrossings(seat, selectedGateId);
+      const idx = draft.findIndex((sc) => sc.crossingId === crossingId);
+      if (idx < 0) return;
+      draft[idx].invalidated = !draft[idx].invalidated;
+    }
     renderModal(false);
   };
 
   const stageDeleteCrossing = (crossingId: number): void => {
-    const { heat, seat } = getHeatAndSeat();
+    const { race, heat, seat } = getHeatAndSeat();
     if (!heat || !seat) return;
-    const draft = ensureDraftCrossings(heat, seat);
-    const idx = draft.findIndex((c) => c.crossingId === crossingId);
-    if (idx <= 0) return;
-    draft.splice(idx, 1);
+    if (isStartFinishGate(selectedGateId, race)) {
+      const draft = ensureDraftCrossings(heat, seat);
+      const idx = draft.findIndex((c) => c.crossingId === crossingId);
+      if (idx < 0 || (idx === 0 && draft.length > 1)) return;
+      draft.splice(idx, 1);
+    } else {
+      const draft = ensureDraftSplitCrossings(seat, selectedGateId);
+      const idx = draft.findIndex((sc) => sc.crossingId === crossingId);
+      if (idx < 0) return;
+      draft.splice(idx, 1);
+    }
     if (selectedCrossingId === crossingId) {
       selectedCrossingId = null;
     }
     renderModal(false);
   };
 
-  const stageAppendLap = (): void => {
-    const { heat, seat } = getHeatAndSeat();
-    if (!heat || !seat) return;
-    const draft = ensureDraftCrossings(heat, seat);
-    const anchorUs = getAnchorUs(heat, seat, draft);
-    if (draft.length === 0) {
-      const hsUs = anchorUs + 800_000;
-      draft.push(
-        {
-          crossingId: nextDraftCrossingId--,
-          timestampUs: hsUs,
-          manual: true,
-        },
-        {
-          crossingId: nextDraftCrossingId--,
-          timestampUs: hsUs + 12_000_000,
-          manual: true,
-        }
-      );
-    } else {
-      const lastUs = draft[draft.length - 1].timestampUs;
-      draft.push({
-        crossingId: nextDraftCrossingId--,
-        timestampUs: lastUs + 12_000_000,
-        manual: true,
-      });
-    }
-    renderModal(false);
-  };
-
   const discardDraftChanges = (): void => {
     draftCrossings = null;
+    draftSplitCrossingsByGate.clear();
     draftThresholdsByGate.clear();
     addMode = false;
     renderModal(false);
@@ -1412,8 +1589,10 @@ export function openHeatLapEditorModal(
       const origRaw = extractRawCrossings(heat, seat);
       const anchorUs = getAnchorUs(heat, seat, origRaw);
       const currentDraft = draftCrossings;
+      const currentSplitDrafts = Array.from(draftSplitCrossingsByGate.entries());
       const currentThresh = Array.from(draftThresholdsByGate.entries());
       draftCrossings = null;
+      draftSplitCrossingsByGate.clear();
       draftThresholdsByGate.clear();
 
       if (currentDraft !== null) {
@@ -1422,7 +1601,7 @@ export function openHeatLapEditorModal(
           draftById.set(c.crossingId, c);
         }
 
-        // 1. Delete removed original crossings
+        // 1. Delete removed original Start/Finish crossings
         for (const orig of origRaw) {
           if (!draftById.has(orig.crossingId)) {
             await runMarshal({
@@ -1435,7 +1614,7 @@ export function openHeatLapEditorModal(
           }
         }
 
-        // 2. Move or toggle existing original crossings
+        // 2. Move or toggle existing original Start/Finish crossings
         for (const orig of origRaw) {
           const updated = draftById.get(orig.crossingId);
           if (!updated) continue;
@@ -1462,7 +1641,7 @@ export function openHeatLapEditorModal(
           }
         }
 
-        // 3. Add newly created crossings
+        // 3. Add newly created Start/Finish crossings
         const origIds = new Set(origRaw.map((c) => c.crossingId));
         for (const added of currentDraft) {
           if (origIds.has(added.crossingId)) continue;
@@ -1491,6 +1670,92 @@ export function openHeatLapEditorModal(
                 heatId: heat.id,
                 pilotSlotIndex: seat.pilotSlotIndex,
                 action: "toggle_lap",
+                crossingId: matched.crossingId,
+              });
+            }
+          }
+        }
+      }
+
+      // 3b. Commit staged split-timer crossings without mutating Start/Finish lap count
+      for (const [gateId, splitDraft] of currentSplitDrafts) {
+        const origSplits = extractRawSplitCrossingsForGate(seat, gateId);
+        const splitById = new Map<number, HeatSplitCrossing>();
+        for (const sc of splitDraft) {
+          splitById.set(sc.crossingId, sc);
+        }
+        for (const orig of origSplits) {
+          if (!splitById.has(orig.crossingId)) {
+            await runMarshal({
+              raceId: race?.raceId,
+              heatId: heat.id,
+              pilotSlotIndex: seat.pilotSlotIndex,
+              action: "delete_crossing",
+              gateId,
+              crossingId: orig.crossingId,
+            });
+          }
+        }
+        for (const orig of origSplits) {
+          const updated = splitById.get(orig.crossingId);
+          if (!updated) continue;
+          const origMs = Math.round((orig.timestampUs - anchorUs) / 1000);
+          const nextMs = Math.round((updated.timestampUs - anchorUs) / 1000);
+          if (origMs !== nextMs) {
+            await runMarshal({
+              raceId: race?.raceId,
+              heatId: heat.id,
+              pilotSlotIndex: seat.pilotSlotIndex,
+              action: "move_crossing",
+              gateId,
+              crossingId: orig.crossingId,
+              offsetMs: nextMs,
+            });
+          }
+          if (Boolean(orig.invalidated) !== Boolean(updated.invalidated)) {
+            await runMarshal({
+              raceId: race?.raceId,
+              heatId: heat.id,
+              pilotSlotIndex: seat.pilotSlotIndex,
+              action: "toggle_lap",
+              gateId,
+              crossingId: orig.crossingId,
+            });
+          }
+        }
+        const origSplitIds = new Set(origSplits.map((sc) => sc.crossingId));
+        for (const added of splitDraft) {
+          if (origSplitIds.has(added.crossingId)) continue;
+          const nextMs = Math.round((added.timestampUs - anchorUs) / 1000);
+          await runMarshal({
+            raceId: race?.raceId,
+            heatId: heat.id,
+            pilotSlotIndex: seat.pilotSlotIndex,
+            action: "add_crossing",
+            gateId,
+            offsetMs: nextMs,
+          });
+          if (added.invalidated) {
+            const latest = getHeatAndSeat();
+            const latestSplits = latest.seat
+              ? extractRawSplitCrossingsForGate(latest.seat, gateId)
+              : [];
+            const latestRaw =
+              latest.heat && latest.seat ? extractRawCrossings(latest.heat, latest.seat) : [];
+            const latestAnchor =
+              latest.heat && latest.seat ? getAnchorUs(latest.heat, latest.seat, latestRaw) : anchorUs;
+            const matched = latestSplits.find(
+              (sc) =>
+                !origSplitIds.has(sc.crossingId) &&
+                Math.abs(Math.round((sc.timestampUs - latestAnchor) / 1000) - nextMs) <= 5
+            );
+            if (matched) {
+              await runMarshal({
+                raceId: race?.raceId,
+                heatId: heat.id,
+                pilotSlotIndex: seat.pilotSlotIndex,
+                action: "toggle_lap",
+                gateId,
                 crossingId: matched.crossingId,
               });
             }
@@ -1672,14 +1937,20 @@ export function openHeatLapEditorModal(
 
     // 2. Threshold drag
     const threshHandle = target.closest<SVGGElement>("[data-thresh-handle]");
-    if (threshHandle && !addMode && !store.isHistoricalTrack && store.node(selectedGateId)) {
+    const curGateThresh = getGateThresholds(heat, seat);
+    if (
+      threshHandle &&
+      !addMode &&
+      !isAiDetectorActive(store, curGateThresh.hwMode) &&
+      !store.isHistoricalTrack &&
+      store.node(selectedGateId)
+    ) {
       e.preventDefault();
       const kind = threshHandle.getAttribute("data-thresh-handle") === "exit" ? "exit" : "enter";
-      const cur = getGateThresholds(heat, seat);
       threshDrag = {
         kind,
         pointerId: e.pointerId,
-        currentDbm: kind === "enter" ? cur.enterDb : cur.exitDb,
+        currentDbm: kind === "enter" ? curGateThresh.enterDb : curGateThresh.exitDb,
       };
       hoverInfo = null;
       try {
@@ -1696,7 +1967,7 @@ export function openHeatLapEditorModal(
     if (pin && !addMode) {
       cancelPanAnim();
       const cid = Number(pin.getAttribute("data-crossing-pin") || "0");
-      if (cid > 0) {
+      if (cid !== 0) {
         selectedCrossingId = cid;
         syncSelectedRowDom();
         const rowEl = backdrop.querySelector<HTMLElement>(`[data-lap-ed-row="${cid}"]`);
@@ -1704,7 +1975,7 @@ export function openHeatLapEditorModal(
       }
       if (!locked) {
         e.preventDefault();
-        const { rows } = deriveCrossings(heat, seat, race, draftCrossings);
+        const { rows } = activeRowsForGate(heat, seat, race);
         const row = rows.find((r) => r.crossing.crossingId === cid);
         if (!row) return;
         dragState = {
@@ -1928,8 +2199,9 @@ export function openHeatLapEditorModal(
       !target.closest("[data-thresh-handle]") &&
       !target.closest("[data-axis-drag]")
     ) {
+      const { race } = getHeatAndSeat();
       const offsetMs = clientXToMs(svg, e.clientX);
-      const dbm = sampleTraceAtMs(seat.rssiTrace ?? [], offsetMs);
+      const dbm = sampleTraceAtMs(traceForSelectedGate(seat, selectedGateId, race), offsetMs);
       hoverInfo = { offsetMs, dbm };
       refreshSvgOnly();
     } else if (hoverInfo) {
@@ -2170,8 +2442,11 @@ export function openHeatLapEditorModal(
     const gateBtn = target.closest<HTMLElement>("[data-lap-ed-gate]");
     if (gateBtn) {
       const nextGid = Number(gateBtn.dataset.lapEdGate || "0");
-      if (nextGid > 0) {
+      if (nextGid > 0 && nextGid !== selectedGateId) {
         selectedGateId = nextGid;
+        selectedCrossingId = null;
+        customX = null;
+        customY = null;
         renderModal();
       }
       return;
@@ -2189,15 +2464,6 @@ export function openHeatLapEditorModal(
         void api.raceControl("unlock", heat.id, race?.raceId).catch((err) => {
           showToast(err instanceof Error ? err.message : String(err), "error");
         });
-      }
-      return;
-    }
-    const addEndBtn = target.closest<HTMLElement>("[data-lap-ed-add-end]");
-    if (addEndBtn) {
-      const { heat, seat } = getHeatAndSeat();
-      const locked = heat ? heat.state === "confirmed" : true;
-      if (heat && seat && !locked) {
-        stageAppendLap();
       }
       return;
     }
@@ -2257,7 +2523,7 @@ export function openHeatLapEditorModal(
     close();
   };
 
-  const unsub = store.subscribe(["race", "config"], () => {
+  const unsub = store.subscribe(["race", "config", "ml"], () => {
     if (dragState || threshDrag || viewDrag) {
       return;
     }
@@ -2266,8 +2532,11 @@ export function openHeatLapEditorModal(
       close();
       return;
     }
-    const summary = deriveCrossings(heat, seat, race, draftCrossings);
-    const nextSigs = computeSigs(heat, seat, summary);
+    if (threshDrag && isAiDetectorActive(store, getGateThresholds(heat, seat).hwMode)) {
+      threshDrag = null;
+    }
+    const { sfSummary, rows } = activeRowsForGate(heat, seat, race);
+    const nextSigs = computeSigs(heat, seat, sfSummary, rows, race);
     if (nextSigs.tableSig !== lastTableSig) {
       renderModal(false);
     } else if (nextSigs.traceSig !== lastTraceSig) {

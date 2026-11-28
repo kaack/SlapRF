@@ -34,6 +34,7 @@
   "videoIds": [
     "firmware-flash-and-network",
     "practice-quickstart",
+    "ai-crossing-detection",
     "debug-and-spectrum",
     "open-qualifier",
     "managed-qualifier",
@@ -41,6 +42,7 @@
     "double-elimination",
     "ladder-mains",
     "chase-the-ace",
+    "vtx-channel-changes",
     "heat-rssi-review"
   ]
 }

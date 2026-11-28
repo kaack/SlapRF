@@ -84,7 +84,7 @@
   "steps": [
     {
       "id": "flash-hub-h1",
-      "startSec": 21,
+      "startSec": 20,
       "badge": "STEP 1 · FLASH HUB H1",
       "caption": "Walk through the 4-step Flasher wizard to flash Hub H1 onto your first C5 timer",
       "narration": "Open Flasher, select Gate Timer and the Hub role, review USB cable and Bluetooth link options, and flash Hub H1 onto your first C5 timer.",

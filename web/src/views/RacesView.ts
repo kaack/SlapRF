@@ -758,6 +758,8 @@ export class RacesView extends Component {
   private scheduleFilter: "all" | "upcoming" | "done" = "all";
   private flightQueueFilter: FlightQueueFilter = "all";
   private standingsStage: "main" | "qualifying" = "main";
+  private standingsStageRaceId = "";
+  private standingsStageManual = false;
   private pilotsFilter: PilotsSubFilter = "all";
   private pilotsSearchQuery = "";
   private panAnimFrame = 0;
@@ -1660,16 +1662,22 @@ export class RacesView extends Component {
     this.bktUi.panX = startPanX;
     this.bktUi.panY = startPanY;
     this.bktUi.zoom = startZoom;
+    if (viewport) applyCanvasCameraDom(viewport, this.bktUi);
 
     const startAt = performance.now();
     const step = (now: number): void => {
       if (this.disposed) return;
       const u = Math.min(1, Math.max(0, (now - startAt) / durationMs));
-      const ease = u * u * u * (10 - 15 * u + 6 * u * u);
+      const ease = 0.5 - 0.5 * Math.cos(Math.PI * u);
       this.bktUi.panX = startPanX + (targetPanX - startPanX) * ease;
       this.bktUi.panY = startPanY + (targetPanY - startPanY) * ease;
       this.bktUi.zoom = startZoom + (nextZoom - startZoom) * ease;
-      applyCanvasCameraDom(viewport, this.bktUi);
+      const liveVp = viewport.isConnected
+        ? viewport
+        : this.el.querySelector<HTMLElement>("[data-rc-viewport]");
+      if (liveVp) {
+        applyCanvasCameraDom(liveVp, this.bktUi);
+      }
       if (u < 1) {
         this.panAnimFrame = window.requestAnimationFrame(step);
       } else {
@@ -1683,7 +1691,7 @@ export class RacesView extends Component {
   private focusGraphTargetElement(
     targetEl: Element,
     explicitZoom?: number,
-    durationMs = 420
+    durationMs = 620
   ): void {
     const viewport = this.el.querySelector<HTMLElement>("[data-rc-viewport]");
     if (!viewport) return;
@@ -3377,7 +3385,7 @@ export class RacesView extends Component {
       this.lifecyclePrompt,
       this.scheduleFilter,
       this.flightQueueFilter,
-      this.standingsStage,
+      this.getEffectiveStandingsStage(race),
       this.pilotsFilter,
       this.bracketStage,
       this.confirmReset ? 1 : 0,
@@ -5771,11 +5779,9 @@ export class RacesView extends Component {
         if (nextZ === oldZ) return;
         const wx = (cx - this.bktUi.panX) / oldZ;
         const wy = (cy - this.bktUi.panY) / oldZ;
-        this.bktUi.zoom = nextZ;
-        this.bktUi.panX = cx - wx * nextZ;
-        this.bktUi.panY = cy - wy * nextZ;
-        applyCanvasCameraDom(viewport, this.bktUi);
-        this.saveCurrentCamera();
+        const nextPanX = cx - wx * nextZ;
+        const nextPanY = cy - wy * nextZ;
+        this.animateCameraTo(viewport, nextPanX, nextPanY, nextZ, 240);
       };
 
       switch (rcUiBtn.dataset.rcUi) {
@@ -5892,7 +5898,7 @@ export class RacesView extends Component {
           this.bktUi.panX = prevPanX;
           this.bktUi.panY = prevPanY;
           this.bktUi.zoom = prevZoom;
-          this.animateCameraTo(viewport, nextPanX, nextPanY, nextZoom, 340);
+          this.animateCameraTo(viewport, nextPanX, nextPanY, nextZoom, 560);
           return;
         }
         case "stage2-action": {
@@ -6772,6 +6778,8 @@ export class RacesView extends Component {
     const stdBtn = target.closest<HTMLElement>("[data-std-stage]");
     if (stdBtn) {
       this.standingsStage = stdBtn.dataset.stdStage as "main" | "qualifying";
+      this.standingsStageRaceId = this.currentRace.raceId || "";
+      this.standingsStageManual = true;
       this.refreshSinglePanelDom("standings");
       return;
     }
@@ -9105,16 +9113,15 @@ export class RacesView extends Component {
   }
 
   private renderCanvasFormatView(race: RaceTournamentState): string {
-    const gridStep = Math.max(8, 20 * this.bktUi.zoom);
-    const gx = ((this.bktUi.panX % gridStep) + gridStep) % gridStep;
-    const gy = ((this.bktUi.panY % gridStep) + gridStep) % gridStep;
+    const gx = ((this.bktUi.panX % 20) + 20) % 20;
+    const gy = ((this.bktUi.panY % 20) + 20) % 20;
 
     return `
       ${this.renderRaceWorkspaceTopBar(race, "format")}
       <div
         class="races-canvas tool-${this.bktUi.tool} ${this.bktUi.nodesLocked ? "is-nodes-locked" : ""}"
         data-rc-viewport
-        style="background-size:${gridStep}px ${gridStep}px;background-position:${gx}px ${gy}px"
+        style="--rc-grid-tx:translate3d(${gx}px,${gy}px,0)"
       >
         ${renderSetupRaceSubRibbonHtml(race, this.renderDesktopSetupViewToggle(), true)}
         ${renderFormatMarkup(race, {
@@ -9145,16 +9152,15 @@ export class RacesView extends Component {
     const rootStage = isRootStage(race, curStage);
     const awaitingWizard = this.isSetupAwaitingInitialWizard(race);
 
-    const gridStep = Math.max(8, 20 * this.bktUi.zoom);
-    const gx = ((this.bktUi.panX % gridStep) + gridStep) % gridStep;
-    const gy = ((this.bktUi.panY % gridStep) + gridStep) % gridStep;
+    const gx = ((this.bktUi.panX % 20) + 20) % 20;
+    const gy = ((this.bktUi.panY % 20) + 20) % 20;
 
     return `
       ${this.renderRaceWorkspaceTopBar(race, "edit")}
       <div
         class="races-canvas tool-${this.bktUi.tool} ${this.bktUi.nodesLocked ? "is-nodes-locked" : ""} ${!rootStage && this.editPilotsPanel.visible ? "has-pilots-panel" : ""} ${awaitingWizard ? "is-awaiting-setup-wizard" : ""}"
         data-rc-viewport
-        style="background-size:${gridStep}px ${gridStep}px;background-position:${gx}px ${gy}px"
+        style="--rc-grid-tx:translate3d(${gx}px,${gy}px,0)"
       >
         ${renderSetupRaceSubRibbonHtml(race, this.renderDesktopSetupViewToggle(), true)}
         ${renderBracketMarkup(race, {
@@ -10509,10 +10515,32 @@ export class RacesView extends Component {
       </section>`;
   }
 
+  private getEffectiveStandingsStage(race: RaceTournamentState): "main" | "qualifying" {
+    const rid = race.raceId || "";
+    if (this.standingsStageRaceId !== rid) {
+      this.standingsStageRaceId = rid;
+      this.standingsStageManual = false;
+      this.standingsStage = "main";
+    }
+    const hasQual = Boolean(race.qualStandings && race.qualStandings.length > 0);
+    if (!hasQual) return "main";
+    if (this.standingsStageManual) return this.standingsStage;
+    const hasConfirmedPostQualHeat = (race.heats ?? []).some(
+      (h) =>
+        h.state === "confirmed" &&
+        h.note !== "Auto-advance (bye)" &&
+        h.stageFormat !== "qualifying" &&
+        h.stageFormat !== "open_qualifier" &&
+        h.bracketLane !== "qualifying"
+    );
+    return hasConfirmedPostQualHeat ? "main" : "qualifying";
+  }
+
   private renderControlStandingsPanel(race: RaceTournamentState): string {
     const hasQual = !!(race.qualStandings && race.qualStandings.length > 0);
+    const effStage = this.getEffectiveStandingsStage(race);
     const list: TournamentStanding[] =
-      this.standingsStage === "qualifying" && race.qualStandings
+      effStage === "qualifying" && race.qualStandings
         ? race.qualStandings
         : race.standings;
     const mgpVerified = this.isMultiGPVerified();
@@ -10528,14 +10556,14 @@ export class RacesView extends Component {
           <header class="rc-panel-header${hasQual ? "" : " rc-hide-mobile"}">
             <div class="rc-panel-title-wrap rc-hide-mobile">
               ${icons.trophy(14)}
-              <strong>Overall Standings</strong>
+              <strong>${effStage === "qualifying" ? "Qualifying Standings" : "Overall Standings"}</strong>
             </div>
             ${
               hasQual
                 ? `<div class="rc-panel-actions is-standings-actions">
                     <div class="segmented rc-panel-seg">
-                      <button type="button" class="${this.standingsStage === "main" ? "is-active" : ""}" data-std-stage="main">Overall</button>
-                      <button type="button" class="${this.standingsStage === "qualifying" ? "is-active" : ""}" data-std-stage="qualifying">Qualifying</button>
+                      <button type="button" class="${effStage === "main" ? "is-active" : ""}" data-std-stage="main">Overall</button>
+                      <button type="button" class="${effStage === "qualifying" ? "is-active" : ""}" data-std-stage="qualifying">Qualifying</button>
                     </div>
                   </div>`
                 : ""
@@ -12176,6 +12204,11 @@ export class RacesView extends Component {
                 const lineup = h.seats
                   .map((s) => {
                     const chShort = formatBandChannelShort(s.band, s.channel) || `R${s.channel}`;
+                    const prevShort = s.prevChannel ? formatEncodedChannelShort(s.prevChannel) || "?" : "?";
+                    const swapHtml =
+                      s.pilotSlotIndex > 0 && s.channelChanged
+                        ? `<span class="bkt-ch-delta" title="Channel changed from ${esc(prevShort)} to ${esc(chShort)}">${icons.channelSwap(12)}</span>`
+                        : "";
                     const hasSourcePlaceholder =
                       s.pilotSlotIndex <= 0 &&
                       !s.feeder?.isBye &&
@@ -12185,7 +12218,7 @@ export class RacesView extends Component {
                           s.sourceLabel !== "BYE"
                       );
                     return s.pilotSlotIndex > 0
-                      ? `<span class="sched-pilot-chip ${s.status === "dns" ? "is-tbd" : ""}"><span class="dot" style="--c:${s.color}"></span><span class="sched-chip-text"><span class="sched-chip-ch mono">${esc(chShort)}</span><span class="sched-chip-name">${esc(s.callsign)}${s.status === "dns" ? " (DNS)" : s.advances && h.state === "confirmed" ? " ✓" : ""}</span></span></span>`
+                      ? `<span class="sched-pilot-chip ${s.status === "dns" ? "is-tbd" : ""}"><span class="dot" style="--c:${s.color}"></span><span class="sched-chip-text"><span class="sched-chip-ch mono">${esc(chShort)}</span>${swapHtml}<span class="sched-chip-name">${esc(s.callsign)}${s.status === "dns" ? " (DNS)" : s.advances && h.state === "confirmed" ? " ✓" : ""}</span></span></span>`
                       : `<span class="sched-pilot-chip is-tbd">${hasSourcePlaceholder ? `<span class="dot is-hollow"></span>` : ""}<span class="sched-chip-text"><span class="sched-chip-ch mono">${esc(chShort)}</span><span class="sched-chip-name">${esc(s.feeder?.isBye ? "BYE" : s.sourceLabel || "TBD")}</span></span></span>`;
                   })
                   .join("");
@@ -12215,8 +12248,9 @@ export class RacesView extends Component {
   }
 
   private renderStandingsTable(race: RaceTournamentState): string {
+    const effStage = this.getEffectiveStandingsStage(race);
     const list: TournamentStanding[] =
-      this.standingsStage === "qualifying" && race.qualStandings
+      effStage === "qualifying" && race.qualStandings
         ? race.qualStandings
         : race.standings;
     if (!list || list.length === 0) {

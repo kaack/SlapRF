@@ -20,6 +20,8 @@ interface TutorialCatalogManifest {
     name: string;
     handle: string;
     url: string;
+    playlistId?: string;
+    playlistUrl?: string;
     tagline: string;
   };
   categories: Array<{ id: string; label: string }>;
@@ -136,7 +138,21 @@ export class TutorialsView extends Component {
       enablejsapi: "1",
       autoplay: "1",
     });
+    if (CATALOG.channel.playlistId) {
+      params.set("list", CATALOG.channel.playlistId);
+    }
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeVideoId)}?${params.toString()}`;
+  }
+
+  private buildWatchOnYouTubeUrl(video: TutorialVideoItem): string {
+    if (!video.youtubeVideoId) {
+      return CATALOG.channel.playlistUrl || CATALOG.channel.url;
+    }
+    const params = new URLSearchParams({ v: video.youtubeVideoId });
+    if (CATALOG.channel.playlistId) {
+      params.set("list", CATALOG.channel.playlistId);
+    }
+    return `https://www.youtube.com/watch?${params.toString()}`;
   }
 
   private renderWatchViewHtml(video: TutorialVideoItem): string {
@@ -171,7 +187,7 @@ export class TutorialsView extends Component {
           </button>
           <a
             class="btn btn-ghost btn-sm"
-            href="${esc(video.youtubeVideoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtubeVideoId)}` : CATALOG.channel.url)}"
+            href="${esc(this.buildWatchOnYouTubeUrl(video))}"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -276,6 +292,19 @@ export class TutorialsView extends Component {
               value="${esc(this.searchQuery)}"
               aria-label="Search tutorials"
             />
+            ${
+              CATALOG.channel.playlistUrl
+                ? `<a
+                    class="btn btn-ghost btn-sm"
+                    href="${esc(CATALOG.channel.playlistUrl)}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open full SlapRF Tutorials playlist on YouTube"
+                  >
+                    ${icons.play(14)}<span>Playlist</span>
+                  </a>`
+                : ""
+            }
             <a
               class="btn btn-ghost btn-sm"
               href="${esc(CATALOG.channel.url)}"

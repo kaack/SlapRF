@@ -867,6 +867,11 @@ func TestCheckInAfterCustomWireEditPopulatesRootQualifyingRound(t *testing.T) {
 	if got := countHeats(st, semiID); got != 2 {
 		t.Fatalf("expected Semifinals to hold 2 heats for Top 6 qualifiers after adding Q2, got %d", got)
 	}
+	for _, h := range st.Heats {
+		if h.StageFormat == domain.FormatQualifying && h.TargetLaps != 0 {
+			t.Fatalf("expected Qualifying heat %s TargetLaps=0 (unlimited laps for Best 3 Consecutive Laps), got %d", h.ID, h.TargetLaps)
+		}
+	}
 }
 
 func TestMidRaceBracketCheckInWithRoomAndEntryClosedLock(t *testing.T) {

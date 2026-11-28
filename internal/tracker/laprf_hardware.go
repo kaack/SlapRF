@@ -618,13 +618,11 @@ func (e *Engine) IngestExternalLapRFStatus(
 		boundGate.FirmwareVersion = "LapRF"
 		frameTimerID = boundGate.GateID
 
-		if boundGate.Role == domain.GateRoleStartFinish {
-			for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
-				p := e.pilots[i]
-				if p.Enabled && p.Channel > 0 {
-					thr := laprfThresholdFor(boundGate, i, p)
-					e.recordHeatRssiSampleLocked(p.SlotIndex, tsUs, mappedRSSI[i], thr, thr)
-				}
+		for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
+			p := e.pilots[i]
+			if p.Enabled && p.Channel > 0 {
+				thr := laprfThresholdFor(boundGate, i, p)
+				e.recordHeatGateRssiSampleLocked(boundGate.GateID, boundGate.Role == domain.GateRoleStartFinish, p.SlotIndex, tsUs, mappedRSSI[i], thr, thr)
 			}
 		}
 	}
@@ -726,10 +724,8 @@ func (e *Engine) InjectExternalLapRFCrossing(
 		return
 	}
 
-	if gate.Role == domain.GateRoleStartFinish {
-		thr := laprfThresholdFor(gate, pPos, pilot)
-		e.recordHeatRssiSampleLocked(pilot.SlotIndex, timestampUs, peakHeight, thr, thr)
-	}
+	thr := laprfThresholdFor(gate, pPos, pilot)
+	e.recordHeatGateRssiSampleLocked(gate.GateID, gate.Role == domain.GateRoleStartFinish, pilot.SlotIndex, timestampUs, peakHeight, thr, thr)
 
 	if !e.raceArmed {
 		e.mu.Unlock()

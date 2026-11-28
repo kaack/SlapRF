@@ -6,6 +6,7 @@ import {
   exitThresholdAt,
   gateRulesAt,
   hasAnyBeepOnCrossConfigured,
+  isAiDetectorActive,
   pilotGateRulesAt,
   resolveCrossingBeepMode,
 } from "../state/selectors";
@@ -986,7 +987,7 @@ export class Announcer {
     // In AI detector mode (on real hardware), `enterDbm`/`exitDbm` Classic thresholds are inactive;
     // let authoritative AI `GateCrossingEvent`s (`onCrossingBeep`) drive 100% of crossing beeps so
     // passes peaking near/below Classic `enterDbm + 4.2 dB` (e.g. -55..-65 dBm on 25mW) never go silent!
-    if (!this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai") {
+    if (isAiDetectorActive(this.store)) {
       return;
     }
     const cfg = this.resolveBeepScope();
@@ -1165,7 +1166,7 @@ export class Announcer {
     if (nowMs - lastCrossWall < 450) {
       return;
     }
-    const isAiMode = !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     if (!isAiMode) {
       const st = this.telemetryBeepStates.get(key);
       if (st && (st.peakBeepFired || (st.lastAudioWallMs > 0 && nowMs - st.lastAudioWallMs < 3000))) {

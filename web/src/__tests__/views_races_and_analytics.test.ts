@@ -4068,4 +4068,145 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       view.destroy();
     }
   });
+
+  it("vertically centers Flight Line status pill labels inside .race-state-pill", async () => {
+    location.hash = "#/races/pill-center-test/control";
+    const race = buildTwoStageConfiguredRace({
+      raceId: "pill-center-test",
+      lifecycle: "active",
+      activeStageIndex: 1,
+      activeHeatId: "R1-H1",
+      nextReadyHeatId: "",
+    });
+    race.heats[0]!.state = "running";
+    race.heats[0]!.seats[0]!.status = "racing";
+    race.heats[0]!.seats[1]!.status = "finished";
+
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "FAERRY" }), makePilot(2, { callsign: "MeWo" })],
+      gates: [makeGate(1)],
+      raceState: race,
+      eventState: { initialized: true, activeRaceId: "pill-center-test", races: [race] },
+    });
+    const { api } = makeMockApiClient(store);
+    const announcer = new Announcer(store);
+    announcer.update({ enabled: false });
+    const root = mountHtml('<div id="pill-center-host" style="width:1360px;height:820px"></div>');
+    const view = new RacesView(root.querySelector("#pill-center-host")!, store, api, announcer);
+    await flushMicrotasks();
+    try {
+      const pills = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          '#pill-center-host [data-canvas-panel="heatline"] .race-state-pill.is-table-status-pill'
+        )
+      );
+      expect(pills.length).toBeGreaterThanOrEqual(2);
+      for (const pill of pills) {
+        const lbl = pill.querySelector<HTMLElement>(".rc-lbl-full");
+        expect(lbl).not.toBeNull();
+        const pr = pill.getBoundingClientRect();
+        const lr = lbl!.getBoundingClientRect();
+        const topGap = lr.top - pr.top;
+        const bottomGap = pr.bottom - lr.bottom;
+        expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(1.5);
+        const cs = getComputedStyle(lbl!);
+        expect(cs.getPropertyValue("text-box-trim") || cs.lineHeight).toBeTruthy();
+      }
+    } finally {
+      view.destroy();
+    }
+  });
+
+  it("keeps HeatLapEditorModal outer height constant when deleting or adding laps and scrolls excess rows inside .lap-ed-table-wrap", async () => {
+    location.hash = "#/races/lap-ed-fixed-h/control";
+    const race = buildTwoStageConfiguredRace({
+      raceId: "lap-ed-fixed-h",
+      lifecycle: "active",
+      activeStageIndex: 1,
+      activeHeatId: "R1-H1",
+      nextReadyHeatId: "",
+    });
+    const heat = race.heats[0]!;
+    heat.state = "finished";
+    heat.startToneUs = 1_000_000;
+    heat.seats[0]!.status = "finished";
+    heat.seats[0]!.lapsCompleted = 2;
+    heat.seats[0]!.crossings = [
+      { crossingId: 101, timestampUs: 1_800_000, peakRssiDbm: -42 },
+      { crossingId: 102, timestampUs: 13_200_000, peakRssiDbm: -40 },
+      { crossingId: 103, timestampUs: 24_700_000, peakRssiDbm: -41 },
+    ];
+    heat.seats[0]!.laps = [
+      { crossingId: 101, lapNumber: 0, splitTimeSec: 0.8, cumulativeSec: 0.8, raceElapsedSec: 0.8, invalidated: false },
+      { crossingId: 102, lapNumber: 1, splitTimeSec: 11.4, cumulativeSec: 12.2, raceElapsedSec: 12.2, invalidated: false },
+      { crossingId: 103, lapNumber: 2, splitTimeSec: 11.5, cumulativeSec: 23.7, raceElapsedSec: 23.7, invalidated: false },
+    ];
+
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "FAERRY" }), makePilot(2, { callsign: "MeWo" })],
+      gates: [makeGate(1)],
+      raceState: race,
+      eventState: { initialized: true, activeRaceId: "lap-ed-fixed-h", races: [race] },
+    });
+    const { api } = makeMockApiClient(store);
+    const announcer = new Announcer(store);
+    announcer.update({ enabled: false });
+    const root = mountHtml('<div id="lap-ed-fixed-host" style="width:1360px;height:820px"></div>');
+    const view = new RacesView(root.querySelector("#lap-ed-fixed-host")!, store, api, announcer);
+    await flushMicrotasks();
+    try {
+      const openBtn = root.querySelector<HTMLButtonElement>(
+        '#lap-ed-fixed-host [data-canvas-panel="heatline"] button[data-open-lap-editor]'
+      );
+      expect(openBtn).not.toBeNull();
+      openBtn!.click();
+      await flushMicrotasks();
+
+      const modalH = (): number =>
+        Math.round(document.querySelector<HTMLElement>(".lap-editor-modal")!.getBoundingClientRect().height);
+
+      const hInitial = modalH();
+      expect(hInitial).toBeGreaterThan(400);
+
+      // Delete a crossing -> modal height stays identical
+      document.querySelector<HTMLButtonElement>("button[data-lap-ed-delete]")!.click();
+      expect(modalH()).toBe(hInitial);
+
+      // Add 8 crossings via Add Crossing -> modal height stays identical and .lap-ed-table-wrap scrolls
+      for (let i = 0; i < 8; i++) {
+        document.querySelector<HTMLButtonElement>("button[data-lap-ed-add-mode]")!.click();
+        const svg = document.querySelector<SVGSVGElement>("[data-lap-ed-svg]")!;
+        const r = svg.getBoundingClientRect();
+        svg.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            button: 0,
+            pointerType: "mouse",
+            clientX: r.left + r.width * (0.25 + i * 0.07),
+            clientY: r.top + r.height * 0.5,
+          })
+        );
+      }
+      expect(modalH()).toBe(hInitial);
+      const wrap = document.querySelector<HTMLElement>(".lap-editor-modal .lap-ed-table-wrap")!;
+      expect(wrap.scrollHeight).toBeGreaterThan(wrap.clientHeight);
+
+      // Verify live Signals PilotRssiChart also hides Enter/Exit threshold controls & calibration buttons when detectorMode === "ai"
+      document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
+      store.ingestMLStatus({
+        ...store.mlStatus,
+        config: { ...store.mlStatus.config, detectorMode: "ai", activeModelId: "ai-base-v0" },
+      });
+      root.querySelector<HTMLButtonElement>('#lap-ed-fixed-host [data-mobile-ctrl-nav="signals"]')?.click();
+      await flushMicrotasks();
+      const sigPanel = root.querySelector<HTMLElement>('#lap-ed-fixed-host [data-canvas-panel="signals"]');
+      expect(sigPanel).not.toBeNull();
+      expect(sigPanel!.querySelector("[data-calib]")).toBeNull();
+      expect(sigPanel!.querySelector("[data-calib-gate]")).toBeNull();
+      expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(false);
+    } finally {
+      document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
+      view.destroy();
+    }
+  });
 });

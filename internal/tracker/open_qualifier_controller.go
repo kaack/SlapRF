@@ -396,7 +396,9 @@ func (e *Engine) openQualEnqueuePilotLocked(slotIndex int, stageIdx int, forceIm
 		s.ManualLock = false
 		s.Feeder = nil
 		s.Crossings = nil
+		s.SplitCrossings = nil
 		s.RssiTrace = nil
+		s.GateRssiTraces = nil
 		s.Laps = []domain.HeatLap{}
 		finalizeEditedHeatState(h, stgSettings.QualifyingMetric)
 		return h.ID

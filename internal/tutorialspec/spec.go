@@ -24,10 +24,12 @@ type CatalogIndex struct {
 }
 
 type ChannelInfo struct {
-	Name    string `json:"name"`
-	Handle  string `json:"handle"`
-	URL     string `json:"url"`
-	Tagline string `json:"tagline"`
+	Name        string `json:"name"`
+	Handle      string `json:"handle"`
+	URL         string `json:"url"`
+	PlaylistID  string `json:"playlistId,omitempty"`
+	PlaylistURL string `json:"playlistUrl,omitempty"`
+	Tagline     string `json:"tagline"`
 }
 
 type CategoryItem struct {
@@ -269,6 +271,18 @@ func SaveVideo(tutorialsDir string, v VideoSpec) error {
 	return os.WriteFile(VideoJSONPath(tutorialsDir, v.ID), b, 0o644)
 }
 
+var pronunciationHintRE = regexp.MustCompile(`\{([^{}|]+)\|([^{}|]+)\}`)
+
+// StripPronunciationHints converts inline `{word|CMU ARPABET}` pronunciation hints
+// (such as `{live|L AY1 V}` or `{millisecond|M IH1 L IH0 S EH2 K AH0 N D}`) back to
+// plain display text (`word`) for public catalogs and TTS engines that do not accept ARPAbet.
+func StripPronunciationHints(s string) string {
+	if !strings.Contains(s, "{") {
+		return s
+	}
+	return pronunciationHintRE.ReplaceAllString(s, "$1")
+}
+
 // BuildPublicCatalog converts a full `Suite` into the slim `PublicCatalog` for web/docs bundles.
 func BuildPublicCatalog(s *Suite) PublicCatalog {
 	pubVideos := make([]PublicVideoItem, 0, len(s.Videos))
@@ -280,7 +294,7 @@ func BuildPublicCatalog(s *Suite) PublicCatalog {
 				StartSec:  st.StartSec,
 				Badge:     st.Badge,
 				Caption:   st.Caption,
-				Narration: st.Narration,
+				Narration: StripPronunciationHints(st.Narration),
 			})
 		}
 		pubVideos = append(pubVideos, PublicVideoItem{
@@ -290,7 +304,7 @@ func BuildPublicCatalog(s *Suite) PublicCatalog {
 			CategoryLabel:  v.CategoryLabel,
 			TryHash:        v.TryHash,
 			TryLabel:       v.TryLabel,
-			Summary:        v.Summary,
+			Summary:        StripPronunciationHints(v.Summary),
 			YouTubeVideoID: v.YouTubeVideoID,
 			DurationSec:    v.DurationSec,
 			DurationLabel:  v.DurationLabel,

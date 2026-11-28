@@ -151,18 +151,24 @@ func (e *Engine) tickRaceClockLocked(nowUs uint64) (
 			// Re-anchor any pre-horn countdown RSSI samples so OffsetMs == 0 is the exact Start Horn!
 			if h.CountdownStartUs > 0 && h.StartToneUs >= h.CountdownStartUs {
 				shiftMs := int32((h.StartToneUs - h.CountdownStartUs) / 1000)
-				for i := range h.Seats {
-					if len(h.Seats[i].RssiTrace) == 0 {
-						continue
+				shiftTraceSlice := func(src []domain.HeatRssiSample) []domain.HeatRssiSample {
+					if len(src) == 0 {
+						return src
 					}
-					kept := h.Seats[i].RssiTrace[:0]
-					for _, pt := range h.Seats[i].RssiTrace {
+					kept := src[:0]
+					for _, pt := range src {
 						pt.OffsetMs -= shiftMs
 						if pt.OffsetMs >= -3000 {
 							kept = append(kept, pt)
 						}
 					}
-					h.Seats[i].RssiTrace = kept
+					return kept
+				}
+				for i := range h.Seats {
+					h.Seats[i].RssiTrace = shiftTraceSlice(h.Seats[i].RssiTrace)
+					for gid, tr := range h.Seats[i].GateRssiTraces {
+						h.Seats[i].GateRssiTraces[gid] = shiftTraceSlice(tr)
+					}
 				}
 			}
 			h.CountdownRemainingSec = 0
@@ -1342,7 +1348,9 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 				continue
 			}
 			h.Seats[i].Crossings = nil
+			h.Seats[i].SplitCrossings = nil
 			h.Seats[i].RssiTrace = nil
+			h.Seats[i].GateRssiTraces = nil
 			h.Seats[i].Laps = []domain.HeatLap{}
 			h.Seats[i].PenaltySec = 0
 			h.Seats[i].ManualPosition = 0
@@ -1409,6 +1417,7 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 			h.CountdownEndUs = 0
 			for i := range h.Seats {
 				h.Seats[i].RssiTrace = nil
+				h.Seats[i].GateRssiTraces = nil
 			}
 			e.raceArmed = false
 			if e.exitLiveRaceHeatLocked() {
@@ -1497,6 +1506,9 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 					for k := range h.Seats[i].Crossings {
 						h.Seats[i].Crossings[k].TimestampUs += pauseDelta
 					}
+					for k := range h.Seats[i].SplitCrossings {
+						h.Seats[i].SplitCrossings[k].TimestampUs += pauseDelta
+					}
 				}
 				if h.OvertimeStartedAtUs > 0 {
 					h.OvertimeStartedAtUs += pauseDelta
@@ -1512,6 +1524,9 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 						for i := range h.Seats {
 							for k := range h.Seats[i].Crossings {
 								h.Seats[i].Crossings[k].TimestampUs += delta
+							}
+							for k := range h.Seats[i].SplitCrossings {
+								h.Seats[i].SplitCrossings[k].TimestampUs += delta
 							}
 						}
 						shiftEngineProgressLocked(delta)
@@ -1761,6 +1776,7 @@ type RaceMarshalPayload struct {
 	HeatID             string  `json:"heatId"`
 	PilotSlotIndex     int     `json:"pilotSlotIndex"`
 	Action             string  `json:"action"` // "toggle_dnf" | "toggle_dq" | "toggle_dns" | "add_lap" | "toggle_lap" | "add_crossing" | "move_crossing" | "delete_crossing" | "move_up" | "move_down" | "reorder_seats" | "set_penalty" | "clear_override"
+	GateID             uint8   `json:"gateId,omitempty"`
 	CrossingID         uint64  `json:"crossingId,omitempty"`
 	OffsetMs           *int64  `json:"offsetMs,omitempty"`
 	PenaltySec         float64 `json:"penaltySec,omitempty"`
@@ -1912,15 +1928,24 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 		}
 
 	case "toggle_lap":
-		if len(seat.Crossings) == 0 && len(seat.Laps) > 0 {
-			race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
-		}
-		for i := range seat.Crossings {
-			if seat.Crossings[i].CrossingID == req.CrossingID {
-				if i > 0 {
-					seat.Crossings[i].Invalidated = !seat.Crossings[i].Invalidated
+		if req.GateID > 0 && !e.isStartFinishGateForRaceLocked(req.GateID) {
+			for i := range seat.SplitCrossings {
+				if seat.SplitCrossings[i].CrossingID == req.CrossingID {
+					seat.SplitCrossings[i].Invalidated = !seat.SplitCrossings[i].Invalidated
+					break
 				}
-				break
+			}
+		} else {
+			if len(seat.Crossings) == 0 && len(seat.Laps) > 0 {
+				race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
+			}
+			for i := range seat.Crossings {
+				if seat.Crossings[i].CrossingID == req.CrossingID {
+					if i > 0 {
+						seat.Crossings[i].Invalidated = !seat.Crossings[i].Invalidated
+					}
+					break
+				}
 			}
 		}
 
@@ -1935,16 +1960,31 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 		}
 		targetUs := crossingTimestampFromOffset(h.StartToneUs, *req.OffsetMs)
 		e.nextEventID++
-		peak := lookupRssiNearOffset(seat.RssiTrace, int32(*req.OffsetMs))
-		seat.Crossings = append(seat.Crossings, domain.HeatCrossing{
-			CrossingID:  e.nextEventID,
-			TimestampUs: targetUs,
-			PeakRSSIDbm: peak,
-			Manual:      true,
-		})
-		sort.SliceStable(seat.Crossings, func(a, b int) bool {
-			return seat.Crossings[a].TimestampUs < seat.Crossings[b].TimestampUs
-		})
+		if req.GateID > 0 && !e.isStartFinishGateForRaceLocked(req.GateID) {
+			peak := lookupRssiNearOffset(seat.GateRssiTraces[req.GateID], int32(*req.OffsetMs))
+			seat.SplitCrossings = append(seat.SplitCrossings, domain.HeatSplitCrossing{
+				CrossingID:  e.nextEventID,
+				GateID:      req.GateID,
+				GateName:    e.gateLabelLocked(req.GateID),
+				TimestampUs: targetUs,
+				PeakRSSIDbm: peak,
+				Manual:      true,
+			})
+			sort.SliceStable(seat.SplitCrossings, func(a, b int) bool {
+				return seat.SplitCrossings[a].TimestampUs < seat.SplitCrossings[b].TimestampUs
+			})
+		} else {
+			peak := lookupRssiNearOffset(seat.RssiTrace, int32(*req.OffsetMs))
+			seat.Crossings = append(seat.Crossings, domain.HeatCrossing{
+				CrossingID:  e.nextEventID,
+				TimestampUs: targetUs,
+				PeakRSSIDbm: peak,
+				Manual:      true,
+			})
+			sort.SliceStable(seat.Crossings, func(a, b int) bool {
+				return seat.Crossings[a].TimestampUs < seat.Crossings[b].TimestampUs
+			})
+		}
 
 	case "move_crossing":
 		if req.OffsetMs == nil || req.CrossingID == 0 {
@@ -1956,26 +1996,50 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 			h.StartToneUs = nowUs
 		}
 		targetUs := crossingTimestampFromOffset(h.StartToneUs, *req.OffsetMs)
-		found := false
-		for i := range seat.Crossings {
-			if seat.Crossings[i].CrossingID == req.CrossingID {
-				seat.Crossings[i].TimestampUs = targetUs
-				if peak := lookupRssiNearOffset(seat.RssiTrace, int32(*req.OffsetMs)); peak != 0 {
-					seat.Crossings[i].PeakRSSIDbm = peak
+		if req.GateID > 0 && !e.isStartFinishGateForRaceLocked(req.GateID) {
+			found := false
+			for i := range seat.SplitCrossings {
+				if seat.SplitCrossings[i].CrossingID == req.CrossingID {
+					seat.SplitCrossings[i].TimestampUs = targetUs
+					gid := seat.SplitCrossings[i].GateID
+					if peak := lookupRssiNearOffset(seat.GateRssiTraces[gid], int32(*req.OffsetMs)); peak != 0 {
+						seat.SplitCrossings[i].PeakRSSIDbm = peak
+					}
+					seat.SplitCrossings[i].Manual = true
+					found = true
+					break
 				}
-				seat.Crossings[i].Manual = true
-				found = true
-				break
 			}
+			if !found {
+				snap := e.exitTargetRaceLocked(&swap, false)
+				e.mu.Unlock()
+				return snap, fmt.Errorf("split crossing %d not found", req.CrossingID)
+			}
+			sort.SliceStable(seat.SplitCrossings, func(a, b int) bool {
+				return seat.SplitCrossings[a].TimestampUs < seat.SplitCrossings[b].TimestampUs
+			})
+		} else {
+			found := false
+			for i := range seat.Crossings {
+				if seat.Crossings[i].CrossingID == req.CrossingID {
+					seat.Crossings[i].TimestampUs = targetUs
+					if peak := lookupRssiNearOffset(seat.RssiTrace, int32(*req.OffsetMs)); peak != 0 {
+						seat.Crossings[i].PeakRSSIDbm = peak
+					}
+					seat.Crossings[i].Manual = true
+					found = true
+					break
+				}
+			}
+			if !found {
+				snap := e.exitTargetRaceLocked(&swap, false)
+				e.mu.Unlock()
+				return snap, fmt.Errorf("crossing %d not found", req.CrossingID)
+			}
+			sort.SliceStable(seat.Crossings, func(a, b int) bool {
+				return seat.Crossings[a].TimestampUs < seat.Crossings[b].TimestampUs
+			})
 		}
-		if !found {
-			snap := e.exitTargetRaceLocked(&swap, false)
-			e.mu.Unlock()
-			return snap, fmt.Errorf("crossing %d not found", req.CrossingID)
-		}
-		sort.SliceStable(seat.Crossings, func(a, b int) bool {
-			return seat.Crossings[a].TimestampUs < seat.Crossings[b].TimestampUs
-		})
 
 	case "delete_crossing":
 		if req.CrossingID == 0 {
@@ -1983,15 +2047,25 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 			e.mu.Unlock()
 			return snap, fmt.Errorf("crossingId is required for delete_crossing")
 		}
-		kept := seat.Crossings[:0]
-		for _, c := range seat.Crossings {
-			if c.CrossingID != req.CrossingID {
-				kept = append(kept, c)
+		if req.GateID > 0 && !e.isStartFinishGateForRaceLocked(req.GateID) {
+			kept := seat.SplitCrossings[:0]
+			for _, sc := range seat.SplitCrossings {
+				if sc.CrossingID != req.CrossingID {
+					kept = append(kept, sc)
+				}
 			}
-		}
-		seat.Crossings = kept
-		if len(seat.Crossings) == 0 {
-			seat.Laps = []domain.HeatLap{}
+			seat.SplitCrossings = kept
+		} else {
+			kept := seat.Crossings[:0]
+			for _, c := range seat.Crossings {
+				if c.CrossingID != req.CrossingID {
+					kept = append(kept, c)
+				}
+			}
+			seat.Crossings = kept
+			if len(seat.Crossings) == 0 {
+				seat.Laps = []domain.HeatLap{}
+			}
 		}
 
 	case "move_up", "move_down":
@@ -2178,13 +2252,33 @@ func seatEnteredLastLap(
 	return prevLaps < h.TargetLaps-1 && seat.LapsCompleted == h.TargetLaps-1
 }
 
-// recordRaceCrossingLocked is called from IngestTelemetryFrame when an accepted Start/Finish gate
+func (e *Engine) isStartFinishGateForRaceLocked(gateID uint8) bool {
+	if gateID == 0 {
+		return true
+	}
+	for _, g := range e.raceState.TrackSnapshot {
+		if g.GateID == gateID {
+			return g.Role == domain.GateRoleStartFinish
+		}
+	}
+	for _, g := range e.gates {
+		if g.GateID == gateID {
+			return g.Role == domain.GateRoleStartFinish
+		}
+	}
+	if len(e.gates) > 0 {
+		return e.gates[0].GateID == gateID
+	}
+	return gateID == 1
+}
+
+// recordRaceCrossingLocked is called from IngestTelemetryFrame when an accepted gate
 // crossing occurs during a `HeatRunning` heat.
 func (e *Engine) recordRaceCrossingLocked(
 	ev domain.GateCrossingEvent,
 	completedLap *domain.LapRecord,
 ) (changed bool, cfgRestored bool, ann *domain.RaceAnnouncement) {
-	if !e.raceState.Generated || !ev.IsStartFinish {
+	if !e.raceState.Generated {
 		return false, false, nil
 	}
 	h := e.findLiveRunningHeatLocked()
@@ -2200,6 +2294,19 @@ func (e *Engine) recordRaceCrossingLocked(
 	}
 	if seat == nil || seat.Status != domain.PilotHeatRacing {
 		return false, false, nil
+	}
+	if !ev.IsStartFinish {
+		seat.SplitCrossings = append(seat.SplitCrossings, domain.HeatSplitCrossing{
+			CrossingID:  ev.EventID,
+			GateID:      ev.GateID,
+			GateName:    ev.GateName,
+			TimestampUs: ev.TimestampUs,
+			PeakRSSIDbm: ev.PeakRSSIDbm,
+		})
+		sort.SliceStable(seat.SplitCrossings, func(a, b int) bool {
+			return seat.SplitCrossings[a].TimestampUs < seat.SplitCrossings[b].TimestampUs
+		})
+		return true, false, nil
 	}
 
 	hadAnyValidBefore := heatHasAnyValidCrossing(h)
@@ -2607,12 +2714,21 @@ func cloneRaceState(st domain.RaceTournamentState) domain.RaceTournamentState {
 				sc.Feeder = &fc
 			}
 			sc.RssiTrace = append([]domain.HeatRssiSample(nil), s.RssiTrace...)
+			if len(s.GateRssiTraces) > 0 {
+				sc.GateRssiTraces = make(map[uint8][]domain.HeatRssiSample, len(s.GateRssiTraces))
+				for gid, tr := range s.GateRssiTraces {
+					sc.GateRssiTraces[gid] = append([]domain.HeatRssiSample(nil), tr...)
+				}
+			} else {
+				sc.GateRssiTraces = nil
+			}
 			sc.Crossings = make([]domain.HeatCrossing, len(s.Crossings))
 			for k, c := range s.Crossings {
 				cc := c
 				cc.Sectors = append([]domain.SectorSplit(nil), c.Sectors...)
 				sc.Crossings[k] = cc
 			}
+			sc.SplitCrossings = append([]domain.HeatSplitCrossing(nil), s.SplitCrossings...)
 			sc.Laps = make([]domain.HeatLap, len(s.Laps))
 			for k, l := range s.Laps {
 				lc := l
@@ -2789,7 +2905,31 @@ const (
 	maxHeatRssiSamples = 3600
 )
 
-func (e *Engine) recordHeatRssiSampleLocked(slotIdx int, tsUs uint64, smoothedDbm, enterDbm, exitDbm float32) {
+func appendBucketedRssiSample(trace []domain.HeatRssiSample, offsetMs int32, dbmInt int16) []domain.HeatRssiSample {
+	n := len(trace)
+	if n > 0 {
+		last := &trace[n-1]
+		if offsetMs >= last.OffsetMs && offsetMs-last.OffsetMs < heatRssiBucketMs {
+			// Peak-preserving downsampling: keep highest RSSI within each ~95ms bucket so gate peaks never flatten!
+			if dbmInt > last.Dbm {
+				last.Dbm = dbmInt
+			}
+			return trace
+		}
+		if offsetMs < last.OffsetMs {
+			return trace
+		}
+	}
+	if n >= maxHeatRssiSamples {
+		return trace
+	}
+	return append(trace, domain.HeatRssiSample{
+		OffsetMs: offsetMs,
+		Dbm:      dbmInt,
+	})
+}
+
+func (e *Engine) recordHeatGateRssiSampleLocked(gateID uint8, isStartFinish bool, slotIdx int, tsUs uint64, smoothedDbm, enterDbm, exitDbm float32) {
 	if !e.raceState.Generated {
 		return
 	}
@@ -2810,8 +2950,10 @@ func (e *Engine) recordHeatRssiSampleLocked(slotIdx int, tsUs uint64, smoothedDb
 		return
 	}
 	h.HardwareMode = domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
-	seat.EnterRssiDbm = enterDbm
-	seat.ExitRssiDbm = exitDbm
+	if isStartFinish {
+		seat.EnterRssiDbm = enterDbm
+		seat.ExitRssiDbm = exitDbm
+	}
 
 	var anchorUs uint64
 	if h.State == domain.HeatRunning {
@@ -2829,27 +2971,17 @@ func (e *Engine) recordHeatRssiSampleLocked(slotIdx int, tsUs uint64, smoothedDb
 	offsetMs := int32((int64(tsUs) - int64(anchorUs)) / 1000)
 	dbmInt := int16(math.Round(float64(smoothedDbm)))
 
-	n := len(seat.RssiTrace)
-	if n > 0 {
-		last := &seat.RssiTrace[n-1]
-		if offsetMs >= last.OffsetMs && offsetMs-last.OffsetMs < heatRssiBucketMs {
-			// Peak-preserving downsampling: keep highest RSSI within each ~95ms bucket so gate peaks never flatten!
-			if dbmInt > last.Dbm {
-				last.Dbm = dbmInt
-			}
-			return
-		}
-		if offsetMs < last.OffsetMs {
-			return
-		}
-	}
-	if n >= maxHeatRssiSamples {
+	if isStartFinish {
+		seat.RssiTrace = appendBucketedRssiSample(seat.RssiTrace, offsetMs, dbmInt)
 		return
 	}
-	seat.RssiTrace = append(seat.RssiTrace, domain.HeatRssiSample{
-		OffsetMs: offsetMs,
-		Dbm:      dbmInt,
-	})
+	if gateID == 0 {
+		return
+	}
+	if seat.GateRssiTraces == nil {
+		seat.GateRssiTraces = make(map[uint8][]domain.HeatRssiSample, 4)
+	}
+	seat.GateRssiTraces[gateID] = appendBucketedRssiSample(seat.GateRssiTraces[gateID], offsetMs, dbmInt)
 }
 
 func (e *Engine) resetSingleHeatToStagedLocked(h *domain.RaceHeat) {
@@ -2876,7 +3008,9 @@ func (e *Engine) resetSingleHeatToStagedLocked(h *domain.RaceHeat) {
 	for i := range h.Seats {
 		s := &h.Seats[i]
 		s.Crossings = nil
+		s.SplitCrossings = nil
 		s.RssiTrace = nil
+		s.GateRssiTraces = nil
 		s.Laps = []domain.HeatLap{}
 		s.PenaltySec = 0
 		s.ManualPosition = 0

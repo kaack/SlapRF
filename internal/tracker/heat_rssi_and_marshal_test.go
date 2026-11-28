@@ -171,4 +171,53 @@ func TestRandomCountdownAndHeatRssiLapEditing(t *testing.T) {
 	if seat.LapsCompleted != 1 || len(seat.Crossings) != 2 {
 		t.Fatalf("expected 1 lap and 2 crossings after delete_crossing, got laps=%d crossings=%d", seat.LapsCompleted, len(seat.Crossings))
 	}
+
+	// Add a split-timer crossing on Gate 2 at +6800ms (inside Lap 1: +1000ms -> +13000ms):
+	// must NOT append a lap (`LapsCompleted` stays 1), while recording `SplitCrossings` and `Laps[1].Sectors`!
+	e.mu.Lock()
+	if len(e.gates) < 2 {
+		e.gates = append(e.gates, domain.TrackGate{
+			GateID: 2,
+			Name:   "Split 1",
+			Role:   domain.GateRoleSectorGate,
+		})
+	}
+	e.mu.Unlock()
+	splitMs := int64(6800)
+	st, err = e.MarshalPilotAction(RaceMarshalPayload{
+		HeatID:         st.Heats[0].ID,
+		PilotSlotIndex: seat.PilotSlotIndex,
+		Action:         "add_crossing",
+		GateID:         2,
+		OffsetMs:       &splitMs,
+	})
+	if err != nil {
+		t.Fatalf("add_crossing on split Gate 2 failed: %v", err)
+	}
+	seat = st.Heats[0].Seats[0]
+	if seat.LapsCompleted != 1 || len(seat.Crossings) != 2 {
+		t.Fatalf("expected split add_crossing NOT to change LapsCompleted=1 or Crossings=2, got laps=%d crossings=%d", seat.LapsCompleted, len(seat.Crossings))
+	}
+	if len(seat.SplitCrossings) != 1 || seat.SplitCrossings[0].GateID != 2 {
+		t.Fatalf("expected 1 SplitCrossing on Gate 2, got %+v", seat.SplitCrossings)
+	}
+	if len(seat.Laps) < 2 || len(seat.Laps[1].Sectors) != 2 || seat.Laps[1].Sectors[0].SplitSeconds != 5.8 {
+		t.Fatalf("expected Lap 1 sectors [5.8s, 6.2s] derived from SplitCrossing, got %+v", seat.Laps)
+	}
+
+	// Delete the split crossing on Gate 2 -> LapsCompleted remains 1 and SplitCrossings becomes empty
+	st, err = e.MarshalPilotAction(RaceMarshalPayload{
+		HeatID:         st.Heats[0].ID,
+		PilotSlotIndex: seat.PilotSlotIndex,
+		Action:         "delete_crossing",
+		GateID:         2,
+		CrossingID:     seat.SplitCrossings[0].CrossingID,
+	})
+	if err != nil {
+		t.Fatalf("delete_crossing on split Gate 2 failed: %v", err)
+	}
+	seat = st.Heats[0].Seats[0]
+	if seat.LapsCompleted != 1 || len(seat.SplitCrossings) != 0 {
+		t.Fatalf("expected LapsCompleted=1 and 0 SplitCrossings after deleting split crossing, got laps=%d splits=%d", seat.LapsCompleted, len(seat.SplitCrossings))
+	}
 }

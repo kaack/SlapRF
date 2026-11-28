@@ -470,6 +470,16 @@ export interface HeatCrossing {
   manual?: boolean;
 }
 
+export interface HeatSplitCrossing {
+  crossingId: number;
+  gateId: number;
+  gateName?: string;
+  timestampUs: number;
+  peakRssiDbm?: number;
+  invalidated?: boolean;
+  manual?: boolean;
+}
+
 export interface HeatRssiSample {
   /** Milliseconds relative to StartToneUs (negative = pre-horn countdown) */
   t: number;
@@ -508,7 +518,9 @@ export interface HeatSeat {
   enterRssiDbm?: number;
   exitRssiDbm?: number;
   rssiTrace?: HeatRssiSample[];
+  gateRssiTraces?: Record<string, HeatRssiSample[]>;
   crossings?: HeatCrossing[];
+  splitCrossings?: HeatSplitCrossing[];
   laps: HeatLap[];
   position: number;
   manualPosition: number;
@@ -1234,6 +1246,7 @@ export interface RaceMarshalPayload {
     | "reorder_seats"
     | "set_penalty"
     | "clear_override";
+  gateId?: number;
   crossingId?: number;
   offsetMs?: number;
   penaltySec?: number;

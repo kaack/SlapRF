@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -730,6 +731,67 @@ func resolveTTSEngine(provider, omniChar, omniVoicesDir, omniInstruct, omniRefAu
 	}
 }
 
+var (
+	omniPronunciationHintRE = regexp.MustCompile(`\{([^{}|]+)\|([^{}|]+)\}`)
+	omniBracketSpanRE       = regexp.MustCompile(`\[[^\[\]]*\]`)
+	omniWordLiveRE          = regexp.MustCompile(`\b[Ll]ive\b`)
+	omniSubMillisecRE       = regexp.MustCompile(`(?i)\bsub-milliseconds?\b`)
+	omniMillisecRE          = regexp.MustCompile(`(?i)\bmilliseconds?\b`)
+)
+
+// prepareNarrationForOmniVoice expands inline `{word|CMU ARPABET}` hints into OmniVoice's
+// native `[CMU ARPABET]` phoneme override tags and applies default heteronym/compound fixes
+// outside existing `[...]` spans (for example real-time `"live"` -> `[L AY1 V]` instead of
+// `"leave"`, and `"millisecond"` -> `[M IH1 L IH0 S EH2 K AH0 N D]`).
+func prepareNarrationForOmniVoice(text string) string {
+	expanded := omniPronunciationHintRE.ReplaceAllStringFunc(text, func(m string) string {
+		sub := omniPronunciationHintRE.FindStringSubmatch(m)
+		if len(sub) < 3 {
+			return m
+		}
+		arpabet := strings.Join(strings.Fields(strings.ToUpper(strings.TrimSpace(sub[2]))), " ")
+		if arpabet == "" {
+			return sub[1]
+		}
+		return "[" + arpabet + "]"
+	})
+
+	rewritePlain := func(seg string) string {
+		seg = omniWordLiveRE.ReplaceAllString(seg, "[L AY1 V]")
+		seg = omniSubMillisecRE.ReplaceAllStringFunc(seg, func(w string) string {
+			if strings.HasSuffix(strings.ToLower(w), "s") {
+				return "[S AH2 B M IH1 L IH0 S EH2 K AH0 N D Z]"
+			}
+			return "[S AH2 B M IH1 L IH0 S EH2 K AH0 N D]"
+		})
+		seg = omniMillisecRE.ReplaceAllStringFunc(seg, func(w string) string {
+			if strings.HasSuffix(strings.ToLower(w), "s") {
+				return "[M IH1 L IH0 S EH2 K AH0 N D Z]"
+			}
+			return "[M IH1 L IH0 S EH2 K AH0 N D]"
+		})
+		return seg
+	}
+
+	locs := omniBracketSpanRE.FindAllStringIndex(expanded, -1)
+	if len(locs) == 0 {
+		return rewritePlain(expanded)
+	}
+	var b strings.Builder
+	last := 0
+	for _, sp := range locs {
+		if sp[0] > last {
+			b.WriteString(rewritePlain(expanded[last:sp[0]]))
+		}
+		b.WriteString(expanded[sp[0]:sp[1]])
+		last = sp[1]
+	}
+	if last < len(expanded) {
+		b.WriteString(rewritePlain(expanded[last:]))
+	}
+	return b.String()
+}
+
 // synthesizeTrimmedStereoWAV synthesizes speech via local CUDA OmniVoice (using the committed
 // `fola` / `orus` reference voice anchors in `assets/voices/`), or falls back automatically to
 // `edge-tts` when OmniVoice is not installed, stripping leading/trailing silence into a 48 kHz
@@ -746,8 +808,9 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, tex
 	}
 
 	if tts.omniWorker != nil {
+		omniText := prepareNarrationForOmniVoice(text)
 		charKey := tts.omniWorker.resolveCharacter(voice)
-		candWAV := cachePathFor("omnivoice|" + tts.omniWorker.anchorID + "|" + charKey + "|" + text)
+		candWAV := cachePathFor("omnivoice|" + tts.omniWorker.anchorID + "|" + charKey + "|" + omniText)
 		if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
 			if data, rErr := os.ReadFile(candWAV); rErr == nil {
 				if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
@@ -758,7 +821,7 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, tex
 			}
 		}
 		rawWAV := strings.TrimSuffix(outWAV, ".wav") + "_omni_raw.wav"
-		if err := tts.omniWorker.synthesize(charKey, text, rawWAV); err != nil {
+		if err := tts.omniWorker.synthesize(charKey, omniText, rawWAV); err != nil {
 			workerFatalf("[build-tutorials] OmniVoice synthesis failed: %v", err)
 		}
 		trimCmd := exec.Command(
@@ -778,7 +841,8 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, tex
 		return probeDurationSec(outWAV)
 	}
 
-	cachedWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + text)
+	edgeText := tutorialspec.StripPronunciationHints(text)
+	cachedWAV := cachePathFor("edge|" + voice + "|" + rate + "|" + edgeText)
 	if info, err := os.Stat(cachedWAV); err == nil && info.Size() > 256 {
 		if data, rErr := os.ReadFile(cachedWAV); rErr == nil {
 			if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
@@ -794,7 +858,7 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, tex
 	args = append(args,
 		"--voice", voice,
 		"--rate", rate,
-		"--text", text,
+		"--text", edgeText,
 		"--write-media", rawMP3,
 	)
 
@@ -2516,7 +2580,8 @@ func prepareShortHeatCountdowns(page playwright.Page) {
 			}).catch(() => {});
 		}
 		for (const rnd of (r.rounds || [])) {
-			if (rnd.targetLaps && rnd.targetLaps > 2) {
+			const isQual = rnd.stageFormat === "open_qualifier" || rnd.stageFormat === "qualifying" || rnd.bracketLane === "qualifying";
+			if (!isQual && rnd.targetLaps && rnd.targetLaps > 2) {
 				await fetch("/v1/race/sessions/" + rid + "/bracket:edit", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -2524,7 +2589,7 @@ func prepareShortHeatCountdowns(page playwright.Page) {
 						action: "update_round",
 						roundId: rnd.id,
 						countdownSec: 5,
-						targetLaps: rnd.stageFormat === "open_qualifier" ? (rnd.targetLaps || 0) : 2
+						targetLaps: 2
 					})
 				}).catch(() => {});
 			}
@@ -2602,8 +2667,8 @@ func waitUntilHeatConfirmed(page playwright.Page, targetHeatID string, timeout t
 func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, speedMult float64, act ActionSpec) {
 	before := time.Duration(act.PauseBeforeMS) * time.Millisecond
 	after := time.Duration(act.PauseAfterMS) * time.Millisecond
-	if strings.Contains(act.Selector, `data-rc-ui="fit-view"`) && after < 380*time.Millisecond {
-		after = 380 * time.Millisecond
+	if strings.Contains(act.Selector, `data-rc-ui="fit-view"`) && after < 640*time.Millisecond {
+		after = 640 * time.Millisecond
 	}
 
 	switch act.Type {
@@ -2639,7 +2704,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
-			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
+			mouse.glide(box.X+box.Width*0.5+act.DX, box.Y+box.Height*0.5+act.DY, act.GlideMS)
 		}
 		if after > 0 {
 			time.Sleep(after)
@@ -2991,6 +3056,30 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			waitMs = 2600
 		}
 		time.Sleep(time.Duration(waitMs) * time.Millisecond)
+		// For Qualifying / Open Qualifier heats (ranked by Best 3 Consecutive Laps), ensure every active
+		// pilot in the heat completes >= 3 laps before stopHeat is clicked so Standings always has 3-Lap times!
+		qualDeadline := time.Now().Add(12 * time.Second)
+		for time.Now().Before(qualDeadline) {
+			done3, err := page.Evaluate(`async () => {
+				const res = await fetch("/v1/state");
+				const st = await res.json();
+				const r = st?.raceState;
+				if (!r || !Array.isArray(r.heats)) return true;
+				const h = r.heats.find((x) => x.id === r.activeHeatId);
+				if (!h || h.state !== "running") return true;
+				const isQual = h.stageFormat === "qualifying" || h.stageFormat === "open_qualifier" || h.bracketLane === "qualifying";
+				if (!isQual) return true;
+				const activeSeats = (h.seats || []).filter((s) => s.pilotSlotIndex > 0 && s.status !== "dns" && s.status !== "dq");
+				if (activeSeats.length === 0) return true;
+				return activeSeats.every((s) => (s.lapsCompleted || 0) >= 3);
+			}`)
+			if err == nil {
+				if ok, isB := done3.(bool); isB && ok {
+					break
+				}
+			}
+			time.Sleep(180 * time.Millisecond)
+		}
 
 	case "startHeatUntilFinished":
 		prepareShortHeatCountdowns(page)
@@ -3160,7 +3249,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
-			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
+			mouse.glide(box.X+box.Width*0.5+act.DX, box.Y+box.Height*0.5+act.DY, act.GlideMS)
 		}
 		if before > 0 {
 			time.Sleep(before)
@@ -3172,6 +3261,172 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(after)
 		} else {
 			time.Sleep(240 * time.Millisecond)
+		}
+
+	case "waitPracticeLaps":
+		wantLaps, _ := strconv.Atoi(strings.TrimSpace(act.Value))
+		if wantLaps <= 0 {
+			wantLaps = 4
+		}
+		deadline := time.Now().Add(45 * time.Second)
+		for time.Now().Before(deadline) {
+			raw, err := page.Evaluate(`async () => {
+				const res = await fetch("/v1/state");
+				const st = await res.json();
+				const ps = st?.practiceState;
+				const sess = (ps?.sessions || []).find((s) => s.sessionId === ps.activeSessionId) || (ps?.sessions || [])[0];
+				const laps = sess?.laps || st?.laps || [];
+				return laps.filter((l) => !l.invalidated).length;
+			}`)
+			if err == nil {
+				switch n := raw.(type) {
+				case float64:
+					if int(n) >= wantLaps {
+						goto doneWaitPracticeLaps
+					}
+				case int:
+					if n >= wantLaps {
+						goto doneWaitPracticeLaps
+					}
+				}
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	doneWaitPracticeLaps:
+		if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "dropPracticeSectorCrossing":
+		targetLapNum, _ := strconv.Atoi(strings.TrimSpace(act.Value))
+		if targetLapNum <= 0 {
+			targetLapNum = 2
+		}
+		_, err := page.Evaluate(`async (lapNum) => {
+			const res = await fetch("/v1/state");
+			const st = await res.json();
+			const ps = st?.practiceState;
+			const sess = (ps?.sessions || []).find((s) => s.sessionId === ps.selectedSessionId || s.sessionId === ps.activeSessionId) || (ps?.sessions || [])[0];
+			if (!sess) return false;
+			const pLaps = (sess.laps || [])
+				.filter((l) => l.slotIndex === 1 && !l.invalidated)
+				.sort((a, b) => a.completedAtUs - b.completedAtUs);
+			const lap = pLaps.find((l) => l.lapNumber === lapNum) || pLaps[Math.min(lapNum - 1, pLaps.length - 1)];
+			if (!lap) return false;
+			const startUs = Math.max(0, Math.round(lap.completedAtUs - lap.lapTimeSec * 1e6));
+			const endUs = lap.completedAtUs;
+			const gates = sess.trackSnapshot && sess.trackSnapshot.length > 0 ? sess.trackSnapshot : (st.gates || []);
+			const sfGate = gates.find((g) => g.role === "START_FINISH") || gates[0];
+			const sfGateId = sfGate ? sfGate.gateId : 0;
+			const cand = (sess.crossings || []).find((c) =>
+				c.slotIndex === lap.slotIndex &&
+				c.gateId !== sfGateId &&
+				c.timestampUs > startUs + 150000 &&
+				c.timestampUs < endUs - 150000
+			);
+			if (!cand) return false;
+			const delRes = await fetch("/v1/practice/sessions/" + encodeURIComponent(sess.sessionId) + "/crossings/" + cand.eventId, {
+				method: "DELETE"
+			});
+			return delRes.ok;
+		}`, targetLapNum)
+		if err != nil {
+			workerFatalf("[build-tutorials] dropPracticeSectorCrossing: %v", err)
+		}
+		time.Sleep(240 * time.Millisecond)
+		if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "nudgePracticeCrossing":
+		canvasLoc := resolveTutorialLocator(page, ".lap-editor-modal [data-slot=\"chart\"] canvas")
+		if err := canvasLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] nudgePracticeCrossing canvas wait: %v", err)
+		}
+		time.Sleep(180 * time.Millisecond)
+		box, err := canvasLoc.BoundingBox()
+		if err != nil || box == nil {
+			workerFatalf("[build-tutorials] nudgePracticeCrossing BoundingBox: %v", err)
+		}
+		xsRaw, _ := canvasLoc.GetAttribute("data-crossing-xs")
+		var xs []float64
+		for _, part := range strings.Split(xsRaw, ",") {
+			if v, pErr := strconv.ParseFloat(strings.TrimSpace(part), 64); pErr == nil && v > 12 {
+				xs = append(xs, v)
+			}
+		}
+		lineX := box.Width * 0.52
+		if len(xs) >= 3 {
+			lineX = xs[len(xs)/2]
+		} else if len(xs) > 0 {
+			lineX = xs[len(xs)-1]
+		}
+		sx := box.X + lineX
+		sy := box.Y + box.Height*0.48
+		dx := act.DX
+		if dx == 0 {
+			dx = -28
+		}
+		mouse.glide(sx, sy, 480)
+		time.Sleep(180 * time.Millisecond)
+		mouse.down()
+		time.Sleep(90 * time.Millisecond)
+		mouse.glide(sx+dx, sy, 460)
+		time.Sleep(280 * time.Millisecond)
+		mouse.glide(sx, sy, 440)
+		time.Sleep(120 * time.Millisecond)
+		mouse.up()
+		time.Sleep(240 * time.Millisecond)
+		if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "waitMLTrainingDone":
+		wantTrained, _ := strconv.Atoi(strings.TrimSpace(act.Value))
+		deadline := time.Now().Add(45 * time.Second)
+		seenRunning := false
+		for time.Now().Before(deadline) {
+			raw, err := page.Evaluate(`async () => {
+				const res = await fetch("/v1/ml");
+				const st = await res.json();
+				const models = st?.models || [];
+				const trainedCount = models.filter((m) => m.builtIn || (m.epochsTrained || 0) > 0).length;
+				return {
+					running: Boolean(st?.training?.running),
+					completedId: st?.training?.completedModelId || "",
+					trainedCount
+				};
+			}`)
+			if err == nil {
+				if m, ok := raw.(map[string]any); ok {
+					running, _ := m["running"].(bool)
+					compID, _ := m["completedId"].(string)
+					var tCount int
+					switch n := m["trainedCount"].(type) {
+					case int:
+						tCount = n
+					case float64:
+						tCount = int(n)
+					}
+					if running {
+						seenRunning = true
+					} else if wantTrained > 0 {
+						if tCount >= wantTrained {
+							break
+						}
+					} else if seenRunning || compID != "" {
+						break
+					}
+				}
+			}
+			time.Sleep(180 * time.Millisecond)
+		}
+		time.Sleep(320 * time.Millisecond)
+		if after > 0 {
+			time.Sleep(after)
 		}
 
 	case "zoomNode":
@@ -3193,16 +3448,16 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			mouse.glide(box.X+box.Width*0.5, box.Y+math.Min(box.Height*0.38, 120), glideDur)
 			time.Sleep(80 * time.Millisecond)
 		}
-		animMs := 420
+		animMs := 620
 		_, _ = loc.Evaluate(`(el, opts) => {
 			if (!el) return;
 			el.dispatchEvent(new CustomEvent("slaprf:focus-graph-target", {
 				bubbles: true,
-				detail: { element: el, zoom: opts.zoom || 0, durationMs: opts.durationMs || 420 }
+				detail: { element: el, zoom: opts.zoom || 0, durationMs: opts.durationMs || 620 }
 			}));
 		}`, map[string]any{"zoom": act.Zoom, "durationMs": animMs})
 		// Smoothly track the node as the camera pans & zooms over animMs
-		steps := 7
+		steps := 10
 		stepSleep := time.Duration(animMs/steps) * time.Millisecond
 		for s := 0; s < steps; s++ {
 			time.Sleep(stepSleep)
@@ -3210,7 +3465,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 				mouse.glide(box.X+box.Width*0.5, box.Y+math.Min(box.Height*0.38, 140), int(stepSleep/time.Millisecond))
 			}
 		}
-		time.Sleep(70 * time.Millisecond)
+		time.Sleep(110 * time.Millisecond)
 		if after > 0 {
 			time.Sleep(after)
 		}

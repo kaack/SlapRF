@@ -46,7 +46,7 @@
       "steps": [
         {
           "id": "flash-hub-h1",
-          "startSec": 21,
+          "startSec": 20,
           "badge": "STEP 1 · FLASH HUB H1",
           "caption": "Walk through the 4-step Flasher wizard to flash Hub H1 onto your first C5 timer",
           "narration": "Open Flasher, select Gate Timer and the Hub role, review USB cable and Bluetooth link options, and flash Hub H1 onto your first C5 timer."
@@ -124,6 +124,48 @@
       ]
     },
     {
+      "id": "ai-crossing-detection",
+      "title": "AI Crossing Detection, Auto-Labeling & Model Training",
+      "category": "practice",
+      "categoryLabel": "Practice & Splits",
+      "tryHash": "#/practice",
+      "tryLabel": "Open Practice",
+      "summary": "Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.",
+      "youtubeVideoId": "",
+      "durationSec": 199,
+      "durationLabel": "3:19",
+      "steps": [
+        {
+          "id": "detector-modes-and-record-laps",
+          "startSec": 18,
+          "badge": "STEP 1 · CLASSIC DSP VS LIVE AI DETECTOR",
+          "caption": "Switch between classic DSP signal processing and on-device AI crossing detection in Track, then watch five calibration laps stream into Laps",
+          "narration": "On the Track tab, switch between classic DSP signal processing and live AI crossing detection, then record five practice laps while watching splits roll into the Laps tab."
+        },
+        {
+          "id": "review-laps-and-auto-label",
+          "startSec": 74,
+          "badge": "STEP 2 · STEP THROUGH LAPS & AUTO-LABEL RSSI",
+          "caption": "Open Lap 1 in Review, adjust crossings, step directly to Lap 2 with Next, and click Auto-Label to restore a missed crossing",
+          "narration": "Open Review to inspect each lap's RSSI waveform, step from lap to lap without leaving the editor, and run Auto-Label on any missed crossing."
+        },
+        {
+          "id": "distillation-fine-tune-and-train",
+          "startSec": 114,
+          "badge": "STEP 3 · DISTILLATION, FINE-TUNING & CUSTOM MODELS",
+          "caption": "Download the larger local teacher model for auto-labeling, fine-tune SlapRF Base on your verified laps, or train a custom model from scratch",
+          "narration": "Open AI Training to see how the larger local labeler distills data for the compact live 1D CNN, then fine-tune the base model or train a custom model from scratch."
+        },
+        {
+          "id": "enable-trained-ai-model",
+          "startSec": 184,
+          "badge": "STEP 4 · ENABLE YOUR TRAINED MODEL LIVE",
+          "caption": "Return to Track, switch Crossing detector to AI, and select your fine-tuned or custom model for live practice and races",
+          "narration": "Return to Track, switch Crossing detector to AI, and choose your newly trained model for live detection."
+        }
+      ]
+    },
+    {
       "id": "debug-and-spectrum",
       "title": "Debug View & 5.8 GHz Spectrum Analyzer",
       "category": "hardware",
@@ -167,8 +209,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.",
       "youtubeVideoId": "",
-      "durationSec": 299,
-      "durationLabel": "4:59",
+      "durationSec": 307,
+      "durationLabel": "5:07",
       "steps": [
         {
           "id": "create-and-setup-format",
@@ -186,28 +228,28 @@
         },
         {
           "id": "track-and-pilots",
-          "startSec": 94,
+          "startSec": 95,
           "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
           "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
           "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup."
         },
         {
           "id": "queue-pilots",
-          "startSec": 132,
+          "startSec": 133,
           "badge": "STEP 4 · QUEUE, SCHEDULE & SETUP",
           "caption": "Queue ready pilots onto sticky VTX channels and inspect generated heats in Queue, Schedule, and Setup",
           "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats across Queue, Schedule, and Setup."
         },
         {
           "id": "run-qualifier-heats",
-          "startSec": 147,
+          "startSec": 148,
           "badge": "STEP 5 · RUN & RE-QUEUE WALK-UP HEATS",
           "caption": "Run Heat 1, re-queue ready pilots onto Heat 2 on sticky channels, and complete Heat 2",
           "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2."
         },
         {
           "id": "complete-and-seed-single-elim",
-          "startSec": 208,
+          "startSec": 217,
           "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
           "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
           "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat."
@@ -223,8 +265,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.",
       "youtubeVideoId": "",
-      "durationSec": 224,
-      "durationLabel": "3:44",
+      "durationSec": 236,
+      "durationLabel": "3:56",
       "steps": [
         {
           "id": "create-checkin-and-format",
@@ -249,7 +291,7 @@
         },
         {
           "id": "seeding-and-fast-forward-bracket",
-          "startSec": 181,
+          "startSec": 189,
           "badge": "STEP 4 · SEEDING & SINGLE ELIMINATION",
           "caption": "Fast-forward remaining qualifying heats, inspect Top 6 Snake seeding, and fast-forward Single Elimination",
           "narration": "Fast-forward the remaining qualifying heats, inspect how the Top 6 qualifiers snake-seed into Single Elimination, and fast-forward through the bracket."
@@ -291,21 +333,21 @@
         },
         {
           "id": "mid-race-checkin-and-entry-lock",
-          "startSec": 128,
+          "startSec": 127,
           "badge": "STEP 4 · LATE CHECK-IN & ENTRY LOCK",
           "caption": "Check in a late 10th pilot while Quarterfinal 2 still has an open seat, speedrun the rest of Quarterfinals, and see entry lock",
           "narration": "Seat a late walk-up pilot while Quarterfinal 2 still has room, fast-forward Quarterfinals 2 and 3, and see why entry closes once Round 1 finishes."
         },
         {
           "id": "mid-race-dropout-and-semifinals",
-          "startSec": 181,
+          "startSec": 180,
           "badge": "STEP 5 · EARLY DEPARTURE (DNC) & SEMIFINALS",
           "caption": "Mark an advancing pilot DNC on Pilots Roster in Setup, pinpoint their DNS seat in Semifinals, and complete Semifinals",
           "narration": "Mark an advancing pilot DNC right in Setup when they need to leave early, see their Quarterfinal result stay intact while their Semifinal seat updates to DNS, and complete the Semifinals."
         },
         {
           "id": "finals-and-champion",
-          "startSec": 215,
+          "startSec": 213,
           "badge": "STEP 6 · GRAND FINAL & CHAMPION",
           "caption": "Recap the confirmed Semifinals on the bracket graph, then run the Grand Final to crown the champion",
           "narration": "Inspect the confirmed Semifinals and four seeded finalists in Setup, then run the Grand Final to crown your Single Elimination champion."
@@ -321,8 +363,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.",
       "youtubeVideoId": "",
-      "durationSec": 296,
-      "durationLabel": "4:56",
+      "durationSec": 297,
+      "durationLabel": "4:57",
       "steps": [
         {
           "id": "create-double-elim",
@@ -333,14 +375,14 @@
         },
         {
           "id": "mid-race-winners-r1",
-          "startSec": 95,
+          "startSec": 96,
           "badge": "STEP 2 · WINNERS R1 & MID-RACE WALK-UP",
           "caption": "Run Winners Heat 1, seat a late 7th pilot into Winners Heat 2, and see entry lock after Round 1",
           "narration": "Run Winners Round 1 Heat 1, check in a late seventh pilot while Heat 2 still has room, and see entry lock once Winners Round 1 finishes."
         },
         {
           "id": "redemption-and-finals",
-          "startSec": 189,
+          "startSec": 191,
           "badge": "STEP 3 · WINNERS R2, REDEMPTION & FINALS",
           "caption": "Run Winners Round 2, fast-forward the Redemption survival heats, and clinch two Ace wins in Finals",
           "narration": "Run Winners Round 2, fast-forward the Redemption survival heats, and run the Chase the Ace Finals to crown the champion."
@@ -375,7 +417,7 @@
         },
         {
           "id": "b-main-to-a-main-champion",
-          "startSec": 86,
+          "startSec": 85,
           "badge": "STEP 3 · B-MAIN BUMP-UP & A-MAIN FINAL",
           "caption": "Speed through B-Main, inspect the A-Main lineup and Chase the Ace settings in Setup, then run A-Main",
           "narration": "Fast-forward through B-Main, check the completed A-Main bracket and Chase the Ace settings in Setup, then run A-Main to crown the champion."
@@ -391,8 +433,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.",
       "youtubeVideoId": "",
-      "durationSec": 159,
-      "durationLabel": "2:39",
+      "durationSec": 157,
+      "durationLabel": "2:37",
       "steps": [
         {
           "id": "setup-chase-the-ace",
@@ -410,17 +452,52 @@
         },
         {
           "id": "heat-two-second-contender",
-          "startSec": 67,
+          "startSec": 68,
           "badge": "STEP 3 · HEAT 2 — RIVAL FORCES HEAT 3",
           "caption": "Mark a crash out in Heat 2 so a second pilot gets on the Ace and spawns Heat 3",
           "narration": "Run Heat 2, mark a crashed leader out on the Flight Line so a second contender earns an Ace star, and watch Heat 3 spawn."
         },
         {
           "id": "heat-three-and-standings",
-          "startSec": 115,
+          "startSec": 114,
           "badge": "STEP 4 · DECIDING HEAT & STANDINGS",
           "caption": "Run Heat 3 so an Ace holder clinches their second win and inspect Final Standings",
           "narration": "Return to Run for Heat 3, confirm the deciding second win to crown the champion, and inspect Final Standings."
+        }
+      ]
+    },
+    {
+      "id": "vtx-channel-changes",
+      "title": "VTX Channel Changes & Pre-Heat PA Callouts",
+      "category": "race-setup",
+      "categoryLabel": "Race Setup & Finals",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.",
+      "youtubeVideoId": "",
+      "durationSec": 121,
+      "durationLabel": "2:01",
+      "steps": [
+        {
+          "id": "spot-swap-in-setup",
+          "startSec": 15,
+          "badge": "STEP 1 · CHANNEL SWAP ICON IN SETUP",
+          "caption": "Zoom into a seeded heat card in Setup to see the VTX channel-swap icon in both Visual Nodes and Table view",
+          "narration": "Whenever upcoming heats are seeded and a pilot is reassigned to a free frequency, SlapRF marks that seat with the VTX channel-swap icon in Setup."
+        },
+        {
+          "id": "spot-swap-in-schedule-and-flight-line",
+          "startSec": 41,
+          "badge": "STEP 2 · SCHEDULE & FLIGHT LINE INDICATORS",
+          "caption": "Check upcoming channel swaps in Schedule and verify the swap indicator on the Flight Line in Run",
+          "narration": "Open Schedule and Run to see the same channel-change arrow on upcoming heat lineups and on the active Flight Line."
+        },
+        {
+          "id": "manual-channel-callout-and-start-heat",
+          "startSec": 60,
+          "badge": "STEP 3 · MANUAL CHANNEL ANNOUNCEMENT & START HEAT",
+          "caption": "Click the manual Play announcement button above Start Heat to broadcast VTX switches over the speaker before starting",
+          "narration": "Notice the Announce VTX channel switch banner above Start Heat, click the play button to broadcast the channel changes over the speaker, and then start the heat."
         }
       ]
     },
@@ -433,8 +510,8 @@
       "tryLabel": "Open Race Workspace",
       "summary": "Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.",
       "youtubeVideoId": "",
-      "durationSec": 94,
-      "durationLabel": "1:34",
+      "durationSec": 99,
+      "durationLabel": "1:39",
       "steps": [
         {
           "id": "run-heat-to-finished",
@@ -459,7 +536,7 @@
         },
         {
           "id": "confirm-verified-heat",
-          "startSec": 81,
+          "startSec": 87,
           "badge": "STEP 4 · CONFIRM VERIFIED HEAT",
           "caption": "Return to Run and click Confirm Heat to lock in verified standings",
           "narration": "Return to Run and click Confirm Heat to finalize the verified results."

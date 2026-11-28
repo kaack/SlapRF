@@ -31,9 +31,16 @@
         {{- end }}
       {{- end }}
     </div>
-    <a class="sdt-yt-link" href="{{ $cat.channel.url }}" target="_blank" rel="noopener noreferrer">
-      YouTube ({{ $cat.channel.handle }})
-    </a>
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+      {{- if $cat.channel.playlistUrl }}
+      <a class="sdt-yt-link" href="{{ $cat.channel.playlistUrl }}" target="_blank" rel="noopener noreferrer">
+        YouTube Playlist
+      </a>
+      {{- end }}
+      <a class="sdt-yt-link" href="{{ $cat.channel.url }}" target="_blank" rel="noopener noreferrer">
+        YouTube ({{ $cat.channel.handle }})
+      </a>
+    </div>
   </div>
 
   <div class="sdt-grid">

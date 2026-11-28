@@ -1447,15 +1447,16 @@ export function applyCanvasCameraDom(rc: HTMLElement, ui: BracketEditorUiState):
   if (world) {
     world.style.transform = `translate3d(${ui.panX}px, ${ui.panY}px, 0) scale(${ui.zoom})`;
   }
-  const gridStep = Math.max(8, 20 * ui.zoom);
-  const gx = ((ui.panX % gridStep) + gridStep) % gridStep;
-  const gy = ((ui.panY % gridStep) + gridStep) % gridStep;
-  rc.style.backgroundSize = `${gridStep}px ${gridStep}px`;
-  rc.style.backgroundPosition = `${gx}px ${gy}px`;
+  const gx = ((ui.panX % 20) + 20) % 20;
+  const gy = ((ui.panY % 20) + 20) % 20;
+  rc.style.setProperty("--rc-grid-tx", `translate3d(${gx}px, ${gy}px, 0)`);
 
   const zoomLabel = rc.querySelector<HTMLElement>("[data-rc-zoom-readout]");
   if (zoomLabel) {
-    zoomLabel.textContent = `${Math.round(ui.zoom * 100)}%`;
+    const pctText = `${Math.round(ui.zoom * 100)}%`;
+    if (zoomLabel.textContent !== pctText) {
+      zoomLabel.textContent = pctText;
+    }
   }
 }
 
@@ -6068,19 +6069,95 @@ export function bindBracketDragAndDrop(
     const cursorX = e.clientX - vpRect.left;
     const cursorY = e.clientY - vpRect.top;
 
-    const oldZoom = ui.zoom || 1;
-    const factor = Math.exp(-e.deltaY * 0.0014);
-    const nextZoom = clampZoom(oldZoom * factor);
-    if (nextZoom === oldZoom) return;
+    const lineScale = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 120 : 1;
+    const dy = e.deltaY * lineScale;
+    const factor = Math.exp(-dy * 0.0014);
 
-    const worldX = (cursorX - ui.panX) / oldZoom;
-    const worldY = (cursorY - ui.panY) / oldZoom;
+    // Trackpad pinch (`e.ctrlKey`) and fine sub-pixel trackpad streams update immediately;
+    // discrete mouse wheel notches smoothly glide via 60-120 Hz exponential interpolation.
+    const isDiscreteWheel = !e.ctrlKey && !e.metaKey && (e.deltaMode !== 0 || Math.abs(dy) >= 40);
+    if (!isDiscreteWheel) {
+      if (wheelZoomRaf) {
+        window.cancelAnimationFrame(wheelZoomRaf);
+        wheelZoomRaf = 0;
+      }
+      const oldZoom = ui.zoom || 1;
+      const nextZoom = clampZoom(oldZoom * factor);
+      if (nextZoom === oldZoom) return;
+      const worldX = (cursorX - ui.panX) / oldZoom;
+      const worldY = (cursorY - ui.panY) / oldZoom;
+      ui.zoom = nextZoom;
+      ui.panX = cursorX - worldX * nextZoom;
+      ui.panY = cursorY - worldY * nextZoom;
+      wheelTargetZoom = nextZoom;
+      applyCanvasCameraDom(viewport, ui);
+      scheduleWheelPersist();
+      return;
+    }
 
-    ui.zoom = nextZoom;
-    ui.panX = cursorX - worldX * nextZoom;
-    ui.panY = cursorY - worldY * nextZoom;
+    const baseZoom = wheelZoomRaf ? wheelTargetZoom : (ui.zoom || 1);
+    const nextTarget = clampZoom(baseZoom * factor);
+    if (Math.abs(nextTarget - (ui.zoom || 1)) < 0.0005) return;
+    wheelTargetZoom = nextTarget;
+    wheelCursorX = cursorX;
+    wheelCursorY = cursorY;
+    wheelViewport = viewport;
+    wheelLastTick = performance.now();
+
+    // Advance immediately on the input frame for zero-latency responsiveness, then glide the remainder at 60-120 Hz.
+    const initCurZ = ui.zoom || 1;
+    const initZ = initCurZ + (wheelTargetZoom - initCurZ) * 0.28;
+    const initWx = (cursorX - ui.panX) / initCurZ;
+    const initWy = (cursorY - ui.panY) / initCurZ;
+    ui.zoom = initZ;
+    ui.panX = cursorX - initWx * initZ;
+    ui.panY = cursorY - initWy * initZ;
     applyCanvasCameraDom(viewport, ui);
-    ui.onCameraChanged?.();
+
+    if (!wheelZoomRaf) {
+      const tickWheel = (now: number): void => {
+        if (!wheelViewport || !wheelViewport.isConnected) {
+          wheelZoomRaf = 0;
+          return;
+        }
+        const dt = Math.min(48, Math.max(4, now - wheelLastTick));
+        wheelLastTick = now;
+        const curZ = ui.zoom || 1;
+        const alpha = 1 - Math.exp(-dt / 46);
+        const z =
+          Math.abs(wheelTargetZoom - curZ) < 0.0015
+            ? wheelTargetZoom
+            : curZ + (wheelTargetZoom - curZ) * alpha;
+        const wx = (wheelCursorX - ui.panX) / curZ;
+        const wy = (wheelCursorY - ui.panY) / curZ;
+        ui.zoom = z;
+        ui.panX = wheelCursorX - wx * z;
+        ui.panY = wheelCursorY - wy * z;
+        applyCanvasCameraDom(wheelViewport, ui);
+        if (Math.abs(wheelTargetZoom - z) >= 0.0015) {
+          wheelZoomRaf = window.requestAnimationFrame(tickWheel);
+        } else {
+          wheelZoomRaf = 0;
+          ui.onCameraChanged?.();
+        }
+      };
+      wheelZoomRaf = window.requestAnimationFrame(tickWheel);
+    }
+  };
+
+  let wheelZoomRaf = 0;
+  let wheelTargetZoom = ui?.zoom || 1;
+  let wheelCursorX = 0;
+  let wheelCursorY = 0;
+  let wheelLastTick = 0;
+  let wheelViewport: HTMLElement | null = null;
+  let wheelPersistTimer = 0;
+  const scheduleWheelPersist = (): void => {
+    if (wheelPersistTimer) window.clearTimeout(wheelPersistTimer);
+    wheelPersistTimer = window.setTimeout(() => {
+      wheelPersistTimer = 0;
+      ui?.onCameraChanged?.();
+    }, 120);
   };
 
   let lastContextMenuHandledAt = -Infinity;
@@ -6442,6 +6519,14 @@ export function bindBracketDragAndDrop(
     if (!isTouch) {
       e.preventDefault();
     }
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (wheelPersistTimer) {
+      window.clearTimeout(wheelPersistTimer);
+      wheelPersistTimer = 0;
+    }
     if (cleanupActiveGesture) cleanupActiveGesture();
 
     const pointerId = e.pointerId;
@@ -6594,6 +6679,14 @@ export function bindBracketDragAndDrop(
     if (!panelId) return;
     e.preventDefault();
     e.stopPropagation();
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (wheelPersistTimer) {
+      window.clearTimeout(wheelPersistTimer);
+      wheelPersistTimer = 0;
+    }
     if (cleanupActiveGesture) cleanupActiveGesture();
 
     if (viewport.scrollLeft !== 0) viewport.scrollLeft = 0;
@@ -6708,6 +6801,14 @@ export function bindBracketDragAndDrop(
     uiState: BracketEditorUiState
   ): void => {
     e.preventDefault();
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (wheelPersistTimer) {
+      window.clearTimeout(wheelPersistTimer);
+      wheelPersistTimer = 0;
+    }
     if (cleanupActiveGesture) cleanupActiveGesture();
 
     const pointerId = e.pointerId;
@@ -6864,6 +6965,14 @@ export function bindBracketDragAndDrop(
       e.preventDefault();
     }
     e.stopPropagation();
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (wheelPersistTimer) {
+      window.clearTimeout(wheelPersistTimer);
+      wheelPersistTimer = 0;
+    }
     if (cleanupActiveGesture) cleanupActiveGesture();
 
     if (viewport.scrollLeft !== 0) viewport.scrollLeft = 0;
@@ -8437,6 +8546,14 @@ function buildRoundWireDropOptions(
   root.addEventListener("canvas-select-change", onCanvasSelectChange);
 
   return () => {
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (wheelPersistTimer) {
+      window.clearTimeout(wheelPersistTimer);
+      wheelPersistTimer = 0;
+    }
     if (cleanupActiveGesture) cleanupActiveGesture();
     activeTouchPointers.clear();
     isPinchZooming = false;

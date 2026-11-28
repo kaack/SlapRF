@@ -11,8 +11,8 @@
   "thumbnailFile": "open-qualifier-thumbnail.png",
   "introTitle": "Running an\nOpen Qualifier",
   "introNarration": "In this tutorial, I will show you how to set up and run an Open Qualifier, queue and re-queue walk-up heats on sticky VTX channels, and seed your top qualifiers into Single Elimination.",
-  "durationSec": 299,
-  "durationLabel": "4:59",
+  "durationSec": 307,
+  "durationLabel": "5:07",
   "maxDurationSec": 360,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -194,7 +194,7 @@
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 160,
-              "pauseAfterMs": 280
+              "pauseAfterMs": 680
             },
             {
               "type": "wireDrop",
@@ -207,7 +207,7 @@
               "type": "clickIfVisible",
               "selector": "button[data-rc-ui=\"fit-view\"]",
               "pauseBeforeMs": 180,
-              "pauseAfterMs": 350
+              "pauseAfterMs": 680
             }
           ]
         },
@@ -285,7 +285,7 @@
     },
     {
       "id": "track-and-pilots",
-      "startSec": 94,
+      "startSec": 95,
       "badge": "STEP 3 · TRACK & GRAPH ROSTER CHECK-IN",
       "caption": "Confirm the Start/Finish gate in Track, then check in pilots and set Away or DNC directly on the Setup graph",
       "narration": "Open Track to confirm the checkered Start gate flag, then manage pilot check-in, Away, and DNC right on the Pilots Roster card in Setup.",
@@ -412,7 +412,7 @@
     },
     {
       "id": "queue-pilots",
-      "startSec": 132,
+      "startSec": 133,
       "badge": "STEP 4 · QUEUE, SCHEDULE & SETUP",
       "caption": "Queue ready pilots onto sticky VTX channels and inspect generated heats in Queue, Schedule, and Setup",
       "narration": "Queue active pilots onto sticky VTX channels, then inspect the generated heats across Queue, Schedule, and Setup.",
@@ -465,7 +465,7 @@
     },
     {
       "id": "run-qualifier-heats",
-      "startSec": 147,
+      "startSec": 148,
       "badge": "STEP 5 · RUN & RE-QUEUE WALK-UP HEATS",
       "caption": "Run Heat 1, re-queue ready pilots onto Heat 2 on sticky channels, and complete Heat 2",
       "narration": "Run Open Qualifier Heat 1, re-queue pilots when they are ready for another pack, and complete Heat 2.",
@@ -582,7 +582,7 @@
     },
     {
       "id": "complete-and-seed-single-elim",
-      "startSec": 208,
+      "startSec": 217,
       "badge": "STEP 6 · SEED BRACKET & RUN FINALS",
       "caption": "Close Open Qualifier, inspect Snake-seeded Single Elimination heats, fast-forward to Finals, and crown the winner",
       "narration": "Complete the Open Qualifier, see how top seeds populate Single Elimination, fast-forward to Finals, and run the championship heat.",

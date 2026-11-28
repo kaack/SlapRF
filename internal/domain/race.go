@@ -540,6 +540,17 @@ type HeatRssiSample struct {
 	Dbm      int16 `json:"r"`
 }
 
+// HeatSplitCrossing represents one non-Start/Finish split-timer crossing recorded for a seat during a heat.
+type HeatSplitCrossing struct {
+	CrossingID  uint64  `json:"crossingId"`
+	GateID      uint8   `json:"gateId"`
+	GateName    string  `json:"gateName,omitempty"`
+	TimestampUs uint64  `json:"timestampUs"`
+	PeakRSSIDbm float32 `json:"peakRssiDbm,omitempty"`
+	Invalidated bool    `json:"invalidated,omitempty"`
+	Manual      bool    `json:"manual,omitempty"`
+}
+
 // HeatSeat represents one channel seat in a RaceHeat.
 type HeatSeat struct {
 	SeatIndex           int             `json:"seatIndex"`      // 1..PilotsPerHeat
@@ -568,11 +579,13 @@ type HeatSeat struct {
 	BestConsecutive3Sec float64         `json:"bestConsecutive3Sec"`
 	LastLapSec          float64         `json:"lastLapSec"`
 	PenaltySec          float64         `json:"penaltySec"`
-	EnterRssiDbm        float32         `json:"enterRssiDbm,omitempty"`
-	ExitRssiDbm         float32         `json:"exitRssiDbm,omitempty"`
-	RssiTrace           []HeatRssiSample `json:"rssiTrace,omitempty"`
-	Crossings           []HeatCrossing  `json:"crossings,omitempty"`
-	Laps                []HeatLap       `json:"laps"`
+	EnterRssiDbm        float32                  `json:"enterRssiDbm,omitempty"`
+	ExitRssiDbm         float32                  `json:"exitRssiDbm,omitempty"`
+	RssiTrace           []HeatRssiSample           `json:"rssiTrace,omitempty"`
+	GateRssiTraces      map[uint8][]HeatRssiSample `json:"gateRssiTraces,omitempty"`
+	Crossings           []HeatCrossing           `json:"crossings,omitempty"`
+	SplitCrossings      []HeatSplitCrossing      `json:"splitCrossings,omitempty"`
+	Laps                []HeatLap                `json:"laps"`
 	Position            int             `json:"position"`       // 1..N computed rank
 	ManualPosition      int             `json:"manualPosition"` // 0 = auto, 1..N = director override
 	RosterDQ            bool            `json:"rosterDq,omitempty"` // True when DQ came from race-level Pilots Roster toggle

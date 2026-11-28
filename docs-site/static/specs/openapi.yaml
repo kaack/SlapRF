@@ -7874,6 +7874,10 @@ components:
             - set_penalty
             - clear_override
           example: toggle_lap
+        gateId:
+          type: integer
+          description: Optional 1-based gate ID for split-timer crossing edits (omit or pass the Start/Finish gate ID for lap crossings)
+          example: 2
         crossingId:
           type: integer
           example: 104

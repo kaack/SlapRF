@@ -750,7 +750,9 @@ func clearFedSeat(s *domain.HeatSeat) {
 	s.StatusOverridden = false
 	s.RosterDQ = false
 	s.Crossings = nil
+	s.SplitCrossings = nil
 	s.RssiTrace = nil
+	s.GateRssiTraces = nil
 	s.Laps = nil
 	s.ManualPosition = 0
 	s.PenaltySec = 0

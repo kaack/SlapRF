@@ -1,0 +1,469 @@
+{
+  "id": "ai-crossing-detection",
+  "title": "AI Crossing Detection, Auto-Labeling & Model Training",
+  "category": "practice",
+  "categoryLabel": "Practice & Splits",
+  "tryHash": "#/practice",
+  "tryLabel": "Open Practice",
+  "summary": "Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.",
+  "youtubeVideoId": "",
+  "outputFile": "ai-crossing-detection-tutorial.mp4",
+  "thumbnailFile": "ai-crossing-detection-thumbnail.png",
+  "introTitle": "AI Crossing Detection\n& Model Training",
+  "introNarration": "In this tutorial, I will show you how AI crossing detection works, how to switch between classic RSSI signal processing and AI detection, how to review and auto-label laps, and how to fine-tune the base model or train your own model from scratch.",
+  "durationSec": 199,
+  "durationLabel": "3:19",
+  "maxDurationSec": 340,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 8,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "apiCalls": [
+      {
+        "method": "PATCH",
+        "path": "/v1/sim",
+        "body": {
+          "clearTrack": true
+        }
+      }
+    ],
+    "startHash": "#/practice",
+    "actions": [
+      {
+        "type": "fill",
+        "selector": "[data-session-dir-search]",
+        "value": "AI Detector Practice",
+        "typeDelayMs": 8,
+        "pauseAfterMs": 120
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-act=\"create-session-inline\"]",
+        "pauseAfterMs": 220
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-act=\"open-session\"]",
+        "pauseAfterMs": 260
+      },
+      {
+        "type": "dragTo",
+        "selector": "[data-empty-placeholder] .gate-node-circle",
+        "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T1\"]",
+        "glideMs": 180,
+        "pauseAfterMs": 180
+      },
+      {
+        "type": "dragTo",
+        "selector": ".gate-line-item[data-gate]:nth-of-type(1) .gate-node-circle",
+        "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T2\"]",
+        "dx": 92,
+        "glideMs": 180,
+        "pauseAfterMs": 180
+      },
+      {
+        "type": "dragTo",
+        "selector": ".gate-line-item[data-gate]:nth-of-type(2) .gate-node-circle",
+        "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer T3\"]",
+        "dx": 92,
+        "glideMs": 180,
+        "pauseAfterMs": 180
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+        "pauseAfterMs": 180
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+        "pauseAfterMs": 180
+      },
+      {
+        "type": "click",
+        "selector": "button[data-action=\"announcer\"]",
+        "pauseAfterMs": 160
+      },
+      {
+        "type": "click",
+        "selector": "button[data-practice-mobile-tab=\"track\"]",
+        "pauseAfterMs": 260
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "detector-modes-and-record-laps",
+      "startSec": 18,
+      "badge": "STEP 1 · CLASSIC DSP VS LIVE AI DETECTOR",
+      "caption": "Switch between classic DSP signal processing and on-device AI crossing detection in Track, then watch five calibration laps stream into Laps",
+      "narration": "On the Track tab, switch between classic DSP signal processing and {live|L AY1 V} AI crossing detection, then record five practice laps while watching splits roll into the Laps tab.",
+      "beats": [
+        {
+          "stageDirection": "Starting on Practice Track with T1, T2, and T3 placed, hover DSP on the Crossing detector bar, then click AI to reveal the SlapRF Base (1P) model picker and 2L Tune toggle.",
+          "narration": "At the top of Track, Crossing detector lets you switch between DSP and AI. Classic DSP detects crossings from RSSI thresholds and peak shape, while AI runs a compact 1D convolutional neural network {live|L AY1 V} on-device to recognize gate passes even through multipath reflections.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-ml-detector-mode=\"classic\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 900
+            },
+            {
+              "type": "click",
+              "selector": "button[data-ml-detector-mode=\"ai\"]",
+              "atMs": 7200,
+              "glideMs": 520,
+              "pauseAfterMs": 450
+            },
+            {
+              "type": "hover",
+              "selector": "button.custom-select-trigger[aria-label=\"Trained AI model\"]",
+              "glideMs": 460,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover 2L Tune, then click DSP to switch back to classic signal processing before recording calibration laps.",
+          "narration": "SlapRF includes a pre-trained base model out of the box, plus two-lap {live|L AY1 V} tuning. Let's switch back to DSP first and fly five practice laps so we can review the raw crossings and train on our own track.",
+          "holdMs": 380,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-ml-live-tune-btn]",
+              "glideMs": 420,
+              "pauseAfterMs": 700
+            },
+            {
+              "type": "click",
+              "selector": "button[data-ml-detector-mode=\"classic\"]",
+              "atMs": 5200,
+              "glideMs": 500,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Run, click Start, and immediately open the Laps tab so Laps 1 and 2 and their split times roll in live on screen while the narrator speaks.",
+          "narration": "Switch to Run, click Start, and open the Laps tab so you can watch each split and lap time roll in {live|L AY1 V} as you fly.",
+          "holdMs": 220,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"laps\"]",
+              "pauseBeforeMs": 160,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "waitPracticeLaps",
+              "value": "2",
+              "pauseAfterMs": 200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Stay on the Laps tab while Laps 3, 4, and 5 stream in during narration, drop one split crossing on Lap 2 to simulate a missed gate pass, then switch back to Run and click Pause.",
+          "narration": "While you fly, SlapRF records the continuous RSSI waveform across every gate timer so four or five laps give you a clean calibration set. Once Lap 5 finishes, return to Run and click Pause.",
+          "holdMs": 380,
+          "actions": [
+            {
+              "type": "waitPracticeLaps",
+              "value": "5",
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "dropPracticeSectorCrossing",
+              "value": "2",
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "atMs": 8200,
+              "glideMs": 440,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"pause-session\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 360
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-laps-and-auto-label",
+      "startSec": 74,
+      "badge": "STEP 2 · STEP THROUGH LAPS & AUTO-LABEL RSSI",
+      "caption": "Open Lap 1 in Review, adjust crossings, step directly to Lap 2 with Next, and click Auto-Label to restore a missed crossing",
+      "narration": "Open Review to inspect each lap's RSSI waveform, step from lap to lap without leaving the editor, and run Auto-Label on any missed crossing.",
+      "beats": [
+        {
+          "stageDirection": "Click Review in the workspace bar, hover the missed-gate warning row on Lap 2, then click RSSI on Lap 1 to open the RSSI crossing editor.",
+          "narration": "Now switch to Review to verify that every crossing is marked before training. Notice Lap 2 shows a missed split timer. Let's click RSSI on Lap 1 to start from the first lap.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"review\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "tr:has(button[aria-label=\"Open RSSI crossing editor for Lap 2\"]) .practice-review-lap-cell",
+              "atMs": 4200,
+              "glideMs": 520,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "click",
+              "selector": "button[aria-label=\"Open RSSI crossing editor for Lap 1\"]",
+              "atMs": 7600,
+              "glideMs": 540,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Inside the RSSI editor on Lap 1, click the lock icon to unlock chart editing and drag a crossing pin slightly to demonstrate manual alignment.",
+          "narration": "On Lap 1, unlock the chart if you need to fine-adjust a crossing pin directly under its signal peak.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".lap-editor-modal button[data-act=\"toggle-chart-lock\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "nudgePracticeCrossing",
+              "dx": -26,
+              "pauseAfterMs": 320
+            }
+          ]
+        },
+        {
+          "stageDirection": "Without closing the modal, click the Next Lap arrow button to advance straight to Lap 2, revealing the unmarked RSSI peak in the middle of the lap.",
+          "narration": "Then, without leaving the editor, click Next to step straight into Lap 2. Right away you can see an unmarked RSSI peak where a gate crossing was missed.",
+          "holdMs": 480,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".lap-editor-modal button[data-act=\"next-lap\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "hover",
+              "selector": ".lap-editor-modal [data-slot=\"chart\"] canvas",
+              "glideMs": 500,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Auto-Label in the modal header so the AI snaps a crossing pin onto the missed peak on Lap 2, then click Next to verify Lap 3 and close the editor.",
+          "narration": "Click Auto-Label, and SlapRF's AI labeler automatically marks the missed crossing in track order. Step to Lap 3 with Next to verify the remaining passes look clean, then close the editor.",
+          "holdMs": 480,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-auto-label]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 950
+            },
+            {
+              "type": "click",
+              "selector": ".lap-editor-modal button[data-act=\"next-lap\"]",
+              "atMs": 5600,
+              "glideMs": 500,
+              "pauseAfterMs": 800
+            },
+            {
+              "type": "click",
+              "selector": "button[data-lap-ed-close]",
+              "atMs": 9200,
+              "glideMs": 500,
+              "pauseAfterMs": 360
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "distillation-fine-tune-and-train",
+      "startSec": 114,
+      "badge": "STEP 3 · DISTILLATION, FINE-TUNING & CUSTOM MODELS",
+      "caption": "Download the larger local teacher model for auto-labeling, fine-tune SlapRF Base on your verified laps, or train a custom model from scratch",
+      "narration": "Open AI Training to see how the larger local labeler distills data for the compact live 1D CNN, then fine-tune the base model or train a custom model from scratch.",
+      "beats": [
+        {
+          "stageDirection": "Click AI Training in the workspace bar and hover across the On-device AI RSSI Labeler picker and Download button.",
+          "narration": "Open AI Training. Notice the On-device AI RSSI Labeler row. Session-wide auto-labeling uses a larger, more powerful local AI model that you download once first, separate from the tiny detector used during {live|L AY1 V} flight.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"ai\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "button.custom-select-trigger[aria-label=\"On-device AI labeler model\"]",
+              "atMs": 3600,
+              "glideMs": 520,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-ai-act=\"download-teacher\"]",
+              "atMs": 7400,
+              "glideMs": 420,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the training scorecard box while explaining knowledge distillation from the heavy offline labeler to the fast live 1D CNN.",
+          "narration": "This works as knowledge distillation: the heavier local model labels raw RSSI waveforms offline, and once those crossings are verified, we train the compact 1D convolutional network so it runs {live|L AY1 V} on-device in under one {millisecond|M IH1 L IH0 S EH2 K AH0 N D}.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-ai-training-box] .ai-scorecard-head",
+              "pauseBeforeMs": 240,
+              "pauseAfterMs": 600
+            }
+          ]
+        },
+        {
+          "stageDirection": "With SlapRF Base (1P) selected, pre-hover Fine-Tune while explaining laptop vs modern phone performance, then click Fine-Tune and wait for the 40-epoch run to finish.",
+          "narration": "Training is typically done on a laptop with plenty of CPU and memory, though fine-tuning is fast enough to run right on modern phones like recent Google Pixel or flagship Samsung devices. With SlapRF Base selected, click Fine-Tune to adapt it to your laps.",
+          "actionTiming": "after_narration",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-ai-act=\"train-more\"]",
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "waitMLTrainingDone",
+              "value": "2",
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Type 'Club Track Custom' into the model search box, click + Add to create an untrained custom model, and hover Base model showing 'Empty (train from scratch)'.",
+          "narration": "To train your own model from scratch, enter a new model name, click Add, and leave Base model set to Empty.",
+          "holdMs": 380,
+          "actions": [
+            {
+              "type": "fill",
+              "selector": "[data-ai-search-input]",
+              "value": "Club Track Custom",
+              "typeDelayMs": 38,
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-ai-act=\"create-model\"]",
+              "atMs": 3300,
+              "glideMs": 440,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "button.custom-select-trigger[aria-label=\"Base model\"]",
+              "atMs": 4700,
+              "glideMs": 460,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Train while explaining mobile vs laptop full-training speed, then click Train and wait for the 64-epoch custom model run to complete and display its DSP vs AI scorecard.",
+          "narration": "Click Train to build your custom detector. Full training takes a bit longer on a phone than fine-tuning, though modern mobile devices can still complete it on-device.",
+          "actionTiming": "after_narration",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-ai-act=\"train-fresh\"]",
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "waitMLTrainingDone",
+              "value": "3",
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "enable-trained-ai-model",
+      "startSec": 184,
+      "badge": "STEP 4 · ENABLE YOUR TRAINED MODEL LIVE",
+      "caption": "Return to Track, switch Crossing detector to AI, and select your fine-tuned or custom model for live practice and races",
+      "narration": "Return to Track, switch Crossing detector to AI, and choose your newly trained model for live detection.",
+      "beats": [
+        {
+          "stageDirection": "Click Track in the workspace bar, click AI on Crossing detector, open the Trained AI model dropdown showing SlapRF Base · v1 and Club Track Custom, and select Club Track Custom.",
+          "narration": "Finally, return to Track, switch Crossing detector to AI, and pick either your fine-tuned base model or your new custom model from the dropdown. Your model now scores every gate pass {live|L AY1 V} on the course.",
+          "holdMs": 850,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "button[data-ml-detector-mode=\"ai\"]",
+              "atMs": 2100,
+              "glideMs": 480,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "button.custom-select-trigger[aria-label=\"Trained AI model\"]",
+              "atMs": 4200,
+              "glideMs": 460,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "click",
+              "selector": ".custom-select-popover button.custom-select-option:has-text(\"Club Track Custom\")",
+              "glideMs": 420,
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -145,17 +145,30 @@ func TestPreSetupInterpolationAndPublicCatalogStripping(t *testing.T) {
 	pub := tutorialspec.BuildPublicCatalog(&tutorialspec.Suite{
 		Videos: []tutorialspec.VideoSpec{
 			{
-				ID:    "cta-demo",
-				Title: "Chase the Ace",
+				ID:      "cta-demo",
+				Title:   "Chase the Ace",
+				Summary: "Run {live|L AY1 V} heats in under one {millisecond|M IH1 L IH0 S EH2 K AH0 N D}.",
 				PreSetup: &tutorialspec.PreSetupSpec{
 					StartHash: "#/races",
 					APICalls: []tutorialspec.PreSetupAPICall{
 						{Method: "POST", Path: "/v1/pilots", Body: map[string]any{"callsign": "Valkyrie"}},
 					},
 				},
+				Steps: []tutorialspec.StepSpec{
+					{
+						ID:        "step-1",
+						Narration: "Switch to {live|L AY1 V} detection.",
+					},
+				},
 			},
 		},
 	})
+	if pub.Videos[0].Summary != "Run live heats in under one millisecond." {
+		t.Fatalf("expected stripped summary, got %q", pub.Videos[0].Summary)
+	}
+	if pub.Videos[0].Steps[0].Narration != "Switch to live detection." {
+		t.Fatalf("expected stripped step narration, got %q", pub.Videos[0].Steps[0].Narration)
+	}
 	pubBytes, err := tutorialspec.MarshalPrettyJSON(pub)
 	if err != nil {
 		t.Fatalf("MarshalPrettyJSON(pub): %v", err)

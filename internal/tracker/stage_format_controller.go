@@ -1190,6 +1190,15 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 		}
 	}
 
+	qualTargetLaps := settings.TargetLaps
+	if stg.Format != domain.FormatQualifying {
+		if lastOrigQual != nil {
+			qualTargetLaps = lastOrigQual.TargetLaps
+		} else {
+			qualTargetLaps = e.raceState.Config.QualifyingTargetLaps
+		}
+	}
+
 	// 1. Trim excess unstarted rounds from the end if `wantRounds < len(qualRounds)`
 	if len(qualRounds) > wantRounds {
 		excess := len(qualRounds) - wantRounds
@@ -1265,7 +1274,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 			Title:        fmt.Sprintf("Qualifying R%d", rndNum),
 			StageFormat:  domain.FormatQualifying,
 			StartMode:    domain.StartModeStaggered,
-			TargetLaps:   settings.TargetLaps,
+			TargetLaps:   qualTargetLaps,
 			TimeLimitSec: settings.TimeLimitSec,
 			SeedSource:   seedSrc,
 		}
@@ -1288,7 +1297,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 		rPtr.BracketLane = "qualifying"
 		rPtr.StageFormat = domain.FormatQualifying
 		if roundStartedHeats[rid] == 0 {
-			rPtr.TargetLaps = settings.TargetLaps
+			rPtr.TargetLaps = qualTargetLaps
 			rPtr.TimeLimitSec = settings.TimeLimitSec
 		}
 		if idx == 0 {
@@ -1535,7 +1544,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 				}
 				if h.RoundID == r.ID && isUnstartedHeatState(h.State) {
 					syncUnstartedHeatSeatsToConfig(h, maxPerHeat, seatChannels)
-					h.TargetLaps = settings.TargetLaps
+					h.TargetLaps = qualTargetLaps
 					h.TimeLimitSec = settings.TimeLimitSec
 					targetPtrs = append(targetPtrs, h)
 				} else if !isUnstartedHeatState(h.State) || h.Column < r.Column {
@@ -1565,7 +1574,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 				for _, th := range targetHeats {
 					th.Round = r.Round
 					th.Column = r.Column
-					th.TargetLaps = settings.TargetLaps
+					th.TargetLaps = qualTargetLaps
 					th.TimeLimitSec = settings.TimeLimitSec
 					th.StartMode = domain.StartModeStaggered
 					th.State = domain.HeatWaiting
@@ -1642,7 +1651,7 @@ func (e *Engine) reconcileQualifyingStageLocked(stageIdx int) {
 					th.BracketLane = "qualifying"
 					th.StageFormat = domain.FormatQualifying
 					th.StartMode = domain.StartModeStaggered
-					th.TargetLaps = settings.TargetLaps
+					th.TargetLaps = qualTargetLaps
 					th.TimeLimitSec = settings.TimeLimitSec
 					th.ShortLabel = fmt.Sprintf("Q%d-H%d", r.Round, hi+1)
 					th.Title = fmt.Sprintf("%s · Heat %d", r.Title, hi+1)

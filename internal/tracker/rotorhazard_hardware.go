@@ -423,13 +423,11 @@ func (e *Engine) IngestExternalRHHeartbeat(
 		boundGate.FirmwareVersion = "RotorHazard"
 		frameTimerID = boundGate.GateID
 
-		if boundGate.Role == domain.GateRoleStartFinish {
-			for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
-				p := e.pilots[i]
-				if p.Enabled && p.Channel > 0 {
-					en, ex := rhThresholdsFor(boundGate, i, p)
-					e.recordHeatRssiSampleLocked(p.SlotIndex, tsUs, mappedRSSI[i], en, ex)
-				}
+		for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
+			p := e.pilots[i]
+			if p.Enabled && p.Channel > 0 {
+				en, ex := rhThresholdsFor(boundGate, i, p)
+				e.recordHeatGateRssiSampleLocked(boundGate.GateID, boundGate.Role == domain.GateRoleStartFinish, p.SlotIndex, tsUs, mappedRSSI[i], en, ex)
 			}
 		}
 	}
@@ -533,10 +531,8 @@ func (e *Engine) InjectExternalRHCrossing(
 		return
 	}
 
-	if gate.Role == domain.GateRoleStartFinish {
-		en, ex := rhThresholdsFor(gate, pPos, pilot)
-		e.recordHeatRssiSampleLocked(pilot.SlotIndex, timestampUs, peakRSSI, en, ex)
-	}
+	en, ex := rhThresholdsFor(gate, pPos, pilot)
+	e.recordHeatGateRssiSampleLocked(gate.GateID, gate.Role == domain.GateRoleStartFinish, pilot.SlotIndex, timestampUs, peakRSSI, en, ex)
 
 	if !e.raceArmed {
 		e.mu.Unlock()

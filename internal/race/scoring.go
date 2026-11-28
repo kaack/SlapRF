@@ -1,6 +1,7 @@
 package race
 
 import (
+	"fmt"
 	"math"
 	"sort"
 
@@ -146,6 +147,7 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 		}
 
 		var splitSec float64
+		lapStartUs := prevValidUs
 		if c.TimestampUs > prevValidUs {
 			splitSec = float64(c.TimestampUs-prevValidUs) / 1e6
 		}
@@ -168,7 +170,56 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 			seat.BestLapSec = splitSec
 		}
 
-		sanitizedSectors := SanitizeLapSectors(c.Sectors, splitSec)
+		rawSectors := c.Sectors
+		if len(seat.SplitCrossings) > 0 && lapStartUs > 0 && c.TimestampUs > lapStartUs {
+			var inWindow []domain.HeatSplitCrossing
+			seenGate := make(map[uint8]bool, 4)
+			cursorUs := lapStartUs
+			for _, sc := range seat.SplitCrossings {
+				if sc.Invalidated || sc.GateID == 0 || seenGate[sc.GateID] {
+					continue
+				}
+				if sc.TimestampUs <= cursorUs || sc.TimestampUs >= c.TimestampUs {
+					continue
+				}
+				seenGate[sc.GateID] = true
+				inWindow = append(inWindow, sc)
+				cursorUs = sc.TimestampUs
+			}
+			if len(inWindow) > 0 {
+				derived := make([]domain.SectorSplit, 0, len(inWindow)+1)
+				prevGateID := uint8(1)
+				prevUs := lapStartUs
+				for si, sc := range inWindow {
+					toGateID := uint8(sc.GateID)
+					lbl := fmt.Sprintf("S%d", si+1)
+					if sc.GateName != "" {
+						lbl = fmt.Sprintf("S%d (%s)", si+1, sc.GateName)
+					}
+					derived = append(derived, domain.SectorSplit{
+						SectorIndex:  si + 1,
+						FromGateID:   prevGateID,
+						ToGateID:     toGateID,
+						Label:        lbl,
+						SplitSeconds: roundMillis(float64(sc.TimestampUs-prevUs) / 1e6),
+					})
+					prevGateID = toGateID
+					prevUs = sc.TimestampUs
+				}
+				derived = append(derived, domain.SectorSplit{
+					SectorIndex:  len(inWindow) + 1,
+					FromGateID:   prevGateID,
+					ToGateID:     1,
+					Label:        fmt.Sprintf("S%d (Finish)", len(inWindow)+1),
+					SplitSeconds: roundMillis(float64(c.TimestampUs-prevUs) / 1e6),
+				})
+				rawSectors = derived
+			} else if len(c.Sectors) > 0 {
+				// All previously recorded split crossings in this lap window were invalidated or deleted
+				rawSectors = nil
+			}
+		}
+		sanitizedSectors := SanitizeLapSectors(rawSectors, splitSec)
 		seat.Crossings[i].Sectors = sanitizedSectors
 		laps = append(laps, domain.HeatLap{
 			CrossingID:     c.CrossingID,

@@ -116,6 +116,9 @@ To guarantee **100% consistent timbre from video to video**:
      ```
    - **Solo `orus` video**: Pass `-omnivoice-character orus` on the CLI, or set `"voice": "orus"` at the top level of `tutorials/<id>/video.json`.
    - **Two-host dialogue in one video**: Set `"voice": "fola"` and `"voice": "orus"` on alternating objects in `steps[].beats[]` inside `video.json` — the daemon switches preloaded `voice_clone_prompt`s per beat with zero reload latency.
+4. **Inline CMU ARPAbet Pronunciation Hints (`{word|CMU ARPABET}`)**:
+   - OmniVoice natively honors bracketed CMU ARPAbet overrides (`[L AY1 V]`, `[B EY1 S]`, `[M IH1 L IH0 S EH2 K AH0 N D]`) inside `model.generate(text=...)`.
+   - Author pronunciation hints in `video.json` as `{word|CMU ARPABET}` (for example `{live|L AY1 V}` for real-time *"live"* instead of *"leave"*, or `{millisecond|M IH1 L IH0 S EH2 K AH0 N D}`). `prepareNarrationForOmniVoice` converts `{word|ARPABET}` into `[ARPABET]` before hashing `/tmp/slaprf-tts-cache/` keys (and automatically maps standalone `live` and `millisecond`), while `tutorialspec.StripPronunciationHints` preserves clean human display text (`word`) in `web/src/data/tutorials.json`, `docs-site/data/tutorials.json`, and `edge-tts`.
 
 ---
 

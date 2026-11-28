@@ -5130,17 +5130,21 @@ html[data-theme="light"] .scope-tune-custom-icon {
   display: flex;
   flex-direction: column;
   gap: 13px;
-  min-height: 456px;
-}
-@media (max-width: 680px) {
-  .flasher-wizard-body {
-    min-height: 0;
-  }
+  min-height: 484px;
 }
 .flasher-wizard-intro {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 58px;
+}
+@media (max-width: 680px) {
+  .flasher-wizard-body {
+    min-height: 0;
+  }
+  .flasher-wizard-intro {
+    min-height: 0;
+  }
 }
 .flasher-wizard-head {
   display: flex;
@@ -5241,6 +5245,8 @@ html[data-theme="light"] .scope-tune-custom-icon {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  min-height: 204px;
+  box-sizing: border-box;
   padding: 13px 15px;
   border-radius: var(--radius);
   border: 1px solid var(--border-strong);
@@ -5355,9 +5361,18 @@ html[data-theme="light"] .scope-tune-custom-icon {
 }
 .flasher-pictorial-desc {
   margin: 0;
+  min-height: calc(2 * 1.45em);
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-3);
+}
+@media (max-width: 680px) {
+  .flasher-pictorial-card {
+    min-height: 0;
+  }
+  .flasher-pictorial-desc {
+    min-height: 0;
+  }
 }
 .flasher-pictorial-desc strong {
   color: var(--text-2);
@@ -9743,8 +9758,20 @@ html[data-theme="light"] .net-mnode.is-selected {
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
   white-space: nowrap;
   box-sizing: border-box;
+}
+.race-state-pill > .rc-lbl-full,
+.race-state-pill > .rc-lbl-short {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+@supports not (text-box-trim: trim-both) {
+  .race-state-pill {
+    padding-bottom: 1.5px;
+  }
 }
 .race-state-pill.is-table-status-pill {
   width: 104px;
@@ -10477,6 +10504,9 @@ body.is-seat-row-dragging * {
   font-family: var(--font-sans);
   font-size: 11px;
   line-height: 1;
+}
+.sched-chip-text .bkt-ch-delta {
+  align-self: center;
 }
 .sched-chip-ch,
 .sched-chip-ch.mono {
@@ -13280,7 +13310,6 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   top: 0;
   left: 0;
   transform: translate(-50%, -50%);
-  will-change: transform, opacity;
   opacity: 0;
   pointer-events: none;
   display: inline-flex;
@@ -13498,9 +13527,17 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   overflow: clip;
   user-select: none;
   touch-action: none;
-  background:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.055) 1.15px, transparent 0) 0 0 / 20px 20px,
-    var(--bg);
+  background: var(--bg);
+}
+.races-canvas::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.055) 1.15px, transparent 0) 0 0 / 20px 20px;
+  transform: var(--rc-grid-tx, translate3d(0, 0, 0));
+  will-change: transform;
 }
 .races-canvas.tool-pan,
 .races-canvas.is-space-pan {
@@ -13584,10 +13621,12 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   position: absolute;
   top: 0;
   left: 0;
-  will-change: transform;
   cursor: grab;
   box-sizing: border-box;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+}
+.bkt-round-node.is-rc-node.is-dragging-node {
+  will-change: transform;
 }
 .races-canvas.is-nodes-locked {
   cursor: grab;
@@ -14411,7 +14450,6 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  will-change: transform;
   user-select: text;
   cursor: default;
   z-index: 10;
@@ -16334,7 +16372,6 @@ button.bkt-wire-endpoint {
   pointer-events: none;
   cursor: grab;
   touch-action: none;
-  will-change: transform, opacity;
   transition: opacity 0.14s ease;
 }
 button.bkt-wire-endpoint.is-wire-hovered {
@@ -16610,7 +16647,7 @@ button.bkt-wire-endpoint.is-reconnecting,
   .dir-mobile-chip-top .race-state-pill {
     font-size: 10px;
     height: 18px;
-    padding: 1px 6px 0;
+    padding: 0 6px;
   }
   .dir-mobile-chip-mgp {
     font-size: 9.5px;
@@ -21413,9 +21450,10 @@ path.bkt-wire.is-context-tether {
 
 /* Infinite Dot-Grid Canvases */
 html[data-theme="light"] .races-canvas {
-  background:
-    radial-gradient(circle at 1px 1px, var(--canvas-dot) 1.15px, transparent 0) 0 0 / 20px 20px,
-    var(--canvas-bg);
+  background: var(--canvas-bg);
+}
+html[data-theme="light"] .races-canvas::before {
+  background: radial-gradient(circle at 1px 1px, var(--canvas-dot) 1.15px, transparent 0) 0 0 / 20px 20px;
 }
 html[data-theme="light"] .bkt-graph-canvas {
   background:
@@ -24353,24 +24391,23 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
 
   .races-page .race-heat-table .race-state-pill.is-table-status-pill {
     width: 60px;
-    padding: 1px 6px 0;
+    padding: 0 6px;
     line-height: 1;
   }
 
   .races-page .race-heat-table .race-state-pill.is-table-status-pill.race-status-trigger {
     width: 64px;
-    padding: 1px 16px 0 8px;
+    padding: 0 16px 0 8px;
     line-height: 1;
   }
 
   .races-page .race-heat-table .race-state-pill.is-table-status-pill .rc-lbl-short {
     display: inline-block;
-    transform: translateY(0.5px);
   }
 
   .races-page .race-heat-table .rc-pill-swapper-popover .race-state-pill.is-table-status-pill {
     width: 104px;
-    padding: 1px 8px 0;
+    padding: 0 8px;
     line-height: 1;
   }
 }
@@ -30149,6 +30186,44 @@ html[data-theme="light"] .practice-review-lap-cell.is-missed {
 }
 
 @media (min-width: 861px) {
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) {
+    height: min(760px, calc(100dvh - 40px));
+    max-height: calc(100dvh - 40px);
+    overflow: hidden;
+  }
+
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) > .slaprf-modal-body.lap-ed-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-metrics-strip,
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-locked-note,
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-controls-strip,
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-graph-card {
+    flex: 0 0 auto;
+  }
+
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-svg-wrap {
+    height: clamp(150px, 26dvh, 224px);
+  }
+
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-table-wrap {
+    flex: 1 1 0;
+    min-height: 96px;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .slaprf-modal.lap-editor-modal:not(.is-practice-signals-editor) .lap-ed-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2);
+  }
+
   .slaprf-modal.lap-editor-modal.is-practice-signals-editor > .slaprf-modal-body.is-signals-editor-body {
     padding: 12px 16px 16px;
   }

@@ -1,5 +1,5 @@
 import { adaptColorForTheme } from "../core/theme";
-import { LapRecord } from "../types/models";
+import { isSlapRFMode, LapRecord, TimingHardwareMode } from "../types/models";
 import { AppStore } from "./store";
 
 export function lapsFor(store: AppStore, slotIndex: number): LapRecord[] {
@@ -392,4 +392,11 @@ export function hasAnyBeepOnCrossConfigured(store: AppStore): boolean {
     if (eff !== "off") return true;
   }
   return false;
+}
+
+/** True when SlapRF hardware/simulator is using the on-device AI crossing detector (so Enter/Exit thresholds are inactive). */
+export function isAiDetectorActive(store: AppStore, hwModeOverride?: TimingHardwareMode): boolean {
+  const hw = hwModeOverride ?? store.timingHardwareMode;
+  if (!isSlapRFMode(hw)) return false;
+  return store.mlStatus?.config?.detectorMode === "ai";
 }

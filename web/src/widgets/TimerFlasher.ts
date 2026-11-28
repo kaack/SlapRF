@@ -764,7 +764,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialDeviceTimer()}
             </div>
             <p class="flasher-pictorial-desc">
-              Seeed Studio XIAO ESP32-C5 timer board.
+              Seeed Studio XIAO ESP32-C5 5.8 GHz gate timer. Flash as your course Hub or as a wireless Spoke.
             </p>
           </button>
 
@@ -784,7 +784,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialRolePoeBridge()}
             </div>
             <p class="flasher-pictorial-desc">
-              Waveshare ESP32-P4-WIFI6-POE-ETH board.
+              Waveshare ESP32-P4-WIFI6-POE-ETH bridge. Connects a USB Hub timer to SlapRF over Ethernet.
             </p>
           </button>
         </div>
@@ -795,9 +795,9 @@ export class TimerFlasher extends Component {
             : `<div class="flasher-tips" role="note" aria-label="Tips for a reliable flash">
           <div class="flasher-tips-head">${icons.info(14)}<span>Tips for a reliable flash</span></div>
           <ul class="flasher-tips-list">
-            <li><strong>Use a good USB-C data cable.</strong> A known, good-quality USB-C data cable works much better than a cheap or charge-only cable.</li>
-            <li><strong>${isAndroid ? "Plug straight into your phone's USB-C port." : "Plug straight into the computer."}</strong> Avoid unpowered USB hubs or extension cables while you flash.</li>
-            <li><strong>Flash one board at a time</strong>${hasBrowserWebSerial() ? " in Chrome, Edge, or Opera" : ""}. If a board stops responding, unplug it (and its battery) for a few seconds, then try again.</li>
+            <li><strong>Use a USB-C data cable</strong> rather than a charge-only lead.</li>
+            <li><strong>${isAndroid ? "Plug straight into your phone" : "Plug straight into the computer"}</strong> without unpowered USB hubs.</li>
+            <li><strong>Flash one board at a time</strong>${hasBrowserWebSerial() ? " in Chrome, Edge, or Opera" : ""}; power-cycle if unresponsive.</li>
           </ul>
         </div>`
         }

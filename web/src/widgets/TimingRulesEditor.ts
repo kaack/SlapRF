@@ -8,6 +8,7 @@ import {
   gateColor,
   gateLabel,
   gateOverrideBeepMode,
+  isAiDetectorActive,
   resolveCrossingBeepMode,
 } from "../state/selectors";
 import { AppStore } from "../state/store";
@@ -443,8 +444,7 @@ export class TimingRulesEditor extends Component {
     ) {
       return;
     }
-    const isAiMode =
-      !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     if (this.scope === null) {
       const curMode = resolveCrossingBeepMode(this.store.rules.beepMode, this.store.rules.beepOnCross);
       this.optimisticallySelectBeepMode(nextMode);
@@ -481,8 +481,7 @@ export class TimingRulesEditor extends Component {
   }
 
   private optimisticallySelectBeepMode(nextMode: CrossingBeepMode): void {
-    const isAiMode =
-      !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     this.el.querySelectorAll<HTMLButtonElement>("[data-beep-mode]").forEach((btn) => {
       const active = isAiMode
         ? btn.dataset.beepMode === "off"
@@ -916,8 +915,7 @@ export class TimingRulesEditor extends Component {
   }
 
   private renderBeepModeSegHtml(activeMode: CrossingBeepMode, disAttr = ""): string {
-    const isAiMode =
-      !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     const opts = isAiMode
       ? [
           { mode: "off" as CrossingBeepMode, label: "Off", title: "No crossing beep" },
@@ -951,8 +949,7 @@ export class TimingRulesEditor extends Component {
   }
 
   private renderGlobalBeepRow(r: TimingRules): string {
-    const isAiMode =
-      !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     const effMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
     const isCustom = effMode !== "off";
     const helpText = isAiMode
@@ -976,8 +973,7 @@ export class TimingRulesEditor extends Component {
   }
 
   private renderGateBeepRow(_gate: TrackNode, r: TimingRules, overrides: GateRuleOverrides): string {
-    const isAiMode =
-      !this.store.simulatorRunning && this.store.mlStatus?.config?.detectorMode === "ai";
+    const isAiMode = isAiDetectorActive(this.store);
     const globalMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
     const ovrMode = gateOverrideBeepMode(overrides);
     const hasOwn =

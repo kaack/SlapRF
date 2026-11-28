@@ -839,8 +839,8 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			}
 		}
 
-		if gate.Role == domain.GateRoleStartFinish && pilot.Enabled && pilot.Channel > 0 {
-			e.recordHeatRssiSampleLocked(pilot.SlotIndex, frame.TimestampUs, frame.RSSI[i], enter, exit)
+		if pilot.Enabled && pilot.Channel > 0 {
+			e.recordHeatGateRssiSampleLocked(gate.GateID, gate.Role == domain.GateRoleStartFinish, pilot.SlotIndex, frame.TimestampUs, frame.RSSI[i], enter, exit)
 		}
 
 		if candidate == nil || !pilot.Enabled || pilot.Channel == 0 {

@@ -1,0 +1,275 @@
+{
+  "id": "vtx-channel-changes",
+  "title": "VTX Channel Changes & Pre-Heat PA Callouts",
+  "category": "race-setup",
+  "categoryLabel": "Race Setup & Finals",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.",
+  "youtubeVideoId": "",
+  "outputFile": "vtx-channel-changes-tutorial.mp4",
+  "thumbnailFile": "vtx-channel-changes-thumbnail.png",
+  "introTitle": "VTX Channel Changes\n& PA Callouts",
+  "introNarration": "In this tutorial, I will show you how to know when pilots need to switch VTX channels before an upcoming heat, and how to broadcast channel-change announcements over the speaker before starting.",
+  "durationSec": 121,
+  "durationLabel": "2:01",
+  "maxDurationSec": 300,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 10,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Saturday Bracket Finals"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/bracket:edit",
+        "body": {
+          "action": "apply_template",
+          "templateId": "single_elimination"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/1",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/2",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/3",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/4",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/5",
+        "body": {
+          "checkedIn": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots/6",
+        "body": {
+          "checkedIn": true
+        }
+      }
+    ],
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 280
+      },
+      {
+        "type": "startHeatUntilFinished"
+      },
+      {
+        "type": "confirmHeat"
+      },
+      {
+        "type": "startHeatUntilFinished"
+      },
+      {
+        "type": "confirmHeat"
+      },
+      {
+        "type": "click",
+        "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+        "pauseAfterMs": 360
+      },
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-rc-ui=\"fit-view\"]",
+        "pauseAfterMs": 650
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "spot-swap-in-setup",
+      "startSec": 15,
+      "badge": "STEP 1 · CHANNEL SWAP ICON IN SETUP",
+      "caption": "Zoom into a seeded heat card in Setup to see the VTX channel-swap icon in both Visual Nodes and Table view",
+      "narration": "Whenever upcoming heats are seeded and a pilot is reassigned to a free frequency, SlapRF marks that seat with the VTX channel-swap icon in Setup.",
+      "beats": [
+        {
+          "stageDirection": "Starting on Setup Graph, zoom smoothly into the seeded heat card ([data-round-lane=\"finals\"]) and park the cursor right below the left-right channel-swap icon (.bkt-ch-delta, dy: 20) so the pointer never covers the icon.",
+          "narration": "At any point during a race, whenever upcoming heats are seeded and two pilots would collide on the same frequency from earlier heats, SlapRF automatically assigns a free VTX channel and marks that pilot's seat with this left-right swap icon.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "zoomNode",
+              "selector": "[data-round-lane=\"finals\"]",
+              "zoom": 1.25,
+              "glideMs": 520,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-lane=\"finals\"] .bkt-ch-delta",
+              "dx": 24,
+              "dy": 2,
+              "glideMs": 480,
+              "pauseAfterMs": 1100
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch Setup to Table view, park the cursor right below the swap icon (.custom-select-swap-ico, dy: 20) without covering it, then return to Graph view and Fit View.",
+          "narration": "This same icon represents a channel swap everywhere in SlapRF. Switch Setup to Table view, and you will see it right inside the pilot's seat there as well.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-setup-view=\"table\"]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 650
+            },
+            {
+              "type": "hover",
+              "selector": ".custom-select-swap-ico",
+              "dy": 20,
+              "glideMs": 480,
+              "pauseAfterMs": 950
+            },
+            {
+              "type": "click",
+              "selector": "button[data-setup-view=\"graph\"]",
+              "atMs": 6500,
+              "glideMs": 480,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseAfterMs": 650
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spot-swap-in-schedule-and-flight-line",
+      "startSec": 41,
+      "badge": "STEP 2 · SCHEDULE & FLIGHT LINE INDICATORS",
+      "caption": "Check upcoming channel swaps in Schedule and verify the swap indicator on the Flight Line in Run",
+      "narration": "Open Schedule and Run to see the same channel-change arrow on upcoming heat lineups and on the active Flight Line.",
+      "beats": [
+        {
+          "stageDirection": "Click Schedule in the top workspace bar and park the cursor right below the swap icon inside the lineup pilot chip (dy: 20).",
+          "narration": "In Schedule, the swap icon appears inside the upcoming heat's lineup chip so pilots checking the board can spot a channel change ahead of time.",
+          "holdMs": 480,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"schedule\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": ".rc-schedule-table .bkt-ch-delta",
+              "dy": 20,
+              "glideMs": 520,
+              "pauseAfterMs": 900
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Run in the top workspace bar and park the cursor right below the swap icon in the Channel & RF column under Flight Line (dy: 20).",
+          "narration": "Switch to Run, and you will see that same swap icon in the Channel and RF column on the Flight Line whenever a staged pilot needs to change channels.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "[data-canvas-panel=\"heatline\"] .bkt-ch-delta",
+              "dy": 20,
+              "glideMs": 520,
+              "pauseAfterMs": 800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "manual-channel-callout-and-start-heat",
+      "startSec": 60,
+      "badge": "STEP 3 · MANUAL CHANNEL ANNOUNCEMENT & START HEAT",
+      "caption": "Click the manual Play announcement button above Start Heat to broadcast VTX switches over the speaker before starting",
+      "narration": "Notice the Announce VTX channel switch banner above Start Heat, click the play button to broadcast the channel changes over the speaker, and then start the heat.",
+      "beats": [
+        {
+          "stageDirection": "Hover the Announce VTX channel switch notice strip right above Start Heat, then pre-hover the Play announcement button while explaining that channel callouts are manual.",
+          "narration": "Notice the channel-switch prompt right above Start Heat. Channel announcements are manual: the announcer never calls out channel changes on its own. Whenever you spot the swap icon, click the play button before starting the heat so pilots hear who must change channels.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-announce-speak]",
+              "pauseAfterMs": 350
+            },
+            {
+              "type": "wait",
+              "ms": 6200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Once the PA channel-switch callout finishes and pilots have switched VTX channels, pre-hover Start Heat, run the Finals heat cleanly to completion, and confirm results.",
+          "narration": "Once pilots switch to their assigned frequencies, click Start Heat to run a clean, interference-free race and confirm the results.",
+          "actionTiming": "after_narration",
+          "holdMs": 750,
+          "actions": [
+            {
+              "type": "startHeatUntilFinished"
+            },
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
