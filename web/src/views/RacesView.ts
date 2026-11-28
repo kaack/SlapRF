@@ -56,6 +56,7 @@ import {
   CanvasTool,
   clampZoom,
   collectStageRoundPositions,
+  computeLateCheckInBlockedReason,
   createDefaultBracketEditorUiState,
   drawBracketWires,
   fitCanvasToControlDashboard,
@@ -8416,13 +8417,18 @@ export class RacesView extends Component {
                   seatActionHtml = `<span class="rc-pilot-unseated-note note">Unseated</span>`;
                 }
 
-                const switchLocked = !canModifyRoster || (pilot.checkedIn && hasCountedHeats);
+                const lateCheckInReason = computeLateCheckInBlockedReason(race);
+                const lateBlocked = !pilot.checkedIn && Boolean(lateCheckInReason);
+                const switchLocked =
+                  !canModifyRoster || (pilot.checkedIn && hasCountedHeats) || lateBlocked;
                 const switchTitle =
                   pilot.checkedIn && hasCountedHeats
                     ? `${pilot.callsign} has recorded heats in this race — mark AWY, DQ, or DNC instead`
-                    : pilot.checkedIn
-                      ? `Uncheck ${pilot.callsign} (return to Free state)`
-                      : `Check in ${pilot.callsign}`;
+                    : lateBlocked
+                      ? lateCheckInReason
+                      : pilot.checkedIn
+                        ? `Uncheck ${pilot.callsign} (return to Free state)`
+                        : `Check in ${pilot.callsign}`;
                 const checkInSwitch = `
                   <button
                     type="button"
@@ -8444,7 +8450,7 @@ export class RacesView extends Component {
                         <button type="button" class="bkt-pilot-att-btn ${isDq ? "is-active" : ""}" data-att-status="dq" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDq ? "true" : "false"}" title="${isDq ? "Clear DQ status (restore pilot)" : "Disqualify pilot from race (DQ)"}">DQ</button>
                         <button type="button" class="bkt-pilot-att-btn ${isDnc ? "is-active" : ""}" data-att-status="dnc" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDnc ? "true" : "false"}" title="${isDnc ? "Clear DNC status (return to active)" : "Did Not Complete remaining race (DNC)"}">DNC</button>
                       </div>`
-                    : `<span class="bkt-pilot-unchecked-lbl">Free</span>`
+                    : `<span class="bkt-pilot-unchecked-lbl" title="${esc(lateBlocked ? lateCheckInReason : "")}">${lateBlocked ? "Closed" : "Free"}</span>`
                   : `<span class="race-state-pill ${isActive ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!pilot.checkedIn ? "Free" : isActive ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
 
                 return `

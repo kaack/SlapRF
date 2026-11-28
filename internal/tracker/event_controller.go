@@ -928,6 +928,116 @@ func pilotHasCountedHeatInRace(st *domain.RaceTournamentState, slotIndex int) bo
 //     preserving all recorded `Laps`, `Crossings`, and `RssiTrace`, and marks unstarted non-OQ seats `DNS`.
 //   - Toggling `dq` off restores `RosterDQ` seats by recomputing from preserved `Laps`/`Crossings`.
 //   - Unstarted non-OQ seats scratch as `DNS` when unavailable and restore to `Staged` when available.
+func (e *Engine) lateCheckInBlockedReasonLocked() string {
+	st := &e.raceState
+	if !st.Generated || st.Lifecycle == domain.LifecycleCompleted || st.Lifecycle == domain.LifecycleScrapped {
+		return ""
+	}
+	if !hasAnyStartedHeatInState(st) {
+		return ""
+	}
+	race.EnsureStagesMetadata(st)
+	race.SyncRoundsMetadata(st)
+
+	for _, r := range st.Rounds {
+		if domain.IsOpenQualRoundID(r.ID) || r.StageFormat == domain.FormatOpenQualifier {
+			stg := e.findStageByIndexLocked(r.StageIndex)
+			if stg == nil || (!stg.CompletedEarly && stg.Status != domain.StageStatusCompleted) {
+				return ""
+			}
+		}
+	}
+
+	hasQualRound := false
+	for _, r := range st.Rounds {
+		if !domain.IsStagePortalRoundID(r.ID) && r.StageFormat == domain.FormatQualifying {
+			hasQualRound = true
+			break
+		}
+	}
+	if hasQualRound {
+		postQualStarted := false
+		for _, h := range st.Heats {
+			if h.StageFormat != domain.FormatQualifying && h.StageFormat != domain.FormatOpenQualifier &&
+				!isUnstartedHeatState(h.State) && h.Note != "Auto-advance (bye)" {
+				postQualStarted = true
+				break
+			}
+		}
+		if !postQualStarted {
+			return ""
+		}
+	}
+
+	hasPilotsIn := make(map[string]bool)
+	for _, c := range st.Connections {
+		if !c.Invalid && (c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID)) {
+			hasPilotsIn[c.ToRoundID] = true
+		}
+	}
+	var rootRoundIDs []string
+	for _, r := range st.Rounds {
+		if domain.IsStagePortalRoundID(r.ID) {
+			continue
+		}
+		if r.SeedSource == "all_active_pilots" || hasPilotsIn[r.ID] {
+			rootRoundIDs = append(rootRoundIDs, r.ID)
+		}
+	}
+	if len(rootRoundIDs) == 0 {
+		for _, h := range st.Heats {
+			if isUnstartedHeatState(h.State) {
+				for _, s := range h.Seats {
+					if s.PilotSlotIndex <= 0 && (s.Feeder == nil || s.Feeder.IsBye) {
+						return ""
+					}
+				}
+			}
+		}
+		return "Entry closed — starting heats have already started"
+	}
+
+	rootSet := make(map[string]bool, len(rootRoundIDs))
+	for _, rid := range rootRoundIDs {
+		rootSet[rid] = true
+	}
+	anyNonRootStarted := false
+	for _, h := range st.Heats {
+		if !rootSet[h.RoundID] && !isUnstartedHeatState(h.State) && h.Note != "Auto-advance (bye)" {
+			anyNonRootStarted = true
+			break
+		}
+	}
+
+	unstartedRootHeats := 0
+	openRootSeats := 0
+	for _, rid := range rootRoundIDs {
+		if e.ensureRoundUnstartedLocked(rid) == nil {
+			return ""
+		}
+		for _, h := range st.Heats {
+			if h.RoundID == rid && isUnstartedHeatState(h.State) {
+				unstartedRootHeats++
+				for _, s := range h.Seats {
+					if s.PilotSlotIndex <= 0 && (s.Feeder == nil || s.Feeder.IsBye) {
+						openRootSeats++
+					}
+				}
+			}
+		}
+	}
+	if openRootSeats > 0 {
+		return ""
+	}
+	if unstartedRootHeats > 0 {
+		if !anyNonRootStarted {
+			return ""
+		}
+		return "Entry closed — remaining Round 1 heats are full"
+	}
+	return "Entry closed — Round 1 heats have already started"
+}
+
 func applyRosterAttendanceStateLocked(st *domain.RaceTournamentState, slotIndex int, checkedIn bool, att domain.PilotAttendance) {
 	if st == nil || !st.Generated || st.Lifecycle == domain.LifecycleCompleted || st.Lifecycle == domain.LifecycleScrapped {
 		return
@@ -1394,6 +1504,11 @@ func (e *Engine) eventActionBodyLocked(
 			if !*req.CheckedIn && pilotHasCountedHeatInRace(&e.raceState, ep.SlotIndex) {
 				return cloneRaceState(e.raceState), fmt.Errorf("%s already has counted heats in this race — mark Away, DQ, or DNC instead of unchecking", ep.Callsign)
 			}
+			if *req.CheckedIn {
+				if blocked := e.lateCheckInBlockedReasonLocked(); blocked != "" {
+					return cloneRaceState(e.raceState), fmt.Errorf("%s", blocked)
+				}
+			}
 			ep.CheckedIn = *req.CheckedIn
 			if !ep.CheckedIn {
 				ep.Attendance = domain.AttendanceActive
@@ -1526,11 +1641,14 @@ func (e *Engine) eventActionBodyLocked(
 		e.syncGlobalPilotsToOpenEventsLocked(&p, 0)
 
 		if e.raceState.RaceID != "" {
+			autoCheckIn := e.lateCheckInBlockedReasonLocked() == ""
 			foundInRace := false
 			for i := range e.raceState.Roster {
 				if e.raceState.Roster[i].SlotIndex == p.SlotIndex {
-					e.raceState.Roster[i].CheckedIn = true
-					e.raceState.Roster[i].Attendance = domain.AttendanceActive
+					if autoCheckIn {
+						e.raceState.Roster[i].CheckedIn = true
+						e.raceState.Roster[i].Attendance = domain.AttendanceActive
+					}
 					foundInRace = true
 					break
 				}
@@ -1541,7 +1659,7 @@ func (e *Engine) eventActionBodyLocked(
 					Callsign:     p.Callsign,
 					PhoneticName: p.PhoneticName,
 					Color:        p.Color,
-					CheckedIn:    true,
+					CheckedIn:    autoCheckIn,
 					Attendance:   domain.AttendanceActive,
 				})
 			}
@@ -6510,6 +6628,9 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 					topAdv = oc.Count
 				}
 			}
+			if !conn.CustomCount && e.raceState.TemplateID != "custom" && topAdv > 0 && maxPerHeat-topAdv > cnt {
+				cnt = maxPerHeat - topAdv
+			}
 			for offset := 0; offset < cnt; offset++ {
 				for _, sh := range srcHeats {
 					entrants := entrantsOf(sh)
@@ -6955,6 +7076,41 @@ func (e *Engine) readjustUncompletedHeatsInPartialRoundLocked(
 			} else if s.Feeder != nil && !s.Feeder.IsBye {
 				remFeeders = append(remFeeders, savedFeeder{feeder: *s.Feeder, label: s.SourceLabel})
 			}
+		}
+	}
+
+	isRootPilotsRound := r.SeedSource == "all_active_pilots"
+	if !isRootPilotsRound {
+		for _, c := range e.raceState.Connections {
+			if !c.Invalid && c.ToRoundID == roundID && (c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID)) {
+				isRootPilotsRound = true
+				break
+			}
+		}
+	}
+	if isRootPilotsRound && len(remFeeders) == 0 {
+		candPilots := e.activeEventPilotsForGenerationLocked()
+		if r.StageFormat == domain.FormatQualifying {
+			candPilots = e.filterQualifyingPilotsByMaxPacksLocked(r.StageIndex, roundID, r.Column, candPilots)
+		}
+		anyDownstreamStarted := false
+		for _, h := range e.raceState.Heats {
+			if h.RoundID != roundID && h.Column > r.Column && !isUnstartedHeatState(h.State) && h.Note != "Auto-advance (bye)" {
+				anyDownstreamStarted = true
+				break
+			}
+		}
+		capSeats := len(unstartedIndices) * maxPerHeat
+		for _, ap := range candPilots {
+			if alreadyRaced[ap.SlotIndex] || seenPilot[ap.SlotIndex] {
+				continue
+			}
+			if anyDownstreamStarted && capSeats > 0 && len(remPilots) >= capSeats {
+				break
+			}
+			seenPilot[ap.SlotIndex] = true
+			remPilots = append(remPilots, ap)
+			remSeeds = append(remSeeds, len(alreadyRaced)+len(remPilots))
 		}
 	}
 
@@ -7919,11 +8075,6 @@ func (e *Engine) refreshUnstartedPilotsInRoundsLocked() {
 		if r.SeedSource != "all_active_pilots" && !hasPilotsInConn[r.ID] {
 			continue
 		}
-		if e.ensureRoundUnstartedLocked(r.ID) != nil {
-			e.cascadeBalancedRoundsFromLocked(r.StageIndex, r.ID)
-			stagesSeen[r.StageIndex] = true
-			continue
-		}
 		e.rebuildSingleRoundLocked(r.ID)
 		e.cascadeBalancedRoundsFromLocked(r.StageIndex, r.ID)
 		stagesSeen[r.StageIndex] = true
@@ -8312,6 +8463,9 @@ func (e *Engine) autoSeatLatePilotLocked(ep domain.EventPilot) error {
 		if h.StageIndex == stageIdx {
 			for _, s := range h.Seats {
 				if s.PilotSlotIndex == ep.SlotIndex && s.Status != domain.PilotHeatDNS {
+					if isUnstartedHeatState(h.State) {
+						return nil
+					}
 					return fmt.Errorf("%s is already seated in %s", ep.Callsign, h.ShortLabel)
 				}
 			}

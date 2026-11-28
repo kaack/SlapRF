@@ -2916,6 +2916,112 @@ function renderStage2HandoffNode(
     </div>`;
 }
 
+export function computeLateCheckInBlockedReason(race: RaceTournamentState): string {
+  if (!race.generated || race.lifecycle === "completed" || race.lifecycle === "scrapped") {
+    return "";
+  }
+  const heats = race.heats ?? [];
+  const hasStarted = heats.some(
+    (h) => !isHeatUnstarted(h.state) && h.note !== "Auto-advance (bye)"
+  );
+  if (!hasStarted) {
+    return "";
+  }
+  const rounds = race.rounds ?? [];
+  for (const r of rounds) {
+    if (r.bracketLane === "open_qual" || r.stageFormat === "open_qualifier") {
+      const stg = (race.stages ?? []).find((s) => s.index === (r.stageIndex || 1));
+      if (!stg || (!stg.completedEarly && stg.status !== "completed")) {
+        return "";
+      }
+    }
+  }
+  const hasQualRound = rounds.some(
+    (r) =>
+      r.bracketLane !== "pilots_in" &&
+      r.bracketLane !== "handoff_in" &&
+      r.bracketLane !== "handoff_out" &&
+      r.stageFormat === "qualifying"
+  );
+  if (hasQualRound) {
+    const postQualStarted = heats.some(
+      (h) =>
+        h.stageFormat !== "qualifying" &&
+        h.stageFormat !== "open_qualifier" &&
+        !isHeatUnstarted(h.state) &&
+        h.note !== "Auto-advance (bye)"
+    );
+    if (!postQualStarted) {
+      return "";
+    }
+  }
+  const pilotsInTargets = new Set<string>();
+  for (const c of race.connections ?? []) {
+    if (!c.invalid && (c.mode === "pilots_in" || isPilotsInRoundId(c.fromRoundId))) {
+      pilotsInTargets.add(c.toRoundId);
+    }
+  }
+  const rootRoundIds = rounds
+    .filter(
+      (r) =>
+        r.bracketLane !== "pilots_in" &&
+        r.bracketLane !== "handoff_in" &&
+        r.bracketLane !== "handoff_out" &&
+        (r.seedSource === "all_active_pilots" || pilotsInTargets.has(r.id))
+    )
+    .map((r) => r.id);
+
+  if (rootRoundIds.length === 0) {
+    for (const h of heats) {
+      if (isHeatUnstarted(h.state)) {
+        for (const s of h.seats) {
+          if (s.pilotSlotIndex <= 0 && (!s.feeder || s.feeder.isBye)) {
+            return "";
+          }
+        }
+      }
+    }
+    return "Entry closed — starting heats have already started";
+  }
+
+  const rootSet = new Set(rootRoundIds);
+  const anyNonRootStarted = heats.some(
+    (h) =>
+      (!h.roundId || !rootSet.has(h.roundId)) &&
+      !isHeatUnstarted(h.state) &&
+      h.note !== "Auto-advance (bye)"
+  );
+
+  let unstartedRootHeats = 0;
+  let openRootSeats = 0;
+  for (const rid of rootRoundIds) {
+    const rHeats = heats.filter((h) => h.roundId === rid);
+    if (rHeats.length === 0 || rHeats.every((h) => isHeatUnstarted(h.state))) {
+      return "";
+    }
+    for (const h of rHeats) {
+      if (isHeatUnstarted(h.state)) {
+        unstartedRootHeats++;
+        for (const s of h.seats) {
+          if (s.pilotSlotIndex <= 0 && (!s.feeder || s.feeder.isBye)) {
+            openRootSeats++;
+          }
+        }
+      }
+    }
+  }
+  if (openRootSeats > 0) {
+    return "";
+  }
+  if (unstartedRootHeats > 0) {
+    if (!anyNonRootStarted) {
+      return "";
+    }
+    return "Entry closed — remaining Round 1 heats are full";
+  }
+  return "Entry closed — Round 1 heats have already started";
+}
+
 function renderStagePilotsNode(
   race: RaceTournamentState,
   round: RaceRound,
@@ -2989,6 +3095,7 @@ function renderStagePilotsNode(
     ? roster.find((p) => p.callsign.trim().toLowerCase() === searchRaw)
     : undefined;
 
+  const lateCheckInReason = computeLateCheckInBlockedReason(race);
   let visibleCount = 0;
   const rowsHtml =
     roster.length === 0
@@ -3024,13 +3131,16 @@ function renderStagePilotsNode(
                 ? `<button type="button" class="bkt-pilot-autoseat-btn" data-bkt-action="auto_seat_pilot" data-pilot-slot="${p.slotIndex}" title="Seat into first open heat slot">+ Seat</button>`
                 : "";
 
-            const switchLocked = !editableActive || (p.checkedIn && hasCountedHeats);
+            const lateBlocked = !p.checkedIn && Boolean(lateCheckInReason);
+            const switchLocked = !editableActive || (p.checkedIn && hasCountedHeats) || lateBlocked;
             const switchTitle =
               p.checkedIn && hasCountedHeats
                 ? `${p.callsign} has recorded heats in this race — mark AWY, DQ, or DNC instead`
-                : p.checkedIn
-                  ? `Uncheck ${p.callsign} (return to Free state)`
-                  : `Check in ${p.callsign}`;
+                : lateBlocked
+                  ? lateCheckInReason
+                  : p.checkedIn
+                    ? `Uncheck ${p.callsign} (return to Free state)`
+                    : `Check in ${p.callsign}`;
             const checkInSwitch = `
               <button
                 type="button"
@@ -3053,7 +3163,7 @@ function renderStagePilotsNode(
                     <button type="button" class="bkt-pilot-att-btn ${isDq ? "is-active" : ""}" data-bkt-action="pilot_attendance" data-slot-index="${p.slotIndex}" data-att-status="dq" aria-pressed="${isDq ? "true" : "false"}" title="${isDq ? "Clear DQ status (restore pilot)" : "Disqualify pilot from race (DQ)"}">DQ</button>
                     <button type="button" class="bkt-pilot-att-btn ${isDnc ? "is-active" : ""}" data-bkt-action="pilot_attendance" data-slot-index="${p.slotIndex}" data-att-status="dnc" aria-pressed="${isDnc ? "true" : "false"}" title="${isDnc ? "Clear DNC status (return to active)" : "Did Not Complete remaining race (DNC)"}">DNC</button>
                   </div>`
-                : `<span class="bkt-pilot-unchecked-lbl">Free</span>`
+                : `<span class="bkt-pilot-unchecked-lbl" title="${esc(lateBlocked ? lateCheckInReason : "")}">${lateBlocked ? "Closed" : "Free"}</span>`
               : `<span class="race-state-pill ${isIn ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!p.checkedIn ? "Free" : isIn ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
 
             return `

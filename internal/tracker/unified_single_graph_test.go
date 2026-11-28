@@ -823,3 +823,96 @@ func TestCheckInAfterCustomWireEditPopulatesRootQualifyingRound(t *testing.T) {
 		t.Fatalf("expected Semifinals to hold 2 heats for Top 6 qualifiers after adding Q2, got %d", got)
 	}
 }
+
+func TestMidRaceBracketCheckInWithRoomAndEntryClosedLock(t *testing.T) {
+	for _, tpl := range []string{"single_elimination", "double_elimination"} {
+		e := NewRealEngine()
+		created, err := e.EventAction(EventActionPayload{
+			Action: "create_race",
+			Name:   "Mid-Race CheckIn " + tpl,
+		})
+		if err != nil {
+			t.Fatalf("%s create_race: %v", tpl, err)
+		}
+		rid := created.RaceID
+		st, err := e.BracketEditAction(BracketEditPayload{
+			Action:     "apply_template",
+			RaceID:     rid,
+			TemplateID: tpl,
+		})
+		if err != nil {
+			t.Fatalf("%s apply_template: %v", tpl, err)
+		}
+		cfg := st.Config
+		cfg.CountdownSec = 0
+		st = e.ConfigureAndGenerateRaceWithOptions(cfg, false, false)
+		// Check in 6 pilots -> W1-1 (3 pilots) and W1-2 (3 pilots + 1 open seat).
+		tr := true
+		for slot := 1; slot <= 6; slot++ {
+			if st, err = e.EventAction(EventActionPayload{
+				Action:     "update_attendance",
+				RaceID:     rid,
+				SlotIndex:  slot,
+				CheckedIn:  &tr,
+				Attendance: domain.AttendanceActive,
+			}); err != nil {
+				t.Fatalf("%s check in slot %d: %v", tpl, slot, err)
+			}
+		}
+		// Run and confirm W1-1.
+		runAndConfirmHeatMarshal(t, e, "W1-1", 3)
+
+		// Pilot 7 arrives while W1-2 is still unstarted with 1 open seat -> check-in MUST succeed and seat Pilot 7 in W1-2!
+		st, err = e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  7,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		})
+		if err != nil {
+			t.Fatalf("%s expected late check-in of slot 7 to succeed while W1-2 has open seat: %v", tpl, err)
+		}
+		foundSlot7InW12 := false
+		for _, h := range st.Heats {
+			if h.ID == "W1-2" {
+				for _, s := range h.Seats {
+					if s.PilotSlotIndex == 7 {
+						foundSlot7InW12 = true
+					}
+				}
+			}
+		}
+		if !foundSlot7InW12 {
+			t.Fatalf("%s expected slot 7 seated in unstarted W1-2, heats=%+v", tpl, st.Heats)
+		}
+		if tpl == "double_elimination" {
+			// Redemption must now include 4th place of W1-2 so the 4th finisher in W1-2 gets their second chance too!
+			foundW12FourthDrop := false
+			for _, h := range st.Heats {
+				if h.BracketLane == "losers" {
+					for _, s := range h.Seats {
+						if s.Feeder != nil && s.Feeder.FromHeatID == "W1-2" && s.Feeder.FromRank == 4 {
+							foundW12FourthDrop = true
+						}
+					}
+				}
+			}
+			if !foundW12FourthDrop {
+				t.Fatalf("double_elimination: expected Redemption to include 4th place drop from W1-2 after slot 7 joined W1-2")
+			}
+		}
+
+		// Complete W1-2 so all Round 1 heats have finished -> Pilot 8 check-in MUST now be rejected ("Entry closed")!
+		runAndConfirmHeatMarshal(t, e, "W1-2", 3)
+		if _, err := e.EventAction(EventActionPayload{
+			Action:     "update_attendance",
+			RaceID:     rid,
+			SlotIndex:  8,
+			CheckedIn:  &tr,
+			Attendance: domain.AttendanceActive,
+		}); err == nil {
+			t.Fatalf("%s expected slot 8 check-in to be rejected after Round 1 has finished", tpl)
+		}
+	}
+}
