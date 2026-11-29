@@ -5,33 +5,55 @@ import (
 	"strings"
 )
 
-// SlapRF ships one firmware (firmware/slaprf) with one tuned configuration: every timer, Hub or
-// Spoke, runs the same compiled image; only the SLAPRF02 config block differs per board.
-//
-// A Hub can alternatively run the Bluetooth Hub image (firmware/slaprf_ble), which carries the
-// same Hub byte stream over BLE instead of the USB cable (see docs/ble-hub-protocol.md). It has
-// the same flash layout and the same SLAPRF02 block, so it is patched by the same code.
+// SlapRF ships isolated per-board ESP-IDF projects under firmware/ (`slaprf_xiao_c5_usb`,
+// `slaprf_xiao_c5_ble`, `slaprf_waveshare_c5_zero_usb`, `slaprf_waveshare_c5_zero_ble`) that share
+// the exact same 160-byte SLAPRF02 config block and over-the-air 2.4 GHz ESP-NOW protocol.
 
 const (
 	// ImageName is the merged ESP-IDF flash image (bootloader + partition table + app) built from
-	// firmware/slaprf and served to the browser flasher as web/firmware/<ImageName>.
+	// firmware/slaprf_xiao_c5_usb and served to the browser flasher as web/firmware/<ImageName>.
 	ImageName = "slaprf-xiao-c5.bin"
 
-	// BLEImageName is the merged Bluetooth Hub flash image built from firmware/slaprf_ble and
-	// served as web/firmware/<BLEImageName>. It is optional: when it has not been built the
-	// flasher shows the Bluetooth option disabled.
+	// BLEImageName is the merged Bluetooth Hub flash image built from firmware/slaprf_xiao_c5_ble
+	// and served as web/firmware/<BLEImageName>.
 	BLEImageName = "slaprf-xiao-c5-ble.bin"
+
+	// WaveshareC5ZeroUSBImageName is the merged USB Hub & Spoke flash image built from
+	// firmware/slaprf_waveshare_c5_zero_usb.
+	WaveshareC5ZeroUSBImageName = "slaprf-waveshare-c5-zero-usb.bin"
+
+	// WaveshareC5ZeroBLEImageName is the merged Bluetooth Hub flash image built from
+	// firmware/slaprf_waveshare_c5_zero_ble.
+	WaveshareC5ZeroBLEImageName = "slaprf-waveshare-c5-zero-ble.bin"
 
 	// PoEBridgeImageName is the merged ESP32-P4 PoE Ethernet <-> USB Host bridge image built
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
 	PoEBridgeImageName = "slaprf-p4-poe-bridge.bin"
 
-	// SweepHz is the 5.8 GHz sweep rate compiled into the firmware (SWEEP_HZ in main.c).
+	// SweepHz is the 5.8 GHz sweep rate compiled into the USB/Spoke firmware (SWEEP_HZ in main.c).
 	SweepHz = 100
 
 	// MaxWindowSamples bounds the sliding-window frame size the laptop ingest accepts.
 	MaxWindowSamples = 6
 )
+
+// TimerBoard identifies a supported ESP32-C5 gate timer board variant.
+type TimerBoard string
+
+const (
+	BoardXiaoC5          TimerBoard = "xiao_c5"
+	BoardWaveshareC5Zero TimerBoard = "waveshare_c5_zero"
+)
+
+// ParseTimerBoard normalizes a board identifier string, defaulting to BoardXiaoC5.
+func ParseTimerBoard(s string) TimerBoard {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "waveshare_c5_zero", "waveshare-c5-zero", "c5_zero", "c5-zero":
+		return BoardWaveshareC5Zero
+	default:
+		return BoardXiaoC5
+	}
+}
 
 // HubLink is how a Hub timer talks to the host: over the USB cable (default image) or over
 // Bluetooth LE (dedicated BLE image). Spokes always use the USB image.
@@ -52,31 +74,81 @@ func ParseHubLink(s string) HubLink {
 	}
 }
 
-// ImageNames lists every firmware image file the web flasher may serve, USB image first.
+// ImageNames lists every firmware image file the web flasher may serve, primary XIAO USB image first.
 func ImageNames() []string {
-	return []string{ImageName, BLEImageName, PoEBridgeImageName}
+	return []string{
+		ImageName,
+		BLEImageName,
+		WaveshareC5ZeroUSBImageName,
+		WaveshareC5ZeroBLEImageName,
+		PoEBridgeImageName,
+	}
 }
 
-// ImageNameFor returns the firmware image file for a timer role and Hub link. Spokes always get
-// the USB image; only a Hub with HubLinkBLE gets the Bluetooth image.
+// OptionalImageNames lists optional compiled `.bin` files copied when present in `web/firmware/`
+// (with no synthetic placeholder written when absent).
+func OptionalImageNames() []string {
+	return []string{
+		BLEImageName,
+		WaveshareC5ZeroUSBImageName,
+		WaveshareC5ZeroBLEImageName,
+		PoEBridgeImageName,
+	}
+}
+
+// ImageNameForBoard returns the firmware image file for a specific ESP32-C5 board, role, and Hub link.
+// Spokes always get the board's USB image; only a Hub with HubLinkBLE gets the Bluetooth image.
+func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
+	isBLE := role == RoleHubTimer && link == HubLinkBLE
+	switch ParseTimerBoard(string(board)) {
+	case BoardWaveshareC5Zero:
+		if isBLE {
+			return WaveshareC5ZeroBLEImageName
+		}
+		return WaveshareC5ZeroUSBImageName
+	default:
+		if isBLE {
+			return BLEImageName
+		}
+		return ImageName
+	}
+}
+
+// ImageNameFor returns the XIAO ESP32-C5 firmware image file for a timer role and Hub link.
 func ImageNameFor(role uint8, link HubLink) string {
-	if role == RoleHubTimer && link == HubLinkBLE {
-		return BLEImageName
-	}
-	return ImageName
+	return ImageNameForBoard(BoardXiaoC5, role, link)
 }
 
-// PatchImageForLink is PatchImage for a specific Hub link. For HubLinkBLE the role is forced to
-// Hub (the BLE image only runs as a Hub) and the download filename is tagged "-ble-".
-func PatchImageForLink(base []byte, cfg TimerConfig, link HubLink) (*BuiltImage, error) {
-	if link != HubLinkBLE {
-		return PatchImage(base, cfg)
+func boardDownloadPrefix(board TimerBoard) string {
+	if ParseTimerBoard(string(board)) == BoardWaveshareC5Zero {
+		return "slaprf-waveshare-c5-zero"
 	}
-	cfg.Role = RoleHubTimer
+	return "slaprf-xiao-c5"
+}
+
+// PatchImageForBoard stamps cfg into base for the given board and Hub link.
+func PatchImageForBoard(base []byte, cfg TimerConfig, board TimerBoard, link HubLink) (*BuiltImage, error) {
+	if link == HubLinkBLE {
+		cfg.Role = RoleHubTimer
+	}
 	built, err := PatchImage(base, cfg)
 	if err != nil {
 		return nil, err
 	}
-	built.Filename = fmt.Sprintf("slaprf-xiao-c5-ble-hub-%s.bin", built.Config.FirmwareVersion)
+	prefix := boardDownloadPrefix(board)
+	roleSlug := "hub"
+	if built.Config.Role == RoleSpokeTimer {
+		roleSlug = "spoke"
+	}
+	if link == HubLinkBLE {
+		built.Filename = fmt.Sprintf("%s-ble-hub-%s.bin", prefix, built.Config.FirmwareVersion)
+	} else {
+		built.Filename = fmt.Sprintf("%s-%s-%s.bin", prefix, roleSlug, built.Config.FirmwareVersion)
+	}
 	return built, nil
+}
+
+// PatchImageForLink is PatchImageForBoard for the default XIAO ESP32-C5 board.
+func PatchImageForLink(base []byte, cfg TimerConfig, link HubLink) (*BuiltImage, error) {
+	return PatchImageForBoard(base, cfg, BoardXiaoC5, link)
 }

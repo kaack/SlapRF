@@ -89,16 +89,12 @@ func main() {
 			log.Printf("[build-docs] Staged synthetic placeholder %s", firmware.ImageName)
 		}
 
-		bleSrc := filepath.Join(*webDir, "firmware", firmware.BLEImageName)
-		if _, err := os.Stat(bleSrc); err == nil {
-			mustCopy(bleSrc, filepath.Join(fwDir, firmware.BLEImageName))
-			log.Printf("[build-docs] Staged %s", firmware.BLEImageName)
-		}
-
-		poeSrc := filepath.Join(*webDir, "firmware", firmware.PoEBridgeImageName)
-		if _, err := os.Stat(poeSrc); err == nil {
-			mustCopy(poeSrc, filepath.Join(fwDir, firmware.PoEBridgeImageName))
-			log.Printf("[build-docs] Staged %s", firmware.PoEBridgeImageName)
+		for _, optName := range firmware.OptionalImageNames() {
+			optSrc := filepath.Join(*webDir, "firmware", optName)
+			if _, err := os.Stat(optSrc); err == nil {
+				mustCopy(optSrc, filepath.Join(fwDir, optName))
+				log.Printf("[build-docs] Staged %s", optName)
+			}
 		}
 	}
 

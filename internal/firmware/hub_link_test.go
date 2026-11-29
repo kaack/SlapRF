@@ -8,30 +8,40 @@ import (
 
 func TestImageNameFor(t *testing.T) {
 	cases := []struct {
-		role uint8
-		link HubLink
-		want string
+		board TimerBoard
+		role  uint8
+		link  HubLink
+		want  string
 	}{
-		{RoleHubTimer, HubLinkUSB, ImageName},
-		{RoleHubTimer, HubLinkBLE, BLEImageName},
-		{RoleSpokeTimer, HubLinkUSB, ImageName},
-		{RoleSpokeTimer, HubLinkBLE, ImageName}, // Spokes never get the BLE image
+		{BoardXiaoC5, RoleHubTimer, HubLinkUSB, ImageName},
+		{BoardXiaoC5, RoleHubTimer, HubLinkBLE, BLEImageName},
+		{BoardXiaoC5, RoleSpokeTimer, HubLinkUSB, ImageName},
+		{BoardXiaoC5, RoleSpokeTimer, HubLinkBLE, ImageName},
+		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
+		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkBLE, WaveshareC5ZeroBLEImageName},
+		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
+		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkBLE, WaveshareC5ZeroUSBImageName},
 	}
 	for _, c := range cases {
-		if got := ImageNameFor(c.role, c.link); got != c.want {
-			t.Errorf("ImageNameFor(%d, %q) = %q, want %q", c.role, c.link, got, c.want)
+		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {
+			t.Errorf("ImageNameForBoard(%q, %d, %q) = %q, want %q", c.board, c.role, c.link, got, c.want)
 		}
 	}
-	if BLEImageName != "slaprf-xiao-c5-ble.bin" || ImageName != "slaprf-xiao-c5.bin" || PoEBridgeImageName != "slaprf-p4-poe-bridge.bin" {
-		t.Fatalf("unexpected image names %q / %q / %q", ImageName, BLEImageName, PoEBridgeImageName)
+	if got := ImageNameFor(RoleHubTimer, HubLinkBLE); got != BLEImageName {
+		t.Fatalf("ImageNameFor BLE = %q, want %q", got, BLEImageName)
 	}
 	names := ImageNames()
-	if len(names) != 3 || names[0] != ImageName || names[1] != BLEImageName || names[2] != PoEBridgeImageName {
+	if len(names) != 5 ||
+		names[0] != ImageName ||
+		names[1] != BLEImageName ||
+		names[2] != WaveshareC5ZeroUSBImageName ||
+		names[3] != WaveshareC5ZeroBLEImageName ||
+		names[4] != PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }
 
-func TestParseHubLink(t *testing.T) {
+func TestParseHubLinkAndBoard(t *testing.T) {
 	for in, want := range map[string]HubLink{
 		"ble": HubLinkBLE, "BLE": HubLinkBLE, " bluetooth ": HubLinkBLE,
 		"usb": HubLinkUSB, "": HubLinkUSB, "wifi": HubLinkUSB,
@@ -40,13 +50,28 @@ func TestParseHubLink(t *testing.T) {
 			t.Errorf("ParseHubLink(%q) = %q, want %q", in, got, want)
 		}
 	}
+	for in, want := range map[string]TimerBoard{
+		"waveshare_c5_zero": BoardWaveshareC5Zero,
+		"c5-zero":           BoardWaveshareC5Zero,
+		"xiao_c5":           BoardXiaoC5,
+		"":                  BoardXiaoC5,
+	} {
+		if got := ParseTimerBoard(in); got != want {
+			t.Errorf("ParseTimerBoard(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
 
-func TestPatchImageForLinkForcesHubOnBLE(t *testing.T) {
-	cfg := TimerConfig{Role: RoleSpokeTimer, Fingerprint: 0x01020304, TimerLabel: "T3"}
-	built, err := PatchImageForLink(SyntheticBase(), cfg, HubLinkBLE)
+func TestPatchImageForBoardAndAntennaMode(t *testing.T) {
+	cfg := TimerConfig{
+		Role:        RoleSpokeTimer,
+		Fingerprint: 0x01020304,
+		TimerLabel:  "T3",
+		AntennaMode: AntennaExternal,
+	}
+	built, err := PatchImageForBoard(SyntheticBase(), cfg, BoardWaveshareC5Zero, HubLinkBLE)
 	if err != nil {
-		t.Fatalf("PatchImageForLink BLE: %v", err)
+		t.Fatalf("PatchImageForBoard BLE: %v", err)
 	}
 	parsed, err := InspectConfig(built.Bytes)
 	if err != nil {
@@ -58,7 +83,10 @@ func TestPatchImageForLinkForcesHubOnBLE(t *testing.T) {
 	if parsed.Fingerprint != 0x01020304 {
 		t.Fatalf("fingerprint = %08X", parsed.Fingerprint)
 	}
-	if want := "slaprf-xiao-c5-ble-hub-" + domain.LatestFirmwareVersion + ".bin"; built.Filename != want {
+	if parsed.AntennaMode != AntennaExternal {
+		t.Fatalf("AntennaMode = %d, want %d", parsed.AntennaMode, AntennaExternal)
+	}
+	if want := "slaprf-waveshare-c5-zero-ble-hub-" + domain.LatestFirmwareVersion + ".bin"; built.Filename != want {
 		t.Fatalf("filename = %q, want %q", built.Filename, want)
 	}
 
@@ -66,8 +94,8 @@ func TestPatchImageForLinkForcesHubOnBLE(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PatchImageForLink USB: %v", err)
 	}
-	if p, _ := InspectConfig(usb.Bytes); p.Role != RoleSpokeTimer {
-		t.Fatalf("USB spoke image role = %d, want Spoke", p.Role)
+	if p, _ := InspectConfig(usb.Bytes); p.Role != RoleSpokeTimer || p.AntennaMode != AntennaExternal {
+		t.Fatalf("USB spoke image role=%d ant=%d", p.Role, p.AntennaMode)
 	}
 	if want := "slaprf-xiao-c5-spoke-" + domain.LatestFirmwareVersion + ".bin"; usb.Filename != want {
 		t.Fatalf("USB filename = %q, want %q", usb.Filename, want)

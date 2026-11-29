@@ -43,8 +43,8 @@ const (
 )
 
 // SLAPRF02 config block layout (160 bytes, little-endian). The radio / sweep tuning is compiled
-// into the firmware (firmware/slaprf/main/main.c); the block only carries what is per-board or
-// per-event:
+// into the firmware (firmware/slaprf_xiao_c5_usb/main/main.c); the block only carries what is
+// per-board or per-event:
 //
 //	[0..7]     "SLAPRF02"
 //	[8..10]    firmware version major / minor / patch
@@ -56,7 +56,8 @@ const (
 //	[34..66]   wifi_ssid (33, NUL-terminated)
 //	[67..106]  wifi_pass (40, NUL-terminated)
 //	[107..130] timer_label (24, NUL-padded)
-//	[131..158] reserved (0)
+//	[131]      antenna_mode (0 = onboard/default antenna, 1 = external U.FL / IPEX-1)
+//	[132..158] reserved (0)
 //	[159]      XOR crc8 over [0..158]
 const (
 	offVersion     = 8
@@ -68,7 +69,13 @@ const (
 	offSSID        = 34
 	offPass        = 67
 	offLabel       = 107
+	offAntenna     = 131
 	offCRC         = configLen - 1
+)
+
+const (
+	AntennaOnboard  uint8 = 0
+	AntennaExternal uint8 = 1
 )
 
 var (
@@ -88,6 +95,7 @@ type TimerConfig struct {
 	SlotFreqsMHz    [domain.MaxPilotSlots]uint16
 	WifiSSID        string // Only used by Hub timer
 	WifiPass        string
+	AntennaMode     uint8 // 0 = onboard/default, 1 = external U.FL / IPEX-1 (boards with RF switch)
 }
 
 // BuiltImage holds the patched ESP32-C5 firmware binary and its metadata.
@@ -209,6 +217,9 @@ func PatchImage(base []byte, cfg TimerConfig) (*BuiltImage, error) {
 	copy(block[offSSID:offSSID+33], []byte(cfg.WifiSSID))
 	copy(block[offPass:offPass+40], []byte(cfg.WifiPass))
 	copy(block[offLabel:offLabel+maxLabelLen], []byte(cfg.TimerLabel))
+	if cfg.AntennaMode == AntennaExternal {
+		block[offAntenna] = AntennaExternal
+	}
 	block[offCRC] = xor8(block[:offCRC])
 	copy(img[off:off+configLen], block[:])
 
@@ -301,6 +312,9 @@ func InspectConfig(img []byte) (TimerConfig, error) {
 	out.WifiSSID = cString(block[offSSID : offSSID+33])
 	out.WifiPass = cString(block[offPass : offPass+40])
 	out.TimerLabel = cString(block[offLabel : offLabel+maxLabelLen])
+	if block[offAntenna] == AntennaExternal {
+		out.AntennaMode = AntennaExternal
+	}
 	return out, nil
 }
 

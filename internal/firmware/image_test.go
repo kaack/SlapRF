@@ -87,42 +87,48 @@ func TestReservedByteIsZero(t *testing.T) {
 	}
 }
 
-// firmware/slaprf/main/main.c must agree with the Go side: same sweep rate, same firmware
-// version, a window the laptop ingest accepts, and the SLAPRF02 block layout with the reserved
-// byte in place of the old design code.
+// Each supported USB timer project's main.c must agree with the Go side: same sweep rate, same
+// firmware version, a window the laptop ingest accepts, and the SLAPRF02 block layout with the
+// reserved byte in place of the old design code.
 func TestFirmwareSourceMatchesGo(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "firmware", "slaprf", "main", "main.c"))
-	if err != nil {
-		t.Fatal(err)
+	projects := []string{
+		filepath.Join("..", "..", "firmware", "slaprf_xiao_c5_usb", "main", "main.c"),
+		filepath.Join("..", "..", "firmware", "slaprf_waveshare_c5_zero_usb", "main", "main.c"),
 	}
-	src := string(raw)
-	define := func(name string) int {
-		m := regexp.MustCompile(`(?m)^#define\s+` + name + `\s+(\d+)`).FindStringSubmatch(src)
-		if m == nil {
-			t.Fatalf("main.c: #define %s not found", name)
+	for _, p := range projects {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
 		}
-		n, _ := strconv.Atoi(m[1])
-		return n
-	}
-	if got := define("SWEEP_HZ"); got != SweepHz {
-		t.Errorf("main.c SWEEP_HZ=%d, firmware.SweepHz=%d", got, SweepHz)
-	}
-	if w := define("WINDOW_SAMPLES"); w < 1 || w > MaxWindowSamples {
-		t.Errorf("WINDOW_SAMPLES=%d outside 1..%d", w, MaxWindowSamples)
-	}
-	if !strings.Contains(src, `'S', 'L', 'A', 'P', 'R', 'F', '0', '2'`) {
-		t.Error("main.c does not use the SLAPRF02 config block")
-	}
-	m := regexp.MustCompile(`\.version\s*=\s*\{(\d+),\s*(\d+),\s*(\d+)\}`).FindStringSubmatch(src)
-	if m == nil {
-		t.Fatal("main.c: .version initializer not found")
-	}
-	if v := "v" + m[1] + "." + m[2] + "." + m[3]; v != domain.LatestFirmwareVersion {
-		t.Errorf("main.c version %s, domain.LatestFirmwareVersion %s", v, domain.LatestFirmwareVersion)
-	}
-	cfg := regexp.MustCompile(`(?s)uint8_t\s+role;.*?uint8_t\s+reserved0;.*?uint8_t\s+wifi_mode;`)
-	if !cfg.MatchString(src) {
-		t.Error("main.c config block: expected role, reserved0, wifi_mode at bytes 11..13")
+		src := string(raw)
+		define := func(name string) int {
+			m := regexp.MustCompile(`(?m)^#define\s+` + name + `\s+(\d+)`).FindStringSubmatch(src)
+			if m == nil {
+				t.Fatalf("%s: #define %s not found", p, name)
+			}
+			n, _ := strconv.Atoi(m[1])
+			return n
+		}
+		if got := define("SWEEP_HZ"); got != SweepHz {
+			t.Errorf("%s SWEEP_HZ=%d, firmware.SweepHz=%d", p, got, SweepHz)
+		}
+		if w := define("WINDOW_SAMPLES"); w < 1 || w > MaxWindowSamples {
+			t.Errorf("%s WINDOW_SAMPLES=%d outside 1..%d", p, w, MaxWindowSamples)
+		}
+		if !strings.Contains(src, `'S', 'L', 'A', 'P', 'R', 'F', '0', '2'`) {
+			t.Errorf("%s does not use the SLAPRF02 config block", p)
+		}
+		m := regexp.MustCompile(`\.version\s*=\s*\{(\d+),\s*(\d+),\s*(\d+)\}`).FindStringSubmatch(src)
+		if m == nil {
+			t.Fatalf("%s: .version initializer not found", p)
+		}
+		if v := "v" + m[1] + "." + m[2] + "." + m[3]; v != domain.LatestFirmwareVersion {
+			t.Errorf("%s version %s, domain.LatestFirmwareVersion %s", p, v, domain.LatestFirmwareVersion)
+		}
+		cfg := regexp.MustCompile(`(?s)uint8_t\s+role;.*?uint8_t\s+reserved0;.*?uint8_t\s+wifi_mode;`)
+		if !cfg.MatchString(src) {
+			t.Errorf("%s config block: expected role, reserved0, wifi_mode at bytes 11..13", p)
+		}
 	}
 }
 func TestBuildRejectsInvalidRole(t *testing.T) {

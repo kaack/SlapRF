@@ -6,17 +6,23 @@ import { subscribeAppTheme } from "../core/theme";
 import { ApiClient } from "../services/api_client";
 import { capabilitiesSnapshot } from "../services/capabilities";
 import {
+  AntennaMode,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
   FlashProgress,
   HubLink,
   LATEST_FIRMWARE_VERSION,
+  TIMER_BOARDS,
+  TimerBoard,
+  TimerBoardSpec,
   TimerReadout,
   cancelActiveFlash,
   fetchPoeBridgeFirmwareBin,
   firmwareImageNameFor,
   flashXiaoC5OverWebSerial,
+  getTimerBoardSpec,
   isWebSerialSupported,
   probeBleFirmwareImage,
+  probeBoardFirmwareImage,
   probePoeBridgeFirmwareImage,
 } from "../services/esp_flasher";
 import {
@@ -40,6 +46,12 @@ type WizardStepId = "device" | "network" | "identity" | "flash";
 /** localStorage key for the last Hub connection choice ("usb" | "ble"). */
 export const HUB_LINK_STORAGE_KEY = "slaprf.flasher.hubLink";
 
+/** localStorage key for the selected ESP32-C5 timer board ("xiao_c5" | "waveshare_c5_zero"). */
+export const BOARD_STORAGE_KEY = "slaprf.flasher.board";
+
+/** localStorage key for the Waveshare ESP32-C5-Zero RF antenna switch ("ceramic" | "external"). */
+export const ANTENNA_STORAGE_KEY = "slaprf.flasher.antenna";
+
 function loadStoredHubLink(): HubLink {
   try {
     return window.localStorage.getItem(HUB_LINK_STORAGE_KEY) === "ble" ? "ble" : "usb";
@@ -53,6 +65,40 @@ function storeHubLink(link: HubLink): void {
     window.localStorage.setItem(HUB_LINK_STORAGE_KEY, link);
   } catch {
     // Storage unavailable (private mode); the choice just isn't remembered.
+  }
+}
+
+function loadStoredBoard(): TimerBoard {
+  try {
+    return window.localStorage.getItem(BOARD_STORAGE_KEY) === "waveshare_c5_zero"
+      ? "waveshare_c5_zero"
+      : "xiao_c5";
+  } catch {
+    return "xiao_c5";
+  }
+}
+
+function storeBoard(board: TimerBoard): void {
+  try {
+    window.localStorage.setItem(BOARD_STORAGE_KEY, board);
+  } catch {
+    // Storage unavailable (private mode).
+  }
+}
+
+function loadStoredAntenna(): AntennaMode {
+  try {
+    return window.localStorage.getItem(ANTENNA_STORAGE_KEY) === "external" ? "external" : "ceramic";
+  } catch {
+    return "ceramic";
+  }
+}
+
+function storeAntennaMode(mode: AntennaMode): void {
+  try {
+    window.localStorage.setItem(ANTENNA_STORAGE_KEY, mode);
+  } catch {
+    // Storage unavailable (private mode).
   }
 }
 
@@ -82,10 +128,18 @@ export class TimerFlasher extends Component {
   }
   /** Keep the board's existing fingerprint when reflashing (vs. mint a new one). */
   private keepFingerprint = true;
+  /** Selected ESP32-C5 gate timer board variant (persisted). */
+  private board: TimerBoard = loadStoredBoard();
+  /** Selected RF antenna path for boards with an SPDT antenna switch (persisted). */
+  private antennaMode: AntennaMode = loadStoredAntenna();
   /** Hub connection choice (persisted). Spokes ignore it and always flash the USB image. */
   private hubLink: HubLink = loadStoredHubLink();
-  /** Whether the Bluetooth Hub image is served (null while the probe is running). */
+  /** Whether the XIAO Bluetooth Hub image is served (null while the probe is running). */
   private bleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Zero USB image is served (null while the probe is running). */
+  private waveshareUsbImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Zero Bluetooth Hub image is served (null while the probe is running). */
+  private waveshareBleImageAvailable: boolean | null = null;
   /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
   private busy = false;
@@ -193,6 +247,21 @@ export class TimerFlasher extends Component {
         return;
       }
 
+      const pickAntenna = t.closest<HTMLButtonElement>("[data-antenna-mode]");
+      if (pickAntenna) {
+        if (pickAntenna.disabled) return;
+        const nextAnt: AntennaMode = pickAntenna.dataset.antennaMode === "external" ? "external" : "ceramic";
+        if (nextAnt !== this.antennaMode) {
+          this.antennaMode = nextAnt;
+          storeAntennaMode(nextAnt);
+          this.errorMsg = null;
+          this.lastSuccessMsg = null;
+          this.slideDir = "none";
+          this.render();
+        }
+        return;
+      }
+
       if (t.closest("[data-wizard-next]")) {
         this.advanceStep();
         return;
@@ -242,6 +311,19 @@ export class TimerFlasher extends Component {
         this.errorMsg = null;
         return;
       }
+      if (target.matches("[data-firmware-board]")) {
+        const nextBoard: TimerBoard =
+          (target as HTMLSelectElement).value === "waveshare_c5_zero" ? "waveshare_c5_zero" : "xiao_c5";
+        if (nextBoard !== this.board) {
+          this.board = nextBoard;
+          storeBoard(nextBoard);
+          this.errorMsg = null;
+          this.lastSuccessMsg = null;
+          this.slideDir = "none";
+          this.render();
+        }
+        return;
+      }
       if (target.matches("[data-erase-before-flash]")) {
         this.keepFingerprint = !(target as HTMLInputElement).checked;
         this.slideDir = "none";
@@ -263,6 +345,22 @@ export class TimerFlasher extends Component {
     void probeBleFirmwareImage().then((ok) => {
       if (disposed) return;
       this.bleImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_zero", "usb").then((ok) => {
+      if (disposed) return;
+      this.waveshareUsbImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_zero", "ble").then((ok) => {
+      if (disposed) return;
+      this.waveshareBleImageAvailable = ok;
       if (!this.busy) {
         this.slideDir = "none";
         this.render();
@@ -382,14 +480,26 @@ export class TimerFlasher extends Component {
     return this.role === "hub" ? "Hub" : this.role === "poe_bridge" ? "PoE Bridge" : "Spoke";
   }
 
-  /** Hub link actually used for the next flash: Bluetooth only for a Hub when the BLE image exists. */
+  private get selectedBoardSpec(): TimerBoardSpec {
+    return getTimerBoardSpec(this.board);
+  }
+
+  private get effectiveAntennaMode(): AntennaMode {
+    return this.selectedBoardSpec.hasAntennaSwitch ? this.antennaMode : "ceramic";
+  }
+
+  private get currentBleImageAvailable(): boolean | null {
+    return this.board === "waveshare_c5_zero" ? this.waveshareBleImageAvailable : this.bleImageAvailable;
+  }
+
+  /** Hub link actually used for the next flash: Bluetooth only for a Hub when the selected board's BLE image exists. */
   private get effectiveHubLink(): HubLink {
-    return this.role === "hub" && this.hubLink === "ble" && this.bleImageAvailable === true ? "ble" : "usb";
+    return this.role === "hub" && this.hubLink === "ble" && this.currentBleImageAvailable === true ? "ble" : "usb";
   }
 
   /** Firmware image file the next flash / download will use. */
   public get selectedImageName(): string {
-    return firmwareImageNameFor(this.role, this.effectiveHubLink);
+    return firmwareImageNameFor(this.role, this.effectiveHubLink, this.board);
   }
 
   /** Next spoke name (T1–T6) not already used by a detected timer or one flashed this session. */
@@ -413,6 +523,18 @@ export class TimerFlasher extends Component {
     this.deviceKind = "timer";
     this.timerRole = info.role;
     this.timerLabel = this.normalizeLabelForRole(info.timerLabel || "", info.role);
+    if (info.status?.board === "waveshare_c5_zero") {
+      this.board = "waveshare_c5_zero";
+      storeBoard(this.board);
+    } else if (info.status && !info.status.board) {
+      this.board = "xiao_c5";
+      storeBoard(this.board);
+    }
+    const readAnt = info.status?.ant ?? info.antennaMode;
+    if (readAnt === "external" || readAnt === "ceramic") {
+      this.antennaMode = readAnt;
+      storeAntennaMode(readAnt);
+    }
     this.slideDir = "none";
     this.render();
   }
@@ -459,7 +581,7 @@ export class TimerFlasher extends Component {
     this.progress = {
       stage: "connecting",
       percent: 1,
-      detail: "Select the XIAO ESP32-C5 USB port to flash…",
+      detail: `Select the ${this.selectedBoardSpec.shortName} USB port to flash…`,
     };
     this.render();
 
@@ -477,7 +599,14 @@ export class TimerFlasher extends Component {
       if (useEsptool && pendingPortPromise) {
         flashedPort = await pendingPortPromise;
         onProgress({ stage: "connecting", percent: 1, detail: `Building ${label} firmware image…` });
-        const { bytes } = await this.api.fetchFirmwareImage(this.role, cleanLabel, undefined, this.effectiveHubLink);
+        const { bytes } = await this.api.fetchFirmwareImage(
+          this.role,
+          cleanLabel,
+          undefined,
+          this.effectiveHubLink,
+          this.board,
+          this.effectiveAntennaMode
+        );
         written = await flashXiaoC5WithEsptool(
           flashedPort,
           bytes,
@@ -494,7 +623,14 @@ export class TimerFlasher extends Component {
           transport: "usb",
         });
         onProgress({ stage: "connecting", percent: 1, detail: `Building ${label} firmware image…` });
-        const { bytes } = await this.api.fetchFirmwareImage(this.role, cleanLabel, undefined, this.effectiveHubLink);
+        const { bytes } = await this.api.fetchFirmwareImage(
+          this.role,
+          cleanLabel,
+          undefined,
+          this.effectiveHubLink,
+          this.board,
+          this.effectiveAntennaMode
+        );
         const existingSlot = usbPool.findOwnerOfPort(simPort);
         const portOwner =
           existingSlot && existingSlot.connected
@@ -686,7 +822,14 @@ export class TimerFlasher extends Component {
         return;
       }
       const cleanLabel = this.timerLabel.trim();
-      const { bytes, filename } = await this.api.fetchFirmwareImage(this.role, cleanLabel, undefined, this.effectiveHubLink);
+      const { bytes, filename } = await this.api.fetchFirmwareImage(
+        this.role,
+        cleanLabel,
+        undefined,
+        this.effectiveHubLink,
+        this.board,
+        this.effectiveAntennaMode
+      );
       downloadBinaryFile(filename, "application/octet-stream", bytes);
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
@@ -892,11 +1035,13 @@ export class TimerFlasher extends Component {
 
   /**
    * Hub connection choice (Hub role only): USB cable (default image) or Bluetooth (BLE Hub image).
-   * The Bluetooth option is disabled with a note when slaprf-xiao-c5-ble.bin isn't served.
+   * The Bluetooth option is disabled with a note when the selected board's BLE image isn't served.
    */
   private renderHubLinkChoice(): string {
-    const bleMissing = this.bleImageAvailable === false;
-    const checking = this.bleImageAvailable === null;
+    const bleAvail = this.currentBleImageAvailable;
+    const bleMissing = bleAvail === false;
+    const checking = bleAvail === null;
+    const bleImgName = firmwareImageNameFor("hub", "ble", this.board);
     const link = this.effectiveHubLink;
     const helper = bleMissing
       ? "Bluetooth hub firmware is not included in this build yet. Use the USB cable for now."
@@ -905,7 +1050,7 @@ export class TimerFlasher extends Component {
         : link === "ble"
           ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
           : "Wired hub: plug the Hub into this device with a USB-C cable.";
-    const bleDisabled = this.busy || this.bleImageAvailable !== true;
+    const bleDisabled = this.busy || bleAvail !== true;
     return `
         <div class="flasher-hub-link" data-hub-link-choice="1">
           <div class="flasher-hub-link-text">
@@ -928,8 +1073,46 @@ export class TimerFlasher extends Component {
               class="${link === "ble" ? "is-active" : ""}"
               data-hub-link="ble"
               ${bleDisabled ? "disabled" : ""}
-              ${bleMissing ? 'title="Bluetooth hub firmware (slaprf-xiao-c5-ble.bin) is not available in this build"' : ""}
+              ${bleMissing ? `title="Bluetooth hub firmware (${esc(bleImgName)}) is not available in this build"` : ""}
             >Bluetooth</button>
+          </div>
+        </div>`;
+  }
+
+  /**
+   * RF antenna path choice, rendered only for boards with an onboard SPDT RF switch (GPIO26 on
+   * Waveshare ESP32-C5-Zero) so users with an external U.FL / IPEX-1 5.8 GHz antenna route RF cleanly.
+   */
+  private renderAntennaChoice(): string {
+    if (!this.selectedBoardSpec.hasAntennaSwitch) return "";
+    const ant = this.antennaMode;
+    const helper =
+      ant === "external"
+        ? "Routes GPIO26 HIGH to the IPEX-1 (U.FL) connector. Attach a 5.8 GHz antenna before powering on."
+        : "Routes GPIO26 LOW to the onboard ceramic antenna (no external U.FL antenna required).";
+    return `
+        <div class="flasher-hub-link" data-antenna-choice="1">
+          <div class="flasher-hub-link-text">
+            <strong id="flasher-antenna-label">5.8 GHz antenna</strong>
+            <span data-antenna-help="1">${esc(helper)}</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-labelledby="flasher-antenna-label">
+            <button
+              type="button"
+              role="radio"
+              aria-checked="${ant === "ceramic"}"
+              class="${ant === "ceramic" ? "is-active" : ""}"
+              data-antenna-mode="ceramic"
+              ${this.busy ? "disabled" : ""}
+            >Onboard ceramic</button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="${ant === "external"}"
+              class="${ant === "external" ? "is-active" : ""}"
+              data-antenna-mode="external"
+              ${this.busy ? "disabled" : ""}
+            >External U.FL / IPEX</button>
           </div>
         </div>`;
   }
@@ -1100,15 +1283,27 @@ export class TimerFlasher extends Component {
 
           <div class="flasher-field">
             <label class="flasher-field-label">Firmware</label>
-            <div class="input input-readonly mono" aria-label="Firmware version" aria-readonly="true">
-              <span>SlapRF ${LATEST_FIRMWARE_VERSION}</span>
-              <span class="badge">Bundled</span>
-            </div>
-            <span class="flasher-field-help">Read-only · Official firmware for Seeed XIAO ESP32-C5.</span>
+            <select
+              class="input"
+              data-firmware-board="1"
+              aria-label="Board firmware"
+              ${this.busy ? "disabled" : ""}
+            >
+              ${TIMER_BOARDS.map(
+                (b) =>
+                  `<option value="${esc(b.id)}" ${b.id === this.board ? "selected" : ""}>${esc(b.name)} · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
+              ).join("")}
+            </select>
+            <span class="flasher-field-help">${
+              this.board === "waveshare_c5_zero"
+                ? "Waveshare ESP32-C5-Zero firmware (WS2812 RGB + GPIO26 RF switch)."
+                : "Official firmware for Seeed Studio XIAO ESP32-C5."
+            }</span>
           </div>
         </div>
 
         ${isHub ? this.renderHubLinkChoice() : ""}
+        ${this.renderAntennaChoice()}
 
         <div class="flasher-wizard-nav">
           <button type="button" class="btn" data-wizard-prev="1" ${this.busy ? "disabled" : ""}>
@@ -1128,15 +1323,26 @@ export class TimerFlasher extends Component {
     const bridgeMissing = isBridge && this.poeBridgeImageAvailable === false;
     const isHub = this.role === "hub";
     const isAndroid = isAndroidHostApp();
+    const boardSpec = this.selectedBoardSpec;
     const cleanLabel = isBridge ? "PoE Bridge" : this.timerLabel.trim() || (isHub ? "H1" : this.suggestSpokeLabel());
     const bleHub = isHub && this.effectiveHubLink === "ble";
-    const linkSummary = isBridge
+    const boardMissing =
+      !isBridge &&
+      this.board === "waveshare_c5_zero" &&
+      !isSimulatedUsbMode() &&
+      (bleHub ? this.waveshareBleImageAvailable === false : this.waveshareUsbImageAvailable === false);
+    const imageMissing = bridgeMissing || boardMissing;
+    const baseLinkSummary = isBridge
       ? "USB-A ↔ PoE Ethernet (:5480)"
       : isHub
         ? bleHub
           ? isAndroid ? "Bluetooth → Phone" : "Bluetooth → App"
           : isAndroid ? "USB-C → Phone" : "USB-C → Computer"
         : "2.4 GHz ESP-NOW → Hub";
+    const linkSummary =
+      !isBridge && boardSpec.hasAntennaSwitch
+        ? `${baseLinkSummary} · ${this.antennaMode === "external" ? "U.FL" : "Ceramic"}`
+        : baseLinkSummary;
     const eraseBeforeFlash = !this.keepFingerprint;
     const totalSteps = this.orderedSteps.length;
 
@@ -1147,7 +1353,9 @@ export class TimerFlasher extends Component {
         ? `✓ ${this.lastSuccessMsg}`
         : bridgeMissing
           ? "PoE Bridge firmware image (slaprf-p4-poe-bridge.bin) is not included in this build."
-          : `Ready to flash ${cleanLabel}. Choose the USB board when prompted after clicking Flash ${cleanLabel} to USB.`;
+          : boardMissing
+            ? `${boardSpec.name} firmware image (${this.selectedImageName}) is not included in this build.`
+            : `Ready to flash ${cleanLabel}. Choose the USB board when prompted after clicking Flash ${cleanLabel} to USB.`;
 
     return `
       <div class="flasher-wizard-body">
@@ -1160,8 +1368,8 @@ export class TimerFlasher extends Component {
             isBridge
               ? `Plug your <strong>Waveshare ESP32-P4-WIFI6-POE-ETH</strong> USB-C port into this computer and click <strong>Flash PoE Bridge to USB</strong>.`
               : hasBrowserWebSerial() || isSimulatedUsbMode()
-                ? `Plug in your <strong>Seeed Studio XIAO ESP32-C5</strong> and click <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
-                : `Plug in your <strong>Seeed Studio XIAO ESP32-C5</strong> over USB-C and tap <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
+                ? `Plug in your <strong>${esc(boardSpec.name)}</strong> and click <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
+                : `Plug in your <strong>${esc(boardSpec.name)}</strong> over USB-C and tap <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
           }</p>
         </div>
 
@@ -1175,8 +1383,8 @@ export class TimerFlasher extends Component {
             <span class="flasher-summary-value"><span class="badge ${isHub || isBridge ? "tone-good" : ""}">${isBridge ? "ESP32-P4 · Serial Bridge" : isHub ? "Hub · Slot 1" : "Spoke · Slots 2–7"}</span></span>
           </div>
           <div class="flasher-summary-cell">
-            <span class="flasher-summary-label">Firmware</span>
-            <span class="flasher-summary-value mono">${isBridge ? esc(FIRMWARE_POE_BRIDGE_IMAGE_NAME) : `SlapRF ${LATEST_FIRMWARE_VERSION}`}</span>
+            <span class="flasher-summary-label">${isBridge ? "Firmware" : "Board"}</span>
+            <span class="flasher-summary-value mono">${isBridge ? esc(FIRMWARE_POE_BRIDGE_IMAGE_NAME) : `${esc(boardSpec.shortName)} · ${LATEST_FIRMWARE_VERSION}`}</span>
           </div>
           <div class="flasher-summary-cell">
             <span class="flasher-summary-label">Link</span>
@@ -1219,7 +1427,7 @@ export class TimerFlasher extends Component {
                 type="button"
                 class="btn btn-sm btn-ghost"
                 data-download-bin="1"
-                ${this.busy || bridgeMissing ? "disabled" : ""}
+                ${this.busy || imageMissing ? "disabled" : ""}
                 title="Download the pre-configured .bin image"
               >
                 <span>Download .bin</span>
@@ -1269,7 +1477,7 @@ export class TimerFlasher extends Component {
                   type="button"
                   class="btn flasher-btn-flash"
                   data-flash-usb="1"
-                  ${this.busy || !webSerialOk || bridgeMissing ? "disabled" : ""}
+                  ${this.busy || !webSerialOk || imageMissing ? "disabled" : ""}
                 >
                   <span class="flasher-zap-icon">${icons.zap(15)}</span>
                   <span>${this.busy ? `Flashing ${esc(cleanLabel)}… (${pct}%)` : `Flash ${esc(cleanLabel)} to USB`}</span>

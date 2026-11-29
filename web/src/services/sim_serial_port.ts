@@ -16,6 +16,7 @@ const OFF_WIFI_MODE = 13;
 const OFF_FINGERPRINT = 14;
 const OFF_FREQS = 18;
 const OFF_LABEL = 107;
+const OFF_ANTENNA = 131;
 const OFF_CRC = CONFIG_LEN - 1;
 
 interface SimTimerFirmwareState {
@@ -33,6 +34,9 @@ interface SimTimerFirmwareState {
   hits: number[];
   aboveThr: boolean[];
   lastSamplePerfMs: number;
+  board?: string;
+  defaultAnt: "ceramic" | "external";
+  antOverride?: "ceramic" | "external";
 }
 
 type SimStoreWindow = Window & {
@@ -284,6 +288,7 @@ function getOrCreateFwState(timerId: number): SimTimerFirmwareState {
       hits: [0, 0, 0, 0, 0, 0, 0, 0],
       aboveThr: [false, false, false, false, false, false, false, false],
       lastSamplePerfMs: performance.now(),
+      defaultAnt: "ceramic",
     };
     fwStateByTimerId.set(timerId, st);
   }
@@ -361,7 +366,11 @@ function savedFrequenciesMHz(): number[] {
   return RACEBAND_DEFAULT.slice();
 }
 
-function buildConfigBlockBytes(desc: SimTimerDescriptor, freqs: number[]): Uint8Array {
+function buildConfigBlockBytes(
+  desc: SimTimerDescriptor,
+  freqs: number[],
+  defaultAnt: "ceramic" | "external" = "ceramic"
+): Uint8Array {
   const enc = new TextEncoder();
   const block = new Uint8Array(CONFIG_LEN);
   const bv = new DataView(block.buffer);
@@ -381,6 +390,7 @@ function buildConfigBlockBytes(desc: SimTimerDescriptor, freqs: number[]): Uint8
     bv.setUint16(OFF_FREQS + i * 2, freqs[i] ?? RACEBAND_DEFAULT[i], true);
   }
   block.set(enc.encode(desc.label.slice(0, 24)), OFF_LABEL);
+  block[OFF_ANTENNA] = defaultAnt === "external" ? 1 : 0;
   block[OFF_CRC] = xor8(block.subarray(0, OFF_CRC));
   return block;
 }
@@ -912,6 +922,13 @@ export class SimulatedSerialPort implements SerialPortLike {
       dbm,
       identify: isIdentifyingSelf,
       identifyFp: desc.isHub ? activeIdentifyFp ?? "" : undefined,
+      ...(st.board
+        ? {
+            board: st.board,
+            ant: st.antOverride ?? st.defaultAnt,
+            antSaved: st.antOverride !== undefined,
+          }
+        : {}),
     };
   }
 
@@ -1041,6 +1058,13 @@ export class SimulatedSerialPort implements SerialPortLike {
       st.rfEnabled = true;
       st.freqsTemporary = false;
       st.customFreqs = null;
+      st.defaultAnt = parsed.antennaMode === "external" ? "external" : "ceramic";
+      st.antOverride = undefined;
+      if (parsed.antennaMode === "external" || new TextDecoder().decode(img).includes("waveshare_c5_zero")) {
+        st.board = "waveshare_c5_zero";
+      } else {
+        st.board = undefined;
+      }
       syncDiagStateToWasm(this.simulatedTimerId, st.rfEnabled, st.emergencyMode, false, st.chanMask);
       await handler({
         action: "flash",
@@ -1187,12 +1211,38 @@ export class SimulatedSerialPort implements SerialPortLike {
     }
 
     if (upper === "SLAPRF?") {
-      const block = buildConfigBlockBytes(desc, savedFrequenciesMHz());
+      const block = buildConfigBlockBytes(desc, savedFrequenciesMHz(), st.defaultAnt);
       const crlf = new Uint8Array([0x0d, 0x0a]);
       const out = new Uint8Array(block.length + crlf.length);
       out.set(block, 0);
       out.set(crlf, block.length);
       this.emitBytes(out);
+      return;
+    }
+
+    if (upper === "ANTENNA RESET") {
+      st.board = st.board ?? "waveshare_c5_zero";
+      st.antOverride = undefined;
+      this.emitJson({ t: "ok", cmd: "ANTENNA", ant: st.defaultAnt, saved: false });
+      this.emitStatus();
+      return;
+    }
+
+    if (upper.startsWith("ANTENNA")) {
+      const arg = upper.slice(7).trim();
+      if (arg === "0" || arg === "CERAMIC" || arg === "ONBOARD") {
+        st.board = st.board ?? "waveshare_c5_zero";
+        st.antOverride = "ceramic";
+        this.emitJson({ t: "ok", cmd: "ANTENNA", ant: "ceramic", saved: true });
+        this.emitStatus();
+      } else if (arg === "1" || arg === "EXTERNAL" || arg === "UFL" || arg === "IPEX") {
+        st.board = st.board ?? "waveshare_c5_zero";
+        st.antOverride = "external";
+        this.emitJson({ t: "ok", cmd: "ANTENNA", ant: "external", saved: true });
+        this.emitStatus();
+      } else {
+        this.emitJson({ t: "err", cmd: "ANTENNA", msg: "use ANTENNA 0|1|RESET" });
+      }
       return;
     }
 

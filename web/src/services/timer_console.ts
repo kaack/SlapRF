@@ -448,6 +448,9 @@ export interface TimerStatus {
   image?: string;
   transport?: string;
   ble?: TimerBleStatus;
+  board?: string;
+  ant?: "ceramic" | "external";
+  antSaved?: boolean;
 }
 
 export interface LiveSample {

@@ -262,7 +262,15 @@ class TimerReaderPanel extends Component {
             </div>
             <div class="debug-kv-row">
               <dt>Chip &amp; flash</dt>
-              <dd>${s?.chip ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>` : r ? esc(r.chip) : "—"}</dd>
+              <dd>${
+                s?.board === "waveshare_c5_zero"
+                  ? `Waveshare ESP32-C5-Zero${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                  : s?.chip
+                    ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
+                    : r
+                      ? esc(r.chip)
+                      : "—"
+              }</dd>
             </div>
             <div class="debug-kv-row">
               <dt>MAC address</dt>
@@ -279,7 +287,13 @@ class TimerReaderPanel extends Component {
           <dl class="debug-kv-list">
             <div class="debug-kv-row">
               <dt>Noise floor</dt>
-              <dd>${s ? `${s.rf.floorDb.toFixed(1)} dBm <span class="note">· gain ${s.rf.gain}/${s.rf.gainMax}</span>` : r ? `<span class="note">Calibrated on boot</span>` : "—"}</dd>
+              <dd>${
+                s
+                  ? `${s.rf.floorDb.toFixed(1)} dBm <span class="note">· gain ${s.rf.gain}/${s.rf.gainMax}${s.ant ? ` · ${s.ant === "external" ? "U.FL" : "ceramic"} ant` : ""}</span>`
+                  : r
+                    ? `<span class="note">Calibrated on boot</span>`
+                    : "—"
+              }</dd>
             </div>
             <div class="debug-kv-row">
               <dt>Sweep timing</dt>

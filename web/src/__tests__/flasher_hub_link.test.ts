@@ -4,6 +4,8 @@ import {
   FIRMWARE_BLE_IMAGE_NAME,
   FIRMWARE_IMAGE_NAME,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
   firmwareImageNameFor,
   firmwareImageUrlFor,
   LATEST_FIRMWARE_VERSION,
@@ -14,7 +16,12 @@ import {
 } from "../services/esp_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
 import { AppStore } from "../state/store";
-import { HUB_LINK_STORAGE_KEY, TimerFlasher } from "../widgets/TimerFlasher";
+import {
+  ANTENNA_STORAGE_KEY,
+  BOARD_STORAGE_KEY,
+  HUB_LINK_STORAGE_KEY,
+  TimerFlasher,
+} from "../widgets/TimerFlasher";
 import { describe, expect, flushMicrotasks, it, makeMockApiClient, makeStore, mountHtml } from "./harness";
 
 type FetchFn = typeof window.fetch;
@@ -29,6 +36,8 @@ function stubFirmwareFetch(opts: {
   usb?: Uint8Array | null;
   ble?: Uint8Array | null;
   bleContentType?: string;
+  waveshareUsb?: Uint8Array | null;
+  waveshareBle?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -43,6 +52,22 @@ function stubFirmwareFetch(opts: {
       if (opts.poeBridge !== undefined) log.push({ url, method });
       if (!opts.poeBridge) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.poeBridge, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME)) {
+      if (opts.waveshareBle !== undefined) log.push({ url, method });
+      if (!opts.waveshareBle) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareBle, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME)) {
+      if (opts.waveshareUsb !== undefined) log.push({ url, method });
+      if (!opts.waveshareUsb) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareUsb, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -93,11 +118,63 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(firmwareImageNameFor("hub", "usb")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble")).toBe(FIRMWARE_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble")).toBe(FIRMWARE_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME);
+    expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("poe_bridge")).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
     expect(firmwareImageUrlFor("hub", "ble")).toBe("./firmware/slaprf-xiao-c5-ble.bin");
+    expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_zero")).toBe("./firmware/slaprf-waveshare-c5-zero-ble.bin");
     expect(firmwareImageUrlFor("spoke", "ble")).toBe("./firmware/slaprf-xiao-c5.bin");
     expect(firmwareImageUrlFor("poe_bridge")).toBe("./firmware/slaprf-p4-poe-bridge.bin");
     resetPoeBridgeFirmwareImageProbe();
+  });
+
+  it("stamps Waveshare ESP32-C5-Zero images and SLAPRF02 GPIO26 antenna byte [131]", async () => {
+    const base = await placeholderBase();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+
+    const stub = stubFirmwareFetch({ waveshareUsb: base, waveshareBle: base });
+    try {
+      const extSpoke = await buildOrPatchFirmwareBin({
+        role: "spoke",
+        timerLabel: "T3",
+        fingerprint: "AABBCCDD",
+        board: "waveshare_c5_zero",
+        antennaMode: "external",
+      });
+      expect(extSpoke.filename).toBe(`slaprf-waveshare-c5-zero-T3-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedExt = parseSlaprfConfigBlock(extSpoke.bytes)!;
+      expect(parsedExt.role).toBe("spoke");
+      expect(parsedExt.timerLabel).toBe("T3");
+      expect(parsedExt.antennaMode).toBe("external");
+
+      const cerBle = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        fingerprint: "11223344",
+        hubLink: "ble",
+        board: "waveshare_c5_zero",
+        antennaMode: "ceramic",
+      });
+      expect(cerBle.filename).toBe(`slaprf-waveshare-c5-zero-ble-H1-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedCer = parseSlaprfConfigBlock(cerBle.bytes)!;
+      expect(parsedCer.role).toBe("hub");
+      expect(parsedCer.antennaMode).toBe("ceramic");
+    } finally {
+      stub.restore();
+    }
+
+    const missing = stubFirmwareFetch({ waveshareUsb: null });
+    try {
+      await expect(
+        buildOrPatchFirmwareBin({ role: "spoke", timerLabel: "T1", board: "waveshare_c5_zero" })
+      ).rejects.toThrow("slaprf-waveshare-c5-zero-usb.bin");
+    } finally {
+      missing.restore();
+      if (prevBound) bindSimSerialStore(prevBound);
+    }
   });
 
   it("patches the BLE image with the same SLAPRF02 logic, forces Hub, and refuses to fall back when it is missing", async () => {
@@ -399,6 +476,93 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       resetBleFirmwareImageProbe();
       if (prev === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
       else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prev);
+    }
+  });
+
+  it("shows the Firmware board dropdown in Step 3 and conditionally reveals the GPIO26 antenna toggle for Waveshare ESP32-C5-Zero", async () => {
+    const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    const prevAnt = window.localStorage.getItem(ANTENNA_STORAGE_KEY);
+    const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
+    window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    window.localStorage.removeItem(ANTENNA_STORAGE_KEY);
+    window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({
+      usb: base,
+      ble: base,
+      waveshareUsb: base,
+      waveshareBle: base,
+    });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const fetchArgs: unknown[][] = [];
+    (api as unknown as { fetchFirmwareImage: (...a: unknown[]) => Promise<never> }).fetchFirmwareImage = (...a: unknown[]) => {
+      fetchArgs.push(a);
+      return Promise.reject(new Error("stop before download"));
+    };
+    const root = mountHtml(`<div id="tf-board" style="width:1120px"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-board")!, store, api);
+    try {
+      await settle();
+      const vpHeight = (): number =>
+        Math.round(root.querySelector<HTMLElement>("#tf-board .flasher-wizard-viewport")!.getBoundingClientRect().height);
+      const hStep1 = vpHeight();
+
+      // Advance to Step 3 (Configure Hub).
+      root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
+
+      const boardSel = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
+      expect(boardSel).not.toBeNull();
+      expect(boardSel.value).toBe("xiao_c5");
+      // Default XIAO ESP32-C5 has a fixed RF trace -> no antenna toggle shown.
+      expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
+      expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
+
+      // Switch board dropdown to Waveshare ESP32-C5-Zero -> conditional antenna toggle appears!
+      boardSel.value = "waveshare_c5_zero";
+      boardSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_zero");
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
+      const antChoice = root.querySelector<HTMLElement>("#tf-board [data-antenna-choice]")!;
+      expect(antChoice).not.toBeNull();
+      expect(root.querySelector('#tf-board [data-antenna-mode="ceramic"]')!.classList.contains("is-active")).toBe(true);
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+
+      // Select External U.FL / IPEX + Bluetooth Hub, then advance to Step 4 and verify summary + fetch args.
+      root.querySelector<HTMLElement>('#tf-board [data-antenna-mode="external"]')!.click();
+      expect(window.localStorage.getItem(ANTENNA_STORAGE_KEY)).toBe("external");
+      root.querySelector<HTMLElement>('#tf-board [data-hub-link="ble"]')!.click();
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-ble.bin");
+
+      root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(root.textContent || "").toContain("Waveshare ESP32-C5-Zero");
+      expect(root.textContent || "").toContain("U.FL");
+      expect(root.textContent || "").not.toContain("\u2014");
+
+      root.querySelector<HTMLElement>("#tf-board [data-download-bin]")!.click();
+      await settle();
+      expect(fetchArgs.length).toBe(1);
+      expect(fetchArgs[0][0]).toBe("hub");
+      expect(fetchArgs[0][3]).toBe("ble");
+      expect(fetchArgs[0][4]).toBe("waveshare_c5_zero");
+      expect(fetchArgs[0][5]).toBe("external");
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      stub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
+      else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
+      if (prevAnt === null) window.localStorage.removeItem(ANTENNA_STORAGE_KEY);
+      else window.localStorage.setItem(ANTENNA_STORAGE_KEY, prevAnt);
+      if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+      else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
     }
   });
 });

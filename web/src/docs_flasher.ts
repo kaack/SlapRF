@@ -1,6 +1,13 @@
 import { icons } from "./core/icons";
 import { ApiClient } from "./services/api_client";
-import { HubLink, LATEST_FIRMWARE_VERSION, buildOrPatchFirmwareBin, setFirmwareBaseDir } from "./services/esp_flasher";
+import {
+  AntennaMode,
+  HubLink,
+  LATEST_FIRMWARE_VERSION,
+  TimerBoard,
+  buildOrPatchFirmwareBin,
+  setFirmwareBaseDir,
+} from "./services/esp_flasher";
 import { enableStandaloneWebSerialMode } from "./services/sim_serial_port";
 import { AppStore } from "./state/store";
 import { TimerFlasher } from "./widgets/TimerFlasher";
@@ -132,8 +139,14 @@ class DocsFlasherModal {
     } as unknown as AppStore;
 
     const stubApi = {
-      fetchFirmwareImage: (role: "hub" | "spoke", timerLabel: string, fingerprint?: string, hubLink?: HubLink) =>
-        buildOrPatchFirmwareBin({ role, timerLabel, fingerprint, hubLink }),
+      fetchFirmwareImage: (
+        role: "hub" | "spoke",
+        timerLabel: string,
+        fingerprint?: string,
+        hubLink?: HubLink,
+        board?: TimerBoard,
+        antennaMode?: AntennaMode
+      ) => buildOrPatchFirmwareBin({ role, timerLabel, fingerprint, hubLink, board, antennaMode }),
       provisionTimer: async () => undefined,
       refresh: async () => undefined,
     } as unknown as ApiClient;

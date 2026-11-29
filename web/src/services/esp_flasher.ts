@@ -41,6 +41,9 @@ export interface TimerStatusSnapshot {
   freqsTemporary: boolean;
   chanMask?: number;
   freqs: number[];
+  board?: string;
+  ant?: AntennaMode;
+  antSaved?: boolean;
 }
 
 export interface TimerReadout {
@@ -50,6 +53,8 @@ export interface TimerReadout {
   frequenciesMHz: number[];
   firmwareVersion: string;
   fingerprint: string;
+  /** Default antenna stamped in SLAPRF02 byte [131] ("ceramic" = 0, "external" = 1). */
+  antennaMode?: AntennaMode;
   /** Set by `flashXiaoC5OverWebSerial`: true if the board's previous fingerprint was kept. */
   fingerprintKept?: boolean;
   /** Live status snapshot when read from a running timer over USB. */
@@ -88,20 +93,26 @@ const SLIP_ESC_ESC = 0xdd;
 const FLASH_BLOCK_SIZE = 1024; // ESP32C5ROM.FLASH_WRITE_SIZE = 0x400 (1024 bytes)
 const ESP_IMAGE_MAGIC = 0xe9;
 
-/** Current firmware build (firmware/slaprf). */
+/** Current firmware build (firmware/slaprf_xiao_c5_usb). */
 export const LATEST_FIRMWARE_VERSION = "v0.1.6";
 
-/** The one compiled firmware image, built from firmware/slaprf and served next to the app. */
+/** Default USB firmware image, built from firmware/slaprf_xiao_c5_usb and served next to the app. */
 export const FIRMWARE_IMAGE_URL = "./firmware/slaprf-xiao-c5.bin";
 
 /** USB firmware image file name (mirrors Go `firmware.ImageName`). */
 export const FIRMWARE_IMAGE_NAME = "slaprf-xiao-c5.bin";
 
-/** Bluetooth Hub firmware image file name (mirrors Go `firmware.BLEImageName`, built from firmware/slaprf_ble). */
+/** Bluetooth Hub firmware image file name (mirrors Go `firmware.BLEImageName`, built from firmware/slaprf_xiao_c5_ble). */
 export const FIRMWARE_BLE_IMAGE_NAME = "slaprf-xiao-c5-ble.bin";
 
-/** Bluetooth Hub firmware image URL. Optional: only present when firmware/slaprf_ble was built. */
+/** Bluetooth Hub firmware image URL. Optional: only present when firmware/slaprf_xiao_c5_ble was built. */
 export const FIRMWARE_BLE_IMAGE_URL = `./firmware/${FIRMWARE_BLE_IMAGE_NAME}`;
+
+/** Waveshare ESP32-C5-Zero USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5ZeroUSBImageName`). */
+export const FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME = "slaprf-waveshare-c5-zero-usb.bin";
+
+/** Waveshare ESP32-C5-Zero Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5ZeroBLEImageName`). */
+export const FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME = "slaprf-waveshare-c5-zero-ble.bin";
 
 /** Waveshare ESP32-P4 PoE Ethernet Bridge firmware image file name (mirrors Go `firmware.PoEBridgeImageName`). */
 export const FIRMWARE_POE_BRIDGE_IMAGE_NAME = "slaprf-p4-poe-bridge.bin";
@@ -112,10 +123,57 @@ export const FIRMWARE_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_POE_BRIDGE_I
 /** How a Hub talks to the host: the USB cable (default image) or Bluetooth LE (BLE image). */
 export type HubLink = "usb" | "ble";
 
-/** Firmware image file name for a role and Hub link (mirrors Go `firmware.ImageNameFor`). Spokes always get the USB image. */
-export function firmwareImageNameFor(role: "hub" | "spoke" | "poe_bridge", hubLink: HubLink = "usb"): string {
+/** Supported ESP32-C5 gate timer board variants (mirrors Go `firmware.TimerBoard`). */
+export type TimerBoard = "xiao_c5" | "waveshare_c5_zero";
+
+/** RF antenna path stamped into SLAPRF02 byte [131] for boards with an SPDT antenna switch. */
+export type AntennaMode = "ceramic" | "external";
+
+export interface TimerBoardSpec {
+  id: TimerBoard;
+  name: string;
+  shortName: string;
+  usbImageName: string;
+  bleImageName: string;
+  downloadPrefix: string;
+  /** True when the board has a GPIO-switched RF switch between onboard ceramic and external U.FL / IPEX-1. */
+  hasAntennaSwitch: boolean;
+}
+
+export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
+  {
+    id: "xiao_c5",
+    name: "Seeed Studio XIAO ESP32-C5",
+    shortName: "XIAO ESP32-C5",
+    usbImageName: FIRMWARE_IMAGE_NAME,
+    bleImageName: FIRMWARE_BLE_IMAGE_NAME,
+    downloadPrefix: "slaprf-xiao-c5",
+    hasAntennaSwitch: false,
+  },
+  {
+    id: "waveshare_c5_zero",
+    name: "Waveshare ESP32-C5-Zero",
+    shortName: "ESP32-C5-Zero",
+    usbImageName: FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
+    bleImageName: FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
+    downloadPrefix: "slaprf-waveshare-c5-zero",
+    hasAntennaSwitch: true,
+  },
+];
+
+export function getTimerBoardSpec(board: TimerBoard = "xiao_c5"): TimerBoardSpec {
+  return TIMER_BOARDS.find((b) => b.id === board) ?? TIMER_BOARDS[0];
+}
+
+/** Firmware image file name for a role, Hub link, and board (mirrors Go `firmware.ImageNameForBoard`). Spokes always get the USB image. */
+export function firmwareImageNameFor(
+  role: "hub" | "spoke" | "poe_bridge",
+  hubLink: HubLink = "usb",
+  board: TimerBoard = "xiao_c5"
+): string {
   if (role === "poe_bridge") return FIRMWARE_POE_BRIDGE_IMAGE_NAME;
-  return role === "hub" && hubLink === "ble" ? FIRMWARE_BLE_IMAGE_NAME : FIRMWARE_IMAGE_NAME;
+  const spec = getTimerBoardSpec(board);
+  return role === "hub" && hubLink === "ble" ? spec.bleImageName : spec.usbImageName;
 }
 
 let firmwareBaseDir = "./firmware";
@@ -125,11 +183,16 @@ export function setFirmwareBaseDir(dir: string): void {
   firmwareBaseDir = dir.replace(/\/+$/, "") || "./firmware";
   bleImageProbe = null;
   poeBridgeImageProbe = null;
+  boardImageProbes.clear();
 }
 
-/** Firmware image URL for a role and Hub link. */
-export function firmwareImageUrlFor(role: "hub" | "spoke" | "poe_bridge", hubLink: HubLink = "usb"): string {
-  return `${firmwareBaseDir}/${firmwareImageNameFor(role, hubLink)}`;
+/** Firmware image URL for a role, Hub link, and board. */
+export function firmwareImageUrlFor(
+  role: "hub" | "spoke" | "poe_bridge",
+  hubLink: HubLink = "usb",
+  board: TimerBoard = "xiao_c5"
+): string {
+  return `${firmwareBaseDir}/${firmwareImageNameFor(role, hubLink, board)}`;
 }
 
 /** Error shown when the Bluetooth Hub image is requested but has not been built. */
@@ -142,6 +205,38 @@ export const POE_BRIDGE_IMAGE_MISSING_MESSAGE =
 
 let bleImageProbe: Promise<boolean> | null = null;
 let poeBridgeImageProbe: Promise<boolean> | null = null;
+const boardImageProbes = new Map<string, Promise<boolean>>();
+
+/**
+ * Resolves true when a board's USB or Bluetooth Hub image is served next to the app.
+ * Uses a HEAD request (no 1 MB download) and treats a 404, an HTML fallback page, or a network error as missing.
+ */
+export function probeBoardFirmwareImage(
+  board: TimerBoard,
+  hubLink: HubLink = "usb",
+  refresh = false
+): Promise<boolean> {
+  if (board === "xiao_c5" && hubLink === "ble") {
+    return probeBleFirmwareImage(refresh);
+  }
+  const key = `${board}:${hubLink}`;
+  const cached = boardImageProbes.get(key);
+  if (cached && !refresh) return cached;
+  const url = firmwareImageUrlFor(hubLink === "ble" ? "hub" : "spoke", hubLink, board);
+  const probe = (async () => {
+    try {
+      if (typeof fetch !== "function") return false;
+      const res = await fetch(url, { method: "HEAD", cache: "no-cache" });
+      if (!res.ok) return false;
+      const type = (res.headers.get("content-type") || "").toLowerCase();
+      return !type.includes("text/html");
+    } catch {
+      return false;
+    }
+  })();
+  boardImageProbes.set(key, probe);
+  return probe;
+}
 
 /**
  * Resolves true when the Bluetooth Hub image is served next to the app. Uses a HEAD request
@@ -153,7 +248,7 @@ export function probeBleFirmwareImage(refresh = false): Promise<boolean> {
   bleImageProbe = (async () => {
     try {
       if (typeof fetch !== "function") return false;
-      const res = await fetch(firmwareImageUrlFor("hub", "ble"), { method: "HEAD", cache: "no-cache" });
+      const res = await fetch(firmwareImageUrlFor("hub", "ble", "xiao_c5"), { method: "HEAD", cache: "no-cache" });
       if (!res.ok) return false;
       const type = (res.headers.get("content-type") || "").toLowerCase();
       return !type.includes("text/html");
@@ -203,6 +298,7 @@ export async function fetchPoeBridgeFirmwareBin(): Promise<{ bytes: Uint8Array; 
 /** Test hook: forget the cached Bluetooth image probe. */
 export function resetBleFirmwareImageProbe(): void {
   bleImageProbe = null;
+  boardImageProbes.clear();
 }
 
 /** Test hook: forget the cached PoE Bridge image probe. */
@@ -210,7 +306,7 @@ export function resetPoeBridgeFirmwareImageProbe(): void {
   poeBridgeImageProbe = null;
 }
 
-/** 5.8 GHz sweep rate compiled into the firmware (SWEEP_HZ in firmware/slaprf/main/main.c). */
+/** 5.8 GHz sweep rate compiled into the firmware (SWEEP_HZ in firmware/slaprf_xiao_c5_usb/main/main.c). */
 export const FIRMWARE_SWEEP_HZ = 100;
 
 /** Random, non-zero 32-bit board fingerprint rendered as 8 upper-case hex digits. */
@@ -233,6 +329,7 @@ const OFF_WIFI_MODE = 13; // Reserved (always 0). Bytes 34..106 (legacy SSID/pas
 const OFF_FINGERPRINT = 14;
 const OFF_FREQS = 18;
 const OFF_LABEL = 107;
+const OFF_ANTENNA = 131; // 0 = onboard ceramic (default), 1 = external U.FL / IPEX-1
 
 const OFF_CRC = CONFIG_LEN - 1;
 const IMAGE_SIZE = 64 * 1024;
@@ -318,13 +415,9 @@ export async function withFingerprint(img: Uint8Array, fingerprintHex: string): 
 }
 
 /**
- * Fetches the compiled firmware image (`FIRMWARE_IMAGE_URL`, built by CI from `firmware/slaprf/`),
- * or falls back to a placeholder image, and stamps the `SLAPRF02` block so USB flashing and `.bin`
- * downloads work with zero Go backend.
- *
- * With `hubLink: "ble"` (Hub only) the Bluetooth Hub image (`FIRMWARE_BLE_IMAGE_URL`, built from
- * `firmware/slaprf_ble/`) is patched instead, with the role forced to Hub. There is no placeholder
- * fallback for it: a missing image throws `BLE_IMAGE_MISSING_MESSAGE`.
+ * Fetches the compiled firmware image for the chosen `board` and `hubLink` (or falls back to the
+ * placeholder image for XIAO USB / Simulation mode) and stamps the `SLAPRF02` block so USB flashing
+ * and `.bin` downloads work with zero Go backend.
  */
 export async function buildOrPatchFirmwareBin(opts: {
   role: "hub" | "spoke";
@@ -332,7 +425,11 @@ export async function buildOrPatchFirmwareBin(opts: {
   fingerprint?: string;
   frequenciesMHz?: number[];
   hubLink?: HubLink;
+  board?: TimerBoard;
+  antennaMode?: AntennaMode;
 }): Promise<{ bytes: Uint8Array; filename: string }> {
+  const board: TimerBoard = opts.board ?? "xiao_c5";
+  const spec = getTimerBoardSpec(board);
   const ble = opts.role === "hub" && opts.hubLink === "ble";
   const roleCode = opts.role === "hub" || ble ? 1 : 2;
   const fingerprint = opts.fingerprint || generateFingerprint();
@@ -345,16 +442,24 @@ export async function buildOrPatchFirmwareBin(opts: {
 
   let img: Uint8Array | null = null;
   try {
-    const res = await fetch(firmwareImageUrlFor(opts.role, opts.hubLink), { cache: "no-cache" });
+    const res = await fetch(firmwareImageUrlFor(opts.role, opts.hubLink, board), { cache: "no-cache" });
     if (res.ok) {
       const fetched = new Uint8Array(await res.arrayBuffer());
       if (findConfigBlock(fetched) >= 0) img = fetched;
     }
   } catch {
-    // Offline or not built; fall back to the placeholder image below (USB image only).
+    // Offline or not built; fall back below when allowed.
   }
   if (!img) {
-    if (ble) throw new Error(BLE_IMAGE_MISSING_MESSAGE);
+    if (ble && board === "xiao_c5") throw new Error(BLE_IMAGE_MISSING_MESSAGE);
+    if (board !== "xiao_c5" && !isSimulatedUsbMode()) {
+      const wantName = firmwareImageNameFor(opts.role, opts.hubLink, board);
+      throw new Error(`The ${spec.name} firmware image (${wantName}) is not available in this build.`);
+    }
+    if (ble) {
+      const wantName = firmwareImageNameFor("hub", "ble", board);
+      throw new Error(`The ${spec.name} Bluetooth hub firmware image (${wantName}) is not available in this build.`);
+    }
     img = syntheticBase();
   }
 
@@ -373,6 +478,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   bv.setUint32(OFF_FINGERPRINT, parseInt(fingerprint, 16) >>> 0, true);
   for (let i = 0; i < 8; i++) bv.setUint16(OFF_FREQS + i * 2, freqs[i], true);
   block.set(enc.encode(cleanLabel).subarray(0, 24), OFF_LABEL);
+  block[OFF_ANTENNA] = spec.hasAntennaSwitch && opts.antennaMode === "external" ? 1 : 0;
   block[OFF_CRC] = xor8(block.subarray(0, OFF_CRC));
   img.set(block, off);
   await repairAppImage(img, off);
@@ -380,7 +486,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   const slug = cleanLabel ? cleanLabel.replace(/[^a-zA-Z0-9_-]+/g, "-") : opts.role;
   return {
     bytes: img,
-    filename: `slaprf-xiao-c5-${ble ? "ble-" : ""}${slug}-${LATEST_FIRMWARE_VERSION}.bin`,
+    filename: `${spec.downloadPrefix}-${ble ? "ble-" : ""}${slug}-${LATEST_FIRMWARE_VERSION}.bin`,
   };
 }
 /** True when the Flasher page can work: Simulation/Demo mode, a native Go/Android USB server, or WebSerial. */
@@ -418,6 +524,7 @@ export function parseSlaprfConfigBlock(bytes: Uint8Array): TimerReadout | null {
     frequenciesMHz,
     firmwareVersion: `v${block[OFF_VERSION]}.${block[OFF_VERSION + 1]}.${block[OFF_VERSION + 2]}`,
     fingerprint: view.getUint32(OFF_FINGERPRINT, true).toString(16).toUpperCase().padStart(8, "0"),
+    antennaMode: block[OFF_ANTENNA] === 1 ? "external" : "ceramic",
   };
 }
 
