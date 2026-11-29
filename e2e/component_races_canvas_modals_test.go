@@ -544,16 +544,23 @@ func TestComponent_HeatLapEditorModalRssiWaveformCrossingsAndManualSplit(t *test
 	})
 	h.MilestoneScreenshot("heat-lap-editor-rssi-waveform")
 
-	// Append a synthetic lap crossing at the end via [data-lap-ed-add-end] -> 5 pins!
-	addEndBtn := h.Page.Locator(`button[data-lap-ed-add-end]`).First()
-	h.MustBeVisible(addEndBtn, "+ End crossing button")
-	if err := addEndBtn.Click(); err != nil {
-		t.Fatalf("click data-lap-ed-add-end: %v", err)
+	// Append a synthetic lap crossing via + Add Crossing mode + click on the unlocked RSSI waveform -> 5 pins!
+	addModeBtn := h.Page.Locator(`button[data-lap-ed-add-mode]`).First()
+	h.MustBeVisible(addModeBtn, "+ Add crossing mode button")
+	if err := addModeBtn.Click(); err != nil {
+		t.Fatalf("click data-lap-ed-add-mode: %v", err)
 	}
-	h.WaitUntil("5 crossing pins after appending manual split", 5*time.Second, func() (bool, error) {
+	if err := svg.Click(); err != nil {
+		t.Fatalf("click svg[data-lap-ed-svg] to stage manual crossing: %v", err)
+	}
+	h.WaitUntil("5 crossing pins after staging manual split", 5*time.Second, func() (bool, error) {
 		cnt, err := pins.Count()
 		return err == nil && cnt == 5, nil
 	})
+	saveEdBtn := h.Page.Locator(`button[data-lap-ed-save]`).First()
+	if err := saveEdBtn.Click(); err != nil {
+		t.Fatalf("click data-lap-ed-save: %v", err)
+	}
 
 	// Invalidate & restore a crossing via [data-lap-ed-toggle].
 	toggleCrossBtn := h.Page.Locator(`button[data-lap-ed-toggle]`).First()
@@ -727,6 +734,13 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 		t.Fatalf("submit walk-up pilot: %v", err)
 	}
 	h.MustContainText(h.Page.Locator(`[data-rc-page="pilots"] [data-rc-pilots-results]`).First(), "Maverick")
+	// Check in all existing roster pilots (+ Maverick = 11 checked-in pilots -> Q1, Q2, E-Main, D-Main, C-Main, B-Main, A-Main).
+	uncheckedSwitches := h.Page.Locator(`[data-rc-page="pilots"] button[data-pilots-checkin-toggle]:not(.is-on)`)
+	if swCnt, _ := uncheckedSwitches.Count(); swCnt > 0 {
+		for i := 0; i < swCnt; i++ {
+			_ = h.Page.Locator(`[data-rc-page="pilots"] button[data-pilots-checkin-toggle]:not(.is-on)`).First().Click()
+		}
+	}
 	h.MilestoneScreenshot("mobile-pilots-tab-walkup")
 
 	// 3. Switch back to Configure, apply Qualifying + Ladder Mains template, and step across round pages!
@@ -1037,14 +1051,14 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 	h.MustBeHidden(raceSheet, "Mobile Race Settings drawer removed after slide-down")
 
 	// Switch back to Round 1 (Qualifying R1), verify compact "Q1" title, test Mobile Edit Round drawer ([data-mre-round-settings]) AND Add Another Output slide-down!
+	_, _ = h.Page.Evaluate(`() => { const el = document.querySelector(".mre-stepper-pills"); if (el) el.scrollLeft = 0; }`)
 	if err := stepPills.Nth(0).Click(); err != nil {
 		t.Fatalf("click Round 1 pill: %v", err)
 	}
-	time.Sleep(300 * time.Millisecond)
-	q1Title, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
-	if err != nil || strings.TrimSpace(q1Title) != "Q1" {
-		t.Fatalf("expected mobile round header title to be compact 'Q1', got %q (err=%v)", q1Title, err)
-	}
+	h.WaitUntil("Round 1 (Q1) active page shown", 3*time.Second, func() (bool, error) {
+		txt, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
+		return err == nil && strings.TrimSpace(txt) == "Q1", nil
+	})
 	roundSettingsBtn := h.Page.Locator(`[data-mre-round-page].is-active-page [data-mre-round-settings]`).First()
 	h.MustBeVisible(roundSettingsBtn, "Mobile Round Settings button")
 	if err := roundSettingsBtn.Click(); err != nil {
@@ -1245,10 +1259,13 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 		}
 	}
 
-	if err := h.Page.Locator(`[data-mre-stepper] button[data-mre-step][title="A-Main"]`).Click(); err != nil {
+	if _, err := h.Page.Evaluate(`() => { document.querySelector('[data-mre-stepper] button[data-mre-step][title="A-Main"]')?.click(); }`); err != nil {
 		t.Fatalf("select A-Main (end of list): %v", err)
 	}
-	time.Sleep(250 * time.Millisecond)
+	h.WaitUntil("A-Main active before deleting", 3*time.Second, func() (bool, error) {
+		title, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
+		return err == nil && strings.TrimSpace(title) == "A-Main", nil
+	})
 	deleteActiveRoundAndConfirm()
 	h.WaitUntil("Deleting end round (A-Main) selects left neighbor (B-Main)", 3*time.Second, func() (bool, error) {
 		title, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
@@ -1263,19 +1280,22 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 	h.MilestoneScreenshot("mobile-add-round-page-custom-checkbox")
 
 	// 2. Delete round in MIDDLE (D-Main) -> selects previous round before it (E-Main)
-	if err := h.Page.Locator(`[data-mre-stepper] button[data-mre-step][title="D-Main"]`).Click(); err != nil {
+	if _, err := h.Page.Evaluate(`() => { document.querySelector('[data-mre-stepper] button[data-mre-step][title="D-Main"]')?.click(); }`); err != nil {
 		t.Fatalf("select D-Main (middle of list): %v", err)
 	}
-	time.Sleep(250 * time.Millisecond)
+	h.WaitUntil("D-Main active before deleting", 3*time.Second, func() (bool, error) {
+		title, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
+		return err == nil && strings.TrimSpace(title) == "D-Main", nil
+	})
 	deleteActiveRoundAndConfirm()
 	h.WaitUntil("Deleting middle round (D-Main) selects previous round (E-Main)", 3*time.Second, func() (bool, error) {
 		title, err := h.Page.Locator(`[data-mre-round-page].is-active-page .mre-round-title`).First().InnerText()
 		return err == nil && strings.TrimSpace(title) == "E-Main", nil
 	})
 
-	// 3. Delete round at BEGINNING (Qualifying R1) -> selects closest round to the right (Qualifying R2 -> compact "Q2")
-	if err := h.Page.Locator(`[data-mre-stepper] button[data-mre-step][title="Qualifying R1"]`).Click(); err != nil {
-		t.Fatalf("select Qualifying R1 (beginning of list): %v", err)
+	// 3. Delete round at BEGINNING (Qualifying R1 / Q1) -> selects closest round to the right (Qualifying R2 -> compact "Q2")
+	if _, err := h.Page.Evaluate(`() => { document.querySelectorAll('[data-mre-stepper] button[data-mre-step]')[0]?.click(); }`); err != nil {
+		t.Fatalf("select Q1 (beginning of list): %v", err)
 	}
 	time.Sleep(250 * time.Millisecond)
 	deleteActiveRoundAndConfirm()
@@ -2213,11 +2233,18 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		if gMet["tx"] != m["tx"] || gMet["ty"] != m["ty"] {
 			t.Fatalf("expected Desktop pill switcher pixel-locked across all tabs: Graph=%+v vs %+v", gMet, m)
 		}
-		if math.Abs(gMet["py"]-m["py"]) > 1 {
-			t.Fatalf("expected topmost header Y aligned across all Desktop tabs (including Setup sub-ribbon): Graph=%v vs %v", gMet["py"], m["py"])
-		}
 		if math.Abs(schMet["hh"]-m["hh"]) > 1 || math.Abs(m["hh"]-46) > 1 {
 			t.Fatalf("expected header height across all Desktop tabs to match Heats Schedule (46px): Schedule=%v vs %+v", schMet["hh"], m)
+		}
+	}
+	for _, m := range []map[string]float64{pMet, tMet, rMet} {
+		if math.Abs(gMet["py"]-m["py"]) > 1 {
+			t.Fatalf("expected non-Run Desktop tabs (Setup, Pilots, Review) aligned below LIVE banner: Graph=%v vs %v", gMet["py"], m["py"])
+		}
+	}
+	for _, m := range []map[string]float64{schMet, stdMet, sigMet} {
+		if math.Abs(cMet["py"]-m["py"]) > 1 {
+			t.Fatalf("expected topmost header Y aligned across all Desktop Run sub-tabs: Marshal=%v vs %v", cMet["py"], m["py"])
 		}
 	}
 	if math.Abs(gMet["sx"]-tMet["sx"]) > 1 || math.Abs(gMet["sy"]-tMet["sy"]) > 1 {

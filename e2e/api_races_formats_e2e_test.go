@@ -265,16 +265,16 @@ func TestAPI_RaceE2E_DoubleEliminationWinnersRedemptionAndChaseTheAceFinals(t *t
 			}
 		}
 		offsets := make(map[int][]int64, len(slots))
-		isFinals := ht.BracketLane == "finals" || strings.Contains(strings.ToLower(ht.Title), "final")
+		isFinals := ht.BracketLane == "finals" || strings.Contains(strings.ToLower(ht.Title), "final") || strings.Contains(strings.ToLower(ht.Title), "chase the ace")
 		if isFinals && len(slots) >= 2 {
-			winnerIdx := 1
+			targetWinnerSlot := aceWinnerSlot
 			if aceWinnerSlot == 0 {
-				winnerIdx = 0
+				targetWinnerSlot = slots[0]
 				aceWinnerSlot = slots[1]
 			}
 			for i, sl := range slots {
 				rank := i + 2
-				if i == winnerIdx {
+				if sl == targetWinnerSlot {
 					rank = 1
 				}
 				offsets[sl] = []int64{500, int64(10000 + rank*1000), int64(20000 + rank*2000)}
