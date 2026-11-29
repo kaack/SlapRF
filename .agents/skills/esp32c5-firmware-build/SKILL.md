@@ -8,105 +8,65 @@ description: >-
 
 # Building SlapRF Firmware Locally
 
-SlapRF maintains three ESP-IDF `v5.5.1` firmware projects under `firmware/`. **Always compile and verify firmware locally before pushing to GitHub** (if `~/esp/esp-idf` is not yet installed on a machine, follow the zero-`sudo` user-space setup in `dev-setup` first).
+SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`. **Always compile and verify firmware locally before pushing to GitHub** (`~/esp/esp-idf-v5.5.1` for `esp32c5`, because `libphy.a` in `v5.5.6` hides `phy_set_freq_i2c`, and `~/esp/esp-idf` `v5.5.6` for `esp32p4`).
 
-## Supported Boards
+## Supported Boards & Projects
 
-| Board | `-Board` / `SLAPRF_BOARD` | Images (project → `web/firmware/`) | Notes |
+| Board | Project Directory | Output (`web/firmware/`) | Hardware Peripherals |
 | --- | --- | --- | --- |
-| Seeed Studio XIAO ESP32-C5 (**default**) | `xiao-c5` | `slaprf-xiao-c5.bin`, `slaprf-xiao-c5-ble.bin` | Every Spoke timer (`T1`..`T6`) and USB-C Hub (`H1`). Yellow active-low LED on GPIO27. Built by CI and embedded in the web flasher / desktop / Android / iOS clients. |
-| Waveshare ESP32-C5-Zero (local build/flash variant) | `c5-zero` | `slaprf-c5-zero.bin`, `slaprf-c5-zero-ble.bin` | Not yet built by CI or embedded in the web flasher. WS2812 on GPIO27 (RMT-driven, green = on), antenna switch on GPIO26 (onboard ceramic default; IPEX-1 optional), BOOT on GPIO28. Needs a solid 5 V / 500 mA USB source. |
-| Waveshare ESP32-P4-POE-ETH | — (`esp32p4` project) | `slaprf-p4-poe-bridge.bin` | PoE Ethernet serial bridge only (USB-Serial/JTAG Host → `TCP/UDP :5480`, `IP101GRI` RMII). Does **not** use a `SLAPRF02` config block (flashed raw at offset `0x0`). |
+| Seeed Studio XIAO ESP32-C5 (**default**) | `firmware/slaprf_xiao_c5_usb/`<br>`firmware/slaprf_xiao_c5_ble/` | `slaprf-xiao-c5.bin` *(force-tracked)*<br>`slaprf-xiao-c5-ble.bin` | Yellow active-low `0603` LED on `GPIO27`; fixed `U.FL` RF trace; `BOOT` on `GPIO28`. |
+| Waveshare ESP32-C5-Zero | `firmware/slaprf_waveshare_c5_zero_usb/`<br>`firmware/slaprf_waveshare_c5_zero_ble/` | `slaprf-waveshare-c5-zero-usb.bin`<br>`slaprf-waveshare-c5-zero-ble.bin` | `WS2812` RGB LED on `GPIO27` (RMT TX: solid green Hub, solid cyan Spoke, 2 Hz blue BLE pairing, 1 Hz amber waiting, 5 Hz white identify, 2 Hz purple diag, 5 Hz red fault); `GPIO26` SPDT RF switch (`0` = ceramic default, `1` = external `IPEX-1`, `SLAPRF02` byte `[131]` + `ANTENNA 0\|1\|RESET`); `BOOT` on `GPIO28`. |
+| Waveshare ESP32-P4-POE-ETH | `firmware/slaprf_p4_poe_bridge/` | `slaprf-p4-poe-bridge.bin` | `ESP32-P4` PoE Ethernet serial bridge (`USB-Serial/JTAG Host` -> `TCP/UDP :5480`). Flashed raw at `0x0` (no `SLAPRF02` block). |
 
-Both ESP32-C5 boards run the same chip, so the 5.8 GHz capture engine, 2.4 GHz link, USB console, and `SLAPRF02` config block are identical. The board differences live in `firmware/components/slaprf_board/`, selected with the CMake variable `SLAPRF_BOARD` (set by the build scripts' `-Board` flag); each board builds in its own build directory with its own `sdkconfig`.
-
-## Firmware Images
-
-1. **USB Hub & Spoke** (`firmware/slaprf/`, target `esp32c5`):
-   Runs on every Spoke timer and wired USB-C Hub. Uses `firmware/components/slaprf_radio/` (2.4 GHz ESP-NOW link, USB bridge, 5.8 GHz sensing) plus `firmware/components/slaprf_board/`.
-2. **Bluetooth Hub** (`firmware/slaprf_ble/`, target `esp32c5`):
-   Dedicated wireless Hub image (`H1`) using NimBLE (`2M PHY`, `MTU 247`, phase-locked `10 ms` intervals) plus 2.4 GHz ESP-NOW Spoke collection (`firmware/components_ble/slaprf_ble_link/`). Hub-only: a flashed board always identifies as a Hub.
-3. **PoE Ethernet Serial Bridge** (`firmware/slaprf_p4_poe_bridge/`, target `esp32p4`):
-   Generic USB-Serial/JTAG Host to `TCP/UDP :5480` bridge (see Supported Boards).
+*(Reserved naming for next board: `firmware/slaprf_waveshare_c5_wifi6_kit_usb/` & `_ble/` -> `slaprf-waveshare-c5-wifi6-kit-usb.bin` & `-ble.bin`; note `WROOM-1` has fixed PCB antenna and `-U`/`-UM` `WROOM-1U` has fixed `U.FL` connector with no `GPIO` RF switch.)*
 
 ## Critical Hardware & Linker Constraints
 
 - **Reserved 128 KiB SRAM IQ Capture Bank (`0x40820000`..`0x4083FFFF`)**:
-  `slaprf_rf58.c` captures raw 80 MS/s 10-bit ADC IQ samples via `adctrig` into `0x40830000`. Static `_bss_end` in the compiled ELF **must stay strictly below `0x40820000`**! Both `build_local*.ps1` and `firmware/tools/check_image.sh` enforce this automatically.
+  `slaprf_rf58.c` captures raw 80 MS/s 10-bit ADC IQ samples via `adctrig` into `0x40830000`. Static `_bss_end` in the compiled ELF **must stay strictly below `0x40820000`**! Both `build_local*.ps1`, `build_local_waveshare_c5_zero_*.sh`, and `firmware/tools/check_image.sh` enforce this automatically.
 - **160-Byte `SLAPRF02` Flash Config Block**:
-  Every merged `.bin` must contain the `SLAPRF02` magic block so `internal/firmware.PatchImage` and `web/src/services/esp_flasher.ts` can stamp board role, 32-bit fingerprint, channel frequencies, and label at flash time and recompute the ESP-IDF segment XOR checksum + trailing SHA-256 digest.
+  Every merged `ESP32-C5` `.bin` must contain the `SLAPRF02` magic block so `internal/firmware.PatchImageForBoard` and `web/src/services/esp_flasher.ts` can stamp board role, 32-bit fingerprint, channel frequencies, label, and `GPIO26` antenna byte (`[131]`) at flash time and recompute the ESP-IDF segment XOR checksum + trailing SHA-256 digest.
 - **Wire Protocol Compatibility**:
-  Keep Hub and Spokes on matching `WIRE_PROTO_VER` (`2`, verified during Spoke `JOIN`).
+  Keep Hub and Spokes on matching `WIRE_PROTO_VER` (`2`, verified during Spoke `JOIN`). Mixed XIAO and Waveshare `ESP32-C5` Hubs and Spokes interoperate 100% over `2.4 GHz` ESP-NOW.
 
 ---
 
-## 1. Local Build on Windows (`C:\esp` ESP-IDF v5.5.1)
+## 1. Local Build on Linux / macOS (`~/esp/esp-idf-v5.5.1` + `~/esp/esp-idf`)
 
-The PowerShell helper scripts configure Ninja, CMake, RISC-V GCC, and `ccache` directly (skipping slow `export.bat`), verify `_bss_end < 0x40820000`, and merge bootloader + partition table + app into `web/firmware/`:
+```bash
+# 1. Waveshare ESP32-C5-Zero (USB + Bluetooth Hub)
+bash firmware/tools/build_local_waveshare_c5_zero_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_zero_ble.sh [/dev/ttyACM0]
+
+# 2. Seeed Studio XIAO ESP32-C5 (USB + Bluetooth Hub)
+(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_usb && bash ../tools/ci_build.sh slaprf-xiao-c5.bin && cp build/slaprf-xiao-c5.bin ../../web/firmware/)
+(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_ble && bash ../tools/ci_build.sh slaprf-xiao-c5-ble.bin && cp build/slaprf-xiao-c5-ble.bin ../../web/firmware/)
+
+# 3. Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4 via ~/esp/esp-idf v5.5.6)
+bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]
+```
+
+---
+
+## 2. Local Build on Windows (`C:\esp` ESP-IDF v5.5.1)
 
 ```powershell
-# Default board (XIAO): USB Hub & Spoke + Bluetooth Hub images
-powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_ble.ps1
-
-# Waveshare ESP32-C5-Zero variants (own build dirs build-c5-zero)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local.ps1 -Board c5-zero
-powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_ble.ps1 -Board c5-zero
-```
-*(To also flash a connected board while preserving its existing `SLAPRF02` identity, append `-FlashPort COM3`, plus `-Board c5-zero` for that board; see the `usb-timer-debug-and-flash` skill.)*
-
----
-
-## 2. Local Build on macOS / Linux (`~/esp/esp-idf`)
-
-If `~/esp/esp-idf` is not yet installed, bootstrap it once in user space (zero `sudo` or Docker needed; see `dev-setup` skill):
-```bash
-mkdir -p ~/esp
-git clone -b v5.5.6 --depth 1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git ~/esp/esp-idf
-~/esp/esp-idf/install.sh esp32c5,esp32p4
-. ~/esp/esp-idf/export.sh
-python -m pip install cmake ninja pyserial
-```
-
-With ESP-IDF `v5.5.1` exported (`. ~/esp/esp-idf/export.sh`):
-
-```bash
-# 1. USB Hub & Spoke image (esp32c5; XIAO name shown — for the C5-Zero, configure with
-#    idf.py -DSLAPRF_BOARD=c5-zero -B build-c5-zero and output slaprf-c5-zero.bin)
-cd firmware/slaprf
-idf.py build
-bash ../tools/check_image.sh
-(cd build && python -m esptool --chip esp32c5 merge_bin -o ../../../web/firmware/slaprf-xiao-c5.bin @flash_args)
-
-# 2. Bluetooth Hub image (esp32c5)
-cd ../../firmware/slaprf_ble
-idf.py build
-bash ../tools/check_image.sh
-(cd build && python -m esptool --chip esp32c5 merge_bin -o ../../../web/firmware/slaprf-xiao-c5-ble.bin @flash_args)
-
-# 3. Waveshare ESP32-P4 PoE Ethernet Bridge image (esp32p4) — or run: bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]
-cd ../../firmware/slaprf_p4_poe_bridge
-idf.py set-target esp32p4
-idf.py build
-(cd build && python -m esptool --chip esp32p4 merge_bin -o ../../../web/firmware/slaprf-p4-poe-bridge.bin @flash_args)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local.ps1 [-FlashPort COM3]
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_ble.ps1 [-FlashPort COM6]
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_zero_usb.ps1 [-FlashPort COM5]
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_zero_ble.ps1 [-FlashPort COM5]
 ```
 
 ---
 
-## 3. Fetching CI Artifacts (Only After Local Verification or for Release Comparison)
-
-If ESP-IDF `v5.5.1` is not installed locally, push your branch or trigger `.github/workflows/firmware.yml` and download the verified artifacts straight into `web/firmware/`:
+## 3. Fetching CI Artifacts
 
 ```bash
-# Trigger CI build on current branch (after pushing)
-gh workflow run firmware.yml --ref $(git branch --show-current)
-
-# Watch until green, then download both merged .bin images
-gh run list --workflow=firmware.yml --limit 3
-gh run watch <RUN_ID> --exit-status
 gh run download <RUN_ID> -n firmware -D web/firmware
 gh run download <RUN_ID> -n firmware-ble -D web/firmware
+gh run download <RUN_ID> -n firmware-waveshare-c5-zero-usb -D web/firmware
+gh run download <RUN_ID> -n firmware-waveshare-c5-zero-ble -D web/firmware
+gh run download <RUN_ID> -n firmware-poe-bridge -D web/firmware
 ```
-*(CI builds the default XIAO images only — see Supported Boards.)*
 
-Note that `web/firmware/*.bin` is ignored by `.gitignore`, while `web/firmware/slaprf-xiao-c5.bin` is force-tracked. When intentionally updating the tracked USB image in git, stage with `git add -f web/firmware/slaprf-xiao-c5.bin` and run `go test ./internal/firmware/...` to verify `SLAPRF02` patching and SHA-256 repair.
+Note that `web/firmware/*.bin` is ignored by `.gitignore`, while `web/firmware/slaprf-xiao-c5.bin` is force-tracked. When intentionally updating the tracked XIAO USB image in git, stage with `git add -f web/firmware/slaprf-xiao-c5.bin` and run `go test ./internal/firmware/...`.

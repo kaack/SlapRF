@@ -15,14 +15,14 @@ The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/`
 
 - `docs-site/content/`:
   - `_index.md`: Docs landing page
-  - `getting-started/`: `installation.md`, `architecture.md`
-  - `hardware/`: `parts-and-assembly.md`, `flashing.md`, `status-leds.md`
-  - `journeys/`: `practice.md`, `multi-gate-splits.md`, `race-events.md`, `external-timers.md`
+  - `getting-started/`: `architecture.md`, `installation.md`, `supported-hardware.md`
+  - `hardware/`: `parts-and-assembly.md`, `flashing.md`, `status-leds.md`, `poe-bridge.md`
+  - `journeys/`: `practice.md`, `multi-gate-splits.md`, `ai-crossing-detection.md`, `race-events.md`, `external-timers.md`
   - `reference/`: `ui-reference.md`, `troubleshooting.md`, `api-reference/{rest,async}.md`
 - `docs-site/layouts/`:
-  - `_partials/theme-toggle.html` & `_partials/custom/head-end.html`: Custom 3-way (`Light` / `Auto` / `Dark`) theme switcher.
+  - `_partials/theme-toggle.html` & `_partials/custom/head-end.html`: Custom 3-way (`Light` / `Auto` / `Dark`) theme switcher and pre-paint `data-doc-board` sync (`slaprf.flasher.board`).
   - `_partials/custom/flasher-modal-template.html`: Shadow-DOM mount for the standalone WebSerial Firmware Flasher.
-  - `shortcodes/`: Custom Hugo shortcodes (`themed-image.html`, `web-flasher.html`, `api-spec-viewer.html`, `led-pattern.html`, `yes.html`, `no.html`).
+  - `shortcodes/`: Custom Hugo shortcodes (`themed-image.html`, `board-selector.html`, `board-only.html`, `web-flasher.html`, `api-spec-viewer.html`, `led-pattern.html`, `yes.html`, `no.html`, `unverified.html`).
 - `docs-site/static/`:
   - `images/`: Logos and paired light/dark hardware diagrams.
   - `specs/openapi.yaml` & `specs/asyncapi.yaml`: Interactive REST & WebSocket API specs.
@@ -49,8 +49,9 @@ The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/`
    {{< api-spec-viewer type="openapi" >}}
    {{< api-spec-viewer type="asyncapi" >}}
    ```
-4. **LED Blink Previews & Checkmarks**:
-   Use `{{< led-pattern ... >}}` on `hardware/status-leds.md` and `{{< yes >}}` / `{{< no >}}` in capability matrices.
+4. **Top-Level Board Switcher (`board-selector` + `board-only`) & LED Blink Previews (`led-pattern`)**:
+   - Place `{{< board-selector >}}` once below the lead paragraph on board-dependent pages (`parts-and-assembly.md`, `flashing.md`, `status-leds.md`, `troubleshooting.md`) and wrap per-board blocks in `{{< board-only id="xiao_c5" >}} ... {{< /board-only >}}` or `{{< board-only id="waveshare_c5_zero" >}} ... {{< /board-only >}}` (keep `##` headings outside `board-only` so `.TableOfContents` never duplicates headings). Selection syncs with `localStorage["slaprf.flasher.board"]` and `?board=<id>`.
+   - Use `{{< led-pattern ... >}}` on `hardware/status-leds.md` (supports `color="green|cyan|blue|amber|purple|white|red"` and `pulses="solid"` for `WS2812` RGB boards) and `{{< yes >}}` / `{{< no >}}` in capability matrices.
 5. **3-Way Theme Switcher Default (`Auto`)**:
    `theme-toggle.html` + `head-end.html` must default to **`Auto`** (tracking OS/browser `prefers-color-scheme: dark` live) whenever no explicit `"light"` or `"dark"` user override is stored.
 

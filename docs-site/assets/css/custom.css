@@ -596,23 +596,26 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   color: #b8c2d2 !important;
 }
 
-/* Primary key column: crisp semibold ink, single-line non-wrapping */
+/* Primary key column: crisp semibold ink, single-line non-wrapping, compact fit */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td:first-child {
   font-weight: 600 !important;
   color: var(--doc-text-strong) !important;
   white-space: nowrap !important;
+  width: 1%;
 }
 
-/* Centered icon/status columns */
+/* Centered icon/status columns: shrink-wrap to header/icon */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[style*="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[style*="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[align="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[align="center"] {
   text-align: center !important;
   vertical-align: middle !important;
+  width: 1%;
+  white-space: nowrap;
 }
 
-/* Right-aligned cost / numeric columns: crisp non-wrapping mono numerals */
+/* Right-aligned cost / numeric columns: crisp non-wrapping mono numerals, compact fit */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[style*="right"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[style*="right"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[align="right"],
@@ -620,6 +623,28 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   text-align: right !important;
   white-space: nowrap !important;
   font-family: "JetBrains Mono", ui-monospace, monospace !important;
+  width: 1%;
+}
+
+/* 4-column BOM & Enclosure tables (Part | Purpose | Example Source | Est. Cost):
+   Purpose (col 2) gets all remaining space; Example Source (col 3) shrink-wraps its link pills */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(2),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(2),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) td:nth-child(2) {
+  width: 100%;
+}
+
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(3),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(3),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) td:nth-child(3) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* Capability matrices with centered checkmark columns: Notes (last column) gets all remaining space */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[style*="center"]) td:last-child,
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[align="center"]) td:last-child {
+  width: 100%;
 }
 
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[style*="right"],
@@ -825,6 +850,47 @@ html.dark .hextra-tabs-toggle[data-state="selected"] {
   background-color: #222731 !important;
   color: #f8fafc !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Top-level synced Gate Timer Board Switcher & conditional board blocks */
+.doc-board-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin: 0.2rem 0 1.4rem;
+  padding: 0.55rem 0.75rem 0.55rem 1rem;
+  border-radius: 12px;
+  background-color: var(--doc-surface);
+  border: 1px solid var(--doc-border);
+  box-shadow: var(--doc-shadow-sm);
+}
+
+.doc-board-selector-label {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: var(--doc-text-muted);
+}
+
+.doc-board-selector div[role="tablist"] {
+  margin-bottom: 0 !important;
+}
+
+html:not([data-doc-board]) [data-board-only]:not([data-board-only~="xiao_c5"]),
+html[data-doc-board="xiao_c5"] [data-board-only]:not([data-board-only~="xiao_c5"]),
+html[data-doc-board="waveshare_c5_zero"] [data-board-only]:not([data-board-only~="waveshare_c5_zero"]) {
+  display: none !important;
+}
+
+.content > div:first-child + p + .doc-board-selector + h2,
+.content > h1 + p + .doc-board-selector + h2 {
+  margin-top: 0.25rem !important;
+  padding-top: 0 !important;
+  border-top: none !important;
 }
 
 /* =========================================================
@@ -1305,6 +1371,114 @@ html.dark .led-strip-box {
 .led-lamp.is-diag-5hz { animation: slaprf-led-50pct 200ms infinite step-end; }
 .led-lamp.is-fault-10hz { animation: slaprf-led-50pct 100ms infinite step-end; }
 .led-lamp.is-boot-reset { animation: slaprf-led-boot-reset 4800ms infinite step-end; }
+
+/* WS2812 Addressable RGB LED Package & Cadences (Waveshare ESP32-C5-Zero) */
+.led-pattern-card.is-ws2812 .led-smd-package {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+}
+
+.led-pattern-card.is-ws2812 .led-lamp {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+}
+
+.led-lamp.is-rgb-solid {
+  background-color: var(--led-on-bg);
+  box-shadow: var(--led-on-glow);
+  animation: none;
+}
+
+.led-lamp.is-rgb-2hz { animation: slaprf-led-50pct 500ms infinite step-end; }
+.led-lamp.is-rgb-1hz { animation: slaprf-led-50pct 1000ms infinite step-end; }
+.led-lamp.is-rgb-5hz { animation: slaprf-led-50pct 200ms infinite step-end; }
+.led-lamp.is-rgb-boot-reset { animation: slaprf-led-boot-reset 4800ms infinite step-end; }
+
+.led-pattern-card.is-color-green {
+  --led-on-bg: #22c55e;
+  --led-on-glow: 0 0 0 1px #16a34a, 0 0 9px 2px rgba(34, 197, 94, 0.72), 0 0 18px 4px rgba(34, 197, 94, 0.38);
+  --strip-accent: #16a34a;
+  --strip-fill: rgba(34, 197, 94, 0.16);
+}
+html.dark .led-pattern-card.is-color-green {
+  --strip-accent: #4ade80;
+  --strip-fill: rgba(74, 222, 128, 0.2);
+}
+
+.led-pattern-card.is-color-cyan {
+  --led-on-bg: #06b6d4;
+  --led-on-glow: 0 0 0 1px #0891b2, 0 0 9px 2px rgba(6, 182, 212, 0.72), 0 0 18px 4px rgba(34, 211, 238, 0.38);
+  --strip-accent: #0891b2;
+  --strip-fill: rgba(6, 182, 212, 0.16);
+}
+html.dark .led-pattern-card.is-color-cyan {
+  --led-on-bg: #22d3ee;
+  --strip-accent: #22d3ee;
+  --strip-fill: rgba(34, 211, 238, 0.2);
+}
+
+.led-pattern-card.is-color-blue {
+  --led-on-bg: #3b82f6;
+  --led-on-glow: 0 0 0 1px #2563eb, 0 0 9px 2px rgba(59, 130, 246, 0.75), 0 0 18px 4px rgba(59, 130, 246, 0.4);
+  --strip-accent: #2563eb;
+  --strip-fill: rgba(59, 130, 246, 0.16);
+}
+html.dark .led-pattern-card.is-color-blue {
+  --led-on-bg: #60a5fa;
+  --strip-accent: #60a5fa;
+  --strip-fill: rgba(96, 165, 250, 0.2);
+}
+
+.led-pattern-card.is-color-amber {
+  --led-on-bg: #f59e0b;
+  --led-on-glow: 0 0 0 1px #d97706, 0 0 9px 2px rgba(245, 158, 11, 0.72), 0 0 18px 4px rgba(251, 191, 36, 0.38);
+  --strip-accent: #d97706;
+  --strip-fill: rgba(245, 158, 11, 0.16);
+}
+html.dark .led-pattern-card.is-color-amber {
+  --led-on-bg: #fbbf24;
+  --strip-accent: #fbbf24;
+  --strip-fill: rgba(251, 191, 36, 0.2);
+}
+
+.led-pattern-card.is-color-purple {
+  --led-on-bg: #a855f7;
+  --led-on-glow: 0 0 0 1px #9333ea, 0 0 9px 2px rgba(168, 85, 247, 0.72), 0 0 18px 4px rgba(192, 132, 252, 0.38);
+  --strip-accent: #9333ea;
+  --strip-fill: rgba(168, 85, 247, 0.16);
+}
+html.dark .led-pattern-card.is-color-purple {
+  --led-on-bg: #c084fc;
+  --strip-accent: #c084fc;
+  --strip-fill: rgba(192, 132, 252, 0.2);
+}
+
+.led-pattern-card.is-color-white {
+  --led-on-bg: #ffffff;
+  --led-on-glow: 0 0 0 1px #94a3b8, 0 0 10px 3px rgba(255, 255, 255, 0.92), 0 0 20px 5px rgba(186, 230, 253, 0.65);
+  --strip-accent: #0284c7;
+  --strip-fill: rgba(14, 165, 233, 0.15);
+}
+html.dark .led-pattern-card.is-color-white {
+  --led-on-bg: #f8fafc;
+  --led-on-glow: 0 0 10px 3px rgba(248, 250, 252, 0.95), 0 0 22px 6px rgba(125, 211, 252, 0.55);
+  --strip-accent: #e2e8f0;
+  --strip-fill: rgba(226, 232, 240, 0.2);
+}
+
+.led-pattern-card.is-color-red {
+  --led-on-bg: #ef4444;
+  --led-on-glow: 0 0 0 1px #dc2626, 0 0 9px 2px rgba(239, 68, 68, 0.75), 0 0 18px 4px rgba(248, 113, 113, 0.42);
+  --strip-accent: #dc2626;
+  --strip-fill: rgba(239, 68, 68, 0.16);
+}
+html.dark .led-pattern-card.is-color-red {
+  --led-on-bg: #f87171;
+  --strip-accent: #f87171;
+  --strip-fill: rgba(248, 113, 113, 0.2);
+}
 
 
 /* =========================================================

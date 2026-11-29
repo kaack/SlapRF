@@ -1,0 +1,9 @@
+{{- $id := .Get "id" | default "xiao_c5" -}}
+{{- $inline := .Get "inline" | default "false" -}}
+{{- if eq $inline "true" -}}
+<span class="doc-board-only" data-board-only="{{ $id }}">{{ .Inner | .Page.RenderString }}</span>
+{{- else -}}
+<div class="doc-board-only" data-board-only="{{ $id }}">
+{{ .Inner | .Page.RenderString (dict "display" "block") }}
+</div>
+{{- end -}}

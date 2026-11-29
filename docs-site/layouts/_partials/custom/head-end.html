@@ -12,8 +12,16 @@
       var m = localStorage.getItem("color-theme");
       document.documentElement.dataset.docThemeMode =
         m === "light" || m === "dark" ? m : "system";
+      var qb = new URLSearchParams(location.search).get("board");
+      var sb = qb || localStorage.getItem("slaprf.flasher.board");
+      document.documentElement.dataset.docBoard =
+        sb === "waveshare_c5_zero" ? "waveshare_c5_zero" : "xiao_c5";
+      if (qb === "xiao_c5" || qb === "waveshare_c5_zero") {
+        localStorage.setItem("slaprf.flasher.board", qb);
+      }
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
+      document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
   <script defer src="{{ $themeJs.RelPermalink }}" integrity="{{ $themeJs.Data.Integrity }}"></script>
@@ -25,13 +33,18 @@
   {{- end -}}
 {{- end -}}
 {{- if .HasShortcode "web-flasher" -}}
+{{- $dfVer := now.Unix -}}
+{{- if fileExists "static/js/docs-flasher.js" -}}
+  {{- $dfStat := os.Stat "static/js/docs-flasher.js" -}}
+  {{- $dfVer = $dfStat.ModTime.UnixNano -}}
+{{- end -}}
 <meta
   data-slaprf-flasher-config="1"
   data-firmware-base="{{ $fwBase }}"
-  data-css-url="{{ "js/docs-flasher.css" | relURL }}?v={{ now.Unix }}"
+  data-css-url="{{ "js/docs-flasher.css" | relURL }}?v={{ $dfVer }}"
 />
 {{ partial "custom/flasher-modal-template.html" . }}
-<script src="{{ "js/docs-flasher.js" | relURL }}?v={{ now.Unix }}" defer></script>
+<script src="{{ "js/docs-flasher.js" | relURL }}?v={{ $dfVer }}" defer></script>
 {{- end -}}
 {{- if .HasShortcode "voice-tester" -}}
 {{- $vtStat := os.Stat "static/js/docs-voice-tester.js" -}}

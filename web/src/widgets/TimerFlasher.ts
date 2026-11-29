@@ -84,6 +84,9 @@ function storeBoard(board: TimerBoard): void {
   } catch {
     // Storage unavailable (private mode).
   }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("slaprf:board-change", { detail: board }));
+  }
 }
 
 function loadStoredAntenna(): AntennaMode {
@@ -535,6 +538,16 @@ export class TimerFlasher extends Component {
       this.antennaMode = readAnt;
       storeAntennaMode(readAnt);
     }
+    this.slideDir = "none";
+    this.render();
+  }
+
+  /** Re-reads stored board, antenna, and Hub link preferences (used when opening the Docs Flasher modal). */
+  public syncStoredPrefs(): void {
+    if (this.busy) return;
+    this.board = loadStoredBoard();
+    this.antennaMode = loadStoredAntenna();
+    this.hubLink = loadStoredHubLink();
     this.slideDir = "none";
     this.render();
   }

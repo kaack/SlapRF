@@ -37,6 +37,14 @@ class DocsFlasherModal {
 
     const shadow = this.host.attachShadow({ mode: "open" });
 
+    // Synchronously hide the closed modal backdrop inside Shadow DOM before the external
+    // docs-flasher.css stylesheet finishes downloading, preventing a flash of unstyled modal on navigation.
+    const guardStyle = document.createElement("style");
+    guardStyle.textContent =
+      ":host{position:fixed;inset:0;width:0;height:0;overflow:visible;z-index:9999;pointer-events:none}" +
+      ".df-modal-backdrop:not([data-open='true']){display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important}";
+    shadow.appendChild(guardStyle);
+
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = cssUrl;
@@ -157,6 +165,7 @@ class DocsFlasherModal {
   public async open(initialRole?: "hub" | "spoke" | "poe_bridge"): Promise<void> {
     await this.cssReady;
     this.ensureMounted();
+    this.flasher?.syncStoredPrefs();
     if (initialRole && this.flasher) {
       this.flasher.selectRole(initialRole);
     }

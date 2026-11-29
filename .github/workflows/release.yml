@@ -43,6 +43,18 @@ jobs:
           name: firmware-ble
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-C5-Zero USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Zero Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-ble
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -138,6 +150,18 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: firmware-ble
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Zero USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Zero Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-ble
           path: web/firmware
 
       - name: Download compiled PoE Bridge firmware image
@@ -241,6 +265,18 @@ jobs:
           name: firmware-ble
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-C5-Zero USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Zero Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-ble
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -297,6 +333,8 @@ jobs:
           files: |
             web/firmware/slaprf-xiao-c5.bin
             web/firmware/slaprf-xiao-c5-ble.bin
+            web/firmware/slaprf-waveshare-c5-zero-usb.bin
+            web/firmware/slaprf-waveshare-c5-zero-ble.bin
             web/firmware/slaprf-p4-poe-bridge.bin
             dist/slaprf-*
           fail_on_unmatched_files: true

@@ -5,8 +5,11 @@ weight: 1
 
 Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts with no soldering or custom PCBs required, and fits inside a compact 3D-printed case for field durability.
 
+{{< board-selector >}}
+
 ## Bill of Materials
 
+{{< board-only id="xiao_c5" >}}
 One Seeed Studio XIAO ESP32-C5 draws under `100 mA` at `5 V` (`0.5 W`), so a compact `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
 
 | Part | Purpose | Example Source | Est. Cost |
@@ -15,6 +18,19 @@ One Seeed Studio XIAO ESP32-C5 draws under `100 mA` at `5 V` (`0.5 W`), so a com
 | 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
 | Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+One Waveshare ESP32-C5-Zero draws roughly `100 mA` average at `5 V` with `+20 dBm` 2.4 GHz TX peaks up to `350 mA`. Use a regulated `5 V / 500 mA` (or higher) USB-C BEC so `2.4 GHz` transmit bursts never sag the `3.3 V` rail.
+
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm) | \$6.99 |
+| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna) | \$3.00 - \$6.00 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+{{< /board-only >}}
 
 ### Example Track Costs
 
@@ -24,15 +40,27 @@ One Seeed Studio XIAO ESP32-C5 draws under `100 mA` at `5 V` (`0.5 W`), so a com
 | 3-Gate Bluetooth | 1 Bluetooth Hub + 2 Spokes (`T1`, `T2`) | \$69 - \$105 |
 | 3-Gate Wired USB | 1 USB Hub (laptop-powered) + 3 Spokes (`T1`-`T3`) | \$76 - \$112 |
 
+> [!TIP]
+> You can mix **Seeed Studio XIAO ESP32-C5** and **Waveshare ESP32-C5-Zero** timers on the same course (for example, a Waveshare Hub with XIAO Spokes, or a XIAO Hub with Waveshare Spokes) when all boards run the same SlapRF firmware version.
+
 ## Board Layout
 
+{{< board-only id="xiao_c5" >}}
 Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL antenna connector, `BOOT` button (`B`), and `RESET` button (`R`) on the XIAO ESP32-C5:
 
 {{< themed-image light="/images/xiao-c5-board-guide.jpg" dark="/images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), `WS2812` RGB status LED (`GPIO27`), `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
+
+{{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
+{{< /board-only >}}
 
 ## Hardware Assembly
 
-The setup below shows the barebones way to put a gate timer together using a USB-C adapter and a spare LiPo pack. While barebones wiring works right away for testing, we recommend buying or 3D printing an enclosure (see [Recommended Cases](#recommended-cases) below) to protect the XIAO board and U.FL antenna from prop strikes, dust, and wet grass on the course.
+{{< board-only id="xiao_c5" >}}
+The setup below shows how to assemble a XIAO ESP32-C5 gate timer with a `5 V` USB-C adapter and a spare LiPo pack. Enclose the board and U.FL antenna in a 3D-printed case (see [Recommended Cases](#recommended-cases)) to protect them from prop strikes, dust, and wet grass.
 
 ```mermaid
 flowchart LR
@@ -60,30 +88,84 @@ Align the included dual-band (`2.4 / 5 GHz`) U.FL antenna plug flat over the gol
 {{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="XIAO ESP32-C5 U.FL Antenna Socket" >}}
 
 > [!WARNING]
-> Always snap on the U.FL antenna before applying power. Operating without the antenna severely reduces both 5.8 GHz VTX sensitivity and 2.4 GHz wireless range.
+> Always snap on the U.FL antenna before applying power. Operating without the antenna reduces both 5.8 GHz VTX sensitivity and 2.4 GHz wireless range.
 
 ### Flash Firmware
 
-Connect one XIAO ESP32-C5 at a time over USB-C to your phone (in the SlapRF Android app) or computer and flash its role using the in-app **Flasher** or the [Flashing Firmware](flashing) page. Mark each board (`H1`, `T1`, `T2`, `T3`) with tape or a paint pen so placement at the field takes seconds.
+Connect one XIAO ESP32-C5 at a time over USB-C to your phone (in the SlapRF Android app) or computer and flash its role using the in-app **Flasher** or the [Flashing Firmware](flashing) page. Mark each board (`H1`, `T1`, `T2`, `T3`) with tape or a paint pen for quick field setup.
 
 ### Connect Power
 
 Plug a 3S-6S LiPo battery into the XT60-to-USB-C adapter, then connect the short USB-C cable to the XIAO ESP32-C5. Set the timer flat on the ground centered inside the gate opening.
 
 {{% /steps %}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+The Waveshare ESP32-C5-Zero includes an onboard `2.4 / 5 GHz` ceramic antenna controlled by an electronic RF switch (`GPIO26`), so it works out of the box with no external antenna attached. For wider gates or longer `2.4 GHz` Spoke links, snap a dual-band `IPEX-1` (`U.FL`) antenna onto the gold socket and select **External U.FL / IPEX** when flashing.
+
+```mermaid
+flowchart LR
+    subgraph Power["Field Power"]
+        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+        BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
+    end
+
+    subgraph Timer["SlapRF Gate Timer"]
+        ZERO["<b>ESP32-C5-Zero</b><br/>Built-in Ceramic RF"]
+        Ant["<b>IPEX-1 Antenna</b><br/>Optional External"]
+    end
+
+    LiPo -->|"XT60"| BEC
+    BEC -->|"Short USB-C"| ZERO
+    ZERO -.-|"Optional GPIO26 High"| Ant
+```
+
+{{% steps %}}
+
+### Choose Antenna Path
+
+Leave the `IPEX-1` socket empty to use the built-in red ceramic antenna (`Onboard ceramic` default), or press a `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna plug straight down onto the gold socket until it clicks.
+
+{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+
+> [!IMPORTANT]
+> Match your Flasher setting to your physical antenna. Selecting **External U.FL / IPEX** drives `GPIO26` High, disconnecting the onboard ceramic antenna. Never select **External U.FL / IPEX** unless an antenna is plugged into the `IPEX-1` socket.
+
+### Flash Firmware
+
+Connect one Waveshare ESP32-C5-Zero at a time over USB-C, open **Flasher** (or [Flashing Firmware](flashing?board=waveshare_c5_zero)), select **Waveshare ESP32-C5-Zero** in Step 3, choose **Onboard ceramic** or **External U.FL / IPEX**, and flash its role (`H1` or `T1`-`T6`).
+
+### Connect Power
+
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-Zero. The `WS2812` RGB LED lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+
+{{% /steps %}}
+{{< /board-only >}}
 
 ## Recommended Cases
 
-Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. If you do not own a 3D printer, local print shops or online print services can print these STL/3MF files in PETG, ASA, or TPU for a few dollars:
+{{< board-only id="xiao_c5" >}}
+Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Local print shops or online print services can print these STL/3MF files in PETG, ASA, or TPU:
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Compact XIAO Case | Minimal snap-fit case with a USB-C cutout and dedicated internal space for the included Seeed U.FL antenna. Pair with your external USB-C adapter and LiPo pack. | [MakerWorld #3567817](https://makerworld.com/en/models/3567817-xaio-esp32-c5-case-with-usb-slot-and-antenna-hole) |
-| Biscuit 18650 Tube | All-in-one rugged tube enclosure that houses the XIAO ESP32-C5, internal antenna, and an integrated `18650` battery compartment in a single unit. | [MakerWorld #2612343](https://makerworld.com/en/models/2612343-biscuit-diy-node-tube-case-seeed-xiao-esp32-c5) |
-| More XIAO C5 Cases | Community enclosures, mounts, and gate clips designed for the Seeed Studio XIAO ESP32-C5 form factor. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=xiao+esp32-c5) |
+| Compact XIAO Case | Minimal snap-fit case with a USB-C cutout and internal space for the included Seeed U.FL antenna. Pair with your external USB-C adapter and LiPo pack. | [MakerWorld #3567817](https://makerworld.com/en/models/3567817-xaio-esp32-c5-case-with-usb-slot-and-antenna-hole) |
+| Biscuit 18650 Tube | All-in-one tube enclosure that houses the XIAO ESP32-C5, internal antenna, and an integrated `18650` battery compartment in one unit. | [MakerWorld #2612343](https://makerworld.com/en/models/2612343-biscuit-diy-node-tube-case-seeed-xiao-esp32-c5) |
+| More XIAO C5 Cases | Community enclosures, mounts, and gate clips designed for the `21.0 x 17.8 mm` Seeed Studio XIAO ESP32-C5 form factor. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=xiao+esp32-c5) |
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer than the `ESP32-S3-Zero` and `ESP32-C6-Zero` to fit the ceramic antenna and `IPEX-1` socket. Order the **unsoldered** version without pin headers and print an enclosure made specifically for the ESP32-C5-Zero in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| Built-In Antenna Case | Compact two-piece case for the pinless ESP32-C5-Zero using its onboard ceramic antenna, with a USB-C opening, working `BOOT` button, and RGB LED window. | [MakerWorld #3527817](https://makerworld.com/en/models/3527817-waveshare-esp32-c5-zero-case) |
+| External Antenna Case | Modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing, an external `SMA` antenna bulkhead mount, and a USB-C cutout. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
+{{< /board-only >}}
 
 ## Track Placement
 
-Center each gate timer on the ground at the base of its gate with the flat antenna element facing upward toward the flight path. Keep pilot pits and powered VTX benches at least 5 to 10 meters away from active gates so parked quads do not hold channel RSSI elevated.
+Center each gate timer on the ground at the base of its gate with the antenna facing upward toward the flight path. Keep pilot pits and powered VTX benches at least 5 to 10 meters away from active gates so parked quads do not hold channel RSSI elevated.
 
-On tight technical courses where an adjacent lane passes right beside a gate, placing the XIAO inside a shallow open-top metal cup or foil-lined tray shields side-lobe RF energy so only direct overhead passes register a peak.
+On tight technical courses where an adjacent lane passes right beside a gate, placing the timer inside a shallow open-top metal cup or foil-lined tray shields side-lobe RF energy so only direct overhead passes register a peak.

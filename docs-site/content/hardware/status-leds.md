@@ -3,14 +3,25 @@ title: Status LED Patterns
 weight: 3
 ---
 
-Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (`GPIO27`) from an independent `10 ms` hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.
+Every SlapRF gate timer drives its onboard status LED (`GPIO27`) from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
 
-Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.
+{{< board-selector >}}
+
+{{< board-only id="xiao_c5" >}}
+The Seeed Studio XIAO ESP32-C5 uses a single yellow `0603` user LED (`L`, top-right beside USB-C), encoding operational state into crisp pulse rhythms:
 
 {{< themed-image light="/images/xiao-c5-led.jpg" dark="/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+The Waveshare ESP32-C5-Zero uses an addressable `WS2812` RGB LED (`GPIO27`, below the `R` button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:
+
+{{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero WS2812 RGB LED Location" >}}
+{{< /board-only >}}
 
 ## Normal Operation
 
+{{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="hub-active"
   title="Hub Ready & Active"
@@ -34,9 +45,39 @@ The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a
 >}}
 The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last `2.5 s`, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub.
 {{< /led-pattern >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+{{< led-pattern
+  id="rgb-solid"
+  color="green"
+  title="Hub Ready & Active (Solid Green)"
+  roles="USB Hub · Connected Bluetooth Hub"
+  summary="Steady green (continuous ON)"
+  timing="Solid green while ready (zero RMT bus traffic during sweeps)"
+  window="2000"
+  pulses="solid"
+>}}
+The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, solid green lights immediately after boot. On a Bluetooth Hub, solid green lights as soon as your paired phone or laptop connects and authenticates.
+{{< /led-pattern >}}
+
+{{< led-pattern
+  id="rgb-solid"
+  color="cyan"
+  title="Spoke Joined & Synced (Solid Cyan)"
+  roles="Spoke (T1 to T6)"
+  summary="Steady cyan (continuous ON)"
+  timing="Solid cyan while locked onto Hub beacon"
+  window="2000"
+  pulses="solid"
+>}}
+The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last `2.5 s`, synchronized its TDMA slot, and is streaming 5.8 GHz RSSI sweeps. Solid cyan distinguishes Spokes from the solid green Hub (`H1`).
+{{< /led-pattern >}}
+{{< /board-only >}}
 
 ## Pairing & Search
 
+{{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="ble-pairing"
   title="Bluetooth Hub: Pairing Mode (Unclaimed)"
@@ -74,9 +115,54 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 {{< /led-pattern >}}
 
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+{{< led-pattern
+  id="rgb-2hz"
+  color="blue"
+  title="Bluetooth Hub: Pairing Mode (2 Hz Blue Blink)"
+  roles="Bluetooth Hub"
+  summary="Blue 2 Hz blink (250 ms ON · 250 ms OFF)"
+  timing="250 ms ON · 250 ms OFF (500 ms cycle)"
+  window="2000"
+  pulses="0-250,500-750,1000-1250,1500-1750"
+>}}
+The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open **Network** in the SlapRF app and connect; the LED turns solid green once claimed.
+{{< /led-pattern >}}
+
+{{< led-pattern
+  id="rgb-1hz"
+  color="amber"
+  title="Waiting for Link (1 Hz Amber Blink)"
+  roles="Spoke Searching · Paired Bluetooth Hub Disconnected"
+  summary="Amber 1 Hz slow blink (500 ms ON · 500 ms OFF)"
+  timing="500 ms ON · 500 ms OFF (1000 ms cycle)"
+  window="2000"
+  pulses="0-500,1000-1500"
+>}}
+On a Spoke (`T1`-`T6`), the board is searching for Hub `H1` over 2.4 GHz ESP-NOW (turning solid cyan once joined). On a claimed Bluetooth Hub (`H1`), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect (turning solid green once connected).
+{{< /led-pattern >}}
+
+{{< led-pattern
+  id="rgb-boot-reset"
+  color="blue"
+  title="Clear Bluetooth Pairing (Hold BOOT for 3.0 s)"
+  roles="Bluetooth Hub"
+  summary="Solid blue while holding BOOT -> 800 ms rapid blue flash -> 2 Hz Pairing Mode"
+  timing="Hold BOOT 3.0 s (Solid Blue) -> 60 ms ON / 60 ms OFF burst (800 ms) -> Pairing Mode"
+  window="4800"
+  pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
+>}}
+To pair a claimed Bluetooth Hub with a different phone or laptop, hold the top-left `BOOT` button (`B`, `GPIO28`) while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
+{{< /led-pattern >}}
+
+{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< /board-only >}}
 
 ## Diagnostics & Faults
 
+{{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="identify"
   title="Identify Timer (Find My Gate)"
@@ -112,3 +198,45 @@ Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` s
 >}}
 The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok`). Unplug power for 5 seconds, verify stable `5 V` supply voltage, and re-flash the latest SlapRF firmware if the strobe continues.
 {{< /led-pattern >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+{{< led-pattern
+  id="rgb-5hz"
+  color="white"
+  title="Identify Timer (5 Hz Bright White Strobe)"
+  roles="All Boards"
+  summary="Bright white 5 Hz strobe (100 ms ON · 100 ms OFF)"
+  timing="100 ms ON · 100 ms OFF (200 ms cycle)"
+  window="2000"
+  pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
+>}}
+Triggered when you click **Identify** on a timer in the SlapRF UI to spot which physical gate timer corresponds to `H1`, `T1`, or `T2` across the field.
+{{< /led-pattern >}}
+
+{{< led-pattern
+  id="rgb-2hz"
+  color="purple"
+  title="Live Spectrum / Debug Stream Active (2 Hz Purple Blink)"
+  roles="All Boards"
+  summary="Purple 2 Hz blink (250 ms ON · 250 ms OFF)"
+  timing="250 ms ON · 250 ms OFF (500 ms cycle)"
+  window="2000"
+  pulses="0-250,500-750,1000-1250,1500-1750"
+>}}
+Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB or Bluetooth console.
+{{< /led-pattern >}}
+
+{{< led-pattern
+  id="rgb-5hz"
+  color="red"
+  title="5.8 GHz Radio Self-Check Fault (5 Hz Red Blink)"
+  roles="All Boards"
+  summary="Red 5 Hz fast blink (100 ms ON · 100 ms OFF)"
+  timing="100 ms ON · 100 ms OFF continuous (200 ms cycle)"
+  window="2000"
+  pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
+>}}
+The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok`). Unplug power for 5 seconds, connect to a regulated `5 V / 500 mA` supply, and re-flash the latest SlapRF firmware if the red blink continues.
+{{< /led-pattern >}}
+{{< /board-only >}}

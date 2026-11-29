@@ -1,15 +1,14 @@
-# Compiled firmware image
+# Compiled Firmware Images
 
-CI (`.github/workflows/firmware.yml`) builds the `firmware/slaprf/` ESP-IDF project and drops the merged flash image here as `slaprf-xiao-c5.bin` before building the web app and the release. Locally, `firmware/tools/build_local.ps1` writes the same file.
+CI (`.github/workflows/firmware.yml`) builds all standalone firmware projects and stages the merged `0x0` flash images here before building the web app, desktop binaries, Android APK, and GitHub Releases:
 
-- The web flasher fetches `./firmware/slaprf-xiao-c5.bin` and patches the `SLAPRF02` config block in the browser.
-- If the image is missing (for example a local dev checkout without ESP-IDF), the build falls back to a placeholder image that flashes but doesn't run.
+| File | Source Project | Purpose |
+| :--- | :--- | :--- |
+| `slaprf-xiao-c5.bin` | `firmware/slaprf_xiao_c5_usb/` | Seeed Studio XIAO ESP32-C5 USB Hub (`H1`) & Spoke (`T1`-`T6`). Force-tracked in git so clean checkouts always flash real firmware. |
+| `slaprf-xiao-c5-ble.bin` | `firmware/slaprf_xiao_c5_ble/` | Seeed Studio XIAO ESP32-C5 Bluetooth Hub (`H1`). |
+| `slaprf-waveshare-c5-zero-usb.bin` | `firmware/slaprf_waveshare_c5_zero_usb/` | Waveshare ESP32-C5-Zero USB Hub (`H1`) & Spoke (`T1`-`T6`). |
+| `slaprf-waveshare-c5-zero-ble.bin` | `firmware/slaprf_waveshare_c5_zero_ble/` | Waveshare ESP32-C5-Zero Bluetooth Hub (`H1`). |
+| `slaprf-p4-poe-bridge.bin` | `firmware/slaprf_p4_poe_bridge/` | Waveshare `ESP32-P4-WIFI6-POE-ETH` PoE Ethernet serial bridge (`:5480`). |
 
-`slaprf-xiao-c5.bin` is committed (force-added despite the `*.bin` ignore rule) so dev checkouts flash real firmware; CI overwrites it with a fresh build.
-## Bluetooth Hub image (optional)
-
-CI also builds `firmware/slaprf_ble/` into `slaprf-xiao-c5-ble.bin` (same layout and the same `SLAPRF02` block). When it is present here, the flasher offers **Hub connection: Bluetooth** for the Hub role and patches this image instead (role forced to Hub). When it is missing, the Bluetooth option is shown disabled; there is no placeholder for it.
-
-## ESP32-P4 PoE Bridge image
-
-CI builds `firmware/slaprf_p4_poe_bridge/` into `slaprf-p4-poe-bridge.bin` (locally built by `firmware/tools/build_local_p4.sh` and force-tracked alongside `slaprf-xiao-c5.bin` and `slaprf-xiao-c5-ble.bin` so dev checkouts and CI verification serve all three compiled images).
+- The web flasher fetches `./firmware/<image>.bin` and patches the 160-byte `SLAPRF02` config block (including byte `[131]` `antenna_mode` for boards with an RF switch) in the browser.
+- If `slaprf-xiao-c5.bin` is missing on a minimal build, `cmd/build-web` falls back to a synthetic placeholder image; optional board/BLE images have no placeholder and disable their selector option when absent.

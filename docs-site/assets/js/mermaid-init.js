@@ -250,18 +250,23 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".mermaid").forEach((el) => observer.observe(el));
 
   let timeout;
+  let prevClass = document.documentElement.className;
   new MutationObserver(() => {
     clearTimeout(timeout);
     timeout = setTimeout(() => {
-      document.querySelectorAll(".mermaid[data-processed]").forEach((el) => {
-        el.innerHTML = el.dataset.original;
-        el.removeAttribute("data-processed");
-        el.removeAttribute("data-polished");
-      });
+      const classChanged = document.documentElement.className !== prevClass;
+      prevClass = document.documentElement.className;
+      if (classChanged) {
+        document.querySelectorAll(".mermaid[data-processed]").forEach((el) => {
+          el.innerHTML = el.dataset.original;
+          el.removeAttribute("data-processed");
+          el.removeAttribute("data-polished");
+        });
+      }
       renderVisible();
-    }, 120);
+    }, 60);
   }).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class"],
+    attributeFilter: ["class", "data-doc-board"],
   });
 });

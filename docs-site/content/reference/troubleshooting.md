@@ -5,18 +5,26 @@ weight: 3
 
 Quick diagnostics and fixes for USB flashing, wireless connectivity, power supplies, and gate detection.
 
+{{< board-selector >}}
+
 ## USB & Flashing
 
 ### USB Port Missing
 
-If the XIAO ESP32-C5 does not appear in the browser serial port chooser:
+If your `ESP32-C5` board does not appear in the browser serial port chooser:
 
 1. Swap to a known USB-C data cable (many bundled cables are charge-only with no data wires).
 2. Plug directly into your Android phone (using the SlapRF app) or a computer USB port rather than an unpowered hub or dock (use desktop Chrome, Edge, or Opera if flashing from a web browser).
 3. On Linux, confirm your user is in the `dialout` or `uucp` group so `/dev/ttyACM0` can be opened.
-4. If a board is unresponsive, hold the tiny `BOOT` button (`B`, bottom-right of the XIAO) while plugging in USB-C, release `BOOT`, and click **Flash to USB**:
+4. If a board is unresponsive, hold the tiny `BOOT` button (`B`) while plugging in USB-C, release `BOOT`, and click **Flash to USB**:
 
+{{< board-only id="xiao_c5" >}}
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< /board-only >}}
 
 ### Interrupted Flash
 
@@ -54,9 +62,18 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 
 1. Power on the Hub (`H1`) first and verify it is online.
 2. Re-flash the Hub and all Spokes from the same SlapRF release so their ESP-NOW packet versions match.
-3. Check that the snap-on U.FL antenna is firmly seated on both boards and that no two Spokes share the same slot ID (`T1`-`T6`):
+3. Check the `2.4 / 5 GHz` antenna setup on both boards and verify that no two Spokes share the same slot ID (`T1`-`T6`):
 
+{{< board-only id="xiao_c5" >}}
 {{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="XIAO ESP32-C5 U.FL Antenna Socket" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+> [!IMPORTANT]
+> On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** (`GPIO26` Low) when the `IPEX-1` socket is empty, or **External U.FL / IPEX** (`GPIO26` High) only when an external antenna is snapped onto `IPEX-1`.
+
+{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+{{< /board-only >}}
 
 ### Power Bank Shutoff
 

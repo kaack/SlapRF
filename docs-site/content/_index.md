@@ -13,7 +13,7 @@ SlapRF consists of two parts that you can use together or separately:
 | Component | Summary |
 | :--- | :--- |
 | SlapRF App | Native timing and race control app for Android, iOS, iPadOS, Windows, macOS, and Linux. |
-| SlapRF Hardware | DIY 5.8 GHz gate timers built from Seeed Studio XIAO ESP32-C5 boards with zero soldering or custom PCBs. |
+| SlapRF Hardware | DIY 5.8 GHz gate timers built from Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero boards with zero soldering or custom PCBs. |
 
 > [!IMPORTANT]
 > The SlapRF Timing Application and SlapRF Gate Hardware are tuned to work together, especially for wireless multi-gate section split timing. Support for RotorHazard and ImmersionRC LapRF 8-Way is included for pilots and clubs who already own those systems.
@@ -22,11 +22,12 @@ SlapRF consists of two parts that you can use together or separately:
 
 {{< cards >}}
   {{< card link="getting-started/installation" title="Install the App" icon="download" subtitle="Download and run SlapRF on Android, iOS, iPadOS, Windows, macOS, or Linux." >}}
+  {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 gate timer boards, the ESP32-P4 PoE Bridge, and external timers." >}}
   {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
-  {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble battery-powered XIAO ESP32-C5 gate timers with zero soldering." >}}
+  {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble battery-powered ESP32-C5 gate timers with zero soldering." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
   {{< card link="hardware/poe-bridge" title="PoE Ethernet Bridge" icon="server" subtitle="Run power and 100 Hz gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
-  {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live blinking animations and timing strips for every XIAO LED pattern." >}}
+  {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
   {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}
   {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the course to measure S1, S2, and S3 section splits." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
@@ -39,6 +40,6 @@ SlapRF consists of two parts that you can use together or separately:
 
 | Timing System | Bluetooth | USB | LAN | Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. Seeed Studio XIAO ESP32-C5 Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
+| SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
 | RotorHazard | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to RotorHazard servers over Wi-Fi / Ethernet (`HTTP` / `Socket.IO` `:5000`) or standalone RotorHazard USB serial nodes (`115200` / `921600` baud). |
 | LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC LapRF 8-Way pucks over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |

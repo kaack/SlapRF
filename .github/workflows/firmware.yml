@@ -1,9 +1,12 @@
 name: Build Firmware
 
-# Builds the firmware/slaprf ESP-IDF project for the Seeed XIAO ESP32-C5 and publishes the merged
-# flash image (bootloader + partition table + app) as `slaprf-xiao-c5.bin`. A separate job builds
-# the Bluetooth Hub project (firmware/slaprf_ble) into `slaprf-xiao-c5-ble.bin` (artifact
-# `firmware-ble`).
+# Builds the standalone ESP32-C5 gate timer firmware projects (ESP-IDF v5.5.1) and the ESP32-P4
+# PoE Ethernet Bridge project (ESP-IDF v5.5.6):
+#   - firmware/slaprf_xiao_c5_usb              -> slaprf-xiao-c5.bin              (artifact: firmware)
+#   - firmware/slaprf_xiao_c5_ble              -> slaprf-xiao-c5-ble.bin          (artifact: firmware-ble)
+#   - firmware/slaprf_waveshare_c5_zero_usb    -> slaprf-waveshare-c5-zero-usb.bin (artifact: firmware-waveshare-c5-zero-usb)
+#   - firmware/slaprf_waveshare_c5_zero_ble    -> slaprf-waveshare-c5-zero-ble.bin (artifact: firmware-waveshare-c5-zero-ble)
+#   - firmware/slaprf_p4_poe_bridge            -> slaprf-p4-poe-bridge.bin        (artifact: firmware-poe-bridge)
 # Called by the Pages and Release workflows so the web flasher and release ship real firmware;
 # also runs on its own whenever firmware sources change.
 
@@ -21,7 +24,7 @@ on:
 
 jobs:
   build:
-    name: Build firmware
+    name: Build XIAO ESP32-C5 USB firmware
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,26 +34,23 @@ jobs:
         with:
           esp_idf_version: v5.5.1
           target: esp32c5
-          path: firmware/slaprf
-          command: bash ../tools/ci_build.sh
+          path: firmware/slaprf_xiao_c5_usb
+          command: bash ../tools/ci_build.sh slaprf-xiao-c5.bin
 
       - name: Check config block is present
         run: |
-          bin="firmware/slaprf/build/slaprf-xiao-c5.bin"
+          bin="firmware/slaprf_xiao_c5_usb/build/slaprf-xiao-c5.bin"
           grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
           ls -l "$bin"
 
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: firmware/slaprf/build/slaprf-xiao-c5.bin
+          path: firmware/slaprf_xiao_c5_usb/build/slaprf-xiao-c5.bin
           if-no-files-found: error
 
-  # Bluetooth Hub image: firmware/slaprf_ble, same pinned ESP-IDF and the same merged layout
-  # (bootloader + partition table + app with the SLAPRF02 block), published as
-  # `slaprf-xiao-c5-ble.bin` in its own `firmware-ble` artifact.
   build-ble:
-    name: Build Bluetooth Hub firmware
+    name: Build XIAO ESP32-C5 Bluetooth Hub firmware
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,19 +60,71 @@ jobs:
         with:
           esp_idf_version: v5.5.1
           target: esp32c5
-          path: firmware/slaprf_ble
-          command: idf.py build && bash ../tools/check_image.sh && cd build && python -m esptool --chip esp32c5 merge_bin -o slaprf-xiao-c5-ble.bin @flash_args
+          path: firmware/slaprf_xiao_c5_ble
+          command: bash ../tools/ci_build.sh slaprf-xiao-c5-ble.bin
 
       - name: Check config block is present
         run: |
-          bin="firmware/slaprf_ble/build/slaprf-xiao-c5-ble.bin"
+          bin="firmware/slaprf_xiao_c5_ble/build/slaprf-xiao-c5-ble.bin"
           grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
           ls -l "$bin"
 
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-ble
-          path: firmware/slaprf_ble/build/slaprf-xiao-c5-ble.bin
+          path: firmware/slaprf_xiao_c5_ble/build/slaprf-xiao-c5-ble.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-zero-usb:
+    name: Build Waveshare ESP32-C5-Zero USB firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_zero_usb
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-zero-usb.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_zero_usb/build/slaprf-waveshare-c5-zero-usb.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-usb
+          path: firmware/slaprf_waveshare_c5_zero_usb/build/slaprf-waveshare-c5-zero-usb.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-zero-ble:
+    name: Build Waveshare ESP32-C5-Zero Bluetooth Hub firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_zero_ble
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-zero-ble.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_zero_ble/build/slaprf-waveshare-c5-zero-ble.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-ble
+          path: firmware/slaprf_waveshare_c5_zero_ble/build/slaprf-waveshare-c5-zero-ble.bin
           if-no-files-found: error
 
   # PoE Ethernet Bridge image: firmware/slaprf_p4_poe_bridge for Waveshare ESP32-P4-(WIFI6-)POE-ETH,
