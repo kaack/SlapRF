@@ -17,7 +17,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 
 /// Low-latency polyphonic triangle-wave crossing beep synthesizer (`48 kHz` `AVAudioEngine` source node)
 /// + background silent audio keep-alive so PoE Bridge TCP `:5480` and Pocket LAN `:8090` stay active when the screen locks.
-final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate {
+final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     static let shared = SlapRFAudioController()
 
     private struct BeepVoice {
