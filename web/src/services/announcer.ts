@@ -2104,7 +2104,12 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
         ? obj.keepScreenAwake
         : DEFAULT_PREFS.keepScreenAwake,
     voiceURI: normalizedVoice,
-    voiceExplicit: typeof obj.voiceExplicit === "boolean" ? obj.voiceExplicit : undefined,
+    voiceExplicit:
+      typeof obj.voiceExplicit === "boolean"
+        ? obj.voiceExplicit
+        : normalizedVoice === "system"
+          ? true
+          : undefined,
     rate:
       Number.isFinite(rateNum) && rateNum >= 0.8 && rateNum <= 1.6
         ? rateNum

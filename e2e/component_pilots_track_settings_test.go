@@ -486,13 +486,19 @@ func TestComponent_AnnouncerSettingsControlsSlidersAndReset(t *testing.T) {
 	}
 	h.MilestoneScreenshot("announcer-settings-customized")
 
-	// Restore voice defaults and verify speed (1.00×) and custom phrase reset cleanly.
-	restoreBtn := annHost.Locator(`button[data-action="restore-defaults"]`).First()
-	h.MustBeVisible(restoreBtn, "Announcer Restore defaults button")
-	if err := restoreBtn.Click(); err != nil {
-		t.Fatalf("click restore-defaults: %v", err)
+	// Reset speed and custom phrase via inline per-field reset buttons and verify defaults restore cleanly.
+	resetRateBtn := annHost.Locator(`button[data-action="reset-rate"]`).First()
+	h.MustBeVisible(resetRateBtn, "Announcer Speed inline reset button")
+	if err := resetRateBtn.Click(); err != nil {
+		t.Fatalf("click reset-rate: %v", err)
 	}
 	h.MustContainText(annHost.Locator(`[data-out="rate"]`).First(), "1.00")
+
+	resetPhraseBtn := annHost.Locator(`button[data-action="reset-phrase"]`).First()
+	h.MustBeVisible(resetPhraseBtn, "Announcer Phrase inline reset button")
+	if err := resetPhraseBtn.Click(); err != nil {
+		t.Fatalf("click reset-phrase: %v", err)
+	}
 	h.WaitUntil("custom testPhrase inline reset button cleared", 5*time.Second, func() (bool, error) {
 		cnt, err := annHost.Locator(`button[data-action="reset-phrase"]`).Count()
 		return err == nil && cnt == 0, nil

@@ -18,10 +18,15 @@ import (
 func TestClientServer_NativeBackendZeroWasmBboltMultiTabAndServerRestart(t *testing.T) {
 	h := NewHarness(t)
 
-	// Track all network requests to prove zero .wasm files are requested in Native Go Backend Mode.
+	// Track all network requests to prove zero Go engine .wasm files (slaprf.wasm) are requested in
+	// Native Go Backend Mode (client-side Piper TTS / ONNX audio runtimes are expected).
 	var wasmRequests []string
 	h.Page.OnRequest(func(req playwright.Request) {
-		if strings.Contains(strings.ToLower(req.URL()), ".wasm") {
+		u := strings.ToLower(req.URL())
+		if strings.Contains(u, ".wasm") &&
+			!strings.Contains(u, "piper_phonemize") &&
+			!strings.Contains(u, "onnxruntime") &&
+			!strings.Contains(u, "ort-wasm") {
 			wasmRequests = append(wasmRequests, req.URL())
 		}
 	})
