@@ -21,6 +21,7 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
 
 4. **3D-Medallion Opening Title Card & Automatic YouTube Thumbnail**:
    - Mounts `#slaprf-video-title-card` over the fully booted `/#/races` screen using `assets/youtube/title-card-backdrop.png`, exports a clean `1920x1080` PNG thumbnail (`_tutorials/<thumbnailFile>`), narrates `introNarration`, and smoothly crossfades (`720ms` opacity transition) into the live workspace.
+   - Pass `-skip-title-card` (optionally paired with `-include-docs` when recording `/docs/...` pages) to record direct app-audio UI clips starting immediately at frame 0 without narrator TTS or a title card.
 
 5. **Dual-Track Audio Capture, Turn-Taking & Ducking**:
    - **Narrator Voice (`edge-tts`)**: Each `introNarration` and `beats[].narration` is synthesized to `48 kHz` stereo WAV and silence-trimmed (`-46 dB`) so sample `0` is exact speech onset.
@@ -85,6 +86,8 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
 | `stopHeat` | *(none)* | Clicks `Finish Heat` (`button[data-ctrl="stop"]`) and waits for *"Race complete, land safely"* to finish. |
 | `confirmHeat` | `pauseAfterMs` | Captures `targetHeatID`, clicks `Confirm Heat`, verifies `targetHeatID` reached `"confirmed"`, and waits for any champion/stage callout to finish. |
 | `panCanvas` | `dx`, `dy`, `selector`, `glideMs` | Smoothly middle-mouse pans `[data-rc-viewport]` by `(dx, dy)` CSS px or centers `selector` inside `[data-rc-viewport]`. |
+| `scrollContainer` | `selector`, `glideMs` (`2200`), `pauseBeforeMs`, `pauseAfterMs` | Glides cursor inside a scrollable container and animates `scrollTop` smoothly to the bottom at 60 FPS (`10u^3 - 15u^4 + 6u^5`). |
+| `waitVisible` | `selector`, `ms` (`45000`), `pauseAfterMs` | Waits until `selector` is visible (up to `ms` timeout) before continuing. |
 | `goto` / `wait` | `url` / `ms` | Navigates to URL or sleeps `ms` milliseconds. |
 
 ---

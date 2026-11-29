@@ -276,6 +276,8 @@ func main() {
 	omniRefAudio := flag.String("omnivoice-ref", "", "Optional custom 4-10s reference .wav/.mp3 file to clone via OmniVoice")
 	omniRefText := flag.String("omnivoice-ref-text", "", "Optional transcript matching -omnivoice-ref")
 	omniSeed := flag.Int("omnivoice-seed", 42, "Deterministic seed for OmniVoice synthesis")
+	includeDocs := flag.Bool("include-docs", false, "Include Hugo /docs/ pages when building the temporary site")
+	skipTitleCard := flag.Bool("skip-title-card", false, "Start recording directly on the target screen without a title card or intro narration")
 	updateTimestamps := flag.Bool("update-timestamps", false, "Write measured durationSec, durationLabel, and step startSec back to tutorials/<id>/video.json and sync public catalogs")
 	syncOnly := flag.Bool("sync-only", false, "Sync slim public catalogs from tutorials/ without recording videos")
 	flag.Parse()
@@ -299,51 +301,6 @@ func main() {
 		log.Fatalf("[build-tutorials] mkdir %s: %v", *outDir, err)
 	}
 
-	tts := resolveTTSEngine(
-		strings.ToLower(strings.TrimSpace(*ttsProvider)),
-		strings.ToLower(strings.TrimSpace(*omniCharacter)),
-		strings.TrimSpace(*omniVoicesDir),
-		strings.TrimSpace(*omniInstruct),
-		strings.TrimSpace(*omniRefAudio),
-		strings.TrimSpace(*omniRefText),
-		*omniSeed,
-	)
-	if tts.omniWorker != nil {
-		defer tts.omniWorker.close()
-	}
-	chromeBin := resolveChromeBin()
-	if tts.omniWorker != nil {
-		log.Printf("[build-tutorials] TTS: OmniVoice local (%s) | Chrome: %s", tts.omniWorker.anchorID, chromeBin)
-	} else {
-		log.Printf("[build-tutorials] TTS: edge-tts fallback (%s %s) | Chrome: %s", tts.edgeBin, strings.Join(tts.edgeBaseArgs, " "), chromeBin)
-	}
-
-	tmpSite, err := os.MkdirTemp("", "slaprf-tutorials-site-*")
-	if err != nil {
-		log.Fatalf("[build-tutorials] MkdirTemp site: %v", err)
-	}
-	defer os.RemoveAll(tmpSite)
-
-	buildCmd := exec.Command("go", "run", "./cmd/build-web", "-web", *webDir, "-out", tmpSite, "-skip-wasm", "-skip-docs")
-	buildCmd.Stdout = os.Stdout
-	buildCmd.Stderr = os.Stderr
-	if err := buildCmd.Run(); err != nil {
-		log.Fatalf("[build-tutorials] build-web failed: %v", err)
-	}
-	_ = exec.Command("git", "checkout", "--", "internal/api/generated/version.json").Run()
-
-	// Silence Node 22+/24+ DEP0169 url.parse() deprecation noise emitted by playwright-go's bundled driver
-	if curNodeOpts := os.Getenv("NODE_OPTIONS"); !strings.Contains(curNodeOpts, "--no-deprecation") {
-		_ = os.Setenv("NODE_OPTIONS", strings.TrimSpace(curNodeOpts+" --no-deprecation"))
-	}
-
-	// Pre-initialize playwright driver binary once on the main goroutine so parallel workers never race on driver extraction
-	pwInit, err := playwright.Run()
-	if err != nil {
-		log.Fatalf("[build-tutorials] playwright.Run: %v", err)
-	}
-	_ = pwInit.Stop()
-
 	wantIDs := make(map[string]bool)
 	if strings.TrimSpace(*onlyID) != "" {
 		for _, part := range strings.Split(*onlyID, ",") {
@@ -363,6 +320,80 @@ func main() {
 	if len(targets) == 0 {
 		log.Fatalf("[build-tutorials] no videos matched -id=%q", *onlyID)
 	}
+
+	needsNarratorTTS := !*skipTitleCard
+	if !needsNarratorTTS {
+		for _, vi := range targets {
+			for _, st := range suite.Videos[vi].Steps {
+				for _, bt := range effectiveBeats(st) {
+					if strings.TrimSpace(bt.Narration) != "" {
+						needsNarratorTTS = true
+						break
+					}
+				}
+				if needsNarratorTTS {
+					break
+				}
+			}
+			if needsNarratorTTS {
+				break
+			}
+		}
+	}
+
+	var tts ttsEngine
+	if needsNarratorTTS {
+		tts = resolveTTSEngine(
+			strings.ToLower(strings.TrimSpace(*ttsProvider)),
+			strings.ToLower(strings.TrimSpace(*omniCharacter)),
+			strings.TrimSpace(*omniVoicesDir),
+			strings.TrimSpace(*omniInstruct),
+			strings.TrimSpace(*omniRefAudio),
+			strings.TrimSpace(*omniRefText),
+			*omniSeed,
+		)
+		if tts.omniWorker != nil {
+			defer tts.omniWorker.close()
+		}
+	}
+	chromeBin := resolveChromeBin()
+	if !needsNarratorTTS {
+		log.Printf("[build-tutorials] TTS: disabled (app-audio only) | Chrome: %s", chromeBin)
+	} else if tts.omniWorker != nil {
+		log.Printf("[build-tutorials] TTS: OmniVoice local (%s) | Chrome: %s", tts.omniWorker.anchorID, chromeBin)
+	} else {
+		log.Printf("[build-tutorials] TTS: edge-tts fallback (%s %s) | Chrome: %s", tts.edgeBin, strings.Join(tts.edgeBaseArgs, " "), chromeBin)
+	}
+
+	tmpSite, err := os.MkdirTemp("", "slaprf-tutorials-site-*")
+	if err != nil {
+		log.Fatalf("[build-tutorials] MkdirTemp site: %v", err)
+	}
+	defer os.RemoveAll(tmpSite)
+
+	buildArgs := []string{"run", "./cmd/build-web", "-web", *webDir, "-out", tmpSite, "-skip-wasm"}
+	if !*includeDocs {
+		buildArgs = append(buildArgs, "-skip-docs")
+	}
+	buildCmd := exec.Command("go", buildArgs...)
+	buildCmd.Stdout = os.Stdout
+	buildCmd.Stderr = os.Stderr
+	if err := buildCmd.Run(); err != nil {
+		log.Fatalf("[build-tutorials] build-web failed: %v", err)
+	}
+	_ = exec.Command("git", "checkout", "--", "internal/api/generated/version.json").Run()
+
+	// Silence Node 22+/24+ DEP0169 url.parse() deprecation noise emitted by playwright-go's bundled driver
+	if curNodeOpts := os.Getenv("NODE_OPTIONS"); !strings.Contains(curNodeOpts, "--no-deprecation") {
+		_ = os.Setenv("NODE_OPTIONS", strings.TrimSpace(curNodeOpts+" --no-deprecation"))
+	}
+
+	// Pre-initialize playwright driver binary once on the main goroutine so parallel workers never race on driver extraction
+	pwInit, err := playwright.Run()
+	if err != nil {
+		log.Fatalf("[build-tutorials] playwright.Run: %v", err)
+	}
+	_ = pwInit.Stop()
 
 	numJobs := *jobs
 	if numJobs <= 0 {
@@ -409,12 +440,15 @@ func main() {
 			defer pwWorker.Stop()
 
 			v := &suite.Videos[vi]
-			resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
-			backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
-			if bErr != nil {
-				workerFatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
+			var backdropDataURI string
+			if !*skipTitleCard {
+				resolvedBackdrop := tutorialspec.ResolveVideoAssetPath(*tutorialsDir, v.ID, v.BackdropFile, *backdropPath)
+				backdropBytes, bErr := os.ReadFile(resolvedBackdrop)
+				if bErr != nil {
+					workerFatalf("[build-tutorials] read title card backdrop %s for %s: %v", resolvedBackdrop, v.ID, bErr)
+				}
+				backdropDataURI = "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
 			}
-			backdropDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(backdropBytes)
 
 			outFile := v.OutputFile
 			if outFile == "" {
@@ -430,7 +464,7 @@ func main() {
 			if uiScale <= 0 {
 				uiScale = *defaultUIScale
 			}
-			durSec, stepStarts := renderTutorialVideoXvfb(pwWorker, chromeBin, tmpSite, tts, backdropDataURI, *v, uiScale, finalMP4, thumbPNG)
+			durSec, stepStarts := renderTutorialVideoXvfb(pwWorker, chromeBin, tmpSite, tts, backdropDataURI, *v, uiScale, finalMP4, thumbPNG, *includeDocs, *skipTitleCard)
 
 			maxSec := v.MaxDurationSec
 			if maxSec <= 0 {
@@ -915,6 +949,8 @@ func renderTutorialVideoXvfb(
 	uiScale float64,
 	finalMP4 string,
 	thumbPNG string,
+	includeDocs bool,
+	skipTitleCard bool,
 ) (float64, []int) {
 	if uiScale <= 0 {
 		uiScale = 1.4
@@ -938,19 +974,21 @@ func renderTutorialVideoXvfb(
 	}
 
 	var introClip *beatClip
-	introText := strings.TrimSpace(v.IntroNarration)
-	if introText == "" {
-		introText = fmt.Sprintf("In this tutorial, I will show you %s in SlapRF.", v.Title)
+	if !skipTitleCard {
+		introText := strings.TrimSpace(v.IntroNarration)
+		if introText == "" {
+			introText = fmt.Sprintf("In this tutorial, I will show you %s in SlapRF.", v.Title)
+		}
+		introWAV := filepath.Join(audioDir, "intro_00.wav")
+		introDur := synthesizeTrimmedStereoWAV(tts, voice, rate, "Opening title card welcome for "+v.Title, introText, introWAV)
+		introClip = &beatClip{
+			stepIdx: -1,
+			beatIdx: 0,
+			wavPath: introWAV,
+			durSec:  introDur,
+		}
+		log.Printf("[build-tutorials] [%s] synthesized title card intro: %.2fs", v.ID, introDur)
 	}
-	introWAV := filepath.Join(audioDir, "intro_00.wav")
-	introDur := synthesizeTrimmedStereoWAV(tts, voice, rate, "Opening title card welcome for "+v.Title, introText, introWAV)
-	introClip = &beatClip{
-		stepIdx: -1,
-		beatIdx: 0,
-		wavPath: introWAV,
-		durSec:  introDur,
-	}
-	log.Printf("[build-tutorials] [%s] synthesized title card intro: %.2fs", v.ID, introDur)
 
 	var clips []beatClip
 	var beatHoldMs []int
@@ -1050,12 +1088,14 @@ func renderTutorialVideoXvfb(
 		"--disable-notifications",
 		"--disable-translate",
 		"--password-store=basic",
-		"--force-dark-mode",
 		"--enable-features=WebUIDarkMode",
 		"--user-data-dir=" + chromeProfile,
 		fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
 		"--window-position=0,0",
 		fmt.Sprintf("--window-size=%d,%d", dipW, dipH),
+	}
+	if !includeDocs {
+		chromeArgs = append(chromeArgs, "--force-dark-mode")
 	}
 	if math.Abs(uiScale-1.0) > 0.01 {
 		chromeArgs = append(chromeArgs, fmt.Sprintf("--force-device-scale-factor=%.2f", uiScale))
@@ -1130,8 +1170,12 @@ func renderTutorialVideoXvfb(
 	// before mounting the Title Card or starting X11/WebAudio capture so frame 0 opens on the exact target state.
 	runPreSetup(page, mouse, httpSrv.URL, v, speedMult)
 
-	// Mount full-screen 1920x1080 custom Title Card over the 100% loaded target screen, hide cursor, and export YouTube thumbnail PNG
-	injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
+	if !skipTitleCard {
+		// Mount full-screen 1920x1080 custom Title Card over the 100% loaded target screen, hide cursor, and export YouTube thumbnail PNG
+		injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
+	} else {
+		mouse.warpCSS(260.0/mouse.scaleX, 260.0/mouse.scaleY)
+	}
 
 	appAudioStartWall := time.Now()
 	_, _ = page.Evaluate(`() => window.__startSlaprfAudioCapture ? window.__startSlaprfAudioCapture() : null`)
@@ -1139,30 +1183,34 @@ func renderTutorialVideoXvfb(
 	rawVideoMKV := filepath.Join(workDir, v.ID+"_raw_x11.mkv")
 	ffStdin, ffDone, ffStartWall := startFFmpegX11Grab(disp, xEnv, rawVideoMKV)
 
-	// Wait 650ms so x11grab frame 0 captures the crisp Title Card with ~250ms quiet lead-in before speech starts
-	time.Sleep(650 * time.Millisecond)
+	if !skipTitleCard && introClip != nil {
+		// Wait 650ms so x11grab frame 0 captures the crisp Title Card with ~250ms quiet lead-in before speech starts
+		time.Sleep(650 * time.Millisecond)
 
-	// Narrate opening Title Card intro while holding on the unique Title Card
-	introClip.startedAt = time.Now()
-	time.Sleep(time.Duration(introClip.durSec*float64(time.Second)) + 450*time.Millisecond)
+		// Narrate opening Title Card intro while holding on the unique Title Card
+		introClip.startedAt = time.Now()
+		time.Sleep(time.Duration(introClip.durSec*float64(time.Second)) + 450*time.Millisecond)
 
-	// Smoothly crossfade out the Title Card to reveal the already-loaded Race screen underneath
-	_, _ = page.Evaluate(`() => {
-		const el = document.getElementById("slaprf-video-title-card");
-		if (el) {
-			el.style.opacity = "0";
-		}
-	}`)
-	time.Sleep(720 * time.Millisecond)
-	_, _ = page.Evaluate(`() => {
-		const el = document.getElementById("slaprf-video-title-card");
-		if (el) el.remove();
-	}`)
-	mouse.send(map[string]any{"op": "warp", "x": 700, "y": 6})
-	mouse.click()
-	mouse.warpCSS(960.0/mouse.scaleX, 520.0/mouse.scaleY)
-	// Calm 800ms settle on the revealed main Race screen before Step 1 voice + cursor glide start simultaneously
-	time.Sleep(800 * time.Millisecond)
+		// Smoothly crossfade out the Title Card to reveal the already-loaded Race screen underneath
+		_, _ = page.Evaluate(`() => {
+			const el = document.getElementById("slaprf-video-title-card");
+			if (el) {
+				el.style.opacity = "0";
+			}
+		}`)
+		time.Sleep(720 * time.Millisecond)
+		_, _ = page.Evaluate(`() => {
+			const el = document.getElementById("slaprf-video-title-card");
+			if (el) el.remove();
+		}`)
+		mouse.send(map[string]any{"op": "warp", "x": 700, "y": 6})
+		mouse.click()
+		mouse.warpCSS(960.0/mouse.scaleX, 520.0/mouse.scaleY)
+		// Calm 800ms settle on the revealed main Race screen before Step 1 voice + cursor glide start simultaneously
+		time.Sleep(800 * time.Millisecond)
+	} else {
+		time.Sleep(550 * time.Millisecond)
+	}
 
 	clipIdx := 0
 	stepFirstTime := make([]time.Time, len(v.Steps))
@@ -1202,19 +1250,21 @@ func renderTutorialVideoXvfb(
 				if holdAfterMs > 0 {
 					time.Sleep(time.Duration(holdAfterMs) * time.Millisecond)
 				}
-			} else if bt.ActionTiming == "after_narration" && speechDur > 0 {
-				// Pre-glide the OS cursor onto the primary action button while the narrator speaks,
-				// then trigger the action right after the narrator finishes so the in-app Announcer never overlaps!
-				if len(bt.Actions) > 0 {
-					preHoverFirstActionTarget(page, mouse, bt.Actions[0])
-				}
-				if remSpeech := speechDur + 180*time.Millisecond - time.Since(clip.startedAt); remSpeech > 0 {
-					time.Sleep(remSpeech)
+			} else if bt.ActionTiming == "after_narration" {
+				if speechDur > 0 {
+					// Pre-glide the OS cursor onto the primary action button while the narrator speaks,
+					// then trigger the action right after the narrator finishes so the in-app Announcer never overlaps!
+					if len(bt.Actions) > 0 {
+						preHoverFirstActionTarget(page, mouse, bt.Actions[0])
+					}
+					if remSpeech := speechDur + 180*time.Millisecond - time.Since(clip.startedAt); remSpeech > 0 {
+						time.Sleep(remSpeech)
+					}
 				}
 				for _, act := range bt.Actions {
 					runStepAction(page, mouse, httpSrv.URL, speedMult, act)
 				}
-				waitUntilAnnouncerQuiet(page, 550, 9*time.Second)
+				waitUntilAnnouncerQuiet(page, 550, 12*time.Second)
 				if holdAfterMs > 0 {
 					time.Sleep(time.Duration(holdAfterMs) * time.Millisecond)
 				}
@@ -1275,7 +1325,9 @@ func renderTutorialVideoXvfb(
 	}
 
 	allClips := make([]beatClip, 0, 1+len(clips))
-	allClips = append(allClips, *introClip)
+	if introClip != nil && introClip.wavPath != "" && introClip.durSec > 0 {
+		allClips = append(allClips, *introClip)
+	}
 	for _, c := range clips {
 		if c.wavPath != "" && c.durSec > 0 {
 			allClips = append(allClips, c)
@@ -1345,7 +1397,7 @@ func setSpeedrunOverlay(page playwright.Page, active bool) {
 }
 
 func waitUntilAppMainScreenReady(page playwright.Page) {
-	_ = page.Locator(`a[href="#/races"], [data-race-dir-search], [data-race-tab]`).First().WaitFor(playwright.LocatorWaitForOptions{
+	_ = page.Locator(`a[href="#/races"], [data-race-dir-search], [data-race-tab], [data-slaprf-voice-tester]`).First().WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
 		Timeout: playwright.Float(12000),
 	})
@@ -3207,6 +3259,70 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(time.Duration(act.MS) * time.Millisecond)
 		}
 
+	case "waitVisible":
+		timeoutMs := float64(act.MS)
+		if timeoutMs <= 0 {
+			timeoutMs = 45000
+		}
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(timeoutMs),
+		}); err != nil {
+			workerFatalf("[build-tutorials] waitVisible %s: %v", act.Selector, err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "scrollContainer":
+		loc := resolveTutorialLocator(page, act.Selector)
+		if err := loc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] scrollContainer wait %s: %v", act.Selector, err)
+		}
+		if mouse != nil {
+			if box, bErr := loc.BoundingBox(); bErr == nil && box != nil {
+				mouse.glide(box.X+box.Width*0.62+act.DX, box.Y+box.Height*0.48+act.DY, 620)
+			}
+		}
+		if before > 0 {
+			time.Sleep(before)
+		} else {
+			time.Sleep(450 * time.Millisecond)
+		}
+		durMs := act.GlideMS
+		if durMs <= 0 {
+			durMs = 2200
+		}
+		if _, err := loc.Evaluate(`async (el, dur) => {
+			if (!el) return;
+			const from = el.scrollTop || 0;
+			const to = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));
+			if (Math.abs(to - from) < 2) return;
+			await new Promise((resolve) => {
+				const t0 = performance.now();
+				const step = (now) => {
+					const u = Math.max(0, Math.min(1, (now - t0) / dur));
+					const ease = u * u * u * (10 - 15 * u + 6 * u * u);
+					el.scrollTop = from + (to - from) * ease;
+					if (u < 1) {
+						requestAnimationFrame(step);
+					} else {
+						requestAnimationFrame(() => resolve());
+					}
+				};
+				requestAnimationFrame(step);
+			});
+		}`, durMs); err != nil {
+			workerFatalf("[build-tutorials] scrollContainer evaluate %s: %v", act.Selector, err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		}
+
 	case "apiCall":
 		if before > 0 {
 			time.Sleep(before)
@@ -3575,15 +3691,17 @@ func muxNarratedMP4(
 		mixInputs = append(mixInputs, fmt.Sprintf("[%s]", lbl))
 	}
 	if hasAppAudio {
-		filterParts = append(
-			filterParts,
-			fmt.Sprintf(
-				"%samix=inputs=%d:normalize=0:dropout_transition=0,apad=whole_dur=%.3f[narr_main]",
-				strings.Join(mixInputs, ""),
-				len(clips),
-				editedDurSec,
-			),
-		)
+		if len(clips) > 0 {
+			filterParts = append(
+				filterParts,
+				fmt.Sprintf(
+					"%samix=inputs=%d:normalize=0:dropout_transition=0,apad=whole_dur=%.3f[narr_main]",
+					strings.Join(mixInputs, ""),
+					len(clips),
+					editedDurSec,
+				),
+			)
+		}
 		duckFilter := buildDuckingVolumeExpr(clips)
 		trimMs := videoZeroAfterAppStart.Milliseconds()
 		if !hasSpeedrun {
@@ -3655,12 +3773,21 @@ func muxNarratedMP4(
 				)
 			}
 		}
-		filterParts = append(
-			filterParts,
-			"[narr_main][app_duck]amix=inputs=2:normalize=0:dropout_transition=0,alimiter=limit=0.96[aout]",
-		)
-	} else {
+		if len(clips) > 0 {
+			filterParts = append(
+				filterParts,
+				"[narr_main][app_duck]amix=inputs=2:normalize=0:dropout_transition=0,alimiter=limit=0.96[aout]",
+			)
+		} else {
+			filterParts = append(
+				filterParts,
+				"[app_duck]alimiter=limit=0.96[aout]",
+			)
+		}
+	} else if len(clips) > 0 {
 		filterParts = append(filterParts, fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[aout]", strings.Join(mixInputs, ""), len(clips)))
+	} else {
+		filterParts = append(filterParts, fmt.Sprintf("aevalsrc=0:d=%.3f:s=48000:c=stereo[aout]", editedDurSec))
 	}
 
 	if !hasSpeedrun {
