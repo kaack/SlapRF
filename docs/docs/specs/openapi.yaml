@@ -3234,7 +3234,9 @@ paths:
           type: string
     post:
       tags: [Race Sessions]
-      summary: Mutate rounds, heats, seats, channels, stage DAG connections, or Open Qualifier flight line
+      summary: Mutate rounds, heats, seats, channels, stage DAG connections, qualifying rounds, finals structure, or Open Qualifier flight line
+      description: |
+        Applies bracket and schedule mutations (`apply_template`, `update_stage_settings` including `qualifyingLineupMode` `"balanced"` or `"fixed"`, `add_qualifying_round`, `set_finals_structure` across `"qual_ladder_mains"`, `"qual_multigp_mains"`, or `"qual_chase_the_ace"`, `add_heat`, `delete_heat`, `move_or_swap_seat`, `set_seat_channel`, and Open Qualifier queue actions).
       operationId: editRaceBracket
       requestBody:
         required: true
@@ -5632,6 +5634,15 @@ paths:
                 trackWalker:
                   type: boolean
                   example: false
+                seed:
+                  type: integer
+                  format: int64
+                  description: Optional deterministic PRNG seed for reproducible flight physics and heat outcomes (`0` restores wall-clock seeding).
+                  example: 42
+                clearTrack:
+                  type: boolean
+                  description: When `true`, removes all track gates from the simulator so discovered timers start unassigned.
+                  example: false
       responses:
         "200":
           description: Updated full state
@@ -7863,6 +7874,10 @@ components:
             - set_penalty
             - clear_override
           example: toggle_lap
+        gateId:
+          type: integer
+          description: Optional 1-based gate ID for split-timer crossing edits (omit or pass the Start/Finish gate ID for lap crossings)
+          example: 2
         crossingId:
           type: integer
           example: 104
