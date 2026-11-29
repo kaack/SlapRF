@@ -1,4 +1,10 @@
-import { parseHashState, pushAppHash, Router } from "../core/router";
+import {
+  dispatchTutorialsTopBarCommand,
+  getTutorialsTopBarContext,
+  parseHashState,
+  pushAppHash,
+  Router,
+} from "../core/router";
 import { PracticeView } from "../views/PracticeView";
 import { RacesView } from "../views/RacesView";
 import { AppShell } from "../layout/AppShell";
@@ -499,6 +505,8 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
       expect(root.querySelector("#flasher")!.innerHTML.length).toBeGreaterThan(100);
       expect(root.querySelector("#laprf-emulator")!.innerHTML.length).toBeGreaterThan(50);
       expect(root.querySelector("#about")!.textContent).toContain("SlapRF");
+      expect(root.querySelector("#about")!.textContent).toContain("@OneEyeFPV");
+      expect(root.querySelector("#about [data-section-anchor=\"youtube\"]")!.textContent).toContain("@SlapRF");
 
       // Mobile Topology Graph always renders the Hub node even when disconnected, hides all empty Spokes,
       // and ignores touch scroll drags (>10px) while honoring clean touch taps (<10px).
@@ -972,6 +980,13 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(expectedRaceSetupCount);
       expect(host.textContent).toContain("Single Elimination");
 
+      // Toolbar places search bar on the left and pills + single YouTube playlist icon link on the right
+      const toolbar = host.querySelector<HTMLElement>(".tutorials-toolbar")!;
+      expect(toolbar.firstElementChild?.classList.contains("tutorials-toolbar-search")).toBe(true);
+      const playlistLinks = host.querySelectorAll<HTMLAnchorElement>("[data-tut-playlist-link]");
+      expect(playlistLinks.length).toBe(1);
+      expect(playlistLinks[0].href).toContain("youtube.com/playlist");
+
       // Search filtering across title & summary
       const allPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="all"]')!;
       allPill.click();
@@ -981,12 +996,20 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
       expect(host.textContent).toContain("Running an Open Qualifier");
 
-      // Clicking a card opens the watch player with youtube-nocookie iframe, and All Tutorials returns to the grid
+      // Clicking a card opens the watch player without an in-page back bar, publishes TopBar breadcrumb context,
+      // and TopBar back command returns cleanly to the catalog grid
       host.querySelector<HTMLButtonElement>('[data-tut-select="open-qualifier"]')!.click();
+      expect(host.querySelector("[data-tut-back]")).toBeNull();
+      expect(getTutorialsTopBarContext()).toEqual({
+        watching: true,
+        videoId: "open-qualifier",
+        videoTitle: "Running an Open Qualifier",
+      });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
       expect(iframe).not.toBeNull();
       expect(iframe?.src).toContain("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
-      host.querySelector<HTMLButtonElement>("[data-tut-back]")!.click();
+      dispatchTutorialsTopBarCommand({ type: "back-to-catalog" });
+      expect(getTutorialsTopBarContext().watching).toBe(false);
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
 
       // Router recognizes #/tutorials

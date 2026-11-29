@@ -618,24 +618,28 @@ func uploadSingleVideoDirectCDP(
 	}
 	time.Sleep(350 * time.Millisecond)
 
-	// 4. Upload Custom Thumbnail (`ytcp-thumbnail-uploader input#file-loader`) if available.
+	// 4. Upload Custom Thumbnail (`ytcp-thumbnail-uploader input#file-loader`) and wait for upload to finish.
 	thumbOK := false
 	if absThumb != "" {
 		thumbSel := `ytcp-uploads-dialog ytcp-thumbnail-uploader input#file-loader, ytcp-uploads-dialog input#file-loader[accept*="image"], ytcp-uploads-dialog ytcp-thumbnails-compact-editor-uploader input[type="file"], ytcp-uploads-dialog input#file-loader`
 		if err := cdp.setFileInputBySelector(ctx, thumbSel, absThumb); err == nil {
-			time.Sleep(1300 * time.Millisecond)
-			verifyPopped := cdp.evalBool(ctx, `(() => {
-				const d = document.querySelector('ytcp-feature-eligibility-verification-dialog');
-				if (d && d.offsetParent !== null) {
-					const cb = d.querySelector('#close-button, button[aria-label="Close"]');
-					if (cb) cb.click();
-					return true;
+			for w := 0; w < 30; w++ {
+				time.Sleep(500 * time.Millisecond)
+				state := cdp.evalBool(ctx, `(() => {
+					const d = document.querySelector('ytcp-feature-eligibility-verification-dialog');
+					if (d && d.offsetParent !== null) {
+						const cb = d.querySelector('#close-button button, #close-button, button[aria-label="Close"]');
+						if (cb) cb.click();
+						return false;
+					}
+					const ed = document.querySelector('ytcp-uploads-dialog ytcp-video-thumbnail-editor');
+					const txt = ed ? (ed.innerText || '') : '';
+					return Boolean(ed && !txt.includes('Uploading') && !txt.includes('Upload file'));
+				})()`)
+				if state {
+					thumbOK = true
+					break
 				}
-				const ed = document.querySelector('ytcp-uploads-dialog ytcp-video-thumbnail-editor');
-				return Boolean(ed && (ed.innerText || '').includes('Upload file'));
-			})()`)
-			if !verifyPopped {
-				thumbOK = true
 			}
 		}
 	}
@@ -706,7 +710,8 @@ func uploadSingleVideoDirectCDP(
 	selectedVis := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
 		const r = document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']');
 		if (!r || r.offsetParent === null) return false;
-		r.click();
+		const rc = r.querySelector('#radioContainer') || r;
+		rc.click();
 		return true;
 	})()`, string(privJSON)))
 	if !selectedVis {
@@ -738,7 +743,7 @@ func uploadSingleVideoDirectCDP(
 	}
 
 	clickedPublish := cdp.evalBool(ctx, `(() => {
-		const btn = document.querySelector('ytcp-uploads-dialog #done-button');
+		const btn = document.querySelector('ytcp-uploads-dialog #done-button button, ytcp-uploads-dialog #done-button');
 		if (!btn) return false;
 		btn.click();
 		return true;
@@ -819,7 +824,7 @@ func markVideoUnlistedDirectCDP(ctx context.Context, cdp *cdpPageClient, oldVide
 	})()`)
 	time.Sleep(500 * time.Millisecond)
 	_, _ = cdp.evalValue(ctx, `(() => {
-		const s = document.querySelector('ytcp-video-metadata-editor #save');
+		const s = document.querySelector('#save button, #save');
 		if (s) s.click();
 	})()`)
 	time.Sleep(1800 * time.Millisecond)

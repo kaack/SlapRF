@@ -5,12 +5,14 @@ import {
   getAnalyticsTopBarContext,
   getPracticeTopBarContext,
   getRacesTopBarContext,
+  getTutorialsTopBarContext,
   isSidebarCollapsed,
   navigateToRouteSection,
   onAnalyticsTopBarContextChange,
   onPracticeTopBarContextChange,
   onRacesTopBarContextChange,
   onSidebarCollapsedChange,
+  onTutorialsTopBarContextChange,
   pushAppHash,
   RouteId,
   ROUTES,
@@ -79,6 +81,7 @@ export class AppShell extends Component {
   private lastRacesTab = getRacesTopBarContext().tab;
   private lastPracticeTab = getPracticeTopBarContext().tab;
   private lastAnalyticsMode = getAnalyticsTopBarContext().mode;
+  private lastTutorialsWatching = getTutorialsTopBarContext().watching;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient, router: Router, announcer: Announcer) {
     super(el);
@@ -142,6 +145,16 @@ export class AppShell extends Component {
         this.lastAnalyticsMode = nextMode;
         if (this.activeRouteId === "pilot") {
           this.animateActiveView(nextMode === "chooser" ? "subpage-out" : "subpage-in");
+        }
+      })
+    );
+    this.onDispose(
+      onTutorialsTopBarContextChange(() => {
+        const nextWatching = getTutorialsTopBarContext().watching;
+        if (nextWatching === this.lastTutorialsWatching) return;
+        this.lastTutorialsWatching = nextWatching;
+        if (this.activeRouteId === "tutorials") {
+          this.animateActiveView(nextWatching ? "subpage-in" : "subpage-out");
         }
       })
     );
@@ -254,10 +267,12 @@ export class AppShell extends Component {
     const rCtx = getRacesTopBarContext();
     const pCtx = getPracticeTopBarContext();
     const aCtx = getAnalyticsTopBarContext();
+    const tCtx = getTutorialsTopBarContext();
     return (
       (route === "races" && rCtx.tab !== "directory") ||
       (route === "practice" && pCtx.tab === "session") ||
-      (route === "pilot" && aCtx.mode === "scope")
+      (route === "pilot" && aCtx.mode === "scope") ||
+      (route === "tutorials" && tCtx.watching)
     );
   }
 

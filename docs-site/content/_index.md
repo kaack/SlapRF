@@ -22,6 +22,7 @@ SlapRF consists of two parts that you can use together or separately:
 
 {{< cards >}}
   {{< card link="getting-started/installation" title="Install the App" icon="download" subtitle="Download and run SlapRF on Android, iOS, iPadOS, Windows, macOS, or Linux." >}}
+  {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
   {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble battery-powered XIAO ESP32-C5 gate timers with zero soldering." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
   {{< card link="hardware/poe-bridge" title="PoE Ethernet Bridge" icon="server" subtitle="Run power and 100 Hz gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}

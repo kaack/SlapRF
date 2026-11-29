@@ -8,17 +8,20 @@ import {
   buildRacesHash,
   dispatchPracticeTopBarCommand,
   dispatchRacesTopBarCommand,
+  dispatchTutorialsTopBarCommand,
   getAnalyticsScope,
   getAnalyticsTopBarContext,
   getPracticeTopBarContext,
   getRacesTopBarContext,
   getRememberedRouteHash,
+  getTutorialsTopBarContext,
   isSidebarCollapsed,
   onAnalyticsScopeChange,
   onAnalyticsTopBarContextChange,
   onPracticeTopBarContextChange,
   onRacesTopBarContextChange,
   onSidebarCollapsedChange,
+  onTutorialsTopBarContextChange,
   pushAppHash,
   RouteId,
   ROUTES,
@@ -141,6 +144,7 @@ export class TopBar extends Component {
       })
     );
     this.onDispose(onPracticeTopBarContextChange(() => this.render()));
+    this.onDispose(onTutorialsTopBarContextChange(() => this.render()));
     this.onDispose(onAnalyticsScopeChange(() => this.render()));
     this.onDispose(onAnalyticsTopBarContextChange(() => this.render()));
     this.onDispose(onSidebarCollapsedChange(() => this.render()));
@@ -303,6 +307,10 @@ export class TopBar extends Component {
         e.preventDefault();
         dispatchPracticeTopBarCommand({ type: "set-tab", tab: "directory" });
         break;
+      case "tutorials-back":
+        e.preventDefault();
+        dispatchTutorialsTopBarCommand({ type: "back-to-catalog" });
+        break;
       case "ws-go-run":
         e.preventDefault();
         e.stopPropagation();
@@ -422,14 +430,16 @@ export class TopBar extends Component {
     const lockedOut = isServerDisconnectedLockout();
     const rCtx = getRacesTopBarContext();
     const pCtx = getPracticeTopBarContext();
+    const tCtx = getTutorialsTopBarContext();
     const inRaceWorkspace = meta.id === "races" && rCtx.tab !== "directory";
     const inPracticeWorkspace = meta.id === "practice" && pCtx.tab === "session";
+    const inTutorialWatch = meta.id === "tutorials" && tCtx.watching;
     const inAnalytics = meta.id === "pilot";
     const aTopCtx = getAnalyticsTopBarContext();
     const rawAnalyticsScope = inAnalytics ? getAnalyticsScope() : null;
     const aScope = rawAnalyticsScope ? this.store.resolveAnalyticsScope(rawAnalyticsScope) : null;
     const inAnalyticsScope = inAnalytics && (aTopCtx.mode === "scope" || Boolean(aScope));
-    const isSubPage = inRaceWorkspace || inPracticeWorkspace || inAnalyticsScope;
+    const isSubPage = inRaceWorkspace || inPracticeWorkspace || inAnalyticsScope || inTutorialWatch;
     const scopePopoverCounts =
       inAnalytics && this.scopeMenuOpen
         ? `${this.store.practiceSessions.map((s) => `${s.sessionId}:${s.name}:${s.active ? 1 : 0}:${s.laps.length}`).join("|")}::${this.store.races.map((r) => `${r.raceId ?? ""}:${r.config.eventName}:${r.lifecycle ?? ""}`).join("|")}`
@@ -439,7 +449,7 @@ export class TopBar extends Component {
     const isBleMode = hwMode === "slaprf_ble";
     const isNetMode = hwMode === "slaprf_net";
     const pairedBleHub = isBleMode ? getPairedBluetoothHub() : null;
-    const sig = `${meta.id}:${appTheme}:${hwMode}:${sim ? 1 : 0}:${caps.demoMode ? 1 : 0}:${caps.portable ? 1 : 0}:${lockedOut ? 1 : 0}:${caps.remoteBackend ? 1 : 0}:${caps.backendBaseUrl}:${caps.localDetectedUrl ?? ""}:${emulEnabled ? 1 : 0}:${voiceOn ? 1 : 0}:${emulConnected ? 1 : 0}:${this.scopeMenuOpen ? 1 : 0}:${this.crumbMenuOpen ? 1 : 0}:${usbOn ? 1 : 0}:${activeLabel}:${usbFp}:${usbBusy}:${pairedBleHub?.fp ?? ""}:${led.color}:${led.shortLabel}:${led.detail}:${sbCollapsed ? 1 : 0}:${rCtx.tab}:${rCtx.raceId ?? ""}:${rCtx.raceName}:${rCtx.activeStage}:${rCtx.totalStages}:${rCtx.stageTitle}:${rCtx.live ? 1 : 0}:${rCtx.inRun ? 1 : 0}:${rCtx.liveHeatLabel ?? ""}:${pCtx.tab}:${pCtx.sessionId ?? ""}:${pCtx.sessionName}:${pCtx.active ? 1 : 0}:${pCtx.pane ?? ""}:${aTopCtx.mode}:${aScope ? `${aScope.kind}:${aScope.id}:${aScope.name}:${aScope.live ? 1 : 0}` : ""}:${scopePopoverCounts}`;
+    const sig = `${meta.id}:${appTheme}:${hwMode}:${sim ? 1 : 0}:${caps.demoMode ? 1 : 0}:${caps.portable ? 1 : 0}:${lockedOut ? 1 : 0}:${caps.remoteBackend ? 1 : 0}:${caps.backendBaseUrl}:${caps.localDetectedUrl ?? ""}:${emulEnabled ? 1 : 0}:${voiceOn ? 1 : 0}:${emulConnected ? 1 : 0}:${this.scopeMenuOpen ? 1 : 0}:${this.crumbMenuOpen ? 1 : 0}:${usbOn ? 1 : 0}:${activeLabel}:${usbFp}:${usbBusy}:${pairedBleHub?.fp ?? ""}:${led.color}:${led.shortLabel}:${led.detail}:${sbCollapsed ? 1 : 0}:${rCtx.tab}:${rCtx.raceId ?? ""}:${rCtx.raceName}:${rCtx.activeStage}:${rCtx.totalStages}:${rCtx.stageTitle}:${rCtx.live ? 1 : 0}:${rCtx.inRun ? 1 : 0}:${rCtx.liveHeatLabel ?? ""}:${pCtx.tab}:${pCtx.sessionId ?? ""}:${pCtx.sessionName}:${pCtx.active ? 1 : 0}:${pCtx.pane ?? ""}:${tCtx.watching ? 1 : 0}:${tCtx.videoId}:${tCtx.videoTitle}:${aTopCtx.mode}:${aScope ? `${aScope.kind}:${aScope.id}:${aScope.name}:${aScope.live ? 1 : 0}` : ""}:${scopePopoverCounts}`;
     this.el.classList.toggle("has-subpage-back", isSubPage);
     this.el.closest(".app")?.classList.toggle("is-mobile-subpage", isSubPage);
     if (sig === this.lastSig) return;
@@ -607,6 +617,15 @@ export class TopBar extends Component {
       ]);
       breadcrumbAttr = "data-practice-breadcrumb";
       breadcrumbAria = "Practice session navigation";
+    } else if (inTutorialWatch) {
+      const tutTitle = tCtx.videoTitle || "Tutorial";
+      const tutHref = `#/tutorials/${encodeURIComponent(tCtx.videoId)}`;
+      this.activeCrumbItems = toLinkEntries([
+        { label: "Tutorials", href: "#/tutorials", title: "All tutorials", action: "tutorials-back" },
+        { label: tutTitle, href: tutHref, title: tutTitle },
+      ]);
+      breadcrumbAttr = "data-tutorials-breadcrumb";
+      breadcrumbAria = "Tutorials navigation";
     } else if (inAnalytics && aScope) {
       const hasScopeItem = Boolean(aScope.id);
       const emptyLabel =
@@ -706,7 +725,11 @@ export class TopBar extends Component {
           ? `<a class="${backBtnCls}" href="#/pilot" data-action="analytics-chooser" title="Back to Analytics" aria-label="Back to Analytics">
                ${icons.chevronLeft(18)}<span>Back</span>
              </a>`
-          : "";
+          : inTutorialWatch
+            ? `<a class="${backBtnCls}" href="#/tutorials" data-action="tutorials-back" title="Back to Tutorials" aria-label="Back to Tutorials">
+                 ${icons.chevronLeft(18)}<span>Back</span>
+               </a>`
+            : "";
 
     const mobileTopBrandMarkup = !isSubPage
       ? `<div class="topbar-mobile-brand" data-topbar-mobile-brand>

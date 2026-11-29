@@ -62,6 +62,14 @@ export interface PracticeTopBarContext {
   pane?: string;
 }
 
+export interface TutorialsTopBarContext {
+  watching: boolean;
+  videoId: string;
+  videoTitle: string;
+}
+
+export type TutorialsTopBarCommand = { type: "back-to-catalog" };
+
 export interface RacesRouteTarget {
   tab: RacesViewTab;
   raceKey?: string;
@@ -122,6 +130,44 @@ const practiceCommandListeners = new Set<(cmd: PracticeTopBarCommand) => void>()
 const practiceRouteListeners = new Set<(target: PracticeRouteTarget) => void>();
 
 const sectionAnchorListeners = new Set<(anchor: string, route: RouteId) => void>();
+
+let currentTutorialsContext: TutorialsTopBarContext = {
+  watching: false,
+  videoId: "",
+  videoTitle: "",
+};
+const tutorialsContextListeners = new Set<() => void>();
+const tutorialsCommandListeners = new Set<(cmd: TutorialsTopBarCommand) => void>();
+
+export function setTutorialsTopBarContext(next: TutorialsTopBarContext): void {
+  if (
+    currentTutorialsContext.watching === next.watching &&
+    currentTutorialsContext.videoId === next.videoId &&
+    currentTutorialsContext.videoTitle === next.videoTitle
+  ) {
+    return;
+  }
+  currentTutorialsContext = { ...next };
+  tutorialsContextListeners.forEach((fn) => fn());
+}
+
+export function getTutorialsTopBarContext(): TutorialsTopBarContext {
+  return currentTutorialsContext;
+}
+
+export function onTutorialsTopBarContextChange(fn: () => void): () => void {
+  tutorialsContextListeners.add(fn);
+  return () => tutorialsContextListeners.delete(fn);
+}
+
+export function dispatchTutorialsTopBarCommand(cmd: TutorialsTopBarCommand): void {
+  tutorialsCommandListeners.forEach((fn) => fn(cmd));
+}
+
+export function onTutorialsTopBarCommand(fn: (cmd: TutorialsTopBarCommand) => void): () => void {
+  tutorialsCommandListeners.add(fn);
+  return () => tutorialsCommandListeners.delete(fn);
+}
 
 export function setPracticeTopBarContext(next: PracticeTopBarContext): void {
   if (
@@ -860,6 +906,7 @@ export function resetRouterStateForTest(): void {
   pendingRacesTab = null;
   pendingRacesStage = null;
   pendingPracticeTab = null;
+  currentTutorialsContext = { watching: false, videoId: "", videoTitle: "" };
 }
 
 export function getCurrentParsedHash(): ParsedHashState {
@@ -1120,6 +1167,10 @@ export class Router {
     }
     if (id === "practice") {
       dispatchPracticeTopBarCommand({ type: "set-tab", tab: "directory" });
+      return;
+    }
+    if (id === "tutorials" && currentTutorialsContext.watching) {
+      dispatchTutorialsTopBarCommand({ type: "back-to-catalog" });
       return;
     }
     const rootHash = `#/${id}`;

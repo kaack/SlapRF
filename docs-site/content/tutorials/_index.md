@@ -5,6 +5,6 @@ sidebar:
   open: true
 ---
 
-Watch short video guides (under 5 minutes each) on practice sessions, race setup, qualifying formats, and gate hardware.
+Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, on-device AI crossing detection, qualifiers, and tournament brackets.
 
 {{< tutorial-catalog >}}

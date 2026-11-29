@@ -30286,9 +30286,38 @@ html[data-theme="light"] .practice-review-missed-icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  padding: 12px 14px;
+  padding: 12px 16px;
+}
+
+.tutorials-toolbar-search {
+  flex: 1 1 250px;
+  max-width: 340px;
+  min-width: 210px;
+}
+
+.tutorials-search-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.tutorials-search-row > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.tutorials-search-input {
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding-left: 38px;
+  padding-right: 12px;
+  font-size: 14px;
 }
 
 .tutorials-toolbar-right {
@@ -30298,8 +30327,55 @@ html[data-theme="light"] .practice-review-missed-icon {
   flex-wrap: wrap;
 }
 
-.tutorials-search-input {
-  width: 220px;
+.tutorials-cat-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.tutorials-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.tutorials-filter-pill:hover {
+  border-color: #4b5563;
+  color: var(--text);
+}
+
+.tutorials-filter-pill.is-active {
+  border-color: var(--text-3);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.tutorials-yt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  min-width: 42px;
+  padding: 0 11px;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.tutorials-yt-btn:hover {
+  color: var(--text);
 }
 
 .tutorials-grid {
@@ -30447,11 +30523,11 @@ html[data-theme="light"] .practice-review-missed-icon {
   max-width: 960px;
 }
 
-.tutorials-watch-nav {
-  display: flex;
+.tutorials-player-meta-actions {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .tutorials-player-card {
@@ -30544,12 +30620,37 @@ html[data-theme="light"] .practice-review-missed-icon {
   color: #f8fafc;
 }
 
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px) {
+  .tutorials-cat-pills {
+    display: none !important;
+  }
+  .tutorials-toolbar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .tutorials-toolbar-search {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+  }
+  .tutorials-toolbar-right {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+  .tutorials-search-input {
+    height: 40px;
+    min-height: 40px;
+    font-size: 14.5px;
+  }
+  .tutorials-yt-btn {
+    height: 40px;
+    min-width: 44px;
+  }
+}
+
 @media (max-width: 720px) {
   .tutorials-grid {
     grid-template-columns: 1fr;
-  }
-  .tutorials-search-input {
-    width: 100%;
-    flex: 1;
   }
 }

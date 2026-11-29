@@ -1,7 +1,12 @@
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
-import { pushAppHash } from "../core/router";
+import {
+  onSectionAnchorChange,
+  onTutorialsTopBarCommand,
+  pushAppHash,
+  setTutorialsTopBarContext,
+} from "../core/router";
 import rawCatalog from "../data/tutorials.json";
 
 export interface TutorialVideoItem {
@@ -40,17 +45,52 @@ export class TutorialsView extends Component {
 
     this.syncFromHash();
 
+    this.onDispose(
+      onTutorialsTopBarCommand((cmd) => {
+        if (cmd.type === "back-to-catalog") {
+          this.pauseActiveIframe();
+          this.watchingVideoId = null;
+          this.publishTopBarContext();
+          pushAppHash("#/tutorials");
+          this.render();
+        }
+      })
+    );
+
+    this.onDispose(
+      onSectionAnchorChange((_anchor, route) => {
+        if (route !== "tutorials") return;
+        const prevWatching = this.watchingVideoId;
+        this.syncFromHash();
+        if (prevWatching !== this.watchingVideoId) {
+          if (!this.watchingVideoId) {
+            this.pauseActiveIframe();
+          }
+          this.render();
+        }
+      })
+    );
+
+    const handleThumbFallback = (ev: Event) => {
+      const img = ev.target;
+      if (!(img instanceof HTMLImageElement) || !img.hasAttribute("data-tut-thumb-img")) return;
+      const vid = img.dataset.tutThumbImg || "";
+      if (!vid || img.dataset.fallbackApplied === "1") return;
+      if (ev.type === "error" || (ev.type === "load" && img.naturalWidth > 0 && img.naturalWidth <= 120)) {
+        img.dataset.fallbackApplied = "1";
+        img.src = `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`;
+      }
+    };
+    el.addEventListener("error", handleThumbFallback, true);
+    el.addEventListener("load", handleThumbFallback, true);
+    this.onDispose(() => {
+      el.removeEventListener("error", handleThumbFallback, true);
+      el.removeEventListener("load", handleThumbFallback, true);
+    });
+
     this.listen(el, "click", (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-
-      const backBtn = target.closest<HTMLElement>("[data-tut-back]");
-      if (backBtn) {
-        this.watchingVideoId = null;
-        pushAppHash("#/tutorials");
-        this.render();
-        return;
-      }
 
       const catBtn = target.closest<HTMLButtonElement>("[data-tut-cat]");
       if (catBtn) {
@@ -58,6 +98,7 @@ export class TutorialsView extends Component {
         if (this.activeCategory !== nextCat) {
           this.activeCategory = nextCat;
           this.watchingVideoId = null;
+          this.publishTopBarContext();
           this.render();
         }
         return;
@@ -68,6 +109,7 @@ export class TutorialsView extends Component {
         const vidId = cardBtn.dataset.tutSelect || "";
         if (vidId) {
           this.watchingVideoId = vidId;
+          this.publishTopBarContext();
           pushAppHash(`#/tutorials/${encodeURIComponent(vidId)}`);
           this.render();
         }
@@ -82,6 +124,26 @@ export class TutorialsView extends Component {
       }
     });
 
+    this.listen(el, "keydown", (e) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e instanceof KeyboardEvent &&
+        e.key === "Escape" &&
+        target instanceof HTMLInputElement &&
+        target.hasAttribute("data-tut-search") &&
+        this.searchQuery
+      ) {
+        e.preventDefault();
+        this.searchQuery = "";
+        target.value = "";
+        this.refreshCatalogGridDom();
+      }
+    });
+
+    this.onDispose(() => {
+      setTutorialsTopBarContext({ watching: false, videoId: "", videoTitle: "" });
+    });
+
     this.render();
   }
 
@@ -91,6 +153,10 @@ export class TutorialsView extends Component {
   }
 
   public override onDeactivate(): void {
+    this.pauseActiveIframe();
+  }
+
+  private pauseActiveIframe(): void {
     const iframe = this.el.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
     if (iframe?.contentWindow) {
       try {
@@ -104,6 +170,21 @@ export class TutorialsView extends Component {
     }
   }
 
+  private publishTopBarContext(): void {
+    const watching = this.watchingVideoId
+      ? CATALOG.videos.find((v) => v.id === this.watchingVideoId)
+      : undefined;
+    if (watching) {
+      setTutorialsTopBarContext({
+        watching: true,
+        videoId: watching.id,
+        videoTitle: watching.title,
+      });
+    } else {
+      setTutorialsTopBarContext({ watching: false, videoId: "", videoTitle: "" });
+    }
+  }
+
   private syncFromHash(): void {
     if (typeof window === "undefined") return;
     const raw = (window.location.hash || "").replace(/^#\/?/, "");
@@ -112,16 +193,26 @@ export class TutorialsView extends Component {
       const decoded = decodeURIComponent(parts[1]);
       if (CATALOG.videos.some((v) => v.id === decoded)) {
         this.watchingVideoId = decoded;
+        this.publishTopBarContext();
         return;
       }
     }
     this.watchingVideoId = null;
+    this.publishTopBarContext();
+  }
+
+  private isCompactMobileViewport(): boolean {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia(
+      "(max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px)"
+    ).matches;
   }
 
   private filteredVideos(): TutorialVideoItem[] {
     const q = this.searchQuery.trim().toLowerCase();
+    const enforceCat = !this.isCompactMobileViewport();
     return CATALOG.videos.filter((v) => {
-      if (this.activeCategory !== "all" && v.category !== this.activeCategory) {
+      if (enforceCat && this.activeCategory !== "all" && v.category !== this.activeCategory) {
         return false;
       }
       if (!q) return true;
@@ -138,9 +229,6 @@ export class TutorialsView extends Component {
       enablejsapi: "1",
       autoplay: "1",
     });
-    if (CATALOG.channel.playlistId) {
-      params.set("list", CATALOG.channel.playlistId);
-    }
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeVideoId)}?${params.toString()}`;
   }
 
@@ -174,32 +262,30 @@ export class TutorialsView extends Component {
             <strong>${esc(video.title)}</strong>
             <p class="note">Watch on the official ${esc(CATALOG.channel.handle)} YouTube channel.</p>
           </div>
-          <a class="btn btn-armed btn-sm" href="${esc(CATALOG.channel.url)}" target="_blank" rel="noopener noreferrer">
-            ${icons.video(14)}<span>Open ${esc(CATALOG.channel.handle)} on YouTube</span>
+          <a class="btn btn-armed btn-sm" href="${esc(CATALOG.channel.playlistUrl || CATALOG.channel.url)}" target="_blank" rel="noopener noreferrer">
+            ${icons.youtube(18)}<span>Open ${esc(CATALOG.channel.handle)} on YouTube</span>
           </a>
         </div>`;
 
     return `
       <div class="tutorials-watch-wrap">
-        <div class="tutorials-watch-nav">
-          <button type="button" class="btn btn-ghost btn-sm" data-tut-back>
-            ${icons.chevronLeft(14)}<span>All Tutorials</span>
-          </button>
-          <a
-            class="btn btn-ghost btn-sm"
-            href="${esc(this.buildWatchOnYouTubeUrl(video))}"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            ${icons.video(14)}<span>Watch on YouTube</span>
-          </a>
-        </div>
         <article class="card tutorials-player-card" data-tut-player-card="${esc(video.id)}">
           ${mediaHtml}
           <div class="tutorials-player-info">
             <div class="tutorials-player-title-row">
               <h2>${esc(video.title)}</h2>
-              <span class="badge mono">${esc(video.durationLabel)}</span>
+              <div class="tutorials-player-meta-actions">
+                <span class="badge mono">${esc(video.durationLabel)}</span>
+                <a
+                  class="btn btn-ghost tutorials-yt-btn"
+                  data-tut-watch-youtube
+                  href="${esc(this.buildWatchOnYouTubeUrl(video))}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Watch on YouTube"
+                  aria-label="Watch on YouTube"
+                >${icons.youtube(20)}</a>
+              </div>
             </div>
             <p class="note">${esc(video.summary)}</p>
           </div>
@@ -214,7 +300,7 @@ export class TutorialsView extends Component {
     return videos
       .map((v) => {
         const thumbHtml = v.youtubeVideoId
-          ? `<img class="tutorials-card-thumb-img" src="https://i.ytimg.com/vi/${encodeURIComponent(v.youtubeVideoId)}/hqdefault.jpg" alt="" loading="lazy" />`
+          ? `<img class="tutorials-card-thumb-img" data-tut-thumb-img="${esc(v.youtubeVideoId)}" src="https://i.ytimg.com/vi/${encodeURIComponent(v.youtubeVideoId)}/maxresdefault.jpg" alt="" loading="lazy" />`
           : `<div class="tutorials-card-thumb-art" aria-hidden="true">
               <span class="tutorials-card-thumb-brand">SlapRF</span>
               <strong class="tutorials-card-thumb-art-title">${esc(v.title)}</strong>
@@ -269,50 +355,45 @@ export class TutorialsView extends Component {
         (c) => `
         <button
           type="button"
-          class="races-filter-pill ${this.activeCategory === c.id ? "is-active" : ""}"
+          class="tutorials-filter-pill ${this.activeCategory === c.id ? "is-active" : ""}"
           data-tut-cat="${esc(c.id)}"
         >${esc(c.label)}</button>`
       )
       .join("");
 
+    const playlistHref = CATALOG.channel.playlistUrl || CATALOG.channel.url;
+
     this.el.innerHTML = `
       <div class="tutorials-page" data-tutorials-root>
         <div class="tutorials-toolbar card">
-          <div class="tutorials-toolbar-left">
-            <div class="races-preset-pills" role="tablist" aria-label="Tutorial categories">
-              ${catPillsHtml}
+          <div class="tutorials-toolbar-search">
+            <div class="tutorials-search-row">
+              ${icons.search(17)}
+              <input
+                type="search"
+                class="input tutorials-search-input"
+                data-tut-search
+                placeholder="Search videos..."
+                value="${esc(this.searchQuery)}"
+                autocomplete="off"
+                aria-label="Search tutorials"
+              />
             </div>
           </div>
           <div class="tutorials-toolbar-right">
-            <input
-              type="search"
-              class="input input-sm tutorials-search-input"
-              data-tut-search
-              placeholder="Search videos..."
-              value="${esc(this.searchQuery)}"
-              aria-label="Search tutorials"
-            />
-            ${
-              CATALOG.channel.playlistUrl
-                ? `<a
-                    class="btn btn-ghost btn-sm"
-                    href="${esc(CATALOG.channel.playlistUrl)}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Open full SlapRF Tutorials playlist on YouTube"
-                  >
-                    ${icons.play(14)}<span>Playlist</span>
-                  </a>`
-                : ""
-            }
+            <div class="tutorials-cat-pills" role="tablist" aria-label="Tutorial categories">
+              ${catPillsHtml}
+            </div>
             <a
-              class="btn btn-ghost btn-sm"
-              href="${esc(CATALOG.channel.url)}"
+              class="btn btn-ghost tutorials-yt-btn"
+              data-tut-playlist-link
+              href="${esc(playlistHref)}"
               target="_blank"
               rel="noopener noreferrer"
-              title="Open official SlapRF YouTube channel"
+              title="Open SlapRF Tutorials playlist on YouTube"
+              aria-label="Open SlapRF Tutorials playlist on YouTube"
             >
-              ${icons.video(15)}<span>${esc(CATALOG.channel.handle)}</span>
+              ${icons.youtube(22)}
             </a>
           </div>
         </div>

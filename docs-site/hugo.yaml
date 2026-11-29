@@ -60,7 +60,7 @@ menu:
       weight: 102
     - identifier: youtube
       name: "YouTube Tutorials"
-      url: "https://www.youtube.com/@SlapRF"
+      url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
       weight: 103
     - identifier: demo
       name: "Browser Demo"

@@ -4,26 +4,149 @@
 {{- range $v := $cat.videos -}}
   {{- $usedCats = merge $usedCats (dict $v.category true) -}}
 {{- end -}}
+{{- $playlistHref := cond (ne (default "" $cat.channel.playlistUrl) "") $cat.channel.playlistUrl $cat.channel.url -}}
 <div class="slaprf-docs-tutorials" id="slaprf-docs-tutorials">
   <style>
     .slaprf-docs-tutorials { margin-top: 1.25rem; display: flex; flex-direction: column; gap: 1.25rem; }
-    .sdt-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .sdt-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      padding: 0.75rem 0.95rem;
+      border-radius: 0.75rem;
+      border: 1px solid rgba(148,163,184,0.28);
+      background: rgba(15,23,42,0.03);
+    }
+    .dark .sdt-toolbar { background: rgba(15,23,42,0.45); border-color: rgba(148,163,184,0.2); }
+    .sdt-toolbar-top { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; }
+    .sdt-search-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+    .sdt-search-wrap > svg { position: absolute; left: 0.75rem; opacity: 0.55; pointer-events: none; }
+    .sdt-search-input {
+      width: 100%;
+      height: 2.35rem;
+      padding: 0 0.75rem 0 2.35rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(148,163,184,0.35);
+      background: rgba(255,255,255,0.75);
+      color: inherit;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    .dark .sdt-search-input { background: rgba(9,13,22,0.75); border-color: rgba(148,163,184,0.28); }
+    .sdt-search-input:focus { outline: none; border-color: #38bdf8; }
+    .sdt-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .sdt-pills { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    .sdt-pill { padding: 0.35rem 0.8rem; border-radius: 999px; border: 1px solid rgba(148,163,184,0.35); background: transparent; color: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
-    .sdt-pill.is-active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
-    .sdt-yt-link { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(148,163,184,0.35); font-size: 0.85rem; font-weight: 600; text-decoration: none; }
-    .sdt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
-    .sdt-card { border-radius: 0.75rem; border: 1px solid rgba(148,163,184,0.28); padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: 0.75rem; background: rgba(15,23,42,0.03); }
+    .sdt-pill {
+      height: 2.25rem;
+      padding: 0 0.9rem;
+      border-radius: 999px;
+      border: 1px solid rgba(148,163,184,0.35);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .sdt-pill:hover { border-color: rgba(148,163,184,0.65); }
+    .sdt-pill.is-active { background: rgba(148,163,184,0.2); border-color: rgba(148,163,184,0.65); }
+    .dark .sdt-pill.is-active { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.42); }
+    .sdt-yt-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 2.35rem;
+      min-width: 2.65rem;
+      padding: 0 0.65rem;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(148,163,184,0.35);
+      color: inherit;
+      text-decoration: none;
+      flex-shrink: 0;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .sdt-yt-btn:hover { border-color: rgba(148,163,184,0.7); background: rgba(148,163,184,0.1); }
+    .sdt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1rem; }
+    .sdt-card {
+      border-radius: 0.75rem;
+      border: 1px solid rgba(148,163,184,0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: rgba(15,23,42,0.03);
+      transition: transform 0.14s ease, border-color 0.16s ease;
+    }
     .dark .sdt-card { background: rgba(15,23,42,0.45); border-color: rgba(148,163,184,0.2); }
-    .sdt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
-    .sdt-card h3 { margin: 0; font-size: 1.1rem; }
-    .sdt-dur { font-size: 0.78rem; opacity: 0.72; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex-shrink: 0; }
-    .sdt-card p.sdt-summary { margin: 0; font-size: 0.9rem; opacity: 0.86; line-height: 1.48; }
-    .sdt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.6rem; overflow: hidden; border: 1px solid rgba(148,163,184,0.25); background: #0b0f17; }
+    .sdt-card:hover { transform: translateY(-2px); border-color: rgba(148,163,184,0.5); }
+    .sdt-thumb-btn {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      padding: 0;
+      border: 0;
+      border-bottom: 1px solid rgba(148,163,184,0.2);
+      background: #0a0d14;
+      cursor: pointer;
+      display: block;
+      overflow: hidden;
+    }
+    .sdt-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0 !important; border-radius: 0 !important; }
+    .sdt-play-badge {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      color: #ffffff;
+      backdrop-filter: blur(6px);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .sdt-card:hover .sdt-play-badge { transform: translate(-50%, -50%) scale(1.08); border-color: rgba(255, 255, 255, 0.65); }
+    .sdt-dur {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(9, 12, 18, 0.88);
+      color: #f1f5f9;
+      font-size: 0.74rem;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .sdt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #090c12; border-bottom: 1px solid rgba(148,163,184,0.2); }
     .sdt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .sdt-body { padding: 0.9rem 1.05rem 1.05rem; display: flex; flex-direction: column; gap: 0.4rem; }
+    .sdt-card h3 { margin: 0 !important; font-size: 1rem !important; font-weight: 700; line-height: 1.32; }
+    .sdt-card p.sdt-summary { margin: 0 !important; font-size: 0.85rem; opacity: 0.84; line-height: 1.48; }
+    .sdt-empty { padding: 1.5rem; text-align: center; border-radius: 0.75rem; border: 1px solid rgba(148,163,184,0.25); opacity: 0.8; display: none; }
+    @media (max-width: 860px) {
+      .sdt-pills { display: none !important; }
+      .sdt-toolbar { flex-wrap: nowrap; padding: 0.65rem 0.75rem; gap: 0.55rem; }
+      .sdt-search-wrap { flex: 1 1 auto; max-width: none; min-width: 0; }
+      .sdt-right { flex: 0 0 auto; flex-wrap: nowrap; }
+    }
   </style>
 
-  <div class="sdt-filter-bar">
+  <div class="sdt-toolbar">
+    <div class="sdt-toolbar-top">
+      <div class="sdt-search-wrap">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input type="search" class="sdt-search-input" data-sdt-search placeholder="Search videos..." autocomplete="off" aria-label="Search tutorials" />
+      </div>
+      <a class="sdt-yt-btn" href="{{ $playlistHref }}" target="_blank" rel="noopener noreferrer" title="Open SlapRF Tutorials playlist on YouTube" aria-label="Open SlapRF Tutorials playlist on YouTube">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" shape-rendering="geometricPrecision" aria-hidden="true"><rect x="1.75" y="4.25" width="20.5" height="15.5" rx="4.2" stroke="currentColor" stroke-width="1.85"/><polygon points="10,8.6 16.2,12 10,15.4" fill="currentColor"/></svg>
+      </a>
+    </div>
     <div class="sdt-pills" role="tablist" aria-label="Filter tutorials">
       {{- range $idx, $c := $cat.categories }}
         {{- if index $usedCats $c.id }}
@@ -31,57 +154,94 @@
         {{- end }}
       {{- end }}
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
-      {{- if $cat.channel.playlistUrl }}
-      <a class="sdt-yt-link" href="{{ $cat.channel.playlistUrl }}" target="_blank" rel="noopener noreferrer">
-        YouTube Playlist
-      </a>
-      {{- end }}
-      <a class="sdt-yt-link" href="{{ $cat.channel.url }}" target="_blank" rel="noopener noreferrer">
-        YouTube ({{ $cat.channel.handle }})
-      </a>
-    </div>
   </div>
 
-  <div class="sdt-grid">
+  <div class="sdt-grid" data-sdt-grid>
     {{- range $v := $cat.videos }}
-    <article class="sdt-card" id="{{ $v.id }}" data-sdt-video-cat="{{ $v.category }}">
+    <article class="sdt-card" id="{{ $v.id }}" data-sdt-video-cat="{{ $v.category }}" data-sdt-hay="{{ lower (printf "%s %s %s" $v.title $v.categoryLabel $v.summary) }}">
       {{- if $v.youtubeVideoId }}
-      <div class="sdt-frame">
-        <iframe
-          src="https://www.youtube-nocookie.com/embed/{{ $v.youtubeVideoId }}?rel=0&modestbranding=1{{- if $cat.channel.playlistId }}&list={{ $cat.channel.playlistId }}{{- end }}"
-          title="{{ $v.title }}"
-          loading="lazy"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen
-        ></iframe>
-      </div>
-      {{- end }}
-      <div class="sdt-head">
-        <h3>{{ $v.title }}</h3>
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="{{ $v.youtubeVideoId }}" data-sdt-title="{{ $v.title }}" aria-label="Play {{ $v.title }}">
+        <img src="https://i.ytimg.com/vi/{{ $v.youtubeVideoId }}/maxresdefault.jpg" data-sdt-thumb="{{ $v.youtubeVideoId }}" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
         <span class="sdt-dur">{{ $v.durationLabel }}</span>
+      </button>
+      {{- end }}
+      <div class="sdt-body">
+        <h3>{{ $v.title }}</h3>
+        <p class="sdt-summary">{{ $v.summary }}</p>
       </div>
-      <p class="sdt-summary">{{ $v.summary }}</p>
     </article>
     {{- end }}
   </div>
+  <div class="sdt-empty" data-sdt-empty>No tutorials match your search.</div>
 
   <script>
     (function () {
       var root = document.getElementById("slaprf-docs-tutorials");
       if (!root) return;
+      var activeCat = "all";
+      var searchInput = root.querySelector("[data-sdt-search]");
+      var emptyEl = root.querySelector("[data-sdt-empty]");
+
+      function applyFilters() {
+        var q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+        var isMobile = window.matchMedia && window.matchMedia("(max-width: 860px)").matches;
+        var shown = 0;
+        root.querySelectorAll("[data-sdt-video-cat]").forEach(function (card) {
+          var catOk = isMobile || activeCat === "all" || card.getAttribute("data-sdt-video-cat") === activeCat;
+          var hay = card.getAttribute("data-sdt-hay") || "";
+          var qOk = !q || hay.indexOf(q) !== -1;
+          var vis = catOk && qOk;
+          card.style.display = vis ? "" : "none";
+          if (vis) shown++;
+        });
+        if (emptyEl) emptyEl.style.display = shown === 0 ? "block" : "none";
+      }
+
+      root.querySelectorAll("img[data-sdt-thumb]").forEach(function (img) {
+        img.addEventListener("error", function () {
+          if (img.dataset.fb) return;
+          img.dataset.fb = "1";
+          img.src = "https://i.ytimg.com/vi/" + encodeURIComponent(img.dataset.sdtThumb) + "/hqdefault.jpg";
+        });
+        img.addEventListener("load", function () {
+          if (!img.dataset.fb && img.naturalWidth > 0 && img.naturalWidth <= 120) {
+            img.dataset.fb = "1";
+            img.src = "https://i.ytimg.com/vi/" + encodeURIComponent(img.dataset.sdtThumb) + "/hqdefault.jpg";
+          }
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener("input", applyFilters);
+      }
+
       root.addEventListener("click", function (ev) {
+        var playBtn = ev.target && ev.target.closest("[data-sdt-play]");
+        if (playBtn) {
+          var vid = playBtn.getAttribute("data-sdt-play");
+          var title = playBtn.getAttribute("data-sdt-title") || "Tutorial";
+          var wrap = document.createElement("div");
+          wrap.className = "sdt-frame";
+          var ifr = document.createElement("iframe");
+          ifr.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(vid) + "?rel=0&modestbranding=1&autoplay=1";
+          ifr.title = title;
+          ifr.referrerPolicy = "strict-origin-when-cross-origin";
+          ifr.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+          ifr.allowFullscreen = true;
+          wrap.appendChild(ifr);
+          playBtn.replaceWith(wrap);
+          return;
+        }
         var btn = ev.target && ev.target.closest("[data-sdt-cat]");
         if (!btn) return;
-        var cat = btn.getAttribute("data-sdt-cat") || "all";
+        activeCat = btn.getAttribute("data-sdt-cat") || "all";
         root.querySelectorAll("[data-sdt-cat]").forEach(function (b) {
           b.classList.toggle("is-active", b === btn);
         });
-        root.querySelectorAll("[data-sdt-video-cat]").forEach(function (card) {
-          var match = cat === "all" || card.getAttribute("data-sdt-video-cat") === cat;
-          card.style.display = match ? "" : "none";
-        });
+        applyFilters();
       });
     })();
   </script>

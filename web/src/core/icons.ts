@@ -36,6 +36,8 @@ export const icons = {
   play: (s?: number) => svg(`<path d="M7 4l13 8-13 8z"/>`, s),
   video: (s?: number) =>
     svg(`<rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10,8.5 16,12 10,15.5"/>`, s),
+  youtube: (s = 20) =>
+    `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" shape-rendering="geometricPrecision" aria-hidden="true"><rect x="1.75" y="4.25" width="20.5" height="15.5" rx="4.2" stroke="currentColor" stroke-width="1.85"/><polygon points="10,8.6 16.2,12 10,15.4" fill="currentColor"/></svg>`,
   pause: (s?: number) => svg(`<path d="M9 5v14M15 5v14"/>`, s),
   splitBreak: (s?: number) =>
     svg(
