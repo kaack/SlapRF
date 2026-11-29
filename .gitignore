@@ -17,6 +17,8 @@ Thumbs.db
 .env.*
 *.env
 *.key
+*.token
+*credentials*.json
 
 # Local runtime state / build outputs
 *.log
