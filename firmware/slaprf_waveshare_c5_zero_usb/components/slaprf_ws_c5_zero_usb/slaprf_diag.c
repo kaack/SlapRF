@@ -1132,13 +1132,13 @@ void slaprf_diag_note_spoke_frame(const uint8_t *frame, uint32_t len) {
 }
 
 /* ---- Health LED ------------------------------------------------------------------------------
- * Rendered by a 10 ms esp_timer, independent of the radio loop, so blink timing never depends on
- * when sweeps or the service loop happen to run. The loop only publishes state (s_led_rf_ok etc.).
- *   Hub:                    single blip every 2 s
- *   Spoke, joined:          double blip every 2 s
- *   Spoke searching:        slow 1 Hz blink
- *   Debug LIVE / SCAN LIVE: 5 Hz
- *   5.8 GHz boot check bad: 10 Hz
+ * Color-coded WS2812 RGB status LED (GPIO27), rendered by a 10 ms esp_timer:
+ *   Hub ready:              solid green
+ *   Spoke synced:           solid cyan
+ *   Spoke searching:        amber 1 Hz slow blink (500 ms ON / 500 ms OFF)
+ *   Debug LIVE / SCAN LIVE: purple 2 Hz blink (250 ms ON / 250 ms OFF)
+ *   Identify timer:         bright white 5 Hz strobe (100 ms ON / 100 ms OFF)
+ *   5.8 GHz radio fault:    red 5 Hz fast blink (100 ms ON / 100 ms OFF)
  */
 static volatile bool s_led_rf_ok = true;
 static esp_timer_handle_t s_led_timer;
@@ -1149,29 +1149,23 @@ static void led_timer_cb(void *arg) {
     const int64_t now_ms = esp_timer_get_time() / 1000;
     c5_zero_led_color_t color = C5_ZERO_LED_OFF;
     if (s_identify_local || esp_timer_get_time() < s_identify_until_us) {
-        const int64_t phase = now_ms % 600;
-        if (phase < 300 && ((phase / 50) & 1LL) == 0) {
+        if (((now_ms / 100) & 1LL) == 0) {
             color = C5_ZERO_LED_IDENTIFY;
         }
     } else if (!s_led_rf_ok) {
-        if (((now_ms / 50) & 1LL) == 0) {
+        if (((now_ms / 100) & 1LL) == 0) {
             color = C5_ZERO_LED_ERROR;
         }
     } else if (s_live || s_scan_live) {
-        if (((now_ms / 100) & 1LL) == 0) {
-            color = (role == 1) ? C5_ZERO_LED_HUB : C5_ZERO_LED_SPOKE;
+        if (((now_ms / 250) & 1LL) == 0) {
+            color = C5_ZERO_LED_DIAG;
         }
     } else if (role != 1 && (s_slot < 2 || slaprf_ms_since_hub_beacon() > 2500)) {
         if (((now_ms / 500) & 1LL) == 0) {
-            color = C5_ZERO_LED_SPOKE;
+            color = C5_ZERO_LED_WAITING;
         }
     } else {
-        const int64_t phase = now_ms % 2000;
-        const int64_t blip = 70;
-        const int64_t gap = 220;
-        if (phase < blip || (role != 1 && phase >= gap && phase < gap + blip)) {
-            color = (role == 1) ? C5_ZERO_LED_HUB : C5_ZERO_LED_SPOKE;
-        }
+        color = (role == 1) ? C5_ZERO_LED_HUB : C5_ZERO_LED_SPOKE;
     }
     c5_zero_board_led_set(color);
 }

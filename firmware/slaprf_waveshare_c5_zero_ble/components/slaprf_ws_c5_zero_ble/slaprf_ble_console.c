@@ -1499,40 +1499,36 @@ static void led_timer_cb(void *arg) {
     } else if (boot_holding) {
         color = C5_ZERO_LED_BLE_PAIRING;
     } else if (s_identify_local || now_us < s_identify_until_us) {
-        const int64_t phase = now_ms % 600;
-        if (phase < 300 && ((phase / 50) & 1LL) == 0) {
+        if (((now_ms / 100) & 1LL) == 0) {
             color = C5_ZERO_LED_IDENTIFY;
         }
     } else if (!s_led_rf_ok) {
-        if (((now_ms / 50) & 1LL) == 0) {
+        if (((now_ms / 100) & 1LL) == 0) {
             color = C5_ZERO_LED_ERROR;
         }
     } else if (s_live || s_scan_live) {
-        if (((now_ms / 100) & 1LL) == 0) {
-            color = C5_ZERO_LED_HUB;
+        if (((now_ms / 250) & 1LL) == 0) {
+            color = C5_ZERO_LED_DIAG;
         }
     } else if (role != 1 && (s_slot < 2 || slaprf_ms_since_hub_beacon() > 2500)) {
         if (((now_ms / 500) & 1LL) == 0) {
-            color = C5_ZERO_LED_SPOKE;
+            color = C5_ZERO_LED_WAITING;
         }
     } else if (role == 1 && !(slaprf_ble_ready() && s_ble_authed)) {
         if (!s_paired) {
-            const int64_t phase = now_ms % 1000;
-            if ((phase < 80) || (phase >= 180 && phase < 260)) {
+            // Unclaimed BLE Hub: 2 Hz blue blink (250 ms ON / 250 ms OFF)
+            if (((now_ms / 250) & 1LL) == 0) {
                 color = C5_ZERO_LED_BLE_PAIRING;
             }
         } else {
+            // Claimed BLE Hub waiting to reconnect: 1 Hz amber blink (500 ms ON / 500 ms OFF)
             if (((now_ms / 500) & 1LL) == 0) {
-                color = C5_ZERO_LED_HUB;
+                color = C5_ZERO_LED_WAITING;
             }
         }
     } else {
-        const int64_t phase = now_ms % 2000;
-        const int64_t blip = 70;
-        const int64_t gap = 220;
-        if (phase < blip || (role != 1 && phase >= gap && phase < gap + blip)) {
-            color = (role == 1) ? C5_ZERO_LED_HUB : C5_ZERO_LED_SPOKE;
-        }
+        // Connected & authenticated Hub: steady green (Spoke: steady cyan)
+        color = (role == 1) ? C5_ZERO_LED_HUB : C5_ZERO_LED_SPOKE;
     }
     c5_zero_board_led_set(color);
 }

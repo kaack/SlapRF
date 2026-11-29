@@ -136,19 +136,25 @@ void c5_zero_board_led_set(c5_zero_led_color_t color) {
     uint8_t grb[3] = {0, 0, 0};
     switch (color) {
     case C5_ZERO_LED_HUB:
-        grb[0] = 44; grb[1] = 0; grb[2] = 4;   // Dim emerald green
+        grb[0] = 36; grb[1] = 0; grb[2] = 2;    // Steady emerald green (Hub ready)
         break;
     case C5_ZERO_LED_SPOKE:
-        grb[0] = 32; grb[1] = 0; grb[2] = 40;  // Dim cyan
+        grb[0] = 28; grb[1] = 0; grb[2] = 36;   // Steady cyan (Spoke synced)
+        break;
+    case C5_ZERO_LED_WAITING:
+        grb[0] = 18; grb[1] = 44; grb[2] = 0;   // Warm amber (Waiting for wireless link)
         break;
     case C5_ZERO_LED_BLE_PAIRING:
-        grb[0] = 10; grb[1] = 0; grb[2] = 52;  // Dim royal blue
+        grb[0] = 8; grb[1] = 0; grb[2] = 52;    // Royal blue (Bluetooth pairing)
+        break;
+    case C5_ZERO_LED_DIAG:
+        grb[0] = 0; grb[1] = 28; grb[2] = 44;   // Purple (Live spectrum / debug stream)
         break;
     case C5_ZERO_LED_IDENTIFY:
-        grb[0] = 120; grb[1] = 90; grb[2] = 90; // Crisp bright strobe for Identify
+        grb[0] = 110; grb[1] = 110; grb[2] = 110; // Bright white strobe (Identify timer)
         break;
     case C5_ZERO_LED_ERROR:
-        grb[0] = 8; grb[1] = 64; grb[2] = 0;   // Red-amber fault warning
+        grb[0] = 0; grb[1] = 68; grb[2] = 0;    // Pure red (5.8 GHz radio fault)
         break;
     case C5_ZERO_LED_OFF:
     default:

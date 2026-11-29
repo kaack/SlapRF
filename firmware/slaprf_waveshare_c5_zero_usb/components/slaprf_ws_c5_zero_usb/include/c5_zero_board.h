@@ -18,11 +18,13 @@ extern "C" {
 
 typedef enum {
     C5_ZERO_LED_OFF = 0,
-    C5_ZERO_LED_HUB,
-    C5_ZERO_LED_SPOKE,
-    C5_ZERO_LED_BLE_PAIRING,
-    C5_ZERO_LED_IDENTIFY,
-    C5_ZERO_LED_ERROR,
+    C5_ZERO_LED_HUB,         // Solid green: Hub ready & active
+    C5_ZERO_LED_SPOKE,       // Solid cyan: Spoke synced to Hub
+    C5_ZERO_LED_WAITING,     // Amber 1 Hz blink: Spoke searching or paired BLE Hub waiting
+    C5_ZERO_LED_BLE_PAIRING, // Blue 2 Hz blink: Unclaimed BLE Hub in pairing mode (or solid blue while holding BOOT)
+    C5_ZERO_LED_DIAG,        // Purple 2 Hz blink: Live spectrum / debug stream active
+    C5_ZERO_LED_IDENTIFY,    // Bright white 5 Hz strobe: Identify timer
+    C5_ZERO_LED_ERROR,       // Red 5 Hz fast blink: 5.8 GHz radio fault
 } c5_zero_led_color_t;
 
 /** Configure GPIO27 (WS2812 RMT), GPIO26 (RF switch), and GPIO28 (BOOT button). */
