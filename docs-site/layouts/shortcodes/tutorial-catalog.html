@@ -226,7 +226,8 @@
           var wrap = document.createElement("div");
           wrap.className = "sdt-frame";
           var ifr = document.createElement("iframe");
-          ifr.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(vid) + "?rel=0&modestbranding=1&playsinline=1&autoplay=1";
+          var isIosTouch = /iPad|iPhone|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+          ifr.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(vid) + "?rel=0&modestbranding=1&playsinline=1" + (isIosTouch ? "" : "&autoplay=1");
           ifr.title = title;
           ifr.referrerPolicy = "strict-origin-when-cross-origin";
           ifr.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";

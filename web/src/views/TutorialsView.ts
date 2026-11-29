@@ -1,3 +1,4 @@
+import { isIosHostApp } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
@@ -48,7 +49,7 @@ export class TutorialsView extends Component {
     this.onDispose(
       onTutorialsTopBarCommand((cmd) => {
         if (cmd.type === "back-to-catalog") {
-          this.pauseActiveIframe();
+          this.unloadActiveIframe();
           this.watchingVideoId = null;
           this.publishTopBarContext();
           pushAppHash("#/tutorials");
@@ -63,9 +64,7 @@ export class TutorialsView extends Component {
         const prevWatching = this.watchingVideoId;
         this.syncFromHash();
         if (prevWatching !== this.watchingVideoId) {
-          if (!this.watchingVideoId) {
-            this.pauseActiveIframe();
-          }
+          this.unloadActiveIframe();
           this.render();
         }
       })
@@ -148,7 +147,15 @@ export class TutorialsView extends Component {
   }
 
   public override onActivate(): void {
+    const prevWatching = this.watchingVideoId;
     this.syncFromHash();
+    if (
+      prevWatching &&
+      prevWatching === this.watchingVideoId &&
+      this.el.querySelector(`[data-tut-player-card="${CSS.escape(prevWatching)}"]`)
+    ) {
+      return;
+    }
     this.render();
   }
 
@@ -167,6 +174,27 @@ export class TutorialsView extends Component {
       } catch {
         // Ignore cross-origin postMessage restrictions
       }
+    }
+  }
+
+  private unloadActiveIframe(): void {
+    const iframe = this.el.querySelector<HTMLIFrameElement>("iframe[data-tut-iframe]");
+    if (!iframe) return;
+    if (iframe.contentWindow) {
+      try {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: "command", func: "stopVideo", args: [] }),
+          "*"
+        );
+      } catch {
+        // Ignore cross-origin postMessage restrictions
+      }
+    }
+    try {
+      iframe.src = "about:blank";
+      iframe.remove();
+    } catch {
+      // Ignore DOM teardown errors
     }
   }
 
@@ -221,6 +249,14 @@ export class TutorialsView extends Component {
     });
   }
 
+  private isAppleTouchWebKit(): boolean {
+    if (isIosHostApp()) return true;
+    if (typeof navigator === "undefined") return false;
+    const ua = navigator.userAgent || "";
+    if (/iPad|iPhone|iPod/i.test(ua)) return true;
+    return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  }
+
   private buildEmbedSrc(video: TutorialVideoItem): string {
     if (!video.youtubeVideoId) return "";
     const params = new URLSearchParams({
@@ -228,8 +264,13 @@ export class TutorialsView extends Component {
       modestbranding: "1",
       playsinline: "1",
       enablejsapi: "1",
-      autoplay: "1",
     });
+    // WebKit on iOS/iPadOS blocks unmuted cross-origin iframe autoplay after the first media
+    // frame, which causes YouTube to fall back to silent muted autoplay with auto-captions enabled.
+    // Leaving autoplay off on iOS/iPadOS lets a single direct tap inside the player start full-volume audio every time.
+    if (!this.isAppleTouchWebKit()) {
+      params.set("autoplay", "1");
+    }
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeVideoId)}?${params.toString()}`;
   }
 
@@ -334,6 +375,7 @@ export class TutorialsView extends Component {
   }
 
   private render(): void {
+    this.unloadActiveIframe();
     const watching = this.watchingVideoId
       ? CATALOG.videos.find((v) => v.id === this.watchingVideoId)
       : undefined;
