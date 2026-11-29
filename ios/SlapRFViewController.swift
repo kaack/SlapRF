@@ -391,6 +391,12 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
 
         let userController = WKUserContentController()
         userController.add(WeakScriptMessageHandler(self), name: "slaprf")
+        let initialStateScript = WKUserScript(
+            source: Self.buildInitialStateJavaScript(),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        userController.addUserScript(initialStateScript)
         let bridgeScript = WKUserScript(
             source: Self.injectedBridgeJavaScript,
             injectionTime: .atDocumentStart,
@@ -450,6 +456,12 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             name: UIResponder.keyboardWillChangeFrameNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppDidBecomeActive(_:)),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
 
         if let url = URL(string: serverURL) {
             let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
@@ -462,6 +474,37 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func handleAppDidBecomeActive(_: Notification) {
+        let lanJson = Self.getLanStatusJson()
+        if let encoded = try? JSONSerialization.data(withJSONObject: [lanJson]),
+           let arrStr = String(data: encoded, encoding: .utf8) {
+            webView?.evaluateJavaScript(
+                "if(window.__slaprfSetCachedLanJson)window.__slaprfSetCachedLanJson((\(arrStr))[0]);",
+                completionHandler: nil
+            )
+        }
+    }
+
+    private static func buildInitialStateJavaScript() -> String {
+        let lanJson = getLanStatusJson()
+        var webPrefs: [String: String] = [:]
+        let prefix = "slaprf.web."
+        for (k, v) in UserDefaults.standard.dictionaryRepresentation() {
+            if k.hasPrefix(prefix), let strVal = v as? String {
+                webPrefs[String(k.dropFirst(prefix.count))] = strVal
+            }
+        }
+        let payload: [String: Any] = [
+            "lanJson": lanJson,
+            "prefs": webPrefs,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let jsonStr = String(data: data, encoding: .utf8) else {
+            return "window.__slaprfBootstrap = { lanJson: '', prefs: {} };"
+        }
+        return "window.__slaprfBootstrap = \(jsonStr);"
     }
 
     private func applyTheme(dark: Bool) {
@@ -740,6 +783,14 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
           return "";
         }
       }
+      var boot = window.__slaprfBootstrap || {};
+      var cachedLanJson = typeof boot.lanJson === "string" && boot.lanJson ? boot.lanJson : '{"enabled":false,"port":0,"urls":[]}';
+      var cachedPrefs = (boot.prefs && typeof boot.prefs === "object") ? boot.prefs : {};
+      window.__slaprfSetCachedLanJson = function(nextJson) {
+        if (typeof nextJson === "string" && nextJson) {
+          cachedLanJson = nextJson;
+        }
+      };
       var bridge = {
         platform: "ios",
         isAndroidApp: function() { return true; },
@@ -761,10 +812,22 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         },
         setKeepScreenOn: function(enabled) { post({ op: "setKeepScreenOn", enabled: Boolean(enabled) }); },
         setThemeMode: function(mode) { post({ op: "setThemeMode", mode: String(mode || "dark") }); },
-        getLanStatusJson: function() { return syncCall({ op: "getLanStatusJson" }); },
-        setLanEnabled: function(enabled) { return syncCall({ op: "setLanEnabled", enabled: Boolean(enabled) }); },
-        getStringPref: function(key) { return syncCall({ op: "getStringPref", key: String(key || "") }); },
-        setStringPref: function(key, value) { post({ op: "setStringPref", key: String(key || ""), value: String(value ?? "") }); },
+        getLanStatusJson: function() { return cachedLanJson; },
+        setLanEnabled: function(enabled) {
+          var res = syncCall({ op: "setLanEnabled", enabled: Boolean(enabled) });
+          if (res) cachedLanJson = res;
+          return cachedLanJson;
+        },
+        getStringPref: function(key) {
+          var k = String(key || "");
+          return Object.prototype.hasOwnProperty.call(cachedPrefs, k) ? String(cachedPrefs[k] || "") : "";
+        },
+        setStringPref: function(key, value) {
+          var k = String(key || "");
+          var v = String(value ?? "");
+          if (k) cachedPrefs[k] = v;
+          post({ op: "setStringPref", key: k, value: v });
+        },
         saveBase64File: function(filename, mimeType, base64Data) {
           post({ op: "saveBase64File", filename: String(filename || ""), mimeType: String(mimeType || ""), base64Data: String(base64Data || "") });
         }

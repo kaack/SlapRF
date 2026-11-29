@@ -1,4 +1,3 @@
-import { isIosHostApp } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
@@ -249,14 +248,6 @@ export class TutorialsView extends Component {
     });
   }
 
-  private isAppleTouchWebKit(): boolean {
-    if (isIosHostApp()) return true;
-    if (typeof navigator === "undefined") return false;
-    const ua = navigator.userAgent || "";
-    if (/iPad|iPhone|iPod/i.test(ua)) return true;
-    return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-  }
-
   private buildEmbedSrc(video: TutorialVideoItem): string {
     if (!video.youtubeVideoId) return "";
     const params = new URLSearchParams({
@@ -264,13 +255,8 @@ export class TutorialsView extends Component {
       modestbranding: "1",
       playsinline: "1",
       enablejsapi: "1",
+      autoplay: "1",
     });
-    // WebKit on iOS/iPadOS blocks unmuted cross-origin iframe autoplay after the first media
-    // frame, which causes YouTube to fall back to silent muted autoplay with auto-captions enabled.
-    // Leaving autoplay off on iOS/iPadOS lets a single direct tap inside the player start full-volume audio every time.
-    if (!this.isAppleTouchWebKit()) {
-      params.set("autoplay", "1");
-    }
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeVideoId)}?${params.toString()}`;
   }
 
