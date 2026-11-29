@@ -171,3 +171,11 @@ See **[docs/DEVELOPER.md](docs/DEVELOPER.md)** and **[docs/ARCHITECTURE.md](docs
 - **[Widscan58 (`CapnBry/widscan58`)](https://github.com/CapnBry/widscan58)**: Wideband `5.8 GHz` FPV spectrum scanner on the ESP32-C5.
 - **[C5VRX (`Twotoz/C5VRX`)](https://github.com/Twotoz/C5VRX)**: Experimental `5.8 GHz` analog FPV video receiver on the ESP32-C5.
 - **[ESP-SDR (`ESPARGOS/esp-sdr`)](https://github.com/ESPARGOS/esp-sdr)**: Raw I/Q capture on the ESP32-C5 radio ADC test path.
+
+---
+
+## Contributing and License
+
+SlapRF is maintained by **OneEyeFPV** and dual-licensed under the **[GNU General Public License v3.0](LICENSE-GPL)** and the **[Fair Source License v0.9 (or later)](LICENSE-FAIR-SOURCE)**; see **[LICENSE](LICENSE)**.
+
+Before opening a Pull Request, read **[CONTRIBUTING.md](CONTRIBUTING.md)**. All contributors must accept the **[SlapRF Contributor License Agreement (`CLA.md`)](CLA.md)** before a Pull Request can be merged.

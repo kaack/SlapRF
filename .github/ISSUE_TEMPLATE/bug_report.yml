@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a reproducible bug in the SlapRF app, server, mobile host, or firmware.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Include reproduction steps and diagnostic logs (`Settings -> Diagnostics` or `slaprf.log`) whenever possible.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / Target
+      options:
+        - Browser Demo (slaprf.app)
+        - SlapRF Portable (Windows / macOS / Linux)
+        - Android App (.apk)
+        - iOS / iPadOS App (.ipa)
+        - XIAO ESP32-C5 Timer Firmware (USB / Spoke / BLE Hub)
+        - ESP32-P4 PoE Bridge Firmware
+        - RotorHazard / LapRF 8-Way Link
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SlapRF Version
+      description: Shown in About (for example v0.0.22-ce2b048).
+      placeholder: "v0.0.22"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostic Logs or Console Output
+      description: Paste relevant lines from slaprf.log, GET /v1/logs?format=text, or USB serial console.
+      render: text

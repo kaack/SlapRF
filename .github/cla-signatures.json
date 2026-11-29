@@ -1,0 +1,16 @@
+{
+  "claVersion": "1.0",
+  "minAcceptedDate": "2026-01-01T00:00:00Z",
+  "signaturePhrase": "I have read the SlapRF Contributor License Agreement (CLA.md) and I hereby sign and accept the CLA.",
+  "exemptUsers": [
+    "kaack"
+  ],
+  "exemptEmails": [
+    "kaack@users.noreply.github.com"
+  ],
+  "exemptBots": [
+    "dependabot[bot]",
+    "github-actions[bot]"
+  ],
+  "signedContributors": []
+}

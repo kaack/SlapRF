@@ -1,0 +1,23 @@
+name: Feature Request
+description: Propose a new timing feature, race format enhancement, or hardware integration.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If you plan to implement this feature yourself, review **[CONTRIBUTING.md](https://github.com/kaack/SlapRF/blob/main/CONTRIBUTING.md)** and **[CLA.md](https://github.com/kaack/SlapRF/blob/main/CLA.md)** first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What race-day or practice workflow are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how it should work for pilots or race directors.
+    validations:
+      required: true
