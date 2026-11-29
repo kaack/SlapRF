@@ -398,6 +398,17 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         )
         userController.addUserScript(bridgeScript)
 
+        // iPads without hardware AV1 decode (such as iPad A16 / iPad15,7) fail VTDecompressionSession
+        // creation with kVTCouldNotFindVideoDecoderErr (-12906) when WebKit 27+ advertises av01 to
+        // YouTube's MSE player, stalling video after ~1 s of audio. Filter av01 in YouTube embed
+        // frames so YouTube always serves hardware-accelerated H.264 (avc1) / VP9.
+        let youtubeCodecScript = WKUserScript(
+            source: Self.youtubeAv1FilterJavaScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        userController.addUserScript(youtubeCodecScript)
+
         let cfg = WKWebViewConfiguration()
         cfg.userContentController = userController
         cfg.allowsInlineMediaPlayback = true
@@ -760,6 +771,41 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
       };
       window.SlapRFNative = bridge;
       window.SlapRFAndroid = bridge;
+    })();
+    """
+
+    private static let youtubeAv1FilterJavaScript: String = """
+    (function() {
+      var host = (location && location.hostname || "").toLowerCase();
+      if (host.indexOf("youtube") === -1) return;
+      function hasAv1(t) { return typeof t === "string" && /av01/i.test(t); }
+      ["MediaSource", "ManagedMediaSource", "WebKitMediaSource"].forEach(function(name) {
+        var MS = window[name];
+        if (MS && typeof MS.isTypeSupported === "function") {
+          var orig = MS.isTypeSupported.bind(MS);
+          MS.isTypeSupported = function(type) {
+            if (hasAv1(type)) return false;
+            return orig(type);
+          };
+        }
+      });
+      if (window.HTMLMediaElement && HTMLMediaElement.prototype.canPlayType) {
+        var origCanPlay = HTMLMediaElement.prototype.canPlayType;
+        HTMLMediaElement.prototype.canPlayType = function(type) {
+          if (hasAv1(type)) return "";
+          return origCanPlay.call(this, type);
+        };
+      }
+      if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.decodingInfo === "function") {
+        var origDec = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+        navigator.mediaCapabilities.decodingInfo = function(cfg) {
+          var ct = cfg && cfg.video && cfg.video.contentType;
+          if (hasAv1(ct)) {
+            return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+          }
+          return origDec(cfg);
+        };
+      }
     })();
     """
 }
