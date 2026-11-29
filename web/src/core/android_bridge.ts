@@ -20,7 +20,7 @@ export interface SlapRFAndroidBridge {
   platform?: string;
   isAndroidApp(): boolean;
   isIosApp?(): boolean;
-  speak(text: string, rate: number, volume: number, flush: boolean): void;
+  speak(text: string, rate: number, volume: number, flush: boolean, voiceURI?: string): void;
   stopSpeech(): void;
   isSpeaking(): boolean;
   playBeep?(freqHz: number, durationMs: number, volume: number): void;
@@ -75,12 +75,12 @@ function createWebKitBridge(handler: WebKitMessageHandler): SlapRFAndroidBridge 
     platform: "ios",
     isAndroidApp: () => true,
     isIosApp: () => true,
-    speak: (text: string, rate: number, volume: number, flush: boolean) => {
+    speak: (text: string, rate: number, volume: number, flush: boolean, voiceURI?: string) => {
       const w = window as unknown as WindowWithNativeBridges;
       const seq = (w.__slaprfIosSpeakSeq = (w.__slaprfIosSpeakSeq || 0) + 1);
       const clean = String(text || "");
       w.__slaprfIosSpeaking = clean.trim().length > 0;
-      post({ op: "speak", text: clean, rate, volume, flush, seq });
+      post({ op: "speak", text: clean, rate, volume, flush, seq, voiceURI: voiceURI ?? "" });
     },
     stopSpeech: () => {
       const w = window as unknown as WindowWithNativeBridges;

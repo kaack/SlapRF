@@ -511,12 +511,16 @@ export class Announcer {
   /** Enabling must happen from a click the first time (browser autoplay policy). */
   public update(next: Partial<AnnouncerPrefs>): void {
     const wasEnabled = this.prefs.enabled;
+    const wasVoiceURI = this.prefs.voiceURI;
     if (next.enabled !== undefined) {
       this.blockedByAutoplay = false;
     }
     const wasQualLapCallouts = this.prefs.qualifierLapCallouts;
     const wasRaceLapCallouts = this.prefs.raceLapCallouts;
     this.prefs = sanitizePrefs({ ...this.prefs, ...next });
+    if (next.voiceURI !== undefined && this.prefs.voiceURI !== wasVoiceURI) {
+      this.clear();
+    }
     const serialized = JSON.stringify(this.prefs);
     try {
       localStorage.setItem(STORAGE_KEY, serialized);
@@ -549,7 +553,7 @@ export class Announcer {
       if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
         this.wakeAudio();
       }
-      this.say("Announcer on", true);
+      this.say("Announcer on", true, true);
     }
     if (wasEnabled && !this.prefs.enabled) {
       this.unbindGestureUnlock?.();
@@ -1596,6 +1600,7 @@ export class Announcer {
     this.liveUtterances.clear();
     this.neuralSpeaking = false;
     this.utteranceToken++;
+    this.holdUntil = 0;
     window.clearTimeout(this.utteranceWatchdog);
     this.utteranceWatchdog = 0;
     window.clearTimeout(this.holdTimer);
@@ -1639,21 +1644,23 @@ export class Announcer {
     }
 
     if (isPiperVoiceURI(activeURI) && this.keepAwake) {
-      if (this.keepAwake.state === "suspended") {
-        void this.keepAwake
-          .resume()
-          .then(() => {
-            if (this.prefs.enabled) this.pump();
-          })
-          .catch(() => undefined);
-      }
       const piperReady = this.piper.isVoiceLoaded(activeURI);
+      const piperCached = this.piper.isVoiceCached(activeURI);
       if (!piperReady) {
         void this.piper.preloadVoice(activeURI).catch(() => undefined);
       }
-      const canFallbackToBrowserVoice =
-        !piperReady && "speechSynthesis" in window && this.voices().length > 0;
-      if (this.keepAwake.state === "running" && !canFallbackToBrowserVoice) {
+      // Only fall back to OS/browser TTS if a time-critical live pilot lap arrives while a
+      // brand-new uncached neural model is still downloading over the network. Explicit actions
+      // (Test voice, Announcer on/off, heat callouts) and cached/loaded voices always wait for
+      // AudioContext.resume() and speak with the selected neural voice.
+      const liveLapWhileUncached =
+        next.slotIndex !== undefined &&
+        !piperReady &&
+        !piperCached &&
+        ("speechSynthesis" in window || Boolean(getAndroidBridge())) &&
+        this.voices().length > 0;
+      if (!liveLapWhileUncached) {
+        const ctx = this.keepAwake;
         const token = ++this.utteranceToken;
         this.neuralSpeaking = true;
         const finishNeural = () => {
@@ -1667,26 +1674,37 @@ export class Announcer {
           this.pump();
         };
 
-        void this.piper
-          .speak(
+        void (async () => {
+          if (ctx.state !== "running") {
+            await ctx.resume().catch(() => undefined);
+          }
+          if (this.utteranceToken !== token) return;
+          if (ctx.state !== "running") {
+            this.neuralSpeaking = false;
+            this.blockedByAutoplay = true;
+            this.lastUnspokenEntry = next;
+            this.bindGestureAudioUnlock();
+            return;
+          }
+          await this.piper.speak(
             next.text,
             activeURI,
             this.prefs.rate,
             this.prefs.volume,
-            this.keepAwake,
+            ctx,
             next.queuedAt,
             maxAgeMs
-          )
-          .then(finishNeural)
-          .catch(() => {
-            if (this.utteranceToken !== token) return;
-            this.neuralSpeaking = false;
-            if (Date.now() - next!.queuedAt <= maxAgeMs) {
-              this.speakBrowserUtterance(next!.text, next!);
-            } else {
-              this.pump();
-            }
-          });
+          );
+          finishNeural();
+        })().catch(() => {
+          if (this.utteranceToken !== token) return;
+          this.neuralSpeaking = false;
+          if (Date.now() - next!.queuedAt <= maxAgeMs) {
+            this.speakBrowserUtterance(next!.text, next!);
+          } else {
+            this.pump();
+          }
+        });
         return;
       }
     }
@@ -1714,16 +1732,23 @@ export class Announcer {
       .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2");
 
     const androidBridge = getAndroidBridge();
+    const activeURI = this.activeVoiceURI();
+    const iosNative = isIosHostApp();
     if (
       androidBridge &&
-      (this.activeVoiceURI() === ANDROID_SYSTEM_VOICE_URI || !("speechSynthesis" in window))
+      (iosNative || activeURI === ANDROID_SYSTEM_VOICE_URI || !("speechSynthesis" in window))
     ) {
       const token = ++this.utteranceToken;
       const flushIdle = !this.neuralSpeaking && this.queue.length === 0;
       this.neuralSpeaking = true;
       const startedAt = Date.now();
       const maxDurationMs = Math.max(12_000, cleaned.length * 220);
-      androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle);
+      if (iosNative) {
+        const iosVoice = isPiperVoiceURI(activeURI) ? "system" : activeURI;
+        androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle, iosVoice);
+      } else {
+        androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle);
+      }
 
       const pollDone = () => {
         if (this.utteranceToken !== token) return;

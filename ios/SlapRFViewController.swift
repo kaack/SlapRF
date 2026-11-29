@@ -287,7 +287,24 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         os_unfair_lock_unlock(&voiceStatePtr.pointee.lock)
     }
 
-    func speak(text: String, rate: Float, volume: Float, flush: Bool, seq: Int = 0) {
+    private static func resolveSpeechVoice(_ voiceURI: String?) -> AVSpeechSynthesisVoice? {
+        let raw = (voiceURI ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !raw.isEmpty && raw != "system" && raw != "android:system" {
+            if let exact = AVSpeechSynthesisVoice(identifier: raw) {
+                return exact
+            }
+            let voices = AVSpeechSynthesisVoice.speechVoices()
+            if let byIdOrName = voices.first(where: {
+                $0.identifier.caseInsensitiveCompare(raw) == .orderedSame ||
+                $0.name.caseInsensitiveCompare(raw) == .orderedSame
+            }) {
+                return byIdOrName
+            }
+        }
+        return AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    func speak(text: String, rate: Float, volume: Float, flush: Bool, seq: Int = 0, voiceURI: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             if seq > 0 {
@@ -307,7 +324,7 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         }
 
         let utt = AVSpeechUtterance(string: trimmed)
-        utt.voice = AVSpeechSynthesisVoice(language: "en-US")
+        utt.voice = Self.resolveSpeechVoice(voiceURI)
         utt.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, iosRate))
         utt.volume = max(0.0, min(1.0, volume))
 
@@ -574,7 +591,8 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             let volume = (body["volume"] as? NSNumber)?.floatValue ?? 1.0
             let flush = (body["flush"] as? Bool) ?? false
             let seq = (body["seq"] as? NSNumber)?.intValue ?? 0
-            SlapRFAudioController.shared.speak(text: text, rate: rate, volume: volume, flush: flush, seq: seq)
+            let voiceURI = body["voiceURI"] as? String
+            SlapRFAudioController.shared.speak(text: text, rate: rate, volume: volume, flush: flush, seq: seq, voiceURI: voiceURI)
 
         case "stopSpeech":
             SlapRFAudioController.shared.stopSpeech()
@@ -795,11 +813,11 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         platform: "ios",
         isAndroidApp: function() { return true; },
         isIosApp: function() { return true; },
-        speak: function(text, rate, volume, flush) {
+        speak: function(text, rate, volume, flush, voiceURI) {
           var seq = (window.__slaprfIosSpeakSeq = (window.__slaprfIosSpeakSeq || 0) + 1);
           var clean = String(text || "");
           window.__slaprfIosSpeaking = clean.trim().length > 0;
-          post({ op: "speak", text: clean, rate: Number(rate || 1), volume: Number(volume ?? 1), flush: Boolean(flush), seq: seq });
+          post({ op: "speak", text: clean, rate: Number(rate || 1), volume: Number(volume ?? 1), flush: Boolean(flush), seq: seq, voiceURI: String(voiceURI || "") });
         },
         stopSpeech: function() {
           window.__slaprfIosSpeakSeq = (window.__slaprfIosSpeakSeq || 0) + 1;

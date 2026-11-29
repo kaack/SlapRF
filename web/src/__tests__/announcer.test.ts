@@ -1202,6 +1202,90 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       widget.destroy();
     }
   });
+
+  it("uses the selected neural voice consistently across Test voice, Announcer off, and Announcer on when AudioContext.resume() resolves asynchronously", async () => {
+    const rig = installFakeSpeechAndAudio();
+    // Override AudioContext so state starts "suspended" and only flips to "running" asynchronously,
+    // matching real Android WebView and iOS WKWebView behavior.
+    class AsyncAudioContext {
+      public state: AudioContextState = "suspended";
+      public currentTime = 0;
+      public destination = {};
+      public createOscillator() {
+        return {
+          type: "sine",
+          frequency: { value: 440, setValueAtTime: () => {} },
+          connect: (n: unknown) => n,
+          start: () => {},
+          stop: () => {},
+        };
+      }
+      public createGain() {
+        return {
+          gain: {
+            value: 1,
+            setValueAtTime: () => {},
+            linearRampToValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+            cancelScheduledValues: () => {},
+          },
+          connect: (n: unknown) => n,
+        };
+      }
+      public decodeAudioData() {
+        return Promise.resolve({} as AudioBuffer);
+      }
+      public async resume(): Promise<void> {
+        await new Promise((r) => window.setTimeout(r, 5));
+        this.state = "running";
+      }
+      public async suspend(): Promise<void> {
+        this.state = "suspended";
+      }
+    }
+    spyOn(window, "AudioContext").mockImplementation(() => new AsyncAudioContext() as unknown as AudioContext);
+
+    const store = makeStore();
+    const ann = new Announcer(store);
+    const ryanURI = ann.piperVoices().find((v) => v.uri.includes("ryan"))?.uri ?? ann.piperVoices()[1]!.uri;
+    const piperSpoken: Array<{ text: string; uri: string }> = [];
+
+    spyOn(ann.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
+    spyOn(ann.piper, "isVoiceLoaded").mockReturnValue(false);
+    spyOn(ann.piper, "isVoiceCached").mockReturnValue(false);
+    spyOn(ann.piper, "speak").mockImplementation(async (...args: unknown[]) => {
+      piperSpoken.push({ text: String(args[0]), uri: String(args[1]) });
+    });
+
+    try {
+      // 1. Switch to Ryan neural voice while not yet loaded -> Test voice must use Ryan (never OS voice)
+      ann.update({ voiceURI: ryanURI });
+      ann.test("Vanover, 12.34");
+      await new Promise((r) => window.setTimeout(r, 25));
+
+      // 2. Toggle Announcer OFF -> speaks "Announcer off" in Ryan, then suspends AudioContext
+      ann.update({ enabled: false });
+      await new Promise((r) => window.setTimeout(r, 25));
+
+      // 3. Click Test voice while Announcer is OFF (AudioContext suspended) -> still speaks in Ryan
+      ann.test("Heads Up, 11.90");
+      await new Promise((r) => window.setTimeout(r, 25));
+
+      // 4. Toggle Announcer ON (AudioContext resumes asynchronously) -> speaks "Announcer on" in Ryan
+      ann.update({ enabled: true });
+      await new Promise((r) => window.setTimeout(r, 25));
+
+      expect(rig.spokenTexts).toEqual([]);
+      expect(piperSpoken).toEqual([
+        { text: "Vanover, 12.34", uri: ryanURI },
+        { text: "Announcer off", uri: ryanURI },
+        { text: "Heads Up, 11.90", uri: ryanURI },
+        { text: "Announcer on", uri: ryanURI },
+      ]);
+    } finally {
+      ann.stop();
+    }
+  });
 });
 
 function storeSnapshotMinimal(store: ReturnType<typeof makeStore>) {
