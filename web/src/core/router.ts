@@ -586,7 +586,8 @@ export function parseHashState(hash: string): ParsedHashState | null {
 
   const withoutHash = trimmed.replace(/^#\/?/, "");
   const [pathPart, inlineFrag] = withoutHash.split("#");
-  const parts = pathPart.split("/").filter((p) => p.length > 0);
+  const [cleanPathPart] = pathPart.split("?");
+  const parts = cleanPathPart.split("/").filter((p) => p.length > 0);
   const id = parts[0] ?? "";
   if (!id) return null;
 

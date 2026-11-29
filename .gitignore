@@ -6,11 +6,13 @@
 /slaprf
 /slaprf-*
 
-# OS / Editor artifacts
+# OS / Editor / Python cache artifacts
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+__pycache__/
+*.py[cod]
 
 # Local environment & API keys (never commit secrets)
 .env
@@ -32,6 +34,9 @@ web/wasm/*.js
 
 # Compiled firmware image (built by CI from firmware/slaprf/; web/firmware/slaprf-xiao-c5.bin is force-added)
 web/firmware/*.bin
+# Local / staged neural TTS voice models (served on-demand from slaprf.app/voices/ in production)
+web/voices/*.onnx
+web/voices/*.onnx.json
 # ESP-IDF build outputs
 firmware/*/build/
 firmware/*/sdkconfig
@@ -69,4 +74,5 @@ slaprf.log*
 /docs-site/.hugo_build.lock
 /docs-site/static/js/docs-flasher.js
 /docs-site/static/js/docs-flasher.css
+/docs-site/static/js/docs-voice-tester.js
 /docs-site/static/firmware/

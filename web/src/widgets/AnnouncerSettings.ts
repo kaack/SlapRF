@@ -2,7 +2,7 @@ import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { Announcer } from "../services/announcer";
-import { isPiperVoiceURI } from "../services/piper_tts";
+import { DEFAULT_PIPER_VOICE_URI, isPiperVoiceURI } from "../services/piper_tts";
 
 /** Setup section for the voice announcer. Settings persist in this browser. */
 export class AnnouncerSettings extends Component {
@@ -30,10 +30,11 @@ export class AnnouncerSettings extends Component {
           return;
         }
         const activeURI = this.announcer.activeVoiceURI();
-        const dlPct = isPiperVoiceURI(activeURI) ? this.announcer.piper.getDownloadProgress(activeURI) : null;
+        const trackedURI = isPiperVoiceURI(activeURI) ? activeURI : DEFAULT_PIPER_VOICE_URI;
+        const dlPct = this.announcer.piper.getDownloadProgress(trackedURI);
         if (
           dlPct !== null &&
-          this.renderedDownloadingURI === activeURI &&
+          this.renderedDownloadingURI === trackedURI &&
           this.settingsKey() === this.renderedSettingsKey
         ) {
           const pctEl = this.el.querySelector<HTMLElement>("[data-neural-pct]");
@@ -191,6 +192,12 @@ export class AnnouncerSettings extends Component {
         neuralStatusHtml = `<span class="note">Offline neural voice cached in browser storage (OPFS) ✓</span>`;
       } else {
         neuralStatusHtml = `<button class="btn btn-sm btn-ghost" data-action="cache-neural" type="button">Download for offline use</button>`;
+      }
+    } else if (!p.voiceExplicit) {
+      const bgPct = this.announcer.piper.getDownloadProgress(DEFAULT_PIPER_VOICE_URI);
+      if (bgPct !== null) {
+        this.renderedDownloadingURI = DEFAULT_PIPER_VOICE_URI;
+        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${bgPct}%</span></span>`;
       }
     }
 

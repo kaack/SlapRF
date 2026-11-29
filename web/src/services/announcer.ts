@@ -26,6 +26,7 @@ import { sharedLapRFLink } from "./laprf_hardware_link";
 import {
   DEFAULT_PIPER_VOICE_URI,
   getPiperVoice,
+  isLegacyStockPiperURI,
   isPiperVoiceURI,
   PIPER_VOICES,
   PiperNeuralTts,
@@ -40,6 +41,7 @@ export interface AnnouncerPrefs {
   raceLapCallouts: boolean;
   keepScreenAwake: boolean;
   voiceURI: string;
+  voiceExplicit?: boolean;
   rate: number;
   volume: number;
   testPhrase?: string;
@@ -240,6 +242,8 @@ export class Announcer {
   private unbindGestureUnlock: (() => void) | null = null;
   private utteranceWatchdog = 0;
   private voicePollTimer = 0;
+  private folaAutoTimer = 0;
+  private stopped = false;
   private currentStarted = false;
   private blockedByAutoplay = false;
   private lastUnspokenEntry: { text: string; queuedAt: number; slotIndex?: number; maxAgeMs?: number } | null = null;
@@ -252,7 +256,10 @@ export class Announcer {
       this.prefs.enabled = true;
     }
     setWakeLockEnabled(this.prefs.keepScreenAwake !== false);
-    this.piper = new PiperNeuralTts(() => this.notify());
+    this.piper = new PiperNeuralTts(() => {
+      this.maybeAutoPromoteToFola();
+      this.notify();
+    });
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         if (speechSynthesis.speaking || speechSynthesis.pending) {
@@ -269,6 +276,7 @@ export class Announcer {
       }
       this.resetIdleTimer();
     }
+    this.scheduleBackgroundFolaUpgrade();
     if (store.hasHydrated) {
       this.lastSimMode = store.simulatorRunning;
       this.lastTimingHwMode = store.timingHardwareMode;
@@ -423,17 +431,82 @@ export class Announcer {
     return PIPER_VOICES;
   }
 
+  private maybeAutoPromoteToFola(): void {
+    if (this.stopped || this.prefs.voiceExplicit || this.prefs.voiceURI === DEFAULT_PIPER_VOICE_URI) {
+      return;
+    }
+    if (
+      this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
+      this.piper.isVoiceCached(DEFAULT_PIPER_VOICE_URI)
+    ) {
+      this.prefs = { ...this.prefs, voiceURI: DEFAULT_PIPER_VOICE_URI };
+      this.persistPrefs();
+    }
+  }
+
+  private scheduleBackgroundFolaUpgrade(): void {
+    if (typeof window === "undefined" || this.stopped) return;
+    window.clearTimeout(this.folaAutoTimer);
+    this.folaAutoTimer = 0;
+    if (this.prefs.voiceExplicit) return;
+    if (this.prefs.voiceURI === DEFAULT_PIPER_VOICE_URI) {
+      void this.piper.preloadVoice(DEFAULT_PIPER_VOICE_URI).catch(() => undefined);
+      return;
+    }
+    if (
+      this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
+      this.piper.isVoiceCached(DEFAULT_PIPER_VOICE_URI)
+    ) {
+      this.maybeAutoPromoteToFola();
+      this.notify();
+      return;
+    }
+    this.folaAutoTimer = window.setTimeout(() => {
+      this.folaAutoTimer = 0;
+      if (this.stopped || this.prefs.voiceExplicit) return;
+      void this.piper
+        .preloadVoice(DEFAULT_PIPER_VOICE_URI)
+        .then(() => {
+          if (this.stopped || this.prefs.voiceExplicit) return;
+          this.maybeAutoPromoteToFola();
+          this.notify();
+        })
+        .catch(() => undefined);
+    }, 120);
+  }
+
+  private persistPrefs(): void {
+    const serialized = JSON.stringify(this.prefs);
+    try {
+      localStorage.setItem(STORAGE_KEY, serialized);
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      getAndroidBridge()?.setStringPref?.(STORAGE_KEY, serialized);
+    } catch {
+      // ignore bridge errors
+    }
+  }
+
   /**
    * Resolves the active voice URI:
-   * 1. If the user explicitly selected a built-in Piper neural voice (`piper:...`), use it.
-   * 2. If the user explicitly selected `"system"`, use the system default browser voice.
-   * 3. If the user's preferred browser voice (defaulting to "Google US English") is present
-   *    and available (either local or online), use it.
-   * 4. Otherwise (e.g. inside Antigravity's browser, Edge/Firefox/Safari without "Google US English",
-   *    or when offline at the flying field), automatically fall back to the built-in offline
-   *    Piper neural voice (`piper:en_US-lessac-medium`).
+   * 1. If the user selected (or auto-upgraded to) a built-in Piper voice (`piper:...`), use it
+   *    (upgrading un-explicit previous defaults to `DEFAULT_PIPER_VOICE_URI` once cached).
+   * 2. If `DEFAULT_PIPER_VOICE_URI` (`Orus`) is already cached/loaded in OPFS and the user hasn't
+   *    explicitly chosen an OS voice, use `Orus`.
+   * 3. While `Orus` is still downloading in the background (or if the user explicitly selected an
+   *    OS/browser voice), use the best available platform voice (`Android/iOS System Voice`,
+   *    `Google US English`, or `system`) so speech is instant with zero startup stall.
    */
   public activeVoiceURI(): string {
+    if (
+      !this.prefs.voiceExplicit &&
+      (this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
+        this.piper.isVoiceCached(DEFAULT_PIPER_VOICE_URI))
+    ) {
+      return DEFAULT_PIPER_VOICE_URI;
+    }
     if (isPiperVoiceURI(this.prefs.voiceURI)) {
       return getPiperVoice(this.prefs.voiceURI).uri;
     }
@@ -458,6 +531,9 @@ export class Announcer {
     const online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
     if (match && (match.localService || online)) {
       return match.voiceURI;
+    }
+    if (list.length > 0) {
+      return "system";
     }
     return DEFAULT_PIPER_VOICE_URI;
   }
@@ -517,21 +593,15 @@ export class Announcer {
     }
     const wasQualLapCallouts = this.prefs.qualifierLapCallouts;
     const wasRaceLapCallouts = this.prefs.raceLapCallouts;
-    this.prefs = sanitizePrefs({ ...this.prefs, ...next });
+    const merged: AnnouncerPrefs = { ...this.prefs, ...next };
+    if (next.voiceURI !== undefined && next.voiceExplicit === undefined) {
+      merged.voiceExplicit = true;
+    }
+    this.prefs = sanitizePrefs(merged);
     if (next.voiceURI !== undefined && this.prefs.voiceURI !== wasVoiceURI) {
       this.clear();
     }
-    const serialized = JSON.stringify(this.prefs);
-    try {
-      localStorage.setItem(STORAGE_KEY, serialized);
-    } catch {
-      // ignore storage errors
-    }
-    try {
-      getAndroidBridge()?.setStringPref?.(STORAGE_KEY, serialized);
-    } catch {
-      // ignore bridge errors
-    }
+    this.persistPrefs();
     const liveHit = this.getLiveRunningRaceHeatContext();
     if (liveHit) {
       const isQual = isQualifierStageFormat(resolveHeatStageFormat(liveHit.heat, liveHit.race));
@@ -569,8 +639,11 @@ export class Announcer {
   }
 
   public stop(): void {
+    this.stopped = true;
     this.prefs.enabled = false;
     this.unbindGestureUnlock?.();
+    window.clearTimeout(this.folaAutoTimer);
+    this.folaAutoTimer = 0;
     window.clearInterval(this.voicePollTimer);
     this.voicePollTimer = 0;
     window.clearTimeout(this.idleTimer);
@@ -712,11 +785,17 @@ export class Announcer {
   /** Restores the voice, speed, volume, and sample phrase to system defaults without changing the on/off toggle. */
   public resetVoiceDefaults(): void {
     this.update({
-      voiceURI: PREFERRED_DEFAULT_VOICE,
+      voiceURI:
+        this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
+        this.piper.isVoiceCached(DEFAULT_PIPER_VOICE_URI)
+          ? DEFAULT_PIPER_VOICE_URI
+          : PREFERRED_DEFAULT_VOICE,
+      voiceExplicit: false,
       rate: 1.0,
       volume: 1.0,
       testPhrase: "",
     });
+    this.scheduleBackgroundFolaUpgrade();
   }
 
   /** Reloads announcer preferences from `localStorage` (used after JSON import or wipe). */
@@ -1997,6 +2076,11 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
   const obj = raw as Record<string, unknown>;
   const rateNum = typeof obj.rate === "number" ? obj.rate : Number(obj.rate);
   const volNum = typeof obj.volume === "number" ? obj.volume : Number(obj.volume);
+  const rawVoice =
+    typeof obj.voiceURI === "string" && obj.voiceURI.trim() !== ""
+      ? obj.voiceURI.trim()
+      : DEFAULT_PREFS.voiceURI;
+  const normalizedVoice = isLegacyStockPiperURI(rawVoice) ? DEFAULT_PIPER_VOICE_URI : rawVoice;
   return {
     enabled: typeof obj.enabled === "boolean" ? obj.enabled : DEFAULT_PREFS.enabled,
     qualifierLapCallouts:
@@ -2011,10 +2095,8 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
       typeof obj.keepScreenAwake === "boolean"
         ? obj.keepScreenAwake
         : DEFAULT_PREFS.keepScreenAwake,
-    voiceURI:
-      typeof obj.voiceURI === "string" && obj.voiceURI.trim() !== ""
-        ? obj.voiceURI
-        : DEFAULT_PREFS.voiceURI,
+    voiceURI: normalizedVoice,
+    voiceExplicit: typeof obj.voiceExplicit === "boolean" ? obj.voiceExplicit : undefined,
     rate:
       Number.isFinite(rateNum) && rateNum >= 0.8 && rateNum <= 1.6
         ? rateNum
