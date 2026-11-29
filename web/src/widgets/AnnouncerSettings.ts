@@ -300,7 +300,7 @@ export class AnnouncerSettings extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Voice announcer</div>
-            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “Faerry, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
+            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “MeWo, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
           </div>
           <label class="switch switch-lg"><input type="checkbox" name="enabled" ${p.enabled ? "checked" : ""} /><span></span></label>
         </div>

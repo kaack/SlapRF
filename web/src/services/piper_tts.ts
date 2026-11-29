@@ -27,7 +27,6 @@ export const PIPER_VOICES: PiperVoiceDescriptor[] = [
     voiceId: "en_US-slaprf_orus-medium",
     name: "Orus Studio (Offline)",
     lang: "en-US",
-    localModelPath: "./voices/en_US-slaprf_orus-medium.onnx",
     modelPath: `${SLAPRF_HF_VOICES_BASE}/en_US-slaprf_orus-medium.onnx`,
   },
   {
@@ -35,7 +34,6 @@ export const PIPER_VOICES: PiperVoiceDescriptor[] = [
     voiceId: "en_US-slaprf_fola-medium",
     name: "Fola Studio (Offline)",
     lang: "en-US",
-    localModelPath: "./voices/en_US-slaprf_fola-medium.onnx",
     modelPath: `${SLAPRF_HF_VOICES_BASE}/en_US-slaprf_fola-medium.onnx`,
   },
 ];
@@ -240,7 +238,6 @@ export function resolvePreviewVoiceFromParam(
     voiceId,
     name: "Creator Voice (Offline)",
     lang: "en-US",
-    localModelPath: `./voices/${voiceId}.onnx`,
     modelPath: `${SLAPRF_HF_VOICES_BASE}/${voiceId}.onnx`,
     requiresLicense: true,
   };
@@ -332,10 +329,10 @@ export function resolvePiperVoiceUrls(
   };
 }
 
-/** Target snappy clause/callout pause duration (ms at 1.0x rate) between pilot name and lap time. */
-export const DEFAULT_CLAUSE_PAUSE_MS = 50;
+/** Target natural comma pause duration (ms at 1.0x rate, matching OS espeak-ng 145 ms comma beat). */
+export const DEFAULT_CLAUSE_PAUSE_MS = 145;
 /** Target sentence-break pause duration (ms at 1.0x rate) between multi-sentence announcements. */
-export const DEFAULT_SENTENCE_PAUSE_MS = 280;
+export const DEFAULT_SENTENCE_PAUSE_MS = 320;
 /** Target dramatic beat pause duration (ms at 1.0x rate) for ellipsis (`...` / `…`) sequences. */
 export const DEFAULT_ELLIPSIS_PAUSE_MS = 1400;
 
@@ -346,8 +343,9 @@ export interface PiperClauseSegment {
 
 /**
  * Splits normalized Piper text into individual clauses at `; ` (commas/bullets), `. ` / `! ` / `? `
- * (sentence breaks), and `…` (multi-beat sequences) so every voice receives deterministic announcer
- * pauses regardless of how fast or slow the speaker's duration predictor runs.
+ * (sentence breaks), and `…` (multi-beat sequences). Comma clauses retain a trailing `,` so VITS
+ * uses crisp continuation intonation (rather than sentence-ending period drawl) followed by an
+ * exact `145 ms` pause matching OS `espeak-ng` System Default TTS.
  */
 export function splitPiperClauses(
   normalizedText: string,
@@ -365,6 +363,7 @@ export function splitPiperClauses(
     const delim = parts[i + 1] ?? "";
     if (!seg) continue;
     let pauseAfterMs = 0;
+    let isClauseBreak = false;
     if (delim && i + 2 < parts.length) {
       if (delim.includes("…")) {
         pauseAfterMs = ellipsisPauseMs;
@@ -372,20 +371,30 @@ export function splitPiperClauses(
         pauseAfterMs = sentencePauseMs;
       } else {
         pauseAfterMs = clausePauseMs;
+        isClauseBreak = true;
       }
     }
-    const punctuated = /[.!?]$/.test(seg) ? seg : `${seg}.`;
+    const punctuated = /[.!?,]$/.test(seg) ? seg : isClauseBreak ? `${seg},` : `${seg}.`;
     out.push({ text: punctuated, pauseAfterMs });
   }
   return out;
 }
 
 /**
- * Trims outer room-tone silence around a synthesized clause while preserving 25 ms leading and
- * 20 ms trailing margin with a 5 ms fade so soft fricatives (`V`, `F`, `S`, `H`) stay intact.
+ * Trims outer room-tone silence around a synthesized clause while preserving 12 ms leading and
+ * 12 ms trailing margin with a 5 ms fade so soft fricatives (`V`, `F`, `S`, `H`) stay intact.
  */
-export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Float32Array {
-  if (pcm.length < Math.round(sampleRate * 0.08)) {
+/**
+ * Trims outer room-tone silence between interior clauses while leaving utterance attack (`!trimStart`)
+ * and natural utterance-final breath/prosody wind-down (`!trimEnd`) completely untouched.
+ */
+export function trimPiperClauseEdges(
+  pcm: Float32Array,
+  sampleRate = 22050,
+  trimStart = true,
+  trimEnd = true
+): Float32Array {
+  if ((!trimStart && !trimEnd) || pcm.length < Math.round(sampleRate * 0.08)) {
     return pcm;
   }
   const win = Math.max(1, Math.round(sampleRate * 0.005));
@@ -406,9 +415,7 @@ export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Flo
     env[i] = v;
     if (v > peakEnv) peakEnv = v;
   }
-  // Peak-relative threshold (~9% of speech envelope peak) strips studio room-tone tails (e.g. 0.006-0.012)
-  // just as cleanly as pure digital zero-floor synthetic models.
-  const edgeThresh = Math.max(0.005, peakEnv * 0.09);
+  const edgeThresh = Math.max(0.004, peakEnv * 0.035);
   let first = -1;
   let last = -1;
   for (let i = 0; i < env.length; i++) {
@@ -420,31 +427,37 @@ export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Flo
   if (first === -1 || last <= first) {
     return pcm;
   }
-  const padL = Math.round(sampleRate * 0.018);
-  const padR = Math.round(sampleRate * 0.015);
-  const start = Math.max(0, first - padL);
-  const end = Math.min(pcm.length, last + padR);
+  const padL = Math.round(sampleRate * 0.02);
+  const padR = Math.round(sampleRate * 0.028);
+  const start = trimStart ? Math.max(0, first - padL) : 0;
+  const end = trimEnd ? Math.min(pcm.length, last + padR) : pcm.length;
   const clip = pcm.slice(start, end);
-  const fade = Math.min(Math.max(2, Math.round(sampleRate * 0.005)), clip.length >> 2);
-  for (let f = 0; f < fade; f++) {
-    const w = f / fade;
-    clip[f] *= w;
-    clip[clip.length - 1 - f] *= w;
+  const fade = Math.min(Math.max(2, Math.round(sampleRate * 0.01)), clip.length >> 2);
+  if (trimStart) {
+    for (let f = 0; f < fade; f++) {
+      clip[f] *= f / fade;
+    }
+  }
+  if (trimEnd) {
+    for (let f = 0; f < fade; f++) {
+      clip[clip.length - 1 - f] *= f / fade;
+    }
   }
   return clip;
 }
 
 /**
- * Normalizes lap-time decimals and sequence breaks before passing to espeak-ng so trailing zeros
+ * Normalizes lap-time decimals and clause pauses before passing to espeak-ng so trailing zeros
  * are dropped (`14.00` -> `"14"`, `14.80` -> `"14.8"`), `.0X` fractional times (`14.08`, `19.02`)
- * are spoken smoothly as `"14 point zero 8"`, and callout commas stay natural single-pass commas
- * whose internal breath valleys are tightened to `DEFAULT_CLAUSE_PAUSE_MS` (`50 ms`).
+ * are spoken smoothly as `"14 point zero 8"`, and callout commas map to `; ` so `splitPiperClauses`
+ * enforces a crisp `145 ms` continuation pause matching System Default TTS.
  */
 export function prepareTextForPiper(raw: string): string {
   return raw
     .trim()
     .replace(/[.!?]*\s*(?:\.\.\.+|…)\s*/g, " … ")
     .replace(/\s*·\s*/g, "; ")
+    .replace(/,\s+/g, "; ")
     .replace(/\bSlapRF\b/gi, "Slap R F")
     .replace(/\bIMD6\b/gi, "I M D 6")
     .replace(/\b(\d+)\.00\b/g, "$1")
@@ -1061,32 +1074,24 @@ export class PiperNeuralTts {
     rate: number
   ): Promise<{ pcm: Float32Array; sampleRate: number }> {
     const loaded = await this.ensureVoiceSession(desc);
-    const safeRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
-    const clauseCapMs = DEFAULT_CLAUSE_PAUSE_MS / safeRate;
     const clauses = splitPiperClauses(normalizedText, rate);
     if (clauses.length <= 1) {
       const textToRun = clauses[0]?.text ?? normalizedText;
-      const single = await this.synthesizeSingleClausePcm(textToRun, desc, loaded, rate);
-      return {
-        pcm: trimPiperClauseEdges(
-          tightenPiperClausePauses(single.pcm, single.sampleRate, clauseCapMs, false),
-          single.sampleRate
-        ),
-        sampleRate: single.sampleRate,
-      };
+      return this.synthesizeSingleClausePcm(textToRun, desc, loaded, rate);
     }
 
     const chunks: Float32Array[] = [];
     let sampleRate = loaded.config.audio.sample_rate || 22050;
     for (let i = 0; i < clauses.length; i++) {
       const c = clauses[i];
+      const isFirst = i === 0;
+      const isFinal = i === clauses.length - 1;
       const res = await this.synthesizeSingleClausePcm(c.text, desc, loaded, rate);
       sampleRate = res.sampleRate;
-      const tightened = tightenPiperClausePauses(res.pcm, sampleRate, clauseCapMs, false);
-      chunks.push(trimPiperClauseEdges(tightened, sampleRate));
-      if (c.pauseAfterMs > 0 && i < clauses.length - 1) {
-        // Subtract ~33 ms already preserved in the trailing/leading edge pads so audible pause is exact
-        const netMs = Math.max(0, c.pauseAfterMs - 33);
+      chunks.push(trimPiperClauseEdges(res.pcm, sampleRate, !isFirst, !isFinal));
+      if (c.pauseAfterMs > 0 && !isFinal) {
+        // Subtract ~48 ms already preserved in the 28 ms trailing + 20 ms leading edge pads so audible pause is exact
+        const netMs = Math.max(0, c.pauseAfterMs - 48);
         if (netMs > 0) {
           chunks.push(new Float32Array(Math.round(sampleRate * (netMs / 1000))));
         }

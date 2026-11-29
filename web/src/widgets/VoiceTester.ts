@@ -18,17 +18,16 @@ import {
 } from "../services/voice_license";
 import { closeVoiceLicenseModal, openVoiceLicenseModal } from "./VoiceLicenseModal";
 
-const DEFAULT_TEST_PHRASE = "Faerry, 14.08";
+const DEFAULT_TEST_PHRASE = "MeWo, 14.08";
 
 export const VOICE_TESTER_SAMPLES: string[] = [
-  "Faerry, 14.08",
-  "MeWo, 11.23",
+  "MeWo, 14.08",
+  "Faerry, 11.23",
   "Din, 9.4",
   "BigRamon, 13.47, last lap",
-  "Holeshot Faerry. Faerry, 14.08. MeWo, 14.31. Din, 9.4. BigRamon, 13.47, last lap.",
+  "Holeshot MeWo. MeWo, 14.08. Faerry, 14.31. Din, 9.4. BigRamon, 13.47, last lap.",
   "Pilots, arm your quads.",
   "In less than 5",
-  "Pilots, arm your quads … In less than five",
   "SwampDog finishes 1st",
   "Time expired. Finish your lap and land.",
 ];

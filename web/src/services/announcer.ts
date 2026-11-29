@@ -819,8 +819,9 @@ export class Announcer {
   }
 
   public defaultTestPhrase(): string {
-    const pilot = this.store.enabledPilots[0];
-    return lapCallout(pilot?.callsign ?? "Faerry", 14.08, pilot?.phoneticName);
+    const mewo = this.store.enabledPilots.find((p) => p.callsign === "MeWo");
+    const pilot = mewo ?? this.store.enabledPilots[0];
+    return lapCallout(pilot?.callsign ?? "MeWo", 14.08, pilot?.phoneticName);
   }
 
   public test(customPhrase?: string): void {

@@ -1317,13 +1317,16 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(orus.name).toContain("Orus");
     const orusUrlsLocal = resolvePiperVoiceUrls(orus, "127.0.0.1");
     expect(orusUrlsLocal.modelUrls).toEqual([
-      "./voices/en_US-slaprf_orus-medium.onnx",
       "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx",
     ]);
     expect(orusUrlsLocal.configUrls).toEqual([
-      "./voices/en_US-slaprf_orus-medium.onnx.json",
       "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx.json",
     ]);
+    const localOverrideUrls = resolvePiperVoiceUrls(
+      { ...orus, localModelPath: "./voices/custom.onnx" },
+      "127.0.0.1"
+    );
+    expect(localOverrideUrls.modelUrls[0]).toBe("./voices/custom.onnx");
     const orusUrlsProd = resolvePiperVoiceUrls(orus, "slaprf.app");
     expect(orusUrlsProd.modelUrls).toEqual([
       "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx",
@@ -1339,17 +1342,18 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(legacyRyan.uri).toBe(ORUS_PIPER_VOICE_URI);
 
     expect(prepareTextForPiper("Welcome to SlapRF · Vanover, 14.08 on IMD6")).toBe(
-      "Welcome to Slap R F; Vanover, 14 point zero 8 on I M D 6"
+      "Welcome to Slap R F; Vanover; 14 point zero 8 on I M D 6"
     );
     expect(
       splitPiperClauses(
-        prepareTextForPiper("Flight line call · Heat 2. Vanover, 14.08 … In less than five"),
+        prepareTextForPiper("Flight line call, Heat 2. Vanover, 14.08 … In less than five"),
         1.0
       )
     ).toEqual([
-      { text: "Flight line call.", pauseAfterMs: 50 },
-      { text: "Heat 2.", pauseAfterMs: 280 },
-      { text: "Vanover, 14 point zero 8.", pauseAfterMs: 1400 },
+      { text: "Flight line call,", pauseAfterMs: 145 },
+      { text: "Heat 2.", pauseAfterMs: 320 },
+      { text: "Vanover,", pauseAfterMs: 145 },
+      { text: "14 point zero 8.", pauseAfterMs: 1400 },
       { text: "In less than five.", pauseAfterMs: 0 },
     ]);
 
@@ -1468,13 +1472,14 @@ You must not use this voice model inside SlapRF at any commercial event without 
       const sampleTexts = Array.from(
         defaultHost.querySelectorAll<HTMLButtonElement>("[data-demo-sample]")
       ).map((b) => b.dataset.demoSample);
-      expect(sampleTexts).toContain("Pilots, arm your quads … In less than five");
+      expect(sampleTexts).toContain("Pilots, arm your quads.");
+      expect(sampleTexts).toContain("In less than 5");
 
       defaultHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
       await new Promise((r) => window.setTimeout(r, 20));
       expect(spoken.length).toBe(1);
       expect(spoken[0]!.uri).toBe(ORUS_PIPER_VOICE_URI);
-      expect(spoken[0]!.text).toBe("Faerry, 14.08");
+      expect(spoken[0]!.text).toBe("MeWo, 14.08");
 
       // While selected voice is downloading, Test voice + Sample callout buttons are disabled
       const dlSpy = spyOn(ann.piper, "getDownloadProgress").mockReturnValue(42);
