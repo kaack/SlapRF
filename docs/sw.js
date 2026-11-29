@@ -28,19 +28,19 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "2dea25f46f48497c"
+    "rev": "58bb113cf5374edc"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "3c43d0eed8e7dd83"
+    "rev": "b59d40eb5331747d"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "977f7e6f710cd82d"
+    "rev": "8e8573a38e482667"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "adc6f0cc79117577"
+    "rev": "c4764e5d255e2e39"
   },
   {
     "url": "icons/icon.svg",
@@ -48,7 +48,7 @@ const PRECACHE = [
   },
   {
     "url": "index.html",
-    "rev": "4ea4c4d51451bd09"
+    "rev": "97de934ff6c3c6b9"
   },
   {
     "url": "manifest.webmanifest",
@@ -68,7 +68,7 @@ const PRECACHE = [
   },
   {
     "url": "styles/layout.css",
-    "rev": "4c579143be0040ac"
+    "rev": "daaabac6a1798103"
   },
   {
     "url": "styles/tokens.css",
@@ -76,18 +76,18 @@ const PRECACHE = [
   },
   {
     "url": "styles/views.css",
-    "rev": "dfa926374b538835"
+    "rev": "f64a94bf589af614"
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "594cdbdc53d4b0c9"
+    "rev": "589709499b355cec"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "9acb4aa2a4aeefad";
+const VERSION = "9d5a3158fa3a6b2a";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
@@ -220,6 +220,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) return;
+  if (url.pathname === "/preview" || url.pathname.startsWith("/preview/")) return;
   if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) return;
 
   if (request.mode === "navigate") {
