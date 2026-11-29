@@ -28,19 +28,19 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "58bb113cf5374edc"
+    "rev": "0e2933d4df370902"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "b59d40eb5331747d"
+    "rev": "62dd1ec5af670555"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "8e8573a38e482667"
+    "rev": "6f147d818e152836"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "c4764e5d255e2e39"
+    "rev": "a73baf44c1ff0161"
   },
   {
     "url": "icons/icon.svg",
@@ -80,14 +80,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "589709499b355cec"
+    "rev": "1e12b9902c0f61d9"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "9d5a3158fa3a6b2a";
+const VERSION = "635a9dd5b7838a13";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
