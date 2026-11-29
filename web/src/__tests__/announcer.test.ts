@@ -8,6 +8,19 @@ import {
   lapCallout,
   spokenName,
 } from "../services/announcer";
+import {
+  DEFAULT_PIPER_VOICE_URI,
+  FOLA_PIPER_VOICE_URI,
+  getPiperVoice,
+  ORUS_PIPER_VOICE_URI,
+  PIPER_VOICES,
+  prepareTextForPiper,
+  readPreviewVoiceQuery,
+  resolvePiperVoiceUrls,
+  splitPiperClauses,
+  tightenPiperClausePauses,
+} from "../services/piper_tts";
+import { TESTER_GUEST_VOICE_URI, VoiceTester } from "../widgets/VoiceTester";
 import { AnnouncerSettings } from "../widgets/AnnouncerSettings";
 import { usbPool, type TimerStatus } from "../services/timer_console";
 import {
@@ -184,6 +197,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
         raceLapCallouts: false,
         keepScreenAwake: false,
         voiceURI: "Google US English",
+        voiceExplicit: true,
         rate: 1.1,
         volume: 0.8,
       })
@@ -1200,6 +1214,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       expect(slot.textContent).toContain("Offline neural voice cached in browser storage (OPFS)");
     } finally {
       widget.destroy();
+      announcer.stop();
     }
   });
 
@@ -1247,7 +1262,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
 
     const store = makeStore();
     const ann = new Announcer(store);
-    const ryanURI = ann.piperVoices().find((v) => v.uri.includes("ryan"))?.uri ?? ann.piperVoices()[1]!.uri;
+    const folaURI = ann.piperVoices()[0]!.uri;
     const piperSpoken: Array<{ text: string; uri: string }> = [];
 
     spyOn(ann.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
@@ -1258,30 +1273,228 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     });
 
     try {
-      // 1. Switch to Ryan neural voice while not yet loaded -> Test voice must use Ryan (never OS voice)
-      ann.update({ voiceURI: ryanURI });
+      // 1. Switch to Fola neural voice while not yet loaded -> Test voice must use Fola (never OS voice)
+      ann.update({ voiceURI: folaURI });
       ann.test("Vanover, 12.34");
       await new Promise((r) => window.setTimeout(r, 25));
 
-      // 2. Toggle Announcer OFF -> speaks "Announcer off" in Ryan, then suspends AudioContext
+      // 2. Toggle Announcer OFF -> speaks "Announcer off" in Fola, then suspends AudioContext
       ann.update({ enabled: false });
       await new Promise((r) => window.setTimeout(r, 25));
 
-      // 3. Click Test voice while Announcer is OFF (AudioContext suspended) -> still speaks in Ryan
+      // 3. Click Test voice while Announcer is OFF (AudioContext suspended) -> still speaks in Fola
       ann.test("Heads Up, 11.90");
       await new Promise((r) => window.setTimeout(r, 25));
 
-      // 4. Toggle Announcer ON (AudioContext resumes asynchronously) -> speaks "Announcer on" in Ryan
+      // 4. Toggle Announcer ON (AudioContext resumes asynchronously) -> speaks "Announcer on" in Fola
       ann.update({ enabled: true });
       await new Promise((r) => window.setTimeout(r, 25));
 
       expect(rig.spokenTexts).toEqual([]);
       expect(piperSpoken).toEqual([
-        { text: "Vanover, 12.34", uri: ryanURI },
-        { text: "Announcer off", uri: ryanURI },
-        { text: "Heads Up, 11.90", uri: ryanURI },
-        { text: "Announcer on", uri: ryanURI },
+        { text: "Vanover, 12.34", uri: folaURI },
+        { text: "Announcer off", uri: folaURI },
+        { text: "Heads Up, 11.90", uri: folaURI },
+        { text: "Announcer on", uri: folaURI },
       ]);
+    } finally {
+      ann.stop();
+    }
+  });
+
+  it("registers Orus Studio as default offline neural voice with local + CDN fallback URLs", () => {
+    expect(DEFAULT_PIPER_VOICE_URI).toBe(ORUS_PIPER_VOICE_URI);
+    const orus = getPiperVoice(ORUS_PIPER_VOICE_URI);
+    expect(orus.voiceId).toBe("en_US-slaprf_orus-medium");
+    expect(orus.name).toContain("Orus");
+    const orusUrlsLocal = resolvePiperVoiceUrls(orus, "127.0.0.1");
+    expect(orusUrlsLocal.modelUrls).toEqual([
+      "./voices/en_US-slaprf_orus-medium.onnx",
+      "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx",
+    ]);
+    expect(orusUrlsLocal.configUrls).toEqual([
+      "./voices/en_US-slaprf_orus-medium.onnx.json",
+      "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx.json",
+    ]);
+    const orusUrlsProd = resolvePiperVoiceUrls(orus, "slaprf.app");
+    expect(orusUrlsProd.modelUrls).toEqual([
+      "https://huggingface.co/kaack/slaprf-voices/resolve/main/en_US-slaprf_orus-medium.onnx",
+    ]);
+
+    expect(PIPER_VOICES.map((v) => v.uri)).toEqual([
+      ORUS_PIPER_VOICE_URI,
+      FOLA_PIPER_VOICE_URI,
+    ]);
+    const legacyLessac = getPiperVoice("piper:en_US-lessac-medium");
+    expect(legacyLessac.uri).toBe(ORUS_PIPER_VOICE_URI);
+    const legacyRyan = getPiperVoice("piper:en_US-ryan-medium");
+    expect(legacyRyan.uri).toBe(ORUS_PIPER_VOICE_URI);
+
+    expect(prepareTextForPiper("Welcome to SlapRF · Vanover, 14.08 on IMD6")).toBe(
+      "Welcome to Slap R F; Vanover; 14 point zero 8 on I M D 6"
+    );
+    expect(
+      splitPiperClauses(prepareTextForPiper("Flight line call, Heat 2. Vanover, 14.08"), 1.0)
+    ).toEqual([
+      { text: "Flight line call.", pauseAfterMs: 120 },
+      { text: "Heat 2.", pauseAfterMs: 260 },
+      { text: "Vanover.", pauseAfterMs: 120 },
+      { text: "14 point zero 8.", pauseAfterMs: 0 },
+    ]);
+
+    // Verify 120 ms clause-pause tightening trims a 240 ms internal silent valley down to ~120 ms
+    const sr = 22050;
+    const word1 = new Float32Array(Math.round(sr * 0.4)).fill(0.15);
+    const gap240 = new Float32Array(Math.round(sr * 0.24)).fill(0);
+    const word2 = new Float32Array(Math.round(sr * 0.5)).fill(0.15);
+    const raw = new Float32Array(word1.length + gap240.length + word2.length);
+    raw.set(word1, 0);
+    raw.set(word2, word1.length + gap240.length);
+
+    const tightened = tightenPiperClausePauses(raw, sr, 120, false);
+    const removedMs = ((raw.length - tightened.length) / sr) * 1000;
+    expect(removedMs).toBeGreaterThan(105);
+    expect(removedMs).toBeLessThan(135);
+  });
+
+  it("restricts app PIPER_VOICES to Orus + Fola while keeping Orus, Fola, and Guest in unlisted /docs/announcer/", async () => {
+    installFakeSpeechAndAudio();
+    // App Settings dropdown (PIPER_VOICES) only exposes Orus and Fola
+    expect(PIPER_VOICES.map((v) => v.uri)).toEqual([ORUS_PIPER_VOICE_URI, FOLA_PIPER_VOICE_URI]);
+    expect(readPreviewVoiceQuery("", "")).toBeNull();
+
+    const store = makeStore();
+    const ann = new Announcer(store);
+    spyOn(ann.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
+    const spoken: Array<{ text: string; uri: string; rate: number }> = [];
+    spyOn(ann.piper, "speak").mockImplementation(async (...args: unknown[]) => {
+      spoken.push({
+        text: String(args[0]),
+        uri: String(args[1]),
+        rate: Number(args[2]),
+      });
+    });
+
+    // 1. Default /docs/announcer/ VoiceTester: lists Orus, Fola, and Guest with Orus selected
+    const defaultHost = mountHtml("<div></div>");
+    const defaultTester = new VoiceTester(defaultHost, { piper: ann.piper, search: "", hash: "" });
+    try {
+      const opts = Array.from(
+        defaultHost.querySelectorAll<HTMLOptionElement>("[data-demo-voice] option")
+      ).map((o) => o.value);
+      expect(opts).toEqual([ORUS_PIPER_VOICE_URI, FOLA_PIPER_VOICE_URI, TESTER_GUEST_VOICE_URI]);
+      defaultHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
+      await new Promise((r) => window.setTimeout(r, 20));
+      expect(spoken.length).toBe(1);
+      expect(spoken[0]!.uri).toBe(ORUS_PIPER_VOICE_URI);
+      expect(spoken[0]!.text).toBe("Vanover, 14.08");
+    } finally {
+      defaultTester.destroy();
+    }
+
+    // 2. ?voice=guest1 pre-selects Guest Studio in the VoiceTester dropdown
+    spoken.length = 0;
+    const guestHost = mountHtml("<div></div>");
+    const guestTester = new VoiceTester(guestHost, {
+      piper: ann.piper,
+      search: "?voice=guest1",
+      hash: "",
+    });
+    try {
+      guestHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
+      await new Promise((r) => window.setTimeout(r, 20));
+      expect(spoken.length).toBe(1);
+      expect(spoken[0]!.uri).toBe(TESTER_GUEST_VOICE_URI);
+    } finally {
+      guestTester.destroy();
+    }
+
+    // 3. ?voice=guest2 dynamically prepends & selects an unlisted on-the-fly model
+    spoken.length = 0;
+    const previewHost = mountHtml("<div></div>");
+    const previewTester = new VoiceTester(previewHost, {
+      piper: ann.piper,
+      search: "?voice=guest2",
+      hash: "",
+    });
+    try {
+      const opts = Array.from(
+        previewHost.querySelectorAll<HTMLOptionElement>("[data-demo-voice] option")
+      ).map((o) => o.value);
+      expect(opts[0]).toBe("piper:en_US-slaprf_guest2-medium");
+      expect(opts.length).toBe(4);
+      previewHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
+      await new Promise((r) => window.setTimeout(r, 20));
+      expect(spoken.length).toBe(1);
+      expect(spoken[0]!.uri).toBe("piper:en_US-slaprf_guest2-medium");
+    } finally {
+      previewTester.destroy();
+      ann.stop();
+    }
+  });
+
+  it("downloads Orus in the background on startup and automatically switches to Orus when download completes", async () => {
+    window.localStorage.removeItem("gate-timer.announcer");
+    const rig = installFakeSpeechAndAudio();
+    // Simulate Safari / iOS WebKit where only a basic OS voice ("Samantha") is present
+    const samantha = {
+      voiceURI: "com.apple.voice.compact.en-US.Samantha",
+      name: "Samantha",
+      lang: "en-US",
+      localService: true,
+      default: true,
+    } as SpeechSynthesisVoice;
+    spyOn(window.speechSynthesis, "getVoices").mockReturnValue([samantha]);
+
+    let orusCached = false;
+    let resolvePreload: (() => void) | null = null;
+    const preloadedUris: string[] = [];
+
+    const store = makeStore();
+    const ann = new Announcer(store);
+    spyOn(ann.piper, "isVoiceLoaded").mockImplementation(() => orusCached);
+    spyOn(ann.piper, "isVoiceCached").mockImplementation(() => orusCached);
+    spyOn(ann.piper, "preloadVoice").mockImplementation((...args: unknown[]) => {
+      preloadedUris.push(String(args[0]));
+      return new Promise<void>((resolve) => {
+        resolvePreload = () => {
+          orusCached = true;
+          resolve();
+        };
+      });
+    });
+    const piperSpoken: string[] = [];
+    spyOn(ann.piper, "speak").mockImplementation(async (...args: unknown[]) => {
+      piperSpoken.push(String(args[0]));
+    });
+
+    try {
+      // 1. Before Orus finishes downloading, activeVoiceURI uses instant OS voice ("system")
+      expect(ann.settings.enabled).toBe(false);
+      expect(ann.activeVoiceURI()).toBe("system");
+
+      // Wait for the 120 ms startup background preload trigger (starts even while enabled=false!)
+      await new Promise((r) => window.setTimeout(r, 150));
+      expect(preloadedUris).toEqual([ORUS_PIPER_VOICE_URI]);
+
+      // Turning Announcer on while Orus is still downloading speaks immediately via OS voice
+      ann.update({ enabled: true });
+      expect(rig.spokenTexts).toEqual(["Announcer on"]);
+      rig.finishCurrentSpeech();
+      await new Promise((r) => window.setTimeout(r, 100));
+
+      // 2. The moment Orus finishes downloading, Announcer automatically switches to Orus!
+      expect(resolvePreload).not.toBeNull();
+      resolvePreload!();
+      await new Promise((r) => window.setTimeout(r, 20));
+
+      expect(ann.activeVoiceURI()).toBe(ORUS_PIPER_VOICE_URI);
+      expect(ann.settings.voiceURI).toBe(ORUS_PIPER_VOICE_URI);
+
+      // Next callout speaks using Orus neural voice
+      ann.test("Vanover, 14.08");
+      await new Promise((r) => window.setTimeout(r, 30));
+      expect(piperSpoken).toEqual(["Vanover, 14.08"]);
     } finally {
       ann.stop();
     }

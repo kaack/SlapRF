@@ -124,6 +124,16 @@ func BundleTypeScript(webRootDir string) ([]byte, error) {
 // BundleDocsFlasher compiles `src/docs_flasher.ts` inside `webRootDir` into a standalone IIFE JS bundle
 // for the embedded WebSerial flasher inside the documentation site.
 func BundleDocsFlasher(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_flasher.ts")
+}
+
+// BundleDocsVoiceTester compiles `src/docs_voice_tester.ts` inside `webRootDir` into a standalone
+// IIFE JS bundle for the interactive offline Race Announcer tester inside the documentation site.
+func BundleDocsVoiceTester(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_voice_tester.ts")
+}
+
+func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 	absRoot, err := filepath.Abs(webRootDir)
 	if err != nil {
 		absRoot = webRootDir
@@ -131,7 +141,7 @@ func BundleDocsFlasher(webRootDir string) ([]byte, error) {
 	if realRoot, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = realRoot
 	}
-	entryPoint := filepath.Join(absRoot, "src", "docs_flasher.ts")
+	entryPoint := filepath.Join(absRoot, "src", srcFile)
 	result := api.Build(api.BuildOptions{
 		AbsWorkingDir:     absRoot,
 		EntryPoints:       []string{entryPoint},

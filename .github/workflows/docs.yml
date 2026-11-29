@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "docs-site/**"
+      - "cmd/build-docs/**"
+      - "web/src/docs_*.ts"
   workflow_dispatch:
 
 permissions:

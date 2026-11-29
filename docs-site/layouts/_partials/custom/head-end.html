@@ -33,3 +33,6 @@
 {{ partial "custom/flasher-modal-template.html" . }}
 <script src="{{ "js/docs-flasher.js" | relURL }}?v={{ now.Unix }}" defer></script>
 {{- end -}}
+{{- if .HasShortcode "voice-tester" -}}
+<script src="{{ "js/docs-voice-tester.js" | relURL }}?v={{ now.Unix }}" defer></script>
+{{- end -}}

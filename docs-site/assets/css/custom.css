@@ -1746,7 +1746,9 @@ body.is-api-spec-fullpage .hextra-max-content-width {
 }
 
 body:has([data-api-standalone-page]) .content > div:first-child,
-body.is-api-spec-fullpage .content > div:first-child {
+body.is-api-spec-fullpage .content > div:first-child,
+body:has([data-standalone-no-chrome]) main#content > div:first-child,
+body:has([data-standalone-no-chrome]) .doc-pager {
   display: none !important;
 }
 
@@ -2602,4 +2604,185 @@ html.dark .aa-op-pill.is-send {
   font-size: 0.8rem !important;
   line-height: 1.55 !important;
   color: var(--doc-text);
+}
+
+/* =========================================================
+   14. App-Parity Custom Select & Input Controls (/docs/announcer/)
+   ========================================================= */
+:root {
+  --slaprf-input-bg: #ffffff;
+  --slaprf-surface-2: #eef1f6;
+  --slaprf-surface-3: #e3e8f0;
+  --slaprf-border: #dfe4ec;
+  --slaprf-border-strong: #cbd2de;
+  --slaprf-text: #181d27;
+  --slaprf-text-2: #4a5365;
+  --slaprf-text-3: #727c90;
+  --slaprf-accent: #2563eb;
+  --slaprf-accent-line: rgba(37, 99, 235, 0.34);
+  --slaprf-panel-glass: rgba(255, 255, 255, 0.97);
+  --slaprf-panel-shadow: 0 10px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+html.dark {
+  --slaprf-input-bg: #0b0c0f;
+  --slaprf-surface-2: #15181d;
+  --slaprf-surface-3: #1b1f25;
+  --slaprf-border: #22252c;
+  --slaprf-border-strong: #2d3139;
+  --slaprf-text: #ecedef;
+  --slaprf-text-2: #a3a8b3;
+  --slaprf-text-3: #6c7280;
+  --slaprf-accent: #d4ff3a;
+  --slaprf-accent-line: rgba(212, 255, 58, 0.35);
+  --slaprf-panel-glass: rgba(18, 20, 26, 0.98);
+  --slaprf-panel-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+[data-slaprf-voice-tester] .input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--slaprf-border-strong);
+  background: var(--slaprf-input-bg);
+  color: var(--slaprf-text);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+}
+
+[data-slaprf-voice-tester] .input:focus {
+  outline: none;
+  border-color: #6b7280;
+}
+
+.custom-select-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+select.input.is-custom-upgraded {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+}
+
+.custom-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  padding-right: 10px;
+}
+
+.custom-select-trigger > * {
+  pointer-events: none;
+}
+
+.custom-select-trigger.is-custom-select-open {
+  border-color: var(--slaprf-accent-line) !important;
+}
+
+.custom-select-trigger-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-select-trigger-caret {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background-image: linear-gradient(45deg, transparent 50%, var(--slaprf-text-3) 50%),
+    linear-gradient(135deg, var(--slaprf-text-3) 50%, transparent 50%);
+  background-position: 0 2px, 4px 2px;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.custom-select-popover {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--slaprf-border-strong);
+  background: var(--slaprf-panel-glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--slaprf-panel-shadow);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.custom-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--slaprf-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+
+.custom-select-option:hover:not(:disabled) {
+  background: var(--slaprf-surface-2);
+  color: var(--slaprf-text);
+}
+
+.custom-select-option.is-selected {
+  background: var(--slaprf-surface-3);
+  color: var(--slaprf-text);
+  font-weight: 600;
+}
+
+.custom-select-opt-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.custom-select-opt-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-select-opt-check {
+  color: var(--slaprf-accent);
+  font-weight: 700;
+  flex-shrink: 0;
 }

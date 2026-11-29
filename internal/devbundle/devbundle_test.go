@@ -18,4 +18,12 @@ func TestBundleTypeScript(t *testing.T) {
 			t.Fatalf("compiled TypeScript bundle missing %s", name)
 		}
 	}
+
+	vtJS, err := BundleDocsVoiceTester(filepath.Join("..", "..", "web"))
+	if err != nil {
+		t.Fatalf("BundleDocsVoiceTester: %v", err)
+	}
+	if !strings.Contains(string(vtJS), "VoiceTester") {
+		t.Fatalf("compiled docs voice tester bundle missing VoiceTester")
+	}
 }

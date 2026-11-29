@@ -59,6 +59,16 @@ func main() {
 	}
 	log.Printf("[build-docs] Bundled %s (%d bytes)", jsPath, len(flasherJS))
 
+	voiceTesterJS, err := devbundle.BundleDocsVoiceTester(*webDir)
+	if err != nil {
+		log.Fatalf("[build-docs] bundle docs_voice_tester.ts failed: %v", err)
+	}
+	vtJSPath := filepath.Join(jsDir, "docs-voice-tester.js")
+	if err := os.WriteFile(vtJSPath, voiceTesterJS, 0o644); err != nil {
+		log.Fatalf("[build-docs] write %s: %v", vtJSPath, err)
+	}
+	log.Printf("[build-docs] Bundled %s (%d bytes)", vtJSPath, len(voiceTesterJS))
+
 	flasherCSS := buildShadowFlasherCSS(*webDir, *docsDir)
 	cssPath := filepath.Join(jsDir, "docs-flasher.css")
 	if err := os.WriteFile(cssPath, []byte(flasherCSS), 0o644); err != nil {
