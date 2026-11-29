@@ -28,19 +28,19 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "0e2933d4df370902"
+    "rev": "76bd32f0b7ac8c65"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "62dd1ec5af670555"
+    "rev": "5cbf969ff5369378"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "6f147d818e152836"
+    "rev": "efb9d3864c199e06"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "a73baf44c1ff0161"
+    "rev": "e9367cc6b0b5b896"
   },
   {
     "url": "icons/icon.svg",
@@ -64,7 +64,7 @@ const PRECACHE = [
   },
   {
     "url": "styles/components.css",
-    "rev": "51440e9c21c92c09"
+    "rev": "3c9d7d45d181d1fc"
   },
   {
     "url": "styles/layout.css",
@@ -80,14 +80,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "1e12b9902c0f61d9"
+    "rev": "8804d4b6dbbcee82"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "635a9dd5b7838a13";
+const VERSION = "879ca47cf49ce65d";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
@@ -221,6 +221,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) return;
   if (url.pathname === "/preview" || url.pathname.startsWith("/preview/")) return;
+  if (url.pathname === "/voices" || url.pathname.startsWith("/voices/")) return;
   if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) return;
 
   if (request.mode === "navigate") {
