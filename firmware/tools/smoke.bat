@@ -9,7 +9,7 @@ call "%IDF_PATH%\export.bat" >nul || exit /b 1
 set SECS=%~2
 if "%SECS%"=="" set SECS=10
 
-pushd "%~dp0..\slaprf" || exit /b 1
+pushd "%~dp0..\slaprf_xiao_c5_usb" || exit /b 1
 idf.py -B build-smoke -D SDKCONFIG=build-smoke/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;../tools/smoke.defaults" build || (popd & exit /b 1)
 idf.py -B build-smoke -p %~1 flash || (popd & exit /b 1)
 popd

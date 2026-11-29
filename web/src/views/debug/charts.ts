@@ -2120,12 +2120,7 @@ function drawSingleSparkCanvas(
   ctx.fill();
 }
 
-export function drawHealthSparklines(
-  root: HTMLElement,
-  health: HealthHistory,
-  hasServer: boolean,
-  streamTitle = "USB live stream"
-): void {
+export function drawHealthSparklines(root: HTMLElement, health: HealthHistory, hasServer: boolean): void {
   const tokens = getThemeTokens();
   const pts = health.points;
   const last = pts.length ? pts[pts.length - 1] : null;
@@ -2146,7 +2141,7 @@ export function drawHealthSparklines(
   setCardTitle("sweep", "Sweep duration");
   setCardTitle("heap", "Free heap");
   setCardTitle("udp", "Server frames rx");
-  setCardTitle("usb", streamTitle);
+  setCardTitle("usb", "USB live stream");
 
   const updateCard = (
     key: "sweep" | "heap" | "udp" | "usb",

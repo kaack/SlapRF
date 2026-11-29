@@ -40,6 +40,7 @@ web/voices/*.onnx.json
 web/voices/*.license.md
 # ESP-IDF build outputs
 firmware/*/build/
+firmware/*/build.log
 firmware/*/sdkconfig
 firmware/*/sdkconfig.old
 firmware/*/managed_components/

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# CI build of the firmware (run from firmware/slaprf inside the ESP-IDF container).
+# CI build of an ESP32-C5 SlapRF firmware project (run from firmware/<project> inside the ESP-IDF container).
+# Usage: bash ../tools/ci_build.sh [output-merged-bin-name]
 # Compiler / linker errors are echoed as GitHub annotations so they're readable without log access.
 set -uo pipefail
+
+out_bin="${1:-slaprf-xiao-c5.bin}"
 
 idf.py build > build.log 2>&1
 status=$?
@@ -15,4 +18,4 @@ fi
 bash ../tools/check_image.sh || exit 1
 
 cd build
-python -m esptool --chip esp32c5 merge_bin -o slaprf-xiao-c5.bin @flash_args
+python -m esptool --chip esp32c5 merge_bin -o "$out_bin" @flash_args
