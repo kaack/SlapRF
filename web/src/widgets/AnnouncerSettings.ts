@@ -7,6 +7,8 @@ import { isPiperVoiceURI } from "../services/piper_tts";
 /** Setup section for the voice announcer. Settings persist in this browser. */
 export class AnnouncerSettings extends Component {
   private readonly announcer: Announcer;
+  private renderedDownloadingURI: string | null = null;
+  private renderedSettingsKey = "";
 
   constructor(el: HTMLElement, announcer: Announcer) {
     super(el);
@@ -27,10 +29,37 @@ export class AnnouncerSettings extends Component {
         if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
           return;
         }
+        const activeURI = this.announcer.activeVoiceURI();
+        const dlPct = isPiperVoiceURI(activeURI) ? this.announcer.piper.getDownloadProgress(activeURI) : null;
+        if (
+          dlPct !== null &&
+          this.renderedDownloadingURI === activeURI &&
+          this.settingsKey() === this.renderedSettingsKey
+        ) {
+          const pctEl = this.el.querySelector<HTMLElement>("[data-neural-pct]");
+          if (pctEl) {
+            pctEl.textContent = `${dlPct}%`;
+            return;
+          }
+        }
         this.render();
       })
     );
     this.render();
+  }
+
+  private settingsKey(): string {
+    const p = this.announcer.settings;
+    return [
+      p.enabled,
+      p.qualifierLapCallouts,
+      p.raceLapCallouts,
+      p.keepScreenAwake,
+      p.voiceURI,
+      p.rate,
+      p.volume,
+      p.testPhrase ?? "",
+    ].join("|");
   }
 
   private handleChange = (e: Event): void => {
@@ -150,11 +179,14 @@ export class AnnouncerSettings extends Component {
     const browserGroup = `<optgroup label="Browser & OS Voices (English)">${browserOpts}</optgroup>`;
 
     let neuralStatusHtml = "";
+    this.renderedSettingsKey = this.settingsKey();
+    this.renderedDownloadingURI = null;
     if (isPiperVoiceURI(activeURI)) {
       const dlPct = this.announcer.piper.getDownloadProgress(activeURI);
       const cached = this.announcer.piper.isVoiceCached(activeURI);
       if (dlPct !== null) {
-        neuralStatusHtml = `<span class="note">Downloading offline neural voice model… ${dlPct}%</span>`;
+        this.renderedDownloadingURI = activeURI;
+        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span>`;
       } else if (cached) {
         neuralStatusHtml = `<span class="note">Offline neural voice cached in browser storage (OPFS) ✓</span>`;
       } else {
@@ -238,7 +270,7 @@ export class AnnouncerSettings extends Component {
               <input type="range" name="volume" min="0" max="1" step="0.05" value="${volVal}" style="--range-pct:${volPct}%" />
             </label>
           </div>
-          <div class="check-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="check-row announcer-test-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <div class="flasher-pass-wrap has-inline-action" style="flex:1 1 220px;max-width:340px;">
               <input
                 class="input ${p.testPhrase ? "flasher-pass-input" : ""}"

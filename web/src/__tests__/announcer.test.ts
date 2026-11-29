@@ -8,6 +8,7 @@ import {
   lapCallout,
   spokenName,
 } from "../services/announcer";
+import { AnnouncerSettings } from "../widgets/AnnouncerSettings";
 import { usbPool, type TimerStatus } from "../services/timer_console";
 import {
   beforeEach,
@@ -1149,6 +1150,57 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(formatSpokenHeatLabel({ title: "Qualifying R2 · Heat 1" })).toBe(
       "Qualifying Round 2, Heat 1"
     );
+  });
+
+  it("keeps Settings voice download label and percentage geometry fixed across 0%..100%", () => {
+    const store = makeStore();
+    const announcer = new Announcer(store);
+    const piperURI = announcer.piperVoices()[0]!.uri;
+
+    let currentPct: number | null = 0;
+    let isCached = false;
+    spyOn(announcer.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
+    spyOn(announcer.piper, "getDownloadProgress").mockImplementation(() => currentPct);
+    spyOn(announcer.piper, "isVoiceCached").mockImplementation(() => isCached);
+    announcer.update({ voiceURI: piperURI });
+
+    const root = mountHtml(`<div class="settings" style="width:760px"><div class="settings-cards"></div></div>`);
+    const slot = root.querySelector<HTMLElement>(".settings-cards")!;
+    const widget = new AnnouncerSettings(slot, announcer);
+
+    try {
+      const selectBefore = slot.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      const testBtn0 = slot.querySelector<HTMLElement>('[data-action="test"]')!.getBoundingClientRect();
+      const note0 = slot.querySelector<HTMLElement>(".announcer-dl-note")!.getBoundingClientRect();
+      const pct0 = slot.querySelector<HTMLElement>("[data-neural-pct]")!.getBoundingClientRect();
+
+      for (const pct of [1, 8, 9, 10, 11, 42, 88, 99, 100]) {
+        currentPct = pct;
+        // Trigger announcer subscribers via piper status callback
+        (announcer.piper as unknown as { onStatusChange: () => void }).onStatusChange();
+
+        const pctEl = slot.querySelector<HTMLElement>("[data-neural-pct]")!;
+        expect(pctEl.textContent).toBe(`${pct}%`);
+        expect(slot.querySelector('select[name="voice"]')).toBe(selectBefore);
+
+        const testBtnRect = slot.querySelector<HTMLElement>('[data-action="test"]')!.getBoundingClientRect();
+        const noteRect = slot.querySelector<HTMLElement>(".announcer-dl-note")!.getBoundingClientRect();
+        const pctRect = pctEl.getBoundingClientRect();
+
+        expect(Math.abs(testBtnRect.left - testBtn0.left)).toBeLessThan(0.25);
+        expect(Math.abs(noteRect.left - note0.left)).toBeLessThan(0.25);
+        expect(Math.abs(noteRect.width - note0.width)).toBeLessThan(0.25);
+        expect(Math.abs(pctRect.left - pct0.left)).toBeLessThan(0.25);
+        expect(Math.abs(pctRect.right - pct0.right)).toBeLessThan(0.25);
+      }
+
+      currentPct = null;
+      isCached = true;
+      (announcer.piper as unknown as { onStatusChange: () => void }).onStatusChange();
+      expect(slot.textContent).toContain("Offline neural voice cached in browser storage (OPFS)");
+    } finally {
+      widget.destroy();
+    }
   });
 });
 

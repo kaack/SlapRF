@@ -659,8 +659,9 @@ export class PiperNeuralTts {
       "application/octet-stream",
       (loaded, total) => {
         if (total > 0) {
-          const pct = Math.min(99, Math.round((loaded / total) * 100));
-          if (this.downloadProgress.get(desc.voiceId) !== pct) {
+          const prev = this.downloadProgress.get(desc.voiceId) ?? 0;
+          const pct = Math.max(prev, Math.min(99, Math.round((loaded / total) * 100)));
+          if (pct !== prev) {
             this.downloadProgress.set(desc.voiceId, pct);
             this.onStatusChange();
           }
