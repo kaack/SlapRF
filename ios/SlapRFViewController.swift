@@ -27,18 +27,34 @@ final class SlapRFAudioController: NSObject {
         var sustainEnd: Int
         var releaseSamples: Int
         var peakAmp: Float
-        var cursor: Int = 0
+        var cursor: Int
+    }
+
+    private struct VoiceRingState {
+        static let capacity = 8
+        var lock = os_unfair_lock_s()
+        let voices: UnsafeMutablePointer<BeepVoice>
+        var count: Int = 0
+
+        init() {
+            voices = UnsafeMutablePointer<BeepVoice>.allocate(capacity: Self.capacity)
+        }
     }
 
     private let sampleRate: Double = 48_000.0
     private let audioQueue = DispatchQueue(label: "app.slaprf.audio.session", qos: .userInitiated)
-    private var voicesLock = os_unfair_lock_s()
-    private var activeVoices: [BeepVoice] = []
+    private let voiceStatePtr: UnsafeMutablePointer<VoiceRingState> = {
+        let p = UnsafeMutablePointer<VoiceRingState>.allocate(capacity: 1)
+        p.initialize(to: VoiceRingState())
+        return p
+    }()
 
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private let synthesizer = AVSpeechSynthesizer()
     private var audioConfigured = false
+    private var sessionActive = false
+    private let stateFlagsLock = NSLock()
 
     private override init() {
         super.init()
@@ -56,37 +72,59 @@ final class SlapRFAudioController: NSObject {
         )
     }
 
+    private func isReadyFast() -> Bool {
+        stateFlagsLock.lock()
+        let ready = audioConfigured && sessionActive && engine.isRunning
+        stateFlagsLock.unlock()
+        return ready
+    }
+
     func ensureStarted() {
+        if isReadyFast() {
+            return
+        }
         audioQueue.async { [weak self] in
-            self?.ensureStartedOnAudioQueue()
+            self?.ensureStartedOnAudioQueue(forceSessionRefresh: false)
         }
     }
 
-    private func ensureStartedOnAudioQueue() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try session.setPreferredIOBufferDuration(0.010)
-            try session.setActive(true)
-        } catch {
-            // Non-fatal on headless CI simulator without audio hardware.
+    private func ensureStartedOnAudioQueue(forceSessionRefresh: Bool) {
+        stateFlagsLock.lock()
+        let needSession = forceSessionRefresh || !sessionActive
+        let needGraph = !audioConfigured
+        stateFlagsLock.unlock()
+
+        if needSession {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+                stateFlagsLock.lock()
+                sessionActive = true
+                stateFlagsLock.unlock()
+            } catch {
+                // Non-fatal on headless CI simulator without audio hardware.
+            }
         }
 
-        if !audioConfigured {
-            audioConfigured = true
-            os_unfair_lock_lock(&voicesLock)
-            activeVoices.reserveCapacity(8)
-            os_unfair_lock_unlock(&voicesLock)
+        if needGraph {
+            let statePtr = self.voiceStatePtr
             if let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
-                let node = AVAudioSourceNode(format: fmt) { [weak self] _, _, frameCount, audioBufferList -> OSStatus in
-                    guard let self = self else { return noErr }
-                    self.renderAudio(frameCount: Int(frameCount), audioBufferList: audioBufferList)
+                let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, audioBufferList -> OSStatus in
+                    SlapRFAudioController.renderAudioRealtime(
+                        statePtr: statePtr,
+                        frameCount: Int(frameCount),
+                        audioBufferList: audioBufferList
+                    )
                     return noErr
                 }
                 sourceNode = node
                 engine.attach(node)
                 engine.connect(node, to: engine.mainMixerNode, format: fmt)
             }
+            stateFlagsLock.lock()
+            audioConfigured = true
+            stateFlagsLock.unlock()
         }
 
         if !engine.isRunning {
@@ -104,8 +142,14 @@ final class SlapRFAudioController: NSObject {
               let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
             return
         }
-        if type == .ended {
-            ensureStarted()
+        if type == .began {
+            stateFlagsLock.lock()
+            sessionActive = false
+            stateFlagsLock.unlock()
+        } else if type == .ended {
+            audioQueue.async { [weak self] in
+                self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+            }
         }
     }
 
@@ -113,12 +157,16 @@ final class SlapRFAudioController: NSObject {
         audioQueue.async { [weak self] in
             guard let self = self else { return }
             if !self.engine.isRunning {
-                self.ensureStartedOnAudioQueue()
+                self.ensureStartedOnAudioQueue(forceSessionRefresh: false)
             }
         }
     }
 
-    private func renderAudio(frameCount: Int, audioBufferList: UnsafeMutablePointer<AudioBufferList>) {
+    private static func renderAudioRealtime(
+        statePtr: UnsafeMutablePointer<VoiceRingState>,
+        frameCount: Int,
+        audioBufferList: UnsafeMutablePointer<AudioBufferList>
+    ) {
         let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
         guard let firstBuf = abl.first,
               let rawOut = firstBuf.mData?.assumingMemoryBound(to: Float.self),
@@ -126,41 +174,61 @@ final class SlapRFAudioController: NSObject {
             return
         }
 
-        os_unfair_lock_lock(&voicesLock)
-        if activeVoices.isEmpty {
-            os_unfair_lock_unlock(&voicesLock)
+        os_unfair_lock_lock(&statePtr.pointee.lock)
+        let vCount = statePtr.pointee.count
+        if vCount == 0 {
+            os_unfair_lock_unlock(&statePtr.pointee.lock)
             memset(rawOut, 0, frameCount * MemoryLayout<Float>.size)
+            if abl.count > 1 {
+                for ch in 1..<abl.count {
+                    if let chOut = abl[ch].mData {
+                        memset(chOut, 0, frameCount * MemoryLayout<Float>.size)
+                    }
+                }
+            }
             return
         }
 
+        let voices = statePtr.pointee.voices
         for i in 0..<frameCount {
             var sum: Float = 0.0
-            for vIdx in 0..<activeVoices.count {
-                let pos = activeVoices[vIdx].cursor
-                let total = activeVoices[vIdx].totalSamples
-                if pos >= total { continue }
-                activeVoices[vIdx].cursor = pos + 1
-
-                let phase = (Double(pos) * activeVoices[vIdx].phaseInc).truncatingRemainder(dividingBy: 1.0)
-                let tri = phase < 0.5 ? (4.0 * phase - 1.0) : (3.0 - 4.0 * phase)
-                let env: Double
-                let attack = activeVoices[vIdx].attackSamples
-                let sustainEnd = activeVoices[vIdx].sustainEnd
-                if pos < attack {
-                    env = Double(pos) / Double(attack)
-                } else if pos < sustainEnd {
-                    env = 1.0
-                } else {
-                    let relFrac = min(1.0, Double(pos - sustainEnd) / Double(activeVoices[vIdx].releaseSamples))
-                    env = 0.5 * (1.0 + cos(Double.pi * relFrac))
+            var vIdx = 0
+            while vIdx < vCount {
+                let pos = voices[vIdx].cursor
+                let total = voices[vIdx].totalSamples
+                if pos < total {
+                    voices[vIdx].cursor = pos + 1
+                    let phase = (Double(pos) * voices[vIdx].phaseInc).truncatingRemainder(dividingBy: 1.0)
+                    let tri = phase < 0.5 ? (4.0 * phase - 1.0) : (3.0 - 4.0 * phase)
+                    let env: Double
+                    let attack = voices[vIdx].attackSamples
+                    let sustainEnd = voices[vIdx].sustainEnd
+                    if pos < attack {
+                        env = Double(pos) / Double(attack)
+                    } else if pos < sustainEnd {
+                        env = 1.0
+                    } else {
+                        let relFrac = min(1.0, Double(pos - sustainEnd) / Double(voices[vIdx].releaseSamples))
+                        env = 0.5 * (1.0 + cos(Double.pi * relFrac))
+                    }
+                    sum += Float(tri * env) * voices[vIdx].peakAmp
                 }
-                sum += Float(tri * env) * activeVoices[vIdx].peakAmp
+                vIdx += 1
             }
             rawOut[i] = max(-1.0, min(1.0, sum))
         }
 
-        activeVoices.removeAll { $0.cursor >= $0.totalSamples }
-        os_unfair_lock_unlock(&voicesLock)
+        var writeIdx = 0
+        for readIdx in 0..<vCount {
+            if voices[readIdx].cursor < voices[readIdx].totalSamples {
+                if writeIdx != readIdx {
+                    voices[writeIdx] = voices[readIdx]
+                }
+                writeIdx += 1
+            }
+        }
+        statePtr.pointee.count = writeIdx
+        os_unfair_lock_unlock(&statePtr.pointee.lock)
 
         if abl.count > 1 {
             for ch in 1..<abl.count {
@@ -172,7 +240,9 @@ final class SlapRFAudioController: NSObject {
     }
 
     func playBeep(freqHz: Double, durationMs: Int, volume: Float) {
-        ensureStarted()
+        if !isReadyFast() {
+            ensureStarted()
+        }
         let safeFreq = max(220.0, min(8000.0, freqHz))
         let safeDurMs = max(80, min(500, durationMs))
         let safeVol = max(0.08, min(1.0, volume))
@@ -188,21 +258,30 @@ final class SlapRFAudioController: NSObject {
             attackSamples: attack,
             sustainEnd: sustainEnd,
             releaseSamples: release,
-            peakAmp: 0.55 * safeVol
+            peakAmp: 0.55 * safeVol,
+            cursor: 0
         )
 
-        os_unfair_lock_lock(&voicesLock)
-        if activeVoices.count >= 8 {
-            activeVoices.removeFirst()
+        os_unfair_lock_lock(&voiceStatePtr.pointee.lock)
+        let voices = voiceStatePtr.pointee.voices
+        var count = voiceStatePtr.pointee.count
+        if count >= VoiceRingState.capacity {
+            for idx in 1..<VoiceRingState.capacity {
+                voices[idx - 1] = voices[idx]
+            }
+            count = VoiceRingState.capacity - 1
         }
-        activeVoices.append(voice)
-        os_unfair_lock_unlock(&voicesLock)
+        voices[count] = voice
+        voiceStatePtr.pointee.count = count + 1
+        os_unfair_lock_unlock(&voiceStatePtr.pointee.lock)
     }
 
     func speak(text: String, rate: Float, volume: Float, flush: Bool) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        ensureStarted()
+        if !isReadyFast() {
+            ensureStarted()
+        }
 
         let clampedRate = max(0.5, min(2.5, rate))
         let iosRate: Float
