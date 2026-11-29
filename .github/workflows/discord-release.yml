@@ -1,0 +1,61 @@
+name: Announce Release on Discord
+
+# Automatically posts formatted release notes to the official SlapRF Discord #announcements
+# channel (1573226493629300736) as SlapBot whenever a formal (non-draft, non-prerelease)
+# GitHub Release is published, or when manually dispatched for a specific tag.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce in Discord #announcements (for example v0.0.22)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    name: Post Release Announcement to Discord
+    if: >-
+      github.repository == 'kaack/SlapRF' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!github.event.release.draft && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Format and post release announcement via SlapBot
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+          RELEASE_BODY: ${{ github.event.release.body || '' }}
+        run: |
+          if [ -z "${DISCORD_BOT_TOKEN}" ]; then
+            echo "::error::DISCORD_BOT_TOKEN repository secret is not configured."
+            exit 1
+          fi
+          NOTES_FILE="docs/releases/${RELEASE_TAG}.md"
+          if [ ! -s "${NOTES_FILE}" ]; then
+            if [ -n "${RELEASE_BODY}" ]; then
+              NOTES_FILE="/tmp/release-body.md"
+              printf '%s\n' "${RELEASE_BODY}" > "${NOTES_FILE}"
+            else
+              echo "::error::Release notes file docs/releases/${RELEASE_TAG}.md not found."
+              exit 1
+            fi
+          fi
+          go -C .agents/skills/discord-admin/scripts run . announce-release \
+            -tag "${RELEASE_TAG}" \
+            -notes "$(realpath "${NOTES_FILE}")" \
+            -repo "${GITHUB_REPOSITORY}"

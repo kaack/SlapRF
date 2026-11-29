@@ -6,9 +6,11 @@
 //
 //	go -C .agents/skills/discord-admin/scripts run . status
 //	go -C .agents/skills/discord-admin/scripts run . list-channels
+//	go -C .agents/skills/discord-admin/scripts run . read-messages -channel general -limit 20
 //	go -C .agents/skills/discord-admin/scripts run . create-channel -name ux-ui-design -topic "..."
-//	go -C .agents/skills/discord-admin/scripts run . update-channel -channel ux-ui-design -position 5
+//	go -C .agents/skills/discord-admin/scripts run . update-channel -channel ux-ui-design -position 6
 //	go -C .agents/skills/discord-admin/scripts run . post-message -channel ux-ui-design -pin -content "..."
+//	go -C .agents/skills/discord-admin/scripts run . announce-release -tag v0.0.22 -notes ../../../../docs/releases/v0.0.22.md
 package main
 
 import (
@@ -16,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -23,8 +26,11 @@ import (
 )
 
 const (
-	defaultGuildID = "1573225738059124837"
-	botAppID       = "1573393823617515624"
+	defaultGuildID             = "1573225738059124837"
+	defaultAnnouncementsChanID = "1573226493629300736"
+	botAppID                   = "1573393823617515624"
+	discordMaxMessageRunes     = 2000
+	youtubePlaylistURL         = "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
 )
 
 var channelTypeByName = map[string]discordgo.ChannelType{
@@ -33,6 +39,83 @@ var channelTypeByName = map[string]discordgo.ChannelType{
 	"category": discordgo.ChannelTypeGuildCategory,
 	"news":     discordgo.ChannelTypeGuildNews,
 	"forum":    discordgo.ChannelTypeGuildForum,
+}
+
+var ghAlertHeaderRe = regexp.MustCompile(`^>\s*\[!(TIP|IMPORTANT|NOTE|WARNING|CAUTION)\]\s*$`)
+
+// formatReleaseAnnouncement converts GitHub release notes Markdown (`docs/releases/vX.Y.Z.md`)
+// into clean Discord-native Markdown (< 2000 runes, no raw pipe tables or `[!TIP]` markers).
+func formatReleaseAnnouncement(tag, rawNotes, repoFullName string) string {
+	cleanTag := strings.TrimSpace(tag)
+	if repoFullName == "" {
+		repoFullName = "kaack/SlapRF"
+	}
+	releaseURL := fmt.Sprintf("https://github.com/%s/releases/tag/%s", repoFullName, cleanTag)
+
+	var out []string
+	out = append(out, fmt.Sprintf("## 🚀 SlapRF %s Released", cleanTag))
+	out = append(out, "")
+	out = append(out, fmt.Sprintf("**Downloads & Release Notes:** %s", releaseURL))
+	out = append(out, fmt.Sprintf("**Browser Demo:** <https://slaprf.app> · **Docs:** <https://slaprf.app/docs/> · **Tutorials:** <%s>", youtubePlaylistURL))
+
+	lines := strings.Split(strings.ReplaceAll(rawNotes, "\r\n", "\n"), "\n")
+	var bodyLines []string
+	for _, rawLine := range lines {
+		trimmed := strings.TrimSpace(rawLine)
+		if trimmed == "---" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "**Full Changelog**:") || strings.HasPrefix(trimmed, "**Full Changelog:**") {
+			continue
+		}
+		if ghAlertHeaderRe.MatchString(trimmed) {
+			continue
+		}
+		// Convert 2-column Markdown table rows (`| **Feature** | Description |`) into Discord bullets.
+		if strings.HasPrefix(trimmed, "|") && strings.HasSuffix(trimmed, "|") {
+			cells := strings.Split(trimmed[1:len(trimmed)-1], "|")
+			if len(cells) >= 2 {
+				c0 := strings.TrimSpace(cells[0])
+				c1 := strings.TrimSpace(cells[1])
+				// Skip header row (`Feature | What Changed`) and alignment row (`:--- | :---`).
+				if strings.EqualFold(c0, "Feature") || strings.HasPrefix(c0, ":") || strings.HasPrefix(c0, "-") {
+					continue
+				}
+				bodyLines = append(bodyLines, fmt.Sprintf("- %s · %s", c0, c1))
+				continue
+			}
+		}
+		bodyLines = append(bodyLines, strings.TrimRight(rawLine, " \t"))
+	}
+
+	// Collapse consecutive blank lines so spacing stays tight in Discord chat.
+	prevBlank := false
+	for _, bl := range bodyLines {
+		isBlank := strings.TrimSpace(bl) == ""
+		if isBlank {
+			if prevBlank {
+				continue
+			}
+			prevBlank = true
+			out = append(out, "")
+			continue
+		}
+		prevBlank = false
+		out = append(out, bl)
+	}
+
+	msg := strings.TrimSpace(strings.Join(out, "\n"))
+	runes := []rune(msg)
+	if len(runes) <= discordMaxMessageRunes {
+		return msg
+	}
+	suffix := fmt.Sprintf("\n\nFull release notes: <%s>", releaseURL)
+	budget := discordMaxMessageRunes - len([]rune(suffix)) - 3
+	truncated := strings.TrimSpace(string(runes[:budget]))
+	if nl := strings.LastIndex(truncated, "\n"); nl > budget/2 {
+		truncated = strings.TrimSpace(truncated[:nl])
+	}
+	return truncated + "..." + suffix
 }
 
 func loadBotToken() string {
@@ -97,7 +180,7 @@ func must[T any](v T, err error) T {
 
 func main() {
 	if len(os.Args) < 2 {
-		fatalf("usage: <status|list-channels|read-messages|create-channel|update-channel|post-message> [flags]")
+		fatalf("usage: <status|list-channels|read-messages|create-channel|update-channel|post-message|announce-release> [flags]")
 	}
 	sub := os.Args[1]
 	fs := flag.NewFlagSet(sub, flag.ExitOnError)
@@ -224,6 +307,44 @@ func main() {
 				author = m.Author.Username
 			}
 			fmt.Printf("[%s] %s: %s\n", m.Timestamp.Format("2006-01-02 15:04"), author, m.Content)
+		}
+
+	case "announce-release":
+		tag := fs.String("tag", "", "Release tag (required, e.g. v0.0.22)")
+		notesPath := fs.String("notes", "", "Path to release notes Markdown file (required)")
+		chRef := fs.String("channel", defaultAnnouncementsChanID, "Announcements channel ID or name")
+		repo := fs.String("repo", "kaack/SlapRF", "GitHub owner/repo")
+		dryRun := fs.Bool("dry-run", false, "Print formatted Discord announcement without posting")
+		_ = fs.Parse(os.Args[2:])
+		if strings.TrimSpace(*tag) == "" || strings.TrimSpace(*notesPath) == "" {
+			fatalf("-tag and -notes are required")
+		}
+		rawNotes := must(os.ReadFile(*notesPath))
+		formatted := formatReleaseAnnouncement(*tag, string(rawNotes), *repo)
+		if *dryRun {
+			fmt.Println(formatted)
+			return
+		}
+		dg := must(discordgo.New("Bot " + loadBotToken()))
+		chans := must(dg.GuildChannels(*guildID))
+		target := resolveChannel(chans, *chRef, false)
+		// Avoid posting a duplicate announcement if the exact release tag header is already in the last 10 messages.
+		recent, err := dg.ChannelMessages(target.ID, 10, "", "", "")
+		if err == nil {
+			headerNeedle := fmt.Sprintf("SlapRF %s Released", strings.TrimSpace(*tag))
+			for _, m := range recent {
+				if strings.Contains(m.Content, headerNeedle) {
+					fmt.Printf("Skipping duplicate: #%s already contains %q (message id=%s)\n", target.Name, headerNeedle, m.ID)
+					return
+				}
+			}
+		}
+		msg := must(dg.ChannelMessageSend(target.ID, formatted))
+		fmt.Printf("Posted release %s announcement id=%s in #%s\n", *tag, msg.ID, target.Name)
+		if target.Type == discordgo.ChannelTypeGuildNews {
+			if _, err := dg.ChannelMessageCrosspost(target.ID, msg.ID); err == nil {
+				fmt.Printf("Crossposted announcement id=%s to subscribed servers\n", msg.ID)
+			}
 		}
 
 	default:

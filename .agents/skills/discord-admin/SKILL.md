@@ -90,3 +90,12 @@ go -C .agents/skills/discord-admin/scripts run . post-message \
   -pin \
   -content "Use **#ux-ui-design** for user workflows, screen layouts, mockups, and race-director UX feedback. Keep Go/TypeScript/firmware code and protocol implementation details in **#software-dev**."
 ```
+
+### Announce a Release in `#announcements` (Automatic via CI or Manual)
+Formal GitHub Releases (`release: published`) automatically trigger `.github/workflows/discord-release.yml` using the `DISCORD_BOT_TOKEN` GitHub Actions repository secret. To preview (`-dry-run`) or post manually:
+```bash
+go -C .agents/skills/discord-admin/scripts run . announce-release \
+  -tag v0.0.22 \
+  -notes ../../../../docs/releases/v0.0.22.md \
+  -dry-run
+```
