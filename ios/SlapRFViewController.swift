@@ -54,8 +54,6 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     private let synthesizer = AVSpeechSynthesizer()
     private var audioConfigured = false
     private var sessionActive = false
-    private var inBackground = false
-    private var idleStopGen: UInt64 = 0
     private let stateFlagsLock = NSLock()
     private var utteranceSeqByID: [ObjectIdentifier: Int] = [:]
     var onSpeechSeqFinished: ((Int) -> Void)?
@@ -63,12 +61,6 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     private override init() {
         super.init()
         synthesizer.delegate = self
-
-        // Configure shared .playback + .mixWithOthers session once off the main thread (without
-        // .duckOthers, which usesApplicationAudioSession=false enables and leaves WKWebView media attenuated).
-        audioQueue.async { [weak self] in
-            self?.ensureSessionActiveOnAudioQueue(forceRefresh: false)
-        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -81,18 +73,6 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
             selector: #selector(handleRouteChange(_:)),
             name: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance()
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleDidEnterBackground(_:)),
-            name: UIApplication.didEnterBackgroundNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleDidBecomeActive(_:)),
-            name: UIApplication.didBecomeActiveNotification,
-            object: nil
         )
     }
 
@@ -109,47 +89,6 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         }
         audioQueue.async { [weak self] in
             self?.ensureStartedOnAudioQueue(forceSessionRefresh: false)
-        }
-    }
-
-    @objc private func handleDidEnterBackground(_: Notification) {
-        stateFlagsLock.lock()
-        inBackground = true
-        idleStopGen &+= 1
-        stateFlagsLock.unlock()
-        // Keep silent AVAudioEngine running while screen is locked so UIBackgroundModes: audio
-        // keeps PoE TCP :5480 and Pocket LAN :8090 alive.
-        audioQueue.async { [weak self] in
-            self?.ensureStartedOnAudioQueue(forceSessionRefresh: false)
-        }
-    }
-
-    @objc private func handleDidBecomeActive(_: Notification) {
-        stateFlagsLock.lock()
-        inBackground = false
-        stateFlagsLock.unlock()
-        scheduleIdleEngineStop(afterSec: 3.0)
-    }
-
-    private func scheduleIdleEngineStop(afterSec: TimeInterval) {
-        stateFlagsLock.lock()
-        idleStopGen &+= 1
-        let gen = idleStopGen
-        stateFlagsLock.unlock()
-
-        audioQueue.asyncAfter(deadline: .now() + afterSec) { [weak self] in
-            guard let self = self else { return }
-            self.stateFlagsLock.lock()
-            let shouldCheck = !self.inBackground && self.idleStopGen == gen
-            self.stateFlagsLock.unlock()
-            guard shouldCheck else { return }
-
-            os_unfair_lock_lock(&self.voiceStatePtr.pointee.lock)
-            let activeCount = self.voiceStatePtr.pointee.count
-            os_unfair_lock_unlock(&self.voiceStatePtr.pointee.lock)
-            if activeCount == 0 && self.engine.isRunning {
-                self.engine.pause()
-            }
         }
     }
 
@@ -219,22 +158,13 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
             sessionActive = false
             stateFlagsLock.unlock()
         } else if type == .ended {
-            stateFlagsLock.lock()
-            let bg = inBackground
-            stateFlagsLock.unlock()
-            if bg {
-                audioQueue.async { [weak self] in
-                    self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
-                }
+            audioQueue.async { [weak self] in
+                self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
             }
         }
     }
 
     @objc private func handleRouteChange(_: Notification) {
-        stateFlagsLock.lock()
-        let bg = inBackground
-        stateFlagsLock.unlock()
-        guard bg else { return }
         audioQueue.async { [weak self] in
             guard let self = self else { return }
             if !self.engine.isRunning {
@@ -355,7 +285,6 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         voices[count] = voice
         voiceStatePtr.pointee.count = count + 1
         os_unfair_lock_unlock(&voiceStatePtr.pointee.lock)
-        scheduleIdleEngineStop(afterSec: 30.0)
     }
 
     func speak(text: String, rate: Float, volume: Float, flush: Bool, seq: Int = 0) {
