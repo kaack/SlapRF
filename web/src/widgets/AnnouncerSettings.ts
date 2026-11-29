@@ -1,8 +1,19 @@
 import { Component } from "../core/component";
+import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { Announcer } from "../services/announcer";
-import { DEFAULT_PIPER_VOICE_URI, isPiperVoiceURI } from "../services/piper_tts";
+import {
+  DEFAULT_PIPER_VOICE_URI,
+  getPiperVoice,
+  isPiperVoiceURI,
+  PiperVoiceDescriptor,
+} from "../services/piper_tts";
+import {
+  hasAcceptedVoiceLicense,
+  requiresVoiceLicense,
+} from "../services/voice_license";
+import { closeVoiceLicenseModal, openVoiceLicenseModal } from "./VoiceLicenseModal";
 
 /** Setup section for the voice announcer. Settings persist in this browser. */
 export class AnnouncerSettings extends Component {
@@ -18,6 +29,7 @@ export class AnnouncerSettings extends Component {
     el.addEventListener("click", this.handleClick);
     el.addEventListener("keydown", this.handleKeyDown);
     this.onDispose(() => {
+      closeVoiceLicenseModal();
       el.removeEventListener("change", this.handleChange);
       el.removeEventListener("input", this.handleInput);
       el.removeEventListener("click", this.handleClick);
@@ -25,6 +37,10 @@ export class AnnouncerSettings extends Component {
     });
     this.onDispose(
       announcer.subscribe(() => {
+        const testBtn = this.el.querySelector<HTMLButtonElement>('[data-action="test"]');
+        if (testBtn) {
+          testBtn.disabled = this.isDownloadingActiveVoice();
+        }
         const active = document.activeElement;
         if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
           return;
@@ -63,6 +79,25 @@ export class AnnouncerSettings extends Component {
     ].join("|");
   }
 
+  private needsVoiceUnlock(desc: PiperVoiceDescriptor): boolean {
+    return !hasAcceptedVoiceLicense(desc);
+  }
+
+  private isDownloadingActiveVoice(): boolean {
+    const activeURI = this.announcer.activeVoiceURI();
+    return (
+      isPiperVoiceURI(activeURI) && this.announcer.piper.getDownloadProgress(activeURI) !== null
+    );
+  }
+
+  private revertVoiceSelectDom(): void {
+    const sel = this.el.querySelector<HTMLSelectElement>('select[name="voice"]');
+    if (sel) {
+      sel.value = this.announcer.activeVoiceURI();
+      scanCustomSelects(this.el);
+    }
+  }
+
   private handleChange = (e: Event): void => {
     const input = e.target as HTMLInputElement | HTMLSelectElement;
     switch (input.name) {
@@ -78,9 +113,29 @@ export class AnnouncerSettings extends Component {
       case "keepScreenAwake":
         this.announcer.update({ keepScreenAwake: (input as HTMLInputElement).checked });
         break;
-      case "voice":
-        this.announcer.update({ voiceURI: input.value });
+      case "voice": {
+        const nextURI = input.value;
+        if (isPiperVoiceURI(nextURI)) {
+          const desc = this.announcer.piperVoices().find((v) => v.uri === nextURI) ?? getPiperVoice(nextURI);
+          if (this.needsVoiceUnlock(desc)) {
+            this.revertVoiceSelectDom();
+            openVoiceLicenseModal(desc, {
+              isCached:
+                this.announcer.piper.isVoiceCached(desc.uri) ||
+                this.announcer.piper.isVoiceLoaded(desc.uri),
+              onAgree: () => {
+                this.announcer.update({ voiceURI: desc.uri });
+              },
+              onCancel: () => {
+                this.revertVoiceSelectDom();
+              },
+            });
+            break;
+          }
+        }
+        this.announcer.update({ voiceURI: nextURI });
         break;
+      }
       case "rate":
         this.announcer.update({ rate: Number(input.value) });
         break;
@@ -127,6 +182,7 @@ export class AnnouncerSettings extends Component {
     const input = e.target as HTMLInputElement;
     if (input.name === "testPhrase" && e.key === "Enter") {
       e.preventDefault();
+      if (this.isDownloadingActiveVoice()) return;
       this.announcer.test(input.value);
     }
   };
@@ -134,13 +190,39 @@ export class AnnouncerSettings extends Component {
   private handleClick = (e: Event): void => {
     const target = e.target as HTMLElement;
     if (target.closest("[data-action=test]")) {
+      if (this.isDownloadingActiveVoice()) return;
       const phraseInput = this.el.querySelector<HTMLInputElement>('input[name="testPhrase"]');
       this.announcer.test(phraseInput ? phraseInput.value : undefined);
     } else if (target.closest("[data-action=cache-neural]")) {
-      void this.announcer.piper.preloadVoice(this.announcer.activeVoiceURI()).catch(() => undefined);
-    } else if (target.closest("[data-action=restore-defaults]")) {
-      (document.activeElement as HTMLElement | null)?.blur?.();
-      this.announcer.resetVoiceDefaults();
+      const activeURI = this.announcer.activeVoiceURI();
+      if (isPiperVoiceURI(activeURI)) {
+        const desc = this.announcer.piperVoices().find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
+        if (this.needsVoiceUnlock(desc)) {
+          openVoiceLicenseModal(desc, {
+            isCached:
+              this.announcer.piper.isVoiceCached(desc.uri) ||
+              this.announcer.piper.isVoiceLoaded(desc.uri),
+            onAgree: () => {
+              void this.announcer.piper.preloadVoice(desc.uri).catch(() => undefined);
+            },
+          });
+          return;
+        }
+      }
+      void this.announcer.piper.preloadVoice(activeURI).catch(() => undefined);
+    } else if (target.closest("[data-action=view-voice-license]")) {
+      const activeURI = this.announcer.activeVoiceURI();
+      if (isPiperVoiceURI(activeURI)) {
+        const desc = this.announcer.piperVoices().find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
+        if (requiresVoiceLicense(desc)) {
+          openVoiceLicenseModal(desc, {
+            isCached:
+              this.announcer.piper.isVoiceCached(desc.uri) ||
+              this.announcer.piper.isVoiceLoaded(desc.uri),
+            readOnly: true,
+          });
+        }
+      }
     } else if (target.closest("[data-action=reset-rate]")) {
       this.announcer.update({ rate: 1.0 });
     } else if (target.closest("[data-action=reset-volume]")) {
@@ -161,7 +243,7 @@ export class AnnouncerSettings extends Component {
     const piperVoices = this.announcer.piperVoices();
     const activeURI = this.announcer.activeVoiceURI();
 
-    const piperGroup = `<optgroup label="Built-in Neural Voices (Offline WASM)">${piperVoices
+    const piperGroup = `<optgroup label="Studio Voices (Offline)">${piperVoices
       .map((v) => {
         const cached = this.announcer.piper.isVoiceCached(v.uri);
         const suffix = cached ? " · ✓ Cached" : "";
@@ -183,15 +265,20 @@ export class AnnouncerSettings extends Component {
     this.renderedSettingsKey = this.settingsKey();
     this.renderedDownloadingURI = null;
     if (isPiperVoiceURI(activeURI)) {
+      const activeDesc =
+        piperVoices.find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
+      const licLinkHtml = requiresVoiceLicense(activeDesc)
+        ? ` <button class="btn btn-sm btn-ghost" data-action="view-voice-license" type="button">Voice license</button>`
+        : "";
       const dlPct = this.announcer.piper.getDownloadProgress(activeURI);
       const cached = this.announcer.piper.isVoiceCached(activeURI);
       if (dlPct !== null) {
         this.renderedDownloadingURI = activeURI;
-        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span>`;
+        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span>${licLinkHtml}`;
       } else if (cached) {
-        neuralStatusHtml = `<span class="note">Offline neural voice cached in browser storage (OPFS) ✓</span>`;
+        neuralStatusHtml = `<span class="note">Offline neural voice cached in browser storage (OPFS) ✓</span>${licLinkHtml}`;
       } else {
-        neuralStatusHtml = `<button class="btn btn-sm btn-ghost" data-action="cache-neural" type="button">Download for offline use</button>`;
+        neuralStatusHtml = `<button class="btn btn-sm btn-ghost" data-action="cache-neural" type="button">Download for offline use</button>${licLinkHtml}`;
       }
     } else if (!p.voiceExplicit) {
       const bgPct = this.announcer.piper.getDownloadProgress(DEFAULT_PIPER_VOICE_URI);
@@ -213,7 +300,7 @@ export class AnnouncerSettings extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Voice announcer</div>
-            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “Vanover, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
+            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “Faerry, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
           </div>
           <label class="switch switch-lg"><input type="checkbox" name="enabled" ${p.enabled ? "checked" : ""} /><span></span></label>
         </div>
@@ -253,7 +340,7 @@ export class AnnouncerSettings extends Component {
         <div class="card-body">
           <div>
             <div class="option-title">Text to speech</div>
-            <div class="option-sub">Choose an offline neural or system voice, adjust speaking speed and volume, and test a sample callout.</div>
+            <div class="option-sub">Choose an offline studio or system voice, adjust speaking speed and volume, and test a sample callout.</div>
           </div>
           <div class="form-grid">
             <label class="field">
@@ -293,13 +380,11 @@ export class AnnouncerSettings extends Component {
                   : ""
               }
             </div>
-            <button class="btn btn-sm" data-action="test" type="button">Test voice</button>
+            <button class="btn btn-sm" data-action="test" type="button"${
+              this.isDownloadingActiveVoice() ? " disabled" : ""
+            }>Test voice</button>
             ${neuralStatusHtml}
           </div>
-        </div>
-        <div class="rules-foot">
-          <p class="note">Applies to spoken lap and holeshot callouts.</p>
-          <button class="btn btn-ghost btn-sm" type="button" data-action="restore-defaults">Restore defaults</button>
         </div>
       </div>`;
   }

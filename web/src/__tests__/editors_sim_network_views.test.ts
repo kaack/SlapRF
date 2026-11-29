@@ -657,10 +657,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 40, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 40, pointerType: "touch", clientX: 185, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 40, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 40, pointerType: "touch", clientX: 175, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 40, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("practice");
 
@@ -669,10 +669,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 42, pointerType: "touch", clientX: 80, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 42, pointerType: "touch", clientX: 205, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 42, pointerType: "touch", clientX: 240, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 42, pointerType: "touch", clientX: 215, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 42, pointerType: "touch", clientX: 265, clientY: 202 })
         );
         expect(router.route).toBe("races");
 
@@ -693,7 +693,7 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
         expect(netViewDuringDrag!.style.transform).toContain("translate3d(");
 
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 41, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 41, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("network");
 
@@ -703,10 +703,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 43, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 43, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 43, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 43, pointerType: "touch", clientX: 170, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 43, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("flasher");
 
@@ -714,10 +714,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 44, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 44, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 44, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 44, pointerType: "touch", clientX: 170, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 44, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("debug");
 
@@ -725,10 +725,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 45, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 45, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 45, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 45, pointerType: "touch", clientX: 170, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 45, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("setup");
 
@@ -736,10 +736,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 46, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 46, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 46, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 46, pointerType: "touch", clientX: 170, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 46, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("tutorials");
 
@@ -747,10 +747,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 465, pointerType: "touch", clientX: 300, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 465, pointerType: "touch", clientX: 180, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 465, pointerType: "touch", clientX: 140, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 465, pointerType: "touch", clientX: 170, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 465, pointerType: "touch", clientX: 110, clientY: 202 })
         );
         expect(router.route).toBe("about");
 
@@ -759,10 +759,10 @@ describe("views/SimView, NetworkView, SetupView, FlasherView, LapRFEmulatorView,
           new PointerEvent("pointerdown", { bubbles: true, pointerId: 47, pointerType: "touch", clientX: 80, clientY: 200 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointermove", { bubbles: true, pointerId: 47, pointerType: "touch", clientX: 205, clientY: 202 })
+          new PointerEvent("pointermove", { bubbles: true, pointerId: 47, pointerType: "touch", clientX: 240, clientY: 202 })
         );
         window.dispatchEvent(
-          new PointerEvent("pointerup", { bubbles: true, pointerId: 47, pointerType: "touch", clientX: 215, clientY: 202 })
+          new PointerEvent("pointerup", { bubbles: true, pointerId: 47, pointerType: "touch", clientX: 265, clientY: 202 })
         );
         expect(router.route).toBe("tutorials");
 

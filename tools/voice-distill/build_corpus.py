@@ -78,7 +78,7 @@ PILOTS: List[Tuple[str, str]] = [
     ("Botgrinder", "Botgrinder"),
     ("Steele", "Steele"),
     ("Le Drib", "Le Drib"),
-    ("Bardwell", "Bardwell"),
+    ("Skyline", "Skyline"),
     ("Killian", "Killian"),
     ("Pawel", "Pawel"),
     ("Hyperion", "Hyperion"),

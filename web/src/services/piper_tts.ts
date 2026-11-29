@@ -1,3 +1,5 @@
+import { hasAcceptedVoiceLicense } from "./voice_license";
+
 export interface PiperVoiceDescriptor {
   uri: string;
   voiceId: string;
@@ -6,6 +8,10 @@ export interface PiperVoiceDescriptor {
   modelPath: string;
   /** Optional local path tried first (e.g. `./voices/...` on devserver & slaprf.app) before falling back to `modelPath`. */
   localModelPath?: string;
+  /** True when downloading or using this voice requires accepting its hosted `.license.md` file. */
+  requiresLicense?: boolean;
+  /** Optional custom URL to the hosted `.license.md` file (defaults to `<modelPath without .onnx>.license.md`). */
+  licenseUrl?: string;
 }
 
 export const SLAPRF_HF_VOICES_BASE =
@@ -19,7 +25,7 @@ export const PIPER_VOICES: PiperVoiceDescriptor[] = [
   {
     uri: ORUS_PIPER_VOICE_URI,
     voiceId: "en_US-slaprf_orus-medium",
-    name: "Piper Neural · Orus Studio (Offline)",
+    name: "Orus Studio (Offline)",
     lang: "en-US",
     localModelPath: "./voices/en_US-slaprf_orus-medium.onnx",
     modelPath: `${SLAPRF_HF_VOICES_BASE}/en_US-slaprf_orus-medium.onnx`,
@@ -27,7 +33,7 @@ export const PIPER_VOICES: PiperVoiceDescriptor[] = [
   {
     uri: FOLA_PIPER_VOICE_URI,
     voiceId: "en_US-slaprf_fola-medium",
-    name: "Piper Neural · Fola Studio (Offline)",
+    name: "Fola Studio (Offline)",
     lang: "en-US",
     localModelPath: "./voices/en_US-slaprf_fola-medium.onnx",
     modelPath: `${SLAPRF_HF_VOICES_BASE}/en_US-slaprf_fola-medium.onnx`,
@@ -46,62 +52,230 @@ export function isLegacyStockPiperURI(uri: string): boolean {
   return LEGACY_STOCK_PIPER_URIS.has(uri);
 }
 
+const extraRegisteredVoices = new Map<string, PiperVoiceDescriptor>();
+
+export function registerPiperVoiceDescriptor(desc: PiperVoiceDescriptor): void {
+  extraRegisteredVoices.set(desc.uri, desc);
+}
+
+export interface CreatorVoiceFolderConfig {
+  /** Voice ID matching `<voiceId>.onnx`, `<voiceId>.onnx.json`, and `<voiceId>.license.md` inside `folderUrl` (for example `"en_US-creator-medium"`). */
+  voiceId: string;
+  /** Display name shown in the voice dropdown (for example `"Creator Studio (Offline)"`). */
+  name: string;
+  /**
+   * URL to the creator's repository or folder (GitHub repo/subfolder URL, Hugging Face repo/subfolder URL,
+   * or any HTTPS directory URL). Automatically mapped to its direct raw file base URL.
+   */
+  folderUrl: string;
+  lang?: string;
+  localFolder?: string;
+}
+
 /**
- * Resolves an evaluation preview voice descriptor from a URL query token (e.g. `?voice=guest1`
- * or `?voice=en_US-slaprf_guest1-medium`) without hardcoding unapproved voices in public lists.
+ * Converts a human-facing GitHub repo/folder URL, Hugging Face repo/folder URL, or HTTPS directory
+ * URL into the direct raw base URL serving `<voiceId>.onnx`, `<voiceId>.onnx.json`, and `<voiceId>.license.md`.
  */
-export function resolvePreviewVoiceFromParam(
-  rawParam: string | null | undefined
-): PiperVoiceDescriptor | null {
-  const cleaned = (rawParam ?? "").trim();
-  if (!/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(cleaned)) {
+export function normalizeVoiceFolderUrl(rawFolderUrl: string): string | null {
+  const cleaned = (rawFolderUrl ?? "").trim().replace(/\/+$/, "");
+  if (!cleaned) return null;
+  let u: URL;
+  try {
+    u = new URL(cleaned);
+  } catch {
     return null;
   }
+  if (u.protocol !== "https:" && u.hostname !== "127.0.0.1" && u.hostname !== "localhost") {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  const segs = u.pathname
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter(Boolean)
+    .map((s) => decodeURIComponent(s));
+
+  if (host === "github.com" || host === "www.github.com") {
+    if (segs.length < 2) return null;
+    const [owner, repo, mode, branchSeg, ...rest] = segs;
+    let branch = "main";
+    let subpath = "";
+    if ((mode === "tree" || mode === "blob") && branchSeg) {
+      branch = branchSeg;
+      subpath = rest.join("/");
+    } else if (segs.length > 2) {
+      subpath = segs.slice(2).join("/");
+    }
+    return subpath
+      ? `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${subpath}`
+      : `https://raw.githubusercontent.com/${owner}/${repo}/${branch}`;
+  }
+
+  if (host === "huggingface.co" || host === "www.huggingface.co") {
+    if (segs.length < 2) return null;
+    const [owner, repo, mode, branchSeg, ...rest] = segs;
+    let branch = "main";
+    let subpath = "";
+    if ((mode === "tree" || mode === "resolve" || mode === "blob") && branchSeg) {
+      branch = branchSeg;
+      subpath = rest.join("/");
+    } else if (segs.length > 2) {
+      subpath = segs.slice(2).join("/");
+    }
+    return subpath
+      ? `https://huggingface.co/${owner}/${repo}/resolve/${branch}/${subpath}`
+      : `https://huggingface.co/${owner}/${repo}/resolve/${branch}`;
+  }
+
+  return cleaned;
+}
+
+export function buildCreatorVoiceDescriptor(
+  cfg: CreatorVoiceFolderConfig
+): PiperVoiceDescriptor {
+  const voiceId = cfg.voiceId.trim();
+  const rawBase = normalizeVoiceFolderUrl(cfg.folderUrl) ?? cfg.folderUrl.trim().replace(/\/+$/, "");
+  const desc: PiperVoiceDescriptor = {
+    uri: `piper:${voiceId}`,
+    voiceId,
+    name: cfg.name.trim() || `${voiceId} (Offline)`,
+    lang: (cfg.lang ?? "en-US").trim(),
+    localModelPath: cfg.localFolder
+      ? `${cfg.localFolder.replace(/\/+$/, "")}/${voiceId}.onnx`
+      : undefined,
+    modelPath: `${rawBase}/${voiceId}.onnx`,
+    requiresLicense: true,
+  };
+  registerPiperVoiceDescriptor(desc);
+  return desc;
+}
+
+/**
+ * Resolves a creator/external voice descriptor directly from a hosted `.onnx` URL
+ * (for example `?voice_url=https://raw.githubusercontent.com/<creator>/<repo>/main/en_US-voice-medium.onnx`).
+ */
+export function resolveVoiceFromModelUrl(
+  rawUrl: string | null | undefined
+): PiperVoiceDescriptor | null {
+  const cleaned = (rawUrl ?? "").trim();
+  if (!cleaned) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
+    return null;
+  }
+  const lastSeg = decodeURIComponent(parsed.pathname.split("/").pop() ?? "");
+  if (!/\.onnx$/i.test(lastSeg)) {
+    return null;
+  }
+  const baseId = lastSeg.replace(/\.onnx$/i, "");
+  if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(baseId)) {
+    return null;
+  }
+  const desc: PiperVoiceDescriptor = {
+    uri: `piper:${baseId}`,
+    voiceId: baseId,
+    name: `${baseId} (Offline)`,
+    lang: "en-US",
+    modelPath: parsed.toString(),
+    requiresLicense: true,
+  };
+  registerPiperVoiceDescriptor(desc);
+  return desc;
+}
+
+/**
+ * Resolves an evaluation or creator voice descriptor from a URL query token (`?voice=<slug-or-id>`,
+ * optionally paired with `?folder=https://github.com/<creator>/<repo>/tree/main/<folder>`).
+ */
+export function resolvePreviewVoiceFromParam(
+  rawParam: string | null | undefined,
+  rawFolderUrl?: string | null
+): PiperVoiceDescriptor | null {
+  const cleaned = (rawParam ?? "").trim();
+  if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(cleaned)) {
+    return null;
+  }
+  const toCanonicalVoiceId = (token: string): string => {
+    if (/^[a-z]{2}_[a-z]{2}-/i.test(token)) {
+      return token.replace(
+        /^([a-z]{2})_([a-z]{2})-/i,
+        (_, lang: string, cc: string) => `${lang.toLowerCase()}_${cc.toUpperCase()}-`
+      );
+    }
+    if (token.includes("-") || token.includes(".")) {
+      return token;
+    }
+    return `en_US-${token.toLowerCase()}-medium`;
+  };
+
+  if (rawFolderUrl && rawFolderUrl.trim()) {
+    const normalizedFolder = normalizeVoiceFolderUrl(rawFolderUrl);
+    if (!normalizedFolder) return null;
+    const voiceId = toCanonicalVoiceId(cleaned);
+    return buildCreatorVoiceDescriptor({
+      voiceId,
+      name: "Creator Voice (Offline)",
+      folderUrl: normalizedFolder,
+    });
+  }
   const lower = cleaned.toLowerCase();
-  const bySlug = PIPER_VOICES.find(
+  const allKnown = [...PIPER_VOICES, ...extraRegisteredVoices.values()];
+  const bySlug = allKnown.find(
     (v) =>
       v.voiceId.toLowerCase() === lower ||
-      v.voiceId.toLowerCase() === `en_us-slaprf_${lower}-medium` ||
-      v.voiceId.toLowerCase() === `en_us-${lower}-medium`
+      v.voiceId.toLowerCase() === `en_us-${lower}-medium` ||
+      v.voiceId.toLowerCase() === `en_us-slaprf_${lower}-medium`
   );
   if (bySlug) {
     return bySlug;
   }
-  const voiceId = /^en_[a-z]{2}-/i.test(cleaned)
-    ? cleaned.replace(/^en_([a-z]{2})-/i, (_, cc: string) => `en_${cc.toUpperCase()}-`)
-    : `en_US-slaprf_${lower}-medium`;
-  return {
+  const voiceId = toCanonicalVoiceId(cleaned);
+  const desc: PiperVoiceDescriptor = {
     uri: `piper:${voiceId}`,
     voiceId,
-    name: "Evaluation Preview Voice (Offline)",
+    name: "Creator Voice (Offline)",
     lang: "en-US",
     localModelPath: `./voices/${voiceId}.onnx`,
     modelPath: `${SLAPRF_HF_VOICES_BASE}/${voiceId}.onnx`,
+    requiresLicense: true,
   };
+  registerPiperVoiceDescriptor(desc);
+  return desc;
 }
 
 /**
- * Extracts `?voice=<token>` or `?preview=<token>` from either `location.search` or an SPA
- * hash query string (for example `#/voice-demo?voice=<token>`).
+ * Extracts `?folder=<folder-url>&voice=<slug>`, `?voice_url=<onnx-url>`, or `?voice=<slug>`
+ * from either `location.search` or an SPA hash query string.
  */
 export function readPreviewVoiceQuery(
   search: string = typeof window !== "undefined" ? window.location.search : "",
   hash: string = typeof window !== "undefined" ? window.location.hash : ""
 ): PiperVoiceDescriptor | null {
-  if (search) {
-    const sp = new URLSearchParams(search);
-    const tok = sp.get("voice") ?? sp.get("preview");
-    if (tok) {
-      return resolvePreviewVoiceFromParam(tok);
+  const readFromParams = (sp: URLSearchParams): PiperVoiceDescriptor | null => {
+    const directUrl = sp.get("voice_url") ?? sp.get("model_url");
+    if (directUrl) {
+      return resolveVoiceFromModelUrl(directUrl);
     }
+    const tok = sp.get("voice") ?? sp.get("preview");
+    const folder = sp.get("folder") ?? sp.get("repo");
+    if (tok) {
+      return resolvePreviewVoiceFromParam(tok, folder);
+    }
+    return null;
+  };
+  if (search) {
+    const found = readFromParams(new URLSearchParams(search));
+    if (found) return found;
   }
   const qIdx = hash.indexOf("?");
   if (qIdx >= 0) {
-    const hp = new URLSearchParams(hash.slice(qIdx + 1));
-    const tok = hp.get("voice") ?? hp.get("preview");
-    if (tok) {
-      return resolvePreviewVoiceFromParam(tok);
-    }
+    const found = readFromParams(new URLSearchParams(hash.slice(qIdx + 1)));
+    if (found) return found;
   }
   return null;
 }
@@ -114,13 +288,13 @@ export function getPiperVoice(uri: string): PiperVoiceDescriptor {
   if (isLegacyStockPiperURI(uri)) {
     return PIPER_VOICES[0];
   }
-  const known = PIPER_VOICES.find((v) => v.uri === uri);
+  const known = PIPER_VOICES.find((v) => v.uri === uri) ?? extraRegisteredVoices.get(uri);
   if (known) {
     return known;
   }
   if (uri.startsWith("piper:")) {
     const rawId = uri.slice("piper:".length);
-    if (/^en_[a-z]{2}-slaprf_[a-z0-9_-]+$/i.test(rawId)) {
+    if (/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(rawId)) {
       const dynamic = resolvePreviewVoiceFromParam(rawId);
       if (dynamic) {
         return dynamic;
@@ -159,9 +333,11 @@ export function resolvePiperVoiceUrls(
 }
 
 /** Target snappy clause/callout pause duration (ms at 1.0x rate) between pilot name and lap time. */
-export const DEFAULT_CLAUSE_PAUSE_MS = 120;
+export const DEFAULT_CLAUSE_PAUSE_MS = 50;
 /** Target sentence-break pause duration (ms at 1.0x rate) between multi-sentence announcements. */
-export const DEFAULT_SENTENCE_PAUSE_MS = 260;
+export const DEFAULT_SENTENCE_PAUSE_MS = 280;
+/** Target dramatic beat pause duration (ms at 1.0x rate) for ellipsis (`...` / `…`) sequences. */
+export const DEFAULT_ELLIPSIS_PAUSE_MS = 1400;
 
 export interface PiperClauseSegment {
   text: string;
@@ -169,8 +345,8 @@ export interface PiperClauseSegment {
 }
 
 /**
- * Splits normalized Piper text into individual clauses at `; ` (commas/bullets) and `. ` / `! ` / `? `
- * (sentence breaks) so every voice receives deterministic 120 ms clause pauses and 260 ms sentence
+ * Splits normalized Piper text into individual clauses at `; ` (commas/bullets), `. ` / `! ` / `? `
+ * (sentence breaks), and `…` (multi-beat sequences) so every voice receives deterministic announcer
  * pauses regardless of how fast or slow the speaker's duration predictor runs.
  */
 export function splitPiperClauses(
@@ -180,8 +356,9 @@ export function splitPiperClauses(
   const safeRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
   const clausePauseMs = DEFAULT_CLAUSE_PAUSE_MS / safeRate;
   const sentencePauseMs = DEFAULT_SENTENCE_PAUSE_MS / safeRate;
+  const ellipsisPauseMs = DEFAULT_ELLIPSIS_PAUSE_MS / safeRate;
 
-  const parts = normalizedText.trim().split(/([.!?]+(?=\s+)|;\s+)/);
+  const parts = normalizedText.trim().split(/(\s*…\s*|[.!?]+(?=\s+)|;\s+)/);
   const out: PiperClauseSegment[] = [];
   for (let i = 0; i < parts.length; i += 2) {
     const seg = (parts[i] ?? "").trim();
@@ -189,7 +366,13 @@ export function splitPiperClauses(
     if (!seg) continue;
     let pauseAfterMs = 0;
     if (delim && i + 2 < parts.length) {
-      pauseAfterMs = /[.!?]/.test(delim) ? sentencePauseMs : clausePauseMs;
+      if (delim.includes("…")) {
+        pauseAfterMs = ellipsisPauseMs;
+      } else if (/[.!?]/.test(delim)) {
+        pauseAfterMs = sentencePauseMs;
+      } else {
+        pauseAfterMs = clausePauseMs;
+      }
     }
     const punctuated = /[.!?]$/.test(seg) ? seg : `${seg}.`;
     out.push({ text: punctuated, pauseAfterMs });
@@ -207,19 +390,29 @@ export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Flo
   }
   const win = Math.max(1, Math.round(sampleRate * 0.005));
   const halfWin = win >> 1;
+  const env = new Float32Array(pcm.length);
   let runningSum = 0;
+  let peakEnv = 0;
   for (let k = 0; k < Math.min(pcm.length, halfWin); k++) {
     runningSum += Math.abs(pcm[k]);
   }
-  let first = -1;
-  let last = -1;
   for (let i = 0; i < pcm.length; i++) {
     const addIdx = i + halfWin;
     if (addIdx < pcm.length) runningSum += Math.abs(pcm[addIdx]);
     const subIdx = i - halfWin - 1;
     if (subIdx >= 0) runningSum -= Math.abs(pcm[subIdx]);
     const count = Math.min(pcm.length - 1, i + halfWin) - Math.max(0, i - halfWin) + 1;
-    if (runningSum / count >= 0.0025) {
+    const v = runningSum / count;
+    env[i] = v;
+    if (v > peakEnv) peakEnv = v;
+  }
+  // Peak-relative threshold (~9% of speech envelope peak) strips studio room-tone tails (e.g. 0.006-0.012)
+  // just as cleanly as pure digital zero-floor synthetic models.
+  const edgeThresh = Math.max(0.005, peakEnv * 0.09);
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < env.length; i++) {
+    if (env[i] >= edgeThresh) {
       if (first === -1) first = i;
       last = i;
     }
@@ -227,8 +420,8 @@ export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Flo
   if (first === -1 || last <= first) {
     return pcm;
   }
-  const padL = Math.round(sampleRate * 0.025);
-  const padR = Math.round(sampleRate * 0.02);
+  const padL = Math.round(sampleRate * 0.018);
+  const padR = Math.round(sampleRate * 0.015);
   const start = Math.max(0, first - padL);
   const end = Math.min(pcm.length, last + padR);
   const clip = pcm.slice(start, end);
@@ -242,16 +435,16 @@ export function trimPiperClauseEdges(pcm: Float32Array, sampleRate = 22050): Flo
 }
 
 /**
- * Normalizes lap-time decimals and clause pauses before passing to espeak-ng so trailing zeros
+ * Normalizes lap-time decimals and sequence breaks before passing to espeak-ng so trailing zeros
  * are dropped (`14.00` -> `"14"`, `14.80` -> `"14.8"`), `.0X` fractional times (`14.08`, `19.02`)
- * are spoken smoothly as `"14 point zero 8"`, and callout commas map to `; ` so VITS articulates
- * crisp word-final boundaries before `tightenPiperClausePauses()` caps the silent valley to 120 ms.
+ * are spoken smoothly as `"14 point zero 8"`, and callout commas stay natural single-pass commas
+ * whose internal breath valleys are tightened to `DEFAULT_CLAUSE_PAUSE_MS` (`50 ms`).
  */
 export function prepareTextForPiper(raw: string): string {
   return raw
     .trim()
+    .replace(/[.!?]*\s*(?:\.\.\.+|…)\s*/g, " … ")
     .replace(/\s*·\s*/g, "; ")
-    .replace(/,\s+/g, "; ")
     .replace(/\bSlapRF\b/gi, "Slap R F")
     .replace(/\bIMD6\b/gi, "I M D 6")
     .replace(/\b(\d+)\.00\b/g, "$1")
@@ -264,9 +457,9 @@ export function prepareTextForPiper(raw: string): string {
 }
 
 /**
- * Tightens internal silent clause valleys between active speech segments to `maxClausePauseMs`
- * (default 120 ms at 1.0x speed, preserving longer ~260 ms sentence-break pauses when the text
- * contains multiple sentences) with a 4 ms linear crossfade so room tone stays click-free.
+ * Tightens internal silent/room-tone clause valleys between active speech segments to `maxClausePauseMs`
+ * (default 50 ms at 1.0x speed, preserving short <75 ms intra-word stop closures) with a 4 ms linear
+ * crossfade so studio room tone stays click-free across both synthetic and microphone-distilled voices.
  */
 export function tightenPiperClausePauses(
   pcm: Float32Array,
@@ -280,6 +473,7 @@ export function tightenPiperClausePauses(
   const win = Math.max(1, Math.round(sampleRate * 0.005));
   const env = new Float32Array(pcm.length);
   let runningSum = 0;
+  let peakEnv = 0;
   const halfWin = win >> 1;
   for (let k = 0; k < Math.min(pcm.length, halfWin); k++) {
     runningSum += Math.abs(pcm[k]);
@@ -290,13 +484,18 @@ export function tightenPiperClausePauses(
     const subIdx = i - halfWin - 1;
     if (subIdx >= 0) runningSum -= Math.abs(pcm[subIdx]);
     const count = Math.min(pcm.length - 1, i + halfWin) - Math.max(0, i - halfWin) + 1;
-    env[i] = runningSum / count;
+    const v = runningSum / count;
+    env[i] = v;
+    if (v > peakEnv) peakEnv = v;
   }
+
+  const activeThresh = Math.max(0.006, peakEnv * 0.11);
+  const silenceThresh = Math.max(0.004, peakEnv * 0.09);
 
   let first = -1;
   let last = -1;
   for (let i = 0; i < env.length; i++) {
-    if (env[i] >= 0.006) {
+    if (env[i] >= activeThresh) {
       if (first === -1) first = i;
       last = i;
     }
@@ -306,6 +505,7 @@ export function tightenPiperClausePauses(
   }
 
   const clauseCapSamples = Math.max(1, Math.round(sampleRate * (maxClausePauseMs / 1000)));
+  const minValleyToTrimSamples = Math.max(clauseCapSamples, Math.round(sampleRate * 0.075));
   const sentenceThreshSamples = Math.round(sampleRate * 0.275);
   const sentenceCapSamples = Math.max(
     clauseCapSamples,
@@ -317,15 +517,19 @@ export function tightenPiperClausePauses(
   let trimmedAny = false;
   let i = first;
   while (i <= last) {
-    if (env[i] < 0.004) {
+    if (env[i] < silenceThresh) {
       let j = i;
-      while (j <= last && env[j] < 0.004) j++;
+      while (j <= last && env[j] < silenceThresh) j++;
       const gapLen = j - i;
       const targetCap =
         hasSentenceBreak && gapLen >= sentenceThreshSamples
           ? sentenceCapSamples
           : clauseCapSamples;
-      if (gapLen > targetCap && targetCap > fade * 2) {
+      const minTrigger =
+        hasSentenceBreak && gapLen >= sentenceThreshSamples
+          ? targetCap
+          : minValleyToTrimSamples;
+      if (gapLen > minTrigger && targetCap > fade * 2) {
         trimmedAny = true;
         const leftLen = targetCap >> 1;
         const rightLen = targetCap - leftLen;
@@ -345,7 +549,7 @@ export function tightenPiperClausePauses(
       i = j;
     } else {
       let j = i;
-      while (j <= last && env[j] >= 0.004) j++;
+      while (j <= last && env[j] >= silenceThresh) j++;
       chunks.push(pcm.subarray(i, j));
       i = j;
     }
@@ -604,23 +808,29 @@ export class PiperNeuralTts {
     return pct !== undefined ? pct : null;
   }
 
-  public async refreshCachedVoices(): Promise<void> {
+  public async refreshCachedVoices(extraVoiceIds: string[] = []): Promise<void> {
     try {
       const dir = await this.getOpfsDir();
       if (!dir) return;
       let changed = false;
       const preview = readPreviewVoiceQuery();
-      const candidates =
-        preview && !PIPER_VOICES.some((v) => v.uri === preview.uri)
-          ? [preview, ...PIPER_VOICES]
-          : PIPER_VOICES;
-      for (const v of candidates) {
-        const filename = `${v.voiceId}.onnx`;
+      const candidateIds = new Set<string>(PIPER_VOICES.map((v) => v.voiceId));
+      for (const reg of extraRegisteredVoices.values()) {
+        candidateIds.add(reg.voiceId);
+      }
+      if (preview) {
+        candidateIds.add(preview.voiceId);
+      }
+      for (const extra of extraVoiceIds) {
+        if (extra) candidateIds.add(extra);
+      }
+      for (const voiceId of candidateIds) {
+        const filename = `${voiceId}.onnx`;
         try {
           const handle = await dir.getFileHandle(filename);
           const file = await handle.getFile();
-          if (file.size > 1_000_000 && !this.cachedVoices.has(v.voiceId)) {
-            this.cachedVoices.add(v.voiceId);
+          if (file.size > 1_000_000 && !this.cachedVoices.has(voiceId)) {
+            this.cachedVoices.add(voiceId);
             changed = true;
           }
         } catch {
@@ -851,16 +1061,16 @@ export class PiperNeuralTts {
     rate: number
   ): Promise<{ pcm: Float32Array; sampleRate: number }> {
     const loaded = await this.ensureVoiceSession(desc);
+    const safeRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
+    const clauseCapMs = DEFAULT_CLAUSE_PAUSE_MS / safeRate;
     const clauses = splitPiperClauses(normalizedText, rate);
     if (clauses.length <= 1) {
       const textToRun = clauses[0]?.text ?? normalizedText;
       const single = await this.synthesizeSingleClausePcm(textToRun, desc, loaded, rate);
       return {
-        pcm: tightenPiperClausePauses(
-          single.pcm,
-          single.sampleRate,
-          DEFAULT_CLAUSE_PAUSE_MS / Math.max(0.7, Math.min(1.8, rate || 1.0)),
-          false
+        pcm: trimPiperClauseEdges(
+          tightenPiperClausePauses(single.pcm, single.sampleRate, clauseCapMs, false),
+          single.sampleRate
         ),
         sampleRate: single.sampleRate,
       };
@@ -872,11 +1082,14 @@ export class PiperNeuralTts {
       const c = clauses[i];
       const res = await this.synthesizeSingleClausePcm(c.text, desc, loaded, rate);
       sampleRate = res.sampleRate;
-      chunks.push(trimPiperClauseEdges(res.pcm, sampleRate));
+      const tightened = tightenPiperClausePauses(res.pcm, sampleRate, clauseCapMs, false);
+      chunks.push(trimPiperClauseEdges(tightened, sampleRate));
       if (c.pauseAfterMs > 0 && i < clauses.length - 1) {
-        // Subtract ~30 ms already preserved in the trailing/leading edge pads so audible pause is exact
-        const netMs = Math.max(20, c.pauseAfterMs - 30);
-        chunks.push(new Float32Array(Math.round(sampleRate * (netMs / 1000))));
+        // Subtract ~33 ms already preserved in the trailing/leading edge pads so audible pause is exact
+        const netMs = Math.max(0, c.pauseAfterMs - 33);
+        if (netMs > 0) {
+          chunks.push(new Float32Array(Math.round(sampleRate * (netMs / 1000))));
+        }
       }
     }
     chunks.push(new Float32Array(Math.round(sampleRate * 0.025)));
@@ -967,7 +1180,29 @@ export class PiperNeuralTts {
     }
   }
 
+  private async hasCachedBlob(filename: string): Promise<boolean> {
+    const mem = this.memoryBlobs.get(filename);
+    if (mem && mem.size > 0) {
+      return true;
+    }
+    const dir = await this.getOpfsDir();
+    if (!dir) return false;
+    try {
+      const handle = await dir.getFileHandle(filename);
+      const file = await handle.getFile();
+      return file.size > 0;
+    } catch {
+      return false;
+    }
+  }
+
   private ensureVoiceSession(desc: PiperVoiceDescriptor): Promise<LoadedVoiceSession> {
+    if (!hasAcceptedVoiceLicense(desc)) {
+      return Promise.reject(
+        new Error("Accept the Voice License Agreement before downloading or using this voice.")
+      );
+    }
+
     const existing = this.voiceSessions.get(desc.voiceId);
     if (existing) return existing;
 
@@ -982,7 +1217,16 @@ export class PiperNeuralTts {
   }
 
   private async loadVoiceSession(desc: PiperVoiceDescriptor): Promise<LoadedVoiceSession> {
-    if (!this.cachedVoices.has(desc.voiceId)) {
+    if (!hasAcceptedVoiceLicense(desc)) {
+      throw new Error("Accept the Voice License Agreement before downloading or using this voice.");
+    }
+
+    const cachedOnDisk =
+      this.cachedVoices.has(desc.voiceId) ||
+      ((await this.hasCachedBlob(`${desc.voiceId}.onnx.json`)) &&
+        (await this.hasCachedBlob(`${desc.voiceId}.onnx`)));
+
+    if (!cachedOnDisk) {
       this.downloadProgress.set(desc.voiceId, 0);
       this.onStatusChange();
     }

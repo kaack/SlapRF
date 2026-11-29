@@ -34,5 +34,6 @@
 <script src="{{ "js/docs-flasher.js" | relURL }}?v={{ now.Unix }}" defer></script>
 {{- end -}}
 {{- if .HasShortcode "voice-tester" -}}
-<script src="{{ "js/docs-voice-tester.js" | relURL }}?v={{ now.Unix }}" defer></script>
+{{- $vtStat := os.Stat "static/js/docs-voice-tester.js" -}}
+<script src="{{ "js/docs-voice-tester.js" | relURL }}?v={{ $vtStat.ModTime.UnixNano }}" defer></script>
 {{- end -}}

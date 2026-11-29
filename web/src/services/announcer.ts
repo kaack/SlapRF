@@ -32,6 +32,7 @@ import {
   PiperNeuralTts,
   PiperVoiceDescriptor,
 } from "./piper_tts";
+import { hasAcceptedVoiceLicense } from "./voice_license";
 import { sharedRHLink } from "./rh_hardware_link";
 import { usbPool } from "./timer_console";
 
@@ -508,7 +509,11 @@ export class Announcer {
       return DEFAULT_PIPER_VOICE_URI;
     }
     if (isPiperVoiceURI(this.prefs.voiceURI)) {
-      return getPiperVoice(this.prefs.voiceURI).uri;
+      const desc = getPiperVoice(this.prefs.voiceURI);
+      if (hasAcceptedVoiceLicense(desc)) {
+        return desc.uri;
+      }
+      return DEFAULT_PIPER_VOICE_URI;
     }
     if (getAndroidBridge()) {
       if (
@@ -521,7 +526,7 @@ export class Announcer {
       }
     }
     const list = this.voices();
-    if (this.prefs.voiceURI === "system" && list.length > 0) {
+    if (this.prefs.voiceURI === "system" && (list.length > 0 || Boolean(this.prefs.voiceExplicit))) {
       return "system";
     }
     const targetURI = this.prefs.voiceURI || PREFERRED_DEFAULT_VOICE;
@@ -815,7 +820,7 @@ export class Announcer {
 
   public defaultTestPhrase(): string {
     const pilot = this.store.enabledPilots[0];
-    return lapCallout(pilot?.callsign ?? "Vanover", 14.08, pilot?.phoneticName);
+    return lapCallout(pilot?.callsign ?? "Faerry", 14.08, pilot?.phoneticName);
   }
 
   public test(customPhrase?: string): void {
@@ -1864,6 +1869,8 @@ export class Announcer {
       if (voice.lang) {
         utterance.lang = voice.lang;
       }
+    } else {
+      utterance.lang = "en-US";
     }
     utterance.rate = this.prefs.rate;
     utterance.volume = this.prefs.volume;

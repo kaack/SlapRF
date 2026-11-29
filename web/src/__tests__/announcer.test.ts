@@ -12,6 +12,7 @@ import {
   DEFAULT_PIPER_VOICE_URI,
   FOLA_PIPER_VOICE_URI,
   getPiperVoice,
+  normalizeVoiceFolderUrl,
   ORUS_PIPER_VOICE_URI,
   PIPER_VOICES,
   prepareTextForPiper,
@@ -20,7 +21,12 @@ import {
   splitPiperClauses,
   tightenPiperClausePauses,
 } from "../services/piper_tts";
-import { TESTER_GUEST_VOICE_URI, VoiceTester } from "../widgets/VoiceTester";
+import { VoiceTester } from "../widgets/VoiceTester";
+import {
+  clearAcceptedVoiceLicenses,
+  hasAcceptedVoiceLicense,
+  parseVoiceLicenseMarkdown,
+} from "../services/voice_license";
 import { AnnouncerSettings } from "../widgets/AnnouncerSettings";
 import { usbPool, type TimerStatus } from "../services/timer_console";
 import {
@@ -1188,6 +1194,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       const note0 = slot.querySelector<HTMLElement>(".announcer-dl-note")!.getBoundingClientRect();
       const pct0 = slot.querySelector<HTMLElement>("[data-neural-pct]")!.getBoundingClientRect();
 
+      expect(slot.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(true);
       for (const pct of [1, 8, 9, 10, 11, 42, 88, 99, 100]) {
         currentPct = pct;
         // Trigger announcer subscribers via piper status callback
@@ -1211,6 +1218,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       currentPct = null;
       isCached = true;
       (announcer.piper as unknown as { onStatusChange: () => void }).onStatusChange();
+      expect(slot.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(false);
       expect(slot.textContent).toContain("Offline neural voice cached in browser storage (OPFS)");
     } finally {
       widget.destroy();
@@ -1331,41 +1339,99 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(legacyRyan.uri).toBe(ORUS_PIPER_VOICE_URI);
 
     expect(prepareTextForPiper("Welcome to SlapRF · Vanover, 14.08 on IMD6")).toBe(
-      "Welcome to Slap R F; Vanover; 14 point zero 8 on I M D 6"
+      "Welcome to Slap R F; Vanover, 14 point zero 8 on I M D 6"
     );
     expect(
-      splitPiperClauses(prepareTextForPiper("Flight line call, Heat 2. Vanover, 14.08"), 1.0)
+      splitPiperClauses(
+        prepareTextForPiper("Flight line call · Heat 2. Vanover, 14.08 … In less than five"),
+        1.0
+      )
     ).toEqual([
-      { text: "Flight line call.", pauseAfterMs: 120 },
-      { text: "Heat 2.", pauseAfterMs: 260 },
-      { text: "Vanover.", pauseAfterMs: 120 },
-      { text: "14 point zero 8.", pauseAfterMs: 0 },
+      { text: "Flight line call.", pauseAfterMs: 50 },
+      { text: "Heat 2.", pauseAfterMs: 280 },
+      { text: "Vanover, 14 point zero 8.", pauseAfterMs: 1400 },
+      { text: "In less than five.", pauseAfterMs: 0 },
     ]);
 
-    // Verify 120 ms clause-pause tightening trims a 240 ms internal silent valley down to ~120 ms
+    // Verify 50 ms peak-relative clause-pause tightening trims studio room-tone (~0.009) valleys cleanly!
     const sr = 22050;
     const word1 = new Float32Array(Math.round(sr * 0.4)).fill(0.15);
-    const gap240 = new Float32Array(Math.round(sr * 0.24)).fill(0);
+    const gapRoomTone = new Float32Array(Math.round(sr * 0.24)).fill(0.009);
     const word2 = new Float32Array(Math.round(sr * 0.5)).fill(0.15);
-    const raw = new Float32Array(word1.length + gap240.length + word2.length);
+    const raw = new Float32Array(word1.length + gapRoomTone.length + word2.length);
     raw.set(word1, 0);
-    raw.set(word2, word1.length + gap240.length);
+    raw.set(gapRoomTone, word1.length);
+    raw.set(word2, word1.length + gapRoomTone.length);
 
-    const tightened = tightenPiperClausePauses(raw, sr, 120, false);
+    const tightened = tightenPiperClausePauses(raw, sr, 50, false);
     const removedMs = ((raw.length - tightened.length) / sr) * 1000;
-    expect(removedMs).toBeGreaterThan(105);
-    expect(removedMs).toBeLessThan(135);
+    expect(removedMs).toBeGreaterThan(175);
+    expect(removedMs).toBeLessThan(205);
   });
 
-  it("restricts app PIPER_VOICES to Orus + Fola while keeping Orus, Fola, and Guest in unlisted /docs/announcer/", async () => {
+  it("gates creator voices behind the Creator Profile, Provenance & Voice License Agreement modal before downloading", async () => {
     installFakeSpeechAndAudio();
+    clearAcceptedVoiceLicenses();
     // App Settings dropdown (PIPER_VOICES) only exposes Orus and Fola
     expect(PIPER_VOICES.map((v) => v.uri)).toEqual([ORUS_PIPER_VOICE_URI, FOLA_PIPER_VOICE_URI]);
     expect(readPreviewVoiceQuery("", "")).toBeNull();
 
+    const sampleHostedLicenseMd = `---
+version: "1.0"
+creator: "Cotton McKnight"
+avatar: "https://example.com/cotton-mcknight.png"
+bio: "Play-by-play commentator on The Ocho, calling bold strategies and tight gate splits."
+provenance_label: "github.com/example/the-ocho-voice"
+provenance_url: "https://github.com/example/the-ocho-voice"
+links:
+  - label: "GitHub"
+    url: "https://github.com/example/the-ocho-voice"
+    kind: "github"
+  - label: "theocho.example"
+    url: "https://theocho.example"
+    kind: "website"
+  - label: "Patreon"
+    url: "https://www.patreon.com/example"
+    kind: "patreon"
+---
+
+## 1. Ownership and Vocal Likeness Rights
+All vocal likeness rights remain the sole property of Cotton McKnight.
+
+## 2. No Commercial Event Use Without Prior Written Agreement
+You must not use this voice model inside SlapRF at any commercial event without prior written agreement.
+- Paid-entry or ticketed spectator events;
+> Incidental DVR audio during casual practice is permitted.
+`;
+
+    const parsedDoc = parseVoiceLicenseMarkdown(sampleHostedLicenseMd, "Creator Voice (Offline)");
+    expect(parsedDoc.version).toBe("1.0");
+    expect(parsedDoc.creator).toBe("Cotton McKnight");
+    expect(parsedDoc.voiceLabel).toBe("Cotton McKnight (Offline)");
+    expect(parsedDoc.creatorLinks?.length).toBe(3);
+    expect(parsedDoc.sections.length).toBe(2);
+
+    const fetchedLicenseUrls: string[] = [];
+    const origFetch = window.fetch.bind(window);
+    spyOn(window, "fetch").mockImplementation(async (...args: unknown[]) => {
+      const url = String(args[0]);
+      if (url.endsWith(".license.md")) {
+        fetchedLicenseUrls.push(url);
+        return new Response(sampleHostedLicenseMd, {
+          status: 200,
+          headers: { "Content-Type": "text/markdown; charset=utf-8" },
+        });
+      }
+      return origFetch(args[0] as RequestInfo, args[1] as RequestInit | undefined);
+    });
+
     const store = makeStore();
     const ann = new Announcer(store);
-    spyOn(ann.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
+    const preloaded: string[] = [];
+    spyOn(ann.piper, "preloadVoice").mockImplementation((...args: unknown[]) => {
+      preloaded.push(String(args[0]));
+      return Promise.resolve();
+    });
     const spoken: Array<{ text: string; uri: string; rate: number }> = [];
     spyOn(ann.piper, "speak").mockImplementation(async (...args: unknown[]) => {
       spoken.push({
@@ -1375,60 +1441,186 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       });
     });
 
-    // 1. Default /docs/announcer/ VoiceTester: lists Orus, Fola, and Guest with Orus selected
+    // 1. Default /docs/announcer/ VoiceTester: renders "Text to speech" card + "Sample callouts" card,
+    //    and lists only Orus and Fola under Studio Voices (Offline) by default (plus System default under OS voices)
     const defaultHost = mountHtml("<div></div>");
     const defaultTester = new VoiceTester(defaultHost, { piper: ann.piper, search: "", hash: "" });
     try {
-      const opts = Array.from(
-        defaultHost.querySelectorAll<HTMLOptionElement>("[data-demo-voice] option")
+      const cards = defaultHost.querySelectorAll(".card.card-flush");
+      expect(cards.length).toBe(2);
+      expect(cards[0]!.textContent).toContain("Text to speech");
+      expect(cards[1]!.textContent).toContain("Sample callouts");
+
+      const studioOpts = Array.from(
+        defaultHost.querySelectorAll<HTMLOptionElement>(
+          '[data-demo-voice] optgroup[label="Studio Voices (Offline)"] option'
+        )
       ).map((o) => o.value);
-      expect(opts).toEqual([ORUS_PIPER_VOICE_URI, FOLA_PIPER_VOICE_URI, TESTER_GUEST_VOICE_URI]);
+      expect(studioOpts).toEqual([ORUS_PIPER_VOICE_URI, FOLA_PIPER_VOICE_URI]);
+
+      const browserOpts = Array.from(
+        defaultHost.querySelectorAll<HTMLOptionElement>(
+          '[data-demo-voice] optgroup[label="Browser & OS Voices (English)"] option'
+        )
+      ).map((o) => o.value);
+      expect(browserOpts).toContain("system");
+
+      const sampleTexts = Array.from(
+        defaultHost.querySelectorAll<HTMLButtonElement>("[data-demo-sample]")
+      ).map((b) => b.dataset.demoSample);
+      expect(sampleTexts).toContain("Pilots, arm your quads … In less than five");
+
       defaultHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
       await new Promise((r) => window.setTimeout(r, 20));
       expect(spoken.length).toBe(1);
       expect(spoken[0]!.uri).toBe(ORUS_PIPER_VOICE_URI);
-      expect(spoken[0]!.text).toBe("Vanover, 14.08");
+      expect(spoken[0]!.text).toBe("Faerry, 14.08");
+
+      // While selected voice is downloading, Test voice + Sample callout buttons are disabled
+      const dlSpy = spyOn(ann.piper, "getDownloadProgress").mockReturnValue(42);
+      try {
+        (defaultTester as unknown as { onStatusUpdate: () => void }).onStatusUpdate();
+        expect(defaultHost.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(
+          true
+        );
+        expect(
+          Array.from(defaultHost.querySelectorAll<HTMLButtonElement>("[data-demo-sample]")).every(
+            (b) => b.disabled
+          )
+        ).toBe(true);
+      } finally {
+        dlSpy.mockReturnValue(null);
+        (defaultTester as unknown as { onStatusUpdate: () => void }).onStatusUpdate();
+      }
+      expect(defaultHost.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(
+        false
+      );
+      expect(
+        Array.from(defaultHost.querySelectorAll<HTMLButtonElement>("[data-demo-sample]")).every(
+          (b) => !b.disabled
+        )
+      ).toBe(true);
     } finally {
       defaultTester.destroy();
     }
 
-    // 2. ?voice=guest1 pre-selects Guest Studio in the VoiceTester dropdown
+    // 2. ?voice=cotton dynamically loads en_US-cotton-medium, fetches hosted .license.md,
+    //    adopts "Cotton McKnight (Offline)" in the dropdown, and opens the modal BEFORE downloading .onnx
+    const demoVoiceUri = "piper:en_US-cotton-medium";
+    expect(
+      normalizeVoiceFolderUrl("https://github.com/example/voices/tree/main/slaprf")
+    ).toBe("https://raw.githubusercontent.com/example/voices/main/slaprf");
+    expect(normalizeVoiceFolderUrl("https://huggingface.co/kaack/slaprf-voices")).toBe(
+      "https://huggingface.co/kaack/slaprf-voices/resolve/main"
+    );
     spoken.length = 0;
+    preloaded.length = 0;
     const guestHost = mountHtml("<div></div>");
     const guestTester = new VoiceTester(guestHost, {
       piper: ann.piper,
-      search: "?voice=guest1",
+      search: "?voice=cotton",
       hash: "",
     });
     try {
+      await new Promise((r) => window.setTimeout(r, 25));
+      expect(preloaded.includes(demoVoiceUri)).toBe(false);
+      expect(
+        fetchedLicenseUrls.some((u) => u.endsWith("/en_US-cotton-medium.license.md"))
+      ).toBe(true);
+      const modal = document.querySelector<HTMLElement>("[data-voice-license-modal]");
+      expect(modal).not.toBeNull();
+      expect(modal!.textContent).toContain("Cotton McKnight");
+      expect(modal!.textContent).toContain("theocho.example");
+      expect(modal!.textContent).toContain("Patreon");
+      expect(modal!.innerHTML).toContain("https://www.patreon.com/example");
+      expect(modal!.textContent).toContain("github.com/example/the-ocho-voice");
+      expect(modal!.textContent).toContain("No Commercial Event Use Without Prior Written Agreement");
+      expect(modal!.querySelector("[data-vl-direct-download]")?.getAttribute("href")).toContain(
+        "/en_US-cotton-medium.onnx"
+      );
+      expect(modal!.querySelector("[data-vl-license-file]")?.getAttribute("href")).toContain(
+        "/en_US-cotton-medium.license.md"
+      );
+      const firstOpt = guestHost.querySelector<HTMLOptionElement>("[data-demo-voice] option")!;
+      expect(firstOpt.textContent).toBe("Cotton McKnight (Offline)");
+
+      // Clicking Cancel keeps Orus selected and starts zero downloads
+      modal!.querySelector<HTMLButtonElement>("button[data-vl-cancel]")!.click();
+      expect(document.querySelector("[data-voice-license-modal]")).toBeNull();
+      expect(preloaded.includes(demoVoiceUri)).toBe(false);
+      expect(guestHost.querySelector<HTMLSelectElement>("[data-demo-voice]")!.value).toBe(
+        ORUS_PIPER_VOICE_URI
+      );
+
+      // Selecting Cotton McKnight from the dropdown re-opens the modal; clicking "I Agree & Download" starts download
+      const sel = guestHost.querySelector<HTMLSelectElement>("[data-demo-voice]")!;
+      sel.value = demoVoiceUri;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => window.setTimeout(r, 25));
+      const modal2 = document.querySelector<HTMLElement>("[data-voice-license-modal]");
+      expect(modal2).not.toBeNull();
+      expect(preloaded.includes(demoVoiceUri)).toBe(false);
+
+      modal2!.querySelector<HTMLButtonElement>("[data-vl-agree]")!.click();
+      await new Promise((r) => window.setTimeout(r, 20));
+      expect(hasAcceptedVoiceLicense(getPiperVoice(demoVoiceUri))).toBe(true);
+      expect(preloaded.includes(demoVoiceUri)).toBe(true);
+      expect(guestHost.querySelector<HTMLSelectElement>("[data-demo-voice]")!.value).toBe(
+        demoVoiceUri
+      );
+
+      // Sample phrase now speaks with Cotton McKnight voice, and "About & license" button is visible
+      const licBtn = guestHost.querySelector<HTMLButtonElement>("[data-demo-view-license]")!;
+      expect(licBtn.style.display).toBe("inline");
       guestHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
       await new Promise((r) => window.setTimeout(r, 20));
       expect(spoken.length).toBe(1);
-      expect(spoken[0]!.uri).toBe(TESTER_GUEST_VOICE_URI);
+      expect(spoken[0]!.uri).toBe(demoVoiceUri);
     } finally {
       guestTester.destroy();
     }
 
-    // 3. ?voice=guest2 dynamically prepends & selects an unlisted on-the-fly model
+    // 3. Creator-hosted GitHub folder + voiceId (?folder=https://github.com/example/voices/tree/main/pack&voice=en_US-custom-medium)
+    //    resolves pack/en_US-custom-medium.{onnx,onnx.json,license.md} with zero repo-wide parsing
     spoken.length = 0;
+    preloaded.length = 0;
+    fetchedLicenseUrls.length = 0;
+    clearAcceptedVoiceLicenses();
     const previewHost = mountHtml("<div></div>");
     const previewTester = new VoiceTester(previewHost, {
       piper: ann.piper,
-      search: "?voice=guest2",
+      search: "?folder=https://github.com/example/voices/tree/main/pack&voice=en_US-custom-medium",
       hash: "",
     });
     try {
+      await new Promise((r) => window.setTimeout(r, 25));
       const opts = Array.from(
-        previewHost.querySelectorAll<HTMLOptionElement>("[data-demo-voice] option")
+        previewHost.querySelectorAll<HTMLOptionElement>(
+          '[data-demo-voice] optgroup[label="Studio Voices (Offline)"] option'
+        )
       ).map((o) => o.value);
-      expect(opts[0]).toBe("piper:en_US-slaprf_guest2-medium");
-      expect(opts.length).toBe(4);
+      expect(opts[0]).toBe("piper:en_US-custom-medium");
+      expect(opts.length).toBe(3);
+      expect(
+        fetchedLicenseUrls.includes(
+          "https://raw.githubusercontent.com/example/voices/main/pack/en_US-custom-medium.license.md"
+        )
+      ).toBe(true);
+      expect(preloaded.includes("piper:en_US-custom-medium")).toBe(false);
+
+      const modal3 = document.querySelector<HTMLElement>("[data-voice-license-modal]");
+      expect(modal3).not.toBeNull();
+      modal3!.querySelector<HTMLButtonElement>("[data-vl-agree]")!.click();
+      await new Promise((r) => window.setTimeout(r, 20));
+      expect(preloaded.includes("piper:en_US-custom-medium")).toBe(true);
+
       previewHost.querySelector<HTMLButtonElement>("[data-demo-sample]")!.click();
       await new Promise((r) => window.setTimeout(r, 20));
       expect(spoken.length).toBe(1);
-      expect(spoken[0]!.uri).toBe("piper:en_US-slaprf_guest2-medium");
+      expect(spoken[0]!.uri).toBe("piper:en_US-custom-medium");
     } finally {
       previewTester.destroy();
+      clearAcceptedVoiceLicenses();
       ann.stop();
     }
   });
@@ -1495,6 +1687,12 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       ann.test("Vanover, 14.08");
       await new Promise((r) => window.setTimeout(r, 30));
       expect(piperSpoken).toEqual(["Vanover, 14.08"]);
+
+      // 3. Explicitly choosing "System default (English)" sticks even when speechSynthesis.getVoices() is empty (Linux Chromium)
+      spyOn(window.speechSynthesis, "getVoices").mockReturnValue([]);
+      ann.update({ voiceURI: "system" });
+      expect(ann.activeVoiceURI()).toBe("system");
+      expect(ann.settings.voiceURI).toBe("system");
     } finally {
       ann.stop();
     }

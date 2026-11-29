@@ -73,9 +73,10 @@ describe("PoE Bridge top-level navigation, LAN discovery, and management control
     const fakeRealClient = { simMode: false } as unknown as ApiClient;
 
     const origFetch = window.fetch;
-    let requestedUrl = "";
+    const requestedUrls: string[] = [];
     window.fetch = (async (input: RequestInfo | URL) => {
-      requestedUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
       return new Response(
         JSON.stringify({
           subnet: "10.0.0.0/24",
@@ -99,7 +100,7 @@ describe("PoE Bridge top-level navigation, LAN discovery, and management control
 
     try {
       const res = await ApiClient.prototype.discoverSlapRFNetwork.call(fakeRealClient);
-      expect(requestedUrl.endsWith("/v1/slaprf/network/devices")).toBe(true);
+      expect(requestedUrls.some((u) => u.endsWith("/v1/slaprf/network/devices"))).toBe(true);
       expect(res.devices.length).toBe(1);
       expect(res.devices[0].host).toBe("10.0.0.28");
     } finally {

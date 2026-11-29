@@ -245,7 +245,6 @@ export function openCustomSelect(
         ${isDisabled ? "disabled" : ""}
       >
         <span class="custom-select-opt-text">${dotHtml}<span class="custom-select-opt-main">${esc(opt.textContent ?? opt.label)}</span>${swapHtml}${subHtml}</span>
-        <span class="custom-select-opt-check" aria-hidden="true">${isSelected ? "✓" : ""}</span>
       </button>`;
   };
 

@@ -9739,7 +9739,7 @@ export class RacesView extends Component {
         mobileTextHtml = `Call pilots to flight line`;
         spokenText = `Flight line call for ${formatSpokenHeatLabel(heat)}. ${activeSeats
           .map((s) => `${pilotVoiceName(s)} on ${formatSeatVoiceChannel(s.band, s.channel)}`)
-          .join(", ")}.`;
+          .join(". ")}.`;
       } else {
         textHtml = `Waiting on upstream feeder heats to advance pilots into ${esc(heat.shortLabel || heat.title)}.`;
         mobileTextHtml = `Waiting on upstream feeder heats`;

@@ -78,6 +78,7 @@ def main() -> None:
 
     onnx_file = args.export_dir / f"{args.voice_id}.onnx"
     json_file = args.export_dir / f"{args.voice_id}.onnx.json"
+    license_file = args.export_dir / f"{args.voice_id}.license.md"
     if not onnx_file.exists() or not json_file.exists():
         raise SystemExit(f"Missing {onnx_file} or {json_file}")
 
@@ -97,7 +98,11 @@ def main() -> None:
             commit_message="Update SlapRF voices model card",
         )
 
-    for path in (json_file, onnx_file):
+    files_to_upload = [json_file, onnx_file]
+    if license_file.exists():
+        files_to_upload.insert(0, license_file)
+
+    for path in files_to_upload:
         print(f"[hf-publish] Uploading {path.name} ({path.stat().st_size / (1024 * 1024):.2f} MB) -> {args.repo_id}...")
         api.upload_file(
             path_or_fileobj=str(path),

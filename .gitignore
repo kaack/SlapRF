@@ -37,6 +37,7 @@ web/firmware/*.bin
 # Local / staged neural TTS voice models (served on-demand from slaprf.app/voices/ in production)
 web/voices/*.onnx
 web/voices/*.onnx.json
+web/voices/*.license.md
 # ESP-IDF build outputs
 firmware/*/build/
 firmware/*/sdkconfig
