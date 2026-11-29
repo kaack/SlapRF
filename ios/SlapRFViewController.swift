@@ -31,6 +31,7 @@ final class SlapRFAudioController: NSObject {
     }
 
     private let sampleRate: Double = 48_000.0
+    private let audioQueue = DispatchQueue(label: "app.slaprf.audio.session", qos: .userInitiated)
     private var voicesLock = os_unfair_lock_s()
     private var activeVoices: [BeepVoice] = []
 
@@ -56,6 +57,12 @@ final class SlapRFAudioController: NSObject {
     }
 
     func ensureStarted() {
+        audioQueue.async { [weak self] in
+            self?.ensureStartedOnAudioQueue()
+        }
+    }
+
+    private func ensureStartedOnAudioQueue() {
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -67,7 +74,9 @@ final class SlapRFAudioController: NSObject {
 
         if !audioConfigured {
             audioConfigured = true
+            os_unfair_lock_lock(&voicesLock)
             activeVoices.reserveCapacity(8)
+            os_unfair_lock_unlock(&voicesLock)
             if let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
                 let node = AVAudioSourceNode(format: fmt) { [weak self] _, _, frameCount, audioBufferList -> OSStatus in
                     guard let self = self else { return noErr }
@@ -101,8 +110,11 @@ final class SlapRFAudioController: NSObject {
     }
 
     @objc private func handleRouteChange(_: Notification) {
-        if !engine.isRunning {
-            ensureStarted()
+        audioQueue.async { [weak self] in
+            guard let self = self else { return }
+            if !self.engine.isRunning {
+                self.ensureStartedOnAudioQueue()
+            }
         }
     }
 
