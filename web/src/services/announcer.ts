@@ -499,7 +499,9 @@ export class Announcer {
     if (this.prefs.enabled && this.blockedByAutoplay) {
       this.blockedByAutoplay = false;
       this.update({ enabled: true });
-      this.wakeAudio();
+      if (!getAndroidBridge() || isPiperVoiceURI(this.activeVoiceURI())) {
+        this.wakeAudio();
+      }
       this.say("Announcer on", true);
       return;
     }
@@ -544,7 +546,9 @@ export class Announcer {
       void this.piper.preloadVoice(activeURI).catch(() => undefined);
     }
     if (!wasEnabled && this.prefs.enabled) {
-      this.wakeAudio();
+      if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
+        this.wakeAudio();
+      }
       this.say("Announcer on", true);
     }
     if (wasEnabled && !this.prefs.enabled) {
@@ -1629,8 +1633,10 @@ export class Announcer {
     if (!next) return;
 
     const maxAgeMs = next.maxAgeMs ?? STALE_AFTER_MS;
-    this.wakeAudio();
     const activeURI = this.activeVoiceURI();
+    if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
+      this.wakeAudio();
+    }
 
     if (isPiperVoiceURI(activeURI) && this.keepAwake) {
       if (this.keepAwake.state === "suspended") {

@@ -17,7 +17,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 
 /// Low-latency polyphonic triangle-wave crossing beep synthesizer (`48 kHz` `AVAudioEngine` source node)
 /// + background silent audio keep-alive so PoE Bridge TCP `:5480` and Pocket LAN `:8090` stay active when the screen locks.
-final class SlapRFAudioController: NSObject {
+final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate {
     static let shared = SlapRFAudioController()
 
     private struct BeepVoice {
@@ -54,10 +54,19 @@ final class SlapRFAudioController: NSObject {
     private let synthesizer = AVSpeechSynthesizer()
     private var audioConfigured = false
     private var sessionActive = false
+    private var inBackground = false
+    private var idleStopGen: UInt64 = 0
     private let stateFlagsLock = NSLock()
+    private var utteranceSeqByID: [ObjectIdentifier: Int] = [:]
+    var onSpeechSeqFinished: ((Int) -> Void)?
 
     private override init() {
         super.init()
+        synthesizer.delegate = self
+        // Isolate TTS onto Apple's dedicated speech audio session so AVAudioEngine (48 kHz gate beeps)
+        // and WKWebView media never contend with AVSpeechSynthesizer buffers.
+        synthesizer.usesApplicationAudioSession = false
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleAudioInterruption(_:)),
@@ -69,6 +78,18 @@ final class SlapRFAudioController: NSObject {
             selector: #selector(handleRouteChange(_:)),
             name: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance()
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleDidEnterBackground(_:)),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleDidBecomeActive(_:)),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
         )
     }
 
@@ -85,6 +106,47 @@ final class SlapRFAudioController: NSObject {
         }
         audioQueue.async { [weak self] in
             self?.ensureStartedOnAudioQueue(forceSessionRefresh: false)
+        }
+    }
+
+    @objc private func handleDidEnterBackground(_: Notification) {
+        stateFlagsLock.lock()
+        inBackground = true
+        idleStopGen &+= 1
+        stateFlagsLock.unlock()
+        // Keep silent AVAudioEngine running while screen is locked so UIBackgroundModes: audio
+        // keeps PoE TCP :5480 and Pocket LAN :8090 alive.
+        audioQueue.async { [weak self] in
+            self?.ensureStartedOnAudioQueue(forceSessionRefresh: false)
+        }
+    }
+
+    @objc private func handleDidBecomeActive(_: Notification) {
+        stateFlagsLock.lock()
+        inBackground = false
+        stateFlagsLock.unlock()
+        scheduleIdleEngineStop(afterSec: 3.0)
+    }
+
+    private func scheduleIdleEngineStop(afterSec: TimeInterval) {
+        stateFlagsLock.lock()
+        idleStopGen &+= 1
+        let gen = idleStopGen
+        stateFlagsLock.unlock()
+
+        audioQueue.asyncAfter(deadline: .now() + afterSec) { [weak self] in
+            guard let self = self else { return }
+            self.stateFlagsLock.lock()
+            let shouldCheck = !self.inBackground && self.idleStopGen == gen
+            self.stateFlagsLock.unlock()
+            guard shouldCheck else { return }
+
+            os_unfair_lock_lock(&self.voiceStatePtr.pointee.lock)
+            let activeCount = self.voiceStatePtr.pointee.count
+            os_unfair_lock_unlock(&self.voiceStatePtr.pointee.lock)
+            if activeCount == 0 && self.engine.isRunning {
+                self.engine.pause()
+            }
         }
     }
 
@@ -121,6 +183,7 @@ final class SlapRFAudioController: NSObject {
                 sourceNode = node
                 engine.attach(node)
                 engine.connect(node, to: engine.mainMixerNode, format: fmt)
+                engine.prepare()
             }
             stateFlagsLock.lock()
             audioConfigured = true
@@ -147,13 +210,22 @@ final class SlapRFAudioController: NSObject {
             sessionActive = false
             stateFlagsLock.unlock()
         } else if type == .ended {
-            audioQueue.async { [weak self] in
-                self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+            stateFlagsLock.lock()
+            let bg = inBackground
+            stateFlagsLock.unlock()
+            if bg {
+                audioQueue.async { [weak self] in
+                    self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+                }
             }
         }
     }
 
     @objc private func handleRouteChange(_: Notification) {
+        stateFlagsLock.lock()
+        let bg = inBackground
+        stateFlagsLock.unlock()
+        guard bg else { return }
         audioQueue.async { [weak self] in
             guard let self = self else { return }
             if !self.engine.isRunning {
@@ -274,13 +346,18 @@ final class SlapRFAudioController: NSObject {
         voices[count] = voice
         voiceStatePtr.pointee.count = count + 1
         os_unfair_lock_unlock(&voiceStatePtr.pointee.lock)
+        scheduleIdleEngineStop(afterSec: 30.0)
     }
 
-    func speak(text: String, rate: Float, volume: Float, flush: Bool) {
+    func speak(text: String, rate: Float, volume: Float, flush: Bool, seq: Int = 0) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if !isReadyFast() {
-            ensureStarted()
+        guard !trimmed.isEmpty else {
+            if seq > 0 {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onSpeechSeqFinished?(seq)
+                }
+            }
+            return
         }
 
         let clampedRate = max(0.5, min(2.5, rate))
@@ -298,6 +375,9 @@ final class SlapRFAudioController: NSObject {
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            if seq > 0 {
+                self.utteranceSeqByID[ObjectIdentifier(utt)] = seq
+            }
             if flush && self.synthesizer.isSpeaking {
                 self.synthesizer.stopSpeaking(at: .immediate)
             }
@@ -307,7 +387,23 @@ final class SlapRFAudioController: NSObject {
 
     func stopSpeech() {
         DispatchQueue.main.async { [weak self] in
-            self?.synthesizer.stopSpeaking(at: .immediate)
+            guard let self = self else { return }
+            self.utteranceSeqByID.removeAll()
+            self.synthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
+    func speechSynthesizer(_: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let key = ObjectIdentifier(utterance)
+        if let seq = utteranceSeqByID.removeValue(forKey: key), seq > 0 {
+            onSpeechSeqFinished?(seq)
+        }
+    }
+
+    func speechSynthesizer(_: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let key = ObjectIdentifier(utterance)
+        if let seq = utteranceSeqByID.removeValue(forKey: key), seq > 0 {
+            onSpeechSeqFinished?(seq)
         }
     }
 
@@ -383,6 +479,13 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             wv.isInspectable = true
         }
         self.webView = wv
+
+        SlapRFAudioController.shared.onSpeechSeqFinished = { [weak self] seq in
+            self?.webView?.evaluateJavaScript(
+                "if(window.__slaprfIosSpeakSeq===\(seq))window.__slaprfIosSpeaking=false;",
+                completionHandler: nil
+            )
+        }
 
         view.addSubview(wv)
         NSLayoutConstraint.activate([
@@ -478,7 +581,8 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             let rate = (body["rate"] as? NSNumber)?.floatValue ?? 1.0
             let volume = (body["volume"] as? NSNumber)?.floatValue ?? 1.0
             let flush = (body["flush"] as? Bool) ?? false
-            SlapRFAudioController.shared.speak(text: text, rate: rate, volume: volume, flush: flush)
+            let seq = (body["seq"] as? NSNumber)?.intValue ?? 0
+            SlapRFAudioController.shared.speak(text: text, rate: rate, volume: volume, flush: flush, seq: seq)
 
         case "stopSpeech":
             SlapRFAudioController.shared.stopSpeech()
@@ -692,10 +796,17 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         isAndroidApp: function() { return true; },
         isIosApp: function() { return true; },
         speak: function(text, rate, volume, flush) {
-          post({ op: "speak", text: String(text || ""), rate: Number(rate || 1), volume: Number(volume ?? 1), flush: Boolean(flush) });
+          var seq = (window.__slaprfIosSpeakSeq = (window.__slaprfIosSpeakSeq || 0) + 1);
+          var clean = String(text || "");
+          window.__slaprfIosSpeaking = clean.trim().length > 0;
+          post({ op: "speak", text: clean, rate: Number(rate || 1), volume: Number(volume ?? 1), flush: Boolean(flush), seq: seq });
         },
-        stopSpeech: function() { post({ op: "stopSpeech" }); },
-        isSpeaking: function() { return syncCall({ op: "isSpeaking" }) === "1"; },
+        stopSpeech: function() {
+          window.__slaprfIosSpeakSeq = (window.__slaprfIosSpeakSeq || 0) + 1;
+          window.__slaprfIosSpeaking = false;
+          post({ op: "stopSpeech" });
+        },
+        isSpeaking: function() { return Boolean(window.__slaprfIosSpeaking); },
         playBeep: function(freqHz, durationMs, volume) {
           post({ op: "playBeep", freqHz: Number(freqHz || 880), durationMs: Number(durationMs || 140), volume: Number(volume ?? 0.8) });
         },

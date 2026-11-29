@@ -19,6 +19,10 @@ function getAudioContextConstructor(): typeof AudioContext | undefined {
 
 /** Ensures the shared low-latency WebAudio context is running and kept warm for instant beeps. */
 export function warmCrossingBeepAudio(): AudioContext | null {
+  const androidBridge = getAndroidBridge();
+  if (androidBridge && typeof androidBridge.playBeep === "function") {
+    return null;
+  }
   const Ctx = getAudioContextConstructor();
   if (!Ctx) return null;
   try {

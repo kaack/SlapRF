@@ -40,6 +40,8 @@ interface WebKitMessageHandler {
 interface WindowWithNativeBridges {
   SlapRFNative?: SlapRFAndroidBridge;
   SlapRFAndroid?: SlapRFAndroidBridge;
+  __slaprfIosSpeakSeq?: number;
+  __slaprfIosSpeaking?: boolean;
   webkit?: {
     messageHandlers?: {
       slaprf?: WebKitMessageHandler;
@@ -74,10 +76,22 @@ function createWebKitBridge(handler: WebKitMessageHandler): SlapRFAndroidBridge 
     isAndroidApp: () => true,
     isIosApp: () => true,
     speak: (text: string, rate: number, volume: number, flush: boolean) => {
-      post({ op: "speak", text, rate, volume, flush });
+      const w = window as unknown as WindowWithNativeBridges;
+      const seq = (w.__slaprfIosSpeakSeq = (w.__slaprfIosSpeakSeq || 0) + 1);
+      const clean = String(text || "");
+      w.__slaprfIosSpeaking = clean.trim().length > 0;
+      post({ op: "speak", text: clean, rate, volume, flush, seq });
     },
-    stopSpeech: () => post({ op: "stopSpeech" }),
-    isSpeaking: () => syncCall({ op: "isSpeaking" }) === "1",
+    stopSpeech: () => {
+      const w = window as unknown as WindowWithNativeBridges;
+      w.__slaprfIosSpeakSeq = (w.__slaprfIosSpeakSeq || 0) + 1;
+      w.__slaprfIosSpeaking = false;
+      post({ op: "stopSpeech" });
+    },
+    isSpeaking: () => {
+      const w = window as unknown as WindowWithNativeBridges;
+      return Boolean(w.__slaprfIosSpeaking);
+    },
     playBeep: (freqHz: number, durationMs: number, volume: number) => {
       post({ op: "playBeep", freqHz, durationMs, volume });
     },
