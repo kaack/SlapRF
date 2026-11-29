@@ -63,9 +63,12 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     private override init() {
         super.init()
         synthesizer.delegate = self
-        // Isolate TTS onto Apple's dedicated speech audio session so AVAudioEngine (48 kHz gate beeps)
-        // and WKWebView media never contend with AVSpeechSynthesizer buffers.
-        synthesizer.usesApplicationAudioSession = false
+
+        // Configure shared .playback + .mixWithOthers session once off the main thread (without
+        // .duckOthers, which usesApplicationAudioSession=false enables and leaves WKWebView media attenuated).
+        audioQueue.async { [weak self] in
+            self?.ensureSessionActiveOnAudioQueue(forceRefresh: false)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -150,24 +153,30 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         }
     }
 
-    private func ensureStartedOnAudioQueue(forceSessionRefresh: Bool) {
+    private func ensureSessionActiveOnAudioQueue(forceRefresh: Bool) {
         stateFlagsLock.lock()
-        let needSession = forceSessionRefresh || !sessionActive
+        let needSession = forceRefresh || !sessionActive
+        stateFlagsLock.unlock()
+        guard needSession else { return }
+
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            stateFlagsLock.lock()
+            sessionActive = true
+            stateFlagsLock.unlock()
+        } catch {
+            // Non-fatal on headless CI simulator without audio hardware.
+        }
+    }
+
+    private func ensureStartedOnAudioQueue(forceSessionRefresh: Bool) {
+        ensureSessionActiveOnAudioQueue(forceRefresh: forceSessionRefresh)
+
+        stateFlagsLock.lock()
         let needGraph = !audioConfigured
         stateFlagsLock.unlock()
-
-        if needSession {
-            let session = AVAudioSession.sharedInstance()
-            do {
-                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-                try session.setActive(true)
-                stateFlagsLock.lock()
-                sessionActive = true
-                stateFlagsLock.unlock()
-            } catch {
-                // Non-fatal on headless CI simulator without audio hardware.
-            }
-        }
 
         if needGraph {
             let statePtr = self.voiceStatePtr
