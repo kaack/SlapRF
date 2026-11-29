@@ -226,6 +226,7 @@ export class TutorialsView extends Component {
     const params = new URLSearchParams({
       rel: "0",
       modestbranding: "1",
+      playsinline: "1",
       enablejsapi: "1",
       autoplay: "1",
     });

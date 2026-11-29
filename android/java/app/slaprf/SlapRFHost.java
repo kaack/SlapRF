@@ -128,6 +128,8 @@ public final class SlapRFHost extends Activity {
 
     private FrameLayout rootLayout;
     private WebView webView;
+    private View customVideoView;
+    private WebChromeClient.CustomViewCallback customVideoCallback;
     private ValueCallback<Uri[]> pendingFileChooser;
     private byte[] pendingSaveBytes;
     private OnBackInvokedCallback backCallback;
@@ -565,7 +567,24 @@ public final class SlapRFHost extends Activity {
                         return false;
                     }
                     Uri uri = request.getUrl();
-                    String host = uri.getHost() != null ? uri.getHost() : "";
+                    String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
+                    String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
+                    if (!request.isForMainFrame()) {
+                        String path = uri.getPath() != null ? uri.getPath() : "";
+                        if (request.hasGesture()
+                                && ("http".equals(scheme) || "https".equals(scheme))
+                                && !"127.0.0.1".equals(host)
+                                && !"localhost".equals(host)
+                                && !path.startsWith("/embed/")) {
+                            try {
+                                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                            } catch (Exception ignored) {
+                            }
+                            return true;
+                        }
+                        return !("http".equals(scheme) || "https".equals(scheme)
+                                || "about".equals(scheme) || "blob".equals(scheme) || "data".equals(scheme));
+                    }
                     if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
                         return false;
                     }
@@ -579,6 +598,34 @@ public final class SlapRFHost extends Activity {
             });
 
             webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onShowCustomView(View view, CustomViewCallback callback) {
+                    if (customVideoView != null) {
+                        if (callback != null) {
+                            callback.onCustomViewHidden();
+                        }
+                        return;
+                    }
+                    customVideoView = view;
+                    customVideoCallback = callback;
+                    customVideoView.setBackgroundColor(Color.BLACK);
+                    if (webView != null) {
+                        webView.setVisibility(View.GONE);
+                    }
+                    if (rootLayout != null) {
+                        rootLayout.addView(
+                                customVideoView,
+                                new FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT));
+                    }
+                }
+
+                @Override
+                public void onHideCustomView() {
+                    exitCustomVideoFullscreen();
+                }
+
                 @Override
                 public boolean onShowFileChooser(
                         WebView view,
@@ -924,7 +971,31 @@ public final class SlapRFHost extends Activity {
         return super.dispatchTouchEvent(ev);
     }
 
+    private void exitCustomVideoFullscreen() {
+        if (customVideoView == null) {
+            return;
+        }
+        if (rootLayout != null) {
+            rootLayout.removeView(customVideoView);
+        }
+        customVideoView = null;
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+        }
+        if (customVideoCallback != null) {
+            try {
+                customVideoCallback.onCustomViewHidden();
+            } catch (Exception ignored) {
+            }
+            customVideoCallback = null;
+        }
+    }
+
     private void handleBackNavigation() {
+        if (customVideoView != null) {
+            exitCustomVideoFullscreen();
+            return;
+        }
         if (SystemClock.uptimeMillis() - lastMultiTouchMs < 800L) {
             return;
         }

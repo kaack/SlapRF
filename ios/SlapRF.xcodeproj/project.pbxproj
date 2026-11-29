@@ -83,8 +83,8 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1600;
-				LastUpgradeCheck = 1600;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
 			};
 			buildConfigurationList = A80000010000000000000001 /* Build configuration list for PBXProject "SlapRF" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -134,7 +134,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$HOME/sdk/go/bin:$HOME/go/bin:$PATH\"\nREPO_ROOT=\"$(cd \"${SRCROOT}/..\" && pwd)\"\nOUT_ARCHIVE=\"${BUILT_PRODUCTS_DIR}/libslaprf.a\"\nmkdir -p \"${BUILT_PRODUCTS_DIR}\"\nif [ \"${SLAPRF_SKIP_GO_ARCHIVE:-0}\" = \"1\" ] && [ -n \"${SLAPRF_PREBUILT_ARCHIVE:-}\" ] && [ -f \"${SLAPRF_PREBUILT_ARCHIVE}\" ]; then\n  cp -f \"${SLAPRF_PREBUILT_ARCHIVE}\" \"${OUT_ARCHIVE}\"\n  exit 0\nfi\ncd \"${REPO_ROOT}\"\nif [ ! -f \"cmd/slaprf-ios/site/index.html\" ]; then\n  go run ./cmd/build-web -web ./web -out ./cmd/slaprf-ios/site -skip-wasm -skip-docs\n  rm -rf ./cmd/slaprf-ios/site/wasm ./cmd/slaprf-ios/site/docs ./cmd/slaprf-ios/site/firmware\nfi\nCC_PATH=\"$(xcrun --sdk \"${PLATFORM_NAME}\" --find clang)\"\nSLICES=\"\"\nfor ARCH in ${ARCHS}; do\n  if [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n    if [ \"${ARCH}\" = \"x86_64\" ]; then\n      GOARCH=amd64\n      TRIPLE=\"x86_64-apple-ios16.0-simulator\"\n    else\n      GOARCH=arm64\n      TRIPLE=\"arm64-apple-ios16.0-simulator\"\n    fi\n  else\n    GOARCH=arm64\n    TRIPLE=\"arm64-apple-ios16.0\"\n  fi\n  SLICE_OUT=\"${DERIVED_FILE_DIR}/libslaprf-${ARCH}.a\"\n  mkdir -p \"${DERIVED_FILE_DIR}\"\n  CGO_FLAGS=\"-isysroot ${SDKROOT} -target ${TRIPLE}\"\n  CGO_ENABLED=1 GOOS=ios GOARCH=\"${GOARCH}\" CC=\"${CC_PATH}\" CGO_CFLAGS=\"${CGO_FLAGS}\" CGO_LDFLAGS=\"${CGO_FLAGS}\" \\\n    go build -buildmode=c-archive -trimpath -ldflags=\"-s -w\" -o \"${SLICE_OUT}\" ./cmd/slaprf-ios\n  SLICES=\"${SLICES} ${SLICE_OUT}\"\ndone\nxcrun lipo -create ${SLICES} -output \"${OUT_ARCHIVE}\"\n";
+			shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$HOME/sdk/go/bin:$HOME/go/bin:$PATH\"\nREPO_ROOT=\"$(cd \"${SRCROOT}/..\" && pwd)\"\nOUT_ARCHIVE=\"${BUILT_PRODUCTS_DIR}/libslaprf.a\"\nmkdir -p \"${BUILT_PRODUCTS_DIR}\"\nif [ \"${SLAPRF_SKIP_GO_ARCHIVE:-0}\" = \"1\" ] && [ -n \"${SLAPRF_PREBUILT_ARCHIVE:-}\" ] && [ -f \"${SLAPRF_PREBUILT_ARCHIVE}\" ]; then\n  cp -f \"${SLAPRF_PREBUILT_ARCHIVE}\" \"${OUT_ARCHIVE}\"\n  exit 0\nfi\ncd \"${REPO_ROOT}\"\nif [ \"${SLAPRF_SKIP_WEB:-0}\" != \"1\" ]; then\n  KEEP_PATH=\"cmd/slaprf-ios/site/.keep\"\n  KEEP_CONTENT=\"$(cat \"${KEEP_PATH}\" 2>/dev/null || printf '# Placeholder so //go:embed all:site in cmd/slaprf-ios compiles on a clean checkout.\\n')\"\n  go run ./cmd/build-web -web ./web -out ./cmd/slaprf-ios/site -skip-wasm -skip-docs\n  rm -rf ./cmd/slaprf-ios/site/wasm ./cmd/slaprf-ios/site/docs ./cmd/slaprf-ios/site/firmware\n  printf '%s\\n' \"${KEEP_CONTENT}\" > \"${KEEP_PATH}\"\n  git checkout -- internal/api/generated/version.json 2>/dev/null || true\nfi\nCC_PATH=\"$(xcrun --sdk \"${PLATFORM_NAME}\" --find clang)\"\nSLICES=\"\"\nfor ARCH in ${ARCHS}; do\n  if [ \"${PLATFORM_NAME}\" = \"iphonesimulator\" ]; then\n    if [ \"${ARCH}\" = \"x86_64\" ]; then\n      GOARCH=amd64\n      TRIPLE=\"x86_64-apple-ios16.0-simulator\"\n    else\n      GOARCH=arm64\n      TRIPLE=\"arm64-apple-ios16.0-simulator\"\n    fi\n  else\n    GOARCH=arm64\n    TRIPLE=\"arm64-apple-ios16.0\"\n  fi\n  SLICE_OUT=\"${DERIVED_FILE_DIR}/libslaprf-${ARCH}.a\"\n  mkdir -p \"${DERIVED_FILE_DIR}\"\n  CGO_FLAGS=\"-isysroot ${SDKROOT} -target ${TRIPLE}\"\n  CGO_ENABLED=1 GOOS=ios GOARCH=\"${GOARCH}\" CC=\"${CC_PATH}\" CGO_CFLAGS=\"${CGO_FLAGS}\" CGO_LDFLAGS=\"${CGO_FLAGS}\" \\\n    go build -buildmode=c-archive -trimpath -ldflags=\"-s -w\" -o \"${SLICE_OUT}\" ./cmd/slaprf-ios\n  SLICES=\"${SLICES} ${SLICE_OUT}\"\ndone\nxcrun lipo -create ${SLICES} -output \"${OUT_ARCHIVE}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -156,8 +156,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -168,6 +171,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_WEAK = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
@@ -183,10 +187,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 20;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -213,7 +215,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.slaprf.timer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "SlapRF-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -224,10 +225,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 20;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -254,7 +253,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.slaprf.timer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "SlapRF-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

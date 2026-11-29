@@ -276,6 +276,7 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         let cfg = WKWebViewConfiguration()
         cfg.userContentController = userController
         cfg.allowsInlineMediaPlayback = true
+        cfg.allowsPictureInPictureMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
 
         let wv = WKWebView(frame: .zero, configuration: cfg)
@@ -308,8 +309,11 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         )
 
         if let url = URL(string: serverURL) {
-            let req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15.0)
-            wv.load(req)
+            let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+            WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) {
+                let req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15.0)
+                wv.load(req)
+            }
         }
     }
 
@@ -540,6 +544,23 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             return
         }
         let scheme = (url.scheme ?? "").lowercased()
+        let host = (url.host ?? "").lowercased()
+        if let targetFrame = navigationAction.targetFrame, !targetFrame.isMainFrame {
+            if navigationAction.navigationType == .linkActivated,
+               scheme == "http" || scheme == "https",
+               host != "127.0.0.1", host != "localhost",
+               !url.path.hasPrefix("/embed/") {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                decisionHandler(.cancel)
+                return
+            }
+            if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" || scheme == "data" {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+            }
+            return
+        }
         if scheme != "http" && scheme != "https" {
             if scheme == "about" || scheme == "blob" || scheme == "data" {
                 decisionHandler(.allow)
@@ -549,7 +570,6 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             }
             return
         }
-        let host = (url.host ?? "").lowercased()
         if host == "127.0.0.1" || host == "localhost" {
             decisionHandler(.allow)
             return
