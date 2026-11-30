@@ -1307,6 +1307,8 @@ export class SimulatedSerialPort implements SerialPortLike {
     if (upper === "CHANNELS RESET") {
       st.freqsTemporary = false;
       st.customFreqs = null;
+      st.chanMask = 0xff;
+      syncDiagStateToWasm(this.simulatedTimerId, st.rfEnabled, st.emergencyMode, this.scanLive, st.chanMask);
       this.emitJson({ t: "ok", cmd: "CHANNELS RESET" });
       this.emitStatus();
       return;
@@ -1332,11 +1334,19 @@ export class SimulatedSerialPort implements SerialPortLike {
         .filter(Boolean)
         .map((x) => Math.round(Number(x)));
       if (isNet && rawNums.length === 8 && rawNums.every((n) => Number.isFinite(n))) {
-        const hasAnyActive = rawNums.some((n) => n >= 5180 && n <= 5945);
+        let mask = 0;
+        for (let i = 0; i < 8; i++) {
+          if (rawNums[i] >= 5180 && rawNums[i] <= 5945) {
+            mask |= 1 << i;
+          }
+        }
+        const hasAnyActive = mask !== 0;
         st.customFreqs = hasAnyActive
           ? rawNums.map((n, i) => (n >= 5180 && n <= 5945 ? n : RACEBAND_DEFAULT[i]))
           : null;
         st.freqsTemporary = false;
+        st.chanMask = hasAnyActive ? mask : 0xff;
+        syncDiagStateToWasm(this.simulatedTimerId, st.rfEnabled, st.emergencyMode, this.scanLive, st.chanMask);
         this.emitJson({
           t: "ok",
           cmd: "NETCHANNELS",

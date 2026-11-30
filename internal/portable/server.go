@@ -489,6 +489,18 @@ func NewServer(cfg Config) *Server {
 				}
 			}
 		},
+		OnChannelsUpdated: func() {
+			if !sim.IsRunning() && domain.IsSlapRFMode(realEngine.TimingHardwareMode()) {
+				wasSurvey := s.realHubRx.SurveyActive()
+				_ = s.realHubRx.SetSurvey(false)
+				if wasSurvey {
+					s.activeSlapRFManager().SendToHub("SCAN STOP\nCHANNELS RESET\nRF 1")
+					s.appLog.Infof("[%s] 5.8 GHz Raceband survey active=false (pilot channels updated)", s.activeSlapRFManager().Transport().Name())
+				} else {
+					s.realHubRx.PushActiveChannels()
+				}
+			}
+		},
 		OnStorageReset: func() {
 			s.resetAuthConfig()
 			if s.persistWorker != nil {

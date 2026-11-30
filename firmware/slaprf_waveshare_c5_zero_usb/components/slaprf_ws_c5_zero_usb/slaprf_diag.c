@@ -382,19 +382,25 @@ uint16_t slaprf_diag_channel_mhz(int index, uint16_t configured) {
     return configured;
 }
 
+static volatile bool s_has_net_raw_freqs;
+
 void slaprf_diag_set_net_channels(const uint16_t freqs[8]) {
     if (freqs == NULL) {
         return;
     }
-    if (s_net_chan_valid && memcmp(s_net_raw_freqs, freqs, sizeof(s_net_raw_freqs)) == 0) {
+    if (s_has_net_raw_freqs && memcmp(s_net_raw_freqs, freqs, sizeof(s_net_raw_freqs)) == 0) {
         return;
     }
+    const bool was_override = s_chan_override;
+    s_chan_override = false;
+    s_chan_mask = 0xFF;
+    s_has_net_raw_freqs = true;
     memcpy(s_net_raw_freqs, freqs, sizeof(s_net_raw_freqs));
     uint8_t mask = 0;
     for (int i = 0; i < 8; i++) {
         if (freqs[i] >= RF_MIN_MHZ && freqs[i] <= RF_MAX_MHZ) {
             mask |= (uint8_t)(1U << i);
-            if (!s_chan_override && s_net_chan_mhz[i] != freqs[i]) {
+            if (was_override || s_net_chan_mhz[i] != freqs[i]) {
                 s_floor_q4[i] = FLOOR_UNSET;
                 s_peak[i] = -127;
                 s_hits[i] = 0;
@@ -404,10 +410,11 @@ void slaprf_diag_set_net_channels(const uint16_t freqs[8]) {
             if (s_net_chan_mhz[i] < RF_MIN_MHZ && s_cfg != NULL) {
                 s_net_chan_mhz[i] = cfg_u16(CFG_OFF_FREQS + (size_t)i * 2);
             }
-            if (!s_chan_override) {
-                s_peak[i] = -127;
-                s_hits[i] = 0;
+            if (was_override) {
+                s_floor_q4[i] = FLOOR_UNSET;
             }
+            s_peak[i] = -127;
+            s_hits[i] = 0;
         }
     }
     if (mask == 0) {
@@ -420,7 +427,7 @@ void slaprf_diag_set_net_channels(const uint16_t freqs[8]) {
 }
 
 bool slaprf_diag_get_net_channels(uint16_t out_freqs[8]) {
-    if (!s_net_chan_valid || out_freqs == NULL) {
+    if (!s_has_net_raw_freqs || out_freqs == NULL) {
         return false;
     }
     memcpy(out_freqs, s_net_raw_freqs, sizeof(s_net_raw_freqs));
@@ -760,6 +767,9 @@ static void handle_netchannels(const char *args) {
     if (count != 8) {
         tx_line("@{\"t\":\"err\",\"msg\":\"NETCHANNELS needs 8 values\"}\n");
         return;
+    }
+    if (s_chan_override) {
+        s_has_net_raw_freqs = false;
     }
     slaprf_diag_set_net_channels(f);
     tx_line("@{\"t\":\"ok\",\"cmd\":\"netchannels\"}\n");

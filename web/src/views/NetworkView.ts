@@ -816,10 +816,17 @@ export class NetworkView extends Component {
         void fetch(this.activeSurveyUrl(), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ on: true }),
+          body: JSON.stringify({ on: true, renew: true }),
         })
           .then(async (r) => {
             if (!r.ok) {
+              this.surveyAllRaceband = false;
+              this.stopSurveyLeaseTimer();
+              this.renderAll();
+              return;
+            }
+            const data = (await r.json().catch(() => ({}))) as { active?: boolean };
+            if (data.active === false) {
               this.surveyAllRaceband = false;
               this.stopSurveyLeaseTimer();
               this.renderAll();
@@ -882,11 +889,11 @@ export class NetworkView extends Component {
         this.stopSurveyLeaseTimer();
         this.surveyError = "Could not reach SlapRF Server.";
       }
-    } else if (this.store.simulatorRunning) {
+    } else {
       const hub = usbPool.hubConsole() ?? sharedTimerConsole;
       if (hub.connected) {
         const freqs = want ? RACEBAND : this.computeCourseChannelTable().slotMhz;
-        void hub.send(`NETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
+        void hub.send(`CHANNELS RESET\nRF 1\nNETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
       }
     }
     this.renderAll();
@@ -903,11 +910,11 @@ export class NetworkView extends Component {
         body: JSON.stringify({ on: false }),
         keepalive: true,
       }).catch(() => undefined);
-    } else if (this.store.simulatorRunning) {
+    } else {
       const hub = usbPool.hubConsole() ?? sharedTimerConsole;
       if (hub.connected) {
         const freqs = this.computeCourseChannelTable().slotMhz;
-        void hub.send(`NETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
+        void hub.send(`CHANNELS RESET\nRF 1\nNETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
       }
     }
   }

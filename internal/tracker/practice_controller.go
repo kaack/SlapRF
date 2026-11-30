@@ -817,6 +817,20 @@ func (e *Engine) syncGlobalPilotsToPracticeSessionsLocked(removedSlot int) {
 	}
 }
 
+// shouldSyncPracticeSessionRFSlotsLocked reports whether `sess`'s pilot lineup should currently
+// drive `e.pilots` RF hardware channels (either because `sess` is the live active Practice session,
+// or because no Race / other Practice session is running and `sess` is the selected Practice session
+// whose Signals / Overview workspace the user is viewing).
+func (e *Engine) shouldSyncPracticeSessionRFSlotsLocked(sess *domain.PracticeSession) bool {
+	if sess == nil || e.isLiveRaceHeatActiveLocked() || e.findAnyOngoingRaceLocked() != nil {
+		return false
+	}
+	if sess.Active && e.practiceState.ActiveSessionID == sess.SessionID {
+		return true
+	}
+	return e.practiceState.ActiveSessionID == "" && e.practiceState.SelectedSessionID == sess.SessionID
+}
+
 // syncPracticeSessionRFSlotsLocked tunes `e.pilots` RF slots to `sess.Pilots` (disabling non-session
 // pilots while keeping their global default channels untouched on `#/pilots`).
 func (e *Engine) syncPracticeSessionRFSlotsLocked(sess *domain.PracticeSession) {
@@ -961,10 +975,14 @@ func (e *Engine) deactivateActivePracticeSessionLocked(markPaused bool) bool {
 		e.practiceSnap = domain.PracticeSnapshot{}
 	}
 	if !e.isLiveRaceHeatActiveLocked() {
-		for i := range e.pilots {
-			e.pilots[i].Enabled = false
-		}
 		e.raceArmed = false
+		if e.findAnyOngoingRaceLocked() == nil {
+			e.syncPracticeSessionRFSlotsLocked(e.findPracticeSessionLocked(e.practiceState.SelectedSessionID))
+		} else {
+			for i := range e.pilots {
+				e.pilots[i].Enabled = false
+			}
+		}
 	}
 	return true
 }
@@ -1045,16 +1063,25 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 		e.practiceState.Sessions = append(e.practiceState.Sessions, newSess)
 		if !req.DontSelect || e.practiceState.SelectedSessionID == "" {
 			e.practiceState.SelectedSessionID = sessionID
+			if sel := e.findPracticeSessionLocked(sessionID); e.shouldSyncPracticeSessionRFSlotsLocked(sel) {
+				e.syncPracticeSessionRFSlotsLocked(sel)
+				cfgChanged = true
+			}
 		}
 
 	case "select_session":
 		targetID := strings.TrimSpace(req.SessionID)
-		if e.findPracticeSessionLocked(targetID) == nil {
+		sel := e.findPracticeSessionLocked(targetID)
+		if sel == nil {
 			snap := clonePracticeManagerState(e.practiceState)
 			e.mu.Unlock()
 			return snap, fmt.Errorf("practice session %q not found", targetID)
 		}
 		e.practiceState.SelectedSessionID = targetID
+		if e.shouldSyncPracticeSessionRFSlotsLocked(sel) {
+			e.syncPracticeSessionRFSlotsLocked(sel)
+			cfgChanged = true
+		}
 
 	case "rename_session":
 		target := e.findPracticeSessionLocked(resolveTargetID())
@@ -1116,6 +1143,10 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 				e.practiceState.SelectedSessionID = e.practiceState.Sessions[0].SessionID
 			} else {
 				e.practiceState.SelectedSessionID = ""
+			}
+			if e.practiceState.ActiveSessionID == "" && !e.isLiveRaceHeatActiveLocked() && e.findAnyOngoingRaceLocked() == nil {
+				e.syncPracticeSessionRFSlotsLocked(e.findPracticeSessionLocked(e.practiceState.SelectedSessionID))
+				cfgChanged = true
 			}
 		}
 
@@ -1378,7 +1409,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 			target.Pilots = append(target.Pilots, entry)
 		}
 		target.UpdatedAt = now
-		if target.Active && e.practiceState.ActiveSessionID == target.SessionID && !e.isLiveRaceHeatActiveLocked() {
+		if e.shouldSyncPracticeSessionRFSlotsLocked(target) {
 			e.syncPracticeSessionRFSlotsLocked(target)
 			cfgChanged = true
 		}
@@ -1401,7 +1432,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 		target.UpdatedAt = now
 		// NOTE: target.Laps & target.Crossings are intentionally retained so re-adding this pilot
 		// restores their session lap history and sector splits immediately!
-		if target.Active && e.practiceState.ActiveSessionID == target.SessionID && !e.isLiveRaceHeatActiveLocked() {
+		if e.shouldSyncPracticeSessionRFSlotsLocked(target) {
 			e.syncPracticeSessionRFSlotsLocked(target)
 			cfgChanged = true
 		}
@@ -1466,7 +1497,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 		target.Pilots[pIdx].Channel = ch
 		target.Pilots[pIdx].FrequencyMHz = freq
 		target.UpdatedAt = now
-		if target.Active && e.practiceState.ActiveSessionID == target.SessionID && !e.isLiveRaceHeatActiveLocked() {
+		if e.shouldSyncPracticeSessionRFSlotsLocked(target) {
 			e.syncPracticeSessionRFSlotsLocked(target)
 			cfgChanged = true
 		}

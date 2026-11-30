@@ -629,10 +629,14 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 					activeSess.Summaries = e.computePracticeSessionSummariesLocked(activeSess)
 				}
 			} else {
-				for i := range e.pilots {
-					e.pilots[i].Enabled = false
-				}
 				e.raceArmed = false
+				if e.findAnyOngoingRaceLocked() == nil {
+					e.syncPracticeSessionRFSlotsLocked(e.findPracticeSessionLocked(e.practiceState.SelectedSessionID))
+				} else {
+					for i := range e.pilots {
+						e.pilots[i].Enabled = false
+					}
+				}
 			}
 		}
 	} else {

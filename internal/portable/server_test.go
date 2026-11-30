@@ -1011,3 +1011,59 @@ func TestDiagnosticLogsSideBySideAndRuntimeLevels(t *testing.T) {
 		t.Fatalf("expected persisted log level debug after restart, got %q", got)
 	}
 }
+
+func TestPilotChannelEditCancelsRacebandSurveyAndBlocksIdleRenewal(t *testing.T) {
+	srv := portable.NewServer(portable.Config{
+		Version: "v0.0.17-test",
+		DBPath:  filepath.Join(t.TempDir(), "slaprf.db"),
+	})
+	defer srv.Close()
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// Switch to real hardware workspace (SlapRF USB mode).
+	simOff := doJSONReq(t, http.MethodPatch, ts.URL+"/v1/sim", "", map[string]any{"running": false})
+	simOff.Body.Close()
+
+	// Start a Raceband survey from #/network.
+	sOn := doJSONReq(t, http.MethodPut, ts.URL+"/v1/slaprf/usb/survey", "", map[string]any{"on": true})
+	var snapOn struct {
+		Active bool `json:"active"`
+	}
+	_ = json.NewDecoder(sOn.Body).Decode(&snapOn)
+	sOn.Body.Close()
+	if !snapOn.Active {
+		t.Fatal("expected survey active=true after PUT {on:true}")
+	}
+
+	// Remove pilots 2..4 and switch Pilot 1 to R7 (5880 MHz) in Practice -> must cancel survey and update course[0].mhz to 5880.
+	for _, slot := range []string{"2", "3", "4"} {
+		delP := doJSONReq(t, http.MethodDelete, ts.URL+"/v1/practice/sessions/current/pilots/"+slot, "", nil)
+		delP.Body.Close()
+	}
+	updP := doJSONReq(t, http.MethodPut, ts.URL+"/v1/practice/sessions/current/pilots/1", "", map[string]any{
+		"band":    1,
+		"channel": 7,
+	})
+	updP.Body.Close()
+	if updP.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /v1/practice/sessions/current/pilots/1 status=%d", updP.StatusCode)
+	}
+
+	// Background #/network tab sends {on:true, renew:true} -> must NOT re-enable the cancelled survey!
+	renewResp := doJSONReq(t, http.MethodPut, ts.URL+"/v1/slaprf/usb/survey", "", map[string]any{"on": true, "renew": true})
+	var snapRenew struct {
+		Active bool `json:"active"`
+		Course []struct {
+			MHz int `json:"mhz"`
+		} `json:"course"`
+	}
+	_ = json.NewDecoder(renewResp.Body).Decode(&snapRenew)
+	renewResp.Body.Close()
+	if snapRenew.Active {
+		t.Fatal("expected renew:true NOT to re-enable survey after pilot channel update")
+	}
+	if len(snapRenew.Course) < 8 || snapRenew.Course[0].MHz != 5880 || snapRenew.Course[1].MHz != 0 {
+		t.Fatalf("expected course=[5880, 0, ...], got %+v", snapRenew.Course)
+	}
+}

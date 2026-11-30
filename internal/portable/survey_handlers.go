@@ -27,10 +27,17 @@ func (s *Server) serveHubSurvey(w http.ResponseWriter, r *http.Request, wantMode
 	case http.MethodGet:
 	case http.MethodPut:
 		var req struct {
-			On bool `json:"on"`
+			On    bool `json:"on"`
+			Renew bool `json:"renew,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+			return
+		}
+		// Background lease renewals from an idle `#/network` tab must not re-enable a survey
+		// that was explicitly cancelled by Practice / Race timing or pilot channel updates.
+		if req.On && req.Renew && !s.realHubRx.SurveyActive() {
+			writeJSONNoStore(w, http.StatusOK, s.hubSurveyState())
 			return
 		}
 		if req.On && (s.sim.IsRunning() || s.realEngine.TimingHardwareMode() != wantMode) {

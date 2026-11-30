@@ -79,6 +79,7 @@ type ServerHooks struct {
 	OnMutation        func()
 	OnModeChanged     func(simRunning bool)
 	OnTimingStarted   func()
+	OnChannelsUpdated func()
 	OnStorageReset    func()
 	OnStorageImport   func()
 	OnLogLevelChanged func(level string)

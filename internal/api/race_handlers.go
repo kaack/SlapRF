@@ -124,6 +124,9 @@ func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logUserAction("Pilots", "Updated pilot slot=%d (%q, freq=%d MHz)", slotIndex, slot.Callsign, slot.FrequencyMHz)
+	if s.hooks.OnChannelsUpdated != nil {
+		s.hooks.OnChannelsUpdated()
+	}
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 
@@ -137,6 +140,9 @@ func (s *Server) handleDeletePilot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logUserAction("Pilots", "Deleted pilot slot=%d", slotIndex)
+	if s.hooks.OnChannelsUpdated != nil {
+		s.hooks.OnChannelsUpdated()
+	}
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 
@@ -320,6 +326,9 @@ func (s *Server) handlePatchPracticeSession(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		s.logUserAction("Practice", "Selected session %q (id=%s)", sess.Name, targetID)
+		if s.hooks.OnChannelsUpdated != nil {
+			s.hooks.OnChannelsUpdated()
+		}
 	}
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
@@ -448,6 +457,9 @@ func (s *Server) handleAddPracticeSessionPilot(w http.ResponseWriter, r *http.Re
 		w.Header().Set("Location", fmt.Sprintf("/v1/practice/sessions/%s/pilots/%d", targetID, assignedSlot))
 	}
 	s.logUserAction("Practice", "Added pilot slot=%d to session %q (id=%s)", assignedSlot, sess.Name, targetID)
+	if s.hooks.OnChannelsUpdated != nil {
+		s.hooks.OnChannelsUpdated()
+	}
 	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
 }
 
@@ -482,6 +494,9 @@ func (s *Server) handleUpdatePracticeSessionPilot(w http.ResponseWriter, r *http
 		return
 	}
 	s.logUserAction("Practice", "Updated pilot slot=%d channel=%d in session %q (id=%s)", slotIndex, body.Channel, sess.Name, targetID)
+	if s.hooks.OnChannelsUpdated != nil {
+		s.hooks.OnChannelsUpdated()
+	}
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 
@@ -517,6 +532,9 @@ func (s *Server) handleDeletePracticeSessionPilot(w http.ResponseWriter, r *http
 		return
 	}
 	s.logUserAction("Practice", "Removed pilot slot=%d from session %q (id=%s)", slotIndex, sess.Name, targetID)
+	if s.hooks.OnChannelsUpdated != nil {
+		s.hooks.OnChannelsUpdated()
+	}
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 

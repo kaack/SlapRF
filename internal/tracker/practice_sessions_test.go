@@ -512,3 +512,88 @@ func TestPracticeSessionUniqueLapIDsAcrossRestoreAndSplit(t *testing.T) {
 		seenAfter[l.LapID] = true
 	}
 }
+
+func TestPracticeSessionPilotChannelSwitchSyncsHardwareActiveAndPaused(t *testing.T) {
+	e := NewEngine()
+	var pushed [][domain.MaxPilotSlots]uint16
+	sub := &channelCaptureSub{onCfg: func(pilots []domain.PilotSlot) {
+		freqs, _ := ComputeActivePilotChannels(pilots)
+		pushed = append(pushed, freqs)
+	}}
+	e.Subscribe(sub)
+
+	ps := e.PracticeSnapshot()
+	sid := ps.Sessions[0].SessionID
+
+	// Pause the session first: editing pilots / channels while paused or idle must still push
+	// the selected session's RF frequencies so the Signals tab streams live RSSI immediately,
+	// while keeping raceArmed=false so laps are not recorded until Start/Resume.
+	if _, err := e.PracticeAction(PracticeActionPayload{Action: "pause_session", SessionID: sid}); err != nil {
+		t.Fatalf("pause_session: %v", err)
+	}
+	if e.IsRaceArmed() {
+		t.Fatal("expected IsRaceArmed()=false while session is paused")
+	}
+
+	// Remove default pilots 1..4, re-add Pilot 1, and switch Pilot 1 to R7 (5880 MHz).
+	for slot := 1; slot <= 4; slot++ {
+		if _, err := e.PracticeAction(PracticeActionPayload{
+			Action:    "remove_session_pilot",
+			SessionID: sid,
+			SlotIndex: slot,
+		}); err != nil {
+			t.Fatalf("remove_session_pilot slot %d: %v", slot, err)
+		}
+	}
+	if _, err := e.PracticeAction(PracticeActionPayload{
+		Action:    "add_session_pilot",
+		SessionID: sid,
+		SlotIndex: 1,
+	}); err != nil {
+		t.Fatalf("add_session_pilot slot 1: %v", err)
+	}
+	pushed = nil
+	if _, err := e.PracticeAction(PracticeActionPayload{
+		Action:    "set_session_pilot_channel",
+		SessionID: sid,
+		SlotIndex: 1,
+		Band:      domain.BandRaceband,
+		Channel:   7,
+	}); err != nil {
+		t.Fatalf("set_session_pilot_channel R7: %v", err)
+	}
+
+	wantR7 := [domain.MaxPilotSlots]uint16{5880, 0, 0, 0, 0, 0, 0, 0}
+	gotFreqs, _ := e.ActivePilotChannels()
+	if gotFreqs != wantR7 {
+		t.Fatalf("paused session ActivePilotChannels() = %v, want %v", gotFreqs, wantR7)
+	}
+	if len(pushed) == 0 || pushed[len(pushed)-1] != wantR7 {
+		t.Fatalf("expected OnConfigUpdated push with %v, got %v", wantR7, pushed)
+	}
+	if e.IsRaceArmed() {
+		t.Fatal("expected IsRaceArmed()=false after channel edit while paused")
+	}
+
+	// Export + Restore while paused must preserve R7 in ActivePilotChannels() too.
+	exported := e.ExportState()
+	e2 := NewEngine()
+	e2.RestoreState(exported, false)
+	if gotRestored, _ := e2.ActivePilotChannels(); gotRestored != wantR7 {
+		t.Fatalf("restored paused session ActivePilotChannels() = %v, want %v", gotRestored, wantR7)
+	}
+}
+
+type channelCaptureSub struct {
+	onCfg func([]domain.PilotSlot)
+}
+
+func (c *channelCaptureSub) OnTelemetryFrame(domain.TimerTelemetryFrame)                {}
+func (c *channelCaptureSub) OnGateCrossing(domain.GateCrossingEvent)                    {}
+func (c *channelCaptureSub) OnDetectionFiltered(domain.FilteredDetection)               {}
+func (c *channelCaptureSub) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary) {}
+func (c *channelCaptureSub) OnConfigUpdated(pilots []domain.PilotSlot, _ []domain.TrackGate) {
+	if c.onCfg != nil {
+		c.onCfg(pilots)
+	}
+}

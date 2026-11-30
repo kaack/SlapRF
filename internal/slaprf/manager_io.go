@@ -734,6 +734,8 @@ func (m *Manager) failWaiters(slot *connSlot, err error) {
 const ingestHubChannelsLen = 19
 
 // SendNetChannelsFrame translates a 19-byte `0xC5 0x5E` channel table packet into `NETCHANNELS ...` on connected Hubs.
+// Clearing any temporary Debug console channel/mask override (`CHANNELS RESET`) and ensuring `RF 1` guarantees
+// pilot channel updates from Practice, Races, or Pilots take effect immediately on Hub and Spokes.
 func (m *Manager) SendNetChannelsFrame(pkt19 []byte) {
 	if len(pkt19) < ingestHubChannelsLen || pkt19[0] != 0xC5 || pkt19[1] != 0x5E {
 		return
@@ -743,7 +745,7 @@ func (m *Manager) SendNetChannelsFrame(pkt19 []byte) {
 		freq := binary.LittleEndian.Uint16(pkt19[2+i*2 : 4+i*2])
 		parts[i] = fmt.Sprintf("%d", freq)
 	}
-	m.SendToHub("NETCHANNELS " + strings.Join(parts, ","))
+	m.SendToHub("CHANNELS RESET\nRF 1\nNETCHANNELS " + strings.Join(parts, ","))
 }
 
 // SendToHub sends a console command to every connected Hub (role 1), or to Slot 0 if no slot has
