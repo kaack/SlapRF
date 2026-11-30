@@ -3,7 +3,7 @@ title: Supported Hardware
 weight: 3
 ---
 
-SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet bridge, and commercial RotorHazard or ImmersionRC LapRF timing systems.
+SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet bridge, and commercial FPVGate, RotorHazard, or ImmersionRC LapRF timing systems.
 
 ## DIY Gate Timers
 
@@ -43,10 +43,12 @@ SlapRF also connects directly to existing club timing hardware without modifying
 
 | Timing System | Multi-Gate Splits | Max Pilots | Host Transport | Verified Notes |
 | :--- | :---: | :---: | :--- | :--- |
+| [FPVGate S3 / C5MK AIO](https://fpvgate.xyz) | {{< unverified >}} | 1 (RX5808) or 8 (C5) | USB-C RNDIS (`192.168.7.1`), Wi-Fi, LAN (`HTTP` + `SSE`), or C5MK USB Serial | Native `/api/rh/*` SSE client (`20 Hz` 10-bit C5 RSSI + gate LED/audio sync) and C5MK `API 36` serial support. Pending physical bench verification. |
 | RotorHazard (`RH`) | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
 | ImmersionRC LapRF 8-Way | {{< no >}} | 8 | Ethernet (`TCP :5403`) or USB | Connects directly to the LapRF 8-Way puck for single-gate Practice and Races. |
 
 <div class="doc-status-legend not-prose" aria-label="Hardware support legend">
   <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
+  <span class="doc-status-legend-item">{{< unverified >}} <span>Built, pending physical verification</span></span>
   <span class="doc-status-legend-item">{{< no >}} <span>Not supported</span></span>
 </div>

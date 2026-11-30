@@ -1,24 +1,55 @@
 ---
-title: RotorHazard & LapRF 8-Way
-linkTitle: RotorHazard & LapRF
+title: External Timers (FPVGate, RotorHazard & LapRF)
+linkTitle: External Timers
 weight: 5
 ---
 
-Connect the SlapRF App to existing RotorHazard or ImmersionRC LapRF 8-Way hardware over LAN or USB without building new timers.
+Connect the SlapRF App to FPVGate, RotorHazard, or ImmersionRC LapRF 8-Way hardware over Wi-Fi, Ethernet, or USB without modifying your existing timers.
 
 ## Choose Your Mode
 
-Open **Network** in the native SlapRF desktop or Android app and select your hardware from the **Timing system** dropdown:
+Open **Network** in the native SlapRF desktop, Android, or iOS app and select your hardware from the **Timing system** dropdown:
 
 | Dropdown Option | Connection | Hardware & When to Choose It |
 | :--- | :--- | :--- |
-| **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way puck plugged into a field router or network switch. |
-| **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way puck plugged directly into your phone or computer over USB (no router or IP setup). |
+| **FPVGate (Network)** | USB-C RNDIS (`192.168.7.1`), Gate Wi-Fi AP (`192.168.4.1`), or LAN (`HTTP` + `SSE` `:80`) | FPVGate S3 or **FPVGate C5MK AIO** unit (8-pilot 10-bit `ESP32-C5` or 1-pilot `RX5808`) connected over its S3 USB-C port, built-in Wi-Fi access point, or field router. |
+| **FPVGate (USB)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone FPVGate **C5MK** or **NodeMode** serial board plugged directly into your computer or Android phone over USB-C. |
 | **RotorHazard (Network)** | Wi-Fi or Ethernet (`HTTP` / `Socket.IO` `:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
 | **RotorHazard (USB)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
+| **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way puck plugged into a field router or network switch. |
+| **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way puck plugged directly into your phone or computer over USB (no router or IP setup). |
 
 > [!NOTE]
 > While a timer is connected (or connecting), the **Timing system** dropdown on **Network** locks to prevent accidental mode switches mid-session. Click **Disconnect** next to the dropdown to unlock it and switch to a different timing system.
+
+## FPVGate Setup
+
+{{< tabs >}}
+  {{< tab name="FPVGate (Network)" >}}
+  ### FPVGate (Network)
+
+  Use **FPVGate (Network)** for FPVGate S3 and **FPVGate C5MK AIO** units. SlapRF connects directly to the gate's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
+
+  1. Connect to your FPVGate unit using one of three links:
+     - **S3 USB-C port (USB-RNDIS)**: Plug a USB-C data cable into the **S3** USB-C port on your FPVGate S3 or C5MK AIO. The gate exposes an HTTP server at `192.168.7.1`.
+     - **Gate Wi-Fi AP**: Join the gate's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The gate listens at `192.168.4.1`.
+     - **Field Wi-Fi LAN**: Join your FPVGate unit(s) to a shared field Wi-Fi router so you can connect multiple gates at once for section splits (`192.168.1.x`).
+  2. Open **Network** and select **FPVGate (Network)** in **Timing system**.
+  3. Click **Discover** to probe `192.168.7.1`, `192.168.4.1`, and your local LAN subnet automatically, or enter the gate IP address and click **Connect**.
+  4. Verify the timer card displays `10-bit C5 · 8 nodes` (for C5MK AIO) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
+  5. Optional: Toggle **Gate LED/Audio** on the timer card to mirror SlapRF race starts and stops to the gate's built-in WS2812 LEDs, speaker, and LCD.
+  {{< /tab >}}
+  {{< tab name="FPVGate (USB)" >}}
+  ### FPVGate (USB)
+
+  Use **FPVGate (USB)** when connecting directly to a standalone **FPVGate C5MK** receiver board (or the **C5** USB-C port on a C5MK AIO running NodeMode firmware) over binary serial `API 36`.
+
+  1. Plug a USB-C data cable into the C5 USB-C port on the board.
+  2. Open **Network** and select **FPVGate (USB)** in **Timing system**.
+  3. Click **Connect USB** next to the dropdown and select the serial port.
+  4. Confirm the device card reports `Connected`, node count, serial RTT, and live `0`-`255` RSSI bars. You can also run `5180`-`5945 MHz` spectrum sweeps and waterfall plots on **Debug**.
+  {{< /tab >}}
+{{< /tabs >}}
 
 ## RotorHazard Setup
 
@@ -71,8 +102,8 @@ Open **Network** in the native SlapRF desktop or Android app and select your har
 
 ## Multi-Unit Courses & Section Splits
 
-Most clubs place one 8-channel RotorHazard or LapRF 8-Way timer at the Start / Finish gate. If you connect two or more RotorHazard or LapRF timers at once, open your **Practice** session or **Race** workspace, select the **Track** tab, and drag each unit onto the track line in flight order to record `S1`, `S2`, and `S3` section splits. For cable-free split gates across a field without running LAN cables or Raspberry Pis to each gate, use battery-powered [SlapRF DIY Timers](../../hardware/parts-and-assembly/).
+Most clubs place one 8-channel FPVGate, RotorHazard, or LapRF 8-Way timer at the Start / Finish gate. If you connect two or more FPVGate, RotorHazard, or LapRF timers at once, open your **Practice** session or **Race** workspace, select the **Track** tab, and drag each unit onto the track line in flight order to record `S1`, `S2`, and `S3` section splits. For cable-free split gates across a field without running LAN routers to each gate, use battery-powered [SlapRF DIY Timers](../../hardware/parts-and-assembly/).
 
 ## LapRF 8-Way Emulator
 
-When timing with SlapRF DIY hardware or RotorHazard on Windows, macOS, Linux, or Android, open **Settings -> LapRF 8-Way emulator** to host a local ImmersionRC LapRF 8-Way `TCP :5403` server. External LapRF-compatible race software (such as LiveTime) and broadcast overlays can connect to port `5403` to receive live crossings from SlapRF in real time. (The emulator hides automatically while **LapRF 8-Way (Network)** or **LapRF 8-Way (USB)** is active so port `5403` never loops back into itself.)
+When timing with SlapRF DIY hardware, FPVGate, or RotorHazard on Windows, macOS, Linux, or Android, open **Settings -> LapRF 8-Way emulator** to host a local ImmersionRC LapRF 8-Way `TCP :5403` server. External LapRF-compatible race software (such as LiveTime) and broadcast overlays can connect to port `5403` to receive live crossings from SlapRF in real time. (The emulator hides automatically while **LapRF 8-Way (Network)** or **LapRF 8-Way (USB)** is active so port `5403` never loops back into itself.)
