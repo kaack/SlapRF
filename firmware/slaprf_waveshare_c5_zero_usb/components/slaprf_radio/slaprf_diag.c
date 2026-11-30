@@ -810,6 +810,15 @@ void slaprf_diag_forward_hub_frame(const void *frame, uint32_t len) {
 static void handle_command(char *line) {
     while (*line == ' ') line++;
     if (line[0] == '\0') return;
+    if (strcmp(line, "DETACH") == 0) {
+        s_live = 0;
+        s_scan_live = false;
+        s_log = false;
+        s_hub_usb_stream = false;
+        s_host_attached = false;
+        s_tx_drops = 0;
+        return;
+    }
     s_last_cmd_us = esp_timer_get_time();
     s_host_attached = true;
     if (s_cfg && s_cfg[CFG_OFF_ROLE] == 1) {
@@ -1009,10 +1018,6 @@ static void status_push_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (!s_host_attached && !usb_serial_jtag_ll_txfifo_writable()) {
-            // Flush any ROM boot bytes left in the 64-byte EP1 IN FIFO before USB enumeration completed.
-            usb_serial_jtag_ll_txfifo_flush();
-        }
         if (s_host_attached && !s_scan_live) {
             send_status();
         }

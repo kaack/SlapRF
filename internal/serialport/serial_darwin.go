@@ -98,12 +98,6 @@ func openUSBSerialPort(portName string, baud int) (firmware.SerialPort, error) {
 		return nil, fmt.Errorf("configure serial port %s: %w", portName, cfgErr)
 	}
 
-	// Ensure initial DTR=0, RTS=0 in a single atomic TIOCMSET without pulsing reset.
-	if status, mErr := unix.IoctlGetInt(fd, unix.TIOCMGET); mErr == nil {
-		status &^= unix.TIOCM_DTR | unix.TIOCM_RTS
-		_ = unix.IoctlSetPointerInt(fd, unix.TIOCMSET, status)
-	}
-
 	return &darwinSerialPort{
 		fd:    fd,
 		wakeR: pipeFds[0],

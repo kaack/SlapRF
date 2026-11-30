@@ -563,6 +563,8 @@ async function pauseServerConnection(): Promise<ServerHold> {
 /** Hands the boards back to the SlapRF Server if it held them before the flasher action. */
 async function resumeServerConnection(hold: ServerHold): Promise<void> {
   if (hold.slots.length === 0 || !capabilitiesSnapshot().portable) return;
+  // Let the OS finish releasing the WebSerial interface handle before the Go server re-opens it.
+  await sleep(300);
   await Promise.all(
     hold.slots.map(async ({ slotIndex, portName }) => {
       const slot = usbPool.slots[slotIndex];
@@ -656,7 +658,7 @@ export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 12
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   const chunks: Uint8Array[] = [];
   let total = 0;
-  const query = new TextEncoder().encode("\nSTATUS?\nSLAPRF?\n");
+  const query = new TextEncoder().encode("\nSTATUS?\nSLAPRF?\nDETACH\n");
   const send = async () => {
     const w = port.writable?.getWriter();
     if (!w) return;

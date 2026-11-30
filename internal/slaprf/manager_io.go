@@ -417,6 +417,12 @@ func (m *Manager) closeSlotInternal(slot *connSlot, clearPortName bool) error {
 	if openCancel != nil {
 		openCancel()
 	}
+	if port != nil && m.tr.Name() == "usb" {
+		slot.writeMu.Lock()
+		_, _ = port.Write([]byte("DETACH\n"))
+		slot.writeMu.Unlock()
+		time.Sleep(25 * time.Millisecond)
+	}
 	if cancel != nil {
 		cancel()
 	}
@@ -513,7 +519,6 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 	for time.Now().Before(deadline) {
 		slot.mu.Lock()
 		connected := slot.port != nil
-		port := slot.port
 		st := slot.lastStatus
 		rom := slot.sawRomBootloader
 		authRej := slot.authRejected
@@ -536,14 +541,11 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		}
 		if rom && !rebootedOnce && m.traits.SupportsROMBootloaderReset {
 			rebootedOnce = true
-			slot.mu.Lock()
-			slot.sawRomBootloader = false
-			slot.mu.Unlock()
-			firmware.RebootESP32C5IntoApp(port)
-			time.Sleep(850 * time.Millisecond)
-			deadline = time.Now().Add(1500 * time.Millisecond)
-			first = true
-			continue
+			if m.rebootAndReopenROMPort(slot) {
+				deadline = time.Now().Add(1500 * time.Millisecond)
+				first = true
+				continue
+			}
 		}
 		cmd := "STATUS?"
 		if first {
@@ -575,20 +577,77 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		if hasAny {
 			return stNow, nil
 		}
-		if m.traits.SupportsROMBootloaderReset && !rebootedOnce && time.Now().Add(200*time.Millisecond).After(deadline) {
-			rebootedOnce = true
-			slot.mu.Lock()
-			slot.sawRomBootloader = false
-			slot.mu.Unlock()
-			firmware.RebootESP32C5IntoApp(port)
-			time.Sleep(850 * time.Millisecond)
-			deadline = time.Now().Add(1500 * time.Millisecond)
-			first = true
-			continue
-		}
 		time.Sleep(80 * time.Millisecond)
 	}
 	return nil, errors.New("status probe timed out")
+}
+
+// rebootAndReopenROMPort resets an ESP32-C5 caught in ROM download mode back into its SPI flash app,
+// then closes the invalidated USB-Serial/JTAG file descriptor, waits for USB re-enumeration, and
+// re-opens the serial port with a fresh read loop.
+func (m *Manager) rebootAndReopenROMPort(slot *connSlot) bool {
+	slot.mu.Lock()
+	mySeq := slot.openSeq
+	portName := slot.portName
+	oldPort := slot.port
+	oldCancel := slot.cancel
+	oldDone := slot.doneCh
+	slot.sawRomBootloader = false
+	slot.mu.Unlock()
+	if oldPort == nil || portName == "" {
+		return false
+	}
+	firmware.RebootESP32C5IntoApp(oldPort)
+	if oldCancel != nil {
+		oldCancel()
+	}
+	_ = oldPort.Close()
+	if oldDone != nil {
+		select {
+		case <-oldDone:
+		case <-time.After(400 * time.Millisecond):
+		}
+	}
+	time.Sleep(950 * time.Millisecond)
+
+	var newPort firmware.SerialPort
+	var openErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		slot.mu.Lock()
+		aborted := slot.openSeq != mySeq
+		slot.mu.Unlock()
+		if aborted {
+			return false
+		}
+		openCtx, openCancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		newPort, openErr = m.tr.Open(openCtx, portName, nil)
+		openCancel()
+		if openErr == nil && newPort != nil {
+			break
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if openErr != nil || newPort == nil {
+		return false
+	}
+	_ = newPort.SetReadTimeout(120 * time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	doneCh := make(chan struct{})
+
+	slot.mu.Lock()
+	if slot.openSeq != mySeq {
+		slot.mu.Unlock()
+		cancel()
+		_ = newPort.Close()
+		return false
+	}
+	slot.port = newPort
+	slot.cancel = cancel
+	slot.doneCh = doneCh
+	slot.mu.Unlock()
+
+	go m.runSlotLoops(ctx, slot, newPort, portName, doneCh)
+	return true
 }
 
 // SendCommand writes an ASCII command line to `slotIndex`'s open transport stream.
