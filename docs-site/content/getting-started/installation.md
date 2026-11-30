@@ -10,14 +10,14 @@ Download the latest native SlapRF release from [GitHub Releases](https://github.
 
 ## Verified Platforms
 
-| Platform / Device | Bluetooth Hub | USB-C Hub | USB Flasher | LAN Timers | Verified Environment & Notes |
+| Platform | BLE | USB | Flasher | LAN | Verified Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| Android (`ARM64` Phone / Tablet) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Android (`arm64-v8a` APK); use a USB-C OTG data cable for USB Hub and in-app Flasher. |
-| iOS / iPadOS (`ARM64` iPhone / iPad) | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified on iPad (`A16`, iPadOS); free sideload (`slaprf-ios-arm64.ipa` on iOS/iPadOS 16.0+ via Sideloadly, SideStore, or Xcode). |
+| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (`arm64-v8a` APK). Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
+| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified on iPadOS `16.0+` (`slaprf-ios-arm64.ipa` free sideload via Sideloadly, SideStore, or Xcode). |
 | Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Windows 11 (`slaprf-windows-amd64.exe`, `WinRT` Bluetooth LE and `COM` serial). |
-| macOS (`Apple Silicon`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Apple Silicon (`slaprf-macos-arm64`, `CoreBluetooth` and `/dev/cu.usbmodem*`); Intel (`amd64`) binary also built in CI. |
-| Linux Desktop (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Ubuntu `x86_64` (`slaprf-linux-amd64`, `BlueZ` and `/dev/ttyACM*`). |
-| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Raspberry Pi 4 Model B (`Raspberry Pi OS 64-bit`); requires `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
+| macOS (`Apple Silicon`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Apple Silicon (`slaprf-macos-arm64`, `CoreBluetooth` and `/dev/cu.usbmodem*`); Intel (`amd64`) also built. |
+| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Ubuntu `x86_64` (`slaprf-linux-amd64`, `BlueZ` and `/dev/ttyACM*`). |
+| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Raspberry Pi 4 Model B (`64-bit` OS); use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
 
 <div class="doc-status-legend not-prose" aria-label="Platform support legend">
   <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
@@ -35,7 +35,7 @@ Download the latest native SlapRF release from [GitHub Releases](https://github.
   3. Open **SlapRF**. The app runs the Go timing engine locally on your device with offline storage, spoken callouts, Bluetooth LE, and USB OTG serial support.
 
   > [!TIP]
-  > You can flash XIAO ESP32-C5 boards directly from your Android phone or tablet using the built-in **Flasher** screen in the SlapRF app over a USB-C data cable.
+  > You can flash `ESP32-C5` gate timers directly from your Android phone or tablet using the built-in **Flasher** screen in the SlapRF app over a USB-C data cable.
   {{< /tab >}}
   {{< tab name="iOS / iPadOS" >}}
   ### iOS and iPadOS (Free Sideload)
@@ -55,7 +55,7 @@ Download the latest native SlapRF release from [GitHub Releases](https://github.
   ```
 
   #### Supported Hardware on iPhone and iPad
-  - **SlapRF Bluetooth Hub (`slaprf-xiao-c5-ble.bin`)**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
+  - **SlapRF Bluetooth Hub**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
   - **SlapRF PoE Ethernet Bridge (`:5480`)**: Connect your iPhone or iPad to the same Wi-Fi LAN (or plug in a USB-C Ethernet adapter), select **SlapRF (Network)**, and tap **Connect**.
   - **Direct USB-C Serial**: iOS omits generic `CDC-ACM` serial drivers, so direct USB Hub links and USB firmware flashing are hidden in the iOS app. Flash boards once from Chrome, Edge, Opera, or Android before pairing on iOS.
   {{< /tab >}}
@@ -103,7 +103,7 @@ Download the latest native SlapRF release from [GitHub Releases](https://github.
      ```bash
      sudo usermod -aG dialout $USER
      ```
-     To grant immediate access on XIAO ESP32-C5 (`303a:1001`) without logging out, add a `udev` rule ordered before `73-seat-late.rules`:
+     To grant immediate access on `ESP32-C5` boards (`303a:1001`) without logging out, add a `udev` rule ordered before `73-seat-late.rules`:
      ```bash
      echo 'SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="303a", ENV{ID_MODEL_ID}=="1001", MODE="0660", GROUP="dialout", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-slaprf-esp32c5.rules
      sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=tty
@@ -128,9 +128,9 @@ Download the latest native SlapRF release from [GitHub Releases](https://github.
 
   > [!IMPORTANT]
   > **Raspberry Pi 4 + Bluetooth Hub (`slaprf_ble`) Requirements:**
-  > - **Do not enable `2.4 GHz` Wi-Fi on the Pi.** The Raspberry Pi 4 shares one `CYW43455` radio and PCB antenna between `2.4 GHz` Wi-Fi and Bluetooth LE. Connect the Pi via **`5 GHz` Wi-Fi or Ethernet** (or connect the Hub over USB-C with `slaprf-xiao-c5.bin` if only `2.4 GHz` Wi-Fi is available).
+  > - **Do not enable `2.4 GHz` Wi-Fi on the Pi.** The Raspberry Pi 4 shares one `CYW43455` radio and PCB antenna between `2.4 GHz` Wi-Fi and Bluetooth LE. Connect the Pi via **`5 GHz` Wi-Fi or Ethernet** (or connect the Hub over USB-C if only `2.4 GHz` Wi-Fi is available).
   > - **Keep `30 cm` to `1 m` (`1` to `3 ft`) between the Pi and the Hub.** Placing the Hub antenna right beside the unshielded Raspberry Pi board saturates its `2.4 GHz` receiver and prevents Bluetooth connections.
-  > - **Power the Pi from a dedicated `5 V / 3 A` USB-C supply.** Do not power the Pi and XIAO timers from the same USB hub.
+  > - **Power the Pi from a dedicated `5 V / 3 A` USB-C supply.** Do not power the Pi and gate timers from the same USB hub.
   {{< /tab >}}
 {{< /tabs >}}
 

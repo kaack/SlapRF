@@ -16,8 +16,8 @@ Install the [SlapRF Timing Application](../../getting-started/installation) on y
 ### Select & Connect Hub
 
 Open **Network** and choose your mode in the **Timing system** dropdown:
-- **SlapRF (Bluetooth)**: Power `H1` (`slaprf-xiao-c5-ble.bin`) at the Start / Finish gate, click **Pair Device** (or **Connect** for a previously paired Hub), and select your Hub.
-- **SlapRF (USB)**: Plug `H1` (`slaprf-xiao-c5.bin`) into your phone or computer over USB-C (with `T1` powered at Start / Finish, or `H1` placed directly at the gate) and click **Connect USB**.
+- **SlapRF (Bluetooth)**: Power `H1` at the Start / Finish gate, click **Pair Device** (or **Connect** for a previously paired Hub), and select your Hub.
+- **SlapRF (USB)**: Plug `H1` into your phone or computer over USB-C (with `T1` powered at Start / Finish, or `H1` placed directly at the gate) and click **Connect USB**.
 
 Confirm the connected timer chip shows a green live indicator.
 

@@ -737,13 +737,15 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   width: 1%;
 }
 
-/* Centered icon/status columns: shrink-wrap to header/icon */
+/* Centered icon/status columns: tight horizontal padding so checkmark matrices stay compact */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[style*="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[style*="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th[align="center"],
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[align="center"] {
   text-align: center !important;
   vertical-align: middle !important;
+  padding-left: 0.52rem !important;
+  padding-right: 0.52rem !important;
   width: 1%;
   white-space: nowrap;
 }
@@ -838,8 +840,8 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 21px;
+  height: 21px;
   border-radius: 999px;
   vertical-align: middle;
 }

@@ -4,7 +4,7 @@ linkTitle: AI Detection & Training
 weight: 3
 ---
 
-SlapRF supports two gate crossing detection modes for Seeed Studio XIAO ESP32-C5 timers: an on-device **AI** neural detector and a traditional **DSP** (`Enter` and `Exit` dBm threshold) detector. You can switch between both modes at any time from the **Track** tab in **Practice** or **Races**.
+SlapRF supports two gate crossing detection modes for `ESP32-C5` gate timers: an on-device **AI** neural detector and a traditional **DSP** (`Enter` and `Exit` dBm threshold) detector. You can switch between both modes at any time from the **Track** tab in **Practice** or **Races**.
 
 ## AI vs. DSP Detection
 

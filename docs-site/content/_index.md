@@ -13,7 +13,7 @@ SlapRF consists of two parts that you can use together or separately:
 | Component | Summary |
 | :--- | :--- |
 | SlapRF App | Native timing and race control app for Android, iOS, iPadOS, Windows, macOS, and Linux. |
-| SlapRF Hardware | DIY 5.8 GHz gate timers built from Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero boards with zero soldering or custom PCBs. |
+| SlapRF Hardware | DIY 5.8 GHz gate timers built from off-the-shelf `ESP32-C5` boards with zero soldering or custom PCBs. |
 
 > [!IMPORTANT]
 > The SlapRF Timing Application and SlapRF Gate Hardware are tuned to work together, especially for wireless multi-gate section split timing. Support for RotorHazard and ImmersionRC LapRF 8-Way is included for pilots and clubs who already own those systems.
@@ -40,6 +40,6 @@ SlapRF consists of two parts that you can use together or separately:
 
 | Timing System | Bluetooth | USB | LAN | Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
+| SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. DIY `ESP32-C5` Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge/) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
 | RotorHazard | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to RotorHazard servers over Wi-Fi / Ethernet (`HTTP` / `Socket.IO` `:5000`) or standalone RotorHazard USB serial nodes (`115200` / `921600` baud). |
 | LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC LapRF 8-Way pucks over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |
