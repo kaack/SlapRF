@@ -152,16 +152,17 @@ func TestComponent_TrackEditorDragGateOffToUnassignedAndBack(t *testing.T) {
 	})
 	trackCard := h.Page.Locator(`[data-slot="track"]`).First()
 	h.MustBeVisible(trackCard, "TrackEditor card")
-	initialTrackBox, err := trackCard.BoundingBox()
-	if err != nil || initialTrackBox == nil {
-		t.Fatalf("BoundingBox initialTrackBox: %v", err)
-	}
 
 	// Drag the last gate circle down onto [data-unassigned-tray] to unassign it from the track.
 	lastCircle := items.Nth(3).Locator(`.gate-node-circle`).First()
 	tray := h.Page.Locator(`[data-unassigned-tray]`).First()
 	h.MustBeVisible(lastCircle, "4th gate circle")
 	h.MustBeVisible(tray, "Unassigned Timers tray")
+	_, _ = h.Page.Evaluate(`() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
+	initialTrackBox, err := trackCard.BoundingBox()
+	if err != nil || initialTrackBox == nil {
+		t.Fatalf("BoundingBox initialTrackBox: %v", err)
+	}
 
 	cBox, err := lastCircle.BoundingBox()
 	if err != nil || cBox == nil {
