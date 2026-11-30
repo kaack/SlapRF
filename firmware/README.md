@@ -21,15 +21,13 @@ All `ESP32-C5` images run `500 Hz` on-chip multi-pass `5.8 GHz` sweeps (`5` pass
 
 ```text
 firmware/
-  slaprf_xiao_c5_usb/               Seeed XIAO ESP32-C5 USB Hub & Spoke (uses ../components)
-  slaprf_xiao_c5_ble/               Seeed XIAO ESP32-C5 Bluetooth Hub (uses ../components_ble)
-  slaprf_waveshare_c5_zero_usb/     Waveshare ESP32-C5-Zero USB Hub & Spoke (isolated components)
-  slaprf_waveshare_c5_zero_ble/     Waveshare ESP32-C5-Zero Bluetooth Hub (isolated components)
-  slaprf_waveshare_c5_wifi6_kit_usb/ Waveshare ESP32-C5-WIFI6-KIT USB Hub & Spoke (isolated components)
-  slaprf_waveshare_c5_wifi6_kit_ble/ Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (isolated components)
+  slaprf_xiao_c5_usb/               Seeed XIAO ESP32-C5 USB Hub & Spoke (components/slaprf_radio)
+  slaprf_xiao_c5_ble/               Seeed XIAO ESP32-C5 Bluetooth Hub (components/slaprf_ble_link)
+  slaprf_waveshare_c5_zero_usb/     Waveshare ESP32-C5-Zero USB Hub & Spoke (components/slaprf_radio)
+  slaprf_waveshare_c5_zero_ble/     Waveshare ESP32-C5-Zero Bluetooth Hub (components/slaprf_ble_link)
+  slaprf_waveshare_c5_wifi6_kit_usb/ Waveshare ESP32-C5-WIFI6-KIT USB Hub & Spoke (components/slaprf_radio)
+  slaprf_waveshare_c5_wifi6_kit_ble/ Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (components/slaprf_ble_link)
   slaprf_p4_poe_bridge/             Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4)
-  components/slaprf_radio/          XIAO shared 5.8 GHz sensing, ESP-NOW link, USB console
-  components_ble/slaprf_ble_link/   XIAO NimBLE GATT link, Claim-on-Pair AUTH, ESP-NOW Hub link
   tools/                            CI and local build / flash / verification scripts
 ```
 
@@ -60,8 +58,8 @@ bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
 
 # Seeed Studio XIAO ESP32-C5 (USB + BLE)
-(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_usb && bash ../tools/ci_build.sh slaprf-xiao-c5.bin && cp build/slaprf-xiao-c5.bin ../../web/firmware/)
-(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_ble && bash ../tools/ci_build.sh slaprf-xiao-c5-ble.bin && cp build/slaprf-xiao-c5-ble.bin ../../web/firmware/)
+bash firmware/tools/build_local_xiao_c5_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_xiao_c5_ble.sh [/dev/ttyACM0]
 
 # Waveshare ESP32-P4 PoE Bridge
 bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]
@@ -91,7 +89,7 @@ firmware\tools\build_local_waveshare_c5_wifi6_kit_ble.ps1 [-FlashPort COM5]
 
 ## 5.8 GHz Sensing on the ESP32-C5
 
-[`components/slaprf_radio/slaprf_rf58.c`](components/slaprf_radio/slaprf_rf58.c) measures `5.8 GHz` VTX signal strength using the `ESP32-C5` ADC capture engine (hardware facts documented in [FPVGateC5MK `docs/RADIO_INTERNALS.md`](https://github.com/LouisHitchcock/FPVGateC5MK/blob/main/docs/RADIO_INTERNALS.md)):
+[`slaprf_xiao_c5_usb/components/slaprf_radio/slaprf_rf58.c`](slaprf_xiao_c5_usb/components/slaprf_radio/slaprf_rf58.c) measures `5.8 GHz` VTX signal strength using the `ESP32-C5` ADC capture engine (hardware facts documented in [FPVGateC5MK `docs/RADIO_INTERNALS.md`](https://github.com/LouisHitchcock/FPVGateC5MK/blob/main/docs/RADIO_INTERNALS.md)):
 
 - **Raw ADC capture:** `adctrig` (`CONFIG_ESP_PHY_ENABLE_CERT_TEST=y`) writes 10-bit I/Q samples at `80 MS/s` into SRAM at `0x40830000`. The `128 KiB` SRAM bank `0x40820000` to `0x4083FFFF` is reserved from the heap.
 - **Fast hops:** `phy_set_chanfreq(5180, 1)` calibrates the `5 GHz` band once at boot; each channel hop moves the PLL with `phy_set_rf_freq_offset` at fixed RX gain (`force_rx_gain`).

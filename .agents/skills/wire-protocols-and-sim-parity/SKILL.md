@@ -14,7 +14,7 @@ SlapRF's simulator runs its simulated Hub and Spoke timers through the **exact s
 ## 1. SlapRF Binary Wire Protocol (`WIRE_PROTO_VER = 2`)
 
 ### Frame Types (`0xC5` Magic Byte 0, XOR CRC8 in Final Byte)
-Defined across C (`firmware/components/slaprf_radio/` & `firmware/components_ble/slaprf_ble_link/`) and Go (`internal/ingest/hub_frames.go`, `internal/firmware/`):
+Defined across C (`firmware/slaprf_*_usb/components/slaprf_radio/` & `firmware/slaprf_*_ble/components/slaprf_ble_link/`) and Go (`internal/ingest/hub_frames.go`, `internal/firmware/`):
 
 - `0xC5 0x5A` **HELLO (`36` bytes)**: `[magic0, magic1, slot, role, fp_u32_le, rsv, sweep_hz, label[24], rsv, crc8]`
 - `0xC5 0x5B` **JOIN (`34` bytes, `spoke_join_frame_t`)**: Spoke join request over 2.4 GHz ESP-NOW
@@ -47,7 +47,7 @@ Shared by `firmware/`, `internal/firmware/image.go` (`PatchImage`, `RepairAppIma
 ## 3. Hardware Transport Packages, BLE Hub GATT & Android Shims
 
 When changing BLE Hub GATT characteristics, MTU framing, Claim-on-Pair `AUTH`, or USB serial control lines:
-- **Firmware**: `firmware/components_ble/slaprf_ble_link/` & `docs/ble-hub-protocol.md`
+- **Firmware**: `firmware/slaprf_*_ble/components/slaprf_ble_link/` & `docs/ble-hub-protocol.md`
 - **OS Serial Primitive**: `internal/serialport/` (`go.bug.st/serial` + `/dev/serial/by-id` enrichment on Linux)
 - **SlapRF Transports**: `internal/slaprf/` (`Manager`, `KnownTimerRegistry`), `internal/slaprf/usb/`, and `internal/slaprf/bluetooth/` (`ble_port.go`, `ports_ble_desktop.go`, `ble_adapter_linux.go`)
 - **External USB Transports**: `internal/laprf/usb/` and `internal/rotorhazard/usb/`

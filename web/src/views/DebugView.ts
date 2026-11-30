@@ -106,7 +106,7 @@ function fmtWallTimeMs(ms: number): string {
  * status + 5-min health sparklines, live 5.8 GHz readings per channel, signal-over-time 50 Hz
  * recorder with per-channel noise statistics, canvas spectrum scan + scrolling waterfall with
  * 5 GHz Wi-Fi UNII / Raceband overlays, restart / boot-log capture, and the timer's own log.
- * Firmware side: firmware/components/slaprf_radio/slaprf_diag.c. Spec: docs/DEBUG_PAGE.md.
+ * Firmware side: firmware/slaprf_*_usb/components/slaprf_radio/slaprf_diag.c. Spec: docs/DEBUG_PAGE.md.
  */
 export class DebugView extends Component {
   private console: TimerConsole;

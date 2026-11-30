@@ -83,7 +83,7 @@ flowchart TB
 
 ## 3. XIAO ESP32-C5 5.8 GHz SDR & Time-Division Schedule
 
-Each Seeed Studio XIAO ESP32-C5 uses its 5 GHz wideband receiver path ([`slaprf_rf58.c`](../firmware/components/slaprf_radio/slaprf_rf58.c)) to measure in-band power across up to 8 configured pilot frequencies (`slot_freqs_mhz[0..7]`, defaulting to Raceband `5658` to `5917 MHz`). During each 10 ms tick, the radio runs 5 ping-pong passes (`500 Hz` raw rate) and combines them with an outlier-rejecting trimmed linear mean into one `0.5 dB` sample per active channel (`100 Hz` output rate).
+Each `ESP32-C5` timer uses its 5 GHz wideband receiver path ([`slaprf_rf58.c`](../firmware/slaprf_xiao_c5_usb/components/slaprf_radio/slaprf_rf58.c)) to measure in-band power across up to 8 configured pilot frequencies (`slot_freqs_mhz[0..7]`, defaulting to Raceband `5658` to `5917 MHz`). During each 10 ms tick, the radio runs 5 ping-pong passes (`500 Hz` raw rate) and combines them with an outlier-rejecting trimmed linear mean into one `0.5 dB` sample per active channel (`100 Hz` output rate).
 
 ### Why Time-Division Multiplexing Is Required
 

@@ -40,8 +40,8 @@ bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
 
 # 2. Seeed Studio XIAO ESP32-C5 (USB + Bluetooth Hub)
-(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_usb && bash ../tools/ci_build.sh slaprf-xiao-c5.bin && cp build/slaprf-xiao-c5.bin ../../web/firmware/)
-(. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_ble && bash ../tools/ci_build.sh slaprf-xiao-c5-ble.bin && cp build/slaprf-xiao-c5-ble.bin ../../web/firmware/)
+bash firmware/tools/build_local_xiao_c5_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_xiao_c5_ble.sh [/dev/ttyACM0]
 
 # 3. Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4 via ~/esp/esp-idf v5.5.6)
 bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]
