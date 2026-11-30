@@ -35,14 +35,14 @@ Bill of Materials
 	<meta itemprop="name" content="PoE Ethernet Bridge">
 	<meta itemprop="description" content="Place Hub H1 directly at the Start / Finish gate up to 100 m (328 ft) away using a single Ethernet cable for both power and data. A Waveshare ESP32-P4-WIFI6-POE-ETH board powers H1 over USB-A with no battery needed at the gate, while optional Spoke timers (T1 through T6) link wirelessly to H1 as usual.
 Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any standard 802.3af PoE switch or inline PoE injector powers the gate continuously all day.">
-	<meta itemprop="wordCount" content="458">
+	<meta itemprop="wordCount" content="542">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="PoE Ethernet Bridge">
 	<meta name="twitter:description" content="Place Hub H1 directly at the Start / Finish gate up to 100 m (328 ft) away using a single Ethernet cable for both power and data. A Waveshare ESP32-P4-WIFI6-POE-ETH board powers H1 over USB-A with no battery needed at the gate, while optional Spoke timers (T1 through T6) link wirelessly to H1 as usual.
 Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any standard 802.3af PoE switch or inline PoE injector powers the gate continuously all day.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" as="style" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
-    <link href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" rel="stylesheet" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" as="style" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
+    <link href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" rel="stylesheet" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
 
   
 
@@ -65,14 +65,22 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
       var m = localStorage.getItem("color-theme");
       document.documentElement.dataset.docThemeMode =
         m === "light" || m === "dark" ? m : "system";
+      var qb = new URLSearchParams(location.search).get("board");
+      var sb = qb || localStorage.getItem("slaprf.flasher.board");
+      document.documentElement.dataset.docBoard =
+        sb === "waveshare_c5_zero" || sb === "waveshare_c5_wifi6_kit" ? sb : "xiao_c5";
+      if (qb === "xiao_c5" || qb === "waveshare_c5_zero" || qb === "waveshare_c5_wifi6_kit") {
+        localStorage.setItem("slaprf.flasher.board", qb);
+      }
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
+      document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.3e674a594d9dfe298fe14e49bb2c226db3877e4171bab9cc9f1af26c1fc0dac7.js" integrity="sha256-PmdKWU2d/imP4U5JuywibbOHfkFxurnMnxrybB/A2sc="></script><meta
+  <script defer src="/docs/js/theme-switch.39e13a0c6ce42cae2dac9f9f571622ed1b4adfd7b1064444e7fb005c5008d1a1.js" integrity="sha256-OeE6DGzkLK4trJ&#43;fVxYi7RtK39exBkRE5/sAXFAI0aE="></script><meta
   data-slaprf-flasher-config="1"
   data-firmware-base="/firmware"
-  data-css-url="/docs/js/docs-flasher.css?v=1795985711"
+  data-css-url="/docs/js/docs-flasher.css?v=1796032703833255040"
 />
 <template id="slaprf-docs-flasher-template">
   <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="SlapRF Firmware Flasher">
@@ -84,10 +92,8 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
           <div class="df-modal-heading">
             <div class="df-modal-title-row">
               <span class="df-modal-title">SlapRF Firmware Flasher</span>
-              <span class="df-pill df-pill-accent mono" data-df-version="1"></span>
-              <span class="df-pill mono">WebSerial · USB-C</span>
             </div>
-            <div class="df-modal-subtitle">Seeed Studio XIAO ESP32-C5 &amp; Waveshare ESP32-P4 PoE Bridge</div>
+            <div class="df-modal-subtitle">ESP32-C5 Gate Timers &amp; Waveshare ESP32-P4 PoE Bridge</div>
           </div>
         </div>
         <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="Close flasher"></button>
@@ -99,7 +105,7 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
   </div>
 </template>
 
-<script src="/docs/js/docs-flasher.js?v=1795985711" defer></script></head>
+<script src="/docs/js/docs-flasher.js?v=1796032703833255040" defer></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -219,6 +225,16 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -286,6 +302,12 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
                 href="#setup"
                 class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
               >Setup</a>
+            </li>
+          <li>
+              <a
+                href="#recommended-case"
+                class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
+              >Recommended Case</a>
             </li>
           </ul>
   
@@ -499,6 +521,16 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
     </a>
   </div>
               
@@ -759,6 +791,10 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
         <a class="hx:ltr:pl-4 hx:rtl:pr-4 hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#connect-in-slaprf">Connect in SlapRF
         </a>
+      </li>
+      <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
+        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#recommended-case">Recommended Case
+        </a>
       </li></ul></div>
 </nav>
     <article class="hx:w-full hx:break-words hx:flex hx:min-h-[calc(100vh-var(--hextra-navbar-height))] hx:min-w-0 hx:justify-center hx:pb-8 hx:pr-[calc(env(safe-area-inset-right)-1.5rem)]">
@@ -801,49 +837,48 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
 					<td style="text-align: left">Bridges Hub <code>H1</code> on USB-A to <code>100 Mbps</code> Ethernet with integrated onboard <code>802.3af</code> PoE power (<code>SKU 32832</code> Basic Kit).</td>
 					<td style="text-align: left"><a href="https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832" target="_blank" rel="noopener">Waveshare<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a><br/><a href="https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a><br/><a href="https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/?tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a><br/><a href="https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH" target="_blank" rel="noopener">Board Docs<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
-					<td style="text-align: right">$24.99 - $30.00</td>
+					<td style="text-align: right">$25 - $30</td>
 			</tr>
 			<tr>
-					<td style="text-align: left">XIAO ESP32-C5</td>
-					<td style="text-align: left">Hub <code>H1</code> timer at the Start / Finish gate (flashed with the standard USB Hub image; includes snap-on U.FL antenna).</td>
-					<td style="text-align: left"><a href="https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html" target="_blank" rel="noopener">Seeed Studio<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left">ESP32-C5 Gate Timer</td>
+					<td style="text-align: left">Hub <code>H1</code> timer at the Start / Finish gate (<code>XIAO ESP32-C5</code>, <code>ESP32-C5-Zero</code>, or <code>ESP32-C5-WIFI6-KIT</code> flashed as a USB Hub).</td>
+					<td style="text-align: left"><a href="../parts-and-assembly/">Parts &amp; Assembly</a></td>
+					<td style="text-align: right">$6.90 - $9.99</td>
+			</tr>
+			<tr>
+					<td style="text-align: left">Short USB-A to USB-C</td>
+					<td style="text-align: left">Data cable connecting the bridge&rsquo;s USB-A port to Hub <code>H1</code> (<code>USB</code> port on <code>C5-WIFI6-KIT</code>).</td>
+					<td style="text-align: left"><a href="https://www.amazon.com/s?k=short&#43;usb-a&#43;to&#43;usb-c&#43;data&#43;cable&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">USB-A to USB-C<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
-					<td style="text-align: right">$6.90</td>
+					<td style="text-align: right">$5 - $8</td>
 			</tr>
 			<tr>
-					<td style="text-align: left">Short USB-A to USB-C Cable</td>
-					<td style="text-align: left">Data cable connecting the bridge&rsquo;s USB-A port to the XIAO ESP32-C5 USB-C port.</td>
-					<td style="text-align: left"><a href="https://www.amazon.com/s?k=short&#43;usb-a&#43;to&#43;usb-c&#43;data&#43;cable" target="_blank" rel="noopener">Short USB-A to USB-C<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
- <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a></td>
-					<td style="text-align: right">$5.00 - $8.00</td>
-			</tr>
-			<tr>
-					<td style="text-align: left">802.3af PoE Switch or Injector</td>
+					<td style="text-align: left">802.3af PoE Switch / Injector</td>
 					<td style="text-align: left">Supplies power and network connectivity from the pilot bench over one Ethernet cable.</td>
-					<td style="text-align: left"><a href="https://www.amazon.com/s?k=5&#43;port&#43;802.3af&#43;poe&#43;switch" target="_blank" rel="noopener">PoE Switch<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left"><a href="https://www.amazon.com/s?k=5&#43;port&#43;802.3af&#43;poe&#43;switch&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">PoE Switch<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a><br/><a href="https://www.amazon.com/s?k=802.3af&#43;poe&#43;injector" target="_blank" rel="noopener">PoE Injector<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a><br/><a href="https://www.amazon.com/s?k=802.3af&#43;poe&#43;injector&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">PoE Injector<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
-					<td style="text-align: right">$15.00 - $28.00</td>
+					<td style="text-align: right">$15 - $28</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Cat5e or Cat6 Cable</td>
 					<td style="text-align: left">Runs power and <code>100 Mbps</code> Ethernet between the pilot bench and the Start / Finish gate (up to <code>100 m</code>).</td>
-					<td style="text-align: left"><a href="https://www.amazon.com/s?k=outdoor&#43;cat6&#43;ethernet&#43;cable" target="_blank" rel="noopener">Outdoor Cat6 Cable<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left"><a href="https://www.amazon.com/s?k=outdoor&#43;cat6&#43;ethernet&#43;cable&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Outdoor Cat6<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
-					<td style="text-align: right">$10.00 - $25.00</td>
+					<td style="text-align: right">$10 - $25</td>
 			</tr>
 	</tbody>
 </table>
+<p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 <h2 data-hextra-search-id="setup">Setup<span class="hx:absolute hx:-mt-20" id="setup"></span>
     <a href="#setup" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]">
 <h3 data-hextra-search-id="flash-the-poe-bridge">Flash the PoE Bridge<span class="hx:absolute hx:-mt-20" id="flash-the-poe-bridge"></span>
@@ -856,7 +891,7 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
     <span>Open PoE Bridge Flasher</span>
   </button>
 </div>
-<p>If you have not flashed your XIAO ESP32-C5 Hub (<code>H1</code>) yet, flash it with the <strong>Hub (<code>USB cable</code>)</strong> option on <a href="flashing">Flashing Firmware</a>.</p>
+<p>If you have not flashed your <code>ESP32-C5</code> Hub (<code>H1</code>) yet, flash it with the <strong>Hub (<code>USB cable</code>)</strong> option on <a href="../flashing/">Flashing Firmware</a>.</p>
 <h3 data-hextra-search-id="connect-at-the-gate">Connect at the Gate<span class="hx:absolute hx:-mt-20" id="connect-at-the-gate"></span>
     <a href="#connect-at-the-gate" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Unplug the USB-C programming cable from your computer. Plug Hub <code>H1</code> into the <strong>USB-A</strong> port on the Waveshare board with a short USB-A to USB-C data cable, then plug your PoE Ethernet cable into the <strong>RJ45</strong> port. Both boards power on automatically from the Ethernet cable.</p>
 <h3 data-hextra-search-id="connect-in-slaprf">Connect in SlapRF<span class="hx:absolute hx:-mt-20" id="connect-in-slaprf"></span>
@@ -875,6 +910,26 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
 
   <div class="hextra-alert-content"><p>Connecting to a bridge in <strong><code>SlapRF (Network)</code></strong> adds a <strong>PoE Bridge</strong> tab to the main navigation so you can inspect Ethernet link speed, switch between DHCP and a static IPv4 address, change USB-A baud rate, restart the attached USB timer, or reboot the bridge remotely with no serial commands.</p></div>
 </div>
+<h2 data-hextra-search-id="recommended-case">Recommended Case<span class="hx:absolute hx:-mt-20" id="recommended-case"></span>
+    <a href="#recommended-case" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Print a protective enclosure in PETG, ASA, or TPU to shield the <code>ESP32-P4-WIFI6-POE-ETH</code> board and its onboard PoE module from prop strikes, grass, and dirt at the base of the Start / Finish gate:</p>
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Enclosure</th>
+					<th style="text-align: left">Design Highlights</th>
+					<th style="text-align: left">Model Link</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left">ESP32-P4 PoE Bridge Case</td>
+					<td style="text-align: left">Verified custom-fit case for the <code>ESP32-P4-WIFI6-POE-ETH</code> (with onboard PoE module), including cutouts for the RJ45 Ethernet jack, USB-A host port, USB-C port, and status LEDs.</td>
+					<td style="text-align: left"><a href="https://makerworld.com/en/models/3645555-waveshare-esp32-p4-wifi6-poe-eth-case" target="_blank" rel="noopener">MakerWorld #3645555<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a></td>
+			</tr>
+	</tbody>
+</table>
 
           
         </div>
@@ -932,7 +987,7 @@ Bill of Materials The PoE Bridge and Hub H1 draw under 2 W combined, so any stan
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.4037d9696cb54632a82a6598f3707b6db319d3b7ec534faf3ade4a7e39c41939.js" integrity="sha256-QDfZaWy1RjKoKmWY83B7bbMZ07fsU0&#43;vOt5KfjnEGTk="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.90f7ec0bdbfa843c0771fd53fc421442e102c201c51b8fa6f60ab460a0ae5b09.js" integrity="sha256-kPfsC9v6hDwHcf1T/EIUQuECwgHFG4&#43;m9gq0YKCuWwk="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

@@ -68,8 +68,8 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
 No tutorials match your search.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" as="style" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
-    <link href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" rel="stylesheet" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" as="style" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
+    <link href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" rel="stylesheet" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
 
   
 
@@ -92,11 +92,19 @@ No tutorials match your search.">
       var m = localStorage.getItem("color-theme");
       document.documentElement.dataset.docThemeMode =
         m === "light" || m === "dark" ? m : "system";
+      var qb = new URLSearchParams(location.search).get("board");
+      var sb = qb || localStorage.getItem("slaprf.flasher.board");
+      document.documentElement.dataset.docBoard =
+        sb === "waveshare_c5_zero" || sb === "waveshare_c5_wifi6_kit" ? sb : "xiao_c5";
+      if (qb === "xiao_c5" || qb === "waveshare_c5_zero" || qb === "waveshare_c5_wifi6_kit") {
+        localStorage.setItem("slaprf.flasher.board", qb);
+      }
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
+      document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.3e674a594d9dfe298fe14e49bb2c226db3877e4171bab9cc9f1af26c1fc0dac7.js" integrity="sha256-PmdKWU2d/imP4U5JuywibbOHfkFxurnMnxrybB/A2sc="></script></head>
+  <script defer src="/docs/js/theme-switch.39e13a0c6ce42cae2dac9f9f571622ed1b4adfd7b1064444e7fb005c5008d1a1.js" integrity="sha256-OeE6DGzkLK4trJ&#43;fVxYi7RtK39exBkRE5/sAXFAI0aE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -213,6 +221,16 @@ No tutorials match your search.">
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
     </a>
   </div>
               
@@ -480,6 +498,16 @@ No tutorials match your search.">
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
     </a>
   </div>
               
@@ -1164,7 +1192,7 @@ No tutorials match your search.">
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.4037d9696cb54632a82a6598f3707b6db319d3b7ec534faf3ade4a7e39c41939.js" integrity="sha256-QDfZaWy1RjKoKmWY83B7bbMZ07fsU0&#43;vOt5KfjnEGTk="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.90f7ec0bdbfa843c0771fd53fc421442e102c201c51b8fa6f60ab460a0ae5b09.js" integrity="sha256-kPfsC9v6hDwHcf1T/EIUQuECwgHFG4&#43;m9gq0YKCuWwk="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

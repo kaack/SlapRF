@@ -4,227 +4,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Status LED Patterns – SlapRF Docs</title>
-  <meta name="description" content="Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (GPIO27) from an independent 10 ms hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.
-Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.
-Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub Single 70 ms blip every 2.0 seconds The Hub (H1) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 1930 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Spoke Joined &amp; Synced Spoke (T1 to T6) Double 70 ms blip every 2.0 seconds The wireless Spoke locked onto the Hub’s 2.4 GHz ESP-NOW beacon within the last 2.5 s, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF Pairing &amp; Search LIVE Bluetooth Hub: Pairing Mode (Unclaimed) Bluetooth Hub Fast double-blink every 1.0 second The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open Network in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field. TIMING STRIP (2.0 s WINDOW) 80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Waiting for Link (1 Hz Slow Blink) Spoke Searching · Paired Bluetooth Hub Disconnected Steady 1 Hz blink (50% duty cycle) On a Spoke (T1-T6), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (H1), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect. TIMING STRIP (2.0 s WINDOW) 500 ms ON · 500 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Clear Bluetooth Pairing (Hold BOOT for 3.0 s) Bluetooth Hub Solid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing Mode To pair a claimed Bluetooth Hub with a different phone or laptop, hold the BOOT button (GPIO28) while powered. The yellow LED stays solid ON while held, flashes a rapid 800 ms burst at 3.0 s when the saved host key is cleared, and enters Pairing Mode. TIMING STRIP (4.8 s WINDOW) Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode 0 ms 1200 ms 2400 ms 3600 ms 4800 ms ON OFF " /><link rel="canonical" href="/docs/hardware/status-leds/" itemprop="url" />
+  <meta name="description" content="Every SlapRF gate timer drives its onboard status LED (GPIO27) from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow 0603 user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:" /><link rel="canonical" href="/docs/hardware/status-leds/" itemprop="url" />
 
 <meta property="og:title" content="Status LED Patterns">
 <meta
   property="og:description"
   content="
     
-      Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (GPIO27) from an independent 10 ms hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.
-Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.
+      Every SlapRF gate timer drives its onboard status LED (GPIO27) from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+
+  Gate Timer Board
+  
+    Seeed Studio XIAO ESP32-C5
+    Waveshare ESP32-C5-Zero
+    Waveshare ESP32-C5-WIFI6-KIT
+  
+
+
+
+The Seeed Studio XIAO ESP32-C5 uses a single yellow 0603 user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:
 
   
   
 
 
-Normal Operation
-    
-  
-    
-      
-        
-      
-      LIVE
-    
-
-    
-      
-        Hub Ready &amp; ActiveUSB Hub · Connected Bluetooth HubSingle 70 ms blip every 2.0 secondsThe Hub (H1) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.
-    
-  
-
-  
-    
-      TIMING STRIP (2.0 s WINDOW)
-      70 ms ON · 1930 ms OFF (2000 ms cycle)
-    
-    
-      
-        0 ms
-        500 ms
-        1000 ms
-        1500 ms
-        2000 ms
-      ON
-      OFF
-
-      
-      
-      
-
-      
-      
-    
-  
-
-
-
-  
-    
-      
-        
-      
-      LIVE
-    
-
-    
-      
-        Spoke Joined &amp; SyncedSpoke (T1 to T6)Double 70 ms blip every 2.0 secondsThe wireless Spoke locked onto the Hub&rsquo;s 2.4 GHz ESP-NOW beacon within the last 2.5 s, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub.
-    
-  
-
-  
-    
-      TIMING STRIP (2.0 s WINDOW)
-      70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)
-    
-    
-      
-        0 ms
-        500 ms
-        1000 ms
-        1500 ms
-        2000 ms
-      ON
-      OFF
-
-      
-      
-      
-
-      
-      
-    
-  
-
-
-Pairing &amp; Search
-    
-  
-    
-      
-        
-      
-      LIVE
-    
-
-    
-      
-        Bluetooth Hub: Pairing Mode (Unclaimed)Bluetooth HubFast double-blink every 1.0 secondThe Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open Network in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field.
-    
-  
-
-  
-    
-      TIMING STRIP (2.0 s WINDOW)
-      80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)
-    
-    
-      
-        0 ms
-        500 ms
-        1000 ms
-        1500 ms
-        2000 ms
-      ON
-      OFF
-
-      
-      
-      
-
-      
-      
-    
-  
-
-
-
-  
-    
-      
-        
-      
-      LIVE
-    
-
-    
-      
-        Waiting for Link (1 Hz Slow Blink)Spoke Searching · Paired Bluetooth Hub DisconnectedSteady 1 Hz blink (50% duty cycle)On a Spoke (T1-T6), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (H1), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect.
-    
-  
-
-  
-    
-      TIMING STRIP (2.0 s WINDOW)
-      500 ms ON · 500 ms OFF (1000 ms cycle)
-    
-    
-      
-        0 ms
-        500 ms
-        1000 ms
-        1500 ms
-        2000 ms
-      ON
-      OFF
-
-      
-      
-      
-
-      
-      
-    
-  
-
-
-
-  
-    
-      
-        
-      
-      LIVE
-    
-
-    
-      
-        Clear Bluetooth Pairing (Hold BOOT for 3.0 s)Bluetooth HubSolid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing ModeTo pair a claimed Bluetooth Hub with a different phone or laptop, hold the BOOT button (GPIO28) while powered. The yellow LED stays solid ON while held, flashes a rapid 800 ms burst at 3.0 s when the saved host key is cleared, and enters Pairing Mode.
-    
-  
-
-  
-    
-      TIMING STRIP (4.8 s WINDOW)
-      Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode
-    
-    
-      
-        0 ms
-        1200 ms
-        2400 ms
-        3600 ms
-        4800 ms
-      ON
-      OFF
-
-      
-      
-      
-
-      
-      
-    
-  
-
-
-
-  
-  
 
     
   ">
@@ -239,18 +43,16 @@ Pairing &amp; Search
 
 
 	<meta itemprop="name" content="Status LED Patterns">
-	<meta itemprop="description" content="Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (GPIO27) from an independent 10 ms hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.
-Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.
-Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub Single 70 ms blip every 2.0 seconds The Hub (H1) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 1930 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Spoke Joined &amp; Synced Spoke (T1 to T6) Double 70 ms blip every 2.0 seconds The wireless Spoke locked onto the Hub’s 2.4 GHz ESP-NOW beacon within the last 2.5 s, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF Pairing &amp; Search LIVE Bluetooth Hub: Pairing Mode (Unclaimed) Bluetooth Hub Fast double-blink every 1.0 second The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open Network in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field. TIMING STRIP (2.0 s WINDOW) 80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Waiting for Link (1 Hz Slow Blink) Spoke Searching · Paired Bluetooth Hub Disconnected Steady 1 Hz blink (50% duty cycle) On a Spoke (T1-T6), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (H1), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect. TIMING STRIP (2.0 s WINDOW) 500 ms ON · 500 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Clear Bluetooth Pairing (Hold BOOT for 3.0 s) Bluetooth Hub Solid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing Mode To pair a claimed Bluetooth Hub with a different phone or laptop, hold the BOOT button (GPIO28) while powered. The yellow LED stays solid ON while held, flashes a rapid 800 ms burst at 3.0 s when the saved host key is cleared, and enters Pairing Mode. TIMING STRIP (4.8 s WINDOW) Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode 0 ms 1200 ms 2400 ms 3600 ms 4800 ms ON OFF">
-	<meta itemprop="wordCount" content="746">
+	<meta itemprop="description" content="Every SlapRF gate timer drives its onboard status LED (GPIO27) from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow 0603 user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
+	<meta itemprop="wordCount" content="1575">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Status LED Patterns">
-	<meta name="twitter:description" content="Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (GPIO27) from an independent 10 ms hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.
-Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.
-Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub Single 70 ms blip every 2.0 seconds The Hub (H1) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 1930 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Spoke Joined &amp; Synced Spoke (T1 to T6) Double 70 ms blip every 2.0 seconds The wireless Spoke locked onto the Hub’s 2.4 GHz ESP-NOW beacon within the last 2.5 s, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub. TIMING STRIP (2.0 s WINDOW) 70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF Pairing &amp; Search LIVE Bluetooth Hub: Pairing Mode (Unclaimed) Bluetooth Hub Fast double-blink every 1.0 second The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open Network in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field. TIMING STRIP (2.0 s WINDOW) 80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Waiting for Link (1 Hz Slow Blink) Spoke Searching · Paired Bluetooth Hub Disconnected Steady 1 Hz blink (50% duty cycle) On a Spoke (T1-T6), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (H1), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect. TIMING STRIP (2.0 s WINDOW) 500 ms ON · 500 ms OFF (1000 ms cycle) 0 ms 500 ms 1000 ms 1500 ms 2000 ms ON OFF LIVE Clear Bluetooth Pairing (Hold BOOT for 3.0 s) Bluetooth Hub Solid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing Mode To pair a claimed Bluetooth Hub with a different phone or laptop, hold the BOOT button (GPIO28) while powered. The yellow LED stays solid ON while held, flashes a rapid 800 ms burst at 3.0 s when the saved host key is cleared, and enters Pairing Mode. TIMING STRIP (4.8 s WINDOW) Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode 0 ms 1200 ms 2400 ms 3600 ms 4800 ms ON OFF">
+	<meta name="twitter:description" content="Every SlapRF gate timer drives its onboard status LED (GPIO27) from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow 0603 user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" as="style" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
-    <link href="/docs/css/compiled/main.min.ad999230b0dc03d0115aae19e2b5ab1f6c4e995fd530790ae5030807b71517ee.css" rel="stylesheet" integrity="sha256-rZmSMLDcA9ARWq4Z4rWrH2xOmV/VMHkK5QMIB7cVF&#43;4=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" as="style" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
+    <link href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" rel="stylesheet" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
 
   
 
@@ -273,11 +75,19 @@ Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub 
       var m = localStorage.getItem("color-theme");
       document.documentElement.dataset.docThemeMode =
         m === "light" || m === "dark" ? m : "system";
+      var qb = new URLSearchParams(location.search).get("board");
+      var sb = qb || localStorage.getItem("slaprf.flasher.board");
+      document.documentElement.dataset.docBoard =
+        sb === "waveshare_c5_zero" || sb === "waveshare_c5_wifi6_kit" ? sb : "xiao_c5";
+      if (qb === "xiao_c5" || qb === "waveshare_c5_zero" || qb === "waveshare_c5_wifi6_kit") {
+        localStorage.setItem("slaprf.flasher.board", qb);
+      }
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
+      document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.3e674a594d9dfe298fe14e49bb2c226db3877e4171bab9cc9f1af26c1fc0dac7.js" integrity="sha256-PmdKWU2d/imP4U5JuywibbOHfkFxurnMnxrybB/A2sc="></script></head>
+  <script defer src="/docs/js/theme-switch.39e13a0c6ce42cae2dac9f9f571622ed1b4adfd7b1064444e7fb005c5008d1a1.js" integrity="sha256-OeE6DGzkLK4trJ&#43;fVxYi7RtK39exBkRE5/sAXFAI0aE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -394,6 +204,16 @@ Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub 
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
     </a>
   </div>
               
@@ -686,6 +506,16 @@ Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub 
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/getting-started/supported-hardware/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Hardware</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -954,341 +784,556 @@ Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub 
             </div>
           
           
-          <p>Every Seeed Studio XIAO ESP32-C5 board drives its onboard yellow user LED (<code>GPIO27</code>) from an independent <code>10 ms</code> hardware timer in the SlapRF firmware, keeping blink timing exact regardless of channel sweep load.</p>
-<p>Each card below pairs a real-time yellow LED simulation on the left with a millisecond square-wave timing strip underneath.</p>
+          <p>Every SlapRF gate timer drives its onboard status LED (<code>GPIO27</code>) from an independent <code>10 ms</code> hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.</p>
+<div class="doc-board-selector not-prose" data-doc-board-selector="1">
+  <span class="doc-board-selector-label">Gate Timer Board</span>
+  <div role="tablist" aria-label="Gate Timer Board">
+    <button
+      type="button"
+      role="tab"
+      class="hextra-tabs-toggle"
+      data-board-tab="xiao_c5"
+      data-state="selected"
+      aria-selected="true"
+    >Seeed Studio XIAO ESP32-C5</button>
+    <button
+      type="button"
+      role="tab"
+      class="hextra-tabs-toggle"
+      data-board-tab="waveshare_c5_zero"
+      data-state=""
+      aria-selected="false"
+    >Waveshare ESP32-C5-Zero</button>
+    <button
+      type="button"
+      role="tab"
+      class="hextra-tabs-toggle"
+      data-board-tab="waveshare_c5_wifi6_kit"
+      data-state=""
+      aria-selected="false"
+    >Waveshare ESP32-C5-WIFI6-KIT</button>
+  </div>
+</div>
+
+<div class="doc-board-only" data-board-only="xiao_c5">
+<p>The Seeed Studio XIAO ESP32-C5 uses a single yellow <code>0603</code> user LED (<code>L</code>, top-right beside USB-C), encoding operational state into crisp pulse rhythms:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/xiao-c5-led.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" decoding="async" />
 </p>
 
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_zero">
+<p>The Waveshare ESP32-C5-Zero uses an addressable <code>WS2812</code> RGB LED (<code>GPIO27</code>, below the <code>R</code> button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-zero-led.jpg" alt="Waveshare ESP32-C5-Zero WS2812 RGB LED Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero WS2812 RGB LED Location" decoding="async" />
+</p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
+<p>The Waveshare ESP32-C5-WIFI6-KIT uses an addressable <code>WS2812</code> RGB LED (<code>IO27</code> / <code>RGB</code>, centered right between the <code>USB</code> and <code>UART</code> Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-led.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT WS2812 RGB LED Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT WS2812 RGB LED Location" decoding="async" />
+</p>
+<div
+  data-alert="note" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger LEDs that are not connected to any GPIO and cannot be turned off in software: <strong><code>PWR</code></strong> (red LED next to <code>RST</code>, wired directly to the <code>3.3 V</code> rail) and <strong><code>CHG</code></strong> (green LED next to <code>BOOT</code>, driven by the <code>ETA6098</code> 1S battery charger IC). Read SlapRF status from the <strong><code>RGB</code> (<code>IO27</code>)</strong> LED centered between the <code>USB</code> and <code>UART</code> Type-C ports.</p></div>
+</div>
+
+</div>
 <h2 data-hextra-search-id="normal-operation">Normal Operation<span class="hx:absolute hx:-mt-20" id="normal-operation"></span>
-    <a href="#normal-operation" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-hub-active"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Hub Ready &amp; Active</h3><span class="led-role-pill">USB Hub · Connected Bluetooth Hub</span></div><div class="led-pattern-summary">Single 70 ms blip every 2.0 seconds</div><div class="led-pattern-desc">The Hub (<code>H1</code>) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">70 ms ON · 1930 ms OFF (2000 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Hub Ready &amp; Active LED timing diagram: 70 ms ON · 1930 ms OFF (2000 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="26.2" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 58.2 10.0 L 58.2 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
-</div>
-
+    <a href="#normal-operation" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-spoke-joined"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Spoke Joined &amp; Synced</h3><span class="led-role-pill">Spoke (T1 to T6)</span></div><div class="led-pattern-summary">Double 70 ms blip every 2.0 seconds</div><div class="led-pattern-desc">The wireless Spoke locked onto the Hub&rsquo;s 2.4 GHz ESP-NOW beacon within the last <code>2.5 s</code>, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Spoke Joined &amp; Synced LED timing diagram: 70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="26.2" height="24" class="led-strip-fill" /><rect x="114.3" y="10" width="26.2" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 58.2 10.0 L 58.2 34.0 L 114.3 34.0 L 114.3 10.0 L 140.5 10.0 L 140.5 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-hub-active"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Hub Ready &amp; Active</h3><span class="led-role-pill">USB Hub · Connected Bluetooth Hub</span></div><div class="led-pattern-summary">Single 70 ms blip every 2.0 seconds</div><div class="led-pattern-desc">The Hub (<code>H1</code>) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">70 ms ON · 1930 ms OFF (2000 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Hub Ready &amp; Active LED timing diagram: 70 ms ON · 1930 ms OFF (2000 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="26.2" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 58.2 10.0 L 58.2 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-spoke-joined"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Spoke Joined &amp; Synced</h3><span class="led-role-pill">Spoke (T1 to T6)</span></div><div class="led-pattern-summary">Double 70 ms blip every 2.0 seconds</div><div class="led-pattern-desc">The wireless Spoke locked onto the Hub&rsquo;s 2.4 GHz ESP-NOW beacon within the last <code>2.5 s</code>, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Spoke Joined &amp; Synced LED timing diagram: 70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="26.2" height="24" class="led-strip-fill" /><rect x="114.3" y="10" width="26.2" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 58.2 10.0 L 58.2 34.0 L 114.3 34.0 L 114.3 10.0 L 140.5 10.0 L 140.5 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
 </div>
 
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="led-pattern-card not-prose is-ws2812 is-color-green">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-solid"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Hub Ready &amp; Active (Solid Green)</h3><span class="led-role-pill">USB Hub · Connected Bluetooth Hub</span></div><div class="led-pattern-summary">Steady green (continuous ON)</div><div class="led-pattern-desc">The Hub (<code>H1</code>) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, solid green lights immediately after boot. On a Bluetooth Hub, solid green lights as soon as your paired phone or laptop connects and authenticates.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">Solid green while ready (zero RMT bus traffic during sweeps)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Hub Ready &amp; Active (Solid Green) LED timing diagram: Solid green while ready (zero RMT bus traffic during sweeps)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="748.0" height="24" class="led-strip-fill" /><path d="M 32.0 10.0 L 780.0 10.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose is-ws2812 is-color-cyan">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-solid"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Spoke Joined &amp; Synced (Solid Cyan)</h3><span class="led-role-pill">Spoke (T1 to T6)</span></div><div class="led-pattern-summary">Steady cyan (continuous ON)</div><div class="led-pattern-desc">The wireless Spoke locked onto the Hub&rsquo;s 2.4 GHz ESP-NOW beacon within the last <code>2.5 s</code>, synchronized its TDMA slot, and is streaming 5.8 GHz RSSI sweeps. Solid cyan distinguishes Spokes from the solid green Hub (<code>H1</code>).</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">Solid cyan while locked onto Hub beacon</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Spoke Joined &amp; Synced (Solid Cyan) LED timing diagram: Solid cyan while locked onto Hub beacon"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="748.0" height="24" class="led-strip-fill" /><path d="M 32.0 10.0 L 780.0 10.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+
+</div>
 <h2 data-hextra-search-id="pairing--search">Pairing &amp; Search<span class="hx:absolute hx:-mt-20" id="pairing--search"></span>
-    <a href="#pairing--search" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-ble-pairing"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Bluetooth Hub: Pairing Mode (Unclaimed)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Fast double-blink every 1.0 second</div><div class="led-pattern-desc">The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open <strong>Network</strong> in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Bluetooth Hub: Pairing Mode (Unclaimed) LED timing diagram: 80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="99.3" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="473.3" y="10" width="29.9" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 61.9 10.0 L 61.9 34.0 L 99.3 34.0 L 99.3 10.0 L 129.2 10.0 L 129.2 34.0 L 406.0 34.0 L 406.0 10.0 L 435.9 10.0 L 435.9 34.0 L 473.3 34.0 L 473.3 10.0 L 503.2 10.0 L 503.2 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
-</div>
-
+    <a href="#pairing--search" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-waiting-1hz"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Waiting for Link (1 Hz Slow Blink)</h3><span class="led-role-pill">Spoke Searching · Paired Bluetooth Hub Disconnected</span></div><div class="led-pattern-summary">Steady 1 Hz blink (50% duty cycle)</div><div class="led-pattern-desc">On a Spoke (<code>T1</code>-<code>T6</code>), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (<code>H1</code>), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">500 ms ON · 500 ms OFF (1000 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Waiting for Link (1 Hz Slow Blink) LED timing diagram: 500 ms ON · 500 ms OFF (1000 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="187.0" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="187.0" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 219.0 10.0 L 219.0 34.0 L 406.0 34.0 L 406.0 10.0 L 593.0 10.0 L 593.0 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-ble-pairing"></span></span>
+<span class="led-live-caption">LIVE</span>
 </div>
-
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Bluetooth Hub: Pairing Mode (Unclaimed)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Fast double-blink every 1.0 second</div><div class="led-pattern-desc">The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open <strong>Network</strong> in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Bluetooth Hub: Pairing Mode (Unclaimed) LED timing diagram: 80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="99.3" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="29.9" height="24" class="led-strip-fill" /><rect x="473.3" y="10" width="29.9" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 61.9 10.0 L 61.9 34.0 L 99.3 34.0 L 99.3 10.0 L 129.2 10.0 L 129.2 34.0 L 406.0 34.0 L 406.0 10.0 L 435.9 10.0 L 435.9 34.0 L 473.3 34.0 L 473.3 10.0 L 503.2 10.0 L 503.2 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
 <div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-boot-reset"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Clear Bluetooth Pairing (Hold BOOT for 3.0 s)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Solid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing Mode</div><div class="led-pattern-desc">To pair a claimed Bluetooth Hub with a different phone or laptop, hold the <code>BOOT</code> button (<code>GPIO28</code>) while powered. The yellow LED stays solid ON while held, flashes a rapid <code>800 ms</code> burst at <code>3.0 s</code> when the saved host key is cleared, and enters Pairing Mode.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (4.8 s WINDOW)</span>
-      <span class="led-strip-spec">Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Clear Bluetooth Pairing (Hold BOOT for 3.0 s) LED timing diagram: Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="63.2" y1="6" x2="63.2" y2="38" class="led-strip-grid-minor" /><line x1="94.3" y1="6" x2="94.3" y2="38" class="led-strip-grid-minor" /><line x1="125.5" y1="6" x2="125.5" y2="38" class="led-strip-grid-minor" /><line x1="156.7" y1="6" x2="156.7" y2="38" class="led-strip-grid-minor" /><line x1="187.8" y1="6" x2="187.8" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="250.2" y1="6" x2="250.2" y2="38" class="led-strip-grid-minor" /><line x1="281.3" y1="6" x2="281.3" y2="38" class="led-strip-grid-minor" /><line x1="312.5" y1="6" x2="312.5" y2="38" class="led-strip-grid-minor" /><line x1="343.7" y1="6" x2="343.7" y2="38" class="led-strip-grid-minor" /><line x1="374.8" y1="6" x2="374.8" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="437.2" y1="6" x2="437.2" y2="38" class="led-strip-grid-minor" /><line x1="468.3" y1="6" x2="468.3" y2="38" class="led-strip-grid-minor" /><line x1="499.5" y1="6" x2="499.5" y2="38" class="led-strip-grid-minor" /><line x1="530.7" y1="6" x2="530.7" y2="38" class="led-strip-grid-minor" /><line x1="561.8" y1="6" x2="561.8" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="624.2" y1="6" x2="624.2" y2="38" class="led-strip-grid-minor" /><line x1="655.3" y1="6" x2="655.3" y2="38" class="led-strip-grid-minor" /><line x1="686.5" y1="6" x2="686.5" y2="38" class="led-strip-grid-minor" /><line x1="717.7" y1="6" x2="717.7" y2="38" class="led-strip-grid-minor" /><line x1="748.8" y1="6" x2="748.8" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">1200 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">2400 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">3600 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">4800 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="78.8" y="10" width="420.8" height="24" class="led-strip-fill" /><rect x="508.8" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="527.5" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="546.2" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="565.0" y="10" width="9.3" height="24" class="led-strip-fill" /><rect x="583.6" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="602.4" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="624.2" y="10" width="12.5" height="24" class="led-strip-fill" /><rect x="652.2" y="10" width="12.5" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 78.8 34.0 L 78.8 10.0 L 499.5 10.0 L 499.5 34.0 L 508.8 34.0 L 508.8 10.0 L 518.2 10.0 L 518.2 34.0 L 527.5 34.0 L 527.5 10.0 L 536.9 10.0 L 536.9 34.0 L 546.2 34.0 L 546.2 10.0 L 555.6 10.0 L 555.6 34.0 L 565.0 34.0 L 565.0 10.0 L 574.3 10.0 L 574.3 34.0 L 583.6 34.0 L 583.6 10.0 L 593.0 10.0 L 593.0 34.0 L 602.4 34.0 L 602.4 10.0 L 611.7 10.0 L 611.7 34.0 L 624.2 34.0 L 624.2 10.0 L 636.6 10.0 L 636.6 34.0 L 652.2 34.0 L 652.2 10.0 L 664.7 10.0 L 664.7 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-waiting-1hz"></span></span>
+<span class="led-live-caption">LIVE</span>
 </div>
-
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Waiting for Link (1 Hz Slow Blink)</h3><span class="led-role-pill">Spoke Searching · Paired Bluetooth Hub Disconnected</span></div><div class="led-pattern-summary">Steady 1 Hz blink (50% duty cycle)</div><div class="led-pattern-desc">On a Spoke (<code>T1</code>-<code>T6</code>), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (<code>H1</code>), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">500 ms ON · 500 ms OFF (1000 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Waiting for Link (1 Hz Slow Blink) LED timing diagram: 500 ms ON · 500 ms OFF (1000 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="187.0" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="187.0" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 219.0 10.0 L 219.0 34.0 L 406.0 34.0 L 406.0 10.0 L 593.0 10.0 L 593.0 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-boot-reset"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Clear Bluetooth Pairing (Hold BOOT for 3.0 s)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Solid ON while holding BOOT -&gt; 800 ms rapid burst -&gt; Pairing Mode</div><div class="led-pattern-desc">To pair a claimed Bluetooth Hub with a different phone or laptop, hold the <code>BOOT</code> button (<code>GPIO28</code>) while powered. The yellow LED stays solid ON while held, flashes a rapid <code>800 ms</code> burst at <code>3.0 s</code> when the saved host key is cleared, and enters Pairing Mode.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (4.8 s WINDOW)</span>
+<span class="led-strip-spec">Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Clear Bluetooth Pairing (Hold BOOT for 3.0 s) LED timing diagram: Hold BOOT 3.0 s (Solid ON) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="63.2" y1="6" x2="63.2" y2="38" class="led-strip-grid-minor" /><line x1="94.3" y1="6" x2="94.3" y2="38" class="led-strip-grid-minor" /><line x1="125.5" y1="6" x2="125.5" y2="38" class="led-strip-grid-minor" /><line x1="156.7" y1="6" x2="156.7" y2="38" class="led-strip-grid-minor" /><line x1="187.8" y1="6" x2="187.8" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="250.2" y1="6" x2="250.2" y2="38" class="led-strip-grid-minor" /><line x1="281.3" y1="6" x2="281.3" y2="38" class="led-strip-grid-minor" /><line x1="312.5" y1="6" x2="312.5" y2="38" class="led-strip-grid-minor" /><line x1="343.7" y1="6" x2="343.7" y2="38" class="led-strip-grid-minor" /><line x1="374.8" y1="6" x2="374.8" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="437.2" y1="6" x2="437.2" y2="38" class="led-strip-grid-minor" /><line x1="468.3" y1="6" x2="468.3" y2="38" class="led-strip-grid-minor" /><line x1="499.5" y1="6" x2="499.5" y2="38" class="led-strip-grid-minor" /><line x1="530.7" y1="6" x2="530.7" y2="38" class="led-strip-grid-minor" /><line x1="561.8" y1="6" x2="561.8" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="624.2" y1="6" x2="624.2" y2="38" class="led-strip-grid-minor" /><line x1="655.3" y1="6" x2="655.3" y2="38" class="led-strip-grid-minor" /><line x1="686.5" y1="6" x2="686.5" y2="38" class="led-strip-grid-minor" /><line x1="717.7" y1="6" x2="717.7" y2="38" class="led-strip-grid-minor" /><line x1="748.8" y1="6" x2="748.8" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">1200 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">2400 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">3600 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">4800 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="78.8" y="10" width="420.8" height="24" class="led-strip-fill" /><rect x="508.8" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="527.5" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="546.2" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="565.0" y="10" width="9.3" height="24" class="led-strip-fill" /><rect x="583.6" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="602.4" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="624.2" y="10" width="12.5" height="24" class="led-strip-fill" /><rect x="652.2" y="10" width="12.5" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 78.8 34.0 L 78.8 10.0 L 499.5 10.0 L 499.5 34.0 L 508.8 34.0 L 508.8 10.0 L 518.2 10.0 L 518.2 34.0 L 527.5 34.0 L 527.5 10.0 L 536.9 10.0 L 536.9 34.0 L 546.2 34.0 L 546.2 10.0 L 555.6 10.0 L 555.6 34.0 L 565.0 34.0 L 565.0 10.0 L 574.3 10.0 L 574.3 34.0 L 583.6 34.0 L 583.6 10.0 L 593.0 10.0 L 593.0 34.0 L 602.4 34.0 L 602.4 10.0 L 611.7 10.0 L 611.7 34.0 L 624.2 34.0 L 624.2 10.0 L 636.6 10.0 L 636.6 34.0 L 652.2 34.0 L 652.2 10.0 L 664.7 10.0 L 664.7 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/xiao-c5-boot.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" decoding="async" />
 </p>
 
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="led-pattern-card not-prose is-ws2812 is-color-blue">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-2hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Bluetooth Hub: Pairing Mode (2 Hz Blue Blink)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Blue 2 Hz blink (250 ms ON · 250 ms OFF)</div><div class="led-pattern-desc">The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open <strong>Network</strong> in the SlapRF app and connect; the LED turns solid green once claimed.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">250 ms ON · 250 ms OFF (500 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Bluetooth Hub: Pairing Mode (2 Hz Blue Blink) LED timing diagram: 250 ms ON · 250 ms OFF (500 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="219.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="593.0" y="10" width="93.5" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 125.5 10.0 L 125.5 34.0 L 219.0 34.0 L 219.0 10.0 L 312.5 10.0 L 312.5 34.0 L 406.0 34.0 L 406.0 10.0 L 499.5 10.0 L 499.5 34.0 L 593.0 34.0 L 593.0 10.0 L 686.5 10.0 L 686.5 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose is-ws2812 is-color-amber">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-1hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Waiting for Link (1 Hz Amber Blink)</h3><span class="led-role-pill">Spoke Searching · Paired Bluetooth Hub Disconnected</span></div><div class="led-pattern-summary">Amber 1 Hz slow blink (500 ms ON · 500 ms OFF)</div><div class="led-pattern-desc">On a Spoke (<code>T1</code>-<code>T6</code>), the board is searching for Hub <code>H1</code> over 2.4 GHz ESP-NOW (turning solid cyan once joined). On a claimed Bluetooth Hub (<code>H1</code>), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect (turning solid green once connected).</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">500 ms ON · 500 ms OFF (1000 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Waiting for Link (1 Hz Amber Blink) LED timing diagram: 500 ms ON · 500 ms OFF (1000 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="187.0" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="187.0" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 219.0 10.0 L 219.0 34.0 L 406.0 34.0 L 406.0 10.0 L 593.0 10.0 L 593.0 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose is-ws2812 is-color-blue">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-boot-reset"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Clear Bluetooth Pairing (Hold BOOT for 3.0 s)</h3><span class="led-role-pill">Bluetooth Hub</span></div><div class="led-pattern-summary">Solid blue while holding BOOT -&gt; 800 ms rapid blue flash -&gt; 2 Hz Pairing Mode</div><div class="led-pattern-desc">To pair a claimed Bluetooth Hub with a different phone or laptop, hold the <code>BOOT</code> button (<code>GPIO28</code>) while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at <code>3.0 s</code> when the saved host key is cleared, and enters <code>2 Hz</code> blue Pairing Mode.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (4.8 s WINDOW)</span>
+<span class="led-strip-spec">Hold BOOT 3.0 s (Solid Blue) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Clear Bluetooth Pairing (Hold BOOT for 3.0 s) LED timing diagram: Hold BOOT 3.0 s (Solid Blue) -&gt; 60 ms ON / 60 ms OFF burst (800 ms) -&gt; Pairing Mode"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="63.2" y1="6" x2="63.2" y2="38" class="led-strip-grid-minor" /><line x1="94.3" y1="6" x2="94.3" y2="38" class="led-strip-grid-minor" /><line x1="125.5" y1="6" x2="125.5" y2="38" class="led-strip-grid-minor" /><line x1="156.7" y1="6" x2="156.7" y2="38" class="led-strip-grid-minor" /><line x1="187.8" y1="6" x2="187.8" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="250.2" y1="6" x2="250.2" y2="38" class="led-strip-grid-minor" /><line x1="281.3" y1="6" x2="281.3" y2="38" class="led-strip-grid-minor" /><line x1="312.5" y1="6" x2="312.5" y2="38" class="led-strip-grid-minor" /><line x1="343.7" y1="6" x2="343.7" y2="38" class="led-strip-grid-minor" /><line x1="374.8" y1="6" x2="374.8" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="437.2" y1="6" x2="437.2" y2="38" class="led-strip-grid-minor" /><line x1="468.3" y1="6" x2="468.3" y2="38" class="led-strip-grid-minor" /><line x1="499.5" y1="6" x2="499.5" y2="38" class="led-strip-grid-minor" /><line x1="530.7" y1="6" x2="530.7" y2="38" class="led-strip-grid-minor" /><line x1="561.8" y1="6" x2="561.8" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="624.2" y1="6" x2="624.2" y2="38" class="led-strip-grid-minor" /><line x1="655.3" y1="6" x2="655.3" y2="38" class="led-strip-grid-minor" /><line x1="686.5" y1="6" x2="686.5" y2="38" class="led-strip-grid-minor" /><line x1="717.7" y1="6" x2="717.7" y2="38" class="led-strip-grid-minor" /><line x1="748.8" y1="6" x2="748.8" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">1200 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">2400 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">3600 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">4800 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="78.8" y="10" width="420.8" height="24" class="led-strip-fill" /><rect x="508.8" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="527.5" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="546.2" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="565.0" y="10" width="9.3" height="24" class="led-strip-fill" /><rect x="583.6" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="602.4" y="10" width="9.4" height="24" class="led-strip-fill" /><rect x="624.2" y="10" width="12.5" height="24" class="led-strip-fill" /><rect x="652.2" y="10" width="12.5" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 78.8 34.0 L 78.8 10.0 L 499.5 10.0 L 499.5 34.0 L 508.8 34.0 L 508.8 10.0 L 518.2 10.0 L 518.2 34.0 L 527.5 34.0 L 527.5 10.0 L 536.9 10.0 L 536.9 34.0 L 546.2 34.0 L 546.2 10.0 L 555.6 10.0 L 555.6 34.0 L 565.0 34.0 L 565.0 10.0 L 574.3 10.0 L 574.3 34.0 L 583.6 34.0 L 583.6 10.0 L 593.0 10.0 L 593.0 34.0 L 602.4 34.0 L 602.4 10.0 L 611.7 10.0 L 611.7 34.0 L 624.2 34.0 L 624.2 10.0 L 636.6 10.0 L 636.6 34.0 L 652.2 34.0 L 652.2 10.0 L 664.7 10.0 L 664.7 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_zero">
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-zero-boot.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" decoding="async" />
+</p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-boot.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" decoding="async" />
+</p>
+
+</div>
 <h2 data-hextra-search-id="diagnostics--faults">Diagnostics &amp; Faults<span class="hx:absolute hx:-mt-20" id="diagnostics--faults"></span>
-    <a href="#diagnostics--faults" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-identify"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Identify Timer (Find My Gate)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">3 quick 50 ms flashes followed by a 350 ms pause</div><div class="led-pattern-desc">Triggered when you click <strong>Identify</strong> on a timer in the SlapRF UI to locate which physical board corresponds to <code>H1</code>, <code>T1</code>, or <code>T2</code>. The <code>350 ms</code> pause between 3-flash groups distinguishes it from the continuous <code>10 Hz</code> fault strobe.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">3 x (50 ms ON · 50 ms OFF) &#43; 300 ms extra dark pause (600 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Identify Timer (Find My Gate) LED timing diagram: 3 x (50 ms ON · 50 ms OFF) &#43; 300 ms extra dark pause (600 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="69.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="293.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="518.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="742.6" y="10" width="18.7" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 50.7 10.0 L 50.7 34.0 L 69.4 34.0 L 69.4 10.0 L 88.1 10.0 L 88.1 34.0 L 106.8 34.0 L 106.8 10.0 L 125.5 10.0 L 125.5 34.0 L 256.4 34.0 L 256.4 10.0 L 275.1 10.0 L 275.1 34.0 L 293.8 34.0 L 293.8 10.0 L 312.5 10.0 L 312.5 34.0 L 331.2 34.0 L 331.2 10.0 L 349.9 10.0 L 349.9 34.0 L 480.8 34.0 L 480.8 10.0 L 499.5 10.0 L 499.5 34.0 L 518.2 34.0 L 518.2 10.0 L 536.9 10.0 L 536.9 34.0 L 555.6 34.0 L 555.6 10.0 L 574.3 10.0 L 574.3 34.0 L 705.2 34.0 L 705.2 10.0 L 723.9 10.0 L 723.9 34.0 L 742.6 34.0 L 742.6 10.0 L 761.3 10.0 L 761.3 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
-</div>
-
+    <a href="#diagnostics--faults" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-diag-5hz"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">Live Spectrum / Debug Stream Active (5 Hz)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Steady 5 Hz fast blink</div><div class="led-pattern-desc">Indicates an active diagnostic <code>LIVE</code> or wideband 5.8 GHz spectrum <code>SCAN LIVE</code> stream over the serial or BLE console.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">100 ms ON · 100 ms OFF (200 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Live Spectrum / Debug Stream Active (5 Hz) LED timing diagram: 100 ms ON · 100 ms OFF (200 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="37.4" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 69.4 10.0 L 69.4 34.0 L 106.8 34.0 L 106.8 10.0 L 144.2 10.0 L 144.2 34.0 L 181.6 34.0 L 181.6 10.0 L 219.0 10.0 L 219.0 34.0 L 256.4 34.0 L 256.4 10.0 L 293.8 10.0 L 293.8 34.0 L 331.2 34.0 L 331.2 10.0 L 368.6 10.0 L 368.6 34.0 L 406.0 34.0 L 406.0 10.0 L 443.4 10.0 L 443.4 34.0 L 480.8 34.0 L 480.8 10.0 L 518.2 10.0 L 518.2 34.0 L 555.6 34.0 L 555.6 10.0 L 593.0 10.0 L 593.0 34.0 L 630.4 34.0 L 630.4 10.0 L 667.8 10.0 L 667.8 34.0 L 705.2 34.0 L 705.2 10.0 L 742.6 10.0 L 742.6 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-identify"></span></span>
+<span class="led-live-caption">LIVE</span>
 </div>
-
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Identify Timer (Find My Gate)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">3 quick 50 ms flashes followed by a 350 ms pause</div><div class="led-pattern-desc">Triggered when you click <strong>Identify</strong> on a timer in the SlapRF UI to locate which physical board corresponds to <code>H1</code>, <code>T1</code>, or <code>T2</code>. The <code>350 ms</code> pause between 3-flash groups distinguishes it from the continuous <code>10 Hz</code> fault strobe.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">3 x (50 ms ON · 50 ms OFF) &#43; 300 ms extra dark pause (600 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Identify Timer (Find My Gate) LED timing diagram: 3 x (50 ms ON · 50 ms OFF) &#43; 300 ms extra dark pause (600 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="69.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="293.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="518.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="742.6" y="10" width="18.7" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 50.7 10.0 L 50.7 34.0 L 69.4 34.0 L 69.4 10.0 L 88.1 10.0 L 88.1 34.0 L 106.8 34.0 L 106.8 10.0 L 125.5 10.0 L 125.5 34.0 L 256.4 34.0 L 256.4 10.0 L 275.1 10.0 L 275.1 34.0 L 293.8 34.0 L 293.8 10.0 L 312.5 10.0 L 312.5 34.0 L 331.2 34.0 L 331.2 10.0 L 349.9 10.0 L 349.9 34.0 L 480.8 34.0 L 480.8 10.0 L 499.5 10.0 L 499.5 34.0 L 518.2 34.0 L 518.2 10.0 L 536.9 10.0 L 536.9 34.0 L 555.6 34.0 L 555.6 10.0 L 574.3 10.0 L 574.3 34.0 L 705.2 34.0 L 705.2 10.0 L 723.9 10.0 L 723.9 34.0 L 742.6 34.0 L 742.6 10.0 L 761.3 10.0 L 761.3 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
 <div class="led-pattern-card not-prose">
-  <div class="led-pattern-top">
-    <div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
-      <span class="led-smd-package">
-        <span class="led-lamp is-fault-10hz"></span>
-      </span>
-      <span class="led-live-caption">LIVE</span>
-    </div>
-
-    <div class="led-pattern-meta">
-      <div class="led-pattern-header-row">
-        <h3 class="led-pattern-title">5.8 GHz Radio Self-Check Fault (10 Hz)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Continuous 10 Hz rapid strobe (no pause)</div><div class="led-pattern-desc">The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (<code>!rf_ok</code>). Unplug power for 5 seconds, verify stable <code>5 V</code> supply voltage, and re-flash the latest SlapRF firmware if the strobe continues.</div>
-    </div>
-  </div>
-
-  <div class="led-strip-box">
-    <div class="led-strip-header">
-      <span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
-      <span class="led-strip-spec">50 ms ON · 50 ms OFF continuous (100 ms cycle)</span>
-    </div>
-    <svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="5.8 GHz Radio Self-Check Fault (10 Hz) LED timing diagram: 50 ms ON · 50 ms OFF continuous (100 ms cycle)">
-      <line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
-        <text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
-        <text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
-        <text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
-        <text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
-        <text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text>
-      <text x="2" y="14" class="led-strip-state is-on">ON</text>
-      <text x="2" y="36" class="led-strip-state is-off">OFF</text>
-
-      
-      <line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
-      <line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" />
-
-      <rect x="32.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="69.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="144.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="219.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="293.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="368.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="443.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="518.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="593.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="667.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="742.6" y="10" width="18.7" height="24" class="led-strip-fill" />
-      <path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 50.7 10.0 L 50.7 34.0 L 69.4 34.0 L 69.4 10.0 L 88.1 10.0 L 88.1 34.0 L 106.8 34.0 L 106.8 10.0 L 125.5 10.0 L 125.5 34.0 L 144.2 34.0 L 144.2 10.0 L 162.9 10.0 L 162.9 34.0 L 181.6 34.0 L 181.6 10.0 L 200.3 10.0 L 200.3 34.0 L 219.0 34.0 L 219.0 10.0 L 237.7 10.0 L 237.7 34.0 L 256.4 34.0 L 256.4 10.0 L 275.1 10.0 L 275.1 34.0 L 293.8 34.0 L 293.8 10.0 L 312.5 10.0 L 312.5 34.0 L 331.2 34.0 L 331.2 10.0 L 349.9 10.0 L 349.9 34.0 L 368.6 34.0 L 368.6 10.0 L 387.3 10.0 L 387.3 34.0 L 406.0 34.0 L 406.0 10.0 L 424.7 10.0 L 424.7 34.0 L 443.4 34.0 L 443.4 10.0 L 462.1 10.0 L 462.1 34.0 L 480.8 34.0 L 480.8 10.0 L 499.5 10.0 L 499.5 34.0 L 518.2 34.0 L 518.2 10.0 L 536.9 10.0 L 536.9 34.0 L 555.6 34.0 L 555.6 10.0 L 574.3 10.0 L 574.3 34.0 L 593.0 34.0 L 593.0 10.0 L 611.7 10.0 L 611.7 34.0 L 630.4 34.0 L 630.4 10.0 L 649.1 10.0 L 649.1 34.0 L 667.8 34.0 L 667.8 10.0 L 686.5 10.0 L 686.5 34.0 L 705.2 34.0 L 705.2 10.0 L 723.9 10.0 L 723.9 34.0 L 742.6 34.0 L 742.6 10.0 L 761.3 10.0 L 761.3 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
-    </svg>
-  </div>
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-diag-5hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Live Spectrum / Debug Stream Active (5 Hz)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Steady 5 Hz fast blink</div><div class="led-pattern-desc">Indicates an active diagnostic <code>LIVE</code> or wideband 5.8 GHz spectrum <code>SCAN LIVE</code> stream over the serial or BLE console.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">100 ms ON · 100 ms OFF (200 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Live Spectrum / Debug Stream Active (5 Hz) LED timing diagram: 100 ms ON · 100 ms OFF (200 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="37.4" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 69.4 10.0 L 69.4 34.0 L 106.8 34.0 L 106.8 10.0 L 144.2 10.0 L 144.2 34.0 L 181.6 34.0 L 181.6 10.0 L 219.0 10.0 L 219.0 34.0 L 256.4 34.0 L 256.4 10.0 L 293.8 10.0 L 293.8 34.0 L 331.2 34.0 L 331.2 10.0 L 368.6 10.0 L 368.6 34.0 L 406.0 34.0 L 406.0 10.0 L 443.4 10.0 L 443.4 34.0 L 480.8 34.0 L 480.8 10.0 L 518.2 10.0 L 518.2 34.0 L 555.6 34.0 L 555.6 10.0 L 593.0 10.0 L 593.0 34.0 L 630.4 34.0 L 630.4 10.0 L 667.8 10.0 L 667.8 34.0 L 705.2 34.0 L 705.2 10.0 L 742.6 10.0 L 742.6 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated XIAO ESP32-C5 yellow user LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-fault-10hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">5.8 GHz Radio Self-Check Fault (10 Hz)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Continuous 10 Hz rapid strobe (no pause)</div><div class="led-pattern-desc">The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (<code>!rf_ok</code>). Unplug power for 5 seconds, verify stable <code>5 V</code> supply voltage, and re-flash the latest SlapRF firmware if the strobe continues.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">50 ms ON · 50 ms OFF continuous (100 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="5.8 GHz Radio Self-Check Fault (10 Hz) LED timing diagram: 50 ms ON · 50 ms OFF continuous (100 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="69.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="144.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="219.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="293.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="368.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="443.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="518.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="593.0" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="667.8" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="18.7" height="24" class="led-strip-fill" /><rect x="742.6" y="10" width="18.7" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 50.7 10.0 L 50.7 34.0 L 69.4 34.0 L 69.4 10.0 L 88.1 10.0 L 88.1 34.0 L 106.8 34.0 L 106.8 10.0 L 125.5 10.0 L 125.5 34.0 L 144.2 34.0 L 144.2 10.0 L 162.9 10.0 L 162.9 34.0 L 181.6 34.0 L 181.6 10.0 L 200.3 10.0 L 200.3 34.0 L 219.0 34.0 L 219.0 10.0 L 237.7 10.0 L 237.7 34.0 L 256.4 34.0 L 256.4 10.0 L 275.1 10.0 L 275.1 34.0 L 293.8 34.0 L 293.8 10.0 L 312.5 10.0 L 312.5 34.0 L 331.2 34.0 L 331.2 10.0 L 349.9 10.0 L 349.9 34.0 L 368.6 34.0 L 368.6 10.0 L 387.3 10.0 L 387.3 34.0 L 406.0 34.0 L 406.0 10.0 L 424.7 10.0 L 424.7 34.0 L 443.4 34.0 L 443.4 10.0 L 462.1 10.0 L 462.1 34.0 L 480.8 34.0 L 480.8 10.0 L 499.5 10.0 L 499.5 34.0 L 518.2 34.0 L 518.2 10.0 L 536.9 10.0 L 536.9 34.0 L 555.6 34.0 L 555.6 10.0 L 574.3 10.0 L 574.3 34.0 L 593.0 34.0 L 593.0 10.0 L 611.7 10.0 L 611.7 34.0 L 630.4 34.0 L 630.4 10.0 L 649.1 10.0 L 649.1 34.0 L 667.8 34.0 L 667.8 10.0 L 686.5 10.0 L 686.5 34.0 L 705.2 34.0 L 705.2 10.0 L 723.9 10.0 L 723.9 34.0 L 742.6 34.0 L 742.6 10.0 L 761.3 10.0 L 761.3 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
 </div>
 
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="led-pattern-card not-prose is-ws2812 is-color-white">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-5hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Identify Timer (5 Hz Bright White Strobe)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Bright white 5 Hz strobe (100 ms ON · 100 ms OFF)</div><div class="led-pattern-desc">Triggered when you click <strong>Identify</strong> on a timer in the SlapRF UI to spot which physical gate timer corresponds to <code>H1</code>, <code>T1</code>, or <code>T2</code> across the field.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">100 ms ON · 100 ms OFF (200 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Identify Timer (5 Hz Bright White Strobe) LED timing diagram: 100 ms ON · 100 ms OFF (200 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="37.4" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 69.4 10.0 L 69.4 34.0 L 106.8 34.0 L 106.8 10.0 L 144.2 10.0 L 144.2 34.0 L 181.6 34.0 L 181.6 10.0 L 219.0 10.0 L 219.0 34.0 L 256.4 34.0 L 256.4 10.0 L 293.8 10.0 L 293.8 34.0 L 331.2 34.0 L 331.2 10.0 L 368.6 10.0 L 368.6 34.0 L 406.0 34.0 L 406.0 10.0 L 443.4 10.0 L 443.4 34.0 L 480.8 34.0 L 480.8 10.0 L 518.2 10.0 L 518.2 34.0 L 555.6 34.0 L 555.6 10.0 L 593.0 10.0 L 593.0 34.0 L 630.4 34.0 L 630.4 10.0 L 667.8 10.0 L 667.8 34.0 L 705.2 34.0 L 705.2 10.0 L 742.6 10.0 L 742.6 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose is-ws2812 is-color-purple">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-2hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">Live Spectrum / Debug Stream Active (2 Hz Purple Blink)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Purple 2 Hz blink (250 ms ON · 250 ms OFF)</div><div class="led-pattern-desc">Indicates an active diagnostic <code>LIVE</code> or wideband 5.8 GHz spectrum <code>SCAN LIVE</code> stream over the USB or Bluetooth console.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">250 ms ON · 250 ms OFF (500 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="Live Spectrum / Debug Stream Active (2 Hz Purple Blink) LED timing diagram: 250 ms ON · 250 ms OFF (500 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="219.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="93.5" height="24" class="led-strip-fill" /><rect x="593.0" y="10" width="93.5" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 125.5 10.0 L 125.5 34.0 L 219.0 34.0 L 219.0 10.0 L 312.5 10.0 L 312.5 34.0 L 406.0 34.0 L 406.0 10.0 L 499.5 10.0 L 499.5 34.0 L 593.0 34.0 L 593.0 10.0 L 686.5 10.0 L 686.5 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+<div class="led-pattern-card not-prose is-ws2812 is-color-red">
+<div class="led-pattern-top">
+<div class="led-pcb-housing" aria-hidden="true" title="Live simulated WS2812 RGB LED (GPIO27)">
+<span class="led-smd-package"><span class="led-lamp is-rgb-5hz"></span></span>
+<span class="led-live-caption">LIVE</span>
+</div>
+<div class="led-pattern-meta">
+<div class="led-pattern-header-row">
+<h3 class="led-pattern-title">5.8 GHz Radio Self-Check Fault (5 Hz Red Blink)</h3><span class="led-role-pill">All Boards</span></div><div class="led-pattern-summary">Red 5 Hz fast blink (100 ms ON · 100 ms OFF)</div><div class="led-pattern-desc">The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (<code>!rf_ok</code>). Unplug power for 5 seconds, connect to a regulated <code>5 V / 500 mA</code> supply, and re-flash the latest SlapRF firmware if the red blink continues.</div>
+</div>
+</div>
+<div class="led-strip-box">
+<div class="led-strip-header">
+<span class="led-strip-label">TIMING STRIP (2.0 s WINDOW)</span>
+<span class="led-strip-spec">100 ms ON · 100 ms OFF continuous (200 ms cycle)</span>
+</div>
+<svg class="led-strip-svg" viewBox="0 0 800 56" role="img" aria-label="5.8 GHz Radio Self-Check Fault (5 Hz Red Blink) LED timing diagram: 100 ms ON · 100 ms OFF continuous (200 ms cycle)"><line x1="32.0" y1="6" x2="32.0" y2="38" class="led-strip-grid-minor" /><line x1="69.4" y1="6" x2="69.4" y2="38" class="led-strip-grid-minor" /><line x1="106.8" y1="6" x2="106.8" y2="38" class="led-strip-grid-minor" /><line x1="144.2" y1="6" x2="144.2" y2="38" class="led-strip-grid-minor" /><line x1="181.6" y1="6" x2="181.6" y2="38" class="led-strip-grid-minor" /><line x1="219.0" y1="6" x2="219.0" y2="38" class="led-strip-grid-minor" /><line x1="256.4" y1="6" x2="256.4" y2="38" class="led-strip-grid-minor" /><line x1="293.8" y1="6" x2="293.8" y2="38" class="led-strip-grid-minor" /><line x1="331.2" y1="6" x2="331.2" y2="38" class="led-strip-grid-minor" /><line x1="368.6" y1="6" x2="368.6" y2="38" class="led-strip-grid-minor" /><line x1="406.0" y1="6" x2="406.0" y2="38" class="led-strip-grid-minor" /><line x1="443.4" y1="6" x2="443.4" y2="38" class="led-strip-grid-minor" /><line x1="480.8" y1="6" x2="480.8" y2="38" class="led-strip-grid-minor" /><line x1="518.2" y1="6" x2="518.2" y2="38" class="led-strip-grid-minor" /><line x1="555.6" y1="6" x2="555.6" y2="38" class="led-strip-grid-minor" /><line x1="593.0" y1="6" x2="593.0" y2="38" class="led-strip-grid-minor" /><line x1="630.4" y1="6" x2="630.4" y2="38" class="led-strip-grid-minor" /><line x1="667.8" y1="6" x2="667.8" y2="38" class="led-strip-grid-minor" /><line x1="705.2" y1="6" x2="705.2" y2="38" class="led-strip-grid-minor" /><line x1="742.6" y1="6" x2="742.6" y2="38" class="led-strip-grid-minor" /><line x1="780.0" y1="6" x2="780.0" y2="38" class="led-strip-grid-minor" /><line x1="32.0" y1="4" x2="32.0" y2="40" class="led-strip-grid-major" />
+<text x="32.0" y="52" text-anchor="start" class="led-strip-tick">0 ms</text><line x1="219.0" y1="4" x2="219.0" y2="40" class="led-strip-grid-major" />
+<text x="219.0" y="52" text-anchor="middle" class="led-strip-tick">500 ms</text><line x1="406.0" y1="4" x2="406.0" y2="40" class="led-strip-grid-major" />
+<text x="406.0" y="52" text-anchor="middle" class="led-strip-tick">1000 ms</text><line x1="593.0" y1="4" x2="593.0" y2="40" class="led-strip-grid-major" />
+<text x="593.0" y="52" text-anchor="middle" class="led-strip-tick">1500 ms</text><line x1="780.0" y1="4" x2="780.0" y2="40" class="led-strip-grid-major" />
+<text x="780.0" y="52" text-anchor="end" class="led-strip-tick">2000 ms</text><text x="2" y="14" class="led-strip-state is-on">ON</text>
+<text x="2" y="36" class="led-strip-state is-off">OFF</text>
+<line x1="32" y1="10" x2="780" y2="10" class="led-strip-rail" />
+<line x1="32" y1="34" x2="780" y2="34" class="led-strip-rail" /><rect x="32.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="106.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="181.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="256.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="331.2" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="406.0" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="480.8" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="555.6" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="630.4" y="10" width="37.4" height="24" class="led-strip-fill" /><rect x="705.2" y="10" width="37.4" height="24" class="led-strip-fill" /><path d="M 32.0 34.0 L 32.0 34.0 L 32.0 10.0 L 69.4 10.0 L 69.4 34.0 L 106.8 34.0 L 106.8 10.0 L 144.2 10.0 L 144.2 34.0 L 181.6 34.0 L 181.6 10.0 L 219.0 10.0 L 219.0 34.0 L 256.4 34.0 L 256.4 10.0 L 293.8 10.0 L 293.8 34.0 L 331.2 34.0 L 331.2 10.0 L 368.6 10.0 L 368.6 34.0 L 406.0 34.0 L 406.0 10.0 L 443.4 10.0 L 443.4 34.0 L 480.8 34.0 L 480.8 10.0 L 518.2 10.0 L 518.2 34.0 L 555.6 34.0 L 555.6 10.0 L 593.0 10.0 L 593.0 34.0 L 630.4 34.0 L 630.4 10.0 L 667.8 10.0 L 667.8 34.0 L 705.2 34.0 L 705.2 10.0 L 742.6 10.0 L 742.6 34.0 L 780.0 34.0" fill="none" class="led-strip-trace" />
+</svg>
+</div>
+</div>
+
+</div>
 
           
         </div>
@@ -1354,7 +1399,7 @@ Normal Operation LIVE Hub Ready &amp; Active USB Hub · Connected Bluetooth Hub 
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.4037d9696cb54632a82a6598f3707b6db319d3b7ec534faf3ade4a7e39c41939.js" integrity="sha256-QDfZaWy1RjKoKmWY83B7bbMZ07fsU0&#43;vOt5KfjnEGTk="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.90f7ec0bdbfa843c0771fd53fc421442e102c201c51b8fa6f60ab460a0ae5b09.js" integrity="sha256-kPfsC9v6hDwHcf1T/EIUQuECwgHFG4&#43;m9gq0YKCuWwk="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>
