@@ -13,11 +13,11 @@ The PoE Bridge and Hub `H1` draw under `2 W` combined, so any standard `802.3af`
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-WIFI6-POE-ETH | Bridges Hub `H1` on USB-A to `100 Mbps` Ethernet with integrated onboard `802.3af` PoE power (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/)<br/>[Board Docs](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH) | \$24.99 - \$30.00 |
+| ESP32-P4-WIFI6-POE-ETH | Bridges Hub `H1` on USB-A to `100 Mbps` Ethernet with integrated onboard `802.3af` PoE power (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/)<br/>[Board Docs](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH) | \$25 - \$30 |
 | ESP32-C5 Gate Timer | Hub `H1` timer at the Start / Finish gate (`XIAO ESP32-C5`, `ESP32-C5-Zero`, or `ESP32-C5-WIFI6-KIT` flashed as a USB Hub). | [Parts & Assembly](../parts-and-assembly/) | \$6.90 - \$9.99 |
-| Short USB-A to USB-C Cable | Data cable connecting the bridge's USB-A port to Hub `H1` (`USB` port on `C5-WIFI6-KIT`). | [Short USB-A to USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable) | \$5.00 - \$8.00 |
-| 802.3af PoE Switch or Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector) | \$15.00 - \$28.00 |
-| Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6 Cable](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable) | \$10.00 - \$25.00 |
+| Short USB-A to USB-C | Data cable connecting the bridge's USB-A port to Hub `H1` (`USB` port on `C5-WIFI6-KIT`). | [USB-A to USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable) | \$5 - \$8 |
+| 802.3af PoE Switch / Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector) | \$15 - \$28 |
+| Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable) | \$10 - \$25 |
 
 ## Setup
 
@@ -47,3 +47,11 @@ Connect your laptop or phone to the same network (wired Ethernet or Wi-Fi router
 
 > [!TIP]
 > Connecting to a bridge in **`SlapRF (Network)`** adds a **PoE Bridge** tab to the main navigation so you can inspect Ethernet link speed, switch between DHCP and a static IPv4 address, change USB-A baud rate, restart the attached USB timer, or reboot the bridge remotely with no serial commands.
+
+## Recommended Case
+
+Print a protective enclosure in PETG, ASA, or TPU to shield the `ESP32-P4-WIFI6-POE-ETH` board and its onboard PoE module from prop strikes, grass, and dirt at the base of the Start / Finish gate:
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| ESP32-P4 PoE Bridge Case | Verified custom-fit case for the `ESP32-P4-WIFI6-POE-ETH` (with onboard PoE module), including cutouts for the RJ45 Ethernet jack, USB-A host port, USB-C port, and status LEDs. | [MakerWorld #3645555](https://makerworld.com/en/models/3645555-waveshare-esp32-p4-wifi6-poe-eth-case) |
