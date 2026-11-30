@@ -519,11 +519,144 @@ html.dark .hextra-code-block .hextra-code-copy-btn:hover {
   color: #f8fafc !important;
 }
 
-/* Framed rounded illustrations */
+/* Framed rounded illustrations (click to enlarge in lightbox) */
 .content img {
   border-radius: 12px;
   border: 1px solid var(--doc-border);
   box-shadow: var(--doc-shadow-sm);
+}
+
+.content :where(img):not(:where(a img, button img, .not-prose img, [data-no-lightbox] img)) {
+  cursor: zoom-in;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.content :where(img):not(:where(a img, button img, .not-prose img, [data-no-lightbox] img)):hover {
+  border-color: rgba(37, 99, 235, 0.42);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+html.dark .content :where(img):not(:where(a img, button img, .not-prose img, [data-no-lightbox] img)):hover {
+  border-color: rgba(96, 165, 250, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* Full-screen click-to-zoom documentation image viewer */
+.doc-img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  background: rgba(7, 10, 16, 0.88);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.doc-img-lightbox[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.doc-img-lightbox-toolbar {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-img-lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(19, 24, 34, 0.88);
+  color: #f1f5f9;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.doc-img-lightbox-btn:hover {
+  background: rgba(30, 39, 54, 0.96);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.doc-img-lightbox-close {
+  width: 36px;
+  padding: 0;
+}
+
+.doc-img-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 58px 28px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.doc-img-lightbox-img {
+  max-width: min(94vw, 1680px);
+  max-height: calc(100vh - 112px);
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+  background: #0f141d;
+  cursor: zoom-in;
+  user-select: none;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(0.985);
+}
+
+.doc-img-lightbox[data-open="true"] .doc-img-lightbox-img {
+  transform: scale(1);
+}
+
+.doc-img-lightbox[data-zoomed="true"] .doc-img-lightbox-stage {
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  cursor: grab;
+}
+
+.doc-img-lightbox[data-zoomed="true"] .doc-img-lightbox-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.doc-img-lightbox[data-zoomed="true"] .doc-img-lightbox-img {
+  max-width: none;
+  max-height: none;
+  width: min(2200px, 175vw);
+  cursor: zoom-out;
+}
+
+.doc-img-lightbox-caption {
+  flex-shrink: 0;
+  padding: 4px 24px 18px;
+  text-align: center;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #cbd5e1;
 }
 
 html:not(.dark) .content img.doc-theme-img-dark {

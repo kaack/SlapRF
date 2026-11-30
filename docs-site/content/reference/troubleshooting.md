@@ -85,7 +85,7 @@ If **Discover** in **Network -> `SlapRF (Network)`** does not list your `ESP32-P
 
 1. Confirm your laptop or phone is on the same local network as the PoE switch or router (or enter the bridge IP address and port `5480` directly and click **Connect**).
 2. Verify the RJ45 link LEDs on the `ESP32-P4-WIFI6-POE-ETH` are lit and that Hub `H1` is plugged into the **USB-A** port with a USB data cable (flashed with the `USB cable` Hub image, not Bluetooth).
-3. If needed, re-flash the bridge from [PoE Ethernet Bridge](../hardware/poe-bridge).
+3. If needed, re-flash the bridge from [PoE Ethernet Bridge](../../hardware/poe-bridge/).
 
 ## Gate Detection
 

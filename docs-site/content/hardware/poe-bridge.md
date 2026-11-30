@@ -29,7 +29,7 @@ Plug the **USB-C** port on your Waveshare `ESP32-P4-WIFI6-POE-ETH` into your com
 
 {{< web-flasher role="poe_bridge" label="Open PoE Bridge Flasher" >}}
 
-If you have not flashed your XIAO ESP32-C5 Hub (`H1`) yet, flash it with the **Hub (`USB cable`)** option on [Flashing Firmware](flashing).
+If you have not flashed your XIAO ESP32-C5 Hub (`H1`) yet, flash it with the **Hub (`USB cable`)** option on [Flashing Firmware](../flashing/).
 
 ### Connect at the Gate
 

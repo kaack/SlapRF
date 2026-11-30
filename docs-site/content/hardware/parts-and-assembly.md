@@ -10,7 +10,7 @@ Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts w
 ## Bill of Materials
 
 {{< board-only id="xiao_c5" >}}
-One Seeed Studio XIAO ESP32-C5 draws under `100 mA` at `5 V` (`0.5 W`), so a compact `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
+Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C5 gate timer:
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
@@ -18,10 +18,13 @@ One Seeed Studio XIAO ESP32-C5 draws under `100 mA` at `5 V` (`0.5 W`), so a com
 | 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
 | Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+
+> [!IMPORTANT]
+> Always power the timer through a regulated `5 V` USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under `100 mA` at `5 V`, so a `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-One Waveshare ESP32-C5-Zero draws roughly `100 mA` average at `5 V` with `+20 dBm` 2.4 GHz TX peaks up to `350 mA`. Use a regulated `5 V / 500 mA` (or higher) USB-C BEC so `2.4 GHz` transmit bursts never sag the `3.3 V` rail.
+Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero gate timer:
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
@@ -30,6 +33,9 @@ One Waveshare ESP32-C5-Zero draws roughly `100 mA` average at `5 V` with `+20 dB
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+
+> [!IMPORTANT]
+> Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
 {{< /board-only >}}
 
 ### Example Track Costs
@@ -92,7 +98,7 @@ Align the included dual-band (`2.4 / 5 GHz`) U.FL antenna plug flat over the gol
 
 ### Flash Firmware
 
-Connect one XIAO ESP32-C5 at a time over USB-C to your phone (in the SlapRF Android app) or computer and flash its role using the in-app **Flasher** or the [Flashing Firmware](flashing) page. Mark each board (`H1`, `T1`, `T2`, `T3`) with tape or a paint pen for quick field setup.
+Connect one XIAO ESP32-C5 at a time over USB-C to your phone (in the SlapRF Android app) or computer and flash its role using the in-app **Flasher** or the [Flashing Firmware](../flashing/) page. Mark each board (`H1`, `T1`, `T2`, `T3`) with tape or a paint pen for quick field setup.
 
 ### Connect Power
 
@@ -134,7 +140,7 @@ Leave the `IPEX-1` socket empty to use the built-in red ceramic antenna (`Onboar
 
 ### Flash Firmware
 
-Connect one Waveshare ESP32-C5-Zero at a time over USB-C, open **Flasher** (or [Flashing Firmware](flashing?board=waveshare_c5_zero)), select **Waveshare ESP32-C5-Zero** in Step 3, choose **Onboard ceramic** or **External U.FL / IPEX**, and flash its role (`H1` or `T1`-`T6`).
+Connect one Waveshare ESP32-C5-Zero at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_zero) page), select **Waveshare ESP32-C5-Zero** in Step 3, choose **Onboard ceramic** or **External U.FL / IPEX**, and flash its role (`H1` or `T1`-`T6`).
 
 ### Connect Power
 

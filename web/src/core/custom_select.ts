@@ -4,6 +4,7 @@ import { icons } from "./icons";
 let activePopover: HTMLElement | null = null;
 let activeSelect: HTMLSelectElement | null = null;
 let activeAnchor: HTMLElement | null = null;
+let activeRoot: ParentNode | null = null;
 let activeSelectKey = "";
 let cleanupListeners: (() => void) | null = null;
 
@@ -54,11 +55,21 @@ function computeSelectIdentityKey(selectEl: HTMLSelectElement): string {
   return parts.join("|");
 }
 
+function getSelectPopoverContainer(el: Element): HTMLElement {
+  const root = el.getRootNode();
+  if (root instanceof ShadowRoot) {
+    const themeRoot = root.querySelector<HTMLElement>(".docs-flasher-theme-root");
+    if (themeRoot) return themeRoot;
+  }
+  return document.body;
+}
+
 function findMatchingLiveSelect(key: string): HTMLSelectElement | null {
   if (!key || typeof document === "undefined") return null;
-  const all = document.querySelectorAll<HTMLSelectElement>("select.input");
+  const searchRoot: ParentNode = activeRoot ?? document;
+  const all = searchRoot.querySelectorAll<HTMLSelectElement>("select.input");
   for (const sel of Array.from(all)) {
-    if (document.body.contains(sel) && computeSelectIdentityKey(sel) === key) {
+    if (sel.isConnected && computeSelectIdentityKey(sel) === key) {
       return sel;
     }
   }
@@ -95,6 +106,7 @@ export function closeCustomSelect(): void {
     }
     activeSelect = null;
   }
+  activeRoot = null;
   activeSelectKey = "";
 }
 
@@ -199,6 +211,8 @@ export function openCustomSelect(
 
   activeSelect = selectEl;
   activeAnchor = anchorEl;
+  const rootNode = selectEl.getRootNode();
+  activeRoot = rootNode instanceof ShadowRoot ? rootNode : document;
   activeSelectKey = incomingKey;
   selectEl.classList.add("is-custom-open");
   anchorEl.classList.add("is-custom-select-open");
@@ -267,7 +281,7 @@ export function openCustomSelect(
   }
 
   popover.innerHTML = html;
-  document.body.appendChild(popover);
+  getSelectPopoverContainer(selectEl).appendChild(popover);
   activePopover = popover;
   positionPopover(anchorEl, popover);
 
@@ -282,7 +296,7 @@ export function openCustomSelect(
 
     // Resolve live target `<select>` even if parent re-rendered while popover was open
     let targetSel = activeSelect ?? selectEl;
-    if (!document.body.contains(targetSel) && activeSelectKey) {
+    if (!targetSel.isConnected && activeSelectKey) {
       targetSel = findMatchingLiveSelect(activeSelectKey) ?? targetSel;
     }
 
@@ -310,7 +324,9 @@ export function openCustomSelect(
   });
 
   const onDocPointerDown = (e: PointerEvent) => {
-    const t = e.target as Node | null;
+    const t =
+      ((typeof e.composedPath === "function" ? e.composedPath()[0] : undefined) as Node | undefined) ??
+      (e.target as Node | null);
     if (!t) return;
     if (popover.contains(t)) return;
     const curSel = activeSelect ?? selectEl;
@@ -328,16 +344,21 @@ export function openCustomSelect(
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       closeCustomSelect();
     }
   };
 
   const onReposition = (e: Event) => {
-    if (e.type === "scroll" && e.target instanceof Node && popover.contains(e.target)) {
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    if (
+      e.type === "scroll" &&
+      ((e.target instanceof Node && popover.contains(e.target)) || path.includes(popover))
+    ) {
       return;
     }
     const curSel = activeSelect ?? selectEl;
-    if (!document.body.contains(curSel)) {
+    if (!curSel.isConnected) {
       const replacement = activeSelectKey ? findMatchingLiveSelect(activeSelectKey) : null;
       if (replacement) {
         const repState = upgradedSelects.get(replacement);
@@ -484,7 +505,7 @@ function upgradeSelectElement(selectEl: HTMLSelectElement): void {
 
 function reconcileOpenSelectAfterMutation(): void {
   if (!activePopover || !activeSelect) return;
-  if (document.body.contains(activeSelect)) return;
+  if (activeSelect.isConnected) return;
 
   if (activeSelectKey) {
     const replacement = findMatchingLiveSelect(activeSelectKey);
@@ -631,10 +652,8 @@ export function scanCustomSelects(root: ParentNode = document): void {
   }
 }
 
-export function installCustomSelects(): void {
-  installModalCloseAnimations();
-
-  scanCustomSelects(document);
+export function installCustomSelectsInRoot(root: ParentNode, observeTarget: Node): void {
+  scanCustomSelects(root);
 
   const mo = new MutationObserver((mutations) => {
     if (scanningSelects) return;
@@ -661,11 +680,16 @@ export function installCustomSelects(): void {
       if (shouldScan) break;
     }
     if (shouldScan) {
-      scanCustomSelects(document);
+      scanCustomSelects(root);
     } else if (hadRemovals && activePopover) {
       reconcileOpenSelectAfterMutation();
     }
   });
 
-  mo.observe(document.body, { childList: true, subtree: true });
+  mo.observe(observeTarget, { childList: true, subtree: true });
+}
+
+export function installCustomSelects(): void {
+  installModalCloseAnimations();
+  installCustomSelectsInRoot(document, document.body);
 }

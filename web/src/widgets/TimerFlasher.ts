@@ -913,14 +913,14 @@ export class TimerFlasher extends Component {
             <div class="flasher-pictorial-head">
               <span class="flasher-pictorial-title">Gate Timer</span>
               <span class="badge ${isTimer ? "tone-good" : ""}">${
-                flashedTimers > 0 ? `✓ ${flashedTimers} flashed` : "XIAO ESP32-C5"
+                flashedTimers > 0 ? `✓ ${flashedTimers} flashed` : "ESP32-C5"
               }</span>
             </div>
             <div class="flasher-pictorial-art">
               ${this.renderPictorialDeviceTimer()}
             </div>
             <p class="flasher-pictorial-desc">
-              Seeed Studio XIAO ESP32-C5 5.8 GHz gate timer. Flash as your course Hub or as a wireless Spoke.
+              Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero 5.8 GHz gate timer. Flash as your course Hub or as a wireless Spoke.
             </p>
           </button>
 

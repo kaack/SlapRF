@@ -21,7 +21,7 @@ All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180
 </div>
 
 > [!TIP]
-> The **Seeed Studio XIAO ESP32-C5** includes a snap-on external `2.4 / 5 GHz` antenna in the box. If you prefer using an external antenna without buying one separately, pick the XIAO ([Parts & Assembly](../hardware/parts-and-assembly)).
+> The **Seeed Studio XIAO ESP32-C5** includes a snap-on external `2.4 / 5 GHz` antenna in the box. If you prefer using an external antenna without buying one separately, pick the XIAO ([Parts & Assembly](../../hardware/parts-and-assembly/)).
 
 ### ESP32-C5 Board Comparison
 
@@ -36,7 +36,7 @@ All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180
 
 ## External Timing Systems
 
-SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [External Timers](../journeys/external-timers) for connection steps.
+SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [External Timers](../../journeys/external-timers/) for connection steps.
 
 | Timing System | Multi-Gate Splits | Max Pilots | Host Transport | Verified Notes |
 | :--- | :---: | :---: | :--- | :--- |

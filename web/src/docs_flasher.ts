@@ -1,9 +1,9 @@
+import { closeCustomSelect, installCustomSelectsInRoot } from "./core/custom_select";
 import { icons } from "./core/icons";
 import { ApiClient } from "./services/api_client";
 import {
   AntennaMode,
   HubLink,
-  LATEST_FIRMWARE_VERSION,
   TimerBoard,
   buildOrPatchFirmwareBin,
   setFirmwareBaseDir,
@@ -66,13 +66,11 @@ class DocsFlasherModal {
     const iconSlot = wrap.querySelector<HTMLElement>('[data-df-icon="1"]');
     if (iconSlot) iconSlot.innerHTML = icons.zap(18);
 
-    const verSlot = wrap.querySelector<HTMLElement>('[data-df-version="1"]');
-    if (verSlot) verSlot.textContent = LATEST_FIRMWARE_VERSION;
-
     const closeBtn = wrap.querySelector<HTMLElement>('[data-df-close="1"]');
     if (closeBtn) closeBtn.innerHTML = icons.close(16);
 
     shadow.appendChild(wrap);
+    installCustomSelectsInRoot(shadow, wrap);
 
     this.backdrop = wrap.querySelector<HTMLElement>(".df-modal-backdrop")!;
     this.bodyEl = wrap.querySelector<HTMLElement>(".df-modal-body")!;
@@ -174,6 +172,7 @@ class DocsFlasherModal {
   }
 
   public close(): void {
+    closeCustomSelect();
     this.isOpen = false;
     this.backdrop.dataset.open = "false";
     if (window.location.hash === "#open-flasher" || window.location.hash === "#open-flasher-poe") {

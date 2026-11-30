@@ -1,3 +1,4 @@
+import { closeCustomSelect, installCustomSelectsInRoot } from "../core/custom_select";
 import {
   BLE_IMAGE_MISSING_MESSAGE,
   buildOrPatchFirmwareBin,
@@ -563,6 +564,57 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       else window.localStorage.setItem(ANTENNA_STORAGE_KEY, prevAnt);
       if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
       else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
+    }
+  });
+
+  it("upgrades board select inside Shadow DOM to SlapRF custom dropdown popover", async () => {
+    const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({ usb: base, ble: base, waveshareUsb: base, waveshareBle: base });
+    resetBleFirmwareImageProbe();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const wrap = document.createElement("div");
+    wrap.className = "docs-flasher-theme-root";
+    const slot = document.createElement("div");
+    wrap.appendChild(slot);
+    shadow.appendChild(wrap);
+    installCustomSelectsInRoot(shadow, wrap);
+
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    const { api } = makeMockApiClient(store);
+    const flasher = new TimerFlasher(slot, store, api, undefined, { hideTips: true });
+    try {
+      await settle();
+      slot.querySelector<HTMLElement>("[data-wizard-next]")!.click();
+      slot.querySelector<HTMLElement>("[data-wizard-next]")!.click();
+      await settle();
+
+      const trigger = slot.querySelector<HTMLButtonElement>(".custom-select-trigger")!;
+      expect(trigger).not.toBeNull();
+      expect(trigger.textContent || "").toContain("Seeed Studio XIAO ESP32-C5");
+
+      trigger.click();
+      const popover = wrap.querySelector<HTMLElement>(".custom-select-popover")!;
+      expect(popover).not.toBeNull();
+      const wsOpt = popover.querySelector<HTMLButtonElement>('[data-opt-value="waveshare_c5_zero"]')!;
+      expect(wsOpt).not.toBeNull();
+      wsOpt.click();
+      await settle();
+
+      expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_zero");
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
+      expect(slot.querySelector("[data-antenna-choice]")).not.toBeNull();
+    } finally {
+      closeCustomSelect();
+      flasher.destroy();
+      host.remove();
+      stub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
+      else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
     }
   });
 });

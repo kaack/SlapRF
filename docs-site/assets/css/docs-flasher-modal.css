@@ -415,6 +415,11 @@
   font-size: 13px;
 }
 
+.docs-flasher-theme-root .custom-select-popover {
+  z-index: 10020;
+  pointer-events: auto;
+}
+
 .docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-field .input:not(.input-readonly) {
   background: #ffffff;
   border-color: #cbd5e1;

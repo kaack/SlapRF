@@ -3,18 +3,18 @@ title: Flashing Firmware
 weight: 2
 ---
 
-Configure and flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](poe-bridge) (`slaprf-p4-poe-bridge.bin`) onto a Waveshare `ESP32-P4-WIFI6-POE-ETH`, directly from your desktop browser below or from the built-in **Flasher** screen inside the SlapRF Android and desktop apps over USB-C. No ESP-IDF toolchain, Python install, or serial driver is needed.
+Configure and flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) (`slaprf-p4-poe-bridge.bin`) onto a Waveshare `ESP32-P4-WIFI6-POE-ETH`, directly from your desktop browser below or from the built-in **Flasher** screen inside the SlapRF Android and desktop apps over USB-C. No ESP-IDF toolchain, Python install, or serial driver is needed.
 
 {{< board-selector >}}
 
 ## Browser Flasher
 
 {{< board-only id="xiao_c5" >}}
-Connect your Seeed Studio XIAO ESP32-C5 with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page, or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Seeed Studio XIAO ESP32-C5 with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Seeed Studio XIAO ESP32-C5** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-Zero** when you switch the board tab above), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-Zero** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< web-flasher >}}
@@ -41,7 +41,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 ### Select Device, Role, and Board
 
-1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](poe-bridge)).
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
 3. In Step 3, confirm **Firmware** is set to **Seeed Studio XIAO ESP32-C5**, then pick **USB cable** (`slaprf-xiao-c5.bin`) or **Bluetooth** (`slaprf-xiao-c5-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke.
 
@@ -75,7 +75,7 @@ Click **Flash to USB**, select the USB serial port in the browser chooser, and c
 ## LED Quick Reference
 
 {{< board-only id="xiao_c5" >}}
-After flashing, the onboard yellow LED (`GPIO27`) indicates board status. See [Status LED Patterns](status-leds) for live animations and millisecond timing charts.
+After flashing, the onboard yellow LED (`GPIO27`) indicates board status. See [Status LED Patterns](../status-leds/) for live animations and millisecond timing charts.
 
 | Board State | Blink Pattern | Meaning |
 | :--- | :--- | :--- |
@@ -88,7 +88,7 @@ After flashing, the onboard yellow LED (`GPIO27`) indicates board status. See [S
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-After flashing, the onboard `WS2812` RGB LED (`GPIO27`) uses distinct colors and simple cadences to show board status at a glance. See [Status LED Patterns](status-leds?board=waveshare_c5_zero) for live RGB animations.
+After flashing, the onboard `WS2812` RGB LED (`GPIO27`) uses distinct colors and simple cadences to show board status at a glance. See [Status LED Patterns](../status-leds/?board=waveshare_c5_zero) for live RGB animations.
 
 | Board State | RGB Color & Pattern | Meaning |
 | :--- | :--- | :--- |
