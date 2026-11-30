@@ -67,7 +67,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
-3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** (`slaprf-waveshare-c5-zero-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-zero-ble.bin`) if flashing a Hub, and set **5.8 GHz antenna** to **Onboard ceramic** (`GPIO26` Low, default) or **External U.FL / IPEX** (`GPIO26` High, requires an external `IPEX-1` antenna).
+3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** (`slaprf-waveshare-c5-zero-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-zero-ble.bin`) if flashing a Hub, and set **5.8 GHz antenna** to **External U.FL / IPEX** (`GPIO26` High, recommended for track use with an `IPEX-1` antenna attached) or **Onboard ceramic** (`GPIO26` Low, default for bench setup without an external antenna).
 
 ### Flash via USB
 
@@ -87,7 +87,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
-3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** (`slaprf-waveshare-c5-wifi6-kit-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-wifi6-kit-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke. Both PCB-antenna and `-U` external-antenna models use the same firmware image.
+3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** (`slaprf-waveshare-c5-wifi6-kit-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-wifi6-kit-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware image.
 
 ### Flash via USB
 

@@ -31,7 +31,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna&tag=oneeyefpv-20) | \$3 - \$6 |
+| IPEX-1 Antenna | Recommended external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for clean `5.8 GHz` gate peaks and `2.4 GHz` field range (onboard ceramic antenna is only recommended for bench testing). | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna&tag=oneeyefpv-20) | \$3 - \$6 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
@@ -47,7 +47,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or `-U` external-antenna model). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$9.99 |
+| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C. Order the **`-U` external `U.FL` antenna model** (ships with an external antenna; avoid the PCB-antenna version for field gates). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT+Antenna&tag=oneeyefpv-20) | \$9.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
@@ -134,7 +134,7 @@ Plug a 3S-6S LiPo battery into the XT60-to-USB-C adapter, then connect the short
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero includes an onboard `2.4 / 5 GHz` ceramic antenna controlled by an electronic RF switch (`GPIO26`), so it works out of the box with no external antenna attached. For wider gates or longer `2.4 GHz` Spoke links, snap a dual-band `IPEX-1` (`U.FL`) antenna onto the gold socket and select **External U.FL / IPEX** when flashing.
+The Waveshare ESP32-C5-Zero includes both a gold `IPEX-1` (`U.FL`) socket and a built-in `2.4 / 5 GHz` ceramic antenna controlled by an electronic RF switch (`GPIO26`). While the onboard ceramic antenna is supported for bench setup, **attaching an external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna and selecting `External U.FL / IPEX` when flashing is strongly recommended** for clean `5.8 GHz` gate peaks and reliable `2.4 GHz` Spoke range on track.
 
 ```mermaid
 flowchart LR
@@ -144,20 +144,20 @@ flowchart LR
     end
 
     subgraph Timer["SlapRF Gate Timer"]
-        ZERO["<b>ESP32-C5-Zero</b><br/>Built-in Ceramic RF"]
-        Ant["<b>IPEX-1 Antenna</b><br/>Optional External"]
+        ZERO["<b>ESP32-C5-Zero</b><br/>5.8 GHz Gate Node"]
+        Ant["<b>IPEX-1 Antenna</b><br/>Recommended External"]
     end
 
     LiPo -->|"XT60"| BEC
     BEC -->|"Short USB-C"| ZERO
-    ZERO -.-|"Optional GPIO26 High"| Ant
+    ZERO ---|"GPIO26 High (U.FL)"| Ant
 ```
 
 {{% steps %}}
 
 ### Choose Antenna Path
 
-Leave the `IPEX-1` socket empty to use the built-in red ceramic antenna (`Onboard ceramic` default), or press a `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna plug straight down onto the gold socket until it clicks.
+For field gate timing, press a `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna plug straight down onto the gold socket until it clicks and select **External U.FL / IPEX** when flashing. Leave the socket empty (`Onboard ceramic`) only for bench testing.
 
 {{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
 
@@ -176,7 +176,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-The standard Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1`) uses a built-in `2.4 / 5 GHz` PCB antenna with no external antenna required, while the `-U` / `-UM` models (`ESP32-C5-WROOM-1U`) include a snap-on external `U.FL` antenna. Both models run the same SlapRF firmware with no antenna switch to configure.
+When buying a Waveshare ESP32-C5-WIFI6-KIT for gate timing, **order the `-U` or `-UM` external-antenna model** (`ESP32-C5-WROOM-1U`, which ships with a snap-on `2.4 / 5 GHz` `U.FL` antenna) rather than the PCB-antenna version. Both models run the same SlapRF firmware with no software antenna switch, so PCB-antenna boards still work on the bench, but an external `U.FL` antenna gives much cleaner `5.8 GHz` gate detection and `2.4 GHz` range on track.
 
 ```mermaid
 flowchart LR
@@ -186,20 +186,20 @@ flowchart LR
     end
 
     subgraph Timer["SlapRF Gate Timer"]
-        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>Built-in PCB RF"]
-        Ant["<b>U.FL Antenna</b><br/>On -U Model Only"]
+        KIT["<b>ESP32-C5-WIFI6-KIT (-U)</b><br/>5.8 GHz Gate Node"]
+        Ant["<b>U.FL Antenna</b><br/>Included With -U Model"]
     end
 
     LiPo -->|"XT60"| BEC
     BEC -->|"Short USB-C (USB Port)"| KIT
-    KIT -.-|"-U Model"| Ant
+    KIT ---|"Snap-on U.FL"| Ant
 ```
 
 {{% steps %}}
 
-### Check Antenna & USB Port
+### Attach Antenna & Check USB Port
 
-If you have the standard PCB-antenna board, no antenna assembly is needed. If you have the `-U` or `-UM` external-antenna version, snap the included dual-band `U.FL` antenna onto the module socket before powering on. Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
+Snap the included dual-band `U.FL` antenna onto the module socket before powering on (if you already own a standard PCB-antenna board for bench testing, no antenna assembly is needed). Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
 
 ### Flash Firmware
 

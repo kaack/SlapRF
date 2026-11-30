@@ -7,16 +7,16 @@ SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet
 
 ## DIY Gate Timers
 
-All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (`5180` to `5917 MHz`) and `2.4 GHz` `ESP-NOW` protocol (`WIRE_PROTO_VER = 2`). You can mix and match any supported `ESP32-C5` board as the course Hub (`H1`) or wireless Spokes (`T1` through `T6`) on the same track.
+All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (`5180` to `5917 MHz`) and `2.4 GHz` `ESP-NOW` protocol (`WIRE_PROTO_VER = 3`). You can mix and match any supported `ESP32-C5` board as the course Hub (`H1` through `H3`) or wireless Spokes (`T1` through `T6`) on the same track.
 
 | Timer Board | BLE Hub | USB Hub | Spoke | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` U.FL antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
-| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with ceramic antenna, `GPIO26`-switched `IPEX-1` socket, and `WS2812` RGB LED. |
-| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with built-in PCB antenna (or `-U` external U.FL) and `WS2812` RGB LED (`IO27`). |
+| Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
+| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with `GPIO26`-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and `WS2812` RGB LED. Add an external `IPEX-1` antenna for track use. |
+| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with `WS2812` RGB LED (`IO27`). Order the **`-U`** external `U.FL` antenna model rather than the PCB-antenna version. |
 
-> [!TIP]
-> The **Seeed Studio XIAO ESP32-C5** includes a snap-on external `2.4 / 5 GHz` antenna in the box. If you prefer using an external antenna without buying one separately, pick the XIAO ([Parts & Assembly](../../hardware/parts-and-assembly/)).
+> [!IMPORTANT]
+> **Use an external `U.FL` (`IPEX-1`) antenna for field gate timing.** Built-in PCB and ceramic antennas are supported for bench setup, but an external `2.4 / 5 GHz` antenna produces cleaner `5.8 GHz` crossing peaks and reliable `2.4 GHz` wireless Spoke range on track. Both the **Seeed Studio XIAO ESP32-C5** and **`-U`** Waveshare bundles include a snap-on `U.FL` antenna in the box; on the **Waveshare ESP32-C5-Zero**, attach an external `IPEX-1` antenna and select **External U.FL / IPEX** when flashing ([Parts & Assembly](../../hardware/parts-and-assembly/)).
 
 ### ESP32-C5 Board Comparison
 
