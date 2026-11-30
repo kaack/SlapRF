@@ -1,0 +1,342 @@
+{
+  "id": "fpvgate-quickstart",
+  "title": "FPVGate Timer Setup & Practice Session",
+  "category": "hardware",
+  "categoryLabel": "Hardware & Flashing",
+  "tryHash": "#/network",
+  "tryLabel": "Open Network",
+  "summary": "Switch SlapRF to FPVGate (Network), discover and connect FPVGate C5MK AIO timers over USB-C or Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
+  "youtubeVideoId": "",
+  "outputFile": "fpvgate-quickstart-tutorial.mp4",
+  "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
+  "introTitle": "FPVGate Setup &\nPractice Quickstart",
+  "introNarration": "In this tutorial, I will show you how to connect SlapRF directly to an FPV Gate timer in Network, inspect live 10-bit C5 receiver bars and gate sync, set up a practice track, and fly a live practice session.",
+  "durationSec": 120,
+  "durationLabel": "2:00",
+  "maxDurationSec": 340,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 8,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/sim/slaprf/hub-usb",
+        "body": {
+          "connected": false
+        }
+      }
+    ],
+    "startHash": "#/network",
+    "actions": [
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-action=\"disconnect-usb-slot\"]",
+        "pauseAfterMs": 320
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "select-fpvgate-and-discover",
+      "startSec": 16,
+      "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
+      "caption": "Switch Timing system to FPVGate (Network) and discover FPVGate S3 or C5MK AIO timers",
+      "narration": "Open Network, switch the timing system to FPVGate Network, and discover your FPVGate timers over USB-C, gate Wi-Fi, or LAN.",
+      "beats": [
+        {
+          "stageDirection": "On Network in disconnected state, open the Timing system dropdown and select FPVGate (Network).",
+          "narration": "In Network, open the timing system menu and select FPV Gate Network for FPV Gate S3 or C5MK AIO units.",
+          "holdMs": 380,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-slot=\"net-conn-card\"] .custom-select-trigger",
+              "atMs": 400,
+              "glideMs": 540,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate\"]",
+              "atMs": 2500,
+              "glideMs": 520,
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the default 192.168.7.1 USB-C host input, then click Discover to scan for FPVGate units.",
+          "narration": "You can connect over the S3 USB-C port at 192.168.7.1, the gate Wi-Fi hotspot, or your local network. Click Discover to scan for powered-on gates.",
+          "holdMs": 360,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "input[data-field=\"fpvgate-host\"]",
+              "atMs": 350,
+              "glideMs": 500,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "button[data-action=\"fpvgate-scan-lan\"]",
+              "atMs": 5400,
+              "glideMs": 520,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Select discovered FPVGate C5MK AIO unit F1 (192.168.7.1:80) in the picker modal and click Connect.",
+          "narration": "Select your primary C5MK AIO gate F1 and click Connect.",
+          "actionTiming": "after_narration",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog [data-pick-port-id=\"fpvgate-192.168.7.1:80\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog button[data-modal=\"connect\"]:not([disabled])",
+              "glideMs": 460,
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the connected F1 timer card and its Gate LED/Audio badge while explaining 10-bit C5 RSSI, microsecond clock sync, and gate mirroring.",
+          "narration": "F1 connects right away with 8 ten-bit C5 receiver nodes, microsecond clock sync, and Gate LED and Audio mirroring enabled.",
+          "holdMs": 480,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-fpvgate-card=\"2\"]",
+              "atMs": 300,
+              "glideMs": 540,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "hover",
+              "selector": "[data-fpvgate-card=\"2\"] button[data-action=\"fpvgate-toggle-mirror\"]",
+              "atMs": 4200,
+              "glideMs": 520,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Discover again and connect second FPVGate unit F2 (192.168.1.102:80) for multi-gate section splits.",
+          "narration": "If you also have a second FPV Gate unit on Wi-Fi for section splits, click Discover again and connect F2.",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-action=\"fpvgate-scan-lan\"]",
+              "atMs": 1800,
+              "glideMs": 520,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog [data-pick-port-id=\"fpvgate-192.168.1.102:80\"]",
+              "glideMs": 440,
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog button[data-modal=\"connect\"]:not([disabled])",
+              "glideMs": 460,
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "setup-practice-track",
+      "startSec": 55,
+      "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
+      "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
+      "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits.",
+      "beats": [
+        {
+          "stageDirection": "Click Practice in the left sidebar, type 'FPVGate Club Session', and click Add.",
+          "narration": "Now switch to Practice in the sidebar, enter a session name, and click Add.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[href=\"#/practice\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "FPVGate Club Session",
+              "typeDelayMs": 48,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Open on the newly created practice row while narrator speaks, then click Open to enter the Track setup tab.",
+          "narration": "Click Open to enter the practice workspace.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Track in the workspace bar to show Single Timer mode with F1 bound as Start/Finish, then click Multiple Timers and drag F2 onto the track line after F1.",
+          "narration": "Open Track, where Single Timer mode binds F1 as your start gate automatically. With two gates connected, switch to Multiple Timers and drag F2 onto the course for live section splits.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "atMs": 250,
+              "glideMs": 480,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-track-mode=\"single\"]",
+              "atMs": 1400,
+              "glideMs": 460,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": "button[data-track-mode=\"multi\"]",
+              "atMs": 5400,
+              "glideMs": 520,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "dragTo",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(1) .gate-node-circle",
+              "fromSelector": "[data-unassigned-tray] button[aria-label^=\"Unassigned timer F2\"]",
+              "dx": 92,
+              "glideMs": 720,
+              "pauseAfterMs": 420
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fly-practice-and-review-rssi",
+      "startSec": 77,
+      "badge": "STEP 3 · FLY PRACTICE & REVIEW 0-255 SIGNALS",
+      "caption": "Enable pilots, start live FPVGate practice timing, and inspect 0-255 crossing traces in Review",
+      "narration": "Enable your active pilots, start live practice timing, and inspect recorded laps and 0-255 signal traces in Review.",
+      "beats": [
+        {
+          "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3.",
+          "narration": "Open Pilots and toggle on each pilot flying in this practice session. SlapRF pushes their VTX channels and Enter and Exit thresholds straight to your FPV Gate nodes.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+              "glideMs": 500,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"3\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Run, pre-hover Start, click Start after narration ends, and wait for 4 live laps and section splits with announcer callouts.",
+          "narration": "Switch to Run and click Start to begin timing live laps and section splits.",
+          "actionTiming": "after_narration",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 350
+            },
+            {
+              "type": "waitPracticeLaps",
+              "value": "4",
+              "pauseAfterMs": 1200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Mute the announcer in the top bar, open Review, and click a lap's RSSI viewer button to show the 0-255 FPVGate signal waveform and Enter/Exit thresholds.",
+          "narration": "Let's mute the announcer and open Review, where you can inspect every lap, section split, and zero to 255 signal trace while practice keeps running.",
+          "holdMs": 900,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-action=\"announcer\"]",
+              "atMs": 250,
+              "glideMs": 520,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"review\"]",
+              "atMs": 1900,
+              "glideMs": 520,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "click",
+              "selector": "button[data-review-open-lap-rssi]",
+              "atMs": 4800,
+              "glideMs": 560,
+              "pauseAfterMs": 700
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
