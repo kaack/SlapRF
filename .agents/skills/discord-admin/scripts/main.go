@@ -60,6 +60,7 @@ func formatReleaseAnnouncement(tag, rawNotes, repoFullName string) string {
 
 	lines := strings.Split(strings.ReplaceAll(rawNotes, "\r\n", "\n"), "\n")
 	var bodyLines []string
+	var calloutLines []string
 	for _, rawLine := range lines {
 		trimmed := strings.TrimSpace(rawLine)
 		if trimmed == "---" {
@@ -69,6 +70,10 @@ func formatReleaseAnnouncement(tag, rawNotes, repoFullName string) string {
 			continue
 		}
 		if ghAlertHeaderRe.MatchString(trimmed) {
+			continue
+		}
+		if strings.HasPrefix(trimmed, ">") {
+			calloutLines = append(calloutLines, trimmed)
 			continue
 		}
 		// Convert 2-column Markdown table rows (`| **Feature** | Description |`) into Discord bullets.
@@ -104,18 +109,35 @@ func formatReleaseAnnouncement(tag, rawNotes, repoFullName string) string {
 		out = append(out, bl)
 	}
 
-	msg := strings.TrimSpace(strings.Join(out, "\n"))
-	runes := []rune(msg)
-	if len(runes) <= discordMaxMessageRunes {
-		return msg
+	calloutBlock := ""
+	if len(calloutLines) > 0 {
+		calloutBlock = "\n\n" + strings.Join(calloutLines, "\n")
 	}
-	suffix := fmt.Sprintf("\n\nFull release notes: <%s>", releaseURL)
-	budget := discordMaxMessageRunes - len([]rune(suffix)) - 3
-	truncated := strings.TrimSpace(string(runes[:budget]))
-	if nl := strings.LastIndex(truncated, "\n"); nl > budget/2 {
-		truncated = strings.TrimSpace(truncated[:nl])
+
+	fullMsg := strings.TrimSpace(strings.Join(out, "\n")) + calloutBlock
+	if len([]rune(fullMsg)) <= discordMaxMessageRunes {
+		return fullMsg
 	}
-	return truncated + "..." + suffix
+
+	suffix := calloutBlock + fmt.Sprintf("\n\nFull release notes: <%s>", releaseURL)
+	budget := discordMaxMessageRunes - len([]rune(suffix)) - 4
+	bodyOnly := strings.TrimSpace(strings.Join(out, "\n"))
+	runes := []rune(bodyOnly)
+	if len(runes) > budget && budget > 0 {
+		truncated := strings.TrimSpace(string(runes[:budget]))
+		if nl := strings.LastIndex(truncated, "\n"); nl > budget/2 {
+			truncated = strings.TrimSpace(truncated[:nl])
+		}
+		// Drop a trailing bare section header (e.g. `### 🩹 Bug Fixes`) if all of its bullets got trimmed.
+		if lastNL := strings.LastIndex(truncated, "\n"); lastNL >= 0 {
+			lastLine := strings.TrimSpace(truncated[lastNL+1:])
+			if strings.HasPrefix(lastLine, "### ") {
+				truncated = strings.TrimSpace(truncated[:lastNL])
+			}
+		}
+		return truncated + "\n..." + suffix
+	}
+	return bodyOnly + suffix
 }
 
 func loadBotToken() string {
