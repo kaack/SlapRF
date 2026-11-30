@@ -136,6 +136,7 @@ type TrackSimulator struct {
 	timerRuntimes       map[uint8]*simTimerRuntime
 	laprfUnits          []simLapRFUnitState
 	rhUnits             []*simRHUnitState
+	fpvgateUnits        []*simFPVGateUnitState
 	mgpBackend          *multigp.SimBackend
 	hubFrameSink        func([]byte)
 	onSlapRFModeSync    func()
@@ -1021,7 +1022,7 @@ func (s *TrackSimulator) DismissDisconnectedTimer(timerID uint8) error {
 	if found.Online && !poweredOff {
 		return tracker.ErrTimerStillActive
 	}
-	if found.FirmwareVersion != "RotorHazard" && found.FirmwareVersion != "LapRF" {
+	if found.FirmwareVersion != "RotorHazard" && found.FirmwareVersion != "LapRF" && found.FirmwareVersion != "FPVGate" {
 		s.mu.Lock()
 		if s.dismissedBoards == nil {
 			s.dismissedBoards = make(map[uint8]domain.DetectedTimer)
@@ -1309,7 +1310,7 @@ func (s *TrackSimulator) Snapshot() domain.SimState {
 	if domain.IsSlapRFMode(s.engine.TimingHardwareMode()) {
 		flashedIDs := make(map[uint8]bool, len(detected))
 		for _, d := range detected {
-			if d.FirmwareVersion == "RotorHazard" || d.FirmwareVersion == "LapRF" {
+			if d.FirmwareVersion == "RotorHazard" || d.FirmwareVersion == "LapRF" || d.FirmwareVersion == "FPVGate" {
 				continue
 			}
 			flashedIDs[d.TimerID] = true
@@ -1399,6 +1400,7 @@ func (s *TrackSimulator) Snapshot() domain.SimState {
 
 	laprfSnap := s.snapshotLapRFUnitsLocked(gateByTimer, pilots, gates)
 	rhSnap := s.snapshotRHUnitsLocked(gateByTimer)
+	fpvgateSnap := s.snapshotFPVGateUnitsLocked(gateByTimer)
 
 	return domain.SimState{
 		Running:            s.running,
@@ -1410,6 +1412,7 @@ func (s *TrackSimulator) Snapshot() domain.SimState {
 		Timers:             simTimers,
 		LapRFUnits:         laprfSnap,
 		RotorHazardUnits:   rhSnap,
+		FPVGateUnits:       fpvgateSnap,
 	}
 }
 
@@ -1543,6 +1546,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 	hwMode := inp.HWMode
 	isLapRFMode := domain.IsLapRFMode(hwMode)
 	isRHMode := domain.IsRotorHazardMode(hwMode)
+	isFPVGateMode := domain.IsFPVGateMode(hwMode)
 	isArmed := inp.IsArmed
 	rhSpecsByTimer := inp.RHSpecsByTimer
 
@@ -1586,7 +1590,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		}
 	}
 
-	if numGates == 0 && s.hubFrameSink == nil && !isLapRFMode && !isRHMode {
+	if numGates == 0 && s.hubFrameSink == nil && !isLapRFMode && !isRHMode && !isFPVGateMode {
 		// No course: nothing to sweep. Timers not tied to a gate send no telemetry (just like a
 		// collector Hub or an idle Spoke); keep their powered-on boards online.
 		var seen []uint8
@@ -1977,6 +1981,21 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		}
 		for _, hb := range heartbeats {
 			s.engine.IngestExternalRHHeartbeat(hb.timerID, hb.label, hb.slotRSSI)
+		}
+		for _, cr := range crossings {
+			s.engine.InjectExternalRHCrossing(cr.timerID, cr.hwSlotIdx, cr.peakTsUs, cr.peakRSSI, cr.passNum)
+		}
+		return nil, nil
+	}
+
+	if isFPVGateMode {
+		heartbeats, crossings := s.stepFPVGateLocked(nowUs, pilots, gates, sectorLen, rhSpecsByTimer, isArmed)
+		s.mu.Unlock()
+		for _, slot := range clearSlots {
+			s.engine.ClearPilotProgress(slot)
+		}
+		for _, hb := range heartbeats {
+			s.engine.IngestExternalNode255Heartbeat(hb.timerID, hb.label, hb.slotRSSI, hb.hostTimeUs, &hb.sampleTimeUs)
 		}
 		for _, cr := range crossings {
 			s.engine.InjectExternalRHCrossing(cr.timerID, cr.hwSlotIdx, cr.peakTsUs, cr.peakRSSI, cr.passNum)

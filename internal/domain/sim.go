@@ -147,6 +147,41 @@ type SimRotorHazardUnit struct {
 	LastScan         *RHScanPass            `json:"lastScan,omitempty"`
 }
 
+// SimFPVGateUnit represents a simulated FPVGate timing device (S3 HTTP/SSE or C5MK USB serial).
+type SimFPVGateUnit struct {
+	TimerID          uint8                  `json:"timerId"`
+	Label            string                 `json:"label"`
+	Transport        string                 `json:"transport,omitempty"` // "network" | "usb"
+	PortName         string                 `json:"portName,omitempty"`  // e.g. "SIM-FG-USB1"
+	BaudRate         int                    `json:"baudRate,omitempty"`  // e.g. 115200
+	APILevel         int                    `json:"apiLevel,omitempty"`  // 2 (S3 HTTP/SSE) or 36 (C5MK USB)
+	Host             string                 `json:"host"`
+	Port             int                    `json:"port"`
+	NodeCount        int                    `json:"nodeCount"`
+	Radio            int                    `json:"radio,omitempty"`  // 2 = ESP32-C5 8-pilot, 1 = RX5808 1-pilot
+	RawMax           int                    `json:"rawMax,omitempty"` // 1023 on C5, 0 on RX5808
+	Board            string                 `json:"board,omitempty"`
+	FirmwareVersion  string                 `json:"firmwareVersion,omitempty"`
+	MirrorRace       bool                   `json:"mirrorRace"`
+	Color            string                 `json:"color"`
+	PoweredOn        bool                   `json:"poweredOn"`
+	Connected        bool                   `json:"connected"`
+	Online           bool                   `json:"online"`
+	AssignedGateName string                 `json:"assignedGateName"`
+	GateArmed        bool                   `json:"gateArmed"`
+	ClockDeltaMs     float64                `json:"clockDeltaMs"`
+	HeartbeatsRx     uint64                 `json:"heartbeatsRx,omitempty"`
+	PassesRx         uint64                 `json:"passesRx,omitempty"`
+	SlotRSSI         [MaxPilotSlots]float32 `json:"slotRssi"`
+	CrossingFlag     [MaxPilotSlots]bool    `json:"crossingFlag,omitempty"`
+	NodeEnterLevels  [MaxPilotSlots]uint8   `json:"nodeEnterLevels,omitempty"`
+	NodeExitLevels   [MaxPilotSlots]uint8   `json:"nodeExitLevels,omitempty"`
+	NodeFreqsMHz     [MaxPilotSlots]uint16  `json:"nodeFreqsMhz,omitempty"`
+	FreqErrors       [MaxPilotSlots]string  `json:"freqErrors,omitempty"`
+	ScanLive         bool                   `json:"scanLive,omitempty"`
+	LastScan         *RHScanPass            `json:"lastScan,omitempty"`
+}
+
 // SimState is the full snapshot of the practice simulator exposed to the Sim tab.
 type SimState struct {
 	Running            bool                 `json:"running"`
@@ -158,4 +193,5 @@ type SimState struct {
 	Timers             []SimTimerState      `json:"timers"`
 	LapRFUnits         []SimLapRFUnit       `json:"laprfUnits,omitempty"`
 	RotorHazardUnits   []SimRotorHazardUnit `json:"rotorhazardUnits,omitempty"`
+	FPVGateUnits       []SimFPVGateUnit     `json:"fpvgateUnits,omitempty"`
 }

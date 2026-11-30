@@ -44,6 +44,89 @@ func normalizeRHTimerLabel(label string, timerID uint8) string {
 	return clean
 }
 
+func normalizeFPVGateTimerLabel(label string, timerID uint8) string {
+	unitNum := int(timerID) - 1
+	if unitNum < 1 {
+		unitNum = 1
+	}
+	clean := strings.TrimSpace(label)
+	lower := strings.ToLower(clean)
+	if clean == "" || strings.HasPrefix(lower, "fpvgate #") || strings.HasPrefix(lower, "fpvgate (") {
+		return fmt.Sprintf("F%d", unitNum)
+	}
+	if len(lower) >= 3 && strings.HasPrefix(lower, "fg") {
+		allDigits := true
+		for i := 2; i < len(lower); i++ {
+			if lower[i] < '0' || lower[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return "F" + clean[2:]
+		}
+	}
+	return clean
+}
+
+func defaultSimFPVGateLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8]*domain.DetectedTimer) {
+	var rssi [domain.MaxPilotPoolSize]float32
+	for i := range rssi {
+		rssi[i] = 24
+	}
+	t1 := &domain.DetectedTimer{
+		TimerID:         2,
+		TimerLabel:      "F1",
+		Color:           domain.DefaultGateColors[0],
+		IsHub:           false,
+		FirmwareVersion: "FPVGate",
+		Fingerprint:     "FG000001",
+		BatteryMv:       0,
+		BatteryPct:      0,
+		NoiseFloorDbm:   24,
+		LastRSSI:        rssi,
+		Online:          true,
+		LastSeenAt:      now,
+	}
+	t2 := &domain.DetectedTimer{
+		TimerID:         3,
+		TimerLabel:      "F2",
+		Color:           domain.DefaultGateColors[1],
+		IsHub:           false,
+		FirmwareVersion: "FPVGate",
+		Fingerprint:     "FG000002",
+		BatteryMv:       0,
+		BatteryPct:      0,
+		NoiseFloorDbm:   24,
+		LastRSSI:        rssi,
+		Online:          false,
+		LastSeenAt:      time.Time{},
+	}
+	gates := []domain.TrackGate{
+		{
+			GateID:          1,
+			AssignedTimerID: 2,
+			TimerLabel:      "F1",
+			FirmwareVersion: "FPVGate",
+			Color:           domain.DefaultGateColors[0],
+			Role:            domain.GateRoleStartFinish,
+			TrackOrder:      0,
+			MapX:            0.25,
+			MapY:            0.75,
+			BatteryMv:       0,
+			BatteryPct:      0,
+			NoiseFloorDbm:   24,
+			LastRSSI:        rssi,
+			Online:          true,
+			LastSeenAt:      now,
+		},
+	}
+	return gates, map[uint8]*domain.DetectedTimer{
+		2: t1,
+		3: t2,
+	}
+}
+
 func defaultSimRHLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8]*domain.DetectedTimer) {
 	var rssi [domain.MaxPilotPoolSize]float32
 	for i := range rssi {
@@ -222,13 +305,21 @@ func (e *Engine) activeRHNodeSpecsLocked(timerID uint8) [domain.MaxPilotSlots]RH
 	return out
 }
 
-// EnsureRHTimerRegistered registers or updates an external/simulated RotorHazard device in `e.detected`
-// and optionally binds it to Gate 1 (START_FINISH) if the course currently has no gates.
+// EnsureRHTimerRegistered registers or updates an external/simulated 0..255 node timer
+// (RotorHazard or FPVGate) in `e.detected` and optionally binds it to Gate 1 (START_FINISH)
+// if the course currently has no gates.
 func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFirstGate bool) uint8 {
 	e.mu.Lock()
-	if !domain.IsRotorHazardMode(e.timingHardwareMode) {
+	if !domain.IsNode255ScaleMode(e.timingHardwareMode) {
 		e.mu.Unlock()
 		return timerID
+	}
+	isFPVGate := domain.IsFPVGateMode(e.timingHardwareMode)
+	fwName := "RotorHazard"
+	fpPrefix := "RH"
+	if isFPVGate {
+		fwName = "FPVGate"
+		fpPrefix = "FG"
 	}
 	if timerID < 2 || timerID > maxTimers {
 		for candidate := uint8(2); candidate <= maxTimers; candidate++ {
@@ -244,6 +335,9 @@ func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFi
 
 	now := time.Now()
 	cleanLabel := normalizeRHTimerLabel(label, timerID)
+	if isFPVGate {
+		cleanLabel = normalizeFPVGateTimerLabel(label, timerID)
+	}
 
 	d, exists := e.detected[timerID]
 	cfgChanged := false
@@ -257,8 +351,8 @@ func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFi
 			TimerLabel:      cleanLabel,
 			Color:           domain.DefaultGateColors[int(timerID-2)%len(domain.DefaultGateColors)],
 			IsHub:           false,
-			FirmwareVersion: "RotorHazard",
-			Fingerprint:     fmt.Sprintf("RH%06d", timerID),
+			FirmwareVersion: fwName,
+			Fingerprint:     fmt.Sprintf("%s%06d", fpPrefix, timerID),
 			BatteryMv:       0,
 			BatteryPct:      0,
 			NoiseFloorDbm:   24,
@@ -280,7 +374,7 @@ func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFi
 		}
 		d.BatteryMv = 0
 		d.BatteryPct = 0
-		d.FirmwareVersion = "RotorHazard"
+		d.FirmwareVersion = fwName
 		d.Online = true
 		d.LastSeenAt = now
 	}
@@ -293,7 +387,7 @@ func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFi
 				GateID:          1,
 				AssignedTimerID: timerID,
 				TimerLabel:      d.TimerLabel,
-				FirmwareVersion: "RotorHazard",
+				FirmwareVersion: fwName,
 				Color:           d.Color,
 				Role:            domain.GateRoleStartFinish,
 				TrackOrder:      0,
@@ -331,15 +425,30 @@ func (e *Engine) EnsureRHTimerRegistered(timerID uint8, label string, autoBindFi
 	return timerID
 }
 
-// IngestExternalRHHeartbeat updates RotorHazard device health, live 0..255 node RSSI telemetry,
-// and active heat RSSI traces from a RotorHazard `heartbeat` event.
+// IngestExternalRHHeartbeat updates RotorHazard / FPVGate device health, live 0..255 node RSSI telemetry,
+// and active heat RSSI traces from a RotorHazard `heartbeat` or FPVGate `rhRssi` event.
 func (e *Engine) IngestExternalRHHeartbeat(
 	timerID uint8,
 	label string,
 	slotRSSI [domain.MaxPilotSlots]float32,
 ) {
+	e.IngestExternalNode255Heartbeat(timerID, label, slotRSSI, 0, nil)
+}
+
+// IngestExternalNode255Heartbeat updates 0..255 node telemetry with optional gate-mapped timestamps
+// (`frameTimeUs` and per-hardware-slot `sampleTimeUs` from FPVGate `peakAge` readings).
+func (e *Engine) IngestExternalNode255Heartbeat(
+	timerID uint8,
+	label string,
+	slotRSSI [domain.MaxPilotSlots]float32,
+	frameTimeUs uint64,
+	sampleTimeUs *[domain.MaxPilotSlots]uint64,
+) {
 	now := time.Now()
-	tsUs := e.NowUs()
+	tsUs := frameTimeUs
+	if tsUs == 0 {
+		tsUs = e.NowUs()
+	}
 
 	var raceChanged bool
 	var raceCfgRestored bool
@@ -347,11 +456,16 @@ func (e *Engine) IngestExternalRHHeartbeat(
 	var raceSnap domain.RaceTournamentState
 
 	e.mu.Lock()
-	if !domain.IsRotorHazardMode(e.timingHardwareMode) {
+	if !domain.IsNode255ScaleMode(e.timingHardwareMode) {
 		e.mu.Unlock()
 		return
 	}
-	if tickChanged, tickAnn, tickCfg, _, _, _ := e.tickRaceClockLocked(tsUs); tickChanged {
+	isFPVGate := domain.IsFPVGateMode(e.timingHardwareMode)
+	fwName := "RotorHazard"
+	if isFPVGate {
+		fwName = "FPVGate"
+	}
+	if tickChanged, tickAnn, tickCfg, _, _, _ := e.tickRaceClockLocked(e.NowUs()); tickChanged {
 		raceChanged = true
 		raceAnn = tickAnn
 		raceCfgRestored = tickCfg
@@ -359,33 +473,45 @@ func (e *Engine) IngestExternalRHHeartbeat(
 
 	freqs, slotToPilot := ComputeActivePilotChannels(e.pilots)
 	var mappedRSSI [domain.MaxPilotPoolSize]float32
+	var mappedSampleUs [domain.MaxPilotPoolSize]uint64
 	for i := range mappedRSSI {
 		mappedRSSI[i] = 20
+		mappedSampleUs[i] = tsUs
 	}
 	for ch := 0; ch < domain.MaxPilotSlots; ch++ {
 		val := slotRSSI[ch]
 		if val < 0 {
 			val = 0
-		} else if val > 255 {
-			val = 255
+		} else if val > 255.75 {
+			val = 255.75
+		}
+		chSampleUs := tsUs
+		if sampleTimeUs != nil && sampleTimeUs[ch] > 0 {
+			chSampleUs = sampleTimeUs[ch]
 		}
 		if freqs[ch] > 0 {
 			pIdx := slotToPilot[ch]
 			if pIdx >= 0 && pIdx < domain.MaxPilotPoolSize {
 				mappedRSSI[pIdx] = val
+				mappedSampleUs[pIdx] = chSampleUs
 			}
 		} else if ch < domain.MaxPilotPoolSize {
 			mappedRSSI[ch] = val
+			mappedSampleUs[ch] = chSampleUs
 		}
 	}
 
 	d, ok := e.detected[timerID]
 	if !ok {
+		normLabel := normalizeRHTimerLabel(label, timerID)
+		if isFPVGate {
+			normLabel = normalizeFPVGateTimerLabel(label, timerID)
+		}
 		d = &domain.DetectedTimer{
 			TimerID:         timerID,
-			TimerLabel:      normalizeRHTimerLabel(label, timerID),
+			TimerLabel:      normLabel,
 			Color:           domain.DefaultGateColors[int(timerID)%len(domain.DefaultGateColors)],
-			FirmwareVersion: "RotorHazard",
+			FirmwareVersion: fwName,
 		}
 		e.detected[timerID] = d
 	}
@@ -420,14 +546,14 @@ func (e *Engine) IngestExternalRHHeartbeat(
 		if d.TimerLabel != "" {
 			boundGate.TimerLabel = d.TimerLabel
 		}
-		boundGate.FirmwareVersion = "RotorHazard"
+		boundGate.FirmwareVersion = fwName
 		frameTimerID = boundGate.GateID
 
 		for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
 			p := e.pilots[i]
 			if p.Enabled && p.Channel > 0 {
 				en, ex := rhThresholdsFor(boundGate, i, p)
-				e.recordHeatGateRssiSampleLocked(boundGate.GateID, boundGate.Role == domain.GateRoleStartFinish, p.SlotIndex, tsUs, mappedRSSI[i], en, ex)
+				e.recordHeatGateRssiSampleLocked(boundGate.GateID, boundGate.Role == domain.GateRoleStartFinish, p.SlotIndex, mappedSampleUs[i], mappedRSSI[i], en, ex)
 			}
 		}
 	}
@@ -483,8 +609,8 @@ func (e *Engine) InjectExternalRHCrossing(
 	}
 	if peakRSSI <= 0 {
 		peakRSSI = 180
-	} else if peakRSSI > 255 {
-		peakRSSI = 255
+	} else if peakRSSI > 255.75 {
+		peakRSSI = 255.75
 	}
 
 	var accepted *domain.GateCrossingEvent
@@ -499,7 +625,7 @@ func (e *Engine) InjectExternalRHCrossing(
 	var practiceSnap domain.PracticeManagerState
 
 	e.mu.Lock()
-	if !domain.IsRotorHazardMode(e.timingHardwareMode) {
+	if !domain.IsNode255ScaleMode(e.timingHardwareMode) {
 		e.mu.Unlock()
 		return
 	}

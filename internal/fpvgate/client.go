@@ -1103,6 +1103,44 @@ func (c *Client) handleRssi(msg rhRssiMessage) {
 	}
 }
 
+// ConnectDirect performs synchronous `/api/rh/info` discovery and `/api/rh/clock` synchronization
+// against `Transport` (used by deterministic in-memory simulation / WASM stepping without background goroutines).
+func (c *Client) ConnectDirect(ctx context.Context) error {
+	info, err := c.fetchInfo(ctx)
+	if err != nil {
+		c.setConnected(false)
+		return err
+	}
+	c.applyInfo(info)
+	if err := c.resyncClock(ctx); err != nil {
+		c.setConnected(false)
+		return err
+	}
+	c.setConnected(true)
+	c.pushPendingChanges(ctx)
+	return nil
+}
+
+// DisconnectDirect marks a direct-stepped client session disconnected.
+func (c *Client) DisconnectDirect() {
+	c.setConnected(false)
+}
+
+// PollClockDirect runs one synchronous `GET /api/rh/clock` sample.
+func (c *Client) PollClockDirect(ctx context.Context) error {
+	return c.sampleClock(ctx)
+}
+
+// SyncDirect synchronously flushes any pending `SyncNodesAndArm` changes via `POST /api/rh/node` and `/timer/*`.
+func (c *Client) SyncDirect(ctx context.Context) {
+	c.pushPendingChanges(ctx)
+}
+
+// FeedSSEEvent feeds one raw Server-Sent Event (`"rhPass"` or `"rhRssi"`) into the client parser.
+func (c *Client) FeedSSEEvent(event, rawData string) {
+	c.handleSSEEvent(event, rawData)
+}
+
 // ParseHostPort splits an address (`"192.168.7.1"`, `"192.168.4.1:8080"`) into host and port.
 func ParseHostPort(addr string, defaultPort int) (string, int) {
 	s := strings.TrimSpace(addr)

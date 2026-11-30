@@ -18,7 +18,8 @@ const (
 // "slaprf" (XIAO ESP32-C5 Hub + ESP-NOW Gates over USB), "slaprf_ble" (XIAO ESP32-C5 Bluetooth Hub),
 // "slaprf_net" (PoE Ethernet Bridge + XIAO ESP32-C5 Hub over LAN TCP/UDP :5480),
 // "laprf" (LapRF 8-Way timers over Ethernet), "laprf_usb" (LapRF 8-Way timers over USB serial),
-// "rotorhazard" (RotorHazard network devices), or "rotorhazard_usb" (RotorHazard USB serial nodes).
+// "rotorhazard" (RotorHazard network devices), "rotorhazard_usb" (RotorHazard USB serial nodes),
+// "fpvgate" (FPVGate S3 timers over HTTP/SSE), or "fpvgate_usb" (FPVGate C5MK / NodeMode over USB serial).
 type TimingHardwareMode string
 
 const (
@@ -29,6 +30,8 @@ const (
 	HardwareModeLapRFUSB       TimingHardwareMode = "laprf_usb"
 	HardwareModeRotorHazard    TimingHardwareMode = "rotorhazard"
 	HardwareModeRotorHazardUSB TimingHardwareMode = "rotorhazard_usb"
+	HardwareModeFPVGate        TimingHardwareMode = "fpvgate"
+	HardwareModeFPVGateUSB     TimingHardwareMode = "fpvgate_usb"
 )
 
 // NormalizeTimingHardwareMode canonicalizes a hardware mode value, defaulting to "slaprf".
@@ -46,6 +49,10 @@ func NormalizeTimingHardwareMode(m TimingHardwareMode) TimingHardwareMode {
 		return HardwareModeRotorHazard
 	case HardwareModeRotorHazardUSB:
 		return HardwareModeRotorHazardUSB
+	case HardwareModeFPVGate:
+		return HardwareModeFPVGate
+	case HardwareModeFPVGateUSB:
+		return HardwareModeFPVGateUSB
 	default:
 		return HardwareModeSlapRF
 	}
@@ -74,6 +81,18 @@ func IsLapRFMode(m TimingHardwareMode) bool {
 func IsRotorHazardMode(m TimingHardwareMode) bool {
 	norm := NormalizeTimingHardwareMode(m)
 	return norm == HardwareModeRotorHazard || norm == HardwareModeRotorHazardUSB
+}
+
+// IsFPVGateMode returns true for either FPVGate (Network) or FPVGate (USB) mode.
+func IsFPVGateMode(m TimingHardwareMode) bool {
+	norm := NormalizeTimingHardwareMode(m)
+	return norm == HardwareModeFPVGate || norm == HardwareModeFPVGateUSB
+}
+
+// IsNode255ScaleMode returns true for external timers using 0..255 Enter/Exit hysteresis thresholds
+// (`rotorhazard`, `rotorhazard_usb`, `fpvgate`, and `fpvgate_usb`).
+func IsNode255ScaleMode(m TimingHardwareMode) bool {
+	return IsRotorHazardMode(m) || IsFPVGateMode(m)
 }
 
 // LatestFirmwareVersion is the current XIAO ESP32-C5 SDR timer firmware build (firmware/slaprf).

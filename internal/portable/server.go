@@ -64,6 +64,7 @@ type CapabilitiesResponse struct {
 	LaprfEmulator       bool     `json:"laprfEmulator"`
 	LaprfClient         bool     `json:"laprfClient"`
 	RotorHazardDiscover bool     `json:"rotorhazardDiscover"`
+	FPVGateDiscover     bool     `json:"fpvgateDiscover"`
 	MultigpProxy        bool     `json:"multigpProxy"`
 	AuthRequired        bool     `json:"authRequired"`
 	Authenticated       bool     `json:"authenticated"`
@@ -138,6 +139,7 @@ type Server struct {
 	netMgr           *slaprf.Manager
 	laprfMgr         *laprfManager
 	rhMgr            *rhManager
+	fpvgateMgr       *fpvgateManager
 	laprfEmulatorMgr *laprfEmulatorManager
 
 	simHubUSBConnected atomic.Bool
@@ -324,6 +326,8 @@ func NewServer(cfg Config) *Server {
 			realEngine.SetTimingHardwareMode(domain.HardwareModeLapRF, false)
 		case domain.HardwareModeRotorHazardUSB:
 			realEngine.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)
+		case domain.HardwareModeFPVGateUSB:
+			realEngine.SetTimingHardwareMode(domain.HardwareModeFPVGate, false)
 		}
 	}
 	if domain.IsSlapRFMode(simEngine.TimingHardwareMode()) {
@@ -398,6 +402,7 @@ func NewServer(cfg Config) *Server {
 	}
 	s.laprfMgr = newLapRFManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
 	s.rhMgr = newRHManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
+	s.fpvgateMgr = newFPVGateManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
 	s.laprfEmulatorMgr = newLapRFEmulatorManager(cfg.Version, laprfSrv, store, func() bool {
 		return !sim.IsRunning() && domain.IsLapRFMode(realEngine.TimingHardwareMode())
 	}, s.logf)
@@ -456,9 +461,11 @@ func NewServer(cfg Config) *Server {
 		if restoreSaved {
 			s.laprfMgr.RestorePersistedTargets(simRunning)
 			s.rhMgr.RestorePersistedTargets(simRunning)
+			s.fpvgateMgr.RestorePersistedTargets(simRunning)
 		} else {
 			s.laprfMgr.Reconcile(simRunning)
 			s.rhMgr.Reconcile(simRunning)
+			s.fpvgateMgr.Reconcile(simRunning)
 		}
 		s.laprfEmulatorMgr.Reconcile()
 	}
@@ -535,6 +542,7 @@ func NewServer(cfg Config) *Server {
 	reconcileSlapRFLinks(initialSimMode, realEngine.TimingHardwareMode(), true)
 	s.laprfMgr.RestorePersistedTargets(initialSimMode)
 	s.rhMgr.RestorePersistedTargets(initialSimMode)
+	s.fpvgateMgr.RestorePersistedTargets(initialSimMode)
 	s.laprfEmulatorMgr.Reconcile()
 
 	appLogger.Infof("[Server] SlapRF %s (%s/%s) ready: db=%s log=%s level=%s simRunning=%v hwMode=%s timers=%d",
@@ -672,6 +680,9 @@ func (s *Server) Close() {
 	if s.rhMgr != nil {
 		s.rhMgr.close()
 	}
+	if s.fpvgateMgr != nil {
+		s.fpvgateMgr.close()
+	}
 	if s.netMgr != nil {
 		s.netMgr.Close()
 	}
@@ -780,6 +791,15 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/rotorhazard/connections/{timerId}", s.handleRHSessionAction)
 	mux.HandleFunc("DELETE /v1/rotorhazard/connections/{timerId}", s.handleRHDisconnect)
 	mux.HandleFunc("POST /v1/rotorhazard:sync", s.handleRHSync)
+
+	// FPVGate hardware links (S3 HTTP/SSE & C5MK USB serial)
+	mux.HandleFunc("GET /v1/fpvgate/network/devices", s.handleFPVGateDiscover)
+	mux.HandleFunc("GET /v1/fpvgate/usb/ports", s.handleFPVGateUSBPorts)
+	mux.HandleFunc("GET /v1/fpvgate/connections", s.handleFPVGateStatus)
+	mux.HandleFunc("POST /v1/fpvgate/connections", s.handleFPVGateConnect)
+	mux.HandleFunc("POST /v1/fpvgate/connections/{timerId}", s.handleFPVGateSessionAction)
+	mux.HandleFunc("DELETE /v1/fpvgate/connections/{timerId}", s.handleFPVGateDisconnect)
+	mux.HandleFunc("POST /v1/fpvgate:sync", s.handleFPVGateSync)
 
 	// Native Go LapRF :5403 TCP emulator
 	mux.HandleFunc("GET /v1/laprf-emulator", s.handleLapRFEmulatorStatus)
@@ -907,6 +927,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		LaprfEmulator:       true,
 		LaprfClient:         true,
 		RotorHazardDiscover: true,
+		FPVGateDiscover:     true,
 		MultigpProxy:        true,
 		AuthRequired:        s.isAuthEnabled(),
 		Authenticated:       s.isRequestAuthenticated(r),

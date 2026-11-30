@@ -293,10 +293,11 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/race/sessions/{sessionId}/multigp/sync-plan", s.handleMultiGPSyncPlan)
 	mux.HandleFunc("PUT /v1/race/sessions/{sessionId}/multigp/sync-state", wrap(s.handleMultiGPMarkSynced))
 
-	// Hardware Mode Singleton & RotorHazard Debug Stream Singleton
+	// Hardware Mode Singleton & External Debug Stream Singletons
 	mux.HandleFunc("GET /v1/hardware/mode", s.handleGetHardwareMode)
 	mux.HandleFunc("PUT /v1/hardware/mode", wrap(s.handlePutHardwareMode))
 	mux.HandleFunc("PUT /v1/rotorhazard/connections/{timerId}/debug-stream", s.handlePutRHDebugStream)
+	mux.HandleFunc("PUT /v1/fpvgate/connections/{timerId}/debug-stream", s.handlePutFPVGateDebugStream)
 
 	// Simulator Singleton & Sub-resources (`/v1/sim`, `/v1/sim/slaprf/*`, `/v1/sim/laprf/*`, `/v1/sim/rotorhazard/*`, `/v1/sim/multigp/*`)
 	mux.HandleFunc("GET /v1/sim", s.handleGetSim)
@@ -325,6 +326,12 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/sim/rotorhazard/timers/{timerId}", wrap(s.handlePatchSimRHUnit))
 	mux.HandleFunc("POST /v1/sim/rotorhazard/timers/{timerId}", wrap(s.handleSimRHUnitCustomAction))
 	mux.HandleFunc("DELETE /v1/sim/rotorhazard/timers/{timerId}", wrap(s.handleDeleteSimRHUnit))
+	mux.HandleFunc("GET /v1/sim/fpvgate/devices", s.handleSimFPVGateDiscover)
+	mux.HandleFunc("POST /v1/sim/fpvgate/timers", wrap(s.handleCreateSimFPVGateUnit))
+	mux.HandleFunc("POST /v1/sim/fpvgate/timers:reset", wrap(s.handleResetSimFPVGateUnits))
+	mux.HandleFunc("PATCH /v1/sim/fpvgate/timers/{timerId}", wrap(s.handlePatchSimFPVGateUnit))
+	mux.HandleFunc("POST /v1/sim/fpvgate/timers/{timerId}", wrap(s.handleSimFPVGateUnitCustomAction))
+	mux.HandleFunc("DELETE /v1/sim/fpvgate/timers/{timerId}", wrap(s.handleDeleteSimFPVGateUnit))
 	mux.HandleFunc("GET /v1/sim/multigp/admin", s.handleGetSimMultiGPAdmin)
 	mux.HandleFunc("POST /v1/sim/multigp/admin:action", wrap(s.handleSimMultiGPAdminAction))
 	mux.HandleFunc("POST /v1/sim/multigp/{subPath...}", wrap(s.handleSimMultiGPWebService))

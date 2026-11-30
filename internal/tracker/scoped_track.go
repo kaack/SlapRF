@@ -197,6 +197,9 @@ func (e *Engine) defaultTrackSliceForModeLocked(isSim bool) []domain.TrackGate {
 		case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
 			gates, _ := defaultSimRHLayoutLocked(time.Now())
 			return e.enrichTrackGatesLocked(gates)
+		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
+			gates, _ := defaultSimFPVGateLayoutLocked(time.Now())
+			return e.enrichTrackGatesLocked(gates)
 		default:
 			return e.enrichTrackGatesLocked(domain.DefaultTrackGates())
 		}
@@ -1228,7 +1231,7 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 	targets := make([]target, 0, len(updates))
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
 	isLapRFMode := domain.IsLapRFMode(hwMode)
-	isRHMode := domain.IsRotorHazardMode(hwMode)
+	isRHMode := domain.IsNode255ScaleMode(hwMode)
 
 	for _, u := range updates {
 		gi := indexOfGate(cur, u.GateID)
@@ -1383,7 +1386,7 @@ func (e *Engine) syncRaceStartFinishSeatThresholdsForRaceLocked(r *domain.RaceTo
 			case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 				en = laprfThresholdFor(sfGate, pPos, e.pilots[pPos])
 				ex = en
-			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
+			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 				en, ex = rhThresholdsFor(sfGate, pPos, e.pilots[pPos])
 			default:
 				en, ex = thresholdsFor(sfGate, pPos, e.pilots[pPos])

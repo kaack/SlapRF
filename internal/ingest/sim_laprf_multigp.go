@@ -167,6 +167,7 @@ func (s *TrackSimulator) SyncHardwareMode() {
 	s.timerRuntimes = make(map[uint8]*simTimerRuntime)
 	s.laprfUnits = defaultSimLapRFUnitsForMode(mode)
 	s.rhUnits = defaultSimRHUnitsForMode(mode)
+	s.fpvgateUnits = defaultSimFPVGateUnitsForMode(mode)
 	s.hellosSent = false
 	hook := s.onSlapRFModeSync
 	var laprfCopy []domain.SimLapRFUnit
@@ -181,6 +182,13 @@ func (s *TrackSimulator) SyncHardwareMode() {
 		rhCopy = make([]domain.SimRotorHazardUnit, len(s.rhUnits))
 		for i := range s.rhUnits {
 			rhCopy[i] = s.rhUnits[i].SimRotorHazardUnit
+		}
+	}
+	var fgCopy []domain.SimFPVGateUnit
+	if domain.IsFPVGateMode(mode) {
+		fgCopy = make([]domain.SimFPVGateUnit, len(s.fpvgateUnits))
+		for i := range s.fpvgateUnits {
+			fgCopy[i] = s.fpvgateUnits[i].SimFPVGateUnit
 		}
 	}
 	s.mu.Unlock()
@@ -204,6 +212,14 @@ func (s *TrackSimulator) SyncHardwareMode() {
 			s.engine.SetDetectedTimerOnline(u.TimerID, u.PoweredOn && u.Connected)
 		}
 		s.SyncRHNodesNow()
+		return
+	}
+	if domain.IsFPVGateMode(mode) {
+		for idx, u := range fgCopy {
+			s.engine.EnsureRHTimerRegistered(u.TimerID, u.Label, idx == 0 && u.Connected && u.PoweredOn)
+			s.engine.SetDetectedTimerOnline(u.TimerID, u.PoweredOn && u.Connected)
+		}
+		s.SyncFPVGateNodesNow()
 	}
 }
 

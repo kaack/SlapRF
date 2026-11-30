@@ -34,6 +34,7 @@ func (s *Server) handlePutHardwareMode(w http.ResponseWriter, r *http.Request) {
 	s.activeEngine().SetRHDebugStream(0, false)
 	if isSim {
 		_ = s.simulator.SetRHUSBScanLive(0, false, 0, 0, 0)
+		_ = s.simulator.SetFPVGateUSBScanLive(0, false, 0, 0, 0)
 	}
 	s.activeEngine().SetTimingHardwareMode(body.Mode, isSim)
 	if isSim {
@@ -70,9 +71,40 @@ func (s *Server) handlePutRHDebugStream(w http.ResponseWriter, r *http.Request) 
 	s.activeEngine().SetRHDebugStream(timerID, body.Active)
 	if s.simulator.IsRunning() {
 		s.simulator.SyncRHNodesNow()
+		s.simulator.SyncFPVGateNodesNow()
 	}
 	s.logUserAction("RotorHazard", "Set debug RSSI stream active=%v on timer=#%d", body.Active, timerID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handlePutFPVGateDebugStream(w http.ResponseWriter, r *http.Request) {
+	rawTimerID := strings.TrimSpace(r.PathValue("timerId"))
+	if !rejectColonInPathValue(w, rawTimerID) {
+		return
+	}
+	tidInt, err := strconv.Atoi(rawTimerID)
+	if err != nil || tidInt < 0 || tidInt > 255 {
+		writeErrorJSON(w, http.StatusBadRequest, fmt.Sprintf("invalid timerId %q", rawTimerID))
+		return
+	}
+	timerID := uint8(tidInt)
+
+	var body struct {
+		Active bool `json:"active"`
+	}
+	if err := decodeJSONBody(r, &body); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+	} else {
+		if body.Active && s.simulator.IsRunning() {
+			_ = s.simulator.SetFPVGateUSBScanLive(timerID, false, 0, 0, 0)
+		}
+		s.activeEngine().SetRHDebugStream(timerID, body.Active)
+		if s.simulator.IsRunning() {
+			s.simulator.SyncFPVGateNodesNow()
+		}
+		s.logUserAction("FPVGate", "Set debug RSSI stream active=%v on timer=#%d", body.Active, timerID)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
 }
 
 // --- MultiGP Race Sync (`/v1/race/sessions:importMultiGP`, `/v1/race/sessions/{sessionId}/multigp...`) ---
@@ -970,6 +1002,199 @@ func (s *Server) handleDeleteSimRHUnit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logSimAction("RotorHazard", "Deleted simulated RotorHazard unit timer=#%d", timerID)
+	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+}
+
+func (s *Server) handleSimFPVGateDiscover(w http.ResponseWriter, _ *http.Request) {
+	type discoveredFPVGateItem struct {
+		Transport       string `json:"transport,omitempty"`
+		PortName        string `json:"portName,omitempty"`
+		BaudRate        int    `json:"baudRate,omitempty"`
+		APILevel        int    `json:"apiLevel,omitempty"`
+		Host            string `json:"host"`
+		Port            int    `json:"port"`
+		Label           string `json:"label"`
+		TimerID         uint8  `json:"timerId"`
+		Connected       bool   `json:"connected"`
+		NodeCount       int    `json:"nodeCount"`
+		Radio           int    `json:"radio,omitempty"`
+		RawMax          int    `json:"rawMax,omitempty"`
+		Board           string `json:"board,omitempty"`
+		FirmwareVersion string `json:"firmwareVersion,omitempty"`
+		Verified        bool   `json:"verified"`
+	}
+	units := s.simulator.DiscoverSimFPVGateUnits()
+	devices := make([]discoveredFPVGateItem, 0, len(units))
+	for _, u := range units {
+		devices = append(devices, discoveredFPVGateItem{
+			Transport:       u.Transport,
+			PortName:        u.PortName,
+			BaudRate:        u.BaudRate,
+			APILevel:        u.APILevel,
+			Host:            u.Host,
+			Port:            u.Port,
+			Label:           u.Label,
+			TimerID:         u.TimerID,
+			Connected:       u.Connected,
+			NodeCount:       u.NodeCount,
+			Radio:           u.Radio,
+			RawMax:          u.RawMax,
+			Board:           u.Board,
+			FirmwareVersion: u.FirmwareVersion,
+			Verified:        true,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"subnet":  "192.168.7.1 + 192.168.1.0/24 (Simulated FPVGate)",
+		"devices": devices,
+	})
+}
+
+func (s *Server) handleCreateSimFPVGateUnit(w http.ResponseWriter, r *http.Request) {
+	var req ingest.SimFPVGateActionRequest
+	if err := decodeOptionalJSONBody(r, &req); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Action == "" {
+		if strings.TrimSpace(req.PortName) != "" {
+			req.Action = "connect-port"
+		} else if strings.TrimSpace(req.Host) != "" {
+			req.Action = "connect-host"
+		} else {
+			req.Action = "add"
+		}
+	}
+	if _, err := s.simulator.ApplyFPVGateAction(req); err != nil {
+		writeEngineError(w, err)
+		return
+	}
+	s.logSimAction("FPVGate", "Unit action=%s host=%q portName=%q label=%q", req.Action, req.Host, req.PortName, req.Label)
+	w.Header().Set("Location", "/v1/sim/fpvgate/timers")
+	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+}
+
+func (s *Server) handleResetSimFPVGateUnits(w http.ResponseWriter, r *http.Request) {
+	if err := decodeOptionalJSONBody(r, &struct{}{}); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if _, err := s.simulator.ApplyFPVGateAction(ingest.SimFPVGateActionRequest{Action: "reset"}); err != nil {
+		writeEngineError(w, err)
+		return
+	}
+	s.logSimAction("FPVGate", "Reset simulated FPVGate units to defaults")
+	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+}
+
+func (s *Server) handlePatchSimFPVGateUnit(w http.ResponseWriter, r *http.Request) {
+	timerID, ok := parseUint8PathValue(w, r, "timerId")
+	if !ok {
+		return
+	}
+	var req ingest.SimFPVGateActionRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.TimerID = timerID
+	req.Action = "update"
+	if _, err := s.simulator.ApplyFPVGateAction(req); err != nil {
+		writeEngineError(w, err)
+		return
+	}
+	s.logSimAction("FPVGate", "Updated simulated FPVGate unit timer=#%d", timerID)
+	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+}
+
+// handleSimFPVGateUnitCustomAction serves `POST /v1/sim/fpvgate/timers/{timerId}:{action|scan}`.
+func (s *Server) handleSimFPVGateUnitCustomAction(w http.ResponseWriter, r *http.Request) {
+	rawTimerID, customVerb, ok := cutCustomActionPathValue(w, r, "timerId", "PATCH, DELETE")
+	if !ok {
+		return
+	}
+	timerID, ok := parseUint8String(w, "timerId", rawTimerID)
+	if !ok {
+		return
+	}
+
+	switch customVerb {
+	case "action":
+		var req ingest.SimFPVGateActionRequest
+		if err := decodeJSONBody(r, &req); err != nil {
+			writeErrorJSON(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		req.TimerID = timerID
+		if _, err := s.simulator.ApplyFPVGateAction(req); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		s.logSimAction("FPVGate", "Unit timer=#%d action=%s", timerID, req.Action)
+		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+
+	case "scan":
+		var body struct {
+			Mode  string `json:"mode"` // "once" | "live" | "stop"
+			Start int    `json:"start"`
+			Stop  int    `json:"stop"`
+			Step  int    `json:"step"`
+		}
+		if err := decodeJSONBody(r, &body); err != nil {
+			writeErrorJSON(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if !s.simulator.IsRunning() {
+			writeErrorJSON(w, http.StatusConflict, "simulator is not running (use POST /v1/fpvgate/connections/{timerId}:scan for physical FPVGate USB devices)")
+			return
+		}
+		mode := strings.ToLower(strings.TrimSpace(body.Mode))
+		switch mode {
+		case "once":
+			pass, err := s.simulator.RunFPVGateUSBScanOnce(timerID, body.Start, body.Stop, body.Step)
+			if err != nil {
+				writeEngineError(w, err)
+				return
+			}
+			s.logSimAction("FPVGate", "Spectrum scan mode=once on timer=#%d (%d..%d MHz)", timerID, body.Start, body.Stop)
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scan": pass})
+		case "live":
+			if err := s.simulator.SetFPVGateUSBScanLive(timerID, true, body.Start, body.Stop, body.Step); err != nil {
+				writeEngineError(w, err)
+				return
+			}
+			s.activeEngine().SetRHDebugStream(timerID, false)
+			s.logSimAction("FPVGate", "Spectrum scan mode=live on timer=#%d (%d..%d MHz)", timerID, body.Start, body.Stop)
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scanLive": true})
+		case "stop":
+			if err := s.simulator.SetFPVGateUSBScanLive(timerID, false, body.Start, body.Stop, body.Step); err != nil {
+				writeEngineError(w, err)
+				return
+			}
+			s.logSimAction("FPVGate", "Spectrum scan mode=stop on timer=#%d", timerID)
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scanLive": false})
+		default:
+			writeErrorJSON(w, http.StatusBadRequest, "invalid scan mode (expected once, live, or stop)")
+		}
+
+	default:
+		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("unknown simulated FPVGate custom method %q", customVerb))
+	}
+}
+
+func (s *Server) handleDeleteSimFPVGateUnit(w http.ResponseWriter, r *http.Request) {
+	timerID, ok := parseUint8PathValue(w, r, "timerId")
+	if !ok {
+		return
+	}
+	if _, err := s.simulator.ApplyFPVGateAction(ingest.SimFPVGateActionRequest{
+		Action:  "delete",
+		TimerID: timerID,
+	}); err != nil {
+		writeEngineError(w, err)
+		return
+	}
+	s.logSimAction("FPVGate", "Deleted simulated FPVGate unit timer=#%d", timerID)
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 

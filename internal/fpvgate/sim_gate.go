@@ -14,8 +14,15 @@ import (
 )
 
 const (
-	SimGateLinkTimeoutUs int64 = 15_000_000 // 15 s `/api/rh/clock` keepalive matching FPVGate `rhLinkCurrent`
+	SimGateLinkTimeoutUs    int64 = 15_000_000 // 15 s `/api/rh/clock` keepalive matching FPVGate `rhLinkCurrent`
+	SimGateExitHoldWindowUs int64 = 300_000    // 300 ms below ExitAt hold before finalizing peak pass
 )
+
+// SimSSEFrame captures a discrete SSE message emitted by SimGate for deterministic simulator stepping.
+type SimSSEFrame struct {
+	Event string
+	Data  string
+}
 
 // SimGateConfig configures a virtual FPVGate S3 timing unit (`FPVGateC5MKAIO` or `SeeedXIAOESP32S3` RX5808).
 type SimGateConfig struct {
@@ -27,15 +34,19 @@ type SimGateConfig struct {
 }
 
 type simNodeState struct {
-	Frequency uint16
-	Enter     uint8
-	Exit      uint8
-	Name      string
-	CurRaw    uint16 // 0..1023
-	PeakRaw   uint16 // Peak since last `rhRssi` emit
-	FirstUs   int64
-	LastUs    int64
-	Inside    bool
+	Frequency      uint16
+	Enter          uint8
+	Exit           uint8
+	Name           string
+	CurRaw         uint16 // 0..1023
+	PeakRaw        uint16 // Peak since last `rhRssi` emit
+	FirstUs        int64
+	LastUs         int64
+	Inside         bool
+	PassActive     bool
+	PassPeakRaw    uint16
+	PassPeakUs     int64
+	BelowExitSince int64
 }
 
 type sseSubscriber struct {
@@ -64,7 +75,8 @@ type SimGate struct {
 	mirroredStops  uint64
 	mirroredClears uint64
 
-	subs map[*sseSubscriber]struct{}
+	pendingFrames []SimSSEFrame
+	subs          map[*sseSubscriber]struct{}
 }
 
 var defaultSimRaceband = [domain.MaxPilotSlots]uint16{
@@ -194,6 +206,96 @@ func (g *SimGate) NodeStates() (freqs [domain.MaxPilotSlots]uint16, enter, exit 
 	return freqs, enter, exit
 }
 
+// StepPhysics feeds one 50 Hz simulated RF sample vector (`raw1023` in 0..1023 units) into the gate's
+// onboard EnterAt/ExitAt + 300 ms multipath-hold crossing state machine, emitting `rhPass` on completed
+// peaks and `rhRssi` when `emitRssi` is true.
+func (g *SimGate) StepPhysics(raw1023 [domain.MaxPilotSlots]uint16, emitRssi bool) {
+	var inside [domain.MaxPilotSlots]bool
+	type readyPass struct {
+		node int
+		us   int64
+		peak uint16
+	}
+	var completed []readyPass
+
+	g.mu.Lock()
+	nowGate := g.gateNowUsLocked()
+	for i := 0; i < g.nodeCount; i++ {
+		n := &g.nodes[i]
+		v := raw1023[i]
+		if v > 1023 {
+			v = 1023
+		}
+		if n.Frequency == 0 {
+			n.PassActive = false
+			n.BelowExitSince = 0
+			inside[i] = false
+			continue
+		}
+		enterRaw := uint16(n.Enter) * 4
+		exitRaw := uint16(n.Exit) * 4
+		if enterRaw == 0 {
+			enterRaw = 120 * 4
+		}
+		if exitRaw == 0 || exitRaw >= enterRaw {
+			if enterRaw > 80 {
+				exitRaw = enterRaw - 80
+			} else {
+				exitRaw = enterRaw / 2
+			}
+		}
+
+		if !n.PassActive {
+			if v >= enterRaw {
+				n.PassActive = true
+				n.PassPeakRaw = v
+				n.PassPeakUs = nowGate
+				n.BelowExitSince = 0
+			}
+		} else {
+			if v > n.PassPeakRaw {
+				n.PassPeakRaw = v
+				n.PassPeakUs = nowGate
+			}
+			if v >= enterRaw {
+				n.BelowExitSince = 0
+			} else if v < exitRaw {
+				if n.BelowExitSince == 0 {
+					n.BelowExitSince = nowGate
+				} else if nowGate-n.BelowExitSince >= SimGateExitHoldWindowUs {
+					completed = append(completed, readyPass{
+						node: i,
+						us:   n.PassPeakUs,
+						peak: n.PassPeakRaw,
+					})
+					n.PassActive = false
+					n.BelowExitSince = 0
+				}
+			}
+		}
+		inside[i] = n.PassActive && n.BelowExitSince == 0
+	}
+	g.mu.Unlock()
+
+	for _, p := range completed {
+		g.EmitPass(p.node, p.us, p.peak)
+	}
+	g.FeedSamples(raw1023, inside, emitRssi)
+}
+
+// DrainPendingFrames pops queued SSE events for deterministic synchronous simulator stepping.
+func (g *SimGate) DrainPendingFrames() []SimSSEFrame {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.pendingFrames) == 0 {
+		return nil
+	}
+	out := make([]SimSSEFrame, len(g.pendingFrames))
+	copy(out, g.pendingFrames)
+	g.pendingFrames = g.pendingFrames[:0]
+	return out
+}
+
 // FeedSamples updates current 0..1023 raw RSSI readings across active nodes and optionally emits a `20 Hz` `rhRssi` SSE frame.
 func (g *SimGate) FeedSamples(raw1023 [domain.MaxPilotSlots]uint16, inside [domain.MaxPilotSlots]bool, emitSSE bool) {
 	g.mu.Lock()
@@ -214,7 +316,7 @@ func (g *SimGate) FeedSamples(raw1023 [domain.MaxPilotSlots]uint16, inside [doma
 			n.LastUs = nowGate
 		}
 	}
-	if !emitSSE || !g.isLinkedLocked(nowGate) || len(g.subs) == 0 {
+	if !emitSSE || !g.isLinkedLocked(nowGate) {
 		g.mu.Unlock()
 		return
 	}
@@ -268,8 +370,7 @@ func (g *SimGate) FeedSamples(raw1023 [domain.MaxPilotSlots]uint16, inside [doma
 		In:      inMask,
 	}
 	rawJSON, _ := json.Marshal(msg)
-	frame := fmt.Sprintf("event: rhRssi\ndata: %s\n\n", string(rawJSON))
-	g.broadcastLocked(frame)
+	g.broadcastEventLocked("rhRssi", string(rawJSON))
 	g.mu.Unlock()
 }
 
@@ -304,11 +405,15 @@ func (g *SimGate) EmitPass(nodeIdx int, gateTimeUs int64, rawPeak1023 uint16) bo
 		msg.RawPeak = rawPeak1023
 	}
 	rawJSON, _ := json.Marshal(msg)
-	g.broadcastLocked(fmt.Sprintf("event: rhPass\ndata: %s\n\n", string(rawJSON)))
+	g.broadcastEventLocked("rhPass", string(rawJSON))
 	return true
 }
 
-func (g *SimGate) broadcastLocked(frame string) {
+func (g *SimGate) broadcastEventLocked(event, rawJSON string) {
+	if len(g.pendingFrames) < 256 {
+		g.pendingFrames = append(g.pendingFrames, SimSSEFrame{Event: event, Data: rawJSON})
+	}
+	frame := fmt.Sprintf("event: %s\ndata: %s\n\n", event, rawJSON)
 	for s := range g.subs {
 		select {
 		case s.ch <- frame:

@@ -31,7 +31,7 @@ func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 	targets := make([]target, 0, len(updates))
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
 	isLapRFMode := domain.IsLapRFMode(hwMode)
-	isRHMode := domain.IsRotorHazardMode(hwMode)
+	isRHMode := domain.IsNode255ScaleMode(hwMode)
 
 	for _, u := range updates {
 		gi := -1
@@ -210,7 +210,7 @@ func (e *Engine) syncStartFinishThresholdsToRaceLocked(hwMode domain.TimingHardw
 			case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 				en = laprfThresholdFor(sfGate, pPos, e.pilots[pPos])
 				ex = en
-			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
+			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 				en, ex = rhThresholdsFor(sfGate, pPos, e.pilots[pPos])
 			default:
 				en, ex = thresholdsFor(sfGate, pPos, e.pilots[pPos])

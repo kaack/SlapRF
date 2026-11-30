@@ -108,9 +108,15 @@ type Engine struct {
 	savedRHGates          []domain.TrackGate
 	savedRHTimers       []domain.DetectedTimer
 	hasSavedRHState     bool
-	savedRHUSBGates     []domain.TrackGate
-	savedRHUSBTimers    []domain.DetectedTimer
-	hasSavedRHUSBState  bool
+	savedRHUSBGates        []domain.TrackGate
+	savedRHUSBTimers       []domain.DetectedTimer
+	hasSavedRHUSBState     bool
+	savedFPVGateGates      []domain.TrackGate
+	savedFPVGateTimers     []domain.DetectedTimer
+	hasSavedFPVGateState   bool
+	savedFPVGateUSBGates   []domain.TrackGate
+	savedFPVGateUSBTimers  []domain.DetectedTimer
+	hasSavedFPVGateUSBState bool
 	rhDebugStreamTimers    map[uint8]bool
 	traceStore             tracestore.Store
 	activeTraceFirstTsUs   uint64
@@ -793,7 +799,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			e.detectors[dkey] = det
 		}
 		var enter, exit float32
-		if domain.IsRotorHazardMode(e.timingHardwareMode) {
+		if domain.IsNode255ScaleMode(e.timingHardwareMode) {
 			enter, exit = rhThresholdsFor(gate, i, pilot)
 		} else {
 			enter, exit = thresholdsFor(gate, i, pilot)
@@ -1274,7 +1280,7 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 	isArmed := e.raceArmed
 
 	var rhSpecs map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec
-	if domain.IsRotorHazardMode(hwMode) {
+	if domain.IsNode255ScaleMode(hwMode) {
 		rhSpecs = make(map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec, 6)
 		for tid := uint8(2); tid <= 7; tid++ {
 			rhSpecs[tid] = e.activeRHNodeSpecsLocked(tid)
