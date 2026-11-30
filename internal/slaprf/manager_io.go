@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"time"
 
@@ -516,6 +517,7 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 	deadline := time.Now().Add(timeout)
 	first := true
 	rebootedOnce := false
+	reopenedOnce := false
 	for time.Now().Before(deadline) {
 		slot.mu.Lock()
 		connected := slot.port != nil
@@ -577,6 +579,14 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		if hasAny {
 			return stNow, nil
 		}
+		if runtime.GOOS == "darwin" && m.traits.SupportsROMBootloaderReset && !rom && !reopenedOnce {
+			reopenedOnce = true
+			if m.reopenUSBPort(slot, false) {
+				deadline = time.Now().Add(1200 * time.Millisecond)
+				first = true
+				continue
+			}
+		}
 		time.Sleep(80 * time.Millisecond)
 	}
 	return nil, errors.New("status probe timed out")
@@ -586,6 +596,10 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 // then closes the invalidated USB-Serial/JTAG file descriptor, waits for USB re-enumeration, and
 // re-opens the serial port with a fresh read loop.
 func (m *Manager) rebootAndReopenROMPort(slot *connSlot) bool {
+	return m.reopenUSBPort(slot, true)
+}
+
+func (m *Manager) reopenUSBPort(slot *connSlot, resetROMIntoApp bool) bool {
 	slot.mu.Lock()
 	mySeq := slot.openSeq
 	portName := slot.portName
@@ -597,7 +611,9 @@ func (m *Manager) rebootAndReopenROMPort(slot *connSlot) bool {
 	if oldPort == nil || portName == "" {
 		return false
 	}
-	firmware.RebootESP32C5IntoApp(oldPort)
+	if resetROMIntoApp {
+		firmware.RebootESP32C5IntoApp(oldPort)
+	}
 	if oldCancel != nil {
 		oldCancel()
 	}
@@ -608,7 +624,11 @@ func (m *Manager) rebootAndReopenROMPort(slot *connSlot) bool {
 		case <-time.After(400 * time.Millisecond):
 		}
 	}
-	time.Sleep(950 * time.Millisecond)
+	if resetROMIntoApp {
+		time.Sleep(950 * time.Millisecond)
+	} else {
+		time.Sleep(80 * time.Millisecond)
+	}
 
 	var newPort firmware.SerialPort
 	var openErr error

@@ -70,6 +70,8 @@ func openUSBSerialPort(portName string, baud int) (firmware.SerialPort, error) {
 		baud = 115200
 	}
 
+	healDarwinUSBPortIfNeeded(portName)
+
 	fd, err := unix.Open(portName, unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		if errors.Is(err, unix.EBUSY) {
