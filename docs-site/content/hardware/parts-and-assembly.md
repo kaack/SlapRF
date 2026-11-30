@@ -15,9 +15,9 @@ Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | XIAO ESP32-C5 | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (includes snap-on U.FL antenna). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | \$6.90 |
-| 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
-| Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
-| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+| 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under `100 mA` at `5 V`, so a `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
@@ -29,10 +29,10 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm) | \$6.99 |
-| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna) | \$3.00 - \$6.00 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C PD Cable](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5.00 - \$9.00 |
-| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15.00 |
+| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna) | \$3 - \$6 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
@@ -44,11 +44,12 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or `-U` external-antenna model). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm) | \$9.99 |
-| 1S 3.7 V LiPo (Option A) | Plugs directly into the onboard `MX1.25` (`BAT`) header and recharges over USB-C (`102050` or `800`-`1200 mAh` cell). | [1S MX1.25 LiPo](https://www.amazon.com/s?k=3.7v+1000mah+mx1.25+lipo+battery) | \$7.00 - \$12.00 |
-| 5 V USB-C BEC (Option B) | Powers the **`USB`** port from any 3S-6S XT60 flight pack (`>= 500 mA`) if you prefer flight packs over a 1S cell. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
 
 > [!IMPORTANT]
-> Only connect `3.7 V` 1S lithium cells (`MX1.25`) to the `BAT` header, or regulated `5 V` (`>= 500 mA`) to the **`USB`** Type-C port. Never connect 2S-6S flight LiPo voltage straight to `BAT`, `5V`, or `3V3`.
+> Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
 {{< /board-only >}}
 
 ### Example Track Costs
@@ -77,7 +78,7 @@ Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`),
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `3.7 V` `MX1.25` battery header (`BAT`), and the `2.4 / 5 GHz` module antenna on the Waveshare ESP32-C5-WIFI6-KIT:
+Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `RESET` button (`RST`), and the 2.4 / 5 GHz module antenna on the Waveshare ESP32-C5-WIFI6-KIT:
 
 {{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" >}}
 {{< /board-only >}}
@@ -169,21 +170,23 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-The standard Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1`) uses a built-in `2.4 / 5 GHz` PCB antenna with no external antenna required, while the `-U` / `-UM` models (`ESP32-C5-WROOM-1U`) include a snap-on external `U.FL` antenna. Both models run the exact same SlapRF firmware with no antenna switch to configure.
+The standard Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1`) uses a built-in `2.4 / 5 GHz` PCB antenna with no external antenna required, while the `-U` / `-UM` models (`ESP32-C5-WROOM-1U`) include a snap-on external `U.FL` antenna. Both models run the same SlapRF firmware with no antenna switch to configure.
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power (Pick One)"]
-        Cell["<b>1S 3.7V LiPo</b><br/>MX1.25 Header"]
-        BEC["<b>3S-6S LiPo + 5V BEC</b><br/>Short USB-C"]
+    subgraph Power["Field Power"]
+        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+        BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
     end
 
     subgraph Timer["SlapRF Gate Timer"]
-        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>PCB or -U Antenna"]
+        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>Built-in PCB RF"]
+        Ant["<b>U.FL Antenna</b><br/>On -U Model Only"]
     end
 
-    Cell -->|"BAT (MX1.25)"| KIT
-    BEC -->|"USB Port (near RST)"| KIT
+    LiPo -->|"XT60"| BEC
+    BEC -->|"Short USB-C (USB Port)"| KIT
+    KIT -.-|"-U Model"| Ant
 ```
 
 {{% steps %}}
@@ -198,7 +201,7 @@ Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its **`USB`** port (next 
 
 ### Connect Power
 
-Plug either a `3.7 V` 1S LiPo cell into the white `MX1.25` (`BAT`) socket or a regulated `5 V` (`>= 500 mA`) USB-C BEC into the **`USB`** port. The middle `WS2812` RGB LED (`IO27`, between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke (the separate `PWR` LED next to `RST` stays red whenever powered).
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the **`USB`** port (next to **`RST`**) on the ESP32-C5-WIFI6-KIT. The middle `WS2812` RGB LED (`IO27`, between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -230,7 +233,7 @@ Order the **unsoldered** version (`ESP32-C5-WIFI6-KIT-N16R8` or `-U` without pin
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
 | Built-In Antenna Case | Slim snap-fit shell for the headerless `ESP32-C5-WIFI6-KIT` using its built-in PCB antenna, with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for bright `IO27` RGB visibility). | [Printables #1648828](https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case) |
-| External Antenna + 1S Case | All-in-one portable enclosure for `-U` external-antenna builds with an `SMA` antenna mount, dual USB-C access, and an internal bay for a `102050` `3.7 V` LiPo cell on the `BAT` header. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
+| External Antenna Case | Protective snap-fit enclosure for `-U` external-antenna builds with an external `SMA` antenna bulkhead mount and dual USB-C cutouts. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
 {{< /board-only >}}
 
 ## Track Placement

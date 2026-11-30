@@ -13,7 +13,7 @@ All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (
 | :--- | :---: | :---: | :---: | :--- |
 | Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` U.FL antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
 | Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with ceramic antenna, `GPIO26`-switched `IPEX-1` socket, and `WS2812` RGB LED. |
-| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with PCB antenna (or `-U` external U.FL), `WS2812` RGB LED, and `3.7 V` `MX1.25` LiPo charger. |
+| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with built-in PCB antenna (or `-U` external U.FL) and `WS2812` RGB LED (`IO27`). |
 
 > [!TIP]
 > The **Seeed Studio XIAO ESP32-C5** includes a snap-on external `2.4 / 5 GHz` antenna in the box. If you prefer using an external antenna without buying one separately, pick the XIAO ([Parts & Assembly](../../hardware/parts-and-assembly/)).
@@ -26,7 +26,7 @@ All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (
 | Default Antenna | Snap-on `U.FL` antenna (included) | Onboard ceramic (`GPIO26` Low) | Built-in PCB antenna (`WROOM-1`) |
 | External Antenna | Included `U.FL` socket | Optional `IPEX-1` (`GPIO26` High) | Fixed `U.FL` on `-U` / `-UM` models |
 | Status Indicator | Yellow SMD LED (`GPIO27` blinks) | `WS2812` RGB LED (`GPIO27`) | `WS2812` RGB LED (`IO27` between USB ports) |
-| Battery Input | External `5 V` USB-C BEC | External `5 V / 500 mA` USB-C BEC | Built-in `3.7 V` `MX1.25` 1S charger or `5 V` USB-C |
+| Power Input | External `5 V` USB-C BEC | External `5 V / 500 mA` USB-C BEC | External `5 V / 500 mA` USB-C BEC |
 | USB Port | Single native `USB-C` | Single native `USB-C` | Dual `USB-C` (use **`USB`** port next to `RST`) |
 
 ## DIY PoE Ethernet Hardware

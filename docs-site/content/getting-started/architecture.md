@@ -34,7 +34,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   {{< tab name="Bluetooth Mode" >}}
   Bluetooth Mode removes all cables between the track and the pilot bench.
 
-  Power the Bluetooth Hub (`H1`) from a battery pack (via a `5 V` USB-C adapter, USB power bank, or onboard LiPo header) and place it directly at the Start / Finish gate. Your phone or laptop stays with you at the bench and connects over Bluetooth Low Energy. Optional Spoke timers (`T1` to `T5`) at split gates link to the Hub over `2.4 GHz` ESP-NOW, and the Hub forwards every gate reading over Bluetooth.
+  Power the Bluetooth Hub (`H1`) from a LiPo battery (via a `5 V` USB-C BEC) or USB power bank and place it directly at the Start / Finish gate. Your phone or laptop stays with you at the bench and connects over Bluetooth Low Energy. Optional Spoke timers (`T1` to `T5`) at split gates link to the Hub over `2.4 GHz` ESP-NOW, and the Hub forwards every gate reading over Bluetooth.
 
   {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="SlapRF Bluetooth Mode" >}}
   {{< /tab >}}
@@ -60,7 +60,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 | :--- | :--- | :--- | :--- |
 | Flasher Role | `Hub (Bluetooth)` | `Hub (USB cable)` | `PoE Bridge` + `Hub (USB cable)` |
 | Host Connection | Wireless Bluetooth LE | USB-C data cable | `100 Mbps` PoE Ethernet (`TCP/UDP :5480`) |
-| Hub Power Source | Battery pack (`5 V` BEC, power bank, or 1S LiPo) | Host phone or laptop USB port | `802.3af` PoE switch or injector |
+| Hub Power Source | LiPo + `5 V` BEC (or power bank) | Host phone or laptop USB port | `802.3af` PoE switch or injector |
 | Typical Placement | At the Start / Finish gate | At the pilot bench (or Start / Finish via cable) | Up to `100 m` away at the Start / Finish gate |
 | Wireless Spokes | Up to 5 Spokes + Hub (6 gates) | Up to 6 Spokes | Up to 6 Spokes |
 | Transport Latency | Low (ideal for solo & club practice) | Lowest (`< 0.2 ms` USB) | Sub-millisecond (`< 0.5 ms` wired LAN) |

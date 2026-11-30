@@ -703,7 +703,7 @@ html.dark .content img.doc-theme-img-light {
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) th {
   border: none !important;
   border-bottom: 1px solid var(--doc-border) !important;
-  padding: 0.58rem 0.95rem !important;
+  padding: 0.56rem 0.78rem !important;
   font-family: "Inter", sans-serif !important;
   font-size: 0.69rem !important;
   font-weight: 600 !important;
@@ -717,7 +717,7 @@ html.dark .content img.doc-theme-img-light {
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td {
   border: none !important;
   border-bottom: 1px solid var(--doc-border-subtle) !important;
-  padding: 0.68rem 0.95rem !important;
+  padding: 0.64rem 0.78rem !important;
   vertical-align: top !important;
   color: #334155 !important;
   font-size: 0.825rem !important;
@@ -761,25 +761,31 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   width: 1%;
 }
 
-/* 4-column BOM & Enclosure tables (Part | Purpose | Example Source | Est. Cost):
+/* 4-column BOM & 3-column Enclosure tables (Part | Purpose | Example Source | Est. Cost):
    Purpose (col 2) gets all remaining space; Example Source (col 3) shrink-wraps its link pills */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) th:nth-child(2),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(2),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) th:nth-child(2),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(2),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) th:nth-child(2),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) td:nth-child(2) {
-  width: 100%;
+  width: 100% !important;
 }
 
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) th:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(3),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) th:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(3),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) th:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child a) td:nth-child(3) {
-  width: 1%;
-  white-space: nowrap;
+  width: 1% !important;
+  white-space: nowrap !important;
 }
 
 /* Capability matrices with centered checkmark columns: Notes (last column) gets all remaining space */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[style*="center"]) td:last-child,
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[align="center"]) td:last-child {
-  width: 100%;
+  width: 100% !important;
 }
 
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td[style*="right"],
@@ -813,6 +819,14 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   border: 1px solid var(--doc-border);
   color: #2563eb !important;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+/* Give external-link SVGs inside inline-flex table pills an explicit width so
+   Chromium's table min/max-content pass does not fall back to 300px SVG width */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td a svg {
+  width: 0.92em !important;
+  height: 0.92em !important;
+  flex-shrink: 0;
 }
 
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td a:hover {
