@@ -782,7 +782,12 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   white-space: nowrap !important;
 }
 
-/* Capability matrices with centered checkmark columns: Notes (last column) gets all remaining space */
+/* Capability matrices with centered checkmark columns: vertically center cells so titles match badges, and give Notes (last column) all remaining space */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[style*="center"]) td,
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[align="center"]) td {
+  vertical-align: middle !important;
+}
+
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[style*="center"]) td:last-child,
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td[align="center"]) td:last-child {
   width: 100% !important;
