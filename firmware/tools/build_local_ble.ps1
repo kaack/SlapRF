@@ -18,7 +18,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 
 $env:IDF_PATH = "C:/esp/esp-idf"

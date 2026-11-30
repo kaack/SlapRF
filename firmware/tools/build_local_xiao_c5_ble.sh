@@ -23,5 +23,5 @@ bash ../tools/check_image.sh
 echo "-> Updated $ROOT/web/firmware/slaprf-xiao-c5-ble.bin"
 
 if [ "${1:-}" != "" ]; then
-  python -m esptool --chip esp32c5 -p "$1" -b 460800 --before default_reset --after hard_reset write_flash 0x0 "$ROOT/web/firmware/slaprf-xiao-c5-ble.bin"
+  python -m esptool --chip esp32c5 -p "$1" -b 460800 --no-stub --before default_reset --after watchdog_reset write_flash 0x0 "$ROOT/web/firmware/slaprf-xiao-c5-ble.bin"
 fi

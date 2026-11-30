@@ -3,7 +3,6 @@ rem Local firmware build on Windows (ESP-IDF v5.5.1 installed at C:\esp; see fir
 rem Usage: firmware\tools\build_local.bat
 rem Writes web\firmware\slaprf-xiao-c5.bin so the local server/flasher use the real image.
 setlocal
-set MSYSTEM=
 if "%IDF_PATH%"=="" set IDF_PATH=C:\esp\esp-idf
 if "%IDF_TOOLS_PATH%"=="" set IDF_TOOLS_PATH=C:\esp\tools
 call "%IDF_PATH%\export.bat" >nul || exit /b 1
