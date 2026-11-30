@@ -55,6 +55,18 @@ jobs:
           name: firmware-waveshare-c5-zero-ble
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-ble
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -162,6 +174,18 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: firmware-waveshare-c5-zero-ble
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-ble
           path: web/firmware
 
       - name: Download compiled PoE Bridge firmware image
@@ -277,6 +301,18 @@ jobs:
           name: firmware-waveshare-c5-zero-ble
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-ble
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -335,6 +371,8 @@ jobs:
             web/firmware/slaprf-xiao-c5-ble.bin
             web/firmware/slaprf-waveshare-c5-zero-usb.bin
             web/firmware/slaprf-waveshare-c5-zero-ble.bin
+            web/firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin
+            web/firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin
             web/firmware/slaprf-p4-poe-bridge.bin
             dist/slaprf-*
           fail_on_unmatched_files: true

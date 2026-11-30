@@ -6,6 +6,8 @@ name: Build Firmware
 #   - firmware/slaprf_xiao_c5_ble              -> slaprf-xiao-c5-ble.bin          (artifact: firmware-ble)
 #   - firmware/slaprf_waveshare_c5_zero_usb    -> slaprf-waveshare-c5-zero-usb.bin (artifact: firmware-waveshare-c5-zero-usb)
 #   - firmware/slaprf_waveshare_c5_zero_ble    -> slaprf-waveshare-c5-zero-ble.bin (artifact: firmware-waveshare-c5-zero-ble)
+#   - firmware/slaprf_waveshare_c5_wifi6_kit_usb -> slaprf-waveshare-c5-wifi6-kit-usb.bin (artifact: firmware-waveshare-c5-wifi6-kit-usb)
+#   - firmware/slaprf_waveshare_c5_wifi6_kit_ble -> slaprf-waveshare-c5-wifi6-kit-ble.bin (artifact: firmware-waveshare-c5-wifi6-kit-ble)
 #   - firmware/slaprf_p4_poe_bridge            -> slaprf-p4-poe-bridge.bin        (artifact: firmware-poe-bridge)
 # Called by the Pages and Release workflows so the web flasher and release ship real firmware;
 # also runs on its own whenever firmware sources change.
@@ -125,6 +127,58 @@ jobs:
         with:
           name: firmware-waveshare-c5-zero-ble
           path: firmware/slaprf_waveshare_c5_zero_ble/build/slaprf-waveshare-c5-zero-ble.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-wifi6-kit-usb:
+    name: Build Waveshare ESP32-C5-WIFI6-KIT USB firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_usb
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-wifi6-kit-usb.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_wifi6_kit_usb/build/slaprf-waveshare-c5-wifi6-kit-usb.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-usb
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_usb/build/slaprf-waveshare-c5-wifi6-kit-usb.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-wifi6-kit-ble:
+    name: Build Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_ble
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-wifi6-kit-ble.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_wifi6_kit_ble/build/slaprf-waveshare-c5-wifi6-kit-ble.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-ble
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_ble/build/slaprf-waveshare-c5-wifi6-kit-ble.bin
           if-no-files-found: error
 
   # PoE Ethernet Bridge image: firmware/slaprf_p4_poe_bridge for Waveshare ESP32-P4-(WIFI6-)POE-ETH,

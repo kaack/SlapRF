@@ -15,8 +15,8 @@
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
       document.documentElement.dataset.docBoard =
-        sb === "waveshare_c5_zero" ? "waveshare_c5_zero" : "xiao_c5";
-      if (qb === "xiao_c5" || qb === "waveshare_c5_zero") {
+        sb === "waveshare_c5_zero" || sb === "waveshare_c5_wifi6_kit" ? sb : "xiao_c5";
+      if (qb === "xiao_c5" || qb === "waveshare_c5_zero" || qb === "waveshare_c5_wifi6_kit") {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
     } catch (_) {

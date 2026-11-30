@@ -16,9 +16,8 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 | --- | --- | --- | --- |
 | Seeed Studio XIAO ESP32-C5 (**default**) | `firmware/slaprf_xiao_c5_usb/`<br>`firmware/slaprf_xiao_c5_ble/` | `slaprf-xiao-c5.bin` *(force-tracked)*<br>`slaprf-xiao-c5-ble.bin` | Yellow active-low `0603` LED on `GPIO27`; fixed `U.FL` RF trace; `BOOT` on `GPIO28`. |
 | Waveshare ESP32-C5-Zero | `firmware/slaprf_waveshare_c5_zero_usb/`<br>`firmware/slaprf_waveshare_c5_zero_ble/` | `slaprf-waveshare-c5-zero-usb.bin`<br>`slaprf-waveshare-c5-zero-ble.bin` | `WS2812` RGB LED on `GPIO27` (RMT TX: solid green Hub, solid cyan Spoke, 2 Hz blue BLE pairing, 1 Hz amber waiting, 5 Hz white identify, 2 Hz purple diag, 5 Hz red fault); `GPIO26` SPDT RF switch (`0` = ceramic default, `1` = external `IPEX-1`, `SLAPRF02` byte `[131]` + `ANTENNA 0\|1\|RESET`); `BOOT` on `GPIO28`. |
+| Waveshare ESP32-C5-WIFI6-KIT | `firmware/slaprf_waveshare_c5_wifi6_kit_usb/`<br>`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` | `slaprf-waveshare-c5-wifi6-kit-usb.bin`<br>`slaprf-waveshare-c5-wifi6-kit-ble.bin` | `WS2812B-0807` RGB LED (`IO27`, between `USB` and `UART` Type-C ports); fixed module RF path (`WROOM-1` PCB antenna or `-U`/`-UM` `WROOM-1U` `U.FL`, no `GPIO26` RF switch); `BOOT` on `GPIO28`; flash & stream via **`USB`** port next to `RST` (`303A:1001`). |
 | Waveshare ESP32-P4-POE-ETH | `firmware/slaprf_p4_poe_bridge/` | `slaprf-p4-poe-bridge.bin` | `ESP32-P4` PoE Ethernet serial bridge (`USB-Serial/JTAG Host` -> `TCP/UDP :5480`). Flashed raw at `0x0` (no `SLAPRF02` block). |
-
-*(Reserved naming for next board: `firmware/slaprf_waveshare_c5_wifi6_kit_usb/` & `_ble/` -> `slaprf-waveshare-c5-wifi6-kit-usb.bin` & `-ble.bin`; note `WROOM-1` has fixed PCB antenna and `-U`/`-UM` `WROOM-1U` has fixed `U.FL` connector with no `GPIO` RF switch.)*
 
 ## Critical Hardware & Linker Constraints
 
@@ -34,9 +33,11 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 ## 1. Local Build on Linux / macOS (`~/esp/esp-idf-v5.5.1` + `~/esp/esp-idf`)
 
 ```bash
-# 1. Waveshare ESP32-C5-Zero (USB + Bluetooth Hub)
+# 1. Waveshare ESP32-C5-Zero & ESP32-C5-WIFI6-KIT (USB + Bluetooth Hub)
 bash firmware/tools/build_local_waveshare_c5_zero_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_zero_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
 
 # 2. Seeed Studio XIAO ESP32-C5 (USB + Bluetooth Hub)
 (. ~/esp/esp-idf-v5.5.1/export.sh && cd firmware/slaprf_xiao_c5_usb && bash ../tools/ci_build.sh slaprf-xiao-c5.bin && cp build/slaprf-xiao-c5.bin ../../web/firmware/)
@@ -55,6 +56,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local
 powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_ble.ps1 [-FlashPort COM6]
 powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_zero_usb.ps1 [-FlashPort COM5]
 powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_zero_ble.ps1 [-FlashPort COM5]
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_wifi6_kit_usb.ps1 [-FlashPort COM5]
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\tools\build_local_waveshare_c5_wifi6_kit_ble.ps1 [-FlashPort COM5]
 ```
 
 ---
@@ -66,6 +69,8 @@ gh run download <RUN_ID> -n firmware -D web/firmware
 gh run download <RUN_ID> -n firmware-ble -D web/firmware
 gh run download <RUN_ID> -n firmware-waveshare-c5-zero-usb -D web/firmware
 gh run download <RUN_ID> -n firmware-waveshare-c5-zero-ble -D web/firmware
+gh run download <RUN_ID> -n firmware-waveshare-c5-wifi6-kit-usb -D web/firmware
+gh run download <RUN_ID> -n firmware-waveshare-c5-wifi6-kit-ble -D web/firmware
 gh run download <RUN_ID> -n firmware-poe-bridge -D web/firmware
 ```
 

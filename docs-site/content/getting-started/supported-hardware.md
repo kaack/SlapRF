@@ -12,7 +12,8 @@ All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180
 | Board / Device | BLE Hub | USB Hub | Spoke | PoE LAN | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` U.FL antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
-| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (~\$6.99). Built-in ceramic antenna plus `GPIO26`-switched `IPEX-1` (`U.FL`) socket and color-coded `WS2812` RGB LED. |
+| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with ceramic antenna, `GPIO26`-switched `IPEX-1` socket, and `WS2812` RGB LED. |
+| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with PCB antenna (or `-U` external U.FL), `WS2812` RGB LED, and `3.7 V` `MX1.25` LiPo charger. |
 | ESP32-P4 PoE Bridge | {{< no >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified Waveshare `ESP32-P4-WIFI6-POE-ETH` `802.3af` bridge (`TCP/UDP :5480`). Powers a USB Hub (`H1`) up to `100 m` over Cat5e/Cat6. |
 
 <div class="doc-status-legend not-prose" aria-label="Hardware support legend">
@@ -25,14 +26,14 @@ All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180
 
 ### ESP32-C5 Board Comparison
 
-| Feature | Seeed Studio XIAO ESP32-C5 | Waveshare ESP32-C5-Zero |
-| :--- | :--- | :--- |
-| Footprint | `21.0 x 17.8 mm` | `18.0 x 28.0 mm` |
-| Default Antenna | Snap-on `U.FL` dual-band antenna (included) | Onboard `2.4 / 5 GHz` ceramic antenna (`GPIO26` Low) |
-| External Antenna | Included `U.FL` socket | Optional `IPEX-1` (`U.FL`) socket (`GPIO26` High in Flasher) |
-| Status Indicator | Yellow `0603` SMD LED (`GPIO27` blink codes) | `WS2812` RGB LED (`GPIO27` solid green/cyan + color blinks) |
-| Firmware Images | `slaprf-xiao-c5.bin` / `slaprf-xiao-c5-ble.bin` | `slaprf-waveshare-c5-zero-usb.bin` / `slaprf-waveshare-c5-zero-ble.bin` |
-| Recommended Supply | `5 V` BEC or USB port (`>= 350 mA`) | Regulated `5 V / 500 mA` BEC or direct USB port |
+| Feature | Seeed XIAO ESP32-C5 | Waveshare ESP32-C5-Zero | Waveshare ESP32-C5-WIFI6-KIT |
+| :--- | :--- | :--- | :--- |
+| Footprint | `21.0 x 17.8 mm` | `18.0 x 28.0 mm` | `25.4 x 61.4 mm` |
+| Default Antenna | Snap-on `U.FL` antenna (included) | Onboard ceramic (`GPIO26` Low) | Built-in PCB antenna (`WROOM-1`) |
+| External Antenna | Included `U.FL` socket | Optional `IPEX-1` (`GPIO26` High) | Fixed `U.FL` on `-U` / `-UM` models |
+| Status Indicator | Yellow SMD LED (`GPIO27` blinks) | `WS2812` RGB LED (`GPIO27`) | `WS2812` RGB LED (`IO27` between USB ports) |
+| Battery Input | External `5 V` USB-C BEC | External `5 V / 500 mA` USB-C BEC | Built-in `3.7 V` `MX1.25` 1S charger or `5 V` USB-C |
+| USB Port | Single native `USB-C` | Single native `USB-C` | Dual `USB-C` (use **`USB`** port next to `RST`) |
 
 ## External Timing Systems
 

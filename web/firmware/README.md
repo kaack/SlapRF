@@ -8,6 +8,8 @@ CI (`.github/workflows/firmware.yml`) builds all standalone firmware projects an
 | `slaprf-xiao-c5-ble.bin` | `firmware/slaprf_xiao_c5_ble/` | Seeed Studio XIAO ESP32-C5 Bluetooth Hub (`H1`). |
 | `slaprf-waveshare-c5-zero-usb.bin` | `firmware/slaprf_waveshare_c5_zero_usb/` | Waveshare ESP32-C5-Zero USB Hub (`H1`) & Spoke (`T1`-`T6`). |
 | `slaprf-waveshare-c5-zero-ble.bin` | `firmware/slaprf_waveshare_c5_zero_ble/` | Waveshare ESP32-C5-Zero Bluetooth Hub (`H1`). |
+| `slaprf-waveshare-c5-wifi6-kit-usb.bin` | `firmware/slaprf_waveshare_c5_wifi6_kit_usb/` | Waveshare ESP32-C5-WIFI6-KIT USB Hub (`H1`) & Spoke (`T1`-`T6`). |
+| `slaprf-waveshare-c5-wifi6-kit-ble.bin` | `firmware/slaprf_waveshare_c5_wifi6_kit_ble/` | Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (`H1`). |
 | `slaprf-p4-poe-bridge.bin` | `firmware/slaprf_p4_poe_bridge/` | Waveshare `ESP32-P4-WIFI6-POE-ETH` PoE Ethernet serial bridge (`:5480`). |
 
 - The web flasher fetches `./firmware/<image>.bin` and patches the 160-byte `SLAPRF02` config block (including byte `[131]` `antenna_mode` for boards with an RF switch) in the browser.

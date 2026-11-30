@@ -38,6 +38,19 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-KIT gate timer:
+
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or `-U` external-antenna model). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm) | \$9.99 |
+| 1S 3.7 V LiPo (Option A) | Plugs directly into the onboard `MX1.25` (`BAT`) header and recharges over USB-C (`102050` or `800`-`1200 mAh` cell). | [1S MX1.25 LiPo](https://www.amazon.com/s?k=3.7v+1000mah+mx1.25+lipo+battery) | \$7.00 - \$12.00 |
+| 5 V USB-C BEC (Option B) | Powers the **`USB`** port from any 3S-6S XT60 flight pack (`>= 500 mA`) if you prefer flight packs over a 1S cell. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60 USB](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8.00 - \$20.00 |
+
+> [!IMPORTANT]
+> Only connect `3.7 V` 1S lithium cells (`MX1.25`) to the `BAT` header, or regulated `5 V` (`>= 500 mA`) to the **`USB`** Type-C port. Never connect 2S-6S flight LiPo voltage straight to `BAT`, `5V`, or `3V3`.
+{{< /board-only >}}
+
 ### Example Track Costs
 
 | Setup | Boards Needed | Typical Total |
@@ -47,7 +60,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 | 3-Gate Wired USB | 1 USB Hub (laptop-powered) + 3 Spokes (`T1`-`T3`) | \$76 - \$112 |
 
 > [!TIP]
-> You can mix **Seeed Studio XIAO ESP32-C5** and **Waveshare ESP32-C5-Zero** timers on the same course (for example, a Waveshare Hub with XIAO Spokes, or a XIAO Hub with Waveshare Spokes) when all boards run the same SlapRF firmware version.
+> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same course when all boards run the same SlapRF firmware version.
 
 ## Board Layout
 
@@ -61,6 +74,12 @@ Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL
 Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), `WS2812` RGB status LED (`GPIO27`), `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
 
 {{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `3.7 V` `MX1.25` battery header (`BAT`), and the `2.4 / 5 GHz` module antenna on the Waveshare ESP32-C5-WIFI6-KIT:
+
+{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" >}}
 {{< /board-only >}}
 
 ## Hardware Assembly
@@ -149,6 +168,41 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then 
 {{% /steps %}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+The standard Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1`) uses a built-in `2.4 / 5 GHz` PCB antenna with no external antenna required, while the `-U` / `-UM` models (`ESP32-C5-WROOM-1U`) include a snap-on external `U.FL` antenna. Both models run the exact same SlapRF firmware with no antenna switch to configure.
+
+```mermaid
+flowchart LR
+    subgraph Power["Field Power (Pick One)"]
+        Cell["<b>1S 3.7V LiPo</b><br/>MX1.25 Header"]
+        BEC["<b>3S-6S LiPo + 5V BEC</b><br/>Short USB-C"]
+    end
+
+    subgraph Timer["SlapRF Gate Timer"]
+        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>PCB or -U Antenna"]
+    end
+
+    Cell -->|"BAT (MX1.25)"| KIT
+    BEC -->|"USB Port (near RST)"| KIT
+```
+
+{{% steps %}}
+
+### Check Antenna & USB Port
+
+If you have the standard PCB-antenna board, no antenna assembly is needed. If you have the `-U` or `-UM` external-antenna version, snap the included dual-band `U.FL` antenna onto the module socket before powering on. Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
+
+### Flash Firmware
+
+Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its **`USB`** port (next to **`RST`**), open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_wifi6_kit) page), confirm **Waveshare ESP32-C5-WIFI6-KIT** is selected in Step 3, and flash its role (`H1` or `T1`-`T6`).
+
+### Connect Power
+
+Plug either a `3.7 V` 1S LiPo cell into the white `MX1.25` (`BAT`) socket or a regulated `5 V` (`>= 500 mA`) USB-C BEC into the **`USB`** port. The middle `WS2812` RGB LED (`IO27`, between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke (the separate `PWR` LED next to `RST` stays red whenever powered).
+
+{{% /steps %}}
+{{< /board-only >}}
+
 ## Recommended Cases
 
 {{< board-only id="xiao_c5" >}}
@@ -168,6 +222,15 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 | :--- | :--- | :--- |
 | Built-In Antenna Case | Compact two-piece case for the pinless ESP32-C5-Zero using its onboard ceramic antenna, with a USB-C opening, working `BOOT` button, and RGB LED window. | [MakerWorld #3527817](https://makerworld.com/en/models/3527817-waveshare-esp32-c5-zero-case) |
 | External Antenna Case | Modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing, an external `SMA` antenna bulkhead mount, and a USB-C cutout. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+Order the **unsoldered** version (`ESP32-C5-WIFI6-KIT-N16R8` or `-U` without pin headers) so the `25.4 x 61.4 mm` board fits flat inside compact snap-fit shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| Built-In Antenna Case | Slim snap-fit shell for the headerless `ESP32-C5-WIFI6-KIT` using its built-in PCB antenna, with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for bright `IO27` RGB visibility). | [Printables #1648828](https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case) |
+| External Antenna + 1S Case | All-in-one portable enclosure for `-U` external-antenna builds with an `SMA` antenna mount, dual USB-C access, and an internal bay for a `102050` `3.7 V` LiPo cell on the `BAT` header. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
 {{< /board-only >}}
 
 ## Track Placement

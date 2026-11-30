@@ -17,6 +17,10 @@ Connect your Seeed Studio XIAO ESP32-C5 with a USB-C data cable in Chrome, Edge,
 Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-Zero** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-WIFI6-KIT** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+{{< /board-only >}}
+
 {{< web-flasher >}}
 
 > [!WARNING]
@@ -72,6 +76,26 @@ Click **Flash to USB**, select the USB serial port in the browser chooser, and c
 {{% /steps %}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+{{% steps %}}
+
+### Open Flasher
+
+Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`** button; leave the `UART` port unplugged), then click **Open Firmware Flasher** above.
+
+### Select Role and Board
+
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
+2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
+3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** (`slaprf-waveshare-c5-wifi6-kit-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-wifi6-kit-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke. Both PCB-antenna and `-U` external-antenna models use the same firmware image.
+
+### Flash via USB
+
+Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser chooser, and click **Connect**. Erasing, writing, and verification finish in about 20 seconds without holding the `BOOT` button.
+
+{{% /steps %}}
+{{< /board-only >}}
+
 ## LED Quick Reference
 
 {{< board-only id="xiao_c5" >}}
@@ -87,8 +111,8 @@ After flashing, the onboard yellow LED (`GPIO27`) indicates board status. See [S
 | Radio Fault | Continuous `10 Hz` strobe (`50 ms` ON / `50 ms` OFF) | 5.8 GHz radio check failed; power-cycle or re-flash the board. |
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero" >}}
-After flashing, the onboard `WS2812` RGB LED (`GPIO27`) uses distinct colors and simple cadences to show board status at a glance. See [Status LED Patterns](../status-leds/?board=waveshare_c5_zero) for live RGB animations.
+{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
+After flashing, the onboard `WS2812` RGB LED (`GPIO27`, labeled `IO27` / `RGB` between the two USB-C ports on the `ESP32-C5-WIFI6-KIT`) uses distinct colors and simple cadences to show board status at a glance. See [Status LED Patterns](../status-leds/) for live RGB animations.
 
 | Board State | RGB Color & Pattern | Meaning |
 | :--- | :--- | :--- |

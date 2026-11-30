@@ -19,6 +19,15 @@ The Waveshare ESP32-C5-Zero uses an addressable `WS2812` RGB LED (`GPIO27`, belo
 {{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero WS2812 RGB LED Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+The Waveshare ESP32-C5-WIFI6-KIT uses an addressable `WS2812` RGB LED (`IO27` / `RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
+
+{{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT WS2812 RGB LED Location" >}}
+
+> [!NOTE]
+> The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger LEDs that are not connected to any GPIO and cannot be turned off in software: **`PWR`** (red LED next to `RST`, wired directly to the `3.3 V` rail) and **`CHG`** (green LED next to `BOOT`, driven by the `ETA6098` 1S battery charger IC). Read SlapRF status from the **`RGB` (`IO27`)** LED centered between the `USB` and `UART` Type-C ports.
+{{< /board-only >}}
+
 ## Normal Operation
 
 {{< board-only id="xiao_c5" >}}
@@ -47,7 +56,7 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-solid"
   color="green"
@@ -117,7 +126,7 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-2hz"
   color="blue"
@@ -154,10 +163,16 @@ On a Spoke (`T1`-`T6`), the board is searching for Hub `H1` over 2.4 GHz ESP-NOW
   window="4800"
   pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
 >}}
-To pair a claimed Bluetooth Hub with a different phone or laptop, hold the top-left `BOOT` button (`B`, `GPIO28`) while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
+To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button (`GPIO28`) while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
 {{< /led-pattern >}}
+{{< /board-only >}}
 
+{{< board-only id="waveshare_c5_zero" >}}
 {{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
 {{< /board-only >}}
 
 ## Diagnostics & Faults
@@ -200,7 +215,7 @@ The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-5hz"
   color="white"

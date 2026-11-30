@@ -26,6 +26,13 @@ If your `ESP32-C5` board does not appear in the browser serial port chooser:
 {{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+> [!IMPORTANT]
+> On the Waveshare ESP32-C5-WIFI6-KIT, make sure your USB-C cable is plugged into the port labeled **`USB`** (next to **`RST`**), not the `UART` port next to `BOOT`. SlapRF flashes and streams over the native `USB` port (`303A:1001`).
+
+{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
+{{< /board-only >}}
+
 ### Interrupted Flash
 
 If flashing halts partway through or boards reset randomly on USB, unplug any extra XIAO boards so only one board is connected at a time. Multiple ESP32-C5 radios calibrating on 2.4 GHz simultaneously can droop a shared laptop `5 V` rail.
@@ -73,6 +80,11 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 > On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** (`GPIO26` Low) when the `IPEX-1` socket is empty, or **External U.FL / IPEX** (`GPIO26` High) only when an external antenna is snapped onto `IPEX-1`.
 
 {{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+> [!IMPORTANT]
+> If you have the `-U` or `-UM` external-antenna version of the Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1U`), verify that the dual-band `U.FL` antenna is clicked onto the module socket. Standard `WROOM-1` boards use the built-in PCB antenna with no external cable needed.
 {{< /board-only >}}
 
 ### Power Bank Shutoff
