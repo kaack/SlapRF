@@ -47,15 +47,15 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C. Order the **`-U` external `U.FL` antenna model** (ships with an external antenna; avoid the PCB-antenna version for field gates). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT+Antenna&tag=oneeyefpv-20) | \$9.99 |
+| ESP32-C5-WIFI6-KIT (-U) | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered `-U` model with included external `2.4 / 5 GHz` `U.FL` antenna). | [Waveshare (-U)](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT-N32R8-U&tag=oneeyefpv-20) | \$11.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
 
 <p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 
-> [!IMPORTANT]
-> Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
+> [!WARNING]
+> **Order the `-U` external-antenna version (`ESP32-C5-WIFI6-KIT-N32R8-U`), not the PCB-antenna version.** Waveshare also sells an older PCB-antenna variant without a `U.FL` connector (`N16R4` / `N16R8` / `N32R8` without `-U`). If you already own the PCB-antenna board, it still runs the same SlapRF firmware fine, **but do not buy the PCB-antenna version if you are building from scratch**. Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`).
 {{< /board-only >}}
 
 ### Example Track Costs
@@ -84,9 +84,9 @@ Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`),
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `RESET` button (`RST`), and the 2.4 / 5 GHz module antenna on the Waveshare ESP32-C5-WIFI6-KIT:
+Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `RESET` button (`RST`), and the gold `U.FL` antenna socket (`ANT1`) on the `ESP32-C5-WROOM-1U` module:
 
-{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" >}}
+{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" >}}
 {{< /board-only >}}
 
 ## Hardware Assembly
@@ -199,7 +199,9 @@ flowchart LR
 
 ### Attach Antenna & Check USB Port
 
-Snap the included dual-band `U.FL` antenna onto the module socket before powering on (if you already own a standard PCB-antenna board for bench testing, no antenna assembly is needed). Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
+Align the included dual-band (`2.4 / 5 GHz`) `U.FL` antenna plug flat over the gold `ANT1` socket on the `ESP32-C5-WROOM-1U` module and press straight down until it clicks into place (if you already own the older PCB-antenna board, skip antenna attachment). Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
+
+{{< themed-image light="/images/c5-wifi6-kit-antenna.jpg" dark="/images/c5-wifi6-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT U.FL Antenna Socket" >}}
 
 ### Flash Firmware
 
@@ -234,12 +236,12 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Order the **unsoldered** version (`ESP32-C5-WIFI6-KIT-N16R8` or `-U` without pin headers) so the `25.4 x 61.4 mm` board fits flat inside compact snap-fit shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+Order the **unsoldered** `-U` version (`ESP32-C5-WIFI6-KIT-N32R8-U` without pin headers) so the `25.4 x 61.4 mm` board fits flat inside compact snap-fit shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Built-In Antenna Case | Slim snap-fit shell for the headerless `ESP32-C5-WIFI6-KIT` using its built-in PCB antenna, with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for bright `IO27` RGB visibility). | [Printables #1648828](https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case) |
-| External Antenna Case | Protective snap-fit enclosure for `-U` external-antenna builds with an external `SMA` antenna bulkhead mount and dual USB-C cutouts. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
+| External Antenna Case | Recommended protective snap-fit enclosure for `-U` external-antenna builds with an external `SMA` antenna bulkhead mount and dual USB-C cutouts. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
+| Legacy PCB-Antenna Case | Slim snap-fit shell for existing PCB-antenna `ESP32-C5-WIFI6-KIT` boards with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for `IO27` RGB visibility). | [Printables #1648828](https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case) |
 {{< /board-only >}}
 
 ## Track Placement
