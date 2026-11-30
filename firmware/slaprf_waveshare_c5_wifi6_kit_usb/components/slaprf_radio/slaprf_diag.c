@@ -234,16 +234,14 @@ static void tx_raw(const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
     while (len > 0) {
         const size_t chunk = len > 128 ? 128 : len;
-        if (!usb_serial_jtag_ll_txfifo_writable()) {
-            usb_serial_jtag_ll_txfifo_flush();
-        }
         if (usb_serial_jtag_write_bytes(p, chunk, pdMS_TO_TICKS(120)) <= 0) {
-            usb_serial_jtag_ll_txfifo_flush();
             // Host not reading (port closed or browser refreshed): stop all background streams
             // immediately so the TX ringbuffer stops filling and the main loop never stalls.
             s_live = 0;
             s_scan_live = false;
             s_log = false;
+            s_hub_usb_stream = false;
+            s_host_attached = false;
             s_tx_drops = 0;
             break;
         }
@@ -984,7 +982,7 @@ static void status_push_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (!usb_serial_jtag_ll_txfifo_writable()) {
+        if (!s_host_attached && !usb_serial_jtag_ll_txfifo_writable()) {
             // Flush any ROM boot bytes left in the 64-byte EP1 IN FIFO before USB enumeration completed.
             usb_serial_jtag_ll_txfifo_flush();
         }

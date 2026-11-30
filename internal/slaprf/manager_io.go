@@ -756,10 +756,11 @@ func (m *Manager) SendNetChannelsFrame(pkt19 []byte) {
 // reported its role yet. Returns false if no device is connected on this transport.
 func (m *Manager) SendToHub(cmd string) bool {
 	sent := false
+	needAuthFirst := m.traits.HandshakePrefix != nil
 	for i := 0; i < MaxConnections; i++ {
 		s := m.slots[i]
 		s.mu.Lock()
-		isConn := s.port != nil
+		isConn := s.port != nil && (!needAuthFirst || !s.probing)
 		isHub := false
 		if s.lastStatus != nil {
 			if rNum, ok := asInt(s.lastStatus["role"]); ok && rNum == 1 {
@@ -777,7 +778,7 @@ func (m *Manager) SendToHub(cmd string) bool {
 	if !sent {
 		s0 := m.slots[0]
 		s0.mu.Lock()
-		isConn0 := s0.port != nil
+		isConn0 := s0.port != nil && (!needAuthFirst || !s0.probing)
 		s0.mu.Unlock()
 		if isConn0 {
 			_ = m.SendCommand(0, cmd)

@@ -317,16 +317,14 @@ static void tx_raw(const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
     while (len > 0) {
         const size_t chunk = len > 128 ? 128 : len;
-        if (!usb_serial_jtag_ll_txfifo_writable()) {
-            usb_serial_jtag_ll_txfifo_flush();
-        }
         if (usb_serial_jtag_write_bytes(p, chunk, pdMS_TO_TICKS(120)) <= 0) {
-            usb_serial_jtag_ll_txfifo_flush();
             // Host not reading (port closed or browser refreshed): stop all background streams
             // immediately so the TX ringbuffer stops filling and the main loop never stalls.
             s_live = 0;
             s_scan_live = false;
             s_log = false;
+            s_hub_usb_stream = false;
+            s_host_attached = false;
             s_tx_drops = 0;
             break;
         }
@@ -1287,7 +1285,7 @@ static void status_push_task(void *arg) {
 
         if (++status_ticks >= 10) {
             status_ticks = 0;
-            if (s_usb_ok && s_active == LINK_USB && !usb_serial_jtag_ll_txfifo_writable()) {
+            if (s_usb_ok && !s_host_attached && !usb_serial_jtag_ll_txfifo_writable()) {
                 // Flush any ROM boot bytes left in the 64-byte EP1 IN FIFO before USB enumeration completed.
                 usb_serial_jtag_ll_txfifo_flush();
             }
@@ -1503,7 +1501,7 @@ static void led_timer_cb(void *arg) {
         led_on = ((now_ms / 100) & 1LL) == 0;
     } else if (role != 1 && (s_slot < 2 || slaprf_ms_since_hub_beacon() > 2500)) {
         led_on = ((now_ms / 500) & 1LL) == 0;
-    } else if (role == 1 && !(slaprf_ble_ready() && s_ble_authed)) {
+    } else if (role == 1 && !((slaprf_ble_ready() && s_ble_authed) || (s_active == LINK_USB && s_host_attached))) {
         if (!s_paired) {
             // Pairing Mode (unclaimed, ready to pair with any phone): double-blink every 1 s.
             const int64_t phase = now_ms % 1000;
