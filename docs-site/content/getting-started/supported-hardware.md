@@ -7,7 +7,7 @@ SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet
 
 ## DIY Gate Timers
 
-All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (`5180` to `5917 MHz`) and `2.4 GHz` `ESP-NOW` protocol (`WIRE_PROTO_VER = 3`). You can mix and match any supported `ESP32-C5` board as the course Hub (`H1` through `H3`) or wireless Spokes (`T1` through `T6`) on the same track.
+All supported `ESP32-C5` gate timers share the same timing engine and wireless link, so you can mix and match any of the boards below as a Hub or wireless Spoke on the same track.
 
 | Timer Board | BLE Hub | USB Hub | Spoke | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :--- |
