@@ -51,12 +51,11 @@ _Static_assert(WINDOW_SAMPLES >= TX_EVERY_SWEEPS, "window must cover every sweep
 #define FRAME_MAGIC_WINDOW       0x60 // 0.5 dB sliding-window recorder frame (7 + n*9 + 1 bytes)
 #define FRAME_MAGIC_SINGLE       0x61 // 0.5 dB single-sample frame (16 bytes)
 
-#define WIRE_PROTO_VER           2U   // Hub and all Spokes must run matching firmware protocol version
+#define WIRE_PROTO_VER           3U   // Hub and all Spokes must run matching firmware protocol version
 
 #define ROLE_HUB_TIMER           1
 #define ROLE_SPOKE_TIMER         2
 #define HUB_SLOT                 1    // Hub's own frames always use slot 1
-#define WIFI_CHANNEL             1    // 2412 MHz
 
 static const char *TAG = "slaprf";
 
@@ -74,7 +73,8 @@ typedef struct {
     char     wifi_pass[40];                   // Hub only
     char     timer_label[24];                 // Cosmetic timer name
     uint8_t  antenna_mode;                    // Byte [131]: 0 = onboard ceramic, 1 = external IPEX-1
-    uint8_t  reserved[27];
+    uint8_t  hub_group;                       // Byte [132]: 0/1 = H1 (ch 1), 2 = H2 (ch 6), 3 = H3 (ch 11)
+    uint8_t  reserved[26];
     uint8_t  crc8;                            // XOR of bytes [0..158]
 } slaprf_flash_config_t;
 
@@ -101,7 +101,8 @@ typedef struct {
     uint8_t  magic0, magic1;                  // 0xC5 0x5B
     uint32_t fingerprint;
     uint8_t  role;
-    uint8_t  reserved0;                       // Reserved (0)
+    uint8_t  proto_ver;                       // WIRE_PROTO_VER (3)
+    uint8_t  hub_group;                       // Target Hub group: 1 = H1, 2 = H2, 3 = H3
     uint8_t  sweep_hz;
     char     timer_label[24];
     uint8_t  crc8;
@@ -110,6 +111,7 @@ typedef struct {
 typedef struct {
     uint8_t  magic0, magic1;                  // 0xC5 0x5C
     uint32_t fingerprint;
+    uint8_t  hub_group;                       // Assigning Hub group (1..3)
     uint8_t  slot;                            // 2..7
     uint8_t  crc8;
 } hub_assign_frame_t;
@@ -117,6 +119,7 @@ typedef struct {
 typedef struct {
     uint8_t  magic0, magic1;                  // 0xC5 0x5F
     uint32_t fingerprint;                     // Target Spoke
+    uint8_t  hub_group;                       // Hub group (1..3)
     uint8_t  on;                              // 1 = strobe (refresh), 0 = stop
     uint8_t  crc8;
 } hub_identify_frame_t;
@@ -133,6 +136,12 @@ typedef struct {
     uint8_t  crc8;
 } hub_hello_frame_t;                          // 36 bytes
 #pragma pack(pop)
+
+_Static_assert(sizeof(timer_window_frame_t) == 44, "4-sample window frame must be 44 bytes");
+_Static_assert(sizeof(spoke_join_frame_t) == 35, "spoke_join_frame_t must match 35-byte Spoke wire layout");
+_Static_assert(sizeof(hub_assign_frame_t) == 9, "hub_assign_frame_t must match 9-byte Spoke wire layout");
+_Static_assert(sizeof(hub_identify_frame_t) == 9, "hub_identify_frame_t must match 9-byte Spoke wire layout");
+_Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must match 36-byte host wire layout");
 
 // Patched by `internal/firmware/image.go` (server) or `esp_flasher.ts` (browser) at flash time.
 __attribute__((used, section(".rodata.slaprf_cfg")))
@@ -257,12 +266,30 @@ static void hub_repeat_hellos(void) {
     }
 }
 
+static uint8_t configured_hub_group(void) {
+    const uint8_t g = g_flash_cfg.hub_group;
+    if (g >= 1U && g <= 3U) {
+        return g;
+    }
+    if (g_flash_cfg.role == ROLE_HUB_TIMER &&
+        (g_flash_cfg.timer_label[0] == 'H' || g_flash_cfg.timer_label[0] == 'h') &&
+        g_flash_cfg.timer_label[1] >= '1' && g_flash_cfg.timer_label[1] <= '3' &&
+        g_flash_cfg.timer_label[2] == 0) {
+        return (uint8_t)(g_flash_cfg.timer_label[1] - '0');
+    }
+    return 1U;
+}
+
 /** Reuse a Spoke's slot if its fingerprint is known, else hand out the first free (or stale) one. */
 static void hub_handle_join(const spoke_join_frame_t *j) {
-    if (j->reserved0 != WIRE_PROTO_VER) {
+    if (j->proto_ver != WIRE_PROTO_VER) {
         ESP_LOGW(TAG, "Spoke %08lX (%s) has mismatched firmware proto %u (expected %u); reflash all timers",
-                 (unsigned long)j->fingerprint, j->timer_label, (unsigned)j->reserved0, (unsigned)WIRE_PROTO_VER);
+                 (unsigned long)j->fingerprint, j->timer_label, (unsigned)j->proto_ver, (unsigned)WIRE_PROTO_VER);
         return;
+    }
+    const uint8_t my_grp = configured_hub_group();
+    if (j->hub_group != my_grp) {
+        return; // Spoke is assigned to a different Hub group (H1/H2/H3)
     }
     const int64_t now = slaprf_now_us();
     int idx = -1;
@@ -282,7 +309,7 @@ static void hub_handle_join(const spoke_join_frame_t *j) {
     s_slot_heard_us[idx] = now;
     uint8_t slot = (uint8_t)(idx + 2);
 
-    hub_assign_frame_t a = { FRAME_MAGIC_0, FRAME_MAGIC_ASSIGN, j->fingerprint, slot, 0 };
+    hub_assign_frame_t a = { FRAME_MAGIC_0, FRAME_MAGIC_ASSIGN, j->fingerprint, my_grp, slot, 0 };
     a.crc8 = compute_crc8((const uint8_t *)&a, sizeof(a) - 1);
     espnow_send(&a, sizeof(a));
     slaprf_diag_note_spoke(slot, j->fingerprint, j->timer_label);
@@ -297,11 +324,14 @@ static void hub_handle_rx_frame(const uint8_t *buf, int n) {
     if (buf[1] == FRAME_MAGIC_JOIN && n == (int)sizeof(spoke_join_frame_t)) {
         hub_handle_join((const spoke_join_frame_t *)buf);
     } else if (buf[1] == FRAME_MAGIC_WINDOW || buf[1] == FRAME_MAGIC_SINGLE) {
-        const uint8_t slot = buf[2];
-        if (slot >= 2 && slot < 2 + MAX_SPOKES) {
-            s_slot_heard_us[slot - 2] = slaprf_now_us();
+        const uint8_t raw_slot = buf[2];
+        const uint8_t frame_grp = (uint8_t)(raw_slot >> 4);
+        const uint8_t slot = (uint8_t)(raw_slot & 0x0FU);
+        if (frame_grp != configured_hub_group() || slot < 2 || slot >= 2 + MAX_SPOKES) {
+            return;
         }
-        if (slot >= 2 && slot < 2 + MAX_SPOKES && s_hello[slot - 1].magic0 != FRAME_MAGIC_0) {
+        s_slot_heard_us[slot - 2] = slaprf_now_us();
+        if (s_hello[slot - 1].magic0 != FRAME_MAGIC_0) {
             // Spoke was already running in this TDMA slot before the Hub booted:
             // announce a fallback HELLO so the laptop ingests its frames immediately,
             // until the Spoke's next periodic JOIN supplies its real fingerprint.
@@ -312,8 +342,12 @@ static void hub_handle_rx_frame(const uint8_t *buf, int n) {
             slaprf_diag_note_spoke(slot, fp, fallback_label);
             hub_send_hello(slot, ROLE_SPOKE_TIMER, fp, SWEEP_HZ, fallback_label);
         }
-        slaprf_diag_note_spoke_frame(buf, (uint32_t)n);
-        slaprf_forward_to_laptop(buf, (uint32_t)n);
+        uint8_t clean_buf[250];
+        memcpy(clean_buf, buf, (size_t)n);
+        clean_buf[2] = slot;
+        clean_buf[n - 1] = compute_crc8(clean_buf, (uint32_t)n - 1);
+        slaprf_diag_note_spoke_frame(clean_buf, (uint32_t)n);
+        slaprf_forward_to_laptop(clean_buf, (uint32_t)n);
     }
 }
 
@@ -373,7 +407,7 @@ static void hub_run(void) {
                     hub_listen_until(t_id);
                     slaprf_sleep_until_us(t_id);
                     hub_drain_rx();
-                    hub_identify_frame_t f = { FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, id_on ? 1 : 0, 0 };
+                    hub_identify_frame_t f = { FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, configured_hub_group(), id_on ? 1 : 0, 0 };
                     f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
                     espnow_send(&f, sizeof(f));
                 }
@@ -401,7 +435,8 @@ static void spoke_fill_join(spoke_join_frame_t *j) {
     j->magic1 = FRAME_MAGIC_JOIN;
     j->fingerprint = g_flash_cfg.fingerprint;
     j->role = ROLE_SPOKE_TIMER;
-    j->reserved0 = WIRE_PROTO_VER;
+    j->proto_ver = WIRE_PROTO_VER;
+    j->hub_group = configured_hub_group();
     j->sweep_hz = SWEEP_HZ;
     memcpy(j->timer_label, (const void *)g_flash_cfg.timer_label, sizeof(j->timer_label));
     j->crc8 = compute_crc8((const uint8_t *)j, sizeof(*j) - 1);
@@ -410,6 +445,7 @@ static void spoke_fill_join(spoke_join_frame_t *j) {
 static uint8_t spoke_join_hub(void) {
     spoke_join_frame_t j;
     spoke_fill_join(&j);
+    const uint8_t my_grp = configured_hub_group();
 
     // The receive queue also fills with every other Spoke's window frames (each Spoke broadcasts).
     // Drop the backlog from the channel scan, then empty the whole queue on every check: reading
@@ -418,7 +454,7 @@ static uint8_t spoke_join_hub(void) {
     uint8_t buf[250];
     while (espnow_poll(buf, sizeof(buf)) > 0) {
     }
-    for (;;) {
+    for (int attempt = 0; attempt < 12; attempt++) {
         espnow_send(&j, sizeof(j)); // Lands in one of the Hub's 2.4 GHz gaps sooner or later
         for (int wait = 0; wait < 50; wait++) { // ~250 ms per attempt
             slaprf_sleep_until_us(slaprf_now_us() + 5000);
@@ -427,13 +463,15 @@ static uint8_t spoke_join_hub(void) {
                 if (n == (int)sizeof(hub_assign_frame_t) && buf[0] == FRAME_MAGIC_0 && buf[1] == FRAME_MAGIC_ASSIGN &&
                     compute_crc8(buf, (uint32_t)n - 1) == buf[n - 1]) {
                     const hub_assign_frame_t *a = (const hub_assign_frame_t *)buf;
-                    if (a->fingerprint == g_flash_cfg.fingerprint && a->slot >= 2 && a->slot < 2 + MAX_SPOKES) {
+                    if (a->fingerprint == g_flash_cfg.fingerprint && a->hub_group == my_grp &&
+                        a->slot >= 2 && a->slot < 2 + MAX_SPOKES) {
                         return a->slot;
                     }
                 }
             }
         }
     }
+    return 0;
 }
 
 /** Wait for a Hub beacon newer than `after_us` until `deadline_us`; returns its time or 0. */
@@ -454,15 +492,19 @@ static void spoke_run(void) {
     uint8_t pkt[sizeof(timer_window_frame_t)];
     spoke_join_frame_t join_pkt;
     spoke_fill_join(&join_pkt);
+    const uint8_t my_grp = configured_hub_group();
     for (;;) {
         slaprf_diag_set_slot(0);
         slaprf_spoke_sync_to_hub_channel();
         uint8_t slot = spoke_join_hub();
+        if (slot < 2) {
+            continue;
+        }
         slaprf_diag_set_slot(slot);
         uint8_t idx = (uint8_t)(slot - 2);
         int my_gap = idx / SLOTS_PER_GAP;
         int64_t my_offset = SLOT_GUARD_US + (int64_t)(idx % SLOTS_PER_GAP) * TDMA_SLOT_US;
-        ESP_LOGI(TAG, "joined as slot %u (gap %d, +%lld us)", slot, my_gap, (long long)my_offset);
+        ESP_LOGI(TAG, "joined H%u as slot %u (gap %d, +%lld us)", (unsigned)my_grp, slot, my_gap, (long long)my_offset);
 
         int64_t beacon = spoke_wait_beacon(slaprf_now_us(), slaprf_now_us() + 2500000LL);
         if (!beacon) {
@@ -479,7 +521,7 @@ static void spoke_run(void) {
                 }
                 if (k == my_gap) {
                     slaprf_sleep_until_us(t_sweep + SWEEP_BUDGET_US + my_offset);
-                    espnow_send(pkt, pack_window(pkt, slot));
+                    espnow_send(pkt, pack_window(pkt, (uint8_t)((my_grp << 4) | slot)));
                     if (slaprf_now_us() >= next_join_refresh) {
                         espnow_send(&join_pkt, sizeof(join_pkt));
                         next_join_refresh = slaprf_now_us() + HELLO_REPEAT_US;
@@ -515,7 +557,7 @@ static void spoke_run(void) {
                 if (rx_n == (int)sizeof(hub_identify_frame_t) && rx_buf[0] == FRAME_MAGIC_0 &&
                     rx_buf[1] == FRAME_MAGIC_IDENTIFY && compute_crc8(rx_buf, (uint32_t)rx_n - 1) == rx_buf[rx_n - 1]) {
                     const hub_identify_frame_t *f = (const hub_identify_frame_t *)rx_buf;
-                    if (f->fingerprint == g_flash_cfg.fingerprint) {
+                    if (f->fingerprint == g_flash_cfg.fingerprint && f->hub_group == my_grp) {
                         slaprf_diag_identify_rx(f->on != 0);
                     }
                     continue;
@@ -523,7 +565,8 @@ static void spoke_run(void) {
                 if (rx_n == (int)sizeof(hub_assign_frame_t) && rx_buf[0] == FRAME_MAGIC_0 &&
                     rx_buf[1] == FRAME_MAGIC_ASSIGN && compute_crc8(rx_buf, (uint32_t)rx_n - 1) == rx_buf[rx_n - 1]) {
                     const hub_assign_frame_t *a = (const hub_assign_frame_t *)rx_buf;
-                    if (a->fingerprint == g_flash_cfg.fingerprint && a->slot >= 2 && a->slot < 2 + MAX_SPOKES && a->slot != slot) {
+                    if (a->fingerprint == g_flash_cfg.fingerprint && a->hub_group == my_grp &&
+                        a->slot >= 2 && a->slot < 2 + MAX_SPOKES && a->slot != slot) {
                         slot = a->slot;
                         slaprf_diag_set_slot(slot);
                         idx = (uint8_t)(slot - 2);
@@ -545,7 +588,10 @@ void app_main(void) {
     slaprf_diag_start(&g_flash_cfg, sizeof(g_flash_cfg), SWEEP_HZ);
     slaprf_diag_set_sweep_budget(SWEEP_BUDGET_US);
 
-    slaprf_init_2g4_radio(WIFI_CHANNEL, LINK_LONG_RANGE, TX_POWER_QDBM);
+    const uint8_t hub_grp = configured_hub_group();
+    slaprf_set_hub_group(hub_grp);
+    slaprf_set_is_hub(g_flash_cfg.role == ROLE_HUB_TIMER);
+    slaprf_init_2g4_radio(slaprf_hub_group_channel(hub_grp), LINK_LONG_RANGE, TX_POWER_QDBM);
     c5_zero_board_load_antenna_nvs(g_flash_cfg.antenna_mode);
     // Link rate / TX power: firmware defaults, unless changed (and saved) from the serial console.
     slaprf_apply_link_settings(LINK_TX_RATE, TX_POWER_QDBM);

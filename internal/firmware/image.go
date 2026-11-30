@@ -57,7 +57,8 @@ const (
 //	[67..106]  wifi_pass (40, NUL-terminated)
 //	[107..130] timer_label (24, NUL-padded)
 //	[131]      antenna_mode (0 = onboard/default antenna, 1 = external U.FL / IPEX-1)
-//	[132..158] reserved (0)
+//	[132]      hub_group (0 or 1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11)
+//	[133..158] reserved (0)
 //	[159]      XOR crc8 over [0..158]
 const (
 	offVersion     = 8
@@ -70,12 +71,17 @@ const (
 	offPass        = 67
 	offLabel       = 107
 	offAntenna     = 131
+	offHubGroup    = 132
 	offCRC         = configLen - 1
 )
 
 const (
 	AntennaOnboard  uint8 = 0
 	AntennaExternal uint8 = 1
+
+	HubGroup1 uint8 = 1
+	HubGroup2 uint8 = 2
+	HubGroup3 uint8 = 3
 )
 
 var (
@@ -96,6 +102,7 @@ type TimerConfig struct {
 	WifiSSID        string // Only used by Hub timer
 	WifiPass        string
 	AntennaMode     uint8 // 0 = onboard/default, 1 = external U.FL / IPEX-1 (boards with RF switch)
+	HubGroup        uint8 // 1 = H1 (default, ch 1), 2 = H2 (ch 6), 3 = H3 (ch 11)
 }
 
 // BuiltImage holds the patched ESP32-C5 firmware binary and its metadata.
@@ -220,6 +227,10 @@ func PatchImage(base []byte, cfg TimerConfig) (*BuiltImage, error) {
 	if cfg.AntennaMode == AntennaExternal {
 		block[offAntenna] = AntennaExternal
 	}
+	cfg.HubGroup = normalizeHubGroup(cfg.HubGroup, cfg.Role, cfg.TimerLabel)
+	if cfg.HubGroup >= HubGroup2 && cfg.HubGroup <= HubGroup3 {
+		block[offHubGroup] = cfg.HubGroup
+	}
 	block[offCRC] = xor8(block[:offCRC])
 	copy(img[off:off+configLen], block[:])
 
@@ -315,7 +326,23 @@ func InspectConfig(img []byte) (TimerConfig, error) {
 	if block[offAntenna] == AntennaExternal {
 		out.AntennaMode = AntennaExternal
 	}
+	out.HubGroup = normalizeHubGroup(block[offHubGroup], out.Role, out.TimerLabel)
 	return out, nil
+}
+
+func normalizeHubGroup(group uint8, role uint8, label string) uint8 {
+	if group >= HubGroup1 && group <= HubGroup3 {
+		return group
+	}
+	if role == RoleHubTimer {
+		switch {
+		case strings.EqualFold(label, "H2"):
+			return HubGroup2
+		case strings.EqualFold(label, "H3"):
+			return HubGroup3
+		}
+	}
+	return HubGroup1
 }
 
 func parseVersion(v string) (uint8, uint8, uint8) {

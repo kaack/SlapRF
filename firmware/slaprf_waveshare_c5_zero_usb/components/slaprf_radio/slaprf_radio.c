@@ -24,7 +24,7 @@
 static const char *TAG = "slaprf_radio";
 
 #define BEACON_MAGIC_0      0xC5
-#define BEACON_MAGIC_1      0x5D // Hub -> Spokes sync beacon (4 bytes, or 20 bytes with 8 x uint16_t channel table)
+#define BEACON_MAGIC_1      0x5D // Hub -> Spokes sync beacon (5 B: [0xC5,0x5D,seq,group,crc], or 21 B with 8 x uint16_t channels)
 #define RX_QUEUE_DEPTH      32
 #define ESPNOW_MAX_FRAME    250
 
@@ -36,10 +36,36 @@ typedef struct {
 static const uint8_t BROADCAST_MAC[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 static QueueHandle_t s_rx_queue;
+static volatile uint8_t s_hub_group = 1;
+static volatile bool s_is_hub;
 static volatile int64_t s_last_beacon_us;
 static uint8_t s_hub_beacon_mac[6];
 static volatile bool s_has_hub_beacon_mac;
 static esp_netif_t *s_sta_netif;
+
+static inline uint8_t clean_hub_group(uint8_t g) {
+    return (g >= 1U && g <= 3U) ? g : 1U;
+}
+
+void slaprf_set_hub_group(uint8_t group) {
+    s_hub_group = clean_hub_group(group);
+}
+
+void slaprf_set_is_hub(bool is_hub) {
+    s_is_hub = is_hub;
+}
+
+uint8_t slaprf_hub_group(void) {
+    return s_hub_group;
+}
+
+uint8_t slaprf_hub_group_channel(uint8_t group) {
+    switch (clean_hub_group(group)) {
+    case 2:  return 6;
+    case 3:  return 11;
+    default: return 1;
+    }
+}
 
 static uint8_t xor8(const uint8_t *data, uint32_t len) {
     uint8_t c = 0;
@@ -202,26 +228,38 @@ static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data,
         data[1] < 0x5AU || data[1] > 0x61U || xor8(data, (uint32_t)len - 1) != data[len - 1]) {
         return;
     }
-    if (info && info->rx_ctrl) {
-        s_rx_rssi = (int8_t)info->rx_ctrl->rssi;
-        s_rx_rate = (uint8_t)info->rx_ctrl->rate;
-        s_rx_format = (uint8_t)info->rx_ctrl->cur_bb_format;
-    }
-    if ((len == 4 || len == 20) && data[1] == BEACON_MAGIC_1) {
+    if (data[1] == BEACON_MAGIC_1) {
+        if ((len != 5 && len != 21) || data[3] != s_hub_group) {
+            return; // Mismatched beacon format or belongs to another Hub group (H1/H2/H3)
+        }
+        if (s_is_hub) {
+            s_rx_beacons++;
+            return; // A Hub never overwrites its own channel table from another Hub's beacon
+        }
+        if (info && info->rx_ctrl) {
+            s_rx_rssi = (int8_t)info->rx_ctrl->rssi;
+            s_rx_rate = (uint8_t)info->rx_ctrl->rate;
+            s_rx_format = (uint8_t)info->rx_ctrl->cur_bb_format;
+        }
         s_last_beacon_us = esp_timer_get_time();
         s_rx_beacons++;
         if (info && info->src_addr) {
             memcpy(s_hub_beacon_mac, info->src_addr, 6);
             s_has_hub_beacon_mac = true;
         }
-        if (len == 20) {
+        if (len == 21) {
             uint16_t freqs[8];
             for (int i = 0; i < 8; i++) {
-                freqs[i] = (uint16_t)(data[3 + i * 2] | ((uint16_t)data[4 + i * 2] << 8));
+                freqs[i] = (uint16_t)(data[4 + i * 2] | ((uint16_t)data[5 + i * 2] << 8));
             }
             slaprf_diag_set_net_channels(freqs);
         }
         return;
+    }
+    if (info && info->rx_ctrl) {
+        s_rx_rssi = (int8_t)info->rx_ctrl->rssi;
+        s_rx_rate = (uint8_t)info->rx_ctrl->rate;
+        s_rx_format = (uint8_t)info->rx_ctrl->cur_bb_format;
     }
     s_rx_data++;
     rx_item_t item;
@@ -287,35 +325,39 @@ void slaprf_forward_to_laptop(const void *frame, uint32_t len) {
 }
 
 void slaprf_broadcast_hub_sync_beacon(uint8_t seq) {
+    const uint8_t grp = s_hub_group;
     uint16_t net_freqs[8];
     if (slaprf_diag_get_net_channels(net_freqs)) {
-        uint8_t b[20];
+        uint8_t b[21];
         b[0] = BEACON_MAGIC_0;
         b[1] = BEACON_MAGIC_1;
         b[2] = seq;
+        b[3] = grp;
         for (int i = 0; i < 8; i++) {
-            b[3 + i * 2] = (uint8_t)(net_freqs[i] & 0xFF);
-            b[4 + i * 2] = (uint8_t)((net_freqs[i] >> 8) & 0xFF);
+            b[4 + i * 2] = (uint8_t)(net_freqs[i] & 0xFF);
+            b[5 + i * 2] = (uint8_t)((net_freqs[i] >> 8) & 0xFF);
         }
-        b[19] = xor8(b, 19);
+        b[20] = xor8(b, 20);
         esp_now_send(BROADCAST_MAC, b, sizeof(b));
         return;
     }
-    uint8_t b[4] = {BEACON_MAGIC_0, BEACON_MAGIC_1, seq, 0};
-    b[3] = xor8(b, 3);
+    uint8_t b[5] = {BEACON_MAGIC_0, BEACON_MAGIC_1, seq, grp, 0};
+    b[4] = xor8(b, 4);
     esp_now_send(BROADCAST_MAC, b, sizeof(b));
 }
 
 void slaprf_spoke_sync_to_hub_channel(void) {
     s_last_beacon_us = 0;
+    const uint8_t home_ch = slaprf_hub_group_channel(s_hub_group);
     for (;;) {
-        for (uint8_t ch = 1; ch <= 13; ch++) {
+        for (uint8_t step = 0; step < 13; step++) {
+            const uint8_t ch = (uint8_t)(((step + home_ch - 1U) % 13U) + 1U);
             esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
             for (int tick = 0; tick < 6; tick++) { // 6 x 20 ms = 120 ms per channel; services LED & USB
                 slaprf_diag_service();
                 vTaskDelay(pdMS_TO_TICKS(20));
                 if (s_last_beacon_us != 0) {
-                    ESP_LOGI(TAG, "Hub found on 2.4 GHz channel %u", ch);
+                    ESP_LOGI(TAG, "Hub H%u found on 2.4 GHz channel %u", (unsigned)s_hub_group, ch);
                     return;
                 }
             }

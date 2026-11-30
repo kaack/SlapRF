@@ -32,6 +32,18 @@ void slaprf_lock_wifi_band_2g4_only(void);
 /** Bring up Wi-Fi + ESP-NOW on `channel` (1..13). `long_range` enables Espressif LR 500 kbps. */
 void slaprf_init_2g4_radio(uint8_t channel, uint8_t long_range, uint8_t tx_power_qdbm);
 
+/** Set the Hub course group (1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11; 0 defaults to 1). */
+void slaprf_set_hub_group(uint8_t group);
+
+/** Mark whether this node runs as a Hub (true) or Spoke (false) for ESP-NOW beacon filtering. */
+void slaprf_set_is_hub(bool is_hub);
+
+/** Active Hub course group (1..3). */
+uint8_t slaprf_hub_group(void);
+
+/** Default 2.4 GHz Wi-Fi channel for a Hub course group (1 -> 1, 2 -> 6, 3 -> 11). */
+uint8_t slaprf_hub_group_channel(uint8_t group);
+
 /** Set the ESP-NOW transmit PHY: "lr250", "lr500", "1m", "6m" or "mcs0" (persist: save to flash). */
 bool slaprf_set_link_rate(const char *mode, bool persist);
 

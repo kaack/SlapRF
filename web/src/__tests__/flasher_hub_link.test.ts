@@ -231,6 +231,13 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(parsed.role).toBe("hub");
       expect(parsed.fingerprint).toBe("CAFEF00D");
       expect(parsed.timerLabel).toBe("H1");
+      expect(parsed.hubGroup).toBe(1);
+
+      // Hub H2 auto-infers hubGroup=2, and Spokes preserve explicit parent hubGroup=3.
+      const h2 = await buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H2", hubLink: "usb" });
+      expect(parseSlaprfConfigBlock(h2.bytes)!.hubGroup).toBe(2);
+      const sH3 = await buildOrPatchFirmwareBin({ role: "spoke", timerLabel: "T1", hubGroup: 3 });
+      expect(parseSlaprfConfigBlock(sH3.bytes)!.hubGroup).toBe(3);
 
       // Spokes ignore the Bluetooth choice and always fetch the USB image.
       stub.log.length = 0;

@@ -109,3 +109,34 @@ func TestPatchImageForBoardAndAntennaMode(t *testing.T) {
 		t.Fatalf("USB filename = %q, want %q", usb.Filename, want)
 	}
 }
+
+func TestPatchImageHubGroupStampAndInference(t *testing.T) {
+	// Default Hub H1 and default Spoke normalize to HubGroup1 (byte [132] = 0).
+	h1, err := PatchImage(SyntheticBase(), TimerConfig{Role: RoleHubTimer, TimerLabel: "H1"})
+	if err != nil {
+		t.Fatalf("PatchImage H1: %v", err)
+	}
+	pH1, err := InspectConfig(h1.Bytes)
+	if err != nil || pH1.HubGroup != HubGroup1 {
+		t.Fatalf("H1 HubGroup = %d (err=%v), want 1", pH1.HubGroup, err)
+	}
+
+	// Hub labeled H2 auto-infers HubGroup2 when HubGroup is omitted, and Spoke stamps explicit HubGroup3.
+	h2, err := PatchImage(SyntheticBase(), TimerConfig{Role: RoleHubTimer, TimerLabel: "H2"})
+	if err != nil {
+		t.Fatalf("PatchImage H2: %v", err)
+	}
+	pH2, err := InspectConfig(h2.Bytes)
+	if err != nil || pH2.HubGroup != HubGroup2 {
+		t.Fatalf("H2 HubGroup = %d (err=%v), want 2", pH2.HubGroup, err)
+	}
+
+	s3, err := PatchImage(SyntheticBase(), TimerConfig{Role: RoleSpokeTimer, TimerLabel: "T4", HubGroup: HubGroup3})
+	if err != nil {
+		t.Fatalf("PatchImage T4->H3: %v", err)
+	}
+	pS3, err := InspectConfig(s3.Bytes)
+	if err != nil || pS3.HubGroup != HubGroup3 {
+		t.Fatalf("Spoke HubGroup = %d (err=%v), want 3", pS3.HubGroup, err)
+	}
+}

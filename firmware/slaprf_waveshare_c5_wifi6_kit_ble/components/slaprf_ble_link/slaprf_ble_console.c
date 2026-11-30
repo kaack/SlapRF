@@ -656,7 +656,8 @@ static void send_status(void) {
         }
     }
     const bool identifying = s_identify_local || esp_timer_get_time() < s_identify_until_us;
-    n += snprintf(out + n, sizeof(out) - n, ",\"identify\":%s", identifying ? "true" : "false");
+    n += snprintf(out + n, sizeof(out) - n, ",\"hubGroup\":%u,\"identify\":%s",
+                  (unsigned)slaprf_hub_group(), identifying ? "true" : "false");
     if (s_identify_target_fp != 0) {
         n += snprintf(out + n, sizeof(out) - n, ",\"identifyFp\":\"%08lX\"", (unsigned long)s_identify_target_fp);
     }

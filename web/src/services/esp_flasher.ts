@@ -37,6 +37,7 @@ export interface TimerStatusSnapshot {
   net?: { mode: string; stations: number };
   channel: number;
   slot: number;
+  hubGroup?: HubGroup;
   scanLive?: boolean;
   freqsTemporary: boolean;
   chanMask?: number;
@@ -55,6 +56,8 @@ export interface TimerReadout {
   fingerprint: string;
   /** Default antenna stamped in SLAPRF02 byte [131] ("ceramic" = 0, "external" = 1). */
   antennaMode?: AntennaMode;
+  /** Parent Hub group stamped in SLAPRF02 byte [132] (1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11). */
+  hubGroup?: HubGroup;
   /** Set by `flashXiaoC5OverWebSerial`: true if the board's previous fingerprint was kept. */
   fingerprintKept?: boolean;
   /** Live status snapshot when read from a running timer over USB. */
@@ -140,6 +143,19 @@ export function parseTimerBoard(raw: string | null | undefined): TimerBoard {
 
 /** RF antenna path stamped into SLAPRF02 byte [131] for boards with an SPDT antenna switch. */
 export type AntennaMode = "ceramic" | "external";
+
+/** Hub course group (1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11) stamped into SLAPRF02 byte [132]. */
+export type HubGroup = 1 | 2 | 3;
+
+export function normalizeHubGroup(group: number | undefined, role: "hub" | "spoke", label: string): HubGroup {
+  if (group === 1 || group === 2 || group === 3) return group;
+  if (role === "hub") {
+    const upper = label.trim().toUpperCase();
+    if (upper === "H2") return 2;
+    if (upper === "H3") return 3;
+  }
+  return 1;
+}
 
 export interface TimerBoardSpec {
   id: TimerBoard;
@@ -351,6 +367,7 @@ const OFF_FINGERPRINT = 14;
 const OFF_FREQS = 18;
 const OFF_LABEL = 107;
 const OFF_ANTENNA = 131; // 0 = onboard ceramic (default), 1 = external U.FL / IPEX-1
+const OFF_HUB_GROUP = 132; // 0 or 1 = H1 (ch 1), 2 = H2 (ch 6), 3 = H3 (ch 11)
 
 const OFF_CRC = CONFIG_LEN - 1;
 const IMAGE_SIZE = 64 * 1024;
@@ -448,6 +465,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   hubLink?: HubLink;
   board?: TimerBoard;
   antennaMode?: AntennaMode;
+  hubGroup?: HubGroup;
 }): Promise<{ bytes: Uint8Array; filename: string }> {
   const board: TimerBoard = opts.board ?? "xiao_c5";
   const spec = getTimerBoardSpec(board);
@@ -500,6 +518,8 @@ export async function buildOrPatchFirmwareBin(opts: {
   for (let i = 0; i < 8; i++) bv.setUint16(OFF_FREQS + i * 2, freqs[i], true);
   block.set(enc.encode(cleanLabel).subarray(0, 24), OFF_LABEL);
   block[OFF_ANTENNA] = spec.hasAntennaSwitch && opts.antennaMode === "external" ? 1 : 0;
+  const hubGroup = normalizeHubGroup(opts.hubGroup, opts.role, cleanLabel);
+  block[OFF_HUB_GROUP] = hubGroup >= 2 ? hubGroup : 0;
   block[OFF_CRC] = xor8(block.subarray(0, OFF_CRC));
   img.set(block, off);
   await repairAppImage(img, off);
@@ -538,14 +558,16 @@ export function parseSlaprfConfigBlock(bytes: Uint8Array): TimerReadout | null {
   };
   const timerLabel = cstr(OFF_LABEL, 24);
 
+  const role = block[OFF_ROLE] === 1 ? "hub" : "spoke";
   return {
     chip: "Seeed XIAO ESP32-C5 (RISC-V 240 MHz)",
-    role: block[OFF_ROLE] === 1 ? "hub" : "spoke",
+    role,
     timerLabel,
     frequenciesMHz,
     firmwareVersion: `v${block[OFF_VERSION]}.${block[OFF_VERSION + 1]}.${block[OFF_VERSION + 2]}`,
     fingerprint: view.getUint32(OFF_FINGERPRINT, true).toString(16).toUpperCase().padStart(8, "0"),
     antennaMode: block[OFF_ANTENNA] === 1 ? "external" : "ceramic",
+    hubGroup: normalizeHubGroup(block[OFF_HUB_GROUP], role, timerLabel),
   };
 }
 
