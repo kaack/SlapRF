@@ -101,7 +101,7 @@ Amazon links are affiliate links that help support the SlapRF application develo
 Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT Bill of Materials Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C5 gate timer:
 Part Purpose Example Source Est. Cost XIAO ESP32-C5 Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (includes snap-on U.FL antenna). Seeed Studio Amazon $6.90 5 V USB-C BEC Steps down 3S-6S LiPo voltage to regulated 5 V USB-C power. SpeedyBee BEC XT60 USB-C BEC $8 - $20 Short USB-C Cable Short USB-C PD cable connecting the 5 V BEC output to the XIAO ESP32-C5. Short USB-C $5 - $9 3S-6S LiPo Pack Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). Tattu 850mAh 3S $15 Amazon links are affiliate links that help support the SlapRF application development.
 Important Always power the timer through a regulated 5 V USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under 100 mA at 5 V, so a 650 mAh 3S LiPo pack runs a gate timer for roughly 8 hours.">
-	<meta itemprop="wordCount" content="1920">
+	<meta itemprop="wordCount" content="1987">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Parts &amp; Assembly">
 	<meta name="twitter:description" content="Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts with no soldering or custom PCBs required, and fits inside a compact 3D-printed case for field durability.
@@ -983,7 +983,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 			</tr>
 			<tr>
 					<td style="text-align: left">IPEX-1 Antenna</td>
-					<td style="text-align: left">Optional external <code>2.4 / 5 GHz</code> <code>IPEX-1</code> (<code>U.FL</code>) antenna for higher gate sensitivity than the built-in ceramic antenna.</td>
+					<td style="text-align: left">Recommended external <code>2.4 / 5 GHz</code> <code>IPEX-1</code> (<code>U.FL</code>) antenna for clean <code>5.8 GHz</code> gate peaks and <code>2.4 GHz</code> field range (onboard ceramic antenna is only recommended for bench testing).</td>
 					<td style="text-align: left"><a href="https://www.amazon.com/s?k=2.4ghz&#43;5.8ghz&#43;ipex&#43;1&#43;ufl&#43;antenna&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">IPEX-1 Antenna<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
@@ -1042,10 +1042,10 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 	<tbody>
 			<tr>
 					<td style="text-align: left">ESP32-C5-WIFI6-KIT</td>
-					<td style="text-align: left">Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or <code>-U</code> external-antenna model).</td>
+					<td style="text-align: left">Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C. Order the <strong><code>-U</code> external <code>U.FL</code> antenna model</strong> (ships with an external antenna; avoid the PCB-antenna version for field gates).</td>
 					<td style="text-align: left"><a href="https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm" target="_blank" rel="noopener">Waveshare<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a><br/><a href="https://www.amazon.com/s?k=Waveshare&#43;ESP32-C5-WIFI6-KIT&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a><br/><a href="https://www.amazon.com/s?k=Waveshare&#43;ESP32-C5-WIFI6-KIT&#43;Antenna&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
 					<td style="text-align: right">$9.99</td>
@@ -1190,7 +1190,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_zero">
-<p>The Waveshare ESP32-C5-Zero includes an onboard <code>2.4 / 5 GHz</code> ceramic antenna controlled by an electronic RF switch (<code>GPIO26</code>), so it works out of the box with no external antenna attached. For wider gates or longer <code>2.4 GHz</code> Spoke links, snap a dual-band <code>IPEX-1</code> (<code>U.FL</code>) antenna onto the gold socket and select <strong>External U.FL / IPEX</strong> when flashing.</p>
+<p>The Waveshare ESP32-C5-Zero includes both a gold <code>IPEX-1</code> (<code>U.FL</code>) socket and a built-in <code>2.4 / 5 GHz</code> ceramic antenna controlled by an electronic RF switch (<code>GPIO26</code>). While the onboard ceramic antenna is supported for bench setup, <strong>attaching an external <code>2.4 / 5 GHz</code> <code>IPEX-1</code> (<code>U.FL</code>) antenna and selecting <code>External U.FL / IPEX</code> when flashing is strongly recommended</strong> for clean <code>5.8 GHz</code> gate peaks and reliable <code>2.4 GHz</code> Spoke range on track.</p>
 <div role="img" aria-label="Diagram">
   <pre class="mermaid hx:mt-6">
     flowchart LR
@@ -1200,16 +1200,16 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
     end
 
     subgraph Timer[&#34;SlapRF Gate Timer&#34;]
-        ZERO[&#34;&lt;b&gt;ESP32-C5-Zero&lt;/b&gt;&lt;br/&gt;Built-in Ceramic RF&#34;]
-        Ant[&#34;&lt;b&gt;IPEX-1 Antenna&lt;/b&gt;&lt;br/&gt;Optional External&#34;]
+        ZERO[&#34;&lt;b&gt;ESP32-C5-Zero&lt;/b&gt;&lt;br/&gt;5.8 GHz Gate Node&#34;]
+        Ant[&#34;&lt;b&gt;IPEX-1 Antenna&lt;/b&gt;&lt;br/&gt;Recommended External&#34;]
     end
 
     LiPo --&gt;|&#34;XT60&#34;| BEC
     BEC --&gt;|&#34;Short USB-C&#34;| ZERO
-    ZERO -.-|&#34;Optional GPIO26 High&#34;| Ant
+    ZERO ---|&#34;GPIO26 High (U.FL)&#34;| Ant
   </pre>
 </div><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="choose-antenna-path">Choose Antenna Path<span class="hx:absolute hx:-mt-20" id="choose-antenna-path"></span>
-    <a href="#choose-antenna-path" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Leave the <code>IPEX-1</code> socket empty to use the built-in red ceramic antenna (<code>Onboard ceramic</code> default), or press a <code>2.4 / 5 GHz</code> <code>IPEX-1</code> (<code>U.FL</code>) antenna plug straight down onto the gold socket until it clicks.</p>
+    <a href="#choose-antenna-path" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>For field gate timing, press a <code>2.4 / 5 GHz</code> <code>IPEX-1</code> (<code>U.FL</code>) antenna plug straight down onto the gold socket until it clicks and select <strong>External U.FL / IPEX</strong> when flashing. Leave the socket empty (<code>Onboard ceramic</code>) only for bench testing.</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-zero-antenna.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" decoding="async" />
@@ -1229,7 +1229,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
-<p>The standard Waveshare ESP32-C5-WIFI6-KIT (<code>ESP32-C5-WROOM-1</code>) uses a built-in <code>2.4 / 5 GHz</code> PCB antenna with no external antenna required, while the <code>-U</code> / <code>-UM</code> models (<code>ESP32-C5-WROOM-1U</code>) include a snap-on external <code>U.FL</code> antenna. Both models run the same SlapRF firmware with no antenna switch to configure.</p>
+<p>When buying a Waveshare ESP32-C5-WIFI6-KIT for gate timing, <strong>order the <code>-U</code> or <code>-UM</code> external-antenna model</strong> (<code>ESP32-C5-WROOM-1U</code>, which ships with a snap-on <code>2.4 / 5 GHz</code> <code>U.FL</code> antenna) rather than the PCB-antenna version. Both models run the same SlapRF firmware with no software antenna switch, so PCB-antenna boards still work on the bench, but an external <code>U.FL</code> antenna gives much cleaner <code>5.8 GHz</code> gate detection and <code>2.4 GHz</code> range on track.</p>
 <div role="img" aria-label="Diagram">
   <pre class="mermaid hx:mt-6">
     flowchart LR
@@ -1239,16 +1239,16 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
     end
 
     subgraph Timer[&#34;SlapRF Gate Timer&#34;]
-        KIT[&#34;&lt;b&gt;ESP32-C5-WIFI6-KIT&lt;/b&gt;&lt;br/&gt;Built-in PCB RF&#34;]
-        Ant[&#34;&lt;b&gt;U.FL Antenna&lt;/b&gt;&lt;br/&gt;On -U Model Only&#34;]
+        KIT[&#34;&lt;b&gt;ESP32-C5-WIFI6-KIT (-U)&lt;/b&gt;&lt;br/&gt;5.8 GHz Gate Node&#34;]
+        Ant[&#34;&lt;b&gt;U.FL Antenna&lt;/b&gt;&lt;br/&gt;Included With -U Model&#34;]
     end
 
     LiPo --&gt;|&#34;XT60&#34;| BEC
     BEC --&gt;|&#34;Short USB-C (USB Port)&#34;| KIT
-    KIT -.-|&#34;-U Model&#34;| Ant
+    KIT ---|&#34;Snap-on U.FL&#34;| Ant
   </pre>
-</div><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="check-antenna--usb-port">Check Antenna &amp; USB Port<span class="hx:absolute hx:-mt-20" id="check-antenna--usb-port"></span>
-    <a href="#check-antenna--usb-port" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If you have the standard PCB-antenna board, no antenna assembly is needed. If you have the <code>-U</code> or <code>-UM</code> external-antenna version, snap the included dual-band <code>U.FL</code> antenna onto the module socket before powering on. Always plug USB-C cables into the port labeled <strong><code>USB</code></strong> (next to <strong><code>RST</code></strong>), not <code>UART</code>.</p>
+</div><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="attach-antenna--check-usb-port">Attach Antenna &amp; Check USB Port<span class="hx:absolute hx:-mt-20" id="attach-antenna--check-usb-port"></span>
+    <a href="#attach-antenna--check-usb-port" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Snap the included dual-band <code>U.FL</code> antenna onto the module socket before powering on (if you already own a standard PCB-antenna board for bench testing, no antenna assembly is needed). Always plug USB-C cables into the port labeled <strong><code>USB</code></strong> (next to <strong><code>RST</code></strong>), not <code>UART</code>.</p>
 <h3 data-hextra-search-id="flash-firmware">Flash Firmware<span class="hx:absolute hx:-mt-20" id="flash-firmware"></span>
     <a href="#flash-firmware" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its <strong><code>USB</code></strong> port (next to <strong><code>RST</code></strong>), open <strong>Flasher</strong> (or the <a href="../flashing/?board=waveshare_c5_wifi6_kit">Flashing Firmware</a> page), confirm <strong>Waveshare ESP32-C5-WIFI6-KIT</strong> is selected in Step 3, and flash its role (<code>H1</code> or <code>T1</code>-<code>T6</code>).</p>
 <h3 data-hextra-search-id="connect-power">Connect Power<span class="hx:absolute hx:-mt-20" id="connect-power"></span>
@@ -1411,7 +1411,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.90f7ec0bdbfa843c0771fd53fc421442e102c201c51b8fa6f60ab460a0ae5b09.js" integrity="sha256-kPfsC9v6hDwHcf1T/EIUQuECwgHFG4&#43;m9gq0YKCuWwk="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.61448696eca0d1c2bdd867b4ac9c124ea3036d45a13c4797ae9dbca737cd7db0.js" integrity="sha256-YUSGluyg0cK92Ge0rJwSTqMDbUWhPEeXrp28pzfNfbA="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script><script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" crossorigin="anonymous"></script>
 
 <template id="doc-mermaid-expand-btn-template">
