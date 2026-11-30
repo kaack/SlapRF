@@ -20,6 +20,7 @@ import {
   resolvePiperVoiceUrls,
   splitPiperClauses,
   tightenPiperClausePauses,
+  trimPiperClauseEdges,
 } from "../services/piper_tts";
 import { VoiceTester } from "../widgets/VoiceTester";
 import {
@@ -1371,6 +1372,24 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     const removedMs = ((raw.length - tightened.length) / sr) * 1000;
     expect(removedMs).toBeGreaterThan(175);
     expect(removedMs).toBeLessThan(205);
+
+    // Verify trimPiperClauseEdges preserves quiet (~0.0038) 6.5 kHz trailing /s/ sibilants ("Pilots,")
+    // after a loud vowel (0.22 peak -> ~0.14 mean abs) + 45 ms /t/ stop closure, while still trimming trailing silence.
+    const vowelEnd = Math.round(sr * 0.42);
+    const sibilantStart = Math.round(sr * 0.465);
+    const sibilantEnd = Math.round(sr * 0.565);
+    const totalLen = Math.round(sr * 0.78);
+    const clausePcm = new Float32Array(totalLen);
+    for (let i = 0; i < vowelEnd; i++) {
+      clausePcm[i] = 0.22 * Math.sin((2 * Math.PI * 210 * i) / sr);
+    }
+    for (let i = sibilantStart; i < sibilantEnd; i++) {
+      clausePcm[i] = 0.0058 * Math.sin((2 * Math.PI * 6500 * i) / sr);
+    }
+    const trimmedClause = trimPiperClauseEdges(clausePcm, sr, false, true);
+    const trimmedDurMs = (trimmedClause.length / sr) * 1000;
+    expect(trimmedDurMs).toBeGreaterThan(580);
+    expect(trimmedDurMs).toBeLessThan(630);
   });
 
   it("gates creator voices behind the Creator Profile, Provenance & Voice License Agreement modal before downloading", async () => {

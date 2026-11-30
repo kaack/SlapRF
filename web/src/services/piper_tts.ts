@@ -381,12 +381,10 @@ export function splitPiperClauses(
 }
 
 /**
- * Trims outer room-tone silence around a synthesized clause while preserving 12 ms leading and
- * 12 ms trailing margin with a 5 ms fade so soft fricatives (`V`, `F`, `S`, `H`) stay intact.
- */
-/**
  * Trims outer room-tone silence between interior clauses while leaving utterance attack (`!trimStart`)
  * and natural utterance-final breath/prosody wind-down (`!trimEnd`) completely untouched.
+ * Uses pre-emphasized high-frequency energy (`max(|x[i]|, 2.5 * |x[i] - x[i-1]|)`) so quiet unvoiced
+ * sibilants and fricatives (`"Pilots,"`, `"Six,"`, `"FPV,"`) are never clipped at clause boundaries.
  */
 export function trimPiperClauseEdges(
   pcm: Float32Array,
@@ -399,17 +397,24 @@ export function trimPiperClauseEdges(
   }
   const win = Math.max(1, Math.round(sampleRate * 0.005));
   const halfWin = win >> 1;
+  const energy = new Float32Array(pcm.length);
+  energy[0] = Math.abs(pcm[0]);
+  for (let i = 1; i < pcm.length; i++) {
+    const amp = Math.abs(pcm[i]);
+    const hf = Math.abs(pcm[i] - pcm[i - 1]) * 2.5;
+    energy[i] = amp >= hf ? amp : hf;
+  }
   const env = new Float32Array(pcm.length);
   let runningSum = 0;
   let peakEnv = 0;
   for (let k = 0; k < Math.min(pcm.length, halfWin); k++) {
-    runningSum += Math.abs(pcm[k]);
+    runningSum += energy[k];
   }
   for (let i = 0; i < pcm.length; i++) {
     const addIdx = i + halfWin;
-    if (addIdx < pcm.length) runningSum += Math.abs(pcm[addIdx]);
+    if (addIdx < pcm.length) runningSum += energy[addIdx];
     const subIdx = i - halfWin - 1;
-    if (subIdx >= 0) runningSum -= Math.abs(pcm[subIdx]);
+    if (subIdx >= 0) runningSum -= energy[subIdx];
     const count = Math.min(pcm.length - 1, i + halfWin) - Math.max(0, i - halfWin) + 1;
     const v = runningSum / count;
     env[i] = v;
