@@ -5,21 +5,15 @@ weight: 3
 
 SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet bridge, and commercial RotorHazard or ImmersionRC LapRF timing systems.
 
-## SlapRF DIY Hardware
+## DIY Gate Timers
 
-All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180` to `5917 MHz`) and `2.4 GHz` `ESP-NOW` protocol (`WIRE_PROTO_VER = 2`). You can mix and match any supported `ESP32-C5` board as the course Hub (`H1`) or wireless Spokes (`T1` through `T6`) on the same track.
+All SlapRF `ESP32-C5` gate timers run the same `100 Hz` `5.8 GHz` sweep engine (`5180` to `5917 MHz`) and `2.4 GHz` `ESP-NOW` protocol (`WIRE_PROTO_VER = 2`). You can mix and match any supported `ESP32-C5` board as the course Hub (`H1`) or wireless Spokes (`T1` through `T6`) on the same track.
 
-| Board / Device | BLE Hub | USB Hub | Spoke | PoE LAN | Verified Hardware & Notes |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` U.FL antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
-| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with ceramic antenna, `GPIO26`-switched `IPEX-1` socket, and `WS2812` RGB LED. |
-| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with PCB antenna (or `-U` external U.FL), `WS2812` RGB LED, and `3.7 V` `MX1.25` LiPo charger. |
-| ESP32-P4 PoE Bridge | {{< no >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified Waveshare `ESP32-P4-WIFI6-POE-ETH` `802.3af` bridge (`TCP/UDP :5480`). Powers a USB Hub (`H1`) up to `100 m` over Cat5e/Cat6. |
-
-<div class="doc-status-legend not-prose" aria-label="Hardware support legend">
-  <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
-  <span class="doc-status-legend-item">{{< no >}} <span>Not applicable</span></span>
-</div>
+| Timer Board | BLE Hub | USB Hub | Spoke | Verified Hardware & Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` U.FL antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
+| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with ceramic antenna, `GPIO26`-switched `IPEX-1` socket, and `WS2812` RGB LED. |
+| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). DevKit (`16`/`32 MB` Flash) with PCB antenna (or `-U` external U.FL), `WS2812` RGB LED, and `3.7 V` `MX1.25` LiPo charger. |
 
 > [!TIP]
 > The **Seeed Studio XIAO ESP32-C5** includes a snap-on external `2.4 / 5 GHz` antenna in the box. If you prefer using an external antenna without buying one separately, pick the XIAO ([Parts & Assembly](../../hardware/parts-and-assembly/)).
@@ -35,6 +29,14 @@ All SlapRF `ESP32-C5` boards run the same `100 Hz` `5.8 GHz` sweep engine (`5180
 | Battery Input | External `5 V` USB-C BEC | External `5 V / 500 mA` USB-C BEC | Built-in `3.7 V` `MX1.25` 1S charger or `5 V` USB-C |
 | USB Port | Single native `USB-C` | Single native `USB-C` | Dual `USB-C` (use **`USB`** port next to `RST`) |
 
+## DIY PoE Ethernet Hardware
+
+Current `ESP32-C5` timer boards do not include built-in Ethernet or PoE. To run PoE to the Start / Finish gate up to `100 m` (`328 ft`) away over a single Cat5e or Cat6 cable, pair any supported `ESP32-C5` USB Hub (`H1`) with a PoE Ethernet bridge. See [PoE Ethernet Bridge](../../hardware/poe-bridge/) for wiring and setup.
+
+| PoE Bridge Board | 802.3af PoE | Powers USB Hub | Verified Hardware & Notes |
+| :--- | :---: | :---: | :--- |
+| Waveshare ESP32-P4-WIFI6-POE-ETH | {{< yes >}} | {{< yes >}} | Verified (\$24.99 - \$30.00, `SKU 32832` Basic Kit). Bridges any `ESP32-C5` USB Hub (`H1`) over `USB-A` to `100 Mbps` RJ45 (`TCP/UDP :5480`) with no gate battery needed. |
+
 ## External Timing Systems
 
 SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [External Timers](../../journeys/external-timers/) for connection steps.
@@ -43,3 +45,8 @@ SlapRF also connects directly to existing club timing hardware without modifying
 | :--- | :---: | :---: | :--- | :--- |
 | RotorHazard (`RH`) | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
 | ImmersionRC LapRF 8-Way | {{< no >}} | 8 | Ethernet (`TCP :5403`) or USB | Connects directly to the LapRF 8-Way puck for single-gate Practice and Races. |
+
+<div class="doc-status-legend not-prose" aria-label="Hardware support legend">
+  <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
+  <span class="doc-status-legend-item">{{< no >}} <span>Not supported</span></span>
+</div>
