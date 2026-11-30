@@ -116,11 +116,12 @@ type connSlot struct {
 	lastConfig           *firmware.TimerReadout
 	sawRomBootloader     bool
 
-	hubOwnFrames  int
-	hubLastDbm    []float64
-	hubLiveEmitMs int64
-	lastSummaryMs int64
-	crcResyncs    int
+	hubOwnFrames   int
+	hubLastDbm     []float64
+	hubLiveEmitMs  int64
+	lastSummaryMs  int64
+	lastChanHealMs int64
+	crcResyncs     int
 	lastCrcWarnMs int64
 	hubHello      map[uint8]slotHello
 	hubLive       map[uint8]slotLive

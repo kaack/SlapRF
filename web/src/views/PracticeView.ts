@@ -223,6 +223,8 @@ export class PracticeView extends Component {
   private dirOpenMenuSessionId = "";
   private pendingRouteTarget: PracticeRouteTarget | null = null;
   private resolvingSessionId = "";
+  private autoBindingSingleTimerInFlight = false;
+  private lastAutoBoundTimerKey = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -637,6 +639,9 @@ export class PracticeView extends Component {
       this.ensureSinglePilotFocusForMobileTab(this.mobilePracticeTab);
       this.renderWorkspaceChrome();
       const tab = this.mobilePracticeTab;
+      if (tab !== "track") {
+        this.ensureSingleTimerAutoBound(selSess?.sessionId ?? "");
+      }
       if (tab === "signals") {
         if (this.panel) {
           this.panel.destroy();
@@ -3433,6 +3438,34 @@ export class PracticeView extends Component {
       this.practiceTrackEl = null;
     }
     this.practiceTrackSessionId = "";
+  }
+
+  private ensureSingleTimerAutoBound(sessionId: string): void {
+    if (!sessionId || this.autoBindingSingleTimerInFlight) return;
+    if (this.trackEditorStore.nodes.length > 0) return;
+    const detected = [...this.trackEditorStore.detectedTimers].sort((a, b) => a.timerId - b.timerId);
+    if (detected.length === 0) return;
+    const spokes = detected.filter((d) => !d.isHub);
+    if (spokes.length > 1) return; // Multi-gate course: let the user order gates on Track
+    const preferred =
+      spokes.find((d) => d.online) ??
+      detected.find((d) => d.isHub && d.online) ??
+      spokes[0];
+    if (!preferred || !preferred.online) return;
+    const key = `${sessionId}:${preferred.timerId}`;
+    if (this.lastAutoBoundTimerKey === key) return;
+    this.lastAutoBoundTimerKey = key;
+    this.autoBindingSingleTimerInFlight = true;
+    void this.scopedApi
+      .addTrackNode("", preferred.timerId, 0)
+      .catch(() => {
+        if (this.lastAutoBoundTimerKey === key) {
+          this.lastAutoBoundTimerKey = "";
+        }
+      })
+      .finally(() => {
+        this.autoBindingSingleTimerInFlight = false;
+      });
   }
 
   private renderMobileTrackPanel(): void {

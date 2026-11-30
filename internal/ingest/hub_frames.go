@@ -259,6 +259,25 @@ func (r *HubFrameDecoder) PushActiveChannels() {
 	r.pushActiveChannelsToHub()
 }
 
+// DesiredChannels returns the 8-slot 5.8 GHz frequency table (MHz, or 0 for disabled slots) and
+// expected active slot bitmask (`chanMask`, bit i = 1 iff slot i has a valid 5.8 GHz frequency)
+// that connected Hub timers should currently be sweeping.
+func (r *HubFrameDecoder) DesiredChannels() ([domain.MaxPilotSlots]uint16, uint8) {
+	var freqs [domain.MaxPilotSlots]uint16
+	if r.SurveyActive() {
+		freqs = RacebandMHz
+	} else if r.engine != nil {
+		freqs, _ = r.engine.ActivePilotChannels()
+	}
+	var mask uint8
+	for i := 0; i < domain.MaxPilotSlots; i++ {
+		if freqs[i] >= 5180 && freqs[i] <= 5945 {
+			mask |= uint8(1 << i)
+		}
+	}
+	return freqs, mask
+}
+
 // SetOutboundSender registers the callback that delivers outbound Hub frames (the browser WASM
 // bridge writes them to the Hub over USB serial).
 func (r *HubFrameDecoder) SetOutboundSender(fn func([]byte)) {

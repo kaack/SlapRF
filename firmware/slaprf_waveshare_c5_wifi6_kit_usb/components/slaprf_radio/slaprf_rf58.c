@@ -39,7 +39,9 @@ extern void phy_set_rf_freq_offset(uint8_t xtal_sel, uint32_t mhz, int16_t trim)
 extern void phy_rfpll_set_freq(uint32_t mhz, uint8_t xtal_sel, int16_t trim, void *sdm);
 extern void phy_write_rfpll_sdm(void *sdm);
 extern void phy_set_freq_i2c(uint32_t mhz);
-extern void phy_restart_cal(void);
+extern void phy_wait_rfpll_cal_end(uint32_t mhz);
+extern int phy_freq_to_index(uint32_t mhz);
+extern void phy_ckgen_5g_cal(uint32_t mhz);
 extern void phy_i2c_sdm_en(uint8_t is5g);
 extern void phy_adc_rate_set(uint8_t rate);
 extern void phy_rx_filter_mode(uint8_t mode);
@@ -97,6 +99,7 @@ SOC_RESERVE_MEMORY_REGION(IQ_BANK_START, IQ_BANK_END, slaprf_iq_bank);
 static bool s_ready;
 static volatile bool s_in_rf58_rx;
 static uint32_t s_cur_lo_mhz;
+static int s_cur_ckgen_idx = -1;
 static volatile int s_last_sub_passes;
 static int s_gain_max_seen;
 static float s_floor_db;
@@ -152,9 +155,10 @@ static void build_coefficients(void) {
 }
 
 /**
- * Fast in-band 5.8 GHz PLL hop (~68 us): programs the RF PLL SDM and triggers VCO calibration
- * directly without the extra 20 us + 300 us spins or redundant 5G clock-gen / freq-mem updates
- * (already calibrated at BAND_SETUP_MHZ in slaprf_rf58_enter() at the start of every sweep).
+ * Fast in-band 5.8 GHz PLL hop: programs the RF PLL SDM, waits for hardware VCO cap-bank lock
+ * (including automatic tm7 sub-band flip if railed near the top of Raceband), and recalibrates
+ * the 5 GHz LO clock divider whenever crossing a ckgen sub-band boundary (5755 / 5835 MHz, so
+ * R7 5880 MHz and R8 5917 MHz use ckgen index 6 instead of BAND_SETUP_MHZ's index 5).
  */
 static void hop_no_wait(uint32_t lo_mhz) {
     if (s_cur_lo_mhz == lo_mhz) {
@@ -166,8 +170,13 @@ static void hop_no_wait(uint32_t lo_mhz) {
     phy_rfpll_set_freq(lo_mhz, xtal_sel(), freq_trim(), sdm);
     phy_write_rfpll_sdm(sdm);
     phy_set_freq_i2c(lo_mhz);
-    phy_restart_cal();
+    phy_wait_rfpll_cal_end(lo_mhz);
     phy_i2c_sdm_en(phy_param[PARAM_IS_5G]);
+    const int ck_idx = phy_freq_to_index(lo_mhz);
+    if (ck_idx != s_cur_ckgen_idx) {
+        phy_ckgen_5g_cal(lo_mhz);
+        s_cur_ckgen_idx = ck_idx;
+    }
     s_cur_lo_mhz = lo_mhz;
 }
 
@@ -370,6 +379,7 @@ void slaprf_rf58_enter(void) {
     phy_pbus_workmode();
     phy_pbus_xpd_tx_off(); // Nothing may transmit while the radio sits in the FPV video band
     phy_set_chanfreq(BAND_SETUP_MHZ, 1);
+    s_cur_ckgen_idx = phy_freq_to_index(BAND_SETUP_MHZ);
     // Enable ADC decimation filter across the entire 5.8 GHz band (by default libphy only enables
     // it above 5830 MHz, leaving 5680 / 5840 MHz harmonic spurs and VTX aliasing on R1..R6).
     phy_adc_rate_set(1);
@@ -390,6 +400,7 @@ void slaprf_rf58_leave(void) {
     _lock_acquire(&lock);
     s_in_rf58_rx = false;
     s_cur_lo_mhz = 0;
+    s_cur_ckgen_idx = -1;
     // Full channel set: reprograms the RF chain (including the TX path) for the 2.4 GHz link.
     phy_set_chanfreq(2407U + 5U * primary, 0);
     phy_pbus_workmode();    // PHY bus under hardware (MAC) control

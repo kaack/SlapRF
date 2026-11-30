@@ -60,7 +60,6 @@ func (s *Server) serveHubSurvey(w http.ResponseWriter, r *http.Request, wantMode
 			return
 		}
 		if wasActive != req.On {
-			mgr.SendToHub("CHANNELS RESET")
 			s.appLog.Infof("[%s] 5.8 GHz Raceband survey active=%v", mgr.Transport().Name(), req.On)
 		}
 	default:

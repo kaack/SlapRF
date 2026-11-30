@@ -163,6 +163,7 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 	slot.sawRomBootloader = false
 	slot.hubOwnFrames = 0
 	slot.hubLastDbm = nil
+	slot.lastChanHealMs = 0
 	slot.hubHello = make(map[uint8]slotHello)
 	slot.hubLive = make(map[uint8]slotLive)
 	slot.synthLiveMode = 0
@@ -421,6 +422,9 @@ func (m *Manager) closeSlotInternal(slot *connSlot, clearPortName bool) error {
 	}
 	if slot == m.slots[0] && m.cfg.Engine != nil {
 		m.cfg.Engine.SetAllTimersOffline()
+	}
+	if slot == m.slots[0] && port != nil && m.cfg.HubRx != nil {
+		m.cfg.HubRx.ClearSlotBindings()
 	}
 	return closeErr
 }
@@ -1685,6 +1689,7 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 					m.saveSlotTarget(slot.index, canonTarget)
 				}
 				m.recordKnownStatusMap(msg)
+				m.healHubChannelsIfDrifted(slot, msg, nowMs)
 				m.emit(Event{Type: "status", SlotIndex: slot.index, Status: msg})
 				m.broadcastPoolState()
 				return
@@ -1703,6 +1708,70 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 		}
 	}
 	m.emit(Event{Type: "log", SlotIndex: slot.index, Line: lineStr})
+}
+
+func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, nowMs int64) {
+	if slot == nil || msg == nil || m.cfg.HubRx == nil {
+		return
+	}
+	roleNum, ok := asInt(msg["role"])
+	if !ok || roleNum != 1 {
+		return
+	}
+	if scanLive, _ := msg["scanLive"].(bool); scanLive {
+		return
+	}
+	if freqsTemp, _ := msg["freqsTemporary"].(bool); freqsTemp {
+		return
+	}
+	m.mu.RLock()
+	simRunning := m.simMode
+	inactive := m.activeSet && !m.active
+	m.mu.RUnlock()
+	if simRunning || inactive {
+		return
+	}
+
+	wantFreqs, wantMask := m.cfg.HubRx.DesiredChannels()
+	if wantMask == 0 {
+		return
+	}
+
+	drifted := false
+	gotMask, hasMask := asInt(msg["chanMask"])
+	if hasMask && gotMask != int(wantMask) {
+		drifted = true
+	}
+	if rfMap, hasRF := msg["rf"].(map[string]any); hasRF {
+		if rfEn, hasEn := rfMap["enabled"].(bool); hasEn && !rfEn {
+			drifted = true
+		}
+	}
+	if rawFreqs, hasFreqs := msg["freqs"].([]any); hasFreqs && len(rawFreqs) == domain.MaxPilotSlots {
+		for i := 0; i < domain.MaxPilotSlots; i++ {
+			if wantFreqs[i] >= 5180 {
+				if gotF, okF := asInt(rawFreqs[i]); !okF || gotF != int(wantFreqs[i]) {
+					drifted = true
+					break
+				}
+			}
+		}
+	}
+	if !drifted {
+		return
+	}
+
+	slot.mu.Lock()
+	if nowMs-slot.lastChanHealMs < 1500 {
+		slot.mu.Unlock()
+		return
+	}
+	slot.lastChanHealMs = nowMs
+	slot.mu.Unlock()
+
+	m.logf("[SlapRF:%s] Hub channel table drifted (got mask=%d freqs=%v, want mask=%d freqs=%v); re-syncing NETCHANNELS",
+		m.tr.Name(), gotMask, msg["freqs"], wantMask, wantFreqs)
+	m.cfg.HubRx.PushActiveChannels()
 }
 
 func (m *Manager) recordKnownConfig(cfg *firmware.TimerReadout) {
