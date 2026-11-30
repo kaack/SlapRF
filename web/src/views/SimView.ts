@@ -15,10 +15,12 @@ import { usbPool } from "../services/timer_console";
 import { timerColor } from "../state/selectors";
 import { AppStore } from "../state/store";
 import {
+  isFPVGateMode,
   isLapRFMode,
   isRotorHazardMode,
   MultiGPRaceViewData,
   SimBatteryPack,
+  SimFPVGateUnit,
   SimLapRFUnit,
   SimMultiGPAdminAction,
   SimMultiGPState,
@@ -43,6 +45,13 @@ interface PilotMotionState {
 function wrapUnit01(v: number): number {
   const m = v % 1.0;
   return m < 0 ? m + 1.0 : m;
+}
+
+function tiedFPVLabel(raw: string | undefined, timerId: number): string {
+  const t = (raw ?? "").trim();
+  if (!t) return `F${Math.max(1, timerId - 1)}`;
+  const m = /^(?:fg|fpvgate\s*#?)(\d+)$/i.exec(t);
+  return m ? `F${m[1]}` : t;
 }
 
 function setTextIfChanged(el: HTMLElement | null, next: string): void {
@@ -876,6 +885,30 @@ export class SimView extends Component {
       }
       return;
     }
+    if (field === "fpvgate-host") {
+      const timerId = Number(target.dataset.timerId);
+      const host = target.value.trim();
+      if (Number.isFinite(timerId) && host) {
+        void this.api.simFPVGateAction({ action: "update", timerId, host });
+      }
+      return;
+    }
+    if (field === "fpvgate-nodes") {
+      const timerId = Number(target.dataset.timerId);
+      const nodeCount = Number(target.value) === 1 ? 1 : 8;
+      if (Number.isFinite(timerId)) {
+        void this.api.simFPVGateAction({ action: "update", timerId, nodeCount });
+      }
+      return;
+    }
+    if (field === "fpvgate-mirror") {
+      const timerId = Number(target.dataset.timerId);
+      const mirrorRace = (target as HTMLInputElement).checked;
+      if (Number.isFinite(timerId)) {
+        void this.api.simFPVGateAction({ action: "update", timerId, mirrorRace });
+      }
+      return;
+    }
     if (field === "mgp-chapter-name") {
       const chapterName = target.value.trim();
       if (chapterName) {
@@ -1039,6 +1072,8 @@ export class SimView extends Component {
             void this.api.simLapRFAction({ action: "toggle-power", timerId });
           } else if (isRotorHazardMode(this.store.timingHardwareMode)) {
             void this.api.simRotorHazardAction({ action: "toggle-power", timerId });
+          } else if (isFPVGateMode(this.store.timingHardwareMode)) {
+            void this.api.simFPVGateAction({ action: "toggle-power", timerId });
           } else {
             void this.api.simTimerAction({ action: "toggle-power", timerId });
           }
@@ -1071,6 +1106,20 @@ export class SimView extends Component {
         }
         break;
       }
+      case "fpvgate-connect": {
+        const timerId = Number(btn.dataset.timerId);
+        if (Number.isFinite(timerId)) {
+          this.errorMsg = "";
+          void this.api
+            .simFPVGateAction({ action: "toggle-connect", timerId })
+            .catch((err: unknown) => {
+              this.errorMsg = err instanceof Error ? err.message : String(err);
+              this.lastTimersSig = "";
+              this.renderTimers(this.store.simState);
+            });
+        }
+        break;
+      }
       case "timer-delete": {
         const timerId = Number(btn.dataset.timerId);
         if (Number.isFinite(timerId)) {
@@ -1080,7 +1129,9 @@ export class SimView extends Component {
               ? this.api.simLapRFAction({ action: "delete", timerId })
               : isRotorHazardMode(this.store.timingHardwareMode)
                 ? this.api.simRotorHazardAction({ action: "delete", timerId })
-                : this.api.simTimerAction({ action: "delete", timerId });
+                : isFPVGateMode(this.store.timingHardwareMode)
+                  ? this.api.simFPVGateAction({ action: "delete", timerId })
+                  : this.api.simTimerAction({ action: "delete", timerId });
           void p.catch((err: unknown) => {
             this.errorMsg = err instanceof Error ? err.message : String(err);
             this.lastTimersSig = "";
@@ -1096,7 +1147,9 @@ export class SimView extends Component {
             ? this.api.simLapRFAction({ action: "add" })
             : isRotorHazardMode(this.store.timingHardwareMode)
               ? this.api.simRotorHazardAction({ action: "add" })
-              : this.api.simTimerAction({ action: "add", role: "unflashed" });
+              : isFPVGateMode(this.store.timingHardwareMode)
+                ? this.api.simFPVGateAction({ action: "add" })
+                : this.api.simTimerAction({ action: "add", role: "unflashed" });
         void p
           .then(() => {
             this.lastTimersSig = "";
@@ -1116,7 +1169,9 @@ export class SimView extends Component {
             ? this.api.simLapRFAction({ action: "reset" })
             : isRotorHazardMode(this.store.timingHardwareMode)
               ? this.api.simRotorHazardAction({ action: "reset" })
-              : this.api.simTimerAction({ action: "reset-timers" });
+              : isFPVGateMode(this.store.timingHardwareMode)
+                ? this.api.simFPVGateAction({ action: "reset" })
+                : this.api.simTimerAction({ action: "reset-timers" });
         void p.then(() => {
           this.lastTimersSig = "";
           this.renderTimers(this.store.simState);
@@ -1462,6 +1517,7 @@ export class SimView extends Component {
     const nodes = this.orderedNodes;
     const isLapRF = isLapRFMode(this.store.timingHardwareMode);
     const isRH = isRotorHazardMode(this.store.timingHardwareMode);
+    const isFPV = isFPVGateMode(this.store.timingHardwareMode);
     const timersById = new Map<number, SimTimerState>(
       (simState?.timers ?? []).map((t) => [t.timerId, t])
     );
@@ -1471,12 +1527,15 @@ export class SimView extends Component {
     const rhById = new Map<number, SimRotorHazardUnit>(
       (simState?.rotorhazardUnits ?? []).map((u) => [u.timerId, u])
     );
+    const fpvById = new Map<number, SimFPVGateUnit>(
+      (simState?.fpvgateUnits ?? []).map((u) => [u.timerId, u])
+    );
 
     const onTrackPilots = pilots.filter((p) => !isPilotInPits(p.status));
     const pitPilots = pilots.filter((p) => isPilotInPits(p.status));
 
     const structSig = [
-      isRH ? "RH" : isLapRF ? "LPF" : "SLAP",
+      isFPV ? "FPV" : isRH ? "RH" : isLapRF ? "LPF" : "SLAP",
       walkerActive ? "W1" : "W0",
       nodes
         .map((n) => {
@@ -1486,6 +1545,10 @@ export class SimView extends Component {
           }
           if (isRH) {
             const u = rhById.get(n.assignedTimerId);
+            return `${n.gateId}:${n.assignedTimerId}:${n.name}:${n.role}:${u?.poweredOn && u?.connected ? 1 : 0}:${u?.color ?? ""}:${u?.label ?? ""}`;
+          }
+          if (isFPV) {
+            const u = fpvById.get(n.assignedTimerId);
             return `${n.gateId}:${n.assignedTimerId}:${n.name}:${n.role}:${u?.poweredOn && u?.connected ? 1 : 0}:${u?.color ?? ""}:${u?.label ?? ""}`;
           }
           const t = timersById.get(n.assignedTimerId);
@@ -1509,18 +1572,23 @@ export class SimView extends Component {
           const tiedTimer = timersById.get(assignedId);
           const tiedLaprf = laprfById.get(assignedId);
           const tiedRh = rhById.get(assignedId);
+          const tiedFpv = fpvById.get(assignedId);
           const powered = isLapRF
             ? Boolean(tiedLaprf?.poweredOn && tiedLaprf?.connected)
             : isRH
               ? Boolean(tiedRh?.poweredOn && tiedRh?.connected)
-              : tiedTimer
-                ? tiedTimer.poweredOn
-                : false;
+              : isFPV
+                ? Boolean(tiedFpv?.poweredOn && tiedFpv?.connected)
+                : tiedTimer
+                  ? tiedTimer.poweredOn
+                  : false;
           const givenName = isLapRF
             ? tiedLaprf?.label?.trim() || node.timerLabel?.trim()
             : isRH
               ? tiedRh?.label?.trim() || node.timerLabel?.trim()
-              : tiedTimer?.timerLabel?.trim() || node.timerLabel?.trim();
+              : isFPV
+                ? tiedFPVLabel(tiedFpv?.label?.trim() || node.timerLabel?.trim(), assignedId)
+                : tiedTimer?.timerLabel?.trim() || node.timerLabel?.trim();
           const shortCode = hasTimer
             ? isLapRF
               ? `L${Math.max(1, assignedId - 1)}`
@@ -1531,24 +1599,33 @@ export class SimView extends Component {
                       : givenName
                     : `R${Math.max(1, assignedId - 1)}`
                   ).slice(0, 2)
-                : givenName
-                  ? givenName.slice(0, 2)
-                  : tiedTimer?.isHub
-                    ? "H1"
-                    : `T${Math.max(1, assignedId - 1)}`
+                : isFPV
+                  ? (givenName || `F${Math.max(1, assignedId - 1)}`).slice(0, 2)
+                  : givenName
+                    ? givenName.slice(0, 2)
+                    : tiedTimer?.isHub
+                      ? "H1"
+                      : `T${Math.max(1, assignedId - 1)}`
             : "—";
           const roleSub = hasTimer
             ? isLapRF
               ? "LPF"
               : isRH
                 ? "RH"
-                : tiedTimer?.isHub
-                  ? "HUB"
-                  : "SPK"
+                : isFPV
+                  ? "FPV"
+                  : tiedTimer?.isHub
+                    ? "HUB"
+                    : "SPK"
             : "EMPTY";
           const color = hasTimer
-            ? (isLapRF ? tiedLaprf?.color : isRH ? tiedRh?.color : undefined) ||
-              timerColor(this.store, assignedId)
+            ? (isLapRF
+                ? tiedLaprf?.color
+                : isRH
+                  ? tiedRh?.color
+                  : isFPV
+                    ? tiedFpv?.color
+                    : undefined) || timerColor(this.store, assignedId)
             : "#64748b";
 
           const lastNode = nodes[(total - 1 + total) % total];
@@ -1953,6 +2030,8 @@ export class SimView extends Component {
     const isLapRFUSB = this.store.timingHardwareMode === "laprf_usb";
     const isRHUSB = this.store.timingHardwareMode === "rotorhazard_usb";
     const isRH = isRotorHazardMode(this.store.timingHardwareMode);
+    const isFPVUSB = this.store.timingHardwareMode === "fpvgate_usb";
+    const isFPV = isFPVGateMode(this.store.timingHardwareMode);
 
     const titleEl = this.slot("boards-title");
     const descEl = this.slot("boards-desc");
@@ -1961,6 +2040,266 @@ export class SimView extends Component {
     const slotEl = this.slot("timers-table");
 
     if (slotEl.querySelector(".is-custom-open")) return;
+
+    if (isFPVUSB) {
+      const wantTitle = "Simulated FPVGate USB devices";
+      if (titleEl && titleEl.textContent !== wantTitle) {
+        titleEl.textContent = wantTitle;
+      }
+      if (descEl) {
+        const want =
+          "Virtual FPVGate C5MK / NodeMode USB serial timing devices (binary serial API 36). Power devices on or off, plug in or unplug their USB-C cable, choose 1-pilot RX5808 or 8-pilot C5 radio, add extra USB devices, or restore defaults.";
+        if (descEl.textContent !== want) descEl.textContent = want;
+      }
+      if (footNoteEl) {
+        const want =
+          "Select and connect virtual FPVGate USB ports and inspect live 0-255 node RSSI bars on the Network tab.";
+        if (footNoteEl.textContent !== want) footNoteEl.textContent = want;
+      }
+      const wantAddLbl = "+ Add FPVGate USB device";
+      if (addBtn && addBtn.textContent?.trim() !== wantAddLbl) {
+        addBtn.textContent = wantAddLbl;
+      }
+
+      const units = simState?.fpvgateUnits ?? [];
+      const canAdd = units.length < 6;
+      if (addBtn) addBtn.disabled = !canAdd;
+
+      const sig =
+        `fpvusb:${getAppTheme()}|` +
+        units
+          .map(
+            (u) =>
+              `${u.timerId}:${u.label}:${u.portName}:${u.baudRate}:${u.apiLevel}:${u.nodeCount}:${u.color}:${u.poweredOn ? 1 : 0}:${u.connected ? 1 : 0}:${u.assignedGateName}`
+          )
+          .join("|") +
+        `|err:${this.errorMsg}`;
+      if (sig === this.lastTimersSig) return;
+      this.lastTimersSig = sig;
+
+      const rows = units
+        .map((u: SimFPVGateUnit, idx: number) => {
+          const displayLabel = tiedFPVLabel(u.label, u.timerId);
+          const nodeCount = u.nodeCount === 1 ? 1 : 8;
+          const usbPort = u.portName?.trim() || `SIM-FG-USB${idx + 1}`;
+          const baudRate = u.baudRate || 115200;
+          const apiLevel = u.apiLevel || 36;
+          const swatchColor = u.color ? adaptColorForTheme(u.color) : timerColor(this.store, u.timerId);
+          return `
+            <div class="timer-table-row sim-timer-table-row ${u.poweredOn ? "" : "is-offline"}" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(132px,1fr) minmax(120px,0.9fr) minmax(145px,1.1fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
+              <div class="detected-timer-id">
+                <span class="gate-color-swatch" style="--c:${esc(swatchColor)};cursor:default"></span>
+                <strong class="mono">${esc(displayLabel)}</strong>
+                <span class="badge mono">${u.connected && u.poweredOn ? "Plugged in" : "Unplugged"}</span>
+              </div>
+
+              <div>
+                <span class="timer-status-pill ${u.poweredOn ? "is-online" : "is-offline"}">
+                  <span class="status-dot ${u.poweredOn ? "is-up" : ""}"></span>
+                  <span>${u.poweredOn ? "Powered on" : "Powered off"}</span>
+                </span>
+              </div>
+
+              <div>
+                <span class="badge mono">${esc(usbPort)}</span>
+              </div>
+
+              <div>
+                <select
+                  class="input mono"
+                  data-field="fpvgate-nodes"
+                  data-timer-id="${u.timerId}"
+                  style="width:116px;padding:4px 6px;font-size:12px"
+                  aria-label="Simulated FPVGate USB radio mode"
+                >
+                  <option value="8" ${nodeCount === 8 ? "selected" : ""}>8 nodes (C5)</option>
+                  <option value="1" ${nodeCount === 1 ? "selected" : ""}>1 node (RX5808)</option>
+                </select>
+              </div>
+
+              <div>
+                <span class="muted mono" style="font-size:12px">API ${apiLevel} · ${baudRate}</span>
+              </div>
+
+              <div>
+                ${
+                  u.assignedGateName
+                    ? `<span>${esc(u.assignedGateName)}</span>`
+                    : `<span class="muted">Off track</span>`
+                }
+              </div>
+
+              <div class="sim-timer-row-actions">
+                <button class="btn btn-sm btn-ghost" type="button" data-action="fpvgate-connect" data-timer-id="${u.timerId}" ${u.poweredOn ? "" : "disabled"} title="${u.connected ? "Unplug simulated USB cable" : "Plug in simulated USB cable"}">
+                  ${u.connected ? "Unplug" : "Plug in"}
+                </button>
+                <button class="btn btn-sm btn-ghost" type="button" data-action="timer-power" data-timer-id="${u.timerId}">
+                  ${u.poweredOn ? "Turn off" : "Turn on"}
+                </button>
+                <button class="btn btn-sm btn-ghost sim-btn-delete" type="button" data-action="timer-delete" data-timer-id="${u.timerId}" title="Delete ${esc(displayLabel)}">
+                  Delete
+                </button>
+              </div>
+            </div>`;
+        })
+        .join("");
+
+      const tableInnerHtml = `
+            <div class="timer-table-row sim-timer-table-row timer-table-head" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(132px,1fr) minmax(120px,0.9fr) minmax(145px,1.1fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
+              <span>Device</span>
+              <span>Power</span>
+              <span>USB Port</span>
+              <span>Radio</span>
+              <span>Serial Protocol</span>
+              <span>Track</span>
+              <span class="num">Actions</span>
+            </div>
+            ${rows || `<div class="empty-note" style="padding:14px">No simulated FPVGate USB devices. Click "+ Add FPVGate USB device" or "Restore defaults".</div>`}`;
+
+      slotEl.innerHTML = `
+        ${this.errorMsg ? `<div class="sim-error-note">${esc(this.errorMsg)}</div>` : ""}
+        <div class="table-scroll">
+          <div class="slot-table timer-table">${tableInnerHtml}</div>
+        </div>`;
+      return;
+    }
+
+    if (isFPV) {
+      const wantTitle = "Simulated FPVGate timers";
+      if (titleEl && titleEl.textContent !== wantTitle) {
+        titleEl.textContent = wantTitle;
+      }
+      if (descEl) {
+        const want =
+          "Virtual FPVGate S3 / C5MK AIO timers (HTTP + SSE /api/rh/* on port 80) over USB-C RNDIS (192.168.7.1), Gate Wi-Fi AP (192.168.4.1), or LAN. Power gates on or off, plug in or unplug their network link, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring.";
+        if (descEl.textContent !== want) descEl.textContent = want;
+      }
+      if (footNoteEl) {
+        const want =
+          "Discover and inspect live 20 Hz peak-held RSSI bars and clock sync for connected FPVGate timers on the Network tab.";
+        if (footNoteEl.textContent !== want) footNoteEl.textContent = want;
+      }
+      const wantAddLbl = "+ Add FPVGate timer";
+      if (addBtn && addBtn.textContent?.trim() !== wantAddLbl) {
+        addBtn.textContent = wantAddLbl;
+      }
+
+      const units = simState?.fpvgateUnits ?? [];
+      const canAdd = units.length < 6;
+      if (addBtn) addBtn.disabled = !canAdd;
+
+      const sig =
+        `fpv:${getAppTheme()}|` +
+        units
+          .map(
+            (u) =>
+              `${u.timerId}:${u.label}:${u.host}:${u.port}:${u.nodeCount}:${u.mirrorRace ? 1 : 0}:${u.color}:${u.poweredOn ? 1 : 0}:${u.connected ? 1 : 0}:${u.assignedGateName}`
+          )
+          .join("|") +
+        `|err:${this.errorMsg}`;
+      if (sig === this.lastTimersSig) return;
+      this.lastTimersSig = sig;
+
+      const rows = units
+        .map((u: SimFPVGateUnit) => {
+          const displayLabel = tiedFPVLabel(u.label, u.timerId);
+          const nodeCount = u.nodeCount === 1 ? 1 : 8;
+          const swatchColor = u.color ? adaptColorForTheme(u.color) : timerColor(this.store, u.timerId);
+          return `
+            <div class="timer-table-row sim-timer-table-row ${u.poweredOn ? "" : "is-offline"}" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(145px,1.1fr) minmax(120px,0.9fr) minmax(140px,1.05fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
+              <div class="detected-timer-id">
+                <span class="gate-color-swatch" style="--c:${esc(swatchColor)};cursor:default"></span>
+                <strong class="mono">${esc(displayLabel)}</strong>
+                <span class="badge mono">${u.connected && u.poweredOn ? "Plugged in" : "Unplugged"}</span>
+              </div>
+
+              <div>
+                <span class="timer-status-pill ${u.poweredOn ? "is-online" : "is-offline"}">
+                  <span class="status-dot ${u.poweredOn ? "is-up" : ""}"></span>
+                  <span>${u.poweredOn ? "Powered on" : "Powered off"}</span>
+                </span>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:6px">
+                <input
+                  class="input mono"
+                  type="text"
+                  value="${esc(u.host)}"
+                  data-field="fpvgate-host"
+                  data-timer-id="${u.timerId}"
+                  style="width:116px;padding:4px 8px;font-size:12px"
+                  aria-label="Simulated FPVGate IP address"
+                />
+                <span class="muted mono" style="font-size:11px">:${u.port || 80}</span>
+              </div>
+
+              <div>
+                <select
+                  class="input mono"
+                  data-field="fpvgate-nodes"
+                  data-timer-id="${u.timerId}"
+                  style="width:116px;padding:4px 6px;font-size:12px"
+                  aria-label="Simulated FPVGate radio mode"
+                >
+                  <option value="8" ${nodeCount === 8 ? "selected" : ""}>8 nodes (C5)</option>
+                  <option value="1" ${nodeCount === 1 ? "selected" : ""}>1 node (RX5808)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="check" style="font-size:12px" title="Mirror race start/stop/clear to local gate LEDs and audio (/timer/*)">
+                  <input
+                    type="checkbox"
+                    data-field="fpvgate-mirror"
+                    data-timer-id="${u.timerId}"
+                    ${u.mirrorRace ? "checked" : ""}
+                  />
+                  <span>Gate LED/Audio</span>
+                </label>
+              </div>
+
+              <div>
+                ${
+                  u.assignedGateName
+                    ? `<span>${esc(u.assignedGateName)}</span>`
+                    : `<span class="muted">Off track</span>`
+                }
+              </div>
+
+              <div class="sim-timer-row-actions">
+                <button class="btn btn-sm btn-ghost" type="button" data-action="fpvgate-connect" data-timer-id="${u.timerId}" ${u.poweredOn ? "" : "disabled"} title="${u.connected ? "Unplug simulated network link" : "Plug in simulated network link"}">
+                  ${u.connected ? "Unplug" : "Plug in"}
+                </button>
+                <button class="btn btn-sm btn-ghost" type="button" data-action="timer-power" data-timer-id="${u.timerId}">
+                  ${u.poweredOn ? "Turn off" : "Turn on"}
+                </button>
+                <button class="btn btn-sm btn-ghost sim-btn-delete" type="button" data-action="timer-delete" data-timer-id="${u.timerId}" title="Delete ${esc(displayLabel)}">
+                  Delete
+                </button>
+              </div>
+            </div>`;
+        })
+        .join("");
+
+      const tableInnerHtml = `
+            <div class="timer-table-row sim-timer-table-row timer-table-head" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(145px,1.1fr) minmax(120px,0.9fr) minmax(140px,1.05fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
+              <span>Device</span>
+              <span>Power</span>
+              <span>Host : Port</span>
+              <span>Radio</span>
+              <span>Gate Sync</span>
+              <span>Track</span>
+              <span class="num">Actions</span>
+            </div>
+            ${rows || `<div class="empty-note" style="padding:14px">No simulated FPVGate timers. Click "+ Add FPVGate timer" or "Restore defaults".</div>`}`;
+
+      slotEl.innerHTML = `
+        ${this.errorMsg ? `<div class="sim-error-note">${esc(this.errorMsg)}</div>` : ""}
+        <div class="table-scroll">
+          <div class="slot-table timer-table">${tableInnerHtml}</div>
+        </div>`;
+      return;
+    }
 
     if (isRHUSB) {
       const wantTitle = "Simulated RotorHazard USB devices";

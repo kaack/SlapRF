@@ -264,7 +264,12 @@ export function enterThresholdAt(store: AppStore, gateId: number, slotIndex: num
   if (store.timingHardwareMode === "laprf" || store.timingHardwareMode === "laprf_usb") {
     return laprfThresholdAt(store, gateId, slotIndex);
   }
-  if (store.timingHardwareMode === "rotorhazard" || store.timingHardwareMode === "rotorhazard_usb") {
+  if (
+    store.timingHardwareMode === "rotorhazard" ||
+    store.timingHardwareMode === "rotorhazard_usb" ||
+    store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usb"
+  ) {
     const rh = rhThresholdAt(store, gateId, slotIndex);
     return { dbm: rh.enter, calibrated: rh.enterCalibrated };
   }
@@ -280,7 +285,12 @@ export function enterThresholdAt(store: AppStore, gateId: number, slotIndex: num
  * (mirrors thresholdsFor in internal/tracker/thresholds.go).
  */
 export function exitThresholdAt(store: AppStore, gateId: number, slotIndex: number): { dbm: number; calibrated: boolean } {
-  if (store.timingHardwareMode === "rotorhazard" || store.timingHardwareMode === "rotorhazard_usb") {
+  if (
+    store.timingHardwareMode === "rotorhazard" ||
+    store.timingHardwareMode === "rotorhazard_usb" ||
+    store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usb"
+  ) {
     const rh = rhThresholdAt(store, gateId, slotIndex);
     return { dbm: rh.exit, calibrated: rh.exitCalibrated };
   }

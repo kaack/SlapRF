@@ -27,6 +27,7 @@ import {
   StatusResponse,
   TimerTelemetryFrame,
   TimingHardwareMode,
+  isNode255Mode,
   isRotorHazardMode,
   normalizeTimingHardwareMode,
   TimingRules,
@@ -1937,7 +1938,7 @@ export class AppStore {
     const baseLookbackUs =
       this._timingHardwareMode === "laprf" ||
       this._timingHardwareMode === "laprf_usb" ||
-      isRotorHazardMode(this._timingHardwareMode)
+      isNode255Mode(this._timingHardwareMode)
         ? 230_000
         : 195_000;
     const targetUs = Math.max(0, streamClockUs - baseLookbackUs * speedMult);

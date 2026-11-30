@@ -13,6 +13,7 @@ import "./flasher_hub_link.test";
 import "./poe_bridge_view.test";
 import "./editors_sim_network_views.test";
 import "./rotorhazard.test";
+import "./fpvgate.test";
 import "./slaprf_ble.test";
 import "./capabilities_and_backend_transport.test";
 import "./theme_and_ui_controls.test";

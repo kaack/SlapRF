@@ -1,4 +1,5 @@
 import type { AppStore } from "../state/store";
+import { sharedFPVGateLink } from "./fpvgate_hardware_link";
 import { sharedLapRFLink } from "./laprf_hardware_link";
 import { sharedRHLink } from "./rh_hardware_link";
 import { usbPool } from "./timer_console";
@@ -114,6 +115,29 @@ export class BrowserHubBridge {
           color: "yellow",
           shortLabel: `${connectedSnaps[0].label} · Guest`,
           detail: `RotorHazard connected as Guest (${labels}) — admin login required for control · click to open Network`,
+        };
+      }
+      return {
+        color: "gray",
+        shortLabel: "Disconnected",
+        detail: `No ${modeName} timer connected · click to open Network`,
+      };
+    }
+
+    if (store && (hwMode === "fpvgate" || hwMode === "fpvgate_usb")) {
+      const isUSB = hwMode === "fpvgate_usb";
+      const modeName = isUSB ? "FPVGate USB" : "FPVGate";
+      const snaps = sharedFPVGateLink.snapshots(store);
+      const connectedSnaps = snaps.filter((s) => s.connected);
+      if (connectedSnaps.length > 0) {
+        const labels = connectedSnaps.map((s) => s.label).join(", ");
+        return {
+          color: "neon",
+          shortLabel:
+            connectedSnaps.length === 1
+              ? `${connectedSnaps[0].label} · ${modeName}`
+              : `${connectedSnaps.length} ${modeName}`,
+          detail: `${modeName} connected (${labels}) · click to open Network`,
         };
       }
       return {

@@ -79,6 +79,7 @@ export interface RuntimeCapabilities {
   laprfEmulator: boolean;
   laprfClient: boolean;
   rotorhazardDiscover: boolean;
+  fpvgateDiscover?: boolean;
   multigpProxy: boolean;
   authRequired?: boolean;
   authenticated?: boolean;
@@ -429,6 +430,7 @@ function buildBackendCaps(
     laprfEmulator: Boolean(data.laprfEmulator ?? true),
     laprfClient: Boolean(data.laprfClient ?? true),
     rotorhazardDiscover: Boolean(data.rotorhazardDiscover ?? true),
+    fpvgateDiscover: Boolean(data.fpvgateDiscover ?? true),
     multigpProxy: Boolean(data.multigpProxy ?? true),
     authRequired: Boolean(data.authRequired),
     authenticated: Boolean(data.authenticated ?? !data.authRequired),

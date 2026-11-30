@@ -897,6 +897,8 @@ describe("SlapRF (Bluetooth) mode & BLE Hub diagnostics", () => {
         "laprf_usb",
         "rotorhazard",
         "rotorhazard_usb",
+        "fpvgate",
+        "fpvgate_usb",
       ]);
       expect(netRoot.querySelector('[data-slot="connection"]')?.textContent || "").toContain("Connect USB");
       assertSameRowRightAligned('[data-action="connect-add"]');

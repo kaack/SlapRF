@@ -306,6 +306,9 @@ func (m *fpvgateManager) connectUSB(req SavedFPVGateTarget) (FPVGateDiagSnapshot
 	}
 	m.mu.RUnlock()
 
+	if m.engine.TimingHardwareMode() != domain.HardwareModeFPVGateUSB {
+		m.engine.SetTimingHardwareMode(domain.HardwareModeFPVGateUSB, false)
+	}
 	label := strings.TrimSpace(req.Label)
 	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
 	req.TimerID = assignedID
@@ -435,6 +438,9 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget) (FPVGateDiagSnapsho
 	}
 	m.mu.RUnlock()
 
+	if m.engine.TimingHardwareMode() != domain.HardwareModeFPVGate {
+		m.engine.SetTimingHardwareMode(domain.HardwareModeFPVGate, false)
+	}
 	label := strings.TrimSpace(req.Label)
 	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
 	req.TimerID = assignedID

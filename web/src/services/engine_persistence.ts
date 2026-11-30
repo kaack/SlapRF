@@ -75,6 +75,12 @@ export interface PersistedEngineStateJson {
   savedRHUSBGates?: unknown[] | null;
   savedRHUSBTimers?: unknown[] | null;
   hasSavedRHUSBState?: boolean;
+  savedFPVGateGates?: unknown[] | null;
+  savedFPVGateTimers?: unknown[] | null;
+  hasSavedFPVGateState?: boolean;
+  savedFPVGateUSBGates?: unknown[] | null;
+  savedFPVGateUSBTimers?: unknown[] | null;
+  hasSavedFPVGateUSBState?: boolean;
   deletedSpokeFp?: string[] | null;
   laps: unknown[] | null;
   crossings: unknown[] | null;
@@ -119,6 +125,12 @@ export interface RealConfigDoc {
   savedRHUSBGates?: unknown[] | null;
   savedRHUSBTimers?: unknown[] | null;
   hasSavedRHUSBState?: boolean;
+  savedFPVGateGates?: unknown[] | null;
+  savedFPVGateTimers?: unknown[] | null;
+  hasSavedFPVGateState?: boolean;
+  savedFPVGateUSBGates?: unknown[] | null;
+  savedFPVGateUSBTimers?: unknown[] | null;
+  hasSavedFPVGateUSBState?: boolean;
   deletedSpokeFp?: string[] | null;
   raceState?: unknown;
   eventState?: unknown;
@@ -204,6 +216,12 @@ export function splitRealState(state: PersistedEngineStateJson): {
       ...(state.savedRHUSBGates !== undefined ? { savedRHUSBGates: state.savedRHUSBGates } : {}),
       ...(state.savedRHUSBTimers !== undefined ? { savedRHUSBTimers: state.savedRHUSBTimers } : {}),
       ...(state.hasSavedRHUSBState !== undefined ? { hasSavedRHUSBState: state.hasSavedRHUSBState } : {}),
+      ...(state.savedFPVGateGates !== undefined ? { savedFPVGateGates: state.savedFPVGateGates } : {}),
+      ...(state.savedFPVGateTimers !== undefined ? { savedFPVGateTimers: state.savedFPVGateTimers } : {}),
+      ...(state.hasSavedFPVGateState !== undefined ? { hasSavedFPVGateState: state.hasSavedFPVGateState } : {}),
+      ...(state.savedFPVGateUSBGates !== undefined ? { savedFPVGateUSBGates: state.savedFPVGateUSBGates } : {}),
+      ...(state.savedFPVGateUSBTimers !== undefined ? { savedFPVGateUSBTimers: state.savedFPVGateUSBTimers } : {}),
+      ...(state.hasSavedFPVGateUSBState !== undefined ? { hasSavedFPVGateUSBState: state.hasSavedFPVGateUSBState } : {}),
       deletedSpokeFp: state.deletedSpokeFp ?? null,
       ...(state.raceState !== undefined ? { raceState: state.raceState } : {}),
       ...(state.eventState !== undefined ? { eventState: state.eventState } : {}),
@@ -268,6 +286,12 @@ export function assembleRealState(
     ...(config?.savedRHUSBGates !== undefined ? { savedRHUSBGates: config.savedRHUSBGates } : {}),
     ...(config?.savedRHUSBTimers !== undefined ? { savedRHUSBTimers: config.savedRHUSBTimers } : {}),
     ...(config?.hasSavedRHUSBState !== undefined ? { hasSavedRHUSBState: config.hasSavedRHUSBState } : {}),
+    ...(config?.savedFPVGateGates !== undefined ? { savedFPVGateGates: config.savedFPVGateGates } : {}),
+    ...(config?.savedFPVGateTimers !== undefined ? { savedFPVGateTimers: config.savedFPVGateTimers } : {}),
+    ...(config?.hasSavedFPVGateState !== undefined ? { hasSavedFPVGateState: config.hasSavedFPVGateState } : {}),
+    ...(config?.savedFPVGateUSBGates !== undefined ? { savedFPVGateUSBGates: config.savedFPVGateUSBGates } : {}),
+    ...(config?.savedFPVGateUSBTimers !== undefined ? { savedFPVGateUSBTimers: config.savedFPVGateUSBTimers } : {}),
+    ...(config?.hasSavedFPVGateUSBState !== undefined ? { hasSavedFPVGateUSBState: config.hasSavedFPVGateUSBState } : {}),
     deletedSpokeFp: config?.deletedSpokeFp ?? null,
     ...(config?.raceState !== undefined ? { raceState: config.raceState } : {}),
     ...(config?.eventState !== undefined ? { eventState: config.eventState } : {}),

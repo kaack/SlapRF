@@ -6,7 +6,9 @@ export type TimingHardwareMode =
   | "laprf"
   | "laprf_usb"
   | "rotorhazard"
-  | "rotorhazard_usb";
+  | "rotorhazard_usb"
+  | "fpvgate"
+  | "fpvgate_usb";
 
 export function isSlapRFMode(mode?: TimingHardwareMode | string | null): boolean {
   return !mode || mode === "slaprf" || mode === "slaprf_ble" || mode === "slaprf_net";
@@ -20,6 +22,15 @@ export function isRotorHazardMode(mode?: TimingHardwareMode | string | null): bo
   return mode === "rotorhazard" || mode === "rotorhazard_usb";
 }
 
+export function isFPVGateMode(mode?: TimingHardwareMode | string | null): boolean {
+  return mode === "fpvgate" || mode === "fpvgate_usb";
+}
+
+/** True for external timers using 0..255 Enter/Exit hysteresis thresholds (`rotorhazard*` and `fpvgate*`). */
+export function isNode255Mode(mode?: TimingHardwareMode | string | null): boolean {
+  return isRotorHazardMode(mode) || isFPVGateMode(mode);
+}
+
 export function normalizeTimingHardwareMode(mode?: string | null): TimingHardwareMode {
   if (mode === "slaprf_ble") return "slaprf_ble";
   if (mode === "slaprf_net") return "slaprf_net";
@@ -27,6 +38,8 @@ export function normalizeTimingHardwareMode(mode?: string | null): TimingHardwar
   if (mode === "laprf_usb") return "laprf_usb";
   if (mode === "rotorhazard") return "rotorhazard";
   if (mode === "rotorhazard_usb") return "rotorhazard_usb";
+  if (mode === "fpvgate") return "fpvgate";
+  if (mode === "fpvgate_usb") return "fpvgate_usb";
   return "slaprf";
 }
 
@@ -361,6 +374,40 @@ export interface SimRotorHazardUnit {
   lastScan?: RHScanPass;
 }
 
+export interface SimFPVGateUnit {
+  timerId: number;
+  label: string;
+  transport?: "network" | "usb" | string;
+  portName?: string;
+  baudRate?: number;
+  apiLevel?: number;
+  host: string;
+  port: number;
+  nodeCount: number;
+  radio?: number;
+  rawMax?: number;
+  board?: string;
+  firmwareVersion?: string;
+  mirrorRace?: boolean;
+  color: string;
+  poweredOn: boolean;
+  connected: boolean;
+  online: boolean;
+  assignedGateName: string;
+  gateArmed: boolean;
+  clockDeltaMs: number;
+  heartbeatsRx?: number;
+  passesRx?: number;
+  slotRssi: number[];
+  crossingFlag?: boolean[];
+  nodeEnterLevels?: number[];
+  nodeExitLevels?: number[];
+  nodeFreqsMhz?: number[];
+  freqErrors?: string[];
+  scanLive?: boolean;
+  lastScan?: RHScanPass;
+}
+
 export interface SimState {
   running: boolean;
   speedMultiplier?: number;
@@ -371,6 +418,7 @@ export interface SimState {
   timers: SimTimerState[];
   laprfUnits?: SimLapRFUnit[];
   rotorhazardUnits?: SimRotorHazardUnit[];
+  fpvgateUnits?: SimFPVGateUnit[];
 }
 
 export type OperatingMode = "practice" | "race";

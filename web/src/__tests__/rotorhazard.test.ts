@@ -115,6 +115,8 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
         "laprf_usb",
         "rotorhazard",
         "rotorhazard_usb",
+        "fpvgate",
+        "fpvgate_usb",
       ]);
       expect(opts.map((o) => o.textContent?.trim())).toEqual([
         "SlapRF (USB)",
@@ -124,6 +126,8 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
         "LapRF 8-Way (USB)",
         "RotorHazard (Network)",
         "RotorHazard (USB)",
+        "FPVGate (Network)",
+        "FPVGate (USB)",
       ]);
       expect(opts[1].disabled).toBe(false);
       expect(opts[2].disabled).toBe(false);
@@ -131,6 +135,8 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
       expect(opts[4].disabled).toBe(false);
       expect(opts[5].disabled).toBe(false);
       expect(opts[6].disabled).toBe(false);
+      expect(opts[7].disabled).toBe(false);
+      expect(opts[8].disabled).toBe(false);
 
       // When Simulation is OFF without a Go backend connected, external systems are gated cleanly
       const realStore = makeStore({
@@ -147,12 +153,16 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
         const laprfUsbOpt = sel.querySelector<HTMLOptionElement>("option[value='laprf_usb']")!;
         const rhOpt = sel.querySelector<HTMLOptionElement>("option[value='rotorhazard']")!;
         const rhUsbOpt = sel.querySelector<HTMLOptionElement>("option[value='rotorhazard_usb']")!;
+        const fpvOpt = sel.querySelector<HTMLOptionElement>("option[value='fpvgate']")!;
+        const fpvUsbOpt = sel.querySelector<HTMLOptionElement>("option[value='fpvgate_usb']")!;
         expect(bleOpt.disabled).toBe(true);
         expect(netOpt.disabled).toBe(true);
         expect(laprfOpt.disabled).toBe(true);
         expect(laprfUsbOpt.disabled).toBe(true);
         expect(rhOpt.disabled).toBe(true);
         expect(rhUsbOpt.disabled).toBe(true);
+        expect(fpvOpt.disabled).toBe(true);
+        expect(fpvUsbOpt.disabled).toBe(true);
       } finally {
         netView2.destroy();
       }

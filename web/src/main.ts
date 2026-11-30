@@ -32,6 +32,7 @@ import { enginePersistence } from "./services/engine_persistence";
 import { sharedLapRFLink } from "./services/laprf_hardware_link";
 import { sharedLapRFEmulatorRelay } from "./services/laprf_emulator_relay";
 import { installOffline } from "./services/offline";
+import { sharedFPVGateLink } from "./services/fpvgate_hardware_link";
 import { sharedRHLink } from "./services/rh_hardware_link";
 import { installSlaprfCurlBridge } from "./services/test_curl";
 import { AppStore } from "./state/store";
@@ -465,12 +466,17 @@ async function bootstrap(): Promise<void> {
   const connLostOverlay = bindConnectionLostOverlay(api);
 
   await api.initialize();
-  await Promise.allSettled([sharedLapRFLink.refreshStatus(), sharedRHLink.refreshStatus()]);
+  await Promise.allSettled([
+    sharedLapRFLink.refreshStatus(),
+    sharedRHLink.refreshStatus(),
+    sharedFPVGateLink.refreshStatus(),
+  ]);
   announcer.armTimingConnectionAnnouncements();
   // Refresh the polled LapRF emulator counters immediately whenever the link changes.
   sharedLapRFEmulatorRelay.subscribe(() => void api.pollStatusNow().catch(() => undefined));
   sharedLapRFLink.subscribe(() => void api.pollStatusNow().catch(() => undefined));
   sharedRHLink.subscribe(() => void api.pollStatusNow().catch(() => undefined));
+  sharedFPVGateLink.subscribe(() => void api.pollStatusNow().catch(() => undefined));
   sharedLapRFEmulatorRelay.start();
 
   const initialLost = connectionLostSnapshot();

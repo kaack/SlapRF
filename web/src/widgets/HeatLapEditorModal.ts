@@ -4,7 +4,7 @@ import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import { enterThresholdAt, exitThresholdAt, gateLabel, isAiDetectorActive, laprfThresholdAt, rhThresholdAt } from "../state/selectors";
 import { AppStore } from "../state/store";
-import { HeatCrossing, HeatRssiSample, HeatSeat, HeatSplitCrossing, isLapRFMode, isRotorHazardMode, isSlapRFMode, RaceHeat, RaceTournamentState, TimingHardwareMode } from "../types/models";
+import { HeatCrossing, HeatRssiSample, HeatSeat, HeatSplitCrossing, isLapRFMode, isNode255Mode, isSlapRFMode, RaceHeat, RaceTournamentState, TimingHardwareMode } from "../types/models";
 import { showToast } from "./Toast";
 
 const BAND_LETTER: Record<number, string> = { 0: "R", 1: "R", 2: "A", 3: "B", 4: "E", 5: "F", 6: "D" };
@@ -568,7 +568,7 @@ export function openHeatLapEditorModal(
 
   const getSeatHardwareMode = (heat: RaceHeat, seat: HeatSeat): TimingHardwareMode => {
     if (
-      isRotorHazardMode(heat.hardwareMode) ||
+      isNode255Mode(heat.hardwareMode) ||
       isLapRFMode(heat.hardwareMode) ||
       (heat.hardwareMode && isSlapRFMode(heat.hardwareMode))
     ) {
@@ -577,12 +577,12 @@ export function openHeatLapEditorModal(
     const en = seat.enterRssiDbm ?? 0;
     if (en < 0) return "slaprf";
     if (en > 260) return isLapRFMode(store.timingHardwareMode) ? store.timingHardwareMode : "laprf";
-    if (en > 0 && en <= 255) return isRotorHazardMode(store.timingHardwareMode) ? store.timingHardwareMode : "rotorhazard";
+    if (en > 0 && en <= 255) return isNode255Mode(store.timingHardwareMode) ? store.timingHardwareMode : "rotorhazard";
     if (seat.rssiTrace && seat.rssiTrace.length > 0) {
       if (seat.rssiTrace.some((pt) => pt.r < 0)) return "slaprf";
       if (seat.rssiTrace.some((pt) => pt.r > 260)) return isLapRFMode(store.timingHardwareMode) ? store.timingHardwareMode : "laprf";
       if (seat.rssiTrace.some((pt) => pt.r > 0 && pt.r <= 255)) {
-        return isRotorHazardMode(store.timingHardwareMode) ? store.timingHardwareMode : "rotorhazard";
+        return isNode255Mode(store.timingHardwareMode) ? store.timingHardwareMode : "rotorhazard";
       }
     }
     return store.timingHardwareMode;
@@ -612,13 +612,13 @@ export function openHeatLapEditorModal(
       }
       return { enterDb: Math.round(thr), exitDb: Math.round(thr), hwMode };
     }
-    if (isRotorHazardMode(hwMode)) {
+    if (isNode255Mode(hwMode)) {
       let enterVal: number;
       let exitVal: number;
       if (drafted) {
         enterVal = drafted.enterDb;
         exitVal = drafted.exitDb;
-      } else if (hasNode && isRotorHazardMode(store.timingHardwareMode)) {
+      } else if (hasNode && isNode255Mode(store.timingHardwareMode)) {
         const pair = rhThresholdAt(store, selectedGateId, seat.pilotSlotIndex);
         enterVal = pair.enter;
         exitVal = pair.exit;
@@ -800,7 +800,7 @@ export function openHeatLapEditorModal(
     customY ??
     (isLapRFMode(hwMode)
       ? { minDbm: LAPRF_Y_MIN, maxDbm: LAPRF_Y_MAX }
-      : isRotorHazardMode(hwMode)
+      : isNode255Mode(hwMode)
         ? { minDbm: RH_Y_MIN, maxDbm: RH_Y_MAX }
         : { minDbm: DBM_MIN, maxDbm: DBM_MAX });
 
@@ -845,7 +845,7 @@ export function openHeatLapEditorModal(
     if (isLapRFMode(hwMode)) {
       return { minSpan: LAPRF_MIN_Y_SPAN, maxSpan: LAPRF_MAX_Y_SPAN, absLo: LAPRF_ABS_MIN, absHi: LAPRF_ABS_MAX };
     }
-    if (isRotorHazardMode(hwMode)) {
+    if (isNode255Mode(hwMode)) {
       return { minSpan: RH_MIN_Y_SPAN, maxSpan: RH_MAX_Y_SPAN, absLo: RH_ABS_MIN, absHi: RH_ABS_MAX };
     }
     return { minSpan: MIN_Y_SPAN_DB, maxSpan: MAX_Y_SPAN_DB, absLo: DBM_ABS_MIN, absHi: DBM_ABS_MAX };
@@ -924,7 +924,7 @@ export function openHeatLapEditorModal(
           : ySpan <= 1500
             ? 250
             : 500
-        : isRotorHazardMode(hwMode)
+        : isNode255Mode(hwMode)
           ? ySpan <= 50
             ? 10
             : ySpan <= 120
@@ -988,14 +988,14 @@ export function openHeatLapEditorModal(
       (store.timingHardwareMode === hwMode ||
         (isSlapRFMode(store.timingHardwareMode) && isSlapRFMode(hwMode)) ||
         (isLapRFMode(store.timingHardwareMode) && isLapRFMode(hwMode)) ||
-        (isRotorHazardMode(store.timingHardwareMode) && isRotorHazardMode(hwMode)));
+        (isNode255Mode(store.timingHardwareMode) && isNode255Mode(hwMode)));
     const enterLbl =
       isLapRFMode(hwMode)
         ? `Thresh ${enterDb}`
-        : isRotorHazardMode(hwMode)
+        : isNode255Mode(hwMode)
           ? `Enter ${enterDb}`
           : `Enter ${enterDb} dBm`;
-    const exitLbl = isRotorHazardMode(hwMode) ? `Exit ${exitDb}` : `Exit ${exitDb} dBm`;
+    const exitLbl = isNode255Mode(hwMode) ? `Exit ${exitDb}` : `Exit ${exitDb} dBm`;
     const enterPillW = Math.max(76, enterLbl.length * 6.3 + 12);
     const exitPillW = Math.max(72, exitLbl.length * 6.3 + 12);
     const enterPillX = svgW - PAD_R - enterPillW - 4;
@@ -1047,7 +1047,7 @@ export function openHeatLapEditorModal(
         <path d="${areaD}" class="lap-ed-rssi-area" />
         <path d="${lineD}" class="lap-ed-rssi-line" />`;
     } else {
-      const baseFloor = isLapRFMode(hwMode) ? 360 : isRotorHazardMode(hwMode) ? 22 : -90;
+      const baseFloor = isLapRFMode(hwMode) ? 360 : isNode255Mode(hwMode) ? 22 : -90;
       const flatY = clamp(dbmToY(baseFloor), PAD_T + 8, SVG_H - PAD_B - 8).toFixed(1);
       waveHtml = `
         <line x1="${PAD_L}" y1="${flatY}" x2="${svgW - PAD_R}" y2="${flatY}" class="lap-ed-rssi-line is-synthetic" />
@@ -1337,7 +1337,7 @@ export function openHeatLapEditorModal(
       : `<span class="lap-ed-lbl-full">Sector Split</span><span class="lap-ed-lbl-short">Sector</span>`;
     const threshMetricHtml = isAiMode
       ? ""
-      : `<div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isRotorHazardMode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>`;
+      : `<div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isNode255Mode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>`;
     const heatAcronym = (() => {
       if (heat.shortLabel && heat.shortLabel.trim()) {
         return heat.shortLabel.trim();
@@ -1775,7 +1775,7 @@ export function openHeatLapEditorModal(
               laprfThreshold: clamp(thr.enterDb, 300, 3500),
             },
           ]);
-        } else if (isRotorHazardMode(thr.hwMode)) {
+        } else if (isNode255Mode(thr.hwMode)) {
           await api.setGateThresholds([
             {
               gateId,
@@ -2157,7 +2157,7 @@ export function openHeatLapEditorModal(
       const drafted = draftThresholdsByGate.get(selectedGateId);
       if (isLapRFMode(hwMode)) {
         threshDrag.currentDbm = clamp(rawDbm, 300, 3500);
-      } else if (isRotorHazardMode(hwMode)) {
+      } else if (isNode255Mode(hwMode)) {
         const savedEnter = drafted
           ? drafted.enterDb
           : enterThresholdAt(store, selectedGateId, seat.pilotSlotIndex).dbm;
@@ -2271,7 +2271,7 @@ export function openHeatLapEditorModal(
           exitDb: thr,
           hwMode: cur.hwMode,
         });
-      } else if (isRotorHazardMode(cur.hwMode)) {
+      } else if (isNode255Mode(cur.hwMode)) {
         const rhEnterThreshold =
           finishedThresh.kind === "enter"
             ? clamp(Math.round(finishedThresh.currentDbm), Math.max(10, Math.round(cur.exitDb) + 4), 250)

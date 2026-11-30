@@ -6,6 +6,7 @@ import { scanSettingsIntroCollapse } from "../core/settings_intro";
 import { getAppTheme, subscribeAppTheme } from "../core/theme";
 import { ApiClient } from "../services/api_client";
 import { TimerReadout } from "../services/esp_flasher";
+import { sharedFPVGateLink } from "../services/fpvgate_hardware_link";
 import { sharedLapRFLink } from "../services/laprf_hardware_link";
 import { RHClientDiagSnapshot, sharedRHLink } from "../services/rh_hardware_link";
 import {
@@ -22,7 +23,15 @@ import {
   usbPool,
 } from "../services/timer_console";
 import { AppStore } from "../state/store";
-import { DetectedTimer, isLapRFMode, isRotorHazardMode, isSlapRFMode, TimingHardwareMode } from "../types/models";
+import {
+  DetectedTimer,
+  isFPVGateMode,
+  isLapRFMode,
+  isNode255Mode,
+  isRotorHazardMode,
+  isSlapRFMode,
+  TimingHardwareMode,
+} from "../types/models";
 import { openDeviceConnectionSheet } from "../widgets/DeviceConnectionSheet";
 import { patchUsbConnectionBar } from "../widgets/UsbConnectionBar";
 import {
@@ -541,6 +550,14 @@ export class DebugView extends Component {
               .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
               .catch(() => undefined);
           }
+        } else if (isFPVGateMode(this.lastSyncedHwMode)) {
+          this.rhLiveOn = false;
+          void this.api?.setFPVGateDebugStream?.(0, false)?.catch(() => undefined);
+          if (this.lastSyncedHwMode === "fpvgate_usb" && this.store) {
+            void sharedFPVGateLink
+              .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
+              .catch(() => undefined);
+          }
         }
         this.lastSyncedHwMode = curMode;
         this.resetSignalBuffersForTargetChange();
@@ -557,6 +574,7 @@ export class DebugView extends Component {
 
     const unsubStore = this.store ? this.store.subscribe(["config", "status"], onExternalState) : null;
     const unsubRH = this.store ? sharedRHLink.subscribe(onExternalState) : null;
+    const unsubFPV = this.store ? sharedFPVGateLink.subscribe(onExternalState) : null;
     const unsubLapRF = this.store ? sharedLapRFLink.subscribe(onExternalState) : null;
     const unsubTheme = subscribeAppTheme(() => {
       invalidateDebugChartThemeCache();
@@ -574,6 +592,7 @@ export class DebugView extends Component {
       unsubPool();
       unsubStore?.();
       unsubRH?.();
+      unsubFPV?.();
       unsubLapRF?.();
       unsubTheme();
       this.unsubConsole?.();
@@ -591,12 +610,17 @@ export class DebugView extends Component {
         this.rhLiveOn = false;
       }
       if (wasRhActive) {
-        void this.api?.setRHDebugStream?.(0, false)?.catch(() => undefined);
+        if (this.isFPVGateFamilyMode()) {
+          void this.api?.setFPVGateDebugStream?.(0, false)?.catch(() => undefined);
+        } else {
+          void this.api?.setRHDebugStream?.(0, false)?.catch(() => undefined);
+        }
       }
       if (wasRhUsbScan && this.store) {
         this.scanLive = false;
         this.scanning = false;
-        void sharedRHLink
+        const link = this.isFPVGateFamilyMode() ? sharedFPVGateLink : sharedRHLink;
+        void link
           .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
           .catch(() => undefined);
       }
@@ -660,12 +684,17 @@ export class DebugView extends Component {
     }
     if (this.rhLiveOn) {
       this.rhLiveOn = false;
-      void this.api?.setRHDebugStream?.(0, false)?.catch(() => undefined);
+      if (this.isFPVGateFamilyMode()) {
+        void this.api?.setFPVGateDebugStream?.(0, false)?.catch(() => undefined);
+      } else {
+        void this.api?.setRHDebugStream?.(0, false)?.catch(() => undefined);
+      }
     }
     if ((this.scanLive || this.scanning) && this.isRotorHazardUSBMode() && this.store) {
       this.scanLive = false;
       this.scanning = false;
-      void sharedRHLink
+      const link = this.isFPVGateFamilyMode() ? sharedFPVGateLink : sharedRHLink;
+      void link
         .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
         .catch(() => undefined);
     }
@@ -698,11 +727,21 @@ export class DebugView extends Component {
   }
 
   private isRotorHazardMode(): boolean {
-    return isRotorHazardMode(this.hwMode());
+    return isNode255Mode(this.hwMode());
+  }
+
+  private isFPVGateFamilyMode(): boolean {
+    return isFPVGateMode(this.hwMode());
   }
 
   private isRotorHazardUSBMode(): boolean {
-    return this.hwMode() === "rotorhazard_usb";
+    const m = this.hwMode();
+    return m === "rotorhazard_usb" || m === "fpvgate_usb";
+  }
+
+  private rhNodeCount(snap: { nodeCount?: number } | null | undefined): number {
+    const n = snap?.nodeCount ?? 8;
+    return n >= 1 && n <= 8 ? n : 8;
   }
 
   private isLapRFMode(): boolean {
@@ -711,6 +750,7 @@ export class DebugView extends Component {
 
   private activeSweepHz(): number {
     if (this.isRotorHazardUSBMode()) return 25;
+    if (this.hwMode() === "fpvgate") return 20;
     if (this.isRotorHazardMode()) return 10;
     return this.status?.sweepHz ?? 50;
   }
@@ -784,7 +824,8 @@ export class DebugView extends Component {
     const start = Math.max(5180, Math.min(sb.maxFreqMHz - 5, Math.round(startMHz)));
     const stop = Math.max(start + 5, Math.min(sb.maxFreqMHz, Math.round(stopMHz)));
     const step = Math.max(1, Math.min(50, Math.round(stepMHz)));
-    const res = await sharedRHLink.runUSBScan(this.store, this.api, {
+    const link = this.isFPVGateFamilyMode() ? sharedFPVGateLink : sharedRHLink;
+    const res = await link.runUSBScan(this.store, this.api, {
       timerId: tid,
       mode,
       start,
@@ -870,7 +911,45 @@ export class DebugView extends Component {
   }
 
   private getRhSnapshots(): RHClientDiagSnapshot[] {
-    return this.store ? sharedRHLink.snapshots(this.store) : [];
+    if (!this.store) return [];
+    if (this.isFPVGateFamilyMode()) {
+      const isSim = Boolean(this.store.simulatorRunning);
+      return sharedFPVGateLink.snapshots(this.store).map((s) => ({
+        timerId: s.timerId,
+        label: s.label,
+        transport: isSim && s.transport !== "usb" ? "sim" : s.transport === "http" ? "socket" : s.transport,
+        endpoint: s.endpoint,
+        host: s.host,
+        port: s.port,
+        portName: s.portName,
+        baudRate: s.baudRate,
+        apiLevel: s.apiLevel,
+        connected: s.connected,
+        authOk: true,
+        serverVersion: s.firmwareVersion || "1.9.0",
+        serverHostname: s.board || "FPVGate",
+        nodeCount: s.nodeCount,
+        gateArmed: s.gateArmed,
+        clockSynced: s.clockSynced,
+        clockOffsetMs: Number.isFinite(s.clockSyncMs) ? s.clockSyncMs : 0,
+        heartbeatsRx: s.heartbeatsRx,
+        passesRx: s.passesRx,
+        slotRssi: s.slotRssi,
+        crossingFlag: s.crossingFlag,
+        nodeEnterLevels: s.nodeEnterLevels,
+        nodeExitLevels: s.nodeExitLevels,
+        nodeFreqsMhz: s.nodeFreqsMhz,
+        freqErrors: s.freqErrors,
+        envSummary:
+          s.radio === 2 || s.nodeCount >= 8
+            ? `ESP32-C5 10-bit (${s.rawMax || 1023} max)`
+            : "RX5808 1-node (255 max)",
+        lastError: s.lastError,
+        scanLive: s.scanLive,
+        lastScan: s.lastScan,
+      }));
+    }
+    return sharedRHLink.snapshots(this.store);
   }
 
   private activeRhSnapshot(): RHClientDiagSnapshot | null {
@@ -887,13 +966,24 @@ export class DebugView extends Component {
 
   private async syncRhDebugStream(active: boolean, timerIdOverride?: number): Promise<void> {
     const tid = timerIdOverride !== undefined ? timerIdOverride : (this.activeRhSnapshot()?.timerId ?? 0);
-    if (this.api?.setRHDebugStream && (tid > 0 || !active)) {
-      await this.api.setRHDebugStream(tid, active).catch(() => undefined);
-    }
-    if (this.store?.simulatorRunning) {
-      await this.api?.pollStatusNow().catch(() => undefined);
+    if (this.isFPVGateFamilyMode()) {
+      if (this.api?.setFPVGateDebugStream && (tid > 0 || !active)) {
+        await this.api.setFPVGateDebugStream(tid, active).catch(() => undefined);
+      }
+      if (this.store?.simulatorRunning) {
+        await this.api?.pollStatusNow().catch(() => undefined);
+      } else {
+        await sharedFPVGateLink.refreshStatus().catch(() => undefined);
+      }
     } else {
-      await sharedRHLink.refreshStatus().catch(() => undefined);
+      if (this.api?.setRHDebugStream && (tid > 0 || !active)) {
+        await this.api.setRHDebugStream(tid, active).catch(() => undefined);
+      }
+      if (this.store?.simulatorRunning) {
+        await this.api?.pollStatusNow().catch(() => undefined);
+      } else {
+        await sharedRHLink.refreshStatus().catch(() => undefined);
+      }
     }
     this.ingestRotorHazardSample();
   }
@@ -955,6 +1045,8 @@ export class DebugView extends Component {
     const isSlapNet = mode === "slaprf_net";
     const isRHNet = mode === "rotorhazard";
     const isRHUSB = mode === "rotorhazard_usb";
+    const isFPVNet = mode === "fpvgate";
+    const isFPVUSB = mode === "fpvgate_usb";
     const isLapRF = isLapRFMode(mode);
 
     const setHidden = (anchor: string, hide: boolean) => {
@@ -964,8 +1056,8 @@ export class DebugView extends Component {
         sec.style.display = hide ? "none" : "";
       }
     };
-    // Spectrum scan & waterfall work on both SlapRF timers and direct RotorHazard USB nodes (0-255 scale).
-    setHidden("spectrum-scan", !(isSlap || isRHUSB));
+    // Spectrum scan & waterfall work on SlapRF timers and direct RotorHazard / FPVGate USB nodes (0-255 scale).
+    setHidden("spectrum-scan", !(isSlap || isRHUSB || isFPVUSB));
     setHidden("serial-console", !isSlap);
     setHidden("live-log", !isSlap);
     // In LapRF mode, hide RF diagnostic sections that apply to SlapRF / RotorHazard node telemetry.
@@ -983,7 +1075,64 @@ export class DebugView extends Component {
       }
     };
 
-    if (isRHUSB) {
+    if (isFPVUSB) {
+      setIntro(
+        "connection",
+        "Connection",
+        `<p>Select an FPVGate C5MK / NodeMode USB serial node to inspect its binary serial link, receiver nodes, serial RTT, and live 0-255 RSSI telemetry.</p>`
+      );
+      setIntro(
+        "self-test",
+        "Self-test",
+        `<p>Runs an end-to-end check on the selected FPVGate USB device: serial port &amp; API handshake, node count, RF frequency tuning, serial RTT, baseline headroom, and live RSSI poll stream.</p>`
+      );
+      setIntro(
+        "status-health",
+        "Status &amp; health",
+        `<p>Serial API level, baud rate, receiver node assignments, gate state, serial RTT, and live telemetry counters.</p>`
+      );
+      setIntro(
+        "monitored-channels",
+        "Monitored channels",
+        `<p>Live 0-255 RSSI across the FPVGate USB device's receiver nodes with hardware Enter / Exit thresholds. Click a node row to show or hide its trace.</p>`
+      );
+      setIntro(
+        "signal-noise",
+        "Signal over time &amp; channel noise",
+        `<p>Plots live FPVGate USB RSSI (0-255), crossing peaks, baseline noise, and hardware Enter / Exit thresholds per receiver node.</p><p>The table below shows mean, spread, max, floor, and how often baseline noise reaches each node's EnterAt threshold ("would trigger").</p>`
+      );
+      setIntro(
+        "spectrum-scan",
+        "Spectrum scan &amp; waterfall",
+        `<p>Sweeps 5180-5945 MHz across the FPVGate USB device's receiver nodes on a 0-255 RSSI scale to spot active VTXs or 5 GHz Wi-Fi interference.</p><p><strong>Scan once</strong> captures a single sweep and restores node frequencies. <strong>Stream</strong> sweeps continuously with live, average, and max-hold traces.</p>`
+      );
+    } else if (isFPVNet) {
+      setIntro(
+        "connection",
+        "Connection",
+        `<p>Select an FPVGate S3 / C5MK AIO timer over USB-C RNDIS (<span class="mono">192.168.7.1</span>), Gate AP (<span class="mono">192.168.4.1</span>), or LAN to inspect its HTTP + SSE link, clock sync, and 20 Hz peak-held RSSI telemetry.</p>`
+      );
+      setIntro(
+        "self-test",
+        "Self-test",
+        `<p>Runs an end-to-end check on the selected FPVGate timer: <span class="mono">/api/rh/info</span> handshake, C5 / RX5808 radio mode, node RF tuning, <span class="mono">/api/rh/clock</span> sync, baseline headroom, and 20 Hz SSE stream.</p>`
+      );
+      setIntro(
+        "status-health",
+        "Status &amp; health",
+        `<p>Firmware version, board &amp; radio type (8-pilot C5 10-bit or 1-pilot RX5808), receiver node assignments, clock offset, and SSE telemetry counters.</p>`
+      );
+      setIntro(
+        "monitored-channels",
+        "Monitored channels",
+        `<p>Live 0-255 peak-held RSSI across the FPVGate timer's receiver nodes with hardware Enter / Exit thresholds. Click a node row to show or hide its trace.</p>`
+      );
+      setIntro(
+        "signal-noise",
+        "Signal over time &amp; channel noise",
+        `<p>Plots live 20 Hz FPVGate peak-held RSSI (0-255), crossing peaks, baseline noise, and hardware Enter / Exit thresholds per receiver node.</p><p>The table below shows mean, spread, max, floor, and how often baseline noise reaches each node's EnterAt threshold ("would trigger").</p>`
+      );
+    } else if (isRHUSB) {
       setIntro(
         "connection",
         "Connection",
@@ -1155,6 +1304,8 @@ export class DebugView extends Component {
     try {
       if (this.store?.simulatorRunning) {
         await this.api?.pollStatusNow();
+      } else if (this.isFPVGateFamilyMode()) {
+        await sharedFPVGateLink.refreshStatus();
       } else {
         await sharedRHLink.refreshStatus();
       }
@@ -1239,11 +1390,11 @@ export class DebugView extends Component {
 
     const now = performance.now();
     const hbChanged = snap.heartbeatsRx !== this.rhLastHeartbeatsRx;
-    const minSampleGapMs = isUSB ? 45 : 150;
+    const minSampleGapMs = isUSB ? 45 : this.hwMode() === "fpvgate" ? 50 : 150;
     if (this.rhLiveOn && !this.scanLive && (hbChanged || now - this.rhLastSamplePushAt >= minSampleGapMs)) {
       this.rhLastHeartbeatsRx = snap.heartbeatsRx;
       this.rhLastSamplePushAt = now;
-      const nodeCount = snap.nodeCount === 4 ? 4 : 8;
+      const nodeCount = this.rhNodeCount(snap);
       const dbm = new Array<number>(8).fill(-128);
       const floor = new Array<number>(8).fill(-128);
       const hits = new Array<number>(8).fill(0);
@@ -1297,7 +1448,7 @@ export class DebugView extends Component {
 
     if (now - this.rhLastHealthPushAt >= 2000 || this.rhHealthHistory.points.length === 0) {
       this.rhLastHealthPushAt = now;
-      const nodeCount = snap.nodeCount === 4 ? 4 : 8;
+      const nodeCount = this.rhNodeCount(snap);
       let sumBase = 0;
       let cntBase = 0;
       for (let i = 0; i < nodeCount; i++) {
@@ -1815,7 +1966,7 @@ export class DebugView extends Component {
           if (isRH) {
             const snap = this.activeRhSnapshot();
             if (snap) {
-              const nCount = snap.nodeCount === 4 ? 4 : 8;
+              const nCount = this.rhNodeCount(snap);
               for (let ch = 0; ch < nCount; ch++) {
                 if (!this.signalEnabledCh[ch]) continue;
                 if ((snap.nodeFreqsMhz[ch] ?? 0) <= 0) continue;
@@ -2972,7 +3123,7 @@ export class DebugView extends Component {
         const effectiveRefN =
           this.signalEndN !== null ? this.signalRefN : this.signalDrag ? this.signalDrag.startEndN : null;
         if (isRH) {
-          const nCount = rhSnap?.nodeCount === 4 ? 4 : 8;
+          const nCount = this.rhNodeCount(rhSnap);
           const rhFreqs = Array.from({ length: 8 }, (_, i) =>
             i < nCount ? (rhSnap?.nodeFreqsMhz[i] ?? 0) : 0
           );
@@ -3378,7 +3529,11 @@ export class DebugView extends Component {
             this.resetSignalBuffersForTargetChange();
             if (this.rhLiveOn) {
               if (prevTid && prevTid > 0) {
-                await this.api?.setRHDebugStream(prevTid, false).catch(() => undefined);
+                if (this.isFPVGateFamilyMode()) {
+                  await this.api?.setFPVGateDebugStream(prevTid, false).catch(() => undefined);
+                } else {
+                  await this.api?.setRHDebugStream(prevTid, false).catch(() => undefined);
+                }
               }
               await this.syncRhDebugStream(true, tid);
             }
@@ -3390,7 +3545,12 @@ export class DebugView extends Component {
         case "connect-rh-timer": {
           const tid = Number(t.dataset.timerId);
           if (this.store && this.api && this.store.simulatorRunning && Number.isFinite(tid)) {
-            if (this.isRotorHazardUSBMode()) {
+            if (this.isFPVGateFamilyMode()) {
+              await this.api.simFPVGateAction({
+                action: "connect",
+                timerId: tid,
+              });
+            } else if (this.isRotorHazardUSBMode()) {
               await this.api.simRotorHazardAction({
                 action: "connect",
                 timerId: tid,
@@ -4550,7 +4710,7 @@ export class DebugView extends Component {
       return;
     }
 
-    const nCount = snap0.nodeCount === 4 ? 4 : 8;
+    const nCount = this.rhNodeCount(snap0);
     if (isUSB) {
       add(
         "USB serial link",
@@ -4560,7 +4720,18 @@ export class DebugView extends Component {
       add(
         "Protocol & nodes",
         "pass",
-        `RotorHazard Serial API ${snap0.apiLevel || 36} · ${nCount} receiver nodes (direct read/write)`
+        `${this.isFPVGateFamilyMode() ? "FPVGate C5MK" : "RotorHazard"} Serial API ${snap0.apiLevel || 36} · ${nCount} receiver node${nCount === 1 ? "" : "s"} (direct read/write)`
+      );
+    } else if (this.isFPVGateFamilyMode()) {
+      add(
+        "HTTP + SSE link",
+        "pass",
+        `${snap0.label} connected at ${snap0.endpoint} (${snap0.transport === "sim" ? "Simulated FPVGate server" : "Native HTTP + SSE /api/rh/*"})`
+      );
+      add(
+        "Gate & radio",
+        "pass",
+        `FPVGate ${snap0.serverVersion || "v1.x"}${snap0.serverHostname ? ` (${snap0.serverHostname})` : ""} · ${nCount} ${nCount === 8 ? "C5 (10-bit)" : "RX5808"} receiver node${nCount === 1 ? "" : "s"}`
       );
     } else {
       add(
@@ -5010,9 +5181,10 @@ export class DebugView extends Component {
   private renderStatus(): void {
     if (this.isRotorHazardMode()) {
       const isUSB = this.isRotorHazardUSBMode();
+      const isFPV = this.isFPVGateFamilyMode();
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
-      const nCount = snap?.nodeCount === 4 ? 4 : 8;
+      const nCount = this.rhNodeCount(snap);
       const ledClass = on ? (snap!.authOk ? "is-up" : "is-warn") : "";
       const gateNode = snap
         ? (this.store?.nodes ?? []).find((g) => g.assignedTimerId === snap.timerId)
@@ -5039,8 +5211,10 @@ export class DebugView extends Component {
       const headText =
         on && snap
           ? isUSB
-            ? `${esc(snap.label)} · ${esc(epStr)} · API ${snap.apiLevel || 36} (${snap.baudRate || 115200} baud) · ${nCount} nodes · ${snap.gateArmed ? "Gate armed" : "Standby"}`
-            : `${esc(snap.label)} · ${esc(epStr)} · RotorHazard ${esc(snap.serverVersion || "4.x")} · ${nCount} nodes · ${snap.gateArmed ? "Gate armed" : "Standby"}`
+            ? `${esc(snap.label)} · ${esc(epStr)} · API ${snap.apiLevel || 36} (${snap.baudRate || 115200} baud) · ${nCount} node${nCount === 1 ? "" : "s"} · ${snap.gateArmed ? "Gate armed" : "Standby"}`
+            : isFPV
+              ? `${esc(snap.label)} · ${esc(epStr)} · FPVGate ${esc(snap.serverVersion || "v1.x")} · ${nCount} node${nCount === 1 ? "" : "s"} · ${snap.gateArmed ? "Gate armed" : "Standby"}`
+              : `${esc(snap.label)} · ${esc(epStr)} · RotorHazard ${esc(snap.serverVersion || "4.x")} · ${nCount} nodes · ${snap.gateArmed ? "Gate armed" : "Standby"}`
           : snap
             ? `${esc(snap.label)} (${esc(epStr)}) · Offline`
             : "Off · click Connect timer above";
@@ -5054,9 +5228,13 @@ export class DebugView extends Component {
         ? "-"
         : isUSB
           ? `USB API ${snap.apiLevel || 36}`
-          : snap.transport === "sim"
-            ? "Sim RH"
-            : "Socket.IO";
+          : isFPV
+            ? snap.transport === "sim"
+              ? "Sim FPVGate"
+              : "HTTP + SSE"
+            : snap.transport === "sim"
+              ? "Sim RH"
+              : "Socket.IO";
 
       this.slot("status").innerHTML = `
         <div class="debug-status-topbar">
@@ -5087,11 +5265,11 @@ export class DebugView extends Component {
               </div>
               <div class="debug-kv-row">
                 <dt>${isUSB ? "Serial API" : "Server version"}</dt>
-                <dd>${on && snap ? (isUSB ? `<span class="mono">API ${snap.apiLevel || 36} · ${snap.baudRate || 115200} baud</span>` : `<span class="mono">RotorHazard ${esc(snap.serverVersion || "4.x")}</span>`) : "-"}</dd>
+                <dd>${on && snap ? (isUSB ? `<span class="mono">API ${snap.apiLevel || 36} · ${snap.baudRate || 115200} baud</span>` : `<span class="mono">${isFPV ? "FPVGate" : "RotorHazard"} ${esc(snap.serverVersion || "4.x")}</span>`) : "-"}</dd>
               </div>
               <div class="debug-kv-row">
-                <dt>${isUSB ? "Firmware" : "Hostname"}</dt>
-                <dd>${on && snap ? `<span class="mono">${esc(isUSB ? snap.serverVersion || `API ${snap.apiLevel || 36}` : snap.serverHostname || "rotorhazard-pi")}</span>` : "-"}</dd>
+                <dt>${isUSB ? "Firmware" : isFPV ? "Board" : "Hostname"}</dt>
+                <dd>${on && snap ? `<span class="mono">${esc(isUSB ? snap.serverVersion || `API ${snap.apiLevel || 36}` : snap.serverHostname || (isFPV ? "FPVGate" : "rotorhazard-pi"))}</span>` : "-"}</dd>
               </div>
             </dl>
           </div>
@@ -5104,7 +5282,7 @@ export class DebugView extends Component {
             <dl class="debug-kv-list">
               <div class="debug-kv-row">
                 <dt>Active nodes</dt>
-                <dd>${on ? `${activeNodeCount} of ${nCount} tuned <span class="note">· ~10 Hz ${isUSB ? "poll" : "heartbeat"}</span>` : "-"}</dd>
+                <dd>${on ? `${activeNodeCount} of ${nCount} tuned <span class="note">· ~${isUSB ? "10 Hz poll" : isFPV ? "20 Hz SSE" : "10 Hz heartbeat"}</span>` : "-"}</dd>
               </div>
               <div class="debug-kv-row">
                 <dt>Hysteresis</dt>
@@ -5120,7 +5298,7 @@ export class DebugView extends Component {
           <div class="debug-subbox">
             <div class="debug-subbox-head">
               <span class="debug-subbox-title ${on ? "is-active" : ""}">${isUSB ? icons.plug(14) : icons.wifi(14)}<span>Link, clock &amp; sensors</span></span>
-              ${!on ? `<span class="badge">—</span>` : isUSB ? `<span class="badge badge-good">Direct USB</span>` : snap?.authOk ? `<span class="badge badge-good">Auth OK</span>` : `<span class="badge badge-warn">Guest</span>`}
+              ${!on ? `<span class="badge">—</span>` : isUSB ? `<span class="badge badge-good">Direct USB</span>` : isFPV ? `<span class="badge badge-good">SSE Live</span>` : snap?.authOk ? `<span class="badge badge-good">Auth OK</span>` : `<span class="badge badge-warn">Guest</span>`}
             </div>
             <dl class="debug-kv-list">
               <div class="debug-kv-row">
@@ -5137,7 +5315,7 @@ export class DebugView extends Component {
               </div>
               <div class="debug-kv-row">
                 <dt>Access role</dt>
-                <dd>${on && snap ? (isUSB ? "Direct USB serial (read/write)" : snap.authOk ? "HTTP Basic Auth (admin)" : "Guest (read-only)") : "—"}</dd>
+                <dd>${on && snap ? (isUSB ? "Direct USB serial (read/write)" : isFPV ? "Direct HTTP + SSE (/api/rh/*)" : snap.authOk ? "HTTP Basic Auth (admin)" : "Guest (read-only)") : "—"}</dd>
               </div>
             </dl>
           </div>
@@ -5990,7 +6168,7 @@ export class DebugView extends Component {
     if (this.isRotorHazardMode()) {
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
-      const nCount = snap?.nodeCount === 4 ? 4 : 8;
+      const nCount = this.rhNodeCount(snap);
       const activeCount = Array.from(
         { length: nCount },
         (_, idx) => Boolean(this.signalEnabledCh[idx]) && (snap?.nodeFreqsMhz[idx] ?? 0) > 0
@@ -6068,7 +6246,7 @@ export class DebugView extends Component {
     if (this.isRotorHazardMode()) {
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
-      const nCount = snap?.nodeCount === 4 ? 4 : 8;
+      const nCount = this.rhNodeCount(snap);
       const note = this.el.querySelector<HTMLElement>("[data-live-note]");
       const led = this.el.querySelector<HTMLElement>("[data-live-led]");
       const chNote = this.el.querySelector<HTMLElement>("[data-live-ch-note]");
@@ -6325,7 +6503,7 @@ export class DebugView extends Component {
       const on = Boolean(snap?.connected);
       const inScanMode = isUSB && this.scanLive;
       const streamRunning = on && !inScanMode && this.rhLiveOn;
-      const nCount = snap?.nodeCount === 4 ? 4 : 8;
+      const nCount = this.rhNodeCount(snap);
       const hasPts = this.signalRing.points.length > 0;
       const allOn = this.signalEnabledCh.slice(0, nCount).every(Boolean);
       const isLive = this.signalEndN === null;
@@ -6627,7 +6805,7 @@ export class DebugView extends Component {
 
   private recordRhFindingFromSample(snap: RHClientDiagSnapshot, s: LiveSample): void {
     const now = Date.now();
-    const nCount = snap.nodeCount === 4 ? 4 : 8;
+    const nCount = this.rhNodeCount(snap);
     for (let i = 0; i < nCount; i++) {
       const f = snap.nodeFreqsMhz[i] ?? 0;
       if (f <= 0) continue;
@@ -7041,7 +7219,7 @@ export class DebugView extends Component {
     const slotEl = this.slot("noise-table");
     if (this.isRotorHazardMode()) {
       const snap = this.activeRhSnapshot();
-      const nCount = snap?.nodeCount === 4 ? 4 : 8;
+      const nCount = this.rhNodeCount(snap);
       const rhFreqs = new Array<number>(8).fill(0).map((_, i) => snap?.nodeFreqsMhz[i] ?? 0);
       const perNodeEnter = new Array<number>(8).fill(90).map((_, i) => snap?.nodeEnterLevels[i] ?? 90);
       const perNodeExit = new Array<number>(8).fill(70).map((_, i) => snap?.nodeExitLevels[i] ?? 70);

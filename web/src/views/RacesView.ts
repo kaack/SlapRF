@@ -37,6 +37,7 @@ import {
   EventPilot,
   HeatSeat,
   isLapRFMode,
+  isNode255Mode,
   isRotorHazardMode,
   isSlapRFMode,
   PilotAttendance,
@@ -3689,7 +3690,7 @@ export class RacesView extends Component {
       this.store.nodes.find((n) => n.role === "START_FINISH") ?? this.store.nodes[0];
     if (!sfNode || !Array.isArray(sfNode.lastRssi)) return;
     const isLapRF = isLapRFMode(this.store.timingHardwareMode);
-    const isRH = isRotorHazardMode(this.store.timingHardwareMode);
+    const isRH = isNode255Mode(this.store.timingHardwareMode);
     this.el.querySelectorAll<HTMLElement>("[data-pilot-rssi]").forEach((row) => {
       const slot = Number(row.dataset.pilotRssi);
       if (slot <= 0) return;

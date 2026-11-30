@@ -57,6 +57,8 @@ function isPortableHostRoute(url: string): boolean {
     pathOnly === "/v1/laprf:sync" ||
     (pathOnly.startsWith("/v1/rotorhazard/") && !pathOnly.endsWith("/debug-stream")) ||
     pathOnly === "/v1/rotorhazard:sync" ||
+    (pathOnly.startsWith("/v1/fpvgate/") && !pathOnly.endsWith("/debug-stream")) ||
+    pathOnly === "/v1/fpvgate:sync" ||
     pathOnly.startsWith("/v1/slaprf/") ||
     pathOnly.startsWith("/v1/race/multigp/proxy/")
   );

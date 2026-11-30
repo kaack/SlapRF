@@ -5,7 +5,7 @@ import { ApiClient } from "../services/api_client";
 import { usbPool } from "../services/timer_console";
 import { timerColor } from "../state/selectors";
 import { AppStore } from "../state/store";
-import { DetectedTimer, isLapRFMode, isRotorHazardMode, TrackNode } from "../types/models";
+import { DetectedTimer, isFPVGateMode, isLapRFMode, isNode255Mode, isRotorHazardMode, TrackNode } from "../types/models";
 import { renderSectionCapsuleIcon } from "./markup";
 
 /**
@@ -23,11 +23,13 @@ export function isTrackTimerActive(store: AppStore, d?: DetectedTimer, node?: Tr
   }
   if (
     isLapRFMode(store.timingHardwareMode) ||
-    isRotorHazardMode(store.timingHardwareMode) ||
+    isNode255Mode(store.timingHardwareMode) ||
     d?.firmwareVersion === "LapRF" ||
     node?.firmwareVersion === "LapRF" ||
     d?.firmwareVersion === "RotorHazard" ||
-    node?.firmwareVersion === "RotorHazard"
+    node?.firmwareVersion === "RotorHazard" ||
+    d?.firmwareVersion === "FPVGate" ||
+    node?.firmwareVersion === "FPVGate"
   ) {
     return false;
   }
@@ -269,7 +271,13 @@ export class TrackEditor extends Component {
       if (/^rh(\d+)$/i.test(given)) {
         return `R${given.slice(2)}`.slice(0, 2);
       }
+      if (/^fg(\d+)$/i.test(given)) {
+        return `F${given.slice(2)}`.slice(0, 2);
+      }
       return given.slice(0, 2);
+    }
+    if (isFPVGateMode(this.store.timingHardwareMode)) {
+      return `F${Math.max(1, timerId - 1)}`;
     }
     if (isRotorHazardMode(this.store.timingHardwareMode)) {
       return `R${Math.max(1, timerId - 1)}`;
@@ -635,6 +643,10 @@ export class TrackEditor extends Component {
       isLapRFMode(this.store.timingHardwareMode) ||
       tiedTimer?.firmwareVersion === "LapRF" ||
       node.firmwareVersion === "LapRF";
+    const isFPVGate =
+      isFPVGateMode(this.store.timingHardwareMode) ||
+      tiedTimer?.firmwareVersion === "FPVGate" ||
+      node.firmwareVersion === "FPVGate";
     const isRH =
       isRotorHazardMode(this.store.timingHardwareMode) ||
       tiedTimer?.firmwareVersion === "RotorHazard" ||
@@ -642,11 +654,13 @@ export class TrackEditor extends Component {
     const roleSub = hasTimer
       ? isLapRF
         ? "LPF"
-        : isRH
-          ? "RH"
-          : isHubGate
-            ? "HUB"
-            : "SPK"
+        : isFPVGate
+          ? "FPV"
+          : isRH
+            ? "RH"
+            : isHubGate
+              ? "HUB"
+              : "SPK"
       : "EMPTY";
     const color = hasTimer ? timerColor(this.store, assignedId) : "#64748b";
 

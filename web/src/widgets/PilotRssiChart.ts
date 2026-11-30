@@ -27,7 +27,7 @@ import {
   GateRuleOverrides,
   GateThresholdUpdate,
   isLapRFMode,
-  isRotorHazardMode,
+  isNode255Mode,
   NumericGateRuleKey,
   TimerTelemetryFrame,
   TimingHardwareMode,
@@ -434,7 +434,7 @@ export class PilotRssiChart extends Component {
     return isLapRFMode(this.hwMode);
   }
   private get isRH(): boolean {
-    return isRotorHazardMode(this.hwMode);
+    return isNode255Mode(this.hwMode);
   }
   private get unitSuffix(): string {
     return this.isLapRF || this.isRH ? "" : " dBm";
@@ -2727,7 +2727,7 @@ export class PilotRssiChart extends Component {
       const updates: GateThresholdUpdate[] = [];
       const done: string[] = [];
       const skipped: string[] = [];
-      const isRH = isRotorHazardMode(this.store.timingHardwareMode);
+      const isRH = isNode255Mode(this.store.timingHardwareMode);
       for (const gate of targetGates) {
         const result = suggestThreshold(this.store.historyFor(gate.gateId), pos);
         const name = gateLabel(this.store, gate.gateId);

@@ -2116,6 +2116,112 @@ export class ApiClient {
     return await this.transport.request("GET", "/v1/sim/rotorhazard/devices");
   }
 
+  /** Mutates simulated FPVGate S3 / C5MK devices in Simulation Mode (`#/sim` & `#/network`). */
+  public async simFPVGateAction(payload: {
+    action: string;
+    timerId?: number;
+    label?: string;
+    transport?: string;
+    portName?: string;
+    baudRate?: number;
+    host?: string;
+    port?: number;
+    nodeCount?: number;
+    mirrorRace?: boolean;
+    nodeIndex?: number;
+  }): Promise<void> {
+    let state: FullStateResponse;
+    switch (payload.action) {
+      case "add":
+      case "connect-host":
+      case "connect-port":
+        state = await this.transport.request<FullStateResponse>("POST", "/v1/sim/fpvgate/timers", payload);
+        break;
+      case "reset":
+        state = await this.transport.request<FullStateResponse>("POST", "/v1/sim/fpvgate/timers:reset", {});
+        break;
+      case "delete":
+        state = await this.transport.request<FullStateResponse>(
+          "DELETE",
+          `/v1/sim/fpvgate/timers/${payload.timerId ?? 0}`
+        );
+        break;
+      case "update":
+        state = await this.transport.request<FullStateResponse>(
+          "PATCH",
+          `/v1/sim/fpvgate/timers/${payload.timerId ?? 0}`,
+          payload
+        );
+        break;
+      default:
+        state = await this.transport.request<FullStateResponse>(
+          "POST",
+          `/v1/sim/fpvgate/timers/${payload.timerId ?? 0}:action`,
+          payload
+        );
+        break;
+    }
+    this.store.hydrate(state);
+  }
+
+  /** Enables or disables idle RF node streaming on an FPVGate timer from `#/debug`. */
+  public async setFPVGateDebugStream(timerId: number, active: boolean): Promise<void> {
+    await this.transport.request<{ ok: boolean }>("PUT", `/v1/fpvgate/connections/${timerId}/debug-stream`, {
+      active,
+    });
+  }
+
+  /** Triggers a single or continuous 0-255 RSSI spectrum sweep on a simulated FPVGate USB timer. */
+  public async runFPVGateUSBScan(payload: {
+    timerId: number;
+    mode: "once" | "live" | "stop";
+    start: number;
+    stop: number;
+    step: number;
+  }): Promise<{
+    ok: boolean;
+    scanLive?: boolean;
+    scan?: {
+      seq: number;
+      start: number;
+      stop: number;
+      step: number;
+      passMs: number;
+      live: boolean;
+      values: number[];
+    };
+  }> {
+    return await this.transport.request("POST", `/v1/sim/fpvgate/timers/${payload.timerId}:scan`, {
+      mode: payload.mode,
+      start: payload.start,
+      stop: payload.stop,
+      step: payload.step,
+    });
+  }
+
+  /** Discovers powered-on simulated FPVGate devices on the virtual LAN or USB bus in Simulation Mode. */
+  public async simFPVGateDiscover(): Promise<{
+    subnet: string;
+    devices: Array<{
+      transport?: string;
+      portName?: string;
+      baudRate?: number;
+      apiLevel?: number;
+      host: string;
+      port: number;
+      label: string;
+      timerId: number;
+      nodeCount: number;
+      radio?: number;
+      rawMax?: number;
+      board?: string;
+      firmwareVersion?: string;
+      connected: boolean;
+    }>;
+  }> {
+    return await this.transport.request("GET", "/v1/sim/fpvgate/devices");
+  }
+
   /** Calls a MultiGP WebService v1.0.4 endpoint against the in-memory Simulated MultiGP server. */
   public async simMultiGPWebService<T = unknown>(subPath: string, body: unknown): Promise<T> {
     return await this.transport.request<T>("POST", `/v1/sim/multigp/${subPath}`, body);

@@ -438,7 +438,9 @@ export class Sidebar extends Component {
       this.store.timingHardwareMode === "laprf" ||
       this.store.timingHardwareMode === "laprf_usb" ||
       this.store.timingHardwareMode === "rotorhazard" ||
-      this.store.timingHardwareMode === "rotorhazard_usb";
+      this.store.timingHardwareMode === "rotorhazard_usb" ||
+      this.store.timingHardwareMode === "fpvgate" ||
+      this.store.timingHardwareMode === "fpvgate_usb";
     const caps = capabilitiesSnapshot();
     const isPortable = caps.portable;
     const isDemo = caps.demoMode && !lockedOut;

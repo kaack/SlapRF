@@ -33,6 +33,7 @@ import {
   PiperVoiceDescriptor,
 } from "./piper_tts";
 import { hasAcceptedVoiceLicense } from "./voice_license";
+import { sharedFPVGateLink } from "./fpvgate_hardware_link";
 import { sharedRHLink } from "./rh_hardware_link";
 import { usbPool } from "./timer_console";
 
@@ -301,6 +302,7 @@ export class Announcer {
     this.unsubscribers.push(usbPool.onChange(() => this.scheduleTimingConnCheck()));
     this.unsubscribers.push(sharedLapRFLink.onChange(() => this.scheduleTimingConnCheck()));
     this.unsubscribers.push(sharedRHLink.onChange(() => this.scheduleTimingConnCheck()));
+    this.unsubscribers.push(sharedFPVGateLink.onChange(() => this.scheduleTimingConnCheck()));
 
     this.unsubscribers.push(store.onLapRecorded((lap) => this.onLap(lap)));
     this.unsubscribers.push(store.onGateCrossing((ev) => this.onCrossingBeep(ev)));
@@ -694,6 +696,11 @@ export class Announcer {
     const hwMode = this.store.timingHardwareMode;
     if (hwMode === "rotorhazard" || hwMode === "rotorhazard_usb") {
       return sharedRHLink.snapshots(this.store).some((s) => s.connected)
+        ? "connected"
+        : "disconnected";
+    }
+    if (hwMode === "fpvgate" || hwMode === "fpvgate_usb") {
+      return sharedFPVGateLink.snapshots(this.store).some((s) => s.connected)
         ? "connected"
         : "disconnected";
     }

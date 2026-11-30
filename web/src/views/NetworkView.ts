@@ -11,6 +11,12 @@ import {
   sharedLapRFLink,
 } from "../services/laprf_hardware_link";
 import {
+  DEFAULT_FPVGATE_PORT,
+  DEFAULT_FPVGATE_USB_NET_HOST,
+  FPVGateDiscoveredDevice,
+  sharedFPVGateLink,
+} from "../services/fpvgate_hardware_link";
+import {
   DEFAULT_RH_ADMIN_PASS,
   DEFAULT_RH_ADMIN_USER,
   DEFAULT_RH_PORT,
@@ -33,6 +39,7 @@ import { timerColor } from "../state/selectors";
 import { AppStore } from "../state/store";
 import {
   DetectedTimer,
+  isFPVGateMode,
   isLapRFMode,
   isRotorHazardMode,
   isSlapRFMode,
@@ -188,6 +195,15 @@ export class NetworkView extends Component {
   private rhUsbLoadedOnce = false;
   private lastRhUsbConnSig = "";
   private lastRhUsbTimersStructSig = "";
+
+  private fpvgateHost = DEFAULT_FPVGATE_USB_NET_HOST;
+  private fpvgatePort = DEFAULT_FPVGATE_PORT;
+  private fpvgateBusy = false;
+  private fpvgateDiscovered: FPVGateDiscoveredDevice[] = [];
+  private fpvgateError: string | null = null;
+  private lastFpvgateConnSig = "";
+  private lastFpvgateTimersStructSig = "";
+  private lastFpvgateUsbTimersStructSig = "";
   private modeSwitchBusy = false;
   private slaprfNetHost = "192.168.1.110";
   private slaprfNetPort = 5480;
@@ -226,6 +242,7 @@ export class NetworkView extends Component {
                   <div class="net-conn-mode-fields" data-slot="slaprf-net-connection" style="display:none"></div>
                   <div class="net-conn-mode-fields" data-slot="laprf-connection" style="display:none"></div>
                   <div class="net-conn-mode-fields" data-slot="rh-connection" style="display:none"></div>
+                  <div class="net-conn-mode-fields" data-slot="fpvgate-connection" style="display:none"></div>
                 </div>
                 <div class="net-conn-actions">
                   <div class="net-conn-action-group" data-slot="connection"></div>
@@ -284,6 +301,26 @@ export class NetworkView extends Component {
               <p>Live receiver node RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for each RotorHazard USB device.</p>
             </div>
             <div class="debug-status-layout" data-slot="rh-usb-timers"></div>
+          </section>
+        </div>
+
+        <div data-slot="fpvgate-sections" style="display:none">
+          <section class="settings-section" data-section-anchor="timer">
+            <div class="settings-intro">
+              <h2>FPVGate timers</h2>
+              <p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync for each FPVGate S3 timer.</p>
+            </div>
+            <div class="debug-status-layout" data-slot="fpvgate-timers"></div>
+          </section>
+        </div>
+
+        <div data-slot="fpvgate-usb-sections" style="display:none">
+          <section class="settings-section" data-section-anchor="timer">
+            <div class="settings-intro">
+              <h2>FPVGate USB timers</h2>
+              <p>Live C5MK receiver node RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for each FPVGate USB timer.</p>
+            </div>
+            <div class="debug-status-layout" data-slot="fpvgate-usb-timers"></div>
           </section>
         </div>
       </div>`;
@@ -367,6 +404,10 @@ export class NetworkView extends Component {
       this.scheduleLiveRefresh();
     });
 
+    const unsubFpvgate = sharedFPVGateLink.subscribe(() => {
+      this.scheduleLiveRefresh();
+    });
+
     const unsubCaps = subscribeCapabilities(() => {
       this.renderAll();
     });
@@ -400,7 +441,7 @@ export class NetworkView extends Component {
         }
         return;
       }
-      if (isLapRFMode(hwMode) || isRotorHazardMode(hwMode)) {
+      if (isLapRFMode(hwMode) || isRotorHazardMode(hwMode) || isFPVGateMode(hwMode)) {
         if (this.store.simulatorRunning) {
           if (!this.livePollInFlight) {
             this.livePollInFlight = true;
@@ -416,6 +457,8 @@ export class NetworkView extends Component {
           if (this.livePollTick % 2 === 0) {
             if (isLapRFMode(hwMode)) {
               void sharedLapRFLink.refreshStatus();
+            } else if (isFPVGateMode(hwMode)) {
+              void sharedFPVGateLink.refreshStatus();
             } else {
               void sharedRHLink.refreshStatus();
             }
@@ -510,6 +553,11 @@ export class NetworkView extends Component {
       } else if (t.dataset.field === "rh-port") {
         const p = Number(t.value);
         if (Number.isFinite(p) && p > 0) this.rhPort = p;
+      } else if (t.dataset.field === "fpvgate-host") {
+        this.fpvgateHost = t.value;
+      } else if (t.dataset.field === "fpvgate-port") {
+        const p = Number(t.value);
+        if (Number.isFinite(p) && p > 0) this.fpvgatePort = p;
       } else if (t.dataset.field === "rh-cred-user") {
         this.rhUser = t.value;
       } else if (t.dataset.field === "rh-cred-pass") {
@@ -575,6 +623,9 @@ export class NetworkView extends Component {
       this.lastRhTimersStructSig = "";
       this.lastRhUsbConnSig = "";
       this.lastRhUsbTimersStructSig = "";
+      this.lastFpvgateConnSig = "";
+      this.lastFpvgateTimersStructSig = "";
+      this.lastFpvgateUsbTimersStructSig = "";
       this.lastModeSelectorSig = "";
       this.lastSlaprfConnSig = "";
       this.lastExternalInlineSig = "";
@@ -613,6 +664,7 @@ export class NetworkView extends Component {
       unsubStore();
       unsubLaprf();
       unsubRh();
+      unsubFpvgate();
       unsubCaps();
       unsubTheme();
     });
@@ -1531,6 +1583,141 @@ export class NetworkView extends Component {
         }
         break;
       }
+      case "fpvgate-connect-http": {
+        if (this.fpvgateBusy) break;
+        this.fpvgateBusy = true;
+        this.fpvgateError = null;
+        this.lastFpvgateConnSig = "";
+        this.lastFpvgateTimersStructSig = "";
+        this.renderAll();
+        try {
+          await sharedFPVGateLink.connectDevice(this.store, this.api, {
+            host: this.fpvgateHost,
+            port: this.fpvgatePort,
+          });
+        } catch (err) {
+          this.fpvgateError = err instanceof Error ? err.message : String(err);
+        } finally {
+          this.fpvgateBusy = false;
+          this.lastFpvgateConnSig = "";
+          this.lastFpvgateTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-scan-lan": {
+        bindSimSerialStore(this.store);
+        try {
+          const chosen = await pickDiscoveredNetworkDevice<FPVGateDiscoveredDevice>({
+            title: "Select an FPVGate timer",
+            listAriaLabel: "Discovered FPVGate timers",
+            scanningText: `Scanning USB-C (192.168.7.1), Gate AP (192.168.4.1), and LAN on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}…`,
+            emptyText: `No powered-on FPVGate S3 timers found on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}`,
+            loadChoices: async () => {
+              const res = await sharedFPVGateLink.scanLan(this.store, this.api, this.fpvgatePort);
+              this.fpvgateDiscovered = res.devices;
+              const connectedEndpoints = new Set(
+                sharedFPVGateLink
+                  .snapshots(this.store)
+                  .filter((s) => s.connected)
+                  .map((s) => s.endpoint)
+              );
+              return res.devices
+                .filter((d) => !d.connected && !connectedEndpoints.has(`${d.host}:${d.port || DEFAULT_FPVGATE_PORT}`))
+                .map((d, idx) => {
+                  const ep = `${d.host}:${d.port || DEFAULT_FPVGATE_PORT}`;
+                  const dLabel = d.label?.trim() || `F${idx + 1}`;
+                  const boardMeta = d.board || "FPVGate S3";
+                  const nodesMeta = d.nodeCount ? `${d.nodeCount} nodes` : "8 nodes";
+                  const verMeta = d.firmwareVersion ? ` · v${d.firmwareVersion}` : "";
+                  return {
+                    id: `fpvgate-${ep}`,
+                    label: `${ep} · ${boardMeta} (${nodesMeta}${verMeta}) · ${dLabel}`,
+                    value: { ...d, label: dLabel },
+                    simTimerId: d.timerId,
+                  };
+                });
+            },
+          });
+          this.fpvgateHost = chosen.host;
+          this.fpvgatePort = chosen.port || DEFAULT_FPVGATE_PORT;
+          this.fpvgateBusy = true;
+          this.fpvgateError = null;
+          this.lastFpvgateConnSig = "";
+          this.renderAll();
+          await sharedFPVGateLink.connectDevice(this.store, this.api, {
+            host: this.fpvgateHost,
+            port: this.fpvgatePort,
+            preferredLabel: chosen.label,
+            preferredTimerId: chosen.timerId,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
+            this.fpvgateError = msg;
+          }
+        } finally {
+          this.fpvgateBusy = false;
+          this.lastFpvgateConnSig = "";
+          this.lastFpvgateTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-usb-connect": {
+        if (this.fpvgateBusy) break;
+        this.fpvgateBusy = true;
+        this.fpvgateError = null;
+        this.lastFpvgateUsbTimersStructSig = "";
+        this.renderAll();
+        try {
+          await sharedFPVGateLink.connectUsb(this.store, this.api);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (!/No port selected|aborted|cancelled|cancel/i.test(msg)) {
+            this.fpvgateError = msg;
+          }
+        } finally {
+          this.fpvgateBusy = false;
+          this.lastFpvgateUsbTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-disconnect": {
+        const timerId = Number(t.dataset.timerId);
+        if (Number.isFinite(timerId)) {
+          this.fpvgateError = null;
+          await sharedFPVGateLink.disconnectDevice(this.store, this.api, timerId).catch(() => undefined);
+          this.lastFpvgateConnSig = "";
+          this.lastFpvgateTimersStructSig = "";
+          this.lastFpvgateUsbTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-toggle-mirror": {
+        const timerId = Number(t.dataset.timerId);
+        const want = t.dataset.mirror !== "1";
+        if (Number.isFinite(timerId)) {
+          await sharedFPVGateLink.setMirrorRace(this.store, this.api, timerId, want).catch((err) => {
+            this.fpvgateError = err instanceof Error ? err.message : String(err);
+          });
+          this.lastFpvgateTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-test-pass": {
+        const timerId = Number(t.dataset.timerId);
+        if (Number.isFinite(timerId)) {
+          await sharedFPVGateLink.triggerTestPass(this.store, this.api, timerId, 0).catch((err) => {
+            this.fpvgateError = err instanceof Error ? err.message : String(err);
+          });
+          this.renderAll();
+        }
+        break;
+      }
     }
   }
 
@@ -1931,6 +2118,11 @@ export class NetworkView extends Component {
       const busy = this.rhBusy;
       return { locked: connectedCount > 0 || busy, connectedCount, busy };
     }
+    if (isFPVGateMode(mode)) {
+      const connectedCount = sharedFPVGateLink.snapshots(this.store).filter((s) => s.connected).length;
+      const busy = this.fpvgateBusy;
+      return { locked: connectedCount > 0 || busy, connectedCount, busy };
+    }
     const connectedCount = usbPool.slots.filter((c) => c.connected).length;
     const busy = usbPool.slots.some((c) => c.connecting || c.reconnecting || Boolean(c.busyLabel));
     return { locked: connectedCount > 0 || busy, connectedCount, busy };
@@ -1946,6 +2138,7 @@ export class NetworkView extends Component {
     this.rhError = null;
     this.rhCredPrompt = null;
     this.rhUsbLoadedOnce = false;
+    this.fpvgateError = null;
     this.releaseSurveyOnLeave();
     this.modeSwitchBusy = true;
     this.renderAll();
@@ -1962,6 +2155,9 @@ export class NetworkView extends Component {
       this.lastRhTimersStructSig = "";
       this.lastRhUsbConnSig = "";
       this.lastRhUsbTimersStructSig = "";
+      this.lastFpvgateConnSig = "";
+      this.lastFpvgateTimersStructSig = "";
+      this.lastFpvgateUsbTimersStructSig = "";
       this.lastSlaprfConnSig = "";
       this.lastExternalInlineSig = "";
       this.lastNetSubbarSig = "";
@@ -2031,6 +2227,23 @@ export class NetworkView extends Component {
         this.lastRhTimersStructSig = "";
         this.lastRhUsbConnSig = "";
         this.lastRhUsbTimersStructSig = "";
+        this.renderAll();
+      }
+      return;
+    }
+    if (isFPVGateMode(mode)) {
+      if (this.fpvgateBusy) return;
+      this.fpvgateBusy = true;
+      this.fpvgateError = null;
+      this.lastFpvgateConnSig = "";
+      this.renderAll();
+      try {
+        await sharedFPVGateLink.disconnectAll(this.store, this.api);
+      } finally {
+        this.fpvgateBusy = false;
+        this.lastFpvgateConnSig = "";
+        this.lastFpvgateTimersStructSig = "";
+        this.lastFpvgateUsbTimersStructSig = "";
         this.renderAll();
       }
     }
@@ -2254,6 +2467,7 @@ export class NetworkView extends Component {
       if (effectiveMode === "slaprf") effectiveMode = "slaprf_ble";
       else if (effectiveMode === "laprf_usb") effectiveMode = "laprf";
       else if (effectiveMode === "rotorhazard_usb") effectiveMode = "rotorhazard";
+      else if (effectiveMode === "fpvgate_usb") effectiveMode = "fpvgate";
     }
 
     const isBleMode = effectiveMode === "slaprf_ble";
@@ -2263,25 +2477,31 @@ export class NetworkView extends Component {
     const isLapRF = isLapRFNet || isLapRFUSB;
     const isRHNet = effectiveMode === "rotorhazard";
     const isRHUSB = effectiveMode === "rotorhazard_usb";
-    const isSlapRF = !isLapRF && !isRHNet && !isRHUSB;
+    const isFPVGateNet = effectiveMode === "fpvgate";
+    const isFPVGateUSB = effectiveMode === "fpvgate_usb";
+    const isSlapRF = !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSB;
 
     const connIntro = this.el.querySelector<HTMLElement>('[data-slot="connection-intro"]');
     if (connIntro && connIntro.dataset.introMode !== effectiveMode) {
       connIntro.dataset.introMode = effectiveMode;
       connIntro.classList.remove("has-intro-collapse");
-      const introText = isRHUSB
-        ? "Select your timing device and connect RotorHazard USB serial nodes over USB-C / CDC (ESP32-C5, STM32, Arduino, or RP2040)."
-        : isRHNet
-          ? "Select your timing device and enter a RotorHazard server IP address and port to sign in with admin credentials."
-          : isLapRFUSB
-            ? "Select your timing device and connect a LapRF 8-Way timer over USB CDC serial (115200 baud)."
-            : isLapRFNet
-              ? "Select your timing device and connect to a LapRF 8-Way timer over Ethernet IP (TCP :5403)."
-              : isBleMode
-                ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                : isNetMode
-                  ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                  : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
+      const introText = isFPVGateUSB
+        ? "Select your timing device and connect FPVGate C5MK / NodeMode boards over USB-C serial (115200 baud)."
+        : isFPVGateNet
+          ? "Select your timing device and connect FPVGate S3 timers directly over USB-C networking (192.168.7.1), Gate Wi-Fi AP (192.168.4.1), or LAN."
+          : isRHUSB
+            ? "Select your timing device and connect RotorHazard USB serial nodes over USB-C / CDC (ESP32-C5, STM32, Arduino, or RP2040)."
+            : isRHNet
+              ? "Select your timing device and enter a RotorHazard server IP address and port to sign in with admin credentials."
+              : isLapRFUSB
+                ? "Select your timing device and connect a LapRF 8-Way timer over USB CDC serial (115200 baud)."
+                : isLapRFNet
+                  ? "Select your timing device and connect to a LapRF 8-Way timer over Ethernet IP (TCP :5403)."
+                  : isBleMode
+                    ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
+                    : isNetMode
+                      ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
+                      : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
       connIntro.innerHTML = `<h2>Connection</h2><p>${introText}</p>`;
       scanSettingsIntroCollapse(connIntro);
     }
@@ -2311,6 +2531,8 @@ export class NetworkView extends Component {
             ${omitDirectUsb ? "" : `<option value="laprf_usb" ${effectiveMode === "laprf_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select LapRF 8-Way (USB)"'}>LapRF 8-Way (USB)</option>`}
             <option value="rotorhazard" ${effectiveMode === "rotorhazard" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (Network)"'}>RotorHazard (Network)</option>
             ${omitDirectUsb ? "" : `<option value="rotorhazard_usb" ${effectiveMode === "rotorhazard_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (USB)"'}>RotorHazard (USB)</option>`}
+            <option value="fpvgate" ${effectiveMode === "fpvgate" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (Network)"'}>FPVGate (Network)</option>
+            ${omitDirectUsb ? "" : `<option value="fpvgate_usb" ${effectiveMode === "fpvgate_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB)"'}>FPVGate (USB)</option>`}
           </select>`;
         scanCustomSelects(modeHost);
       }
@@ -2321,12 +2543,14 @@ export class NetworkView extends Component {
     const extActionsHost = this.el.querySelector<HTMLElement>('[data-slot="external-conn-actions"]');
     const laprfConnHost = this.el.querySelector<HTMLElement>('[data-slot="laprf-connection"]');
     const rhConnHost = this.el.querySelector<HTMLElement>('[data-slot="rh-connection"]');
+    const fpvgateConnHost = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-connection"]');
 
     if (slaprfConnHost) slaprfConnHost.style.display = isSlapRF ? "flex" : "none";
     if (slaprfNetConnHost) slaprfNetConnHost.style.display = isNetMode ? "flex" : "none";
     if (extActionsHost) extActionsHost.style.display = !isSlapRF ? "flex" : "none";
     if (laprfConnHost) laprfConnHost.style.display = isLapRFNet ? "flex" : "none";
     if (rhConnHost) rhConnHost.style.display = isRHNet ? "flex" : "none";
+    if (fpvgateConnHost) fpvgateConnHost.style.display = isFPVGateNet ? "flex" : "none";
 
     if (isNetMode && slaprfNetConnHost) {
       const activeEl = document.activeElement as HTMLElement | null;
@@ -2378,7 +2602,7 @@ export class NetworkView extends Component {
         this.lastExternalInlineSig = extSig;
         const isConnected = lock.connectedCount > 0;
         const primaryActionHtml =
-          isLapRFUSB || isRHUSB
+          isLapRFUSB || isRHUSB || isFPVGateUSB
             ? isConnected
               ? `<button
                    type="button"
@@ -2401,16 +2625,27 @@ export class NetworkView extends Component {
                      ${icons.plug(14)}
                      <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
                    </button>`
-                : `<button
-                     type="button"
-                     class="btn net-conn-btn"
-                     data-action="rh-usb-connect"
-                     ${lock.busy ? "disabled" : ""}
-                     title="Connect a RotorHazard timer over USB"
-                   >
-                     ${icons.plug(14)}
-                     <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
-                   </button>`
+                : isFPVGateUSB
+                  ? `<button
+                       type="button"
+                       class="btn net-conn-btn"
+                       data-action="fpvgate-usb-connect"
+                       ${lock.busy ? "disabled" : ""}
+                       title="Connect an FPVGate C5MK timer over USB"
+                     >
+                       ${icons.plug(14)}
+                       <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
+                     </button>`
+                  : `<button
+                       type="button"
+                       class="btn net-conn-btn"
+                       data-action="rh-usb-connect"
+                       ${lock.busy ? "disabled" : ""}
+                       title="Connect a RotorHazard timer over USB"
+                     >
+                       ${icons.plug(14)}
+                       <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
+                     </button>`
             : isLapRFNet
               ? `<button
                    type="button"
@@ -2431,25 +2666,45 @@ export class NetworkView extends Component {
                    ${icons.target(14)}
                    <span>Discover</span>
                  </button>`
-              : `<button
-                   type="button"
-                   class="btn net-conn-btn"
-                   data-action="rh-open-manual-creds"
-                   ${lock.busy ? "disabled" : ""}
-                 >
-                   ${icons.wifi(14)}
-                   <span>${lock.busy ? "Connecting…" : "Connect"}</span>
-                 </button>
-                 <button
-                   type="button"
-                   class="btn net-conn-btn"
-                   data-action="rh-scan-lan"
-                   ${lock.busy || !canUseExternal ? "disabled" : ""}
-                   title="Discover RotorHazard servers on the local network"
-                 >
-                   ${icons.target(14)}
-                   <span>Discover</span>
-                 </button>`;
+              : isFPVGateNet
+                ? `<button
+                     type="button"
+                     class="btn net-conn-btn"
+                     data-action="fpvgate-connect-http"
+                     ${lock.busy ? "disabled" : ""}
+                   >
+                     ${icons.wifi(14)}
+                     <span>${lock.busy ? "Connecting…" : "Connect"}</span>
+                   </button>
+                   <button
+                     type="button"
+                     class="btn net-conn-btn"
+                     data-action="fpvgate-scan-lan"
+                     ${lock.busy || !canUseExternal ? "disabled" : ""}
+                     title="Discover FPVGate S3 timers on USB-C (192.168.7.1), Gate Wi-Fi (192.168.4.1), or LAN"
+                   >
+                     ${icons.target(14)}
+                     <span>Discover</span>
+                   </button>`
+                : `<button
+                     type="button"
+                     class="btn net-conn-btn"
+                     data-action="rh-open-manual-creds"
+                     ${lock.busy ? "disabled" : ""}
+                   >
+                     ${icons.wifi(14)}
+                     <span>${lock.busy ? "Connecting…" : "Connect"}</span>
+                   </button>
+                   <button
+                     type="button"
+                     class="btn net-conn-btn"
+                     data-action="rh-scan-lan"
+                     ${lock.busy || !canUseExternal ? "disabled" : ""}
+                     title="Discover RotorHazard servers on the local network"
+                   >
+                     ${icons.target(14)}
+                     <span>Discover</span>
+                   </button>`;
         extActionsHost.innerHTML = primaryActionHtml;
       }
     }
@@ -2462,6 +2717,8 @@ export class NetworkView extends Component {
     const isLapRF = isLapRFMode(mode);
     const isRHNet = mode === "rotorhazard";
     const isRHUSB = mode === "rotorhazard_usb";
+    const isFPVGateNet = mode === "fpvgate";
+    const isFPVGateUSB = mode === "fpvgate_usb";
 
     this.renderTopConnectionControls(mode);
     if (!isRHNet) {
@@ -2472,10 +2729,14 @@ export class NetworkView extends Component {
     const laprfWrap = this.el.querySelector<HTMLElement>('[data-slot="laprf-sections"]');
     const rhWrap = this.el.querySelector<HTMLElement>('[data-slot="rh-sections"]');
     const rhUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="rh-usb-sections"]');
-    if (slaprfWrap) slaprfWrap.style.display = !isLapRF && !isRHNet && !isRHUSB ? "contents" : "none";
+    const fpvgateWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-sections"]');
+    const fpvgateUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-usb-sections"]');
+    if (slaprfWrap) slaprfWrap.style.display = !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSB ? "contents" : "none";
     if (laprfWrap) laprfWrap.style.display = isLapRF ? "contents" : "none";
     if (rhWrap) rhWrap.style.display = isRHNet ? "contents" : "none";
     if (rhUsbWrap) rhUsbWrap.style.display = isRHUSB ? "contents" : "none";
+    if (fpvgateWrap) fpvgateWrap.style.display = isFPVGateNet ? "contents" : "none";
+    if (fpvgateUsbWrap) fpvgateUsbWrap.style.display = isFPVGateUSB ? "contents" : "none";
 
     if (isLapRF) {
       this.renderLapRFView();
@@ -2487,6 +2748,14 @@ export class NetworkView extends Component {
     }
     if (isRHUSB) {
       this.renderRotorHazardUSBView();
+      return;
+    }
+    if (isFPVGateNet) {
+      this.renderFPVGateView();
+      return;
+    }
+    if (isFPVGateUSB) {
+      this.renderFPVGateUSBView();
       return;
     }
 
@@ -3605,6 +3874,572 @@ export class NetworkView extends Component {
                   </div>
                 </div>
 
+                <div class="net-device-card-body">
+                  <div class="debug-subbox">
+                    <div class="debug-net-inspector-bars-wrap">
+                      <div class="debug-subbar">
+                        <span class="debug-chart-title">${nodeCount}-node receiver RSSI (0-255 scale)</span>
+                        <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                      </div>
+                      <div class="debug-net-inspector-bars">${barsHtml}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  private renderFPVGateView(): void {
+    const connHost = this.slot("fpvgate-connection");
+    const timersHost = this.slot("fpvgate-timers");
+    const snaps = sharedFPVGateLink.snapshots(this.store);
+    const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    const focusedInsideConn = Boolean(
+      activeEl && connHost.contains(activeEl) && activeEl.tagName === "INPUT"
+    );
+
+    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+
+    const connSig = JSON.stringify({
+      busy: this.fpvgateBusy,
+      host: this.fpvgateHost,
+      port: this.fpvgatePort,
+      connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
+    });
+
+    if (!focusedInsideConn && connSig !== this.lastFpvgateConnSig) {
+      this.lastFpvgateConnSig = connSig;
+      const disAttr = this.fpvgateBusy ? "disabled" : "";
+      connHost.innerHTML = `
+        <div class="net-conn-field is-ip">
+          <input
+            class="input mono net-conn-input"
+            type="text"
+            value="${esc(this.fpvgateHost)}"
+            data-field="fpvgate-host"
+            placeholder="192.168.7.1"
+            aria-label="FPVGate Host IP"
+            title="FPVGate S3 IP or hostname (192.168.7.1 USB-C, 192.168.4.1 Gate Wi-Fi, or LAN IP)"
+            ${disAttr}
+          />
+        </div>
+        <div class="net-conn-field is-port-num">
+          <input
+            class="input mono net-conn-input"
+            type="number"
+            value="${this.fpvgatePort}"
+            data-field="fpvgate-port"
+            aria-label="FPVGate HTTP port"
+            title="FPVGate HTTP port (default 80)"
+            ${disAttr}
+          />
+        </div>`;
+    }
+
+    const connectedSnaps = snaps.filter((s) => s.connected);
+    const engineRxForTimer = (timerId: number): number => {
+      const dt = this.store.detectedTimers.find((t) => t.timerId === timerId);
+      const gate = this.store.nodes.find((g) => g.assignedTimerId === timerId);
+      return Math.max(dt?.framesRxCount ?? 0, gate?.framesRxCount ?? 0);
+    };
+    const pctRssi = (val: number) => Math.max(0, Math.min(100, (val / 255) * 100));
+
+    const structSig = JSON.stringify({
+      snaps: connectedSnaps.map((s) => ({
+        id: s.timerId,
+        label: s.label,
+        ep: s.endpoint,
+        conn: s.connected,
+        ver: s.firmwareVersion,
+        board: s.board,
+        rawMax: s.rawMax,
+        mirror: s.mirrorRace,
+        nodes: s.nodeCount,
+        freqs: s.nodeFreqsMhz ?? [],
+        enters: s.nodeEnterLevels ?? [],
+        exits: s.nodeExitLevels ?? [],
+      })),
+    });
+
+    if (structSig === this.lastFpvgateTimersStructSig && connectedSnaps.length > 0) {
+      for (const snap of connectedSnaps) {
+        const card = timersHost.querySelector<HTMLElement>(`[data-fpvgate-card="${snap.timerId}"]`);
+        if (!card) continue;
+        const gateEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="gate-state"]');
+        const gateText = !snap.connected ? "Offline" : snap.gateArmed ? "Armed" : "Standby";
+        if (gateEl && gateEl.textContent !== gateText) gateEl.textContent = gateText;
+
+        const clkEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="clock"]');
+        const clkText = !snap.connected
+          ? "-"
+          : snap.clockSynced
+            ? `Synced (±${snap.clockSyncMs < 0.5 ? "<0.5" : snap.clockSyncMs.toFixed(1)} ms)`
+            : "Syncing…";
+        if (clkEl && clkEl.textContent !== clkText) clkEl.textContent = clkText;
+
+        const rxEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="engine-rx"]');
+        const rxHtml = fmtEngineReceivedHtml(engineRxForTimer(snap.timerId));
+        if (rxEl && rxEl.innerHTML !== rxHtml) rxEl.innerHTML = rxHtml;
+
+        const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+        for (let idx = 0; idx < nodeCount; idx++) {
+          const freq = snap.nodeFreqsMhz?.[idx] ?? 0;
+          const active = freq > 0;
+          const val = snap.slotRssi?.[idx] ?? 0;
+          const crossing = Boolean(snap.crossingFlag?.[idx]);
+          const valid = Boolean(active && snap.connected && val > 0);
+          const widthStr = `${(valid ? pctRssi(val) : 0).toFixed(1)}%`;
+          const isCross = Boolean(active && snap.connected && crossing);
+          const valStr = !active ? "" : !snap.connected ? "-" : `${Math.round(val)}`;
+          const fillEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-fill="${idx}"]`);
+          if (fillEl && fillEl.style.width !== widthStr) fillEl.style.width = widthStr;
+          const crossEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-cross="${idx}"]`);
+          if (crossEl) {
+            const wantCrossHtml = isCross
+              ? `<span class="net-unit-desktop">CROSSING</span><span class="net-unit-mobile">XING</span>`
+              : "";
+            if (crossEl.innerHTML !== wantCrossHtml) crossEl.innerHTML = wantCrossHtml;
+            crossEl.hidden = !isCross;
+          }
+          const valEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-val="${idx}"]`);
+          if (valEl) {
+            if (valEl.textContent !== valStr) valEl.textContent = valStr;
+            valEl.classList.toggle("mono", Boolean(active && snap.connected));
+            valEl.classList.toggle("is-crossing", isCross);
+          }
+        }
+      }
+      return;
+    }
+
+    this.lastFpvgateTimersStructSig = structSig;
+
+    if (connectedSnaps.length === 0) {
+      const emptyBarsHtml = Array.from({ length: 8 }, (_, idx) => `
+        <div class="debug-net-inspector-bar-row net-node-bar-row is-muted">
+          <span class="net-node-bar-label">
+            <span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span>
+            <strong>Node ${idx + 1}</strong> <span class="muted mono">-</span>
+          </span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" data-fpvgate-bar-fill="${idx}" style="width:0%"></span>
+          </div>
+          <span class="net-node-bar-val" data-fpvgate-bar-val="${idx}">-</span>
+        </div>`).join("");
+
+      timersHost.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card card-flush" data-fpvgate-card="0" data-empty-shell="1">
+            <div class="net-device-card-head">
+              <span class="debug-led-status">
+                <span class="timer-color-dot is-off" title="Disconnected"></span>
+                <span class="debug-head-note">
+                  <strong>-</strong> · <span class="mono">-</span>
+                </span>
+              </span>
+              <div class="debug-connect-actions">
+                <span class="badge">-</span>
+              </div>
+            </div>
+            <div class="debug-net-inspector-kpis net-device-card-kpis">
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Board &amp; Firmware</span>
+                <strong class="debug-net-inspector-kpi-val">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Gate state</span>
+                <strong class="debug-net-inspector-kpi-val" data-fpvgate-kpi="gate-state">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="clock">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Engine received</span>
+                <strong class="debug-net-inspector-kpi-val mono">-</strong>
+              </div>
+            </div>
+            <div class="net-device-card-body">
+              <div class="debug-subbox">
+                <div class="debug-net-inspector-bars-wrap">
+                  <div class="debug-subbar">
+                    <span class="debug-chart-title">8-node receiver RSSI (0-255 scale)</span>
+                    <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                  </div>
+                  <div class="debug-net-inspector-bars">${emptyBarsHtml}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    timersHost.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px">
+        ${connectedSnaps
+          .map((snap) => {
+            const color = timerColor(this.store, snap.timerId);
+            const engineRxHtml = fmtEngineReceivedHtml(engineRxForTimer(snap.timerId));
+            const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+            const snapLabel = snap.label?.trim() || `F${Math.max(1, snap.timerId - 1)}`;
+            const isC5 = (snap.rawMax ?? 0) >= 1023 || snap.radio === 2 || nodeCount > 1;
+            const rxBadge = isC5
+              ? `<span class="badge badge-good">10-bit C5 · ${nodeCount} nodes</span>`
+              : `<span class="badge">RX5808 · 1 node</span>`;
+            const fwClean = (snap.firmwareVersion ?? "").replace(/^v/i, "");
+            const boardText = !snap.connected
+              ? "-"
+              : `${snap.board || "FPVGate S3"}${fwClean ? ` · v${fwClean}` : ""}`;
+            const gateText = !snap.connected ? "Offline" : snap.gateArmed ? "Armed" : "Standby";
+            const clkText = !snap.connected
+              ? "-"
+              : snap.clockSynced
+                ? `Synced (±${snap.clockSyncMs < 0.5 ? "<0.5" : snap.clockSyncMs.toFixed(1)} ms)`
+                : "Syncing…";
+
+            const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
+              const freq = snap.nodeFreqsMhz?.[idx] ?? 0;
+              const active = freq > 0;
+              const val = snap.slotRssi?.[idx] ?? 0;
+              const crossing = Boolean(snap.crossingFlag?.[idx]);
+              const valid = Boolean(active && snap.connected && val > 0);
+              const widthPct = valid ? pctRssi(val) : 0;
+              const enterLvl = snap.nodeEnterLevels?.[idx] || 120;
+              const exitLvl = snap.nodeExitLevels?.[idx] || 92;
+              const enterPct = pctRssi(enterLvl);
+              const exitPct = pctRssi(exitLvl);
+              const labelHtml = active
+                ? `<span class="debug-ch-inline" style="background:#94a3b8"></span><strong>Node ${idx + 1}</strong> <span class="muted mono">${esc(formatHardwareFreq(freq))}</span>`
+                : `<span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span><strong>Node ${idx + 1}</strong> <span class="muted">Disabled</span>`;
+              const isCross = Boolean(active && snap.connected && crossing);
+              const valStr = !active ? "" : !snap.connected ? "-" : `${Math.round(val)}`;
+              const isNumVal = Boolean(active && snap.connected);
+
+              return `
+                <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
+                  <span class="net-node-bar-label">${labelHtml}</span>
+                  <div class="debug-bar-track" style="position:relative">
+                    <span class="debug-bar-fill" data-fpvgate-bar-fill="${idx}" style="width:${widthPct.toFixed(1)}%"></span>
+                    ${
+                      active
+                        ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
+                           <span class="net-bar-thresh-tick is-rh-enter" title="Enter threshold ${Math.round(enterLvl)}" style="left:${enterPct.toFixed(1)}%"></span>
+                           <span class="net-node-crossing-tag mono" data-fpvgate-bar-cross="${idx}" ${isCross ? "" : "hidden"}>${isCross ? `<span class="net-unit-desktop">CROSSING</span><span class="net-unit-mobile">XING</span>` : ""}</span>`
+                        : ""
+                    }
+                  </div>
+                  <span class="net-node-bar-val ${isNumVal ? "mono" : ""} ${isCross ? "is-crossing" : ""}" data-fpvgate-bar-val="${idx}">${valStr}</span>
+                </div>`;
+            }).join("");
+
+            return `
+              <div class="card card-flush" data-fpvgate-card="${snap.timerId}">
+                <div class="net-device-card-head is-rh-net-card-head">
+                  <span class="debug-led-status net-device-head-title">
+                    <span class="timer-color-dot ${snap.connected ? "is-live" : "is-off"}" style="--c:${esc(color)}" title="${snap.connected ? "Connected" : "Disconnected"}"></span>
+                    <span class="debug-head-note">
+                      <strong>${esc(snapLabel)}</strong> · <span class="mono">${esc(snap.endpoint)}</span>
+                    </span>
+                  </span>
+                  <div class="net-device-head-badges">
+                    ${rxBadge}
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                      data-action="fpvgate-toggle-mirror"
+                      data-timer-id="${snap.timerId}"
+                      data-mirror="${snap.mirrorRace ? "1" : "0"}"
+                      title="Mirror SlapRF race start/stop to this FPVGate S3's built-in LEDs, speaker, and LCD"
+                    >${snap.mirrorRace ? "Gate LED/Audio: On" : "Gate LED/Audio: Off"}</button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                      data-action="fpvgate-test-pass"
+                      data-timer-id="${snap.timerId}"
+                      title="Send a test pass on Node 1 (/api/rh/testPass)"
+                    >Test pass</button>
+                  </div>
+                  <div class="net-device-head-btn">
+                    <button class="btn net-conn-btn" type="button" data-action="fpvgate-disconnect" data-timer-id="${snap.timerId}">
+                      ${icons.plugOff(14)}<span>Disconnect</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="debug-net-inspector-kpis net-device-card-kpis">
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Board &amp; Firmware</span>
+                    <strong class="debug-net-inspector-kpi-val">${esc(boardText)}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Gate state</span>
+                    <strong class="debug-net-inspector-kpi-val" data-fpvgate-kpi="gate-state">${gateText}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                    <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="clock">${clkText}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Engine received</span>
+                    <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="engine-rx">${engineRxHtml}</strong>
+                  </div>
+                </div>
+
+                <div class="net-device-card-body">
+                  <div class="debug-subbox">
+                    <div class="debug-net-inspector-bars-wrap">
+                      <div class="debug-subbar">
+                        <span class="debug-chart-title">${nodeCount}-node receiver RSSI (0-255 scale${isC5 ? " · 10-bit C5" : ""})</span>
+                        <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                      </div>
+                      <div class="debug-net-inspector-bars">${barsHtml}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  private renderFPVGateUSBView(): void {
+    const timersHost = this.slot("fpvgate-usb-timers");
+    const snaps = sharedFPVGateLink.snapshots(this.store).filter((s) => s.connected);
+    const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
+    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+
+    const engineRxForTimer = (timerId: number): number => {
+      const dt = this.store.detectedTimers.find((t) => t.timerId === timerId);
+      const gate = this.store.nodes.find((g) => g.assignedTimerId === timerId);
+      return Math.max(dt?.framesRxCount ?? 0, gate?.framesRxCount ?? 0);
+    };
+    const pctRssi = (val: number) => Math.max(0, Math.min(100, (val / 255) * 100));
+    const structSig = JSON.stringify({
+      snaps: snaps.map((s) => ({
+        id: s.timerId,
+        label: s.label,
+        ep: s.portName || s.endpoint,
+        baud: s.baudRate || 115200,
+        api: s.apiLevel || 36,
+        conn: s.connected,
+        ver: s.firmwareVersion,
+        nodes: s.nodeCount,
+        freqs: s.nodeFreqsMhz ?? [],
+        enters: s.nodeEnterLevels ?? [],
+        exits: s.nodeExitLevels ?? [],
+      })),
+    });
+
+    if (structSig === this.lastFpvgateUsbTimersStructSig && snaps.length > 0) {
+      for (const snap of snaps) {
+        const card = timersHost.querySelector<HTMLElement>(`[data-fpvgate-usb-card="${snap.timerId}"]`);
+        if (!card) continue;
+        const gateEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="gate-state"]');
+        const gateText = !snap.connected ? "Offline" : snap.gateArmed ? "Armed" : "Standby";
+        if (gateEl && gateEl.textContent !== gateText) gateEl.textContent = gateText;
+
+        const clkEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="clock"]');
+        const clkText = !snap.connected
+          ? "-"
+          : snap.clockSynced
+            ? `Synced (${Math.abs(snap.clockSyncMs) < 0.5 ? "<1" : snap.clockSyncMs.toFixed(1)} ms RTT)`
+            : "Syncing…";
+        if (clkEl && clkEl.textContent !== clkText) clkEl.textContent = clkText;
+
+        const rxEl = card.querySelector<HTMLElement>('[data-fpvgate-kpi="engine-rx"]');
+        const rxHtml = fmtEngineReceivedHtml(engineRxForTimer(snap.timerId));
+        if (rxEl && rxEl.innerHTML !== rxHtml) rxEl.innerHTML = rxHtml;
+
+        const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+        for (let idx = 0; idx < nodeCount; idx++) {
+          const freq = snap.nodeFreqsMhz?.[idx] ?? 0;
+          const active = freq > 0;
+          const val = snap.slotRssi?.[idx] ?? 0;
+          const crossing = Boolean(snap.crossingFlag?.[idx]);
+          const valid = Boolean(active && snap.connected && val > 0);
+          const widthStr = `${(valid ? pctRssi(val) : 0).toFixed(1)}%`;
+          const isCross = Boolean(active && snap.connected && crossing);
+          const valStr = !active ? "" : !snap.connected ? "-" : `${Math.round(val)}`;
+          const fillEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-fill="${idx}"]`);
+          if (fillEl && fillEl.style.width !== widthStr) fillEl.style.width = widthStr;
+          const crossEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-cross="${idx}"]`);
+          if (crossEl) {
+            const wantCrossHtml = isCross
+              ? `<span class="net-unit-desktop">CROSSING</span><span class="net-unit-mobile">XING</span>`
+              : "";
+            if (crossEl.innerHTML !== wantCrossHtml) crossEl.innerHTML = wantCrossHtml;
+            crossEl.hidden = !isCross;
+          }
+          const valEl = card.querySelector<HTMLElement>(`[data-fpvgate-bar-val="${idx}"]`);
+          if (valEl) {
+            if (valEl.textContent !== valStr) valEl.textContent = valStr;
+            valEl.classList.toggle("mono", Boolean(active && snap.connected));
+            valEl.classList.toggle("is-crossing", isCross);
+          }
+        }
+      }
+      return;
+    }
+
+    this.lastFpvgateUsbTimersStructSig = structSig;
+
+    if (snaps.length === 0) {
+      const emptyBarsHtml = Array.from({ length: 8 }, (_, idx) => `
+        <div class="debug-net-inspector-bar-row net-node-bar-row is-muted">
+          <span class="net-node-bar-label">
+            <span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span>
+            <strong>Node ${idx + 1}</strong> <span class="muted mono">-</span>
+          </span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" data-fpvgate-bar-fill="${idx}" style="width:0%"></span>
+          </div>
+          <span class="net-node-bar-val" data-fpvgate-bar-val="${idx}">-</span>
+        </div>`).join("");
+
+      timersHost.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card card-flush" data-fpvgate-usb-card="0" data-empty-shell="1">
+            <div class="net-device-card-head">
+              <span class="debug-led-status">
+                <span class="timer-color-dot is-off" title="Disconnected"></span>
+                <span class="debug-head-note">
+                  <strong>-</strong> · <span class="mono">-</span>
+                </span>
+              </span>
+              <div class="debug-connect-actions">
+                <span class="badge">-</span>
+              </div>
+            </div>
+            <div class="debug-net-inspector-kpis net-device-card-kpis">
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Serial protocol</span>
+                <strong class="debug-net-inspector-kpi-val mono">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Gate state</span>
+                <strong class="debug-net-inspector-kpi-val" data-fpvgate-kpi="gate-state">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Serial RTT</span>
+                <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="clock">-</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Engine received</span>
+                <strong class="debug-net-inspector-kpi-val mono">-</strong>
+              </div>
+            </div>
+            <div class="net-device-card-body">
+              <div class="debug-subbox">
+                <div class="debug-net-inspector-bars-wrap">
+                  <div class="debug-subbar">
+                    <span class="debug-chart-title">8-node receiver RSSI (0-255 scale)</span>
+                    <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                  </div>
+                  <div class="debug-net-inspector-bars">${emptyBarsHtml}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    timersHost.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px">
+        ${snaps
+          .map((snap) => {
+            const color = timerColor(this.store, snap.timerId);
+            const engineRxHtml = fmtEngineReceivedHtml(engineRxForTimer(snap.timerId));
+            const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+            const snapLabel = snap.label?.trim() || `F${Math.max(1, snap.timerId - 1)}`;
+            const portStr = snap.portName || snap.endpoint;
+            const apiLvl = snap.apiLevel || 36;
+            const baudRate = snap.baudRate || 115200;
+            const protoText = !snap.connected ? "-" : `C5MK · API ${apiLvl} · ${baudRate} baud`;
+            const gateText = !snap.connected ? "Offline" : snap.gateArmed ? "Armed" : "Standby";
+            const clkText = !snap.connected
+              ? "-"
+              : snap.clockSynced
+                ? `Synced (${Math.abs(snap.clockSyncMs) < 0.5 ? "<1" : snap.clockSyncMs.toFixed(1)} ms RTT)`
+                : "Syncing…";
+
+            const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
+              const freq = snap.nodeFreqsMhz?.[idx] ?? 0;
+              const active = freq > 0;
+              const val = snap.slotRssi?.[idx] ?? 0;
+              const crossing = Boolean(snap.crossingFlag?.[idx]);
+              const valid = Boolean(active && snap.connected && val > 0);
+              const widthPct = valid ? pctRssi(val) : 0;
+              const enterLvl = snap.nodeEnterLevels?.[idx] || 120;
+              const exitLvl = snap.nodeExitLevels?.[idx] || 92;
+              const enterPct = pctRssi(enterLvl);
+              const exitPct = pctRssi(exitLvl);
+              const labelHtml = active
+                ? `<span class="debug-ch-inline" style="background:#94a3b8"></span><strong>Node ${idx + 1}</strong> <span class="muted mono">${esc(formatHardwareFreq(freq))}</span>`
+                : `<span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span><strong>Node ${idx + 1}</strong> <span class="muted">Disabled</span>`;
+              const isCross = Boolean(active && snap.connected && crossing);
+              const valStr = !active ? "" : !snap.connected ? "-" : `${Math.round(val)}`;
+              const isNumVal = Boolean(active && snap.connected);
+
+              return `
+                <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
+                  <span class="net-node-bar-label">${labelHtml}</span>
+                  <div class="debug-bar-track" style="position:relative">
+                    <span class="debug-bar-fill" data-fpvgate-bar-fill="${idx}" style="width:${widthPct.toFixed(1)}%"></span>
+                    ${
+                      active
+                        ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
+                           <span class="net-bar-thresh-tick is-rh-enter" title="Enter threshold ${Math.round(enterLvl)}" style="left:${enterPct.toFixed(1)}%"></span>
+                           <span class="net-node-crossing-tag mono" data-fpvgate-bar-cross="${idx}" ${isCross ? "" : "hidden"}>${isCross ? `<span class="net-unit-desktop">CROSSING</span><span class="net-unit-mobile">XING</span>` : ""}</span>`
+                        : ""
+                    }
+                  </div>
+                  <span class="net-node-bar-val ${isNumVal ? "mono" : ""} ${isCross ? "is-crossing" : ""}" data-fpvgate-bar-val="${idx}">${valStr}</span>
+                </div>`;
+            }).join("");
+
+            return `
+              <div class="card card-flush" data-fpvgate-usb-card="${snap.timerId}">
+                <div class="net-device-card-head is-rh-net-card-head">
+                  <span class="debug-led-status net-device-head-title">
+                    <span class="timer-color-dot ${snap.connected ? "is-live" : "is-off"}" style="--c:${esc(color)}" title="${snap.connected ? "Connected" : "Disconnected"}"></span>
+                    <span class="debug-head-note">
+                      <strong>${esc(snapLabel)}</strong> · <span class="mono">${esc(portStr)}</span>
+                    </span>
+                  </span>
+                  <div class="net-device-head-badges">
+                    <span class="badge badge-good">Connected</span>
+                    <span class="badge">${nodeCount} nodes</span>
+                  </div>
+                  <div class="net-device-head-btn">
+                    <button class="btn net-conn-btn" type="button" data-action="fpvgate-disconnect" data-timer-id="${snap.timerId}">
+                      ${icons.plugOff(14)}<span>Disconnect</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="debug-net-inspector-kpis net-device-card-kpis">
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Serial protocol</span>
+                    <strong class="debug-net-inspector-kpi-val mono">${esc(protoText)}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Gate state</span>
+                    <strong class="debug-net-inspector-kpi-val" data-fpvgate-kpi="gate-state">${gateText}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Serial RTT</span>
+                    <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="clock">${clkText}</strong>
+                  </div>
+                  <div class="debug-net-inspector-kpi">
+                    <span class="debug-net-inspector-kpi-label">Engine received</span>
+                    <strong class="debug-net-inspector-kpi-val mono" data-fpvgate-kpi="engine-rx">${engineRxHtml}</strong>
+                  </div>
+                </div>
                 <div class="net-device-card-body">
                   <div class="debug-subbox">
                     <div class="debug-net-inspector-bars-wrap">

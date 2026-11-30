@@ -1504,7 +1504,7 @@ export interface PickUsbPortOptions {
   excludePorts?: SerialPortLike[];
   excludeTimerIds?: number[];
   transport?: "usb" | "ble" | "net";
-  vendor?: "slaprf" | "laprf" | "rotorhazard";
+  vendor?: "slaprf" | "laprf" | "rotorhazard" | "fpvgate";
   alreadyPaired?: boolean;
   preferredPortName?: string;
 }
@@ -1618,6 +1618,54 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
             };
           });
       }
+      if (opts.vendor === "fpvgate") {
+        const rawUnits = boundStore?.simState?.fpvgateUnits ?? [];
+        const fallbackUnits =
+          rawUnits.length > 0
+            ? rawUnits
+            : [
+                {
+                  timerId: 2,
+                  label: "F1",
+                  portName: "SIM-FG-USB1",
+                  nodeCount: 8,
+                  baudRate: 115200,
+                  apiLevel: 36,
+                  poweredOn: true,
+                  connected: false,
+                },
+                {
+                  timerId: 3,
+                  label: "F2",
+                  portName: "SIM-FG-USB2",
+                  nodeCount: 8,
+                  baudRate: 115200,
+                  apiLevel: 36,
+                  poweredOn: true,
+                  connected: false,
+                },
+              ];
+        return fallbackUnits
+          .filter(
+            (u) =>
+              u.poweredOn &&
+              !u.connected &&
+              !excludeTimerIds.has(u.timerId) &&
+              !unpairedSimTimerIds.has(u.timerId)
+          )
+          .map((u, idx) => {
+            const portName = u.portName?.trim() || `SIM-FG-USB${idx + 1}`;
+            const lbl = u.label?.trim() || `F${Math.max(1, u.timerId - 1)}`;
+            const nodes = u.nodeCount === 1 ? 1 : 8;
+            const baud = u.baudRate || 115200;
+            return {
+              id: `sim-fg-${u.timerId}`,
+              label: `${portName} · FPVGate C5MK USB (${nodes} nodes · ${baud} baud) · ${lbl}`,
+              createPort: () => new SimulatedSerialPort(u.timerId, { portName }),
+              simTimerId: u.timerId,
+            };
+          });
+      }
       if (opts.vendor === "rotorhazard") {
         const rawUnits = boundStore?.simState?.rotorhazardUnits ?? [];
         const fallbackUnits =
@@ -1698,7 +1746,9 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
           ? `/v1/laprf/usb/ports?all=${showAllRealPorts ? "1" : "0"}`
           : opts.vendor === "rotorhazard"
             ? `/v1/rotorhazard/usb/ports?all=${showAllRealPorts ? "1" : "0"}`
-            : isBleMode
+            : opts.vendor === "fpvgate"
+              ? `/v1/fpvgate/usb/ports?all=${showAllRealPorts ? "1" : "0"}`
+              : isBleMode
               ? "/v1/slaprf/bluetooth/ports"
               : isNetMode
                 ? "/v1/slaprf/network/ports"
