@@ -19,7 +19,7 @@ The PoE Bridge and Hub `H1` draw under `2 W` combined, so any standard `802.3af`
 | 802.3af PoE Switch / Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
 | Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
 
-<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
+<p class="doc-table-note">Amazon links are affiliate links that help support development of the SlapRF application at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 ## Setup
 

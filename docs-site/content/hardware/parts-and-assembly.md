@@ -19,7 +19,7 @@ Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C
 | Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
 
-<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
+<p class="doc-table-note">Amazon links are affiliate links that help support development of the SlapRF application at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under `100 mA` at `5 V`, so a `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
@@ -36,7 +36,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
 
-<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
+<p class="doc-table-note">Amazon links are affiliate links that help support development of the SlapRF application at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
@@ -52,7 +52,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
 
-<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
+<p class="doc-table-note">Amazon links are affiliate links that help support development of the SlapRF application at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
