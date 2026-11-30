@@ -1362,6 +1362,7 @@ void slaprf_diag_start(const volatile void *cfg, size_t len, uint8_t sweep_hz) {
     };
     if (usb_serial_jtag_driver_install(&usb_cfg) == ESP_OK) {
         s_usb_ok = true;
+        usb_serial_jtag_ll_phy_set_pullup_strength(true);
         usb_serial_jtag_ll_txfifo_flush();
         // Priority 2 (above app_main at priority 1, which busy-spins the final stretch of each tick):
         // ensures USB commands such as STATUS? and SLAPRF? preempt the sweep loop immediately.

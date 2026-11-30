@@ -48,6 +48,16 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 	}
 
 	slot := m.slots[slotIndex]
+	slot.mu.Lock()
+	alreadyHealthy := slot.port != nil && !slot.connecting && !slot.probing && !slot.authRejected &&
+		strings.EqualFold(slot.portName, portName) && slot.lastStatus != nil
+	slot.mu.Unlock()
+	if alreadyHealthy {
+		if m.cfg.HubRx != nil {
+			m.cfg.HubRx.PushActiveChannels()
+		}
+		return m.Snapshot().Slots[slotIndex], nil
+	}
 	_ = m.closeSlotInternal(slot, false)
 
 	initialStage := m.traits.InitialConnectStatus
