@@ -11,9 +11,9 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 
 | Timer Board | BLE Hub | USB Hub | Spoke | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| Seeed XIAO ESP32-C5 | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
-| Waveshare ESP32-C5-Zero | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with `GPIO26`-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and `WS2812` RGB LED. Add an external `IPEX-1` antenna for track use. |
-| Waveshare ESP32-C5-WIFI6-KIT | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Order the **`-U` external `U.FL` antenna model** (`ESP32-C5-WIFI6-KIT-N32R8-U`, includes `2.4 / 5 GHz` antenna and `WS2812` `IO27` RGB LED). |
+| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
+| [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with `GPIO26`-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and `WS2812` RGB LED. Add an external `IPEX-1` antenna for track use. |
+| [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Order the **`-U` external `U.FL` antenna model** (`ESP32-C5-WIFI6-KIT-N32R8-U`, includes `2.4 / 5 GHz` antenna and `WS2812` `IO27` RGB LED). |
 
 > [!IMPORTANT]
 > **Use an external `U.FL` (`IPEX-1`) antenna for field gate timing.** Built-in PCB and ceramic antennas are supported for bench setup, but an external `2.4 / 5 GHz` antenna produces cleaner `5.8 GHz` crossing peaks and reliable `2.4 GHz` wireless Spoke range on track. Both the **Seeed Studio XIAO ESP32-C5** and **`-U`** Waveshare bundles include a snap-on `U.FL` antenna in the box; on the **Waveshare ESP32-C5-Zero**, attach an external `IPEX-1` antenna and select **External U.FL / IPEX** when flashing ([Parts & Assembly](../../hardware/parts-and-assembly/)).
@@ -35,7 +35,7 @@ Current `ESP32-C5` timer boards do not include built-in Ethernet or PoE. To run 
 
 | PoE Bridge Board | 802.3af PoE | Powers USB Hub | Verified Hardware & Notes |
 | :--- | :---: | :---: | :--- |
-| Waveshare ESP32-P4-WIFI6-POE-ETH | {{< yes >}} | {{< yes >}} | Verified (\$24.99 - \$30.00, `SKU 32832` Basic Kit). Bridges any `ESP32-C5` USB Hub (`H1`) over `USB-A` to `100 Mbps` RJ45 (`TCP/UDP :5480`) with no gate battery needed. |
+| [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832) | {{< yes >}} | {{< yes >}} | Verified (\$24.99 - \$30.00, `SKU 32832` Basic Kit). Bridges any `ESP32-C5` USB Hub (`H1`) over `USB-A` to `100 Mbps` RJ45 (`TCP/UDP :5480`) with no gate battery needed. |
 
 ## External Timing Systems
 
