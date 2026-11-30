@@ -101,7 +101,7 @@ Amazon links are affiliate links that help support the SlapRF application develo
 Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT Bill of Materials Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C5 gate timer:
 Part Purpose Example Source Est. Cost XIAO ESP32-C5 Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (includes snap-on U.FL antenna). Seeed Studio Amazon $6.90 5 V USB-C BEC Steps down 3S-6S LiPo voltage to regulated 5 V USB-C power. SpeedyBee BEC XT60 USB-C BEC $8 - $20 Short USB-C Cable Short USB-C PD cable connecting the 5 V BEC output to the XIAO ESP32-C5. Short USB-C $5 - $9 3S-6S LiPo Pack Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). Tattu 850mAh 3S $15 Amazon links are affiliate links that help support the SlapRF application development.
 Important Always power the timer through a regulated 5 V USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under 100 mA at 5 V, so a 650 mAh 3S LiPo pack runs a gate timer for roughly 8 hours.">
-	<meta itemprop="wordCount" content="1987">
+	<meta itemprop="wordCount" content="2015">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Parts &amp; Assembly">
 	<meta name="twitter:description" content="Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts with no soldering or custom PCBs required, and fits inside a compact 3D-printed case for field durability.
@@ -1041,14 +1041,14 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 	</thead>
 	<tbody>
 			<tr>
-					<td style="text-align: left">ESP32-C5-WIFI6-KIT</td>
-					<td style="text-align: left">Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C. Order the <strong><code>-U</code> external <code>U.FL</code> antenna model</strong> (ships with an external antenna; avoid the PCB-antenna version for field gates).</td>
-					<td style="text-align: left"><a href="https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm" target="_blank" rel="noopener">Waveshare<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left">ESP32-C5-WIFI6-KIT (-U)</td>
+					<td style="text-align: left">Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered <code>-U</code> model with included external <code>2.4 / 5 GHz</code> <code>U.FL</code> antenna).</td>
+					<td style="text-align: left"><a href="https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455" target="_blank" rel="noopener">Waveshare (-U)<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a><br/><a href="https://www.amazon.com/s?k=Waveshare&#43;ESP32-C5-WIFI6-KIT&#43;Antenna&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a><br/><a href="https://www.amazon.com/s?k=Waveshare&#43;ESP32-C5-WIFI6-KIT-N32R8-U&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon (-U)<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
-					<td style="text-align: right">$9.99</td>
+					<td style="text-align: right">$11.99</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">5 V USB-C BEC</td>
@@ -1080,12 +1080,12 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 </table>
 <p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 <div
-  data-alert="important" class="hextra-alert"
+  data-alert="warning" class="hextra-alert"
 >
-  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Important</span>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg><span class="hextra-alert-title-text">Warning</span>
   </p>
 
-  <div class="hextra-alert-content"><p>Always power the timer through a regulated <code>5 V</code> (<code>&gt;= 500 mA</code>) USB-C BEC plugged into the <strong><code>USB</code></strong> port (never connect raw LiPo voltage straight to <code>5V</code> or <code>3V3</code>). One Waveshare ESP32-C5-WIFI6-KIT draws roughly <code>100 mA</code> average with <code>+20 dBm</code> <code>2.4 GHz</code> transmit peaks up to <code>350 mA</code>, so a <code>500 mA</code>+ BEC keeps the <code>3.3 V</code> rail steady.</p></div>
+  <div class="hextra-alert-content"><p><strong>Order the <code>-U</code> external-antenna version (<code>ESP32-C5-WIFI6-KIT-N32R8-U</code>), not the PCB-antenna version.</strong> Waveshare also sells an older PCB-antenna variant without a <code>U.FL</code> connector (<code>N16R4</code> / <code>N16R8</code> / <code>N32R8</code> without <code>-U</code>). If you already own the PCB-antenna board, it still runs the same SlapRF firmware fine, <strong>but do not buy the PCB-antenna version if you are building from scratch</strong>. Always power the timer through a regulated <code>5 V</code> (<code>&gt;= 500 mA</code>) USB-C BEC plugged into the <strong><code>USB</code></strong> port (never connect raw LiPo voltage straight to <code>5V</code> or <code>3V3</code>).</p></div>
 </div>
 
 </div>
@@ -1142,10 +1142,10 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
-<p>Use this callout diagram to locate the native <strong><code>USB</code></strong> port (next to <code>RST</code>), the <code>WS2812</code> RGB status LED (<code>IO27</code>, centered between the two USB-C ports), the <code>BOOT</code> button (<code>GPIO28</code>), the <code>RESET</code> button (<code>RST</code>), and the 2.4 / 5 GHz module antenna on the Waveshare ESP32-C5-WIFI6-KIT:</p>
+<p>Use this callout diagram to locate the native <strong><code>USB</code></strong> port (next to <code>RST</code>), the <code>WS2812</code> RGB status LED (<code>IO27</code>, centered between the two USB-C ports), the <code>BOOT</code> button (<code>GPIO28</code>), the <code>RESET</code> button (<code>RST</code>), and the gold <code>U.FL</code> antenna socket (<code>ANT1</code>) on the <code>ESP32-C5-WROOM-1U</code> module:</p>
 <p class="doc-theme-img-wrap">
-  <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-board-guide.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" decoding="async" />
-  <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" decoding="async" />
+  <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-board-guide.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" decoding="async" />
 </p>
 
 </div>
@@ -1248,7 +1248,11 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
     KIT ---|&#34;Snap-on U.FL&#34;| Ant
   </pre>
 </div><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="attach-antenna--check-usb-port">Attach Antenna &amp; Check USB Port<span class="hx:absolute hx:-mt-20" id="attach-antenna--check-usb-port"></span>
-    <a href="#attach-antenna--check-usb-port" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Snap the included dual-band <code>U.FL</code> antenna onto the module socket before powering on (if you already own a standard PCB-antenna board for bench testing, no antenna assembly is needed). Always plug USB-C cables into the port labeled <strong><code>USB</code></strong> (next to <strong><code>RST</code></strong>), not <code>UART</code>.</p>
+    <a href="#attach-antenna--check-usb-port" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Align the included dual-band (<code>2.4 / 5 GHz</code>) <code>U.FL</code> antenna plug flat over the gold <code>ANT1</code> socket on the <code>ESP32-C5-WROOM-1U</code> module and press straight down until it clicks into place (if you already own the older PCB-antenna board, skip antenna attachment). Always plug USB-C cables into the port labeled <strong><code>USB</code></strong> (next to <strong><code>RST</code></strong>), not <code>UART</code>.</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-antenna.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT U.FL Antenna Socket" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT U.FL Antenna Socket" decoding="async" />
+</p>
 <h3 data-hextra-search-id="flash-firmware">Flash Firmware<span class="hx:absolute hx:-mt-20" id="flash-firmware"></span>
     <a href="#flash-firmware" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its <strong><code>USB</code></strong> port (next to <strong><code>RST</code></strong>), open <strong>Flasher</strong> (or the <a href="../flashing/?board=waveshare_c5_wifi6_kit">Flashing Firmware</a> page), confirm <strong>Waveshare ESP32-C5-WIFI6-KIT</strong> is selected in Step 3, and flash its role (<code>H1</code> or <code>T1</code>-<code>T6</code>).</p>
 <h3 data-hextra-search-id="connect-power">Connect Power<span class="hx:absolute hx:-mt-20" id="connect-power"></span>
@@ -1323,7 +1327,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
-<p>Order the <strong>unsoldered</strong> version (<code>ESP32-C5-WIFI6-KIT-N16R8</code> or <code>-U</code> without pin headers) so the <code>25.4 x 61.4 mm</code> board fits flat inside compact snap-fit shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):</p>
+<p>Order the <strong>unsoldered</strong> <code>-U</code> version (<code>ESP32-C5-WIFI6-KIT-N32R8-U</code> without pin headers) so the <code>25.4 x 61.4 mm</code> board fits flat inside compact snap-fit shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):</p>
 <table>
 	<thead>
 			<tr>
@@ -1334,16 +1338,16 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
 	</thead>
 	<tbody>
 			<tr>
-					<td style="text-align: left">Built-In Antenna Case</td>
-					<td style="text-align: left">Slim snap-fit shell for the headerless <code>ESP32-C5-WIFI6-KIT</code> using its built-in PCB antenna, with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for bright <code>IO27</code> RGB visibility).</td>
-					<td style="text-align: left"><a href="https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case" target="_blank" rel="noopener">Printables #1648828<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left">External Antenna Case</td>
+					<td style="text-align: left">Recommended protective snap-fit enclosure for <code>-U</code> external-antenna builds with an external <code>SMA</code> antenna bulkhead mount and dual USB-C cutouts.</td>
+					<td style="text-align: left"><a href="https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo" target="_blank" rel="noopener">Printables #1847328<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
 			</tr>
 			<tr>
-					<td style="text-align: left">External Antenna Case</td>
-					<td style="text-align: left">Protective snap-fit enclosure for <code>-U</code> external-antenna builds with an external <code>SMA</code> antenna bulkhead mount and dual USB-C cutouts.</td>
-					<td style="text-align: left"><a href="https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo" target="_blank" rel="noopener">Printables #1847328<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+					<td style="text-align: left">Legacy PCB-Antenna Case</td>
+					<td style="text-align: left">Slim snap-fit shell for existing PCB-antenna <code>ESP32-C5-WIFI6-KIT</code> boards with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for <code>IO27</code> RGB visibility).</td>
+					<td style="text-align: left"><a href="https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case" target="_blank" rel="noopener">Printables #1648828<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
 </svg></a></td>
 			</tr>
@@ -1411,7 +1415,7 @@ Important Always power the timer through a regulated 5 V USB-C adapter (never co
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.61448696eca0d1c2bdd867b4ac9c124ea3036d45a13c4797ae9dbca737cd7db0.js" integrity="sha256-YUSGluyg0cK92Ge0rJwSTqMDbUWhPEeXrp28pzfNfbA="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.8e015b84f444daaaba969221511ed87a52dc3633418c15981ef43edaf41ed3be.js" integrity="sha256-jgFbhPRE2qq6lpIhUR7YelLcNjNBjBWYHvQ&#43;2vQe074="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script><script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" crossorigin="anonymous"></script>
 
 <template id="doc-mermaid-expand-btn-template">
