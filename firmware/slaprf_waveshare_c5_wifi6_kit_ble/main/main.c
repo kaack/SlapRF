@@ -382,19 +382,24 @@ static void hub_ble_run(void) {
         slaprf_sleep_until_us(t_beacon);
         slaprf_broadcast_hub_sync_beacon(beacon_seq++);
 
-        uint32_t id_fp;
-        bool id_on;
-        if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
-            hub_identify_frame_t f = {FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, id_on ? 1 : 0, 0};
-            f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
-            espnow_send(&f, sizeof(f));
-        }
-
         if (slaprf_ble_take_hello_due() || slaprf_now_us() >= next_hello) {
             hub_repeat_hellos();
             next_hello = slaprf_now_us() + HELLO_REPEAT_US;
         }
         slaprf_diag_service(); // Debug-page spectrum scan, if one was requested
+
+        uint32_t id_fp;
+        bool id_on;
+        if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+            // Send after Gap 0 Spoke TDMA slots (7.3..9.3 ms) and before Quiet BLE window (10.0 ms).
+            const int64_t t_id = t_beacon + 2450;
+            hub_listen_until(t_id);
+            slaprf_sleep_until_us(t_id);
+            hub_drain_rx();
+            hub_identify_frame_t f = {FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, id_on ? 1 : 0, 0};
+            f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
+            espnow_send(&f, sizeof(f));
+        }
 
         // Receive Gap 0 Spokes (7.3..9.8 ms), yield cleanly during Quiet BLE window (10.0..17.0 ms),
         // and receive Gap 1 Spokes (17.3..19.8 ms).

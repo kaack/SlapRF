@@ -367,6 +367,12 @@ static void hub_run(void) {
                 uint32_t id_fp;
                 bool id_on;
                 if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+                    // Wait until Gap 0 Spoke TDMA slots (Slots 2..4 at +300..+2300 us) finish TX
+                    // so half-duplex Spokes are back in 2.4 GHz RX when IDENTIFY goes on air.
+                    const int64_t t_id = t_gap + 2450;
+                    hub_listen_until(t_id);
+                    slaprf_sleep_until_us(t_id);
+                    hub_drain_rx();
                     hub_identify_frame_t f = { FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, id_on ? 1 : 0, 0 };
                     f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
                     espnow_send(&f, sizeof(f));

@@ -158,8 +158,8 @@ static void pair_nvs_clear(void) {
  * strobes while refreshes keep arriving (IDENTIFY_HOLD_US), so a lost "off" frame or a Hub that
  * goes away can never leave a Spoke strobing forever. */
 #define IDENTIFY_HOLD_US       1500000LL
-#define IDENTIFY_REFRESH_SF    10 // Superframes between Hub refreshes (10 x 20 ms = 200 ms)
-#define IDENTIFY_OFF_REPEATS   5  // Explicit "off" frames sent when switched off
+#define IDENTIFY_REFRESH_SF    5  // Superframes between Hub refreshes (5 x 20 ms = 100 ms)
+#define IDENTIFY_OFF_REPEATS   8  // Explicit "off" frames sent when switched off
 static volatile bool s_identify_local;
 static volatile int64_t s_identify_until_us;
 static volatile uint32_t s_identify_target_fp; // Hub: Spoke being identified (0 = none)

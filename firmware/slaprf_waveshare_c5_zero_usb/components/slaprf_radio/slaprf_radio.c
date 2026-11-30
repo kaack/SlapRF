@@ -196,7 +196,10 @@ void slaprf_reset_link_settings(void) {
 }
 
 static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-    if (len <= 0 || len > ESPNOW_MAX_FRAME) {
+    // Reject non-SlapRF ESP-NOW traffic (e.g. ELRS backpacks, WLED remotes, IoT sensors) up front
+    // so foreign broadcasts never pollute link stats or fill the RX queue.
+    if (len < 4 || len > ESPNOW_MAX_FRAME || data[0] != BEACON_MAGIC_0 ||
+        data[1] < 0x5AU || data[1] > 0x61U || xor8(data, (uint32_t)len - 1) != data[len - 1]) {
         return;
     }
     if (info && info->rx_ctrl) {
@@ -204,8 +207,7 @@ static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data,
         s_rx_rate = (uint8_t)info->rx_ctrl->rate;
         s_rx_format = (uint8_t)info->rx_ctrl->cur_bb_format;
     }
-    if ((len == 4 || len == 20) && data[0] == BEACON_MAGIC_0 && data[1] == BEACON_MAGIC_1 &&
-        xor8(data, (uint32_t)len - 1) == data[len - 1]) {
+    if ((len == 4 || len == 20) && data[1] == BEACON_MAGIC_1) {
         s_last_beacon_us = esp_timer_get_time();
         s_rx_beacons++;
         if (info && info->src_addr) {
