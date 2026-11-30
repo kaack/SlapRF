@@ -265,11 +265,13 @@ class TimerReaderPanel extends Component {
               <dd>${
                 s?.board === "waveshare_c5_zero"
                   ? `Waveshare ESP32-C5-Zero${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                  : s?.chip
-                    ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
-                    : r
-                      ? esc(r.chip)
-                      : "—"
+                  : s?.board === "waveshare_c5_wifi6_kit"
+                    ? `Waveshare ESP32-C5-WIFI6-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                    : s?.chip
+                      ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
+                      : r
+                        ? esc(r.chip)
+                        : "—"
               }</dd>
             </div>
             <div class="debug-kv-row">

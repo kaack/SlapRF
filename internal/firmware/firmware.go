@@ -6,7 +6,8 @@ import (
 )
 
 // SlapRF ships isolated per-board ESP-IDF projects under firmware/ (`slaprf_xiao_c5_usb`,
-// `slaprf_xiao_c5_ble`, `slaprf_waveshare_c5_zero_usb`, `slaprf_waveshare_c5_zero_ble`) that share
+// `slaprf_xiao_c5_ble`, `slaprf_waveshare_c5_zero_usb`, `slaprf_waveshare_c5_zero_ble`,
+// `slaprf_waveshare_c5_wifi6_kit_usb`, `slaprf_waveshare_c5_wifi6_kit_ble`) that share
 // the exact same 160-byte SLAPRF02 config block and over-the-air 2.4 GHz ESP-NOW protocol.
 
 const (
@@ -26,6 +27,14 @@ const (
 	// firmware/slaprf_waveshare_c5_zero_ble.
 	WaveshareC5ZeroBLEImageName = "slaprf-waveshare-c5-zero-ble.bin"
 
+	// WaveshareC5Wifi6KitUSBImageName is the merged USB Hub & Spoke flash image built from
+	// firmware/slaprf_waveshare_c5_wifi6_kit_usb.
+	WaveshareC5Wifi6KitUSBImageName = "slaprf-waveshare-c5-wifi6-kit-usb.bin"
+
+	// WaveshareC5Wifi6KitBLEImageName is the merged Bluetooth Hub flash image built from
+	// firmware/slaprf_waveshare_c5_wifi6_kit_ble.
+	WaveshareC5Wifi6KitBLEImageName = "slaprf-waveshare-c5-wifi6-kit-ble.bin"
+
 	// PoEBridgeImageName is the merged ESP32-P4 PoE Ethernet <-> USB Host bridge image built
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
 	PoEBridgeImageName = "slaprf-p4-poe-bridge.bin"
@@ -41,8 +50,9 @@ const (
 type TimerBoard string
 
 const (
-	BoardXiaoC5          TimerBoard = "xiao_c5"
-	BoardWaveshareC5Zero TimerBoard = "waveshare_c5_zero"
+	BoardXiaoC5              TimerBoard = "xiao_c5"
+	BoardWaveshareC5Zero     TimerBoard = "waveshare_c5_zero"
+	BoardWaveshareC5Wifi6Kit TimerBoard = "waveshare_c5_wifi6_kit"
 )
 
 // ParseTimerBoard normalizes a board identifier string, defaulting to BoardXiaoC5.
@@ -50,6 +60,8 @@ func ParseTimerBoard(s string) TimerBoard {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "waveshare_c5_zero", "waveshare-c5-zero", "c5_zero", "c5-zero":
 		return BoardWaveshareC5Zero
+	case "waveshare_c5_wifi6_kit", "waveshare-c5-wifi6-kit", "c5_wifi6_kit", "c5-wifi6-kit":
+		return BoardWaveshareC5Wifi6Kit
 	default:
 		return BoardXiaoC5
 	}
@@ -81,6 +93,8 @@ func ImageNames() []string {
 		BLEImageName,
 		WaveshareC5ZeroUSBImageName,
 		WaveshareC5ZeroBLEImageName,
+		WaveshareC5Wifi6KitUSBImageName,
+		WaveshareC5Wifi6KitBLEImageName,
 		PoEBridgeImageName,
 	}
 }
@@ -92,6 +106,8 @@ func OptionalImageNames() []string {
 		BLEImageName,
 		WaveshareC5ZeroUSBImageName,
 		WaveshareC5ZeroBLEImageName,
+		WaveshareC5Wifi6KitUSBImageName,
+		WaveshareC5Wifi6KitBLEImageName,
 		PoEBridgeImageName,
 	}
 }
@@ -106,6 +122,11 @@ func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
 			return WaveshareC5ZeroBLEImageName
 		}
 		return WaveshareC5ZeroUSBImageName
+	case BoardWaveshareC5Wifi6Kit:
+		if isBLE {
+			return WaveshareC5Wifi6KitBLEImageName
+		}
+		return WaveshareC5Wifi6KitUSBImageName
 	default:
 		if isBLE {
 			return BLEImageName
@@ -120,10 +141,14 @@ func ImageNameFor(role uint8, link HubLink) string {
 }
 
 func boardDownloadPrefix(board TimerBoard) string {
-	if ParseTimerBoard(string(board)) == BoardWaveshareC5Zero {
+	switch ParseTimerBoard(string(board)) {
+	case BoardWaveshareC5Zero:
 		return "slaprf-waveshare-c5-zero"
+	case BoardWaveshareC5Wifi6Kit:
+		return "slaprf-waveshare-c5-wifi6-kit"
+	default:
+		return "slaprf-xiao-c5"
 	}
-	return "slaprf-xiao-c5"
 }
 
 // PatchImageForBoard stamps cfg into base for the given board and Hub link.

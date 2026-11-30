@@ -5,6 +5,8 @@ import {
   FIRMWARE_BLE_IMAGE_NAME,
   FIRMWARE_IMAGE_NAME,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
   firmwareImageNameFor,
@@ -39,6 +41,8 @@ function stubFirmwareFetch(opts: {
   bleContentType?: string;
   waveshareUsb?: Uint8Array | null;
   waveshareBle?: Uint8Array | null;
+  waveshareKitUsb?: Uint8Array | null;
+  waveshareKitBle?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -69,6 +73,22 @@ function stubFirmwareFetch(opts: {
       if (opts.waveshareUsb !== undefined) log.push({ url, method });
       if (!opts.waveshareUsb) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.waveshareUsb, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME)) {
+      if (opts.waveshareKitBle !== undefined) log.push({ url, method });
+      if (!opts.waveshareKitBle) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareKitBle, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME)) {
+      if (opts.waveshareKitUsb !== undefined) log.push({ url, method });
+      if (!opts.waveshareKitUsb) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareKitUsb, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -122,9 +142,13 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME);
+    expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("poe_bridge")).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
     expect(firmwareImageUrlFor("hub", "ble")).toBe("./firmware/slaprf-xiao-c5-ble.bin");
     expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_zero")).toBe("./firmware/slaprf-waveshare-c5-zero-ble.bin");
+    expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_wifi6_kit")).toBe("./firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin");
     expect(firmwareImageUrlFor("spoke", "ble")).toBe("./firmware/slaprf-xiao-c5.bin");
     expect(firmwareImageUrlFor("poe_bridge")).toBe("./firmware/slaprf-p4-poe-bridge.bin");
     resetPoeBridgeFirmwareImageProbe();
@@ -136,8 +160,25 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     const store = makeStore({ simulatorRunning: false, timers: [] });
     bindSimSerialStore(store);
 
-    const stub = stubFirmwareFetch({ waveshareUsb: base, waveshareBle: base });
+    const stub = stubFirmwareFetch({
+      waveshareUsb: base,
+      waveshareBle: base,
+      waveshareKitUsb: base,
+      waveshareKitBle: base,
+    });
     try {
+      const kitSpoke = await buildOrPatchFirmwareBin({
+        role: "spoke",
+        timerLabel: "T2",
+        fingerprint: "55667788",
+        board: "waveshare_c5_wifi6_kit",
+        antennaMode: "external",
+      });
+      expect(kitSpoke.filename).toBe(`slaprf-waveshare-c5-wifi6-kit-T2-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedKit = parseSlaprfConfigBlock(kitSpoke.bytes)!;
+      expect(parsedKit.role).toBe("spoke");
+      expect(parsedKit.antennaMode).toBe("ceramic"); // WIFI6-KIT has fixed RF path (hasAntennaSwitch = false)
+
       const extSpoke = await buildOrPatchFirmwareBin({
         role: "spoke",
         timerLabel: "T3",

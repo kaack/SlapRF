@@ -21,6 +21,7 @@ import {
   flashXiaoC5OverWebSerial,
   getTimerBoardSpec,
   isWebSerialSupported,
+  parseTimerBoard,
   probeBleFirmwareImage,
   probeBoardFirmwareImage,
   probePoeBridgeFirmwareImage,
@@ -70,9 +71,7 @@ function storeHubLink(link: HubLink): void {
 
 function loadStoredBoard(): TimerBoard {
   try {
-    return window.localStorage.getItem(BOARD_STORAGE_KEY) === "waveshare_c5_zero"
-      ? "waveshare_c5_zero"
-      : "xiao_c5";
+    return parseTimerBoard(window.localStorage.getItem(BOARD_STORAGE_KEY));
   } catch {
     return "xiao_c5";
   }
@@ -143,6 +142,10 @@ export class TimerFlasher extends Component {
   private waveshareUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-Zero Bluetooth Hub image is served (null while the probe is running). */
   private waveshareBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-WIFI6-KIT USB image is served (null while the probe is running). */
+  private waveshareKitUsbImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-WIFI6-KIT Bluetooth Hub image is served (null while the probe is running). */
+  private waveshareKitBleImageAvailable: boolean | null = null;
   /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
   private busy = false;
@@ -315,8 +318,7 @@ export class TimerFlasher extends Component {
         return;
       }
       if (target.matches("[data-firmware-board]")) {
-        const nextBoard: TimerBoard =
-          (target as HTMLSelectElement).value === "waveshare_c5_zero" ? "waveshare_c5_zero" : "xiao_c5";
+        const nextBoard: TimerBoard = parseTimerBoard((target as HTMLSelectElement).value);
         if (nextBoard !== this.board) {
           this.board = nextBoard;
           storeBoard(nextBoard);
@@ -364,6 +366,22 @@ export class TimerFlasher extends Component {
     void probeBoardFirmwareImage("waveshare_c5_zero", "ble").then((ok) => {
       if (disposed) return;
       this.waveshareBleImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_wifi6_kit", "usb").then((ok) => {
+      if (disposed) return;
+      this.waveshareKitUsbImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_wifi6_kit", "ble").then((ok) => {
+      if (disposed) return;
+      this.waveshareKitBleImageAvailable = ok;
       if (!this.busy) {
         this.slideDir = "none";
         this.render();
@@ -492,7 +510,9 @@ export class TimerFlasher extends Component {
   }
 
   private get currentBleImageAvailable(): boolean | null {
-    return this.board === "waveshare_c5_zero" ? this.waveshareBleImageAvailable : this.bleImageAvailable;
+    if (this.board === "waveshare_c5_zero") return this.waveshareBleImageAvailable;
+    if (this.board === "waveshare_c5_wifi6_kit") return this.waveshareKitBleImageAvailable;
+    return this.bleImageAvailable;
   }
 
   /** Hub link actually used for the next flash: Bluetooth only for a Hub when the selected board's BLE image exists. */
@@ -526,8 +546,8 @@ export class TimerFlasher extends Component {
     this.deviceKind = "timer";
     this.timerRole = info.role;
     this.timerLabel = this.normalizeLabelForRole(info.timerLabel || "", info.role);
-    if (info.status?.board === "waveshare_c5_zero") {
-      this.board = "waveshare_c5_zero";
+    if (info.status?.board === "waveshare_c5_zero" || info.status?.board === "waveshare_c5_wifi6_kit") {
+      this.board = info.status.board;
       storeBoard(this.board);
     } else if (info.status && !info.status.board) {
       this.board = "xiao_c5";
@@ -1310,7 +1330,9 @@ export class TimerFlasher extends Component {
             <span class="flasher-field-help">${
               this.board === "waveshare_c5_zero"
                 ? "Waveshare ESP32-C5-Zero firmware (WS2812 RGB + GPIO26 RF switch)."
-                : "Official firmware for Seeed Studio XIAO ESP32-C5."
+                : this.board === "waveshare_c5_wifi6_kit"
+                  ? "Waveshare ESP32-C5-WIFI6-KIT firmware (WS2812 RGB · use USB port next to RST)."
+                  : "Official firmware for Seeed Studio XIAO ESP32-C5."
             }</span>
           </div>
         </div>
@@ -1341,9 +1363,11 @@ export class TimerFlasher extends Component {
     const bleHub = isHub && this.effectiveHubLink === "ble";
     const boardMissing =
       !isBridge &&
-      this.board === "waveshare_c5_zero" &&
       !isSimulatedUsbMode() &&
-      (bleHub ? this.waveshareBleImageAvailable === false : this.waveshareUsbImageAvailable === false);
+      ((this.board === "waveshare_c5_zero" &&
+        (bleHub ? this.waveshareBleImageAvailable === false : this.waveshareUsbImageAvailable === false)) ||
+        (this.board === "waveshare_c5_wifi6_kit" &&
+          (bleHub ? this.waveshareKitBleImageAvailable === false : this.waveshareKitUsbImageAvailable === false)));
     const imageMissing = bridgeMissing || boardMissing;
     const baseLinkSummary = isBridge
       ? "USB-A ↔ PoE Ethernet (:5480)"

@@ -1060,7 +1060,10 @@ export class SimulatedSerialPort implements SerialPortLike {
       st.customFreqs = null;
       st.defaultAnt = parsed.antennaMode === "external" ? "external" : "ceramic";
       st.antOverride = undefined;
-      if (parsed.antennaMode === "external" || new TextDecoder().decode(img).includes("waveshare_c5_zero")) {
+      const decodedImg = new TextDecoder().decode(img);
+      if (decodedImg.includes("waveshare_c5_wifi6_kit")) {
+        st.board = "waveshare_c5_wifi6_kit";
+      } else if (parsed.antennaMode === "external" || decodedImg.includes("waveshare_c5_zero")) {
         st.board = "waveshare_c5_zero";
       } else {
         st.board = undefined;
