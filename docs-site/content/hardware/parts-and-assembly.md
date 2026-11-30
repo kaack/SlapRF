@@ -14,10 +14,12 @@ Use the parts and example sources below to build a DIY Seeed Studio XIAO ESP32-C
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| XIAO ESP32-C5 | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (includes snap-on U.FL antenna). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | \$6.90 |
-| 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
+| XIAO ESP32-C5 | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (includes snap-on U.FL antenna). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html)<br/>[Amazon](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20) | \$6.90 |
+| 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C PD cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack or low-current USB power bank works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` USB-C adapter (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws under `100 mA` at `5 V`, so a `650 mAh` 3S LiPo pack runs a gate timer for roughly 8 hours.
@@ -28,11 +30,13 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm) | \$6.99 |
-| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna) | \$3 - \$6 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
+| ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
+| IPEX-1 Antenna | Optional external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for higher gate sensitivity than the built-in ceramic antenna. | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna&tag=oneeyefpv-20) | \$3 - \$6 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
@@ -43,10 +47,12 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or `-U` external-antenna model). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm) | \$9.99 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.google.com/search?tbm=shop&q=SpeedyBee+Goggles+BEC)<br/>[AOKoda XT60](https://www.google.com/search?tbm=shop&q=AOKoda+XT60+to+USB+Converter) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.google.com/search?tbm=shop&q=Tattu+850mAh+3S+XT60+LiPo) | \$15 |
+| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered PCB-antenna or `-U` external-antenna model). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$9.99 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 > [!IMPORTANT]
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.

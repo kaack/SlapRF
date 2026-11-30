@@ -13,11 +13,13 @@ The PoE Bridge and Hub `H1` draw under `2 W` combined, so any standard `802.3af`
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-WIFI6-POE-ETH | Bridges Hub `H1` on USB-A to `100 Mbps` Ethernet with integrated onboard `802.3af` PoE power (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/)<br/>[Board Docs](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH) | \$25 - \$30 |
+| ESP32-P4-WIFI6-POE-ETH | Bridges Hub `H1` on USB-A to `100 Mbps` Ethernet with integrated onboard `802.3af` PoE power (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/?tag=oneeyefpv-20)<br/>[Board Docs](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH) | \$25 - \$30 |
 | ESP32-C5 Gate Timer | Hub `H1` timer at the Start / Finish gate (`XIAO ESP32-C5`, `ESP32-C5-Zero`, or `ESP32-C5-WIFI6-KIT` flashed as a USB Hub). | [Parts & Assembly](../parts-and-assembly/) | \$6.90 - \$9.99 |
-| Short USB-A to USB-C | Data cable connecting the bridge's USB-A port to Hub `H1` (`USB` port on `C5-WIFI6-KIT`). | [USB-A to USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable) | \$5 - \$8 |
-| 802.3af PoE Switch / Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector) | \$15 - \$28 |
-| Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable) | \$10 - \$25 |
+| Short USB-A to USB-C | Data cable connecting the bridge's USB-A port to Hub `H1` (`USB` port on `C5-WIFI6-KIT`). | [USB-A to USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable&tag=oneeyefpv-20) | \$5 - \$8 |
+| 802.3af PoE Switch / Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
+| Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support OneEyeFPV and SlapRF at no extra cost to you. As an Amazon Associate, I earn from qualifying purchases.</p>
 
 ## Setup
 
