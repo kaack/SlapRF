@@ -61,9 +61,19 @@ func (e *Engine) ProvisionGate(req ProvisionRequest) (uint8, error) {
 				}
 				e.usbLabels[fingerprint] = timerLabel
 			}
+		} else if timerLabel != "" {
+			// Authoritative label burned into the board's SLAPRF02 config block (announced via
+			// JOIN / HELLO / STATUS?): keep usbLabels in sync so boards reflashed on another
+			// host immediately show their new label (e.g. H1 -> T1 or T1 -> T3).
+			if e.usbLabels != nil {
+				e.usbLabels[fingerprint] = timerLabel
+			}
 		} else if e.usbLabels != nil {
 			if usbLabel, ok := e.usbLabels[fingerprint]; ok && usbLabel != "" {
-				timerLabel = usbLabel
+				isHubStyle := len(usbLabel) == 2 && (usbLabel[0] == 'H' || usbLabel[0] == 'h') && usbLabel[1] >= '1' && usbLabel[1] <= '9'
+				if (role == "hub") == isHubStyle || role == "hub" {
+					timerLabel = usbLabel
+				}
 			}
 		}
 	}

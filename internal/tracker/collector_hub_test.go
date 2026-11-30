@@ -187,3 +187,35 @@ func TestSimulatorEngineUsesCollectorHubModel(t *testing.T) {
 		}
 	}
 }
+
+func TestReflashedHubBecomesSpokeUpdatesTimerLabel(t *testing.T) {
+	e := NewRealEngine()
+
+	// Board C5670001 is first provisioned over USB on this host as Hub "H1".
+	if _, err := e.ProvisionGate(ProvisionRequest{
+		Role:         "hub",
+		Label:        "H1",
+		Fingerprint:  "C5670001",
+		FromHubHello: false,
+	}); err != nil {
+		t.Fatalf("provision initial hub: %v", err)
+	}
+
+	// Another board C52E4001 becomes the new Hub "H1", while C5670001 (reflashed on another
+	// machine as Spoke "T1") joins wirelessly via Hub HELLO.
+	if _, err := e.RegisterTimerHello("C52E4001", true, "H1"); err != nil {
+		t.Fatalf("register new hub: %v", err)
+	}
+	spokeID, err := e.RegisterTimerHello("C5670001", false, "T1")
+	if err != nil {
+		t.Fatalf("register reflashed spoke: %v", err)
+	}
+	if spokeID == 1 {
+		t.Fatalf("expected spoke ID != 1, got %d", spokeID)
+	}
+	for _, tm := range e.DetectedTimersSnapshot() {
+		if tm.Fingerprint == "C5670001" && tm.TimerLabel != "T1" {
+			t.Fatalf("expected reflashed spoke C5670001 to update TimerLabel to T1, got %q", tm.TimerLabel)
+		}
+	}
+}
