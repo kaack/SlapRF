@@ -1,6 +1,6 @@
 # SlapRF E2E Verification Suite (`e2e/`)
 
-Pure-Go end-to-end verification & regression harness covering **84 tests** (**22 in-browser WASM HTTP API & E2E race format tests** + **52 single-component UI unit tests** + **10 full-stack workflow scenarios**) using `github.com/playwright-community/playwright-go` (`v0.5700.1`, zero Node.js / npm dependencies).
+Pure-Go end-to-end verification & regression harness covering **84 tests** (**22 in-browser WASM HTTP API & E2E race format tests** + **52 single-component UI unit tests** + **10 full-stack workflow scenarios**) using `github.com/mxschmitt/playwright-go` (`v0.6401.0`, zero Node.js / npm dependencies).
 
 Runs automatically in GitHub Actions ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml)) on pushes/PRs to `main` and as a mandatory release gate in [`.github/workflows/release.yml`](../.github/workflows/release.yml) and [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) before any Portable binary or GitHub Pages update (`slaprf.app`) is published.
 
@@ -67,7 +67,7 @@ Runs automatically in GitHub Actions ([`.github/workflows/verify.yml`](../.githu
 
 ### Inspecting a Playwright Trace
 ```powershell
-go run github.com/playwright-community/playwright-go/cmd/playwright@v0.5700.1 show-trace .\test-results\<run-id>\<TestName>\trace.zip
+go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 show-trace .\test-results\<run-id>\<TestName>\trace.zip
 ```
 
 ## Covered Tests (84 Total)

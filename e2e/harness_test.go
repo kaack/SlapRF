@@ -1444,7 +1444,7 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
 		imgHref := baseDir + r.ScreenshotRel
 		traceHref := baseDir + r.TraceRel
 		traceAbs := filepath.Join(suiteRunDir, r.DirName, "trace.zip")
-		traceCmd := fmt.Sprintf("go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.5700.1 show-trace %q", traceAbs)
+		traceCmd := fmt.Sprintf("go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 show-trace %q", traceAbs)
 
 		var errHtml strings.Builder
 		if len(r.PageErrors) > 0 || len(r.ConsoleErrors) > 0 {

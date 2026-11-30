@@ -34,7 +34,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/playwright-community/playwright-go"
+	"github.com/mxschmitt/playwright-go"
 
 	"slaprf/internal/portable"
 	"slaprf/internal/tutorialspec"

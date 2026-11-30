@@ -62,7 +62,7 @@ gh --version && gh auth status
 
 ## 2. Playwright E2E Verification Dependencies (`e2e/`)
 
-`e2e/` uses `playwright-go` (`v0.5700.1`, Playwright `1.57.0`) and requires a `node` binary on `PATH` plus Playwright's Chromium build:
+`e2e/` uses `playwright-go` (`v0.6401.0`, Playwright `1.64.1`) and requires a `node` binary on `PATH` plus Playwright's Chromium build:
 ```bash
 go run github.com/mxschmitt/playwright-go/cmd/playwright install chromium
 # On Linux CI/servers, include OS shared libraries:
