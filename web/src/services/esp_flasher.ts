@@ -94,7 +94,7 @@ const FLASH_BLOCK_SIZE = 1024; // ESP32C5ROM.FLASH_WRITE_SIZE = 0x400 (1024 byte
 const ESP_IMAGE_MAGIC = 0xe9;
 
 /** Current firmware build (firmware/slaprf_xiao_c5_usb). */
-export const LATEST_FIRMWARE_VERSION = "v0.1.6";
+export const LATEST_FIRMWARE_VERSION = "v0.1.7";
 
 /** Default USB firmware image, built from firmware/slaprf_xiao_c5_usb and served next to the app. */
 export const FIRMWARE_IMAGE_URL = "./firmware/slaprf-xiao-c5.bin";
