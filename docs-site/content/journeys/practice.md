@@ -32,17 +32,17 @@ Open **Practice**, select or create a practice session, and open its **Track** t
 - Choose **AI** or **DSP** in the **Crossing detector** card. **AI** uses the pre-trained **`SlapRF Base (1P)`** model with no dBm threshold setup. **DSP** uses traditional `Enter` and `Exit` dBm hysteresis thresholds.
 - Adjust track-wide or per-timer **Timing rules** (`Min lap time`, `Max lap time`, `Min crossing time`, and `Beep on crossing`) if needed. Each practice session stores its own track layout and timing rules independently.
 
-### Fly (and Calibrate if Using DSP)
+### Start Flying
 
 Open **Pilots** in your **Practice** session to assign active pilot channels, tap **Start**, and fly:
 - **In AI mode**: Arm your quad and fly through the Start / Finish gate. `SlapRF Base` detects gate crossings immediately with no threshold calibration. You can later fine-tune or train custom models in **Review** and **AI Training** (see [AI Crossing Detection & Training](../ai-crossing-detection)).
-- **In DSP mode**: Switch to **Signals**, fly 2 to 3 passes through the Start / Finish gate at race speed, select your gate timer, and tap **Calibrate**. SlapRF inspects your recorded peaks and noise floor and sets the `Enter` and `Exit` dBm levels automatically.
+- **In DSP mode**: Fly laps as normal. SlapRF runs automatic calibration in the background that learns from your passes as you fly more laps and calibrates itself, so you do not need to calibrate anything manually.
 
 {{% /steps %}}
 
 ## DSP Threshold Tuning
 
-If you select **DSP** in **Track -> Crossing detector**, most setups need no manual adjustment after tapping **Calibrate**. To adjust a specific gate manually, select its timer chip in **Signals** and open **Fine-tune**:
+In **DSP** mode, SlapRF calibrates `Enter` and `Exit` crossing thresholds automatically in the background as you fly more laps, so no manual calibration is needed. If you want to adjust the `Enter` and `Exit` crossing thresholds manually, open the **Signals** tab within the **Practice** page, select your timer chip, and open **Fine-tune**:
 
 | Parameter | Adjustment Guide |
 | :--- | :--- |
@@ -50,7 +50,7 @@ If you select **DSP** in **Track -> Crossing detector**, most setups need no man
 | Exit Threshold (`dBm`) | Signal level that closes the crossing window (`6` to `12 dBm` below Enter prevents double-triggers). |
 | Min Lap Time (`s`) | Minimum seconds between consecutive valid laps for the same pilot. |
 
-Any timer with custom threshold or timing overrides displays a sky-blue indicator in **Signals** and **Track**. Tap **Clear calibration** on that timer at any time to restore default values.
+Any timer with custom threshold or timing overrides displays a sky-blue indicator in **Signals** and **Track**. Tap **Clear calibration** on that timer in **Signals** at any time to restore default values.
 
 ## Audio Callouts
 
