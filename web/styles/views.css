@@ -4820,96 +4820,71 @@ html[data-theme="light"] .scope-tune-custom-icon {
   cursor: default;
   text-decoration: none;
 }
-.flasher-ant-prompt-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10020;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(7, 10, 16, 0.72);
-  backdrop-filter: blur(4px);
-}
-.flasher-ant-prompt-card {
-  width: min(460px, 100%);
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-1);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
-  overflow: hidden;
-}
-.flasher-ant-prompt-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--border);
-}
-.flasher-ant-prompt-head h4 {
-  margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--text-1);
-}
-.flasher-ant-prompt-body {
+.flasher-ant-choice-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
 }
-.flasher-ant-prompt-lead {
-  margin: 0 0 2px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.flasher-ant-prompt-option {
+.flasher-ant-choice-row {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 11px;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm, 8px);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-2);
-  color: var(--text-1);
+  color: var(--text);
+  font-family: inherit;
   text-align: left;
-  font: inherit;
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
-.flasher-ant-prompt-option:hover {
+.flasher-ant-choice-row:hover {
   border-color: var(--border-strong);
 }
-.flasher-ant-prompt-option.is-selected {
+.flasher-ant-choice-row.is-selected {
   border-color: var(--text-2);
   background: var(--surface-3);
 }
-.flasher-ant-prompt-opt-top {
+.flasher-ant-choice-radio {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  background: var(--bg);
+  position: relative;
+  box-sizing: border-box;
+}
+.flasher-ant-choice-row.is-selected .flasher-ant-choice-radio {
+  border-color: var(--text);
+}
+.flasher-ant-choice-row.is-selected .flasher-ant-choice-radio::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.flasher-ant-choice-copy {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 8px;
-  font-size: 13px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.flasher-ant-choice-copy strong {
+  font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
 }
-.flasher-ant-prompt-opt-desc {
-  font-size: 11.75px;
+.flasher-ant-choice-copy span {
+  font-size: 13px;
   line-height: 1.45;
-  color: var(--text-3);
-}
-.flasher-ant-prompt-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 11px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-2);
+  color: var(--text-2);
 }
 .gate-id-row {
   display: flex;
@@ -11424,6 +11399,9 @@ tr.is-away-pilot td {
 }
 .slaprf-modal-msg p {
   margin: 0;
+}
+.slaprf-modal-msg strong {
+  color: var(--text);
 }
 .slaprf-modal-msg p + p {
   margin-top: 8px;

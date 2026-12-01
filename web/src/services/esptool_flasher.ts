@@ -832,6 +832,7 @@ async function openSession(
 }
 
 function friendlyError(err: unknown): Error {
+  if (isUnknownEspBoardError(err)) return err;
   const msg = err instanceof Error ? err.message : String(err);
   if (/USB permission denied/i.test(msg)) {
     return new Error("USB access was declined. Tap again and choose OK on the USB permission prompt.");
@@ -939,6 +940,21 @@ export interface DetectedHardwareBoard {
   reason: string;
 }
 
+export class UnknownEspBoardError extends Error {
+  public readonly isUnknownEspBoard = true;
+  constructor(message = "Could not automatically identify this ESP32-C5 board model.") {
+    super(message);
+    this.name = "UnknownEspBoardError";
+  }
+}
+
+export function isUnknownEspBoardError(err: unknown): err is UnknownEspBoardError {
+  return (
+    err instanceof UnknownEspBoardError ||
+    Boolean(err && typeof err === "object" && (err as { isUnknownEspBoard?: boolean }).isUnknownEspBoard === true)
+  );
+}
+
 const KNOWN_STATUS_BOARDS = new Set<string>([
   "xiao_c5",
   "waveshare_c5_zero",
@@ -1043,41 +1059,39 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
   //   - Waveshare ESP32-C5-MINI-KIT uses `ESP32-C5-MINI-1-N4` / `-1U-N4` (`efuseFlashCap === 0` external module
   //     4 MB SPI flash, `efuseTemp === 0` N-grade, internal `100k + 200nF` `BAT_ADC` divider on `GPIO6`).
   if (
-    probe.efuseFlashCap === 0 ||
-    probe.gpio6PullupHigh === false ||
-    (probe.gpio6PullupHigh == null && probe.efuseTemp === 0 && flashMB === 4)
+    flashMB === 4 &&
+    (probe.efuseFlashCap === 0 ||
+      probe.gpio6PullupHigh === false ||
+      (probe.gpio6PullupHigh == null && probe.efuseTemp === 0 && probe.efuseFlashCap !== undefined))
   ) {
     const spec = getTimerBoardSpec("waveshare_c5_mini_kit");
     return {
       board: "waveshare_c5_mini_kit",
       boardName: spec.name,
-      flashMB: flashMB || 4,
+      flashMB: 4,
       source: "rom_probe",
       reason: probe.efuseFlashCap === 0 ? "4 MB module flash (ESP32-C5-MINI-1)" : "4 MB flash · MINI-KIT signature",
     };
   }
 
-  if (flashMB === 4 || probe.efuseFlashCap === 1) {
-    const board: TimerBoard =
-      probe.efuseTemp === 0 && probe.gpio6PullupHigh !== true ? "waveshare_c5_mini_kit" : "waveshare_c5_zero";
-    const spec = getTimerBoardSpec(board);
+  if (
+    (flashMB === 4 || (flashMB === 0 && probe.efuseFlashCap === 1)) &&
+    probe.efuseFlashCap === 1 &&
+    (probe.efuseTemp === 1 || probe.gpio6PullupHigh === true)
+  ) {
+    const spec = getTimerBoardSpec("waveshare_c5_zero");
     return {
-      board,
+      board: "waveshare_c5_zero",
       boardName: spec.name,
       flashMB: 4,
       source: "rom_probe",
-      reason: probe.efuseFlashCap === 1 ? "4 MB embedded flash (ESP32-C5HF4)" : `4 MB flash · ${spec.shortName}`,
+      reason: "4 MB embedded flash (ESP32-C5HF4)",
     };
   }
 
-  const fallback = getTimerBoardSpec("xiao_c5");
-  return {
-    board: "xiao_c5",
-    boardName: fallback.name,
-    flashMB: flashMB || 8,
-    source: "rom_probe",
-    reason: "ESP32-C5 default",
-  };
+  throw new UnknownEspBoardError(
+    `Could not automatically identify this ESP32-C5 board${flashMB ? ` (${flashMB} MB flash)` : ""}.`
+  );
 }
 
 async function probeHardwareBoardInSession(
@@ -1267,7 +1281,8 @@ export async function flashXiaoC5WithEsptool(
   imageSource: FlashImageSource,
   label: string,
   onProgress: ProgressCallback,
-  keepFingerprint: boolean
+  keepFingerprint: boolean,
+  requireKnownBoard = false
 ): Promise<FlashResult | null> {
   const emit = (stage: FlashProgress["stage"], percent: number, detail: string) =>
     onProgress({ stage, percent, detail } as FlashProgress);
@@ -1320,8 +1335,22 @@ export async function flashXiaoC5WithEsptool(
         : existing?.status && !existing.status.board
           ? "xiao_c5"
           : undefined;
-    detectedBoard = await probeHardwareBoardInSession(session, existingStatusBoard);
-    boardDisplayName = detectedBoard.boardName;
+    try {
+      detectedBoard = await probeHardwareBoardInSession(session, existingStatusBoard);
+      boardDisplayName = detectedBoard.boardName;
+    } catch (probeErr) {
+      if (!requireKnownBoard && isUnknownEspBoardError(probeErr)) {
+        detectedBoard = {
+          board: "xiao_c5",
+          boardName: "ESP32-C5",
+          flashMB: 0,
+          source: "rom_probe",
+          reason: "Manual firmware selection",
+        };
+      } else {
+        throw probeErr;
+      }
+    }
 
     let image: Uint8Array;
     if (typeof imageSource === "function") {

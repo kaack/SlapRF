@@ -1,5 +1,6 @@
 import { downloadBinaryFile, isAndroidHostApp } from "../core/android_bridge";
 import { Component } from "../core/component";
+import { openCustomSelect } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { subscribeAppTheme } from "../core/theme";
@@ -38,6 +39,7 @@ import {
   flasherUsesWebSerial,
   hasBrowserWebSerial,
   isBackendRawWebSerialPort,
+  isUnknownEspBoardError,
   readIdentityOverWebSerial,
 } from "../services/esptool_flasher";
 import { createBackendPortHandle, isSimulatedUsbMode, pickUsbPort } from "../services/sim_serial_port";
@@ -595,6 +597,11 @@ export class TimerFlasher extends Component {
         this.lastSuccessMsg = `Detected ${spec.name}.`;
       }
     } catch (err) {
+      if (isUnknownEspBoardError(err)) {
+        this.errorMsg = null;
+        this.showUndetectedBoardModal();
+        return;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       if (!/No port selected|aborted|cancelled/i.test(msg)) {
         this.errorMsg = msg;
@@ -606,66 +613,90 @@ export class TimerFlasher extends Component {
     }
   }
 
+  private getModalMountParent(): HTMLElement {
+    const rootNode = this.el.getRootNode();
+    return rootNode instanceof ShadowRoot
+      ? rootNode.querySelector<HTMLElement>(".docs-flasher-theme-root") ?? document.body
+      : document.body;
+  }
+
   /**
    * Prompts the user at flash time when `Auto-detect` discovers a board with two physical antennas
    * (`Waveshare ESP32-C5-Zero`: onboard ceramic vs external U.FL / IPEX-1), defaulting to `ceramic`.
+   * Uses the standard `.slaprf-modal-backdrop` + `.slaprf-modal.card` structure and updates selection
+   * in place so touch / mobile view gestures never lose their DOM target.
    */
   private promptDualAntennaChoice(boardName: string): Promise<AntennaMode> {
-    const rootNode = this.el.getRootNode();
-    const mountParent: HTMLElement =
-      rootNode instanceof ShadowRoot
-        ? rootNode.querySelector<HTMLElement>(".docs-flasher-theme-root") ?? document.body
-        : document.body;
+    const mountParent = this.getModalMountParent();
 
     return new Promise<AntennaMode>((resolve, reject) => {
       let selected: AntennaMode = "ceramic";
       const backdrop = document.createElement("div");
-      backdrop.className = "flasher-ant-prompt-backdrop";
+      backdrop.className = "slaprf-modal-backdrop";
       backdrop.dataset.antennaPromptModal = "1";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+      backdrop.setAttribute("aria-label", "Choose Antenna");
 
-      const renderModal = () => {
-        backdrop.innerHTML = `
-          <div class="flasher-ant-prompt-card" role="dialog" aria-modal="true" aria-label="Choose antenna">
-            <div class="flasher-ant-prompt-head">
-              <h4>Choose Antenna</h4>
-              <button type="button" class="btn btn-sm btn-ghost" data-antenna-prompt-cancel="1" aria-label="Close">✕</button>
+      backdrop.innerHTML = `
+        <div class="slaprf-modal card" role="document">
+          <div class="slaprf-modal-head">
+            <div class="slaprf-modal-title-row">
+              <span class="slaprf-modal-icon">${icons.wifi(17)}</span>
+              <h3>Choose Antenna</h3>
             </div>
-            <div class="flasher-ant-prompt-body">
-              <p class="flasher-ant-prompt-lead">
-                Detected <strong>${esc(boardName)}</strong>. This board contains two antennas. Which antenna do you want to choose?
-              </p>
+            <button type="button" class="btn btn-ghost btn-xs" data-antenna-prompt-cancel="1" aria-label="Close">
+              ${icons.close(15)}
+            </button>
+          </div>
+          <div class="slaprf-modal-body">
+            <div class="slaprf-modal-msg">
+              <p>Detected <strong>${esc(boardName)}</strong>. This board contains two antennas. Which antenna do you want to use?</p>
+            </div>
+            <div class="flasher-ant-choice-list" role="radiogroup" aria-label="5.8 GHz antenna">
               <button
                 type="button"
                 role="radio"
-                aria-checked="${selected === "ceramic"}"
-                class="flasher-ant-prompt-option ${selected === "ceramic" ? "is-selected" : ""}"
+                aria-checked="true"
+                class="flasher-ant-choice-row is-selected"
                 data-antenna-prompt-pick="ceramic"
               >
-                <span class="flasher-ant-prompt-opt-top">
-                  <span>Onboard ceramic</span>
-                  <span class="badge">Default</span>
+                <span class="flasher-ant-choice-radio" aria-hidden="true"></span>
+                <span class="flasher-ant-choice-copy">
+                  <strong>Onboard Ceramic</strong>
+                  <span>Uses the built-in 2.4 / 5 GHz ceramic antenna on the board.</span>
                 </span>
-                <span class="flasher-ant-prompt-opt-desc">Built-in 2.4 / 5 GHz ceramic antenna on the board (no external cable required).</span>
               </button>
               <button
                 type="button"
                 role="radio"
-                aria-checked="${selected === "external"}"
-                class="flasher-ant-prompt-option ${selected === "external" ? "is-selected" : ""}"
+                aria-checked="false"
+                class="flasher-ant-choice-row"
                 data-antenna-prompt-pick="external"
               >
-                <span class="flasher-ant-prompt-opt-top">
-                  <span>External U.FL / IPEX</span>
-                  <span class="badge">Track recommended</span>
+                <span class="flasher-ant-choice-radio" aria-hidden="true"></span>
+                <span class="flasher-ant-choice-copy">
+                  <strong>External U.FL / IPEX</strong>
+                  <span>Uses an external 2.4 / 5 GHz antenna connected to the IPEX-1 socket.</span>
                 </span>
-                <span class="flasher-ant-prompt-opt-desc">External 2.4 / 5 GHz antenna connected to the IPEX-1 socket.</span>
               </button>
             </div>
-            <div class="flasher-ant-prompt-foot">
-              <button type="button" class="btn btn-sm btn-ghost" data-antenna-prompt-cancel="1">Cancel</button>
-              <button type="button" class="btn btn-sm" data-antenna-prompt-confirm="1">Continue &amp; Flash</button>
-            </div>
-          </div>`;
+          </div>
+          <div class="slaprf-modal-foot">
+            <button type="button" class="btn btn-ghost" data-antenna-prompt-cancel="1">Cancel</button>
+            <button type="button" class="btn btn-armed" data-antenna-prompt-confirm="1">
+              ${icons.check(15)}
+              <span>Continue &amp; Flash</span>
+            </button>
+          </div>
+        </div>`;
+
+      const syncSelection = () => {
+        backdrop.querySelectorAll<HTMLElement>("[data-antenna-prompt-pick]").forEach((btn) => {
+          const isSel = btn.dataset.antennaPromptPick === selected;
+          btn.classList.toggle("is-selected", isSel);
+          btn.setAttribute("aria-checked", isSel ? "true" : "false");
+        });
       };
 
       const cleanup = () => {
@@ -679,6 +710,7 @@ export class TimerFlasher extends Component {
       const onKeyDown = (ev: KeyboardEvent) => {
         if (ev.key === "Escape") {
           ev.preventDefault();
+          ev.stopPropagation();
           cancel();
         }
       };
@@ -693,7 +725,7 @@ export class TimerFlasher extends Component {
         const pickBtn = t.closest<HTMLElement>("[data-antenna-prompt-pick]");
         if (pickBtn) {
           selected = pickBtn.dataset.antennaPromptPick === "external" ? "external" : "ceramic";
-          renderModal();
+          syncSelection();
           return;
         }
         if (t.closest("[data-antenna-prompt-confirm]")) {
@@ -702,10 +734,88 @@ export class TimerFlasher extends Component {
         }
       });
 
-      renderModal();
       window.addEventListener("keydown", onKeyDown, true);
       mountParent.appendChild(backdrop);
+      backdrop.querySelector<HTMLButtonElement>("[data-antenna-prompt-confirm]")?.focus();
     });
+  }
+
+  /**
+   * Shown when `Auto-detect` connects to an ESP32-C5 board whose exact variant could not be identified,
+   * offering a one-click jump back to Step 3 (`Configure Hub` / `Configure Spoke`) to select firmware manually.
+   */
+  private showUndetectedBoardModal(): void {
+    const mountParent = this.getModalMountParent();
+    mountParent.querySelectorAll("[data-undetected-board-modal]").forEach((el) => el.remove());
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "slaprf-modal-backdrop";
+    backdrop.dataset.undetectedBoardModal = "1";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.setAttribute("aria-label", "Could Not Auto-Detect Board");
+
+    backdrop.innerHTML = `
+      <div class="slaprf-modal card" role="document">
+        <div class="slaprf-modal-head">
+          <div class="slaprf-modal-title-row">
+            <span class="slaprf-modal-icon">${icons.alertTriangle(17)}</span>
+            <h3>Could Not Auto-Detect Board</h3>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" data-undetected-close="1" aria-label="Close">
+            ${icons.close(15)}
+          </button>
+        </div>
+        <div class="slaprf-modal-body">
+          <div class="slaprf-modal-msg">
+            <p>SlapRF connected to an ESP32-C5 chip over USB, but could not automatically identify which board model it is.</p>
+            <p>Go back to Step 3 and select your board firmware from the <strong>Firmware</strong> dropdown.</p>
+          </div>
+        </div>
+        <div class="slaprf-modal-foot">
+          <button type="button" class="btn btn-ghost" data-undetected-close="1">Cancel</button>
+          <button type="button" class="btn btn-armed" data-undetected-goto-step3="1">
+            <span>Select Firmware in Step 3</span>
+            ${icons.chevronRight(15)}
+          </button>
+        </div>
+      </div>`;
+
+    const cleanup = () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      backdrop.remove();
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cleanup();
+      }
+    };
+
+    backdrop.addEventListener("click", (ev) => {
+      const t = ev.target as HTMLElement | null;
+      if (!t) return;
+      if (t === backdrop || t.closest("[data-undetected-close]")) {
+        cleanup();
+        return;
+      }
+      if (t.closest("[data-undetected-goto-step3]")) {
+        cleanup();
+        this.errorMsg = null;
+        if (this.step !== "identity") {
+          this.goToStep("identity", "prev");
+        }
+        window.requestAnimationFrame(() => {
+          const sel = this.el.querySelector<HTMLSelectElement>("[data-firmware-board]");
+          if (sel) openCustomSelect(sel);
+        });
+      }
+    });
+
+    window.addEventListener("keydown", onKeyDown, true);
+    mountParent.appendChild(backdrop);
+    backdrop.querySelector<HTMLButtonElement>("[data-undetected-goto-step3]")?.focus();
   }
 
   /** Next spoke name (T1–T6) not already used by a detected timer or one flashed this session. */
@@ -855,7 +965,8 @@ export class TimerFlasher extends Component {
             },
             label,
             onProgress,
-            this.keepFingerprint
+            this.keepFingerprint,
+            true
           );
         } else {
           const explicitBoard = this.boardSelection;
@@ -1024,11 +1135,16 @@ export class TimerFlasher extends Component {
       const autoPrefix = autoDetectedLabel ? `Auto-detected ${autoDetectedLabel} · ` : "";
       this.lastSuccessMsg = `${autoPrefix}${label} flashed (${fpNote}).${verifyNote}${readyNote}`;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (/No port selected|aborted|cancelled/i.test(msg)) {
+      if (isUnknownEspBoardError(err)) {
         this.errorMsg = null;
+        this.showUndetectedBoardModal();
       } else {
-        this.errorMsg = msg;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/No port selected|aborted|cancelled/i.test(msg)) {
+          this.errorMsg = null;
+        } else {
+          this.errorMsg = msg;
+        }
       }
     } finally {
       this.busy = false;
@@ -1099,11 +1215,16 @@ export class TimerFlasher extends Component {
         this.lastSuccessMsg = "Simulated PoE Bridge ready on 192.168.1.110:5480.";
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (/No port selected|aborted|cancelled/i.test(msg)) {
+      if (isUnknownEspBoardError(err)) {
         this.errorMsg = null;
+        this.showUndetectedBoardModal();
       } else {
-        this.errorMsg = msg;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/No port selected|aborted|cancelled/i.test(msg)) {
+          this.errorMsg = null;
+        } else {
+          this.errorMsg = msg;
+        }
       }
     } finally {
       this.busy = false;

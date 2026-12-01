@@ -19,7 +19,7 @@ import {
   resetBleFirmwareImageProbe,
   resetPoeBridgeFirmwareImageProbe,
 } from "../services/esp_flasher";
-import { classifyEspBoardFromHardwareProbe } from "../services/esptool_flasher";
+import { classifyEspBoardFromHardwareProbe, isUnknownEspBoardError } from "../services/esptool_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
 import { AppStore } from "../state/store";
 import {
@@ -814,11 +814,15 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         flasher as unknown as { promptDualAntennaChoice: (name: string) => Promise<string> }
       ).promptDualAntennaChoice.bind(flasher);
 
-      // 1. Default confirm chooses "ceramic"
+      // 1. Default confirm chooses "ceramic" with standard SlapRF modal classes and zero badge clutter
       const p1 = promptFn("Waveshare ESP32-C5-Zero");
       const modal1 = document.querySelector<HTMLElement>("[data-antenna-prompt-modal]")!;
       expect(modal1).not.toBeNull();
+      expect(modal1.classList.contains("slaprf-modal-backdrop")).toBe(true);
+      expect(modal1.querySelector(".slaprf-modal.card")).not.toBeNull();
       expect(modal1.textContent || "").toContain("contains two antennas");
+      expect(modal1.textContent || "").not.toContain("Default");
+      expect(modal1.textContent || "").not.toContain("Track recommended");
       expect(
         modal1.querySelector('[data-antenna-prompt-pick="ceramic"]')!.getAttribute("aria-checked")
       ).toBe("true");
@@ -826,16 +830,41 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(await p1).toBe("ceramic");
       expect(document.querySelector("[data-antenna-prompt-modal]")).toBeNull();
 
-      // 2. Picking External U.FL / IPEX resolves "external"
+      // 2. Picking External U.FL / IPEX updates selection in place and resolves "external"
       const p2 = promptFn("Waveshare ESP32-C5-Zero");
       const modal2 = document.querySelector<HTMLElement>("[data-antenna-prompt-modal]")!;
-      modal2.querySelector<HTMLElement>('[data-antenna-prompt-pick="external"]')!.click();
-      expect(
-        modal2.querySelector('[data-antenna-prompt-pick="external"]')!.getAttribute("aria-checked")
-      ).toBe("true");
+      const extBtn = modal2.querySelector<HTMLElement>('[data-antenna-prompt-pick="external"]')!;
+      extBtn.click();
+      expect(extBtn.isConnected).toBe(true); // updated in place, never detached mid-gesture!
+      expect(extBtn.getAttribute("aria-checked")).toBe("true");
       modal2.querySelector<HTMLElement>("[data-antenna-prompt-confirm]")!.click();
       expect(await p2).toBe("external");
+
+      // 3. Unknown ESP32-C5 probe throws UnknownEspBoardError and modal navigates back to Step 3
+      let caughtUnknown: unknown = null;
+      try {
+        classifyEspBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 0 });
+      } catch (e) {
+        caughtUnknown = e;
+      }
+      expect(isUnknownEspBoardError(caughtUnknown)).toBe(true);
+
+      // Advance wizard to Step 4 (Flash) and open the undetected-board modal
+      root.querySelector<HTMLElement>("#tf-ant-modal [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-ant-modal [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-ant-modal [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Step 4 of 4");
+
+      (flasher as unknown as { showUndetectedBoardModal: () => void }).showUndetectedBoardModal();
+      const undetModal = document.querySelector<HTMLElement>("[data-undetected-board-modal]")!;
+      expect(undetModal).not.toBeNull();
+      expect(undetModal.textContent || "").toContain("Could Not Auto-Detect Board");
+      undetModal.querySelector<HTMLElement>("[data-undetected-goto-step3]")!.click();
+      expect(document.querySelector("[data-undetected-board-modal]")).toBeNull();
+      expect(root.textContent || "").toContain("Step 3 of 4");
+      closeCustomSelect();
     } finally {
+      closeCustomSelect();
       flasher.destroy();
     }
   });
