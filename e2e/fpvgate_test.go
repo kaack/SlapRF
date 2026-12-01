@@ -20,22 +20,22 @@ func TestFPVGateSimulatedMultiDeviceAndRealHTTPSSEHandshake(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/network")
 
-	// 1. Switch Timing system to FPVGate (USB Networking) first: verify zero IP inputs and one-click Connect USB.
-	h.SelectCustomOption(`select[data-field="network-hardware-mode"]`, "FPVGate (USB Networking)")
+	// 1. Switch Timing system to FPVGate (USB Net) first: verify zero IP inputs and one-click Connect USB.
+	h.SelectCustomOption(`select[data-field="network-hardware-mode"]`, "FPVGate (USB Net)")
 	fpvSec := h.Page.Locator(`[data-slot="fpvgate-sections"]`).First()
-	h.MustBeVisible(fpvSec, "FPVGate USB Networking section")
+	h.MustBeVisible(fpvSec, "FPVGate USB Net section")
 	if visible, _ := h.Page.Locator(`input[data-field="fpvgate-host"]`).IsVisible(); visible {
-		t.Fatalf("expected zero visible IP input fields in FPVGate (USB Networking) mode")
+		t.Fatalf("expected zero visible IP input fields in FPVGate (USB Net) mode")
 	}
 	if err := h.Page.Locator(`button[data-action="fpvgate-usbnet-connect"]`).Click(); err != nil {
-		t.Fatalf("click Connect USB on FPVGate (USB Networking): %v", err)
+		t.Fatalf("click Connect USB on FPVGate (USB Net): %v", err)
 	}
-	h.WaitUntil("FPVGate USB Networking card connects without IP prompt", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("FPVGate USB Net card connects without IP prompt", 5*time.Second, func() (bool, error) {
 		txt, err := fpvSec.InnerText()
-		return err == nil && strings.Contains(txt, "USB-C Networking") && strings.Contains(txt, "10-bit C5 · 8 nodes"), nil
+		return err == nil && strings.Contains(txt, "USB Net") && strings.Contains(txt, "10-bit C5 · 8 nodes"), nil
 	})
 	if err := h.Page.Locator(`button[data-action="network-disconnect-active"]`).Click(); err != nil {
-		t.Fatalf("click Disconnect USB on FPVGate (USB Networking): %v", err)
+		t.Fatalf("click Disconnect USB on FPVGate (USB Net): %v", err)
 	}
 	h.WaitUntil("Timing system dropdown unlocks after Disconnect USB", 5*time.Second, func() (bool, error) {
 		disabled, err := h.Page.Locator(`select[data-field="network-hardware-mode"]`).IsDisabled()

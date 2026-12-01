@@ -213,7 +213,7 @@ class FPVGateHardwareLinkService {
             endpoint: isUsb
               ? u.portName || `SIM-FG-USB${Math.max(1, u.timerId - 1)}`
               : isUsbNet
-                ? "USB-C Networking"
+                ? "USB Net"
                 : `${u.host || DEFAULT_FPVGATE_AP_HOST}:${u.port || DEFAULT_FPVGATE_PORT}`,
             host: u.host,
             port: u.port || DEFAULT_FPVGATE_PORT,
@@ -423,7 +423,7 @@ class FPVGateHardwareLinkService {
 
     if (!capabilitiesSnapshot().portable) {
       openBackendConnectModal("real-hardware");
-      this.lastError = "Connect to a SlapRF Server to link physical FPVGate USB Networking devices.";
+      this.lastError = "Connect to a SlapRF Server to link physical FPVGate USB Net devices.";
       this.notify();
       throw new Error(this.lastError);
     }
@@ -446,7 +446,7 @@ class FPVGateHardwareLinkService {
 
     if (!resp.ok || payload.error) {
       const msg =
-        "Could not reach an FPVGate S3 over USB networking. Make sure the USB-C cable is plugged into the S3 native USB port on Windows or Linux (on macOS, use FPVGate (Network) over Wi-Fi).";
+        "Could not reach an FPVGate S3 over USB Net. Make sure the USB-C cable is plugged into the S3 native USB port on Windows or Linux (on macOS, use FPVGate (Network) over Wi-Fi).";
       this.lastError = msg;
       this.notify();
       throw new Error(msg);

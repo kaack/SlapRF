@@ -2507,7 +2507,7 @@ export class NetworkView extends Component {
       const introText = isFPVGateUSB
         ? "Select your timing device and connect standalone FPVGate C5MK / NodeMode receiver boards over USB-C serial (115200 baud)."
         : isFPVGateUSBNet
-          ? "Select your timing device and connect an FPVGate S3 / C5MK AIO timer over its native USB-C port on Windows or Linux (USB networking). On macOS, iOS, or Android, select FPVGate (Network) to connect over Wi-Fi."
+          ? "Select your timing device and connect an FPVGate S3 / C5MK AIO timer over its native USB-C port on Windows or Linux (USB Net). On macOS, iOS, or Android, select FPVGate (Network) to connect over Wi-Fi."
           : isFPVGateNet
             ? "Select your timing device and connect FPVGate S3 / C5MK AIO timers over Wi-Fi (192.168.4.1 Gate AP or shared router LAN) or Ethernet."
             : isRHUSB
@@ -2553,7 +2553,7 @@ export class NetworkView extends Component {
             <option value="rotorhazard" ${effectiveMode === "rotorhazard" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (Network)"'}>RotorHazard (Network)</option>
             ${omitDirectUsb ? "" : `<option value="rotorhazard_usb" ${effectiveMode === "rotorhazard_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (USB)"'}>RotorHazard (USB)</option>`}
             <option value="fpvgate" ${effectiveMode === "fpvgate" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (Network)"'}>FPVGate (Network)</option>
-            ${omitDirectUsb ? "" : `<option value="fpvgate_usbnet" ${effectiveMode === "fpvgate_usbnet" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB Networking)"'}>FPVGate (USB Networking)</option>`}
+            ${omitDirectUsb ? "" : `<option value="fpvgate_usbnet" ${effectiveMode === "fpvgate_usbnet" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB Net)"'}>FPVGate (USB Net)</option>`}
             ${omitDirectUsb ? "" : `<option value="fpvgate_usb" ${effectiveMode === "fpvgate_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB Serial)"'}>FPVGate (USB Serial)</option>`}
           </select>`;
         scanCustomSelects(modeHost);
@@ -3938,7 +3938,7 @@ export class NetworkView extends Component {
       timersIntro.dataset.introMode = introKey;
       timersIntro.classList.remove("has-intro-collapse");
       timersIntro.innerHTML = isUSBNet
-        ? `<h2>FPVGate USB Networking timer</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over S3 USB-C networking.</p>`
+        ? `<h2>FPVGate USB Net timer</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over S3 USB-C.</p>`
         : `<h2>FPVGate Network timers</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over Wi-Fi or Ethernet.</p>`;
       scanSettingsIntroCollapse(timersIntro);
     }
@@ -4192,7 +4192,7 @@ export class NetworkView extends Component {
             }).join("");
 
             const displayEndpoint =
-              isUSBNet || snap.transport === "usbnet" ? "USB-C Networking" : snap.endpoint;
+              isUSBNet || snap.transport === "usbnet" ? "USB Net" : snap.endpoint;
 
             return `
               <div class="card card-flush" data-fpvgate-card="${snap.timerId}">

@@ -2167,20 +2167,20 @@ export class SimView extends Component {
 
     if (isFPV) {
       const wantTitle = isFPVUSBNet
-        ? "Simulated FPVGate USB Networking timers"
+        ? "Simulated FPVGate USB Net timers"
         : "Simulated FPVGate Network timers";
       if (titleEl && titleEl.textContent !== wantTitle) {
         titleEl.textContent = wantTitle;
       }
       if (descEl) {
         const want = isFPVUSBNet
-          ? "Virtual FPVGate S3 / C5MK AIO timer over USB-C networking (Windows and Linux). Power the gate on or off, plug in or unplug its USB-C cable, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring."
+          ? "Virtual FPVGate S3 / C5MK AIO timer over USB Net (Windows and Linux). Power the gate on or off, plug in or unplug its USB-C cable, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring."
           : "Virtual FPVGate S3 / C5MK AIO timers (HTTP + SSE /api/rh/* on port 80) over Gate Wi-Fi AP (192.168.4.1), router LAN (192.168.1.x), or Ethernet. Power gates on or off, plug in or unplug their network link, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring.";
         if (descEl.textContent !== want) descEl.textContent = want;
       }
       if (footNoteEl) {
         const want = isFPVUSBNet
-          ? "Click Connect USB on the Network tab to link over simulated S3 USB-C networking and inspect live 20 Hz peak-held RSSI bars."
+          ? "Click Connect USB on the Network tab to link over simulated S3 USB Net and inspect live 20 Hz peak-held RSSI bars."
           : "Discover and inspect live 20 Hz peak-held RSSI bars and clock sync for connected FPVGate timers on the Network tab.";
         if (footNoteEl.textContent !== want) footNoteEl.textContent = want;
       }
@@ -2211,7 +2211,7 @@ export class SimView extends Component {
           const nodeCount = u.nodeCount === 1 ? 1 : 8;
           const swatchColor = u.color ? adaptColorForTheme(u.color) : timerColor(this.store, u.timerId);
           const linkCellHtml = isFPVUSBNet
-            ? `<div><span class="badge mono">USB-C Networking</span></div>`
+            ? `<div><span class="badge mono">USB Net</span></div>`
             : `<div style="display:flex;align-items:center;gap:6px">
                 <input
                   class="input mono"

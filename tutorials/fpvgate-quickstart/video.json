@@ -5,14 +5,14 @@
   "categoryLabel": "Hardware & Flashing",
   "tryHash": "#/network",
   "tryLabel": "Open Network",
-  "summary": "Review the three FPVGate connectivity options (Network, USB Networking, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
+  "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
   "youtubeVideoId": "",
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",
   "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated gates over the network, set up a practice track, and show {live|lyve} RSSI signals and manual crossing adjustments.",
-  "durationSec": 180,
-  "durationLabel": "3:00",
+  "durationSec": 177,
+  "durationLabel": "2:57",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -44,11 +44,11 @@
       "startSec": 16,
       "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
       "caption": "Choose your FPVGate connection mode and discover FPVGate S3 or C5MK AIO timers over Wi-Fi",
-      "narration": "Open Network, choose between FPVGate Network, USB Networking, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN.",
+      "narration": "Open Network, choose between FPVGate Network, USB Net, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN.",
       "beats": [
         {
           "stageDirection": "On Network in disconnected state, open the Timing system dropdown, hover the top FPVGate option FPVGate (Network), explain Wi-Fi and Ethernet connectivity, and pause.",
-          "narration": "In Network, open the timing system menu to see the three FPV Gate options. Starting at the top is FPV Gate Network. In this mode, you connect to the timer over Wi-Fi or Ethernet, as long as the timer appears on your local network with an IP address.",
+          "narration": "In Network, open the timing system menu to see the three FPV Gate options. Starting at the top is FPV Gate Network, where you connect to the timer over Wi-Fi or Ethernet whenever it appears on your local network with an IP address.",
           "holdMs": 1000,
           "actions": [
             {
@@ -75,8 +75,8 @@
           ]
         },
         {
-          "stageDirection": "Move down to hover FPVGate (USB Networking) in the open dropdown, explain USB Ethernet mode, and pause.",
-          "narration": "Next is FPV Gate USB Networking. This is a special mode where the FPV Gate connects over USB and appears as an Ethernet device. It still has an IP address internally, but you are connected directly through the USB cable to the device.",
+          "stageDirection": "Move down to hover FPVGate (USB Net) in the open dropdown, explain USB Ethernet mode, and pause.",
+          "narration": "Next is FPV Gate USB Net. Here the FPV Gate connects over USB and appears as an Ethernet device. It still has an IP address internally, but you are connected directly through the USB cable to the device.",
           "holdMs": 1000,
           "actions": [
             {
@@ -209,7 +209,7 @@
     },
     {
       "id": "setup-practice-track",
-      "startSec": 97,
+      "startSec": 94,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
       "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
       "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits.",
@@ -293,7 +293,7 @@
     },
     {
       "id": "fly-practice-and-review-rssi",
-      "startSec": 119,
+      "startSec": 116,
       "badge": "STEP 3 · LIVE SIGNALS & MANUAL CROSSING EDITS",
       "caption": "Start live practice, watch 0-255 signals flow in real time, step back through passes, and adjust crossings",
       "narration": "Enable your active pilots, start live practice timing, watch live 0-255 RSSI signals, and unlock the chart to adjust or add crossings.",

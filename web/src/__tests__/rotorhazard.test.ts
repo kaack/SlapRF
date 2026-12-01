@@ -128,7 +128,7 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
         "RotorHazard (Network)",
         "RotorHazard (USB)",
         "FPVGate (Network)",
-        "FPVGate (USB Networking)",
+        "FPVGate (USB Net)",
         "FPVGate (USB Serial)",
       ]);
       expect(opts[1].disabled).toBe(false);

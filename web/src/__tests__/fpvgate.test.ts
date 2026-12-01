@@ -22,7 +22,7 @@ import {
   mountHtml,
 } from "./harness";
 
-describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) — Models, Persistence, Simulator, NetworkView & DebugView", () => {
+describe("FPVGate (Network), FPVGate (USB Net) & FPVGate (USB Serial) — Models, Persistence, Simulator, NetworkView & DebugView", () => {
   it("classifies fpvgate, fpvgate_usbnet, and fpvgate_usb as FPVGate and 0-255 node scale modes while keeping RotorHazard distinct", () => {
     expect(isFPVGateMode("fpvgate")).toBe(true);
     expect(isFPVGateMode("fpvgate_usbnet")).toBe(true);
@@ -273,7 +273,7 @@ describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) —
     }
   });
 
-  it("renders FPVGate (USB Networking) with one-click Connect USB and zero IP/port input fields", async () => {
+  it("renders FPVGate (USB Net) with one-click Connect USB and zero IP/port input fields", async () => {
     const store = makeStore({
       simulatorRunning: true,
       timingHardwareMode: "fpvgate_usbnet",
@@ -333,14 +333,14 @@ describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) —
     try {
       await flushMicrotasks();
 
-      // Zero IP or port inputs in FPVGate (USB Networking)!
+      // Zero IP or port inputs in FPVGate (USB Net)!
       const connSlot = root.querySelector<HTMLElement>("#net-fg-usbnet [data-slot='fpvgate-connection']")!;
       expect(connSlot.style.display).toBe("none");
       expect(root.querySelector("#net-fg-usbnet input[data-field='fpvgate-host']")).toBeNull();
       expect(root.querySelector("#net-fg-usbnet input[data-field='fpvgate-port']")).toBeNull();
 
-      // SimView shows USB-C Networking badge instead of IP input
-      expect(root.querySelector("#sim-fg-usbnet")!.textContent ?? "").toContain("Simulated FPVGate USB Networking timers");
+      // SimView shows USB Net badge instead of IP input
+      expect(root.querySelector("#sim-fg-usbnet")!.textContent ?? "").toContain("Simulated FPVGate USB Net timers");
       expect(root.querySelector("#sim-fg-usbnet input[data-field='fpvgate-host']")).toBeNull();
 
       // Clicking Connect USB links directly without prompting for an IP
@@ -359,7 +359,7 @@ describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) —
         )
       ).toBe(true);
 
-      // Simulate connected state and verify card shows USB-C Networking (no confusing IP address)
+      // Simulate connected state and verify card shows USB Net (no confusing IP address)
       store.simState!.fpvgateUnits![0].connected = true;
       store.hydrate(
         makeFullState({
@@ -375,8 +375,8 @@ describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) —
       await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 
       const netTxt = root.querySelector("#net-fg-usbnet")!.textContent ?? "";
-      expect(netTxt).toContain("FPVGate USB Networking timer");
-      expect(netTxt).toContain("USB-C Networking");
+      expect(netTxt).toContain("FPVGate USB Net timer");
+      expect(netTxt).toContain("USB Net");
       expect(netTxt).not.toContain("192.168.7.1");
     } finally {
       simView.destroy();
