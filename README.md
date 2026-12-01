@@ -122,7 +122,7 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
 
 ## Third-Party Lap Timers
 
-SlapRF DIY timers are the recommended hardware for SlapRF, including wireless multi-gate section splits and on-device AI crossing detection. The SlapRF app also supports **FPVGate**, **RotorHazard**, and **ImmersionRC LapRF 8-Way** lap timers over Wi-Fi, Ethernet, USB Net, or USB serial; see **[Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)** for connection settings.
+SlapRF DIY timers are the recommended hardware for SlapRF, including wireless multi-gate section splits and AI crossing detection. The SlapRF app also supports **FPVGate**, **RotorHazard**, and **ImmersionRC LapRF 8-Way** lap timers over Wi-Fi, Ethernet, USB Net, or USB serial; see **[Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)** for connection settings.
 
 ---
 

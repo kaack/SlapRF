@@ -4,13 +4,13 @@ linkTitle: AI Detection & Training
 weight: 3
 ---
 
-SlapRF supports two gate crossing detection modes for `ESP32-C5` gate timers: an on-device **AI** neural detector and a traditional **DSP** (`Enter` and `Exit` dBm threshold) detector. You can switch between both modes at any time from the **Track** tab in **Practice** or **Races**.
+SlapRF supports two gate crossing detection modes: an **AI** neural detector and a traditional **DSP** (`Enter` and `Exit` dBm threshold) detector. Gate timers only collect and stream `5.8 GHz` RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the **Track** tab in **Practice** or **Races**.
 
 ## AI vs. DSP Detection
 
 | Mode | How It Works | Best For |
 | :--- | :--- | :--- |
-| **AI (`SlapRF Base` or Custom Model)** | Evaluates the `5.8 GHz` RSSI pass shape over time with a 1D convolutional neural network (`1D-TCN`). Needs no dBm threshold setup. | Flying immediately at `25 mW` to `200 mW+`, multi-gate tracks with varying gate distances, and dipole multipath notches. |
+| **AI (`SlapRF Base` or Custom Model)** | Evaluates the `5.8 GHz` RSSI pass shape in the SlapRF app with a 1D convolutional neural network (`1D-TCN`). Needs no dBm threshold setup. | Flying immediately at `25 mW` to `200 mW+`, multi-gate tracks with varying gate distances, and dipole multipath notches. |
 | **DSP (`Enter` and `Exit` Thresholds)** | Opens a crossing window when RSSI rises above `Enter dBm`, tracks the peak, and closes the pass when RSSI drops below `Exit dBm`. | Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate `Enter` and `Exit` lines. |
 
 ## Fly Out of the Box with `SlapRF Base`
