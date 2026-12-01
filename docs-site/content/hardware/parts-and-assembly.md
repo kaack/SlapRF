@@ -42,6 +42,22 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 > Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `500 mA`+ BEC keeps the `3.3 V` rail steady.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_mini_kit" >}}
+Use the parts and example sources below to build a DIY Waveshare ESP32-C5-MINI-KIT gate timer:
+
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-C5-MINI-KIT (-U) | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered `-U` model with included external `2.4 / 5 GHz` `IPEX-4` antenna). | [Waveshare (-U)](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon (-U)](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-MINI-KIT. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
+
+> [!WARNING]
+> **Order the `-U` external-antenna version (`ESP32-C5-MINI-KIT-U`), not the PCB-antenna version.** Waveshare also sells a non-`-U` variant (`ESP32-C5-MINI-1`) without an external antenna socket. If you already own the PCB-antenna board, it runs the same SlapRF firmware, **but do not buy the PCB-antenna version if you are building from scratch**. Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw 3S-6S LiPo voltage straight to `BAT`, `5V`, or `3V3`).
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-KIT gate timer:
 
@@ -67,7 +83,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 | 3-Gate Wired USB | 1 USB Hub (laptop-powered) + 3 Spokes (`T1`-`T3`) | \$76 - \$112 |
 
 > [!TIP]
-> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
+> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, **Waveshare ESP32-C5-MINI-KIT**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
 
 ## Board Layout
 
@@ -81,6 +97,12 @@ Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL
 Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), RGB status LED, `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
 
 {{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+Use this callout diagram to locate the USB-C port, `RGB` status LED (left side above `RESET`), `CHG` battery-charger LED (right side above `BOOT`), `BOOT` button, `RESET` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-MINI-KIT (`-U`):
+
+{{< themed-image light="/images/c5-mini-kit-board-guide.jpg" dark="/images/c5-mini-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT (-U) Board Layout" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
@@ -170,7 +192,46 @@ Connect one Waveshare ESP32-C5-Zero at a time over USB-C, open **Flasher** (or t
 
 ### Connect Power
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-Zero. The `WS2812` RGB LED lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-Zero. The RGB status LED lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+
+{{% /steps %}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+When buying a Waveshare ESP32-C5-MINI-KIT for gate timing, **order the `-U` external-antenna model** (`ESP32-C5-MINI-KIT-U`, which ships with a snap-on `2.4 / 5 GHz` `IPEX-4` FPC antenna) rather than the PCB-antenna version. Both models run the same SlapRF firmware with no software antenna switch, so PCB-antenna boards still work on the bench, but an external antenna gives cleaner `5.8 GHz` gate detection and `2.4 GHz` range on track.
+
+```mermaid
+flowchart LR
+    subgraph Power["Field Power"]
+        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+        BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
+    end
+
+    subgraph Timer["SlapRF Gate Timer"]
+        MINI["<b>ESP32-C5-MINI-KIT (-U)</b><br/>5.8 GHz Gate Node"]
+        Ant["<b>IPEX-4 Antenna</b><br/>Included With -U Model"]
+    end
+
+    LiPo -->|"XT60"| BEC
+    BEC -->|"Short USB-C"| MINI
+    MINI ---|"Snap-on IPEX-4"| Ant
+```
+
+{{% steps %}}
+
+### Attach Antenna
+
+Align the included dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna plug flat over the gold socket at the top-right corner of the `ESP32-C5-MINI-1U` module and press straight down until it clicks into place (note that `IPEX-4` is smaller than standard `U.FL` / `IPEX-1`; use the included `IPEX-4` antenna).
+
+{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT IPEX-4 Antenna Socket" >}}
+
+### Flash Firmware
+
+Connect one Waveshare ESP32-C5-MINI-KIT at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_mini_kit) page), leave **Firmware** on **Auto-detect over USB** (or select **Waveshare ESP32-C5-MINI-KIT**), and flash its role (`H1` or `T1`-`T6`).
+
+### Connect Power
+
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-MINI-KIT. The `RGB` status LED (left side above `RESET`) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -233,6 +294,15 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 | :--- | :--- | :--- |
 | Built-In Antenna Case | Compact two-piece case for the pinless ESP32-C5-Zero using its onboard ceramic antenna, with a USB-C opening, working `BOOT` button, and RGB LED window. | [MakerWorld #3527817](https://makerworld.com/en/models/3527817-waveshare-esp32-c5-zero-case) |
 | External Antenna Case | Modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing, an external `SMA` antenna bulkhead mount, and a USB-C cutout. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers) so the compact `21.0 x 25.4 mm` board fits flat inside protective shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| Clip-Lid MINI-KIT Case | Compact two-piece enclosure with internal PCB stops, retaining clips, a USB-C opening, and routing space for the included `IPEX-4` FPC antenna. | [MakerWorld #3520924](https://makerworld.com/en/models/3520924-esp32-c5-mini-enclosure-case-with-lid-and-clips) |
+| More MINI-KIT Cases | Community enclosures and mounts designed for the `21.0 x 25.4 mm` Waveshare ESP32-C5-MINI-KIT footprint. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=esp32-c5-mini-kit) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}

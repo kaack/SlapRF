@@ -16,6 +16,7 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 | --- | --- | --- | --- |
 | Seeed Studio XIAO ESP32-C5 (**default**) | `firmware/slaprf_xiao_c5_usb/`<br>`firmware/slaprf_xiao_c5_ble/` | `slaprf-xiao-c5.bin` *(force-tracked)*<br>`slaprf-xiao-c5-ble.bin` | Yellow active-low `0603` LED on `GPIO27`; fixed `U.FL` RF trace; `BOOT` on `GPIO28`. |
 | Waveshare ESP32-C5-Zero | `firmware/slaprf_waveshare_c5_zero_usb/`<br>`firmware/slaprf_waveshare_c5_zero_ble/` | `slaprf-waveshare-c5-zero-usb.bin`<br>`slaprf-waveshare-c5-zero-ble.bin` | `WS2812` RGB LED on `GPIO27` (RMT TX: solid green Hub, solid cyan Spoke, 2 Hz blue BLE pairing, 1 Hz amber waiting, 5 Hz white identify, 2 Hz purple diag, 5 Hz red fault); `GPIO26` SPDT RF switch (`0` = ceramic default, `1` = external `IPEX-1`, `SLAPRF02` byte `[131]` + `ANTENNA 0\|1\|RESET`); `BOOT` on `GPIO28`. |
+| Waveshare ESP32-C5-MINI-KIT | `firmware/slaprf_waveshare_c5_mini_kit_usb/`<br>`firmware/slaprf_waveshare_c5_mini_kit_ble/` | `slaprf-waveshare-c5-mini-kit-usb.bin`<br>`slaprf-waveshare-c5-mini-kit-ble.bin` | `WS2812` RGB LED (`GPIO27` left side above `RESET`, separate `CHG` LED on right); fixed `ESP32-C5-MINI-1U` `IPEX-4` (`MHF4`) / `MINI-1` PCB RF path (no `GPIO26` RF switch); `BOOT` on `GPIO28`; single native `USB-C` (`303A:1001`). |
 | Waveshare ESP32-C5-WIFI6-KIT | `firmware/slaprf_waveshare_c5_wifi6_kit_usb/`<br>`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` | `slaprf-waveshare-c5-wifi6-kit-usb.bin`<br>`slaprf-waveshare-c5-wifi6-kit-ble.bin` | `WS2812B-0807` RGB LED (`IO27`, between `USB` and `UART` Type-C ports); fixed module RF path (`WROOM-1` PCB antenna or `-U`/`-UM` `WROOM-1U` `U.FL`, no `GPIO26` RF switch); `BOOT` on `GPIO28`; flash & stream via **`USB`** port next to `RST` (`303A:1001`). |
 | Waveshare ESP32-P4-POE-ETH | `firmware/slaprf_p4_poe_bridge/` | `slaprf-p4-poe-bridge.bin` | `ESP32-P4` PoE Ethernet serial bridge (`USB-Serial/JTAG Host` -> `TCP/UDP :5480`). Flashed raw at `0x0` (no `SLAPRF02` block). |
 
@@ -33,9 +34,11 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 ## 1. Local Build on Linux / macOS (`~/esp/esp-idf-v5.5.1` + `~/esp/esp-idf`)
 
 ```bash
-# 1. Waveshare ESP32-C5-Zero & ESP32-C5-WIFI6-KIT (USB + Bluetooth Hub)
+# 1. Waveshare ESP32-C5-Zero, ESP32-C5-MINI-KIT & ESP32-C5-WIFI6-KIT (USB + Bluetooth Hub)
 bash firmware/tools/build_local_waveshare_c5_zero_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_zero_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_mini_kit_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_mini_kit_ble.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
 

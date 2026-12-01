@@ -14,11 +14,15 @@ Connect your Seeed Studio XIAO ESP32-C5 with a USB-C data cable in Chrome, Edge,
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-Zero** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-Zero** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+Connect your Waveshare ESP32-C5-MINI-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-MINI-KIT** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects **Waveshare ESP32-C5-WIFI6-KIT** when this board tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-WIFI6-KIT** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< web-flasher >}}
@@ -47,7 +51,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, confirm **Firmware** is set to **Seeed Studio XIAO ESP32-C5**, then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
+3. In Step 3, leave **Firmware** on **Auto-detect over USB (Recommended)** (or select **Seeed Studio XIAO ESP32-C5**), then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
 
 ### Flash via USB
 
@@ -72,6 +76,26 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 ### Flash via USB
 
 Click **Flash to USB**, select the USB serial port in the browser chooser, and click **Connect**. Erasing, writing, and verification finish in about 20 seconds without holding the `BOOT` button.
+
+{{% /steps %}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+{{% steps %}}
+
+### Open Flasher
+
+Click **Open Firmware Flasher** above to launch the firmware wizard.
+
+### Select Role and Board
+
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
+2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
+3. In Step 3, leave **Firmware** on **Auto-detect over USB (Recommended)** (or select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
+
+### Flash via USB
+
+Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser chooser, and click **Connect**. Erasing, writing, and verification finish in about 20 seconds without holding the `BOOT` button.
 
 {{% /steps %}}
 {{< /board-only >}}

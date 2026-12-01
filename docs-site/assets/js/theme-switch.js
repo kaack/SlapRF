@@ -42,7 +42,12 @@
   };
 
   const BOARD_KEY = "slaprf.flasher.board";
-  const VALID_BOARDS = new Set(["xiao_c5", "waveshare_c5_zero", "waveshare_c5_wifi6_kit"]);
+  const VALID_BOARDS = new Set([
+    "xiao_c5",
+    "waveshare_c5_zero",
+    "waveshare_c5_mini_kit",
+    "waveshare_c5_wifi6_kit",
+  ]);
 
   const getStoredBoard = () => {
     try {

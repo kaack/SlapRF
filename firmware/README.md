@@ -10,11 +10,15 @@ ESP-IDF `v5.5.1` firmware for `ESP32-C5` gate timers and ESP-IDF `v5.5.6` firmwa
    Waveshare ESP32-C5-Zero USB Hub (`H1`) and wireless Spoke (`T1` to `T6`) image (`WS2812` RGB LED on `GPIO27` + `GPIO26` RF antenna switch).
 4. **`firmware/slaprf_waveshare_c5_zero_ble/` -> `slaprf-waveshare-c5-zero-ble.bin`**:
    Waveshare ESP32-C5-Zero Bluetooth Hub (`H1`) image.
-5. **`firmware/slaprf_waveshare_c5_wifi6_kit_usb/` -> `slaprf-waveshare-c5-wifi6-kit-usb.bin`**:
+5. **`firmware/slaprf_waveshare_c5_mini_kit_usb/` -> `slaprf-waveshare-c5-mini-kit-usb.bin`**:
+   Waveshare ESP32-C5-MINI-KIT USB Hub (`H1`) and wireless Spoke (`T1` to `T6`) image (`WS2812` RGB LED on `GPIO27` + fixed `ESP32-C5-MINI-1U` `IPEX-4` / `MINI-1` PCB antenna).
+6. **`firmware/slaprf_waveshare_c5_mini_kit_ble/` -> `slaprf-waveshare-c5-mini-kit-ble.bin`**:
+   Waveshare ESP32-C5-MINI-KIT Bluetooth Hub (`H1`) image.
+7. **`firmware/slaprf_waveshare_c5_wifi6_kit_usb/` -> `slaprf-waveshare-c5-wifi6-kit-usb.bin`**:
    Waveshare ESP32-C5-WIFI6-KIT USB Hub (`H1`) and wireless Spoke (`T1` to `T6`) image (`WS2812` RGB LED on `GPIO27` + fixed module antenna).
-6. **`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` -> `slaprf-waveshare-c5-wifi6-kit-ble.bin`**:
+8. **`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` -> `slaprf-waveshare-c5-wifi6-kit-ble.bin`**:
    Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (`H1`) image.
-7. **`firmware/slaprf_p4_poe_bridge/` -> `slaprf-p4-poe-bridge.bin`**:
+9. **`firmware/slaprf_p4_poe_bridge/` -> `slaprf-p4-poe-bridge.bin`**:
    Waveshare `ESP32-P4-WIFI6-POE-ETH` USB-to-PoE Ethernet serial bridge (`TCP/UDP :5480`).
 
 All `ESP32-C5` images run `500 Hz` on-chip multi-pass `5.8 GHz` sweeps (`5` passes per `10 ms` tick combined via trimmed linear mean into `100 Hz` `0.5 dB` samples) and send 4-sweep sliding windows every `20 ms` over `6 Mbps` OFDM ESP-NOW at `+20 dBm`.
@@ -25,33 +29,37 @@ firmware/
   slaprf_xiao_c5_ble/               Seeed XIAO ESP32-C5 Bluetooth Hub (components/slaprf_ble_link)
   slaprf_waveshare_c5_zero_usb/     Waveshare ESP32-C5-Zero USB Hub & Spoke (components/slaprf_radio)
   slaprf_waveshare_c5_zero_ble/     Waveshare ESP32-C5-Zero Bluetooth Hub (components/slaprf_ble_link)
+  slaprf_waveshare_c5_mini_kit_usb/ Waveshare ESP32-C5-MINI-KIT USB Hub & Spoke (components/slaprf_radio)
+  slaprf_waveshare_c5_mini_kit_ble/ Waveshare ESP32-C5-MINI-KIT Bluetooth Hub (components/slaprf_ble_link)
   slaprf_waveshare_c5_wifi6_kit_usb/ Waveshare ESP32-C5-WIFI6-KIT USB Hub & Spoke (components/slaprf_radio)
   slaprf_waveshare_c5_wifi6_kit_ble/ Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (components/slaprf_ble_link)
   slaprf_p4_poe_bridge/             Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4)
-  tools/                            CI and local build / flash / verification scripts
+  tools/                            CI, RAM probe, and local build / flash / verification scripts
 ```
 
 ## ESP32-C5 Board Comparison
 
-All supported `ESP32-C5` boards run the identical `WIRE_PROTO_VER = 2` protocol and `SLAPRF02` config block, so Hubs and Spokes from different boards mix and match on the same course:
+All supported `ESP32-C5` boards run the identical `WIRE_PROTO_VER = 2` protocol and `SLAPRF02` config block, so Hubs and Spokes from different boards mix and match on the same track:
 
-| Feature | Seeed Studio XIAO ESP32-C5 | Waveshare ESP32-C5-Zero | Waveshare ESP32-C5-WIFI6-KIT |
-| :--- | :--- | :--- | :--- |
-| Status LED (`GPIO27`) | Yellow `0603` SMD (pulse patterns) | `WS2812` RGB via RMT | `WS2812` RGB via RMT (`IO27` between USB ports) |
-| Antenna Selection | Fixed trace to `U.FL` socket | `GPIO26` SPDT (`0` = ceramic, `1` = `IPEX-1`) | Fixed module antenna (`WROOM-1` PCB or `-U` `U.FL`) |
-| `BOOT` Button | `GPIO28` (bottom-right `B`) | `GPIO28` (top-left `B`) | `GPIO28` (above `UART` port) |
-| Flash | `4 MB` | `4 MB` | `16 MB` / `32 MB` (`8 MB` PSRAM) |
+| Feature | Seeed Studio XIAO ESP32-C5 | Waveshare ESP32-C5-Zero | Waveshare ESP32-C5-MINI-KIT | Waveshare ESP32-C5-WIFI6-KIT |
+| :--- | :--- | :--- | :--- | :--- |
+| Status LED (`GPIO27`) | Yellow `0603` SMD (pulse patterns) | `WS2812` RGB via RMT | `WS2812` RGB via RMT | `WS2812` RGB via RMT (`IO27` between USB ports) |
+| Antenna Selection | Fixed trace to `U.FL` socket | `GPIO26` SPDT (`0` = ceramic, `1` = `IPEX-1`) | Fixed module antenna (`MINI-1U` `IPEX-4` or `MINI-1` PCB) | Fixed module antenna (`WROOM-1` PCB or `-U` `U.FL`) |
+| `BOOT` Button | `GPIO28` (bottom-right `B`) | `GPIO28` (top-left `B`) | `GPIO28` (bottom-right `BOOT`) | `GPIO28` (above `UART` port) |
+| Flash | `8 MB` (`4 MB` partition) | `4 MB` (`ESP32-C5HF4`) | `4 MB` (`ESP32-C5-MINI-1U`) | `16 MB` / `32 MB` (`8 MB` PSRAM) |
 
 ## Building
 
-**CI (default path):** [`.github/workflows/firmware.yml`](../.github/workflows/firmware.yml) compiles all six `ESP32-C5` projects with ESP-IDF **v5.5.1** and the `ESP32-P4` bridge with ESP-IDF **v5.5.6**. All images are staged into the web flasher, desktop binaries, Android APK, and GitHub Releases.
+**CI (default path):** [`.github/workflows/firmware.yml`](../.github/workflows/firmware.yml) compiles all eight `ESP32-C5` projects with ESP-IDF **v5.5.1** and the `ESP32-P4` bridge with ESP-IDF **v5.5.6**. All images are staged into the web flasher, desktop binaries, Android APK, and GitHub Releases.
 
 **Locally on Linux or macOS** (`~/esp/esp-idf-v5.5.1` for `esp32c5`, `~/esp/esp-idf` `v5.5.6` for `esp32p4`):
 
 ```bash
-# Waveshare ESP32-C5-Zero (USB + BLE)
+# Waveshare ESP32-C5-Zero & ESP32-C5-MINI-KIT (USB + BLE)
 bash firmware/tools/build_local_waveshare_c5_zero_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_zero_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_mini_kit_usb.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_mini_kit_ble.sh [/dev/ttyACM0]
 
 # Waveshare ESP32-C5-WIFI6-KIT (USB + BLE; connect native USB port next to RST)
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
@@ -72,6 +80,8 @@ firmware\tools\build_local.ps1 [-FlashPort COM3]
 firmware\tools\build_local_ble.ps1 [-FlashPort COM6]
 firmware\tools\build_local_waveshare_c5_zero_usb.ps1 [-FlashPort COM5]
 firmware\tools\build_local_waveshare_c5_zero_ble.ps1 [-FlashPort COM5]
+firmware\tools\build_local_waveshare_c5_mini_kit_usb.ps1 [-FlashPort COM5]
+firmware\tools\build_local_waveshare_c5_mini_kit_ble.ps1 [-FlashPort COM5]
 firmware\tools\build_local_waveshare_c5_wifi6_kit_usb.ps1 [-FlashPort COM5]
 firmware\tools\build_local_waveshare_c5_wifi6_kit_ble.ps1 [-FlashPort COM5]
 ```

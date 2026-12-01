@@ -686,6 +686,14 @@ html.dark .content img.doc-theme-img-light {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 1023px) {
+  .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) {
+    display: block !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) thead {
   background-color: var(--doc-surface-2) !important;
 }
@@ -1040,11 +1048,18 @@ html.dark .hextra-tabs-toggle[data-state="selected"] {
 
 .doc-board-selector div[role="tablist"] {
   margin-bottom: 0 !important;
+  max-width: 100%;
+}
+
+.doc-board-selector .hextra-tabs-toggle {
+  padding: 0.38rem 0.72rem !important;
+  font-size: 0.8125rem !important;
 }
 
 html:not([data-doc-board]) [data-board-only]:not([data-board-only~="xiao_c5"]),
 html[data-doc-board="xiao_c5"] [data-board-only]:not([data-board-only~="xiao_c5"]),
 html[data-doc-board="waveshare_c5_zero"] [data-board-only]:not([data-board-only~="waveshare_c5_zero"]),
+html[data-doc-board="waveshare_c5_mini_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_mini_kit"]),
 html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_wifi6_kit"]) {
   display: none !important;
 }

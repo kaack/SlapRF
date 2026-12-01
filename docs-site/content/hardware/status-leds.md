@@ -19,6 +19,15 @@ The Waveshare ESP32-C5-Zero uses an onboard RGB LED (below the `R` button on the
 {{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_mini_kit" >}}
+The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (`RGB`, on the left side of the USB-C port above `RESET`), pairing distinct colors with simple solid or blink cadences:
+
+{{< themed-image light="/images/c5-mini-kit-led.jpg" dark="/images/c5-mini-kit-led-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" >}}
+
+> [!NOTE]
+> The ESP32-C5-MINI-KIT also has a separate **`CHG`** battery-charger indicator LED on the right side above `BOOT`. Read SlapRF operational status from the **`RGB`** LED on the left side above `RESET`.
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
 
@@ -56,7 +65,7 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-solid"
   color="green"
@@ -126,7 +135,7 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-2hz"
   color="blue"
@@ -169,6 +178,10 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 
 {{< board-only id="waveshare_c5_zero" >}}
 {{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
@@ -215,7 +228,7 @@ The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-5hz"
   color="white"

@@ -26,6 +26,10 @@ If your `ESP32-C5` board does not appear in the browser serial port chooser:
 {{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_mini_kit" >}}
+{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
 > On the Waveshare ESP32-C5-WIFI6-KIT, make sure your USB-C cable is plugged into the port labeled **`USB`** (next to **`RST`**), not the `UART` port next to `BOOT`. SlapRF flashes and streams over the native `USB` port (`303A:1001`).
@@ -43,7 +47,7 @@ If flashing halts partway through or boards reset randomly on USB, unplug any ex
 
 If your phone or laptop does not discover the Bluetooth Hub in **Network**:
 
-1. Verify the board was flashed with the Bluetooth Hub image (`slaprf-xiao-c5-ble.bin`) and shows either the fast double-blink (Pairing Mode) or `1 Hz` slow blink.
+1. Verify the board was flashed as a **Bluetooth Hub** and shows either Pairing Mode (fast yellow double-blink or `2 Hz` blue blink) or Waiting for Link (`1 Hz` slow blink).
 2. Open **Network** and confirm the **Timing system** dropdown is set to **SlapRF (Bluetooth)** (if another timer is active, click **Disconnect** first to unlock the dropdown).
 3. Disconnect any other phone or browser tab already linked to the Hub (BLE advertising pauses while an active host is connected). To switch the Hub to a new phone, computer, or Raspberry Pi, click **Forget Device** in **Network** while connected on the old device, or hold `BOOT` on the Hub for `3.0 s` until the rapid LED burst clears the previous bond.
 4. On Linux, SlapRF powers on the default BlueZ adapter automatically. If your host has more than one Bluetooth controller, run `bluetoothctl list` and set `SLAPRF_BLE_ADAPTER=hci1` (or your active adapter name) if needed.
@@ -59,7 +63,7 @@ On Raspberry Pi 4 (`CYW43455`, and other Raspberry Pi models with a shared wirel
    # Disable autoconnect on a 2.4 GHz network profile
    sudo nmcli connection modify "<2.4GHz-SSID>" connection.autoconnect no
    ```
-   If only `2.4 GHz` Wi-Fi is available at your track, flash the USB Hub image (`slaprf-xiao-c5.bin`) and connect the Hub (`H1`) to the Raspberry Pi with a USB-C data cable instead of Bluetooth.
+   If only `2.4 GHz` Wi-Fi is available at your track, re-flash the Hub (`H1`) in **USB cable** mode and connect it to the Raspberry Pi with a USB-C data cable instead of Bluetooth.
 2. **Move the Hub `30 cm` to `1 m` (`1` to `3 ft`) away from the Raspberry Pi.** Setting the XIAO ESP32-C5 whip antenna within a few inches of the Raspberry Pi drives `2.4 GHz` RSSI above `-30 dBm`, saturating the Pi's receiver and dropping GATT handshakes.
 3. **Use a dedicated `5 V / 3 A` USB-C power supply.** Do not power both a Raspberry Pi and XIAO ESP32-C5 timers from the same computer USB hub, as `2.4 GHz` radio calibration bursts can droop a shared `5 V` rail.
 
@@ -80,6 +84,13 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 > On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** when the `IPEX-1` socket is empty, or **External U.FL / IPEX** only when an external antenna is snapped onto `IPEX-1`.
 
 {{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+> [!IMPORTANT]
+> If you have the `-U` external-antenna version of the Waveshare ESP32-C5-MINI-KIT (`ESP32-C5-MINI-KIT-U`), verify that the dual-band `IPEX-4` (`MHF4`) antenna is clicked onto the module socket.
+
+{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT IPEX-4 Antenna Socket" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
