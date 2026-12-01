@@ -1203,8 +1203,8 @@ async function probeHardwareBoardInSession(
  * checks running SlapRF `STATUS?` first (zero reset if already running SlapRF), and otherwise enters
  * the ROM bootloader briefly to read `getSecurityInfo()` + JEDEC flash size + eFuse + `GPIO6`.
  */
-export async function detectTimerBoardWithWebSerial(): Promise<DetectedHardwareBoard> {
-  const port = await acquireEspSerialPort();
+export async function detectTimerBoardWithWebSerial(preAcquiredPort?: Promise<WebSerialPort>): Promise<DetectedHardwareBoard> {
+  const port = await (preAcquiredPort ?? acquireEspSerialPort());
   const hold = await pauseServerConnection();
   const abort = new AbortController();
   let session: Session | null = null;
@@ -1403,7 +1403,15 @@ export async function flashXiaoC5WithEsptool(
     };
     return { ...base, ...(verified ?? {}), fingerprintKept, verified, detectedBoard };
   } catch (err) {
-    if (abort.signal.aborted) throw new Error("Flash cancelled.");
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+    }
+    if (abort.signal.aborted || (err instanceof Error && /^Cancelled\.?$/i.test(err.message))) {
+      throw new Error("Cancelled.");
+    }
     throw friendlyError(err);
   } finally {
     unregister();
@@ -1543,6 +1551,25 @@ export async function flashPoeBridgeWithEsptool(
     );
     if (abort.signal.aborted) throw new Error("Cancelled.");
 
+    const rawP4Loader = session.loader as unknown as {
+      chip?: { CHIP_NAME?: string };
+      getSecurityInfo?: () => Promise<{ chipId: number | null } | null>;
+    };
+    const p4Sec = await rawP4Loader.getSecurityInfo?.().catch(() => null);
+    const p4ChipName = rawP4Loader.chip?.CHIP_NAME ?? "";
+    if (p4Sec?.chipId === 23 || /C5/i.test(p4ChipName)) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+      throw new Error(
+        "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select Gate Timer instead of PoE Bridge."
+      );
+    }
+    if (p4Sec?.chipId != null && p4Sec.chipId !== 18 && p4ChipName && !/P4/i.test(p4ChipName)) {
+      throw new Error(`Connected board is ${p4ChipName}, not an ESP32-P4 PoE Bridge.`);
+    }
+
     const region = { data: imageBytes, address: 0 };
     const kbTotal = Math.round(region.data.length / 1024);
     emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
@@ -1602,7 +1629,15 @@ export async function flashPoeBridgeWithEsptool(
     );
     return verified;
   } catch (err) {
-    if (abort.signal.aborted) throw new Error("Flash cancelled.");
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+    }
+    if (abort.signal.aborted || (err instanceof Error && /^Cancelled\.?$/i.test(err.message))) {
+      throw new Error("Cancelled.");
+    }
     throw friendlyError(err);
   } finally {
     unregister();

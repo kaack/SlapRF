@@ -604,9 +604,17 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
       root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
 
+      // Even if localStorage previously stored a specific board, Firmware always defaults to Auto-detect!
+      window.localStorage.setItem(BOARD_STORAGE_KEY, "waveshare_c5_wifi6_kit");
+      flasher.syncStoredPrefs();
+
       const boardSel = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
       expect(boardSel).not.toBeNull();
       expect(boardSel.value).toBe("auto");
+      expect(boardSel.options[0]?.textContent).toBe("Auto-detect");
+      const inlineDetect = root.querySelector<HTMLButtonElement>("#tf-board .flasher-inline-detect-link")!;
+      expect(inlineDetect).not.toBeNull();
+      expect(inlineDetect.textContent).toBe("Auto-detect now");
       // Default Auto-detect hides per-board antenna toggle until a board with an RF switch is selected.
       expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
@@ -689,7 +697,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       const trigger = slot.querySelector<HTMLButtonElement>(".custom-select-trigger")!;
       expect(trigger).not.toBeNull();
-      expect(trigger.textContent || "").toContain("Auto-detect over USB");
+      expect(trigger.textContent || "").toBe("Auto-detect");
 
       trigger.click();
       const popover = wrap.querySelector<HTMLElement>(".custom-select-popover")!;
@@ -794,5 +802,41 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         gpio6PullupHigh: false,
       }).board
     ).toBe("waveshare_c5_mini_kit");
+  });
+
+  it("prompts for Onboard ceramic vs External U.FL (defaulting to ceramic) when Auto-detect encounters a dual-antenna board", async () => {
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="tf-ant-modal"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-ant-modal")!, store, api);
+    try {
+      const promptFn = (
+        flasher as unknown as { promptDualAntennaChoice: (name: string) => Promise<string> }
+      ).promptDualAntennaChoice.bind(flasher);
+
+      // 1. Default confirm chooses "ceramic"
+      const p1 = promptFn("Waveshare ESP32-C5-Zero");
+      const modal1 = document.querySelector<HTMLElement>("[data-antenna-prompt-modal]")!;
+      expect(modal1).not.toBeNull();
+      expect(modal1.textContent || "").toContain("contains two antennas");
+      expect(
+        modal1.querySelector('[data-antenna-prompt-pick="ceramic"]')!.getAttribute("aria-checked")
+      ).toBe("true");
+      modal1.querySelector<HTMLElement>("[data-antenna-prompt-confirm]")!.click();
+      expect(await p1).toBe("ceramic");
+      expect(document.querySelector("[data-antenna-prompt-modal]")).toBeNull();
+
+      // 2. Picking External U.FL / IPEX resolves "external"
+      const p2 = promptFn("Waveshare ESP32-C5-Zero");
+      const modal2 = document.querySelector<HTMLElement>("[data-antenna-prompt-modal]")!;
+      modal2.querySelector<HTMLElement>('[data-antenna-prompt-pick="external"]')!.click();
+      expect(
+        modal2.querySelector('[data-antenna-prompt-pick="external"]')!.getAttribute("aria-checked")
+      ).toBe("true");
+      modal2.querySelector<HTMLElement>("[data-antenna-prompt-confirm]")!.click();
+      expect(await p2).toBe("external");
+    } finally {
+      flasher.destroy();
+    }
   });
 });

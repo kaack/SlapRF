@@ -227,7 +227,7 @@ Align the included dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna plug flat
 
 ### Flash Firmware
 
-Connect one Waveshare ESP32-C5-MINI-KIT at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_mini_kit) page), leave **Firmware** on **Auto-detect over USB** (or select **Waveshare ESP32-C5-MINI-KIT**), and flash its role (`H1` or `T1`-`T6`).
+Connect one Waveshare ESP32-C5-MINI-KIT at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_mini_kit) page), leave **Firmware** on **Auto-detect** (or select **Waveshare ESP32-C5-MINI-KIT**), and flash its role (`H1` or `T1`-`T6`).
 
 ### Connect Power
 

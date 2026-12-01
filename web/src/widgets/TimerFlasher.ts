@@ -71,14 +71,6 @@ function storeHubLink(link: HubLink): void {
   }
 }
 
-function loadStoredBoardSelection(): BoardSelection {
-  try {
-    return parseBoardSelection(window.localStorage.getItem(BOARD_STORAGE_KEY));
-  } catch {
-    return "auto";
-  }
-}
-
 function storeBoardSelection(board: BoardSelection): void {
   try {
     window.localStorage.setItem(BOARD_STORAGE_KEY, board);
@@ -132,8 +124,8 @@ export class TimerFlasher extends Component {
   }
   /** Keep the board's existing fingerprint when reflashing (vs. mint a new one). */
   private keepFingerprint = true;
-  /** Selected ESP32-C5 gate timer board ("auto" probes connected USB hardware; persisted). */
-  private boardSelection: BoardSelection = loadStoredBoardSelection();
+  /** Selected ESP32-C5 gate timer board; always defaults to `"auto"` so users do not have to guess. */
+  private boardSelection: BoardSelection = "auto";
   /** Selected RF antenna path for boards with an SPDT antenna switch (persisted). */
   private antennaMode: AntennaMode = loadStoredAntenna();
   /** Hub connection choice (persisted). Spokes ignore it and always flash the USB image. */
@@ -565,22 +557,43 @@ export class TimerFlasher extends Component {
 
   private async detectBoardNow(): Promise<void> {
     if (this.busy || this.detectingBoard) return;
-    if (!flasherUsesWebSerial()) {
+    const useEsptool = flasherUsesWebSerial();
+    if (!useEsptool && !isSimulatedUsbMode()) {
       this.errorMsg = FLASHER_NEEDS_WEBSERIAL;
       this.slideDir = "none";
       this.render();
       return;
     }
+    const pendingPortPromise = useEsptool ? acquireEspSerialPort() : null;
     this.detectingBoard = true;
     this.errorMsg = null;
     this.lastSuccessMsg = null;
     this.slideDir = "none";
     this.render();
     try {
-      const detected = await detectTimerBoardWithWebSerial();
-      this.boardSelection = detected.board;
-      storeBoardSelection(detected.board);
-      this.lastSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
+      if (useEsptool && pendingPortPromise) {
+        const detected = await detectTimerBoardWithWebSerial(pendingPortPromise);
+        this.boardSelection = detected.board;
+        storeBoardSelection(detected.board);
+        this.lastSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
+      } else {
+        const simPort = await pickUsbPort({ showAllPorts: this.showAllPorts, transport: "usb" });
+        const existingSlot = usbPool.findOwnerOfPort(simPort);
+        const snap =
+          existingSlot && existingSlot.connected
+            ? await existingSlot.readSnapshot().catch(() => null)
+            : await readIdentityOverWebSerial(simPort as unknown as WebSerialPort, 350).catch(() => null);
+        const simBoard: TimerBoard =
+          snap?.status?.board === "waveshare_c5_zero" ||
+          snap?.status?.board === "waveshare_c5_wifi6_kit" ||
+          snap?.status?.board === "waveshare_c5_mini_kit"
+            ? snap.status.board
+            : "xiao_c5";
+        const spec = getTimerBoardSpec(simBoard);
+        this.boardSelection = simBoard;
+        storeBoardSelection(simBoard);
+        this.lastSuccessMsg = `Detected ${spec.name}.`;
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!/No port selected|aborted|cancelled/i.test(msg)) {
@@ -591,6 +604,108 @@ export class TimerFlasher extends Component {
       this.slideDir = "none";
       this.render();
     }
+  }
+
+  /**
+   * Prompts the user at flash time when `Auto-detect` discovers a board with two physical antennas
+   * (`Waveshare ESP32-C5-Zero`: onboard ceramic vs external U.FL / IPEX-1), defaulting to `ceramic`.
+   */
+  private promptDualAntennaChoice(boardName: string): Promise<AntennaMode> {
+    const rootNode = this.el.getRootNode();
+    const mountParent: HTMLElement =
+      rootNode instanceof ShadowRoot
+        ? rootNode.querySelector<HTMLElement>(".docs-flasher-theme-root") ?? document.body
+        : document.body;
+
+    return new Promise<AntennaMode>((resolve, reject) => {
+      let selected: AntennaMode = "ceramic";
+      const backdrop = document.createElement("div");
+      backdrop.className = "flasher-ant-prompt-backdrop";
+      backdrop.dataset.antennaPromptModal = "1";
+
+      const renderModal = () => {
+        backdrop.innerHTML = `
+          <div class="flasher-ant-prompt-card" role="dialog" aria-modal="true" aria-label="Choose antenna">
+            <div class="flasher-ant-prompt-head">
+              <h4>Choose Antenna</h4>
+              <button type="button" class="btn btn-sm btn-ghost" data-antenna-prompt-cancel="1" aria-label="Close">✕</button>
+            </div>
+            <div class="flasher-ant-prompt-body">
+              <p class="flasher-ant-prompt-lead">
+                Detected <strong>${esc(boardName)}</strong>. This board contains two antennas. Which antenna do you want to choose?
+              </p>
+              <button
+                type="button"
+                role="radio"
+                aria-checked="${selected === "ceramic"}"
+                class="flasher-ant-prompt-option ${selected === "ceramic" ? "is-selected" : ""}"
+                data-antenna-prompt-pick="ceramic"
+              >
+                <span class="flasher-ant-prompt-opt-top">
+                  <span>Onboard ceramic</span>
+                  <span class="badge">Default</span>
+                </span>
+                <span class="flasher-ant-prompt-opt-desc">Built-in 2.4 / 5 GHz ceramic antenna on the board (no external cable required).</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked="${selected === "external"}"
+                class="flasher-ant-prompt-option ${selected === "external" ? "is-selected" : ""}"
+                data-antenna-prompt-pick="external"
+              >
+                <span class="flasher-ant-prompt-opt-top">
+                  <span>External U.FL / IPEX</span>
+                  <span class="badge">Track recommended</span>
+                </span>
+                <span class="flasher-ant-prompt-opt-desc">External 2.4 / 5 GHz antenna connected to the IPEX-1 socket.</span>
+              </button>
+            </div>
+            <div class="flasher-ant-prompt-foot">
+              <button type="button" class="btn btn-sm btn-ghost" data-antenna-prompt-cancel="1">Cancel</button>
+              <button type="button" class="btn btn-sm" data-antenna-prompt-confirm="1">Continue &amp; Flash</button>
+            </div>
+          </div>`;
+      };
+
+      const cleanup = () => {
+        window.removeEventListener("keydown", onKeyDown, true);
+        backdrop.remove();
+      };
+      const cancel = () => {
+        cleanup();
+        reject(new Error("Cancelled."));
+      };
+      const onKeyDown = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          cancel();
+        }
+      };
+
+      backdrop.addEventListener("click", (ev) => {
+        const t = ev.target as HTMLElement | null;
+        if (!t) return;
+        if (t === backdrop || t.closest("[data-antenna-prompt-cancel]")) {
+          cancel();
+          return;
+        }
+        const pickBtn = t.closest<HTMLElement>("[data-antenna-prompt-pick]");
+        if (pickBtn) {
+          selected = pickBtn.dataset.antennaPromptPick === "external" ? "external" : "ceramic";
+          renderModal();
+          return;
+        }
+        if (t.closest("[data-antenna-prompt-confirm]")) {
+          cleanup();
+          resolve(selected);
+        }
+      });
+
+      renderModal();
+      window.addEventListener("keydown", onKeyDown, true);
+      mountParent.appendChild(backdrop);
+    });
   }
 
   /** Next spoke name (T1–T6) not already used by a detected timer or one flashed this session. */
@@ -634,10 +749,10 @@ export class TimerFlasher extends Component {
     this.render();
   }
 
-  /** Re-reads stored board, antenna, and Hub link preferences (used when opening the Docs Flasher modal). */
+  /** Re-reads stored antenna and Hub link preferences while keeping Firmware on `Auto-detect` by default. */
   public syncStoredPrefs(): void {
     if (this.busy) return;
-    this.boardSelection = loadStoredBoardSelection();
+    this.boardSelection = "auto";
     this.antennaMode = loadStoredAntenna();
     this.hubLink = loadStoredHubLink();
     this.slideDir = "none";
@@ -710,19 +825,24 @@ export class TimerFlasher extends Component {
         if (this.boardSelection === "auto") {
           written = await flashXiaoC5WithEsptool(
             flashedPort,
-            async (detected, existing) => {
+            async (detected) => {
               const targetBoard = detected.board;
               autoDetectedLabel = detected.boardName;
               const targetBleOk = this.bleImageAvailableForBoard(targetBoard);
               const targetLink: HubLink =
                 this.role === "hub" && this.hubLink === "ble" && targetBleOk === true ? "ble" : "usb";
               const targetSpec = getTimerBoardSpec(targetBoard);
-              const existingAnt = existing?.status?.ant ?? existing?.antennaMode;
-              const targetAnt: AntennaMode = targetSpec.hasAntennaSwitch
-                ? existingAnt === "external" || existingAnt === "ceramic"
-                  ? existingAnt
-                  : this.antennaMode
-                : "ceramic";
+              let targetAnt: AntennaMode = "ceramic";
+              if (targetSpec.hasAntennaSwitch) {
+                onProgress({
+                  stage: "bootloader",
+                  percent: 13,
+                  detail: `Detected ${detected.boardName} · waiting for antenna choice…`,
+                });
+                targetAnt = await this.promptDualAntennaChoice(detected.boardName);
+                this.antennaMode = targetAnt;
+                storeAntennaMode(targetAnt);
+              }
               const { bytes } = await this.api.fetchFirmwareImage(
                 this.role,
                 cleanLabel,
@@ -738,18 +858,25 @@ export class TimerFlasher extends Component {
             this.keepFingerprint
           );
         } else {
-          onProgress({ stage: "connecting", percent: 1, detail: `Building ${label} firmware image…` });
-          const { bytes } = await this.api.fetchFirmwareImage(
-            this.role,
-            cleanLabel,
-            undefined,
-            this.effectiveHubLink,
-            this.boardSelection,
-            this.effectiveAntennaMode
-          );
+          const explicitBoard = this.boardSelection;
           written = await flashXiaoC5WithEsptool(
             flashedPort,
-            bytes,
+            async (detected) => {
+              if (explicitBoard === "waveshare_c5_wifi6_kit" && detected.flashMB > 0 && detected.flashMB < 16) {
+                throw new Error(
+                  `Connected board has ${detected.flashMB} MB flash (${detected.boardName}), which cannot run Waveshare ESP32-C5-WIFI6-KIT (16 MB) firmware. Select Auto-detect or ${detected.boardName} in Step 3.`
+                );
+              }
+              const { bytes } = await this.api.fetchFirmwareImage(
+                this.role,
+                cleanLabel,
+                undefined,
+                this.effectiveHubLink,
+                explicitBoard,
+                this.effectiveAntennaMode
+              );
+              return { bytes, boardName: getTimerBoardSpec(explicitBoard).name };
+            },
             label,
             onProgress,
             this.keepFingerprint
@@ -764,6 +891,7 @@ export class TimerFlasher extends Component {
           transport: "usb",
         });
         let simBoard: TimerBoard = this.resolvedBoard;
+        let simAnt: AntennaMode = this.effectiveAntennaMode;
         if (this.boardSelection === "auto") {
           const existingSlotForAuto = usbPool.findOwnerOfPort(simPort);
           const snap =
@@ -777,13 +905,24 @@ export class TimerFlasher extends Component {
           ) {
             simBoard = snap.status.board;
           }
-          autoDetectedLabel = getTimerBoardSpec(simBoard).name;
+          const detectedSimSpec = getTimerBoardSpec(simBoard);
+          autoDetectedLabel = detectedSimSpec.name;
+          if (detectedSimSpec.hasAntennaSwitch) {
+            onProgress({
+              stage: "bootloader",
+              percent: 13,
+              detail: `Detected ${detectedSimSpec.name} · waiting for antenna choice…`,
+            });
+            simAnt = await this.promptDualAntennaChoice(detectedSimSpec.name);
+            this.antennaMode = simAnt;
+            storeAntennaMode(simAnt);
+          } else {
+            simAnt = "ceramic";
+          }
         }
-        const simSpec = getTimerBoardSpec(simBoard);
         const simBleOk = this.bleImageAvailableForBoard(simBoard);
         const simLink: HubLink =
           this.role === "hub" && this.hubLink === "ble" && simBleOk === true ? "ble" : "usb";
-        const simAnt: AntennaMode = simSpec.hasAntennaSwitch ? this.antennaMode : "ceramic";
         onProgress({ stage: "connecting", percent: 1, detail: `Building ${label} firmware image…` });
         const { bytes } = await this.api.fetchFirmwareImage(
           this.role,
@@ -1445,27 +1584,24 @@ export class TimerFlasher extends Component {
           </div>
 
           <div class="flasher-field">
-            <div class="flasher-field-label-row">
-              <label class="flasher-field-label">Firmware</label>
-              ${
-                flasherUsesWebSerial()
-                  ? `<button
+            <div class="flasher-field-label">Firmware${
+              flasherUsesWebSerial() || isSimulatedUsbMode()
+                ? ` <span class="flasher-field-label-parens">(<button
                       type="button"
-                      class="flasher-detect-btn"
+                      class="flasher-inline-detect-link"
                       data-detect-board="1"
                       ${this.busy || this.detectingBoard ? "disabled" : ""}
-                      title="Detect connected ESP32-C5 board over USB"
-                    >${this.detectingBoard ? "Detecting…" : "Detect board"}</button>`
-                  : ""
-              }
-            </div>
+                      title="Detect connected ESP32-C5 board over USB now"
+                    >${this.detectingBoard ? "Detecting…" : "Auto-detect now"}</button>)</span>`
+                : ""
+            }</div>
             <select
               class="input"
               data-firmware-board="1"
               aria-label="Board firmware"
               ${this.busy || this.detectingBoard ? "disabled" : ""}
             >
-              <option value="auto" ${this.boardSelection === "auto" ? "selected" : ""}>Auto-detect over USB (Recommended) · SlapRF ${LATEST_FIRMWARE_VERSION}</option>
+              <option value="auto" ${this.boardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
               ${TIMER_BOARDS.map(
                 (b) =>
                   `<option value="${esc(b.id)}" ${b.id === this.boardSelection ? "selected" : ""}>${esc(b.name)} · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
