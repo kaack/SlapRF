@@ -3,7 +3,9 @@ title: PoE Ethernet Bridge
 weight: 4
 ---
 
-Place Hub `H1` directly at the Start / Finish gate up to `100 m` (`328 ft`) away using a single Ethernet cable for both power and data. A Waveshare `ESP32-P4-WIFI6-POE-ETH` board powers `H1` over USB-A with no battery needed at the gate, while optional Spoke timers (`T1` through `T6`) link wirelessly to `H1` as usual.
+In organized FPV racing, race directors typically run Power over Ethernet (PoE) to the Start / Finish gate so the primary timer has continuous wired power and a wired network link with no risk of dead gate batteries or `2.4 GHz` wireless interference. This is the recommended setup for official events such as MultiGP qualifiers and championships.
+
+Because `ESP32-C5` timer boards do not include an onboard Ethernet port, SlapRF pairs Hub `H1` with a Waveshare `ESP32-P4-WIFI6-POE-ETH` bridge at the Start / Finish gate up to `100 m` (`328 ft`) away. One Ethernet cable delivers both power and timing data (`H1` plugs into the bridge's USB-A port with no battery needed at the gate), while optional Spoke timers (`T1` through `T6`) link wirelessly to `H1` as usual.
 
 {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
 
@@ -39,7 +41,7 @@ Unplug the USB-C programming cable from your computer. Plug Hub `H1` into the **
 
 ### Connect in SlapRF
 
-Connect your laptop or phone to the same network (wired Ethernet or Wi-Fi router connected to your PoE switch, or a direct cable from your laptop to a PoE injector) and open **Network** in the SlapRF desktop or Android app:
+Connect your laptop, tablet, or phone to the same network (wired Ethernet or Wi-Fi router connected to your PoE switch, or a direct cable from your laptop to a PoE injector) and open **Network** in the SlapRF desktop, Android, or iOS app:
 
 1. Set **Timing system** to **`SlapRF (Network)`**.
 2. Click **Discover**, select the detected PoE Bridge, and click **Connect**.
