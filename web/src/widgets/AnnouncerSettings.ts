@@ -274,7 +274,7 @@ export class AnnouncerSettings extends Component {
       const cached = this.announcer.piper.isVoiceCached(activeURI);
       if (dlPct !== null) {
         this.renderedDownloadingURI = activeURI;
-        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span>${licLinkHtml}`;
+        neuralStatusHtml = `<span class="note announcer-dl-note" role="status" aria-live="polite"><span class="announcer-dl-text">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span><span class="slaprf-indeterminate-track announcer-dl-track" role="progressbar" aria-label="Downloading offline neural voice model"><span class="slaprf-indeterminate-bar"></span></span></span>${licLinkHtml}`;
       } else if (cached) {
         neuralStatusHtml = `<span class="note">Offline neural voice cached in browser storage (OPFS) ✓</span>${licLinkHtml}`;
       } else {
@@ -284,7 +284,7 @@ export class AnnouncerSettings extends Component {
       const bgPct = this.announcer.piper.getDownloadProgress(DEFAULT_PIPER_VOICE_URI);
       if (bgPct !== null) {
         this.renderedDownloadingURI = DEFAULT_PIPER_VOICE_URI;
-        neuralStatusHtml = `<span class="note announcer-dl-note">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${bgPct}%</span></span>`;
+        neuralStatusHtml = `<span class="note announcer-dl-note" role="status" aria-live="polite"><span class="announcer-dl-text">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${bgPct}%</span></span><span class="slaprf-indeterminate-track announcer-dl-track" role="progressbar" aria-label="Downloading offline neural voice model"><span class="slaprf-indeterminate-bar"></span></span></span>`;
       }
     }
 

@@ -1191,9 +1191,13 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
 
     try {
       const selectBefore = slot.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      const barBefore = slot.querySelector<HTMLElement>(".announcer-dl-note .slaprf-indeterminate-bar")!;
+      expect(barBefore).not.toBeNull();
       const testBtn0 = slot.querySelector<HTMLElement>('[data-action="test"]')!.getBoundingClientRect();
       const note0 = slot.querySelector<HTMLElement>(".announcer-dl-note")!.getBoundingClientRect();
+      const track0 = slot.querySelector<HTMLElement>(".announcer-dl-note .slaprf-indeterminate-track")!.getBoundingClientRect();
       const pct0 = slot.querySelector<HTMLElement>("[data-neural-pct]")!.getBoundingClientRect();
+      expect(Math.abs(track0.width - note0.width)).toBeLessThan(0.5);
 
       expect(slot.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(true);
       for (const pct of [1, 8, 9, 10, 11, 42, 88, 99, 100]) {
@@ -1204,14 +1208,17 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
         const pctEl = slot.querySelector<HTMLElement>("[data-neural-pct]")!;
         expect(pctEl.textContent).toBe(`${pct}%`);
         expect(slot.querySelector('select[name="voice"]')).toBe(selectBefore);
+        expect(slot.querySelector(".announcer-dl-note .slaprf-indeterminate-bar")).toBe(barBefore);
 
         const testBtnRect = slot.querySelector<HTMLElement>('[data-action="test"]')!.getBoundingClientRect();
         const noteRect = slot.querySelector<HTMLElement>(".announcer-dl-note")!.getBoundingClientRect();
+        const trackRect = slot.querySelector<HTMLElement>(".announcer-dl-note .slaprf-indeterminate-track")!.getBoundingClientRect();
         const pctRect = pctEl.getBoundingClientRect();
 
         expect(Math.abs(testBtnRect.left - testBtn0.left)).toBeLessThan(0.25);
         expect(Math.abs(noteRect.left - note0.left)).toBeLessThan(0.25);
         expect(Math.abs(noteRect.width - note0.width)).toBeLessThan(0.25);
+        expect(Math.abs(trackRect.width - noteRect.width)).toBeLessThan(0.5);
         expect(Math.abs(pctRect.left - pct0.left)).toBeLessThan(0.25);
         expect(Math.abs(pctRect.right - pct0.right)).toBeLessThan(0.25);
       }
@@ -1220,6 +1227,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       isCached = true;
       (announcer.piper as unknown as { onStatusChange: () => void }).onStatusChange();
       expect(slot.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(false);
+      expect(slot.querySelector(".announcer-dl-note .slaprf-indeterminate-track")).toBeNull();
       expect(slot.textContent).toContain("Offline neural voice cached in browser storage (OPFS)");
     } finally {
       widget.destroy();
@@ -1508,6 +1516,9 @@ You must not use this voice model inside SlapRF at any commercial event without 
           true
         );
         expect(
+          defaultHost.querySelector(".announcer-dl-note .slaprf-indeterminate-bar")
+        ).not.toBeNull();
+        expect(
           Array.from(defaultHost.querySelectorAll<HTMLButtonElement>("[data-demo-sample]")).every(
             (b) => b.disabled
           )
@@ -1516,6 +1527,7 @@ You must not use this voice model inside SlapRF at any commercial event without 
         dlSpy.mockReturnValue(null);
         (defaultTester as unknown as { onStatusUpdate: () => void }).onStatusUpdate();
       }
+      expect(defaultHost.querySelector(".announcer-dl-note .slaprf-indeterminate-track")).toBeNull();
       expect(defaultHost.querySelector<HTMLButtonElement>('[data-action="test"]')!.disabled).toBe(
         false
       );

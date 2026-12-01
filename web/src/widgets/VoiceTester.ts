@@ -503,7 +503,7 @@ export class VoiceTester extends Component {
       const dlPct = this.piper.getDownloadProgress(activeURI);
       const cached = this.piper.isVoiceCached(activeURI);
       if (dlPct !== null) {
-        neuralStatusHtml = `<span class="note announcer-dl-note" data-demo-status-badge>Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span> ${licBtnHtml}`;
+        neuralStatusHtml = `<span class="note announcer-dl-note" data-demo-status-badge role="status" aria-live="polite"><span class="announcer-dl-text">Downloading offline neural voice model…<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span><span class="slaprf-indeterminate-track announcer-dl-track" role="progressbar" aria-label="Downloading offline neural voice model"><span class="slaprf-indeterminate-bar"></span></span></span> ${licBtnHtml}`;
       } else if (cached) {
         neuralStatusHtml = `<span class="note" data-demo-status-badge>Offline neural voice cached in browser storage (OPFS) ✓</span> ${licBtnHtml}`;
       } else {
