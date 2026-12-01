@@ -3985,7 +3985,7 @@ body:has(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 10px 12px;
   margin-bottom: 14px;
   min-width: 0;
@@ -3997,6 +3997,17 @@ body:has(
   font-size: 12px;
   color: var(--text-3);
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .gate-track-header {
+    flex-wrap: wrap;
+  }
+  .gate-track-caption {
+    white-space: normal;
+  }
 }
 .gate-track-caption:empty {
   display: none;
@@ -6705,8 +6716,19 @@ body.is-gate-dragging * {
 }
 .announcer-dl-note {
   display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  white-space: nowrap;
+}
+.announcer-dl-text {
+  display: inline-flex;
   align-items: baseline;
   white-space: nowrap;
+}
+.announcer-dl-note .slaprf-indeterminate-track {
+  width: 100%;
+  flex-shrink: 0;
 }
 .announcer-dl-pct {
   display: inline-block;
@@ -11893,12 +11915,26 @@ body.is-gate-dragging * {
   text-overflow: ellipsis;
 }
 .debug-net-inspector-kpi-val .net-metric-pair {
-  display: inline;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45ch;
 }
 .debug-net-inspector-kpi-val .net-num-slot {
   display: inline;
   width: auto;
   text-align: left;
+}
+.debug-net-inspector-kpi-val .net-num-slot.is-ms {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.debug-net-inspector-kpi-val .note .net-num-slot.is-rate {
+  display: inline-block;
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .debug-net-inspector-kpi-val .note {
   line-height: 18px;

@@ -273,7 +273,7 @@ components:
           - `offset +4..7` (`uint32` LE): `seqNum` (monotonic sweep sequence number)
           - `offset +8..15` (`float64` LE): `timestampUs` (microsecond timestamp)
           - `offset +16..19` (`float32` LE): `noiseFloorDbm` (estimated noise floor in dBm, e.g. `-94.5`)
-          - `offset +20..(20 + 4*rssiCount)` (`float32[rssiCount]` LE): `rssi` (per-slot RSSI in dBm)
+          - `offset +20..(20 + 4*rssiCount)` (`float32[rssiCount]` LE): `rssi` (per-slot RSSI: dBm on SlapRF, `300..3500` on LapRF, or `0..255` on RotorHazard and FPVGate, with `0.25`-unit 10-bit resolution on FPVGate C5)
       contentType: application/octet-stream
       payload:
         $ref: "#/components/schemas/TelemetryBinaryBatch"

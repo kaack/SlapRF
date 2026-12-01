@@ -4,7 +4,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Video Tutorials – SlapRF Docs</title>
-  <meta name="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, on-device AI crossing detection, qualifiers, and tournament brackets.
+  <meta name="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
 All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
@@ -17,6 +17,7 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:37 Chase the Ace Finals &amp; Multi-Heat Rules Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
+3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
 No tutorials match your search. " /><link rel="canonical" href="/docs/tutorials/" itemprop="url" />
 
 <meta property="og:title" content="Video Tutorials">
@@ -36,7 +37,7 @@ No tutorials match your search. " /><link rel="canonical" href="/docs/tutorials/
 
 
 	<meta itemprop="name" content="Video Tutorials">
-	<meta itemprop="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, on-device AI crossing detection, qualifiers, and tournament brackets.
+	<meta itemprop="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
 All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
@@ -49,11 +50,12 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:37 Chase the Ace Finals &amp; Multi-Heat Rules Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
+3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
 No tutorials match your search.">
-	<meta itemprop="wordCount" content="523">
+	<meta itemprop="wordCount" content="569">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Video Tutorials">
-	<meta name="twitter:description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, on-device AI crossing detection, qualifiers, and tournament brackets.
+	<meta name="twitter:description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
 All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
@@ -66,10 +68,11 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:37 Chase the Ace Finals &amp; Multi-Heat Rules Set up a Chase the Ace shootout, see how contenders get on the Ace with one win, watch extra heats spawn automatically when a rival wins Heat 2, and crown the first pilot to reach two wins.
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
+3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
 No tutorials match your search.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" as="style" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
-    <link href="/docs/css/compiled/main.min.ea68c56eb5d636c268f2af3ec1363abf89f399a4fc78c72b6ec419fed834ff0e.css" rel="stylesheet" integrity="sha256-6mjFbrXWNsJo8q8&#43;wTY6v4nzmaT8eMcrbsQZ/tg0/w4=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.c095e1a5e54e20d418f388476e71564c53cd09ea69c7b2b746916c09cabd6f4e.css" as="style" integrity="sha256-wJXhpeVOINQY84hHbnFWTFPNCeppx7K3RpFsCcq9b04=" />
+    <link href="/docs/css/compiled/main.min.c095e1a5e54e20d418f388476e71564c53cd09ea69c7b2b746916c09cabd6f4e.css" rel="stylesheet" integrity="sha256-wJXhpeVOINQY84hHbnFWTFPNCeppx7K3RpFsCcq9b04=" />
 
   
 
@@ -341,10 +344,10 @@ No tutorials match your search.">
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/journeys/external-timers/"
+      href="/docs/journeys/third-party-timers/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">RotorHazard &amp; LapRF</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Third-Party Timers</span>
     </a>
   </div>
               
@@ -618,10 +621,10 @@ No tutorials match your search.">
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/journeys/external-timers/"
+      href="/docs/journeys/third-party-timers/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">RotorHazard &amp; LapRF</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Third-Party Timers</span>
     </a>
   </div>
               
@@ -762,7 +765,7 @@ No tutorials match your search.">
             </div>
           
           
-          <p>Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, on-device AI crossing detection, qualifiers, and tournament brackets.</p>
+          <p>Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.</p>
 <div class="slaprf-docs-tutorials" id="slaprf-docs-tutorials">
   <style>
     .slaprf-docs-tutorials { margin-top: 1.25rem; display: flex; flex-direction: column; gap: 1.25rem; }
@@ -1071,6 +1074,19 @@ No tutorials match your search.">
         <p class="sdt-summary">Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.</p>
       </div>
     </article>
+    <article class="sdt-card" id="fpvgate-quickstart" data-sdt-video-cat="hardware" data-sdt-hay="fpvgate timer setup &amp; practice session hardware &amp; flashing review the three fpvgate connectivity options (network, usb net, and usb serial), connect simulated fpvgate c5mk aio timers over wi-fi, set up a multi-timer practice track, watch live 0-255 rssi signals and adjust crossings, and inspect per-lap section split timings.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="aD65I5KWKZA" data-sdt-title="FPVGate Timer Setup &amp; Practice Session" aria-label="Play FPVGate Timer Setup &amp; Practice Session">
+        <img src="https://i.ytimg.com/vi/aD65I5KWKZA/maxresdefault.jpg" data-sdt-thumb="aD65I5KWKZA" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:25</span>
+      </button>
+      <div class="sdt-body">
+        <h3>FPVGate Timer Setup &amp; Practice Session</h3>
+        <p class="sdt-summary">Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.</p>
+      </div>
+    </article>
   </div>
   <div class="sdt-empty" data-sdt-empty>No tutorials match your search.</div>
 
@@ -1192,7 +1208,7 @@ No tutorials match your search.">
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.95078d2e98291def57f0fe6129dacd3055293a6eecea2d6617348cdb9b2e3ebb.js" integrity="sha256-lQeNLpgpHe9X8P5hKdrNMFUpOm7s6i1mFzSM25suPrs="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.2e327a32022278d9b6cf5409fcdacda87da46f43ed21672df993a56c76b84b9b.js" integrity="sha256-LjJ6MgIieNm2z1QJ/NrNqH2kb0PtIWct&#43;ZOlbHa4S5s="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

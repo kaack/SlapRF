@@ -40,7 +40,7 @@ tags:
   - name: Timing Singletons
     description: |
       Singleton resources controlling the active timing engine's arming state, operating mode, and hardware backend.
-      - **Arming, Operating Mode & Hardware Mode (`/v1/timing/arm`, `/v1/timing/mode`, `/v1/hardware/mode`)**: Arm or disarm lap recording, switch between `practice` and `race` modes, and select the active timing hardware pipeline (`slaprf`, `slaprf_ble`, `laprf`, `laprf_usb`, `rotorhazard`, or `rotorhazard_usb`).
+      - **Arming, Operating Mode & Hardware Mode (`/v1/timing/arm`, `/v1/timing/mode`, `/v1/hardware/mode`)**: Arm or disarm lap recording, switch between `practice` and `race` modes, and select the active timing hardware pipeline (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, or `fpvgate_usb`).
 
   - name: Pilots
     description: |
@@ -97,6 +97,12 @@ tags:
       - **Network & USB Discovery (`network/devices`, `usb/ports`)**: Scan the local subnet for `RotorHazard (Network)` servers or enumerate `RotorHazard (USB)` binary serial ports (`115200` / `921600` baud).
       - **Connections, Scans & Node Sync (`connections`, `:scan`, `debug-stream`, `:sync`)**: Connect authenticated RotorHazard servers or USB nodes, run `5180`-`5945 MHz` spectrum sweeps on USB nodes, stream `0`-`255` debug RSSI, and sync node frequencies and Enter/Exit levels.
 
+  - name: FPVGate Hardware
+    description: |
+      External FPVGate S3 / C5MK AIO network timers (`HTTP` + `SSE` `/api/rh/*` on `:80`) and direct FPVGate C5MK / NodeMode USB serial nodes (`/v1/fpvgate/*`).
+      - **Network & USB Discovery (`network/devices`, `usb/ports`)**: Probe USB-RNDIS (`192.168.7.1`), Gate Wi-Fi AP (`192.168.4.1`), and local LAN subnets for `FPVGate (Network)` timers or enumerate `FPVGate (USB)` binary serial ports (`API 36`).
+      - **Connections, Scans, Mirroring & Node Sync (`connections`, `:mirrorRace`, `:testPass`, `:scan`, `debug-stream`, `:sync`)**: Connect 8-pilot 10-bit C5 or 1-pilot RX5808 FPVGate timers, mirror race start/stop/clear to gate LEDs and audio, run `5180`-`5945 MHz` spectrum sweeps on USB nodes, and sync node frequencies and Enter/Exit levels.
+
   - name: LapRF 8-Way Emulator
     description: |
       Built-in ImmersionRC LapRF 8-Way TCP `:5403` server singleton (`/v1/laprf-emulator`).
@@ -125,6 +131,12 @@ tags:
       Virtual RotorHazard network servers (`:5000`) and USB serial nodes (`115200` / `921600` baud) for offline timing and spectrum simulation (`/v1/sim/rotorhazard/*`).
       - **Virtual Device Discovery (`devices`)**: Discover simulated RotorHazard network servers and USB serial nodes.
       - **Simulated Timers & Spectrum Scans (`timers`, `:reset`, `:action`, `:scan`)**: Add, configure, or power-cycle virtual RotorHazard timers and run simulated `5.8 GHz` spectrum sweeps (`once`, `live`, `stop`).
+
+  - name: Simulator (FPVGate)
+    description: |
+      Virtual FPVGate S3 / C5MK AIO network servers (`:80`, `/api/rh/*`) and C5MK USB serial nodes (`API 36`) for offline timing and spectrum simulation (`/v1/sim/fpvgate/*`).
+      - **Virtual Device Discovery (`devices`)**: Discover simulated FPVGate S3 network gates (`192.168.7.1`, `192.168.1.102`) and virtual USB serial nodes (`SIM-FG-USB*`).
+      - **Simulated Timers & Spectrum Scans (`timers`, `:reset`, `:action`, `:scan`)**: Add, configure, or power-cycle virtual FPVGate timers (8-pilot C5 10-bit or 1-pilot RX5808), toggle local gate race mirroring, and run simulated `5.8 GHz` spectrum sweeps on USB nodes.
 
   - name: Simulator (MultiGP)
     description: |
@@ -4265,7 +4277,7 @@ paths:
 
     put:
       tags: [Timing Singletons]
-      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`)
+      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, `fpvgate_usb`)
       operationId: putHardwareMode
       requestBody:
         required: true
@@ -4291,7 +4303,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
-                error: "mode must be 'slaprf', 'slaprf_ble', 'laprf', 'laprf_usb', 'rotorhazard', or 'rotorhazard_usb'"
+                error: "mode must be 'slaprf', 'slaprf_ble', 'slaprf_net', 'laprf', 'laprf_usb', 'rotorhazard', 'rotorhazard_usb', 'fpvgate', 'fpvgate_usbnet', or 'fpvgate_usb'"
 
   /v1/slaprf/usb/ports:
     get:
@@ -5488,6 +5500,254 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkResponse"
 
+  /v1/fpvgate/network/devices:
+    get:
+      tags: [FPVGate Hardware]
+      summary: Discover FPVGate S3 / C5MK AIO timers across USB-RNDIS (192.168.7.1), Gate AP (192.168.4.1), and local LAN subnets
+      operationId: discoverFPVGateNetworkDevices
+      responses:
+        "200":
+          description: Discovered FPVGate network devices
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /v1/fpvgate/usb/ports:
+    get:
+      tags: [FPVGate Hardware]
+      summary: List local USB serial ports matching FPVGate C5MK / NodeMode timing nodes
+      operationId: listFPVGateUsbPorts
+      parameters:
+        - name: all
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["0", "1"]
+      responses:
+        "200":
+          description: Discovered FPVGate USB serial ports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+
+  /v1/fpvgate/connections:
+    get:
+      tags: [FPVGate Hardware]
+      summary: List connected external FPVGate timers (HTTP+SSE and USB serial)
+      operationId: listFPVGateConnections
+      responses:
+        "200":
+          description: External FPVGate connections
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+    post:
+      tags: [FPVGate Hardware]
+      summary: Connect to an external FPVGate S3 timer (HTTP+SSE /api/rh/*) or C5MK USB serial node
+      operationId: createFPVGateConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201":
+          description: Connected FPVGate device
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: Invalid FPVGate connection parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "missing FPVGate host address"
+
+  /v1/fpvgate/connections/{timerId}:
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      tags: [FPVGate Hardware]
+      summary: Disconnect an FPVGate connection
+      operationId: deleteFPVGateConnection
+      responses:
+        "200":
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          description: Invalid timerId
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "invalid timerId"
+
+  "/v1/fpvgate/connections/{timerId}:mirrorRace":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [FPVGate Hardware]
+      summary: Toggle local gate LED and audio race start/stop mirroring (`/timer/*`) on an FPVGate S3 timer
+      operationId: setFPVGateMirrorRace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mirrorRace]
+              properties:
+                mirrorRace:
+                  type: boolean
+                  example: true
+      responses:
+        "200":
+          description: Mirroring setting updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  "/v1/fpvgate/connections/{timerId}:testPass":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [FPVGate Hardware]
+      summary: Trigger a synthetic test pass on an FPVGate S3 timer (`/api/simulatePass`)
+      operationId: triggerFPVGateTestPass
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                node:
+                  type: integer
+                  example: 0
+      responses:
+        "200":
+          description: Test pass triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  "/v1/fpvgate/connections/{timerId}:scan":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [FPVGate Hardware]
+      summary: Trigger a spectrum scan (`once`, `live`, or `stop`) on an FPVGate C5MK USB node
+      operationId: scanFPVGateConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [once, live, stop]
+                start:
+                  type: integer
+                stop:
+                  type: integer
+                step:
+                  type: integer
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /v1/fpvgate/connections/{timerId}/debug-stream:
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags: [FPVGate Hardware]
+      summary: Enable or disable idle RF debug streaming on an FPVGate connection
+      operationId: putFPVGateDebugStream
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active:
+                  type: boolean
+                  example: true
+      responses:
+        "200":
+          description: Debug stream state updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
+  "/v1/fpvgate:sync":
+    post:
+      tags: [FPVGate Hardware]
+      summary: Push active pilot node frequencies and arm state to all connected FPVGate devices
+      operationId: syncFPVGateConnections
+      responses:
+        "200":
+          description: Synced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+
   /v1/laprf-emulator:
     get:
       tags: [LapRF 8-Way Emulator]
@@ -6408,6 +6668,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "simulated RotorHazard unit not found"
+
     delete:
       tags: ["Simulator (RotorHazard)"]
       summary: Remove a simulated RotorHazard timer
@@ -6427,6 +6688,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "simulated RotorHazard unit not found"
+
 
   "/v1/sim/rotorhazard/timers/{timerId}:action":
     parameters:
@@ -6468,6 +6730,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "simulated RotorHazard unit not found"
+
 
   "/v1/sim/rotorhazard/timers/{timerId}:scan":
     parameters:
@@ -6533,6 +6796,168 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "simulated RotorHazard unit not found"
+
+  /v1/sim/fpvgate/devices:
+    get:
+      tags: ["Simulator (FPVGate)"]
+      summary: Discover simulated FPVGate S3 network gates and C5MK USB serial nodes
+      operationId: discoverSimFPVGateDevices
+      responses:
+        "200":
+          description: Discovered simulated FPVGate devices
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /v1/sim/fpvgate/timers:
+    post:
+      tags: ["Simulator (FPVGate)"]
+      summary: Add or connect a simulated FPVGate network gate or C5MK USB serial node
+      operationId: createSimFPVGateUnit
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimFPVGateActionRequest"
+      responses:
+        "201":
+          description: Added or connected simulated FPVGate timer and updated full state
+          headers:
+            Location:
+              description: Simulated FPVGate timers collection URI
+              schema:
+                type: string
+                example: "/v1/sim/fpvgate/timers"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullStateResponse"
+
+  "/v1/sim/fpvgate/timers:reset":
+    post:
+      tags: ["Simulator (FPVGate)"]
+      summary: Reset simulated FPVGate timers back to defaults
+      operationId: resetSimFPVGateUnits
+      responses:
+        "200":
+          description: Updated full state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullStateResponse"
+
+  /v1/sim/fpvgate/timers/{timerId}:
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    patch:
+      tags: ["Simulator (FPVGate)"]
+      summary: Update configuration on a simulated FPVGate timer
+      operationId: patchSimFPVGateUnit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimFPVGateActionRequest"
+      responses:
+        "200":
+          description: Updated full state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullStateResponse"
+    delete:
+      tags: ["Simulator (FPVGate)"]
+      summary: Remove a simulated FPVGate timer
+      operationId: deleteSimFPVGateUnit
+      responses:
+        "200":
+          description: Updated full state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullStateResponse"
+
+  "/v1/sim/fpvgate/timers/{timerId}:action":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: ["Simulator (FPVGate)"]
+      summary: Execute a control action (`toggle-power`, `toggle-connect`, `connect-host`, `connect-port`, `disconnect`, `update`, `delete`) on a simulated FPVGate timer
+      operationId: runSimFPVGateUnitAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimFPVGateActionRequest"
+      responses:
+        "200":
+          description: Updated full state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullStateResponse"
+
+  "/v1/sim/fpvgate/timers/{timerId}:scan":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: ["Simulator (FPVGate)"]
+      summary: Run or toggle a simulated 5.8 GHz spectrum sweep (`once`, `live`, `stop`) on a simulated FPVGate USB node
+      operationId: scanSimFPVGateUnit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [once, live, stop]
+                  example: once
+                start:
+                  type: integer
+                  example: 5180
+                stop:
+                  type: integer
+                  example: 5945
+                step:
+                  type: integer
+                  example: 5
+      responses:
+        "200":
+          description: Spectrum scan pass or live scan state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  scanLive:
+                    type: boolean
+                    example: false
+                  scan:
+                    $ref: "#/components/schemas/RHScanPass"
         "409":
           description: Simulator is not currently running
           content:
@@ -7378,6 +7803,9 @@ components:
         rotorhazardDiscover:
           type: boolean
           example: true
+        fpvgateDiscover:
+          type: boolean
+          example: true
         multigpProxy:
           type: boolean
           example: true
@@ -7422,7 +7850,7 @@ components:
 
     TimingHardwareMode:
       type: string
-      enum: [slaprf, slaprf_ble, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb]
+      enum: [slaprf, slaprf_ble, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb, fpvgate, fpvgate_usbnet, fpvgate_usb]
       example: slaprf
 
     TimerRole:
@@ -8289,6 +8717,94 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SimRotorHazardUnit"
+        fpvgateUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SimFPVGateUnit"
+
+    SimFPVGateUnit:
+      type: object
+      properties:
+        timerId:
+          type: integer
+          example: 2
+        label:
+          type: string
+          example: "F1"
+        host:
+          type: string
+          example: "192.168.7.1"
+        port:
+          type: integer
+          example: 80
+        portName:
+          type: string
+          example: "SIM-FG-USB1"
+        baudRate:
+          type: integer
+          example: 115200
+        apiLevel:
+          type: integer
+          example: 36
+        nodeCount:
+          type: integer
+          example: 8
+        radio:
+          type: integer
+          example: 2
+        rawMax:
+          type: integer
+          example: 1023
+        board:
+          type: string
+          example: "FPVGateC5MKAIO"
+        firmwareVersion:
+          type: string
+          example: "1.9.0-Multi-Alpha-6"
+        poweredOn:
+          type: boolean
+          example: true
+        connected:
+          type: boolean
+          example: true
+        mirrorRace:
+          type: boolean
+          example: true
+        gateArmed:
+          type: boolean
+          example: true
+
+    SimFPVGateActionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [toggle-power, toggle-connect, connect, connect-host, connect-port, disconnect, update, add, delete, reset]
+          example: toggle-connect
+        timerId:
+          type: integer
+          example: 2
+        label:
+          type: string
+          example: "F1"
+        host:
+          type: string
+          example: "192.168.7.1"
+        port:
+          type: integer
+          example: 80
+        portName:
+          type: string
+          example: "SIM-FG-USB1"
+        baudRate:
+          type: integer
+          example: 115200
+        nodeCount:
+          type: integer
+          example: 8
+        mirrorRace:
+          type: boolean
+          example: true
 
     SimLapRFActionRequest:
       type: object
