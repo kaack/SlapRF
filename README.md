@@ -10,7 +10,7 @@
 
   <p>
     <strong>Open-source lap timing, section splits, and race control for 5.8 GHz FPV drones.</strong><br />
-    Slap together ~$25 wireless field timers with a <a href="https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html">Seeed XIAO ESP32-C5</a>, zero soldering, and no custom PCBs.
+    Slap together ~$25 wireless field timers with a <a href="https://slaprf.app/docs/getting-started/supported-hardware/">supported ESP32-C5 board</a>, zero soldering, and no custom PCBs.
   </p>
 
   <p>
@@ -49,7 +49,7 @@
 SlapRF combines native race control software with low-cost wireless field timers:
 
 1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, USB-C, or Power over Ethernet (PoE).
-2. **SlapRF DIY Timers (~$25 per field timer, recommended)**: Wireless `5.8 GHz` timers built on the Seeed Studio XIAO ESP32-C5 with no soldering. Place one Hub (`H1`) at the Start/Finish gate to time laps. Add up to 6 battery-powered Spokes (`T1`-`T6`) on the track to record `S1`, `S2`, and `S3` section splits over `2.4 GHz` ESP-NOW.
+2. **SlapRF DIY Timers (~$25 per field timer, recommended)**: Wireless `5.8 GHz` timers built on **[supported ESP32-C5 boards](https://slaprf.app/docs/getting-started/supported-hardware/)** with no soldering. Place one Hub (`H1`) at the Start/Finish gate to time laps. Add up to 6 battery-powered Spokes (`T1`-`T6`) on the track to record `S1`, `S2`, and `S3` section splits over `2.4 GHz` ESP-NOW.
 
 ## Quick Start
 
@@ -57,7 +57,7 @@ SlapRF combines native race control software with low-cost wireless field timers
 | :--- | :--- |
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
-| **Build a ~$25 field timer** | Attach the included antenna to a Seeed XIAO ESP32-C5. Connect the board over USB-C and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
+| **Build a ~$25 field timer** | Attach an external `2.4 / 5 GHz` antenna to a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**. Connect the board over USB-C and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
 | **Connect and fly** | Download the app from **[GitHub Releases](https://github.com/kaack/SlapRF/releases/latest)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
@@ -78,9 +78,9 @@ SlapRF combines native race control software with low-cost wireless field timers
 
 ---
 
-## DIY Timers (Seeed XIAO ESP32-C5)
+## DIY Timers (ESP32-C5)
 
-Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a Seeed Studio XIAO ESP32-C5 to scan `5.8 GHz` Raceband channels. No custom PCB or soldering is required.
+Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C5 development board](https://slaprf.app/docs/getting-started/supported-hardware/)** to scan `5.8 GHz` Raceband channels. No custom PCB or soldering is required.
 
 | Bluetooth Hub Mode | USB Hub Mode |
 | :---: | :---: |
@@ -102,6 +102,8 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
 
 ### Board Guide
 
+> **Note**: The diagram below shows the Seeed Studio XIAO ESP32-C5 as one example. Other `ESP32-C5` boards are also supported; see **[Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/)** for all supported boards and wiring guides.
+
 <div align="center">
   <a href="docs-site/static/images/xiao-c5-board-guide-dark.jpg?raw=1#gh-dark-mode-only">
     <img src="docs-site/static/images/xiao-c5-board-guide-dark.jpg#gh-dark-mode-only" width="760" alt="Seeed Studio XIAO ESP32-C5 Board Guide" />
@@ -118,9 +120,9 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
 
 ---
 
-## LapRF 8-Way and RotorHazard Lap Timers
+## Third-Party Lap Timers
 
-SlapRF DIY timers are the recommended hardware for SlapRF, including wireless multi-gate section splits and on-device AI crossing detection. The SlapRF app also supports **ImmersionRC LapRF 8-Way** and **RotorHazard** lap timers over Ethernet, Wi-Fi, or USB serial; see **[RotorHazard and LapRF 8-Way](https://slaprf.app/docs/journeys/external-timers/)** for connection settings.
+SlapRF DIY timers are the recommended hardware for SlapRF, including wireless multi-gate section splits and on-device AI crossing detection. The SlapRF app also supports **FPVGate**, **RotorHazard**, and **ImmersionRC LapRF 8-Way** lap timers over Wi-Fi, Ethernet, USB Net, or USB serial; see **[Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)** for connection settings.
 
 ---
 
@@ -142,10 +144,10 @@ See **[Installation and LAN Sharing](https://slaprf.app/docs/getting-started/ins
 
 ## Documentation
 
-- **Getting Started**: [Overview](https://slaprf.app/docs/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
+- **Getting Started**: [Overview](https://slaprf.app/docs/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
 - **Video Tutorials**: [SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8) · [@SlapRF YouTube Channel](https://www.youtube.com/@SlapRF) · [Docs Video Catalog](https://slaprf.app/docs/tutorials/)
 - **Hardware**: [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
-- **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [RotorHazard and LapRF 8-Way](https://slaprf.app/docs/journeys/external-timers/)
+- **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)
 - **Reference**: [UI Reference](https://slaprf.app/docs/reference/ui-reference/) · [REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/) · [Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/) · [Troubleshooting](https://slaprf.app/docs/reference/troubleshooting/)
 
 ---

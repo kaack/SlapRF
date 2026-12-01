@@ -3,7 +3,7 @@ title: Supported Hardware
 weight: 3
 ---
 
-SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet bridge, and commercial FPVGate, RotorHazard, or ImmersionRC LapRF timing systems.
+SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet bridge, and third-party FPVGate, RotorHazard, or ImmersionRC LapRF timing systems.
 
 ## DIY Gate Timers
 
@@ -37,13 +37,13 @@ Current `ESP32-C5` timer boards do not include built-in Ethernet or PoE. To run 
 | :--- | :---: | :---: | :--- |
 | [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832) | {{< yes >}} | {{< yes >}} | Verified (\$24.99 - \$30.00, `SKU 32832` Basic Kit). Bridges any `ESP32-C5` USB Hub (`H1`) over `USB-A` to `100 Mbps` RJ45 (`TCP/UDP :5480`) with no gate battery needed. |
 
-## External Timing Systems
+## Third-Party Timing Systems
 
-SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [External Timers](../../journeys/external-timers/) for connection steps.
+SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [Third-Party Timers](../../journeys/third-party-timers/) for connection steps.
 
 | Timing System | Multi-Gate Splits | Max Pilots | Host Transport | Verified Notes |
 | :--- | :---: | :---: | :--- | :--- |
-| [FPVGate S3 / C5MK AIO](https://fpvgate.xyz) | {{< unverified >}} | 1 (RX5808) or 8 (C5) | Wi-Fi / LAN (`HTTP` + `SSE`), S3 USB Net (Windows/Linux), or C5MK USB Serial | Native `/api/rh/*` SSE client (`20 Hz` 10-bit C5 RSSI + gate LED/audio sync), one-click USB Net, and C5MK `API 36` serial support. Pending physical bench verification. |
+| [FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO) / [S3](https://fpvgate.xyz/shop-fpvgate.html) / [C5MK Standalone](https://fpvgate.xyz/c5.html) | {{< unverified >}} | 1 (RX5808) or 8 (C5) | Wi-Fi / LAN (`HTTP` + `SSE`), S3 USB Net (Windows/Linux), or C5MK USB Serial | Native `/api/rh/*` SSE client (`20 Hz` 10-bit C5 RSSI + gate LED/audio sync), one-click USB Net, and C5MK `API 36` serial support. Pending physical bench verification. |
 | RotorHazard (`RH`) | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
 | ImmersionRC LapRF 8-Way | {{< no >}} | 8 | Ethernet (`TCP :5403`) or USB | Connects directly to the LapRF 8-Way puck for single-gate Practice and Races. |
 

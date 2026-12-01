@@ -16,13 +16,13 @@ SlapRF consists of two parts that you can use together or separately:
 | SlapRF Hardware | DIY 5.8 GHz gate timers built from off-the-shelf `ESP32-C5` boards with zero soldering or custom PCBs. |
 
 > [!IMPORTANT]
-> The SlapRF Timing Application and SlapRF Gate Hardware are tuned to work together, especially for wireless multi-gate section split timing. Support for RotorHazard and ImmersionRC LapRF 8-Way is included for pilots and clubs who already own those systems.
+> The SlapRF Timing Application and SlapRF Gate Hardware are tuned to work together, especially for wireless multi-gate section split timing. Support for FPVGate, RotorHazard, and ImmersionRC LapRF 8-Way is included for pilots and clubs who already own those systems.
 
 ## Documentation Guides
 
 {{< cards >}}
   {{< card link="getting-started/installation" title="Install the App" icon="download" subtitle="Download and run SlapRF on Android, iOS, iPadOS, Windows, macOS, or Linux." >}}
-  {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 gate timer boards, the ESP32-P4 PoE Bridge, and external timers." >}}
+  {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 gate timer boards, the ESP32-P4 PoE Bridge, and third-party timers." >}}
   {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
   {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble battery-powered ESP32-C5 gate timers with zero soldering." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
@@ -32,7 +32,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the course to measure S1, S2, and S3 section splits." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
   {{< card link="journeys/race-events" title="Run a Race Event" icon="flag" subtitle="Manage brackets, heats, horns, Marshal Review waveforms, and MultiGP sync." >}}
-  {{< card link="journeys/external-timers" title="RotorHazard & LapRF" icon="server" subtitle="Connect the SlapRF software to existing RotorHazard or LapRF 8-Way timers." >}}
+  {{< card link="journeys/third-party-timers" title="Third-Party Timers" icon="server" subtitle="Connect the SlapRF software to existing FPVGate, RotorHazard, or LapRF 8-Way timers." >}}
   {{< card link="reference/troubleshooting" title="Troubleshooting" icon="support" subtitle="Fix USB flashing, Bluetooth pairing, calibration, and power issues." >}}
 {{< /cards >}}
 
@@ -41,5 +41,6 @@ SlapRF consists of two parts that you can use together or separately:
 | Timing System | Bluetooth | USB | LAN | Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. DIY `ESP32-C5` Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge/) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
+| FPVGate | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to [FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO) / [S3](https://fpvgate.xyz/shop-fpvgate.html) timers over Wi-Fi / Ethernet (`HTTP` + `SSE` `:80`), USB Net (`RNDIS`), or [C5MK Standalone](https://fpvgate.xyz/c5.html) USB Serial. |
 | RotorHazard | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to RotorHazard servers over Wi-Fi / Ethernet (`HTTP` / `Socket.IO` `:5000`) or standalone RotorHazard USB serial nodes (`115200` / `921600` baud). |
 | LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC LapRF 8-Way pucks over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |
