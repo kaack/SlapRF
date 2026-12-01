@@ -3,7 +3,7 @@ title: Flashing Firmware
 weight: 2
 ---
 
-Configure and flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) (`slaprf-p4-poe-bridge.bin`) onto a Waveshare `ESP32-P4-WIFI6-POE-ETH`, directly from your desktop browser below or from the built-in **Flasher** screen inside the SlapRF Android and desktop apps over USB-C. No ESP-IDF toolchain, Python install, or serial driver is needed.
+Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) firmware onto a Waveshare `ESP32-P4-WIFI6-POE-ETH` board. Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
 
 {{< board-selector >}}
 
@@ -47,7 +47,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
-3. In Step 3, confirm **Firmware** is set to **Seeed Studio XIAO ESP32-C5**, then pick **USB cable** (`slaprf-xiao-c5.bin`) or **Bluetooth** (`slaprf-xiao-c5-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke.
+3. In Step 3, confirm **Firmware** is set to **Seeed Studio XIAO ESP32-C5**, then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
 
 ### Flash via USB
 
@@ -67,7 +67,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
-3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** (`slaprf-waveshare-c5-zero-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-zero-ble.bin`) if flashing a Hub, and set **5.8 GHz antenna** to **External U.FL / IPEX** (`GPIO26` High, recommended for track use with an `IPEX-1` antenna attached) or **Onboard ceramic** (`GPIO26` Low, default for bench setup without an external antenna).
+3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** or **Bluetooth** if flashing a Hub, and set **5.8 GHz antenna** to **External U.FL / IPEX** (`GPIO26` High, recommended for track use with an `IPEX-1` antenna attached) or **Onboard ceramic** (`GPIO26` Low, default for bench setup without an external antenna).
 
 ### Flash via USB
 
@@ -87,7 +87,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (`H1`, one per course) or **Spoke** (`T1` through `T6` wireless split gates).
-3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** (`slaprf-waveshare-c5-wifi6-kit-usb.bin`) or **Bluetooth** (`slaprf-waveshare-c5-wifi6-kit-ble.bin`) for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware image.
+3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware image.
 
 ### Flash via USB
 
