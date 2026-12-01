@@ -5882,11 +5882,11 @@ export class DebugView extends Component {
             <div class="debug-net-inspector-kpis">
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Frames received by Hub</span>
-                <strong class="debug-net-inspector-kpi-val mono">${frames} <span class="note">(${rate.toFixed(1)} pkt/s)</span></strong>
+                <strong class="debug-net-inspector-kpi-val mono"><span class="net-metric-pair"><span class="net-num-slot is-frames">${frames}</span> <span class="note">(<span class="net-metric-pair"><span class="net-num-slot is-rate">${rate.toFixed(1)}</span> <span>pkt/s</span></span>)</span></span></strong>
               </div>
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Last frame at Hub</span>
-                <strong class="debug-net-inspector-kpi-val mono">${selectedChild.msAgo !== undefined && frames > 0 ? `${selectedChild.msAgo} ms ago` : "No frames yet"}</strong>
+                <strong class="debug-net-inspector-kpi-val mono">${selectedChild.msAgo !== undefined && frames > 0 ? `<span class="net-metric-pair"><span class="net-num-slot is-ms">${Math.min(9999, Math.max(0, Math.round(selectedChild.msAgo)))}</span> <span>ms ago</span></span>` : "No frames yet"}</strong>
               </div>
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Latest sweep seq #</span>

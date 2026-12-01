@@ -1021,4 +1021,42 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       pushAppHash("#/practice");
     }
   });
+
+  it("NetworkView Last frame at Hub KPI locks ms-ago and pkt/s horizontal positions across 1-to-3 digit transitions", () => {
+    const host = document.createElement("div");
+    host.style.width = "760px";
+    document.body.appendChild(host);
+    try {
+      host.innerHTML = `
+        <div class="debug-net-inspector-kpis">
+          <div class="debug-net-inspector-kpi">
+            <span class="debug-net-inspector-kpi-label">Frames received by Hub</span>
+            <strong class="debug-net-inspector-kpi-val mono" data-net-kpi="frames"><span class="net-metric-pair"><span class="net-num-slot is-frames">142</span> <span class="note">(<span class="net-metric-pair"><span class="net-num-slot is-rate" data-test-rate>9.8</span> <span data-test-rate-unit>pkt/s</span></span>)</span></span></strong>
+          </div>
+          <div class="debug-net-inspector-kpi">
+            <span class="debug-net-inspector-kpi-label">Last frame at Hub</span>
+            <strong class="debug-net-inspector-kpi-val mono" data-net-kpi="last-frame"><span class="net-metric-pair"><span class="net-num-slot is-ms" data-test-ms>4</span> <span data-test-ms-unit>ms ago</span></span></strong>
+          </div>
+        </div>`;
+
+      const msSlot = host.querySelector<HTMLElement>("[data-test-ms]")!;
+      const msUnit = host.querySelector<HTMLElement>("[data-test-ms-unit]")!;
+      expect(msSlot.getBoundingClientRect().width > 16).toBe(true);
+
+      const leftAt4 = msUnit.getBoundingClientRect().left;
+      for (const sample of ["0", "9", "18", "<20", "125"]) {
+        msSlot.textContent = sample;
+        const leftNow = msUnit.getBoundingClientRect().left;
+        expect(Math.abs(leftNow - leftAt4) < 0.25).toBe(true);
+      }
+
+      const rateSlot = host.querySelector<HTMLElement>("[data-test-rate]")!;
+      const rateUnit = host.querySelector<HTMLElement>("[data-test-rate-unit]")!;
+      const rateLeftAtSingle = rateUnit.getBoundingClientRect().left;
+      rateSlot.textContent = "50.0";
+      expect(Math.abs(rateUnit.getBoundingClientRect().left - rateLeftAtSingle) < 0.25).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
 });

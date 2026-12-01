@@ -7939,12 +7939,26 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   text-overflow: ellipsis;
 }
 .debug-net-inspector-kpi-val .net-metric-pair {
-  display: inline;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45ch;
 }
 .debug-net-inspector-kpi-val .net-num-slot {
   display: inline;
   width: auto;
   text-align: left;
+}
+.debug-net-inspector-kpi-val .net-num-slot.is-ms {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.debug-net-inspector-kpi-val .note .net-num-slot.is-rate {
+  display: inline-block;
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .debug-net-inspector-kpi-val .note {
   line-height: 18px;
