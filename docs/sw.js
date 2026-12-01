@@ -28,35 +28,35 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "d8de9b6c12cbcdf8"
+    "rev": "7b18892adb716557"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "b8351240d7fcc5e6"
+    "rev": "b02f75a3f8d550b0"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "bdc94b7535e8c6ad"
+    "rev": "47312af025f8730f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "af7ca8367033a55d"
+    "rev": "64279ccb4b54af1b"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "923260e2f06c9ca4"
+    "rev": "6e0002cdb560a9aa"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "f4969ac7d052e31d"
+    "rev": "b415a1c38c63174d"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "de3b71b7f00aceb9"
+    "rev": "eee92b82ee1120f7"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "e67b652f4cba6f57"
+    "rev": "66216cf245f01390"
   },
   {
     "url": "icons/icon.svg",
@@ -92,18 +92,18 @@ const PRECACHE = [
   },
   {
     "url": "styles/views.css",
-    "rev": "f64a94bf589af614"
+    "rev": "acfba1e4fa8cf329"
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "1fc54295684ed193"
+    "rev": "a4ec9df7f65fba38"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "f296ce9e491651f6";
+const VERSION = "34454cad90bdc249";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
