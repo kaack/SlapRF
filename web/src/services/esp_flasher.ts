@@ -123,6 +123,12 @@ export const FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME = "slaprf-waveshare-
 /** Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5Wifi6KitBLEImageName`). */
 export const FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME = "slaprf-waveshare-c5-wifi6-kit-ble.bin";
 
+/** Waveshare ESP32-C5-MINI-KIT USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5MiniKitUSBImageName`). */
+export const FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME = "slaprf-waveshare-c5-mini-kit-usb.bin";
+
+/** Waveshare ESP32-C5-MINI-KIT Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5MiniKitBLEImageName`). */
+export const FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME = "slaprf-waveshare-c5-mini-kit-ble.bin";
+
 /** Waveshare ESP32-P4 PoE Ethernet Bridge firmware image file name (mirrors Go `firmware.PoEBridgeImageName`). */
 export const FIRMWARE_POE_BRIDGE_IMAGE_NAME = "slaprf-p4-poe-bridge.bin";
 
@@ -133,12 +139,28 @@ export const FIRMWARE_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_POE_BRIDGE_I
 export type HubLink = "usb" | "ble";
 
 /** Supported ESP32-C5 gate timer board variants (mirrors Go `firmware.TimerBoard`). */
-export type TimerBoard = "xiao_c5" | "waveshare_c5_zero" | "waveshare_c5_wifi6_kit";
+export type TimerBoard =
+  | "xiao_c5"
+  | "waveshare_c5_zero"
+  | "waveshare_c5_wifi6_kit"
+  | "waveshare_c5_mini_kit";
+
+/** User-facing Flasher board dropdown value: `"auto"` probes the connected board over USB. */
+export type BoardSelection = "auto" | TimerBoard;
 
 export function parseTimerBoard(raw: string | null | undefined): TimerBoard {
   if (raw === "waveshare_c5_zero") return "waveshare_c5_zero";
   if (raw === "waveshare_c5_wifi6_kit") return "waveshare_c5_wifi6_kit";
+  if (raw === "waveshare_c5_mini_kit") return "waveshare_c5_mini_kit";
   return "xiao_c5";
+}
+
+export function parseBoardSelection(raw: string | null | undefined): BoardSelection {
+  if (raw === "xiao_c5") return "xiao_c5";
+  if (raw === "waveshare_c5_zero") return "waveshare_c5_zero";
+  if (raw === "waveshare_c5_wifi6_kit") return "waveshare_c5_wifi6_kit";
+  if (raw === "waveshare_c5_mini_kit") return "waveshare_c5_mini_kit";
+  return "auto";
 }
 
 /** RF antenna path stamped into SLAPRF02 byte [131] for boards with an SPDT antenna switch. */
@@ -194,6 +216,15 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     usbImageName: FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
     bleImageName: FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
     downloadPrefix: "slaprf-waveshare-c5-wifi6-kit",
+    hasAntennaSwitch: false,
+  },
+  {
+    id: "waveshare_c5_mini_kit",
+    name: "Waveshare ESP32-C5-MINI-KIT",
+    shortName: "ESP32-C5-MINI-KIT",
+    usbImageName: FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
+    bleImageName: FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
+    downloadPrefix: "slaprf-waveshare-c5-mini-kit",
     hasAntennaSwitch: false,
   },
 ];

@@ -95,6 +95,7 @@ func TestFirmwareSourceMatchesGo(t *testing.T) {
 		filepath.Join("..", "..", "firmware", "slaprf_xiao_c5_usb", "main", "main.c"),
 		filepath.Join("..", "..", "firmware", "slaprf_waveshare_c5_zero_usb", "main", "main.c"),
 		filepath.Join("..", "..", "firmware", "slaprf_waveshare_c5_wifi6_kit_usb", "main", "main.c"),
+		filepath.Join("..", "..", "firmware", "slaprf_waveshare_c5_mini_kit_usb", "main", "main.c"),
 	}
 	for _, p := range projects {
 		raw, err := os.ReadFile(p)

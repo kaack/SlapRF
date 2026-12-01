@@ -5,6 +5,8 @@ import {
   FIRMWARE_BLE_IMAGE_NAME,
   FIRMWARE_IMAGE_NAME,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
@@ -17,6 +19,7 @@ import {
   resetBleFirmwareImageProbe,
   resetPoeBridgeFirmwareImageProbe,
 } from "../services/esp_flasher";
+import { classifyEspBoardFromHardwareProbe } from "../services/esptool_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
 import { AppStore } from "../state/store";
 import {
@@ -43,6 +46,8 @@ function stubFirmwareFetch(opts: {
   waveshareBle?: Uint8Array | null;
   waveshareKitUsb?: Uint8Array | null;
   waveshareKitBle?: Uint8Array | null;
+  waveshareMiniUsb?: Uint8Array | null;
+  waveshareMiniBle?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -57,6 +62,22 @@ function stubFirmwareFetch(opts: {
       if (opts.poeBridge !== undefined) log.push({ url, method });
       if (!opts.poeBridge) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.poeBridge, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME)) {
+      if (opts.waveshareMiniBle !== undefined) log.push({ url, method });
+      if (!opts.waveshareMiniBle) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareMiniBle, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME)) {
+      if (opts.waveshareMiniUsb !== undefined) log.push({ url, method });
+      if (!opts.waveshareMiniUsb) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareMiniUsb, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -145,10 +166,14 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_wifi6_kit")).toBe(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_mini_kit")).toBe(FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_mini_kit")).toBe(FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME);
+    expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_mini_kit")).toBe(FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("poe_bridge")).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
     expect(firmwareImageUrlFor("hub", "ble")).toBe("./firmware/slaprf-xiao-c5-ble.bin");
     expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_zero")).toBe("./firmware/slaprf-waveshare-c5-zero-ble.bin");
     expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_wifi6_kit")).toBe("./firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin");
+    expect(firmwareImageUrlFor("hub", "ble", "waveshare_c5_mini_kit")).toBe("./firmware/slaprf-waveshare-c5-mini-kit-ble.bin");
     expect(firmwareImageUrlFor("spoke", "ble")).toBe("./firmware/slaprf-xiao-c5.bin");
     expect(firmwareImageUrlFor("poe_bridge")).toBe("./firmware/slaprf-p4-poe-bridge.bin");
     resetPoeBridgeFirmwareImageProbe();
@@ -165,8 +190,22 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       waveshareBle: base,
       waveshareKitUsb: base,
       waveshareKitBle: base,
+      waveshareMiniUsb: base,
+      waveshareMiniBle: base,
     });
     try {
+      const miniSpoke = await buildOrPatchFirmwareBin({
+        role: "spoke",
+        timerLabel: "T4",
+        fingerprint: "99AABBCC",
+        board: "waveshare_c5_mini_kit",
+        antennaMode: "external",
+      });
+      expect(miniSpoke.filename).toBe(`slaprf-waveshare-c5-mini-kit-T4-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedMini = parseSlaprfConfigBlock(miniSpoke.bytes)!;
+      expect(parsedMini.role).toBe("spoke");
+      expect(parsedMini.antennaMode).toBe("ceramic"); // MINI-KIT has fixed RF path (hasAntennaSwitch = false)
+
       const kitSpoke = await buildOrPatchFirmwareBin({
         role: "spoke",
         timerLabel: "T2",
@@ -567,14 +606,22 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       const boardSel = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
       expect(boardSel).not.toBeNull();
-      expect(boardSel.value).toBe("xiao_c5");
-      // Default XIAO ESP32-C5 has a fixed RF trace -> no antenna toggle shown.
+      expect(boardSel.value).toBe("auto");
+      // Default Auto-detect hides per-board antenna toggle until a board with an RF switch is selected.
       expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
 
-      // Switch board dropdown to Waveshare ESP32-C5-Zero -> conditional antenna toggle appears!
-      boardSel.value = "waveshare_c5_zero";
+      // Switch board dropdown to Waveshare ESP32-C5-MINI-KIT -> fixed antenna path, MINI-KIT image selected.
+      boardSel.value = "waveshare_c5_mini_kit";
       boardSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_mini_kit");
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-mini-kit-usb.bin");
+      expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
+
+      // Switch board dropdown to Waveshare ESP32-C5-Zero -> conditional antenna toggle appears!
+      const boardSelAfterMini = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
+      boardSelAfterMini.value = "waveshare_c5_zero";
+      boardSelAfterMini.dispatchEvent(new Event("change", { bubbles: true }));
       expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_zero");
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
       const antChoice = root.querySelector<HTMLElement>("#tf-board [data-antenna-choice]")!;
@@ -642,7 +689,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       const trigger = slot.querySelector<HTMLButtonElement>(".custom-select-trigger")!;
       expect(trigger).not.toBeNull();
-      expect(trigger.textContent || "").toContain("Seeed Studio XIAO ESP32-C5");
+      expect(trigger.textContent || "").toContain("Auto-detect over USB");
 
       trigger.click();
       const popover = wrap.querySelector<HTMLElement>(".custom-select-popover")!;
@@ -664,5 +711,88 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
       else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
     }
+  });
+
+  it("classifies ESP32-C5 board variants from security info, JEDEC flash_id, EFUSE_BLK1, and GPIO6 BAT_ADC", () => {
+    // 1. Rejects ESP32-P4 PoE Bridge & non-C5 chips with actionable messages
+    expect(() => classifyEspBoardFromHardwareProbe({ securityChipId: 18, chipName: "ESP32-P4" })).toThrow(
+      /ESP32-P4 PoE Bridge/
+    );
+    expect(() => classifyEspBoardFromHardwareProbe({ securityChipId: 9, chipName: "ESP32-S3" })).toThrow(/ESP32-S3/);
+
+    // 2. Existing SlapRF STATUS? board tag or 0x10000 RAM-stub flash header strings win directly
+    expect(
+      classifyEspBoardFromHardwareProbe({ statusBoard: "waveshare_c5_mini_kit", securityChipId: 23 }).board
+    ).toBe("waveshare_c5_mini_kit");
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        flashMB: 4,
+        flashAppHeaderText: "\xe9\x04\x02\x20...Seeed Studio XIAO_ESP32C5 factory demo...",
+      }).board
+    ).toBe("xiao_c5");
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        flashMB: 4,
+        flashAppHeaderText: "\xe9\x04\x02\x20...slaprf_waveshare_c5_mini_kit_us...",
+      }).board
+    ).toBe("waveshare_c5_mini_kit");
+
+    // 3. 16 MB / 32 MB SPI flash -> Waveshare ESP32-C5-WIFI6-KIT
+    expect(
+      classifyEspBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 16, efuseFlashCap: 0 })
+        .board
+    ).toBe("waveshare_c5_wifi6_kit");
+    expect(
+      classifyEspBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 32, efuseFlashCap: 0 })
+        .board
+    ).toBe("waveshare_c5_wifi6_kit");
+
+    // 4. 8 MB SPI flash / 8 MB embedded PSRAM -> Seeed Studio XIAO ESP32-C5
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 8,
+        efusePsramCap: 2,
+      }).board
+    ).toBe("xiao_c5");
+
+    // 5. 4 MB embedded SiP flash (ESP32-C5HF4: efuseFlashCap=1, efuseTemp=1, floating GPIO6) -> Waveshare ESP32-C5-Zero
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 4,
+        flashManufacturerId: 0x20,
+        efuseFlashCap: 1,
+        efuseFlashVendor: 1,
+        efuseTemp: 1,
+        gpio6PullupHigh: true,
+      }).board
+    ).toBe("waveshare_c5_zero");
+
+    // 6. 4 MB module external flash (ESP32-C5-MINI-1-N4: efuseFlashCap=0 or GPIO6 pulled low by BAT_ADC) -> Waveshare ESP32-C5-MINI-KIT
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 4,
+        efuseFlashCap: 0,
+        efuseTemp: 0,
+        gpio6PullupHigh: false,
+      }).board
+    ).toBe("waveshare_c5_mini_kit");
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 4,
+        efuseFlashCap: 1,
+        efuseTemp: 0,
+        gpio6PullupHigh: false,
+      }).board
+    ).toBe("waveshare_c5_mini_kit");
   });
 });

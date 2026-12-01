@@ -15,10 +15,12 @@ import { capabilitiesSnapshot, resolveBackendUrl, resolveBackendWsUrl } from "./
 import {
   FlashProgress,
   ProgressCallback,
+  TimerBoard,
   TimerReadout,
   buildOrPatchFirmwareBin,
   fetchPoeBridgeFirmwareBin,
   generateFingerprint,
+  getTimerBoardSpec,
   parseSlaprfConfigBlock,
   parseStatusSnapshot,
   registerFlashCanceler,
@@ -888,21 +890,381 @@ export async function rebootIntoApp(port: WebSerialPort): Promise<void> {
   }
 }
 
+/* ---- Hardware Board Auto-Detection (`getSecurityInfo` + JEDEC Flash + eFuse + GPIO6) ------- */
+
+export interface EspBoardHardwareProbe {
+  /** Running SlapRF firmware `STATUS?` `"board"` string if already flashed with SlapRF. */
+  statusBoard?: string;
+  /** `ESP_GET_SECURITY_INFO` (`0x14`) `IMAGE_CHIP_ID` (`23` = ESP32-C5, `18` = ESP32-P4, `9` = ESP32-S3, `13` = ESP32-C6). */
+  securityChipId?: number | null;
+  /** `esptool-js` detected `CHIP_NAME` fallback (for example `"ESP32-C5"` or `"ESP32-P4"`). */
+  chipName?: string;
+  /** Raw 24-bit JEDEC `flash_id` (`0x9F`: `[7:0]` manufacturer, `[15:8]` memory type, `[23:16]` capacity exp). */
+  flashJedecId?: number;
+  /** JEDEC SPI flash manufacturer byte (`0x20` = XMC, `0xC8` = GigaDevice, `0xEF` = Winbond, `0x85` = Puya, `0x68` = Boya). */
+  flashManufacturerId?: number;
+  /** SPI Flash size in MB from JEDEC `0x9F` RDID (`4`, `8`, `16`, `32`). */
+  flashMB?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `WAFER_VERSION_MAJOR` bits `[5:4]`. */
+  waferMajor?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `WAFER_VERSION_MINOR` bits `[3:0]`. */
+  waferMinor?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `PKG_VERSION` bits `[28:26]`. */
+  pkgVersion?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `FLASH_CAP` bits `[15:13]` (`0` = external module flash, `1` = 4 MB embedded SiP flash). */
+  efuseFlashCap?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `FLASH_VENDOR` bits `[18:16]` (`1` = XMC embedded SiP flash). */
+  efuseFlashVendor?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `PSRAM_CAP` bits `[21:19]` (`1` = 4 MB, `2` = 8 MB embedded PSRAM). */
+  efusePsramCap?: number;
+  /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `TEMP` bits `[25:24]` (`0` = N 85°C, `1` = H 105°C on ESP32-C5HF4). */
+  efuseTemp?: number;
+  /**
+   * True when `GPIO6` rises to CMOS HIGH under the ESP32-C5 internal weak pull-up (`~45 kΩ`);
+   * false on `Waveshare ESP32-C5-MINI-KIT`, whose internal `BAT_ADC` divider (`100 kΩ + 200 nF` to GND) holds `GPIO6` LOW.
+   */
+  gpio6PullupHigh?: boolean | null;
+  /**
+   * Optional raw ASCII/Latin-1 text peeked from app flash header `0x10000..0x12000` via the RAM flasher stub
+   * (`esp_app_desc_t.project_name` and factory demo banner strings).
+   */
+  flashAppHeaderText?: string;
+}
+
+export interface DetectedHardwareBoard {
+  board: TimerBoard;
+  boardName: string;
+  flashMB: number;
+  source: "status" | "rom_probe";
+  reason: string;
+}
+
+const KNOWN_STATUS_BOARDS = new Set<string>([
+  "xiao_c5",
+  "waveshare_c5_zero",
+  "waveshare_c5_wifi6_kit",
+  "waveshare_c5_mini_kit",
+]);
+
+/**
+ * Pure classifier that maps ROM `ESP_GET_SECURITY_INFO` (`0x14`), JEDEC SPI Flash capacity,
+ * `EFUSE_BLK1` package bits, and the `GPIO6` `BAT_ADC` pull-down check to a concrete `TimerBoard`.
+ * Throws a user-facing error if the connected USB board is a different chip family (such as `ESP32-P4` or `ESP32-S3`).
+ */
+export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe): DetectedHardwareBoard {
+  const secId = probe.securityChipId ?? null;
+  const chipUpper = (probe.chipName || "").toUpperCase();
+  if (secId === 18 || chipUpper.includes("ESP32-P4")) {
+    throw new Error(
+      "Detected an ESP32-P4 PoE Bridge on this USB port. Go back to Step 1 and select PoE Bridge instead of Gate Timer."
+    );
+  }
+  if ((secId !== null && secId !== 23) || (chipUpper && !chipUpper.includes("C5"))) {
+    const label =
+      secId === 9
+        ? "ESP32-S3"
+        : secId === 13
+          ? "ESP32-C6"
+          : secId === 5
+            ? "ESP32-C3"
+            : chipUpper || `chip ID ${secId}`;
+    throw new Error(`Connected board is an ${label}, not an ESP32-C5 gate timer.`);
+  }
+
+  if (probe.statusBoard && KNOWN_STATUS_BOARDS.has(probe.statusBoard)) {
+    const board = probe.statusBoard as TimerBoard;
+    const spec = getTimerBoardSpec(board);
+    return {
+      board,
+      boardName: spec.name,
+      flashMB: probe.flashMB || (board === "waveshare_c5_wifi6_kit" ? 16 : board === "xiao_c5" ? 8 : 4),
+      source: "status",
+      reason: "Existing SlapRF firmware status",
+    };
+  }
+
+  // Inspect esp_app_desc_t / factory demo strings read from 0x10000 via the RAM flasher stub (`load_ram`).
+  if (probe.flashAppHeaderText) {
+    const hdr = probe.flashAppHeaderText.toLowerCase();
+    let matchedFromFlash: TimerBoard | null = null;
+    if (hdr.includes("c5_mini_kit") || hdr.includes("c5-mini-kit") || hdr.includes("mini-kit")) {
+      matchedFromFlash = "waveshare_c5_mini_kit";
+    } else if (hdr.includes("c5_wifi6_kit") || hdr.includes("c5-wifi6-kit") || hdr.includes("wifi6-kit")) {
+      matchedFromFlash = "waveshare_c5_wifi6_kit";
+    } else if (hdr.includes("c5_zero") || hdr.includes("c5-zero")) {
+      matchedFromFlash = "waveshare_c5_zero";
+    } else if (
+      hdr.includes("xiao") ||
+      hdr.includes("seeed") ||
+      hdr.includes("slaprf\0") ||
+      hdr.includes("slaprf_ble\0")
+    ) {
+      matchedFromFlash = "xiao_c5";
+    }
+    if (matchedFromFlash) {
+      const spec = getTimerBoardSpec(matchedFromFlash);
+      return {
+        board: matchedFromFlash,
+        boardName: spec.name,
+        flashMB:
+          probe.flashMB || (matchedFromFlash === "waveshare_c5_wifi6_kit" ? 16 : matchedFromFlash === "xiao_c5" ? 8 : 4),
+        source: "rom_probe",
+        reason: "Flash app header signature",
+      };
+    }
+  }
+
+  const flashMB = probe.flashMB || 0;
+  if (flashMB >= 16) {
+    const spec = getTimerBoardSpec("waveshare_c5_wifi6_kit");
+    return {
+      board: "waveshare_c5_wifi6_kit",
+      boardName: spec.name,
+      flashMB,
+      source: "rom_probe",
+      reason: `${flashMB} MB SPI flash`,
+    };
+  }
+
+  if (flashMB === 8 || probe.efusePsramCap === 2) {
+    const spec = getTimerBoardSpec("xiao_c5");
+    return {
+      board: "xiao_c5",
+      boardName: spec.name,
+      flashMB: flashMB || 8,
+      source: "rom_probe",
+      reason: "8 MB flash + PSRAM",
+    };
+  }
+
+  // Remaining 4 MB boards:
+  //   - Waveshare ESP32-C5-Zero uses the bare `ESP32-C5HF4` SiP (`efuseFlashCap === 1` embedded 4 MB XMC flash,
+  //     `efuseTemp === 1` H-grade, `GPIO6` floating on header).
+  //   - Waveshare ESP32-C5-MINI-KIT uses `ESP32-C5-MINI-1-N4` / `-1U-N4` (`efuseFlashCap === 0` external module
+  //     4 MB SPI flash, `efuseTemp === 0` N-grade, internal `100k + 200nF` `BAT_ADC` divider on `GPIO6`).
+  if (
+    probe.efuseFlashCap === 0 ||
+    probe.gpio6PullupHigh === false ||
+    (probe.gpio6PullupHigh == null && probe.efuseTemp === 0 && flashMB === 4)
+  ) {
+    const spec = getTimerBoardSpec("waveshare_c5_mini_kit");
+    return {
+      board: "waveshare_c5_mini_kit",
+      boardName: spec.name,
+      flashMB: flashMB || 4,
+      source: "rom_probe",
+      reason: probe.efuseFlashCap === 0 ? "4 MB module flash (ESP32-C5-MINI-1)" : "4 MB flash · MINI-KIT signature",
+    };
+  }
+
+  if (flashMB === 4 || probe.efuseFlashCap === 1) {
+    const board: TimerBoard =
+      probe.efuseTemp === 0 && probe.gpio6PullupHigh !== true ? "waveshare_c5_mini_kit" : "waveshare_c5_zero";
+    const spec = getTimerBoardSpec(board);
+    return {
+      board,
+      boardName: spec.name,
+      flashMB: 4,
+      source: "rom_probe",
+      reason: probe.efuseFlashCap === 1 ? "4 MB embedded flash (ESP32-C5HF4)" : `4 MB flash · ${spec.shortName}`,
+    };
+  }
+
+  const fallback = getTimerBoardSpec("xiao_c5");
+  return {
+    board: "xiao_c5",
+    boardName: fallback.name,
+    flashMB: flashMB || 8,
+    source: "rom_probe",
+    reason: "ESP32-C5 default",
+  };
+}
+
+async function probeHardwareBoardInSession(
+  session: Session,
+  existingStatusBoard?: string
+): Promise<DetectedHardwareBoard> {
+  const rawLoader = session.loader as unknown as {
+    IS_STUB?: boolean;
+    chip?: { CHIP_NAME?: string };
+    getSecurityInfo?: (cache?: boolean) => Promise<{ chipId: number | null; apiVersion?: number | null } | null>;
+    readFlashId?: () => Promise<number>;
+    detectFlashSize?: () => Promise<string | undefined>;
+    readFlash?: (addr: number, size: number) => Promise<Uint8Array>;
+    readReg: (addr: number) => Promise<number>;
+    writeReg: (addr: number, value: number, mask?: number) => Promise<void>;
+  };
+
+  const sec = await rawLoader.getSecurityInfo?.().catch(() => null);
+  const chipName = rawLoader.chip?.CHIP_NAME ?? "";
+
+  let flashJedecId: number | undefined;
+  let flashManufacturerId: number | undefined;
+  let flashMB = 0;
+  const rawFlashId = await rawLoader.readFlashId?.().catch(() => 0);
+  if (typeof rawFlashId === "number" && rawFlashId > 0 && rawFlashId !== 0xffffff) {
+    flashJedecId = rawFlashId >>> 0;
+    flashManufacturerId = rawFlashId & 0xff;
+    const capExp = (rawFlashId >>> 16) & 0xff;
+    if (capExp >= 0x14 && capExp <= 0x1a) {
+      flashMB = (1 << capExp) / (1024 * 1024);
+    }
+  }
+  if (!flashMB) {
+    const sizeStr = (await rawLoader.detectFlashSize?.().catch(() => undefined)) || "";
+    const sizeMatch = sizeStr.match(/^(\d+)\s*MB$/i);
+    if (sizeMatch) flashMB = Number.parseInt(sizeMatch[1], 10);
+  }
+
+  let waferMajor: number | undefined;
+  let waferMinor: number | undefined;
+  let pkgVersion: number | undefined;
+  let efuseFlashCap: number | undefined;
+  let efuseFlashVendor: number | undefined;
+  let efusePsramCap: number | undefined;
+  let efuseTemp: number | undefined;
+  let gpio6PullupHigh: boolean | null = null;
+  let flashAppHeaderText: string | undefined;
+
+  const isC5 = (sec?.chipId === 23 || /C5/i.test(chipName)) && sec?.chipId !== 18;
+  if (isC5) {
+    // When the RAM flasher stub is active, peek 8 KB at app partition 0x10000 (`esp_app_desc_t` + factory strings).
+    if (!existingStatusBoard && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
+      const appHead = await rawLoader.readFlash(0x10000, 8192).catch(() => null);
+      if (appHead && appHead.length > 32 && appHead[0] === ESP_IMAGE_MAGIC) {
+        flashAppHeaderText = new TextDecoder("latin1").decode(appHead);
+      }
+    }
+    const w2 = await rawLoader.readReg(0x600b484c).catch(() => null);
+    if (w2 !== null) {
+      waferMinor = w2 & 0x0f;
+      waferMajor = (w2 >>> 4) & 0x03;
+      efuseFlashCap = (w2 >>> 13) & 0x07;
+      efuseFlashVendor = (w2 >>> 16) & 0x07;
+      efusePsramCap = (w2 >>> 19) & 0x07;
+      efuseTemp = (w2 >>> 24) & 0x03;
+      pkgVersion = (w2 >>> 26) & 0x07;
+    }
+
+    // Also run the non-invasive GPIO6 BAT_ADC check on 4 MB boards when no STATUS? tag was read.
+    if (!existingStatusBoard && (flashMB === 4 || (flashMB === 0 && efuseFlashCap === 1))) {
+      const IO_MUX_GPIO6_REG = 0x60090018;
+      const GPIO_ENABLE_W1TC_REG = 0x6009103c;
+      const GPIO_IN_REG = 0x60091064;
+      const origMux = await rawLoader.readReg(IO_MUX_GPIO6_REG).catch(() => null);
+      if (origMux !== null) {
+        try {
+          await rawLoader.writeReg(GPIO_ENABLE_W1TC_REG, 1 << 6); // ensure input-only
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x1280, 0x7380); // weak pull-down discharge
+          await sleep(6);
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x1300, 0x7380); // weak pull-up sample
+          await sleep(1);
+          const gpioIn = await rawLoader.readReg(GPIO_IN_REG);
+          gpio6PullupHigh = ((gpioIn >>> 6) & 1) === 1;
+        } catch {
+          gpio6PullupHigh = null;
+        } finally {
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, origMux >>> 0, 0xffffffff).catch(() => undefined);
+        }
+      }
+    }
+  }
+
+  debugLog(
+    `[board-probe] secChipId=${sec?.chipId ?? "null"} chip=${chipName || "?"} flashId=${
+      flashJedecId ? "0x" + flashJedecId.toString(16) : "none"
+    } mfg=${flashManufacturerId !== undefined ? "0x" + flashManufacturerId.toString(16) : "?"} flashMB=${flashMB} ` +
+      `wafer=v${waferMajor ?? "?"}.${waferMinor ?? "?"} pkg=${pkgVersion ?? "?"} ` +
+      `efuseFlashCap=${efuseFlashCap ?? "?"} efuseFlashVendor=${efuseFlashVendor ?? "?"} ` +
+      `efusePsramCap=${efusePsramCap ?? "?"} efuseTemp=${efuseTemp ?? "?"} gpio6High=${String(gpio6PullupHigh)}`
+  );
+
+  return classifyEspBoardFromHardwareProbe({
+    statusBoard: existingStatusBoard,
+    securityChipId: sec?.chipId ?? null,
+    chipName,
+    flashJedecId,
+    flashManufacturerId,
+    flashMB,
+    waferMajor,
+    waferMinor,
+    pkgVersion,
+    efuseFlashCap,
+    efuseFlashVendor,
+    efusePsramCap,
+    efuseTemp,
+    gpio6PullupHigh,
+    flashAppHeaderText,
+  });
+}
+
+/**
+ * One-shot board auto-detection from a user click in Step 3 (`Detect`):
+ * checks running SlapRF `STATUS?` first (zero reset if already running SlapRF), and otherwise enters
+ * the ROM bootloader briefly to read `getSecurityInfo()` + JEDEC flash size + eFuse + `GPIO6`.
+ */
+export async function detectTimerBoardWithWebSerial(): Promise<DetectedHardwareBoard> {
+  const port = await acquireEspSerialPort();
+  const hold = await pauseServerConnection();
+  const abort = new AbortController();
+  let session: Session | null = null;
+  try {
+    const existing = await readIdentityOverWebSerial(port, 850).catch(() => null);
+    const existingBoard =
+      existing?.status?.board && KNOWN_STATUS_BOARDS.has(existing.status.board)
+        ? existing.status.board
+        : existing?.status && !existing.status.board
+          ? "xiao_c5"
+          : undefined;
+    if (existingBoard) {
+      return classifyEspBoardFromHardwareProbe({
+        statusBoard: existingBoard,
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: existing?.status?.chip?.flashMB,
+      });
+    }
+    session = await openSession(port, () => undefined, abort.signal);
+    const detected = await probeHardwareBoardInSession(session);
+    await session.transport.disconnect().catch(() => undefined);
+    session = null;
+    await sleep(120);
+    await rebootIntoApp(port);
+    return detected;
+  } catch (err) {
+    throw friendlyError(err);
+  } finally {
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+    }
+    void resumeServerConnection(hold);
+  }
+}
+
 /* ---- Flash ---------------------------------------------------------------------------------- */
 
 export interface FlashResult extends TimerReadout {
   /** Identity read back from the board after it rebooted into the new firmware (null if it did not answer). */
   verified: TimerReadout | null;
+  /** Hardware board resolved during flashing (populated when auto-detecting or probing). */
+  detectedBoard?: DetectedHardwareBoard;
 }
 
+export type FlashImageSource =
+  | Uint8Array
+  | ((
+      detected: DetectedHardwareBoard,
+      existing: TimerReadout | null
+    ) => Promise<{ bytes: Uint8Array; boardName?: string }>);
+
 /**
- * One-shot flash: writes `imageBytes` to the board on `port` with esptool-js, reboots it, reads its
- * identity back once to verify, and closes the port. `port` should come from `acquireEspSerialPort()`
- * called in the click handler.
+ * One-shot flash: writes `imageSource` to the board on `port` with esptool-js, reboots it, reads its
+ * identity back once to verify, and closes the port. When `imageSource` is a callback (`Auto-detect`),
+ * probes the connected chip/flash/eFuse inside the open bootloader session before building the image.
  */
 export async function flashXiaoC5WithEsptool(
   port: WebSerialPort,
-  imageBytes: Uint8Array,
+  imageSource: FlashImageSource,
   label: string,
   onProgress: ProgressCallback,
   keepFingerprint: boolean
@@ -920,18 +1282,17 @@ export async function flashXiaoC5WithEsptool(
     if (session) void session.transport.disconnect().catch(() => undefined);
   });
 
-  let image = imageBytes;
+  const isDynamicSource = typeof imageSource === "function";
+  let existing: TimerReadout | null = null;
   let fingerprintKept = false;
+  let detectedBoard: DetectedHardwareBoard | undefined;
+  let boardDisplayName = "ESP32-C5";
+
   try {
-    if (keepFingerprint) {
-      emit("reading", 4, "Checking board for an existing fingerprint…");
+    if (keepFingerprint || isDynamicSource) {
+      emit("reading", 4, isDynamicSource ? "Checking connected USB board…" : "Checking board for an existing fingerprint…");
       // Always ask this board: with several boards plugged in, the server's Hub is not this one.
-      const existing = await readIdentityOverWebSerial(port, 900).catch(() => null);
-      const fp = (existing?.fingerprint || "").toUpperCase();
-      if (fp && fp !== "00000000" && fp !== "00000001") {
-        image = await withFingerprint(image, fp);
-        fingerprintKept = true;
-      }
+      existing = await readIdentityOverWebSerial(port, 900).catch(() => null);
     }
     if (abort.signal.aborted) throw new Error("Cancelled.");
 
@@ -952,6 +1313,33 @@ export async function flashXiaoC5WithEsptool(
       abort.signal
     );
     if (abort.signal.aborted) throw new Error("Cancelled.");
+
+    const existingStatusBoard =
+      existing?.status?.board && KNOWN_STATUS_BOARDS.has(existing.status.board)
+        ? existing.status.board
+        : existing?.status && !existing.status.board
+          ? "xiao_c5"
+          : undefined;
+    detectedBoard = await probeHardwareBoardInSession(session, existingStatusBoard);
+    boardDisplayName = detectedBoard.boardName;
+
+    let image: Uint8Array;
+    if (typeof imageSource === "function") {
+      emit("bootloader", 13, `Auto-detected ${detectedBoard.boardName} (${detectedBoard.reason}) · preparing image…`);
+      const built = await imageSource(detectedBoard, existing);
+      image = built.bytes;
+      if (built.boardName) boardDisplayName = built.boardName;
+    } else {
+      image = imageSource;
+    }
+
+    if (keepFingerprint) {
+      const fp = (existing?.fingerprint || "").toUpperCase();
+      if (fp && fp !== "00000000" && fp !== "00000001") {
+        image = await withFingerprint(image, fp);
+        fingerprintKept = true;
+      }
+    }
 
     const region = flashRegion(image);
     const kbTotal = Math.round(region.data.length / 1024);
@@ -983,7 +1371,7 @@ export async function flashXiaoC5WithEsptool(
       window.clearInterval(eraseTicker);
     }
 
-    emit("rebooting", 95, "Rebooting XIAO ESP32-C5…");
+    emit("rebooting", 95, `Rebooting ${boardDisplayName}…`);
     await session.transport.disconnect().catch(() => undefined);
     session = null;
     await sleep(200);
@@ -1006,14 +1394,14 @@ export async function flashXiaoC5WithEsptool(
       verified ? `${label} flashed and verified.` : `${label} flashed. The board did not answer the readback yet.`
     );
     const base: TimerReadout = written ?? {
-      chip: "Seeed XIAO ESP32-C5 (RISC-V 240 MHz)",
+      chip: `${boardDisplayName} (RISC-V 240 MHz)`,
       role: "spoke",
       timerLabel: label,
       frequenciesMHz: [],
       firmwareVersion: "",
       fingerprint: "",
     };
-    return { ...base, ...(verified ?? {}), fingerprintKept, verified };
+    return { ...base, ...(verified ?? {}), fingerprintKept, verified, detectedBoard };
   } catch (err) {
     if (abort.signal.aborted) throw new Error("Flash cancelled.");
     throw friendlyError(err);

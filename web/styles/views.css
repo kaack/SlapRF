@@ -4793,6 +4793,30 @@ html[data-theme="light"] .scope-tune-custom-icon {
   font-weight: 500;
   color: var(--text-3);
 }
+.flasher-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.flasher-detect-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text, var(--accent));
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.flasher-detect-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.flasher-detect-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .gate-id-row {
   display: flex;
   align-items: center;

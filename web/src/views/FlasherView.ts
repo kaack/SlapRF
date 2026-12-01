@@ -267,7 +267,9 @@ class TimerReaderPanel extends Component {
                   ? `Waveshare ESP32-C5-Zero${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
                   : s?.board === "waveshare_c5_wifi6_kit"
                     ? `Waveshare ESP32-C5-WIFI6-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                    : s?.chip
+                    : s?.board === "waveshare_c5_mini_kit"
+                      ? `Waveshare ESP32-C5-MINI-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                      : s?.chip
                       ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
                       : r
                         ? esc(r.chip)

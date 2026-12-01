@@ -25,6 +25,10 @@ func TestImageNameFor(t *testing.T) {
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkBLE, WaveshareC5Wifi6KitBLEImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkBLE, WaveshareC5Wifi6KitUSBImageName},
+		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
+		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkBLE, WaveshareC5MiniKitBLEImageName},
+		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
+		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkBLE, WaveshareC5MiniKitUSBImageName},
 	}
 	for _, c := range cases {
 		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {
@@ -35,14 +39,16 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor BLE = %q, want %q", got, BLEImageName)
 	}
 	names := ImageNames()
-	if len(names) != 7 ||
+	if len(names) != 9 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WaveshareC5ZeroUSBImageName ||
 		names[3] != WaveshareC5ZeroBLEImageName ||
 		names[4] != WaveshareC5Wifi6KitUSBImageName ||
 		names[5] != WaveshareC5Wifi6KitBLEImageName ||
-		names[6] != PoEBridgeImageName {
+		names[6] != WaveshareC5MiniKitUSBImageName ||
+		names[7] != WaveshareC5MiniKitBLEImageName ||
+		names[8] != PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }
@@ -61,6 +67,8 @@ func TestParseHubLinkAndBoard(t *testing.T) {
 		"c5-zero":                BoardWaveshareC5Zero,
 		"waveshare_c5_wifi6_kit": BoardWaveshareC5Wifi6Kit,
 		"c5-wifi6-kit":           BoardWaveshareC5Wifi6Kit,
+		"waveshare_c5_mini_kit":  BoardWaveshareC5MiniKit,
+		"c5-mini-kit":            BoardWaveshareC5MiniKit,
 		"xiao_c5":                BoardXiaoC5,
 		"":                       BoardXiaoC5,
 	} {
