@@ -20,16 +20,38 @@ func TestFPVGateSimulatedMultiDeviceAndRealHTTPSSEHandshake(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/network")
 
-	// 1. Switch Timing system to FPVGate (Network) inline on #/network.
+	// 1. Switch Timing system to FPVGate (USB Networking) first: verify zero IP inputs and one-click Connect USB.
+	h.SelectCustomOption(`select[data-field="network-hardware-mode"]`, "FPVGate (USB Networking)")
+	fpvSec := h.Page.Locator(`[data-slot="fpvgate-sections"]`).First()
+	h.MustBeVisible(fpvSec, "FPVGate USB Networking section")
+	if visible, _ := h.Page.Locator(`input[data-field="fpvgate-host"]`).IsVisible(); visible {
+		t.Fatalf("expected zero visible IP input fields in FPVGate (USB Networking) mode")
+	}
+	if err := h.Page.Locator(`button[data-action="fpvgate-usbnet-connect"]`).Click(); err != nil {
+		t.Fatalf("click Connect USB on FPVGate (USB Networking): %v", err)
+	}
+	h.WaitUntil("FPVGate USB Networking card connects without IP prompt", 5*time.Second, func() (bool, error) {
+		txt, err := fpvSec.InnerText()
+		return err == nil && strings.Contains(txt, "USB-C Networking") && strings.Contains(txt, "10-bit C5 · 8 nodes"), nil
+	})
+	if err := h.Page.Locator(`button[data-action="network-disconnect-active"]`).Click(); err != nil {
+		t.Fatalf("click Disconnect USB on FPVGate (USB Networking): %v", err)
+	}
+	h.WaitUntil("Timing system dropdown unlocks after Disconnect USB", 5*time.Second, func() (bool, error) {
+		disabled, err := h.Page.Locator(`select[data-field="network-hardware-mode"]`).IsDisabled()
+		return err == nil && !disabled, nil
+	})
+
+	// 2. Switch Timing system to FPVGate (Network) inline on #/network.
 	h.SelectCustomOption(`select[data-field="network-hardware-mode"]`, "FPVGate (Network)")
 	h.MustBeVisible(h.Page.Locator(`[data-slot="fpvgate-connection"]`).First(), "FPVGate connection card")
 
-	// 2. Open Simulation page (#/sim) and verify F1 + F2 in Simulated FPVGate timers.
+	// 3. Open Simulation page (#/sim) and verify F1 + F2 in Simulated FPVGate Network timers.
 	h.NavigateSidebar("sim")
 	boardsTitle := h.Page.Locator(`[data-slot="boards-title"]`).First()
-	h.WaitUntil("boards section switches to Simulated FPVGate timers", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("boards section switches to Simulated FPVGate Network timers", 5*time.Second, func() (bool, error) {
 		txt, err := boardsTitle.InnerText()
-		return err == nil && strings.TrimSpace(txt) == "Simulated FPVGate timers", nil
+		return err == nil && strings.TrimSpace(txt) == "Simulated FPVGate Network timers", nil
 	})
 
 	timersTable := h.Page.Locator(`[data-slot="timers-table"]`).First()
@@ -48,9 +70,8 @@ func TestFPVGateSimulatedMultiDeviceAndRealHTTPSSEHandshake(t *testing.T) {
 		})
 	}
 
-	// 3. Open Network page (#/network) and verify both F1 and F2 show 10-bit C5 · 8 nodes and Gate LED/Audio badges.
+	// 4. Open Network page (#/network) and verify both F1 and F2 show 10-bit C5 · 8 nodes and Gate LED/Audio badges.
 	h.NavigateSidebar("network")
-	fpvSec := h.Page.Locator(`[data-slot="fpvgate-sections"]`).First()
 	h.MustBeVisible(fpvSec, "FPVGate Network section")
 	h.WaitUntil("NetworkView shows both F1 and F2 with 10-bit C5 · 8 nodes", 5*time.Second, func() (bool, error) {
 		txt, err := fpvSec.InnerText()

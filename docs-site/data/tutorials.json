@@ -552,28 +552,28 @@
       "categoryLabel": "Hardware & Flashing",
       "tryHash": "#/network",
       "tryLabel": "Open Network",
-      "summary": "Switch SlapRF to FPVGate (Network), discover and connect FPVGate C5MK AIO timers over USB-C or Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
+      "summary": "Choose between FPVGate (Network), FPVGate (USB Networking), and FPVGate (USB Serial), discover and connect FPVGate C5MK AIO timers over Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
       "youtubeVideoId": "",
-      "durationSec": 120,
-      "durationLabel": "2:00",
+      "durationSec": 122,
+      "durationLabel": "2:02",
       "steps": [
         {
           "id": "select-fpvgate-and-discover",
           "startSec": 16,
           "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
-          "caption": "Switch Timing system to FPVGate (Network) and discover FPVGate S3 or C5MK AIO timers",
-          "narration": "Open Network, switch the timing system to FPVGate Network, and discover your FPVGate timers over USB-C, gate Wi-Fi, or LAN."
+          "caption": "Choose your FPVGate connection mode and discover FPVGate S3 or C5MK AIO timers over Wi-Fi",
+          "narration": "Open Network, choose between FPVGate Network, USB Networking, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN."
         },
         {
           "id": "setup-practice-track",
-          "startSec": 55,
+          "startSec": 61,
           "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
           "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
           "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits."
         },
         {
           "id": "fly-practice-and-review-rssi",
-          "startSec": 77,
+          "startSec": 82,
           "badge": "STEP 3 · FLY PRACTICE & REVIEW 0-255 SIGNALS",
           "caption": "Enable pilots, start live FPVGate practice timing, and inspect 0-255 crossing traces in Review",
           "narration": "Enable your active pilots, start live practice timing, and inspect recorded laps and 0-255 signal traces in Review."

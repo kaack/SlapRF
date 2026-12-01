@@ -528,6 +528,7 @@ export class TopBar extends Component {
       this.store.timingHardwareMode === "rotorhazard" ||
       this.store.timingHardwareMode === "rotorhazard_usb" ||
       this.store.timingHardwareMode === "fpvgate" ||
+      this.store.timingHardwareMode === "fpvgate_usbnet" ||
       this.store.timingHardwareMode === "fpvgate_usb";
     const effectiveSimForNav = lockedOut ? false : sim;
     const navItems = ROUTES.filter(
@@ -674,25 +675,29 @@ export class TopBar extends Component {
 
     const pageSubtitle =
       meta.id === "debug" && hwMode === "fpvgate_usb"
-        ? "FPVGate USB diagnostics: C5MK serial link, node health, live 0-255 RSSI monitor, spectrum scan and waterfall"
-        : meta.id === "debug" && hwMode === "fpvgate"
-          ? "FPVGate S3 diagnostics: HTTP/SSE link, microsecond RTT clock sync, 10-bit C5 node health, and live RSSI monitor"
-          : meta.id === "debug" && hwMode === "rotorhazard_usb"
-            ? "RotorHazard USB diagnostics: binary serial self-test, RX5808 node health, live 0-255 RSSI monitor, spectrum scan & waterfall"
-            : meta.id === "debug" && hwMode === "rotorhazard"
-              ? "RotorHazard diagnostics: Socket.IO self-test, RX5808 node health, live 0-255 RSSI monitor, and threshold noise"
-              : meta.id === "debug" && hwMode === "laprf_usb"
-                ? "LapRF 8-Way USB diagnostics: USB CDC link status, 8-slot RSSI telemetry, clock sync, and supply voltage"
-                : meta.id === "debug" && hwMode === "laprf"
-                  ? "LapRF 8-Way diagnostics: Ethernet TCP :5403 link status, 8-slot RSSI telemetry, clock sync, and supply voltage"
-                  : meta.id === "debug" && hwMode === "slaprf_ble"
-                    ? "SlapRF Bluetooth Hub diagnostics: BLE link sync, pairing state, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
-                    : meta.id === "debug" && hwMode === "slaprf_net"
-                      ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 serial bridge, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
-                      : meta.id === "network" && hwMode === "fpvgate_usb"
-                        ? "FPVGate C5MK USB serial nodes, multi-pilot RF tuning, and live 0-255 node RSSI"
-                        : meta.id === "network" && hwMode === "fpvgate"
-                          ? "FPVGate S3 timers over Wi-Fi, Ethernet, or USB-C (192.168.7.1), clock sync, and live 10-bit C5 RSSI"
+        ? "FPVGate USB Serial diagnostics: C5MK serial link, node health, live 0-255 RSSI monitor, spectrum scan and waterfall"
+        : meta.id === "debug" && hwMode === "fpvgate_usbnet"
+          ? "FPVGate USB Networking diagnostics: S3 USB-C link, microsecond clock sync, 10-bit C5 node health, and live RSSI monitor"
+          : meta.id === "debug" && hwMode === "fpvgate"
+            ? "FPVGate Network diagnostics: HTTP/SSE link, microsecond RTT clock sync, 10-bit C5 node health, and live RSSI monitor"
+            : meta.id === "debug" && hwMode === "rotorhazard_usb"
+              ? "RotorHazard USB diagnostics: binary serial self-test, RX5808 node health, live 0-255 RSSI monitor, spectrum scan & waterfall"
+              : meta.id === "debug" && hwMode === "rotorhazard"
+                ? "RotorHazard diagnostics: Socket.IO self-test, RX5808 node health, live 0-255 RSSI monitor, and threshold noise"
+                : meta.id === "debug" && hwMode === "laprf_usb"
+                  ? "LapRF 8-Way USB diagnostics: USB CDC link status, 8-slot RSSI telemetry, clock sync, and supply voltage"
+                  : meta.id === "debug" && hwMode === "laprf"
+                    ? "LapRF 8-Way diagnostics: Ethernet TCP :5403 link status, 8-slot RSSI telemetry, clock sync, and supply voltage"
+                    : meta.id === "debug" && hwMode === "slaprf_ble"
+                      ? "SlapRF Bluetooth Hub diagnostics: BLE link sync, pairing state, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
+                      : meta.id === "debug" && hwMode === "slaprf_net"
+                        ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 serial bridge, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
+                        : meta.id === "network" && hwMode === "fpvgate_usb"
+                          ? "FPVGate C5MK USB serial nodes, multi-pilot RF tuning, and live 0-255 node RSSI"
+                          : meta.id === "network" && hwMode === "fpvgate_usbnet"
+                            ? "FPVGate S3 USB-C networking on Windows and Linux, clock sync, and live 10-bit C5 RSSI"
+                            : meta.id === "network" && hwMode === "fpvgate"
+                              ? "FPVGate S3 timers over Wi-Fi or Ethernet, LAN discovery, clock sync, and live 10-bit C5 RSSI"
                           : meta.id === "network" && hwMode === "rotorhazard_usb"
                     ? "RotorHazard USB serial nodes, multi-node RX5808 tuning, and live 0-255 node RSSI"
                     : meta.id === "network" && hwMode === "rotorhazard"
@@ -952,6 +957,7 @@ export class TopBar extends Component {
       this.store.timingHardwareMode === "rotorhazard" ||
       this.store.timingHardwareMode === "rotorhazard_usb" ||
       this.store.timingHardwareMode === "fpvgate" ||
+      this.store.timingHardwareMode === "fpvgate_usbnet" ||
       this.store.timingHardwareMode === "fpvgate_usb";
     const effectiveSimForNav = lockedOut ? false : sim;
     const navItems = ROUTES.filter(

@@ -22,19 +22,20 @@ import (
 )
 
 const (
-	kvFPVGateTargetsKey    = "hw.fpvgate_targets"
-	kvFPVGateUSBTargetsKey = "hw.fpvgate_usb_targets"
+	kvFPVGateTargetsKey       = "hw.fpvgate_targets"
+	kvFPVGateUSBNetTargetsKey = "hw.fpvgate_usbnet_targets"
+	kvFPVGateUSBTargetsKey    = "hw.fpvgate_usb_targets"
 )
 
-// SavedFPVGateTarget persists an FPVGate connection target (S3 HTTP/SSE or C5MK USB Serial) in `BoltStore`.
+// SavedFPVGateTarget persists an FPVGate connection target (S3 HTTP/SSE, S3 USB Networking, or C5MK USB Serial) in `BoltStore`.
 type SavedFPVGateTarget struct {
 	TimerID    uint8  `json:"timerId"`
 	Label      string `json:"label"`
-	Transport  string `json:"transport,omitempty"` // "http" | "usb"
+	Transport  string `json:"transport,omitempty"` // "http" | "usbnet" | "usb"
 	PortName   string `json:"portName,omitempty"`  // For "usb"
 	BaudRate   int    `json:"baudRate,omitempty"`  // For "usb" (0 = auto 115200/921600)
-	Host       string `json:"host,omitempty"`      // For "http"
-	Port       int    `json:"port,omitempty"`      // For "http" (default 80)
+	Host       string `json:"host,omitempty"`      // For "http" / "usbnet"
+	Port       int    `json:"port,omitempty"`      // For "http" / "usbnet" (default 80)
 	MirrorRace *bool  `json:"mirrorRace,omitempty"`
 }
 
@@ -42,7 +43,7 @@ type SavedFPVGateTarget struct {
 type FPVGateDiagSnapshot struct {
 	TimerID         uint8                         `json:"timerId"`
 	Label           string                        `json:"label"`
-	Transport       string                        `json:"transport"` // "http" | "usb"
+	Transport       string                        `json:"transport"` // "http" | "usbnet" | "usb"
 	Endpoint        string                        `json:"endpoint"`
 	Host            string                        `json:"host,omitempty"`
 	Port            int                           `json:"port,omitempty"`
@@ -85,6 +86,20 @@ type fpvgateManagedSession struct {
 
 func (s *fpvgateManagedSession) isUSB() bool {
 	return strings.EqualFold(s.target.Transport, "usb")
+}
+
+func (s *fpvgateManagedSession) isUSBNet() bool {
+	return strings.EqualFold(s.target.Transport, "usbnet")
+}
+
+func (s *fpvgateManagedSession) modeForSession() domain.TimingHardwareMode {
+	if s.isUSB() {
+		return domain.HardwareModeFPVGateUSB
+	}
+	if s.isUSBNet() {
+		return domain.HardwareModeFPVGateUSBNet
+	}
+	return domain.HardwareModeFPVGate
 }
 
 type fpvgateManager struct {
@@ -184,16 +199,22 @@ func (m *fpvgateManager) reconcile(simRunning bool, restoreSaved bool) {
 		return
 	}
 	kvKey := kvFPVGateTargetsKey
-	if hwMode == domain.HardwareModeFPVGateUSB {
+	switch hwMode {
+	case domain.HardwareModeFPVGateUSB:
 		kvKey = kvFPVGateUSBTargetsKey
+	case domain.HardwareModeFPVGateUSBNet:
+		kvKey = kvFPVGateUSBNetTargetsKey
 	}
 	var saved []SavedFPVGateTarget
 	if ok, err := m.store.GetJSON(kvKey, &saved); err == nil && ok {
 		for _, tgt := range saved {
 			t := tgt
-			if hwMode == domain.HardwareModeFPVGateUSB {
+			switch hwMode {
+			case domain.HardwareModeFPVGateUSB:
 				t.Transport = "usb"
-			} else {
+			case domain.HardwareModeFPVGateUSBNet:
+				t.Transport = "usbnet"
+			default:
 				t.Transport = "http"
 			}
 			go func() {
@@ -203,22 +224,26 @@ func (m *fpvgateManager) reconcile(simRunning bool, restoreSaved bool) {
 	}
 }
 
-func (m *fpvgateManager) persistTargetsForMode(isUSB bool) {
+func (m *fpvgateManager) persistTargetsForMode(mode domain.TimingHardwareMode) {
 	if m.store == nil {
 		return
 	}
+	norm := domain.NormalizeTimingHardwareMode(mode)
 	m.mu.RLock()
 	out := make([]SavedFPVGateTarget, 0, len(m.sessions))
 	for _, s := range m.sessions {
-		if s.isUSB() == isUSB {
+		if s.modeForSession() == norm {
 			out = append(out, s.target)
 		}
 	}
 	m.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].TimerID < out[j].TimerID })
-	if isUSB {
+	switch norm {
+	case domain.HardwareModeFPVGateUSB:
 		_ = m.store.PutJSON(kvFPVGateUSBTargetsKey, out)
-	} else {
+	case domain.HardwareModeFPVGateUSBNet:
+		_ = m.store.PutJSON(kvFPVGateUSBNetTargetsKey, out)
+	default:
 		_ = m.store.PutJSON(kvFPVGateTargetsKey, out)
 	}
 }
@@ -287,7 +312,9 @@ func (m *fpvgateManager) Connect(req SavedFPVGateTarget) (FPVGateDiagSnapshot, e
 	if isUSB {
 		return m.connectUSB(req)
 	}
-	return m.connectHTTP(req)
+	isUSBNet := strings.EqualFold(req.Transport, "usbnet") ||
+		(req.Transport == "" && hwMode == domain.HardwareModeFPVGateUSBNet)
+	return m.connectHTTP(req, isUSBNet)
 }
 
 func (m *fpvgateManager) connectUSB(req SavedFPVGateTarget) (FPVGateDiagSnapshot, error) {
@@ -346,7 +373,7 @@ func (m *fpvgateManager) connectUSB(req SavedFPVGateTarget) (FPVGateDiagSnapshot
 	m.mu.Unlock()
 
 	m.syncOne(sess)
-	m.persistTargetsForMode(true)
+	m.persistTargetsForMode(domain.HardwareModeFPVGateUSB)
 	if m.onDirty != nil {
 		m.onDirty()
 	}
@@ -416,8 +443,17 @@ func (m *fpvgateManager) runUSBSessionLoop(ctx context.Context, sess *fpvgateMan
 	}
 }
 
-func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget) (FPVGateDiagSnapshot, error) {
-	req.Transport = "http"
+func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPVGateDiagSnapshot, error) {
+	targetMode := domain.HardwareModeFPVGate
+	if isUSBNet {
+		req.Transport = "usbnet"
+		targetMode = domain.HardwareModeFPVGateUSBNet
+		if strings.TrimSpace(req.Host) == "" {
+			req.Host = fpvgate.DefaultUSBNetAddress
+		}
+	} else {
+		req.Transport = "http"
+	}
 	host, port := fpvgate.ParseHostPort(req.Host, req.Port)
 	if host == "" {
 		return FPVGateDiagSnapshot{}, errors.New("missing FPVGate host address")
@@ -438,8 +474,8 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget) (FPVGateDiagSnapsho
 	}
 	m.mu.RUnlock()
 
-	if m.engine.TimingHardwareMode() != domain.HardwareModeFPVGate {
-		m.engine.SetTimingHardwareMode(domain.HardwareModeFPVGate, false)
+	if m.engine.TimingHardwareMode() != targetMode {
+		m.engine.SetTimingHardwareMode(targetMode, false)
 	}
 	label := strings.TrimSpace(req.Label)
 	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
@@ -488,11 +524,11 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget) (FPVGateDiagSnapsho
 		},
 	})
 	m.sessions[assignedID] = sess
-	m.activeMode = domain.HardwareModeFPVGate
+	m.activeMode = targetMode
 	m.mu.Unlock()
 
 	m.syncOne(sess)
-	m.persistTargetsForMode(false)
+	m.persistTargetsForMode(targetMode)
 	if m.onDirty != nil {
 		m.onDirty()
 	}
@@ -548,11 +584,12 @@ func (m *fpvgateManager) SetMirrorRace(timerID uint8, enabled bool) error {
 	}
 	v := enabled
 	sess.target.MirrorRace = &v
+	sessMode := sess.modeForSession()
 	cl := sess.client
 	m.mu.Unlock()
 
 	cl.SetMirrorRace(enabled)
-	m.persistTargetsForMode(false)
+	m.persistTargetsForMode(sessMode)
 	if m.onDirty != nil {
 		m.onDirty()
 	}
@@ -574,13 +611,13 @@ func (m *fpvgateManager) Disconnect(timerID uint8) {
 	sess := m.sessions[timerID]
 	delete(m.sessions, timerID)
 	m.mu.Unlock()
-	isUSB := m.engine.TimingHardwareMode() == domain.HardwareModeFPVGateUSB
+	sessMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
 	if sess != nil {
-		isUSB = sess.isUSB()
+		sessMode = sess.modeForSession()
 		sess.cancel()
 	}
 	m.engine.SetDetectedTimerOnline(timerID, false)
-	m.persistTargetsForMode(isUSB)
+	m.persistTargetsForMode(sessMode)
 	if m.onDirty != nil {
 		m.onDirty()
 	}
@@ -633,10 +670,14 @@ func (m *fpvgateManager) snapshotOne(sess *fpvgateManagedSession) FPVGateDiagSna
 	if sess.client != nil {
 		st = sess.client.Snapshot()
 	}
+	tr := sess.target.Transport
+	if tr == "" {
+		tr = "http"
+	}
 	return FPVGateDiagSnapshot{
 		TimerID:         sess.target.TimerID,
 		Label:           sess.target.Label,
-		Transport:       "http",
+		Transport:       tr,
 		Endpoint:        sess.endpoint,
 		Host:            sess.target.Host,
 		Port:            sess.target.Port,
@@ -791,11 +832,13 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	isUSBMode := s.realEngine.TimingHardwareMode() == domain.HardwareModeFPVGateUSB
+	hwMode := domain.NormalizeTimingHardwareMode(s.realEngine.TimingHardwareMode())
 	var savedNet []SavedFPVGateTarget
+	var savedUSBNet []SavedFPVGateTarget
 	var savedUSB []SavedFPVGateTarget
 	if s.store != nil {
 		_, _ = s.store.GetJSON(kvFPVGateTargetsKey, &savedNet)
+		_, _ = s.store.GetJSON(kvFPVGateUSBNetTargetsKey, &savedUSBNet)
 		_, _ = s.store.GetJSON(kvFPVGateUSBTargetsKey, &savedUSB)
 	}
 	for i := range savedNet {
@@ -803,12 +846,18 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 			savedNet[i].Transport = "http"
 		}
 	}
+	for i := range savedUSBNet {
+		savedUSBNet[i].Transport = "usbnet"
+	}
 	for i := range savedUSB {
 		savedUSB[i].Transport = "usb"
 	}
 	activeSaved := savedNet
-	if isUSBMode {
+	switch hwMode {
+	case domain.HardwareModeFPVGateUSB:
 		activeSaved = savedUSB
+	case domain.HardwareModeFPVGateUSBNet:
+		activeSaved = savedUSBNet
 	}
 	if activeSaved == nil {
 		activeSaved = []SavedFPVGateTarget{}
@@ -816,14 +865,18 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 	if savedNet == nil {
 		savedNet = []SavedFPVGateTarget{}
 	}
+	if savedUSBNet == nil {
+		savedUSBNet = []SavedFPVGateTarget{}
+	}
 	if savedUSB == nil {
 		savedUSB = []SavedFPVGateTarget{}
 	}
 	writeJSONNoStore(w, http.StatusOK, map[string]any{
-		"connections":     s.fpvgateMgr.Snapshots(),
-		"savedTargets":    activeSaved,
-		"savedUSBTargets": savedUSB,
-		"savedNetTargets": savedNet,
+		"connections":        s.fpvgateMgr.Snapshots(),
+		"savedTargets":       activeSaved,
+		"savedUSBTargets":    savedUSB,
+		"savedUSBNetTargets": savedUSBNet,
+		"savedNetTargets":    savedNet,
 	})
 }
 

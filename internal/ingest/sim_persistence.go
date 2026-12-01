@@ -42,9 +42,10 @@ type SimPersistedOptions struct {
 	UnflashedBoards     []SimBoardBlankState     `json:"unflashedBoards,omitempty"`
 	PausedSlots         []int                      `json:"pausedSlots,omitempty"`
 	PilotStates         []SimPilotPersistedState   `json:"pilotStates,omitempty"`
-	LapRFUnits          []domain.SimLapRFUnit      `json:"laprfUnits,omitempty"`
+	LapRFUnits          []domain.SimLapRFUnit       `json:"laprfUnits,omitempty"`
 	RotorHazardUnits    []domain.SimRotorHazardUnit `json:"rotorhazardUnits,omitempty"`
-	MultiGP             *multigp.SimPersistedState `json:"multiGP,omitempty"`
+	FPVGateUnits        []domain.SimFPVGateUnit     `json:"fpvgateUnits,omitempty"`
+	MultiGP             *multigp.SimPersistedState  `json:"multiGP,omitempty"`
 }
 
 // ExportOptions returns a snapshot of the simulator's user-configurable toggles and pilot states.
@@ -99,6 +100,11 @@ func (s *TrackSimulator) ExportOptions() SimPersistedOptions {
 	for i := range s.rhUnits {
 		rhUnits[i] = s.rhUnits[i].SimRotorHazardUnit
 	}
+	s.ensureFPVGateUnitsLocked()
+	fgUnits := make([]domain.SimFPVGateUnit, len(s.fpvgateUnits))
+	for i := range s.fpvgateUnits {
+		fgUnits[i] = s.fpvgateUnits[i].SimFPVGateUnit
+	}
 	mgpSnap := s.mgpBackend.ExportState()
 
 	return SimPersistedOptions{
@@ -113,6 +119,7 @@ func (s *TrackSimulator) ExportOptions() SimPersistedOptions {
 		PilotStates:         pStates,
 		LapRFUnits:          laprfUnits,
 		RotorHazardUnits:    rhUnits,
+		FPVGateUnits:        fgUnits,
 		MultiGP:             &mgpSnap,
 	}
 }
@@ -178,6 +185,24 @@ func (s *TrackSimulator) RestoreOptions(opts SimPersistedOptions) {
 			s.rhUnits = restoredRH
 		}
 	}
+	s.ensureFPVGateUnitsLocked()
+	if len(opts.FPVGateUnits) > 0 {
+		restoredFG := make([]*simFPVGateUnitState, 0, len(opts.FPVGateUnits))
+		for _, u := range opts.FPVGateUnits {
+			if u.TimerID >= 2 && u.TimerID <= 7 {
+				u.Label = normalizeSimFPVGateLabel(u.Label, u.TimerID)
+				u.NodeCount = normalizeSimFPVGateNodeCount(u.NodeCount)
+				st := &simFPVGateUnitState{SimFPVGateUnit: u}
+				st.syncLinkStateLocked(1_000_000)
+				st.pendingHeartbeats = nil
+				st.pendingCrossings = nil
+				restoredFG = append(restoredFG, st)
+			}
+		}
+		if len(restoredFG) > 0 {
+			s.fpvgateUnits = restoredFG
+		}
+	}
 	if opts.MultiGP != nil {
 		s.mgpBackend.RestoreState(opts.MultiGP)
 	}
@@ -190,6 +215,10 @@ func (s *TrackSimulator) RestoreOptions(opts SimPersistedOptions) {
 	rhCopy := make([]domain.SimRotorHazardUnit, len(s.rhUnits))
 	for i := range s.rhUnits {
 		rhCopy[i] = s.rhUnits[i].SimRotorHazardUnit
+	}
+	fgCopy := make([]domain.SimFPVGateUnit, len(s.fpvgateUnits))
+	for i := range s.fpvgateUnits {
+		fgCopy[i] = s.fpvgateUnits[i].SimFPVGateUnit
 	}
 	if len(opts.PilotStates) > 0 {
 		bySlot := make(map[int]SimPilotPersistedState, len(opts.PilotStates))
@@ -246,6 +275,12 @@ func (s *TrackSimulator) RestoreOptions(opts SimPersistedOptions) {
 			s.engine.SetDetectedTimerOnline(u.TimerID, u.PoweredOn && u.Connected)
 		}
 		s.SyncRHNodesNow()
+	} else if domain.IsFPVGateMode(hwMode) {
+		for idx, u := range fgCopy {
+			s.engine.EnsureRHTimerRegistered(u.TimerID, u.Label, idx == 0 && u.Connected && u.PoweredOn)
+			s.engine.SetDetectedTimerOnline(u.TimerID, u.PoweredOn && u.Connected)
+		}
+		s.SyncFPVGateNodesNow()
 	} else if hasUsbSink {
 		s.engine.SetAllTimersOffline()
 	} else {
@@ -270,6 +305,7 @@ func (s *TrackSimulator) ResetToFactoryDefaults() {
 	s.timerRuntimes = make(map[uint8]*simTimerRuntime)
 	s.laprfUnits = defaultSimLapRFUnitsForMode(hwMode)
 	s.rhUnits = defaultSimRHUnitsForMode(hwMode)
+	s.fpvgateUnits = defaultSimFPVGateUnitsForMode(hwMode)
 	s.mgpBackend = multigp.NewSimBackend()
 	s.hellosSent = false
 	s.resetPilotsLocked()
@@ -292,6 +328,7 @@ func (s *TrackSimulator) RestoreDemoData() {
 	s.timerRuntimes = make(map[uint8]*simTimerRuntime)
 	s.laprfUnits = defaultSimLapRFUnitsForMode(hwMode)
 	s.rhUnits = defaultSimRHUnitsForMode(hwMode)
+	s.fpvgateUnits = defaultSimFPVGateUnitsForMode(hwMode)
 	s.mgpBackend = multigp.NewSimBackend()
 	s.hellosSent = false
 	syncHook := s.onSlapRFModeSync
@@ -316,11 +353,12 @@ func (s *TrackSimulator) ResetTimersAndTrackToDefault() {
 	s.timerRuntimes = make(map[uint8]*simTimerRuntime)
 	s.laprfUnits = defaultSimLapRFUnitsForMode(hwMode)
 	s.rhUnits = defaultSimRHUnitsForMode(hwMode)
+	s.fpvgateUnits = defaultSimFPVGateUnitsForMode(hwMode)
 	s.hellosSent = false
 	hasUsbSink := s.hubFrameSink != nil
 	s.mu.Unlock()
 	s.engine.ResetTrackToDefault(true)
-	if domain.IsLapRFMode(hwMode) || domain.IsRotorHazardMode(hwMode) {
+	if domain.IsLapRFMode(hwMode) || domain.IsRotorHazardMode(hwMode) || domain.IsFPVGateMode(hwMode) {
 		s.SyncHardwareMode()
 	} else if hasUsbSink {
 		s.engine.SetAllTimersOffline()

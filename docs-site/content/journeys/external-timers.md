@@ -12,8 +12,9 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
 
 | Dropdown Option | Connection | Hardware & When to Choose It |
 | :--- | :--- | :--- |
-| **FPVGate (Network)** | USB-C RNDIS (`192.168.7.1`), Gate Wi-Fi AP (`192.168.4.1`), or LAN (`HTTP` + `SSE` `:80`) | FPVGate S3 or **FPVGate C5MK AIO** unit (8-pilot 10-bit `ESP32-C5` or 1-pilot `RX5808`) connected over its S3 USB-C port, built-in Wi-Fi access point, or field router. |
-| **FPVGate (USB)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone FPVGate **C5MK** or **NodeMode** serial board plugged directly into your computer or Android phone over USB-C. |
+| **FPVGate (Network)** | Gate Wi-Fi AP (`192.168.4.1`), Wi-Fi LAN (`192.168.1.x`), or Ethernet (`HTTP` + `SSE` `:80`) | FPVGate S3 or **FPVGate C5MK AIO** unit (8-pilot 10-bit `ESP32-C5` or 1-pilot `RX5808`) connected over Wi-Fi or `S3-ETH` Ethernet on any platform (Windows, macOS, Linux, iOS, Android). |
+| **FPVGate (USB Networking)** | S3 native USB-C port (`USB RNDIS` on Windows and Linux) | FPVGate S3 or **FPVGate C5MK AIO** unit plugged into a Windows or Linux computer via the **S3** USB-C port. Connects with one click and no IP configuration. |
+| **FPVGate (USB Serial)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone FPVGate **C5MK** or **NodeMode** receiver board plugged into your computer or Android phone over USB-C serial. |
 | **RotorHazard (Network)** | Wi-Fi or Ethernet (`HTTP` / `Socket.IO` `:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
 | **RotorHazard (USB)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
 | **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way puck plugged into a field router or network switch. |
@@ -28,24 +29,37 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   {{< tab name="FPVGate (Network)" >}}
   ### FPVGate (Network)
 
-  Use **FPVGate (Network)** for FPVGate S3 and **FPVGate C5MK AIO** units. SlapRF connects directly to the gate's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
+  Use **FPVGate (Network)** to connect FPVGate S3 and **FPVGate C5MK AIO** units over Wi-Fi or Ethernet on Windows, macOS, Linux, iOS, or Android. SlapRF connects directly to the gate's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
 
-  1. Connect to your FPVGate unit using one of three links:
-     - **S3 USB-C port (USB-RNDIS)**: Plug a USB-C data cable into the **S3** USB-C port on your FPVGate S3 or C5MK AIO. The gate exposes an HTTP server at `192.168.7.1`.
-     - **Gate Wi-Fi AP**: Join the gate's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The gate listens at `192.168.4.1`.
-     - **Field Wi-Fi LAN**: Join your FPVGate unit(s) to a shared field Wi-Fi router so you can connect multiple gates at once for section splits (`192.168.1.x`).
+  1. Connect your host device to the gate network using one of three options:
+     - **Gate Wi-Fi AP**: Join the gate's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The gate listens at `192.168.4.1`. You can power the gate from a USB power bank or battery while timing over Wi-Fi.
+     - **Field Wi-Fi LAN**: Join your FPVGate unit(s) to a shared field Wi-Fi router in Station mode so you can connect multiple gates at once for section splits (`192.168.1.x`).
+     - **Ethernet (`S3-ETH`)**: Connect a `Waveshare S3-ETH` gate to your LAN switch.
   2. Open **Network** and select **FPVGate (Network)** in **Timing system**.
-  3. Click **Discover** to probe `192.168.7.1`, `192.168.4.1`, and your local LAN subnet automatically, or enter the gate IP address and click **Connect**.
+  3. Click **Discover** to scan `192.168.4.1`, `fpvgate.local`, and your local LAN subnet automatically, or enter the gate IP address and click **Connect**.
   4. Verify the timer card displays `10-bit C5 · 8 nodes` (for C5MK AIO) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
   5. Optional: Toggle **Gate LED/Audio** on the timer card to mirror SlapRF race starts and stops to the gate's built-in WS2812 LEDs, speaker, and LCD.
   {{< /tab >}}
-  {{< tab name="FPVGate (USB)" >}}
-  ### FPVGate (USB)
+  {{< tab name="FPVGate (USB Networking)" >}}
+  ### FPVGate (USB Networking)
 
-  Use **FPVGate (USB)** when connecting directly to a standalone **FPVGate C5MK** receiver board (or the **C5** USB-C port on a C5MK AIO running NodeMode firmware) over binary serial `API 36`.
+  Use **FPVGate (USB Networking)** when plugging a USB-C data cable into the **S3** USB-C port on an FPVGate S3 or **FPVGate C5MK AIO** unit on **Windows** or **Linux**. The S3 firmware exposes a USB networking (`RNDIS`) interface automatically, so you do not need to enter an IP address.
 
-  1. Plug a USB-C data cable into the C5 USB-C port on the board.
-  2. Open **Network** and select **FPVGate (USB)** in **Timing system**.
+  1. Plug a USB-C data cable into the **S3** USB-C port on the gate and connect it to your Windows or Linux computer.
+  2. Open **Network** and select **FPVGate (USB Networking)** in **Timing system**.
+  3. Click **Connect USB**.
+  4. Verify the timer card displays `USB-C Networking`, `10-bit C5 · 8 nodes` (or `RX5808 · 1 node`), `Synced` microsecond clock offset, and live `0`-`255` RSSI bars.
+
+  > [!NOTE]
+  > macOS, iOS, and Android do not include built-in drivers for S3 USB `RNDIS` networking. On those platforms, power the gate via USB if desired, join its Wi-Fi network (`FPVGate_xxxx`), and select **FPVGate (Network)** instead.
+  {{< /tab >}}
+  {{< tab name="FPVGate (USB Serial)" >}}
+  ### FPVGate (USB Serial)
+
+  Use **FPVGate (USB Serial)** when connecting directly to a standalone **FPVGate C5MK** receiver board (or the **C5** USB-C port on a C5MK AIO running NodeMode firmware) over binary serial `API 36`.
+
+  1. Plug a USB-C data cable into the **C5** USB-C port on the board.
+  2. Open **Network** and select **FPVGate (USB Serial)** in **Timing system**.
   3. Click **Connect USB** next to the dropdown and select the serial port.
   4. Confirm the device card reports `Connected`, node count, serial RTT, and live `0`-`255` RSSI bars. You can also run `5180`-`5945 MHz` spectrum sweeps and waterfall plots on **Debug**.
   {{< /tab >}}

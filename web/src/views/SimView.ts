@@ -2031,6 +2031,7 @@ export class SimView extends Component {
     const isRHUSB = this.store.timingHardwareMode === "rotorhazard_usb";
     const isRH = isRotorHazardMode(this.store.timingHardwareMode);
     const isFPVUSB = this.store.timingHardwareMode === "fpvgate_usb";
+    const isFPVUSBNet = this.store.timingHardwareMode === "fpvgate_usbnet";
     const isFPV = isFPVGateMode(this.store.timingHardwareMode);
 
     const titleEl = this.slot("boards-title");
@@ -2042,7 +2043,7 @@ export class SimView extends Component {
     if (slotEl.querySelector(".is-custom-open")) return;
 
     if (isFPVUSB) {
-      const wantTitle = "Simulated FPVGate USB devices";
+      const wantTitle = "Simulated FPVGate USB Serial devices";
       if (titleEl && titleEl.textContent !== wantTitle) {
         titleEl.textContent = wantTitle;
       }
@@ -2165,21 +2166,25 @@ export class SimView extends Component {
     }
 
     if (isFPV) {
-      const wantTitle = "Simulated FPVGate timers";
+      const wantTitle = isFPVUSBNet
+        ? "Simulated FPVGate USB Networking timers"
+        : "Simulated FPVGate Network timers";
       if (titleEl && titleEl.textContent !== wantTitle) {
         titleEl.textContent = wantTitle;
       }
       if (descEl) {
-        const want =
-          "Virtual FPVGate S3 / C5MK AIO timers (HTTP + SSE /api/rh/* on port 80) over USB-C RNDIS (192.168.7.1), Gate Wi-Fi AP (192.168.4.1), or LAN. Power gates on or off, plug in or unplug their network link, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring.";
+        const want = isFPVUSBNet
+          ? "Virtual FPVGate S3 / C5MK AIO timer over USB-C networking (Windows and Linux). Power the gate on or off, plug in or unplug its USB-C cable, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring."
+          : "Virtual FPVGate S3 / C5MK AIO timers (HTTP + SSE /api/rh/* on port 80) over Gate Wi-Fi AP (192.168.4.1), router LAN (192.168.1.x), or Ethernet. Power gates on or off, plug in or unplug their network link, switch between 8-pilot C5 (10-bit) and 1-pilot RX5808, or toggle gate LED/audio race mirroring.";
         if (descEl.textContent !== want) descEl.textContent = want;
       }
       if (footNoteEl) {
-        const want =
-          "Discover and inspect live 20 Hz peak-held RSSI bars and clock sync for connected FPVGate timers on the Network tab.";
+        const want = isFPVUSBNet
+          ? "Click Connect USB on the Network tab to link over simulated S3 USB-C networking and inspect live 20 Hz peak-held RSSI bars."
+          : "Discover and inspect live 20 Hz peak-held RSSI bars and clock sync for connected FPVGate timers on the Network tab.";
         if (footNoteEl.textContent !== want) footNoteEl.textContent = want;
       }
-      const wantAddLbl = "+ Add FPVGate timer";
+      const wantAddLbl = isFPVUSBNet ? "+ Add FPVGate USB timer" : "+ Add FPVGate timer";
       if (addBtn && addBtn.textContent?.trim() !== wantAddLbl) {
         addBtn.textContent = wantAddLbl;
       }
@@ -2189,7 +2194,7 @@ export class SimView extends Component {
       if (addBtn) addBtn.disabled = !canAdd;
 
       const sig =
-        `fpv:${getAppTheme()}|` +
+        `${isFPVUSBNet ? "fpvusbnet" : "fpvnet"}:${getAppTheme()}|` +
         units
           .map(
             (u) =>
@@ -2205,6 +2210,20 @@ export class SimView extends Component {
           const displayLabel = tiedFPVLabel(u.label, u.timerId);
           const nodeCount = u.nodeCount === 1 ? 1 : 8;
           const swatchColor = u.color ? adaptColorForTheme(u.color) : timerColor(this.store, u.timerId);
+          const linkCellHtml = isFPVUSBNet
+            ? `<div><span class="badge mono">USB-C Networking</span></div>`
+            : `<div style="display:flex;align-items:center;gap:6px">
+                <input
+                  class="input mono"
+                  type="text"
+                  value="${esc(u.host)}"
+                  data-field="fpvgate-host"
+                  data-timer-id="${u.timerId}"
+                  style="width:116px;padding:4px 8px;font-size:12px"
+                  aria-label="Simulated FPVGate IP address"
+                />
+                <span class="muted mono" style="font-size:11px">:${u.port || 80}</span>
+              </div>`;
           return `
             <div class="timer-table-row sim-timer-table-row ${u.poweredOn ? "" : "is-offline"}" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(145px,1.1fr) minmax(120px,0.9fr) minmax(140px,1.05fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
               <div class="detected-timer-id">
@@ -2220,18 +2239,7 @@ export class SimView extends Component {
                 </span>
               </div>
 
-              <div style="display:flex;align-items:center;gap:6px">
-                <input
-                  class="input mono"
-                  type="text"
-                  value="${esc(u.host)}"
-                  data-field="fpvgate-host"
-                  data-timer-id="${u.timerId}"
-                  style="width:116px;padding:4px 8px;font-size:12px"
-                  aria-label="Simulated FPVGate IP address"
-                />
-                <span class="muted mono" style="font-size:11px">:${u.port || 80}</span>
-              </div>
+              ${linkCellHtml}
 
               <div>
                 <select
@@ -2267,7 +2275,7 @@ export class SimView extends Component {
               </div>
 
               <div class="sim-timer-row-actions">
-                <button class="btn btn-sm btn-ghost" type="button" data-action="fpvgate-connect" data-timer-id="${u.timerId}" ${u.poweredOn ? "" : "disabled"} title="${u.connected ? "Unplug simulated network link" : "Plug in simulated network link"}">
+                <button class="btn btn-sm btn-ghost" type="button" data-action="fpvgate-connect" data-timer-id="${u.timerId}" ${u.poweredOn ? "" : "disabled"} title="${u.connected ? (isFPVUSBNet ? "Unplug simulated USB-C cable" : "Unplug simulated network link") : (isFPVUSBNet ? "Plug in simulated USB-C cable" : "Plug in simulated network link")}">
                   ${u.connected ? "Unplug" : "Plug in"}
                 </button>
                 <button class="btn btn-sm btn-ghost" type="button" data-action="timer-power" data-timer-id="${u.timerId}">
@@ -2285,7 +2293,7 @@ export class SimView extends Component {
             <div class="timer-table-row sim-timer-table-row timer-table-head" style="grid-template-columns:minmax(135px,1.1fr) minmax(108px,0.85fr) minmax(145px,1.1fr) minmax(120px,0.9fr) minmax(140px,1.05fr) minmax(95px,0.8fr) minmax(195px,1.4fr)">
               <span>Device</span>
               <span>Power</span>
-              <span>Host : Port</span>
+              <span>${isFPVUSBNet ? "USB Link" : "Host : Port"}</span>
               <span>Radio</span>
               <span>Gate Sync</span>
               <span>Track</span>

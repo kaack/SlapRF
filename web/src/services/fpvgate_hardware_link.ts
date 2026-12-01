@@ -25,7 +25,7 @@ export const DEFAULT_FPVGATE_AP_HOST = "192.168.4.1";
 export interface FPVGateDiscoveredDevice {
   host: string;
   port: number;
-  transport?: "http" | "usb";
+  transport?: "http" | "usbnet" | "usb";
   portName?: string;
   baudRate?: number;
   apiLevel?: number;
@@ -58,7 +58,7 @@ export interface FPVGateUSBPortInfo {
 export interface FPVGateClientDiagSnapshot {
   timerId: number;
   label: string;
-  transport: "http" | "usb" | "sim";
+  transport: "http" | "usbnet" | "usb" | "sim";
   endpoint: string;
   host?: string;
   port?: number;
@@ -100,7 +100,7 @@ export interface FPVGateClientDiagSnapshot {
 export interface SavedFPVGateTarget {
   timerId: number;
   label: string;
-  transport?: "http" | "usb";
+  transport?: "http" | "usbnet" | "usb";
   host: string;
   port: number;
   mirrorRace?: boolean;
@@ -155,7 +155,9 @@ class FPVGateHardwareLinkService {
     this.pollTimer = window.setInterval(() => {
       if (
         !store.simulatorRunning &&
-        (store.timingHardwareMode === "fpvgate" || store.timingHardwareMode === "fpvgate_usb") &&
+        (store.timingHardwareMode === "fpvgate" ||
+          store.timingHardwareMode === "fpvgate_usbnet" ||
+          store.timingHardwareMode === "fpvgate_usb") &&
         capabilitiesSnapshot().portable
       ) {
         void this.refreshStatus();
@@ -190,45 +192,70 @@ class FPVGateHardwareLinkService {
     const activeStore = store ?? this.boundStore;
     if (activeStore?.simulatorRunning) {
       const units = activeStore.simState?.fpvgateUnits ?? [];
-      const wantUSB = activeStore.timingHardwareMode === "fpvgate_usb";
+      const mode = activeStore.timingHardwareMode;
+      const wantUSB = mode === "fpvgate_usb";
+      const wantUSBNet = mode === "fpvgate_usbnet";
       return units
-        .filter((u) => Boolean(u.poweredOn && u.connected))
-        .map((u) => ({
-          timerId: u.timerId,
-          label: u.label,
-          transport: wantUSB || u.transport === "usb" ? "usb" : "http",
-          endpoint:
-            wantUSB || u.transport === "usb"
+        .filter((u) => {
+          if (!u.poweredOn || !u.connected) return false;
+          const tr = (u.transport || "").toLowerCase();
+          if (wantUSB) return tr === "usb" || (!tr && Boolean(u.portName));
+          if (wantUSBNet) return tr === "usbnet" || (!tr && u.host === DEFAULT_FPVGATE_USB_NET_HOST);
+          return tr !== "usb" && tr !== "usbnet";
+        })
+        .map((u) => {
+          const isUsb = wantUSB || u.transport === "usb";
+          const isUsbNet = !isUsb && (wantUSBNet || u.transport === "usbnet");
+          return {
+            timerId: u.timerId,
+            label: u.label,
+            transport: isUsb ? "usb" : isUsbNet ? "usbnet" : "http",
+            endpoint: isUsb
               ? u.portName || `SIM-FG-USB${Math.max(1, u.timerId - 1)}`
-              : `${u.host || DEFAULT_FPVGATE_USB_NET_HOST}:${u.port || DEFAULT_FPVGATE_PORT}`,
-          host: u.host,
-          port: u.port || DEFAULT_FPVGATE_PORT,
-          portName: u.portName,
-          baudRate: u.baudRate,
-          apiLevel: u.apiLevel,
-          connected: Boolean(u.poweredOn && u.connected),
-          firmwareVersion: u.firmwareVersion || "1.9.0-Multi-Alpha-6",
-          board: u.board || (wantUSB ? "FPVGateC5MK" : "FPVGateC5MKAIO"),
-          radio: u.radio,
-          rawMax: u.rawMax,
-          nodeCount: u.nodeCount || 8,
-          gateArmed: Boolean(u.gateArmed),
-          mirrorRace: Boolean(u.mirrorRace),
-          clockSynced: Boolean(u.poweredOn && u.connected),
-          clockSyncMs: u.clockDeltaMs ?? 0.4,
-          heartbeatsRx: u.heartbeatsRx ?? 0,
-          passesRx: u.passesRx ?? 0,
-          slotRssi: Array.isArray(u.slotRssi) ? u.slotRssi : [0, 0, 0, 0, 0, 0, 0, 0],
-          crossingFlag: Array.isArray(u.crossingFlag)
-            ? u.crossingFlag
-            : [false, false, false, false, false, false, false, false],
-          nodeEnterLevels: Array.isArray(u.nodeEnterLevels) ? u.nodeEnterLevels : [],
-          nodeExitLevels: Array.isArray(u.nodeExitLevels) ? u.nodeExitLevels : [],
-          nodeFreqsMhz: Array.isArray(u.nodeFreqsMhz) ? u.nodeFreqsMhz : [],
-          freqErrors: Array.isArray(u.freqErrors) ? u.freqErrors : [],
-          scanLive: u.scanLive,
-          lastScan: u.lastScan,
-        }));
+              : isUsbNet
+                ? "USB-C Networking"
+                : `${u.host || DEFAULT_FPVGATE_AP_HOST}:${u.port || DEFAULT_FPVGATE_PORT}`,
+            host: u.host,
+            port: u.port || DEFAULT_FPVGATE_PORT,
+            portName: u.portName,
+            baudRate: u.baudRate,
+            apiLevel: u.apiLevel,
+            connected: Boolean(u.poweredOn && u.connected),
+            firmwareVersion: u.firmwareVersion || "1.9.0-Multi-Alpha-6",
+            board: u.board || (isUsb ? "FPVGateC5MK" : "FPVGateC5MKAIO"),
+            radio: u.radio,
+            rawMax: u.rawMax,
+            nodeCount: u.nodeCount || 8,
+            gateArmed: Boolean(u.gateArmed),
+            mirrorRace: Boolean(u.mirrorRace),
+            clockSynced: Boolean(u.poweredOn && u.connected),
+            clockSyncMs: u.clockDeltaMs ?? 0.4,
+            heartbeatsRx: u.heartbeatsRx ?? 0,
+            passesRx: u.passesRx ?? 0,
+            slotRssi: Array.isArray(u.slotRssi) ? u.slotRssi : [0, 0, 0, 0, 0, 0, 0, 0],
+            crossingFlag: Array.isArray(u.crossingFlag)
+              ? u.crossingFlag
+              : [false, false, false, false, false, false, false, false],
+            nodeEnterLevels: Array.isArray(u.nodeEnterLevels) ? u.nodeEnterLevels : [],
+            nodeExitLevels: Array.isArray(u.nodeExitLevels) ? u.nodeExitLevels : [],
+            nodeFreqsMhz: Array.isArray(u.nodeFreqsMhz) ? u.nodeFreqsMhz : [],
+            freqErrors: Array.isArray(u.freqErrors) ? u.freqErrors : [],
+            scanLive: u.scanLive,
+            lastScan: u.lastScan,
+          };
+        });
+    }
+    if (activeStore) {
+      const mode = activeStore.timingHardwareMode;
+      if (mode === "fpvgate_usb") {
+        return this.backendSnapshots.filter((s) => s.transport === "usb");
+      }
+      if (mode === "fpvgate_usbnet") {
+        return this.backendSnapshots.filter((s) => s.transport === "usbnet");
+      }
+      if (mode === "fpvgate") {
+        return this.backendSnapshots.filter((s) => s.transport !== "usb" && s.transport !== "usbnet");
+      }
     }
     return [...this.backendSnapshots];
   }
@@ -289,7 +316,7 @@ class FPVGateHardwareLinkService {
                 {
                   timerId: 2,
                   label: "F1",
-                  host: DEFAULT_FPVGATE_USB_NET_HOST,
+                  host: "192.168.1.101",
                   port: DEFAULT_FPVGATE_PORT,
                   nodeCount: 8,
                   board: "FPVGateC5MKAIO",
@@ -311,7 +338,7 @@ class FPVGateHardwareLinkService {
               ];
         this.notify();
         return {
-          subnet: res.subnet || "192.168.7.1 + 192.168.1.0/24 (Simulated)",
+          subnet: res.subnet || "192.168.1.0/24 (Simulated)",
           devices: fallback
             .filter((u) => u.poweredOn)
             .map((u, idx) => ({
@@ -377,7 +404,54 @@ class FPVGateHardwareLinkService {
       };
     });
     this.notify();
-    return { subnet: "USB-C + LAN", devices };
+    return { subnet: "Wi-Fi AP + LAN", devices };
+  }
+
+  public async connectUsbNetworking(store: AppStore, api: ApiClient): Promise<void> {
+    this.lastError = "";
+    if (store.simulatorRunning) {
+      const units = store.simState?.fpvgateUnits ?? [];
+      const target = units.find((u) => !u.connected && u.poweredOn) ?? units[0];
+      const timerId = target?.timerId ?? 2;
+      await api.simFPVGateAction({
+        action: "connect",
+        timerId,
+      });
+      this.notify();
+      return;
+    }
+
+    if (!capabilitiesSnapshot().portable) {
+      openBackendConnectModal("real-hardware");
+      this.lastError = "Connect to a SlapRF Server to link physical FPVGate USB Networking devices.";
+      this.notify();
+      throw new Error(this.lastError);
+    }
+
+    const resp = await fetch(resolveBackendUrl("/v1/fpvgate/connections"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        transport: "usbnet",
+        host: DEFAULT_FPVGATE_USB_NET_HOST,
+        port: DEFAULT_FPVGATE_PORT,
+      }),
+    });
+    const payload = (await resp.json().catch(() => ({}))) as {
+      error?: string;
+      connection?: FPVGateClientDiagSnapshot;
+    };
+    await this.refreshStatus();
+    await api.refresh().catch(() => undefined);
+
+    if (!resp.ok || payload.error) {
+      const msg =
+        "Could not reach an FPVGate S3 over USB networking. Make sure the USB-C cable is plugged into the S3 native USB port on Windows or Linux (on macOS, use FPVGate (Network) over Wi-Fi).";
+      this.lastError = msg;
+      this.notify();
+      throw new Error(msg);
+    }
+    this.notify();
   }
 
   public async connectDevice(
@@ -394,7 +468,7 @@ class FPVGateHardwareLinkService {
     const cleanHost = opts.host.trim();
     const cleanPort = opts.port && opts.port > 0 ? Math.round(opts.port) : DEFAULT_FPVGATE_PORT;
     if (!cleanHost) {
-      this.lastError = "Enter an FPVGate IP address or hostname (for example 192.168.7.1 or 192.168.4.1).";
+      this.lastError = "Enter an FPVGate IP address or hostname (for example 192.168.4.1 or fpvgate.local).";
       this.notify();
       throw new Error(this.lastError);
     }

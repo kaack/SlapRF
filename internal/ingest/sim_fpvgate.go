@@ -88,6 +88,31 @@ func (u *simFPVGateUnitState) isUSB() bool {
 	return strings.EqualFold(u.Transport, "usb")
 }
 
+func (u *simFPVGateUnitState) isUSBNet() bool {
+	return strings.EqualFold(u.Transport, "usbnet")
+}
+
+func (u *simFPVGateUnitState) modeTag() string {
+	if u.isUSB() {
+		return "usb"
+	}
+	if u.isUSBNet() {
+		return "usbnet"
+	}
+	return "network"
+}
+
+func simFPVGateTagForMode(mode domain.TimingHardwareMode) string {
+	switch domain.NormalizeTimingHardwareMode(mode) {
+	case domain.HardwareModeFPVGateUSB:
+		return "usb"
+	case domain.HardwareModeFPVGateUSBNet:
+		return "usbnet"
+	default:
+		return "network"
+	}
+}
+
 func (u *simFPVGateUnitState) initProtocolObjectsLocked() {
 	if u.NodeCount != 1 && u.NodeCount != 8 {
 		u.NodeCount = 8
@@ -307,7 +332,7 @@ func defaultSimFPVGateUnits() []*simFPVGateUnitState {
 				TimerID:         2,
 				Label:           "F1",
 				Transport:       "network",
-				Host:            fpvgate.DefaultUSBNetAddress,
+				Host:            "192.168.1.101",
 				Port:            fpvgate.DefaultPort,
 				NodeCount:       8,
 				Radio:           fpvgate.FPVGateRadioC5,
@@ -339,6 +364,40 @@ func defaultSimFPVGateUnits() []*simFPVGateUnitState {
 				FirmwareVersion: "1.9.0-Multi-Alpha-6",
 				MirrorRace:      false,
 				Color:           domain.DefaultGateColors[1],
+				PoweredOn:       true,
+				Connected:       false,
+				Online:          false,
+				GateArmed:       false,
+				SlotRSSI:        baseRSSI,
+			},
+		},
+	}
+	for _, u := range units {
+		u.syncLinkStateLocked(1_000_000)
+		u.pendingHeartbeats = nil
+		u.pendingCrossings = nil
+	}
+	return units
+}
+
+func defaultSimFPVGateUSBNetUnits() []*simFPVGateUnitState {
+	baseRSSI := [domain.MaxPilotSlots]float32{24, 25, 23, 26, 24, 25, 22, 24}
+	units := []*simFPVGateUnitState{
+		{
+			SimFPVGateUnit: domain.SimFPVGateUnit{
+				TimerID:         2,
+				Label:           "F1",
+				Transport:       "usbnet",
+				Host:            fpvgate.DefaultUSBNetAddress,
+				Port:            fpvgate.DefaultPort,
+				NodeCount:       8,
+				Radio:           fpvgate.FPVGateRadioC5,
+				RawMax:          1023,
+				APILevel:        2,
+				Board:           "FPVGateC5MKAIO",
+				FirmwareVersion: "1.9.0-Multi-Alpha-6",
+				MirrorRace:      true,
+				Color:           domain.DefaultGateColors[0],
 				PoweredOn:       true,
 				Connected:       false,
 				Online:          false,
@@ -406,26 +465,26 @@ func defaultSimFPVGateUSBUnits() []*simFPVGateUnitState {
 }
 
 func defaultSimFPVGateUnitsForMode(mode domain.TimingHardwareMode) []*simFPVGateUnitState {
-	if domain.NormalizeTimingHardwareMode(mode) == domain.HardwareModeFPVGateUSB {
+	switch domain.NormalizeTimingHardwareMode(mode) {
+	case domain.HardwareModeFPVGateUSB:
 		return defaultSimFPVGateUSBUnits()
+	case domain.HardwareModeFPVGateUSBNet:
+		return defaultSimFPVGateUSBNetUnits()
+	default:
+		return defaultSimFPVGateUnits()
 	}
-	return defaultSimFPVGateUnits()
 }
 
 func (s *TrackSimulator) ensureFPVGateUnitsLocked() {
 	if len(s.fpvgateUnits) == 0 {
-		s.fpvgateUnits = defaultSimFPVGateUnits()
+		s.fpvgateUnits = defaultSimFPVGateUnitsForMode(s.engine.TimingHardwareMode())
 	}
 }
 
 func (s *TrackSimulator) ensureFPVGateUnitsForModeLocked(mode domain.TimingHardwareMode) {
-	wantUSB := domain.NormalizeTimingHardwareMode(mode) == domain.HardwareModeFPVGateUSB
-	if len(s.fpvgateUnits) == 0 || s.fpvgateUnits[0].isUSB() != wantUSB {
-		if wantUSB {
-			s.fpvgateUnits = defaultSimFPVGateUSBUnits()
-		} else {
-			s.fpvgateUnits = defaultSimFPVGateUnits()
-		}
+	wantTag := simFPVGateTagForMode(mode)
+	if len(s.fpvgateUnits) == 0 || s.fpvgateUnits[0].modeTag() != wantTag {
+		s.fpvgateUnits = defaultSimFPVGateUnitsForMode(mode)
 	}
 }
 
@@ -528,7 +587,9 @@ func (s *TrackSimulator) ApplyFPVGateAction(req SimFPVGateActionRequest) ([]doma
 	act := strings.ToLower(strings.TrimSpace(req.Action))
 	nowUs := s.engine.NowUs()
 	hwMode := s.engine.TimingHardwareMode()
-	isUSBMode := domain.NormalizeTimingHardwareMode(hwMode) == domain.HardwareModeFPVGateUSB
+	normMode := domain.NormalizeTimingHardwareMode(hwMode)
+	isUSBMode := normMode == domain.HardwareModeFPVGateUSB
+	isUSBNetMode := normMode == domain.HardwareModeFPVGateUSBNet
 
 	s.mu.Lock()
 	s.ensureFPVGateUnitsForModeLocked(hwMode)
@@ -653,6 +714,12 @@ func (s *TrackSimulator) ApplyFPVGateAction(req SimFPVGateActionRequest) ([]doma
 				matchIdx = i
 				break
 			}
+		}
+		if matchIdx < 0 && strings.EqualFold(host, fpvgate.DefaultGateAPAddress) && port == fpvgate.DefaultPort && len(s.fpvgateUnits) > 0 && s.fpvgateUnits[0].modeTag() == "network" && !s.fpvgateUnits[0].Connected {
+			matchIdx = 0
+			s.fpvgateUnits[0].Host = fpvgate.DefaultGateAPAddress
+			s.fpvgateUnits[0].client = nil
+			s.fpvgateUnits[0].sessionAttached = false
 		}
 		if matchIdx < 0 {
 			s.mu.Unlock()
@@ -779,6 +846,7 @@ func (s *TrackSimulator) ApplyFPVGateAction(req SimFPVGateActionRequest) ([]doma
 		lbl := normalizeSimFPVGateLabel(req.Label, nextID)
 		nc := normalizeSimFPVGateNodeCount(req.NodeCount)
 		wantUSB := strings.EqualFold(req.Transport, "usb") || (req.Transport == "" && isUSBMode)
+		wantUSBNet := !wantUSB && (strings.EqualFold(req.Transport, "usbnet") || (req.Transport == "" && isUSBNetMode))
 		unitNum := int(nextID) - 1
 		var nu *simFPVGateUnitState
 		if wantUSB {
@@ -811,7 +879,13 @@ func (s *TrackSimulator) ApplyFPVGateAction(req SimFPVGateActionRequest) ([]doma
 			}
 		} else {
 			host := strings.TrimSpace(req.Host)
-			if host == "" {
+			transport := "network"
+			if wantUSBNet {
+				transport = "usbnet"
+				if host == "" {
+					host = fmt.Sprintf("192.168.%d.1", 6+unitNum)
+				}
+			} else if host == "" {
 				host = fmt.Sprintf("192.168.1.%d", 100+unitNum)
 			}
 			port := req.Port
@@ -826,7 +900,7 @@ func (s *TrackSimulator) ApplyFPVGateAction(req SimFPVGateActionRequest) ([]doma
 				SimFPVGateUnit: domain.SimFPVGateUnit{
 					TimerID:    nextID,
 					Label:      lbl,
-					Transport:  "network",
+					Transport:  transport,
 					Host:       host,
 					Port:       port,
 					NodeCount:  nc,

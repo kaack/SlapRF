@@ -40,7 +40,7 @@ tags:
   - name: Timing Singletons
     description: |
       Singleton resources controlling the active timing engine's arming state, operating mode, and hardware backend.
-      - **Arming, Operating Mode & Hardware Mode (`/v1/timing/arm`, `/v1/timing/mode`, `/v1/hardware/mode`)**: Arm or disarm lap recording, switch between `practice` and `race` modes, and select the active timing hardware pipeline (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, or `fpvgate_usb`).
+      - **Arming, Operating Mode & Hardware Mode (`/v1/timing/arm`, `/v1/timing/mode`, `/v1/hardware/mode`)**: Arm or disarm lap recording, switch between `practice` and `race` modes, and select the active timing hardware pipeline (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, or `fpvgate_usb`).
 
   - name: Pilots
     description: |
@@ -4277,7 +4277,7 @@ paths:
 
     put:
       tags: [Timing Singletons]
-      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usb`)
+      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, `fpvgate_usb`)
       operationId: putHardwareMode
       requestBody:
         required: true
@@ -4303,7 +4303,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
-                error: "mode must be 'slaprf', 'slaprf_ble', 'slaprf_net', 'laprf', 'laprf_usb', 'rotorhazard', 'rotorhazard_usb', 'fpvgate', or 'fpvgate_usb'"
+                error: "mode must be 'slaprf', 'slaprf_ble', 'slaprf_net', 'laprf', 'laprf_usb', 'rotorhazard', 'rotorhazard_usb', 'fpvgate', 'fpvgate_usbnet', or 'fpvgate_usb'"
 
   /v1/slaprf/usb/ports:
     get:
@@ -7850,7 +7850,7 @@ components:
 
     TimingHardwareMode:
       type: string
-      enum: [slaprf, slaprf_ble, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb, fpvgate, fpvgate_usb]
+      enum: [slaprf, slaprf_ble, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb, fpvgate, fpvgate_usbnet, fpvgate_usb]
       example: slaprf
 
     TimerRole:

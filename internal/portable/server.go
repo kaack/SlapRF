@@ -326,7 +326,7 @@ func NewServer(cfg Config) *Server {
 			realEngine.SetTimingHardwareMode(domain.HardwareModeLapRF, false)
 		case domain.HardwareModeRotorHazardUSB:
 			realEngine.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)
-		case domain.HardwareModeFPVGateUSB:
+		case domain.HardwareModeFPVGateUSB, domain.HardwareModeFPVGateUSBNet:
 			realEngine.SetTimingHardwareMode(domain.HardwareModeFPVGate, false)
 		}
 	}
@@ -454,6 +454,8 @@ func NewServer(cfg Config) *Server {
 				realEngine.SetTimingHardwareMode(domain.HardwareModeLapRF, false)
 			case domain.HardwareModeRotorHazardUSB:
 				realEngine.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)
+			case domain.HardwareModeFPVGateUSB, domain.HardwareModeFPVGateUSBNet:
+				realEngine.SetTimingHardwareMode(domain.HardwareModeFPVGate, false)
 			}
 		}
 		realMode := realEngine.TimingHardwareMode()

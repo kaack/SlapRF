@@ -699,7 +699,7 @@ export class Announcer {
         ? "connected"
         : "disconnected";
     }
-    if (hwMode === "fpvgate" || hwMode === "fpvgate_usb") {
+    if (hwMode === "fpvgate" || hwMode === "fpvgate_usbnet" || hwMode === "fpvgate_usb") {
       return sharedFPVGateLink.snapshots(this.store).some((s) => s.connected)
         ? "connected"
         : "disconnected";

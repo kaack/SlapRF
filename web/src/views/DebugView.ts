@@ -750,7 +750,7 @@ export class DebugView extends Component {
 
   private activeSweepHz(): number {
     if (this.isRotorHazardUSBMode()) return 25;
-    if (this.hwMode() === "fpvgate") return 20;
+    if (this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet") return 20;
     if (this.isRotorHazardMode()) return 10;
     return this.status?.sweepHz ?? 50;
   }
@@ -1046,6 +1046,7 @@ export class DebugView extends Component {
     const isRHNet = mode === "rotorhazard";
     const isRHUSB = mode === "rotorhazard_usb";
     const isFPVNet = mode === "fpvgate";
+    const isFPVUSBNet = mode === "fpvgate_usbnet";
     const isFPVUSB = mode === "fpvgate_usb";
     const isLapRF = isLapRFMode(mode);
 
@@ -1106,11 +1107,13 @@ export class DebugView extends Component {
         "Spectrum scan &amp; waterfall",
         `<p>Sweeps 5180-5945 MHz across the FPVGate USB device's receiver nodes on a 0-255 RSSI scale to spot active VTXs or 5 GHz Wi-Fi interference.</p><p><strong>Scan once</strong> captures a single sweep and restores node frequencies. <strong>Stream</strong> sweeps continuously with live, average, and max-hold traces.</p>`
       );
-    } else if (isFPVNet) {
+    } else if (isFPVNet || isFPVUSBNet) {
       setIntro(
         "connection",
         "Connection",
-        `<p>Select an FPVGate S3 / C5MK AIO timer over USB-C RNDIS (<span class="mono">192.168.7.1</span>), Gate AP (<span class="mono">192.168.4.1</span>), or LAN to inspect its HTTP + SSE link, clock sync, and 20 Hz peak-held RSSI telemetry.</p>`
+        isFPVUSBNet
+          ? `<p>Select an FPVGate S3 / C5MK AIO timer connected over S3 USB-C networking to inspect its HTTP + SSE link, clock sync, and 20 Hz peak-held RSSI telemetry.</p>`
+          : `<p>Select an FPVGate S3 / C5MK AIO timer over Gate Wi-Fi AP (<span class="mono">192.168.4.1</span>), router LAN, or Ethernet to inspect its HTTP + SSE link, clock sync, and 20 Hz peak-held RSSI telemetry.</p>`
       );
       setIntro(
         "self-test",
@@ -1390,7 +1393,8 @@ export class DebugView extends Component {
 
     const now = performance.now();
     const hbChanged = snap.heartbeatsRx !== this.rhLastHeartbeatsRx;
-    const minSampleGapMs = isUSB ? 45 : this.hwMode() === "fpvgate" ? 50 : 150;
+    const minSampleGapMs =
+      isUSB ? 45 : this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet" ? 50 : 150;
     if (this.rhLiveOn && !this.scanLive && (hbChanged || now - this.rhLastSamplePushAt >= minSampleGapMs)) {
       this.rhLastHeartbeatsRx = snap.heartbeatsRx;
       this.rhLastSamplePushAt = now;

@@ -43,12 +43,15 @@ type PersistedEngineState struct {
 	SavedRHUSBGates         []domain.TrackGate           `json:"savedRHUSBGates,omitempty"`
 	SavedRHUSBTimers        []domain.DetectedTimer       `json:"savedRHUSBTimers,omitempty"`
 	HasSavedRHUSBState      bool                         `json:"hasSavedRHUSBState,omitempty"`
-	SavedFPVGateGates       []domain.TrackGate           `json:"savedFPVGateGates,omitempty"`
-	SavedFPVGateTimers      []domain.DetectedTimer       `json:"savedFPVGateTimers,omitempty"`
-	HasSavedFPVGateState    bool                         `json:"hasSavedFPVGateState,omitempty"`
-	SavedFPVGateUSBGates    []domain.TrackGate           `json:"savedFPVGateUSBGates,omitempty"`
-	SavedFPVGateUSBTimers   []domain.DetectedTimer       `json:"savedFPVGateUSBTimers,omitempty"`
-	HasSavedFPVGateUSBState bool                         `json:"hasSavedFPVGateUSBState,omitempty"`
+	SavedFPVGateGates          []domain.TrackGate           `json:"savedFPVGateGates,omitempty"`
+	SavedFPVGateTimers         []domain.DetectedTimer       `json:"savedFPVGateTimers,omitempty"`
+	HasSavedFPVGateState       bool                         `json:"hasSavedFPVGateState,omitempty"`
+	SavedFPVGateUSBNetGates    []domain.TrackGate           `json:"savedFPVGateUSBNetGates,omitempty"`
+	SavedFPVGateUSBNetTimers   []domain.DetectedTimer       `json:"savedFPVGateUSBNetTimers,omitempty"`
+	HasSavedFPVGateUSBNetState bool                         `json:"hasSavedFPVGateUSBNetState,omitempty"`
+	SavedFPVGateUSBGates       []domain.TrackGate           `json:"savedFPVGateUSBGates,omitempty"`
+	SavedFPVGateUSBTimers      []domain.DetectedTimer       `json:"savedFPVGateUSBTimers,omitempty"`
+	HasSavedFPVGateUSBState    bool                         `json:"hasSavedFPVGateUSBState,omitempty"`
 	DeletedSpokeFp          []string                     `json:"deletedSpokeFp,omitempty"`
 	Laps               []domain.LapRecord          `json:"laps"`
 	Crossings          []domain.GateCrossingEvent  `json:"crossings"`
@@ -185,12 +188,15 @@ func (e *Engine) ExportState() PersistedEngineState {
 		SavedRHUSBGates:         append([]domain.TrackGate(nil), e.savedRHUSBGates...),
 		SavedRHUSBTimers:        append([]domain.DetectedTimer(nil), e.savedRHUSBTimers...),
 		HasSavedRHUSBState:      e.hasSavedRHUSBState,
-		SavedFPVGateGates:       append([]domain.TrackGate(nil), e.savedFPVGateGates...),
-		SavedFPVGateTimers:      append([]domain.DetectedTimer(nil), e.savedFPVGateTimers...),
-		HasSavedFPVGateState:    e.hasSavedFPVGateState,
-		SavedFPVGateUSBGates:    append([]domain.TrackGate(nil), e.savedFPVGateUSBGates...),
-		SavedFPVGateUSBTimers:   append([]domain.DetectedTimer(nil), e.savedFPVGateUSBTimers...),
-		HasSavedFPVGateUSBState: e.hasSavedFPVGateUSBState,
+		SavedFPVGateGates:          append([]domain.TrackGate(nil), e.savedFPVGateGates...),
+		SavedFPVGateTimers:         append([]domain.DetectedTimer(nil), e.savedFPVGateTimers...),
+		HasSavedFPVGateState:       e.hasSavedFPVGateState,
+		SavedFPVGateUSBNetGates:    append([]domain.TrackGate(nil), e.savedFPVGateUSBNetGates...),
+		SavedFPVGateUSBNetTimers:   append([]domain.DetectedTimer(nil), e.savedFPVGateUSBNetTimers...),
+		HasSavedFPVGateUSBNetState: e.hasSavedFPVGateUSBNetState,
+		SavedFPVGateUSBGates:       append([]domain.TrackGate(nil), e.savedFPVGateUSBGates...),
+		SavedFPVGateUSBTimers:      append([]domain.DetectedTimer(nil), e.savedFPVGateUSBTimers...),
+		HasSavedFPVGateUSBState:    e.hasSavedFPVGateUSBState,
 		DeletedSpokeFp:          deletedFp,
 		Laps:               laps,
 		Crossings:          crossings,
@@ -259,6 +265,9 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 	e.savedFPVGateGates = append([]domain.TrackGate(nil), s.SavedFPVGateGates...)
 	e.savedFPVGateTimers = append([]domain.DetectedTimer(nil), s.SavedFPVGateTimers...)
 	e.hasSavedFPVGateState = s.HasSavedFPVGateState
+	e.savedFPVGateUSBNetGates = append([]domain.TrackGate(nil), s.SavedFPVGateUSBNetGates...)
+	e.savedFPVGateUSBNetTimers = append([]domain.DetectedTimer(nil), s.SavedFPVGateUSBNetTimers...)
+	e.hasSavedFPVGateUSBNetState = s.HasSavedFPVGateUSBNetState
 	e.savedFPVGateUSBGates = append([]domain.TrackGate(nil), s.SavedFPVGateUSBGates...)
 	e.savedFPVGateUSBTimers = append([]domain.DetectedTimer(nil), s.SavedFPVGateUSBTimers...)
 	e.hasSavedFPVGateUSBState = s.HasSavedFPVGateUSBState
@@ -292,7 +301,7 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 			if d.FirmwareVersion != "RotorHazard" && !strings.HasPrefix(fpUpper, "RH") {
 				continue
 			}
-		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
+		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSBNet, domain.HardwareModeFPVGateUSB:
 			if d.FirmwareVersion != "FPVGate" && !strings.HasPrefix(fpUpper, "FG") {
 				continue
 			}
@@ -336,6 +345,9 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 			s.Gates = nil
 		case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
 			e.gates, e.detected = defaultSimRHLayoutLocked(now)
+			s.Gates = nil
+		case domain.HardwareModeFPVGateUSBNet:
+			e.gates, e.detected = defaultSimFPVGateUSBNetLayoutLocked(now)
 			s.Gates = nil
 		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 			e.gates, e.detected = defaultSimFPVGateLayoutLocked(now)
@@ -845,6 +857,8 @@ func (e *Engine) ResetTrackToDefault(isSim bool) {
 			e.gates, e.detected = defaultSimLapRFLayoutLocked(time.Now())
 		case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
 			e.gates, e.detected = defaultSimRHLayoutLocked(time.Now())
+		case domain.HardwareModeFPVGateUSBNet:
+			e.gates, e.detected = defaultSimFPVGateUSBNetLayoutLocked(time.Now())
 		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 			e.gates, e.detected = defaultSimFPVGateLayoutLocked(time.Now())
 		default:

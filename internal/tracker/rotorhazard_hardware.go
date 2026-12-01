@@ -127,6 +127,12 @@ func defaultSimFPVGateLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8
 	}
 }
 
+func defaultSimFPVGateUSBNetLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8]*domain.DetectedTimer) {
+	gates, detected := defaultSimFPVGateLayoutLocked(now)
+	delete(detected, 3)
+	return gates, detected
+}
+
 func defaultSimRHLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8]*domain.DetectedTimer) {
 	var rssi [domain.MaxPilotPoolSize]float32
 	for i := range rssi {

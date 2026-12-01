@@ -70,8 +70,9 @@ func ProbeInfo(ctx context.Context, client *http.Client, host string, port int) 
 	}, true
 }
 
-// DiscoverLAN probes priority FPVGate addresses (`192.168.7.1` USB-RNDIS, `192.168.4.1` Gate Wi-Fi AP,
-// `fpvgate.local` mDNS) alongside active private `/24` LAN interfaces on `port` (default 80).
+// DiscoverLAN probes priority FPVGate network addresses (`192.168.4.1` Gate Wi-Fi AP,
+// `fpvgate.local` mDNS) alongside active private `/24` LAN interfaces on `port` (default 80),
+// skipping the dedicated `192.168.7.0/24` USB-RNDIS interface handled by `fpvgate_usbnet`.
 func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 	if port <= 0 {
 		port = DefaultPort
@@ -90,8 +91,7 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 		candidates = append(candidates, h)
 	}
 
-	// Priority well-known FPVGate S3 endpoints first
-	addCandidate(DefaultUSBNetAddress)
+	// Priority well-known FPVGate S3 Wi-Fi/LAN endpoints first
 	addCandidate(DefaultGateAPAddress)
 	addCandidate(DefaultMDNSHostname)
 
@@ -108,6 +108,10 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 			}
 			ip4 := ipNet.IP.To4()
 			if ip4 == nil || !ip4.IsPrivate() {
+				continue
+			}
+			// Skip S3 USB-C RNDIS private subnet (`192.168.7.0/24`), which has its own `FPVGate (USB Networking)` mode.
+			if ip4[0] == 192 && ip4[1] == 168 && ip4[2] == 7 {
 				continue
 			}
 			ones, bits := ipNet.Mask.Size()

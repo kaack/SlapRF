@@ -131,4 +131,44 @@ func TestFPVGatePortableServerConnectSyncPassAndMirrorRace(t *testing.T) {
 	if delResp.StatusCode != http.StatusOK {
 		t.Fatalf("DELETE /v1/fpvgate/connections/{id} status=%d", delResp.StatusCode)
 	}
+
+	// 6. Switch to `fpvgate_usbnet` and verify `transport: "usbnet"` preserves `fpvgate_usbnet` mode
+	usbNetModeResp := doJSONReq(t, http.MethodPut, ts.URL+"/v1/hardware/mode", ts.URL, map[string]any{
+		"mode": "fpvgate_usbnet",
+	})
+	usbNetModeResp.Body.Close()
+	if usbNetModeResp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /v1/hardware/mode fpvgate_usbnet status=%d", usbNetModeResp.StatusCode)
+	}
+	usbNetConnResp := doJSONReq(t, http.MethodPost, ts.URL+"/v1/fpvgate/connections", ts.URL, map[string]any{
+		"transport": "usbnet",
+		"host":      host,
+		"port":      port,
+		"label":     "F1",
+	})
+	defer usbNetConnResp.Body.Close()
+	if usbNetConnResp.StatusCode != http.StatusCreated && usbNetConnResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /v1/fpvgate/connections (usbnet) expected 201/200, got %d", usbNetConnResp.StatusCode)
+	}
+	var usbNetPayload struct {
+		Connection struct {
+			Transport string `json:"transport"`
+			Connected bool   `json:"connected"`
+		} `json:"connection"`
+	}
+	if err := json.NewDecoder(usbNetConnResp.Body).Decode(&usbNetPayload); err != nil {
+		t.Fatalf("decode usbnet payload: %v", err)
+	}
+	if !usbNetPayload.Connection.Connected || usbNetPayload.Connection.Transport != "usbnet" {
+		t.Fatalf("expected connected usbnet session, got %+v", usbNetPayload.Connection)
+	}
+	getModeResp := doJSONReq(t, http.MethodGet, ts.URL+"/v1/hardware/mode", ts.URL, nil)
+	defer getModeResp.Body.Close()
+	var curMode struct {
+		Mode string `json:"mode"`
+	}
+	_ = json.NewDecoder(getModeResp.Body).Decode(&curMode)
+	if curMode.Mode != "fpvgate_usbnet" {
+		t.Fatalf("expected hardware mode to stay fpvgate_usbnet, got %q", curMode.Mode)
+	}
 }

@@ -111,12 +111,15 @@ type Engine struct {
 	savedRHUSBGates        []domain.TrackGate
 	savedRHUSBTimers       []domain.DetectedTimer
 	hasSavedRHUSBState     bool
-	savedFPVGateGates      []domain.TrackGate
-	savedFPVGateTimers     []domain.DetectedTimer
-	hasSavedFPVGateState   bool
-	savedFPVGateUSBGates   []domain.TrackGate
-	savedFPVGateUSBTimers  []domain.DetectedTimer
-	hasSavedFPVGateUSBState bool
+	savedFPVGateGates          []domain.TrackGate
+	savedFPVGateTimers         []domain.DetectedTimer
+	hasSavedFPVGateState       bool
+	savedFPVGateUSBNetGates    []domain.TrackGate
+	savedFPVGateUSBNetTimers   []domain.DetectedTimer
+	hasSavedFPVGateUSBNetState bool
+	savedFPVGateUSBGates       []domain.TrackGate
+	savedFPVGateUSBTimers      []domain.DetectedTimer
+	hasSavedFPVGateUSBState    bool
 	rhDebugStreamTimers    map[uint8]bool
 	traceStore             tracestore.Store
 	activeTraceFirstTsUs   uint64

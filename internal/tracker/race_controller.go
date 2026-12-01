@@ -2553,7 +2553,7 @@ func (e *Engine) syncHeatRFSlotsLocked(target *domain.RaceHeat) {
 				case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 					enter = laprfThresholdFor(sfGate, i, e.pilots[i])
 					exit = enter
-				case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
+				case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSBNet, domain.HardwareModeFPVGateUSB:
 					enter, exit = rhThresholdsFor(sfGate, i, e.pilots[i])
 				default:
 					enter, exit = thresholdsFor(sfGate, i, e.pilots[i])

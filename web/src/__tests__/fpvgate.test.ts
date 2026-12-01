@@ -22,14 +22,16 @@ import {
   mountHtml,
 } from "./harness";
 
-describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, NetworkView & DebugView", () => {
-  it("classifies fpvgate and fpvgate_usb as FPVGate and 0-255 node scale modes while keeping RotorHazard distinct", () => {
+describe("FPVGate (Network), FPVGate (USB Networking) & FPVGate (USB Serial) — Models, Persistence, Simulator, NetworkView & DebugView", () => {
+  it("classifies fpvgate, fpvgate_usbnet, and fpvgate_usb as FPVGate and 0-255 node scale modes while keeping RotorHazard distinct", () => {
     expect(isFPVGateMode("fpvgate")).toBe(true);
+    expect(isFPVGateMode("fpvgate_usbnet")).toBe(true);
     expect(isFPVGateMode("fpvgate_usb")).toBe(true);
     expect(isFPVGateMode("rotorhazard")).toBe(false);
     expect(isFPVGateMode("slaprf")).toBe(false);
 
     expect(isNode255Mode("fpvgate")).toBe(true);
+    expect(isNode255Mode("fpvgate_usbnet")).toBe(true);
     expect(isNode255Mode("fpvgate_usb")).toBe(true);
     expect(isNode255Mode("rotorhazard")).toBe(true);
     expect(isNode255Mode("rotorhazard_usb")).toBe(true);
@@ -40,7 +42,7 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
     expect(isSlapRFMode("fpvgate")).toBe(false);
 
     const store = makeStore({
-      timingHardwareMode: "fpvgate",
+      timingHardwareMode: "fpvgate_usbnet",
       pilots: [makePilot(1, { rhEnterThreshold: 112, rhExitThreshold: 82 })],
       gates: [makeGate(1, { assignedTimerId: 2, role: "START_FINISH", rhEnterThresholds: [132], rhExitThresholds: [96] })],
     });
@@ -66,6 +68,9 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
       savedFPVGateGates: [{ gateId: 1, name: "FPV Start", role: "START_FINISH", trackOrder: 0, assignedTimerId: 2 }],
       savedFPVGateTimers: [{ timerId: 2, timerLabel: "F1", fingerprint: "FG000002" }],
       hasSavedFPVGateState: true,
+      savedFPVGateUSBNetGates: [{ gateId: 1, name: "USBNet Gate", role: "START_FINISH", trackOrder: 0, assignedTimerId: 2 }],
+      savedFPVGateUSBNetTimers: [{ timerId: 2, timerLabel: "F1", fingerprint: "FG000002" }],
+      hasSavedFPVGateUSBNetState: true,
       savedFPVGateUSBGates: [{ gateId: 1, name: "C5MK Gate", role: "START_FINISH", trackOrder: 0, assignedTimerId: 2 }],
       savedFPVGateUSBTimers: [{ timerId: 2, timerLabel: "F1", fingerprint: "FG000002" }],
       hasSavedFPVGateUSBState: true,
@@ -78,8 +83,10 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
     expect(reassembled).not.toBeNull();
     expect(reassembled.timingHardwareMode).toBe("fpvgate");
     expect(reassembled.hasSavedFPVGateState).toBe(true);
+    expect(reassembled.hasSavedFPVGateUSBNetState).toBe(true);
     expect(reassembled.hasSavedFPVGateUSBState).toBe(true);
     expect((reassembled.savedFPVGateGates as Array<{ name: string }>)[0].name).toBe("FPV Start");
+    expect((reassembled.savedFPVGateUSBNetGates as Array<{ name: string }>)[0].name).toBe("USBNet Gate");
     expect((reassembled.savedFPVGateUSBGates as Array<{ name: string }>)[0].name).toBe("C5MK Gate");
     expect((reassembled.savedFPVGateTimers as Array<{ fingerprint: string }>)[0].fingerprint).toBe("FG000002");
   });
@@ -101,7 +108,7 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
           timerLabel: "F1",
           fingerprint: "FG000002",
           firmwareVersion: "v1.4.2-c5",
-          endpointAddr: "192.168.7.1:80",
+          endpointAddr: "192.168.1.101:80",
           online: true,
         }),
         makeDetectedTimer(3, {
@@ -120,7 +127,8 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
           {
             timerId: 2,
             label: "F1",
-            host: "192.168.7.1",
+            transport: "network",
+            host: "192.168.1.101",
             port: 80,
             nodeCount: 8,
             radio: 2,
@@ -144,6 +152,7 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
           {
             timerId: 3,
             label: "F2",
+            transport: "network",
             host: "192.168.1.102",
             port: 80,
             nodeCount: 1,
@@ -196,9 +205,9 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
     try {
       await flushMicrotasks();
 
-      // SimView renders Simulated FPVGate timers with Host:Port, 8 nodes (C5) / 1 node (RX5808), and Gate LED/Audio toggle
+      // SimView renders Simulated FPVGate Network timers with Host:Port, 8 nodes (C5) / 1 node (RX5808), and Gate LED/Audio toggle
       const simTxt = root.querySelector("#sim-fpv")!.textContent ?? "";
-      expect(simTxt).toContain("Simulated FPVGate timers");
+      expect(simTxt).toContain("Simulated FPVGate Network timers");
       expect(simTxt).toContain("8 nodes (C5)");
       expect(simTxt).toContain("1 node (RX5808)");
       expect(simTxt).toContain("Gate LED/Audio");
@@ -221,10 +230,14 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
         )
       ).toBe(true);
 
-      // NetworkView renders connected F1 (8-node C5) and F2 (1-node RX5808) cards with 10-bit C5 / RX5808 telemetry
+      // NetworkView defaults manual host input to Gate Wi-Fi AP 192.168.4.1 and renders connected LAN timers
+      const hostInput = root.querySelector<HTMLInputElement>("#net-fpv input[data-field='fpvgate-host']")!;
+      expect(hostInput).not.toBeNull();
+      expect(hostInput.value).toBe("192.168.4.1");
+
       const netTxt = root.querySelector("#net-fpv")!.textContent ?? "";
-      expect(netTxt).toContain("FPVGate timers");
-      expect(netTxt).toContain("192.168.7.1:80");
+      expect(netTxt).toContain("FPVGate Network timers");
+      expect(netTxt).toContain("192.168.1.101:80");
       expect(netTxt).toContain("192.168.1.102:80");
       expect(netTxt).toContain("10-bit C5 · 8 nodes");
       expect(netTxt).toContain("RX5808 · 1 node");
@@ -260,7 +273,119 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
     }
   });
 
-  it("renders FPVGate (USB) C5MK serial mode with 0-255 spectrum scan & USB port picker", async () => {
+  it("renders FPVGate (USB Networking) with one-click Connect USB and zero IP/port input fields", async () => {
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "fpvgate_usbnet",
+      pilots: [makePilot(1, { callsign: "USBNetPilot", channel: 1, rhEnterThreshold: 98, rhExitThreshold: 72 })],
+      gates: [makeGate(1, { assignedTimerId: 2, timerLabel: "F1", role: "START_FINISH", trackOrder: 0 })],
+      timers: [
+        makeDetectedTimer(2, {
+          timerLabel: "F1",
+          fingerprint: "FG000002",
+          firmwareVersion: "1.9.0-Multi-Alpha-6",
+          online: false,
+        }),
+      ],
+      simState: {
+        running: true,
+        speedMultiplier: 5,
+        pilots: [],
+        fpvgateUnits: [
+          {
+            timerId: 2,
+            label: "F1",
+            transport: "usbnet",
+            host: "192.168.7.1",
+            port: 80,
+            nodeCount: 8,
+            radio: 2,
+            rawMax: 1023,
+            firmwareVersion: "1.9.0-Multi-Alpha-6",
+            board: "FPVGateC5MKAIO",
+            poweredOn: true,
+            connected: false,
+            mirrorRace: true,
+            gateArmed: true,
+            clockDeltaMs: 0.3,
+            heartbeatsRx: 20,
+            passesRx: 1,
+            nodeFreqsMhz: [5658, 0, 0, 0, 0, 0, 0, 0],
+            nodeEnterLevels: [98, 90, 90, 90, 90, 90, 90, 90],
+            nodeExitLevels: [72, 70, 70, 70, 70, 70, 70, 70],
+            slotRssi: [74, 0, 0, 0, 0, 0, 0, 0],
+            assignedGateId: 1,
+            assignedGateName: "#1 Start / Finish",
+          },
+        ],
+      },
+    });
+
+    const { api, calls } = makeMockApiClient(store);
+    const router = new Router();
+    const root = mountHtml(`
+      <div id="sim-fg-usbnet"></div>
+      <div id="net-fg-usbnet"></div>
+    `);
+    const simView = new SimView(root.querySelector("#sim-fg-usbnet")!, store, api);
+    const netView = new NetworkView(root.querySelector("#net-fg-usbnet")!, store, api, router);
+
+    try {
+      await flushMicrotasks();
+
+      // Zero IP or port inputs in FPVGate (USB Networking)!
+      const connSlot = root.querySelector<HTMLElement>("#net-fg-usbnet [data-slot='fpvgate-connection']")!;
+      expect(connSlot.style.display).toBe("none");
+      expect(root.querySelector("#net-fg-usbnet input[data-field='fpvgate-host']")).toBeNull();
+      expect(root.querySelector("#net-fg-usbnet input[data-field='fpvgate-port']")).toBeNull();
+
+      // SimView shows USB-C Networking badge instead of IP input
+      expect(root.querySelector("#sim-fg-usbnet")!.textContent ?? "").toContain("Simulated FPVGate USB Networking timers");
+      expect(root.querySelector("#sim-fg-usbnet input[data-field='fpvgate-host']")).toBeNull();
+
+      // Clicking Connect USB links directly without prompting for an IP
+      const connectBtn = root.querySelector<HTMLButtonElement>("#net-fg-usbnet [data-action='fpvgate-usbnet-connect']")!;
+      expect(connectBtn).not.toBeNull();
+      expect(connectBtn.textContent ?? "").toContain("Connect USB");
+      connectBtn.click();
+      await flushMicrotasks();
+
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "simFPVGateAction" &&
+            (c.args[0] as { action?: string; timerId?: number })?.action === "connect" &&
+            (c.args[0] as { timerId?: number })?.timerId === 2
+        )
+      ).toBe(true);
+
+      // Simulate connected state and verify card shows USB-C Networking (no confusing IP address)
+      store.simState!.fpvgateUnits![0].connected = true;
+      store.hydrate(
+        makeFullState({
+          simulatorRunning: true,
+          timingHardwareMode: "fpvgate_usbnet",
+          pilots: store.pilots,
+          gates: store.nodes,
+          timers: store.detectedTimers,
+          simState: store.simState!,
+        })
+      );
+      await flushMicrotasks();
+      await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+
+      const netTxt = root.querySelector("#net-fg-usbnet")!.textContent ?? "";
+      expect(netTxt).toContain("FPVGate USB Networking timer");
+      expect(netTxt).toContain("USB-C Networking");
+      expect(netTxt).not.toContain("192.168.7.1");
+    } finally {
+      simView.destroy();
+      netView.destroy();
+      router.clearListeners();
+    }
+  });
+
+  it("renders FPVGate (USB Serial) C5MK serial mode with 0-255 spectrum scan & USB port picker", async () => {
     const store = makeStore({
       simulatorRunning: true,
       timingHardwareMode: "fpvgate_usb",
@@ -283,6 +408,7 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
           {
             timerId: 2,
             label: "F1",
+            transport: "usb",
             host: "192.168.7.1",
             port: 80,
             portName: "SIM-FG-USB1",
@@ -323,8 +449,8 @@ describe("FPVGate (Network) & FPVGate (USB) — Models, Persistence, Simulator, 
     try {
       await flushMicrotasks();
 
-      expect(root.querySelector("#sim-fg-usb")!.textContent ?? "").toContain("Simulated FPVGate USB devices");
-      expect(root.querySelector("#net-fg-usb")!.textContent ?? "").toContain("FPVGate USB timers");
+      expect(root.querySelector("#sim-fg-usb")!.textContent ?? "").toContain("Simulated FPVGate USB Serial devices");
+      expect(root.querySelector("#net-fg-usb")!.textContent ?? "").toContain("FPVGate USB Serial timers");
       expect(root.querySelector("#net-fg-usb")!.textContent ?? "").toContain("SIM-FG-USB1");
 
       const specSec = root.querySelector<HTMLElement>("#dbg-fg-usb [data-section-anchor='spectrum-scan']")!;

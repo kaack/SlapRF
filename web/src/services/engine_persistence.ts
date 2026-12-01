@@ -78,6 +78,9 @@ export interface PersistedEngineStateJson {
   savedFPVGateGates?: unknown[] | null;
   savedFPVGateTimers?: unknown[] | null;
   hasSavedFPVGateState?: boolean;
+  savedFPVGateUSBNetGates?: unknown[] | null;
+  savedFPVGateUSBNetTimers?: unknown[] | null;
+  hasSavedFPVGateUSBNetState?: boolean;
   savedFPVGateUSBGates?: unknown[] | null;
   savedFPVGateUSBTimers?: unknown[] | null;
   hasSavedFPVGateUSBState?: boolean;
@@ -128,6 +131,9 @@ export interface RealConfigDoc {
   savedFPVGateGates?: unknown[] | null;
   savedFPVGateTimers?: unknown[] | null;
   hasSavedFPVGateState?: boolean;
+  savedFPVGateUSBNetGates?: unknown[] | null;
+  savedFPVGateUSBNetTimers?: unknown[] | null;
+  hasSavedFPVGateUSBNetState?: boolean;
   savedFPVGateUSBGates?: unknown[] | null;
   savedFPVGateUSBTimers?: unknown[] | null;
   hasSavedFPVGateUSBState?: boolean;
@@ -219,6 +225,9 @@ export function splitRealState(state: PersistedEngineStateJson): {
       ...(state.savedFPVGateGates !== undefined ? { savedFPVGateGates: state.savedFPVGateGates } : {}),
       ...(state.savedFPVGateTimers !== undefined ? { savedFPVGateTimers: state.savedFPVGateTimers } : {}),
       ...(state.hasSavedFPVGateState !== undefined ? { hasSavedFPVGateState: state.hasSavedFPVGateState } : {}),
+      ...(state.savedFPVGateUSBNetGates !== undefined ? { savedFPVGateUSBNetGates: state.savedFPVGateUSBNetGates } : {}),
+      ...(state.savedFPVGateUSBNetTimers !== undefined ? { savedFPVGateUSBNetTimers: state.savedFPVGateUSBNetTimers } : {}),
+      ...(state.hasSavedFPVGateUSBNetState !== undefined ? { hasSavedFPVGateUSBNetState: state.hasSavedFPVGateUSBNetState } : {}),
       ...(state.savedFPVGateUSBGates !== undefined ? { savedFPVGateUSBGates: state.savedFPVGateUSBGates } : {}),
       ...(state.savedFPVGateUSBTimers !== undefined ? { savedFPVGateUSBTimers: state.savedFPVGateUSBTimers } : {}),
       ...(state.hasSavedFPVGateUSBState !== undefined ? { hasSavedFPVGateUSBState: state.hasSavedFPVGateUSBState } : {}),
@@ -289,6 +298,9 @@ export function assembleRealState(
     ...(config?.savedFPVGateGates !== undefined ? { savedFPVGateGates: config.savedFPVGateGates } : {}),
     ...(config?.savedFPVGateTimers !== undefined ? { savedFPVGateTimers: config.savedFPVGateTimers } : {}),
     ...(config?.hasSavedFPVGateState !== undefined ? { hasSavedFPVGateState: config.hasSavedFPVGateState } : {}),
+    ...(config?.savedFPVGateUSBNetGates !== undefined ? { savedFPVGateUSBNetGates: config.savedFPVGateUSBNetGates } : {}),
+    ...(config?.savedFPVGateUSBNetTimers !== undefined ? { savedFPVGateUSBNetTimers: config.savedFPVGateUSBNetTimers } : {}),
+    ...(config?.hasSavedFPVGateUSBNetState !== undefined ? { hasSavedFPVGateUSBNetState: config.hasSavedFPVGateUSBNetState } : {}),
     ...(config?.savedFPVGateUSBGates !== undefined ? { savedFPVGateUSBGates: config.savedFPVGateUSBGates } : {}),
     ...(config?.savedFPVGateUSBTimers !== undefined ? { savedFPVGateUSBTimers: config.savedFPVGateUSBTimers } : {}),
     ...(config?.hasSavedFPVGateUSBState !== undefined ? { hasSavedFPVGateUSBState: config.hasSavedFPVGateUSBState } : {}),

@@ -210,7 +210,7 @@ func (e *Engine) syncStartFinishThresholdsToRaceLocked(hwMode domain.TimingHardw
 			case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 				en = laprfThresholdFor(sfGate, pPos, e.pilots[pPos])
 				ex = en
-			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
+			case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB, domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSBNet, domain.HardwareModeFPVGateUSB:
 				en, ex = rhThresholdsFor(sfGate, pPos, e.pilots[pPos])
 			default:
 				en, ex = thresholdsFor(sfGate, pPos, e.pilots[pPos])

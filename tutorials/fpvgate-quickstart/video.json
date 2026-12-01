@@ -5,14 +5,14 @@
   "categoryLabel": "Hardware & Flashing",
   "tryHash": "#/network",
   "tryLabel": "Open Network",
-  "summary": "Switch SlapRF to FPVGate (Network), discover and connect FPVGate C5MK AIO timers over USB-C or Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
+  "summary": "Choose between FPVGate (Network), FPVGate (USB Networking), and FPVGate (USB Serial), discover and connect FPVGate C5MK AIO timers over Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
   "youtubeVideoId": "",
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",
-  "introNarration": "In this tutorial, I will show you how to connect SlapRF directly to an FPV Gate timer in Network, inspect live 10-bit C5 receiver bars and gate sync, set up a practice track, and fly a live practice session.",
-  "durationSec": 120,
-  "durationLabel": "2:00",
+  "introNarration": "In this tutorial, I will show you how to connect SlapRF to an FPV Gate timer over Wi-Fi or USB, inspect live 10-bit C5 receiver bars and gate sync, set up a practice track, and fly a live practice session.",
+  "durationSec": 122,
+  "durationLabel": "2:02",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -43,33 +43,47 @@
       "id": "select-fpvgate-and-discover",
       "startSec": 16,
       "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
-      "caption": "Switch Timing system to FPVGate (Network) and discover FPVGate S3 or C5MK AIO timers",
-      "narration": "Open Network, switch the timing system to FPVGate Network, and discover your FPVGate timers over USB-C, gate Wi-Fi, or LAN.",
+      "caption": "Choose your FPVGate connection mode and discover FPVGate S3 or C5MK AIO timers over Wi-Fi",
+      "narration": "Open Network, choose between FPVGate Network, USB Networking, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN.",
       "beats": [
         {
-          "stageDirection": "On Network in disconnected state, open the Timing system dropdown and select FPVGate (Network).",
-          "narration": "In Network, open the timing system menu and select FPV Gate Network for FPV Gate S3 or C5MK AIO units.",
+          "stageDirection": "On Network in disconnected state, open the Timing system dropdown, point out FPVGate (USB Networking) and FPVGate (USB Serial), and select FPVGate (Network).",
+          "narration": "In Network, open the timing system menu. Choose FPV Gate USB Networking for one-click S3 USB-C on Windows or Linux, FPV Gate USB Serial for standalone C5MK boards, or FPV Gate Network for Wi-Fi and Ethernet.",
           "holdMs": 380,
           "actions": [
             {
               "type": "click",
               "selector": "[data-slot=\"net-conn-card\"] .custom-select-trigger",
-              "atMs": 400,
-              "glideMs": 540,
-              "pauseAfterMs": 260
+              "atMs": 350,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usbnet\"]",
+              "atMs": 1900,
+              "glideMs": 420,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usb\"]",
+              "atMs": 5600,
+              "glideMs": 380,
+              "pauseAfterMs": 200
             },
             {
               "type": "click",
               "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate\"]",
-              "atMs": 2500,
-              "glideMs": 520,
+              "atMs": 8600,
+              "glideMs": 420,
               "pauseAfterMs": 340
             }
           ]
         },
         {
-          "stageDirection": "Hover the default 192.168.7.1 USB-C host input, then click Discover to scan for FPVGate units.",
-          "narration": "You can connect over the S3 USB-C port at 192.168.7.1, the gate Wi-Fi hotspot, or your local network. Click Discover to scan for powered-on gates.",
+          "stageDirection": "Hover the default 192.168.4.1 Gate Wi-Fi AP host input, then click Discover to scan for FPVGate units on Wi-Fi.",
+          "narration": "In FPV Gate Network, join the gate Wi-Fi hotspot at 192.168.4.1 or connect your gates to a shared Wi-Fi router, then click Discover.",
           "holdMs": 360,
           "actions": [
             {
@@ -82,21 +96,21 @@
             {
               "type": "click",
               "selector": "button[data-action=\"fpvgate-scan-lan\"]",
-              "atMs": 5400,
+              "atMs": 5600,
               "glideMs": 520,
               "pauseAfterMs": 380
             }
           ]
         },
         {
-          "stageDirection": "Select discovered FPVGate C5MK AIO unit F1 (192.168.7.1:80) in the picker modal and click Connect.",
+          "stageDirection": "Select discovered FPVGate C5MK AIO unit F1 (192.168.1.101:80) in the picker modal and click Connect.",
           "narration": "Select your primary C5MK AIO gate F1 and click Connect.",
           "actionTiming": "after_narration",
           "holdMs": 500,
           "actions": [
             {
               "type": "click",
-              "selector": ".sim-usb-dialog [data-pick-port-id=\"fpvgate-192.168.7.1:80\"]",
+              "selector": ".sim-usb-dialog [data-pick-port-id=\"fpvgate-192.168.1.101:80\"]",
               "glideMs": 440,
               "pauseAfterMs": 180
             },
@@ -160,7 +174,7 @@
     },
     {
       "id": "setup-practice-track",
-      "startSec": 55,
+      "startSec": 61,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
       "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
       "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits.",
@@ -244,7 +258,7 @@
     },
     {
       "id": "fly-practice-and-review-rssi",
-      "startSec": 77,
+      "startSec": 82,
       "badge": "STEP 3 · FLY PRACTICE & REVIEW 0-255 SIGNALS",
       "caption": "Enable pilots, start live FPVGate practice timing, and inspect 0-255 crossing traces in Review",
       "narration": "Enable your active pilots, start live practice timing, and inspect recorded laps and 0-255 signal traces in Review.",

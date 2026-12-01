@@ -11,8 +11,8 @@ import {
   sharedLapRFLink,
 } from "../services/laprf_hardware_link";
 import {
+  DEFAULT_FPVGATE_AP_HOST,
   DEFAULT_FPVGATE_PORT,
-  DEFAULT_FPVGATE_USB_NET_HOST,
   FPVGateDiscoveredDevice,
   sharedFPVGateLink,
 } from "../services/fpvgate_hardware_link";
@@ -196,7 +196,7 @@ export class NetworkView extends Component {
   private lastRhUsbConnSig = "";
   private lastRhUsbTimersStructSig = "";
 
-  private fpvgateHost = DEFAULT_FPVGATE_USB_NET_HOST;
+  private fpvgateHost = DEFAULT_FPVGATE_AP_HOST;
   private fpvgatePort = DEFAULT_FPVGATE_PORT;
   private fpvgateBusy = false;
   private fpvgateDiscovered: FPVGateDiscoveredDevice[] = [];
@@ -306,9 +306,9 @@ export class NetworkView extends Component {
 
         <div data-slot="fpvgate-sections" style="display:none">
           <section class="settings-section" data-section-anchor="timer">
-            <div class="settings-intro">
-              <h2>FPVGate timers</h2>
-              <p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync for each FPVGate S3 timer.</p>
+            <div class="settings-intro" data-slot="fpvgate-timers-intro">
+              <h2>FPVGate Network timers</h2>
+              <p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over Wi-Fi or Ethernet.</p>
             </div>
             <div class="debug-status-layout" data-slot="fpvgate-timers"></div>
           </section>
@@ -317,8 +317,8 @@ export class NetworkView extends Component {
         <div data-slot="fpvgate-usb-sections" style="display:none">
           <section class="settings-section" data-section-anchor="timer">
             <div class="settings-intro">
-              <h2>FPVGate USB timers</h2>
-              <p>Live C5MK receiver node RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for each FPVGate USB timer.</p>
+              <h2>FPVGate USB Serial timers</h2>
+              <p>Live C5MK receiver node RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for each FPVGate USB Serial timer.</p>
             </div>
             <div class="debug-status-layout" data-slot="fpvgate-usb-timers"></div>
           </section>
@@ -1611,7 +1611,7 @@ export class NetworkView extends Component {
           const chosen = await pickDiscoveredNetworkDevice<FPVGateDiscoveredDevice>({
             title: "Select an FPVGate timer",
             listAriaLabel: "Discovered FPVGate timers",
-            scanningText: `Scanning USB-C (192.168.7.1), Gate AP (192.168.4.1), and LAN on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}…`,
+            scanningText: `Scanning Gate Wi-Fi AP (192.168.4.1) and LAN on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}…`,
             emptyText: `No powered-on FPVGate S3 timers found on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}`,
             loadChoices: async () => {
               const res = await sharedFPVGateLink.scanLan(this.store, this.api, this.fpvgatePort);
@@ -1659,6 +1659,23 @@ export class NetworkView extends Component {
         } finally {
           this.fpvgateBusy = false;
           this.lastFpvgateConnSig = "";
+          this.lastFpvgateTimersStructSig = "";
+          this.renderAll();
+        }
+        break;
+      }
+      case "fpvgate-usbnet-connect": {
+        if (this.fpvgateBusy) break;
+        this.fpvgateBusy = true;
+        this.fpvgateError = null;
+        this.lastFpvgateTimersStructSig = "";
+        this.renderAll();
+        try {
+          await sharedFPVGateLink.connectUsbNetworking(this.store, this.api);
+        } catch (err) {
+          this.fpvgateError = err instanceof Error ? err.message : String(err);
+        } finally {
+          this.fpvgateBusy = false;
           this.lastFpvgateTimersStructSig = "";
           this.renderAll();
         }
@@ -2467,7 +2484,7 @@ export class NetworkView extends Component {
       if (effectiveMode === "slaprf") effectiveMode = "slaprf_ble";
       else if (effectiveMode === "laprf_usb") effectiveMode = "laprf";
       else if (effectiveMode === "rotorhazard_usb") effectiveMode = "rotorhazard";
-      else if (effectiveMode === "fpvgate_usb") effectiveMode = "fpvgate";
+      else if (effectiveMode === "fpvgate_usb" || effectiveMode === "fpvgate_usbnet") effectiveMode = "fpvgate";
     }
 
     const isBleMode = effectiveMode === "slaprf_ble";
@@ -2478,30 +2495,34 @@ export class NetworkView extends Component {
     const isRHNet = effectiveMode === "rotorhazard";
     const isRHUSB = effectiveMode === "rotorhazard_usb";
     const isFPVGateNet = effectiveMode === "fpvgate";
+    const isFPVGateUSBNet = effectiveMode === "fpvgate_usbnet";
     const isFPVGateUSB = effectiveMode === "fpvgate_usb";
-    const isSlapRF = !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSB;
+    const isSlapRF =
+      !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSBNet && !isFPVGateUSB;
 
     const connIntro = this.el.querySelector<HTMLElement>('[data-slot="connection-intro"]');
     if (connIntro && connIntro.dataset.introMode !== effectiveMode) {
       connIntro.dataset.introMode = effectiveMode;
       connIntro.classList.remove("has-intro-collapse");
       const introText = isFPVGateUSB
-        ? "Select your timing device and connect FPVGate C5MK / NodeMode boards over USB-C serial (115200 baud)."
-        : isFPVGateNet
-          ? "Select your timing device and connect FPVGate S3 timers directly over USB-C networking (192.168.7.1), Gate Wi-Fi AP (192.168.4.1), or LAN."
-          : isRHUSB
-            ? "Select your timing device and connect RotorHazard USB serial nodes over USB-C / CDC (ESP32-C5, STM32, Arduino, or RP2040)."
-            : isRHNet
-              ? "Select your timing device and enter a RotorHazard server IP address and port to sign in with admin credentials."
-              : isLapRFUSB
-                ? "Select your timing device and connect a LapRF 8-Way timer over USB CDC serial (115200 baud)."
-                : isLapRFNet
-                  ? "Select your timing device and connect to a LapRF 8-Way timer over Ethernet IP (TCP :5403)."
-                  : isBleMode
-                    ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                    : isNetMode
-                      ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                      : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
+        ? "Select your timing device and connect standalone FPVGate C5MK / NodeMode receiver boards over USB-C serial (115200 baud)."
+        : isFPVGateUSBNet
+          ? "Select your timing device and connect an FPVGate S3 / C5MK AIO timer over its native USB-C port on Windows or Linux (USB networking). On macOS, iOS, or Android, select FPVGate (Network) to connect over Wi-Fi."
+          : isFPVGateNet
+            ? "Select your timing device and connect FPVGate S3 / C5MK AIO timers over Wi-Fi (192.168.4.1 Gate AP or shared router LAN) or Ethernet."
+            : isRHUSB
+              ? "Select your timing device and connect RotorHazard USB serial nodes over USB-C / CDC (ESP32-C5, STM32, Arduino, or RP2040)."
+              : isRHNet
+                ? "Select your timing device and enter a RotorHazard server IP address and port to sign in with admin credentials."
+                : isLapRFUSB
+                  ? "Select your timing device and connect a LapRF 8-Way timer over USB CDC serial (115200 baud)."
+                  : isLapRFNet
+                    ? "Select your timing device and connect to a LapRF 8-Way timer over Ethernet IP (TCP :5403)."
+                    : isBleMode
+                      ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
+                      : isNetMode
+                        ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
+                        : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
       connIntro.innerHTML = `<h2>Connection</h2><p>${introText}</p>`;
       scanSettingsIntroCollapse(connIntro);
     }
@@ -2532,7 +2553,8 @@ export class NetworkView extends Component {
             <option value="rotorhazard" ${effectiveMode === "rotorhazard" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (Network)"'}>RotorHazard (Network)</option>
             ${omitDirectUsb ? "" : `<option value="rotorhazard_usb" ${effectiveMode === "rotorhazard_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select RotorHazard (USB)"'}>RotorHazard (USB)</option>`}
             <option value="fpvgate" ${effectiveMode === "fpvgate" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (Network)"'}>FPVGate (Network)</option>
-            ${omitDirectUsb ? "" : `<option value="fpvgate_usb" ${effectiveMode === "fpvgate_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB)"'}>FPVGate (USB)</option>`}
+            ${omitDirectUsb ? "" : `<option value="fpvgate_usbnet" ${effectiveMode === "fpvgate_usbnet" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB Networking)"'}>FPVGate (USB Networking)</option>`}
+            ${omitDirectUsb ? "" : `<option value="fpvgate_usb" ${effectiveMode === "fpvgate_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select FPVGate (USB Serial)"'}>FPVGate (USB Serial)</option>`}
           </select>`;
         scanCustomSelects(modeHost);
       }
@@ -2602,7 +2624,7 @@ export class NetworkView extends Component {
         this.lastExternalInlineSig = extSig;
         const isConnected = lock.connectedCount > 0;
         const primaryActionHtml =
-          isLapRFUSB || isRHUSB || isFPVGateUSB
+          isLapRFUSB || isRHUSB || isFPVGateUSBNet || isFPVGateUSB
             ? isConnected
               ? `<button
                    type="button"
@@ -2625,27 +2647,38 @@ export class NetworkView extends Component {
                      ${icons.plug(14)}
                      <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
                    </button>`
-                : isFPVGateUSB
+                : isFPVGateUSBNet
                   ? `<button
                        type="button"
                        class="btn net-conn-btn"
-                       data-action="fpvgate-usb-connect"
+                       data-action="fpvgate-usbnet-connect"
                        ${lock.busy ? "disabled" : ""}
-                       title="Connect an FPVGate C5MK timer over USB"
+                       title="Connect an FPVGate S3 / C5MK AIO timer over USB-C networking (Windows and Linux)"
                      >
                        ${icons.plug(14)}
                        <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
                      </button>`
-                  : `<button
-                       type="button"
-                       class="btn net-conn-btn"
-                       data-action="rh-usb-connect"
-                       ${lock.busy ? "disabled" : ""}
-                       title="Connect a RotorHazard timer over USB"
-                     >
-                       ${icons.plug(14)}
-                       <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
-                     </button>`
+                  : isFPVGateUSB
+                    ? `<button
+                         type="button"
+                         class="btn net-conn-btn"
+                         data-action="fpvgate-usb-connect"
+                         ${lock.busy ? "disabled" : ""}
+                         title="Connect an FPVGate C5MK / NodeMode receiver over USB-C serial"
+                       >
+                         ${icons.plug(14)}
+                         <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
+                       </button>`
+                    : `<button
+                         type="button"
+                         class="btn net-conn-btn"
+                         data-action="rh-usb-connect"
+                         ${lock.busy ? "disabled" : ""}
+                         title="Connect a RotorHazard timer over USB"
+                       >
+                         ${icons.plug(14)}
+                         <span>${lock.busy ? "Connecting…" : "Connect USB"}</span>
+                       </button>`
             : isLapRFNet
               ? `<button
                    type="button"
@@ -2681,7 +2714,7 @@ export class NetworkView extends Component {
                      class="btn net-conn-btn"
                      data-action="fpvgate-scan-lan"
                      ${lock.busy || !canUseExternal ? "disabled" : ""}
-                     title="Discover FPVGate S3 timers on USB-C (192.168.7.1), Gate Wi-Fi (192.168.4.1), or LAN"
+                     title="Discover FPVGate S3 timers on Gate Wi-Fi AP (192.168.4.1) or LAN"
                    >
                      ${icons.target(14)}
                      <span>Discover</span>
@@ -2718,6 +2751,7 @@ export class NetworkView extends Component {
     const isRHNet = mode === "rotorhazard";
     const isRHUSB = mode === "rotorhazard_usb";
     const isFPVGateNet = mode === "fpvgate";
+    const isFPVGateUSBNet = mode === "fpvgate_usbnet";
     const isFPVGateUSB = mode === "fpvgate_usb";
 
     this.renderTopConnectionControls(mode);
@@ -2731,11 +2765,15 @@ export class NetworkView extends Component {
     const rhUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="rh-usb-sections"]');
     const fpvgateWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-sections"]');
     const fpvgateUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-usb-sections"]');
-    if (slaprfWrap) slaprfWrap.style.display = !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSB ? "contents" : "none";
+    if (slaprfWrap)
+      slaprfWrap.style.display =
+        !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSBNet && !isFPVGateUSB
+          ? "contents"
+          : "none";
     if (laprfWrap) laprfWrap.style.display = isLapRF ? "contents" : "none";
     if (rhWrap) rhWrap.style.display = isRHNet ? "contents" : "none";
     if (rhUsbWrap) rhUsbWrap.style.display = isRHUSB ? "contents" : "none";
-    if (fpvgateWrap) fpvgateWrap.style.display = isFPVGateNet ? "contents" : "none";
+    if (fpvgateWrap) fpvgateWrap.style.display = isFPVGateNet || isFPVGateUSBNet ? "contents" : "none";
     if (fpvgateUsbWrap) fpvgateUsbWrap.style.display = isFPVGateUSB ? "contents" : "none";
 
     if (isLapRF) {
@@ -2750,8 +2788,8 @@ export class NetworkView extends Component {
       this.renderRotorHazardUSBView();
       return;
     }
-    if (isFPVGateNet) {
-      this.renderFPVGateView();
+    if (isFPVGateNet || isFPVGateUSBNet) {
+      this.renderFPVGateView(isFPVGateUSBNet);
       return;
     }
     if (isFPVGateUSB) {
@@ -3891,9 +3929,20 @@ export class NetworkView extends Component {
       </div>`;
   }
 
-  private renderFPVGateView(): void {
+  private renderFPVGateView(isUSBNet = false): void {
     const connHost = this.slot("fpvgate-connection");
     const timersHost = this.slot("fpvgate-timers");
+    const timersIntro = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-timers-intro"]');
+    const introKey = isUSBNet ? "usbnet" : "net";
+    if (timersIntro && timersIntro.dataset.introMode !== introKey) {
+      timersIntro.dataset.introMode = introKey;
+      timersIntro.classList.remove("has-intro-collapse");
+      timersIntro.innerHTML = isUSBNet
+        ? `<h2>FPVGate USB Networking timer</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over S3 USB-C networking.</p>`
+        : `<h2>FPVGate Network timers</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0-255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and microsecond clock sync over Wi-Fi or Ethernet.</p>`;
+      scanSettingsIntroCollapse(timersIntro);
+    }
+
     const snaps = sharedFPVGateLink.snapshots(this.store);
     const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
 
@@ -3904,40 +3953,45 @@ export class NetworkView extends Component {
 
     this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
 
-    const connSig = JSON.stringify({
-      busy: this.fpvgateBusy,
-      host: this.fpvgateHost,
-      port: this.fpvgatePort,
-      connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
-    });
+    if (!isUSBNet) {
+      const connSig = JSON.stringify({
+        busy: this.fpvgateBusy,
+        host: this.fpvgateHost,
+        port: this.fpvgatePort,
+        connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
+      });
 
-    if (!focusedInsideConn && connSig !== this.lastFpvgateConnSig) {
-      this.lastFpvgateConnSig = connSig;
-      const disAttr = this.fpvgateBusy ? "disabled" : "";
-      connHost.innerHTML = `
-        <div class="net-conn-field is-ip">
-          <input
-            class="input mono net-conn-input"
-            type="text"
-            value="${esc(this.fpvgateHost)}"
-            data-field="fpvgate-host"
-            placeholder="192.168.7.1"
-            aria-label="FPVGate Host IP"
-            title="FPVGate S3 IP or hostname (192.168.7.1 USB-C, 192.168.4.1 Gate Wi-Fi, or LAN IP)"
-            ${disAttr}
-          />
-        </div>
-        <div class="net-conn-field is-port-num">
-          <input
-            class="input mono net-conn-input"
-            type="number"
-            value="${this.fpvgatePort}"
-            data-field="fpvgate-port"
-            aria-label="FPVGate HTTP port"
-            title="FPVGate HTTP port (default 80)"
-            ${disAttr}
-          />
-        </div>`;
+      if (!focusedInsideConn && connSig !== this.lastFpvgateConnSig) {
+        this.lastFpvgateConnSig = connSig;
+        const disAttr = this.fpvgateBusy ? "disabled" : "";
+        connHost.innerHTML = `
+          <div class="net-conn-field is-ip">
+            <input
+              class="input mono net-conn-input"
+              type="text"
+              value="${esc(this.fpvgateHost)}"
+              data-field="fpvgate-host"
+              placeholder="192.168.4.1"
+              aria-label="FPVGate Host IP"
+              title="FPVGate S3 IP or hostname (192.168.4.1 Gate Wi-Fi AP, fpvgate.local, or router LAN IP)"
+              ${disAttr}
+            />
+          </div>
+          <div class="net-conn-field is-port-num">
+            <input
+              class="input mono net-conn-input"
+              type="number"
+              value="${this.fpvgatePort}"
+              data-field="fpvgate-port"
+              aria-label="FPVGate HTTP port"
+              title="FPVGate HTTP port (default 80)"
+              ${disAttr}
+            />
+          </div>`;
+      }
+    } else if (connHost.childElementCount > 0) {
+      this.lastFpvgateConnSig = "";
+      connHost.innerHTML = "";
     }
 
     const connectedSnaps = snaps.filter((s) => s.connected);
@@ -4137,13 +4191,16 @@ export class NetworkView extends Component {
                 </div>`;
             }).join("");
 
+            const displayEndpoint =
+              isUSBNet || snap.transport === "usbnet" ? "USB-C Networking" : snap.endpoint;
+
             return `
               <div class="card card-flush" data-fpvgate-card="${snap.timerId}">
                 <div class="net-device-card-head is-rh-net-card-head">
                   <span class="debug-led-status net-device-head-title">
                     <span class="timer-color-dot ${snap.connected ? "is-live" : "is-off"}" style="--c:${esc(color)}" title="${snap.connected ? "Connected" : "Disconnected"}"></span>
                     <span class="debug-head-note">
-                      <strong>${esc(snapLabel)}</strong> · <span class="mono">${esc(snap.endpoint)}</span>
+                      <strong>${esc(snapLabel)}</strong> · <span class="mono">${esc(displayEndpoint)}</span>
                     </span>
                   </span>
                   <div class="net-device-head-badges">

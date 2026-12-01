@@ -8,6 +8,7 @@ export type TimingHardwareMode =
   | "rotorhazard"
   | "rotorhazard_usb"
   | "fpvgate"
+  | "fpvgate_usbnet"
   | "fpvgate_usb";
 
 export function isSlapRFMode(mode?: TimingHardwareMode | string | null): boolean {
@@ -23,7 +24,7 @@ export function isRotorHazardMode(mode?: TimingHardwareMode | string | null): bo
 }
 
 export function isFPVGateMode(mode?: TimingHardwareMode | string | null): boolean {
-  return mode === "fpvgate" || mode === "fpvgate_usb";
+  return mode === "fpvgate" || mode === "fpvgate_usbnet" || mode === "fpvgate_usb";
 }
 
 /** True for external timers using 0..255 Enter/Exit hysteresis thresholds (`rotorhazard*` and `fpvgate*`). */
@@ -39,6 +40,7 @@ export function normalizeTimingHardwareMode(mode?: string | null): TimingHardwar
   if (mode === "rotorhazard") return "rotorhazard";
   if (mode === "rotorhazard_usb") return "rotorhazard_usb";
   if (mode === "fpvgate") return "fpvgate";
+  if (mode === "fpvgate_usbnet") return "fpvgate_usbnet";
   if (mode === "fpvgate_usb") return "fpvgate_usb";
   return "slaprf";
 }

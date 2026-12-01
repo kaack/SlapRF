@@ -196,6 +196,9 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 		e.savedFPVGateGates = nil
 		e.savedFPVGateTimers = nil
 		e.hasSavedFPVGateState = false
+		e.savedFPVGateUSBNetGates = nil
+		e.savedFPVGateUSBNetTimers = nil
+		e.hasSavedFPVGateUSBNetState = false
 		e.savedFPVGateUSBGates = nil
 		e.savedFPVGateUSBTimers = nil
 		e.hasSavedFPVGateUSBState = false
@@ -230,6 +233,10 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 			e.savedFPVGateGates = append([]domain.TrackGate(nil), e.gates...)
 			e.savedFPVGateTimers = cloneTimersMapToSlice(e.detected)
 			e.hasSavedFPVGateState = true
+		case domain.HardwareModeFPVGateUSBNet:
+			e.savedFPVGateUSBNetGates = append([]domain.TrackGate(nil), e.gates...)
+			e.savedFPVGateUSBNetTimers = cloneTimersMapToSlice(e.detected)
+			e.hasSavedFPVGateUSBNetState = true
 		case domain.HardwareModeFPVGateUSB:
 			e.savedFPVGateUSBGates = append([]domain.TrackGate(nil), e.gates...)
 			e.savedFPVGateUSBTimers = cloneTimersMapToSlice(e.detected)
@@ -250,6 +257,8 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 			e.gates, e.detected = defaultSimLapRFLayoutLocked(now)
 		case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
 			e.gates, e.detected = defaultSimRHLayoutLocked(now)
+		case domain.HardwareModeFPVGateUSBNet:
+			e.gates, e.detected = defaultSimFPVGateUSBNetLayoutLocked(now)
 		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 			e.gates, e.detected = defaultSimFPVGateLayoutLocked(now)
 		default:
@@ -310,6 +319,14 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 			if e.hasSavedFPVGateState {
 				e.gates = append([]domain.TrackGate(nil), e.savedFPVGateGates...)
 				e.detected = restoreTimersSliceToMap(e.savedFPVGateTimers)
+			} else {
+				e.gates = []domain.TrackGate{}
+				e.detected = make(map[uint8]*domain.DetectedTimer)
+			}
+		case domain.HardwareModeFPVGateUSBNet:
+			if e.hasSavedFPVGateUSBNetState {
+				e.gates = append([]domain.TrackGate(nil), e.savedFPVGateUSBNetGates...)
+				e.detected = restoreTimersSliceToMap(e.savedFPVGateUSBNetTimers)
 			} else {
 				e.gates = []domain.TrackGate{}
 				e.detected = make(map[uint8]*domain.DetectedTimer)

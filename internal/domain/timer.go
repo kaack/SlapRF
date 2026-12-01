@@ -19,7 +19,9 @@ const (
 // "slaprf_net" (PoE Ethernet Bridge + XIAO ESP32-C5 Hub over LAN TCP/UDP :5480),
 // "laprf" (LapRF 8-Way timers over Ethernet), "laprf_usb" (LapRF 8-Way timers over USB serial),
 // "rotorhazard" (RotorHazard network devices), "rotorhazard_usb" (RotorHazard USB serial nodes),
-// "fpvgate" (FPVGate S3 timers over HTTP/SSE), or "fpvgate_usb" (FPVGate C5MK / NodeMode over USB serial).
+// "fpvgate" (FPVGate S3 timers over Wi-Fi/Ethernet HTTP/SSE),
+// "fpvgate_usbnet" (FPVGate S3 timers over USB-C RNDIS networking at 192.168.7.1),
+// or "fpvgate_usb" (FPVGate C5MK / NodeMode over USB serial).
 type TimingHardwareMode string
 
 const (
@@ -31,6 +33,7 @@ const (
 	HardwareModeRotorHazard    TimingHardwareMode = "rotorhazard"
 	HardwareModeRotorHazardUSB TimingHardwareMode = "rotorhazard_usb"
 	HardwareModeFPVGate        TimingHardwareMode = "fpvgate"
+	HardwareModeFPVGateUSBNet  TimingHardwareMode = "fpvgate_usbnet"
 	HardwareModeFPVGateUSB     TimingHardwareMode = "fpvgate_usb"
 )
 
@@ -51,6 +54,8 @@ func NormalizeTimingHardwareMode(m TimingHardwareMode) TimingHardwareMode {
 		return HardwareModeRotorHazardUSB
 	case HardwareModeFPVGate:
 		return HardwareModeFPVGate
+	case HardwareModeFPVGateUSBNet:
+		return HardwareModeFPVGateUSBNet
 	case HardwareModeFPVGateUSB:
 		return HardwareModeFPVGateUSB
 	default:
@@ -83,14 +88,14 @@ func IsRotorHazardMode(m TimingHardwareMode) bool {
 	return norm == HardwareModeRotorHazard || norm == HardwareModeRotorHazardUSB
 }
 
-// IsFPVGateMode returns true for either FPVGate (Network) or FPVGate (USB) mode.
+// IsFPVGateMode returns true for FPVGate (Network), FPVGate (USB Networking), or FPVGate (USB Serial) mode.
 func IsFPVGateMode(m TimingHardwareMode) bool {
 	norm := NormalizeTimingHardwareMode(m)
-	return norm == HardwareModeFPVGate || norm == HardwareModeFPVGateUSB
+	return norm == HardwareModeFPVGate || norm == HardwareModeFPVGateUSBNet || norm == HardwareModeFPVGateUSB
 }
 
 // IsNode255ScaleMode returns true for external timers using 0..255 Enter/Exit hysteresis thresholds
-// (`rotorhazard`, `rotorhazard_usb`, `fpvgate`, and `fpvgate_usb`).
+// (`rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, and `fpvgate_usb`).
 func IsNode255ScaleMode(m TimingHardwareMode) bool {
 	return IsRotorHazardMode(m) || IsFPVGateMode(m)
 }

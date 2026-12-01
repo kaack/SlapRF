@@ -124,9 +124,13 @@ export class BrowserHubBridge {
       };
     }
 
-    if (store && (hwMode === "fpvgate" || hwMode === "fpvgate_usb")) {
-      const isUSB = hwMode === "fpvgate_usb";
-      const modeName = isUSB ? "FPVGate USB" : "FPVGate";
+    if (store && (hwMode === "fpvgate" || hwMode === "fpvgate_usbnet" || hwMode === "fpvgate_usb")) {
+      const modeName =
+        hwMode === "fpvgate_usb"
+          ? "FPVGate USB Serial"
+          : hwMode === "fpvgate_usbnet"
+            ? "FPVGate USB"
+            : "FPVGate";
       const snaps = sharedFPVGateLink.snapshots(store);
       const connectedSnaps = snaps.filter((s) => s.connected);
       if (connectedSnaps.length > 0) {

@@ -230,6 +230,7 @@ export class AppShell extends Component {
       this.store.timingHardwareMode === "rotorhazard" ||
       this.store.timingHardwareMode === "rotorhazard_usb" ||
       this.store.timingHardwareMode === "fpvgate" ||
+      this.store.timingHardwareMode === "fpvgate_usbnet" ||
       this.store.timingHardwareMode === "fpvgate_usb";
     const caps = capabilitiesSnapshot();
     const emulOn = caps.portable && !isExternalTimer && sharedLapRFEmulatorRelay.snapshot.enabled;

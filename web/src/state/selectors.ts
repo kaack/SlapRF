@@ -268,6 +268,7 @@ export function enterThresholdAt(store: AppStore, gateId: number, slotIndex: num
     store.timingHardwareMode === "rotorhazard" ||
     store.timingHardwareMode === "rotorhazard_usb" ||
     store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usbnet" ||
     store.timingHardwareMode === "fpvgate_usb"
   ) {
     const rh = rhThresholdAt(store, gateId, slotIndex);
@@ -289,6 +290,7 @@ export function exitThresholdAt(store: AppStore, gateId: number, slotIndex: numb
     store.timingHardwareMode === "rotorhazard" ||
     store.timingHardwareMode === "rotorhazard_usb" ||
     store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usbnet" ||
     store.timingHardwareMode === "fpvgate_usb"
   ) {
     const rh = rhThresholdAt(store, gateId, slotIndex);
