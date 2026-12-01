@@ -554,8 +554,8 @@
       "tryLabel": "Open Network",
       "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
       "youtubeVideoId": "",
-      "durationSec": 177,
-      "durationLabel": "2:57",
+      "durationSec": 178,
+      "durationLabel": "2:58",
       "steps": [
         {
           "id": "select-fpvgate-and-discover",
@@ -568,8 +568,8 @@
           "id": "setup-practice-track",
           "startSec": 94,
           "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
-          "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
-          "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits."
+          "caption": "Create a Practice session and configure single-timer or multi-timer FPVGate track order",
+          "narration": "Create a new practice session, review the automatic F1 start timer binding, and optionally add F2 for section splits."
         },
         {
           "id": "fly-practice-and-review-rssi",

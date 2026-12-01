@@ -10,9 +10,9 @@
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",
-  "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated gates over the network, set up a practice track, and show {live|lyve} RSSI signals and manual crossing adjustments.",
-  "durationSec": 177,
-  "durationLabel": "2:57",
+  "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated timers over the network, set up a practice track, and show {live|lyve} RSSI signals and manual crossing adjustments.",
+  "durationSec": 178,
+  "durationLabel": "2:58",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -76,7 +76,7 @@
         },
         {
           "stageDirection": "Move down to hover FPVGate (USB Net) in the open dropdown, explain USB Ethernet mode, and pause.",
-          "narration": "Next is FPV Gate USB Net. Here the FPV Gate connects over USB and appears as an Ethernet device. It still has an IP address internally, but you are connected directly through the USB cable to the device.",
+          "narration": "Next is FPV Gate USB Net. Here the FPV Gate timer connects over USB and appears as an Ethernet device. It still has an IP address internally, but you are connected directly through the USB cable to the timer.",
           "holdMs": 1000,
           "actions": [
             {
@@ -104,7 +104,7 @@
         },
         {
           "stageDirection": "Glide back up to FPVGate (Network) while explaining the simulated network demo setup, then click FPVGate (Network) after narration finishes.",
-          "narration": "For this demo, I will show you connectivity over the regular FPV Gate Network mode with simulated FPV Gate boards on this network.",
+          "narration": "For this demo, I will show you connectivity over the regular FPV Gate Network mode with simulated FPV Gate timers on this network.",
           "actionTiming": "after_narration",
           "holdMs": 550,
           "actions": [
@@ -117,8 +117,8 @@
           ]
         },
         {
-          "stageDirection": "Hover the host IP input box, then click Discover to scan for simulated FPVGate units on the network.",
-          "narration": "Once selected, you can enter a gate IP address directly, or click Discover to scan the network for powered-on gates.",
+          "stageDirection": "Hover the host IP input box, then click Discover to scan for simulated FPVGate timers on the network.",
+          "narration": "Once selected, you can enter a timer IP address directly, or click Discover to scan the network for powered-on timers.",
           "holdMs": 400,
           "actions": [
             {
@@ -138,8 +138,8 @@
           ]
         },
         {
-          "stageDirection": "Select discovered FPVGate C5MK AIO unit F1 (192.168.1.101:80) in the picker modal and click Connect.",
-          "narration": "Select your primary C5MK AIO gate F1 and click Connect.",
+          "stageDirection": "Select discovered FPVGate C5MK AIO timer F1 (192.168.1.101:80) in the picker modal and click Connect.",
+          "narration": "Select your primary C5MK AIO timer F1 and click Connect.",
           "actionTiming": "after_narration",
           "holdMs": 500,
           "actions": [
@@ -179,8 +179,8 @@
           ]
         },
         {
-          "stageDirection": "Click Discover again and connect second FPVGate unit F2 (192.168.1.102:80) for multi-gate section splits.",
-          "narration": "If you also have a second FPV Gate unit on Wi-Fi for section splits, click Discover again and connect F2.",
+          "stageDirection": "Click Discover again and connect second FPVGate timer F2 (192.168.1.102:80) for multi-timer section splits.",
+          "narration": "If you also have a second FPV Gate timer on Wi-Fi for section splits, click Discover again and connect F2.",
           "holdMs": 520,
           "actions": [
             {
@@ -211,8 +211,8 @@
       "id": "setup-practice-track",
       "startSec": 94,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
-      "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
-      "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits.",
+      "caption": "Create a Practice session and configure single-timer or multi-timer FPVGate track order",
+      "narration": "Create a new practice session, review the automatic F1 start timer binding, and optionally add F2 for section splits.",
       "beats": [
         {
           "stageDirection": "Click Practice in the left sidebar, type 'FPVGate Club Session', and click Add.",
@@ -255,7 +255,7 @@
         },
         {
           "stageDirection": "Click Track in the workspace bar to show Single Timer mode with F1 bound as Start/Finish, then click Multiple Timers and drag F2 onto the track line after F1.",
-          "narration": "Open Track, where Single Timer mode binds F1 as your start gate automatically. With two gates connected, switch to Multiple Timers and drag F2 onto the course for live section splits.",
+          "narration": "Open Track, where Single Timer mode binds F1 to the start and finish gate automatically. With two timers connected, switch to Multiple Timers and drag F2 onto the course for {live|lyve} section splits.",
           "holdMs": 550,
           "actions": [
             {
@@ -300,7 +300,7 @@
       "beats": [
         {
           "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3.",
-          "narration": "Open Pilots and toggle on each pilot flying in this practice session. SlapRF pushes their VTX channels and Enter and Exit thresholds straight to your FPV Gate nodes.",
+          "narration": "Open Pilots and toggle on each pilot flying in this practice session. SlapRF pushes their VTX channels and Enter and Exit thresholds straight to your FPV Gate timers.",
           "holdMs": 450,
           "actions": [
             {
@@ -358,8 +358,8 @@
           ]
         },
         {
-          "stageDirection": "Mute the announcer in the top bar, switch to Signals while practice continues running live, and watch the 0-255 RSSI traces stream in real time while clarifying that crossing detection runs on the FPVGate device itself.",
-          "narration": "Let's mute the announcer and open Signals while practice keeps running. Here you can watch the {live|lyve} zero to 255 RSSI signals stream across both gates, while actual crossing detection comes directly from the FPV Gate device itself.",
+          "stageDirection": "Mute the announcer in the top bar, switch to Signals while practice continues running live, and watch the 0-255 RSSI traces stream in real time while clarifying that crossing detection runs on the FPVGate timer itself.",
+          "narration": "Let's mute the announcer and open Signals while practice keeps running. Here you can watch the {live|lyve} zero to 255 RSSI signals stream from both timers, while actual crossing detection comes directly from the FPV Gate timer itself.",
           "holdMs": 1400,
           "actions": [
             {

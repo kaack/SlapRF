@@ -1611,7 +1611,7 @@ export class NetworkView extends Component {
           const chosen = await pickDiscoveredNetworkDevice<FPVGateDiscoveredDevice>({
             title: "Select an FPVGate timer",
             listAriaLabel: "Discovered FPVGate timers",
-            scanningText: `Scanning Gate Wi-Fi AP (192.168.4.1) and LAN on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}…`,
+            scanningText: `Scanning FPVGate Wi-Fi AP (192.168.4.1) and LAN for timers on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}…`,
             emptyText: `No powered-on FPVGate S3 timers found on port ${this.fpvgatePort || DEFAULT_FPVGATE_PORT}`,
             loadChoices: async () => {
               const res = await sharedFPVGateLink.scanLan(this.store, this.api, this.fpvgatePort);
