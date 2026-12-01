@@ -5,14 +5,14 @@
   "categoryLabel": "Hardware & Flashing",
   "tryHash": "#/network",
   "tryLabel": "Open Network",
-  "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
+  "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.",
   "youtubeVideoId": "",
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",
-  "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated timers over the network, set up a practice track, and show {live|lyve} RSSI signals and manual crossing adjustments.",
-  "durationSec": 178,
-  "durationLabel": "2:58",
+  "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated timers over the network, set up a multi-timer practice track, adjust {live|lyve} RSSI crossings, and inspect section split timings for each lap.",
+  "durationSec": 205,
+  "durationLabel": "3:25",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -41,7 +41,7 @@
   "steps": [
     {
       "id": "select-fpvgate-and-discover",
-      "startSec": 16,
+      "startSec": 18,
       "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
       "caption": "Choose your FPVGate connection mode and discover FPVGate S3 or C5MK AIO timers over Wi-Fi",
       "narration": "Open Network, choose between FPVGate Network, USB Net, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN.",
@@ -209,7 +209,7 @@
     },
     {
       "id": "setup-practice-track",
-      "startSec": 94,
+      "startSec": 96,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
       "caption": "Create a Practice session and configure single-timer or multi-timer FPVGate track order",
       "narration": "Create a new practice session, review the automatic F1 start timer binding, and optionally add F2 for section splits.",
@@ -293,7 +293,7 @@
     },
     {
       "id": "fly-practice-and-review-rssi",
-      "startSec": 116,
+      "startSec": 118,
       "badge": "STEP 3 · LIVE SIGNALS & MANUAL CROSSING EDITS",
       "caption": "Start live practice, watch 0-255 signals flow in real time, step back through passes, and adjust crossings",
       "narration": "Enable your active pilots, start live practice timing, watch live 0-255 RSSI signals, and unlock the chart to adjust or add crossings.",
@@ -446,7 +446,7 @@
               "selector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
               "fromSelector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
               "fromDx": 15,
-              "dx": 56,
+              "dx": 22,
               "atMs": 5100,
               "glideMs": 850,
               "pauseAfterMs": 380
@@ -457,6 +457,91 @@
               "atMs": 8400,
               "glideMs": 500,
               "pauseAfterMs": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-split-timings",
+      "startSec": 178,
+      "badge": "STEP 4 · FAST-FORWARD & INSPECT SPLIT TIMINGS",
+      "caption": "Fast-forward through a few more laps, then open the Laps table to inspect S1 and S2 section split timings for a pilot",
+      "narration": "Fast-forward through several more practice laps, then open Laps to review each lap's S1 and S2 section split times.",
+      "beats": [
+        {
+          "stageDirection": "Switch back to Run and fast-forward at 4x speed so the three pilots complete several more laps and section splits across timers F1 and F2.",
+          "narration": "Let's return to Run and fast-forward for a few moments so our pilots log several more practice laps across both timers.",
+          "speedrunMultiplier": 4,
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 5
+              }
+            },
+            {
+              "type": "wait",
+              "ms": 22000
+            },
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 1
+              }
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open the Laps tab for the selected pilot and hover the pilot chip, the S1 (F1 -> F2) and S2 (F2 -> F1) split columns, and the recorded split cells across completed laps.",
+          "narration": "Now open Laps to inspect an individual pilot's lap table. With two FPV Gate timers on the track, every lap shows its section split timings: S1 from F1 to F2 and S2 from F2 back to F1, alongside the full lap time and fastest-split highlights.",
+          "holdMs": 1800,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"laps\"]",
+              "atMs": 250,
+              "glideMs": 480,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "button.pilot-chip[data-pilot=\"1\"]",
+              "atMs": 2000,
+              "glideMs": 480,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "hover",
+              "selector": "table.practice-laps-table thead th.col-sector[title^=\"F1\"]",
+              "atMs": 7400,
+              "glideMs": 540,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "table.practice-laps-table thead th.col-sector[title^=\"F2\"]",
+              "atMs": 9900,
+              "glideMs": 440,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "table.practice-laps-table thead th.col-lap-time",
+              "atMs": 12400,
+              "glideMs": 480,
+              "pauseAfterMs": 450
             }
           ]
         }

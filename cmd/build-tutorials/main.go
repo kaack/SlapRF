@@ -1391,7 +1391,8 @@ func setSpeedrunOverlay(page playwright.Page, active bool) {
 		const el = document.createElement("div");
 		el.id = id;
 		const tri = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 4.8c0-.9 1-.14 1.6-.4l11.2 6.8c.7.44.7 1.16 0 1.6L7.1 19.6c-.6.36-1.6.5-1.6-.4V4.8z"/></svg>';
-		el.innerHTML = '<div class="ff-badge"><div class="ff-icons">' + tri + tri + '</div><span class="ff-label">Fast-Forwarding Heats</span></div>';
+		const ffLabel = window.location.hash.startsWith("#/practice") ? "Fast-Forwarding Laps" : "Fast-Forwarding Heats";
+		el.innerHTML = '<div class="ff-badge"><div class="ff-icons">' + tri + tri + '</div><span class="ff-label">' + ffLabel + '</span></div>';
 		document.body.appendChild(el);
 	}`, active)
 }

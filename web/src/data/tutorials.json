@@ -552,31 +552,38 @@
       "categoryLabel": "Hardware & Flashing",
       "tryHash": "#/network",
       "tryLabel": "Open Network",
-      "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
+      "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.",
       "youtubeVideoId": "",
-      "durationSec": 178,
-      "durationLabel": "2:58",
+      "durationSec": 205,
+      "durationLabel": "3:25",
       "steps": [
         {
           "id": "select-fpvgate-and-discover",
-          "startSec": 16,
+          "startSec": 18,
           "badge": "STEP 1 · SELECT FPVGATE & CONNECT TIMERS",
           "caption": "Choose your FPVGate connection mode and discover FPVGate S3 or C5MK AIO timers over Wi-Fi",
           "narration": "Open Network, choose between FPVGate Network, USB Net, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN."
         },
         {
           "id": "setup-practice-track",
-          "startSec": 94,
+          "startSec": 96,
           "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
           "caption": "Create a Practice session and configure single-timer or multi-timer FPVGate track order",
           "narration": "Create a new practice session, review the automatic F1 start timer binding, and optionally add F2 for section splits."
         },
         {
           "id": "fly-practice-and-review-rssi",
-          "startSec": 116,
+          "startSec": 118,
           "badge": "STEP 3 · LIVE SIGNALS & MANUAL CROSSING EDITS",
           "caption": "Start live practice, watch 0-255 signals flow in real time, step back through passes, and adjust crossings",
           "narration": "Enable your active pilots, start live practice timing, watch live 0-255 RSSI signals, and unlock the chart to adjust or add crossings."
+        },
+        {
+          "id": "review-split-timings",
+          "startSec": 178,
+          "badge": "STEP 4 · FAST-FORWARD & INSPECT SPLIT TIMINGS",
+          "caption": "Fast-forward through a few more laps, then open the Laps table to inspect S1 and S2 section split timings for a pilot",
+          "narration": "Fast-forward through several more practice laps, then open Laps to review each lap's S1 and S2 section split times."
         }
       ]
     }
