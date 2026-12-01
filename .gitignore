@@ -45,6 +45,11 @@ firmware/*/sdkconfig
 firmware/*/sdkconfig.old
 firmware/*/managed_components/
 firmware/*/dependencies.lock
+firmware/tools/*/build/
+firmware/tools/*/sdkconfig
+firmware/tools/*/sdkconfig.old
+firmware/tools/*/managed_components/
+firmware/tools/*/dependencies.lock
 
 firmware/*/build-*/
 *.db

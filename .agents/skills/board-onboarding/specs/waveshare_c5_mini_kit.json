@@ -1,0 +1,202 @@
+{
+  "slug": "c5-mini-kit",
+  "cutoutPng": "../assets/c5-mini-kit-cutout.webp",
+  "points": {
+    "ipex": [0.785, 0.067],
+    "led": [0.218, 0.736],
+    "chg": [0.760, 0.739],
+    "reset": [0.178, 0.875],
+    "boot": [0.824, 0.877],
+    "usb": [0.501, 0.875]
+  },
+  "diagrams": [
+    {
+      "name": "board-guide",
+      "width": 1376,
+      "height": 768,
+      "boardX": 688,
+      "boardY": 96,
+      "boardH": 544,
+      "showGuides": true,
+      "guideInsetTop": 10,
+      "guideInsetBottom": 10,
+      "highlights": [
+        { "point": "ipex", "kind": "ring", "color": "amber", "r": 19, "strokeWidth": 3.4 },
+        { "point": "led", "kind": "led-glow", "r": 18 },
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 20, "strokeWidth": 3.6 },
+        { "point": "usb", "kind": "rect", "color": "blue", "w": 152, "h": 118, "rx": 12, "dy": 8, "strokeWidth": 3.5 }
+      ],
+      "callouts": [
+        {
+          "id": "p-led",
+          "style": "rgb",
+          "title": "RGB Status LED",
+          "subtitle": "Green Hub · Cyan Spoke · Blue BLE",
+          "x": 252,
+          "y": 268,
+          "side": "right",
+          "elbowX": 468,
+          "point": "led",
+          "dx": -20,
+          "dy": 0
+        },
+        {
+          "id": "p-rst",
+          "style": "muted",
+          "title": "RESET Button",
+          "subtitle": "Reboots board",
+          "x": 252,
+          "y": 456,
+          "side": "right",
+          "elbowX": 458,
+          "point": "reset",
+          "dx": -20,
+          "dy": 0
+        },
+        {
+          "id": "p-usb",
+          "style": "blue",
+          "title": "USB-C Port",
+          "subtitle": "5V power, flashing & USB Hub",
+          "x": 260,
+          "y": 636,
+          "side": "right",
+          "elbowX": 520,
+          "point": "usb",
+          "dx": -80,
+          "dy": 10
+        },
+        {
+          "id": "p-ant",
+          "style": "amber",
+          "title": "IPEX-4 Antenna Socket",
+          "subtitle": "Snap included 2.4 / 5 GHz antenna",
+          "x": 1114,
+          "y": 156,
+          "side": "left",
+          "elbowX": 884,
+          "point": "ipex",
+          "dx": 22,
+          "dy": 0
+        },
+        {
+          "id": "p-chg",
+          "style": "muted",
+          "title": "CHG LED (Battery)",
+          "subtitle": "1S LiPo charge status only",
+          "x": 1114,
+          "y": 392,
+          "side": "left",
+          "elbowX": 890,
+          "point": "chg",
+          "dx": 16,
+          "dy": 0
+        },
+        {
+          "id": "p-boot",
+          "style": "blue",
+          "title": "BOOT Button",
+          "subtitle": "Hold 3s to clear Bluetooth pairing",
+          "x": 1114,
+          "y": 598,
+          "side": "left",
+          "elbowX": 888,
+          "point": "boot",
+          "dx": 23,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "antenna",
+      "width": 1376,
+      "height": 600,
+      "boardX": 688,
+      "boardY": 56,
+      "boardH": 484,
+      "highlights": [
+        { "point": "ipex", "kind": "ring", "color": "blue", "r": 22, "strokeWidth": 4.2 }
+      ],
+      "callouts": [
+        {
+          "id": "pa-ant",
+          "style": "blue",
+          "title": "IPEX-4 (MHF4) Socket",
+          "subtitle": "Snap included 2.4 / 5 GHz antenna here",
+          "x": 1096,
+          "y": 162,
+          "side": "left",
+          "elbowX": 866,
+          "point": "ipex",
+          "dx": 25,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "boot",
+      "width": 1376,
+      "height": 584,
+      "boardX": 688,
+      "boardY": 44,
+      "boardH": 488,
+      "highlights": [
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 22, "strokeWidth": 4.5 }
+      ],
+      "callouts": [
+        {
+          "id": "p2-boot",
+          "style": "blue",
+          "title": "BOOT Button",
+          "subtitle": "Bottom-right · Hold 3s to clear pairing",
+          "x": 1098,
+          "y": 468,
+          "side": "left",
+          "elbowX": 872,
+          "point": "boot",
+          "dx": 25,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "led",
+      "width": 1376,
+      "height": 560,
+      "boardX": 688,
+      "boardY": 38,
+      "boardH": 476,
+      "highlights": [
+        { "point": "led", "kind": "led-glow", "r": 22 }
+      ],
+      "callouts": [
+        {
+          "id": "p3-led",
+          "style": "rgb",
+          "title": "RGB Status LED",
+          "subtitle": "Green Hub · Cyan Spoke · Blue BLE",
+          "x": 266,
+          "y": 386,
+          "side": "right",
+          "elbowX": 486,
+          "point": "led",
+          "dx": -22,
+          "dy": 0
+        },
+        {
+          "id": "p3-chg",
+          "style": "muted",
+          "title": "CHG LED (Charger)",
+          "subtitle": "1S LiPo charge indicator",
+          "x": 1102,
+          "y": 390,
+          "side": "left",
+          "elbowX": 876,
+          "point": "chg",
+          "dx": 16,
+          "dy": 0
+        }
+      ]
+    }
+  ]
+}
