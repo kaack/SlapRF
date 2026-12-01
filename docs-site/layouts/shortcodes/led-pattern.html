@@ -36,7 +36,7 @@
 {{- $descHtml = replaceRE `\n\s*` " " $descHtml -}}
 <div class="led-pattern-card not-prose{{ if ne $color "" }} is-ws2812 is-color-{{ $color }}{{ end }}">
 <div class="led-pattern-top">
-<div class="led-pcb-housing" aria-hidden="true" title="{{ if ne $color "" }}Live simulated WS2812 RGB LED (GPIO27){{ else }}Live simulated XIAO ESP32-C5 yellow user LED (GPIO27){{ end }}">
+<div class="led-pcb-housing" aria-hidden="true" title="{{ if ne $color "" }}Live simulated onboard RGB LED{{ else }}Live simulated yellow user LED{{ end }}">
 <span class="led-smd-package"><span class="led-lamp is-{{ $id }}"></span></span>
 <span class="led-live-caption">LIVE</span>
 </div>

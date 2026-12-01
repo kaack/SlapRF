@@ -940,7 +940,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialDeviceTimer()}
             </div>
             <p class="flasher-pictorial-desc">
-              Seeed Studio XIAO ESP32-C5 or Waveshare ESP32-C5-Zero 5.8 GHz gate timer. Flash as your course Hub or as a wireless Spoke.
+              ESP32-C5 5.8 GHz gate timer (Seeed XIAO or Waveshare). Flash as your track Hub or as a wireless Spoke.
             </p>
           </button>
 
@@ -1006,7 +1006,7 @@ export class TimerFlasher extends Component {
             <h3 class="flasher-pane-title">What role will this timer play?</h3>
             <span class="note flasher-step-count">Step 2 of 4</span>
           </div>
-          <p>One <strong>Hub</strong> connects to ${hostNoun} over USB-C, Bluetooth, or a PoE Bridge, and collects passes from up to 6 <strong>Spokes</strong> on the course.</p>
+          <p>One <strong>Hub</strong> connects to ${hostNoun} over USB-C, Bluetooth, or a PoE Bridge, and collects passes from up to 6 <strong>Spokes</strong> on the track.</p>
         </div>
 
         <div class="flasher-pictorial-grid" role="radiogroup" aria-label="Timer role">
@@ -1020,7 +1020,7 @@ export class TimerFlasher extends Component {
           >
             <div class="flasher-pictorial-head">
               <span class="flasher-pictorial-title">Hub</span>
-              <span class="badge ${isHub ? "tone-good" : ""}">${hubFlashed ? "✓ Flashed" : "H1 · 1 per course"}</span>
+              <span class="badge ${isHub ? "tone-good" : ""}">${hubFlashed ? "✓ Flashed" : "H1 · 1 per track"}</span>
             </div>
             <div class="flasher-pictorial-art">
               ${this.renderPictorialRoleHub()}
@@ -1048,7 +1048,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialRoleSpoke()}
             </div>
             <p class="flasher-pictorial-desc">
-              Placed around the course to time split gates. Sends its passes wirelessly to Hub H1 over ESP-NOW.
+              Placed around the track to time split gates. Sends its passes wirelessly to Hub H1 over ESP-NOW.
             </p>
           </button>
         </div>
@@ -1121,8 +1121,8 @@ export class TimerFlasher extends Component {
     const ant = this.antennaMode;
     const helper =
       ant === "external"
-        ? "Routes GPIO26 HIGH to the IPEX-1 (U.FL) connector. Attach a 5.8 GHz antenna before powering on."
-        : "Routes GPIO26 LOW to the onboard ceramic antenna (no external U.FL antenna required).";
+        ? "Uses the external IPEX-1 (U.FL) connector. Attach a 5.8 GHz antenna before powering on."
+        : "Uses the onboard ceramic antenna (no external U.FL antenna required).";
     return `
         <div class="flasher-hub-link" data-antenna-choice="1">
           <div class="flasher-hub-link-text">
@@ -1296,7 +1296,7 @@ export class TimerFlasher extends Component {
                     <span>H1</span>
                     <span class="badge">Fixed</span>
                   </div>
-                  <span class="flasher-field-help">Read-only · The course Hub is always H1.</span>`
+                  <span class="flasher-field-help">Read-only · The track Hub is always H1.</span>`
                 : `<select
                     class="input mono"
                     data-timer-label="1"
@@ -1310,7 +1310,7 @@ export class TimerFlasher extends Component {
                       )
                       .join("")}
                   </select>
-                  <span class="flasher-field-help">Pick T1-T6 for each Spoke timer on your course.</span>`
+                  <span class="flasher-field-help">Pick T1-T6 for each Spoke timer on your track.</span>`
             }
           </div>
 
@@ -1329,9 +1329,9 @@ export class TimerFlasher extends Component {
             </select>
             <span class="flasher-field-help">${
               this.board === "waveshare_c5_zero"
-                ? "Waveshare ESP32-C5-Zero firmware (WS2812 RGB + GPIO26 RF switch)."
+                ? "Waveshare ESP32-C5-Zero firmware (onboard RGB LED + selectable 5.8 GHz antenna)."
                 : this.board === "waveshare_c5_wifi6_kit"
-                  ? "Waveshare ESP32-C5-WIFI6-KIT firmware (WS2812 RGB · use USB port next to RST)."
+                  ? "Waveshare ESP32-C5-WIFI6-KIT firmware (onboard RGB LED · use USB port next to RST)."
                   : "Official firmware for Seeed Studio XIAO ESP32-C5."
             }</span>
           </div>

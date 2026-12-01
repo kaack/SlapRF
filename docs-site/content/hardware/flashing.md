@@ -96,31 +96,6 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 {{% /steps %}}
 {{< /board-only >}}
 
-## LED Quick Reference
+## LED Reference
 
-{{< board-only id="xiao_c5" >}}
-After flashing, the onboard yellow LED indicates board status. See [Status LED Patterns](../status-leds/) for live animations and millisecond timing charts.
-
-| Board State | Blink Pattern | Meaning |
-| :--- | :--- | :--- |
-| Hub Ready | Single `70 ms` blip every `2.0 s` | USB Hub active, or Bluetooth Hub connected to your paired host. |
-| Spoke Synced | Double `70 ms` blip every `2.0 s` | Spoke (`T1`-`T6`) paired with the Hub over ESP-NOW and sweeping. |
-| BLE Pairing Mode | Fast double-blink every `1.0 s` | Unclaimed Bluetooth Hub ready to pair with a phone or laptop. |
-| Searching / Waiting | Steady `1 Hz` (`500 ms` ON / `500 ms` OFF) | Spoke searching for Hub, or paired BLE Hub waiting to reconnect. |
-| Identify | `3` quick flashes + pause (`600 ms` cycle) | Identify mode triggered from the SlapRF UI. |
-| Radio Fault | Continuous `10 Hz` strobe (`50 ms` ON / `50 ms` OFF) | 5.8 GHz radio check failed; power-cycle or re-flash the board. |
-{{< /board-only >}}
-
-{{< board-only id="waveshare_c5_zero waveshare_c5_wifi6_kit" >}}
-After flashing, the onboard RGB LED (centered between the two USB-C ports on the `ESP32-C5-WIFI6-KIT`, or below the `R` button on the `ESP32-C5-Zero`) uses distinct colors and simple cadences to show board status at a glance. See [Status LED Patterns](../status-leds/) for live RGB animations.
-
-| Board State | RGB Color & Pattern | Meaning |
-| :--- | :--- | :--- |
-| Hub Ready | **Green** · Solid ON | USB Hub active, or Bluetooth Hub connected to your paired host. |
-| Spoke Synced | **Cyan** · Solid ON | Spoke (`T1`-`T6`) synced with the Hub over ESP-NOW and sweeping. |
-| BLE Pairing Mode | **Blue** · `2 Hz` blink (`250 ms` ON / `250 ms` OFF) | Unclaimed Bluetooth Hub ready to pair with a phone or laptop. |
-| Searching / Waiting | **Amber** · `1 Hz` blink (`500 ms` ON / `500 ms` OFF) | Spoke searching for Hub, or paired BLE Hub waiting to reconnect. |
-| Live Spectrum / Debug | **Purple** · `2 Hz` blink (`250 ms` ON / `250 ms` OFF) | Active `LIVE` or wideband `SCAN LIVE` diagnostic stream. |
-| Identify | **White** · `5 Hz` bright strobe (`100 ms` ON / `100 ms` OFF) | Identify mode triggered from the SlapRF UI. |
-| Radio Fault | **Red** · `5 Hz` fast blink (`100 ms` ON / `100 ms` OFF) | 5.8 GHz radio check failed; check `5 V` supply and power-cycle. |
-{{< /board-only >}}
+After flashing finishes, your board reboots automatically and indicates its role and link status on the onboard LED. Open [Status LED Patterns](../status-leds/) to check live LED animations and status patterns for your board.
