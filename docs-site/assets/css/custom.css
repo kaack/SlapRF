@@ -3042,6 +3042,14 @@ html.dark {
 
 [data-slaprf-voice-tester] .announcer-dl-note {
   display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+[data-slaprf-voice-tester] .announcer-dl-text {
+  display: inline-flex;
   align-items: baseline;
   white-space: nowrap;
 }
@@ -3052,6 +3060,37 @@ html.dark {
   min-width: 4.2ch;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+[data-slaprf-voice-tester] .slaprf-indeterminate-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--slaprf-surface-3);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+[data-slaprf-voice-tester] .slaprf-indeterminate-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--slaprf-text-2);
+  will-change: transform;
+  animation: slaprf-docs-side-sweep 1.05s cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+}
+
+@keyframes slaprf-docs-side-sweep {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(163%);
+  }
 }
 
 [data-slaprf-voice-tester] .form-grid {
