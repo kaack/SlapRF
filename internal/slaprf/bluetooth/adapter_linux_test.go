@@ -3,9 +3,13 @@
 package bluetooth
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/godbus/dbus/v5"
 )
 
 func TestPickBlueZAdapterName(t *testing.T) {
@@ -71,5 +75,27 @@ func TestListBlueZAdaptersSysfs(t *testing.T) {
 	got := pickBlueZAdapterName(listBlueZAdaptersSysfs(dir))
 	if got != "hci1" {
 		t.Fatalf("sysfs pick = %q, want %q", got, "hci1")
+	}
+}
+
+func TestIsBlueZStuckDiscoveryErr(t *testing.T) {
+	if isBlueZStuckDiscoveryErr(nil) {
+		t.Fatal("nil error reported as stuck discovery")
+	}
+	if isBlueZStuckDiscoveryErr(errors.New("bluetooth: scan stopped")) {
+		t.Fatal("normal scan stopped error reported as stuck discovery")
+	}
+	dErr := dbus.Error{
+		Name: "org.bluez.Error.InProgress",
+		Body: []any{"Operation already in progress"},
+	}
+	if !isBlueZStuckDiscoveryErr(dErr) {
+		t.Fatal("expected dbus.Error org.bluez.Error.InProgress to match")
+	}
+	if !isBlueZStuckDiscoveryErr(fmt.Errorf("wrapped: %w", dErr)) {
+		t.Fatal("expected wrapped dbus.Error org.bluez.Error.InProgress to match")
+	}
+	if !isBlueZStuckDiscoveryErr(errors.New("Operation already in progress")) {
+		t.Fatal("expected Operation already in progress message to match")
 	}
 }

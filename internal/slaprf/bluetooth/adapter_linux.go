@@ -5,6 +5,7 @@ package bluetooth
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"sort"
 	"strconv"
@@ -111,6 +112,92 @@ func ensureBLEDiscoveryStopped(adapterID string) bool {
 		time.Sleep(40 * time.Millisecond)
 	}
 	return stoppedAny
+}
+
+func isBlueZStuckDiscoveryErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var dErr dbus.Error
+	if errors.As(err, &dErr) && strings.Contains(dErr.Name, "org.bluez.Error.InProgress") {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "org.bluez.error.inprogress") ||
+		strings.Contains(msg, "operation already in progress")
+}
+
+// recoverStuckBlueZDiscovery clears a wedged Linux kernel HCI discovery state
+// (where MGMT_OP_START_DISCOVERY returns MGMT_STATUS_BUSY / org.bluez.Error.InProgress
+// even though BlueZ Discovering is false and StopDiscovery reports "No discovery started",
+// seen on BlueZ 5.82+ with MediaTek btusb controllers). When no peripheral is currently
+// connected on the adapter, cycling org.bluez.Adapter1.Powered off -> on triggers
+// hci_dev_close_sync in the kernel and resets hdev->discovery.state to DISCOVERY_STOPPED
+// without requiring root privileges.
+func recoverStuckBlueZDiscovery(adapterID string) bool {
+	adapterID = strings.TrimSpace(strings.TrimPrefix(adapterID, "/org/bluez/"))
+	if adapterID == "" {
+		adapterID = "hci0"
+	}
+	bus, err := dbus.SystemBus()
+	if err != nil {
+		return false
+	}
+	adapterPath := dbus.ObjectPath("/org/bluez/" + adapterID)
+	obj := bus.Object("org.bluez", adapterPath)
+
+	if prop, pErr := obj.GetProperty("org.bluez.Adapter1.Discovering"); pErr == nil {
+		if disc, _ := prop.Value().(bool); disc {
+			return ensureBLEDiscoveryStopped(adapterID)
+		}
+	}
+
+	var objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	if mErr := bus.Object("org.bluez", dbus.ObjectPath("/")).
+		Call("org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).
+		Store(&objects); mErr == nil {
+		devPrefix := string(adapterPath) + "/dev_"
+		for path, ifaces := range objects {
+			if !strings.HasPrefix(string(path), devPrefix) {
+				continue
+			}
+			if devProps, ok := ifaces["org.bluez.Device1"]; ok {
+				if conn, _ := devProps["Connected"].Value().(bool); conn {
+					log.Printf("[WARN] [BLE] BlueZ StartDiscovery returned InProgress on %s while %s is connected; skipping adapter power-cycle", adapterID, path)
+					return false
+				}
+			}
+		}
+	}
+
+	log.Printf("[WARN] [BLE] BlueZ adapter %s StartDiscovery stuck in InProgress with Discovering=false; cycling Powered off/on to reset kernel discovery state", adapterID)
+	if call := obj.Call("org.freedesktop.DBus.Properties.Set", 0, "org.bluez.Adapter1", "Powered", dbus.MakeVariant(false)); call.Err != nil {
+		log.Printf("[WARN] [BLE] BlueZ adapter %s power-off recovery failed: %v", adapterID, call.Err)
+		return false
+	}
+	offDeadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(offDeadline) {
+		if p, pErr := obj.GetProperty("org.bluez.Adapter1.Powered"); pErr == nil {
+			if on, ok := p.Value().(bool); ok && !on {
+				if ps, psErr := obj.GetProperty("org.bluez.Adapter1.PowerState"); psErr == nil {
+					if stateStr, ok := ps.Value().(string); ok && stateStr != "" && stateStr != "off" {
+						time.Sleep(25 * time.Millisecond)
+						continue
+					}
+				}
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	time.Sleep(150 * time.Millisecond)
+
+	if pErr := ensureBLEAdapterPowered(adapterID); pErr != nil {
+		log.Printf("[WARN] [BLE] BlueZ adapter %s power-on recovery failed: %v", adapterID, pErr)
+		return false
+	}
+	log.Printf("[BLE] BlueZ adapter %s discovery state recovered", adapterID)
+	return true
 }
 
 func bluezDeviceObjectPath(adapterID, addrStr string) dbus.ObjectPath {

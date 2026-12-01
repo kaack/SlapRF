@@ -16,6 +16,14 @@ func ensureBLEDiscoveryStopped(_ string) bool {
 	return false
 }
 
+func isBlueZStuckDiscoveryErr(_ error) bool {
+	return false
+}
+
+func recoverStuckBlueZDiscovery(_ string) bool {
+	return false
+}
+
 func isBLEDeviceKnown(_, _ string) bool {
 	return true
 }

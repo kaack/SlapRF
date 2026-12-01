@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"log"
 	"os"
 	"runtime"
 	"strconv"
@@ -150,6 +151,7 @@ type bleDesktopHost struct {
 	stopScanFn    func()
 	lastScanStart time.Time
 	lastScanStop  time.Time
+	lastRecoverAt time.Time
 	opening       int
 	conns         map[string]*bleDesktopConn
 
@@ -375,16 +377,30 @@ func (h *bleDesktopHost) startScanLocked(window time.Duration) chan struct{} {
 	scanStarted := time.Now()
 	h.lastScanStart = scanStarted
 	adapterID := h.adapterID
-	var stopOnce sync.Once
 	stopFn := func() {
-		stopOnce.Do(func() {
-			_ = h.adapter.StopScan()
-		})
+		_ = h.adapter.StopScan()
 	}
 	h.stopScanFn = stopFn
 	stopTimer := time.AfterFunc(window, stopFn)
 	go func() {
-		_ = h.adapter.Scan(h.onScanResult)
+		err := h.adapter.Scan(h.onScanResult)
+		if runtime.GOOS == "linux" && isBlueZStuckDiscoveryErr(err) {
+			h.mu.Lock()
+			canRecover := len(h.conns) == 0 && time.Since(h.lastRecoverAt) > 30*time.Second
+			if canRecover {
+				h.lastRecoverAt = time.Now()
+			}
+			h.mu.Unlock()
+			if canRecover && recoverStuckBlueZDiscovery(adapterID) {
+				scanStarted = time.Now()
+				stopTimer.Reset(window)
+				err = h.adapter.Scan(h.onScanResult)
+			} else if !canRecover {
+				log.Printf("[WARN] [BLE] BlueZ scan failed on %s: %v", adapterID, err)
+			}
+		} else if err != nil && !strings.Contains(strings.ToLower(err.Error()), "scan stopped") {
+			log.Printf("[DEBUG] [BLE] Scan ended on %s with error: %v", adapterID, err)
+		}
 		stopTimer.Stop()
 		stopFn()
 		if runtime.GOOS == "linux" {
@@ -512,7 +528,11 @@ func bleListPorts() ([]slaprf.PortInfo, error) {
 			resolved := h.hasFreshResolvedOrConnectedLocked()
 			anyFresh := h.hasFreshOrConnectedLocked()
 			h.mu.Unlock()
-			if resolved && time.Since(waitStart) >= 350*time.Millisecond {
+			minResolvedWait := 350 * time.Millisecond
+			if runtime.GOOS == "linux" {
+				minResolvedWait = 550 * time.Millisecond
+			}
+			if resolved && time.Since(waitStart) >= minResolvedWait {
 				foundResolved = true
 				break
 			}
