@@ -6,7 +6,7 @@
   "tryHash": "#/network",
   "tryLabel": "Open Network",
   "summary": "Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.",
-  "youtubeVideoId": "",
+  "youtubeVideoId": "aD65I5KWKZA",
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",

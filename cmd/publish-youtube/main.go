@@ -305,6 +305,9 @@ func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 		for _, acr := range acronyms {
 			badge = strings.ReplaceAll(badge, acr, strings.ToUpper(acr))
 		}
+		badge = strings.ReplaceAll(badge, "Fpvgate", "FPVGate")
+		badge = strings.ReplaceAll(badge, "Laprf", "LapRF")
+		badge = strings.ReplaceAll(badge, "Slaprf", "SlapRF")
 		badge = strings.ReplaceAll(badge, "Vs ", "vs. ")
 		capClean := sanitize(st.Caption)
 		badge = sanitize(badge)
