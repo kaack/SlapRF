@@ -240,8 +240,8 @@ Order the **unsoldered** `-U` version (`ESP32-C5-WIFI6-KIT-N32R8-U` without pin 
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| External Antenna Case | Recommended protective snap-fit enclosure for `-U` external-antenna builds with an external `SMA` antenna bulkhead mount and dual USB-C cutouts. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
-| Legacy PCB-Antenna Case | Slim snap-fit shell for existing PCB-antenna `ESP32-C5-WIFI6-KIT` boards with dual USB-C cutouts and button/LED openings (print lid in light or clear PETG for `IO27` RGB visibility). | [Printables #1648828](https://www.printables.com/model/1648828-wavybiscuit-waveshare-esp32-c5-case) |
+| Universal WIFI6-KIT Case | Recommended protective enclosure that fits both the `-U` external-antenna board and the built-in PCB-antenna `ESP32-C5-WIFI6-KIT`, with dual USB-C openings. | [Printables #1751430](https://www.printables.com/model/1751430-esp32-c5-dual-band-wi-fi-6-development-board-with) |
+| External Antenna + LiPo Case | All-in-one snap-fit enclosure for `-U` external-antenna builds with an `SMA` antenna bulkhead mount, dual USB-C cutouts, and an integrated `102050` LiPo compartment. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
 {{< /board-only >}}
 
 ## Track Placement
