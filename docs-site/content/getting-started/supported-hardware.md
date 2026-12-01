@@ -43,7 +43,7 @@ SlapRF also connects directly to existing club timing hardware without modifying
 
 | Timing System | Multi-Gate Splits | Max Pilots | Host Transport | Verified Notes |
 | :--- | :---: | :---: | :--- | :--- |
-| [FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO) / [S3](https://fpvgate.xyz/shop-fpvgate.html) / [C5MK Standalone](https://fpvgate.xyz/c5.html) | {{< unverified >}} | 1 (RX5808) or 8 (C5) | Wi-Fi / LAN (`HTTP` + `SSE`), S3 USB Net (Windows/Linux), or C5MK USB Serial | Native `/api/rh/*` SSE client (`20 Hz` 10-bit C5 RSSI + gate LED/audio sync), one-click USB Net, and C5MK `API 36` serial support. Pending physical bench verification. |
+| [FPVGate](https://fpvgate.xyz/shop) | {{< unverified >}} | 1 or 8 | Wi-Fi / LAN, USB Net, or USB Serial | Supports [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and [C5MK Standalone](https://fpvgate.xyz/c5.html) (`20 Hz` C5 RSSI, USB Net, and `API 36` serial). Pending physical verification. |
 | RotorHazard (`RH`) | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
 | ImmersionRC LapRF 8-Way | {{< no >}} | 8 | Ethernet (`TCP :5403`) or USB | Connects directly to the LapRF 8-Way puck for single-gate Practice and Races. |
 

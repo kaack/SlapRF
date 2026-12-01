@@ -14,11 +14,11 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
 
 | Dropdown Option | Connection | Hardware & When to Choose It |
 | :--- | :--- | :--- |
-| **FPVGate (Network)** | Timer Wi-Fi AP (`192.168.4.1`), Wi-Fi LAN (`192.168.1.x`), or Ethernet (`HTTP` + `SSE` `:80`) | [FPVGate S3](https://fpvgate.xyz/shop-fpvgate.html) or **[FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO)** timer (8-pilot 10-bit `ESP32-C5` or 1-pilot `RX5808`) connected over Wi-Fi or `S3-ETH` Ethernet on any platform (Windows, macOS, Linux, iOS, Android). |
-| **FPVGate (USB Net)** | S3 native USB-C port (`USB RNDIS` on Windows and Linux) | [FPVGate S3](https://fpvgate.xyz/shop-fpvgate.html) or **[FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO)** timer plugged into a Windows or Linux computer via the **S3** USB-C port. Connects with one click and no IP configuration. |
-| **FPVGate (USB Serial)** | USB serial (`115200` or `921600` baud, `API 36`) | **[FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html)** (or **NodeMode**) receiver board plugged into your computer or Android phone over USB-C serial without an S3 board. |
-| **RotorHazard (Network)** | Wi-Fi or Ethernet (`HTTP` / `Socket.IO` `:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
-| **RotorHazard (USB)** | USB serial (`115200` or `921600` baud, `API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
+| **FPVGate (Network)** | Wi-Fi AP, LAN, or Ethernet (`:80`) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer over Wi-Fi (`192.168.4.1` / LAN) or `S3-ETH` Ethernet on any platform. |
+| **FPVGate (USB Net)** | S3 USB-C (`RNDIS` on Windows/Linux) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer plugged into Windows or Linux via the **S3** USB-C port. |
+| **FPVGate (USB Serial)** | USB serial (`API 36`) | [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) receiver board plugged into a computer or Android phone over USB-C without an S3 board. |
+| **RotorHazard (Network)** | Wi-Fi or Ethernet (`:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
+| **RotorHazard (USB)** | USB serial (`API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
 | **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way puck plugged into a field router or network switch. |
 | **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way puck plugged directly into your phone or computer over USB (no router or IP setup). |
 
@@ -31,7 +31,7 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   {{< tab name="FPVGate (Network)" >}}
   ### FPVGate (Network)
 
-  Use **FPVGate (Network)** to connect [FPVGate S3](https://fpvgate.xyz/shop-fpvgate.html) and **[FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO)** timers over Wi-Fi or Ethernet on Windows, macOS, Linux, iOS, or Android. SlapRF connects directly to the timer's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
+  Use **FPVGate (Network)** to connect [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and DIY FPVGate S3 timers over Wi-Fi or Ethernet on Windows, macOS, Linux, iOS, or Android. SlapRF connects directly to the timer's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
 
   1. Connect your host device to the timer network using one of three options:
      - **Timer Wi-Fi AP**: Join the timer's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The timer listens at `192.168.4.1`. You can power the timer from a USB power bank or battery while timing over Wi-Fi.
@@ -39,13 +39,13 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
      - **Ethernet (`S3-ETH`)**: Connect a `Waveshare S3-ETH` timer to your LAN switch.
   2. Open **Network** and select **FPVGate (Network)** in **Timing system**.
   3. Click **Discover** to scan `192.168.4.1`, `fpvgate.local`, and your local LAN subnet automatically, or enter the timer IP address and click **Connect**.
-  4. Verify the timer card displays `10-bit C5 · 8 nodes` (for [C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO)) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
+  4. Verify the timer card displays `10-bit C5 · 8 nodes` (for [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO)) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
   5. Optional: Toggle **Gate LED/Audio** on the timer card to mirror SlapRF race starts and stops to the timer's built-in WS2812 LEDs, speaker, and LCD.
   {{< /tab >}}
   {{< tab name="FPVGate (USB Net)" >}}
   ### FPVGate (USB Net)
 
-  Use **FPVGate (USB Net)** when plugging a USB-C data cable into the **S3** USB-C port on an [FPVGate S3](https://fpvgate.xyz/shop-fpvgate.html) or **[FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO)** timer on **Windows** or **Linux**. The S3 firmware exposes a USB Ethernet (`RNDIS`) interface automatically, so you do not need to enter an IP address.
+  Use **FPVGate (USB Net)** when plugging a USB-C data cable into the **S3** USB-C port on an [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY FPVGate S3 timer on **Windows** or **Linux**. The S3 firmware exposes a USB Ethernet (`RNDIS`) interface automatically, so you do not need to enter an IP address.
 
   1. Plug a USB-C data cable into the **S3** USB-C port on the timer and connect it to your Windows or Linux computer.
   2. Open **Network** and select **FPVGate (USB Net)** in **Timing system**.
@@ -58,7 +58,7 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   {{< tab name="FPVGate (USB Serial)" >}}
   ### FPVGate (USB Serial)
 
-  Use **FPVGate (USB Serial)** when connecting directly to an **[FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html)** receiver board (or the **C5** USB-C port on an [FPVGate C5MK AIO](https://fpvgate.xyz/shop-fpvgate?id=FPVGate+C5MK+AIO) running NodeMode firmware) over binary serial `API 36`.
+  Use **FPVGate (USB Serial)** when connecting directly to an [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) receiver board (or the **C5** USB-C port on an [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO) running NodeMode firmware) over binary serial `API 36`.
 
   1. Plug a USB-C data cable into the **C5** USB-C port on the board.
   2. Open **Network** and select **FPVGate (USB Serial)** in **Timing system**.
