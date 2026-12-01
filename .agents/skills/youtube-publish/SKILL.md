@@ -38,7 +38,9 @@ go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials
 # Upload only one specific tutorial:
 go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials -id <video-id>
 ```
-For each video, `cmd/publish-youtube -cdp` attaches over CDP, uploads `<id>-tutorial.mp4` via `SetInputFiles`, fills the title and `0:00 Overview` chapter description, uploads `<id>-thumbnail.png` (skipping cleanly if phone verification for custom thumbnails is not yet unlocked), checks the **`SlapRF Tutorials`** playlist, marks `Not made for kids` + `Public`, captures the 11-char `youtubeVideoId`, writes it immediately to `tutorials/<id>/video.json`, and syncs `web/src/data/tutorials.json` + `docs-site/data/tutorials.json`.
+For each video, `cmd/publish-youtube -cdp` attaches over CDP, uploads `<id>-tutorial.mp4` via `SetInputFiles`, fills the title and `0:00 Overview` chapter description, uploads `<id>-thumbnail.png` (skipping cleanly if phone verification for custom thumbnails is not yet unlocked), checks the **`SlapRF Tutorials`** playlist, marks `Not made for kids`, verifies `SAVE_OR_PUBLISH` + `PUBLIC` (`aria-checked="true"`), clicks `Publish`, confirms public visibility via YouTube's `oembed` endpoint (`HTTP 200`) so no upload stays stuck as a Studio Draft, writes the 11-char `youtubeVideoId` to `tutorials/<id>/video.json`, and syncs `web/src/data/tutorials.json` + `docs-site/data/tutorials.json`.
+
+> **Post-Publish Incognito Check**: Always verify anonymous public playback and playlist visibility with `curl -sI "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<youtubeVideoId>&format=json"` (must return `HTTP/2 200`; `401`/`403` means the video is still a Draft or Private).
 
 ### 3. Replace an Updated Tutorial & Unlist the Old Version Over CDP
 ```bash

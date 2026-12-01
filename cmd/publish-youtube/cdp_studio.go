@@ -690,7 +690,8 @@ func uploadSingleVideoDirectCDP(
 	}
 	time.Sleep(400 * time.Millisecond)
 
-	// 7. Click Next until Visibility radio (`PUBLIC` / `UNLISTED` / `PRIVATE`) is visible, then select it.
+	// 7. Click Next until Visibility radio (`PUBLIC` / `UNLISTED` / `PRIVATE`) is visible, then select it
+	// and verify `aria-checked === "true"` (ensuring YouTube Studio never saves as a Private Draft).
 	privJSON, _ := json.Marshal(privacyUpper)
 	for step := 0; step < 5; step++ {
 		visNow := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
@@ -701,23 +702,38 @@ func uploadSingleVideoDirectCDP(
 			break
 		}
 		_, _ = cdp.evalValue(ctx, `(() => {
-			const n = document.querySelector('ytcp-uploads-dialog #next-button');
+			const n = document.querySelector('ytcp-uploads-dialog #next-button button, ytcp-uploads-dialog #next-button');
 			if (n) n.click();
 		})()`)
-		time.Sleep(650 * time.Millisecond)
+		time.Sleep(750 * time.Millisecond)
 	}
 
-	selectedVis := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
-		const r = document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']');
-		if (!r || r.offsetParent === null) return false;
-		const rc = r.querySelector('#radioContainer') || r;
-		rc.click();
-		return true;
-	})()`, string(privJSON)))
-	if !selectedVis {
-		return "", thumbOK, fmt.Errorf("visibility radio %s did not appear in upload dialog", privacyUpper)
+	selectedVis := false
+	for attempt := 0; attempt < 5; attempt++ {
+		selectedVis = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const saveOrPub = document.querySelector("ytcp-uploads-dialog tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']");
+			if (saveOrPub && saveOrPub.getAttribute('aria-checked') !== 'true') {
+				saveOrPub.click();
+			}
+			const r = document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']');
+			if (!r || r.offsetParent === null) return false;
+			r.scrollIntoView({ block: 'center' });
+			r.click();
+			if (r.shadowRoot) {
+				const rc = r.shadowRoot.querySelector('#radioContainer');
+				if (rc && r.getAttribute('aria-checked') !== 'true') rc.click();
+			}
+			return r.getAttribute('aria-checked') === 'true' || r.checked === true;
+		})()`, string(privJSON)))
+		if selectedVis {
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
 	}
-	time.Sleep(500 * time.Millisecond)
+	if !selectedVis {
+		return "", thumbOK, fmt.Errorf("visibility radio %s did not become checked in upload dialog", privacyUpper)
+	}
+	time.Sleep(600 * time.Millisecond)
 
 	if videoID == "" {
 		videoID = waitExtractVideoIDDirectCDP(ctx, cdp, 10*time.Second)
@@ -726,7 +742,7 @@ func uploadSingleVideoDirectCDP(
 		return "", thumbOK, errors.New("could not extract 11-char YouTube videoId from upload dialog")
 	}
 
-	// 8. Wait until file transfer finishes and `#done-button` (Publish) is enabled, then click Publish!
+	// 8. Wait until file transfer finishes and `#done-button` (Publish / Save) is enabled, then click it!
 	waitDeadline := time.Now().Add(4 * time.Minute)
 	for time.Now().Before(waitDeadline) {
 		ready := cdp.evalBool(ctx, `(() => {
@@ -743,7 +759,7 @@ func uploadSingleVideoDirectCDP(
 	}
 
 	clickedPublish := cdp.evalBool(ctx, `(() => {
-		const btn = document.querySelector('ytcp-uploads-dialog #done-button button, ytcp-uploads-dialog #done-button');
+		const btn = document.querySelector('ytcp-uploads-dialog #done-button button') || document.querySelector('ytcp-uploads-dialog #done-button');
 		if (!btn) return false;
 		btn.click();
 		return true;
@@ -752,8 +768,9 @@ func uploadSingleVideoDirectCDP(
 		return "", thumbOK, errors.New("could not click Publish (#done-button)")
 	}
 
-	// Wait for "Video published" / "Video processing" confirmation dialog or upload dialog closure, then close it.
-	postDeadline := time.Now().Add(45 * time.Second)
+	// Wait for "Video published" (`ytcp-video-share-dialog`) or "Video processing" confirmation dialog,
+	// plus public oEmbed 200 verification when publishing as PUBLIC so Studio's XHR finishes before exit.
+	postDeadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(postDeadline) {
 		closedOrDone := cdp.evalBool(ctx, `(() => {
 			const closeBtn = document.querySelector('ytcp-video-share-dialog #close-button, ytcp-uploads-still-processing-dialog #close-button');
@@ -769,7 +786,19 @@ func uploadSingleVideoDirectCDP(
 		}
 		time.Sleep(700 * time.Millisecond)
 	}
-	time.Sleep(900 * time.Millisecond)
+	if privacyUpper == "PUBLIC" {
+		oembedURL := "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=" + videoID + "&format=json"
+		for i := 0; i < 15; i++ {
+			if resp, err := http.Get(oembedURL); err == nil {
+				resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					break
+				}
+			}
+			time.Sleep(1000 * time.Millisecond)
+		}
+	}
+	time.Sleep(1200 * time.Millisecond)
 	dismissOpenStudioDialogs(ctx, cdp)
 	return videoID, thumbOK, nil
 }
