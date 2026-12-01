@@ -67,7 +67,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 | 3-Gate Wired USB | 1 USB Hub (laptop-powered) + 3 Spokes (`T1`-`T3`) | \$76 - \$112 |
 
 > [!TIP]
-> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same course when all boards run the same SlapRF firmware version.
+> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
 
 ## Board Layout
 
@@ -78,13 +78,13 @@ Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), `WS2812` RGB status LED (`GPIO27`), `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
+Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), RGB status LED, `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
 
 {{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Use this callout diagram to locate the native **`USB`** port (next to `RST`), the `WS2812` RGB status LED (`IO27`, centered between the two USB-C ports), the `BOOT` button (`GPIO28`), the `RESET` button (`RST`), and the gold `U.FL` antenna socket (`ANT1`) on the `ESP32-C5-WROOM-1U` module:
+Use this callout diagram to locate the native **`USB`** port (next to `RST`), the RGB status LED (centered between the two USB-C ports), the `BOOT` button, the `RESET` button (`RST`), and the gold `U.FL` antenna socket (`ANT1`) on the `ESP32-C5-WROOM-1U` module:
 
 {{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" >}}
 {{< /board-only >}}
@@ -134,7 +134,7 @@ Plug a 3S-6S LiPo battery into the XT60-to-USB-C adapter, then connect the short
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero includes both a gold `IPEX-1` (`U.FL`) socket and a built-in `2.4 / 5 GHz` ceramic antenna controlled by an electronic RF switch (`GPIO26`). While the onboard ceramic antenna is supported for bench setup, **attaching an external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna and selecting `External U.FL / IPEX` when flashing is strongly recommended** for clean `5.8 GHz` gate peaks and reliable `2.4 GHz` Spoke range on track.
+The Waveshare ESP32-C5-Zero includes both a gold `IPEX-1` (`U.FL`) socket and a built-in `2.4 / 5 GHz` ceramic antenna selected in software when flashing. While the onboard ceramic antenna is supported for bench setup, **attaching an external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna and selecting `External U.FL / IPEX` when flashing is strongly recommended** for clean `5.8 GHz` gate peaks and reliable `2.4 GHz` Spoke range on track.
 
 ```mermaid
 flowchart LR
@@ -150,7 +150,7 @@ flowchart LR
 
     LiPo -->|"XT60"| BEC
     BEC -->|"Short USB-C"| ZERO
-    ZERO ---|"GPIO26 High (U.FL)"| Ant
+    ZERO ---|"Snap-on IPEX-1 (U.FL)"| Ant
 ```
 
 {{% steps %}}
@@ -162,7 +162,7 @@ For field gate timing, press a `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna plug stra
 {{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
 
 > [!IMPORTANT]
-> Match your Flasher setting to your physical antenna. Selecting **External U.FL / IPEX** drives `GPIO26` High, disconnecting the onboard ceramic antenna. Never select **External U.FL / IPEX** unless an antenna is plugged into the `IPEX-1` socket.
+> Match your Flasher setting to your physical antenna. Selecting **External U.FL / IPEX** switches the board away from its onboard ceramic antenna. Never select **External U.FL / IPEX** unless an antenna is plugged into the `IPEX-1` socket.
 
 ### Flash Firmware
 
@@ -209,7 +209,7 @@ Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its **`USB`** port (next 
 
 ### Connect Power
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the **`USB`** port (next to **`RST`**) on the ESP32-C5-WIFI6-KIT. The middle `WS2812` RGB LED (`IO27`, between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the **`USB`** port (next to **`RST`**) on the ESP32-C5-WIFI6-KIT. The middle RGB LED (between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -248,4 +248,4 @@ Order the **unsoldered** `-U` version (`ESP32-C5-WIFI6-KIT-N32R8-U` without pin 
 
 Center each gate timer on the ground at the base of its gate with the antenna facing upward toward the flight path. Keep pilot pits and powered VTX benches at least 5 to 10 meters away from active gates so parked quads do not hold channel RSSI elevated.
 
-On tight technical courses where an adjacent lane passes right beside a gate, placing the timer inside a shallow open-top metal cup or foil-lined tray shields side-lobe RF energy so only direct overhead passes register a peak.
+On tight technical tracks where an adjacent lane passes right beside a gate, placing the timer inside a shallow open-top metal cup or foil-lined tray shields side-lobe RF energy so only direct overhead passes register a peak.

@@ -77,7 +77,7 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 
 {{< board-only id="waveshare_c5_zero" >}}
 > [!IMPORTANT]
-> On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** (`GPIO26` Low) when the `IPEX-1` socket is empty, or **External U.FL / IPEX** (`GPIO26` High) only when an external antenna is snapped onto `IPEX-1`.
+> On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** when the `IPEX-1` socket is empty, or **External U.FL / IPEX** only when an external antenna is snapped onto `IPEX-1`.
 
 {{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
 {{< /board-only >}}
@@ -106,8 +106,8 @@ If **Discover** in **Network -> `SlapRF (Network)`** does not list your `ESP32-P
 If flying on a nearby lane triggers laps on an adjacent gate:
 
 1. Fly 2 to 3 clean passes through the gate and click **Calibrate**, or open **Fine-tune** and raise the Enter threshold closer to `0 dBm` (for example, `-58 dBm` to `-50 dBm`).
-2. Set **Min Lap Time** just below your fastest realistic lap on the course.
-3. On tight tracks, set the XIAO inside a shallow open-top metal cup or foil-lined tray under the gate to block side-lobe RF from neighboring lanes.
+2. Set **Min Lap Time** just below your fastest realistic lap on the track.
+3. On tight tracks, set the timer inside a shallow open-top metal cup or foil-lined tray under the gate to block side-lobe RF from neighboring lanes.
 
 ### Missed Fast Passes
 

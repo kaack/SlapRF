@@ -3,7 +3,7 @@ title: Architecture & Modes
 weight: 1
 ---
 
-SlapRF separates race logic on your phone or laptop from raw 5.8 GHz signal measurement at the gates, giving you low-cost hardware on the course and full race analytics at the pilot bench.
+SlapRF separates race logic on your phone or laptop from raw 5.8 GHz signal measurement at the gates, giving you low-cost hardware on the track and full race analytics at the pilot bench.
 
 ## System Overview
 

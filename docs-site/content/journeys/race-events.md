@@ -16,9 +16,9 @@ Open **Races** from the main navigation to start a new event:
 
 ## Track & Timing Rules
 
-Inside an event workspace, open **Track** to configure the course for that specific race:
+Inside an event workspace, open **Track** to configure the track for that specific race:
 
-- Drag active timers (`H1`, `T1`-`T6`, RotorHazard, or LapRF units) onto the track line in flight order and click the checkered flag under the Start / Finish gate.
+- Drag active timers (`H1`, `T1`-`T6`, FPVGate, RotorHazard, or LapRF units) onto the track line in flight order and click the checkered flag under the Start / Finish gate.
 - For SlapRF timers, select **AI** (`SlapRF Base` or a custom trained model) or **DSP** (`Enter` and `Exit` thresholds) in **Crossing detector** (see [AI Crossing Detection & Training](../ai-crossing-detection)).
 - Set track-wide **Timing rules** (`Min lap time`, `Max lap time`, `Min crossing time`, and `Beep on crossing`), or select an individual timer chip to override rules for a single gate.
 

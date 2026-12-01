@@ -11,9 +11,9 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 
 | Timer Board | BLE Hub | USB Hub | Spoke | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow `GPIO27` LED, and `< 100 mA` draw. |
-| [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with `GPIO26`-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and `WS2812` RGB LED. Add an external `IPEX-1` antenna for track use. |
-| [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Order the **`-U` external `U.FL` antenna model** (`ESP32-C5-WIFI6-KIT-N32R8-U`, includes `2.4 / 5 GHz` antenna and `WS2812` `IO27` RGB LED). |
+| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow status LED, and `< 100 mA` draw. |
+| [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with software-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and RGB status LED. Add an external `IPEX-1` antenna for track use. |
+| [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Order the **`-U` external `U.FL` antenna model** (`ESP32-C5-WIFI6-KIT-N32R8-U`, includes `2.4 / 5 GHz` antenna and RGB status LED). |
 
 > [!WARNING]
 > **Make sure to buy the `U.FL` (`IPEX-1`) external-antenna models.** Some boards also come in PCB-antenna-only variants without a `U.FL` connector (such as non-`-U` **Waveshare ESP32-C5-WIFI6-KIT** listings); do not buy those when building from scratch. If you already own a board with only a built-in PCB or ceramic antenna, it is still supported with the same firmware, but an external `2.4 / 5 GHz` antenna is recommended for field gate timing ([Parts & Assembly](../../hardware/parts-and-assembly/)).
@@ -23,9 +23,9 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 | Feature | Seeed XIAO ESP32-C5 | Waveshare ESP32-C5-Zero | Waveshare ESP32-C5-WIFI6-KIT |
 | :--- | :--- | :--- | :--- |
 | Footprint | `21.0 x 17.8 mm` | `18.0 x 28.0 mm` | `25.4 x 61.4 mm` |
-| Default Antenna | Snap-on `U.FL` antenna (included) | Onboard ceramic (`GPIO26` Low) | Snap-on `U.FL` antenna (included on `-U` model) |
-| External Antenna | Included `U.FL` socket | Recommended `IPEX-1` (`GPIO26` High) | Included `U.FL` socket (`-U` model recommended) |
-| Status Indicator | Yellow SMD LED (`GPIO27` blinks) | `WS2812` RGB LED (`GPIO27`) | `WS2812` RGB LED (`IO27` between USB ports) |
+| Default Antenna | Snap-on `U.FL` antenna (included) | Onboard ceramic | Snap-on `U.FL` antenna (included on `-U` model) |
+| External Antenna | Included `U.FL` socket | Recommended `IPEX-1` socket | Included `U.FL` socket (`-U` model recommended) |
+| Status Indicator | Yellow SMD LED (blink patterns) | RGB LED | RGB LED (between USB ports) |
 | Power Input | External `5 V` USB-C BEC | External `5 V / 500 mA` USB-C BEC | External `5 V / 500 mA` USB-C BEC |
 | USB Port | Single native `USB-C` | Single native `USB-C` | Dual `USB-C` (use **`USB`** port next to `RST`) |
 

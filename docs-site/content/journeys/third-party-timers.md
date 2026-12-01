@@ -116,7 +116,7 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   {{< /tab >}}
 {{< /tabs >}}
 
-## Multi-Unit Courses & Section Splits
+## Multi-Timer Tracks & Section Splits
 
 Most clubs place one 8-channel FPVGate, RotorHazard, or LapRF 8-Way timer at the Start / Finish gate. If you connect two or more FPVGate, RotorHazard, or LapRF timers at once, open your **Practice** session or **Race** workspace, select the **Track** tab, and drag each unit onto the track line in flight order to record `S1`, `S2`, and `S3` section splits. For cable-free split gates across a field without running LAN routers to each gate, use battery-powered [SlapRF DIY Timers](../../hardware/parts-and-assembly/).
 

@@ -4,7 +4,7 @@ linkTitle: Multi-Gate Splits
 weight: 2
 ---
 
-A single gate measures total lap time, while adding wireless Spoke timers (`T1` through `T6`) around the course breaks every lap into section splits (`S1`, `S2`, `S3`) so you can see exactly where time is gained or lost.
+A single gate measures total lap time, while adding wireless Spoke timers (`T1` through `T6`) around the track breaks every lap into section splits (`S1`, `S2`, `S3`) so you can see exactly where time is gained or lost.
 
 ## How Splits Work
 
@@ -18,7 +18,7 @@ When timers sit at sequential gates along the flight path, SlapRF measures each 
 
 Every Spoke streams its 5.8 GHz RSSI sweeps to `H1` over 2.4 GHz ESP-NOW while `H1` continuously aligns each Spoke's clock.
 
-## Course Setup
+## Track Setup
 
 {{% steps %}}
 
@@ -50,4 +50,4 @@ After flying a pack, open the **Laps** and **Trends** tabs in Practice to review
 | :--- | :--- |
 | Lap Table | Side-by-side `S1`, `S2`, `S3` splits for every lap alongside your Theoretical Best Lap (sum of your fastest individual splits). |
 | Section Consistency | Per-section variance charts highlighting which obstacle or turn costs the most time across a pack. |
-| Per-Gate Fine-Tune | Select an individual timer chip (such as `T2`) in **Signals** to adjust one tight or high-speed gate without changing the rest of the course. |
+| Per-Gate Fine-Tune | Select an individual timer chip (such as `T2`) in **Signals** to adjust one tight or high-speed gate without changing the rest of the track. |

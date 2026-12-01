@@ -3,29 +3,29 @@ title: Status LED Patterns
 weight: 3
 ---
 
-Every SlapRF gate timer drives its onboard status LED (`GPIO27`) from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+Every SlapRF gate timer drives its onboard status LED from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
 
 {{< board-selector >}}
 
 {{< board-only id="xiao_c5" >}}
-The Seeed Studio XIAO ESP32-C5 uses a single yellow `0603` user LED (`L`, top-right beside USB-C), encoding operational state into crisp pulse rhythms:
+The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (`L`, top-right beside USB-C), encoding operational state into crisp pulse rhythms:
 
 {{< themed-image light="/images/xiao-c5-led.jpg" dark="/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero uses an addressable `WS2812` RGB LED (`GPIO27`, below the `R` button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:
+The Waveshare ESP32-C5-Zero uses an onboard RGB LED (below the `R` button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:
 
-{{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero WS2812 RGB LED Location" >}}
+{{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-The Waveshare ESP32-C5-WIFI6-KIT uses an addressable `WS2812` RGB LED (`IO27` / `RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
+The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
 
-{{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT WS2812 RGB LED Location" >}}
+{{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT RGB LED Location" >}}
 
 > [!NOTE]
-> The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger LEDs that are not connected to any GPIO and cannot be turned off in software: **`PWR`** (red LED next to `RST`, wired directly to the `3.3 V` rail) and **`CHG`** (green LED next to `BOOT`, driven by the `ETA6098` 1S battery charger IC). Read SlapRF status from the **`RGB` (`IO27`)** LED centered between the `USB` and `UART` Type-C ports.
+> The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger indicator LEDs that cannot be turned off in software: **`PWR`** (red power LED next to `RST`) and **`CHG`** (green battery-charger LED next to `BOOT`). Read SlapRF status from the **`RGB`** LED centered between the `USB` and `UART` Type-C ports.
 {{< /board-only >}}
 
 ## Normal Operation
@@ -120,7 +120,7 @@ On a Spoke (`T1`-`T6`), the board is searching for a Hub over 2.4 GHz ESP-NOW. O
   window="4800"
   pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
 >}}
-To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button (`GPIO28`) while powered. The yellow LED stays solid ON while held, flashes a rapid `800 ms` burst at `3.0 s` when the saved host key is cleared, and enters Pairing Mode.
+To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button while powered. The yellow LED stays solid ON while held, flashes a rapid `800 ms` burst at `3.0 s` when the saved host key is cleared, and enters Pairing Mode.
 {{< /led-pattern >}}
 
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
@@ -163,7 +163,7 @@ On a Spoke (`T1`-`T6`), the board is searching for Hub `H1` over 2.4 GHz ESP-NOW
   window="4800"
   pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
 >}}
-To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button (`GPIO28`) while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
+To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
 {{< /led-pattern >}}
 {{< /board-only >}}
 
