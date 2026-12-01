@@ -2886,8 +2886,8 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		if err != nil || toBox == nil {
 			workerFatalf("[build-tutorials] dragTo toBox %s: %v", act.Selector, err)
 		}
-		sx := fromBox.X + fromBox.Width*0.5
-		sy := fromBox.Y + fromBox.Height*0.5
+		sx := fromBox.X + fromBox.Width*0.5 + act.FromDX
+		sy := fromBox.Y + fromBox.Height*0.5 + act.FromDY
 		ex := toBox.X + toBox.Width*0.5 + act.DX
 		ey := toBox.Y + toBox.Height*0.5 + act.DY
 		mouse.glide(sx, sy, 520)
@@ -2898,7 +2898,9 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		mouse.down()
 		time.Sleep(100 * time.Millisecond)
-		mouse.glide(sx, sy-14, 150)
+		if act.FromSelector != act.Selector {
+			mouse.glide(sx, sy-14, 150)
+		}
 		dur := act.GlideMS
 		if dur <= 0 {
 			dur = 760

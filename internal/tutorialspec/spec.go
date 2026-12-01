@@ -115,6 +115,8 @@ type ActionSpec struct {
 	Selector      string  `json:"selector,omitempty"`
 	Value         string  `json:"value,omitempty"`
 	FromSelector  string  `json:"fromSelector,omitempty"`
+	FromDX        float64 `json:"fromDx,omitempty"`
+	FromDY        float64 `json:"fromDy,omitempty"`
 	OptionID      string  `json:"optionId,omitempty"`
 	DX            float64 `json:"dx,omitempty"`
 	DY            float64 `json:"dy,omitempty"`

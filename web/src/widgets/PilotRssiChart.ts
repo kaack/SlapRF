@@ -26,6 +26,7 @@ import {
   GateRuleKey,
   GateRuleOverrides,
   GateThresholdUpdate,
+  isFPVGateMode,
   isLapRFMode,
   isNode255Mode,
   NumericGateRuleKey,
@@ -3563,7 +3564,12 @@ export class PilotRssiChart extends Component {
         const from = Math.max(0, PilotRssiChart.firstAtOrAfter(frames, start) - 1);
         const to = Math.min(frames.length - 1, PilotRssiChart.firstAtOrAfter(frames, capEnd));
         if (to - from < 1) return;
-        const samplePeriodUs = this.isRH && !this.hwMode.endsWith("_usb") ? 100_000 : 20_000;
+        const samplePeriodUs =
+          this.hwMode === "rotorhazard"
+            ? 100_000
+            : this.hwMode === "fpvgate" || this.hwMode === "fpvgate_usbnet"
+              ? 50_000
+              : 20_000;
         const estSamples = this.windowUs / samplePeriodUs;
         const step = Math.max(1, Math.floor(estSamples / Math.max(1, plotW)));
         for (const entry of pilotEntries) {
@@ -4729,7 +4735,7 @@ export class PilotRssiChart extends Component {
         const fullText = isLapRF
           ? "Select a timer above to view or drag its LapRF crossing threshold (300–3500)."
           : isRH
-            ? "Select a timer above to view or drag its RotorHazard Enter & Exit thresholds (0–255)."
+            ? `Select a timer above to view or drag its ${isFPVGateMode(this.hwMode) ? "FPVGate" : "RotorHazard"} Enter & Exit thresholds (0–255).`
             : "Timers auto-calibrate continuously from live lap passes · select a timer above to inspect or drag its thresholds.";
         const shortText = "Select a timer above to inspect or adjust thresholds.";
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;

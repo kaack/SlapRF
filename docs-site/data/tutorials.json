@@ -552,10 +552,10 @@
       "categoryLabel": "Hardware & Flashing",
       "tryHash": "#/network",
       "tryLabel": "Open Network",
-      "summary": "Choose between FPVGate (Network), FPVGate (USB Networking), and FPVGate (USB Serial), discover and connect FPVGate C5MK AIO timers over Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
+      "summary": "Review the three FPVGate connectivity options (Network, USB Networking, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
       "youtubeVideoId": "",
-      "durationSec": 122,
-      "durationLabel": "2:02",
+      "durationSec": 180,
+      "durationLabel": "3:00",
       "steps": [
         {
           "id": "select-fpvgate-and-discover",
@@ -566,17 +566,17 @@
         },
         {
           "id": "setup-practice-track",
-          "startSec": 61,
+          "startSec": 97,
           "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
           "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
           "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits."
         },
         {
           "id": "fly-practice-and-review-rssi",
-          "startSec": 82,
-          "badge": "STEP 3 · FLY PRACTICE & REVIEW 0-255 SIGNALS",
-          "caption": "Enable pilots, start live FPVGate practice timing, and inspect 0-255 crossing traces in Review",
-          "narration": "Enable your active pilots, start live practice timing, and inspect recorded laps and 0-255 signal traces in Review."
+          "startSec": 119,
+          "badge": "STEP 3 · LIVE SIGNALS & MANUAL CROSSING EDITS",
+          "caption": "Start live practice, watch 0-255 signals flow in real time, step back through passes, and adjust crossings",
+          "narration": "Enable your active pilots, start live practice timing, watch live 0-255 RSSI signals, and unlock the chart to adjust or add crossings."
         }
       ]
     }

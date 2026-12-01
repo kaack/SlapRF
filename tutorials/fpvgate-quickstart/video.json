@@ -5,14 +5,14 @@
   "categoryLabel": "Hardware & Flashing",
   "tryHash": "#/network",
   "tryLabel": "Open Network",
-  "summary": "Choose between FPVGate (Network), FPVGate (USB Networking), and FPVGate (USB Serial), discover and connect FPVGate C5MK AIO timers over Wi-Fi with 10-bit C5 RSSI and gate LED/audio sync, set up a Practice track with section splits, and review live 0-255 crossing traces.",
+  "summary": "Review the three FPVGate connectivity options (Network, USB Networking, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a Practice track with section splits, watch live 0-255 RSSI signals, and unlock the chart to adjust crossings.",
   "youtubeVideoId": "",
   "outputFile": "fpvgate-quickstart-tutorial.mp4",
   "thumbnailFile": "fpvgate-quickstart-thumbnail.png",
   "introTitle": "FPVGate Setup &\nPractice Quickstart",
-  "introNarration": "In this tutorial, I will show you how to connect SlapRF to an FPV Gate timer over Wi-Fi or USB, inspect live 10-bit C5 receiver bars and gate sync, set up a practice track, and fly a live practice session.",
-  "durationSec": 122,
-  "durationLabel": "2:02",
+  "introNarration": "In this tutorial, I will explain the three ways to connect an FPV Gate timer to SlapRF, connect simulated gates over the network, set up a practice track, and show {live|lyve} RSSI signals and manual crossing adjustments.",
+  "durationSec": 180,
+  "durationLabel": "3:00",
   "maxDurationSec": 340,
   "voice": "en-US-AndrewNeural",
   "voiceRate": "-5%",
@@ -47,57 +47,92 @@
       "narration": "Open Network, choose between FPVGate Network, USB Networking, and USB Serial, and discover your FPVGate timers over Wi-Fi or LAN.",
       "beats": [
         {
-          "stageDirection": "On Network in disconnected state, open the Timing system dropdown, point out FPVGate (USB Networking) and FPVGate (USB Serial), and select FPVGate (Network).",
-          "narration": "In Network, open the timing system menu. Choose FPV Gate USB Networking for one-click S3 USB-C on Windows or Linux, FPV Gate USB Serial for standalone C5MK boards, or FPV Gate Network for Wi-Fi and Ethernet.",
-          "holdMs": 380,
+          "stageDirection": "On Network in disconnected state, open the Timing system dropdown, hover the top FPVGate option FPVGate (Network), explain Wi-Fi and Ethernet connectivity, and pause.",
+          "narration": "In Network, open the timing system menu to see the three FPV Gate options. Starting at the top is FPV Gate Network. In this mode, you connect to the timer over Wi-Fi or Ethernet, as long as the timer appears on your local network with an IP address.",
+          "holdMs": 1000,
           "actions": [
             {
               "type": "click",
               "selector": "[data-slot=\"net-conn-card\"] .custom-select-trigger",
-              "atMs": 350,
-              "glideMs": 480,
-              "pauseAfterMs": 220
+              "atMs": 250,
+              "glideMs": 560,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "scrollContainer",
+              "selector": ".custom-select-popover",
+              "atMs": 1100,
+              "glideMs": 550,
+              "pauseAfterMs": 160
             },
             {
               "type": "hover",
-              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usbnet\"]",
-              "atMs": 1900,
-              "glideMs": 420,
-              "pauseAfterMs": 200
-            },
-            {
-              "type": "hover",
-              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usb\"]",
-              "atMs": 5600,
-              "glideMs": 380,
-              "pauseAfterMs": 200
-            },
-            {
-              "type": "click",
               "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate\"]",
-              "atMs": 8600,
-              "glideMs": 420,
-              "pauseAfterMs": 340
+              "atMs": 3100,
+              "glideMs": 540,
+              "pauseAfterMs": 300
             }
           ]
         },
         {
-          "stageDirection": "Hover the default 192.168.4.1 Gate Wi-Fi AP host input, then click Discover to scan for FPVGate units on Wi-Fi.",
-          "narration": "In FPV Gate Network, join the gate Wi-Fi hotspot at 192.168.4.1 or connect your gates to a shared Wi-Fi router, then click Discover.",
-          "holdMs": 360,
+          "stageDirection": "Move down to hover FPVGate (USB Networking) in the open dropdown, explain USB Ethernet mode, and pause.",
+          "narration": "Next is FPV Gate USB Networking. This is a special mode where the FPV Gate connects over USB and appears as an Ethernet device. It still has an IP address internally, but you are connected directly through the USB cable to the device.",
+          "holdMs": 1000,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usbnet\"]",
+              "atMs": 200,
+              "glideMs": 620,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Move down to hover FPVGate (USB Serial) in the open dropdown, explain standalone C5MK serial mode, and pause.",
+          "narration": "Lastly, we have FPV Gate USB Serial. This is a separate mode that only applies to a standalone C5MK board that does not have the S3 board attached to it.",
+          "holdMs": 1000,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate_usb\"]",
+              "atMs": 200,
+              "glideMs": 620,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Glide back up to FPVGate (Network) while explaining the simulated network demo setup, then click FPVGate (Network) after narration finishes.",
+          "narration": "For this demo, I will show you connectivity over the regular FPV Gate Network mode with simulated FPV Gate boards on this network.",
+          "actionTiming": "after_narration",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"fpvgate\"]",
+              "glideMs": 720,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the host IP input box, then click Discover to scan for simulated FPVGate units on the network.",
+          "narration": "Once selected, you can enter a gate IP address directly, or click Discover to scan the network for powered-on gates.",
+          "holdMs": 400,
           "actions": [
             {
               "type": "hover",
               "selector": "input[data-field=\"fpvgate-host\"]",
               "atMs": 350,
-              "glideMs": 500,
+              "glideMs": 520,
               "pauseAfterMs": 220
             },
             {
               "type": "click",
               "selector": "button[data-action=\"fpvgate-scan-lan\"]",
-              "atMs": 5600,
-              "glideMs": 520,
+              "atMs": 3800,
+              "glideMs": 540,
               "pauseAfterMs": 380
             }
           ]
@@ -174,7 +209,7 @@
     },
     {
       "id": "setup-practice-track",
-      "startSec": 61,
+      "startSec": 97,
       "badge": "STEP 2 · CREATE PRACTICE & CONFIGURE TRACK",
       "caption": "Create a Practice session and configure single-gate or multi-gate FPVGate track order",
       "narration": "Create a new practice session, review the automatic F1 start gate binding, and optionally add F2 for section splits.",
@@ -258,10 +293,10 @@
     },
     {
       "id": "fly-practice-and-review-rssi",
-      "startSec": 82,
-      "badge": "STEP 3 · FLY PRACTICE & REVIEW 0-255 SIGNALS",
-      "caption": "Enable pilots, start live FPVGate practice timing, and inspect 0-255 crossing traces in Review",
-      "narration": "Enable your active pilots, start live practice timing, and inspect recorded laps and 0-255 signal traces in Review.",
+      "startSec": 119,
+      "badge": "STEP 3 · LIVE SIGNALS & MANUAL CROSSING EDITS",
+      "caption": "Start live practice, watch 0-255 signals flow in real time, step back through passes, and adjust crossings",
+      "narration": "Enable your active pilots, start live practice timing, watch live 0-255 RSSI signals, and unlock the chart to adjust or add crossings.",
       "beats": [
         {
           "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3.",
@@ -299,7 +334,7 @@
         },
         {
           "stageDirection": "Switch to Run, pre-hover Start, click Start after narration ends, and wait for 4 live laps and section splits with announcer callouts.",
-          "narration": "Switch to Run and click Start to begin timing live laps and section splits.",
+          "narration": "Switch to Run and click Start to begin timing {live|lyve} laps and section splits.",
           "actionTiming": "after_narration",
           "holdMs": 500,
           "actions": [
@@ -317,36 +352,111 @@
             },
             {
               "type": "waitPracticeLaps",
-              "value": "4",
-              "pauseAfterMs": 1200
+              "value": "2",
+              "pauseAfterMs": 300
             }
           ]
         },
         {
-          "stageDirection": "Mute the announcer in the top bar, open Review, and click a lap's RSSI viewer button to show the 0-255 FPVGate signal waveform and Enter/Exit thresholds.",
-          "narration": "Let's mute the announcer and open Review, where you can inspect every lap, section split, and zero to 255 signal trace while practice keeps running.",
-          "holdMs": 900,
+          "stageDirection": "Mute the announcer in the top bar, switch to Signals while practice continues running live, and watch the 0-255 RSSI traces stream in real time while clarifying that crossing detection runs on the FPVGate device itself.",
+          "narration": "Let's mute the announcer and open Signals while practice keeps running. Here you can watch the {live|lyve} zero to 255 RSSI signals stream across both gates, while actual crossing detection comes directly from the FPV Gate device itself.",
+          "holdMs": 1400,
           "actions": [
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 2
+              },
+              "atMs": 50
+            },
             {
               "type": "click",
               "selector": "button[data-action=\"announcer\"]",
-              "atMs": 250,
-              "glideMs": 520,
-              "pauseAfterMs": 280
+              "atMs": 200,
+              "glideMs": 500,
+              "pauseAfterMs": 240
             },
             {
               "type": "click",
-              "selector": "button[data-practice-mobile-tab=\"review\"]",
-              "atMs": 1900,
+              "selector": "button[data-practice-mobile-tab=\"signals\"]",
+              "atMs": 1500,
               "glideMs": 520,
-              "pauseAfterMs": 420
+              "pauseAfterMs": 360
             },
             {
-              "type": "click",
-              "selector": "button[data-review-open-lap-rssi]",
-              "atMs": 4800,
+              "type": "hover",
+              "selector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "atMs": 3400,
               "glideMs": 560,
-              "pauseAfterMs": 700
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Prev pass twice on the Signals toolbar to step back through passes while the practice session keeps running in the background.",
+          "narration": "Even while practice is still running, you can click Prev pass to step back and inspect earlier passes.",
+          "holdMs": 800,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"prev\"]",
+              "atMs": 500,
+              "glideMs": 500,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"prev\"]",
+              "atMs": 2300,
+              "glideMs": 320,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Select timer F1 below the chart, step onto an F1 pass, click Unlock, drag the centered F1 crossing line horizontally to adjust it, and hover the + Add crossing button.",
+          "narration": "And you still have full manual control over crossings. Select timer F1, unlock the graph, and drag a crossing line to adjust its timing, or click the plus button to add a new crossing.",
+          "holdMs": 1400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-gate-chip=\"1\"]",
+              "atMs": 400,
+              "glideMs": 520,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"prev\"]",
+              "atMs": 1700,
+              "glideMs": 440,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"toggle-chart-lock\"]",
+              "atMs": 3200,
+              "glideMs": 520,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "dragTo",
+              "selector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "fromSelector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "fromDx": 15,
+              "dx": 56,
+              "atMs": 5100,
+              "glideMs": 850,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "hover",
+              "selector": "[data-practice-signals-chart] button[data-act=\"add-crossing\"]",
+              "atMs": 8400,
+              "glideMs": 500,
+              "pauseAfterMs": 500
             }
           ]
         }
