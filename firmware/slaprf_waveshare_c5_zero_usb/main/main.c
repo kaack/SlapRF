@@ -147,7 +147,7 @@ _Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must match 36
 __attribute__((used, section(".rodata.slaprf_cfg")))
 static const volatile slaprf_flash_config_t g_flash_cfg = {
     .magic          = {'S', 'L', 'A', 'P', 'R', 'F', '0', '2'},
-    .version        = {0, 1, 7},
+    .version        = {0, 1, 8},
     .role           = ROLE_HUB_TIMER,
     .wifi_mode      = 0,
     .fingerprint    = 1,
@@ -495,6 +495,7 @@ static void spoke_run(void) {
     const uint8_t my_grp = configured_hub_group();
     for (;;) {
         slaprf_diag_set_slot(0);
+        slaprf_diag_apply_spoke_beacon_gain(SLAPRF_RF58_DEFAULT_GAIN);
         slaprf_spoke_sync_to_hub_channel();
         uint8_t slot = spoke_join_hub();
         if (slot < 2) {
@@ -517,6 +518,7 @@ static void spoke_run(void) {
                 const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
                 if (k > 0) {
                     slaprf_sleep_until_us(t_sweep);
+                    slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
                     sweep_once();
                 }
                 if (k == my_gap) {
@@ -531,6 +533,7 @@ static void spoke_run(void) {
             // Sweep 0 of the next superframe, then expect its beacon right after.
             const int64_t next_sf = t_sf + SUPERFRAME_US;
             slaprf_sleep_until_us(next_sf);
+            slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
             sweep_once();
             // Predicted beacon = last beacon + one superframe. Wait just past it (never into our TX
             // slot); if it's missed, free-run on the prediction so the schedule never slips.

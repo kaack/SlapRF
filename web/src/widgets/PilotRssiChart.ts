@@ -18,17 +18,21 @@ import {
   isAiDetectorActive,
   pilotHasCustomThresholds,
   resolveCrossingBeepMode,
+  resolveRfSensitivityPct,
 } from "../state/selectors";
 import { AppStore, HISTORY_SECONDS } from "../state/store";
 import {
   CrossingBeepMode,
+  DEFAULT_RF_SENSITIVITY_PCT,
   FilterReason,
+  formatRfSensitivityDeltaDb,
   GateRuleKey,
   GateRuleOverrides,
   GateThresholdUpdate,
   isFPVGateMode,
   isLapRFMode,
   isNode255Mode,
+  isSlapRFMode,
   NumericGateRuleKey,
   TimerTelemetryFrame,
   TimingHardwareMode,
@@ -84,6 +88,7 @@ const DEFAULT_TUNE_RULES: TimingRules = {
   minCrossingSec: 0.12,
   beepOnCross: false,
   beepMode: "off",
+  rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT,
 };
 
 const TUNE_BEEP_MODES: ReadonlyArray<{ mode: CrossingBeepMode; label: string; title: string }> = [
@@ -119,7 +124,11 @@ function renderTuneBeepModeSegHtml(activeMode: CrossingBeepMode, isAiMode = fals
   </div>`;
 }
 
-function countGateOverrides(ovr: GateRuleOverrides | undefined, baseRules: TimingRules): number {
+function countGateOverrides(
+  ovr: GateRuleOverrides | undefined,
+  baseRules: TimingRules,
+  includeSensitivity = true
+): number {
   if (!ovr) return 0;
   let n = 0;
   for (const k of OVERRIDE_KEYS) {
@@ -132,10 +141,17 @@ function countGateOverrides(ovr: GateRuleOverrides | undefined, baseRules: Timin
   if (ovrMode !== undefined && ovrMode !== baseMode) {
     n++;
   }
+  if (
+    includeSensitivity &&
+    ovr.rfSensitivityPct !== undefined &&
+    Math.round(ovr.rfSensitivityPct) !== resolveRfSensitivityPct(baseRules.rfSensitivityPct)
+  ) {
+    n++;
+  }
   return n;
 }
 
-function countGlobalOverrides(rules: TimingRules): number {
+function countGlobalOverrides(rules: TimingRules, includeSensitivity = true): number {
   let n = 0;
   for (const spec of TUNE_RULES) {
     if (Math.abs(rules[spec.key] - DEFAULT_TUNE_RULES[spec.key]) > 1e-6) {
@@ -143,6 +159,9 @@ function countGlobalOverrides(rules: TimingRules): number {
     }
   }
   if (resolveCrossingBeepMode(rules.beepMode, rules.beepOnCross) !== "off") {
+    n++;
+  }
+  if (includeSensitivity && resolveRfSensitivityPct(rules.rfSensitivityPct) !== DEFAULT_RF_SENSITIVITY_PCT) {
     n++;
   }
   return n;
@@ -530,6 +549,14 @@ export class PilotRssiChart extends Component {
     return isAiDetectorActive(this.store, this.hwMode);
   }
 
+  private get hasRfSensitivityControl(): boolean {
+    return isSlapRFMode(this.hwMode);
+  }
+
+  private isDraggingTuneSensitivity = false;
+  private tuneSensPushTimer: number | null = null;
+  private pendingTuneSensitivityPct: number | null = null;
+
   private get activePilotSlot(): number {
     if (this.multiPilotSlots && this.multiPilotSlots.length > 0) {
       return this.multiPilotSlots[0];
@@ -704,6 +731,10 @@ export class PilotRssiChart extends Component {
         window.clearTimeout(this.tuneDrawerCloseTimer);
         this.tuneDrawerCloseTimer = null;
       }
+      if (this.tuneSensPushTimer !== null) {
+        window.clearTimeout(this.tuneSensPushTimer);
+        this.tuneSensPushTimer = null;
+      }
       for (const tid of this.calibSpinTimers) {
         window.clearTimeout(tid);
       }
@@ -746,6 +777,10 @@ export class PilotRssiChart extends Component {
       }
       if (btn.dataset.tuneAct === "reset-beep") {
         void this.resetTuneBeep();
+        return;
+      }
+      if (btn.dataset.tuneAct === "reset-sensitivity") {
+        void this.resetTuneSensitivity();
         return;
       }
       if (btn.dataset.tuneOverrideToggle) {
@@ -802,9 +837,46 @@ export class PilotRssiChart extends Component {
     });
     const endDrawerSwipe = () => {
       drawerSwipeStartY = null;
+      if (this.isDraggingTuneSensitivity) {
+        this.isDraggingTuneSensitivity = false;
+        this.flushPendingTuneSensitivity();
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement && active.hasAttribute("data-tune-sensitivity")) {
+          active.blur();
+        }
+        this.renderLegend();
+        this.renderTuningDrawer();
+      }
     };
     this.listen(window as unknown as HTMLElement, "pointerup", endDrawerSwipe);
     this.listen(window as unknown as HTMLElement, "pointercancel", endDrawerSwipe);
+
+    this.listen(this.tuneDrawerEl, "pointerdown", (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-sensitivity")) {
+        this.isDraggingTuneSensitivity = true;
+      }
+    });
+
+    this.listen(this.tuneDrawerEl, "input", (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
+      const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+      if (!Number.isFinite(pct)) return;
+      target.style.setProperty("--range-pct", `${pct}%`);
+      const cardEl = target.closest<HTMLElement>('[data-tune-card="rfSensitivityPct"]');
+      const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-sens-readout]");
+      if (readoutEl) {
+        readoutEl.textContent = `${pct}% · ${formatRfSensitivityDeltaDb(pct)}`;
+      }
+      const targetGateId = this.activeTuneGateId;
+      const inherited =
+        targetGateId === null
+          ? DEFAULT_RF_SENSITIVITY_PCT
+          : resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
+      cardEl?.classList.toggle("is-overridden", pct !== inherited);
+      this.scheduleTuneSensitivityPush(pct);
+    });
 
     this.listen(this.tuneDrawerEl, "focusin", (e) => {
       const target = e.target;
@@ -842,6 +914,16 @@ export class PilotRssiChart extends Component {
     this.listen(this.tuneDrawerEl, "change", (e) => {
       const target = e.target;
       if (!(target instanceof HTMLInputElement)) return;
+      if (target.hasAttribute("data-tune-sensitivity")) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+        if (Number.isFinite(pct)) {
+          this.pendingTuneSensitivityPct = pct;
+          this.isDraggingTuneSensitivity = false;
+          this.flushPendingTuneSensitivity();
+          target.blur();
+        }
+        return;
+      }
       const key = target.dataset.tuneInput as GateRuleKey | undefined;
       if (!key) return;
       if (target.value.trim() === "") return;
@@ -5156,7 +5238,8 @@ export class PilotRssiChart extends Component {
     const fastKey = `${this.store.stateRev ?? 0}|${selKey}|${this.tuningGateId ?? "closed"}|${this.tuneDrawerOpen ? 1 : 0}|${activeSlot}|${multiKey}|${unitSuffix}|${this.pending.size}|${calibBusyKey}|${readyMask}|${isAiMode ? 1 : 0}`;
     if (fastKey !== this.lastFastLegendKey || legendEl.childElementCount === 0) {
       this.lastFastLegendKey = fastKey;
-      const globalOvrCount = canTune ? countGlobalOverrides(this.store.rules) : 0;
+      const hasSens = this.hasRfSensitivityControl;
+      const globalOvrCount = canTune ? countGlobalOverrides(this.store.rules, hasSens) : 0;
       const isGateCalibrated = (gateId: number): boolean => {
         if (!canTune) return false;
         if (this.isMultiPilotMode) {
@@ -5189,7 +5272,7 @@ export class PilotRssiChart extends Component {
         `ready:${readyMask}`,
         this.store.nodes
           .map((p) => {
-            const gOvr = countGateOverrides(p.ruleOverrides, this.store.rules);
+            const gOvr = countGateOverrides(p.ruleOverrides, this.store.rules, hasSens);
             const cal = isGateCalibrated(p.gateId) ? 1 : 0;
             const busy = this.calibratingGates.has(p.gateId) ? 1 : 0;
             const rdy = canAutoCalib && isGateReadyToCalib(p.gateId) ? 1 : 0;
@@ -5232,7 +5315,7 @@ export class PilotRssiChart extends Component {
             const hot = dbm >= this.thresholdOf(p.gateId).dbm;
             const dim = !isAllSelected && !isChecked;
             const label = this.labelOfGate(p.gateId);
-            const gOvrCount = canTune ? countGateOverrides(p.ruleOverrides, this.store.rules) : 0;
+            const gOvrCount = canTune ? countGateOverrides(p.ruleOverrides, this.store.rules, hasSens) : 0;
             const hasOvr = gOvrCount > 0;
             const isCal = isGateCalibrated(p.gateId);
             const isCalibrating = this.calibratingGates.has(p.gateId);
@@ -5480,6 +5563,62 @@ export class PilotRssiChart extends Component {
     await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
   }
 
+  private scheduleTuneSensitivityPush(pct: number): void {
+    this.pendingTuneSensitivityPct = pct;
+    if (this.tuneSensPushTimer !== null) return;
+    this.tuneSensPushTimer = window.setTimeout(() => {
+      this.tuneSensPushTimer = null;
+      this.flushPendingTuneSensitivity();
+    }, 75);
+  }
+
+  private flushPendingTuneSensitivity(): void {
+    if (this.tuneSensPushTimer !== null) {
+      window.clearTimeout(this.tuneSensPushTimer);
+      this.tuneSensPushTimer = null;
+    }
+    if (this.pendingTuneSensitivityPct === null) return;
+    const pct = this.pendingTuneSensitivityPct;
+    this.pendingTuneSensitivityPct = null;
+    void this.applyTuneSensitivity(pct);
+  }
+
+  private async applyTuneSensitivity(pct: number): Promise<void> {
+    if (this.store.isHistoricalTrack) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    const targetGateId = this.activeTuneGateId;
+    if (targetGateId === null) {
+      await this.api.updateRules({ ...this.store.rules, rfSensitivityPct: clamped }).catch(() => undefined);
+      return;
+    }
+    const baseSens = resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
+    const nextOverrides: GateRuleOverrides = {
+      ...this.currentScopeOverrides(targetGateId),
+    };
+    if (clamped === baseSens) {
+      delete nextOverrides.rfSensitivityPct;
+    } else {
+      nextOverrides.rfSensitivityPct = clamped;
+    }
+    await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
+  }
+
+  private async resetTuneSensitivity(): Promise<void> {
+    if (this.store.isHistoricalTrack) return;
+    const targetGateId = this.activeTuneGateId;
+    if (targetGateId === null) {
+      await this.api
+        .updateRules({ ...this.store.rules, rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT })
+        .catch(() => undefined);
+      return;
+    }
+    const nextOverrides: GateRuleOverrides = {
+      ...this.currentScopeOverrides(targetGateId),
+    };
+    delete nextOverrides.rfSensitivityPct;
+    await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
+  }
+
   /** Ensures the fine-tune card is mounted as a sibling box right below `.rc-signals-card-box` when inside a Signals panel. */
   private syncTuneDrawerPlacement(): void {
     const cardBox = this.el.closest<HTMLElement>(".rc-signals-card-box");
@@ -5533,14 +5672,18 @@ export class PilotRssiChart extends Component {
       return;
     }
 
+    const hasSens = this.hasRfSensitivityControl;
     const activeEl = document.activeElement;
-    if (activeEl instanceof HTMLInputElement && drawerEl.contains(activeEl)) {
+    if (
+      this.isDraggingTuneSensitivity ||
+      (activeEl instanceof HTMLInputElement && drawerEl.contains(activeEl))
+    ) {
       const targetGateId = this.activeTuneGateId;
       const gate = targetGateId !== null ? this.store.node(targetGateId) : undefined;
       const isGlobal = !gate;
       const ovrCount = isGlobal
-        ? countGlobalOverrides(this.store.rules)
-        : countGateOverrides(gate.ruleOverrides, this.store.rules);
+        ? countGlobalOverrides(this.store.rules, hasSens)
+        : countGateOverrides(gate.ruleOverrides, this.store.rules, hasSens);
       const restoreBtn = drawerEl.querySelector<HTMLButtonElement>('[data-tune-act="restore-defaults"]');
       if (restoreBtn) {
         restoreBtn.disabled = ovrCount === 0;
@@ -5578,9 +5721,89 @@ export class PilotRssiChart extends Component {
     const color = gate ? this.colorOf(gate.gateId) : "";
     const gateOverrides = gate?.ruleOverrides ?? {};
     const gateEffRules = gate ? gateRulesAt(this.store, gate.gateId) : this.store.rules;
-    const gateOvrCount = countGateOverrides(gateOverrides, this.store.rules);
+    const gateOvrCount = countGateOverrides(gateOverrides, this.store.rules, hasSens);
     const activeOverrides = gateOverrides;
     const effRules = gateEffRules;
+
+    const baseSensPct = resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
+    const effSensPct = resolveRfSensitivityPct(effRules.rfSensitivityPct);
+    const sensOverridden = isGlobalScope
+      ? effSensPct !== DEFAULT_RF_SENSITIVITY_PCT
+      : activeOverrides.rfSensitivityPct !== undefined &&
+        Math.round(activeOverrides.rfSensitivityPct) !== baseSensPct;
+    const sensResetLabel = isGlobalScope
+      ? `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`
+      : `Reset to All timers (${baseSensPct}%)`;
+    const sensHelpText = isGlobalScope
+      ? "Adjusts 5.8 GHz VTX gain (±20 dB). Lower indoors to prevent clipping; 2.4 GHz link unaffected."
+      : `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateName)} (inherits ${baseSensPct}%; 2.4 GHz unaffected).`;
+
+    const sensitivityCardHtml = hasSens
+      ? `
+      <div class="scope-tune-card is-sens-card ${sensOverridden ? "is-overridden" : ""}" data-tune-card="rfSensitivityPct">
+        <div class="scope-tune-card-info">
+          <div class="scope-tune-card-title-row">
+            <span class="scope-tune-card-label">RF sensitivity</span>
+            ${
+              sensOverridden
+                ? `<span class="scope-tune-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>`
+                : ""
+            }
+          </div>
+          <div class="scope-tune-card-help">${sensHelpText}</div>
+        </div>
+        <div class="scope-tune-card-controls is-sens-controls">
+          <div class="scope-tune-sens-stack">
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="5"
+              value="${effSensPct}"
+              style="--range-pct:${effSensPct}%"
+              data-tune-sensitivity
+              aria-label="5.8 GHz RF sensitivity percentage"
+            />
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
+          </div>
+          ${
+            sensOverridden
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(13)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
+
+    const desktopSensitivityRowHtml = hasSens
+      ? `
+      <div class="rule-row is-sensitivity-row ${sensOverridden ? "is-overridden" : ""}" data-tune-card="rfSensitivityPct">
+        <div class="rule-text">
+          <div class="rule-label">5.8 GHz RF sensitivity</div>
+          <div class="rule-help">${sensHelpText}</div>
+        </div>
+        <div class="rule-input rule-sens-wrap">
+          <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
+          <input
+            type="range"
+            class="scope-tune-sens-slider"
+            min="0"
+            max="100"
+            step="5"
+            value="${effSensPct}"
+            style="--range-pct:${effSensPct}%"
+            data-tune-sensitivity
+            aria-label="5.8 GHz RF sensitivity percentage"
+          />
+          ${
+            sensOverridden
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(13)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
 
     const isAiMode = this.isAiDetectorMode;
     const globalBeepMode = resolveCrossingBeepMode(
@@ -5767,7 +5990,7 @@ export class PilotRssiChart extends Component {
       ? `<span class="dot channel-all-dot"></span>`
       : `<span class="dot" style="--c:${color}"></span>`;
 
-    const globalOvrCount = isGlobalScope ? countGlobalOverrides(this.store.rules) : 0;
+    const globalOvrCount = isGlobalScope ? countGlobalOverrides(this.store.rules, hasSens) : 0;
     const headActionsHtml = isGlobalScope
       ? this.isMobileLayout
         ? globalOvrCount > 0
@@ -5788,10 +6011,12 @@ export class PilotRssiChart extends Component {
     const canRestore = isGlobalScope ? globalOvrCount > 0 : gateOvrCount > 0;
     const bodyContentHtml = this.isMobileLayout
       ? `<div class="scope-tune-grid">
+          ${sensitivityCardHtml}
           ${cardsHtml}
           ${beepCardHtml}
         </div>`
       : `<div class="rules scope-tune-desktop-rules">
+          ${desktopSensitivityRowHtml}
           ${desktopRowsHtml}
           ${desktopBeepRowHtml}
           <div class="rules-foot">

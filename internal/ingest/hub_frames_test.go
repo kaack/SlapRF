@@ -279,3 +279,70 @@ func TestSlotRebindsCleanlyWhenEngineResetReassignsTimerIDs(t *testing.T) {
 		t.Fatalf("expected new TDMA slot 5 to route to T2 timerID=%d, got %+v", byFP["7B1C4D9C"].TimerID, got)
 	}
 }
+
+func TestGainsFrameEncodingAndHubPushOnRuleUpdates(t *testing.T) {
+	eng := tracker.NewRealEngine()
+	rx := NewHubFrameDecoder(eng)
+	var gainsPkts [][]byte
+	rx.SetOutboundSender(func(pkt []byte) {
+		if len(pkt) >= 5 && pkt[0] == FrameMagic0 && pkt[1] == FrameMagicGains {
+			gainsPkts = append(gainsPkts, append([]byte(nil), pkt...))
+		}
+	})
+
+	// Register Hub H1 (EFE44224) and Spoke T1 (53E049F7), and bind them to Gates 1 and 2.
+	rx.BindSlotHello(1, "EFE44224", true, 100, "H1")
+	rx.BindSlotHello(2, "53E049F7", false, 100, "T1")
+	var hubTimerID, spokeTimerID uint8
+	for _, dt := range eng.DetectedTimersSnapshot() {
+		if dt.Fingerprint == "EFE44224" {
+			hubTimerID = dt.TimerID
+		} else if dt.Fingerprint == "53E049F7" {
+			spokeTimerID = dt.TimerID
+		}
+	}
+	g1, err := eng.AddGate("Start", hubTimerID)
+	if err != nil {
+		t.Fatalf("AddGate(1): %v", err)
+	}
+	g2, err := eng.AddGate("Split", spokeTimerID)
+	if err != nil {
+		t.Fatalf("AddGate(2): %v", err)
+	}
+	_ = g1
+
+	// At default 50% with no overrides, no 0xC5 0x62 packet is emitted yet.
+	if len(gainsPkts) != 0 {
+		t.Fatalf("expected 0 gains packets at default 50%%, got %d", len(gainsPkts))
+	}
+
+	// Lower global sensitivity to 25% (gain 28) -> emits [0xC5, 0x62, 28, 0, crc].
+	eng.SetRules(domain.DefaultTimingRules().WithRfSensitivityPct(25))
+	if len(gainsPkts) != 1 {
+		t.Fatalf("expected 1 gains packet after SetRules(25%%), got %d", len(gainsPkts))
+	}
+	defGain, ovr, ok := DecodeGainsFrame(gainsPkts[len(gainsPkts)-1])
+	if !ok || defGain != 28 || len(ovr) != 0 {
+		t.Fatalf("unexpected decoded gains frame: ok=%v def=%d ovr=%+v", ok, defGain, ovr)
+	}
+
+	// Override Gate 2 (Spoke 53E049F7) to 75% (gain 48) -> emits default=28 + 53E049F7:48.
+	pct75 := 75
+	if _, err := eng.SetGateRules(g2.GateID, domain.GateRuleOverrides{RfSensitivityPct: &pct75}); err != nil {
+		t.Fatalf("SetGateRules: %v", err)
+	}
+	defGain, ovr, ok = DecodeGainsFrame(gainsPkts[len(gainsPkts)-1])
+	if !ok || defGain != 28 || len(ovr) != 1 || ovr[0].Fingerprint != 0x53E049F7 || ovr[0].Gain != 48 {
+		t.Fatalf("unexpected per-timer override gains frame: ok=%v def=%d ovr=%+v", ok, defGain, ovr)
+	}
+
+	// Resetting Gate 2 and global rules back to 50% pushes default=38 with 0 overrides to restore hardware.
+	if _, err := eng.SetGateRules(g2.GateID, domain.GateRuleOverrides{}); err != nil {
+		t.Fatalf("SetGateRules(clear): %v", err)
+	}
+	eng.SetRules(domain.DefaultTimingRules())
+	defGain, ovr, ok = DecodeGainsFrame(gainsPkts[len(gainsPkts)-1])
+	if !ok || defGain != 38 || len(ovr) != 0 {
+		t.Fatalf("expected restore gains frame def=38 ovr=[], got ok=%v def=%d ovr=%+v", ok, defGain, ovr)
+	}
+}

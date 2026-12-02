@@ -3,6 +3,7 @@ package tracker
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -393,8 +394,51 @@ func (e *Engine) SetRules(r domain.TimingRules) domain.TimingRules {
 			}
 		}
 	}
+	pilotsCopy := append([]domain.PilotSlot(nil), e.pilots...)
+	gatesCopy := append([]domain.TrackGate(nil), e.gates...)
+	subs := append([]EventSubscriber(nil), e.subscribers...)
 	e.mu.Unlock()
+	for _, s := range subs {
+		s.OnConfigUpdated(pilotsCopy, gatesCopy)
+	}
 	return r
+}
+
+// DesiredTimerGains resolves the active 5.8 GHz LNA/VGA default gain index (18..58) and any
+// per-timer fingerprint gain overrides from the live track's assigned gates.
+func (e *Engine) DesiredTimerGains() (uint8, map[uint32]uint8) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	base := e.rules.Normalized()
+	defGain := domain.RfSensitivityPctToGainIndex(base.RfSensitivityPct)
+	var fpGains map[uint32]uint8
+	for i := range e.gates {
+		g := &e.gates[i]
+		if g.AssignedTimerID == 0 || g.RuleOverrides.RfSensitivityPct == nil {
+			continue
+		}
+		gVal := domain.RfSensitivityPctToGainIndex(*g.RuleOverrides.RfSensitivityPct)
+		if gVal == defGain {
+			continue
+		}
+		d, ok := e.detected[g.AssignedTimerID]
+		if !ok || !domain.IsValidSlapRFFingerprint(d.Fingerprint) {
+			continue
+		}
+		parsed, err := strconv.ParseUint(d.Fingerprint, 16, 32)
+		if err != nil {
+			continue
+		}
+		fp := uint32(parsed)
+		if fp == 0 || (fp&0xFFFFFF00) == 0x53504B00 {
+			continue
+		}
+		if fpGains == nil {
+			fpGains = make(map[uint32]uint8)
+		}
+		fpGains[fp] = gVal
+	}
+	return defGain, fpGains
 }
 
 // hasPilotCallsignLocked reports whether any pilot in e.pilots (other than excludeSlot) already uses callsign (case-insensitive, trimmed).
@@ -1226,6 +1270,7 @@ type SimStepInputs struct {
 	Pilots         []domain.PilotSlot
 	Gates          []domain.TrackGate
 	Detected       []domain.DetectedTimer
+	Rules          domain.TimingRules
 	HWMode         domain.TimingHardwareMode
 	IsArmed        bool
 	Mode           domain.OperatingMode
@@ -1283,6 +1328,7 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 	sort.Slice(detected, func(i, j int) bool { return detected[i].TimerID < detected[j].TimerID })
 
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
+	rulesSnap := e.rules.Normalized()
 	isArmed := e.raceArmed
 
 	var rhSpecs map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec
@@ -1338,6 +1384,7 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 		Pilots:         pilots,
 		Gates:          gates,
 		Detected:       detected,
+		Rules:          rulesSnap,
 		HWMode:         hwMode,
 		IsArmed:        isArmed,
 		Mode:           mode,

@@ -8093,6 +8093,12 @@ components:
           enum: [off, enter, peak, exit]
           description: Crossing tone trigger point (`off`, `enter`, `peak`, or `exit`).
           example: off
+        rfSensitivityPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: 5.8 GHz LNA/VGA receive sensitivity percentage (`0..100`, default `50` = gain index `38`, `±20 dB` range; 2.4 GHz link unaffected).
+          example: 50
 
     GateRuleOverrides:
       type: object
@@ -8113,6 +8119,12 @@ components:
           type: string
           enum: [off, enter, peak, exit]
           example: peak
+        rfSensitivityPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Optional per-timer 5.8 GHz receive sensitivity override (`0..100`; omit to inherit from `TimingRules.rfSensitivityPct`).
+          example: 25
 
     GateCrossingEvent:
       type: object

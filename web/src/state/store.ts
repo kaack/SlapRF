@@ -85,6 +85,7 @@ const DEFAULT_RULES: TimingRules = {
   minCrossingSec: 0.12,
   beepOnCross: false,
   beepMode: "off",
+  rfSensitivityPct: 50,
 };
 
 function normalizeTimingRules(raw?: Partial<TimingRules> & { minPassHoldSec?: number } | null): TimingRules {
@@ -110,12 +111,17 @@ function normalizeTimingRules(raw?: Partial<TimingRules> & { minPassHoldSec?: nu
   } else if (raw.beepOnCross) {
     beepMode = "enter";
   }
+  const rfSensitivityPct =
+    typeof raw.rfSensitivityPct === "number" && Number.isFinite(raw.rfSensitivityPct)
+      ? Math.max(0, Math.min(100, Math.round(raw.rfSensitivityPct)))
+      : 50;
   return {
     minLapSec,
     maxLapSec,
     minCrossingSec: rawCrossing,
     beepOnCross: beepMode !== "off",
     beepMode,
+    rfSensitivityPct,
   };
 }
 

@@ -288,3 +288,75 @@ func TestParentAgreementAutoCollapsesChildRuleOverrides(t *testing.T) {
 		t.Fatalf("expected Gate 1 BeepMode override auto-collapsed when All Timers became 'enter', got %+v", afterGlobalEnter)
 	}
 }
+
+func TestRfSensitivityZeroPreservationInheritancePruningAndPilotExclusion(t *testing.T) {
+	// 1. Omitted rfSensitivityPct in JSON defaults to 50%, whereas explicit 0% stays 0%!
+	var omitted domain.TimingRules
+	if err := json.Unmarshal([]byte(`{"minLapSec":5,"maxLapSec":120}`), &omitted); err != nil {
+		t.Fatalf("Unmarshal omitted: %v", err)
+	}
+	if omitted.Normalized().RfSensitivityPct != 50 {
+		t.Fatalf("expected omitted rfSensitivityPct -> 50, got %d", omitted.Normalized().RfSensitivityPct)
+	}
+
+	var explicitZero domain.TimingRules
+	if err := json.Unmarshal([]byte(`{"minLapSec":5,"maxLapSec":120,"rfSensitivityPct":0}`), &explicitZero); err != nil {
+		t.Fatalf("Unmarshal explicit 0: %v", err)
+	}
+	if explicitZero.Normalized().RfSensitivityPct != 0 {
+		t.Fatalf("expected explicit rfSensitivityPct:0 preserved, got %d", explicitZero.Normalized().RfSensitivityPct)
+	}
+	rawOut, err := json.Marshal(explicitZero.Normalized())
+	if err != nil {
+		t.Fatalf("Marshal explicit 0: %v", err)
+	}
+	var roundTrip domain.TimingRules
+	if err := json.Unmarshal(rawOut, &roundTrip); err != nil {
+		t.Fatalf("Unmarshal round-trip 0: %v", err)
+	}
+	if roundTrip.RfSensitivityPct != 0 {
+		t.Fatalf("expected round-trip rfSensitivityPct=0, got %d", roundTrip.RfSensitivityPct)
+	}
+
+	// 2. Gain mapping invariants: 0% -> 18, 25% -> 28, 50% -> 38, 75% -> 48, 100% -> 58.
+	wantGains := map[int]uint8{0: 18, 25: 28, 50: 38, 75: 48, 100: 58}
+	for pct, want := range wantGains {
+		if got := domain.RfSensitivityPctToGainIndex(pct); got != want {
+			t.Fatalf("RfSensitivityPctToGainIndex(%d) = %d, want %d", pct, got, want)
+		}
+	}
+
+	// 3. Per-gate override, pruning when matching global, and pilot-tier stripping.
+	e := NewEngine()
+	zero := 0
+	ovr, err := e.SetGateRules(2, domain.GateRuleOverrides{RfSensitivityPct: &zero})
+	if err != nil {
+		t.Fatalf("SetGateRules(2, 0%%): %v", err)
+	}
+	if ovr.RfSensitivityPct == nil || *ovr.RfSensitivityPct != 0 {
+		t.Fatalf("expected Gate 2 rfSensitivityPct=0 override, got %+v", ovr)
+	}
+	g2 := gateByID(t, e, 2)
+	if eff := e.Rules().ForGate(g2.RuleOverrides); eff.RfSensitivityPct != 0 {
+		t.Fatalf("expected Gate 2 effective sensitivity 0, got %d", eff.RfSensitivityPct)
+	}
+
+	// Pilot overrides must never retain timer-wide RfSensitivityPct.
+	seventyFive := 75
+	pOvr, err := e.SetPilotGateRules(2, 1, domain.GateRuleOverrides{RfSensitivityPct: &seventyFive})
+	if err != nil {
+		t.Fatalf("SetPilotGateRules: %v", err)
+	}
+	if pOvr.RfSensitivityPct != nil || !pOvr.IsEmpty() {
+		t.Fatalf("expected pilot-tier RfSensitivityPct stripped, got %+v", pOvr)
+	}
+
+	// Updating global rules to 0% prunes Gate 2's 0% override automatically.
+	applied := e.SetRules(domain.DefaultTimingRules().WithRfSensitivityPct(0))
+	if applied.RfSensitivityPct != 0 {
+		t.Fatalf("expected global RfSensitivityPct=0, got %d", applied.RfSensitivityPct)
+	}
+	if !gateByID(t, e, 2).RuleOverrides.IsEmpty() {
+		t.Fatalf("expected Gate 2 override pruned when matching global 0%%, got %+v", gateByID(t, e, 2).RuleOverrides)
+	}
+}

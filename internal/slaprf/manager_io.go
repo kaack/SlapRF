@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -826,19 +827,50 @@ func (m *Manager) failWaiters(slot *connSlot, err error) {
 
 const ingestHubChannelsLen = 19
 
-// SendNetChannelsFrame translates a 19-byte `0xC5 0x5E` channel table packet into `NETCHANNELS ...` on connected Hubs.
-// Clearing any temporary Debug console channel/mask override (`CHANNELS RESET`) and ensuring `RF 1` guarantees
-// pilot channel updates from Practice, Races, or Pilots take effect immediately on Hub and Spokes.
-func (m *Manager) SendNetChannelsFrame(pkt19 []byte) {
-	if len(pkt19) < ingestHubChannelsLen || pkt19[0] != 0xC5 || pkt19[1] != 0x5E {
+// SendNetChannelsFrame translates outbound `0xC5 0x5E` channel packets into `NETCHANNELS ...` and
+// `0xC5 0x62` gain packets into `NETGAINS ...` on connected Hubs / USB timers.
+func (m *Manager) SendNetChannelsFrame(pkt []byte) {
+	if len(pkt) >= 5 && pkt[0] == 0xC5 && pkt[1] == ingest.FrameMagicGains {
+		defGain, overrides, ok := ingest.DecodeGainsFrame(pkt)
+		if !ok {
+			return
+		}
+		cmd := fmt.Sprintf("NETGAINS %d", defGain)
+		if len(overrides) > 0 {
+			parts := make([]string, len(overrides))
+			for i, ov := range overrides {
+				parts[i] = fmt.Sprintf("%08X:%d", ov.Fingerprint, ov.Gain)
+			}
+			cmd += " " + strings.Join(parts, ",")
+		}
+		m.sendToAllConnected(cmd)
+		return
+	}
+	if len(pkt) < ingestHubChannelsLen || pkt[0] != 0xC5 || pkt[1] != 0x5E {
 		return
 	}
 	parts := make([]string, 8)
 	for i := 0; i < 8; i++ {
-		freq := binary.LittleEndian.Uint16(pkt19[2+i*2 : 4+i*2])
+		freq := binary.LittleEndian.Uint16(pkt[2+i*2 : 4+i*2])
 		parts[i] = fmt.Sprintf("%d", freq)
 	}
 	m.SendToHub("CHANNELS RESET\nRF 1\nNETCHANNELS " + strings.Join(parts, ","))
+}
+
+func (m *Manager) sendToAllConnected(cmd string) bool {
+	sent := false
+	needAuthFirst := m.traits.HandshakePrefix != nil
+	for i := 0; i < MaxConnections; i++ {
+		s := m.slots[i]
+		s.mu.Lock()
+		isConn := s.port != nil && (!needAuthFirst || !s.probing)
+		s.mu.Unlock()
+		if isConn {
+			_ = m.SendCommand(i, cmd)
+			sent = true
+		}
+	}
+	return sent
 }
 
 // SendToHub sends a console command to every connected Hub (role 1), or to Slot 0 if no slot has
@@ -1823,31 +1855,57 @@ func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, n
 	}
 
 	wantFreqs, wantMask := m.cfg.HubRx.DesiredChannels()
-	if wantMask == 0 {
-		return
-	}
-
-	drifted := false
-	gotMask, hasMask := asInt(msg["chanMask"])
-	if hasMask && gotMask != int(wantMask) {
-		drifted = true
-	}
-	if rfMap, hasRF := msg["rf"].(map[string]any); hasRF {
-		if rfEn, hasEn := rfMap["enabled"].(bool); hasEn && !rfEn {
-			drifted = true
-		}
-	}
-	if rawFreqs, hasFreqs := msg["freqs"].([]any); hasFreqs && len(rawFreqs) == domain.MaxPilotSlots {
-		for i := 0; i < domain.MaxPilotSlots; i++ {
-			if wantFreqs[i] >= 5180 {
-				if gotF, okF := asInt(rawFreqs[i]); !okF || gotF != int(wantFreqs[i]) {
-					drifted = true
+	wantDefGain, wantOverrides := m.cfg.HubRx.DesiredGains()
+	wantHubGain := wantDefGain
+	if fpStr, _ := msg["fp"].(string); len(fpStr) == 8 && len(wantOverrides) > 0 {
+		if parsed, err := strconv.ParseUint(strings.TrimSpace(fpStr), 16, 32); err == nil {
+			for _, ov := range wantOverrides {
+				if ov.Fingerprint == uint32(parsed) {
+					wantHubGain = ov.Gain
 					break
 				}
 			}
 		}
 	}
-	if !drifted {
+
+	gainDrifted := false
+	if rfMap, hasRF := msg["rf"].(map[string]any); hasRF {
+		gainTemp, _ := rfMap["gainTemporary"].(bool)
+		if !gainTemp {
+			if gotGain, hasGain := asInt(rfMap["gain"]); hasGain && gotGain != int(wantHubGain) {
+				gainDrifted = true
+			}
+			if wantDefGain != domain.DefaultRfGainIndex || len(wantOverrides) > 0 {
+				if synced, hasSynced := rfMap["gainSynced"].(bool); hasSynced && !synced {
+					gainDrifted = true
+				}
+			}
+		}
+	}
+
+	drifted := false
+	gotMask, hasMask := asInt(msg["chanMask"])
+	if wantMask != 0 {
+		if hasMask && gotMask != int(wantMask) {
+			drifted = true
+		}
+		if rfMap, hasRF := msg["rf"].(map[string]any); hasRF {
+			if rfEn, hasEn := rfMap["enabled"].(bool); hasEn && !rfEn {
+				drifted = true
+			}
+		}
+		if rawFreqs, hasFreqs := msg["freqs"].([]any); hasFreqs && len(rawFreqs) == domain.MaxPilotSlots {
+			for i := 0; i < domain.MaxPilotSlots; i++ {
+				if wantFreqs[i] >= 5180 {
+					if gotF, okF := asInt(rawFreqs[i]); !okF || gotF != int(wantFreqs[i]) {
+						drifted = true
+						break
+					}
+				}
+			}
+		}
+	}
+	if !drifted && !gainDrifted {
 		return
 	}
 
@@ -1859,9 +1917,15 @@ func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, n
 	slot.lastChanHealMs = nowMs
 	slot.mu.Unlock()
 
-	m.logf("[SlapRF:%s] Hub channel table drifted (got mask=%d freqs=%v, want mask=%d freqs=%v); re-syncing NETCHANNELS",
-		m.tr.Name(), gotMask, msg["freqs"], wantMask, wantFreqs)
-	m.cfg.HubRx.PushActiveChannels()
+	if drifted {
+		m.logf("[SlapRF:%s] Hub channel table drifted (got mask=%d freqs=%v, want mask=%d freqs=%v); re-syncing NETCHANNELS",
+			m.tr.Name(), gotMask, msg["freqs"], wantMask, wantFreqs)
+		m.cfg.HubRx.PushActiveChannels()
+		return
+	}
+	m.logf("[SlapRF:%s] Hub 5.8 GHz gain drifted (want hubGain=%d default=%d overrides=%d); re-syncing NETGAINS",
+		m.tr.Name(), wantHubGain, wantDefGain, len(wantOverrides))
+	m.cfg.HubRx.PushActiveGains()
 }
 
 func (m *Manager) recordKnownConfig(cfg *firmware.TimerReadout) {

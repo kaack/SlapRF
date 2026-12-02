@@ -101,7 +101,7 @@ func IsNode255ScaleMode(m TimingHardwareMode) bool {
 }
 
 // LatestFirmwareVersion is the current XIAO ESP32-C5 SDR timer firmware build (firmware/slaprf).
-const LatestFirmwareVersion = "v0.1.7"
+const LatestFirmwareVersion = "v0.1.8"
 
 // IsValidSlapRFFingerprint reports whether `fp` is a non-zero 8-hex-digit SlapRF board fingerprint.
 func IsValidSlapRFFingerprint(fp string) bool {

@@ -724,8 +724,97 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(raceDrawer.querySelector('[data-tune-beep-mode="enter"]')).not.toBeNull();
       expect(raceDrawer.querySelector('[data-tune-beep-mode="peak"]')).not.toBeNull();
       expect(raceDrawer.querySelector('[data-tune-beep-mode="exit"]')).not.toBeNull();
+      expect(raceDrawer.querySelector('[data-tune-sensitivity]')).not.toBeNull();
     } finally {
       raceChart.destroy();
+    }
+
+    // Verify 5.8 GHz RF Sensitivity slider in All timers vs single-timer override (and hidden for RotorHazard)
+    calls.length = 0;
+    const sensStore = makeStore({
+      pilots: [makePilot(1, { callsign: "OneEye" })],
+      gates: [
+        makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 }),
+        makeGate(2, { name: "T2", role: "SECTOR_GATE", assignedTimerId: 2 }),
+      ],
+    });
+    const sensRoot = mountHtml(`<div style="width: 980px; height: 420px;"></div>`);
+    const sensChart = new PilotRssiChart(sensRoot.firstElementChild as HTMLElement, sensStore, api);
+    try {
+      // Open All timers · Fine-tune -> default 50% · 0 dB
+      sensRoot.querySelector<HTMLElement>('[data-tune-gate="all"]')!.click();
+      const sensDrawer = sensRoot.querySelector<HTMLElement>('[data-slot="tune-drawer"]')!;
+      const globalSlider = sensDrawer.querySelector<HTMLInputElement>("[data-tune-sensitivity]")!;
+      expect(globalSlider).not.toBeNull();
+      expect(globalSlider.value).toBe("50");
+      expect(sensDrawer.querySelector("[data-tune-sens-readout]")!.textContent).toBe("50% · 0 dB");
+
+      // Slide All timers sensitivity to 25% -> readout updates to 25% · -10 dB and calls updateRules
+      globalSlider.value = "25";
+      globalSlider.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(sensDrawer.querySelector("[data-tune-sens-readout]")!.textContent).toBe("25% · -10 dB");
+      globalSlider.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks();
+      const globalSensCall = calls.filter((c) => c.method === "updateRules").pop();
+      expect(globalSensCall).toBeDefined();
+      expect((globalSensCall!.args[0] as { rfSensitivityPct: number }).rfSensitivityPct).toBe(25);
+
+      sensStore.hydrate(
+        makeFullState({
+          pilots: [makePilot(1, { callsign: "OneEye" })],
+          gates: [
+            makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 }),
+            makeGate(2, { name: "T2", role: "SECTOR_GATE", assignedTimerId: 2 }),
+          ],
+          rules: { minLapSec: 5, maxLapSec: 120, minCrossingSec: 0.12, beepOnCross: false, beepMode: "off", rfSensitivityPct: 25 },
+        })
+      );
+      await flushMicrotasks();
+
+      // Focus Gate 2 ("T2") -> inherits 25% · -10 dB, override to 0% -> calls setGateRules(2, { rfSensitivityPct: 0 })
+      sensRoot.querySelector<HTMLButtonElement>('[data-gate-chip="2"]')!.click();
+      const gateSlider = sensDrawer.querySelector<HTMLInputElement>("[data-tune-sensitivity]")!;
+      expect(gateSlider.value).toBe("25");
+      gateSlider.value = "0";
+      gateSlider.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(sensDrawer.querySelector("[data-tune-sens-readout]")!.textContent).toBe("0% · -20 dB");
+      gateSlider.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks();
+      const gateSensCall = calls.filter((c) => c.method === "setGateRules").pop();
+      expect(gateSensCall).toBeDefined();
+      expect(gateSensCall!.args).toEqual([2, { rfSensitivityPct: 0 }]);
+
+      sensStore.hydrate(
+        makeFullState({
+          pilots: [makePilot(1, { callsign: "OneEye" })],
+          gates: [
+            makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 }),
+            makeGate(2, { name: "T2", role: "SECTOR_GATE", assignedTimerId: 2, ruleOverrides: { rfSensitivityPct: 0 } }),
+          ],
+          rules: { minLapSec: 5, maxLapSec: 120, minCrossingSec: 0.12, beepOnCross: false, beepMode: "off", rfSensitivityPct: 25 },
+        })
+      );
+      await flushMicrotasks();
+      expect(sensRoot.querySelector('[data-gate-chip="2"] .channel-custom-icon')).not.toBeNull();
+
+      // Clicking reset-sensitivity clears T2's override back to All timers
+      sensDrawer.querySelector<HTMLButtonElement>('[data-tune-act="reset-sensitivity"]')!.click();
+      await flushMicrotasks();
+      const resetSensCall = calls.filter((c) => c.method === "setGateRules").pop();
+      expect(resetSensCall!.args).toEqual([2, {}]);
+
+      // Non-SlapRF hardware mode hides the 5.8 GHz sensitivity slider
+      sensStore.hydrate(
+        makeFullState({
+          timingHardwareMode: "rotorhazard",
+          pilots: [makePilot(1, { callsign: "OneEye" })],
+          gates: [makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 })],
+        })
+      );
+      await flushMicrotasks();
+      expect(sensDrawer.querySelector("[data-tune-sensitivity]")).toBeNull();
+    } finally {
+      sensChart.destroy();
     }
   });
 

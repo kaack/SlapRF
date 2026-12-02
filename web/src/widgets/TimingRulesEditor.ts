@@ -10,13 +10,17 @@ import {
   gateOverrideBeepMode,
   isAiDetectorActive,
   resolveCrossingBeepMode,
+  resolveRfSensitivityPct,
 } from "../state/selectors";
 import { AppStore } from "../state/store";
 import {
   CrossingBeepMode,
+  DEFAULT_RF_SENSITIVITY_PCT,
   FilterReason,
+  formatRfSensitivityDeltaDb,
   GateRuleKey,
   GateRuleOverrides,
+  isSlapRFMode,
   NumericGateRuleKey,
   TimingRules,
   TrackNode,
@@ -78,6 +82,7 @@ const DEFAULT_RULES: TimingRules = {
   minCrossingSec: 0.12,
   beepOnCross: false,
   beepMode: "off",
+  rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT,
 };
 
 const BEEP_MODES: ReadonlyArray<{ mode: CrossingBeepMode; label: string; title: string }> = [
@@ -111,6 +116,8 @@ export class TimingRulesEditor extends Component {
   private lastMobileDrawerHtml = "";
   private bodyPointerDown = false;
   private deferredRefreshPending = false;
+  private sensPushTimer: number | null = null;
+  private pendingSensitivityPct: number | null = null;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient, opts: TimingRulesEditorOptions = {}) {
     super(el);
@@ -127,6 +134,35 @@ export class TimingRulesEditor extends Component {
         window.clearTimeout(this.mobileDrawerCloseTimer);
         this.mobileDrawerCloseTimer = null;
       }
+      if (this.sensPushTimer !== null) {
+        window.clearTimeout(this.sensPushTimer);
+        this.sensPushTimer = null;
+      }
+    });
+    this.listen(el, "input", (e) => {
+      if (this.isReadOnlyFn()) return;
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
+      const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+      if (!Number.isFinite(pct)) return;
+      target.style.setProperty("--range-pct", `${pct}%`);
+      const cardEl = target.closest<HTMLElement>('[data-tune-card="rfSensitivityPct"]');
+      const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-sens-readout]");
+      if (readoutEl) {
+        readoutEl.textContent = `${pct}% · ${formatRfSensitivityDeltaDb(pct)}`;
+      }
+      const inherited =
+        this.scope === null
+          ? DEFAULT_RF_SENSITIVITY_PCT
+          : resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
+      cardEl?.classList.toggle("is-overridden", pct !== inherited);
+      this.pendingSensitivityPct = pct;
+      if (this.sensPushTimer === null) {
+        this.sensPushTimer = window.setTimeout(() => {
+          this.sensPushTimer = null;
+          this.flushPendingSensitivity();
+        }, 75);
+      }
     });
     try {
       const savedScope = window.localStorage.getItem(RULES_SCOPE_STORAGE_KEY);
@@ -140,6 +176,15 @@ export class TimingRulesEditor extends Component {
     this.listen(el, "change", (e) => {
       if (this.isReadOnlyFn()) return;
       const target = e.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-sensitivity")) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+        if (Number.isFinite(pct)) {
+          this.pendingSensitivityPct = pct;
+          this.flushPendingSensitivity();
+          target.blur();
+        }
+        return;
+      }
       if (target instanceof HTMLInputElement && target.dataset.tuneInput) {
         if (target.value.trim() === "") return;
         const key = target.dataset.tuneInput as NumericGateRuleKey;
@@ -267,6 +312,10 @@ export class TimingRulesEditor extends Component {
           this.resetBeepForCurrentScope();
           return;
         }
+        if (tuneBtn.dataset.tuneAct === "reset-sensitivity") {
+          this.resetSensitivityForCurrentScope();
+          return;
+        }
         if (tuneBtn.dataset.tuneResetKey) {
           void this.resetSingleTuneRule(tuneBtn.dataset.tuneResetKey as NumericGateRuleKey);
           return;
@@ -329,6 +378,11 @@ export class TimingRulesEditor extends Component {
       const beepResetBtn = target.closest<HTMLButtonElement>("[data-beep-reset]");
       if (beepResetBtn) {
         this.resetBeepForCurrentScope();
+        return;
+      }
+      const sensResetBtn = target.closest<HTMLButtonElement>('[data-tune-act="reset-sensitivity"]');
+      if (sensResetBtn) {
+        this.resetSensitivityForCurrentScope();
         return;
       }
       const toggleBtn = target.closest<HTMLButtonElement>("[data-override-toggle]");
@@ -493,6 +547,52 @@ export class TimingRulesEditor extends Component {
     });
   }
 
+  private flushPendingSensitivity(): void {
+    if (this.sensPushTimer !== null) {
+      window.clearTimeout(this.sensPushTimer);
+      this.sensPushTimer = null;
+    }
+    if (this.pendingSensitivityPct === null) return;
+    const pct = this.pendingSensitivityPct;
+    this.pendingSensitivityPct = null;
+    this.setSensitivityForCurrentScope(pct);
+  }
+
+  private setSensitivityForCurrentScope(pct: number): void {
+    if (this.isReadOnlyFn()) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (this.scope === null) {
+      void this.api.updateRules({ ...this.store.rules, rfSensitivityPct: clamped });
+      return;
+    }
+    const curGate = this.store.node(this.scope);
+    if (!curGate) return;
+    const baseSens = resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
+    const nextOvr = { ...this.overridesOf(curGate) };
+    if (clamped === baseSens) {
+      delete nextOvr.rfSensitivityPct;
+    } else {
+      nextOvr.rfSensitivityPct = clamped;
+    }
+    void this.api.setGateRules(this.scope, nextOvr);
+  }
+
+  private resetSensitivityForCurrentScope(): void {
+    if (this.isReadOnlyFn()) return;
+    if (this.scope === null) {
+      void this.api.updateRules({
+        ...this.store.rules,
+        rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT,
+      });
+      return;
+    }
+    const curGate = this.store.node(this.scope);
+    if (!curGate) return;
+    const nextOvr = { ...this.overridesOf(curGate) };
+    delete nextOvr.rfSensitivityPct;
+    void this.api.setGateRules(this.scope, nextOvr);
+  }
+
   private resetBeepForCurrentScope(): void {
     if (this.scope === null) {
       this.optimisticallySelectBeepMode("off");
@@ -626,8 +726,11 @@ export class TimingRulesEditor extends Component {
     const overrides = this.overridesOf(gate);
     const readOnly = this.isReadOnlyFn();
 
+    const hasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const baseSensPct = resolveRfSensitivityPct(r.rfSensitivityPct);
     const globalBeepMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
     let globalOvrCount = globalBeepMode !== "off" ? 1 : 0;
+    if (hasSens && baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT) globalOvrCount++;
     for (const s of RULES) {
       if (Math.abs(r[s.key] - DEFAULT_RULES[s.key]) > 1e-6) globalOvrCount++;
     }
@@ -646,6 +749,13 @@ export class TimingRulesEditor extends Component {
         const ovr = this.overridesOf(p);
         const ovrBeepMode = gateOverrideBeepMode(ovr);
         let n = ovrBeepMode !== undefined && ovrBeepMode !== globalBeepMode ? 1 : 0;
+        if (
+          hasSens &&
+          ovr.rfSensitivityPct !== undefined &&
+          Math.round(ovr.rfSensitivityPct) !== baseSensPct
+        ) {
+          n++;
+        }
         for (const s of RULES) {
           if (ovr[s.key] !== undefined && Math.abs(ovr[s.key]! - r[s.key]) > 1e-6) n++;
         }
@@ -701,6 +811,47 @@ export class TimingRulesEditor extends Component {
         </div>`;
     }).join("");
 
+    const effSensPct = gate && overrides.rfSensitivityPct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(overrides.rfSensitivityPct)))
+      : baseSensPct;
+    const sensOverridden = gate
+      ? overrides.rfSensitivityPct !== undefined && Math.round(overrides.rfSensitivityPct) !== baseSensPct
+      : baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT;
+    const sensResetTitle = gate
+      ? `Reset to All timers (${baseSensPct}%)`
+      : `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`;
+    const sensHelp = gate
+      ? `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateLabel(this.store, gate.gateId))} (inherits ${baseSensPct}%; 2.4 GHz unaffected).`
+      : "Adjusts 5.8 GHz VTX gain (±20 dB). Lower indoors to prevent clipping; 2.4 GHz link unaffected.";
+    const sensRow = hasSens
+      ? `
+        <div class="rule-row is-sensitivity-row ${sensOverridden ? "is-overridden" : ""}" data-tune-card="rfSensitivityPct">
+          <div class="rule-text">
+            <div class="rule-label">5.8 GHz RF sensitivity</div>
+            <div class="rule-help">${sensHelp}</div>
+          </div>
+          <div class="rule-input rule-sens-wrap">
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="5"
+              value="${effSensPct}"
+              style="--range-pct:${effSensPct}%"
+              data-tune-sensitivity
+              aria-label="5.8 GHz RF sensitivity percentage"
+            />
+            ${
+              sensOverridden && !readOnly
+                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(13)}</button>`
+                : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+            }
+          </div>
+        </div>`
+      : "";
+
     const beepRow = gate
       ? this.renderGateBeepRow(gate, r, overrides)
       : this.renderGlobalBeepRow(r);
@@ -719,6 +870,7 @@ export class TimingRulesEditor extends Component {
       </div>
       <form class="rules ${readOnly ? "is-readonly-rules" : ""}">
         <fieldset ${readOnly ? "disabled" : ""} style="border:0;margin:0;padding:0;min-width:0;display:contents">
+          ${sensRow}
           ${rows}
           ${beepRow}
           <div class="rules-foot">${foot}</div>
@@ -749,6 +901,58 @@ export class TimingRulesEditor extends Component {
     const activeOverrides = this.overridesOf(gate);
     const readOnly = this.isReadOnlyFn();
     const disAttr = readOnly ? "disabled" : "";
+
+    const hasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const baseSensPct = resolveRfSensitivityPct(r.rfSensitivityPct);
+    const effSensPct =
+      !isGlobalScope && activeOverrides.rfSensitivityPct !== undefined
+        ? Math.max(0, Math.min(100, Math.round(activeOverrides.rfSensitivityPct)))
+        : baseSensPct;
+    const sensOverridden = isGlobalScope
+      ? baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT
+      : activeOverrides.rfSensitivityPct !== undefined &&
+        Math.round(activeOverrides.rfSensitivityPct) !== baseSensPct;
+    const sensResetTitle = isGlobalScope
+      ? `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`
+      : `Reset to All timers (${baseSensPct}%)`;
+    const sensCardHtml = hasSens
+      ? `
+      <div class="scope-tune-card is-sens-card ${sensOverridden ? "is-overridden" : ""}" data-tune-card="rfSensitivityPct">
+        <div class="scope-tune-card-info">
+          <div class="scope-tune-card-title-row">
+            <span class="scope-tune-card-label">RF sensitivity</span>
+            ${
+              sensOverridden
+                ? `<span class="scope-tune-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>`
+                : ""
+            }
+          </div>
+          <div class="scope-tune-card-help">Adjusts 5.8 GHz VTX receive gain (±20 dB; 2.4 GHz link unaffected).</div>
+        </div>
+        <div class="scope-tune-card-controls is-sens-controls">
+          <div class="scope-tune-sens-stack">
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="5"
+              value="${effSensPct}"
+              style="--range-pct:${effSensPct}%"
+              data-tune-sensitivity
+              aria-label="RF sensitivity percentage"
+              ${disAttr}
+            />
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
+          </div>
+          ${
+            sensOverridden && !readOnly
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(13)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
 
     const globalBeepMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
     const gateOvrBeepMode = gateOverrideBeepMode(activeOverrides);
@@ -863,6 +1067,7 @@ export class TimingRulesEditor extends Component {
         </div>
       </div>
       <div class="scope-tune-grid">
+        ${sensCardHtml}
         ${cardsHtml}
         ${beepCardHtml}
       </div>`;
@@ -1060,6 +1265,9 @@ export class TimingRulesEditor extends Component {
     }
     if (prevOvr.beepOnCross !== undefined) {
       overrides.beepOnCross = prevOvr.beepOnCross;
+    }
+    if (prevOvr.rfSensitivityPct !== undefined) {
+      overrides.rfSensitivityPct = prevOvr.rfSensitivityPct;
     }
     for (const spec of RULES) {
       const v = data.get(spec.key);

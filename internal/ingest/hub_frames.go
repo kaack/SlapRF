@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,10 +23,13 @@ const (
 	FrameMagicChannels byte = 0x5E // 19-byte active pilot channel table (0 = disabled slot)
 	FrameMagicWindow   byte = 0x60 // Variable-length 0.5 dB sliding-window recorder frame
 	FrameMagicSingle   byte = 0x61 // 16-byte 0.5 dB single-sample frame
+	FrameMagicGains    byte = 0x62 // Variable-length 5.8 GHz LNA/VGA gain table (default + per-FP overrides)
 
 	SingleFrameLen    int = 16
 	HelloFrameLen     int = 36
 	ChannelsFrameLen  int = 19 // magic0, magic1, 8 x uint16 LE freqs, crc8
+	GainsHeaderLen    int = 4  // magic0, magic1, defaultGain, overrideCount
+	MaxGainOverrides  int = 8
 	windowHeaderLen   int = 7  // magic0, magic1, slot, sample_count, battery_mv (2), noise_floor
 	SlidingWindowSize int = 4  // Firmware window; frames may carry up to MaxWindowSamples
 	MaxWindowSamples  int = firmware.MaxWindowSamples
@@ -75,6 +79,7 @@ type HubFrameDecoder struct {
 	isSim       bool
 	outFn       func([]byte)
 	lastChanHex string
+	lastGainHex string
 	slots       map[uint8]slotInfo
 	lastHello   map[uint8]helloInfo
 	seenSeq     map[uint8]uint8  // timerID -> last ingested 8-bit sample seq_num
@@ -198,6 +203,7 @@ func (r *HubFrameDecoder) Reset() {
 	r.lastArrival = make(map[uint8]uint64)
 	r.timelines = make(map[uint8]*tsTracker)
 	r.lastChanHex = ""
+	r.lastGainHex = ""
 	r.mu.Unlock()
 	lg.Debugf("%s Decoder state reset", tag)
 }
@@ -216,6 +222,7 @@ func (r *HubFrameDecoder) ClearSlotBindings() {
 	r.lastArrival = make(map[uint8]uint64)
 	r.timelines = make(map[uint8]*tsTracker)
 	r.lastChanHex = ""
+	r.lastGainHex = ""
 	r.mu.Unlock()
 	lg.Debugf("%s Cleared TDMA slot-to-timerID bindings", tag)
 }
@@ -232,12 +239,13 @@ func (r *HubFrameDecoder) OnDetectionFiltered(domain.FilteredDetection) {}
 // OnLapCompleted implements tracker.EventSubscriber.
 func (r *HubFrameDecoder) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary) {}
 
-// OnConfigUpdated pushes the active pilot channel table to the Hub Timer whenever pilots are
-// enabled/disabled or their channels change.
+// OnConfigUpdated pushes the active pilot channel table and 5.8 GHz sensitivity gains to the Hub
+// Timer whenever pilots, gates, or timing rules change.
 func (r *HubFrameDecoder) OnConfigUpdated(pilots []domain.PilotSlot, _ []domain.TrackGate) {
 	if r.SurveyActive() {
 		return // Sent when the survey ends
 	}
+	r.pushActiveGainsToHub(false)
 	freqs, _ := tracker.ComputeActivePilotChannels(pilots)
 	r.sendChannelsToHub(freqs)
 }
@@ -246,6 +254,7 @@ func (r *HubFrameDecoder) pushActiveChannelsToHub() {
 	if r.engine == nil {
 		return
 	}
+	r.pushActiveGainsToHub(true)
 	if r.SurveyActive() {
 		r.sendChannelsToHub(RacebandMHz, true)
 		return
@@ -254,9 +263,68 @@ func (r *HubFrameDecoder) pushActiveChannelsToHub() {
 	r.sendChannelsToHub(freqs, true)
 }
 
-// PushActiveChannels immediately pushes the current active pilot channel table to the Hub.
+// PushActiveChannels immediately pushes the current active pilot channel table (and any non-default
+// 5.8 GHz sensitivity gains) to the Hub.
 func (r *HubFrameDecoder) PushActiveChannels() {
 	r.pushActiveChannelsToHub()
+}
+
+// PushActiveGains immediately pushes the current 5.8 GHz sensitivity gain table to the Hub.
+func (r *HubFrameDecoder) PushActiveGains() {
+	r.pushActiveGainsToHub(true)
+}
+
+// DesiredGains returns the resolved 5.8 GHz default gain index (18..58) and sorted per-fingerprint
+// gain overrides for the active track.
+func (r *HubFrameDecoder) DesiredGains() (uint8, []TimerGainOverride) {
+	if r.engine == nil {
+		return domain.DefaultRfGainIndex, nil
+	}
+	defGain, fpMap := r.engine.DesiredTimerGains()
+	if len(fpMap) == 0 {
+		return defGain, nil
+	}
+	overrides := make([]TimerGainOverride, 0, len(fpMap))
+	for fp, g := range fpMap {
+		overrides = append(overrides, TimerGainOverride{Fingerprint: fp, Gain: g})
+	}
+	sort.Slice(overrides, func(i, j int) bool {
+		return overrides[i].Fingerprint < overrides[j].Fingerprint
+	})
+	if len(overrides) > MaxGainOverrides {
+		overrides = overrides[:MaxGainOverrides]
+	}
+	return defGain, overrides
+}
+
+func (r *HubFrameDecoder) pushActiveGainsToHub(force bool) {
+	if r.engine == nil {
+		return
+	}
+	defGain, overrides := r.DesiredGains()
+	isDefault := defGain == domain.DefaultRfGainIndex && len(overrides) == 0
+	pkt := EncodeGainsFrame(defGain, overrides)
+	hexStr := strings.ToUpper(hex.EncodeToString(pkt))
+
+	r.mu.Lock()
+	if isDefault && r.lastGainHex == "" {
+		r.mu.Unlock()
+		return
+	}
+	if !force && r.lastGainHex == hexStr {
+		r.mu.Unlock()
+		return
+	}
+	r.lastGainHex = hexStr
+	outFn := r.outFn
+	lg := r.appLog
+	tag := r.logTagLocked()
+	r.mu.Unlock()
+
+	lg.Debugf("%s Pushing 5.8 GHz gain table to Hub: default=%d overrides=%d", tag, defGain, len(overrides))
+	if outFn != nil {
+		outFn(pkt)
+	}
 }
 
 // DesiredChannels returns the 8-slot 5.8 GHz frequency table (MHz, or 0 for disabled slots) and
@@ -774,6 +842,58 @@ func silenceRSSI(rssi *[domain.MaxPilotPoolSize]float32) {
 	for i := range rssi {
 		rssi[i] = -127
 	}
+}
+
+// TimerGainOverride maps a 32-bit board fingerprint to an explicit 5.8 GHz LNA/VGA gain index.
+type TimerGainOverride struct {
+	Fingerprint uint32
+	Gain        uint8
+}
+
+// EncodeGainsFrame builds the outbound 0xC5 0x62 gain table frame (`[0xC5, 0x62, defaultGain, count, (fp_u32_le, gain_u8)*count, crc8]`).
+func EncodeGainsFrame(defaultGain uint8, overrides []TimerGainOverride) []byte {
+	sorted := append([]TimerGainOverride(nil), overrides...)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].Fingerprint < sorted[j].Fingerprint
+	})
+	if len(sorted) > MaxGainOverrides {
+		sorted = sorted[:MaxGainOverrides]
+	}
+	pkt := make([]byte, GainsHeaderLen+5*len(sorted)+1)
+	pkt[0] = FrameMagic0
+	pkt[1] = FrameMagicGains
+	pkt[2] = defaultGain
+	pkt[3] = uint8(len(sorted))
+	for i, ov := range sorted {
+		off := GainsHeaderLen + i*5
+		binary.LittleEndian.PutUint32(pkt[off:off+4], ov.Fingerprint)
+		pkt[off+4] = ov.Gain
+	}
+	pkt[len(pkt)-1] = xorCRC(pkt[:len(pkt)-1])
+	return pkt
+}
+
+// DecodeGainsFrame parses a `0xC5 0x62` gain table frame.
+func DecodeGainsFrame(pkt []byte) (uint8, []TimerGainOverride, bool) {
+	if len(pkt) < GainsHeaderLen+1 || pkt[0] != FrameMagic0 || pkt[1] != FrameMagicGains {
+		return 0, nil, false
+	}
+	count := int(pkt[3])
+	if count > MaxGainOverrides || len(pkt) != GainsHeaderLen+5*count+1 || !validCRC8(pkt) {
+		return 0, nil, false
+	}
+	var overrides []TimerGainOverride
+	if count > 0 {
+		overrides = make([]TimerGainOverride, count)
+		for i := 0; i < count; i++ {
+			off := GainsHeaderLen + i*5
+			overrides[i] = TimerGainOverride{
+				Fingerprint: binary.LittleEndian.Uint32(pkt[off : off+4]),
+				Gain:        pkt[off+4],
+			}
+		}
+	}
+	return pkt[2], overrides, true
 }
 
 // EncodeChannelsFrame builds the 19-byte active pilot channel table frame (0xC5 0x5E) sent to

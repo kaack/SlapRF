@@ -78,6 +78,9 @@ uint32_t slaprf_ms_since_hub_beacon(void);
 /** Spoke only: copy out the 6-byte Wi-Fi STA MAC of the Hub whose sync beacon was heard. */
 bool slaprf_hub_beacon_mac(uint8_t out_mac[6]);
 
+/** Spoke only: Hub sync beacon's 5.8 GHz gain index for TDMA `slot` (2..7), or SLAPRF_RF58_DEFAULT_GAIN (38). */
+uint8_t slaprf_spoke_beacon_gain(uint8_t slot);
+
 /** Broadcast an ESP-NOW frame. */
 void espnow_send(const void *frame, uint32_t len);
 
@@ -89,11 +92,21 @@ int espnow_poll(void *buf, uint32_t cap);
 
 /* ---- 5.8 GHz sensing ------------------------------------------------------------------------ */
 
+#define SLAPRF_RF58_DEFAULT_GAIN 38
+#define SLAPRF_RF58_MIN_GAIN     12
+#define SLAPRF_RF58_MAX_GAIN     68
+
 /**
  * Prepare the 5 GHz raw-capture engine (forced gain, band calibration, boot capture check).
  * Call once after slaprf_init_2g4_radio(). Returns false if the boot capture check failed.
  */
 bool slaprf_rf58_init(void);
+
+/** Set the forced 5.8 GHz LNA/VGA receive gain index (clamped to [12, gain_max]). */
+void slaprf_rf58_set_gain(int gain_index);
+
+/** Current forced 5.8 GHz LNA/VGA receive gain index (default 38). */
+int slaprf_rf58_get_gain(void);
 
 /** Leave the 2.4 GHz link for a sweep: transmitter off, radio onto the 5 GHz band. */
 void slaprf_rf58_enter(void);
@@ -191,6 +204,15 @@ void slaprf_diag_set_net_channels(const uint16_t freqs[8]);
 
 /** Copy out the network-synced pilot channel table if one has been received from the laptop/Hub. */
 bool slaprf_diag_get_net_channels(uint16_t out_freqs[8]);
+
+/**
+ * Hub only: copy out resolved 5.8 GHz gain indices for Spoke TDMA slots 2..7 (`out_gains[0..5]`).
+ * Returns true if any slot differs from SLAPRF_RF58_DEFAULT_GAIN (38).
+ */
+bool slaprf_diag_get_spoke_slot_gains(uint8_t out_gains[6]);
+
+/** Spoke only: apply 5.8 GHz gain received from the Hub's sync beacon unless overridden locally. */
+void slaprf_diag_apply_spoke_beacon_gain(uint8_t gain);
 
 /** False while the Debug page has switched the 5.8 GHz receiver off (RF 0). */
 bool slaprf_diag_rf_enabled(void);

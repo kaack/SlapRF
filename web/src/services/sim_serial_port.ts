@@ -37,6 +37,9 @@ interface SimTimerFirmwareState {
   board?: string;
   defaultAnt: "ceramic" | "external";
   antOverride?: "ceramic" | "external";
+  rfGain: number;
+  rfGainTemporary: boolean;
+  rfGainSynced: boolean;
 }
 
 type SimStoreWindow = Window & {
@@ -289,6 +292,9 @@ function getOrCreateFwState(timerId: number): SimTimerFirmwareState {
       aboveThr: [false, false, false, false, false, false, false, false],
       lastSamplePerfMs: performance.now(),
       defaultAnt: "ceramic",
+      rfGain: 38,
+      rfGainTemporary: false,
+      rfGainSynced: false,
     };
     fwStateByTimerId.set(timerId, st);
   }
@@ -895,8 +901,11 @@ export class SimulatedSerialPort implements SerialPortLike {
       rf: {
         ok: true,
         enabled: st.rfEnabled,
-        gain: 6,
-        gainMax: 7,
+        gain: st.rfGain,
+        defaultGain: 38,
+        gainTemporary: st.rfGainTemporary,
+        gainSynced: st.rfGainSynced,
+        gainMax: 80,
         floorDb: desc.noiseFloorDbm || -92.0,
       },
       chip: {
@@ -1366,6 +1375,76 @@ export class SimulatedSerialPort implements SerialPortLike {
       } else {
         this.emitJson({ t: "err", msg: "expected 8 frequencies in 5180..5945 MHz" });
       }
+      return;
+    }
+
+    if (upper.startsWith("NETGAINS")) {
+      const rest = cmd.slice(8).trim();
+      const tokens = rest.split(/\s+/).filter(Boolean);
+      const defVal = Number(tokens[0]);
+      if (!Number.isFinite(defVal)) {
+        this.emitJson({ t: "err", msg: "NETGAINS needs <default_gain> [FP:gain,...]" });
+        return;
+      }
+      const clampGain = (v: number) => Math.max(12, Math.min(68, Math.round(v)));
+      const defGain = clampGain(defVal);
+      const overrides = new Map<string, number>();
+      if (tokens.length > 1) {
+        const pairs = tokens.slice(1).join("").split(",").filter(Boolean);
+        for (const pair of pairs) {
+          const [fpPart, gPart] = pair.split(":");
+          const gv = Number(gPart);
+          if (fpPart && Number.isFinite(gv)) {
+            overrides.set(fpPart.trim().toUpperCase(), clampGain(gv));
+          }
+        }
+      }
+      for (const td of listSimulatedTimers()) {
+        const peerSt = getOrCreateFwState(td.timerId);
+        const eff = overrides.get(td.fingerprint.toUpperCase()) ?? defGain;
+        peerSt.rfGain = eff;
+        peerSt.rfGainTemporary = false;
+        peerSt.rfGainSynced = true;
+      }
+      this.emitJson({
+        t: "ok",
+        cmd: "netgains",
+        gain: st.rfGain,
+        defaultGain: defGain,
+        overrides: overrides.size,
+      });
+      openSimPorts.forEach((p) => p.emitStatus());
+      return;
+    }
+
+    if (upper === "GAIN" || upper === "GAIN?" || upper.startsWith("GAIN ")) {
+      const arg = upper.replace(/^GAIN\??\s*/, "").trim();
+      if (!arg) {
+        this.emitJson({
+          t: "ok",
+          cmd: "gain",
+          gain: st.rfGain,
+          defaultGain: 38,
+          temporary: st.rfGainTemporary,
+        });
+        return;
+      }
+      if (arg === "RESET") {
+        st.rfGain = 38;
+        st.rfGainTemporary = false;
+        this.emitJson({ t: "ok", cmd: "gain", gain: st.rfGain, temporary: false });
+        this.emitStatus();
+        return;
+      }
+      const gv = Number(arg);
+      if (!Number.isFinite(gv) || gv < 12 || gv > 68) {
+        this.emitJson({ t: "err", msg: "GAIN needs 12..68 or RESET" });
+        return;
+      }
+      st.rfGain = Math.round(gv);
+      st.rfGainTemporary = true;
+      this.emitJson({ t: "ok", cmd: "gain", gain: st.rfGain, temporary: true });
+      this.emitStatus();
       return;
     }
 

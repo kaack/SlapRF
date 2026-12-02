@@ -1527,12 +1527,29 @@ export interface StatusResponse {
 export type CrossingBeepMode = "off" | "enter" | "peak" | "exit";
 
 /** Guardrails applied to every RF detection before it counts (see internal/domain/rules.go). */
+export const DEFAULT_RF_SENSITIVITY_PCT = 50;
+export const DEFAULT_RF_GAIN_INDEX = 38;
+
+/** Maps user-facing 0..100% 5.8 GHz sensitivity linearly onto hardware gain index 18..58 (50% -> 38). */
+export function rfSensitivityPctToGainIndex(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number.isFinite(pct) ? pct : DEFAULT_RF_SENSITIVITY_PCT)));
+  return 18 + Math.floor((clamped * 40 + 50) / 100);
+}
+
+/** Formats the 5.8 GHz gain offset in dB relative to 50% (index 38), e.g. "0 dB", "-10 dB", "+8 dB". */
+export function formatRfSensitivityDeltaDb(pct: number): string {
+  const delta = rfSensitivityPctToGainIndex(pct) - DEFAULT_RF_GAIN_INDEX;
+  if (delta === 0) return "0 dB";
+  return delta > 0 ? `+${delta} dB` : `${delta} dB`;
+}
+
 export interface TimingRules {
   minLapSec: number;
   maxLapSec: number;
   minCrossingSec: number;
   beepOnCross?: boolean;
   beepMode?: CrossingBeepMode;
+  rfSensitivityPct?: number;
 }
 
 /** Numeric detection/timing rules overridable per gate or per (gate, pilot). */
@@ -1543,6 +1560,7 @@ export type GateRuleKey = NumericGateRuleKey;
 export type GateRuleOverrides = Partial<Record<NumericGateRuleKey, number>> & {
   beepOnCross?: boolean;
   beepMode?: CrossingBeepMode;
+  rfSensitivityPct?: number;
 };
 
 export type FilterReason = "SPIKE" | "MIN_LAP" | "LAP_TOO_LONG" | "OUT_OF_ORDER";

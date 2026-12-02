@@ -41,6 +41,10 @@ static volatile bool s_is_hub;
 static volatile int64_t s_last_beacon_us;
 static uint8_t s_hub_beacon_mac[6];
 static volatile bool s_has_hub_beacon_mac;
+static volatile uint8_t s_beacon_spoke_gains[6] = {
+    SLAPRF_RF58_DEFAULT_GAIN, SLAPRF_RF58_DEFAULT_GAIN, SLAPRF_RF58_DEFAULT_GAIN,
+    SLAPRF_RF58_DEFAULT_GAIN, SLAPRF_RF58_DEFAULT_GAIN, SLAPRF_RF58_DEFAULT_GAIN,
+};
 static esp_netif_t *s_sta_netif;
 
 static inline uint8_t clean_hub_group(uint8_t g) {
@@ -229,7 +233,7 @@ static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data,
         return;
     }
     if (data[1] == BEACON_MAGIC_1) {
-        if ((len != 5 && len != 21) || data[3] != s_hub_group) {
+        if ((len != 5 && len != 21 && len != 27) || data[3] != s_hub_group) {
             return; // Mismatched beacon format or belongs to another Hub group (H1/H2/H3)
         }
         if (s_is_hub) {
@@ -247,12 +251,23 @@ static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data,
             memcpy(s_hub_beacon_mac, info->src_addr, 6);
             s_has_hub_beacon_mac = true;
         }
-        if (len == 21) {
+        if (len == 21 || len == 27) {
             uint16_t freqs[8];
             for (int i = 0; i < 8; i++) {
                 freqs[i] = (uint16_t)(data[4 + i * 2] | ((uint16_t)data[5 + i * 2] << 8));
             }
-            slaprf_diag_set_net_channels(freqs);
+            if (len == 21 || freqs[0] != 0xFFFFU) {
+                slaprf_diag_set_net_channels(freqs);
+            }
+        }
+        if (len == 27) {
+            for (int i = 0; i < 6; i++) {
+                s_beacon_spoke_gains[i] = data[20 + i];
+            }
+        } else {
+            for (int i = 0; i < 6; i++) {
+                s_beacon_spoke_gains[i] = SLAPRF_RF58_DEFAULT_GAIN;
+            }
         }
         return;
     }
@@ -326,8 +341,28 @@ void slaprf_forward_to_laptop(const void *frame, uint32_t len) {
 
 void slaprf_broadcast_hub_sync_beacon(uint8_t seq) {
     const uint8_t grp = s_hub_group;
-    uint16_t net_freqs[8];
-    if (slaprf_diag_get_net_channels(net_freqs)) {
+    uint16_t net_freqs[8] = {0};
+    const bool has_chans = slaprf_diag_get_net_channels(net_freqs);
+    uint8_t spoke_gains[6];
+    if (slaprf_diag_get_spoke_slot_gains(spoke_gains)) {
+        uint8_t b[27];
+        b[0] = BEACON_MAGIC_0;
+        b[1] = BEACON_MAGIC_1;
+        b[2] = seq;
+        b[3] = grp;
+        for (int i = 0; i < 8; i++) {
+            const uint16_t f = has_chans ? net_freqs[i] : (i == 0 ? 0xFFFFU : 0U);
+            b[4 + i * 2] = (uint8_t)(f & 0xFF);
+            b[5 + i * 2] = (uint8_t)((f >> 8) & 0xFF);
+        }
+        for (int i = 0; i < 6; i++) {
+            b[20 + i] = spoke_gains[i];
+        }
+        b[26] = xor8(b, 26);
+        esp_now_send(BROADCAST_MAC, b, sizeof(b));
+        return;
+    }
+    if (has_chans) {
         uint8_t b[21];
         b[0] = BEACON_MAGIC_0;
         b[1] = BEACON_MAGIC_1;
@@ -380,6 +415,13 @@ bool slaprf_hub_beacon_mac(uint8_t out_mac[6]) {
     }
     memcpy(out_mac, s_hub_beacon_mac, 6);
     return true;
+}
+
+uint8_t slaprf_spoke_beacon_gain(uint8_t slot) {
+    if (slot < 2 || slot > 7) {
+        return SLAPRF_RF58_DEFAULT_GAIN;
+    }
+    return s_beacon_spoke_gains[slot - 2];
 }
 
 void espnow_send(const void *frame, uint32_t len) {

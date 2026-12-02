@@ -42,6 +42,7 @@ func (e *Engine) SetGateRules(gateID uint8, overrides domain.GateRuleOverrides) 
 // copy-on-write on `PilotRuleOverrides`.
 func (e *Engine) SetPilotGateRules(gateID uint8, slotIndex int, overrides domain.GateRuleOverrides) (domain.GateRuleOverrides, error) {
 	overrides = overrides.Normalized()
+	overrides.RfSensitivityPct = nil
 	e.mu.Lock()
 	idx := -1
 	for i := range e.gates {

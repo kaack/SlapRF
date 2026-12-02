@@ -1487,16 +1487,38 @@ export class TimerConsole {
   }
 
   /**
-   * Decodes a 19-byte active pilot channel table frame (0xC5 0x5E + 8x uint16 LE + crc8) and
-   * forwards it over USB serial via `NETCHANNELS f0,f1,...,f7` when connected to a Hub.
+   * Decodes outbound Hub packets from WASM:
+   * - `0xC5 0x5E` (19 bytes): active pilot channel table -> `NETCHANNELS f0,...,f7`
+   * - `0xC5 0x62` (5 + 5*N bytes): 5.8 GHz sensitivity gains -> `NETGAINS <def> [FP:gain,...]`
    */
-  public sendNetChannelsFromPacket(pkt19: Uint8Array): void {
-    if (!this.connected || pkt19.byteLength < 19 || pkt19[0] !== 0xc5 || pkt19[1] !== 0x5e) {
+  public sendNetChannelsFromPacket(pkt: Uint8Array): void {
+    if (!this.connected || pkt.byteLength < 5 || pkt[0] !== 0xc5) {
+      return;
+    }
+    if (pkt[1] === 0x62) {
+      const defGain = pkt[2];
+      const count = pkt[3];
+      if (count > 8 || pkt.byteLength !== 5 + count * 5) {
+        return;
+      }
+      const parts: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const off = 4 + i * 5;
+        const fp =
+          (pkt[off] | (pkt[off + 1] << 8) | (pkt[off + 2] << 16) | (pkt[off + 3] << 24)) >>> 0;
+        const gain = pkt[off + 4];
+        parts.push(`${fp.toString(16).toUpperCase().padStart(8, "0")}:${gain}`);
+      }
+      const cmd = parts.length > 0 ? `NETGAINS ${defGain} ${parts.join(",")}` : `NETGAINS ${defGain}`;
+      void this.send(cmd).catch(() => undefined);
+      return;
+    }
+    if (pkt.byteLength < 19 || pkt[1] !== 0x5e) {
       return;
     }
     const freqs: number[] = [];
     for (let i = 0; i < 8; i++) {
-      freqs.push(pkt19[2 + i * 2] | (pkt19[3 + i * 2] << 8));
+      freqs.push(pkt[2 + i * 2] | (pkt[3 + i * 2] << 8));
     }
     void this.send(`NETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
   }

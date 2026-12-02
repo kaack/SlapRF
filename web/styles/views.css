@@ -3980,6 +3980,65 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   gap: 6px;
 }
 
+.rule-row.is-sensitivity-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rule-input.rule-sens-wrap {
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.scope-tune-sens-slider {
+  width: 148px;
+  min-width: 120px;
+  flex: 0 0 148px;
+}
+.scope-tune-sens-val {
+  min-width: 82px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.scope-tune-card.is-sens-card {
+  grid-column: 1 / -1;
+}
+.scope-tune-card-controls.is-sens-controls {
+  gap: 4px;
+}
+.scope-tune-sens-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 130px;
+  flex: 0 0 130px;
+}
+.scope-tune-sens-stack .scope-tune-sens-slider {
+  width: 130px;
+  min-width: 130px;
+  flex: 0 0 auto;
+  height: 20px;
+}
+.scope-tune-sens-stack .scope-tune-sens-val {
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.15;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+@media (max-width: 860px) {
+  .rule-input.rule-sens-wrap {
+    max-width: none;
+    justify-content: flex-start;
+  }
+}
+
 .beep-mode-seg.scope-tune-seg {
   height: 30px;
   padding: 2px;

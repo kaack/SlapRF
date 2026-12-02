@@ -1543,6 +1543,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 	pilots := inp.Pilots
 	gates := inp.Gates
 	detected := inp.Detected
+	rules := inp.Rules
 	hwMode := inp.HWMode
 	isLapRFMode := domain.IsLapRFMode(hwMode)
 	isRHMode := domain.IsRotorHazardMode(hwMode)
@@ -2063,6 +2064,8 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		if battMv == 0 {
 			battMv = 4100
 		}
+		gateEffRules := rules.ForGate(gate.RuleOverrides)
+		gainDeltaDb := domain.RfGainIndexDeltaDb(gateEffRules.RfSensitivityPct)
 
 		for slotIdx := 0; slotIdx < len(pilots) && slotIdx < domain.MaxPilotPoolSize && slotIdx < len(s.pilotStates); slotIdx++ {
 			noise := float32((s.rng.Float64() - 0.5) * 2.2)
@@ -2093,9 +2096,9 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			dist3D := math.Sqrt(dx*dx + alt*alt)
 
 			// Free-space + ground multipath 5.8 GHz RSSI model:
-			// Peak inside gate (~1.25m) reaches ~ -26 dBm; drops by ~23.5 dB per decade of distance
+			// Peak inside gate (~1.25m) reaches ~ -26 dBm at 50% sensitivity (gain 38); shifts by (gain - 38) dB.
 			multipathRipple := math.Sin(dx*2.7)*1.8 + math.Cos(dx*1.3)*1.2
-			sigDbm := -24.5 - 23.5*math.Log10(dist3D) + multipathRipple + float64(noise)
+			sigDbm := -24.5 - 23.5*math.Log10(dist3D) + multipathRipple + gainDeltaDb + float64(noise)
 			if sigDbm < float64(floor) {
 				sigDbm = float64(floor) + float64(noise)*0.5
 			}
@@ -2118,6 +2121,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 	// Gate-less timers (the Hub or an unassigned Spoke) also sweep 5.8 GHz in their TDMA slot,
 	// identical to a timer assigned to a gate (the engine records their telemetry on DetectedTimer
 	// and only scores crossings while they are assigned to a gate).
+	unassignedGainDeltaDb := domain.RfGainIndexDeltaDb(rules.RfSensitivityPct)
 	for _, d := range detected {
 		if assignedSet[d.TimerID] || s.poweredOffTimers[d.TimerID] {
 			continue
@@ -2150,7 +2154,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			}
 			dist3D := math.Sqrt(dx*dx + alt*alt)
 			multipathRipple := math.Sin(dx*2.7)*1.8 + math.Cos(dx*1.3)*1.2
-			sigDbm := -24.5 - 23.5*math.Log10(dist3D) + multipathRipple + float64(noise)
+			sigDbm := -24.5 - 23.5*math.Log10(dist3D) + multipathRipple + unassignedGainDeltaDb + float64(noise)
 			if sigDbm < float64(floor) {
 				sigDbm = float64(floor) + float64(noise)*0.5
 			}

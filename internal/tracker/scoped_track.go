@@ -806,6 +806,7 @@ func (e *Engine) PracticePilotGateRules(sessionID string, gateID uint8, slotInde
 
 func (e *Engine) SetPracticePilotGateRules(sessionID string, gateID uint8, slotIndex int, overrides domain.GateRuleOverrides) (domain.GateRuleOverrides, error) {
 	overrides = overrides.Normalized()
+	overrides.RfSensitivityPct = nil
 	e.mu.Lock()
 	e.ensureEventStateInitializedLocked()
 	e.ensurePracticeStateInitializedLocked()
@@ -1161,6 +1162,7 @@ func (e *Engine) RacePilotGateRules(raceID string, gateID uint8, slotIndex int) 
 
 func (e *Engine) SetRacePilotGateRules(raceID string, gateID uint8, slotIndex int, overrides domain.GateRuleOverrides) (domain.GateRuleOverrides, error) {
 	overrides = overrides.Normalized()
+	overrides.RfSensitivityPct = nil
 	e.mu.Lock()
 	e.ensureEventStateInitializedLocked()
 	e.syncActiveRaceToEventLocked()

@@ -241,7 +241,7 @@ static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data,
         return;
     }
     if (data[1] == BEACON_MAGIC_1) {
-        if ((len == 5 || len == 21) && data[3] == s_hub_group) {
+        if ((len == 5 || len == 21 || len == 27) && data[3] == s_hub_group) {
             s_rx_beacons++;
         }
         return; // BLE image is always a Hub: never overwrite link RSSI or channel table from foreign beacons
@@ -317,8 +317,28 @@ void slaprf_forward_to_laptop(const void *frame, uint32_t len) {
 
 void slaprf_broadcast_hub_sync_beacon(uint8_t seq) {
     const uint8_t grp = s_hub_group;
-    uint16_t net_freqs[8];
-    if (slaprf_diag_get_net_channels(net_freqs)) {
+    uint16_t net_freqs[8] = {0};
+    const bool has_chans = slaprf_diag_get_net_channels(net_freqs);
+    uint8_t spoke_gains[6];
+    if (slaprf_diag_get_spoke_slot_gains(spoke_gains)) {
+        uint8_t b[27];
+        b[0] = BEACON_MAGIC_0;
+        b[1] = BEACON_MAGIC_1;
+        b[2] = seq;
+        b[3] = grp;
+        for (int i = 0; i < 8; i++) {
+            const uint16_t f = has_chans ? net_freqs[i] : (i == 0 ? 0xFFFFU : 0U);
+            b[4 + i * 2] = (uint8_t)(f & 0xFF);
+            b[5 + i * 2] = (uint8_t)((f >> 8) & 0xFF);
+        }
+        for (int i = 0; i < 6; i++) {
+            b[20 + i] = spoke_gains[i];
+        }
+        b[26] = xor8(b, 26);
+        esp_now_send(BROADCAST_MAC, b, sizeof(b));
+        return;
+    }
+    if (has_chans) {
         uint8_t b[21];
         b[0] = BEACON_MAGIC_0;
         b[1] = BEACON_MAGIC_1;
@@ -355,6 +375,11 @@ bool slaprf_hub_beacon_mac(uint8_t out_mac[6]) {
     }
     memcpy(out_mac, s_hub_beacon_mac, 6);
     return true;
+}
+
+uint8_t slaprf_spoke_beacon_gain(uint8_t slot) {
+    (void)slot;
+    return SLAPRF_RF58_DEFAULT_GAIN;
 }
 
 void espnow_send(const void *frame, uint32_t len) {

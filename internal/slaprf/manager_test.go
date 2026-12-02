@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"testing"
+	"time"
 
 	"slaprf/internal/domain"
 	"slaprf/internal/firmware"
@@ -119,5 +120,81 @@ func TestHealHubChannelsIfDrifted(t *testing.T) {
 	mgr.healHubChannelsIfDrifted(slot0, driftedStatus, 17_000)
 	if len(pushed) != 2 {
 		t.Fatalf("expected second heal after 1500 ms when still drifted, got %d pushes", len(pushed))
+	}
+}
+
+type captureSerialPort struct {
+	tx []string
+}
+
+func (p *captureSerialPort) Read([]byte) (int, error)    { return 0, nil }
+func (p *captureSerialPort) Write(b []byte) (int, error) { p.tx = append(p.tx, string(b)); return len(b), nil }
+func (p *captureSerialPort) Close() error                { return nil }
+func (p *captureSerialPort) SetDTR(bool) error           { return nil }
+func (p *captureSerialPort) SetRTS(bool) error                    { return nil }
+func (p *captureSerialPort) SetReadTimeout(time.Duration) error   { return nil }
+func (p *captureSerialPort) ResetInputBuffer() error              { return nil }
+
+func TestSendNetGainsFrameAndDriftHeal(t *testing.T) {
+	eng := tracker.NewRealEngine()
+	hubRx := ingest.NewHubFrameDecoder(eng)
+	mgr := NewManager(Config{
+		Transport: stubTransport{},
+		Timers:    NewKnownTimerRegistry(nil),
+		Engine:    eng,
+		HubRx:     hubRx,
+	})
+	defer mgr.Close()
+	mgr.SetActive(true, false)
+
+	port := &captureSerialPort{}
+	mgr.slots[0].mu.Lock()
+	mgr.slots[0].port = port
+	mgr.slots[0].lastStatus = map[string]any{"role": 1, "fp": "EFE44224"}
+	mgr.slots[0].mu.Unlock()
+
+	hubRx.BindSlotHello(1, "EFE44224", true, 100, "H1")
+	hubRx.BindSlotHello(2, "53E049F7", false, 100, "T1")
+	var spokeID uint8
+	for _, dt := range eng.DetectedTimersSnapshot() {
+		if dt.Fingerprint == "53E049F7" {
+			spokeID = dt.TimerID
+		}
+	}
+	g, err := eng.AddGate("Gate 2", spokeID)
+	if err != nil {
+		t.Fatalf("AddGate: %v", err)
+	}
+
+	port.tx = nil
+	eng.SetRules(domain.DefaultTimingRules().WithRfSensitivityPct(25))
+	pct75 := 75
+	if _, err := eng.SetGateRules(g.GateID, domain.GateRuleOverrides{RfSensitivityPct: &pct75}); err != nil {
+		t.Fatalf("SetGateRules: %v", err)
+	}
+	if len(port.tx) < 2 {
+		t.Fatalf("expected NETGAINS writes, got %v", port.tx)
+	}
+	if got, want := port.tx[len(port.tx)-1], "NETGAINS 28 53E049F7:48\n"; got != want {
+		t.Fatalf("NETGAINS command = %q, want %q", got, want)
+	}
+
+	// Simulate Hub rebooting back to gain=38, gainSynced=false (with matching chanMask=15) -> drift check re-pushes NETGAINS.
+	port.tx = nil
+	mgr.healHubChannelsIfDrifted(mgr.slots[0], map[string]any{
+		"role":           1,
+		"fp":             "EFE44224",
+		"scanLive":       false,
+		"freqsTemporary": false,
+		"chanMask":       15,
+		"rf": map[string]any{
+			"enabled":       true,
+			"gain":          38,
+			"gainTemporary": false,
+			"gainSynced":    false,
+		},
+	}, 30_000)
+	if len(port.tx) != 1 || port.tx[0] != "NETGAINS 28 53E049F7:48\n" {
+		t.Fatalf("expected rebooted Hub gain self-heal push, got %v", port.tx)
 	}
 }

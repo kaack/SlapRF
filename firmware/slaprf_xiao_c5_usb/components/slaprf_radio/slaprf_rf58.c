@@ -88,7 +88,7 @@ __attribute__((weak)) int cmd_parse(void *arg) {
 
 // Calibration from relative band power (LSB^2, dB) to dBm at gain index 38.
 // Gain 38 provides ~8 dB lower front-end noise figure than gain 30 while keeping the ADC floor near -90.5 dBm.
-#define DEFAULT_GAIN_INDEX  38
+#define DEFAULT_GAIN_INDEX  SLAPRF_RF58_DEFAULT_GAIN
 #define DBM_OFFSET          (-89.0f)
 
 #define REG32(a) (*(volatile uint32_t *)(a))
@@ -103,7 +103,7 @@ static int s_cur_ckgen_idx = -1;
 static volatile int s_last_sub_passes;
 static int s_gain_max_seen;
 static float s_floor_db;
-static int s_gain = DEFAULT_GAIN_INDEX;
+static volatile int s_gain = DEFAULT_GAIN_INDEX;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 /**
@@ -570,6 +570,23 @@ bool slaprf_rf58_init(void) {
     ESP_LOGW(TAG, "boot check: direct=%d gain_field=%lu gain=%d max=%lu floor=%.1f dBm (raw %.1f dB)",
              s_ready, (unsigned long)gain_field, s_gain, (unsigned long)gain_max, s_floor_db, floor_db);
     return s_ready;
+}
+
+void slaprf_rf58_set_gain(int gain_index) {
+    int hi = s_gain_max_seen > 0 ? s_gain_max_seen : SLAPRF_RF58_MAX_GAIN;
+    if (hi > SLAPRF_RF58_MAX_GAIN) {
+        hi = SLAPRF_RF58_MAX_GAIN;
+    }
+    if (gain_index < SLAPRF_RF58_MIN_GAIN) {
+        gain_index = SLAPRF_RF58_MIN_GAIN;
+    } else if (gain_index > hi) {
+        gain_index = hi;
+    }
+    s_gain = gain_index;
+}
+
+int slaprf_rf58_get_gain(void) {
+    return s_gain;
 }
 
 void slaprf_rf58_info(bool *ok, int *gain, int *gain_max, float *floor_db) {

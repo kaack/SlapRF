@@ -508,10 +508,25 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 		return evalErr == nil && ok == true, evalErr
 	})
 
-	// Click All pilots -> capture All timers · Fine-tune screenshot
+	// Click All pilots -> verify 5.8 GHz RF sensitivity slider is inside All timers · Fine-tune and lower to 25% (-10 dB)
 	if err := h.Page.Locator(`.practice-mobile-signals-panel [data-practice-sig-pilot="all"]`).First().Click(); err != nil {
 		t.Fatalf("click All pilots pill: %v", err)
 	}
+	sensSlider := h.Page.Locator(`.scope-tune-drawer:not(.is-track-rules-drawer) input[data-tune-sensitivity]`).First()
+	if _, err := sensSlider.Evaluate(`el => {
+		el.value = "25";
+		el.dispatchEvent(new Event("input", { bubbles: true }));
+		el.dispatchEvent(new Event("change", { bubbles: true }));
+	}`, nil); err != nil {
+		t.Fatalf("set All timers sensitivity to 25%%: %v", err)
+	}
+	h.WaitUntil("All timers sensitivity updates to 25% · -10 dB", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const ro = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer) [data-tune-sens-readout]');
+			return Boolean(ro && (ro.textContent || "").includes("25% · -10 dB"));
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
 	h.MilestoneScreenshot("desktop-signals-all-pilots-all-timers-finetune")
 
 	// Check 2 specific pilots via checkboxes, select timer 1, and override Minimum lap time on timer 1
@@ -568,4 +583,55 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 		return evalErr == nil && ok == true, evalErr
 	})
 	h.MilestoneScreenshot("mobile-signals-two-checked-pilots")
+	if err := h.Page.SetViewportSize(390, 1020); err != nil {
+		t.Fatalf("resize to mobile 390x1020: %v", err)
+	}
+	if err := h.Page.Locator(`.practice-mobile-signals-panel .channel-mobile-action-btn.is-tune[data-tune-gate="all"]`).First().Click(); err != nil {
+		t.Fatalf("open mobile All timers Fine-tune drawer: %v", err)
+	}
+	h.WaitUntil("mobile Fine-tune drawer displays RF sensitivity slider at 25% · -10 dB", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const drawer = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			const ro = drawer && drawer.querySelector('[data-tune-sens-readout]');
+			return Boolean(drawer && !drawer.classList.contains('is-mobile-closed') && ro && (ro.textContent || "").includes("25% · -10 dB"));
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
+	// Reset sensitivity back to 50% on mobile and verify exact pixel alignment with steppers below
+	if err := h.Page.Locator(`.scope-tune-drawer:not(.is-track-rules-drawer) [data-tune-act="reset-sensitivity"]`).First().Click(); err != nil {
+		t.Fatalf("click mobile reset-sensitivity: %v", err)
+	}
+	h.WaitUntil("mobile RF sensitivity resets to 50% · 0 dB and aligns with controls below", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const drawer = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			if (!drawer) return false;
+			const card = drawer.querySelector('.scope-tune-card.is-sens-card');
+			const titleRow = card && card.querySelector('.scope-tune-card-title-row');
+			const slider = card && card.querySelector('[data-tune-sensitivity]');
+			const readout = card && card.querySelector('[data-tune-sens-readout]');
+			const stepper = drawer.querySelector('.scope-tune-stepper');
+			if (!card || !titleRow || !slider || !readout || !stepper) return false;
+			if (!(readout.textContent || "").includes("50% · 0 dB")) return false;
+			const cardR = card.getBoundingClientRect();
+			const titleR = titleRow.getBoundingClientRect();
+			const sliderR = slider.getBoundingClientRect();
+			const readoutR = readout.getBoundingClientRect();
+			const stepR = stepper.getBoundingClientRect();
+			const sliderMidX = sliderR.left + sliderR.width / 2;
+			const stepMidX = stepR.left + stepR.width / 2;
+			const readoutMidX = readoutR.left + readoutR.width / 2;
+			const cardMidY = cardR.top + cardR.height / 2;
+			const titleMidY = titleR.top + titleR.height / 2;
+			return (
+				Math.abs(sliderMidX - stepMidX) <= 2 &&
+				Math.abs(readoutMidX - sliderMidX) <= 2 &&
+				readoutR.top >= sliderR.bottom - 3 &&
+				sliderR.width > stepR.width &&
+				sliderR.width <= stepR.width + 24 &&
+				Math.abs(titleMidY - cardMidY) <= 3
+			);
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
+	h.MilestoneScreenshot("mobile-signals-finetune-sensitivity-drawer")
 }

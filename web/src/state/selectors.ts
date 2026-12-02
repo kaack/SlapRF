@@ -444,6 +444,14 @@ export function gateOverrideBeepMode(
   return undefined;
 }
 
+/** Normalizes a 5.8 GHz sensitivity percentage (0..100, default 50, preserving explicit 0). */
+export function resolveRfSensitivityPct(pct?: number | null): number {
+  if (typeof pct === "number" && Number.isFinite(pct)) {
+    return Math.max(0, Math.min(100, Math.round(pct)));
+  }
+  return 50;
+}
+
 /** Resolves Tier 2 rules at `gateId`: Global rules + Gate-wide overrides (all pilots at this timer). */
 export function gateRulesAt(store: AppStore, gateId: number): TimingRules {
   const base = store.rules;
@@ -454,16 +462,22 @@ export function gateRulesAt(store: AppStore, gateId: number): TimingRules {
   const baseMode = resolveCrossingBeepMode(base.beepMode, base.beepOnCross);
   const ovrMode = gateOverrideBeepMode(o);
   const effMode = ovrMode !== undefined ? ovrMode : baseMode;
+  const baseSens = resolveRfSensitivityPct(base.rfSensitivityPct);
+  const effSens =
+    typeof o.rfSensitivityPct === "number" && Number.isFinite(o.rfSensitivityPct)
+      ? Math.max(0, Math.min(100, Math.round(o.rfSensitivityPct)))
+      : baseSens;
   return {
     minLapSec,
     maxLapSec: Math.max(rawMax, minLapSec + 5),
     minCrossingSec: o.minCrossingSec ?? base.minCrossingSec,
     beepOnCross: effMode !== "off",
     beepMode: effMode,
+    rfSensitivityPct: effSens,
   };
 }
 
-/** Resolves Tier 3 rules for `(gateId, slotIndex)`: Global -> Gate-wide -> Pilot-at-Gate overrides (beepMode inherits strictly from Track: All timers -> Gate-wide). */
+/** Resolves Tier 3 rules for `(gateId, slotIndex)`: Global -> Gate-wide -> Pilot-at-Gate overrides (beepMode and rfSensitivityPct inherit strictly from Track: All timers -> Gate-wide). */
 export function pilotGateRulesAt(store: AppStore, gateId: number, slotIndex: number): TimingRules {
   const gateEff = gateRulesAt(store, gateId);
   const po = pilotGateOverridesAt(store.node(gateId), slotIndex);
@@ -476,6 +490,7 @@ export function pilotGateRulesAt(store: AppStore, gateId: number, slotIndex: num
     minCrossingSec: po.minCrossingSec ?? gateEff.minCrossingSec,
     beepOnCross: effMode !== "off",
     beepMode: effMode,
+    rfSensitivityPct: resolveRfSensitivityPct(gateEff.rfSensitivityPct),
   };
 }
 

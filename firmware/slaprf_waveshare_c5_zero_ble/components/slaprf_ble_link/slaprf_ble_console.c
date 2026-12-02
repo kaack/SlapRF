@@ -200,6 +200,19 @@ static uint16_t s_net_chan_mhz[8];
 static uint16_t s_net_raw_freqs[8];
 static volatile uint8_t s_net_chan_mask = 0xFF;
 
+typedef struct {
+    uint32_t fp;
+    uint8_t  gain;
+} net_fp_gain_t;
+
+static volatile bool s_has_net_gains;
+static volatile uint8_t s_net_default_gain = SLAPRF_RF58_DEFAULT_GAIN;
+static net_fp_gain_t s_net_fp_gains[8];
+static volatile uint8_t s_net_fp_gain_count;
+static volatile uint8_t s_console_gain_override; // 0 = none; >0 = temporary console `GAIN <n>`
+static volatile uint8_t s_spoke_beacon_gain;     // 0 = none
+static portMUX_TYPE s_gain_mux = portMUX_INITIALIZER_UNLOCKED;
+
 static volatile bool s_scan_pending;
 static uint16_t s_scan_start, s_scan_stop, s_scan_step;
 
@@ -585,7 +598,7 @@ static void send_status(void) {
                      "\"label\":\"%s\",\"uptimeMs\":%lld,\"reset\":\"%s\",\"boots\":%lu,"
                      "\"heapFree\":%lu,\"heapMin\":%lu,"
                      "\"sweepHz\":%u,\"sweeps\":%lu,\"sweepUs\":%lu,\"sweepUsMax\":%lu,\"sweepBudgetUs\":%lu,"
-                     "\"rf\":{\"ok\":%s,\"enabled\":%s,\"gain\":%d,\"gainMax\":%d,\"floorDb\":%.1f,\"subPasses\":%d,\"rfHz\":%d},"
+                     "\"rf\":{\"ok\":%s,\"enabled\":%s,\"gain\":%d,\"defaultGain\":%d,\"gainTemporary\":%s,\"gainSynced\":%s,\"gainMax\":%d,\"floorDb\":%.1f,\"subPasses\":%d,\"rfHz\":%d},"
                      "\"chip\":{\"model\":\"%s\",\"rev\":\"v%d.%d\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"flashMB\":%lu},"
                      "\"net\":{\"mode\":\"%s\",\"stations\":%d},\"link\":{\"rssi\":%d,\"rate\":%u,\"fmt\":%u,\"beacons\":%lu,\"data\":%lu,\"tx\":\"%s\",\"txPowerDbm\":%.2f,\"saved\":%s},"
                      "\"channel\":%u,\"slot\":%u,\"scanLive\":%s,\"freqsTemporary\":%s,\"chanMask\":%u,\"freqs\":[",
@@ -597,7 +610,10 @@ static void send_status(void) {
                      (unsigned long)esp_get_minimum_free_heap_size(), s_sweep_hz, (unsigned long)s_sweeps,
                      (unsigned long)s_sweep_us_last, (unsigned long)s_sweep_us_max, (unsigned long)s_sweep_budget_us,
                      rf_ok ? "true" : "false",
-                     s_rf_enabled ? "true" : "false", gain, gain_max, floor_db, sub_passes, sub_passes * (int)s_sweep_hz,
+                     s_rf_enabled ? "true" : "false", gain, SLAPRF_RF58_DEFAULT_GAIN,
+                     s_console_gain_override != 0 ? "true" : "false",
+                     s_has_net_gains ? "true" : "false",
+                     gain_max, floor_db, sub_passes, sub_passes * (int)s_sweep_hz,
                      chip.model == CHIP_ESP32C5 ? "ESP32-C5" : "ESP32", chip.revision / 100, chip.revision % 100,
                      mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], (unsigned long)(s_flash_bytes / (1024 * 1024)),
                      mode_name, stas.num, (int)lk_rssi, (unsigned)lk_rate, (unsigned)lk_fmt, (unsigned long)lk_beacons,
@@ -888,6 +904,165 @@ static void handle_netchannels(const char *args) {
     tx_line("@{\"t\":\"ok\",\"cmd\":\"netchannels\"}\n");
 }
 
+static uint8_t clamp_gain_u8(long v) {
+    if (v < SLAPRF_RF58_MIN_GAIN) return SLAPRF_RF58_MIN_GAIN;
+    if (v > SLAPRF_RF58_MAX_GAIN) return SLAPRF_RF58_MAX_GAIN;
+    return (uint8_t)v;
+}
+
+static uint8_t resolve_fp_gain_locked(uint32_t fp) {
+    if (fp != 0 && (fp & 0xFFFFFF00UL) != 0x53504B00UL) {
+        const uint8_t n = s_net_fp_gain_count;
+        for (uint8_t i = 0; i < n && i < 8; i++) {
+            if (s_net_fp_gains[i].fp == fp) {
+                return s_net_fp_gains[i].gain;
+            }
+        }
+    }
+    return s_net_default_gain;
+}
+
+static int apply_effective_local_gain(void) {
+    const uint32_t own_fp = s_cfg ? own_fingerprint() : 0;
+    uint8_t want = SLAPRF_RF58_DEFAULT_GAIN;
+    portENTER_CRITICAL(&s_gain_mux);
+    if (s_console_gain_override != 0) {
+        want = s_console_gain_override;
+    } else if (s_has_net_gains) {
+        want = resolve_fp_gain_locked(own_fp);
+    } else if (s_spoke_beacon_gain != 0) {
+        want = s_spoke_beacon_gain;
+    }
+    portEXIT_CRITICAL(&s_gain_mux);
+
+    const int prev = slaprf_rf58_get_gain();
+    slaprf_rf58_set_gain((int)want);
+    const int applied = slaprf_rf58_get_gain();
+    if (applied != prev) {
+        for (int i = 0; i < 8; i++) {
+            s_floor_q4[i] = FLOOR_UNSET;
+        }
+    }
+    return applied;
+}
+
+bool slaprf_diag_get_spoke_slot_gains(uint8_t out_gains[6]) {
+    bool any_non_default = false;
+    portENTER_CRITICAL(&s_gain_mux);
+    for (int i = 0; i < 6; i++) {
+        const uint8_t g = resolve_fp_gain_locked(s_peer_spokes[i].fp);
+        if (out_gains != NULL) {
+            out_gains[i] = g;
+        }
+        if (g != SLAPRF_RF58_DEFAULT_GAIN) {
+            any_non_default = true;
+        }
+    }
+    portEXIT_CRITICAL(&s_gain_mux);
+    return any_non_default;
+}
+
+void slaprf_diag_apply_spoke_beacon_gain(uint8_t gain) {
+    const uint8_t clean = clamp_gain_u8((long)gain);
+    if (s_spoke_beacon_gain == clean && s_console_gain_override == 0 && !s_has_net_gains &&
+        slaprf_rf58_get_gain() == (int)clean) {
+        return;
+    }
+    portENTER_CRITICAL(&s_gain_mux);
+    s_spoke_beacon_gain = clean;
+    portEXIT_CRITICAL(&s_gain_mux);
+    apply_effective_local_gain();
+}
+
+static void handle_netgains(const char *args) {
+    while (*args == ' ') args++;
+    char *end = NULL;
+    long def_v = strtol(args, &end, 10);
+    if (end == args) {
+        tx_line("@{\"t\":\"err\",\"msg\":\"NETGAINS needs <default_gain> [FP:gain,...]\"}\n");
+        return;
+    }
+    const uint8_t def_gain = clamp_gain_u8(def_v);
+    net_fp_gain_t parsed[8] = {{0}};
+    uint8_t cnt = 0;
+    const char *p = end;
+    while (*p == ' ' || *p == ',') p++;
+    while (*p && cnt < 8) {
+        char *fp_end = NULL;
+        const unsigned long fp = strtoul(p, &fp_end, 16);
+        if (fp_end == p || *fp_end != ':') {
+            tx_line("@{\"t\":\"err\",\"msg\":\"NETGAINS override format is <FP_HEX>:<gain>\"}\n");
+            return;
+        }
+        char *g_end = NULL;
+        const long gv = strtol(fp_end + 1, &g_end, 10);
+        if (g_end == fp_end + 1) {
+            tx_line("@{\"t\":\"err\",\"msg\":\"NETGAINS override needs numeric gain\"}\n");
+            return;
+        }
+        if (fp != 0) {
+            parsed[cnt].fp = (uint32_t)fp;
+            parsed[cnt].gain = clamp_gain_u8(gv);
+            cnt++;
+        }
+        p = g_end;
+        while (*p == ',' || *p == ' ') p++;
+    }
+
+    portENTER_CRITICAL(&s_gain_mux);
+    s_net_default_gain = def_gain;
+    memcpy(s_net_fp_gains, parsed, sizeof(s_net_fp_gains));
+    s_net_fp_gain_count = cnt;
+    s_has_net_gains = true;
+    s_console_gain_override = 0;
+    portEXIT_CRITICAL(&s_gain_mux);
+
+    const int eff = apply_effective_local_gain();
+    char reply[96];
+    snprintf(reply, sizeof(reply),
+             "@{\"t\":\"ok\",\"cmd\":\"netgains\",\"gain\":%d,\"defaultGain\":%u,\"overrides\":%u}\n",
+             eff, (unsigned)def_gain, (unsigned)cnt);
+    tx_line(reply);
+}
+
+static void handle_gain(const char *args) {
+    while (*args == ' ' || *args == '?') args++;
+    if (*args == '\0') {
+        char reply[96];
+        snprintf(reply, sizeof(reply),
+                 "@{\"t\":\"ok\",\"cmd\":\"gain\",\"gain\":%d,\"defaultGain\":%d,\"temporary\":%s}\n",
+                 slaprf_rf58_get_gain(), SLAPRF_RF58_DEFAULT_GAIN,
+                 s_console_gain_override != 0 ? "true" : "false");
+        tx_line(reply);
+        return;
+    }
+    if (strncmp(args, "RESET", 5) == 0 || strncmp(args, "reset", 5) == 0) {
+        portENTER_CRITICAL(&s_gain_mux);
+        s_console_gain_override = 0;
+        portEXIT_CRITICAL(&s_gain_mux);
+        const int eff = apply_effective_local_gain();
+        char reply[96];
+        snprintf(reply, sizeof(reply),
+                 "@{\"t\":\"ok\",\"cmd\":\"gain\",\"gain\":%d,\"temporary\":false}\n", eff);
+        tx_line(reply);
+        return;
+    }
+    char *end = NULL;
+    const long v = strtol(args, &end, 10);
+    if (end == args || v < SLAPRF_RF58_MIN_GAIN || v > SLAPRF_RF58_MAX_GAIN) {
+        tx_line("@{\"t\":\"err\",\"msg\":\"GAIN needs 12..68 or RESET\"}\n");
+        return;
+    }
+    portENTER_CRITICAL(&s_gain_mux);
+    s_console_gain_override = (uint8_t)v;
+    portEXIT_CRITICAL(&s_gain_mux);
+    const int eff = apply_effective_local_gain();
+    char reply[96];
+    snprintf(reply, sizeof(reply),
+             "@{\"t\":\"ok\",\"cmd\":\"gain\",\"gain\":%d,\"temporary\":true}\n", eff);
+    tx_line(reply);
+}
+
 /**
  * Streams one Hub frame to the laptop as a compact binary record on the USB serial link:
  *
@@ -954,6 +1129,10 @@ static void handle_command(char *line) {
         }
     } else if (strncmp(line, "NETCHANNELS", 11) == 0) {
         handle_netchannels(line + 11);
+    } else if (strncmp(line, "NETGAINS", 8) == 0) {
+        handle_netgains(line + 8);
+    } else if (strncmp(line, "GAIN", 4) == 0 && (line[4] == '\0' || line[4] == ' ' || line[4] == '?')) {
+        handle_gain(line + 4);
     } else if (strncmp(line, "LIVE ", 5) == 0) {
         s_live = line[5] == '2' ? 2 : line[5] == '1' ? 1 : 0;
         if (s_live) memset(s_hits, 0, sizeof(s_hits)); // Don't report hits counted while paused
@@ -1217,7 +1396,7 @@ bool slaprf_ble_take_hello_due(void) {
 
 static void console_task(void *arg) {
     (void)arg;
-    char line[96];
+    char line[160];
     size_t len = 0;
     uint8_t rx[64];
     for (;;) {
@@ -1243,7 +1422,7 @@ static void console_task(void *arg) {
 
 /** BLE RX bytes (runs in slaprf_ble_link's RX task): reassemble lines across GATT writes. */
 static void ble_rx(const uint8_t *data, size_t n) {
-    static char line[96];
+    static char line[160];
     static size_t len = 0;
     for (size_t i = 0; i < n; i++) {
         const uint8_t ch = data[i];
