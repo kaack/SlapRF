@@ -143,9 +143,10 @@ export class TimingRulesEditor extends Component {
       if (this.isReadOnlyFn()) return;
       const target = e.target;
       if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
-      const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
-      if (!Number.isFinite(pct)) return;
-      target.style.setProperty("--range-pct", `${pct}%`);
+      const rawPct = Math.max(0, Math.min(100, Number(target.value)));
+      if (!Number.isFinite(rawPct)) return;
+      const pct = Math.round(rawPct);
+      target.style.setProperty("--range-pct", `${rawPct}%`);
       const cardEl = target.closest<HTMLElement>('[data-tune-card="rfSensitivityPct"]');
       const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-sens-readout]");
       if (readoutEl) {
@@ -419,8 +420,8 @@ export class TimingRulesEditor extends Component {
         this.render();
       }
     });
-    // Prevent background status/telemetry refreshes from replacing bodyEl.innerHTML between pointerdown and click.
-    this.listen(this.bodyEl, "pointerdown", () => {
+    // Prevent background status/telemetry refreshes from replacing innerHTML while dragging or clicking.
+    this.listen(el, "pointerdown", () => {
       this.bodyPointerDown = true;
     });
     const releaseBodyPointer = () => {
@@ -838,7 +839,7 @@ export class TimingRulesEditor extends Component {
                 class="scope-tune-sens-slider"
                 min="0"
                 max="100"
-                step="5"
+                step="any"
                 value="${effSensPct}"
                 style="--range-pct:${effSensPct}%"
                 data-tune-sensitivity
@@ -939,7 +940,7 @@ export class TimingRulesEditor extends Component {
               class="scope-tune-sens-slider"
               min="0"
               max="100"
-              step="5"
+              step="any"
               value="${effSensPct}"
               style="--range-pct:${effSensPct}%"
               data-tune-sensitivity

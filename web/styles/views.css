@@ -4006,8 +4006,8 @@ input[type="range"].scope-tune-sens-slider {
   margin: 0;
 }
 input[type="range"].scope-tune-sens-slider::-webkit-slider-runnable-track {
-  height: 12px;
-  border-radius: 6px;
+  height: 10px;
+  border-radius: 999px;
   border: 1px solid var(--border-strong);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.42);
   background:
@@ -4030,9 +4030,9 @@ input[type="range"].scope-tune-sens-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 18px;
-  height: 20px;
+  height: 18px;
   margin-top: -5px;
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--text);
   border: 2px solid var(--surface-2);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border-strong);
@@ -4045,21 +4045,21 @@ input[type="range"].scope-tune-sens-slider:active::-webkit-slider-thumb {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--btn-hover-border);
 }
 input[type="range"].scope-tune-sens-slider::-moz-range-track {
-  height: 12px;
-  border-radius: 6px;
+  height: 10px;
+  border-radius: 999px;
   border: 1px solid var(--border-strong);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.42);
   background: var(--bg);
 }
 input[type="range"].scope-tune-sens-slider::-moz-range-progress {
-  height: 12px;
-  border-radius: 6px 0 0 6px;
+  height: 10px;
+  border-radius: 999px 0 0 999px;
   background: #2f3643;
 }
 input[type="range"].scope-tune-sens-slider::-moz-range-thumb {
   width: 18px;
-  height: 20px;
-  border-radius: 5px;
+  height: 18px;
+  border-radius: 50%;
   background: var(--text);
   border: 2px solid var(--surface-2);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border-strong);
@@ -4098,9 +4098,8 @@ html[data-theme="light"] input[type="range"].scope-tune-sens-slider::-moz-range-
 .scope-tune-sens-val {
   min-width: 0;
   text-align: center;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 12.5px;
+  font-weight: 400;
   color: var(--text);
   white-space: nowrap;
 }
@@ -4137,14 +4136,14 @@ html[data-theme="light"] input[type="range"].scope-tune-sens-slider::-moz-range-
   width: 100%;
   text-align: center;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.2;
   margin-top: 0;
   margin-bottom: 5px;
   color: var(--text);
 }
 .rule-sens-wrap .scope-tune-sens-stack .scope-tune-sens-val {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 @media (max-width: 860px) {
   .rule-input.rule-sens-wrap {

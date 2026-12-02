@@ -860,9 +860,10 @@ export class PilotRssiChart extends Component {
     this.listen(this.tuneDrawerEl, "input", (e) => {
       const target = e.target;
       if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
-      const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
-      if (!Number.isFinite(pct)) return;
-      target.style.setProperty("--range-pct", `${pct}%`);
+      const rawPct = Math.max(0, Math.min(100, Number(target.value)));
+      if (!Number.isFinite(rawPct)) return;
+      const pct = Math.round(rawPct);
+      target.style.setProperty("--range-pct", `${rawPct}%`);
       const cardEl = target.closest<HTMLElement>('[data-tune-card="rfSensitivityPct"]');
       const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-sens-readout]");
       if (readoutEl) {
@@ -5852,7 +5853,7 @@ export class PilotRssiChart extends Component {
               class="scope-tune-sens-slider"
               min="0"
               max="100"
-              step="5"
+              step="any"
               value="${effSensPct}"
               style="--range-pct:${effSensPct}%"
               data-tune-sensitivity
@@ -5883,7 +5884,7 @@ export class PilotRssiChart extends Component {
               class="scope-tune-sens-slider"
               min="0"
               max="100"
-              step="5"
+              step="any"
               value="${effSensPct}"
               style="--range-pct:${effSensPct}%"
               data-tune-sensitivity
