@@ -488,9 +488,9 @@ export class PilotRssiChart extends Component {
           .join(",");
   }
 
-  /** True when a single timer is selected and the chart lines lock has been unlocked. */
+  /** True when a single timer is selected so its right-edge Enter/Exit threshold pills can be dragged (works live without pausing or unlocking!). */
   private get canEditLines(): boolean {
-    return !this.chartLinesLocked && this.focus !== null && !this.store.isHistoricalTrack;
+    return this.focus !== null && !this.store.isHistoricalTrack;
   }
 
   /** Pilot slots targeted by threshold edits: all pilots when on "All", otherwise the selected pilot. */
@@ -1620,6 +1620,7 @@ export class PilotRssiChart extends Component {
       if (this.tagDrag) {
         const { gateId, kind, dbm } = this.tagDrag;
         this.tagDrag = null;
+        this.syncDragReadout(null);
         const prev = kind === "enter" ? this.thresholdOf(gateId).dbm : this.exitThresholdOf(gateId).dbm;
         const forceSyncMixed = this.isMultiPilotMode && this.multiPilotThresholdSummary(gateId).mixed;
         if (dbm !== prev || forceSyncMixed) void this.saveManual(gateId, kind, dbm);
@@ -1906,7 +1907,7 @@ export class PilotRssiChart extends Component {
 
   private updateAutoY(start: number, end: number, slots: number[]): void {
     this.syncHardwareModeScale();
-    if (!this.autoY) return;
+    if (!this.autoY || this.tagDrag !== null) return;
     const isLapRF = this.isLapRF;
     const isRH = this.isRH;
     let minD = Infinity;
@@ -4243,6 +4244,15 @@ export class PilotRssiChart extends Component {
             : gLbl;
         this.syncDragReadout(readout);
       }
+    } else if (this.tagDrag) {
+      const gLbl = this.labelOfGate(this.tagDrag.gateId);
+      const kindLbl = this.isLapRF
+        ? "Thresh"
+        : this.tagDrag.kind === "enter"
+          ? "Enter"
+          : "Exit";
+      const suffix = this.isMultiPilotMode ? " (all pilots)" : "";
+      this.syncDragReadout(`${gLbl} · ${kindLbl} ${this.tagDrag.dbm}${this.unitSuffix}${suffix}`);
     } else {
       if (this.lastDragReadoutText !== null) {
         this.syncDragReadout(null);
@@ -4675,7 +4685,7 @@ export class PilotRssiChart extends Component {
     if (overlayEl) {
       const showOverlay =
         this.shownGates.length > 0 &&
-        (!this.isMultiPilotMode || this.focus !== null) &&
+        !this.isMultiPilotMode &&
         (this.contextMode === "practice" || !this.store.isHistoricalTrack);
       const overlaySig = `${showOverlay ? 1 : 0}:${this.isMultiPilotMode ? 1 : 0}:${this.selectedGatesKey}:${this.chartLinesLocked ? 1 : 0}:${this.addCrossingArmed ? 1 : 0}:${this.isAiDetectorMode ? 1 : 0}`;
       if (overlaySig !== this.lastOverlayActionsSig) {
@@ -4687,12 +4697,12 @@ export class PilotRssiChart extends Component {
           if (this.focus !== null) {
             const gName = gateLabel(this.store, this.focus);
             if (addBtn) {
-              addBtn.hidden = this.isMultiPilotMode;
+              addBtn.hidden = false;
               addBtn.disabled = this.chartLinesLocked;
               addBtn.className = "scope-chart-action-btn";
               addBtn.removeAttribute("aria-pressed");
               const addTitle = this.chartLinesLocked
-                ? `Unlock chart lines to add ${gName} crossings`
+                ? `Unlock crossing lines to add ${gName} crossings`
                 : `Add ${gName} crossing`;
               addBtn.title = addTitle;
               addBtn.setAttribute("aria-label", addTitle);
@@ -4700,13 +4710,9 @@ export class PilotRssiChart extends Component {
             if (lockBtn) {
               lockBtn.className = `scope-chart-action-btn ${this.chartLinesLocked ? "is-locked" : "is-unlocked"}`;
               lockBtn.setAttribute("aria-pressed", String(!this.chartLinesLocked));
-              const lockTitle = this.isMultiPilotMode
-                ? this.chartLinesLocked
-                  ? `Unlock ${gName} threshold lines for all pilots`
-                  : `Lock ${gName} threshold lines`
-                : this.chartLinesLocked
-                  ? `Unlock ${gName} threshold and crossing lines`
-                  : `Lock ${gName} threshold and crossing lines`;
+              const lockTitle = this.chartLinesLocked
+                ? `Unlock ${gName} crossing lines`
+                : `Lock ${gName} crossing lines`;
               lockBtn.title = lockTitle;
               lockBtn.setAttribute("aria-label", lockTitle);
               lockBtn.innerHTML = this.chartLinesLocked ? icons.lock(14) : icons.unlock(14);
@@ -4951,17 +4957,13 @@ export class PilotRssiChart extends Component {
         const baseText = isLapRF
           ? `${whoLabel}: Threshold ${t.dbm.toFixed(0)} ${statusTag}`
           : `${whoLabel}: Enter ${t.dbm.toFixed(0)} / Exit ${ex.dbm.toFixed(0)}${this.unitSuffix} ${statusTag}`;
-        const dragHint = this.chartLinesLocked
-          ? isMulti
-            ? " · unlock lines in chart to adjust all pilots"
-            : " · unlock lines in chart to adjust"
-          : isMulti
-            ? isLapRF
-              ? " · drag line to apply to all pilots"
-              : " · drag lines to apply to all pilots"
-            : isLapRF
-              ? " · drag line to adjust"
-              : " · drag lines to adjust";
+        const dragHint = isMulti
+          ? isLapRF
+            ? " · drag pill on chart to apply to all pilots"
+            : " · drag Enter / Exit pills on chart to apply to all pilots"
+          : isLapRF
+            ? " · drag pill on chart to adjust"
+            : " · drag Enter / Exit pills on chart to adjust";
         textHtml = `${esc(baseText)}<span class="scope-calib-drag-hint">${esc(dragHint)}</span>`;
       }
       const clearTitle = isMulti

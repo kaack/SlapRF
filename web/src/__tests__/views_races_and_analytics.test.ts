@@ -4216,13 +4216,14 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       expect(sigPanel!.textContent ?? "").toContain("(All 4 pilots): Enter -");
 
-      sigPanel!.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]')?.click();
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
       const sigChart = (view as unknown as {
         raceSignalsChart: {
+          endUs: number | null;
           tags: Array<{ gateId: number; kind: "enter" | "exit"; x: number; y: number; w: number }>;
         };
       }).raceSignalsChart;
+      expect(sigChart.endUs).toBeNull(); // Stays live without pausing!
       const enterTag = sigChart.tags.find((t) => t.gateId === 1 && t.kind === "enter");
       expect(enterTag).toBeDefined();
       const chartHost = sigPanel!.querySelector<HTMLElement>('[data-slot="chart"]')!;
@@ -4361,14 +4362,13 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(chartRef().isMultiPilotMode).toBe(false);
       expect(chartRef().activePilotSlot).toBe(12);
 
-      // Switch back to All, focus H1, unlock, and drag Enter -> overrides BOTH FPV6 (9) and Ricky (12)!
+      // Switch back to All, focus H1, and drag Enter WHILE LIVE (without pausing or unlocking!) -> overrides BOTH FPV6 (9) and Ricky (12)!
       sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="all"]')!.click();
       await flushMicrotasks();
       sigHost.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')!.click();
-      await flushMicrotasks();
-      expect(sigHost.textContent ?? "").toContain("H1 (All 2 pilots): Enter -");
-      sigHost.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]')!.click();
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      expect(sigHost.textContent ?? "").toContain("H1 (All 2 pilots): Enter -");
+      expect((chartRef() as unknown as { endUs: number | null }).endUs).toBeNull();
       const enterTag = chartRef().tags.find((t) => t.gateId === 1 && t.kind === "enter")!;
       expect(enterTag).toBeDefined();
       const chartBox = sigHost.querySelector<HTMLElement>('[data-slot="chart"]')!;
@@ -4380,6 +4380,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       chartBox.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: cRect.left + hx, clientY: cRect.top + hy - 24, pointerId: 21, pointerType: "mouse" }));
       chartBox.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cRect.left + hx, clientY: cRect.top + hy - 24, pointerId: 21, pointerType: "mouse" }));
       await flushMicrotasks();
+      expect((chartRef() as unknown as { endUs: number | null }).endUs).toBeNull(); // Still live after drag!
       const thrCalls = calls.filter((c) => c.method === "setGateThresholds");
       expect(thrCalls.length).toBe(beforeCount + 1);
       const updates = thrCalls[thrCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number }>;
