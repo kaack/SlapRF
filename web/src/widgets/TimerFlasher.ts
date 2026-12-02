@@ -146,6 +146,10 @@ export class TimerFlasher extends Component {
   private waveshareMiniKitUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-MINI-KIT Bluetooth Hub image is served (null while the probe is running). */
   private waveshareMiniKitBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Pico USB image is served (null while the probe is running). */
+  private wavesharePicoUsbImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Pico Bluetooth Hub image is served (null while the probe is running). */
+  private wavesharePicoBleImageAvailable: boolean | null = null;
   /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
   private detectingBoard = false;
@@ -409,6 +413,22 @@ export class TimerFlasher extends Component {
         this.render();
       }
     });
+    void probeBoardFirmwareImage("waveshare_c5_pico", "usb").then((ok) => {
+      if (disposed) return;
+      this.wavesharePicoUsbImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_pico", "ble").then((ok) => {
+      if (disposed) return;
+      this.wavesharePicoBleImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
     void probePoeBridgeFirmwareImage().then((ok) => {
       if (disposed) return;
       this.poeBridgeImageAvailable = ok;
@@ -539,6 +559,7 @@ export class TimerFlasher extends Component {
     if (board === "waveshare_c5_zero") return this.waveshareBleImageAvailable;
     if (board === "waveshare_c5_wifi6_kit") return this.waveshareKitBleImageAvailable;
     if (board === "waveshare_c5_mini_kit") return this.waveshareMiniKitBleImageAvailable;
+    if (board === "waveshare_c5_pico") return this.wavesharePicoBleImageAvailable;
     return this.bleImageAvailable;
   }
 
@@ -588,7 +609,8 @@ export class TimerFlasher extends Component {
         const simBoard: TimerBoard =
           snap?.status?.board === "waveshare_c5_zero" ||
           snap?.status?.board === "waveshare_c5_wifi6_kit" ||
-          snap?.status?.board === "waveshare_c5_mini_kit"
+          snap?.status?.board === "waveshare_c5_mini_kit" ||
+          snap?.status?.board === "waveshare_c5_pico"
             ? snap.status.board
             : "xiao_c5";
         const spec = getTimerBoardSpec(simBoard);
@@ -842,7 +864,8 @@ export class TimerFlasher extends Component {
     if (
       info.status?.board === "waveshare_c5_zero" ||
       info.status?.board === "waveshare_c5_wifi6_kit" ||
-      info.status?.board === "waveshare_c5_mini_kit"
+      info.status?.board === "waveshare_c5_mini_kit" ||
+      info.status?.board === "waveshare_c5_pico"
     ) {
       this.boardSelection = info.status.board;
       storeBoardSelection(this.boardSelection);
@@ -1012,7 +1035,8 @@ export class TimerFlasher extends Component {
           if (
             snap?.status?.board === "waveshare_c5_zero" ||
             snap?.status?.board === "waveshare_c5_wifi6_kit" ||
-            snap?.status?.board === "waveshare_c5_mini_kit"
+            snap?.status?.board === "waveshare_c5_mini_kit" ||
+            snap?.status?.board === "waveshare_c5_pico"
           ) {
             simBoard = snap.status.board;
           }
@@ -1743,7 +1767,9 @@ export class TimerFlasher extends Component {
                     ? "Waveshare ESP32-C5-WIFI6-KIT firmware (onboard RGB LED · use USB port next to RST)."
                     : this.boardSelection === "waveshare_c5_mini_kit"
                       ? "Waveshare ESP32-C5-MINI-KIT firmware (onboard RGB LED + external antenna)."
-                      : "Official firmware for Seeed Studio XIAO ESP32-C5."
+                      : this.boardSelection === "waveshare_c5_pico"
+                        ? "Waveshare ESP32-C5-Pico firmware (onboard RGB LED + external antenna)."
+                        : "Official firmware for Seeed Studio XIAO ESP32-C5."
             }</span>
           </div>
         </div>
@@ -1784,7 +1810,11 @@ export class TimerFlasher extends Component {
         (this.boardSelection === "waveshare_c5_mini_kit" &&
           (bleHub
             ? this.waveshareMiniKitBleImageAvailable === false
-            : this.waveshareMiniKitUsbImageAvailable === false)));
+            : this.waveshareMiniKitUsbImageAvailable === false)) ||
+        (this.boardSelection === "waveshare_c5_pico" &&
+          (bleHub
+            ? this.wavesharePicoBleImageAvailable === false
+            : this.wavesharePicoUsbImageAvailable === false)));
     const imageMissing = bridgeMissing || boardMissing;
     const baseLinkSummary = isBridge
       ? "USB-A ↔ PoE Ethernet (:5480)"

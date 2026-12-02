@@ -39,7 +39,7 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor BLE = %q, want %q", got, BLEImageName)
 	}
 	names := ImageNames()
-	if len(names) != 9 ||
+	if len(names) != 11 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WaveshareC5ZeroUSBImageName ||
@@ -48,7 +48,9 @@ func TestImageNameFor(t *testing.T) {
 		names[5] != WaveshareC5Wifi6KitBLEImageName ||
 		names[6] != WaveshareC5MiniKitUSBImageName ||
 		names[7] != WaveshareC5MiniKitBLEImageName ||
-		names[8] != PoEBridgeImageName {
+		names[8] != WaveshareC5PicoUSBImageName ||
+		names[9] != WaveshareC5PicoBLEImageName ||
+		names[10] != PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }
@@ -69,6 +71,8 @@ func TestParseHubLinkAndBoard(t *testing.T) {
 		"c5-wifi6-kit":           BoardWaveshareC5Wifi6Kit,
 		"waveshare_c5_mini_kit":  BoardWaveshareC5MiniKit,
 		"c5-mini-kit":            BoardWaveshareC5MiniKit,
+		"waveshare_c5_pico":      BoardWaveshareC5Pico,
+		"c5-pico":                BoardWaveshareC5Pico,
 		"xiao_c5":                BoardXiaoC5,
 		"":                       BoardXiaoC5,
 	} {

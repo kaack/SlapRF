@@ -965,6 +965,7 @@ const KNOWN_STATUS_BOARDS = new Set<string>([
   "waveshare_c5_zero",
   "waveshare_c5_wifi6_kit",
   "waveshare_c5_mini_kit",
+  "waveshare_c5_pico",
 ]);
 
 /**
@@ -1008,7 +1009,9 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
   if (probe.flashAppHeaderText) {
     const hdr = probe.flashAppHeaderText.toLowerCase();
     let matchedFromFlash: TimerBoard | null = null;
-    if (hdr.includes("c5_mini_kit") || hdr.includes("c5-mini-kit") || hdr.includes("mini-kit")) {
+    if (hdr.includes("c5_pico") || hdr.includes("c5-pico")) {
+      matchedFromFlash = "waveshare_c5_pico";
+    } else if (hdr.includes("c5_mini_kit") || hdr.includes("c5-mini-kit") || hdr.includes("mini-kit")) {
       matchedFromFlash = "waveshare_c5_mini_kit";
     } else if (hdr.includes("c5_wifi6_kit") || hdr.includes("c5-wifi6-kit") || hdr.includes("wifi6-kit")) {
       matchedFromFlash = "waveshare_c5_wifi6_kit";

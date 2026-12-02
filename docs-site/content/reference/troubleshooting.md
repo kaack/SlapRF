@@ -93,6 +93,11 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 {{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT IPEX-4 Antenna Socket" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_pico" >}}
+> [!IMPORTANT]
+> If you have the `-U` external-antenna version of the Waveshare ESP32-C5-Pico (`ESP32-C5-Pico-U`), verify that the dual-band `IPEX-4` (`MHF4`) antenna is clicked onto the module socket.
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
 > If you have the `-U` or `-UM` external-antenna version of the Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1U`), verify that the dual-band `U.FL` antenna is clicked onto the module socket. Standard `WROOM-1` boards use the built-in PCB antenna with no external cable needed.

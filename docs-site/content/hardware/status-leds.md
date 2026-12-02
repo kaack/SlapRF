@@ -28,6 +28,10 @@ The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (`RGB`, on the le
 > The ESP32-C5-MINI-KIT also has a separate **`CHG`** battery-charger indicator LED on the right side above `BOOT`. Read SlapRF operational status from the **`RGB`** LED on the left side above `RESET`.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_pico" >}}
+The Waveshare ESP32-C5-Pico uses an onboard RGB status LED (`RGB`), pairing distinct colors with simple solid or blink cadences:
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
 
@@ -65,7 +69,7 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-solid"
   color="green"
@@ -135,7 +139,7 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 {{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-2hz"
   color="blue"
@@ -228,7 +232,7 @@ The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok
 {{< /led-pattern >}}
 {{< /board-only >}}
 
-{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit" >}}
+{{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-5hz"
   color="white"

@@ -46,6 +46,7 @@
     "xiao_c5",
     "waveshare_c5_zero",
     "waveshare_c5_mini_kit",
+    "waveshare_c5_pico",
     "waveshare_c5_wifi6_kit",
   ]);
 

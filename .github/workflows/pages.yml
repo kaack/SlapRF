@@ -96,6 +96,18 @@ jobs:
           name: firmware-waveshare-c5-mini-kit-ble
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-C5-Pico USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-pico-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Pico Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-pico-ble
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:

@@ -628,10 +628,18 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-mini-kit-usb.bin");
       expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
 
-      // Switch board dropdown to Waveshare ESP32-C5-Zero -> conditional antenna toggle appears!
+      // Switch board dropdown to Waveshare ESP32-C5-Pico -> fixed antenna path, Pico image selected.
       const boardSelAfterMini = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
-      boardSelAfterMini.value = "waveshare_c5_zero";
+      boardSelAfterMini.value = "waveshare_c5_pico";
       boardSelAfterMini.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_pico");
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-pico-usb.bin");
+      expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
+
+      // Switch board dropdown to Waveshare ESP32-C5-Zero -> conditional antenna toggle appears!
+      const boardSelAfterPico = root.querySelector<HTMLSelectElement>("#tf-board [data-firmware-board]")!;
+      boardSelAfterPico.value = "waveshare_c5_zero";
+      boardSelAfterPico.dispatchEvent(new Event("change", { bubbles: true }));
       expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe("waveshare_c5_zero");
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
       const antChoice = root.querySelector<HTMLElement>("#tf-board [data-antenna-choice]")!;

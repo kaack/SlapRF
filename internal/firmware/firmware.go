@@ -44,6 +44,14 @@ const (
 	// firmware/slaprf_waveshare_c5_mini_kit_ble.
 	WaveshareC5MiniKitBLEImageName = "slaprf-waveshare-c5-mini-kit-ble.bin"
 
+	// WaveshareC5PicoUSBImageName is the merged USB Hub & Spoke flash image built from
+	// firmware/slaprf_waveshare_c5_pico_usb.
+	WaveshareC5PicoUSBImageName = "slaprf-waveshare-c5-pico-usb.bin"
+
+	// WaveshareC5PicoBLEImageName is the merged Bluetooth Hub flash image built from
+	// firmware/slaprf_waveshare_c5_pico_ble.
+	WaveshareC5PicoBLEImageName = "slaprf-waveshare-c5-pico-ble.bin"
+
 	// PoEBridgeImageName is the merged ESP32-P4 PoE Ethernet <-> USB Host bridge image built
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
 	PoEBridgeImageName = "slaprf-p4-poe-bridge.bin"
@@ -63,6 +71,7 @@ const (
 	BoardWaveshareC5Zero     TimerBoard = "waveshare_c5_zero"
 	BoardWaveshareC5Wifi6Kit TimerBoard = "waveshare_c5_wifi6_kit"
 	BoardWaveshareC5MiniKit  TimerBoard = "waveshare_c5_mini_kit"
+	BoardWaveshareC5Pico     TimerBoard = "waveshare_c5_pico"
 )
 
 // ParseTimerBoard normalizes a board identifier string, defaulting to BoardXiaoC5.
@@ -74,6 +83,8 @@ func ParseTimerBoard(s string) TimerBoard {
 		return BoardWaveshareC5Wifi6Kit
 	case "waveshare_c5_mini_kit", "waveshare-c5-mini-kit", "c5_mini_kit", "c5-mini-kit":
 		return BoardWaveshareC5MiniKit
+	case "waveshare_c5_pico", "waveshare-c5-pico", "c5_pico", "c5-pico":
+		return BoardWaveshareC5Pico
 	default:
 		return BoardXiaoC5
 	}
@@ -109,6 +120,8 @@ func ImageNames() []string {
 		WaveshareC5Wifi6KitBLEImageName,
 		WaveshareC5MiniKitUSBImageName,
 		WaveshareC5MiniKitBLEImageName,
+		WaveshareC5PicoUSBImageName,
+		WaveshareC5PicoBLEImageName,
 		PoEBridgeImageName,
 	}
 }
@@ -124,6 +137,8 @@ func OptionalImageNames() []string {
 		WaveshareC5Wifi6KitBLEImageName,
 		WaveshareC5MiniKitUSBImageName,
 		WaveshareC5MiniKitBLEImageName,
+		WaveshareC5PicoUSBImageName,
+		WaveshareC5PicoBLEImageName,
 		PoEBridgeImageName,
 	}
 }
@@ -148,6 +163,11 @@ func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
 			return WaveshareC5MiniKitBLEImageName
 		}
 		return WaveshareC5MiniKitUSBImageName
+	case BoardWaveshareC5Pico:
+		if isBLE {
+			return WaveshareC5PicoBLEImageName
+		}
+		return WaveshareC5PicoUSBImageName
 	default:
 		if isBLE {
 			return BLEImageName
@@ -169,6 +189,8 @@ func boardDownloadPrefix(board TimerBoard) string {
 		return "slaprf-waveshare-c5-wifi6-kit"
 	case BoardWaveshareC5MiniKit:
 		return "slaprf-waveshare-c5-mini-kit"
+	case BoardWaveshareC5Pico:
+		return "slaprf-waveshare-c5-pico"
 	default:
 		return "slaprf-xiao-c5"
 	}

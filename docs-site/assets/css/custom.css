@@ -1060,6 +1060,7 @@ html:not([data-doc-board]) [data-board-only]:not([data-board-only~="xiao_c5"]),
 html[data-doc-board="xiao_c5"] [data-board-only]:not([data-board-only~="xiao_c5"]),
 html[data-doc-board="waveshare_c5_zero"] [data-board-only]:not([data-board-only~="waveshare_c5_zero"]),
 html[data-doc-board="waveshare_c5_mini_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_mini_kit"]),
+html[data-doc-board="waveshare_c5_pico"] [data-board-only]:not([data-board-only~="waveshare_c5_pico"]),
 html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_wifi6_kit"]) {
   display: none !important;
 }

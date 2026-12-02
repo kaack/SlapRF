@@ -21,6 +21,10 @@ Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or
 Connect your Waveshare ESP32-C5-MINI-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-MINI-KIT** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_pico" >}}
+Connect your Waveshare ESP32-C5-Pico with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-Pico** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-WIFI6-KIT** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
@@ -92,6 +96,26 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
+
+### Flash via USB
+
+Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser chooser, and click **Connect**. Erasing, writing, and verification finish in about 20 seconds without holding the `BOOT` button.
+
+{{% /steps %}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_pico" >}}
+{{% steps %}}
+
+### Open Flasher
+
+Click **Open Firmware Flasher** above to launch the firmware wizard.
+
+### Select Role and Board
+
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
+2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
 
 ### Flash via USB
 
