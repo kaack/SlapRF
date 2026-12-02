@@ -7,6 +7,8 @@ import {
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_PICO_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
@@ -48,6 +50,8 @@ function stubFirmwareFetch(opts: {
   waveshareKitBle?: Uint8Array | null;
   waveshareMiniUsb?: Uint8Array | null;
   waveshareMiniBle?: Uint8Array | null;
+  wavesharePicoUsb?: Uint8Array | null;
+  wavesharePicoBle?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -78,6 +82,22 @@ function stubFirmwareFetch(opts: {
       if (opts.waveshareMiniUsb !== undefined) log.push({ url, method });
       if (!opts.waveshareMiniUsb) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.waveshareMiniUsb, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME)) {
+      if (opts.wavesharePicoBle !== undefined) log.push({ url, method });
+      if (!opts.wavesharePicoBle) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.wavesharePicoBle, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_PICO_USB_IMAGE_NAME)) {
+      if (opts.wavesharePicoUsb !== undefined) log.push({ url, method });
+      if (!opts.wavesharePicoUsb) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.wavesharePicoUsb, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -743,6 +763,16 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       classifyEspBoardFromHardwareProbe({ statusBoard: "waveshare_c5_mini_kit", securityChipId: 23 }).board
     ).toBe("waveshare_c5_mini_kit");
     expect(
+      classifyEspBoardFromHardwareProbe({ statusBoard: "waveshare_c5_pico", securityChipId: 23 }).board
+    ).toBe("waveshare_c5_pico");
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        flashMB: 4,
+        flashAppHeaderText: "\xe9\x04\x02\x20...slaprf_waveshare_c5_pico_usb...",
+      }).board
+    ).toBe("waveshare_c5_pico");
+    expect(
       classifyEspBoardFromHardwareProbe({
         securityChipId: 23,
         flashMB: 4,
@@ -828,6 +858,88 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         gpio26FloatHigh: true,
       }).board
     ).toBe("waveshare_c5_mini_kit");
+
+    // 7. 4 MB C5-Pico with external 10k TCA9554 I2C pull-ups on GPIO23/GPIO24 -> Waveshare ESP32-C5-Pico
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 4,
+        efuseFlashCap: 1,
+        efuseFlashVendor: 2,
+        efuseTemp: 1,
+        gpio6PullupHigh: false,
+        gpio26FloatHigh: true,
+        i2cPullupsHigh: true,
+      }).board
+    ).toBe("waveshare_c5_pico");
+  });
+
+  it("shows Flash to USB (not Finish) on Step 4 after clicking Detect in Step 3", async () => {
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({ usb: base, wavesharePicoUsb: base });
+    const prevBound = boundSimStore();
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "slaprf",
+      simState: {
+        running: true,
+        timers: [
+          {
+            timerId: 1,
+            isHub: true,
+            timerLabel: "H1",
+            poweredOn: true,
+            firmwareVersion: LATEST_FIRMWARE_VERSION,
+            fingerprint: "53494D01",
+            color: "#d4ff3a",
+            noiseFloorDbm: -92,
+          },
+        ],
+      },
+      timers: [],
+    } as Parameters<typeof makeStore>[0]);
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="tf-detect-next" style="width:1120px"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-detect-next")!, store, api);
+    try {
+      await settle();
+      // Step 1 (Gate Timer) -> Step 2 (Hub) -> Step 3 (Configure timer)
+      root.querySelector<HTMLElement>("#tf-detect-next [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-detect-next [data-wizard-next]")!.click();
+
+      const detectBtn = root.querySelector<HTMLButtonElement>("#tf-detect-next [data-detect-board]")!;
+      expect(detectBtn).not.toBeNull();
+      detectBtn.click();
+      for (let i = 0; i < 20 && !document.querySelector('[data-modal="connect"]:not([disabled])'); i++) {
+        await new Promise((r) => window.setTimeout(r, 20));
+        await settle();
+      }
+      const simConnect = document.querySelector<HTMLButtonElement>('[data-modal="connect"]:not([disabled])');
+      expect(simConnect).not.toBeNull();
+      simConnect!.click();
+      for (let i = 0; i < 25 && !root.querySelector("#tf-detect-next .flasher-banner.is-ok"); i++) {
+        await new Promise((r) => window.setTimeout(r, 25));
+        await settle();
+      }
+      expect(root.querySelector("#tf-detect-next .flasher-banner.is-ok")?.textContent || "").toContain("Detected");
+
+      // Advance to Step 4: must present Flash H1 to USB at 0%, NOT Finish!
+      root.querySelector<HTMLElement>("#tf-detect-next [data-wizard-next]")!.click();
+      await settle();
+      const flashBtn = root.querySelector<HTMLButtonElement>("#tf-detect-next [data-flash-usb]");
+      const finishBtn = root.querySelector<HTMLButtonElement>("#tf-detect-next [data-finish-wizard]");
+      expect(flashBtn).not.toBeNull();
+      expect(flashBtn!.disabled).toBe(false);
+      expect(flashBtn!.textContent || "").toContain("Flash H1 to USB");
+      expect(finishBtn).toBeNull();
+      expect(root.querySelector("#tf-detect-next .flasher-progress-pct")?.textContent?.trim()).toBe("0%");
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      stub.restore();
+    }
   });
 
   it("prompts for Onboard ceramic vs External U.FL (defaulting to ceramic) when Auto-detect encounters a dual-antenna board", async () => {

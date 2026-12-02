@@ -120,9 +120,16 @@ void app_main(void) {
         snprintf(i2c_json + off, sizeof(i2c_json) - (size_t)off, "]");
     }
 
+    bool has_tca9554 = false;
+    for (int i = 0; i < i2c_count; i++) {
+        if (i2c_found[i] == 0x20) has_tca9554 = true;
+    }
+
     const char *guess = "xiao_c5";
     if (psram_cap == 2) {
         guess = "xiao_c5";
+    } else if (has_tca9554) {
+        guess = "waveshare_c5_pico";
     } else if (flash_cap == 1 && temp_grade == 1 && gpio6_pu_fast == 1) {
         guess = "waveshare_c5_zero";
     } else if (flash_cap == 0 || gpio6_pu_fast == 0) {

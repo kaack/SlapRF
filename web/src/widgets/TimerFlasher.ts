@@ -153,6 +153,7 @@ export class TimerFlasher extends Component {
   /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
   private detectingBoard = false;
+  private detectSuccessMsg: string | null = null;
   private busy = false;
   private progress: FlashProgress | null = null;
   private lastSuccessMsg: string | null = null;
@@ -285,6 +286,7 @@ export class TimerFlasher extends Component {
 
       if (t.closest("[data-finish-wizard]") || t.closest("[data-flash-another]")) {
         this.errorMsg = null;
+        this.detectSuccessMsg = null;
         this.lastSuccessMsg = null;
         this.progress = null;
         if (this.role === "spoke") {
@@ -333,6 +335,7 @@ export class TimerFlasher extends Component {
           this.boardSelection = nextSel;
           storeBoardSelection(nextSel);
           this.errorMsg = null;
+          this.detectSuccessMsg = null;
           this.lastSuccessMsg = null;
           this.slideDir = "none";
           this.render();
@@ -468,6 +471,9 @@ export class TimerFlasher extends Component {
     this.step = next;
     this.slideDir = dir;
     this.errorMsg = null;
+    this.detectSuccessMsg = null;
+    this.lastSuccessMsg = null;
+    this.progress = null;
     this.render();
   }
 
@@ -590,6 +596,7 @@ export class TimerFlasher extends Component {
     const pendingPortPromise = useEsptool ? acquireEspSerialPort() : null;
     this.detectingBoard = true;
     this.errorMsg = null;
+    this.detectSuccessMsg = null;
     this.lastSuccessMsg = null;
     this.slideDir = "none";
     this.render();
@@ -598,7 +605,7 @@ export class TimerFlasher extends Component {
         const detected = await detectTimerBoardWithWebSerial(pendingPortPromise);
         this.boardSelection = detected.board;
         storeBoardSelection(detected.board);
-        this.lastSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
+        this.detectSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
       } else {
         const simPort = await pickUsbPort({ showAllPorts: this.showAllPorts, transport: "usb" });
         const existingSlot = usbPool.findOwnerOfPort(simPort);
@@ -616,7 +623,7 @@ export class TimerFlasher extends Component {
         const spec = getTimerBoardSpec(simBoard);
         this.boardSelection = simBoard;
         storeBoardSelection(simBoard);
-        this.lastSuccessMsg = `Detected ${spec.name}.`;
+        this.detectSuccessMsg = `Detected ${spec.name}.`;
       }
     } catch (err) {
       if (isUnknownEspBoardError(err)) {
@@ -2026,8 +2033,8 @@ export class TimerFlasher extends Component {
         }
 
         ${
-          this.step !== "flash" && this.lastSuccessMsg && !this.busy
-            ? `<div class="flasher-banner is-ok">✓ ${esc(this.lastSuccessMsg)}</div>`
+          this.step !== "flash" && (this.detectSuccessMsg || this.lastSuccessMsg) && !this.busy
+            ? `<div class="flasher-banner is-ok">✓ ${esc(this.detectSuccessMsg ?? this.lastSuccessMsg ?? "")}</div>`
             : ""
         }
 

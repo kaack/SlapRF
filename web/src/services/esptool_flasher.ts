@@ -931,6 +931,11 @@ export interface EspBoardHardwareProbe {
    */
   gpio26FloatHigh?: boolean | null;
   /**
+   * True when BOTH `GPIO23` (`I2C_SDA`) and `GPIO24` (`I2C_SCL`) stay CMOS HIGH even with internal weak pull-downs (`~45 kΩ`)
+   * enabled — uniquely identifies `Waveshare ESP32-C5-Pico`, whose `TCA9554PWR` (`0x20`) expander wires external `10 kΩ` pull-ups (`R8`/`R9`).
+   */
+  i2cPullupsHigh?: boolean | null;
+  /**
    * Optional raw ASCII/Latin-1 text peeked from app flash header `0x10000..0x12000` via the RAM flasher stub
    * (`esp_app_desc_t.project_name` and factory demo banner strings).
    */
@@ -1061,11 +1066,24 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
     };
   }
 
-  // Remaining 4 MB boards (both C5-Zero and C5-MINI-KIT-U ship with the 4 MB `ESP32-C5HF4` SiP die, `efuseFlashCap === 1`):
-  //   - Waveshare ESP32-C5-MINI-KIT has a `200K/100K + 200nF` `BAT_ADC` network on `GPIO6` (`gpio6PullupHigh === false`)
-  //     and routes `GPIO26` to an unconnected header pin (`gpio26FloatHigh === true`).
+  // Remaining 4 MB boards (C5-Zero, C5-MINI-KIT-U, and C5-Pico-U all ship with 4 MB flash):
+  //   - Waveshare ESP32-C5-Pico wires external `10 kΩ` I2C pull-ups (`R8`/`R9`) on `GPIO23` (`SDA`) & `GPIO24` (`SCL`)
+  //     for its onboard `TCA9554PWR` (`0x20`) expander, holding both pins HIGH (`2.7 V`) against `~45 kΩ` internal pull-downs.
+  //   - Waveshare ESP32-C5-MINI-KIT leaves `GPIO23`/`GPIO24` unconnected (`i2cPullupsHigh === false`), has a `200K/100K + 200nF`
+  //     `BAT_ADC` network on `GPIO6` (`gpio6PullupHigh === false`), and routes `GPIO26` to an unconnected header (`gpio26FloatHigh === true`).
   //   - Waveshare ESP32-C5-Zero leaves `GPIO6` floating on its header (`gpio6PullupHigh === true`)
   //     and wires `GPIO26` (`ANT_Ctrl`) to a `200 kΩ` RF-switch pull-down resistor (`gpio26FloatHigh === false`).
+  if ((flashMB === 4 || (flashMB === 0 && probe.efuseFlashCap !== undefined)) && probe.i2cPullupsHigh === true) {
+    const spec = getTimerBoardSpec("waveshare_c5_pico");
+    return {
+      board: "waveshare_c5_pico",
+      boardName: spec.name,
+      flashMB: 4,
+      source: "rom_probe",
+      reason: "4 MB flash · C5-Pico TCA9554 I2C pull-ups",
+    };
+  }
+
   if (
     flashMB === 4 &&
     (probe.efuseFlashCap === 0 ||
@@ -1155,6 +1173,7 @@ async function probeHardwareBoardInSession(
   let efuseTemp: number | undefined;
   let gpio6PullupHigh: boolean | null = null;
   let gpio26FloatHigh: boolean | null = null;
+  let i2cPullupsHigh: boolean | null = null;
   let flashAppHeaderText: string | undefined;
 
   const isC5 = (sec?.chipId === 23 || /C5/i.test(chipName)) && sec?.chipId !== 18;
@@ -1183,31 +1202,42 @@ async function probeHardwareBoardInSession(
     // which would exceed MINI-KIT's ~2.1 ms `200 nF` RC rise time!
     if (!existingStatusBoard && (flashMB === 4 || (flashMB === 0 && efuseFlashCap === 1))) {
       const IO_MUX_GPIO6_REG = 0x60090018;
+      const IO_MUX_GPIO23_REG = 0x6009005c;
+      const IO_MUX_GPIO24_REG = 0x60090060;
       const IO_MUX_GPIO26_REG = 0x60090068;
       const GPIO_ENABLE_W1TC_REG = 0x6009103c;
       const GPIO_IN_REG = 0x60091064;
       const origMux6 = await rawLoader.readReg(IO_MUX_GPIO6_REG).catch(() => null);
+      const origMux23 = await rawLoader.readReg(IO_MUX_GPIO23_REG).catch(() => null);
+      const origMux24 = await rawLoader.readReg(IO_MUX_GPIO24_REG).catch(() => null);
       const origMux26 = await rawLoader.readReg(IO_MUX_GPIO26_REG).catch(() => null);
-      if (origMux6 !== null && origMux26 !== null) {
+      if (origMux6 !== null && origMux23 !== null && origMux24 !== null && origMux26 !== null) {
         try {
-          await rawLoader.writeReg(GPIO_ENABLE_W1TC_REG, (1 << 6) | (1 << 26)); // ensure input-only
-          // Fully discharge GPIO6's 200 nF cap via weak pull-down while pre-charging GPIO26 via weak pull-up
+          await rawLoader.writeReg(GPIO_ENABLE_W1TC_REG, (1 << 6) | (1 << 23) | (1 << 24) | (1 << 26)); // ensure input-only
+          // Fully discharge GPIO6's 200 nF cap & pull down GPIO23/24 (10k external I2C pull-ups on C5-Pico stay HIGH at ~2.7V)
           await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x31280, 0x37380);
+          await rawLoader.writeReg(IO_MUX_GPIO23_REG, 0x31280, 0x37380);
+          await rawLoader.writeReg(IO_MUX_GPIO24_REG, 0x31280, 0x37380);
           await rawLoader.writeReg(IO_MUX_GPIO26_REG, 0x31300, 0x37380);
           await sleep(30);
-          // Sample GPIO6 immediately after switching from pull-down to pull-up (0 on MINI-KIT 200 nF, 1 on Zero)
+          const gpioInPd = await rawLoader.readReg(GPIO_IN_REG);
+          i2cPullupsHigh = ((gpioInPd >>> 23) & 1) === 1 && ((gpioInPd >>> 24) & 1) === 1;
+          // Sample GPIO6 immediately after switching from pull-down to pull-up (0 on MINI-KIT/Pico cap, 1 on Zero)
           await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x31300, 0x37380);
           const gpioIn6 = await rawLoader.readReg(GPIO_IN_REG);
           gpio6PullupHigh = ((gpioIn6 >>> 6) & 1) === 1;
-          // Sample GPIO26 immediately after switching from pull-up to floating high-Z (1 on MINI-KIT, 0 on Zero 200k R17)
+          // Sample GPIO26 immediately after switching from pull-up to floating high-Z (1 on MINI-KIT/Pico, 0 on Zero 200k R17)
           await rawLoader.writeReg(IO_MUX_GPIO26_REG, 0x31200, 0x37380);
           const gpioIn26 = await rawLoader.readReg(GPIO_IN_REG);
           gpio26FloatHigh = ((gpioIn26 >>> 26) & 1) === 1;
         } catch {
           gpio6PullupHigh = null;
           gpio26FloatHigh = null;
+          i2cPullupsHigh = null;
         } finally {
           await rawLoader.writeReg(IO_MUX_GPIO6_REG, origMux6 >>> 0, 0xffffffff).catch(() => undefined);
+          await rawLoader.writeReg(IO_MUX_GPIO23_REG, origMux23 >>> 0, 0xffffffff).catch(() => undefined);
+          await rawLoader.writeReg(IO_MUX_GPIO24_REG, origMux24 >>> 0, 0xffffffff).catch(() => undefined);
           await rawLoader.writeReg(IO_MUX_GPIO26_REG, origMux26 >>> 0, 0xffffffff).catch(() => undefined);
         }
       }
@@ -1221,7 +1251,7 @@ async function probeHardwareBoardInSession(
       `wafer=v${waferMajor ?? "?"}.${waferMinor ?? "?"} pkg=${pkgVersion ?? "?"} ` +
       `efuseFlashCap=${efuseFlashCap ?? "?"} efuseFlashVendor=${efuseFlashVendor ?? "?"} ` +
       `efusePsramCap=${efusePsramCap ?? "?"} efuseTemp=${efuseTemp ?? "?"} ` +
-      `gpio6High=${String(gpio6PullupHigh)} gpio26FloatHigh=${String(gpio26FloatHigh)}`
+      `gpio6High=${String(gpio6PullupHigh)} gpio26FloatHigh=${String(gpio26FloatHigh)} i2cPullupsHigh=${String(i2cPullupsHigh)}`
   );
 
   return classifyEspBoardFromHardwareProbe({
@@ -1240,6 +1270,7 @@ async function probeHardwareBoardInSession(
     efuseTemp,
     gpio6PullupHigh,
     gpio26FloatHigh,
+    i2cPullupsHigh,
     flashAppHeaderText,
   });
 }
