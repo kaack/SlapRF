@@ -626,6 +626,7 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, if
 	if err != nil {
 		return fast, nil, nil, ""
 	}
+	arpNeighbors := readARPNeighborsByInterface()
 	unicastSubnets := 0
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
@@ -667,6 +668,11 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, if
 			}
 			if bcastStr != "255.255.255.255" {
 				ifaceTargets = append(ifaceTargets, net.JoinHostPort(bcastStr, strconv.Itoa(t.discPort)))
+			}
+			for _, neighIP := range arpNeighbors[iface.Name] {
+				if neighIP != ip4.String() {
+					ifaceTargets = append(ifaceTargets, net.JoinHostPort(neighIP, strconv.Itoa(t.discPort)))
+				}
 			}
 			ifaceSpecs = append(ifaceSpecs, ifaceProbeSpec{
 				ifIndex:      iface.Index,
