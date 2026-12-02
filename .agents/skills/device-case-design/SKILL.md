@@ -112,13 +112,34 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | PCB pocket | `pcb_clr = 0.2` per side; side ledges `ledge_w = 1.5` under the edge pads |
 | Walls / floor | side+front `1.6`, rear `2.0` (carries detent), floor `1.0`, outer corner `r = 1.2` |
 | Height | most compact: `comp_h = tallest_part_above_top` (lid underside grazes the tallest part, zero gap; the user prefers this); add `+0.2-0.3` only if the part must not be pressed. `lid_h = 1.6` |
-| PCB retention | wedge snap nubs on side walls: flat underside at `pcb_top + 0.05`, protrude `0.45` (≈0.25 overlap over the PCB edge), sloped top for drop-in; rear stop posts; lid clamp ribs (1 mm wide) that touch only the edge pads. Insert board USB-end first at a slight tilt, then press down. |
+| PCB retention | wedge snap nubs on side walls: flat underside at `pcb_top + 0.05`, protrude `0.45` (≈0.25 overlap over the PCB edge), sloped top for drop-in; rear stop blocks bonded to floor + side wall + rear wall; lid clamp ribs with a tapered buttress section (1.0 mm contact tip, ~2.8 mm root) that touch only the edge pads. Insert board USB-end first at a slight tilt, then press down. |
 | USB-C opening | rounded rectangle `shell + 0.9` with `r = 0.8` (**not a stadium**: stadium ends clip the shell corners), plus an outer counterbore `12.0 x 5.6` deep enough that the receptacle face is flush with it so the plug seats fully |
-| Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger boss `d 2.2 -> 2.8`, tip `0.15` above the cap |
+| Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger post `d 2.2` tip -> `d 3.2` root, tip `0.15` above the cap |
 | LED windows | size to the LED, not to the eye: 0603/0402 SMD LEDs are ~1 mm, so `led_d = 1.0` at the underside with a small chamfer to `led_d_top = 1.4`. Keep `>= 0.8` mm web to lever slots and edges (a 2.2-3.0 mm hole between the button levers left a dangerously thin divider) |
 | Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
 | Snap detent | flexible tongue `9 x 10` in the lid rear, ridge `0.45` below the lid; V-groove in rear wall top `0.62` deep; lead-in chamfer on the rear wall outer top edge; thumb grip grooves just in front of the tongue |
 | Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep; bay height = coax diameter + 0.3; rear gap ≥ 2.4 for the coax to wrap from the IPEX down past the PCB end |
+
+### Design for FDM layer strength (apply to every feature)
+
+FDM parts are weakest **between layers** (along print Z): a thin feature standing up from the bed
+snaps along a layer line when it is bent sideways. Check every feature in its **print
+orientation** (the lid prints top-face down, so everything that hangs under the lid stands up on
+the bed):
+
+- No free-standing thin posts or fins. Keep height:thickness at or below about 2:1, or add a
+  buttress: taper the section (wide root, narrow tip), add triangular gussets or cross struts, or
+  bond the feature to a wall or floor on two or more faces.
+- Fuse supports into existing walls instead of standing them alone (for example, rear PCB stops
+  run from the floor to the rear wall and are bonded to the side wall).
+- Give root fillets or flares to plungers and pins (`d1 < d2` cone toward the root).
+- Orient flexures (button levers, detent tongue) so they bend **within** the layers. Here the
+  levers and the tongue are flat plates printed flat on the bed. Never make a flexure out of a
+  vertical feature.
+- Snap hooks and nubs: load them in compression or along the layers where possible. Wall-mounted
+  wedges are fine because the wall carries them.
+- Minimum wall/rib thickness: 2 extrusion widths (0.9 mm with a 0.4 mm nozzle). Prefer 1.2 mm or
+  more for anything load-bearing.
 
 ### Why drop-and-slide instead of a full-length slide
 

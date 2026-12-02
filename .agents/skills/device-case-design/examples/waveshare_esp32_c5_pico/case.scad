@@ -144,10 +144,11 @@ module base() {
     both_sides() for (y = [18, 33])
         extrude_y(pcb_y0+y, pcb_y0+y+4)
             polygon([[wall-0.01, pcb_top+0.05], [wall+0.45, pcb_top+0.05], [wall-0.01, pcb_top+1.0]]);
-    // rear PCB stop posts (sides of coax gap)
+    // rear PCB stops: solid blocks bonded to floor + side wall + rear wall (no free-standing
+    // posts: FDM layer bonds are weak, so a thin post loaded sideways snaps off at a layer line)
     both_sides()
         translate([wall-0.01, wall+in_l_pcb-0.05, floor_h])
-            cube([ledge_w, 0.9, pcb_top+0.8-floor_h]);
+            cube([ledge_w, rear_gap+0.06, pcb_top+0.8-floor_h]);
 }
 
 // ---------- LID (local z=0 is lid underside; assembled at z=rb) ----------
@@ -196,14 +197,17 @@ module lid() {
     }
     // plunger bosses under levers
     for (p = [btn_l, btn_r])
-        translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=2.8, h=lid_h-flex_t-boss_bot+0.01);
+        translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=3.2, h=lid_h-flex_t-boss_bot+0.01); // wide root
     // detent ridge under tongue
     extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
         polygon([[out_l-wall_r/2-0.6, 0.41], [out_l-wall_r/2+0.6, 0.41],
                  [out_l-wall_r/2+0.15, -0.45], [out_l-wall_r/2-0.15, -0.45]]);
-    // PCB clamp ribs (press on edge pads only)
-    for (seg = [[9, 15], [25, 31], [39, 47]], xx = [0.3, pcb_wid-1.3])
-        translate([pcb_x0+xx, pcb_y0+seg[0], pcb_top-rb]) cube([1.0, seg[1]-seg[0], rb-pcb_top+0.01]);
+    // PCB clamp ribs (press on edge pads only). Tapered buttress section: 1.0 mm contact tip,
+    // ~2.8 mm wide root fused to the lid, so side loads do not snap them at a layer line.
+    both_sides() for (seg = [[9, 15], [25, 31], [39, 47]])
+        extrude_y(pcb_y0+seg[0], pcb_y0+seg[1])
+            polygon([[pcb_x0+0.3, pcb_top-rb], [pcb_x0+1.3, pcb_top-rb],
+                     [pcb_x0+2.8, 0.01], [pcb_x0+0.05, 0.01]]);
 }
 
 // ---------- board mockup ----------
