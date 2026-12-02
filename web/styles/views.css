@@ -1417,7 +1417,7 @@ body.is-gate-dragging * {
 }
 .rule-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   min-height: 68px;
@@ -1432,7 +1432,11 @@ body.is-gate-dragging * {
   min-width: 0;
 }
 .rule-input {
-  width: 120px;
+  width: 148px;
+}
+.rule-row > .flasher-pass-wrap.rule-input {
+  width: 148px;
+  margin-right: 42px;
 }
 .rule-input.has-inline-action .input {
   padding-right: 34px;
@@ -1501,6 +1505,9 @@ body.is-gate-dragging * {
     order: 2;
     width: 100%;
     max-width: 180px;
+  }
+  .rule-row > .flasher-pass-wrap.rule-input {
+    margin-right: 0;
   }
   .rule-count {
     white-space: normal;
@@ -3973,11 +3980,12 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-track {
 html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   background: var(--text-2);
 }
-.rule-switch-wrap {
+.rule-input.rule-switch-wrap {
+  width: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 14px;
 }
 
 .rule-row.is-sensitivity-row {
@@ -3988,7 +3996,7 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 14px;
 }
 .scope-tune-sens-slider {
   width: 148px;
@@ -3996,9 +4004,9 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   flex: 0 0 148px;
 }
 .scope-tune-sens-val {
-  min-width: 82px;
-  text-align: right;
-  font-size: 12px;
+  min-width: 0;
+  text-align: center;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
@@ -4007,21 +4015,29 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   grid-column: 1 / -1;
 }
 .scope-tune-card-controls.is-sens-controls {
-  gap: 4px;
+  gap: 14px;
 }
 .scope-tune-sens-stack {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 130px;
-  flex: 0 0 130px;
+  width: 136px;
+  flex: 0 0 136px;
 }
 .scope-tune-sens-stack .scope-tune-sens-slider {
-  width: 130px;
-  min-width: 130px;
+  width: 136px;
+  min-width: 136px;
   flex: 0 0 auto;
   height: 20px;
+}
+.rule-sens-wrap .scope-tune-sens-stack {
+  width: 148px;
+  flex: 0 0 148px;
+}
+.rule-sens-wrap .scope-tune-sens-stack .scope-tune-sens-slider {
+  width: 148px;
+  min-width: 148px;
 }
 .scope-tune-sens-stack .scope-tune-sens-val {
   min-width: 0;
@@ -4029,7 +4045,7 @@ html[data-theme="light"] .scope-tune-switch.is-on .scope-tune-switch-thumb {
   text-align: center;
   font-size: 11px;
   line-height: 1.15;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-2);
 }
 @media (max-width: 860px) {
@@ -4127,20 +4143,24 @@ html[data-theme="light"] .scope-tune-custom-icon {
 .scope-tune-card-controls {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex: 0 0 auto;
 }
 .scope-tune-stepper {
   display: inline-flex;
   align-items: center;
+  width: 136px;
+  flex: 0 0 136px;
   height: 30px;
+  box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
 }
 .scope-tune-step-btn {
-  width: 26px;
+  width: 30px;
+  flex: 0 0 30px;
   height: 100%;
   display: inline-flex;
   align-items: center;
@@ -4156,6 +4176,8 @@ html[data-theme="light"] .scope-tune-custom-icon {
 }
 .scope-tune-input-wrap {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   border-left: 1px solid var(--border);
@@ -4163,9 +4185,10 @@ html[data-theme="light"] .scope-tune-custom-icon {
   height: 100%;
 }
 .scope-tune-input.input {
-  width: 58px;
+  width: 100%;
+  min-width: 0;
   height: 100%;
-  padding: 0 15px 0 6px;
+  padding: 0 16px 0 6px;
   border: 0;
   border-radius: 0;
   background: transparent;

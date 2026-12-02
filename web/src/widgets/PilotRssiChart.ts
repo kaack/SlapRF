@@ -5821,18 +5821,20 @@ export class PilotRssiChart extends Component {
           <div class="rule-help">${sensHelpText}</div>
         </div>
         <div class="rule-input rule-sens-wrap">
-          <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
-          <input
-            type="range"
-            class="scope-tune-sens-slider"
-            min="0"
-            max="100"
-            step="5"
-            value="${effSensPct}"
-            style="--range-pct:${effSensPct}%"
-            data-tune-sensitivity
-            aria-label="5.8 GHz RF sensitivity percentage"
-          />
+          <div class="scope-tune-sens-stack">
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="5"
+              value="${effSensPct}"
+              style="--range-pct:${effSensPct}%"
+              data-tune-sensitivity
+              aria-label="5.8 GHz RF sensitivity percentage"
+            />
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
+          </div>
           ${
             sensOverridden
               ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(13)}</button>`

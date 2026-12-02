@@ -565,8 +565,32 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 	if _, err := minLapInp.Evaluate(`el => el.dispatchEvent(new Event("change", { bubbles: true }))`, nil); err != nil {
 		t.Fatalf("commit minLapSec change: %v", err)
 	}
-	h.WaitUntil("timer 1 chip displays customized pencil icon", 3*time.Second, func() (bool, error) {
-		ok, evalErr := h.Page.Evaluate(`() => Boolean(document.querySelector('.practice-mobile-signals-panel [data-gate-chip="1"] .channel-custom-icon'))`)
+	h.WaitUntil("timer 1 chip displays customized pencil icon and desktop Fine-tune controls align", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const chipOk = Boolean(document.querySelector('.practice-mobile-signals-panel [data-gate-chip="1"] .channel-custom-icon'));
+			const drawer = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			if (!chipOk || !drawer) return false;
+			const deskForm = drawer.querySelector('.rules');
+			if (!deskForm) return false;
+			const slider = deskForm.querySelector('[data-tune-sensitivity]');
+			const readout = deskForm.querySelector('[data-tune-sens-readout]');
+			const numWrap = deskForm.querySelector('.rule-row > .flasher-pass-wrap.rule-input');
+			const beepSeg = deskForm.querySelector('.beep-mode-seg');
+			if (!slider || !readout || !numWrap || !beepSeg) return false;
+			const sliderR = slider.getBoundingClientRect();
+			const readoutR = readout.getBoundingClientRect();
+			const numR = numWrap.getBoundingClientRect();
+			const beepR = beepSeg.getBoundingClientRect();
+			const sliderMidX = sliderR.left + sliderR.width / 2;
+			const readoutMidX = readoutR.left + readoutR.width / 2;
+			return (
+				readoutR.top >= sliderR.bottom - 3 &&
+				Math.abs(readoutMidX - sliderMidX) <= 2 &&
+				Math.abs(sliderR.right - numR.right) <= 2 &&
+				Math.abs(sliderR.width - numR.width) <= 2 &&
+				Math.abs(sliderR.right - beepR.right) <= 2
+			);
+		}`)
 		return evalErr == nil && ok == true, evalErr
 	})
 	h.MilestoneScreenshot("desktop-signals-subset-pilots-timer-override")
@@ -589,19 +613,24 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 	if err := h.Page.Locator(`.practice-mobile-signals-panel .channel-mobile-action-btn.is-tune[data-tune-gate="all"]`).First().Click(); err != nil {
 		t.Fatalf("open mobile All timers Fine-tune drawer: %v", err)
 	}
-	h.WaitUntil("mobile Fine-tune drawer displays RF sensitivity slider at 25% · -10 dB", 3*time.Second, func() (bool, error) {
+	h.WaitUntil("mobile Fine-tune drawer displays RF sensitivity slider at 25% · -10 dB with >=10px reset gap", 3*time.Second, func() (bool, error) {
 		ok, evalErr := h.Page.Evaluate(`() => {
 			const drawer = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
-			const ro = drawer && drawer.querySelector('[data-tune-sens-readout]');
-			return Boolean(drawer && !drawer.classList.contains('is-mobile-closed') && ro && (ro.textContent || "").includes("25% · -10 dB"));
+			const card = drawer && drawer.querySelector('.scope-tune-card.is-sens-card');
+			const slider = card && card.querySelector('[data-tune-sensitivity]');
+			const ro = card && card.querySelector('[data-tune-sens-readout]');
+			const resetBtn = card && card.querySelector('[data-tune-act="reset-sensitivity"]');
+			if (!drawer || drawer.classList.contains('is-mobile-closed') || !slider || !ro || !resetBtn) return false;
+			if (!(ro.textContent || "").includes("25% · -10 dB")) return false;
+			return resetBtn.getBoundingClientRect().left - slider.getBoundingClientRect().right >= 10;
 		}`)
 		return evalErr == nil && ok == true, evalErr
 	})
-	// Reset sensitivity back to 50% on mobile and verify exact pixel alignment with steppers below
+	// Reset sensitivity back to 50% on mobile and verify exact pixel alignment with steppers & beep controls below
 	if err := h.Page.Locator(`.scope-tune-drawer:not(.is-track-rules-drawer) [data-tune-act="reset-sensitivity"]`).First().Click(); err != nil {
 		t.Fatalf("click mobile reset-sensitivity: %v", err)
 	}
-	h.WaitUntil("mobile RF sensitivity resets to 50% · 0 dB and aligns with controls below", 3*time.Second, func() (bool, error) {
+	h.WaitUntil("mobile RF sensitivity resets to 50% · 0 dB and aligns width & right edge with controls below", 3*time.Second, func() (bool, error) {
 		ok, evalErr := h.Page.Evaluate(`() => {
 			const drawer = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
 			if (!drawer) return false;
@@ -610,13 +639,15 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 			const slider = card && card.querySelector('[data-tune-sensitivity]');
 			const readout = card && card.querySelector('[data-tune-sens-readout]');
 			const stepper = drawer.querySelector('.scope-tune-stepper');
-			if (!card || !titleRow || !slider || !readout || !stepper) return false;
+			const beepSeg = drawer.querySelector('.scope-tune-card.is-beep-card .beep-mode-seg');
+			if (!card || !titleRow || !slider || !readout || !stepper || !beepSeg) return false;
 			if (!(readout.textContent || "").includes("50% · 0 dB")) return false;
 			const cardR = card.getBoundingClientRect();
 			const titleR = titleRow.getBoundingClientRect();
 			const sliderR = slider.getBoundingClientRect();
 			const readoutR = readout.getBoundingClientRect();
 			const stepR = stepper.getBoundingClientRect();
+			const beepR = beepSeg.getBoundingClientRect();
 			const sliderMidX = sliderR.left + sliderR.width / 2;
 			const stepMidX = stepR.left + stepR.width / 2;
 			const readoutMidX = readoutR.left + readoutR.width / 2;
@@ -626,8 +657,9 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 				Math.abs(sliderMidX - stepMidX) <= 2 &&
 				Math.abs(readoutMidX - sliderMidX) <= 2 &&
 				readoutR.top >= sliderR.bottom - 3 &&
-				sliderR.width > stepR.width &&
-				sliderR.width <= stepR.width + 24 &&
+				Math.abs(sliderR.width - stepR.width) <= 2 &&
+				Math.abs(sliderR.right - stepR.right) <= 2 &&
+				Math.abs(sliderR.right - beepR.right) <= 2 &&
 				Math.abs(titleMidY - cardMidY) <= 3
 			);
 		}`)
