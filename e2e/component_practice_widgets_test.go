@@ -575,11 +575,15 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 			const slider = deskForm.querySelector('[data-tune-sensitivity]');
 			const readout = deskForm.querySelector('[data-tune-sens-readout]');
 			const numWrap = deskForm.querySelector('.rule-row > .flasher-pass-wrap.rule-input');
+			const inlineBtn = numWrap && numWrap.querySelector('.rule-inline-btn');
+			const inlineSvg = inlineBtn && inlineBtn.querySelector('svg');
 			const beepSeg = deskForm.querySelector('.beep-mode-seg');
-			if (!slider || !readout || !numWrap || !beepSeg) return false;
+			if (!slider || !readout || !numWrap || !inlineBtn || !inlineSvg || !beepSeg) return false;
 			const sliderR = slider.getBoundingClientRect();
 			const readoutR = readout.getBoundingClientRect();
 			const numR = numWrap.getBoundingClientRect();
+			const ibR = inlineBtn.getBoundingClientRect();
+			const isvgR = inlineSvg.getBoundingClientRect();
 			const beepR = beepSeg.getBoundingClientRect();
 			const sliderMidX = sliderR.left + sliderR.width / 2;
 			const readoutMidX = readoutR.left + readoutR.width / 2;
@@ -588,7 +592,10 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 				Math.abs(readoutMidX - sliderMidX) <= 2 &&
 				Math.abs(sliderR.right - numR.right) <= 2 &&
 				Math.abs(sliderR.width - numR.width) <= 2 &&
-				Math.abs(sliderR.right - beepR.right) <= 2
+				Math.abs(sliderR.right - beepR.right) <= 2 &&
+				isvgR.width >= 16 &&
+				Math.abs((ibR.left + ibR.width / 2) - (isvgR.left + isvgR.width / 2)) <= 1 &&
+				Math.abs((ibR.top + ibR.height / 2) - (isvgR.top + isvgR.height / 2)) <= 1
 			);
 		}`)
 		return evalErr == nil && ok == true, evalErr
@@ -620,9 +627,17 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 			const slider = card && card.querySelector('[data-tune-sensitivity]');
 			const ro = card && card.querySelector('[data-tune-sens-readout]');
 			const resetBtn = card && card.querySelector('[data-tune-act="reset-sensitivity"]');
-			if (!drawer || drawer.classList.contains('is-mobile-closed') || !slider || !ro || !resetBtn) return false;
+			const resetSvg = resetBtn && resetBtn.querySelector('svg');
+			if (!drawer || drawer.classList.contains('is-mobile-closed') || !slider || !ro || !resetBtn || !resetSvg) return false;
 			if (!(ro.textContent || "").includes("25% · -10 dB")) return false;
-			return resetBtn.getBoundingClientRect().left - slider.getBoundingClientRect().right >= 10;
+			const rbR = resetBtn.getBoundingClientRect();
+			const rsR = resetSvg.getBoundingClientRect();
+			return (
+				rbR.left - slider.getBoundingClientRect().right >= 10 &&
+				rsR.width >= 16.5 &&
+				Math.abs((rbR.left + rbR.width / 2) - (rsR.left + rsR.width / 2)) <= 1 &&
+				Math.abs((rbR.top + rbR.height / 2) - (rsR.top + rsR.height / 2)) <= 1
+			);
 		}`)
 		return evalErr == nil && ok == true, evalErr
 	})

@@ -1447,7 +1447,16 @@ body.is-gate-dragging * {
   transform: translateY(-50%);
   width: 24px;
   height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   z-index: 2;
+}
+.rule-inline-btn svg {
+  width: 16.5px;
+  height: 16.5px;
+  flex-shrink: 0;
 }
 .rule-label {
   font-weight: 600;
@@ -4311,6 +4320,13 @@ html[data-theme="light"] .scope-tune-custom-icon {
   height: 28px;
   flex: 0 0 28px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.scope-tune-reset-btn.btn svg {
+  width: 17px;
+  height: 17px;
 }
 .scope-tune-reset-spacer {
   width: 28px;
@@ -5139,6 +5155,7 @@ html[data-theme="light"] .scope-tune-custom-icon {
   right: 6px;
   width: 26px;
   height: 26px;
+  padding: 0;
   display: inline-grid;
   place-items: center;
   border: 0;

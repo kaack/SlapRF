@@ -792,7 +792,7 @@ export class PilotRssiChart extends Component {
             row.classList.add("is-overridden");
             btn.classList.add("is-active");
             btn.setAttribute("aria-pressed", "true");
-            btn.innerHTML = icons.reset(14);
+            btn.innerHTML = icons.reset(17);
             input.focus();
             const raw = Number(input.value);
             if (Number.isFinite(raw)) {
@@ -5862,7 +5862,7 @@ export class PilotRssiChart extends Component {
           </div>
           ${
             sensOverridden
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -5893,7 +5893,7 @@ export class PilotRssiChart extends Component {
           </div>
           ${
             sensOverridden
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -5937,7 +5937,7 @@ export class PilotRssiChart extends Component {
           ${renderTuneBeepModeSegHtml(beepEffMode, isAiMode)}
           ${
             beepOverridden
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -5984,7 +5984,7 @@ export class PilotRssiChart extends Component {
             </div>
             ${
               isOverridden
-                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-reset-key="${spec.key}" title="Restore default ${esc(spec.label)}" aria-label="Restore default ${esc(spec.label)}">${icons.reset(13)}</button>`
+                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-reset-key="${spec.key}" title="Restore default ${esc(spec.label)}" aria-label="Restore default ${esc(spec.label)}">${icons.reset(17)}</button>`
                 : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
             }
           </div>
@@ -6020,7 +6020,7 @@ export class PilotRssiChart extends Component {
               />
               ${
                 isOverridden
-                  ? `<button class="flasher-pass-toggle rule-inline-btn is-active" type="button" data-tune-reset-key="${spec.key}" title="Restore default (${inhStr} s)" aria-label="Restore default (${inhStr} s)">${icons.reset(14)}</button>`
+                  ? `<button class="flasher-pass-toggle rule-inline-btn is-active" type="button" data-tune-reset-key="${spec.key}" title="Restore default (${inhStr} s)" aria-label="Restore default (${inhStr} s)">${icons.reset(17)}</button>`
                   : ""
               }
             </div>
@@ -6055,7 +6055,7 @@ export class PilotRssiChart extends Component {
               aria-label="${toggleTitle}"
               aria-pressed="${isOverridden}"
             >
-              ${isOverridden ? icons.reset(14) : icons.pencil(14)}
+              ${isOverridden ? icons.reset(17) : icons.pencil(16)}
             </button>
           </div>
         </div>`;
@@ -6071,7 +6071,7 @@ export class PilotRssiChart extends Component {
           ${renderTuneBeepModeSegHtml(beepEffMode, isAiMode)}
           ${
             beepOverridden
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>

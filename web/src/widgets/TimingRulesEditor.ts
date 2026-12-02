@@ -805,7 +805,7 @@ export class TimingRulesEditor extends Component {
             <input class="input mono ${isCustom ? "flasher-pass-input" : ""}" type="number" name="${spec.key}" value="${r[spec.key]}" step="${spec.step}" min="${spec.min}" max="${spec.max}" />
             ${
               isCustom
-                ? `<button class="flasher-pass-toggle rule-inline-btn is-active" type="button" data-reset-global="${spec.key}" title="Restore default (${defVal} s)" aria-label="Restore default (${defVal} s)">${icons.reset(14)}</button>`
+                ? `<button class="flasher-pass-toggle rule-inline-btn is-active" type="button" data-reset-global="${spec.key}" title="Restore default (${defVal} s)" aria-label="Restore default (${defVal} s)">${icons.reset(17)}</button>`
                 : ""
             }
           </div>
@@ -848,7 +848,7 @@ export class TimingRulesEditor extends Component {
             </div>
             ${
               sensOverridden && !readOnly
-                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(13)}</button>`
+                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(17)}</button>`
                 : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
             }
           </div>
@@ -950,7 +950,7 @@ export class TimingRulesEditor extends Component {
           </div>
           ${
             sensOverridden && !readOnly
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -985,7 +985,7 @@ export class TimingRulesEditor extends Component {
           ${this.renderBeepModeSegHtml(beepEffMode, disAttr)}
           ${
             beepOverridden && !readOnly
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-beep" title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -1037,7 +1037,7 @@ export class TimingRulesEditor extends Component {
             </div>
             ${
               isOverridden && !readOnly
-                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-reset-key="${spec.key}" title="Restore default ${esc(spec.shortLabel)}" aria-label="Restore default ${esc(spec.shortLabel)}">${icons.reset(13)}</button>`
+                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-reset-key="${spec.key}" title="Restore default ${esc(spec.shortLabel)}" aria-label="Restore default ${esc(spec.shortLabel)}">${icons.reset(17)}</button>`
                 : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
             }
           </div>
@@ -1173,7 +1173,7 @@ export class TimingRulesEditor extends Component {
           ${this.renderBeepModeSegHtml(effMode)}
           ${
             isCustom
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-beep-reset title="Restore default (Off)" aria-label="Restore default Beep on crossing">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-beep-reset title="Restore default (Off)" aria-label="Restore default Beep on crossing">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -1201,7 +1201,7 @@ export class TimingRulesEditor extends Component {
           ${this.renderBeepModeSegHtml(effMode)}
           ${
             hasOwn
-              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-beep-reset title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(13)}</button>`
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-beep-reset title="Restore default Beep on crossing" aria-label="Restore default Beep on crossing">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -1232,7 +1232,7 @@ export class TimingRulesEditor extends Component {
             aria-label="${title}"
             aria-pressed="${on}"
           >
-            ${on ? icons.reset(14) : icons.pencil(14)}
+            ${on ? icons.reset(17) : icons.pencil(16)}
           </button>
         </div>
       </div>`;
@@ -1246,7 +1246,7 @@ export class TimingRulesEditor extends Component {
     btn.title = title;
     btn.setAttribute("aria-label", title);
     btn.setAttribute("aria-pressed", String(on));
-    btn.innerHTML = on ? icons.reset(14) : icons.pencil(14);
+    btn.innerHTML = on ? icons.reset(17) : icons.pencil(16);
   }
 
   private async save(form: HTMLFormElement): Promise<void> {
