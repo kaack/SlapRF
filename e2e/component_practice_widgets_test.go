@@ -584,7 +584,7 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 			const sliderMidX = sliderR.left + sliderR.width / 2;
 			const readoutMidX = readoutR.left + readoutR.width / 2;
 			return (
-				readoutR.top >= sliderR.bottom - 3 &&
+				readoutR.bottom <= sliderR.top + 3 &&
 				Math.abs(readoutMidX - sliderMidX) <= 2 &&
 				Math.abs(sliderR.right - numR.right) <= 2 &&
 				Math.abs(sliderR.width - numR.width) <= 2 &&
@@ -656,7 +656,7 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 			return (
 				Math.abs(sliderMidX - stepMidX) <= 2 &&
 				Math.abs(readoutMidX - sliderMidX) <= 2 &&
-				readoutR.top >= sliderR.bottom - 3 &&
+				readoutR.bottom <= sliderR.top + 3 &&
 				Math.abs(sliderR.width - stepR.width) <= 2 &&
 				Math.abs(sliderR.right - stepR.right) <= 2 &&
 				Math.abs(sliderR.right - beepR.right) <= 2 &&

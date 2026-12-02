@@ -1068,18 +1068,33 @@ describe("widgets/Toast & TimingRulesEditor", () => {
         makeCrossing(6, 2, 1, 13_200_000, { isStartFinish: false, estimatedSpeedMph: 44 })
       );
 
-      // Select timer H1: shows dual-sided Start/Finish L-number labels (H1 · L1, H1 · L2, H1 · L3, never mph)
+      // Select timer H1: shows dual-sided Start/Finish labels with previous lap on left (H1 · L1, H1 · L2)
+      // and concise next-lap L-number on right (L2, L3) without repeating the timer name!
       drawnTexts.length = 0;
       root.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')!.click();
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
-      expect(drawnTexts).toContain("H1 · L1");
-      expect(drawnTexts).toContain("H1 · L2");
-      expect(drawnTexts).toContain("H1 · L3");
+      expect(drawnTexts).toContain("H1 · L1"); // right of 1.0s start + left of 6.5s finish
+      expect(drawnTexts).toContain("L2"); // right of 6.5s finish (next lap without repeating H1)
+      expect(drawnTexts).toContain("H1 · L2"); // left of 11.5s finish
+      expect(drawnTexts).toContain("L3"); // right of 11.5s finish (next lap without repeating H1)
+      expect(drawnTexts).not.toContain("H1 · L3");
       expect(drawnTexts.filter((s) => s === "H1 · L1").length).toBe(
-        drawnTexts.filter((s) => s === "H1 · L3").length * 2
-      ); // right of 1.0s start + left of 6.5s finish!
+        drawnTexts.filter((s) => s === "L3").length * 2
+      );
       expect(drawnTexts.some((s) => s.includes("mph"))).toBe(false);
+
+      // Multi-pilot mode: shows "OneEye · H1 · L1" on the left and just "L2" on the right (never repeating "OneEye · H1" on the right!)
+      drawnTexts.length = 0;
+      chart.setMultiPilotSlots([1], true);
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      expect(drawnTexts).toContain("OneEye · H1 · L1");
+      expect(drawnTexts).toContain("OneEye · H1 · L2");
+      expect(drawnTexts).toContain("L2");
+      expect(drawnTexts).toContain("L3");
+      expect(drawnTexts).not.toContain("OneEye · H1 · L3");
+      chart.setMultiPilotSlots(null, false);
 
       // Select timer T1: shows T1 · L1, T1 · L2, and in-progress T1 · L3 (never mph)
       drawnTexts.length = 0;

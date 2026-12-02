@@ -3712,18 +3712,19 @@ export class PilotRssiChart extends Component {
         const meta = this.crossingLapMeta.get(PilotRssiChart.crossingMetaKey(c));
         const leftTitle =
           meta?.leftSuffix ? `${who} · ${gateLbl} · ${meta.leftSuffix}` : undefined;
-        const rightTitle =
-          meta?.rightSuffix ? `${who} · ${gateLbl} · ${meta.rightSuffix}` : undefined;
+        const rightTitle = meta?.rightSuffix
+          ? leftTitle
+            ? meta.rightSuffix
+            : `${who} · ${gateLbl} · ${meta.rightSuffix}`
+          : undefined;
+        const primaryLapSuffix = meta?.rightSuffix || meta?.leftSuffix || meta?.suffix;
         out.push({
           ts: c.timestampUs,
           gateId: c.gateId,
           counted: true,
           leftTitle,
           rightTitle,
-          title:
-            rightTitle ||
-            leftTitle ||
-            (meta?.suffix ? `${who} · ${gateLbl} · ${meta.suffix}` : `${who} · ${gateLbl}`),
+          title: primaryLapSuffix ? `${who} · ${gateLbl} · ${primaryLapSuffix}` : `${who} · ${gateLbl}`,
           detail: `${meta?.detailPrefix ?? "Timed"} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
           color: p?.color,
           slotIndex: c.slotIndex,
@@ -3768,7 +3769,13 @@ export class PilotRssiChart extends Component {
       const rightSuffix = evRes ? evRes.rightSuffix : meta?.rightSuffix;
       const detailPrefix = evRes ? evRes.detailPrefix : (meta?.detailPrefix ?? "Timed");
       const leftTitle = counted && leftSuffix ? `${gateLbl} · ${leftSuffix}` : undefined;
-      const rightTitle = counted && rightSuffix ? `${gateLbl} · ${rightSuffix}` : undefined;
+      const rightTitle =
+        counted && rightSuffix
+          ? leftTitle
+            ? rightSuffix
+            : `${gateLbl} · ${rightSuffix}`
+          : undefined;
+      const primaryLapSuffix = rightSuffix || leftSuffix || suffix;
 
       out.push({
         ts: effTs,
@@ -3780,7 +3787,9 @@ export class PilotRssiChart extends Component {
         rightTitle,
         title: !counted && invReason
           ? `${gateLbl}-${FILTER_SHORT_CODES[invReason] ?? invReason}`
-          : rightTitle || leftTitle || (suffix ? `${gateLbl} · ${suffix}` : gateLbl),
+          : primaryLapSuffix
+            ? `${gateLbl} · ${primaryLapSuffix}`
+            : gateLbl,
         detail: !counted && invDetail
           ? invDetail
           : `${detailPrefix} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
@@ -4085,12 +4094,13 @@ export class PilotRssiChart extends Component {
         const row = Math.max(0, rawRow);
         ctx.font = font(700, 10.5);
         const delW = 16;
+        const leftCandW = p.leftTitle ? ctx.measureText(p.leftTitle).width + 12 + delW : 0;
         const pillSide: "left" | "right" =
-          hasLeft && (!hasRight || x > padL + plotW * 0.65) ? "left" : "right";
+          hasLeft && (!hasRight || x - leftCandW - 4 >= padL + 2) ? "left" : "right";
         const pillText =
           pillSide === "left" && p.leftTitle
             ? p.leftTitle
-            : pillSide === "right" && p.rightTitle
+            : pillSide === "right" && p.rightTitle && !hasLeft
               ? p.rightTitle
               : lbl;
         const textW = ctx.measureText(pillText).width;
@@ -4182,7 +4192,7 @@ export class PilotRssiChart extends Component {
           slotIndex: p.slotIndex ?? this.activePilotSlot,
           origTsUs: p.origTs ?? p.ts,
           tsUs: p.ts,
-          title: pillText,
+          title: lbl,
           counted: p.counted,
           isFiltered: p.isFiltered,
           lineX: x,
@@ -5836,6 +5846,7 @@ export class PilotRssiChart extends Component {
         </div>
         <div class="scope-tune-card-controls is-sens-controls">
           <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
             <input
               type="range"
               class="scope-tune-sens-slider"
@@ -5847,7 +5858,6 @@ export class PilotRssiChart extends Component {
               data-tune-sensitivity
               aria-label="5.8 GHz RF sensitivity percentage"
             />
-            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
           </div>
           ${
             sensOverridden
@@ -5867,6 +5877,7 @@ export class PilotRssiChart extends Component {
         </div>
         <div class="rule-input rule-sens-wrap">
           <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
             <input
               type="range"
               class="scope-tune-sens-slider"
@@ -5878,7 +5889,6 @@ export class PilotRssiChart extends Component {
               data-tune-sensitivity
               aria-label="5.8 GHz RF sensitivity percentage"
             />
-            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
           </div>
           ${
             sensOverridden

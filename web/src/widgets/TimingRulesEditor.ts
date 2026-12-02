@@ -832,6 +832,7 @@ export class TimingRulesEditor extends Component {
           </div>
           <div class="rule-input rule-sens-wrap">
             <div class="scope-tune-sens-stack">
+              <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
               <input
                 type="range"
                 class="scope-tune-sens-slider"
@@ -843,7 +844,6 @@ export class TimingRulesEditor extends Component {
                 data-tune-sensitivity
                 aria-label="5.8 GHz RF sensitivity percentage"
               />
-              <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
             </div>
             ${
               sensOverridden && !readOnly
@@ -933,6 +933,7 @@ export class TimingRulesEditor extends Component {
         </div>
         <div class="scope-tune-card-controls is-sens-controls">
           <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
             <input
               type="range"
               class="scope-tune-sens-slider"
@@ -945,7 +946,6 @@ export class TimingRulesEditor extends Component {
               aria-label="RF sensitivity percentage"
               ${disAttr}
             />
-            <span class="mono scope-tune-sens-val" data-tune-sens-readout>${effSensPct}% · ${formatRfSensitivityDeltaDb(effSensPct)}</span>
           </div>
           ${
             sensOverridden && !readOnly
