@@ -379,7 +379,7 @@ export class PilotRssiChart extends Component {
   private readonly calibSpinTimers = new Set<number>();
   private readonly calibReadyCache = new Map<
     string,
-    { ok: boolean; checkedAtMs: number; frameCount: number; passCount: number }
+    { ok: boolean; checkedAtMs: number; frameCount: number }
   >();
   private tags: TagBox[] = [];
   private calibMessage = "";
@@ -422,6 +422,8 @@ export class PilotRssiChart extends Component {
   private readonly labelWidthCache = new Map<string, number>();
   private cachedLabelSig = "";
   private cachedLabelRows = new Map<string, number>();
+  private stickyPassLayoutSig = "";
+  private readonly stickyPassRowByKey = new Map<string, number>();
   private crossingLapCacheRev = -1;
   private readonly crossingLapMeta = new Map<
     string,
@@ -1686,10 +1688,13 @@ export class PilotRssiChart extends Component {
           this.tagDrag = null;
           this.syncDragReadout(null);
         }
-        this.smoothYMin = null;
-        this.smoothYMax = null;
+        const prevSelCount = this.selectedGates.size;
         for (const gId of Array.from(this.selectedGates)) {
           if (!store.node(gId)) this.selectedGates.delete(gId);
+        }
+        if (this.selectedGates.size !== prevSelCount) {
+          this.smoothYMin = null;
+          this.smoothYMax = null;
         }
         if (this.tuningGateId !== null && !store.node(this.tuningGateId)) this.tuningGateId = null;
         this.renderControls();
@@ -2659,7 +2664,6 @@ export class PilotRssiChart extends Component {
     if (slotPos < 0) return false;
     const frames = this.store.historyFor(gateId);
     if (frames.length < 100) return false;
-    const passCount = this.store.crossings.length + this.store.filtered.length;
     const key = `${gateId}:${slotPos}`;
     const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     const cached = this.calibReadyCache.get(key);
@@ -2669,9 +2673,8 @@ export class PilotRssiChart extends Component {
       }
       if (
         !cached.ok &&
-        cached.passCount === passCount &&
         frames.length - cached.frameCount < 100 &&
-        nowMs - cached.checkedAtMs < 2_000
+        nowMs - cached.checkedAtMs < 2_500
       ) {
         return false;
       }
@@ -2682,7 +2685,6 @@ export class PilotRssiChart extends Component {
       ok,
       checkedAtMs: nowMs,
       frameCount: frames.length,
-      passCount,
     });
     return ok;
   }
@@ -3637,7 +3639,7 @@ export class PilotRssiChart extends Component {
             to === frames.length - 1 &&
             end > lastTs &&
             end - lastTs > 25_000 &&
-            end - lastTs <= 300_000
+            end - lastTs <= 120_000
           ) {
             ctx.lineTo(Math.min(padL + plotW, xOf(end)), lastY);
           }
@@ -3715,6 +3717,11 @@ export class PilotRssiChart extends Component {
       ctx.restore();
     }
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT, plotW, plotH);
+    ctx.clip();
+
     passes.forEach((p) => {
       const x = xOf(p.ts);
       const color = p.counted ? adaptColorForTheme(p.color || this.colorOf(p.gateId)) : theme.bad;
@@ -3746,8 +3753,9 @@ export class PilotRssiChart extends Component {
       const lbl = this.labelOf(p);
       const hasLeft = Boolean(p.counted && p.leftTitle);
       const hasRight = Boolean(p.counted && p.rightTitle);
-      const row = rows.get(PilotRssiChart.keyOf(p)) ?? 0;
+      const rawRow = rows.get(PilotRssiChart.keyOf(p)) ?? 0;
       if (editable) {
+        const row = Math.max(0, rawRow);
         ctx.font = font(700, 10.5);
         const delW = 16;
         const pillSide: "left" | "right" =
@@ -3858,31 +3866,36 @@ export class PilotRssiChart extends Component {
           delY: pillY,
           delW,
         });
-      } else {
+      } else if (rawRow >= 0) {
+        const isLiveScroll = this.endUs === null;
         ctx.fillStyle = color;
         ctx.font = font(600, 10.5);
         ctx.textAlign = "left";
         const ty = p.counted
-          ? padT + 11 + row * 12
-          : Math.max(padT + 11, padT + plotH - 5 - row * 12);
+          ? padT + 11 + rawRow * 12
+          : Math.max(padT + 11, padT + plotH - 5 - rawRow * 12);
         if (hasLeft && hasRight) {
           const lw = ctx.measureText(p.leftTitle!).width;
           const lx = x - lw - 5;
-          if (lx >= padL + 1) {
+          if (isLiveScroll || lx >= padL + 1) {
             ctx.fillText(p.leftTitle!, lx, ty);
           }
           const rw = ctx.measureText(p.rightTitle!).width;
           const rx = x + 5;
-          if (rx + rw <= padL + plotW - 1) {
+          if (isLiveScroll || rx + rw <= padL + plotW - 1) {
             ctx.fillText(p.rightTitle!, rx, ty);
           }
         } else if (hasLeft && !hasRight) {
           const lw = ctx.measureText(p.leftTitle!).width;
-          const lx = Math.max(padL + 2, Math.min(Math.max(padL + 2, padL + plotW - lw - 2), x - lw - 5));
+          const lx = isLiveScroll
+            ? x - lw - 5
+            : Math.max(padL + 2, Math.min(Math.max(padL + 2, padL + plotW - lw - 2), x - lw - 5));
           ctx.fillText(p.leftTitle!, lx, ty);
         } else {
           const tw = ctx.measureText(lbl).width;
-          const tx = Math.max(padL + 2, Math.min(Math.max(padL + 2, padL + plotW - tw - 2), x + 4));
+          const tx = isLiveScroll
+            ? x + 4
+            : Math.max(padL + 2, Math.min(Math.max(padL + 2, padL + plotW - tw - 2), x + 4));
           ctx.fillText(lbl, tx, ty);
         }
       }
@@ -3893,6 +3906,8 @@ export class PilotRssiChart extends Component {
         hovered = p;
       }
     });
+
+    ctx.restore();
 
     // Manual pilot Break markers (`BREAK`) — splits before/after stints so dead air never forms a phantom lap.
     if (!this.isMultiPilotMode && this.store.breaks.length > 0) {
@@ -4248,6 +4263,8 @@ export class PilotRssiChart extends Component {
   /**
    * Puts counted labels along the top of the plot and rejected (`OO`/`TS`/`TL`/`SP`) labels
    * along the bottom of the plot so rejected tags never collide with counted lap markers.
+   * Memoizes each pass's assigned row by immutable pass key so dense bursts of rejected ("red")
+   * crossings never flip between rows (`0 <-> 1`) as older passes scroll off the left edge.
    */
   private labelRows(ctx: CanvasRenderingContext2D, start: number, end: number): Map<string, number> {
     const lookbackStart = Math.max(0, start - this.windowUs * 2);
@@ -4257,16 +4274,21 @@ export class PilotRssiChart extends Component {
     const multiSig = this.isMultiPilotMode ? (this.multiPilotSlots ?? []).join(",") : "";
     const editMode = this.canEditCrossings ? 1 : 0;
     const dragSig = this.crossingDrag ? `${this.crossingDrag.eventId}:${this.crossingDrag.tsUs}` : "";
-    const sig = `${windowPasses.length}:${firstTs}:${lastTs}:${this.store.laps.length}:${this.store.stateRev ?? 0}:${editMode}:${dragSig}:${Math.round(this.windowUs)}:${Math.round(this.plot.w)}:${this.selectedGatesKey}:${this.activePilotSlot}:${multiSig}`;
+    const layoutSig = `${editMode}:${dragSig}:${this.pendingCrossings.size}:${Math.round(this.windowUs)}:${Math.round(this.plot.w)}:${this.selectedGatesKey}:${this.activePilotSlot}:${multiSig}`;
+    if (layoutSig !== this.stickyPassLayoutSig) {
+      this.stickyPassLayoutSig = layoutSig;
+      this.stickyPassRowByKey.clear();
+    }
+    const sig = `${windowPasses.length}:${firstTs}:${lastTs}:${this.store.laps.length}:${layoutSig}`;
     if (sig === this.cachedLabelSig) {
       return this.cachedLabelRows;
     }
 
+    const rowCount = editMode ? 2 : 3;
     const rows = new Map<string, number>();
-    const topRowEnd = [-Infinity, -Infinity];
-    const botRowEnd = [-Infinity, -Infinity];
+    const topRowEnd = new Array<number>(rowCount).fill(-Infinity);
+    const botRowEnd = new Array<number>(rowCount).fill(-Infinity);
     const pxPerUs = Math.max(1e-9, this.plot.w / this.windowUs);
-    const baseTs = firstTs;
     const measureCached = (txt: string): number => {
       let w = this.labelWidthCache.get(txt);
       if (w === undefined) {
@@ -4278,16 +4300,43 @@ export class PilotRssiChart extends Component {
     };
     for (let i = 0; i < windowPasses.length; i++) {
       const p = windowPasses[i];
+      const key = PilotRssiChart.keyOf(p);
       const lbl = this.labelOf(p);
       const rightW = p.rightTitle ? measureCached(p.rightTitle) : !p.leftTitle ? measureCached(lbl) : 0;
       const leftW = p.leftTitle ? measureCached(p.leftTitle) : 0;
-      const x = (p.ts - baseTs) * pxPerUs;
+      const x = p.ts * pxPerUs;
       const targetRowEnd = p.counted ? topRowEnd : botRowEnd;
       const padExtra = editMode && ((p.eventId ?? 0) > 0 || p.isFiltered) ? 32 : 4;
       const leftEdge = leftW > 0 ? x - leftW - (editMode ? padExtra : 6) : x;
-      const row = leftEdge > targetRowEnd[0] + 6 ? 0 : leftEdge > targetRowEnd[1] + 6 ? 1 : 0;
-      targetRowEnd[row] = rightW > 0 ? x + rightW + padExtra : x + 4;
-      rows.set(PilotRssiChart.keyOf(p), row);
+      const rightEdge = rightW > 0 ? x + rightW + padExtra : x + 4;
+
+      let row = this.stickyPassRowByKey.get(key);
+      if (row === undefined) {
+        row = -1;
+        for (let r = 0; r < rowCount; r++) {
+          if (leftEdge > targetRowEnd[r] + 6) {
+            row = r;
+            break;
+          }
+        }
+        if (row < 0 && editMode) {
+          // When paused & unlocked for editing, keep pills clickable on the least-recently-used row.
+          let bestRow = 0;
+          for (let r = 1; r < rowCount; r++) {
+            if (targetRowEnd[r] < targetRowEnd[bestRow]) bestRow = r;
+          }
+          row = bestRow;
+        }
+        this.stickyPassRowByKey.set(key, row);
+      }
+      if (row >= 0 && row < rowCount && rightEdge > targetRowEnd[row]) {
+        targetRowEnd[row] = rightEdge;
+      }
+      rows.set(key, row);
+    }
+    if (this.stickyPassRowByKey.size > 4_000) {
+      this.stickyPassRowByKey.clear();
+      rows.forEach((v, k) => this.stickyPassRowByKey.set(k, v));
     }
     this.cachedLabelSig = sig;
     this.cachedLabelRows = rows;

@@ -627,4 +627,53 @@ describe("state/calibration — Automatic RSSI Pass & Hysteresis Threshold Sugge
       reason: "no passes seen",
     });
   });
+
+  it("keeps BLE multi-timer smoothLatestTimestampUs monotonic across lagging spoke bursts and caches merged session traces", async () => {
+    const store = makeStore({
+      timingHardwareMode: "slaprf_ble",
+      simulatorRunning: false,
+      gates: [makeGate(1), makeGate(2), makeGate(3)],
+    });
+
+    // Hub (timer 1) at t=10.000s, followed immediately by lagging Spoke (timer 2) at t=9.280s (-720ms)
+    store.ingestTelemetry({
+      timerId: 1,
+      seqNum: 1,
+      timestampUs: 10_000_000,
+      rssi: [-85, -90, -90, -90],
+      batteryMv: 4100,
+      noiseFloorDbm: -92,
+    });
+    const p0 = store.smoothLatestTimestampUs;
+    expect(p0).toBeGreaterThan(9_400_000);
+
+    await new Promise((r) => setTimeout(r, 20));
+    store.ingestTelemetry({
+      timerId: 2,
+      seqNum: 1,
+      timestampUs: 9_280_000,
+      rssi: [-88, -90, -90, -90],
+      batteryMv: 4100,
+      noiseFloorDbm: -92,
+    });
+    const p1 = store.smoothLatestTimestampUs;
+    expect(p1).toBeGreaterThan(p0);
+    expect(p1 - p0).toBeLessThan(120_000);
+
+    // Cached session trace merges newer live frames once and returns stable array reference across frames
+    store.setSessionTrace("sess-1", [
+      {
+        timerId: 1,
+        seqNum: 0,
+        timestampUs: 9_000_000,
+        rssi: [-90, -90, -90, -90],
+        batteryMv: 4100,
+        noiseFloorDbm: -92,
+      },
+    ]);
+    const m1 = store.sessionTraceHistoryFor("sess-1", 1, true);
+    const m2 = store.sessionTraceHistoryFor("sess-1", 1, true);
+    expect(m1).toBe(m2);
+    expect(m1).toHaveLength(2);
+  });
 });

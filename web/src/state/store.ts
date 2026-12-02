@@ -461,7 +461,15 @@ export class AppStore {
   private _mlStatus: MLStatus = DEFAULT_ML_STATUS;
   private readonly sessionTraces = new Map<
     string,
-    { byGate: Map<number, TimerTelemetryFrame[]>; maxTsUs: number; fetchedEventMaxUs: number }
+    {
+      byGate: Map<number, TimerTelemetryFrame[]>;
+      maxTsUs: number;
+      fetchedEventMaxUs: number;
+      mergedLiveByGate?: Map<
+        number,
+        { cachedLen: number; liveLen: number; liveLastTs: number; frames: TimerTelemetryFrame[] }
+      >;
+    }
   >();
   private readonly packSealedListeners = new Set<(lapCount: number, nextPackName: string) => void>();
   private _laprfEmulator: LapRFEmulatorStatus = {
@@ -679,8 +687,45 @@ export class AppStore {
       return cachedGate;
     }
     const lastCachedTs = cachedGate[cachedGate.length - 1].timestampUs;
-    if (live[live.length - 1].timestampUs <= lastCachedTs) {
+    const liveLastTs = live[live.length - 1].timestampUs;
+    if (liveLastTs <= lastCachedTs) {
       return cachedGate;
+    }
+    if (cached) {
+      let byGateCache = cached.mergedLiveByGate;
+      if (!byGateCache) {
+        byGateCache = new Map();
+        cached.mergedLiveByGate = byGateCache;
+      }
+      const prev = byGateCache.get(gateId);
+      if (
+        prev &&
+        prev.cachedLen === cachedGate.length &&
+        prev.liveLen === live.length &&
+        prev.liveLastTs === liveLastTs
+      ) {
+        return prev.frames;
+      }
+      let firstNewIdx = live.length;
+      let lo = 0;
+      let hi = live.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (live[mid].timestampUs <= lastCachedTs) lo = mid + 1;
+        else hi = mid;
+      }
+      firstNewIdx = lo;
+      const merged =
+        firstNewIdx === 0
+          ? cachedGate.concat(live)
+          : cachedGate.concat(live.slice(firstNewIdx));
+      byGateCache.set(gateId, {
+        cachedLen: cachedGate.length,
+        liveLen: live.length,
+        liveLastTs,
+        frames: merged,
+      });
+      return merged;
     }
     const merged = cachedGate.slice();
     for (let i = 0; i < live.length; i++) {
@@ -1936,25 +1981,32 @@ export class AppStore {
         ? this._streamAnchorBaseUs + Math.max(0, (nowMs - this._streamAnchorPerfMs) * 1000) * speedMult
         : latest;
     const baseLookbackUs =
-      this._timingHardwareMode === "laprf" ||
-      this._timingHardwareMode === "laprf_usb" ||
-      isNode255Mode(this._timingHardwareMode)
-        ? 230_000
-        : 195_000;
+      this._timingHardwareMode === "slaprf_ble"
+        ? 450_000
+        : this._timingHardwareMode === "laprf" ||
+            this._timingHardwareMode === "laprf_usb" ||
+            isNode255Mode(this._timingHardwareMode)
+          ? 230_000
+          : 195_000;
     const targetUs = Math.max(0, streamClockUs - baseLookbackUs * speedMult);
-    if (this._playheadUs === 0 || Math.abs(targetUs - this._playheadUs) > 350_000 * speedMult) {
+    if (
+      this._playheadUs === 0 ||
+      latest < this._playheadUs - 2_000_000 * speedMult ||
+      Math.abs(targetUs - this._playheadUs) > 2_500_000 * speedMult
+    ) {
       this._playheadUs = Math.min(latest, targetUs);
       return Math.round(this._playheadUs);
     }
-    // Advance at the active engine clock rate (`dtUs`), with a tiny +-2.5% PLL trim so zoomed-in
-    // 1-2 s signal windows scroll at steady VSync speed without 1 Hz batch velocity whips, while
-    // catching up briskly if the tab lagged > 180 ms behind the stream clock.
+    // Advance monotonically at the active engine clock rate (`dtUs`), with a gentle PLL trim so
+    // multi-timer BLE / ESP-NOW packet bursts (up to ~450 ms) never freeze or snap the X-axis.
     const errorUs = targetUs - (this._playheadUs + dtUs);
-    const maxRate = Math.abs(errorUs) > 180_000 * speedMult ? 0.15 : 0.025;
-    const gain = Math.abs(errorUs) > 180_000 * speedMult ? 0.08 : 0.02;
+    const maxRate = Math.abs(errorUs) > 220_000 * speedMult ? 0.12 : 0.03;
+    const gain = Math.abs(errorUs) > 220_000 * speedMult ? 0.06 : 0.02;
     const maxCorrectionUs = dtUs * maxRate;
     const correctionUs = Math.max(-maxCorrectionUs, Math.min(maxCorrectionUs, errorUs * gain));
-    this._playheadUs = Math.min(latest, this._playheadUs + dtUs + correctionUs);
+    const nextUs = this._playheadUs + Math.max(dtUs * 0.85, dtUs + correctionUs);
+    const softCapUs = latest + 120_000 * speedMult;
+    this._playheadUs = Math.max(this._playheadUs, Math.min(softCapUs, nextUs));
     return Math.round(this._playheadUs);
   }
   private _lastRaceSyncPerfMs = 0;
@@ -2413,33 +2465,47 @@ export class AppStore {
       this.trimHistory(buf);
     }
 
-    if (frame.timestampUs > this._latestTimestampUs) {
-      this._latestTimestampUs = frame.timestampUs;
-    }
-    if (frame.timestampUs > this._latestTelemetryTimestampUs) {
-      this._latestTelemetryTimestampUs = frame.timestampUs;
-    }
     const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-    this._lastIngestPerfMs = nowMs;
     const speedMult = this._simulatorRunning ? Math.max(1, this._simState?.speedMultiplier || 1) : 1;
-    if (this._streamAnchorPerfMs === 0) {
+    if (
+      this._latestTelemetryTimestampUs > 0 &&
+      frame.timestampUs < this._latestTelemetryTimestampUs - 5_000_000 * speedMult
+    ) {
+      // Engine or simulator clock restarted from zero
+      this._latestTelemetryTimestampUs = frame.timestampUs;
+      this._latestTimestampUs = frame.timestampUs;
+      this._playheadUs = 0;
       this._streamAnchorBaseUs = frame.timestampUs;
       this._streamAnchorPerfMs = nowMs;
     } else {
-      const elapsedUs = Math.max(0, (nowMs - this._streamAnchorPerfMs) * 1000) * speedMult;
-      const predictedUs = this._streamAnchorBaseUs + elapsedUs;
-      const diffUs = frame.timestampUs - predictedUs;
-      if (Math.abs(diffUs) > 600_000 * speedMult) {
+      const isLeadingEdge = frame.timestampUs >= this._latestTelemetryTimestampUs - 25_000;
+      if (frame.timestampUs > this._latestTimestampUs) {
+        this._latestTimestampUs = frame.timestampUs;
+      }
+      if (frame.timestampUs > this._latestTelemetryTimestampUs) {
+        this._latestTelemetryTimestampUs = frame.timestampUs;
+      }
+      if (this._streamAnchorPerfMs === 0) {
         this._streamAnchorBaseUs = frame.timestampUs;
         this._streamAnchorPerfMs = nowMs;
-      } else if (diffUs > 0) {
-        this._streamAnchorBaseUs = predictedUs + diffUs * 0.25;
-        this._streamAnchorPerfMs = nowMs;
-      } else {
-        this._streamAnchorBaseUs = predictedUs + diffUs * 0.004;
-        this._streamAnchorPerfMs = nowMs;
+      } else if (isLeadingEdge) {
+        // Anchor only off the leading-edge stream so lagging TDMA spoke batches never yank the playhead backward.
+        const elapsedUs = Math.max(0, (nowMs - this._streamAnchorPerfMs) * 1000) * speedMult;
+        const predictedUs = this._streamAnchorBaseUs + elapsedUs;
+        const diffUs = frame.timestampUs - predictedUs;
+        if (Math.abs(diffUs) > 2_500_000 * speedMult) {
+          this._streamAnchorBaseUs = frame.timestampUs;
+          this._streamAnchorPerfMs = nowMs;
+        } else if (diffUs > 0) {
+          this._streamAnchorBaseUs = predictedUs + diffUs * 0.18;
+          this._streamAnchorPerfMs = nowMs;
+        } else {
+          this._streamAnchorBaseUs = predictedUs + diffUs * 0.008;
+          this._streamAnchorPerfMs = nowMs;
+        }
       }
     }
+    this._lastIngestPerfMs = nowMs;
     if (frame.timestampUs > this.liveServerTimestampUs) {
       this._serverClockBaseUs = frame.timestampUs;
       this._serverClockPerfMs = nowMs;
