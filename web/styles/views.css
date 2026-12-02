@@ -5002,32 +5002,22 @@ html[data-theme="light"] .scope-tune-custom-icon {
   font-weight: 500;
   color: var(--text-3);
 }
-.flasher-field-label-parens {
-  font-weight: 400;
-  color: var(--text-3);
+.flasher-board-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-.flasher-inline-detect-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--border-strong);
-  cursor: pointer;
+.flasher-board-row > select.input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
-.flasher-inline-detect-link:hover:not(:disabled) {
-  color: var(--text-1);
-  text-decoration-color: currentColor;
-}
-.flasher-inline-detect-link:disabled {
-  opacity: 0.5;
-  cursor: default;
-  text-decoration: none;
+.flasher-detect-btn.btn {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .flasher-ant-choice-list {
   display: flex;

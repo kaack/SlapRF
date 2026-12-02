@@ -604,7 +604,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
       root.querySelector<HTMLElement>("#tf-board [data-wizard-next]")!.click();
 
-      // Even if localStorage previously stored a specific board, Firmware always defaults to Auto-detect!
+      // Even if localStorage previously stored a specific board, C5 Board always defaults to Auto-detect!
       window.localStorage.setItem(BOARD_STORAGE_KEY, "waveshare_c5_wifi6_kit");
       flasher.syncStoredPrefs();
 
@@ -612,9 +612,11 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(boardSel).not.toBeNull();
       expect(boardSel.value).toBe("auto");
       expect(boardSel.options[0]?.textContent).toBe("Auto-detect");
-      const inlineDetect = root.querySelector<HTMLButtonElement>("#tf-board .flasher-inline-detect-link")!;
-      expect(inlineDetect).not.toBeNull();
-      expect(inlineDetect.textContent).toBe("Auto-detect now");
+      const boardField = boardSel.closest(".flasher-field")!;
+      expect(boardField.querySelector(".flasher-field-label")?.textContent).toBe("C5 Board");
+      const detectBtn = root.querySelector<HTMLButtonElement>("#tf-board .flasher-detect-btn[data-detect-board]")!;
+      expect(detectBtn).not.toBeNull();
+      expect(detectBtn.textContent?.trim()).toBe("Detect");
       // Default Auto-detect hides per-board antenna toggle until a board with an RF switch is selected.
       expect(root.querySelector("#tf-board [data-antenna-choice]")).toBeNull();
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");

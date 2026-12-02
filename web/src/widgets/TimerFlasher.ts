@@ -1705,29 +1705,35 @@ export class TimerFlasher extends Component {
           </div>
 
           <div class="flasher-field">
-            <div class="flasher-field-label">Firmware${
-              flasherUsesWebSerial() || isSimulatedUsbMode()
-                ? ` <span class="flasher-field-label-parens">(<button
+            <label class="flasher-field-label">C5 Board</label>
+            <div class="flasher-board-row">
+              <select
+                class="input"
+                data-firmware-board="1"
+                aria-label="C5 Board"
+                ${this.busy || this.detectingBoard ? "disabled" : ""}
+              >
+                <option value="auto" ${this.boardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
+                ${TIMER_BOARDS.map(
+                  (b) =>
+                    `<option value="${esc(b.id)}" ${b.id === this.boardSelection ? "selected" : ""}>${esc(b.name)} · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
+                ).join("")}
+              </select>
+              ${
+                flasherUsesWebSerial() || isSimulatedUsbMode()
+                  ? `<button
                       type="button"
-                      class="flasher-inline-detect-link"
+                      class="btn flasher-detect-btn"
                       data-detect-board="1"
                       ${this.busy || this.detectingBoard ? "disabled" : ""}
                       title="Detect connected ESP32-C5 board over USB now"
-                    >${this.detectingBoard ? "Detecting…" : "Auto-detect now"}</button>)</span>`
-                : ""
-            }</div>
-            <select
-              class="input"
-              data-firmware-board="1"
-              aria-label="Board firmware"
-              ${this.busy || this.detectingBoard ? "disabled" : ""}
-            >
-              <option value="auto" ${this.boardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
-              ${TIMER_BOARDS.map(
-                (b) =>
-                  `<option value="${esc(b.id)}" ${b.id === this.boardSelection ? "selected" : ""}>${esc(b.name)} · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
-              ).join("")}
-            </select>
+                    >
+                      ${this.detectingBoard ? icons.spinner(14) : icons.target(14)}
+                      <span>${this.detectingBoard ? "Detecting…" : "Detect"}</span>
+                    </button>`
+                  : ""
+              }
+            </div>
             <span class="flasher-field-help">${
               this.boardSelection === "auto"
                 ? "Detects your connected ESP32-C5 board automatically when flashing over USB."

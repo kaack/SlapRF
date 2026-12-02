@@ -51,7 +51,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **Firmware** on **Auto-detect** (or select **Seeed Studio XIAO ESP32-C5**), then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**), then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
 
 ### Flash via USB
 
@@ -91,7 +91,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **Firmware** on **Auto-detect** (or select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
 
 ### Flash via USB
 
