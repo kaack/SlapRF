@@ -5,7 +5,7 @@
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Status LED Patterns – SlapRF Docs</title>
   <meta name="description" content="Every SlapRF gate timer drives its onboard status LED from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
-Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:" /><link rel="canonical" href="/docs/hardware/status-leds/" itemprop="url" />
+Gate Timer Board Seeed XIAO ESP32-C5 Waveshare C5-Zero Waveshare C5-MINI-KIT Waveshare C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:" /><link rel="canonical" href="/docs/hardware/status-leds/" itemprop="url" />
 
 <meta property="og:title" content="Status LED Patterns">
 <meta
@@ -16,9 +16,10 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
 
   Gate Timer Board
   
-    Seeed Studio XIAO ESP32-C5
-    Waveshare ESP32-C5-Zero
-    Waveshare ESP32-C5-WIFI6-KIT
+    Seeed XIAO ESP32-C5
+    Waveshare C5-Zero
+    Waveshare C5-MINI-KIT
+    Waveshare C5-WIFI6-KIT
   
 
 
@@ -44,15 +45,15 @@ The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right besid
 
 	<meta itemprop="name" content="Status LED Patterns">
 	<meta itemprop="description" content="Every SlapRF gate timer drives its onboard status LED from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
-Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
-	<meta itemprop="wordCount" content="1546">
+Gate Timer Board Seeed XIAO ESP32-C5 Waveshare C5-Zero Waveshare C5-MINI-KIT Waveshare C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
+	<meta itemprop="wordCount" content="1607">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Status LED Patterns">
 	<meta name="twitter:description" content="Every SlapRF gate timer drives its onboard status LED from an independent 10 ms hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
-Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ESP32-C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
+Gate Timer Board Seeed XIAO ESP32-C5 Waveshare C5-Zero Waveshare C5-MINI-KIT Waveshare C5-WIFI6-KIT The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (L, top-right beside USB-C), encoding operational state into crisp pulse rhythms:">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.c095e1a5e54e20d418f388476e71564c53cd09ea69c7b2b746916c09cabd6f4e.css" as="style" integrity="sha256-wJXhpeVOINQY84hHbnFWTFPNCeppx7K3RpFsCcq9b04=" />
-    <link href="/docs/css/compiled/main.min.c095e1a5e54e20d418f388476e71564c53cd09ea69c7b2b746916c09cabd6f4e.css" rel="stylesheet" integrity="sha256-wJXhpeVOINQY84hHbnFWTFPNCeppx7K3RpFsCcq9b04=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.7c9126d7dac8dab00b8250eb79013839bd206f6dbcfe0e3cd4c18b6161d35df8.css" as="style" integrity="sha256-fJEm19rI2rALglDreQE4Ob0gb228/g481MGLYWHTXfg=" />
+    <link href="/docs/css/compiled/main.min.7c9126d7dac8dab00b8250eb79013839bd206f6dbcfe0e3cd4c18b6161d35df8.css" rel="stylesheet" integrity="sha256-fJEm19rI2rALglDreQE4Ob0gb228/g481MGLYWHTXfg=" />
 
   
 
@@ -77,9 +78,9 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      document.documentElement.dataset.docBoard =
-        sb === "waveshare_c5_zero" || sb === "waveshare_c5_wifi6_kit" ? sb : "xiao_c5";
-      if (qb === "xiao_c5" || qb === "waveshare_c5_zero" || qb === "waveshare_c5_wifi6_kit") {
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_wifi6_kit"];
+      document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
+      if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
     } catch (_) {
@@ -87,7 +88,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.39e13a0c6ce42cae2dac9f9f571622ed1b4adfd7b1064444e7fb005c5008d1a1.js" integrity="sha256-OeE6DGzkLK4trJ&#43;fVxYi7RtK39exBkRE5/sAXFAI0aE="></script></head>
+  <script defer src="/docs/js/theme-switch.563e6183a2551e6d6e6ba02416feeac2aed10ce229e20290c2afbe758ff616fa.js" integrity="sha256-Vj5hg6JVHm1ua6AkFv7qwq7RDOIp4gKQwq&#43;&#43;dY/2Fvo="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -795,7 +796,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
       data-board-tab="xiao_c5"
       data-state="selected"
       aria-selected="true"
-    >Seeed Studio XIAO ESP32-C5</button>
+    >Seeed XIAO ESP32-C5</button>
     <button
       type="button"
       role="tab"
@@ -803,7 +804,15 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
       data-board-tab="waveshare_c5_zero"
       data-state=""
       aria-selected="false"
-    >Waveshare ESP32-C5-Zero</button>
+    >Waveshare C5-Zero</button>
+    <button
+      type="button"
+      role="tab"
+      class="hextra-tabs-toggle"
+      data-board-tab="waveshare_c5_mini_kit"
+      data-state=""
+      aria-selected="false"
+    >Waveshare C5-MINI-KIT</button>
     <button
       type="button"
       role="tab"
@@ -811,7 +820,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
       data-board-tab="waveshare_c5_wifi6_kit"
       data-state=""
       aria-selected="false"
-    >Waveshare ESP32-C5-WIFI6-KIT</button>
+    >Waveshare C5-WIFI6-KIT</button>
   </div>
 </div>
 
@@ -829,6 +838,22 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
   <img class="doc-theme-img-light" src="/docs/images/c5-zero-led.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" decoding="async" />
 </p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_mini_kit">
+<p>The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (<code>RGB</code>, on the left side of the USB-C port above <code>RESET</code>), pairing distinct colors with simple solid or blink cadences:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-mini-kit-led.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-mini-kit-led-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" decoding="async" />
+</p>
+<div
+  data-alert="note" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>The ESP32-C5-MINI-KIT also has a separate <strong><code>CHG</code></strong> battery-charger indicator LED on the right side above <code>BOOT</code>. Read SlapRF operational status from the <strong><code>RGB</code></strong> LED on the left side above <code>RESET</code>.</p></div>
+</div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
@@ -907,7 +932,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
 </div>
 
 </div>
-<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit">
 <div class="led-pattern-card not-prose is-ws2812 is-color-green">
 <div class="led-pattern-top">
 <div class="led-pcb-housing" aria-hidden="true" title="Live simulated onboard RGB LED">
@@ -1058,7 +1083,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
 </p>
 
 </div>
-<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit">
 <div class="led-pattern-card not-prose is-ws2812 is-color-blue">
 <div class="led-pattern-top">
 <div class="led-pcb-housing" aria-hidden="true" title="Live simulated onboard RGB LED">
@@ -1149,6 +1174,13 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-zero-boot.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" decoding="async" />
+</p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_c5_mini_kit">
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/c5-mini-kit-boot.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" decoding="async" />
 </p>
 
 </div>
@@ -1247,7 +1279,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
 </div>
 
 </div>
-<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_wifi6_kit">
+<div class="doc-board-only" data-board-only="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_wifi6_kit">
 <div class="led-pattern-card not-prose is-ws2812 is-color-white">
 <div class="led-pattern-top">
 <div class="led-pcb-housing" aria-hidden="true" title="Live simulated onboard RGB LED">
@@ -1399,7 +1431,7 @@ Gate Timer Board Seeed Studio XIAO ESP32-C5 Waveshare ESP32-C5-Zero Waveshare ES
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.2e327a32022278d9b6cf5409fcdacda87da46f43ed21672df993a56c76b84b9b.js" integrity="sha256-LjJ6MgIieNm2z1QJ/NrNqH2kb0PtIWct&#43;ZOlbHa4S5s="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.e4a1db22979f507e39b26e29917cf7e5a4fd470f52d3e17bc9176e6c23ecfce1.js" integrity="sha256-5KHbIpefUH45sm4pkXz35aT9Rw9S0&#43;F7yRdubCPs/OE="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

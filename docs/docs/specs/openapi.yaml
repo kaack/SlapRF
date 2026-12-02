@@ -7996,6 +7996,17 @@ components:
           items:
             type: number
             example: -92.0
+        globalEnterThreshold:
+          type: number
+          description: Gate-wide ("All pilots") Enter threshold in dBm (0 = unset).
+          example: -48.0
+        globalExitThreshold:
+          type: number
+          description: Gate-wide ("All pilots") Exit threshold in dBm (0 = unset).
+          example: -60.0
+        globalThresholdsPinned:
+          type: boolean
+          description: True when global ("All pilots") thresholds were manually set rather than auto-calibrated.
         enterThresholds:
           type: array
           items:
@@ -8006,6 +8017,11 @@ components:
           items:
             type: number
             example: -68.0
+        pilotCustomThresholds:
+          type: array
+          description: Per-slot flag indicating a manual per-pilot custom threshold override at this gate.
+          items:
+            type: boolean
         ruleOverrides:
           $ref: "#/components/schemas/GateRuleOverrides"
         online:
@@ -8045,6 +8061,7 @@ components:
           example: 1
         slotIndex:
           type: integer
+          description: 1-based pilot slot index, or 0 to apply across all pilots at this gate (clearing custom per-pilot overrides).
           example: 1
         enterDbm:
           type: number
@@ -8076,6 +8093,12 @@ components:
           enum: [off, enter, peak, exit]
           description: Crossing tone trigger point (`off`, `enter`, `peak`, or `exit`).
           example: off
+        rfSensitivityPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: 5.8 GHz LNA/VGA receive sensitivity percentage (`0..100`, default `50` = gain index `38`, `±20 dB` range; 2.4 GHz link unaffected).
+          example: 50
 
     GateRuleOverrides:
       type: object
@@ -8096,6 +8119,12 @@ components:
           type: string
           enum: [off, enter, peak, exit]
           example: peak
+        rfSensitivityPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Optional per-timer 5.8 GHz receive sensitivity override (`0..100`; omit to inherit from `TimingRules.rfSensitivityPct`).
+          example: 25
 
     GateCrossingEvent:
       type: object
