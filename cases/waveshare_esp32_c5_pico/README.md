@@ -4,8 +4,8 @@
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 58.2 x 10.0 mm |
-| [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 62.15 x 9.5 mm |
+| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 57.2 x 10.0 mm |
+| [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 61.15 x 9.5 mm |
 
 ## Features
 
@@ -13,9 +13,9 @@
   front, solid rear stop blocks. Ribs under the lid press lightly on the edge pads.
 - **Antenna (Pico-U)**: the 47.5 x 10 mm sticker antenna sits in a 0.25 mm floor recess about
   1.15 mm under the PCB. The coax wraps down through a 2.4 mm gap behind the module.
-- **Lid**: lower it straight down 2.4 mm behind its closed position, then slide it forward. The rear
-  tongue rides up a ramp, crosses a solid lip and clicks into a 0.95 mm groove. To open, push the
-  grip grooves backward firmly.
+- **Lid**: lower it straight down 2.4 mm behind its closed position (press the rear down so the
+  tongue flexes over the rear wall), then slide it forward. The tongue's 0.8 mm ridge crosses the
+  rear wall and clicks down behind its inner face. To open, push the grip grooves backward firmly.
 - **Buttons**: print-in-place levers with posts over RESET and BOOT.
 - **LED windows** (1.0 mm): CHG, PWR, RGB (IO27), WARN.
 - **Vent grille**: 5 Jeep-style slots between the button levers and the grip grooves.

@@ -118,7 +118,7 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger post `d 2.2` tip -> `d 3.2` root, tip `0.15` above the cap |
 | LED windows | size to the LED, not to the eye: 0603/0402 SMD LEDs are ~1 mm, so `led_d = 1.0` at the underside with a small chamfer to `led_d_top = 1.4`. Keep `>= 0.8` mm web to lever slots and edges (a 2.2-3.0 mm hole between the button levers left a dangerously thin divider) |
 | Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
-| Snap detent | flexible tongue `9 x 12` in the lid rear (thinned to 1.2), ridge `det_h = 0.8` below the lid (**must exceed the lid's vertical play, about 0.3 mm, plus print tolerance**); rear wall `2.8` carries, from the outer face inward: a 45° lead-in ramp `det_h` deep, a **solid flat lip**, then a trapezoid groove `det_h + 0.15` deep. The ramp and the groove must never merge, or the catch floats (the first Pico print did). `check_case.sh` proves it with `detent_holds`. Thumb grip grooves sit just in front of the tongue |
+| Snap detent | **over-the-wall catch, no groove**: flexible tongue `9 x 14` (thinned to 1.0) in the lid rear carries a ridge `det_h = 0.8` below the lid (45° flanks, **0.4 mm flat tip**, no knife edges). It must exceed the lid's vertical play (about 0.3) plus print tolerance. The ridge rides up a 45° ramp on the rear wall's outer top edge, crosses the flat top and drops off the inner face, hooking behind the wall. A small inner-edge release chamfer lets a firm rearward push open it. Keep the ridge about 11 mm from the tongue hinge (about 1% strain). `check_case.sh` proves it with `detent_holds`; drop checks use `lid(false)` because the tongue flexes. Thumb grip grooves sit just in front of the tongue |
 | Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) in a free band of the lid, for example between the button levers and the grip grooves; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
 | Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep; bay height = coax diameter + 0.3; rear gap ≥ 2.4 for the coax to wrap from the IPEX down past the PCB end |
 
@@ -163,7 +163,8 @@ and expose the bay height (`ant_bay_h_u`) so they can raise it to 2-3 mm if rang
 
 `check_case.sh` and `export_case.sh` `include` the case file and expect:
 
-- Modules `base()`, `lid()` (local z = 0 at the lid underside, same XY frame as the base), `board()`
+- Modules `base()`, `lid(detent = true)` (local z = 0 at the lid underside, same XY frame as the base;
+  `lid(false)` omits flexing catch features for the drop-in check), `board()`
   (colored mockup of the PCB plus every tall component, using measured heights).
 - Variables `slide_s`, `rb` (lid underside z), `pcb_x0`, `pcb_y0`, `pcb_z`, `pcb_wid`, `pcb_len`, `pcb_thick`,
   `out_w`, `out_l`, `wall`, `wall_r` (the detent check looks only at the rear-wall zone).
@@ -216,8 +217,11 @@ over the board to confirm LED and button alignment before printing the base.
 
 - **Floating snap (first print):** the rear-wall lead-in chamfer cut into the detent groove's rear
   flank, so the ridge only had to rise about 0.29 mm to escape, which is less than the lid's
-  vertical play. Keep a solid lip between ramp and groove, make the ridge taller than play +
-  tolerance, and keep `detent_holds` passing.
+  vertical play. Make the ridge taller than play + tolerance and keep `detent_holds` passing.
+- **Unprintable groove (second design):** a V-groove that starts at a wall's inner face leaves a
+  knife-thin sliver at the corner. Do not cut a groove at all: let the ridge cross the wall and
+  hook its inner face (over-the-wall catch). Check every section for edges thinner than 2 nozzle
+  widths.
 - **Print feedback that confirmed the defaults (0.4 mm nozzle, PETG/PLA):** 1.0 mm LED windows and
   0.6 mm lever slots printed correctly, and the levers clicked the buttons.
 

@@ -5,13 +5,14 @@
 #   check_case.sh case.scad -D 'variant="PCB"'
 #
 # Checks (each must print "EMPTY"):
-#   base_vs_lid_drop    lid lowered straight down in its open (drop-in) position vs base
+#   base_vs_lid_drop    lid lowered straight down in its open (drop-in) position vs base, using
+#                       lid(false) = without the flexing detent ridge (it rides over the rear wall)
 #   base_vs_lid_closed  lid slid fully closed vs base (tabs under lips, detent seated)
 #   parts_vs_lid_drop   lid in drop position vs board components (PCB slab itself excluded)
 #   parts_vs_lid_closed lid closed vs board components (clamp ribs may touch PCB top only)
 #   base_vs_parts       base vs board components (USB shell must pass through its opening)
 # And one check that must print "HOLDS" (a collision is REQUIRED):
-#   detent_holds        lid pulled 0.6 mm open AND lifted 0.4 mm (0.3 play + 0.1 print tolerance) must hit the base (ridge
+#   detent_holds        lid pulled 1.5 mm open AND lifted 0.4 mm (0.3 play + 0.1 print tolerance) must hit the base (ridge
 #                       against the lip behind its groove); otherwise the catch "floats"
 set -euo pipefail
 CASE="$(realpath "$1")"; shift
@@ -25,13 +26,13 @@ module _parts() {
         translate([pcb_x0-1, pcb_y0-2, pcb_z-0.01]) cube([pcb_wid+2, pcb_len+4, pcb_thick+0.02]);
     }
 }
-if (mode == "base_vs_lid_drop")    intersection() { base(); translate([0, slide_s, rb]) lid(); }
+if (mode == "base_vs_lid_drop")    intersection() { base(); translate([0, slide_s, rb]) lid(false); }  // tongue flexes over the wall
 if (mode == "base_vs_lid_closed")  intersection() { base(); translate([0, 0, rb]) lid(); }
-if (mode == "parts_vs_lid_drop")   intersection() { _parts(); translate([0, slide_s, rb]) lid(); }
+if (mode == "parts_vs_lid_drop")   intersection() { _parts(); translate([0, slide_s, rb]) lid(false); }
 if (mode == "parts_vs_lid_closed") intersection() { _parts(); translate([0, 0, rb]) lid(); }
 if (mode == "base_vs_parts")       intersection() { base(); _parts(); }
 // detent: only look at the rear-wall zone between the side walls (ignore tabs/lips)
-if (mode == "detent_holds")        intersection() { base(); translate([0, 0.6, rb + 0.4]) lid();
+if (mode == "detent_holds")        intersection() { base(); translate([0, 1.5, rb + 0.4]) lid();
     translate([wall + 0.05, out_l - wall_r - 0.3, -50]) cube([out_w - 2*wall - 0.1, wall_r + 5, 100]); }
 EOF
 fail=0
