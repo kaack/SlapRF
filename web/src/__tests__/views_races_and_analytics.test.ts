@@ -4274,4 +4274,119 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       view.destroy();
     }
   });
+
+  it("switches cleanly between All and individual pilot pills in Practice Signals, hides red crossings on All, and overrides all flying pilots on threshold drag", async () => {
+    location.hash = "#/practice/indoor-whoop-pack";
+    const p1 = makePilot(9, { callsign: "FPV6", band: 1, channel: 1, frequencyMhz: 5658, color: "#38bdf8" });
+    const p2 = makePilot(12, { callsign: "Ricky", band: 1, channel: 8, frequencyMhz: 5917, color: "#f59e0b" });
+    const g1 = makeGate(1, {
+      name: "H1",
+      timerLabel: "H1",
+      role: "START_FINISH",
+      enterThresholds: [-55, -57],
+      exitThresholds: [-76, -62],
+    });
+    const sess = makePracticeSession("indoor-pack", {
+      name: "Indoor Whoop Pack",
+      active: true,
+      pilots: [
+        { slotIndex: 9, callsign: "FPV6", color: "#38bdf8", band: 1, channel: 1, frequencyMhz: 5658 },
+        { slotIndex: 12, callsign: "Ricky", color: "#f59e0b", band: 1, channel: 8, frequencyMhz: 5917 },
+      ],
+      trackInitialized: true,
+      trackSnapshot: [g1],
+      crossings: [
+        { eventId: 501, gateId: 1, slotIndex: 9, callsign: "FPV6", timestampUs: 8_000_000, peakRssiDbm: -42, estimatedSpeedMph: 20, startedLap: true },
+        { eventId: 502, gateId: 1, slotIndex: 12, callsign: "Ricky", timestampUs: 9_000_000, peakRssiDbm: -44, estimatedSpeedMph: 22, startedLap: true },
+        { eventId: 503, gateId: 1, slotIndex: 12, callsign: "Ricky", timestampUs: 10_500_000, peakRssiDbm: -54, estimatedSpeedMph: 15, invalidReason: "MIN_LAP", invalidDetail: "too soon" },
+      ],
+      filtered: [
+        { gateId: 1, slotIndex: 12, timestampUs: 11_200_000, peakRssiDbm: -55, reason: "MIN_LAP", detail: "Lap would be 2.2s" },
+      ],
+    });
+    const store = makeStore();
+    store.hydrate({
+      ...storeSnapshotFrom(store),
+      pilots: [p1, p2],
+      gates: [g1],
+      crossings: sess.crossings,
+      filtered: sess.filtered ?? [],
+      practiceState: {
+        initialized: true,
+        activeSessionId: "indoor-pack",
+        selectedSessionId: "indoor-pack",
+        sessions: [sess],
+      },
+    });
+    const { api, calls } = makeMockApiClient(store);
+    const root = mountHtml('<div id="prac-sig-all-host" style="width:1360px;height:820px"></div>');
+    const host = root.querySelector<HTMLElement>("#prac-sig-all-host")!;
+    const view = new PracticeView(host, store, api);
+    try {
+      await flushMicrotasks();
+      host.querySelector<HTMLButtonElement>('[data-practice-mobile-tab="signals"]')!.click();
+      await flushMicrotasks();
+
+      const sigHost = host.querySelector<HTMLElement>('[data-slot="mobile-signals"]')!;
+      const chartRef = () =>
+        (view as unknown as {
+          practiceSignalsChart: {
+            isMultiPilotMode: boolean;
+            activePilotSlot: number;
+            passes: (from: number, to: number) => Array<{ counted: boolean; title: string }>;
+            tags: Array<{ gateId: number; kind: "enter" | "exit"; x: number; y: number; w: number }>;
+          };
+        }).practiceSignalsChart;
+
+      // Default single-pilot mode on Ricky (click Ricky -> click All -> click Ricky directly back!)
+      sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="12"]')!.click();
+      await flushMicrotasks();
+      expect(chartRef().isMultiPilotMode).toBe(false);
+      expect(chartRef().activePilotSlot).toBe(12);
+      // Individual pilot pill DOES show red rejected crossings
+      expect(chartRef().passes(0, 20_000_000).some((m) => !m.counted)).toBe(true);
+
+      // Click All -> genuinely stays in multi-pilot mode (not reset by ensureSinglePilotFocusForMobileTab!)
+      sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="all"]')!.click();
+      await flushMicrotasks();
+      expect(chartRef().isMultiPilotMode).toBe(true);
+      // All mode shows ONLY positive counted crossings (zero red crossings!)
+      const allPasses = chartRef().passes(0, 20_000_000);
+      expect(allPasses.length).toBe(2);
+      expect(allPasses.every((m) => m.counted)).toBe(true);
+
+      // Click directly back onto Ricky (12) without needing to click FPV6 (9) first!
+      sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="12"]')!.click();
+      await flushMicrotasks();
+      expect(chartRef().isMultiPilotMode).toBe(false);
+      expect(chartRef().activePilotSlot).toBe(12);
+
+      // Switch back to All, focus H1, unlock, and drag Enter -> overrides BOTH FPV6 (9) and Ricky (12)!
+      sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="all"]')!.click();
+      await flushMicrotasks();
+      sigHost.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')!.click();
+      await flushMicrotasks();
+      expect(sigHost.textContent ?? "").toContain("H1 (All 2 pilots): Enter -");
+      sigHost.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]')!.click();
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      const enterTag = chartRef().tags.find((t) => t.gateId === 1 && t.kind === "enter")!;
+      expect(enterTag).toBeDefined();
+      const chartBox = sigHost.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      const cRect = chartBox.getBoundingClientRect();
+      const hx = enterTag.x + enterTag.w * 0.5;
+      const hy = enterTag.y + 9;
+      const beforeCount = calls.filter((c) => c.method === "setGateThresholds").length;
+      chartBox.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: cRect.left + hx, clientY: cRect.top + hy, pointerId: 21, pointerType: "mouse" }));
+      chartBox.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: cRect.left + hx, clientY: cRect.top + hy - 24, pointerId: 21, pointerType: "mouse" }));
+      chartBox.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cRect.left + hx, clientY: cRect.top + hy - 24, pointerId: 21, pointerType: "mouse" }));
+      await flushMicrotasks();
+      const thrCalls = calls.filter((c) => c.method === "setGateThresholds");
+      expect(thrCalls.length).toBe(beforeCount + 1);
+      const updates = thrCalls[thrCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number }>;
+      expect(updates.map((u) => u.slotIndex).sort((a, b) => a - b)).toEqual([9, 12]);
+      expect(updates[0]!.enterDbm).toBe(updates[1]!.enterDbm);
+    } finally {
+      view.destroy();
+    }
+  });
 });

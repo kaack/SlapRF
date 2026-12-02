@@ -23595,7 +23595,6 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
 
   .practice-workspace-page[data-mobile-practice-view="laps"] .practice-picker-row .pilot-chip-all,
   .practice-workspace-page[data-mobile-practice-view="review"] .practice-picker-row .pilot-chip-all,
-  .practice-workspace-page[data-mobile-practice-view="signals"] .practice-picker-row .pilot-chip-all,
   .practice-workspace-page .practice-mobile-signals-panel .rc-signals-pilot-wrap {
     display: none !important;
   }

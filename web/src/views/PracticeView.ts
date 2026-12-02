@@ -320,6 +320,7 @@ export class PracticeView extends Component {
         value: () => store.liveFocus,
         onSelect: (slot) => {
           this.lastSyncedLiveFocus = slot;
+          this.lastMobileSignalsSig = "";
           if (slot !== null) {
             this.trendsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = slot;
@@ -736,7 +737,9 @@ export class PracticeView extends Component {
   private ensureSinglePilotFocusForMobileTab(tab: MobilePracticeTab): void {
     if (this.store.liveFocus !== null) {
       this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-      this.practiceSignalsSlot = this.store.liveFocus;
+      if (this.practiceSignalsSlot !== 0) {
+        this.practiceSignalsSlot = this.store.liveFocus;
+      }
     }
     if (tab === "overview") {
       if (this.store.liveFocus !== null) {
@@ -760,21 +763,28 @@ export class PracticeView extends Component {
       if (tab === "trends" && this.trendsExplicitAll) {
         return;
       }
+      if (tab === "signals" && this.practiceSignalsSlot === 0) {
+        return;
+      }
       const preferred =
         this.lastFocusedPracticePilotSlot !== null &&
         enabled.some((p) => p.slotIndex === this.lastFocusedPracticePilotSlot)
           ? this.lastFocusedPracticePilotSlot
           : this.practiceSignalsSlot !== null &&
+              this.practiceSignalsSlot > 0 &&
               enabled.some((p) => p.slotIndex === this.practiceSignalsSlot)
             ? this.practiceSignalsSlot
             : enabled[0].slotIndex;
       this.lastFocusedPracticePilotSlot = preferred;
       this.practiceSignalsSlot = preferred;
+      this.lastSyncedLiveFocus = preferred;
       this.store.setLiveFocus(preferred);
     }
     if (this.store.liveFocus !== null) {
       this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-      this.practiceSignalsSlot = this.store.liveFocus;
+      if (this.practiceSignalsSlot !== 0) {
+        this.practiceSignalsSlot = this.store.liveFocus;
+      }
     }
   }
 
@@ -964,31 +974,32 @@ export class PracticeView extends Component {
       const raw = sigPilotBtn.dataset.practiceSigPilot ?? "";
       const nextSlot = raw === "all" || raw === "0" ? 0 : Number(raw);
       if (nextSlot === 0) {
-        if (this.practiceSignalsSlot !== 0) {
-          this.practiceSignalsSlot = 0;
-          this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
-            const active = btn.dataset.practiceSigPilot === "all";
-            btn.classList.toggle("is-active", active);
-            btn.setAttribute("aria-selected", active ? "true" : "false");
-          });
-          this.practiceSignalsChart?.setMultiPilotSlots(
-            this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
-          );
-          if (this.store.liveFocus !== null) {
-            this.lastSyncedLiveFocus = null;
-            this.store.setLiveFocus(null);
-          }
+        this.practiceSignalsSlot = 0;
+        this.lastMobileSignalsSig = "";
+        this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
+          const active = btn.dataset.practiceSigPilot === "all";
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        this.practiceSignalsChart?.setMultiPilotSlots(
+          this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
+        );
+        this.lastSyncedLiveFocus = null;
+        if (this.store.liveFocus !== null) {
+          this.store.setLiveFocus(null);
         }
-      } else if (nextSlot > 0 && this.practiceSignalsSlot !== nextSlot) {
+      } else if (nextSlot > 0) {
+        this.lastFocusedPracticePilotSlot = nextSlot;
         this.practiceSignalsSlot = nextSlot;
+        this.lastMobileSignalsSig = "";
         this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
           const active = btn.dataset.practiceSigPilot === String(nextSlot);
           btn.classList.toggle("is-active", active);
           btn.setAttribute("aria-selected", active ? "true" : "false");
         });
         this.practiceSignalsChart?.setPilotSlotOverride(nextSlot);
+        this.lastSyncedLiveFocus = nextSlot;
         if (this.store.liveFocus !== nextSlot) {
-          this.lastSyncedLiveFocus = nextSlot;
           this.store.setLiveFocus(nextSlot);
         }
       }

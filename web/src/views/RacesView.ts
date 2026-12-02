@@ -6051,7 +6051,7 @@ export class RacesView extends Component {
     if (sigPilotBtn) {
       const raw = sigPilotBtn.dataset.raceSigPilot ?? "";
       const nextSel: number | null = raw === "all" || raw === "0" ? 0 : Number(raw) > 0 ? Number(raw) : null;
-      if (nextSel !== null && this.raceSignalsSlot !== nextSel) {
+      if (nextSel !== null) {
         this.raceSignalsSlot = nextSel;
         this.el.querySelectorAll<HTMLElement>("[data-race-sig-pilot]").forEach((btn) => {
           const active =
@@ -6061,13 +6061,13 @@ export class RacesView extends Component {
           btn.classList.toggle("is-active", active);
           btn.setAttribute("aria-selected", active ? "true" : "false");
         });
+        const candidates = this.getRaceSignalsCandidates(this.currentRace);
         if (nextSel === 0) {
-          this.raceSignalsChart?.setMultiPilotSlots(
-            this.getRaceSignalsCandidates(this.currentRace).map((c) => c.slotIndex)
-          );
+          this.raceSignalsChart?.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
         } else {
           this.raceSignalsChart?.setPilotSlotOverride(nextSel);
         }
+        this.lastRaceSignalsMountSig = `${this.currentRace.raceId ?? ""}:${nextSel}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
         this.syncLastSig();
       }
       this.scrollTabButtonIntoStrip(sigPilotBtn);

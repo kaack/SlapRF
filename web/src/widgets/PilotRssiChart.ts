@@ -544,10 +544,11 @@ export class PilotRssiChart extends Component {
       return;
     }
     this.pilotSlotOverride = slotIndex;
-    if (slotIndex !== null) {
-      this.multiPilotSlots = null;
-    }
+    this.multiPilotSlots = null;
     this.tags = [];
+    this.stickyPassRowByKey.clear();
+    this.cachedLabelRows = new Map();
+    this.lastLabelLayoutSig = "";
     this.calibMessage = "";
     this.calibMessageShort = "";
     this.smoothYMin = null;
@@ -579,6 +580,9 @@ export class PilotRssiChart extends Component {
       this.pilotSlotOverride = null;
     }
     this.tags = [];
+    this.stickyPassRowByKey.clear();
+    this.cachedLabelRows = new Map();
+    this.lastLabelLayoutSig = "";
     this.calibMessage = "";
     this.calibMessageShort = "";
     this.smoothYMin = null;
@@ -1617,7 +1621,8 @@ export class PilotRssiChart extends Component {
         const { gateId, kind, dbm } = this.tagDrag;
         this.tagDrag = null;
         const prev = kind === "enter" ? this.thresholdOf(gateId).dbm : this.exitThresholdOf(gateId).dbm;
-        if (dbm !== prev) void this.saveManual(gateId, kind, dbm);
+        const forceSyncMixed = this.isMultiPilotMode && this.multiPilotThresholdSummary(gateId).mixed;
+        if (dbm !== prev || forceSyncMixed) void this.saveManual(gateId, kind, dbm);
       }
       if (e.pointerType === "touch") {
         this.hoverX = null;
@@ -3508,47 +3513,28 @@ export class PilotRssiChart extends Component {
         if (c.timestampUs > to) break;
         if (gateFilter !== null && !gateFilter.has(c.gateId)) continue;
         if (!slotSet.has(c.slotIndex)) continue;
+        if (c.invalidReason) continue;
         const p = this.store.pilot(c.slotIndex);
         const who = p?.callsign ?? c.callsign ?? `P${c.slotIndex}`;
         const gateLbl = this.labelOfGate(c.gateId);
-        const counted = !c.invalidReason;
         const meta = this.crossingLapMeta.get(PilotRssiChart.crossingMetaKey(c));
         const leftTitle =
-          counted && meta?.leftSuffix ? `${who} · ${gateLbl} · ${meta.leftSuffix}` : undefined;
+          meta?.leftSuffix ? `${who} · ${gateLbl} · ${meta.leftSuffix}` : undefined;
         const rightTitle =
-          counted && meta?.rightSuffix ? `${who} · ${gateLbl} · ${meta.rightSuffix}` : undefined;
+          meta?.rightSuffix ? `${who} · ${gateLbl} · ${meta.rightSuffix}` : undefined;
         out.push({
           ts: c.timestampUs,
           gateId: c.gateId,
-          counted,
+          counted: true,
           leftTitle,
           rightTitle,
-          title: !counted && c.invalidReason
-            ? `${who} · ${gateLbl}-${FILTER_SHORT_CODES[c.invalidReason] ?? c.invalidReason}`
-            : rightTitle ||
-              leftTitle ||
-              (meta?.suffix ? `${who} · ${gateLbl} · ${meta.suffix}` : `${who} · ${gateLbl}`),
-          detail: !counted && c.invalidDetail
-            ? c.invalidDetail
-            : `${meta?.detailPrefix ?? "Timed"} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
+          title:
+            rightTitle ||
+            leftTitle ||
+            (meta?.suffix ? `${who} · ${gateLbl} · ${meta.suffix}` : `${who} · ${gateLbl}`),
+          detail: `${meta?.detailPrefix ?? "Timed"} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
           color: p?.color,
           slotIndex: c.slotIndex,
-        });
-      }
-      for (let i = fStart; i < filtered.length; i++) {
-        const f = filtered[i];
-        if (f.timestampUs > to) break;
-        if (gateFilter !== null && !gateFilter.has(f.gateId)) continue;
-        if (!slotSet.has(f.slotIndex)) continue;
-        const p = this.store.pilot(f.slotIndex);
-        out.push({
-          ts: f.timestampUs,
-          gateId: f.gateId,
-          counted: false,
-          title: `${p?.callsign ?? `P${f.slotIndex}`} · ${this.labelOfGate(f.gateId)}-${FILTER_SHORT_CODES[f.reason] ?? f.reason}`,
-          detail: f.detail,
-          color: p?.color,
-          slotIndex: f.slotIndex,
         });
       }
       if (out.length > 1) out.sort((a, b) => a.ts - b.ts);
