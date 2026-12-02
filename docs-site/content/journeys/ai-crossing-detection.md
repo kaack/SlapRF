@@ -30,8 +30,8 @@ SlapRF ships with a built-in model named **`SlapRF Base (1P)`**, pre-trained on 
 If you prefer traditional threshold detection with explicit `Enter` and `Exit` dBm lines, switch the detector to **DSP**:
 
 1. Open the **Track** tab in **Practice** or **Races** and select **`DSP`** in the **Crossing detector** card.
-2. Start your session and fly laps as normal. SlapRF calibrates `Enter` and `Exit` dBm thresholds automatically in the background as you fly more laps, so no manual calibration step is needed.
-3. If you want to adjust crossing thresholds manually, open the **Signals** tab within **Practice** (or **Races**), select a timer chip (`H1` or `T1`-`T6`), and open **Fine-tune**:
+2. Start your session and fly 2 to 3 passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed until you change them.
+3. Open the **Signals** tab within **Practice** (or **Races**) and select a timer chip (`H1` or `T1`-`T6`). Drag the **Enter** and **Exit** pills on the chart, click **Calibrate** to compute static thresholds once from recent passes, or open **Fine-tune**:
    - **Enter Threshold (`dBm`)**: Raise this value (closer to `0 dBm`) if adjacent lanes cause false triggers. Lower it if fast or wide passes are missed.
    - **Exit Threshold (`dBm`)**: Keep this value `6 dB` to `12 dB` below **Enter** so dipole signal dips do not split one pass into two crossings.
    - **Beep on crossing**: Choose **`Off`**, **`Enter`**, **`Peak`**, or **`Exit`**.

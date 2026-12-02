@@ -331,7 +331,6 @@ func (e *Engine) loadTrackAndRulesIntoLiveEngineLocked(gates []domain.TrackGate,
 	e.rules = resolveTimingRules(rules, e.rules)
 	if !sameLayout {
 		e.detectors = make(map[detKey]*dsp.ChannelDetector)
-		e.autoCalib = make(map[detKey]*autoCalibState)
 		e.progress = make(map[int]*pilotProgress)
 	}
 	e.initDetectorsLocked()
@@ -1365,7 +1364,6 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 				if isLiveContext {
 					for pi := 0; pi < len(e.pilots) && pi < domain.MaxPilotPoolSize; pi++ {
 						ps := e.pilots[pi]
-						e.setAutoCalibManualPinLocked(t.gateID, ps.SlotIndex, t.enter != 0 && !t.auto, t.enter == 0)
 						_, effEx := thresholdsFor(&cur[t.gate], pi, ps)
 						if det := e.detectors[detKey{t.gateID, ps.SlotIndex}]; det != nil {
 							det.RearmIfBelow(effEx)
@@ -1394,10 +1392,6 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 				cur[t.gate].ExitThresholds[t.slot] = t.exit
 				cur[t.gate].PilotCustomThresholds[t.slot] = (t.enter != 0 || t.exit != 0) && !t.auto
 				if isLiveContext {
-					hasGlobalPin := cur[t.gate].GlobalEnterThreshold != 0 && cur[t.gate].GlobalThresholdsPinned
-					pinned := (t.enter != 0 && !t.auto) || (t.enter == 0 && hasGlobalPin)
-					resetHist := t.enter == 0 && cur[t.gate].GlobalEnterThreshold == 0
-					e.setAutoCalibManualPinLocked(t.gateID, t.slotIndex, pinned, resetHist)
 					_, effEx := thresholdsFor(&cur[t.gate], t.slot, e.pilots[t.slot])
 					if det := e.detectors[detKey{t.gateID, t.slotIndex}]; det != nil {
 						det.RearmIfBelow(effEx)

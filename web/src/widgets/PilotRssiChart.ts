@@ -321,8 +321,7 @@ type RssiDragState =
  * The selected pilot's 5.8 GHz signal as seen by every gate, and the place to calibrate
  * detection. "All gates" overlays every trace without thresholds, to keep it readable;
  * picking one gate (above the chart, or by clicking its chip below) shows just that trace
- * with its threshold line, which you drag to adjust — or let Auto-calibrate work it out from
- * the recent signal.
+ * with its threshold lines, which you drag to adjust or set once from recent passes with Calibrate.
  *
  * Supports the same X and Y axis controls and axis-stretching gestures as the Debug charts:
  * - X and Y axis split-pill presets (`Auto X`, `1s..2m`, `Auto Y`, `Noise floor`, `Full scale`)
@@ -5034,7 +5033,7 @@ export class PilotRssiChart extends Component {
     if (hintEl.textContent !== nextHint) hintEl.textContent = nextHint;
   }
 
-  /** The calibration row: what the tags mean, Auto-calibrate, Reset, and the last result with Undo. */
+  /** The calibration row: what the tags mean, one-click Calibrate, Reset, and Fine-tune. */
   private renderCalib(): void {
     const calibEl = this.slot("calib");
     if (this.lapWindow !== null) {
@@ -5095,7 +5094,7 @@ export class PilotRssiChart extends Component {
           ? "Select a timer above to view or drag its LapRF crossing threshold (300–3500)."
           : isRH
             ? `Select a timer above to view or drag its ${isFPVGateMode(this.hwMode) ? "FPVGate" : "RotorHazard"} Enter & Exit thresholds (0–255).`
-            : "Timers auto-calibrate continuously from live lap passes · select a timer above to inspect or drag its thresholds.";
+            : "Select a timer above to inspect, calibrate, or drag its Enter & Exit thresholds.";
         const shortText = "Select a timer above to inspect or adjust thresholds.";
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       }
@@ -5113,6 +5112,17 @@ export class PilotRssiChart extends Component {
         : !isMulti && pilot
           ? pilotHasCustomThresholds(this.store, pilot.slotIndex, this.focus)
           : false;
+      const hasPilotOverride =
+        !isMulti &&
+        pilot !== undefined &&
+        (() => {
+          const pos = this.store.pilots.indexOf(pilot);
+          const node = this.store.node(this.focus!);
+          if (!node || pos < 0) return false;
+          if (isLapRF) return (node.laprfThresholds?.[pos] ?? 0) > 0;
+          if (isRH) return (node.rhEnterThresholds?.[pos] ?? 0) > 0 || (node.rhExitThresholds?.[pos] ?? 0) > 0;
+          return (node.enterThresholds?.[pos] ?? 0) !== 0 || (node.exitThresholds?.[pos] ?? 0) !== 0;
+        })();
       const t = multiSum
         ? { dbm: multiSum.enter, calibrated: multiSum.calibrated }
         : enterThresholdAt(this.store, this.focus, pilot!.slotIndex);
@@ -5122,7 +5132,7 @@ export class PilotRssiChart extends Component {
       const isCal = isLapRF ? t.calibrated : t.calibrated || ex.calibrated;
       const canResetThisGate = isAllPilots
         ? isCal || Boolean(multiSum && multiSum.customCount > 0)
-        : isPilotCustom || (!glThr?.calibrated && isCal);
+        : isPilotCustom || hasPilotOverride || (!glThr?.calibrated && isCal);
       const isCalibrating = this.calibratingGates.has(this.focus);
       const anyPilotReady = isMulti
         ? (this.multiPilotSlots ?? []).some((si) => {
@@ -5159,11 +5169,13 @@ export class PilotRssiChart extends Component {
                     : "(default)"
             : isPilotCustom
               ? "(custom)"
-              : glThr?.calibrated
-                ? "(All pilots)"
-                : isCal
-                  ? "(calibrated)"
-                  : "(default)";
+              : hasPilotOverride
+                ? "(calibrated)"
+                : glThr?.calibrated
+                  ? "(All pilots)"
+                  : isCal
+                    ? "(calibrated)"
+                    : "(default)";
         const whoLabel = isAllPilots
           ? `${name} (All ${multiCount} pilots)`
           : isSubsetPilots
@@ -5187,7 +5199,7 @@ export class PilotRssiChart extends Component {
                 : " · drag Enter / Exit pills on chart to customize this pilot";
         textHtml = `${esc(baseText)}<span class="scope-calib-drag-hint">${esc(dragHint)}</span>`;
       }
-      const resetBtnLabel = !isAllPilots && isPilotCustom
+      const resetBtnLabel = !isAllPilots && (isPilotCustom || (hasPilotOverride && glThr?.calibrated))
         ? glThr?.calibrated
           ? "Reset to All"
           : "Reset threshold"

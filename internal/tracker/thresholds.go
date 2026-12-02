@@ -32,6 +32,15 @@ func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 	if sfGateUpdated {
 		raceSnap = e.syncStartFinishThresholdsToRaceLocked(hwMode)
 	}
+	var practiceSnap *domain.PracticeManagerState
+	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" {
+		if sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID); sess != nil {
+			sess.TrackInitialized = true
+			sess.TrackSnapshot = e.snapshotOrderedGatesLocked()
+			cp := clonePracticeManagerState(e.practiceState)
+			practiceSnap = &cp
+		}
+	}
 
 	pilots := append([]domain.PilotSlot(nil), e.pilots...)
 	gates := append([]domain.TrackGate(nil), e.gates...)
@@ -43,6 +52,9 @@ func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 	}
 	if raceSnap != nil {
 		e.notifyRaceUpdated(*raceSnap, nil, subs)
+	}
+	if practiceSnap != nil {
+		e.notifyPracticeUpdated(*practiceSnap, subs)
 	}
 	return nil
 }

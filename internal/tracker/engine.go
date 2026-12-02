@@ -70,7 +70,6 @@ type Engine struct {
 	gates          []domain.TrackGate
 	detected       map[uint8]*domain.DetectedTimer // key: physical timerId (1..16)
 	detectors      map[detKey]*dsp.ChannelDetector // key: (gateId, slotIdx)
-	autoCalib      map[detKey]*autoCalibState      // key: (gateId, slotIdx) rolling pass-waveform calibration
 	passProfiles   map[detKey]*pilotPassProfile    // key: (gateId, slotIdx) learned pass width & area profile
 	progress       map[int]*pilotProgress          // key: 1-based slotIdx
 	lastAcceptedUs map[string]uint64               // key: "gateId:slotIdx" -> last accepted crossing
@@ -834,8 +833,6 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 		e.ensureMLInitializedLocked()
 		activeTCN = e.resolveActiveTCNLocked()
 	}
-	var autoCalibChanged bool
-	var autoCalibSFChanged bool
 
 	for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
 		pilot := e.pilots[i]
@@ -877,22 +874,6 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 		candidate := classicCand
 		if useAIDetector {
 			candidate = aiCand
-		}
-
-		if isSlapRFMode && e.raceArmed && pilot.Enabled && pilot.Channel > 0 {
-			if chg, sfChg, recovered := e.recordAutoCalibSampleLocked(gate, i, pilot, det, frame.RSSI[i], frame.TimestampUs, candidate != nil); chg {
-				autoCalibChanged = true
-				if sfChg {
-					autoCalibSFChanged = true
-				}
-				enter, exit = thresholdsFor(gate, i, pilot)
-				if mlDet != nil {
-					mlDet.RearmIfBelow(exit)
-				}
-				if !useAIDetector && candidate == nil && recovered != nil {
-					candidate = recovered
-				}
-			}
 		}
 
 		if pilot.Enabled && pilot.Channel > 0 {
@@ -1027,33 +1008,13 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			practiceSnap = clonePracticeManagerState(e.practiceState)
 		}
 	}
+	var packSplitChanged bool
 	if packSplit, quietTick := e.recordPracticeTraceAndPackLoopLocked(*gate, frame, rawRSSI); packSplit || quietTick {
 		practiceChanged = true
 		practiceSnap = clonePracticeManagerState(e.practiceState)
-		if packSplit {
-			autoCalibChanged = true
-		}
+		packSplitChanged = packSplit
 	}
-	if autoCalibChanged {
-		if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" {
-			if sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID); sess != nil {
-				sess.TrackInitialized = true
-				sess.TrackSnapshot = e.snapshotOrderedGatesLocked()
-				practiceChanged = true
-				practiceSnap = clonePracticeManagerState(e.practiceState)
-			}
-		} else if isRaceOngoing(&e.raceState) && isRaceTrackEditable(&e.raceState) {
-			e.raceState.TrackInitialized = true
-			e.raceState.TrackSnapshot = e.snapshotOrderedGatesLocked()
-			raceChanged = true
-		}
-	}
-	if autoCalibSFChanged {
-		if e.syncStartFinishThresholdsToRaceLocked(hwMode) != nil {
-			raceChanged = true
-		}
-	}
-	cfgChanged := raceCfgRestored || autoCalibChanged
+	cfgChanged := raceCfgRestored || packSplitChanged
 	var pilotsCopy []domain.PilotSlot
 	var gatesCopy []domain.TrackGate
 	if raceChanged {

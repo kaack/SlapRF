@@ -28,7 +28,7 @@ type GateThresholdUpdate struct {
 	LapRFThreshold   float32 `json:"laprfThreshold,omitempty"`
 	RHEnterThreshold float32 `json:"rhEnterThreshold,omitempty"`
 	RHExitThreshold  float32 `json:"rhExitThreshold,omitempty"`
-	// Auto marks updates computed by the UI's Auto-calibrate action so background 30 s
-	// auto-calibration keeps adapting instead of treating the threshold as manually pinned.
+	// Auto marks updates computed by the UI's one-click Calibrate button (`(calibrated)` badge)
+	// rather than manual Enter/Exit dragging (`(custom)` badge).
 	Auto bool `json:"auto,omitempty"`
 }

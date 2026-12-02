@@ -38,7 +38,7 @@ Open **Network** to confirm `H1` and all powered Spokes report `Online`. Open **
 
 Tap **Start** in your **Practice** session:
 - **In AI mode (`SlapRF Base`)**: Fly immediately through all gates with no per-gate dBm calibration (see [AI Crossing Detection & Training](../ai-crossing-detection)).
-- **In DSP mode**: Fly complete laps through every gate. SlapRF calibrates each gate's `Enter` and `Exit` crossing thresholds automatically in the background as you fly more laps. If you want to adjust a gate manually, open the **Signals** tab within **Practice**, select its timer chip, and open **Fine-tune**.
+- **In DSP mode**: Fly 2 to 3 complete laps through every gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and never shift on their own. Open the **Signals** tab within **Practice** and select any timer chip to drag its **Enter** and **Exit** pills, click **Calibrate** once from recent passes, or adjust **5.8 GHz RF sensitivity** in **Fine-tune**.
 
 {{% /steps %}}
 

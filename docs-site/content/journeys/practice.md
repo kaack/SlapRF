@@ -36,13 +36,13 @@ Open **Practice**, select or create a practice session, and open its **Track** t
 
 Open **Pilots** in your **Practice** session to assign active pilot channels, tap **Start**, and fly:
 - **In AI mode**: Arm your quad and fly through the Start / Finish gate. `SlapRF Base` detects gate crossings immediately with no threshold calibration. You can later fine-tune or train custom models in **Review** and **AI Training** (see [AI Crossing Detection & Training](../ai-crossing-detection)).
-- **In DSP mode**: Fly laps as normal. SlapRF runs automatic calibration in the background that learns from your passes as you fly more laps and calibrates itself, so you do not need to calibrate anything manually.
+- **In DSP mode**: Fly 2 to 3 clean passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed unless you change them. Open the **Signals** tab to drag the **Enter** and **Exit** pills, click **Calibrate** on your selected timer for a one-click fit from recent passes, or adjust **5.8 GHz RF sensitivity** in **Fine-tune**.
 
 {{% /steps %}}
 
 ## DSP Threshold Tuning
 
-In **DSP** mode, SlapRF calibrates `Enter` and `Exit` crossing thresholds automatically in the background as you fly more laps, so no manual calibration is needed. If you want to adjust the `Enter` and `Exit` crossing thresholds manually, open the **Signals** tab within the **Practice** page, select your timer chip, and open **Fine-tune**:
+In **DSP** mode, gates start at `-58 dBm` Enter and `-68 dBm` Exit and never shift on their own in the background. To tune a gate after a few passes, open the **Signals** tab within the **Practice** page and select your timer chip (`H1` or `T1`-`T6`). Drag the **Enter** and **Exit** pills on the chart, click **Calibrate** to compute static thresholds once from recent passes, or open **Fine-tune** to adjust **5.8 GHz RF sensitivity** and timing rules:
 
 | Parameter | Adjustment Guide |
 | :--- | :--- |

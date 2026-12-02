@@ -208,4 +208,59 @@ func TestGlobalAllVsPilotCustomThresholdInheritanceAndReset(t *testing.T) {
 	}
 }
 
+func TestGateThresholdsRemainStaticDuringLivePasses(t *testing.T) {
+	e := NewEngine()
+	p0 := e.pilots[0]
+	p1 := e.pilots[1]
+
+	// Set a one-click Calibrate threshold (`Auto: true`) on p1 while leaving p0 at default (-58 / -68).
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    1,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  -52,
+		ExitDbm:   -62,
+		Auto:      true,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(p1 auto): %v", err)
+	}
+
+	gBefore := gateByID(t, e, 1)
+	timerID := gBefore.AssignedTimerID
+
+	// Stream 60 seconds of 50 Hz telemetry containing weak (-66 dBm) passes on p0 and loud (-34 dBm)
+	// passes on p1; neither default nor calibrated Enter/Exit thresholds may drift in the background.
+	var seq uint32
+	for ms := uint64(0); ms <= 60_000; ms += 20 {
+		seq++
+		var rssi [domain.MaxPilotPoolSize]float32
+		for i := range rssi {
+			rssi[i] = -92
+		}
+		cycleMs := ms % 8_000
+		if cycleMs >= 1_800 && cycleMs <= 2_400 {
+			rssi[0] = -66 // weak non-gate pass below default -58 dBm
+			rssi[1] = -34 // loud close pass above calibrated -52 dBm
+		}
+		e.IngestTelemetryFrame(domain.TimerTelemetryFrame{
+			TimerID:       timerID,
+			SeqNum:        seq,
+			TimestampUs:   ms * 1000,
+			NoiseFloorDbm: -92,
+			RSSI:          rssi,
+		})
+	}
+
+	gAfter := gateByID(t, e, 1)
+	if gAfter.EnterThresholds[0] != 0 || gAfter.ExitThresholds[0] != 0 {
+		t.Fatalf("expected p0 thresholds to stay unset (0/0), got (%v, %v)", gAfter.EnterThresholds[0], gAfter.ExitThresholds[0])
+	}
+	if en0, ex0 := thresholdsFor(&gAfter, 0, p0); en0 != p0.EnterThreshold || ex0 != p0.ExitThreshold {
+		t.Fatalf("expected p0 effective thresholds (%v, %v), got (%v, %v)", p0.EnterThreshold, p0.ExitThreshold, en0, ex0)
+	}
+	if en1, ex1 := thresholdsFor(&gAfter, 1, p1); en1 != -52 || ex1 != -62 {
+		t.Fatalf("expected p1 one-click calibrated thresholds to remain static at (-52, -62), got (%v, %v)", en1, ex1)
+	}
+}
+
+
 

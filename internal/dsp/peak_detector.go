@@ -137,17 +137,6 @@ func (d *ChannelDetector) RollbackRejectedSpike() {
 	d.awaitingRearm = false
 }
 
-// MarkRecoveredCrossing synchronizes detector lockout state when auto-calibration retroactively
-// recovers a post-lull Start/Finish takeoff pass that peaked just below the prior threshold.
-func (d *ChannelDetector) MarkRecoveredCrossing(tsUs uint64) {
-	d.prevLastCrossingUs = d.lastCrossingUs
-	d.prevHasCrossed = d.hasCrossed
-	d.lastCrossingUs = tsUs
-	d.hasCrossed = true
-	d.inGate = false
-	d.awaitingRearm = false
-}
-
 func (d *ChannelDetector) resetFilterState(rssi float32, tsUs uint64) {
 	d.stage1RSSI = rssi
 	d.smoothedRSSI = rssi

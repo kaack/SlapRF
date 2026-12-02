@@ -143,7 +143,7 @@ export interface GateThresholdUpdate {
   laprfThreshold?: number;
   rhEnterThreshold?: number;
   rhExitThreshold?: number;
-  /** True when set by Auto-calibrate so background 30 s auto-calibration continues adapting. */
+  /** True when set by the one-click Calibrate button rather than manual Enter/Exit dragging. */
   auto?: boolean;
 }
 

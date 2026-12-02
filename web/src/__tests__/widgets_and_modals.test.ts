@@ -818,7 +818,7 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     }
   });
 
-  it("shows auto-calibrated Enter/Exit thresholds in All pilots and subset multi-pilot views when globalEnterThreshold is 0", () => {
+  it("shows calibrated Enter/Exit thresholds in All pilots and subset multi-pilot views when globalEnterThreshold is 0", () => {
     const store = makeStore({
       pilots: [
         makePilot(1, { callsign: "Pilot 1", enabled: true, channel: 1 }),
@@ -843,15 +843,31 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     });
 
     try {
+      // Unfocused default hint never claims continuous background auto-calibration
+      const calibEl = root.querySelector<HTMLElement>('[data-slot="calib"]')!;
+      expect(calibEl.textContent).toContain(
+        "Select a timer above to inspect, calibrate, or drag its Enter & Exit thresholds."
+      );
+      expect(calibEl.textContent).not.toContain("auto-calibrate continuously");
+
       // Focus single timer H1 and enable All 4 pilots mode -> must show Enter -77 / Exit -84 (not -58 / -68 default)
       chart.setMultiPilotSlots([1, 2, 3, 4], true);
       root.querySelector<HTMLButtonElement>('[data-gate-chip="1"][data-focus="1"]')!.click();
-      const calibEl = root.querySelector<HTMLElement>('[data-slot="calib"]')!;
       expect(calibEl.textContent).toContain("Enter -77 / Exit -84 dBm (calibrated)");
 
       // Subset [Pilot 1, Pilot 3] -> also shows calibrated Pilot 3 (-77 / -84) instead of uncalibrated Pilot 1 (-58 / -68)
       chart.setMultiPilotSlots([1, 3], false);
       expect(calibEl.textContent).toContain("Enter -77 / Exit -84 dBm (mixed)");
+
+      // Single pilot (Pilot 3) with a one-click calibrated override over an All-pilots global calibration still offers Reset to All
+      store.nodes[0].globalEnterThreshold = -50;
+      store.nodes[0].globalExitThreshold = -60;
+      chart.setPilotSlotOverride(3);
+      chart.setMultiPilotSlots(null, false);
+      expect(calibEl.textContent).toContain("Enter -77 / Exit -84 dBm (calibrated)");
+      const resetBtn = calibEl.querySelector<HTMLButtonElement>('[data-calib="reset"]');
+      expect(resetBtn).not.toBeNull();
+      expect(resetBtn!.textContent).toContain("Reset to All");
     } finally {
       chart.destroy();
     }
