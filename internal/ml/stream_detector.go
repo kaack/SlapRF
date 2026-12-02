@@ -48,13 +48,16 @@ type StreamDetector struct {
 	ringCount int
 
 	// 7-step sliding probability history for symmetric +-3 step (+-60 ms) causal NMS
-	probHist  [7]evalSlot
-	probCount int
+	probHist         [7]evalSlot
+	probCount        int
+	rearmScannedInit bool
 
-	hasCrossed     bool
-	lastCrossingUs uint64
-	prevCrossed    bool
-	prevCrossingUs uint64
+	hasCrossed        bool
+	lastCrossingUs    uint64
+	prevCrossed       bool
+	prevCrossingUs    uint64
+	awaitingRearm     bool
+	prevAwaitingRearm bool
 
 	embedHistory []EmbeddedStep
 }
@@ -84,10 +87,33 @@ func (d *StreamDetector) SmoothedRSSI() float32 {
 	return d.smoothedRSSI
 }
 
+// RearmIfBelow clears `awaitingRearm` when thresholds are adjusted while the live signal is already
+// at or below the new exit threshold (matching `dsp.ChannelDetector.RearmIfBelow`).
+func (d *StreamDetector) RearmIfBelow(exitThresholdDbm float32) {
+	if !d.awaitingRearm {
+		return
+	}
+	if exitThresholdDbm >= 0 || (d.hasSmoothed && d.smoothedRSSI <= exitThresholdDbm) {
+		d.awaitingRearm = false
+		return
+	}
+	startIdx := LookaheadSteps - 3
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	for i := startIdx; i < d.ringCount; i++ {
+		if d.medRing[i] <= exitThresholdDbm {
+			d.awaitingRearm = false
+			return
+		}
+	}
+}
+
 // RollbackRejectedSpike restores the prior crossing lockout when `crossing_rules` rejects a blip.
 func (d *StreamDetector) RollbackRejectedSpike() {
 	d.hasCrossed = d.prevCrossed
 	d.lastCrossingUs = d.prevCrossingUs
+	d.awaitingRearm = d.prevAwaitingRearm
 }
 
 // ResetSession clears session state and cached L3 embeddings when starting a new session/pack.
@@ -99,10 +125,13 @@ func (d *StreamDetector) ResetSession() {
 	d.binHasSample = false
 	d.ringCount = 0
 	d.probCount = 0
+	d.rearmScannedInit = false
 	d.hasCrossed = false
 	d.lastCrossingUs = 0
 	d.prevCrossed = false
 	d.prevCrossingUs = 0
+	d.awaitingRearm = false
+	d.prevAwaitingRearm = false
 	d.embedHistory = d.embedHistory[:0]
 }
 
@@ -198,6 +227,16 @@ func (d *StreamDetector) ProcessSample(
 		d.tsRing[LookaheadSteps] = timestampUs
 		d.ringCount = LookaheadSteps + 1
 		d.probCount = 0
+		d.rearmScannedInit = false
+		if d.awaitingRearm {
+			effEx := exitThresholdDbm
+			if enterThresholdDbm < 0 && (effEx >= 0 || effEx > enterThresholdDbm-2.0) {
+				effEx = enterThresholdDbm - 6.0
+			}
+			if enterThresholdDbm >= 0 || initMed <= effEx {
+				d.awaitingRearm = false
+			}
+		}
 		return flushed
 	}
 
@@ -334,8 +373,35 @@ func (d *StreamDetector) pushGridStep(
 		d.probHist[6] = slot
 	}
 
-	// Evaluate center of 7-step NMS buffer (index 3 -> +-60 ms local maximum check)
+	hasThresh := enterDbm < 0
+	effEnter := enterDbm
+	effExit := exitDbm
+	if hasThresh && (effExit >= 0 || effExit > effEnter-2.0) {
+		effExit = effEnter - 6.0
+	}
+
+	// Maintain causal Schmitt-trigger Exit re-arm aligned with `d.probHist[3]` (`d.medRing[11]`):
+	// after a confirmed crossing, stay disarmed until median RSSI drops to or below `effExit`.
 	cand := d.probHist[3]
+	if !d.rearmScannedInit {
+		d.rearmScannedInit = true
+		if d.awaitingRearm {
+			if !hasThresh {
+				d.awaitingRearm = false
+			} else {
+				for i := 0; i <= LookaheadSteps-3; i++ {
+					if d.medRing[i] <= effExit {
+						d.awaitingRearm = false
+						break
+					}
+				}
+			}
+		}
+	} else if d.awaitingRearm && (!hasThresh || cand.medRssi <= effExit) {
+		d.awaitingRearm = false
+	}
+
+	// Evaluate center of 7-step NMS buffer (index 3 -> +-60 ms local maximum check)
 	if cand.prob < DetectProbThreshold {
 		return nil
 	}
@@ -348,14 +414,20 @@ func (d *StreamDetector) pushGridStep(
 		}
 	}
 
-	// Compute physical peak RSSI & beamwidth from the 29-step window (`[-280ms..+280ms]`)
+	// Compute physical peak RSSI around `cand` (`d.medRing[11]`, `[-100ms..+120ms]`)
 	peakRssi := cand.medRssi
-	for i := 6; i <= 22; i++ {
+	for i := 6; i <= 17; i++ {
 		if d.medRing[i] > peakRssi {
 			peakRssi = d.medRing[i]
 		}
 	}
 	if peakRssi < cand.floorDbm+7.5 {
+		return nil
+	}
+	if hasThresh && peakRssi < effEnter {
+		return nil
+	}
+	if hasThresh && d.awaitingRearm {
 		return nil
 	}
 
@@ -370,8 +442,10 @@ func (d *StreamDetector) pushGridStep(
 
 	d.prevCrossed = d.hasCrossed
 	d.prevCrossingUs = d.lastCrossingUs
+	d.prevAwaitingRearm = d.awaitingRearm
 	d.hasCrossed = true
 	d.lastCrossingUs = refinedTs
+	d.awaitingRearm = hasThresh
 
 	// Compute pass shape descriptors so downstream `crossing_rules` & analytics work seamlessly
 	refEnter := enterDbm

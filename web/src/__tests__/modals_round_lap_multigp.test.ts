@@ -345,13 +345,13 @@ describe("widgets/HeatLapEditorModal — RSSI Trace, Crossing Pins & Marshal Act
       )
     ).toBe(true);
 
-    // Switching Crossing Detector to AI hides Enter/Exit threshold draggables & metric cell in HeatLapEditorModal!
+    // Switching Crossing Detector to AI keeps Enter/Exit threshold draggables & metric cell active in HeatLapEditorModal!
     store.ingestMLStatus({
       ...store.mlStatus,
       config: { ...store.mlStatus.config, detectorMode: "ai", activeModelId: "ai-base-v0" },
     });
-    expect(backdrop.querySelector("[data-thresh-handle]")).toBeNull();
-    expect(backdrop.querySelector(".is-thresh-metric")).toBeNull();
+    expect(backdrop.querySelector("[data-thresh-handle]")).not.toBeNull();
+    expect(backdrop.querySelector(".is-thresh-metric")).not.toBeNull();
 
     // Open Pilot 2 (Iceman, LapRF >100 trace) -> renders cleanly without errors
     openHeatLapEditorModal(store, api, "Q1-H1", 2, "race-lap-ed");

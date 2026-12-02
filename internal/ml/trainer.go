@@ -996,11 +996,12 @@ func BenchmarkTraces(model *TCN, traces []LabeledTrace, minLockoutUs uint64) (ai
 		}
 		sort.Slice(truth, func(i, j int) bool { return truth[i] < truth[j] })
 
-		// 1. Evaluate 1D TCN via streaming detector (exact parity with live runtime!)
+		// 1. Evaluate 1D TCN via streaming detector (unthresholded so model metrics measure pure TCN
+		// waveform recognition independent of stale threshold settings in historical `.rfbin` packs).
 		sdet := NewStreamDetector(tr.GateID, tr.SlotIndex, model)
 		var aiPreds []uint64
 		for _, pt := range tr.Points {
-			if c := sdet.ProcessSample(pt.RSSIDbm, pt.NoiseFloorDbm, pt.TimestampUs, tr.EnterDbm, tr.ExitDbm, minLockoutUs, nil); c != nil {
+			if c := sdet.ProcessSample(pt.RSSIDbm, pt.NoiseFloorDbm, pt.TimestampUs, 0, 0, minLockoutUs, nil); c != nil {
 				aiPreds = append(aiPreds, c.TimestampUs)
 			}
 		}
@@ -1008,7 +1009,7 @@ func BenchmarkTraces(model *TCN, traces []LabeledTrace, minLockoutUs uint64) (ai
 		if len(tr.Points) > 0 {
 			last := tr.Points[len(tr.Points)-1]
 			for tail := 1; tail <= LookaheadSteps+2; tail++ {
-				if c := sdet.ProcessSample(last.NoiseFloorDbm, last.NoiseFloorDbm, last.TimestampUs+uint64(tail)*StepUs, tr.EnterDbm, tr.ExitDbm, minLockoutUs, nil); c != nil {
+				if c := sdet.ProcessSample(last.NoiseFloorDbm, last.NoiseFloorDbm, last.TimestampUs+uint64(tail)*StepUs, 0, 0, minLockoutUs, nil); c != nil {
 					aiPreds = append(aiPreds, c.TimestampUs)
 				}
 			}

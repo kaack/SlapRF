@@ -1684,10 +1684,6 @@ export class PilotRssiChart extends Component {
     this.onDispose(
       store.subscribe(["config", "status", "rules", "ml"], () => {
         this.syncHardwareModeScale();
-        if (this.isAiDetectorMode && this.tagDrag !== null) {
-          this.tagDrag = null;
-          this.syncDragReadout(null);
-        }
         const prevSelCount = this.selectedGates.size;
         for (const gId of Array.from(this.selectedGates)) {
           if (!store.node(gId)) this.selectedGates.delete(gId);
@@ -1916,7 +1912,7 @@ export class PilotRssiChart extends Component {
           }
         }
       }
-      if (!this.isMultiPilotMode && !this.isAiDetectorMode) {
+      if (!this.isMultiPilotMode) {
         const thr = this.thresholdOf(gate.gateId).dbm;
         if (isLapRF) {
           if (this.focus !== null || maxD >= thr - 250) {
@@ -2235,7 +2231,7 @@ export class PilotRssiChart extends Component {
 
   /** Threshold pill handle directly under `(x, y)`, if any. Thresholds drag strictly by their pill handles. */
   private tagBoxAt(x: number, y: number, isTouch = false): { gateId: number; kind: "enter" | "exit" } | null {
-    if (!this.canEditLines || this.isAiDetectorMode) return null;
+    if (!this.canEditLines) return null;
     const pad = isTouch ? 4 : 0;
     for (const t of this.tags) {
       if (x >= t.x - pad && x <= t.x + t.w + pad && y >= t.y - pad && y <= t.y + TAG_H + pad) {
@@ -3676,7 +3672,7 @@ export class PilotRssiChart extends Component {
       ctx.restore();
     }
 
-    if (this.focus !== null && !this.isMultiPilotMode && !this.isAiDetectorMode) {
+    if (this.focus !== null && !this.isMultiPilotMode) {
       this.drawThresholds(ctx, w, plotW, plotH);
     } else {
       this.tags = [];
@@ -4565,12 +4561,8 @@ export class PilotRssiChart extends Component {
               lockBtn.className = `scope-chart-action-btn ${this.chartLinesLocked ? "is-locked" : "is-unlocked"}`;
               lockBtn.setAttribute("aria-pressed", String(!this.chartLinesLocked));
               const lockTitle = this.chartLinesLocked
-                ? this.isAiDetectorMode
-                  ? `Unlock ${gName} crossing lines`
-                  : `Unlock ${gName} threshold and crossing lines`
-                : this.isAiDetectorMode
-                  ? `Lock ${gName} crossing lines`
-                  : `Lock ${gName} threshold and crossing lines`;
+                ? `Unlock ${gName} threshold and crossing lines`
+                : `Lock ${gName} threshold and crossing lines`;
               lockBtn.title = lockTitle;
               lockBtn.setAttribute("aria-label", lockTitle);
               lockBtn.innerHTML = this.chartLinesLocked ? icons.lock(14) : icons.unlock(14);
@@ -4717,9 +4709,7 @@ export class PilotRssiChart extends Component {
           ? "Click on any timer curve to place a crossing · Esc or + to cancel"
           : this.focus === null
             ? "Paused · drag crossing lines or click × to remove · click + then a curve to add"
-            : this.isAiDetectorMode
-              ? "Paused · drag crossing lines to adjust · drag chart to pan"
-              : "Paused · drag crossing lines or thresholds to adjust · drag chart to pan"
+            : "Paused · drag crossing lines or thresholds to adjust · drag chart to pan"
         : "Paused · drag chart to pan · Shift+drag box to zoom · drag axes to stretch";
     const hintEl = this.slot("hint");
     if (hintEl.textContent !== nextHint) hintEl.textContent = nextHint;
@@ -4736,9 +4726,7 @@ export class PilotRssiChart extends Component {
     const isAiMode = this.isAiDetectorMode;
     if (this.isMultiPilotMode) {
       const count = (this.multiPilotSlots ?? []).length;
-      const multiHtml = isAiMode
-        ? `<span class="scope-calib-text">Showing all ${count} seated pilots simultaneously - select an individual pilot above to inspect crossings.</span>`
-        : `<span class="scope-calib-text">Showing all ${count} seated pilots simultaneously - select an individual pilot above to tune thresholds.</span>`;
+      const multiHtml = `<span class="scope-calib-text">Showing all ${count} seated pilots simultaneously - select an individual pilot above to tune thresholds.</span>`;
       if (multiHtml !== this.lastCalibHtml) {
         this.lastCalibHtml = multiHtml;
         this.slot("calib").innerHTML = multiHtml;
@@ -4748,9 +4736,7 @@ export class PilotRssiChart extends Component {
     const pilot = this.store.pilot(this.activePilotSlot);
     if (!pilot) return;
     if (this.store.isHistoricalTrack) {
-      const histHtml = isAiMode
-        ? `<span class="scope-calib-text">Historical track snapshot (read-only).</span>`
-        : `<span class="scope-calib-text">Historical track snapshot (read-only) - thresholds reflect recorded session gates.</span>`;
+      const histHtml = `<span class="scope-calib-text">Historical track snapshot (read-only) - thresholds reflect recorded session gates.</span>`;
       if (histHtml !== this.lastCalibHtml) {
         this.lastCalibHtml = histHtml;
         this.slot("calib").innerHTML = histHtml;
@@ -4760,25 +4746,23 @@ export class PilotRssiChart extends Component {
     const minutes = Math.round(HISTORY_SECONDS / 60);
     const isLapRF = this.isLapRF;
     const isRH = this.isRH;
-    const canAutoCalib = !isLapRF && !isRH && !isAiMode;
+    const canAutoCalib = !isLapRF && !isRH;
 
     const canTune = !this.isMultiPilotMode && !this.store.isHistoricalTrack;
     let textHtml: string;
     let actions: string;
     if (this.focus === null) {
-      if (this.calibMessage && !isAiMode) {
+      if (this.calibMessage) {
         const shortMsg = this.calibMessageShort || this.calibMessage;
         textHtml = `<span class="scope-calib-text-full">${esc(this.calibMessage)}</span><span class="scope-calib-text-short">${esc(shortMsg)}</span>`;
       } else if (this.selectedGates.size >= 2) {
         const names = this.shownGates.map((g) => this.labelOfGate(g.gateId)).join(", ");
-        const fullText = isAiMode
-          ? `Comparing ${this.selectedGates.size} timers (${names}) · select a single timer to unlock or adjust crossings.`
-          : `Comparing ${this.selectedGates.size} timers (${names}) · select a single timer to unlock or adjust thresholds and crossings.`;
+        const fullText = `Comparing ${this.selectedGates.size} timers (${names}) · select a single timer to unlock or adjust thresholds and crossings.`;
         const shortText = `Comparing ${names} · select 1 timer to edit.`;
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       } else if (isAiMode) {
-        const fullText = "AI crossing detector active · crossings are detected directly from waveform shape.";
-        const shortText = "AI crossing detector active.";
+        const fullText = "AI crossing detector active · select a timer above to inspect or drag its Enter & Exit thresholds.";
+        const shortText = "AI detector · select a timer above to adjust thresholds.";
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       } else {
         const fullText = isLapRF
@@ -4790,17 +4774,6 @@ export class PilotRssiChart extends Component {
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       }
       actions = "";
-    } else if (isAiMode) {
-      const name = gateLabel(this.store, this.focus);
-      const isTuneOpen = this.tuneDrawerOpen && this.tuningGateId === this.focus;
-      const dragHint = this.chartLinesLocked
-        ? " · unlock chart to adjust crossings"
-        : " · drag crossing pins to adjust";
-      textHtml = `${esc(`${name}: AI crossing detector`) }<span class="scope-calib-drag-hint">${esc(dragHint)}</span>`;
-      const actionButtons = [
-        canTune ? `<button class="btn btn-sm btn-ghost scope-calib-tune-btn ${isTuneOpen ? "is-active" : ""}" type="button" data-tune-gate="${this.focus}" aria-expanded="${isTuneOpen}" title="Fine-tune detection rules for ${esc(name)}">${icons.sliders(17)}<span>Fine-tune</span></button>` : "",
-      ].filter(Boolean).join("");
-      actions = actionButtons ? `<div class="scope-calib-actions">${actionButtons}</div>` : "";
     } else {
       const name = gateLabel(this.store, this.focus);
       const pilotPos = this.store.pilots.indexOf(pilot);
@@ -4872,7 +4845,7 @@ export class PilotRssiChart extends Component {
     const isLapRF = this.isLapRF;
     const isRH = this.isRH;
     const isAiMode = this.isAiDetectorMode;
-    const canAutoCalib = !isLapRF && !isRH && !isAiMode;
+    const canAutoCalib = !isLapRF && !isRH;
     const activePilotIdx = slots[0] ?? -1;
     let readyMask = 0;
     if (canTune && canAutoCalib) {
@@ -4890,7 +4863,7 @@ export class PilotRssiChart extends Component {
       this.lastFastLegendKey = fastKey;
       const globalOvrCount = canTune ? countGlobalOverrides(this.store.rules) : 0;
       const isGateCalibrated = (gateId: number): boolean => {
-        if (!canTune || isAiMode) return false;
+        if (!canTune) return false;
         const t = enterThresholdAt(this.store, gateId, activeSlot);
         if (isLapRF) return t.calibrated;
         return t.calibrated || exitThresholdAt(this.store, gateId, activeSlot).calibrated;
@@ -4947,7 +4920,7 @@ export class PilotRssiChart extends Component {
             }
             const isChecked = this.selectedGates.has(p.gateId);
             const isSolo = this.selectedGates.size === 1 && isChecked;
-            const hot = !this.isMultiPilotMode && !isAiMode && dbm >= this.thresholdOf(p.gateId).dbm;
+            const hot = !this.isMultiPilotMode && dbm >= this.thresholdOf(p.gateId).dbm;
             const dim = !isAllSelected && !isChecked;
             const label = this.labelOfGate(p.gateId);
             const gOvrCount = canTune ? countGateOverrides(p.ruleOverrides, this.store.rules) : 0;
@@ -4956,10 +4929,10 @@ export class PilotRssiChart extends Component {
               : 0;
             const hasOvr = gOvrCount + pOvrCount > 0;
             const isCal = isGateCalibrated(p.gateId);
-            const isCalibrating = !isAiMode && this.calibratingGates.has(p.gateId);
+            const isCalibrating = this.calibratingGates.has(p.gateId);
             const canCalibGate = canAutoCalib && this.canGateCalibrateNow(p.gateId, activePilotIdx);
             const isGateTuneOpen = this.tuneDrawerOpen && this.tuningGateId === p.gateId;
-            const calibColHtml = canTune && !isAiMode
+            const calibColHtml = canTune
               ? isCalibrating
                 ? `<span role="button" aria-disabled="true" class="channel-mobile-action-btn is-calib is-calibrating" data-calib-gate="${p.gateId}" data-calib-busy="1" title="Calibrating ${esc(label)}…" aria-label="Calibrating ${esc(label)}…">${icons.spinner(18)}</span>`
                 : isCal

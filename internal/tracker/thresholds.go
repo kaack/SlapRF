@@ -138,9 +138,12 @@ func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 				e.gates[t.gate].EnterThresholds[t.slot] = t.enter
 				e.gates[t.gate].ExitThresholds[t.slot] = t.exit
 				e.setAutoCalibManualPinLocked(t.gateID, t.slotIndex, t.enter != 0 && !t.auto, t.enter == 0)
+				_, effEx := thresholdsFor(&e.gates[t.gate], t.slot, e.pilots[t.slot])
 				if det := e.detectors[detKey{t.gateID, t.slotIndex}]; det != nil {
-					_, effEx := thresholdsFor(&e.gates[t.gate], t.slot, e.pilots[t.slot])
 					det.RearmIfBelow(effEx)
+				}
+				if mlDet := e.mlDetectors[detKey{t.gateID, t.slotIndex}]; mlDet != nil {
+					mlDet.RearmIfBelow(effEx)
 				}
 			}
 			if t.hasLaprf {

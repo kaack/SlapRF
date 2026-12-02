@@ -4193,7 +4193,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       const wrap = document.querySelector<HTMLElement>(".lap-editor-modal .lap-ed-table-wrap")!;
       expect(wrap.scrollHeight).toBeGreaterThan(wrap.clientHeight);
 
-      // Verify live Signals PilotRssiChart also hides Enter/Exit threshold controls & calibration buttons when detectorMode === "ai"
+      // Verify live Signals PilotRssiChart keeps Enter/Exit threshold readouts & controls active when detectorMode === "ai"
       document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
       store.ingestMLStatus({
         ...store.mlStatus,
@@ -4203,9 +4203,10 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       const sigPanel = root.querySelector<HTMLElement>('#lap-ed-fixed-host [data-canvas-panel="signals"]');
       expect(sigPanel).not.toBeNull();
-      expect(sigPanel!.querySelector("[data-calib]")).toBeNull();
-      expect(sigPanel!.querySelector("[data-calib-gate]")).toBeNull();
-      expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(false);
+      expect((sigPanel!.textContent ?? "").includes("Enter & Exit thresholds")).toBe(true);
+      sigPanel!.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')?.click();
+      await flushMicrotasks();
+      expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(true);
     } finally {
       document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
       view.destroy();

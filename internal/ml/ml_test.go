@@ -295,3 +295,92 @@ func TestStreamDetectorFlushesPostCrestPacketGapAndToleratesJitter(t *testing.T)
 		t.Fatalf("expected flushed crossing near 12.50s, got %.3fs (diff=%.1fms)", float64(cand.TimestampUs)/1e6, diffMs)
 	}
 }
+
+func TestStreamDetectorEnforcesEnterAndExitThresholdsOnCompactIndoorTrack(t *testing.T) {
+	model, _ := PretrainedBaseModel()
+	det := NewStreamDetector(1, 1, model)
+
+	const (
+		enterDbm = float32(-45.0)
+		exitDbm  = float32(-58.0)
+	)
+	ts := uint64(5_000_000)
+	var detected []uint64
+	feed := func(rssi float32) {
+		if c := det.ProcessSample(rssi, -91.0, ts, enterDbm, exitDbm, 500_000, nil); c != nil {
+			detected = append(detected, c.TimestampUs)
+		}
+		ts += StepUs
+	}
+
+	// 1. Settle indoor ambient cruise (-72 dBm)
+	for i := 0; i < 40; i++ {
+		feed(-72.0)
+	}
+
+	// 2. Adjacent-lane / overhead flyover peaking at -51 dBm (< Enter -45 dBm):
+	// Clean bell waveform, so TCN sees a pass shape, but Enter threshold must reject it!
+	for i := 0; i < 45; i++ {
+		dt := float64(i-22) * 0.02
+		rssi := float32(-72.0 + 21.0/(1.0+(dt/0.18)*(dt/0.18))) // peaks at -51.0 dBm
+		feed(rssi)
+	}
+	for i := 0; i < 35; i++ {
+		feed(-72.0)
+	}
+	if len(detected) != 0 {
+		t.Fatalf("expected sub-Enter (-51 dBm < -45 dBm) indoor flyover peak to be rejected, got %v", detected)
+	}
+
+	// 3. True gate pass peaking at -37 dBm (>= Enter -45 dBm) -> MUST fire!
+	pass1PeakTs := ts + 22*StepUs
+	for i := 0; i < 45; i++ {
+		dt := float64(i-22) * 0.02
+		rssi := float32(-52.0 + 15.0/(1.0+(dt/0.18)*(dt/0.18))) // peaks at -37.0 dBm, settles to -52 dBm (> Exit -58 dBm!)
+		feed(rssi)
+	}
+	// Quad lingers near the gate at -52 dBm (> Exit -58 dBm) for 1.8s (> 500ms lockout!)
+	for i := 0; i < 90; i++ {
+		feed(-52.0)
+	}
+	if len(detected) != 1 {
+		t.Fatalf("expected 1st true gate pass (-37 dBm) to be confirmed, got %d (%v)", len(detected), detected)
+	}
+	if math.Abs(float64(int64(detected[0])-int64(pass1PeakTs))) > 80_000 {
+		t.Fatalf("expected 1st pass near %.3fs, got %.3fs", float64(pass1PeakTs)/1e6, float64(detected[0])/1e6)
+	}
+
+	// 4. Second pass over the gate peaking at -39 dBm (>= Enter -45 dBm) WITHOUT ever having dropped <= Exit (-58 dBm):
+	// Exit hysteresis (`awaitingRearm`) MUST reject this non-lap pass!
+	for i := 0; i < 45; i++ {
+		dt := float64(i-22) * 0.02
+		rssi := float32(-52.0 + 13.0/(1.0+(dt/0.18)*(dt/0.18))) // peaks at -39.0 dBm from -52 dBm shelf
+		feed(rssi)
+	}
+	for i := 0; i < 30; i++ {
+		feed(-52.0)
+	}
+	if len(detected) != 1 {
+		t.Fatalf("expected non-exited gate pass (never dropped <= -58 dBm) to be suppressed, got %d (%v)", len(detected), detected)
+	}
+
+	// 5. Quad now flies the far turn of the track, dropping to -68 dBm (<= Exit -58 dBm) -> re-arms!
+	for i := 0; i < 40; i++ {
+		feed(-68.0)
+	}
+	pass2PeakTs := ts + 22*StepUs
+	for i := 0; i < 45; i++ {
+		dt := float64(i-22) * 0.02
+		rssi := float32(-68.0 + 30.0/(1.0+(dt/0.18)*(dt/0.18))) // peaks at -38.0 dBm
+		feed(rssi)
+	}
+	for i := 0; i < 25; i++ {
+		feed(-68.0)
+	}
+	if len(detected) != 2 {
+		t.Fatalf("expected 2nd real lap pass after dropping <= Exit (-58 dBm) to be confirmed, got %d (%v)", len(detected), detected)
+	}
+	if math.Abs(float64(int64(detected[1])-int64(pass2PeakTs))) > 80_000 {
+		t.Fatalf("expected 2nd pass near %.3fs, got %.3fs", float64(pass2PeakTs)/1e6, float64(detected[1])/1e6)
+	}
+}

@@ -2,7 +2,7 @@ import { computeDirectionalPinch, computeWheelZoomFactors, PinchPoint, scrollOut
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
-import { enterThresholdAt, exitThresholdAt, gateLabel, isAiDetectorActive, laprfThresholdAt, rhThresholdAt } from "../state/selectors";
+import { enterThresholdAt, exitThresholdAt, gateLabel, laprfThresholdAt, rhThresholdAt } from "../state/selectors";
 import { AppStore } from "../state/store";
 import { HeatCrossing, HeatRssiSample, HeatSeat, HeatSplitCrossing, isLapRFMode, isNode255Mode, isSlapRFMode, RaceHeat, RaceTournamentState, TimingHardwareMode } from "../types/models";
 import { showToast } from "./Toast";
@@ -904,7 +904,6 @@ export function openHeatLapEditorModal(
     const plotW = getPlotW();
     const trace = traceForSelectedGate(seat, selectedGateId, race);
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
-    const isAiMode = isAiDetectorActive(store, hwMode);
     if (lastSeatHwMode !== hwMode) {
       lastSeatHwMode = hwMode;
       customY = null;
@@ -974,15 +973,14 @@ export function openHeatLapEditorModal(
         <text x="${x}" y="${SVG_H - 8}" class="lap-ed-axis-lbl" text-anchor="middle">${secLbl}</text>`);
     }
 
-    // Threshold line(s): hidden in AI crossing detector mode; single Threshold in LapRF mode; Enter & Exit in SlapRF and RotorHazard modes
+    // Threshold line(s): single Threshold in LapRF mode; Enter & Exit in SlapRF and RotorHazard modes
     const enterY = dbmToY(enterDb);
     const exitY = dbmToY(exitDb);
-    const enterVisible = !isAiMode && enterY >= PAD_T - 2 && enterY <= SVG_H - PAD_B + 2;
-    const exitVisible = !isAiMode && !isLapRFMode(hwMode) && exitY >= PAD_T - 2 && exitY <= SVG_H - PAD_B + 2;
+    const enterVisible = enterY >= PAD_T - 2 && enterY <= SVG_H - PAD_B + 2;
+    const exitVisible = !isLapRFMode(hwMode) && exitY >= PAD_T - 2 && exitY <= SVG_H - PAD_B + 2;
     const enterYf = enterY.toFixed(1);
     const exitYf = exitY.toFixed(1);
     const canDragThresh =
-      !isAiMode &&
       !store.isHistoricalTrack &&
       Boolean(store.node(selectedGateId)) &&
       (store.timingHardwareMode === hwMode ||
@@ -1160,7 +1158,6 @@ export function openHeatLapEditorModal(
   ): { tableSig: string; traceSig: string } => {
     const occupied = heat.seats.filter((s) => s.pilotSlotIndex > 0);
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
-    const isAiMode = isAiDetectorActive(store, hwMode);
     const gatesSig = store.nodes.map((g) => `${g.gateId}:${gateLabel(store, g.gateId)}`).join(",");
     const pilotsSig = occupied
       .map((s) => `${s.pilotSlotIndex}:${s.callsign}:${s.color || ""}:${s.band}:${s.channel}:${s.lapsCompleted}`)
@@ -1183,7 +1180,6 @@ export function openHeatLapEditorModal(
       addMode ? 1 : 0,
       hasUnsavedChanges() ? 1 : 0,
       isSaving ? 1 : 0,
-      isAiMode ? 1 : 0,
       enterDb,
       exitDb,
       hwMode,
@@ -1235,7 +1231,6 @@ export function openHeatLapEditorModal(
     lastTraceSig = sigs.traceSig;
     const chLabel = seat.channel > 0 ? bandChannelShort(seat.band, seat.channel) : "—";
     const { enterDb, exitDb, hwMode } = getGateThresholds(heat, seat);
-    const isAiMode = isAiDetectorActive(store, hwMode);
     const selectedGateLbl = gateLabel(store, selectedGateId);
     const gateChipsHtml =
       store.nodes.length > 1
@@ -1329,15 +1324,11 @@ export function openHeatLapEditorModal(
     const addBtnTitle = isSf
       ? `Click a point on the ${selectedGateLbl} RSSI graph to add a Start/Finish crossing (adds or splits a lap)`
       : `Click a point on the ${selectedGateLbl} RSSI graph to add a split crossing on ${selectedGateLbl}`;
-    const graphCaption = isAiMode
-      ? `Drag pins to adjust crossings, drag X/Y axes or scroll to zoom & pan, or double-click a spike to add a ${isSf ? "lap pass" : "crossing"}.`
-      : `Drag pins to adjust splits, slide Enter/Exit threshold lines, drag X/Y axes or scroll to zoom & pan, or double-click a spike to add a ${isSf ? "pass" : "crossing"}.`;
+    const graphCaption = `Drag pins to adjust splits, slide Enter/Exit threshold lines, drag X/Y axes or scroll to zoom & pan, or double-click a spike to add a ${isSf ? "pass" : "crossing"}.`;
     const splitColHeader = isSf
       ? `<span class="lap-ed-lbl-full">Lap Split</span><span class="lap-ed-lbl-short">Split</span>`
       : `<span class="lap-ed-lbl-full">Sector Split</span><span class="lap-ed-lbl-short">Sector</span>`;
-    const threshMetricHtml = isAiMode
-      ? ""
-      : `<div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isNode255Mode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>`;
+    const threshMetricHtml = `<div class="lap-ed-metric is-thresh-metric"><span class="lap-ed-metric-lbl">${isLapRFMode(hwMode) ? "Threshold" : "Enter / Exit"}</span><span class="lap-ed-metric-val mono">${isLapRFMode(hwMode) ? `${enterDb}` : isNode255Mode(hwMode) ? `${enterDb} / ${exitDb}` : `${enterDb} / ${exitDb} dBm`}</span></div>`;
     const heatAcronym = (() => {
       if (heat.shortLabel && heat.shortLabel.trim()) {
         return heat.shortLabel.trim();
@@ -1941,7 +1932,6 @@ export function openHeatLapEditorModal(
     if (
       threshHandle &&
       !addMode &&
-      !isAiDetectorActive(store, curGateThresh.hwMode) &&
       !store.isHistoricalTrack &&
       store.node(selectedGateId)
     ) {
@@ -2531,9 +2521,6 @@ export function openHeatLapEditorModal(
     if (!heat || !seat) {
       close();
       return;
-    }
-    if (threshDrag && isAiDetectorActive(store, getGateThresholds(heat, seat).hwMode)) {
-      threshDrag = null;
     }
     const { sfSummary, rows } = activeRowsForGate(heat, seat, race);
     const nextSigs = computeSigs(heat, seat, sfSummary, rows, race);
