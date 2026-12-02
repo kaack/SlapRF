@@ -7,6 +7,38 @@ Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts w
 
 {{< board-selector >}}
 
+## Board Layout
+
+{{< board-only id="xiao_c5" >}}
+Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL antenna connector, `BOOT` button (`B`), and `RESET` button (`R`) on the XIAO ESP32-C5:
+
+{{< themed-image light="/images/xiao-c5-board-guide.jpg" dark="/images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_zero" >}}
+Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), RGB status LED, `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
+
+{{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_mini_kit" >}}
+Use this callout diagram to locate the USB-C port, `RGB` status LED (left side above `RESET`), `CHG` battery-charger LED (right side above `BOOT`), `BOOT` button, `RESET` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-MINI-KIT (`-U`):
+
+{{< themed-image light="/images/c5-mini-kit-board-guide.jpg" dark="/images/c5-mini-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT (-U) Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_pico" >}}
+Use this callout diagram to locate the USB-C port, centered `RGB` status LED (above the USB-C port), `PWR` and `CHG` power/charger LEDs, center-left `RESET` button, center-right `BOOT` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-Pico (`-U`):
+
+{{< themed-image light="/images/c5-pico-board-guide.jpg" dark="/images/c5-pico-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Pico (-U) Board Layout" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_wifi6_kit" >}}
+Use this callout diagram to locate the native **`USB`** port (next to `RST`), the RGB status LED (centered between the two USB-C ports), the `BOOT` button, the `RESET` button (`RST`), and the gold `U.FL` antenna socket (`ANT1`) on the `ESP32-C5-WROOM-1U` module:
+
+{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" >}}
+{{< /board-only >}}
+
 ## Bill of Materials
 
 {{< board-only id="xiao_c5" >}}
@@ -100,38 +132,6 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-WIFI6-
 
 > [!TIP]
 > You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, **Waveshare ESP32-C5-MINI-KIT**, **Waveshare ESP32-C5-Pico**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
-
-## Board Layout
-
-{{< board-only id="xiao_c5" >}}
-Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL antenna connector, `BOOT` button (`B`), and `RESET` button (`R`) on the XIAO ESP32-C5:
-
-{{< themed-image light="/images/xiao-c5-board-guide.jpg" dark="/images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Layout" >}}
-{{< /board-only >}}
-
-{{< board-only id="waveshare_c5_zero" >}}
-Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), RGB status LED, `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
-
-{{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
-{{< /board-only >}}
-
-{{< board-only id="waveshare_c5_mini_kit" >}}
-Use this callout diagram to locate the USB-C port, `RGB` status LED (left side above `RESET`), `CHG` battery-charger LED (right side above `BOOT`), `BOOT` button, `RESET` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-MINI-KIT (`-U`):
-
-{{< themed-image light="/images/c5-mini-kit-board-guide.jpg" dark="/images/c5-mini-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT (-U) Board Layout" >}}
-{{< /board-only >}}
-
-{{< board-only id="waveshare_c5_pico" >}}
-Use this callout diagram to locate the USB-C port, centered `RGB` status LED (above the USB-C port), `PWR` and `CHG` power/charger LEDs, center-left `RESET` button, center-right `BOOT` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-Pico (`-U`):
-
-{{< themed-image light="/images/c5-pico-board-guide.jpg" dark="/images/c5-pico-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Pico (-U) Board Layout" >}}
-{{< /board-only >}}
-
-{{< board-only id="waveshare_c5_wifi6_kit" >}}
-Use this callout diagram to locate the native **`USB`** port (next to `RST`), the RGB status LED (centered between the two USB-C ports), the `BOOT` button, the `RESET` button (`RST`), and the gold `U.FL` antenna socket (`ANT1`) on the `ESP32-C5-WROOM-1U` module:
-
-{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT (-U) Board Layout" >}}
-{{< /board-only >}}
 
 ## Hardware Assembly
 
