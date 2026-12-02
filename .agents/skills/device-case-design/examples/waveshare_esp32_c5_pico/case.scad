@@ -1,0 +1,243 @@
+// Waveshare ESP32-C5-Pico / ESP32-C5-Pico-U slim sliding case
+// Reference implementation for .agents/skills/device-case-design (follows its "case contract").
+//  - PCB drop-in cradle: side ledges + snap nubs + front USB bezel + rear stop posts + lid clamp ribs
+//  - Pico-U: FPC sticker antenna in a floor recess ~1.15 mm under the PCB, rear coax wrap gap
+//  - Drop-and-slide lid (2.4 mm travel) with clicking rear detent tongue
+//  - Print-in-place button levers + LED windows (XY from Waveshare orthographic size drawing,
+//    heights caliper-measured from the PCB bottom surface on a real board, 2026-12)
+// Units: mm.  Board coords: X from the VBUS/GP28 pin edge, Y from the USB-C edge, top side up.
+
+/* [Render] */
+part = "both"; // ["both","base","lid","assembled","assembled_open"]
+variant = "U";  // "U" = ESP32-C5-Pico-U (IPEX + FPC sticker antenna under PCB)
+                // "PCB" = ESP32-C5-Pico (module PCB antenna overhangs board end by 5.85 mm)
+
+/* [Board] */
+pcb_len = 51.0;
+pcb_wid = 21.0;
+pcb_thick = 1.5;        // measured
+pcb_clr = 0.2;          // XY gap around PCB
+usb_overhang = 1.3;     // measured: USB-C shell past PCB front edge
+usb_shell_w = 8.95;
+usb_shell_h = 3.0;      // measured: 4.5 from PCB bottom - 1.5 PCB
+
+// Measured from Waveshare's orthographic size drawing (docs.waveshare.com/ESP32-C5-Pico),
+// calibrated on the 51.00 x 21.00 extension lines (~10.1 px/mm, +/-0.2 mm).
+btn_l = [6.5, 20.7];    // RESET (VBUS/GP28 edge side)
+btn_r = [14.4, 20.7];   // BOOT  (GP0 edge side)
+btn_cap_h = 2.5;        // measured: 4.0 from PCB bottom - 1.5 PCB
+led_rgb = [10.5, 10.5]; // WS2812 "IO27"
+led_pwr = [16.6, 5.6];
+led_chg = [4.0, 5.3];
+led_warn = [10.4, 20.3];
+led_d = 1.0;            // LED window at lid underside (0603/0402 LEDs are ~1 mm)
+led_d_top = 1.4;        // small top chamfer
+show_warn_led = true;   // battery reverse-polarity LED (between the buttons)
+gh_box = [6.2, 24.85, 8.8, 4.25, 4.8];   // GH1.25 header [x, y, w, l, h]
+
+/* [Enclosure] */
+wall = 1.6;             // side + front walls
+wall_r = 2.0;           // rear wall (carries the detent groove)
+floor_h = 1.0;
+ant_bay_h_u = 1.1;      // U: PCB bottom -> floor (0.8 mm coax measured + 0.3 clearance; FPC 0.2 sits in recess)
+under_gap_pcb = 0.6;    // PCB variant: small air gap under board (bottom side is flat)
+ant_l = 47.5;           // measured FPC antenna length
+ant_w = 10.0;
+ant_recess = 0.25;
+cable_gap = 2.4;        // U: rear gap for IPEX coax to wrap from module down to antenna bay
+pcb_ant_overhang = 5.85;// PCB variant: module antenna sticks out past board end
+pcb_ant_w = 15.4;       // PCB variant: module/antenna width (centered)
+comp_h = 5.1;           // PCB top -> lid underside (GH1.25 measured 4.8 above PCB top + 0.3)
+ledge_w = 1.5;          // PCB support ledge (from wall face)
+lid_h = 1.6;
+flex_t = 0.9;           // lever flexure thickness
+
+/* [Lid slide] */
+slide_s = 2.4;          // drop-and-slide travel (keeps plungers clear of GH1.25 header)
+tab_len = 1.8;
+tab_offs = [5, 18, 31, 44];
+gd = 0.7;               // groove depth into wall
+gv = 0.3;               // groove vertical outer face
+tc = 0.18;              // tab clearance
+gap_clr = 0.25;
+
+$fn = 40;
+
+// ---------- derived ----------
+in_w = pcb_wid + 2*pcb_clr;
+in_l_pcb = pcb_len + 2*pcb_clr;
+is_u = (variant == "U");
+ant_bay_h = is_u ? ant_bay_h_u : under_gap_pcb;
+rear_gap = is_u ? cable_gap : pcb_ant_overhang + 0.5;
+cav_l = in_l_pcb + rear_gap;
+out_w = in_w + 2*wall;
+out_l = wall + cav_l + wall_r;
+pcb_x0 = wall + pcb_clr;
+pcb_y0 = wall + pcb_clr;
+pcb_z = floor_h + ant_bay_h;
+pcb_top = pcb_z + pcb_thick;
+rb = pcb_top + comp_h;          // lid underside
+total_h = rb + lid_h;
+lid_y0 = wall + 0.2;
+echo(str("OUTER: ", out_w, " x ", out_l, " x ", total_h, " mm"));
+
+function bx(p) = pcb_x0 + p[0];
+function by(p) = pcb_y0 + p[1];
+
+module rounded_box(w, l, h, r) {
+    hull() for (x = [r, w-r], y = [r, l-r]) translate([x, y, 0]) cylinder(r=r, h=h);
+}
+// extrude a 2D (x,z) profile along +Y from y0 to y1
+module extrude_y(y0, y1) {
+    translate([0, y1, 0]) rotate([90, 0, 0]) linear_extrude(y1 - y0) children();
+}
+// extrude a 2D (y,z) profile along +X from x0 to x1
+module extrude_x(x0, x1) {
+    translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) children();
+}
+module both_sides() { children(); translate([out_w, 0, 0]) mirror([1, 0, 0]) children(); }
+module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(d=h); }
+module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
+
+// ---------- BASE ----------
+module base() {
+    difference() {
+        rounded_box(out_w, out_l, total_h, 1.2);
+
+        // cavity above PCB ledges
+        translate([wall, wall, pcb_z]) cube([in_w, cav_l, 20]);
+        // antenna bay between ledges
+        translate([wall+ledge_w, wall, floor_h]) cube([in_w-2*ledge_w, cav_l, ant_bay_h+0.01]);
+        // rear coax gap, full width, down to floor
+        translate([wall, wall+in_l_pcb, floor_h]) cube([in_w, rear_gap, 20]);
+        // antenna locating recess (U only)
+        if (is_u)
+            translate([out_w/2-(ant_w+0.6)/2, wall+(cav_l-ant_l-0.6)/2, floor_h-ant_recess])
+                cube([ant_w+0.6, ant_l+0.6, ant_recess+0.01]);
+
+        // lid space (rear wall top is lowered to rb so lid can overhang it)
+        translate([wall, wall, rb]) cube([in_w, out_l, 10]);
+        // side grooves for lid tabs (45 deg ceiling, prints without support)
+        both_sides() extrude_y(wall, out_l+1)
+            polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
+        // drop-in gaps in the lips
+        both_sides() for (o = tab_offs)
+            translate([wall-gd-0.01, lid_y0+o+slide_s-gap_clr, rb])
+                cube([gd+0.02, tab_len+2*gap_clr, 10]);
+
+        // detent V-groove in rear wall top
+        extrude_x(out_w/2-5, out_w/2+5)
+            polygon([[out_l-wall_r/2-0.75, rb+0.01], [out_l-wall_r/2+0.75, rb+0.01], [out_l-wall_r/2, rb-0.62]]);
+        // lead-in chamfer on rear wall outer top edge
+        extrude_x(wall, out_w-wall)
+            polygon([[out_l-0.6, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-0.7]]);
+
+        // USB-C: through slot + outer counterbore so the receptacle face is flush
+        usb_cz = pcb_top + usb_shell_h/2;
+        translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0])
+            linear_extrude(wall+0.2) rrect2d(usb_shell_w+0.9, usb_shell_h+0.9, 0.8);
+        translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0])
+            linear_extrude(0.7) slot2d(12.0, 5.6);
+    }
+
+    // PCB snap nubs (wedge: flat underside holds PCB, sloped top for drop-in)
+    both_sides() for (y = [18, 33])
+        extrude_y(pcb_y0+y, pcb_y0+y+4)
+            polygon([[wall-0.01, pcb_top+0.05], [wall+0.45, pcb_top+0.05], [wall-0.01, pcb_top+1.0]]);
+    // rear PCB stop posts (sides of coax gap)
+    both_sides()
+        translate([wall-0.01, wall+in_l_pcb-0.05, floor_h])
+            cube([ledge_w, 0.9, pcb_top+0.8-floor_h]);
+}
+
+// ---------- LID (local z=0 is lid underside; assembled at z=rb) ----------
+module lever_outline(p, grow=0) {
+    lw = 3.4; ll = 8.0; s = 0.6;
+    translate([bx(p)-lw/2-s-grow, by(p)-1.6-s-grow, 0]) square([lw+2*s+2*grow, ll+s+grow]);
+}
+module lever_slots(p) {
+    lw = 3.4; ll = 8.0; s = 0.6;
+    difference() {
+        lever_outline(p);
+        translate([bx(p)-lw/2, by(p)-1.6, 0]) square([lw, ll+1]);
+    }
+}
+module led_hole(p) {
+    translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
+}
+
+tongue_w = 9; tongue_l = 10;
+
+module lid() {
+    boss_bot = pcb_top + btn_cap_h + 0.15 - rb;
+    difference() {
+        union() {
+            translate([wall+0.2, lid_y0, 0]) cube([in_w-0.4, out_l-lid_y0, lid_h]);
+            // side tabs
+            both_sides() for (o = tab_offs)
+                extrude_y(lid_y0+o, lid_y0+o+tab_len)
+                    polygon([[wall-(gd-tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-tc-0.1],
+                             [wall-(gd-tc), gv-0.1]]);
+        }
+        // button levers: U slots + underside thinning
+        for (p = [btn_l, btn_r]) {
+            translate([0, 0, -0.1]) linear_extrude(lid_h+0.2) lever_slots(p);
+            translate([0, 0, -0.1]) linear_extrude(lid_h-flex_t+0.1) lever_outline(p);
+        }
+        // LED windows
+        led_hole(led_rgb); led_hole(led_pwr); led_hole(led_chg);
+        if (show_warn_led) led_hole(led_warn);
+        // detent tongue: side slots + underside thinning
+        for (s = [-1, 1])
+            translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, out_l-tongue_l, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
+        translate([out_w/2-tongue_w/2, out_l-tongue_l, -0.1]) cube([tongue_w, tongue_l+0.2, 0.5]);
+        // thumb grip grooves (push lid rearward to open)
+        for (k = [0:2]) translate([out_w/2-5, out_l-tongue_l-2.5-k*1.6, lid_h-0.35]) cube([10, 0.8, 0.5]);
+    }
+    // plunger bosses under levers
+    for (p = [btn_l, btn_r])
+        translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=2.8, h=lid_h-flex_t-boss_bot+0.01);
+    // detent ridge under tongue
+    extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
+        polygon([[out_l-wall_r/2-0.6, 0.41], [out_l-wall_r/2+0.6, 0.41],
+                 [out_l-wall_r/2+0.15, -0.45], [out_l-wall_r/2-0.15, -0.45]]);
+    // PCB clamp ribs (press on edge pads only)
+    for (seg = [[9, 15], [25, 31], [39, 47]], xx = [0.3, pcb_wid-1.3])
+        translate([pcb_x0+xx, pcb_y0+seg[0], pcb_top-rb]) cube([1.0, seg[1]-seg[0], rb-pcb_top+0.01]);
+}
+
+// ---------- board mockup ----------
+module board() {
+    color([0.1, 0.1, 0.12]) translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
+    color("silver") translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
+        linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h); // USB-C shell is a stadium
+    for (p = [btn_l, btn_r]) {
+        color("white") translate([bx(p)-1.5, by(p)-2, pcb_top]) cube([3, 4, 1.5]);
+        color("tan") translate([bx(p), by(p), pcb_top]) cylinder(d=2.4, h=btn_cap_h);
+    }
+    for (p = [led_rgb, led_pwr, led_chg, led_warn])
+        color("red") translate([bx(p)-0.5, by(p)-0.4, pcb_top]) cube([1, 0.8, 0.5]);
+    color("ivory") translate([pcb_x0+gh_box[0], pcb_y0+gh_box[1], pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]]);
+    if (is_u) {
+        color("lightgray") translate([out_w/2-6.6, pcb_y0+pcb_len-15.4, pcb_top]) cube([13.2, 15.4, 2.2]); // shield measured 3.7 from PCB bottom
+        color("gold") translate([pcb_x0+17, pcb_y0+48.5, pcb_top]) cylinder(d=2.0, h=2.0); // IPEX plug top measured 3.5 from PCB bottom
+        color([0.85, 0.6, 0.2]) translate([out_w/2-ant_w/2, wall+(cav_l-ant_l)/2, floor_h-ant_recess+0.02]) cube([ant_w, ant_l, 0.2]);
+    } else {
+        color("lightgray") translate([out_w/2-pcb_ant_w/2, pcb_y0+35.6, pcb_top]) cube([pcb_ant_w, 15.4, 2.2]);
+        color([0.1, 0.25, 0.1]) translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len, pcb_top]) cube([pcb_ant_w, pcb_ant_overhang, 0.8]);
+    }
+}
+
+module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }
+
+if (part == "base") base();
+else if (part == "lid") lid_print();
+else if (part == "both") { base(); translate([out_w+5, 0, 0]) lid_print(); }
+else if (part == "assembled") {
+    color([0.3, 0.33, 0.38, 0.6]) base(); board();
+    color([0.8, 0.95, 0.3, 0.75]) translate([0, 0, rb]) lid();
+}
+else if (part == "assembled_open") {
+    color([0.3, 0.33, 0.38, 0.6]) base(); board();
+    color([0.8, 0.95, 0.3, 0.75]) translate([0, slide_s, rb + 3]) lid();
+}

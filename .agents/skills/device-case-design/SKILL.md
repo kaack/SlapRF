@@ -1,0 +1,193 @@
+---
+name: device-case-design
+description: >-
+  Design compact 3D-printable enclosures for dev boards and gadgets (SlapRF timers, ESP32 boards,
+  any PCB) in parametric OpenSCAD: source orthographic vendor drawings, convert pixels to mm,
+  caliper-measure component heights, then build a drop-in PCB cradle, drop-and-slide snap lid,
+  print-in-place push-button levers, LED windows, flush USB-C opening and an internal antenna bay.
+  Verify with automated interference checks and export STL + multi-object 3MF for Bambu Studio /
+  OrcaSlicer. Activate whenever designing, revising, or printing a case or enclosure for a device.
+---
+
+# Device Case Design (OpenSCAD -> Bambu Studio)
+
+A repeatable recipe for a slim, supportless, two-part case: **base** (cradle) + **sliding lid**
+(buttons, LED windows, snap detent). The reference implementation is the Waveshare
+ESP32-C5-Pico / Pico-U case in
+[examples/waveshare_esp32_c5_pico/case.scad](./examples/waveshare_esp32_c5_pico/case.scad).
+Copy it as the starting point for a new device and change only the parameter block.
+
+Reusable tools (never rewrite these as throwaway scripts):
+
+| Script | Purpose |
+|---|---|
+| [scripts/photo_to_mm.py](./scripts/photo_to_mm.py) | `grid` overlay to read pixel coordinates; `ortho` pixel -> mm on a drawing; `persp` 4-point homography for angled photos |
+| [scripts/check_case.sh](./scripts/check_case.sh) | 5 interference checks (lid drop / closed vs base and vs components, base vs components) |
+| [scripts/export_case.sh](./scripts/export_case.sh) | STL (base, lid, both) + 4 preview PNGs + 3MF in one command |
+| [scripts/stl_to_3mf.py](./scripts/stl_to_3mf.py) | Pack STLs into one multi-object 3MF laid out on a 256 mm plate |
+
+---
+
+## 0. Tooling
+
+```bash
+sudo apt install -y openscad          # 2021.01+ (CLI + GUI); Pillow is needed for photo_to_mm.py
+openscad --info | grep lib3mf         # optional native 3MF; stl_to_3mf.py does not need it
+QT_QPA_PLATFORM=xcb openscad case.scad   # open GUI; on Wayland plain launch gives "GLEW Error" + blank view
+```
+
+In the GUI: **F5** preview (colored mockup), **F6** full render, **Window -> Customizer** to switch
+`part` / `variant` and tweak parameters live. Enable **Design -> Automatic Reload and Preview** when
+the agent edits the file while the user watches.
+
+---
+
+## 1. Identify the exact hardware variant
+
+Ask the user for the exact product name and check the physical board. Variants change the case:
+`-U` = external IPEX/U.FL antenna (no PCB antenna overhang, needs coax routing and an antenna bay),
+plain = PCB antenna that may overhang the board end (5.85 mm on ESP32-C5-Pico). Support both with
+a `variant` parameter instead of separate files.
+
+## 2. Get orthographic reference images (XY positions)
+
+Preference order: **dimensioned top-view drawing** > straight top-view photo > angled product photo.
+
+1. **Vendor docs sites** usually host a `*-size*` / `*-dimension*` drawing and an onboard-resources
+   (`*-de*`) callout image. Waveshare example: find the page in `https://docs.waveshare.com/sitemap.xml`,
+   fetch `https://docs.waveshare.com/<Board>`, grep `src=/assets/images/...webp`.
+2. **Vendor GitHub org** (`api.github.com/repos/<org>/<board>/git/trees/HEAD?recursive=1`): schematics
+   (`schematic/*.pdf`), sometimes DXF/STEP.
+3. If a shop or vendor page returns a Cloudflare "Just a moment..." / human-verification page, **stop
+   using that source**. Never try to bypass it; use another source or ask the user for photos.
+4. Angled photos are a last resort (see `persp` below). Their error is about +/-0.5-1 mm, which is
+   enough to miss a 2 mm LED.
+
+## 3. Convert pixels to board millimetres
+
+Define the board frame once and use it everywhere: **X from one named long edge (for example the
+VBUS pin edge), Y from the USB-C edge, top side up, viewed from above**. Write this frame in the
+`.scad` header. Check mirroring: a bottom-view photo is mirrored relative to the top view.
+
+```bash
+S=.agents/skills/device-case-design/scripts
+# 1. Find calibration lines (dimension extension lines are 1 px dark columns/rows) and read features:
+python3 $S/photo_to_mm.py grid size.png --crop 140 90 520 330 --zoom 4 -o grid.png   # then view grid.png
+# 2. Board drawn lengthwise (USB at left, 51 mm wide in image): image X -> board Y, so use --swap
+python3 $S/photo_to_mm.py ortho --x0 151 --x1 664 --len 51 --y0 102 --y1 315 --wid 21 --swap \
+    --pt reset=360,167.5 --pt boot=360,247.5 --pt rgb=257,208.75 --pt chg=204.5,143
+# 3. Angled photo only: 4 known points on the PCB plane (castellated pads: 2.54 pitch)
+python3 $S/photo_to_mm.py persp --ref 98,605=1.61,1.37 --ref 405,930=19.39,1.37 \
+    --ref 1010,125=1.61,39.47 --ref 1143,530=19.39,31.85 --pt btn=650,437
+```
+
+Detect extension lines in code when possible (columns where every pixel in a band is dark) rather
+than by eye. Cross-check the computed scale on both axes (they should agree within ~1%) and against
+a known feature (for example the USB-C shell must come out 8.94-8.95 mm wide and centered).
+
+## 4. Caliper measurements (Z heights) — ask the user
+
+Photos give XY; heights must be measured on the real board. Ask for these in priority order.
+**Measure every height from the PCB bottom surface**: it is easy to reference with the depth rod,
+and the board rests on its bottom surface in the cradle.
+
+1. Button cap top (sets plunger length)
+2. Tallest component top (battery JST/GH header, module shield, IPEX plug, electrolytic cap...) (sets `comp_h`)
+3. PCB thickness (sets snap nubs, clamp ribs, USB opening height; boards are not always 1.6)
+4. PCB length x width
+5. USB-C shell overhang past the board edge, and shell top height
+6. Antenna/IPEX connector top with the cable plugged in
+7. Module shield top (sanity check)
+8. External antenna: length x width x thickness, coax diameter (0.81 or 1.13), cable length
+
+Convert to above-top-surface values: `h_above_top = h_from_bottom - pcb_thick`. Record every
+measured value in the `.scad` with a `// measured:` comment. Values measured on the Pico-U that
+differed from datasheet assumptions: PCB 1.5 (not 1.6), GH1.25 header 4.8 above top (not 4.25),
+USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner antenna bay).
+
+## 5. Design rules (proven defaults)
+
+| Feature | Rule / default |
+|---|---|
+| PCB pocket | `pcb_clr = 0.2` per side; side ledges `ledge_w = 1.5` under the edge pads |
+| Walls / floor | side+front `1.6`, rear `2.0` (carries detent), floor `1.0`, outer corner `r = 1.2` |
+| Height | `comp_h = tallest_part_above_top + 0.3`; `lid_h = 1.6` |
+| PCB retention | wedge snap nubs on side walls: flat underside at `pcb_top + 0.05`, protrude `0.45` (≈0.25 overlap over the PCB edge), sloped top for drop-in; rear stop posts; lid clamp ribs (1 mm wide) that touch only the edge pads. Insert board USB-end first at a slight tilt, then press down. |
+| USB-C opening | rounded rectangle `shell + 0.9` with `r = 0.8` (**not a stadium**: stadium ends clip the shell corners), plus an outer counterbore `12.0 x 5.6` deep enough that the receptacle face is flush with it so the plug seats fully |
+| Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger boss `d 2.2 -> 2.8`, tip `0.15` above the cap |
+| LED windows | size to the LED, not to the eye: 0603/0402 SMD LEDs are ~1 mm, so `led_d = 1.0` at the underside with a small chamfer to `led_d_top = 1.4`. Keep `>= 0.8` mm web to lever slots and edges (a 2.2-3.0 mm hole between the button levers left a dangerously thin divider) |
+| Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
+| Snap detent | flexible tongue `9 x 10` in the lid rear, ridge `0.45` below the lid; V-groove in rear wall top `0.62` deep; lead-in chamfer on the rear wall outer top edge; thumb grip grooves just in front of the tongue |
+| Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep; bay height = coax diameter + 0.3; rear gap ≥ 2.4 for the coax to wrap from the IPEX down past the PCB end |
+
+### Why drop-and-slide instead of a full-length slide
+
+Everything that hangs under the lid (plungers, clamp ribs, detent ridge) sweeps over the board
+while the lid slides. On a full-length dovetail the plungers crash into taller parts (battery
+header, IPEX plug). Drop-and-slide lowers the lid vertically through gaps in the side lips and then
+slides only `slide_s` (2.4 mm) to lock. Constraints:
+
+- `slide_s >= tab_len + gap_clr` so the tabs end fully under the lips.
+- The plunger footprint shifted by `+slide_s` must clear every part taller than the plunger tip
+  (Pico: plunger edge 0.45 mm from the GH1.25 header). `check_case.sh` proves this.
+
+### Antenna under the PCB: RF caution
+
+A sticker antenna ~1 mm under the board's ground plane can detune and lose range. Tell the user,
+and expose the bay height (`ant_bay_h_u`) so they can raise it to 2-3 mm if range suffers.
+
+## 6. Case contract (required by the scripts)
+
+`check_case.sh` and `export_case.sh` `include` the case file and expect:
+
+- Modules `base()`, `lid()` (local z = 0 at the lid underside, same XY frame as the base), `board()`
+  (colored mockup of the PCB plus every tall component, using measured heights).
+- Variables `slide_s`, `rb` (lid underside z), `pcb_x0`, `pcb_y0`, `pcb_z`, `pcb_wid`, `pcb_len`, `pcb_thick`.
+- A `part` selector with `base`, `lid` (flipped top-face-down for printing), `both`, `assembled`,
+  `assembled_open`, and any other value rendering nothing. The scripts pass `-D part="none"`.
+  An in-file assignment inside an `include` overrides earlier assignments, so only `-D` wins.
+
+## 7. Verify
+
+```bash
+S=.agents/skills/device-case-design/scripts
+$S/check_case.sh path/case.scad -D 'variant="U"'     # all 5 lines must say EMPTY; repeat per variant
+```
+
+- On COLLISION the script prints the bounding box of the overlap. Read it before changing
+  anything. Example: a box exactly the size of the USB shell at the wall thickness meant the stadium
+  opening clipped the shell corners.
+- Render a top orthographic view (`*_top.png` from `export_case.sh`) and confirm every LED hole and
+  plunger sits over its mockup part.
+- CGAL `Volumes: 2` for one exported part is normal (outer void + one solid). More means floating
+  pieces.
+
+## 8. Export for Bambu Studio
+
+```bash
+$S/export_case.sh path/case.scad OUT_DIR my_device -D 'variant="U"'
+# -> my_device_case.3mf (objects "my_device base" + "my_device lid"), STLs, PNG previews
+```
+
+Open the `.3mf` in Bambu Studio: both parts arrive as separate named objects already on the plate.
+Print settings: PETG (best for levers and tongue) or PLA, 0.4 mm nozzle, 0.16-0.20 mm layers,
+**no supports**, base upright, lid top-face down (already oriented). Print the lid first and hold it
+over the board to confirm LED and button alignment before printing the base.
+
+## 9. Where files go
+
+- Case source: `.agents/skills/device-case-design/examples/<device_id>/case.scad`, so the next
+  device can start from it. Put the measured values and image sources in the header comment.
+- Generated STL / 3MF / PNG: the conversation scratch or artifact directory, or another output
+  folder outside git. Do not commit binaries.
+
+## 10. Pitfalls seen
+
+- Vendor shop pages behind Cloudflare: do not bypass. The docs site and GitHub served the drawings.
+- Assumed datasheet heights were wrong by 0.5 mm (GH1.25 header). A lid built on the guess would
+  have crushed the connector. Always get caliper values for the tallest part.
+- Angled-photo estimates put the buttons 3 mm off and the RGB LED 5 mm off. Use an orthographic
+  drawing.
+- Stadium USB cutout vs rectangular shell mockup: model the shell as a stadium, cut a rounded
+  rectangle.
+- `openscad` GUI on Wayland: launch with `QT_QPA_PLATFORM=xcb`.
