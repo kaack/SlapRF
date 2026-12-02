@@ -1303,14 +1303,20 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(delCall).toBeDefined();
       expect(delCall!.args[0]).toBe(11);
 
-      // Multi-timer checkbox comparison: check H1 (gateId=1) while T1 (gateId=2) is already checked
+      // Multi-timer checkbox toggle: checking H1 (gateId=1) while T1 (gateId=2) is already checked
+      // checks all 2 of 2 timers on the track -> normalizes to All timers with both checkboxes checked!
       const checkH1 = root.querySelector<HTMLElement>('[data-gate-check="1"]')!;
       checkH1.click();
       expect(root.querySelector('[data-gate-check="1"]')!.getAttribute("aria-checked")).toBe("true");
       expect(root.querySelector('[data-gate-check="2"]')!.getAttribute("aria-checked")).toBe("true");
-      expect(root.querySelector('[data-slot="calib"]')!.textContent).toContain("Comparing 2 timers");
+      expect(root.querySelector('[data-focus="all"]')!.classList.contains("is-focus")).toBe(true);
 
-      // Solo T1 again and verify live on-the-fly red invalidation when dragging a 2nd T1 crossing inside minLapSec
+      // Clicking checkH1 again while on All timers unselects H1 from the list, leaving only T1 checked!
+      root.querySelector<HTMLElement>('[data-gate-check="1"]')!.click();
+      expect(root.querySelector('[data-gate-check="1"]')!.getAttribute("aria-checked")).toBe("false");
+      expect(root.querySelector('[data-gate-check="2"]')!.getAttribute("aria-checked")).toBe("true");
+
+      // Solo T1 and verify live on-the-fly red invalidation when dragging a 2nd T1 crossing inside minLapSec
       root.querySelector<HTMLButtonElement>('[data-gate-chip="2"]')!.click();
       store.ingestCrossing(makeCrossing(15, 2, 1, 13_000_000, { isStartFinish: false, peakRssiDbm: -55 }));
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));

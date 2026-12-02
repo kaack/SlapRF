@@ -337,7 +337,10 @@ export class PracticeView extends Component {
               : undefined
           ),
         showCheckboxes: () => this.mobilePracticeTab === "signals",
-        isSlotChecked: (slot) => this.resolvePracticeSignalsSelectedSlots().includes(slot),
+        isSlotChecked: (slot) => {
+          const sel = this.resolvePracticeSignalsSelectedSlots();
+          return sel.length === 0 || sel.includes(slot);
+        },
         onToggleCheck: (slot) => this.togglePracticeSignalsSlotCheck(slot),
         onSelect: (slot) => {
           this.lastSyncedLiveFocus = slot;
@@ -3903,10 +3906,11 @@ export class PracticeView extends Component {
         btn.setAttribute("aria-selected", isAll ? "true" : "false");
       } else {
         const slot = Number(raw);
-        const isChecked = selSet.has(slot);
-        btn.classList.toggle("is-active", isChecked);
+        const isChecked = isAll || selSet.has(slot);
+        const isActive = !isAll && selSet.has(slot);
+        btn.classList.toggle("is-active", isActive);
         btn.classList.toggle("is-dim", !isAll && !isChecked);
-        btn.setAttribute("aria-selected", isChecked ? "true" : "false");
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
         const chk = btn.querySelector<HTMLElement>("[data-sig-pilot-check]");
         if (chk) {
           chk.classList.toggle("is-checked", isChecked);
@@ -3919,11 +3923,22 @@ export class PracticeView extends Component {
   private togglePracticeSignalsSlotCheck(slot: number): void {
     const candidates = this.getPracticeSignalsCandidates();
     if (!candidates.some((c) => c.slotIndex === slot)) return;
-    this.resolvePracticeSignalsSelectedSlots(candidates);
-    if (this.practiceSignalsSelectedSlots.has(slot)) {
+    const curSelected = this.resolvePracticeSignalsSelectedSlots(candidates);
+    if (curSelected.length === 0) {
+      if (candidates.length <= 1) return;
+      for (const c of candidates) {
+        if (c.slotIndex !== slot) {
+          this.practiceSignalsSelectedSlots.add(c.slotIndex);
+        }
+      }
+    } else if (this.practiceSignalsSelectedSlots.has(slot)) {
+      if (this.practiceSignalsSelectedSlots.size <= 1) return;
       this.practiceSignalsSelectedSlots.delete(slot);
     } else {
       this.practiceSignalsSelectedSlots.add(slot);
+      if (this.practiceSignalsSelectedSlots.size >= candidates.length) {
+        this.practiceSignalsSelectedSlots.clear();
+      }
     }
     const selectedSlots = this.resolvePracticeSignalsSelectedSlots(candidates);
     if (selectedSlots.length === 1) {
@@ -3996,15 +4011,16 @@ export class PracticeView extends Component {
           ${allPilotBtnHtml}
           ${candidates
             .map((c) => {
-              const isChecked = selectedSet.has(c.slotIndex);
+              const isChecked = isAllSelected || selectedSet.has(c.slotIndex);
+              const isActive = !isAllSelected && selectedSet.has(c.slotIndex);
               const isDim = !isAllSelected && !isChecked;
               const hasCustom = pilotHasCustomThresholds(this.workspaceStore, c.slotIndex, focusedGateId);
               return `
                 <button
                   type="button"
                   role="tab"
-                  aria-selected="${isChecked ? "true" : "false"}"
-                  class="races-filter-pill rc-sig-pilot-pill ${isChecked ? "is-active" : ""} ${isDim ? "is-dim" : ""}"
+                  aria-selected="${isActive ? "true" : "false"}"
+                  class="races-filter-pill rc-sig-pilot-pill ${isActive ? "is-active" : ""} ${isDim ? "is-dim" : ""}"
                   data-practice-sig-pilot="${c.slotIndex}"
                   style="--c:${esc(c.color)}"
                 >

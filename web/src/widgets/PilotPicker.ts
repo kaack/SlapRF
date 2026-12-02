@@ -270,11 +270,13 @@ export class PilotPicker extends Component {
     const customMask = enabled
       .map((p) => (this.opts.hasCustomBadge?.(p.slotIndex) ? "1" : "0"))
       .join("");
-    const structureSig = `${this.opts.includeAll ? "all|" : ""}${withChecks ? `chk:${checkedSlots.join(",")}|` : ""}${enabled.map((p) => p.slotIndex).join(",")}|${customMask}`;
+    const structureSig = `${this.opts.includeAll ? "all|" : ""}${withChecks ? `chk:${selected ?? "all"}:${checkedSlots.join(",")}|` : ""}${enabled.map((p) => p.slotIndex).join(",")}|${customMask}`;
 
     if (structureSig !== this.renderedStructureSig) {
       this.renderedStructureSig = structureSig;
-      const isAllActive = withChecks ? checkedSlots.length === 0 : selected === null;
+      const isAllActive = withChecks
+        ? checkedSlots.length === enabled.length && selected === null
+        : selected === null;
       const all = this.opts.includeAll
         ? `<button class="pilot-chip pilot-chip-all ${isAllActive ? "is-active" : ""}" role="tab"
              aria-selected="${isAllActive}" data-pilot="all">
@@ -284,7 +286,7 @@ export class PilotPicker extends Component {
       const pilots = enabled
         .map((p) => {
           const isChecked = withChecks ? checkedSlots.includes(p.slotIndex) : p.slotIndex === selected;
-          const active = isChecked;
+          const active = withChecks ? !isAllActive && isChecked : p.slotIndex === selected;
           const dim = withChecks && !isAllActive && !isChecked;
           const s = practiceStats(this.store, p);
           const laps = s.laps.length;
@@ -309,7 +311,9 @@ export class PilotPicker extends Component {
       return;
     }
 
-    const isAll = withChecks ? checkedSlots.length === 0 : selected === null;
+    const isAll = withChecks
+      ? checkedSlots.length === enabled.length && selected === null
+      : selected === null;
     const allBtn = this.trackEl.querySelector<HTMLButtonElement>('button[data-pilot="all"]');
     if (allBtn) {
       allBtn.classList.toggle("is-active", isAll);
@@ -319,8 +323,9 @@ export class PilotPicker extends Component {
     for (const p of enabled) {
       const btn = this.trackEl.querySelector<HTMLButtonElement>(`button[data-pilot="${p.slotIndex}"]`);
       if (!btn) continue;
-      const active = withChecks ? checkedSlots.includes(p.slotIndex) : p.slotIndex === selected;
-      const dim = withChecks && !isAll && !active;
+      const isChecked = withChecks ? checkedSlots.includes(p.slotIndex) : p.slotIndex === selected;
+      const active = withChecks ? !isAll && isChecked : p.slotIndex === selected;
+      const dim = withChecks && !isAll && !isChecked;
       const s = practiceStats(this.store, p);
       const laps = s.laps.length;
       const chLabel = p.channel > 0 ? formatBandChannelShort(p.band, p.channel) : "";
@@ -329,6 +334,11 @@ export class PilotPicker extends Component {
       btn.classList.toggle("is-live", s.onTrack);
       btn.setAttribute("aria-selected", String(active));
       btn.style.setProperty("--c", p.color);
+      const chk = btn.querySelector<HTMLElement>("[data-sig-pilot-check]");
+      if (chk) {
+        chk.classList.toggle("is-checked", isChecked);
+        chk.setAttribute("aria-checked", String(isChecked));
+      }
       const dot = btn.querySelector<HTMLElement>(".dot");
       if (dot) dot.classList.toggle("is-live", s.onTrack);
       const nameEl = btn.querySelector<HTMLElement>(".pilot-chip-name");

@@ -520,33 +520,45 @@ func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
 	}`, nil); err != nil {
 		t.Fatalf("set All timers sensitivity to 25%%: %v", err)
 	}
-	h.WaitUntil("All timers sensitivity updates to 25% · -10 dB", 3*time.Second, func() (bool, error) {
+	h.WaitUntil("All timers sensitivity updates to 25% · -10 dB and all pilot & timer checkboxes are checked", 3*time.Second, func() (bool, error) {
 		ok, evalErr := h.Page.Evaluate(`() => {
+			const panel = document.querySelector(".practice-mobile-signals-panel");
 			const ro = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer) [data-tune-sens-readout]');
-			return Boolean(ro && (ro.textContent || "").includes("25% · -10 dB"));
+			if (!panel || !ro || !(ro.textContent || "").includes("25% · -10 dB")) return false;
+			const pilotChks = Array.from(panel.querySelectorAll('[data-sig-pilot-check]'));
+			const gateChks = Array.from(panel.querySelectorAll('[data-gate-check]'));
+			return (
+				pilotChks.length === 4 &&
+				pilotChks.every((c) => c.classList.contains("is-checked")) &&
+				gateChks.length === 4 &&
+				gateChks.every((c) => c.classList.contains("is-checked"))
+			);
 		}`)
 		return evalErr == nil && ok == true, evalErr
 	})
 	h.MilestoneScreenshot("desktop-signals-all-pilots-all-timers-finetune")
 
-	// Check 2 specific pilots via checkboxes, select timer 1, and override Minimum lap time on timer 1
+	// Uncheck pilots 3 & 4 from All (leaving pilots 1 & 2 checked), click timer 1 (isolating only timer 1's checkbox), and override Minimum lap time on timer 1
 	checks := h.Page.Locator(`.practice-mobile-signals-panel [data-sig-pilot-check]`)
-	if err := checks.Nth(0).Click(); err != nil {
-		t.Fatalf("check pilot 1: %v", err)
+	if err := checks.Nth(3).Click(); err != nil {
+		t.Fatalf("uncheck pilot 4: %v", err)
 	}
-	if err := checks.Nth(1).Click(); err != nil {
-		t.Fatalf("check pilot 2: %v", err)
+	if err := checks.Nth(2).Click(); err != nil {
+		t.Fatalf("uncheck pilot 3: %v", err)
 	}
 	if err := h.Page.Locator(`.practice-mobile-signals-panel [data-gate-chip="1"]`).First().Click(); err != nil {
 		t.Fatalf("select timer 1: %v", err)
 	}
-	h.WaitUntil("selecting timer 1 switches Fine-tune box to timer 1 and shows 2 selected pilots", 3*time.Second, func() (bool, error) {
+	h.WaitUntil("selecting timer 1 isolates timer 1 checkbox, switches Fine-tune box to timer 1, and shows 2 selected pilots", 3*time.Second, func() (bool, error) {
 		ok, evalErr := h.Page.Evaluate(`() => {
 			const panel = document.querySelector(".practice-mobile-signals-panel");
 			const tuneBox = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			const checkedGates = panel ? panel.querySelectorAll('[data-gate-check].is-checked') : [];
 			return Boolean(
 				panel &&
 				tuneBox &&
+				checkedGates.length === 1 &&
+				checkedGates[0].getAttribute('data-gate-check') === '1' &&
 				!tuneBox.querySelector('[data-tune-scope]') &&
 				(panel.textContent || "").includes("2 selected pilots") &&
 				!(tuneBox.textContent || "").includes("All timers · Fine-tune")

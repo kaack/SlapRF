@@ -4388,22 +4388,28 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(updates.length).toBe(1);
       expect(updates[0]!.slotIndex).toBe(0); // Gate-wide All pilots!
 
-      // Check 2 specific pilots via their left-of-dot checkboxes (FPV6=9 and Ricky=12, leaving Faerry=15 unchecked)
+      // On "All" (3 pilots: FPV6=9, Ricky=12, Faerry=15), all 3 pilot checkboxes are checked.
+      // Unchecking Faerry=15 leaves FPV6=9 and Ricky=12 checked ("2 selected pilots").
       const check9 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="9"] [data-sig-pilot-check="9"]')!;
+      const check12 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="12"] [data-sig-pilot-check="12"]')!;
+      const check15 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="15"] [data-sig-pilot-check="15"]')!;
       const dot9 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="9"] .dot')!;
       expect(check9).not.toBeNull();
       expect(dot9).not.toBeNull();
+      expect(check9.getAttribute("aria-checked")).toBe("true");
+      expect(check12.getAttribute("aria-checked")).toBe("true");
+      expect(check15.getAttribute("aria-checked")).toBe("true");
       // Checkbox sits strictly to the left of the colored dot when visible
       const check9Rect = check9.getBoundingClientRect();
       const dot9Rect = dot9.getBoundingClientRect();
       if (check9Rect.width > 0) {
         expect(check9Rect.right <= dot9Rect.left).toBe(true);
       }
-      check9.click();
+      check15.click();
       await flushMicrotasks();
-      const check12 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="12"] [data-sig-pilot-check="12"]')!;
-      check12.click();
-      await flushMicrotasks();
+      expect(check9.getAttribute("aria-checked")).toBe("true");
+      expect(check12.getAttribute("aria-checked")).toBe("true");
+      expect(check15.getAttribute("aria-checked")).toBe("false");
       expect(chartRef().isMultiPilotMode).toBe(true);
       expect(sigHost.textContent ?? "").toContain("H1 (2 selected pilots): Enter -");
 

@@ -956,10 +956,20 @@ export class PilotRssiChart extends Component {
         const gId = Number(btn.dataset.gateCheck);
         if (Number.isFinite(gId) && gId > 0) {
           const prevFocus = this.focus;
-          if (this.selectedGates.has(gId)) {
+          const allGateIds = this.store.nodes.map((n) => n.gateId);
+          if (this.selectedGates.size === 0) {
+            if (allGateIds.length <= 1) return;
+            for (const id of allGateIds) {
+              if (id !== gId) this.selectedGates.add(id);
+            }
+          } else if (this.selectedGates.has(gId)) {
+            if (this.selectedGates.size <= 1) return;
             this.selectedGates.delete(gId);
           } else {
             this.selectedGates.add(gId);
+            if (allGateIds.length > 0 && allGateIds.every((id) => this.selectedGates.has(id))) {
+              this.selectedGates.clear();
+            }
           }
           if (this.focus === null) {
             this.tuneDrawerOpen = false;
@@ -5403,10 +5413,10 @@ export class PilotRssiChart extends Component {
                 hasReading = true;
               }
             }
-            const isChecked = this.selectedGates.has(p.gateId);
-            const isSolo = this.selectedGates.size === 1 && isChecked;
+            const isExplicitlySelected = this.selectedGates.has(p.gateId);
+            const isChecked = isAllSelected || isExplicitlySelected;
             const hot = dbm >= this.thresholdOf(p.gateId).dbm;
-            const dim = !isAllSelected && !isChecked;
+            const dim = !isAllSelected && !isExplicitlySelected;
             const label = this.labelOfGate(p.gateId);
             const gOvrCount = canTune ? countGateOverrides(p.ruleOverrides, this.store.rules, hasSens) : 0;
             const hasOvr = gOvrCount > 0;
@@ -5428,9 +5438,9 @@ export class PilotRssiChart extends Component {
               : "";
             const initText = `${this.isMultiPilotMode ? "peak " : ""}${dbm.toFixed(0)}${unitSuffix}`;
             return `
-              <button type="button" class="channel ${hot ? "is-hot" : ""} ${dim ? "is-dim" : ""} ${isChecked ? "is-focus" : ""}"
+              <button type="button" class="channel ${hot ? "is-hot" : ""} ${dim ? "is-dim" : ""} ${!isAllSelected && isExplicitlySelected ? "is-focus" : ""}"
                       data-gate-chip="${p.gateId}"
-                      data-focus="${isSolo ? "all" : p.gateId}" title="${isSolo ? "Show all timers" : "Show only this timer"}">
+                      data-focus="${p.gateId}" title="Show only ${esc(label)}">
                 <span class="practice-sector-checkbox channel-gate-check ${isChecked ? "is-checked" : ""}"
                       data-gate-check="${p.gateId}"
                       role="checkbox"
