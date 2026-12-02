@@ -107,15 +107,24 @@ export interface TrackNode {
   batteryPct: number;
   noiseFloorDbm: number;
   lastRssi: number[];
-  /** Per-pilot calibrated enter threshold at this node (same order as lastRssi); 0 = pilot default. */
+  /** Gate-wide ("All pilots") thresholds at this node; 0 / omitted = unset. */
+  globalEnterThreshold?: number;
+  globalExitThreshold?: number;
+  globalLaprfThreshold?: number;
+  globalRhEnterThreshold?: number;
+  globalRhExitThreshold?: number;
+  globalThresholdsPinned?: boolean;
+  /** Per-pilot calibrated enter threshold at this node (same order as lastRssi); 0 = inherit global / pilot default. */
   enterThresholds: number[];
-  /** Per-pilot calibrated exit threshold at this node (same order as lastRssi); 0 = pilot default / derived gap. */
+  /** Per-pilot calibrated exit threshold at this node (same order as lastRssi); 0 = inherit global / pilot default. */
   exitThresholds?: number[];
-  /** Per-pilot calibrated LapRF threshold at this node (300..3500); 0 = pilot default. */
+  /** Per-pilot calibrated LapRF threshold at this node (300..3500); 0 = inherit global / pilot default. */
   laprfThresholds?: number[];
-  /** Per-pilot calibrated RotorHazard EnterAt / ExitAt thresholds at this node (10..250); 0 = pilot default. */
+  /** Per-pilot calibrated RotorHazard EnterAt / ExitAt thresholds at this node (10..250); 0 = inherit global / pilot default. */
   rhEnterThresholds?: number[];
   rhExitThresholds?: number[];
+  /** Per-slot flag indicating a manual per-pilot custom threshold override at this node. */
+  pilotCustomThresholds?: boolean[];
   /** This node's own timing-rule values across all pilots; missing fields use the global rules. */
   ruleOverrides: GateRuleOverrides;
   /** Per-pilot timing-rule overrides at this node (keyed by 1-based PilotSlot.slotIndex). */
@@ -125,7 +134,7 @@ export interface TrackNode {
   framesRxCount: number;
 }
 
-/** Calibrates one track node for one pilot (`PUT /v1/track/thresholds`). enterDbm 0 = back to the pilot's default. */
+/** Calibrates one track node for one pilot (`slotIndex > 0`) or all pilots (`slotIndex === 0`) via `PUT /v1/track/thresholds`. `enterDbm === 0` resets to global / pilot default. */
 export interface GateThresholdUpdate {
   gateId: number;
   slotIndex: number;

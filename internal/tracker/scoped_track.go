@@ -1224,6 +1224,7 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 	type target struct {
 		gate, slot              int
 		slotIndex               int
+		isAllPilots             bool
 		gateID                  uint8
 		auto                    bool
 		enter, exit, laprfT     float32
@@ -1241,14 +1242,19 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 		if gi < 0 {
 			return gates, false, ErrUnknownGate
 		}
-		si := e.slotPositionLocked(u.SlotIndex)
-		if si < 0 {
-			return gates, false, ErrUnknownPilot
+		isAll := u.SlotIndex == 0
+		si := -1
+		if !isAll {
+			si = e.slotPositionLocked(u.SlotIndex)
+			if si < 0 {
+				return gates, false, ErrUnknownPilot
+			}
 		}
 		var t target
 		t.gate = gi
 		t.slot = si
 		t.slotIndex = u.SlotIndex
+		t.isAllPilots = isAll
 		t.gateID = u.GateID
 		t.auto = u.Auto
 
@@ -1268,14 +1274,24 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 			} else {
 				effEn := rawEn
 				if effEn <= 0 {
-					effEn, _ = rhThresholdsFor(&cur[gi], si, e.pilots[si])
+					if isAll {
+						if cur[gi].GlobalRHEnterThreshold > 0 {
+							effEn = clampRHEnterThreshold(cur[gi].GlobalRHEnterThreshold)
+						} else {
+							effEn = domain.DefaultRHEnterThreshold
+						}
+					} else {
+						effEn, _ = rhThresholdsFor(&cur[gi], si, e.pilots[si])
+					}
 				} else {
 					effEn = clampRHEnterThreshold(effEn)
 				}
 				t.rhEnter = effEn
 				if rawEx > 0 {
 					t.rhExit = clampRHExitThreshold(rawEx, effEn)
-				} else if si >= 0 && si < len(cur[gi].RHExitThresholds) && cur[gi].RHExitThresholds[si] > 0 {
+				} else if isAll && cur[gi].GlobalRHExitThreshold > 0 {
+					t.rhExit = clampRHExitThreshold(cur[gi].GlobalRHExitThreshold, effEn)
+				} else if !isAll && si >= 0 && si < len(cur[gi].RHExitThresholds) && cur[gi].RHExitThresholds[si] > 0 {
 					t.rhExit = clampRHExitThreshold(cur[gi].RHExitThresholds[si], effEn)
 				} else {
 					t.rhExit = 0
@@ -1313,7 +1329,15 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 			if exit != 0 {
 				effEnter := enter
 				if effEnter == 0 {
-					effEnter = e.pilots[si].EnterThreshold
+					if isAll {
+						if cur[gi].GlobalEnterThreshold != 0 {
+							effEnter = cur[gi].GlobalEnterThreshold
+						} else {
+							effEnter = -58
+						}
+					} else {
+						effEnter = e.pilots[si].EnterThreshold
+					}
 				}
 				exit = clampExitDbm(exit, effEnter)
 			}
@@ -1328,12 +1352,50 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 
 	sfUpdated := false
 	for _, t := range targets {
-		if t.slot >= 0 && t.slot < len(cur[t.gate].EnterThresholds) {
+		if t.isAllPilots {
+			if t.hasDbm {
+				cur[t.gate].GlobalEnterThreshold = t.enter
+				cur[t.gate].GlobalExitThreshold = t.exit
+				cur[t.gate].GlobalThresholdsPinned = t.enter != 0 && !t.auto
+				cur[t.gate].EnterThresholds = [domain.MaxPilotPoolSize]float32{}
+				cur[t.gate].ExitThresholds = [domain.MaxPilotPoolSize]float32{}
+				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+				if isLiveContext {
+					for pi := 0; pi < len(e.pilots) && pi < domain.MaxPilotPoolSize; pi++ {
+						ps := e.pilots[pi]
+						e.setAutoCalibManualPinLocked(t.gateID, ps.SlotIndex, t.enter != 0 && !t.auto, t.enter == 0)
+						_, effEx := thresholdsFor(&cur[t.gate], pi, ps)
+						if det := e.detectors[detKey{t.gateID, ps.SlotIndex}]; det != nil {
+							det.RearmIfBelow(effEx)
+						}
+						if mlDet := e.mlDetectors[detKey{t.gateID, ps.SlotIndex}]; mlDet != nil {
+							mlDet.RearmIfBelow(effEx)
+						}
+					}
+				}
+			}
+			if t.hasLaprf {
+				cur[t.gate].GlobalLapRFThreshold = t.laprfT
+				cur[t.gate].LapRFThresholds = [domain.MaxPilotPoolSize]float32{}
+				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+			}
+			if t.hasRH {
+				cur[t.gate].GlobalRHEnterThreshold = t.rhEnter
+				cur[t.gate].GlobalRHExitThreshold = t.rhExit
+				cur[t.gate].RHEnterThresholds = [domain.MaxPilotPoolSize]float32{}
+				cur[t.gate].RHExitThresholds = [domain.MaxPilotPoolSize]float32{}
+				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+			}
+		} else if t.slot >= 0 && t.slot < len(cur[t.gate].EnterThresholds) {
 			if t.hasDbm {
 				cur[t.gate].EnterThresholds[t.slot] = t.enter
 				cur[t.gate].ExitThresholds[t.slot] = t.exit
+				cur[t.gate].PilotCustomThresholds[t.slot] = (t.enter != 0 || t.exit != 0) && !t.auto
 				if isLiveContext {
-					e.setAutoCalibManualPinLocked(t.gateID, t.slotIndex, t.enter != 0 && !t.auto, t.enter == 0)
+					hasGlobalPin := cur[t.gate].GlobalEnterThreshold != 0 && cur[t.gate].GlobalThresholdsPinned
+					pinned := (t.enter != 0 && !t.auto) || (t.enter == 0 && hasGlobalPin)
+					resetHist := t.enter == 0 && cur[t.gate].GlobalEnterThreshold == 0
+					e.setAutoCalibManualPinLocked(t.gateID, t.slotIndex, pinned, resetHist)
 					_, effEx := thresholdsFor(&cur[t.gate], t.slot, e.pilots[t.slot])
 					if det := e.detectors[detKey{t.gateID, t.slotIndex}]; det != nil {
 						det.RearmIfBelow(effEx)
@@ -1345,10 +1407,12 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 			}
 			if t.hasLaprf {
 				cur[t.gate].LapRFThresholds[t.slot] = t.laprfT
+				cur[t.gate].PilotCustomThresholds[t.slot] = t.laprfT > 0 && !t.auto
 			}
 			if t.hasRH {
 				cur[t.gate].RHEnterThresholds[t.slot] = t.rhEnter
 				cur[t.gate].RHExitThresholds[t.slot] = t.rhExit
+				cur[t.gate].PilotCustomThresholds[t.slot] = t.rhEnter > 0 && !t.auto
 			}
 		}
 		if cur[t.gate].Role == domain.GateRoleStartFinish {

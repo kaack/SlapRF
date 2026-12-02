@@ -13,6 +13,8 @@ export interface PilotPickerOptions {
   onSelect: (slotIndex: number | null) => void;
   /** Show an "All" chip before the pilots. */
   includeAll?: boolean;
+  /** Optional predicate to display a custom-threshold pencil icon next to customized pilot chips. */
+  hasCustomBadge?: (slotIndex: number) => boolean;
 }
 
 /** Row of pilot chips. Used by the live view (with "All") and pilot analysis. */
@@ -31,6 +33,7 @@ export class PilotPicker extends Component {
       value: opts?.value ?? (() => store.selectedPilot),
       onSelect: opts?.onSelect ?? ((slot) => slot !== null && store.selectPilot(slot)),
       includeAll: opts?.includeAll ?? false,
+      hasCustomBadge: opts?.hasCustomBadge,
     };
     el.classList.add("pilot-picker-shell");
     el.innerHTML = `
@@ -240,7 +243,10 @@ export class PilotPicker extends Component {
   private render(): void {
     const selected = this.opts.value();
     const enabled = this.store.enabledPilots;
-    const structureSig = `${this.opts.includeAll ? "all|" : ""}${enabled.map((p) => p.slotIndex).join(",")}`;
+    const customMask = enabled
+      .map((p) => (this.opts.hasCustomBadge?.(p.slotIndex) ? "1" : "0"))
+      .join("");
+    const structureSig = `${this.opts.includeAll ? "all|" : ""}${enabled.map((p) => p.slotIndex).join(",")}|${customMask}`;
 
     if (structureSig !== this.renderedStructureSig) {
       this.renderedStructureSig = structureSig;
@@ -256,10 +262,12 @@ export class PilotPicker extends Component {
           const s = practiceStats(this.store, p);
           const laps = s.laps.length;
           const chLabel = p.channel > 0 ? formatBandChannelShort(p.band, p.channel) : "";
+          const hasCustom = Boolean(this.opts.hasCustomBadge?.(p.slotIndex));
           return `
             <button class="pilot-chip ${active ? "is-active" : ""} ${s.onTrack ? "is-live" : ""}" role="tab" aria-selected="${active}" data-pilot="${p.slotIndex}" data-analytics-pilot-pill="${p.slotIndex}" style="--c:${p.color}">
               <span class="dot ${s.onTrack ? "is-live" : ""}"></span>
               <span class="pilot-chip-name">${esc(p.callsign)}</span>
+              ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
               <span class="pilot-chip-chan mono">${esc(chLabel)}</span>
               <span class="pilot-chip-time">${laps} laps</span>
             </button>`;

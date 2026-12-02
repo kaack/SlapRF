@@ -37,7 +37,15 @@ import {
 } from "../core/router";
 import { ApiClient } from "../services/api_client";
 import { currentLap, practiceStats, resolveLiveLapTableState, sectionKey } from "../state/analysis";
-import { allLapsFor, gateColor, gateLabel, lapsFor, sectionLabel, sectionShort } from "../state/selectors";
+import {
+  allLapsFor,
+  gateColor,
+  gateLabel,
+  lapsFor,
+  pilotHasCustomThresholds,
+  sectionLabel,
+  sectionShort,
+} from "../state/selectors";
 import { AppStore } from "../state/store";
 import { PracticeSession } from "../types/models";
 import { openConfirmModal } from "../widgets/ConfirmModal";
@@ -318,6 +326,7 @@ export class PracticeView extends Component {
       new PilotPicker(this.slot("picker"), this.workspaceStore, {
         includeAll: true,
         value: () => store.liveFocus,
+        hasCustomBadge: (slot) => pilotHasCustomThresholds(this.workspaceStore, slot),
         onSelect: (slot) => {
           this.lastSyncedLiveFocus = slot;
           this.lastMobileSignalsSig = "";
@@ -3833,7 +3842,7 @@ export class PracticeView extends Component {
         chart.setPilotSlotOverride(selectedSlot);
       }
     };
-    const sig = `${selectedSlot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
+    const sig = `${selectedSlot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}:${pilotHasCustomThresholds(this.workspaceStore, c.slotIndex) ? 1 : 0}`).join("|")}`;
     if (!force && sig === this.lastMobileSignalsSig && host.querySelector("[data-practice-signals-chart]")) {
       applySignalsSelection(this.practiceSignalsChart);
       return;
@@ -3860,8 +3869,9 @@ export class PracticeView extends Component {
         <div class="rc-signals-pilot-bar sched-lineup" role="tablist" aria-label="Select pilot signal trace" data-fit-lineup>
           ${allPilotBtnHtml}
           ${candidates
-            .map(
-              (c) => `
+            .map((c) => {
+              const hasCustom = pilotHasCustomThresholds(this.workspaceStore, c.slotIndex);
+              return `
                 <button
                   type="button"
                   role="tab"
@@ -3872,9 +3882,10 @@ export class PracticeView extends Component {
                 >
                   <span class="dot" style="--c:${esc(c.color)}"></span>
                   <span>${esc(c.callsign)}</span>
+                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
                   ${c.channelLabel ? `<span class="mono note">${esc(c.channelLabel)}</span>` : ""}
-                </button>`
-            )
+                </button>`;
+            })
             .join("")}
         </div>
         <button type="button" class="sched-lineup-cue is-right" data-lineup-scroll="1" aria-label="Scroll pilots right" title="More pilots" hidden>${icons.chevronRight(13)}</button>

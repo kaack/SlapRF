@@ -15,149 +15,17 @@ const (
 	defaultRHExitGap float32 = 25
 )
 
-// SetGateThresholds applies per-gate, per-pilot enter and exit thresholds (from dragging the
-// threshold lines or auto-calibration). All updates are validated before any is applied.
+// SetGateThresholds applies per-gate (`SlotIndex == 0` = all pilots) or per-pilot (`SlotIndex > 0`)
+// enter and exit thresholds. All updates are validated before any is applied.
 func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 	e.mu.Lock()
-	type target struct {
-		gate, slot                  int
-		slotIndex                   int
-		gateID                      uint8
-		auto                        bool
-		enter, exit, laprfT         float32
-		rhEnter, rhExit             float32
-		hasDbm, hasLaprf, hasRH     bool
-	}
-	targets := make([]target, 0, len(updates))
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
-	isLapRFMode := domain.IsLapRFMode(hwMode)
-	isRHMode := domain.IsNode255ScaleMode(hwMode)
-
-	for _, u := range updates {
-		gi := -1
-		for i := range e.gates {
-			if e.gates[i].GateID == u.GateID {
-				gi = i
-				break
-			}
-		}
-		if gi < 0 {
-			e.mu.Unlock()
-			return ErrUnknownGate
-		}
-		si := e.slotPositionLocked(u.SlotIndex)
-		if si < 0 {
-			e.mu.Unlock()
-			return ErrUnknownPilot
-		}
-		var t target
-		t.gate = gi
-		t.slot = si
-		t.slotIndex = u.SlotIndex
-		t.gateID = u.GateID
-		t.auto = u.Auto
-
-		if u.RHEnterThreshold != 0 || u.RHExitThreshold != 0 || (isRHMode && u.EnterDbm >= 0) {
-			rawEn := u.RHEnterThreshold
-			if rawEn == 0 {
-				rawEn = u.EnterDbm
-			}
-			rawEx := u.RHExitThreshold
-			if rawEx == 0 {
-				rawEx = u.ExitDbm
-			}
-			t.hasRH = true
-			if rawEn <= 0 && rawEx <= 0 {
-				t.rhEnter = 0
-				t.rhExit = 0
-			} else {
-				effEn := rawEn
-				if effEn <= 0 {
-					effEn, _ = rhThresholdsFor(&e.gates[gi], si, e.pilots[si])
-				} else {
-					effEn = clampRHEnterThreshold(effEn)
-				}
-				t.rhEnter = effEn
-				if rawEx > 0 {
-					t.rhExit = clampRHExitThreshold(rawEx, effEn)
-				} else if si >= 0 && si < len(e.gates[gi].RHExitThresholds) && e.gates[gi].RHExitThresholds[si] > 0 {
-					t.rhExit = clampRHExitThreshold(e.gates[gi].RHExitThresholds[si], effEn)
-				} else {
-					t.rhExit = 0
-				}
-			}
-		} else if isRHMode && u.EnterDbm < 0 {
-			// Transform incoming dBm thresholds onto RotorHazard's 0..255 RX5808 RSSI scale.
-			t.hasRH = true
-			effEn := dbmToRHEnter(u.EnterDbm)
-			t.rhEnter = effEn
-			if u.ExitDbm < 0 {
-				t.rhExit = dbmToRHExit(u.ExitDbm, effEn)
-			} else {
-				t.rhExit = clampRHExitThreshold(effEn-defaultRHExitGap, effEn)
-			}
-		} else if u.LapRFThreshold != 0 || (isLapRFMode && u.EnterDbm > 0) {
-			rawT := u.LapRFThreshold
-			if rawT == 0 {
-				rawT = u.EnterDbm
-			}
-			t.hasLaprf = true
-			if rawT < 0 {
-				t.laprfT = 0
-			} else {
-				t.laprfT = clampLapRFThreshold(rawT)
-			}
-		}
-
-		if (!isLapRFMode && !isRHMode) || u.EnterDbm < 0 || (u.EnterDbm == 0 && u.LapRFThreshold == 0 && u.RHEnterThreshold == 0 && !isLapRFMode && !isRHMode) {
-			t.hasDbm = true
-			enter := u.EnterDbm
-			if enter != 0 {
-				enter = clampDbm(enter)
-			}
-			exit := u.ExitDbm
-			if exit != 0 {
-				effEnter := enter
-				if effEnter == 0 {
-					effEnter = e.pilots[si].EnterThreshold
-				}
-				exit = clampExitDbm(exit, effEnter)
-			}
-			t.enter = enter
-			t.exit = exit
-		} else if isLapRFMode && u.EnterDbm == 0 && u.LapRFThreshold == 0 {
-			t.hasLaprf = true
-			t.laprfT = 0
-		}
-		targets = append(targets, t)
+	nextGates, sfGateUpdated, err := e.applyGateThresholdsToSliceLocked(e.gates, updates, true)
+	if err != nil {
+		e.mu.Unlock()
+		return err
 	}
-	sfGateUpdated := false
-	for _, t := range targets {
-		if t.slot >= 0 && t.slot < len(e.gates[t.gate].EnterThresholds) {
-			if t.hasDbm {
-				e.gates[t.gate].EnterThresholds[t.slot] = t.enter
-				e.gates[t.gate].ExitThresholds[t.slot] = t.exit
-				e.setAutoCalibManualPinLocked(t.gateID, t.slotIndex, t.enter != 0 && !t.auto, t.enter == 0)
-				_, effEx := thresholdsFor(&e.gates[t.gate], t.slot, e.pilots[t.slot])
-				if det := e.detectors[detKey{t.gateID, t.slotIndex}]; det != nil {
-					det.RearmIfBelow(effEx)
-				}
-				if mlDet := e.mlDetectors[detKey{t.gateID, t.slotIndex}]; mlDet != nil {
-					mlDet.RearmIfBelow(effEx)
-				}
-			}
-			if t.hasLaprf {
-				e.gates[t.gate].LapRFThresholds[t.slot] = t.laprfT
-			}
-			if t.hasRH {
-				e.gates[t.gate].RHEnterThresholds[t.slot] = t.rhEnter
-				e.gates[t.gate].RHExitThresholds[t.slot] = t.rhExit
-			}
-		}
-		if e.gates[t.gate].Role == domain.GateRoleStartFinish {
-			sfGateUpdated = true
-		}
-	}
+	e.gates = nextGates
 
 	// Keep Start/Finish seat threshold snapshots and editable race/practice track snapshots in sync
 	var raceSnap *domain.RaceTournamentState
@@ -237,22 +105,42 @@ func (e *Engine) syncStartFinishThresholdsToRaceLocked(hwMode domain.TimingHardw
 	return &cp
 }
 
-// thresholdsFor returns the enter / exit thresholds a gate uses for the pilot at position
-// slotPos: the gate's calibrated values if set, otherwise the pilot's own. When only enter
-// is overridden on the gate, exit preserves the pilot's enter→exit gap.
+// thresholdsFor returns the enter / exit thresholds a gate uses for the pilot at position slotPos.
+// Precedence: per-pilot override -> gate Global*Threshold ("All") -> pilot's own default.
 func thresholdsFor(gate *domain.TrackGate, slotPos int, pilot domain.PilotSlot) (enter, exit float32) {
 	gap := pilot.EnterThreshold - pilot.ExitThreshold
 	if gap < domain.MinHysteresisGapDb {
 		gap = defaultExitGapDb
 	}
 	enter = pilot.EnterThreshold
-	if gate != nil && slotPos >= 0 && slotPos < len(gate.EnterThresholds) {
-		if v := gate.EnterThresholds[slotPos]; v != 0 {
-			enter = v
+	if gate != nil {
+		hasPerSlotEnter := slotPos >= 0 && slotPos < len(gate.EnterThresholds) && gate.EnterThresholds[slotPos] != 0
+		hasPerSlotExit := slotPos >= 0 && slotPos < len(gate.ExitThresholds) && gate.ExitThresholds[slotPos] != 0
+		if hasPerSlotEnter {
+			enter = gate.EnterThresholds[slotPos]
+			if hasPerSlotExit {
+				return enter, clampExitDbm(gate.ExitThresholds[slotPos], enter)
+			}
+			if gate.GlobalExitThreshold != 0 {
+				return enter, clampExitDbm(gate.GlobalExitThreshold, enter)
+			}
+			return enter, clampExitDbm(enter-gap, enter)
 		}
-		if vx := gate.ExitThresholds[slotPos]; vx != 0 {
-			exit = clampExitDbm(vx, enter)
-			return enter, exit
+		if gate.GlobalEnterThreshold != 0 {
+			enter = gate.GlobalEnterThreshold
+			if hasPerSlotExit {
+				return enter, clampExitDbm(gate.ExitThresholds[slotPos], enter)
+			}
+			if gate.GlobalExitThreshold != 0 {
+				return enter, clampExitDbm(gate.GlobalExitThreshold, enter)
+			}
+			return enter, clampExitDbm(enter-gap, enter)
+		}
+		if hasPerSlotExit {
+			return enter, clampExitDbm(gate.ExitThresholds[slotPos], enter)
+		}
+		if gate.GlobalExitThreshold != 0 {
+			return enter, clampExitDbm(gate.GlobalExitThreshold, enter)
 		}
 	}
 	return enter, clampExitDbm(enter-gap, enter)
@@ -300,9 +188,12 @@ func clampLapRFThreshold(v float32) float32 {
 }
 
 func laprfThresholdFor(gate *domain.TrackGate, slotPos int, pilot domain.PilotSlot) float32 {
-	if gate != nil && slotPos >= 0 && slotPos < len(gate.LapRFThresholds) {
-		if v := gate.LapRFThresholds[slotPos]; v > 0 {
-			return clampLapRFThreshold(v)
+	if gate != nil {
+		if slotPos >= 0 && slotPos < len(gate.LapRFThresholds) && gate.LapRFThresholds[slotPos] > 0 {
+			return clampLapRFThreshold(gate.LapRFThresholds[slotPos])
+		}
+		if gate.GlobalLapRFThreshold > 0 {
+			return clampLapRFThreshold(gate.GlobalLapRFThreshold)
 		}
 	}
 	if pilot.LapRFThreshold > 0 {
@@ -374,16 +265,29 @@ func rhThresholdsFor(gate *domain.TrackGate, slotPos int, pilot domain.PilotSlot
 	}
 
 	enter = pEn
-	if gate != nil && slotPos >= 0 && slotPos < len(gate.RHEnterThresholds) {
-		if v := gate.RHEnterThresholds[slotPos]; v > 0 {
-			enter = clampRHEnterThreshold(v)
-		} else if slotPos < len(gate.EnterThresholds) && gate.EnterThresholds[slotPos] != 0 {
+	if gate != nil {
+		hasSlotRH := slotPos >= 0 && slotPos < len(gate.RHEnterThresholds) && gate.RHEnterThresholds[slotPos] > 0
+		hasSlotDbm := slotPos >= 0 && slotPos < len(gate.EnterThresholds) && gate.EnterThresholds[slotPos] != 0
+		if hasSlotRH {
+			enter = clampRHEnterThreshold(gate.RHEnterThresholds[slotPos])
+		} else if hasSlotDbm {
 			enter = dbmToRHEnter(gate.EnterThresholds[slotPos])
+		} else if gate.GlobalRHEnterThreshold > 0 {
+			enter = clampRHEnterThreshold(gate.GlobalRHEnterThreshold)
+		} else if gate.GlobalEnterThreshold != 0 {
+			enter = dbmToRHEnter(gate.GlobalEnterThreshold)
 		}
-		if vx := gate.RHExitThresholds[slotPos]; vx > 0 {
-			return enter, clampRHExitThreshold(vx, enter)
-		} else if slotPos < len(gate.ExitThresholds) && gate.ExitThresholds[slotPos] != 0 {
+		if slotPos >= 0 && slotPos < len(gate.RHExitThresholds) && gate.RHExitThresholds[slotPos] > 0 {
+			return enter, clampRHExitThreshold(gate.RHExitThresholds[slotPos], enter)
+		}
+		if slotPos >= 0 && slotPos < len(gate.ExitThresholds) && gate.ExitThresholds[slotPos] != 0 {
 			return enter, dbmToRHExit(gate.ExitThresholds[slotPos], enter)
+		}
+		if gate.GlobalRHExitThreshold > 0 {
+			return enter, clampRHExitThreshold(gate.GlobalRHExitThreshold, enter)
+		}
+		if gate.GlobalExitThreshold != 0 {
+			return enter, dbmToRHExit(gate.GlobalExitThreshold, enter)
 		}
 	}
 	return enter, clampRHExitThreshold(enter-gap, enter)

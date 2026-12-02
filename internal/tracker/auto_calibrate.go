@@ -135,6 +135,10 @@ func (e *Engine) recordAutoCalibSampleLocked(
 		m[key] = st
 	}
 
+	isPinned := st.manualPinned ||
+		(gate.GlobalEnterThreshold != 0 && gate.GlobalThresholdsPinned) ||
+		(slotPos >= 0 && slotPos < len(gate.PilotCustomThresholds) && gate.PilotCustomThresholds[slotPos])
+
 	// If the pilot changed VTX channel or a different physical timer was assigned to this gate,
 	// discard stale waveform history from the previous channel/timer.
 	if st.freqMHz != pilot.FrequencyMHz || st.assignedTimerID != gate.AssignedTimerID {
@@ -147,7 +151,7 @@ func (e *Engine) recordAutoCalibSampleLocked(
 		st.packRecovery = false
 		st.freqMHz = pilot.FrequencyMHz
 		st.assignedTimerID = gate.AssignedTimerID
-		if !st.manualPinned {
+		if !isPinned {
 			gate.EnterThresholds[slotPos] = 0
 			gate.ExitThresholds[slotPos] = 0
 		}
@@ -170,7 +174,7 @@ func (e *Engine) recordAutoCalibSampleLocked(
 			st.lastEvalUs = 0
 			st.vtxOffSinceUs = 0
 			st.vtxWakeUs = tsUs
-			if !st.manualPinned && gate.EnterThresholds[slotPos] != 0 {
+			if !isPinned && gate.EnterThresholds[slotPos] != 0 {
 				st.packRecovery = true
 			}
 		}
@@ -206,7 +210,7 @@ func (e *Engine) recordAutoCalibSampleLocked(
 			}
 			st.vtxWakeUs = tsUs
 			st.lastEvalUs = 0
-			if !st.manualPinned && gate.EnterThresholds[slotPos] != 0 {
+			if !isPinned && gate.EnterThresholds[slotPos] != 0 {
 				st.packRecovery = true
 			}
 		}
@@ -216,7 +220,7 @@ func (e *Engine) recordAutoCalibSampleLocked(
 	// Heal any stale noise-floor threshold (< -79 dBm, e.g. from 5 GHz Wi-Fi bursts on an empty
 	// channel) immediately before bucket downsampling returns early.
 	healedStale := false
-	if !st.manualPinned && gate.EnterThresholds[slotPos] != 0 && gate.EnterThresholds[slotPos] < autoCalibMinEnterDbm {
+	if !isPinned && gate.EnterThresholds[slotPos] != 0 && gate.EnterThresholds[slotPos] < autoCalibMinEnterDbm {
 		gate.EnterThresholds[slotPos] = 0
 		gate.ExitThresholds[slotPos] = 0
 		st.provisional = false
@@ -254,7 +258,7 @@ func (e *Engine) recordAutoCalibSampleLocked(
 		}
 	}
 
-	if st.manualPinned {
+	if isPinned || gate.GlobalEnterThreshold != 0 {
 		return false, false, nil
 	}
 

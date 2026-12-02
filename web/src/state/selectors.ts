@@ -173,9 +173,14 @@ export function laprfThresholdAt(
 ): { dbm: number; calibrated: boolean } {
   const pos = store.pilots.findIndex((p) => p.slotIndex === slotIndex);
   const pilot = store.pilots[pos];
-  const override = store.node(gateId)?.laprfThresholds?.[pos] ?? 0;
+  const node = store.node(gateId);
+  const override = node?.laprfThresholds?.[pos] ?? 0;
   if (override > 0) {
     return { dbm: override, calibrated: true };
+  }
+  const globalThr = node?.globalLaprfThreshold ?? 0;
+  if (globalThr > 0) {
+    return { dbm: globalThr, calibrated: true };
   }
   const base = pilot?.laprfThreshold && pilot.laprfThreshold > 0 ? pilot.laprfThreshold : 800;
   return { dbm: base, calibrated: false };
@@ -201,8 +206,7 @@ export function dbmToRHExit(dbm: number, rhEnter: number): number {
 
 /**
  * The RotorHazard Enter / Exit hysteresis thresholds (10..250, gap >= 4) a gate uses for a pilot:
- * the gate's calibrated override if set, otherwise the pilot's own `rhEnterThreshold` / `rhExitThreshold`
- * (falling back to scaled dBm thresholds or defaults 95 / 70).
+ * per-pilot override -> gate global ("All") -> pilot default (95 / 70).
  */
 export function rhThresholdAt(
   store: AppStore,
@@ -214,12 +218,18 @@ export function rhThresholdAt(
   const node = store.node(gateId);
   const rawOverrideEnter = node?.rhEnterThresholds?.[pos] ?? 0;
   const rawOverrideExit = node?.rhExitThresholds?.[pos] ?? 0;
+  const globalRhEn = node?.globalRhEnterThreshold ?? 0;
+  const globalRhEx = node?.globalRhExitThreshold ?? 0;
   const overrideEnter =
     rawOverrideEnter > 0
       ? rawOverrideEnter
       : node?.enterThresholds?.[pos]
         ? dbmToRHEnter(node.enterThresholds[pos])
-        : 0;
+        : globalRhEn > 0
+          ? globalRhEn
+          : node?.globalEnterThreshold
+            ? dbmToRHEnter(node.globalEnterThreshold)
+            : 0;
   const baseEnter =
     pilot?.rhEnterThreshold && pilot.rhEnterThreshold > 0
       ? pilot.rhEnterThreshold
@@ -238,7 +248,11 @@ export function rhThresholdAt(
       ? rawOverrideExit
       : node?.exitThresholds?.[pos]
         ? dbmToRHExit(node.exitThresholds[pos], enter)
-        : 0;
+        : globalRhEx > 0
+          ? globalRhEx
+          : node?.globalExitThreshold
+            ? dbmToRHExit(node.globalExitThreshold, enter)
+            : 0;
   let exit: number;
   if (overrideExit > 0) {
     exit = Math.max(6, Math.min(enter - 4, Math.round(overrideExit)));
@@ -257,8 +271,8 @@ export function rhThresholdAt(
 }
 
 /**
- * The enter threshold a gate uses for a pilot: the gate's calibrated value if one is set,
- * otherwise the pilot's own (mirrors thresholdsFor in internal/tracker/thresholds.go).
+ * The enter threshold a gate uses for a pilot: per-pilot override -> gate global ("All") -> pilot default
+ * (mirrors thresholdsFor in internal/tracker/thresholds.go).
  */
 export function enterThresholdAt(store: AppStore, gateId: number, slotIndex: number): { dbm: number; calibrated: boolean } {
   if (store.timingHardwareMode === "laprf" || store.timingHardwareMode === "laprf_usb") {
@@ -276,14 +290,21 @@ export function enterThresholdAt(store: AppStore, gateId: number, slotIndex: num
   }
   const pos = store.pilots.findIndex((p) => p.slotIndex === slotIndex);
   const pilot = store.pilots[pos];
-  const override = store.node(gateId)?.enterThresholds?.[pos] ?? 0;
-  return override !== 0 ? { dbm: override, calibrated: true } : { dbm: pilot?.enterThreshold ?? -58, calibrated: false };
+  const node = store.node(gateId);
+  const override = node?.enterThresholds?.[pos] ?? 0;
+  if (override !== 0) {
+    return { dbm: override, calibrated: true };
+  }
+  const globalEn = node?.globalEnterThreshold ?? 0;
+  if (globalEn !== 0) {
+    return { dbm: globalEn, calibrated: true };
+  }
+  return { dbm: pilot?.enterThreshold ?? -58, calibrated: false };
 }
 
 /**
- * The exit threshold a gate uses for a pilot: the gate's calibrated exit value if set,
- * otherwise derived from the pilot's exit threshold / hysteresis gap clamped <= enter - 2 dB
- * (mirrors thresholdsFor in internal/tracker/thresholds.go).
+ * The exit threshold a gate uses for a pilot: per-pilot override -> gate global ("All") -> pilot default
+ * clamped <= enter - 2 dB (mirrors thresholdsFor in internal/tracker/thresholds.go).
  */
 export function exitThresholdAt(store: AppStore, gateId: number, slotIndex: number): { dbm: number; calibrated: boolean } {
   if (
@@ -304,14 +325,78 @@ export function exitThresholdAt(store: AppStore, gateId: number, slotIndex: numb
   if (overrideExit !== 0) {
     return { dbm: Math.max(-105, Math.min(enter - 2, overrideExit)), calibrated: true };
   }
+  const globalEx = node?.globalExitThreshold ?? 0;
+  if (globalEx !== 0) {
+    return { dbm: Math.max(-105, Math.min(enter - 2, globalEx)), calibrated: true };
+  }
   const pilotEnter = pilot?.enterThreshold ?? -58;
   const pilotExit = pilot?.exitThreshold ?? (pilotEnter - 10);
-  const overrideEnter = node?.enterThresholds?.[pos] ?? 0;
+  const overrideEnter = (node?.enterThresholds?.[pos] ?? 0) || (node?.globalEnterThreshold ?? 0);
   if (overrideEnter !== 0) {
     const gap = Math.max(2, pilotEnter - pilotExit);
     return { dbm: Math.max(-105, enter - gap), calibrated: false };
   }
   return { dbm: Math.max(-105, Math.min(enter - 2, pilotExit)), calibrated: false };
+}
+
+/**
+ * Gate-wide ("All pilots") Enter & Exit thresholds configured at `gateId`.
+ */
+export function globalGateThresholdAt(
+  store: AppStore,
+  gateId: number
+): { enter: number; exit: number; calibrated: boolean } {
+  const node = store.node(gateId);
+  if (store.timingHardwareMode === "laprf" || store.timingHardwareMode === "laprf_usb") {
+    const gl = node?.globalLaprfThreshold ?? 0;
+    return gl > 0 ? { enter: gl, exit: gl, calibrated: true } : { enter: 800, exit: 800, calibrated: false };
+  }
+  if (
+    store.timingHardwareMode === "rotorhazard" ||
+    store.timingHardwareMode === "rotorhazard_usb" ||
+    store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usbnet" ||
+    store.timingHardwareMode === "fpvgate_usb"
+  ) {
+    const rawEn =
+      (node?.globalRhEnterThreshold ?? 0) > 0
+        ? node!.globalRhEnterThreshold!
+        : node?.globalEnterThreshold
+          ? dbmToRHEnter(node.globalEnterThreshold)
+          : 0;
+    const en = rawEn > 0 ? Math.max(10, Math.min(250, Math.round(rawEn))) : 95;
+    const rawEx =
+      (node?.globalRhExitThreshold ?? 0) > 0
+        ? node!.globalRhExitThreshold!
+        : node?.globalExitThreshold
+          ? dbmToRHExit(node.globalExitThreshold, en)
+          : 0;
+    const ex = rawEx > 0 ? Math.max(6, Math.min(en - 4, Math.round(rawEx))) : Math.max(6, en - 25);
+    return { enter: en, exit: ex, calibrated: rawEn > 0 || rawEx > 0 };
+  }
+  const en = node?.globalEnterThreshold && node.globalEnterThreshold !== 0 ? node.globalEnterThreshold : -58;
+  const exRaw = node?.globalExitThreshold && node.globalExitThreshold !== 0 ? node.globalExitThreshold : en - 10;
+  const ex = Math.max(-105, Math.min(en - 2, exRaw));
+  const cal = Boolean((node?.globalEnterThreshold ?? 0) !== 0 || (node?.globalExitThreshold ?? 0) !== 0);
+  return { enter: en, exit: ex, calibrated: cal };
+}
+
+/**
+ * Returns true if `slotIndex` has a manual per-pilot custom threshold override on `gateId`
+ * (or on any gate on the track when `gateId` is omitted/null).
+ */
+export function pilotHasCustomThresholds(
+  store: AppStore,
+  slotIndex: number,
+  gateId?: number | null
+): boolean {
+  if (slotIndex <= 0) return false;
+  const pos = store.pilots.findIndex((p) => p.slotIndex === slotIndex);
+  if (pos < 0) return false;
+  if (gateId !== undefined && gateId !== null) {
+    return Boolean(store.node(gateId)?.pilotCustomThresholds?.[pos]);
+  }
+  return store.nodes.some((n) => Boolean(n.pilotCustomThresholds?.[pos]));
 }
 
 /** A pilot counts as flying if they've crossed a gate recently. */

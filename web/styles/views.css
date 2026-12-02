@@ -14854,6 +14854,14 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   border-color: color-mix(in srgb, var(--c, var(--accent)) 72%, var(--border-strong));
   background: color-mix(in srgb, var(--c, var(--accent)) 11%, var(--surface));
 }
+.sig-pilot-custom-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c, var(--accent));
+  opacity: 0.92;
+  flex-shrink: 0;
+}
 .rc-canvas-panel.is-dragging-panel {
   z-index: 9999 !important;
   border-color: var(--text-3);

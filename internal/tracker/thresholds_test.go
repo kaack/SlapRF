@@ -127,4 +127,85 @@ func TestRotorHazardDbmThresholdScaling(t *testing.T) {
 	}
 }
 
+func TestGlobalAllVsPilotCustomThresholdInheritanceAndReset(t *testing.T) {
+	e := NewEngine()
+	p0 := e.pilots[0]
+	p1 := e.pilots[1]
+
+	// 1. Set gate-wide "All pilots" threshold (`SlotIndex == 0`): applies to every pilot, no custom flags.
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    1,
+		SlotIndex: 0,
+		EnterDbm:  -44,
+		ExitDbm:   -58,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(All): %v", err)
+	}
+	g1 := gateByID(t, e, 1)
+	if en0, ex0 := thresholdsFor(&g1, 0, p0); en0 != -44 || ex0 != -58 {
+		t.Fatalf("expected p0 on All (-44, -58), got (%v, %v)", en0, ex0)
+	}
+	if en1, ex1 := thresholdsFor(&g1, 1, p1); en1 != -44 || ex1 != -58 {
+		t.Fatalf("expected p1 on All (-44, -58), got (%v, %v)", en1, ex1)
+	}
+	if g1.PilotCustomThresholds[0] || g1.PilotCustomThresholds[1] {
+		t.Fatalf("expected zero custom flags after All update, got %v", g1.PilotCustomThresholds[:4])
+	}
+
+	// 2. Override p1 individually -> p1 uses (-50, -62) & gets custom flag, while p0 stays on (-44, -58).
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    1,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  -50,
+		ExitDbm:   -62,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(p1 custom): %v", err)
+	}
+	g1 = gateByID(t, e, 1)
+	if !g1.PilotCustomThresholds[1] || g1.PilotCustomThresholds[0] {
+		t.Fatalf("expected only p1 custom=true, got p0=%v p1=%v", g1.PilotCustomThresholds[0], g1.PilotCustomThresholds[1])
+	}
+	if en0, ex0 := thresholdsFor(&g1, 0, p0); en0 != -44 || ex0 != -58 {
+		t.Fatalf("expected p0 still on All (-44, -58), got (%v, %v)", en0, ex0)
+	}
+	if en1, ex1 := thresholdsFor(&g1, 1, p1); en1 != -50 || ex1 != -62 {
+		t.Fatalf("expected p1 custom (-50, -62), got (%v, %v)", en1, ex1)
+	}
+
+	// 3. Reset p1 (`EnterDbm: 0, ExitDbm: 0`) -> clears custom flag and falls right back to global All (-44, -58)!
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    1,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  0,
+		ExitDbm:   0,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(p1 reset to All): %v", err)
+	}
+	g1 = gateByID(t, e, 1)
+	if g1.PilotCustomThresholds[1] {
+		t.Fatalf("expected p1 custom=false after Reset to All")
+	}
+	if en1, ex1 := thresholdsFor(&g1, 1, p1); en1 != -44 || ex1 != -58 {
+		t.Fatalf("expected p1 restored to All (-44, -58), got (%v, %v)", en1, ex1)
+	}
+
+	// 4. Customize p1 again, then adjust All (`SlotIndex == 0`) -> overrides all pilots & clears p1 custom!
+	_ = e.SetGateThresholds([]domain.GateThresholdUpdate{{GateID: 1, SlotIndex: p1.SlotIndex, EnterDbm: -51, ExitDbm: -63}})
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    1,
+		SlotIndex: 0,
+		EnterDbm:  -42,
+		ExitDbm:   -56,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(All override): %v", err)
+	}
+	g1 = gateByID(t, e, 1)
+	if g1.PilotCustomThresholds[1] {
+		t.Fatalf("expected All adjustment to clear p1 custom flag")
+	}
+	if en1, ex1 := thresholdsFor(&g1, 1, p1); en1 != -42 || ex1 != -56 {
+		t.Fatalf("expected p1 overridden by All (-42, -56), got (%v, %v)", en1, ex1)
+	}
+}
+
 

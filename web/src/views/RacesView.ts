@@ -32,6 +32,7 @@ import {
   resolveHeatStageFormat,
 } from "../services/announcer";
 import { sharedMultiGPService } from "../services/multigp_service";
+import { pilotHasCustomThresholds } from "../state/selectors";
 import { AppStore } from "../state/store";
 import {
   EventPilot,
@@ -3388,6 +3389,9 @@ export class RacesView extends Component {
       this.isMobileViewport() ? 1 : 0,
       this.reviewSelectedHeatId,
       this.raceSignalsSlot ?? -1,
+      this.raceWorkspaceStore.nodes
+        .map((n) => `${n.gateId}:${(n.pilotCustomThresholds ?? []).map((b) => (b ? 1 : 0)).join("")}`)
+        .join(","),
       this.attendanceExpanded ? 1 : 0,
       this.showWalkUpForm ? 1 : 0,
       this.lifecyclePrompt,
@@ -10631,8 +10635,9 @@ export class RacesView extends Component {
                   <span class="pilot-chip-chan mono">${candidates.length}</span>
                 </button>
                 ${candidates
-                  .map(
-                    (c) => `
+                  .map((c) => {
+                    const hasCustom = pilotHasCustomThresholds(this.raceWorkspaceStore, c.slotIndex);
+                    return `
                   <button
                     type="button"
                     class="pilot-chip ${c.slotIndex === selectedSlot ? "is-active" : ""}"
@@ -10643,9 +10648,10 @@ export class RacesView extends Component {
                   >
                     <span class="dot" style="--c:${c.color}"></span>
                     <span class="pilot-chip-name">${esc(c.callsign)}</span>
+                    ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
                     ${c.channelLabel ? `<span class="pilot-chip-chan mono">${esc(c.channelLabel)}</span>` : ""}
-                  </button>`
-                  )
+                  </button>`;
+                  })
                   .join("")}
               </div>
               <button type="button" class="pilot-picker-cue sched-lineup-cue is-right" data-lineup-scroll="1" aria-label="Scroll pilots right" title="More pilots right" hidden>${icons.chevronRight(14)}</button>
@@ -10670,8 +10676,9 @@ export class RacesView extends Component {
                 <span class="mono note">${candidates.length}</span>
               </button>
               ${candidates
-                .map(
-                  (c) => `
+                .map((c) => {
+                  const hasCustom = pilotHasCustomThresholds(this.raceWorkspaceStore, c.slotIndex);
+                  return `
                 <button
                   type="button"
                   role="tab"
@@ -10682,9 +10689,10 @@ export class RacesView extends Component {
                 >
                   <span class="dot" style="--c:${c.color}"></span>
                   <span>${esc(c.callsign)}</span>
+                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
                   ${c.channelLabel ? `<span class="mono note">${esc(c.channelLabel)}</span>` : ""}
-                </button>`
-                )
+                </button>`;
+                })
                 .join("")}
             </div>
             <button type="button" class="sched-lineup-cue is-right" data-lineup-scroll="1" aria-label="Scroll pilots right" title="More pilots" hidden>${icons.chevronRight(13)}</button>

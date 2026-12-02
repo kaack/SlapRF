@@ -4267,9 +4267,8 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
         slotIndex: number;
         enterDbm: number;
       }>;
-      const updatedSlots = batch.map((u) => u.slotIndex).sort((a, b) => a - b);
-      expect(updatedSlots.slice(0, 4)).toEqual([1, 2, 3, 4]);
-      expect(new Set(batch.map((u) => u.enterDbm)).size).toBe(1);
+      expect(batch.length).toBe(1);
+      expect(batch[0]!.slotIndex).toBe(0); // Gate-wide All pilots!
     } finally {
       document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
       view.destroy();
@@ -4383,9 +4382,58 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect((chartRef() as unknown as { endUs: number | null }).endUs).toBeNull(); // Still live after drag!
       const thrCalls = calls.filter((c) => c.method === "setGateThresholds");
       expect(thrCalls.length).toBe(beforeCount + 1);
-      const updates = thrCalls[thrCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number }>;
-      expect(updates.map((u) => u.slotIndex).sort((a, b) => a - b)).toEqual([9, 12]);
-      expect(updates[0]!.enterDbm).toBe(updates[1]!.enterDbm);
+      const updates = thrCalls[thrCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number; exitDbm?: number }>;
+      expect(updates.length).toBe(1);
+      expect(updates[0]!.slotIndex).toBe(0); // Gate-wide All pilots!
+
+      // Simulate server snapshot with Global (-44 / -58) + Ricky (slot 12, pos 1) customized (-50 / -62):
+      // Ricky's pilot pill shows `.sig-pilot-custom-icon` pencil, FPV6 does NOT, and Ricky's view offers "Reset to All"!
+      const g1Custom = makeGate(1, {
+        name: "H1",
+        timerLabel: "H1",
+        role: "START_FINISH",
+        globalEnterThreshold: -44,
+        globalExitThreshold: -58,
+        globalThresholdsPinned: true,
+        enterThresholds: [0, -50],
+        exitThresholds: [0, -62],
+        pilotCustomThresholds: [false, true],
+      });
+      sess.trackSnapshot = [g1Custom];
+      store.hydrate({
+        ...storeSnapshotFrom(store),
+        pilots: [p1, p2],
+        gates: [g1Custom],
+        crossings: sess.crossings,
+        filtered: sess.filtered ?? [],
+        practiceState: {
+          initialized: true,
+          activeSessionId: "indoor-pack",
+          selectedSessionId: "indoor-pack",
+          sessions: [sess],
+        },
+      });
+      await flushMicrotasks();
+
+      const rickyPill = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="12"]')!;
+      const fpv6Pill = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="9"]')!;
+      expect(rickyPill.querySelector(".sig-pilot-custom-icon")).not.toBeNull();
+      expect(fpv6Pill.querySelector(".sig-pilot-custom-icon")).toBeNull();
+
+      // Open Ricky's pill -> shows (custom) and "Reset to All" button; clicking it sends slotIndex=12 enterDbm=0!
+      rickyPill.click();
+      await flushMicrotasks();
+      expect(sigHost.textContent ?? "").toContain("H1: Enter -50 / Exit -62 dBm (custom)");
+      const resetToAllBtn = sigHost.querySelector<HTMLButtonElement>('[data-calib="reset"]');
+      expect(resetToAllBtn).not.toBeNull();
+      expect(resetToAllBtn!.textContent ?? "").toContain("Reset to All");
+      const beforeResetCount = calls.filter((c) => c.method === "setGateThresholds").length;
+      resetToAllBtn!.click();
+      await flushMicrotasks();
+      const resetCalls = calls.filter((c) => c.method === "setGateThresholds");
+      expect(resetCalls.length).toBe(beforeResetCount + 1);
+      const resetBatch = resetCalls[resetCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number; exitDbm?: number }>;
+      expect(resetBatch).toEqual([{ gateId: 1, slotIndex: 12, enterDbm: 0, exitDbm: 0 }]);
     } finally {
       view.destroy();
     }

@@ -14,9 +14,11 @@ import {
   gateLabel,
   gateOverrideBeepMode,
   gateRulesAt,
+  globalGateThresholdAt,
   isAiDetectorActive,
   pilotGateOverridesAt,
   pilotGateRulesAt,
+  pilotHasCustomThresholds,
   resolveCrossingBeepMode,
 } from "../state/selectors";
 import { AppStore, HISTORY_SECONDS } from "../state/store";
@@ -493,19 +495,12 @@ export class PilotRssiChart extends Component {
     return this.focus !== null && !this.store.isHistoricalTrack;
   }
 
-  /** Pilot slots targeted by threshold edits: all pilots when on "All", otherwise the selected pilot. */
+  /** Pilot slots targeted by threshold edits: `[0]` (gate-wide All pilots) when on "All", otherwise `[activePilotSlot]`. */
   private get targetThresholdSlots(): number[] {
-    if (!this.isMultiPilotMode) {
-      return [this.activePilotSlot];
+    if (this.isMultiPilotMode) {
+      return [0];
     }
-    const out = new Set<number>();
-    for (const s of this.multiPilotSlots ?? []) {
-      if (s > 0) out.add(s);
-    }
-    for (const p of this.store.pilots) {
-      if (p.slotIndex > 0) out.add(p.slotIndex);
-    }
-    return out.size > 0 ? Array.from(out) : [this.activePilotSlot];
+    return [this.activePilotSlot];
   }
 
   /** True when unlocked and paused (or viewing a stopped Practice pack), enabling crossing-line dragging & deletion across single or all timers. */
@@ -2210,46 +2205,26 @@ export class PilotRssiChart extends Component {
     exit: number;
     calibrated: boolean;
     mixed: boolean;
+    customCount: number;
   } {
+    const gl = globalGateThresholdAt(this.store, gateId);
     const slots =
       this.multiPilotSlots && this.multiPilotSlots.length > 0
         ? this.multiPilotSlots
-        : [this.activePilotSlot];
-    const enters: number[] = [];
-    const exits: number[] = [];
-    let calibrated = false;
+        : this.store.pilots.map((p) => p.slotIndex);
+    let customCount = 0;
     for (const s of slots) {
-      const en = enterThresholdAt(this.store, gateId, s);
-      const ex = exitThresholdAt(this.store, gateId, s);
-      enters.push(en.dbm);
-      exits.push(ex.dbm);
-      if (this.isLapRF ? en.calibrated : en.calibrated || ex.calibrated) {
-        calibrated = true;
+      if (pilotHasCustomThresholds(this.store, s, gateId)) {
+        customCount++;
       }
     }
-    if (enters.length === 0) {
-      const en = enterThresholdAt(this.store, gateId, this.activePilotSlot);
-      const ex = exitThresholdAt(this.store, gateId, this.activePilotSlot);
-      return { enter: en.dbm, exit: ex.dbm, calibrated: en.calibrated || ex.calibrated, mixed: false };
-    }
-    const mixed =
-      enters.some((v) => v !== enters[0]) ||
-      (!this.isLapRF && exits.some((v) => v !== exits[0]));
-    const sortedEn = [...enters].sort((a, b) => a - b);
-    const sortedEx = [...exits].sort((a, b) => a - b);
-    const mid = Math.floor(sortedEn.length / 2);
-    const enter = Math.round(
-      sortedEn.length % 2 === 1 ? sortedEn[mid] : (sortedEn[mid - 1] + sortedEn[mid]) * 0.5
-    );
-    const rawEx = Math.round(
-      sortedEx.length % 2 === 1 ? sortedEx[mid] : (sortedEx[mid - 1] + sortedEx[mid]) * 0.5
-    );
-    const exit = this.isLapRF
-      ? enter
-      : this.isRH
-        ? Math.max(6, Math.min(enter - 4, rawEx))
-        : Math.max(-105, Math.min(enter - 2, rawEx));
-    return { enter, exit, calibrated, mixed };
+    return {
+      enter: gl.enter,
+      exit: gl.exit,
+      calibrated: gl.calibrated,
+      mixed: customCount > 0,
+      customCount,
+    };
   }
 
   /** The enter threshold to show for a gate: while dragging, the dragged value; then pending; then stored. */
@@ -2928,26 +2903,31 @@ export class PilotRssiChart extends Component {
   private resetToDefault(targetGateId?: number | null): Promise<void> {
     const slots = this.targetThresholdSlots;
     const forAll = this.isMultiPilotMode;
-    const who = forAll
-      ? "all pilots"
-      : `${this.store.pilot(this.activePilotSlot)?.callsign ?? "the pilot"}'s own`;
+    const pilotObj = this.store.pilot(this.activePilotSlot);
+    const pilotName = pilotObj?.callsign ?? "the pilot";
+    const who = forAll ? "all pilots" : `${pilotName}'s own`;
     const effFocus = targetGateId === undefined ? this.focus : targetGateId;
     const targetGates =
       effFocus === null
         ? this.store.nodes
         : this.store.nodes.filter((p) => p.gateId === effFocus);
+    const glAtFocus = effFocus !== null ? globalGateThresholdAt(this.store, effFocus) : null;
     if (this.isLapRF) {
       const message = forAll
         ? effFocus === null
           ? `Cleared calibrated thresholds on every timer for all pilots.`
           : `Cleared calibrated threshold at ${gateLabel(this.store, effFocus)} for all pilots.`
-        : effFocus === null
-          ? `Every timer is back on ${who} threshold (${this.pilotDefault()}).`
-          : `${gateLabel(this.store, effFocus)} is back on ${who} threshold (${this.pilotDefault()}).`;
+        : effFocus !== null && glAtFocus?.calibrated
+          ? `${pilotName} reset back to All pilots threshold (${glAtFocus.enter}) at ${gateLabel(this.store, effFocus)}.`
+          : effFocus === null
+            ? `Every timer is back on ${who} threshold (${this.pilotDefault()}).`
+            : `${gateLabel(this.store, effFocus)} is back on ${who} threshold (${this.pilotDefault()}).`;
       const shortMsg =
-        effFocus === null
-          ? `Calibration cleared (${this.pilotDefault()})`
-          : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()})`;
+        !forAll && effFocus !== null && glAtFocus?.calibrated
+          ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter})`
+          : effFocus === null
+            ? `Calibration cleared (${this.pilotDefault()})`
+            : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()})`;
       return this.apply(
         targetGates.flatMap((p) =>
           slots.map((slotIndex) => ({ gateId: p.gateId, slotIndex, enterDbm: 0, laprfThreshold: -1 }))
@@ -2961,13 +2941,17 @@ export class PilotRssiChart extends Component {
         ? effFocus === null
           ? `Cleared calibrated thresholds on every timer for all pilots.`
           : `Cleared calibrated thresholds at ${gateLabel(this.store, effFocus)} for all pilots.`
-        : effFocus === null
-          ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`
-          : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`;
+        : effFocus !== null && glAtFocus?.calibrated
+          ? `${pilotName} reset back to All pilots thresholds (${glAtFocus.enter}/${glAtFocus.exit}) at ${gateLabel(this.store, effFocus)}.`
+          : effFocus === null
+            ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`
+            : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`;
       const shortMsg =
-        effFocus === null
-          ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`
-          : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`;
+        !forAll && effFocus !== null && glAtFocus?.calibrated
+          ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter}/${glAtFocus.exit})`
+          : effFocus === null
+            ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`
+            : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`;
       return this.apply(
         targetGates.flatMap((p) =>
           slots.map((slotIndex) => ({
@@ -2986,13 +2970,17 @@ export class PilotRssiChart extends Component {
       ? effFocus === null
         ? `Cleared calibrated thresholds on every timer for all pilots.`
         : `Cleared calibrated thresholds at ${gateLabel(this.store, effFocus)} for all pilots.`
-      : effFocus === null
-        ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`
-        : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`;
+      : effFocus !== null && glAtFocus?.calibrated
+        ? `${pilotName} reset back to All pilots thresholds (${glAtFocus.enter}/${glAtFocus.exit} dBm) at ${gateLabel(this.store, effFocus)}.`
+        : effFocus === null
+          ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`
+          : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`;
     const shortMsg =
-      effFocus === null
-        ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`
-        : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`;
+      !forAll && effFocus !== null && glAtFocus?.calibrated
+        ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter}/${glAtFocus.exit} dBm)`
+        : effFocus === null
+          ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`
+          : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`;
     return this.apply(
       targetGates.flatMap((p) =>
         slots.map((slotIndex) => ({ gateId: p.gateId, slotIndex, enterDbm: 0, exitDbm: 0 }))
@@ -4929,6 +4917,9 @@ export class PilotRssiChart extends Component {
     } else {
       const name = gateLabel(this.store, this.focus);
       const multiSum = isMulti ? this.multiPilotThresholdSummary(this.focus) : null;
+      const glThr = !isMulti ? globalGateThresholdAt(this.store, this.focus) : null;
+      const isPilotCustom =
+        !isMulti && pilot ? pilotHasCustomThresholds(this.store, pilot.slotIndex, this.focus) : false;
       const t = multiSum
         ? { dbm: multiSum.enter, calibrated: multiSum.calibrated }
         : enterThresholdAt(this.store, this.focus, pilot!.slotIndex);
@@ -4936,6 +4927,9 @@ export class PilotRssiChart extends Component {
         ? { dbm: multiSum.exit, calibrated: multiSum.calibrated }
         : exitThresholdAt(this.store, this.focus, pilot!.slotIndex);
       const isCal = isLapRF ? t.calibrated : t.calibrated || ex.calibrated;
+      const canResetThisGate = isMulti
+        ? isCal || Boolean(multiSum && multiSum.customCount > 0)
+        : isPilotCustom || (!glThr?.calibrated && isCal);
       const isCalibrating = this.calibratingGates.has(this.focus);
       const anyPilotReady = isMulti
         ? (this.multiPilotSlots ?? []).some((si) => {
@@ -4946,13 +4940,27 @@ export class PilotRssiChart extends Component {
         : pilot
           ? this.canGateCalibrateNow(this.focus, this.store.pilots.indexOf(pilot))
           : false;
-      const canCalibThisGate = canAutoCalib && (isCal || isCalibrating || anyPilotReady);
+      const canCalibThisGate = canAutoCalib && (canResetThisGate || isCalibrating || anyPilotReady);
       const isTuneOpen = this.tuneDrawerOpen && this.tuningGateId === this.focus;
       if (this.calibMessage) {
         const shortMsg = this.calibMessageShort || this.calibMessage;
         textHtml = `<span class="scope-calib-text-full">${esc(this.calibMessage)}</span><span class="scope-calib-text-short">${esc(shortMsg)}</span>`;
       } else {
-        const statusTag = multiSum?.mixed ? "(mixed)" : isCal ? "(calibrated)" : "(default)";
+        const statusTag = isMulti
+          ? multiSum && multiSum.customCount > 0
+            ? isCal
+              ? `(calibrated · ${multiSum.customCount} custom)`
+              : `(${multiSum.customCount} custom)`
+            : isCal
+              ? "(calibrated)"
+              : "(default)"
+          : isPilotCustom
+            ? "(custom)"
+            : glThr?.calibrated
+              ? "(All pilots)"
+              : isCal
+                ? "(calibrated)"
+                : "(default)";
         const whoLabel = isMulti ? `${name} (All ${multiCount} pilots)` : name;
         const baseText = isLapRF
           ? `${whoLabel}: Threshold ${t.dbm.toFixed(0)} ${statusTag}`
@@ -4961,21 +4969,31 @@ export class PilotRssiChart extends Component {
           ? isLapRF
             ? " · drag pill on chart to apply to all pilots"
             : " · drag Enter / Exit pills on chart to apply to all pilots"
-          : isLapRF
-            ? " · drag pill on chart to adjust"
-            : " · drag Enter / Exit pills on chart to adjust";
+          : isPilotCustom
+            ? " · custom override for this pilot"
+            : isLapRF
+              ? " · drag pill on chart to customize this pilot"
+              : " · drag Enter / Exit pills on chart to customize this pilot";
         textHtml = `${esc(baseText)}<span class="scope-calib-drag-hint">${esc(dragHint)}</span>`;
       }
+      const resetBtnLabel = !isMulti && isPilotCustom
+        ? glThr?.calibrated
+          ? "Reset to All"
+          : "Reset threshold"
+        : "Clear calibration";
+      const resetBtnIcon = !isMulti && isPilotCustom ? icons.reset(15) : icons.targetOff(16);
       const clearTitle = isMulti
         ? `Clear calibrated thresholds at ${esc(name)} for all pilots`
-        : `Clear calibrated thresholds at ${esc(name)} and restore ${esc(pilot?.callsign ?? "pilot")}'s default thresholds`;
+        : isPilotCustom && glThr?.calibrated
+          ? `Reset ${esc(pilot?.callsign ?? "pilot")} back to All pilots thresholds (${glThr.enter}/${glThr.exit}${this.unitSuffix}) at ${esc(name)}`
+          : `Clear custom thresholds at ${esc(name)} and restore ${esc(pilot?.callsign ?? "pilot")}'s default thresholds`;
       const autoTitle = isMulti
         ? `Calibrate ${esc(name)}'s thresholds for all pilots from the last ${minutes} minutes of signal`
         : `Calibrate ${esc(name)}'s thresholds from the last ${minutes} minutes of signal`;
       const calibButton = isCalibrating
         ? `<button class="btn btn-sm btn-ghost is-calibrating" type="button" data-calib="busy" disabled aria-disabled="true" title="Calibrating ${esc(name)}…">${icons.spinner(16)}<span>Calibrating…</span></button>`
-        : isCal
-          ? `<button class="btn btn-sm btn-ghost" type="button" data-calib="reset" title="${clearTitle}">${icons.targetOff(16)}<span>Clear calibration</span></button>`
+        : canResetThisGate
+          ? `<button class="btn btn-sm btn-ghost" type="button" data-calib="reset" title="${clearTitle}">${resetBtnIcon}<span>${resetBtnLabel}</span></button>`
           : canCalibThisGate
             ? `<button class="btn btn-sm btn-ghost" type="button" data-calib="auto" title="${autoTitle}">${icons.target(17)}<span>Calibrate</span></button>`
             : "";
@@ -5041,7 +5059,14 @@ export class PilotRssiChart extends Component {
       const isGateCalibrated = (gateId: number): boolean => {
         if (!canTune) return false;
         if (this.isMultiPilotMode) {
-          return this.multiPilotThresholdSummary(gateId).calibrated;
+          const sum = this.multiPilotThresholdSummary(gateId);
+          return sum.calibrated || sum.customCount > 0;
+        }
+        if (pilotHasCustomThresholds(this.store, activeSlot, gateId)) {
+          return true;
+        }
+        if (globalGateThresholdAt(this.store, gateId).calibrated) {
+          return false;
         }
         const t = enterThresholdAt(this.store, gateId, activeSlot);
         if (isLapRF) return t.calibrated;
