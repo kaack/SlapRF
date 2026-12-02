@@ -1773,6 +1773,13 @@ body.is-gate-dragging * {
 .rc-mobile-signals-picker-row .pilot-chip.is-active .pilot-chip-chan {
   color: var(--text-2);
 }
+.pilot-chip.is-dim {
+  opacity: 0.56;
+}
+.pilot-chip .sig-pilot-check {
+  flex-shrink: 0;
+  cursor: pointer;
+}
 .pilot-chip.is-active {
   border-color: color-mix(in srgb, var(--c) 72%, var(--border-strong));
   background: color-mix(in srgb, var(--c) 11%, var(--surface));
@@ -14825,21 +14832,41 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   align-items: center;
   width: 100%;
   min-width: 0;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .rc-signals-pilot-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .rc-sig-pilot-pill {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   white-space: nowrap;
-  gap: 6px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-sizing: border-box;
 }
-.rc-sig-pilot-pill > span:not(.dot) {
+.rc-sig-pilot-pill[data-practice-sig-pilot="all"],
+.rc-sig-pilot-pill[data-race-sig-pilot="all"] {
+  padding: 0 14px;
+}
+.rc-sig-pilot-pill .sig-pilot-check {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.rc-sig-pilot-pill > .dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+}
+.rc-sig-pilot-pill > span:not(.dot):not(.sig-pilot-check) {
   display: inline-flex;
   align-items: center;
   line-height: 1;
@@ -14850,9 +14877,12 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   font-size: inherit;
   font-weight: 500;
 }
+.rc-sig-pilot-pill.is-dim {
+  opacity: 0.56;
+}
 .rc-sig-pilot-pill.is-active {
   border-color: color-mix(in srgb, var(--c, var(--accent)) 72%, var(--border-strong));
-  background: color-mix(in srgb, var(--c, var(--accent)) 11%, var(--surface));
+  background: color-mix(in srgb, var(--c, var(--accent)) 12%, var(--surface));
 }
 .sig-pilot-custom-icon {
   display: inline-flex;
@@ -23491,8 +23521,9 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
   }
   .races-page .rc-signals-pilot-wrap .rc-sig-pilot-pill,
   .practice-workspace-page .rc-signals-pilot-wrap .rc-sig-pilot-pill {
-    height: 32px;
-    padding: 0 12px 0 10px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 13px 0 10px;
     border-radius: 999px;
   }
 

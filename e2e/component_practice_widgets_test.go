@@ -474,3 +474,98 @@ func TestComponent_PilotRssiChartMobileInlineTimerRowColumns(t *testing.T) {
 		return evalErr == nil && ok == true, evalErr
 	})
 }
+
+func TestComponent_SignalsPilotCheckboxesAndTimerFineTune(t *testing.T) {
+	h := NewHarness(t)
+	h.BootWithSnapshot(SnapshotPracticePopulated, "#/practice/evening-lap-lab/signals", nil)
+	if err := h.Page.SetViewportSize(1440, 940); err != nil {
+		t.Fatalf("resize to 1440x940: %v", err)
+	}
+
+	h.WaitUntil("desktop Signals renders 36px pilot pills with left-of-dot checkboxes and All timers Fine-tune box", 4*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const panel = document.querySelector(".practice-mobile-signals-panel");
+			if (!panel) return false;
+			const allPill = panel.querySelector('.rc-sig-pilot-pill[data-practice-sig-pilot="all"]');
+			const pilotPills = Array.from(panel.querySelectorAll('.rc-sig-pilot-pill:not([data-practice-sig-pilot="all"])'));
+			if (!allPill || pilotPills.length < 2) return false;
+			if (allPill.querySelector('[data-sig-pilot-check]')) return false;
+			for (const pill of pilotPills) {
+				const pr = pill.getBoundingClientRect();
+				const chk = pill.querySelector('[data-sig-pilot-check]');
+				const dot = pill.querySelector('.dot');
+				if (!chk || !dot) return false;
+				const cr = chk.getBoundingClientRect();
+				const dr = dot.getBoundingClientRect();
+				if (Math.abs(pr.height - 36) > 1.5) return false;
+				if (cr.width < 14 || cr.right > dr.left + 0.5) return false;
+			}
+			const tuneBox = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			if (!tuneBox || tuneBox.hidden) return false;
+			if (tuneBox.querySelector('[data-tune-scope]')) return false;
+			return (tuneBox.textContent || "").includes("All timers · Fine-tune");
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
+
+	// Click All pilots -> capture All timers · Fine-tune screenshot
+	if err := h.Page.Locator(`.practice-mobile-signals-panel [data-practice-sig-pilot="all"]`).First().Click(); err != nil {
+		t.Fatalf("click All pilots pill: %v", err)
+	}
+	h.MilestoneScreenshot("desktop-signals-all-pilots-all-timers-finetune")
+
+	// Check 2 specific pilots via checkboxes, select timer 1, and override Minimum lap time on timer 1
+	checks := h.Page.Locator(`.practice-mobile-signals-panel [data-sig-pilot-check]`)
+	if err := checks.Nth(0).Click(); err != nil {
+		t.Fatalf("check pilot 1: %v", err)
+	}
+	if err := checks.Nth(1).Click(); err != nil {
+		t.Fatalf("check pilot 2: %v", err)
+	}
+	if err := h.Page.Locator(`.practice-mobile-signals-panel [data-gate-chip="1"]`).First().Click(); err != nil {
+		t.Fatalf("select timer 1: %v", err)
+	}
+	h.WaitUntil("selecting timer 1 switches Fine-tune box to timer 1 and shows 2 selected pilots", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const panel = document.querySelector(".practice-mobile-signals-panel");
+			const tuneBox = document.querySelector('.scope-tune-drawer:not(.is-track-rules-drawer)');
+			return Boolean(
+				panel &&
+				tuneBox &&
+				!tuneBox.querySelector('[data-tune-scope]') &&
+				(panel.textContent || "").includes("2 selected pilots") &&
+				!(tuneBox.textContent || "").includes("All timers · Fine-tune")
+			);
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
+	ovrBtn := h.Page.Locator(`.scope-tune-drawer:not(.is-track-rules-drawer) [data-tune-override-toggle="minLapSec"]`).First()
+	if err := ovrBtn.Click(); err != nil {
+		t.Fatalf("click minLapSec override toggle: %v", err)
+	}
+	minLapInp := h.Page.Locator(`.scope-tune-drawer:not(.is-track-rules-drawer) input[data-tune-input="minLapSec"]`).First()
+	if err := minLapInp.Fill("6.5"); err != nil {
+		t.Fatalf("fill minLapSec: %v", err)
+	}
+	if _, err := minLapInp.Evaluate(`el => el.dispatchEvent(new Event("change", { bubbles: true }))`, nil); err != nil {
+		t.Fatalf("commit minLapSec change: %v", err)
+	}
+	h.WaitUntil("timer 1 chip displays customized pencil icon", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => Boolean(document.querySelector('.practice-mobile-signals-panel [data-gate-chip="1"] .channel-custom-icon'))`)
+		return evalErr == nil && ok == true, evalErr
+	})
+	h.MilestoneScreenshot("desktop-signals-subset-pilots-timer-override")
+
+	// Also verify mobile 390x844 layout with checked pilot pills + All timers Fine-tune drawer
+	if err := h.Page.SetViewportSize(390, 844); err != nil {
+		t.Fatalf("resize to mobile 390x844: %v", err)
+	}
+	h.WaitUntil("mobile Signals picker row shows checkboxes on pilot chips", 3*time.Second, func() (bool, error) {
+		ok, evalErr := h.Page.Evaluate(`() => {
+			const checked = document.querySelectorAll('.practice-picker-row .pilot-chip [data-sig-pilot-check].is-checked');
+			return checked.length === 2;
+		}`)
+		return evalErr == nil && ok == true, evalErr
+	})
+	h.MilestoneScreenshot("mobile-signals-two-checked-pilots")
+}

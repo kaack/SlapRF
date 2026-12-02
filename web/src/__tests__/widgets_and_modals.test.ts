@@ -71,6 +71,7 @@ import {
   makeCrossing,
   makeEventPilot,
   makeFiltered,
+  makeFullState,
   makeGate,
   makeHeat,
   makeMockApiClient,
@@ -524,7 +525,7 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     }
   });
 
-  it("opens Signals fine-tuning drawer per timer with 3-tier scope toggle, minLapSec, maxLapSec, minCrossingSec, and synced timer-level beepOnCross", async () => {
+  it("shows Signals Fine-tune box for All timers (global) and per-timer overrides for all pilots with pencil badge", async () => {
     const store = makeStore({
       gates: [
         makeGate(1, { name: "H1", role: "START_FINISH", ruleOverrides: { minLapSec: 8 } }),
@@ -539,14 +540,28 @@ describe("widgets/Toast & TimingRulesEditor", () => {
 
     try {
       const drawerEl = root.querySelector<HTMLElement>('[data-slot="tune-drawer"]')!;
-      // On All timers, Signals does not show Calibrate or Fine-tune buttons or the Fine-tune drawer
-      // (global Fine-tune lives on Track).
-      expect(drawerEl.hidden).toBe(true);
+      // On All timers, Signals shows All timers · Fine-tune (global defaults for all timers)
+      expect(drawerEl.hidden).toBe(false);
       expect(drawerEl.classList.contains("is-mobile-closed")).toBe(true);
+      expect(drawerEl.textContent).toContain("All timers · Fine-tune");
+      expect(drawerEl.querySelector("[data-tune-scope]")).toBeNull();
       expect(root.querySelector('[data-calib-gate="all"]')).toBeNull();
-      expect(root.querySelector('[data-tune-gate="all"]')).toBeNull();
+      const allTuneBtn = root.querySelector<HTMLElement>('[data-focus="all"] [data-tune-gate="all"]');
+      expect(allTuneBtn).not.toBeNull();
+      // H1 has minLapSec: 8 override -> shows pencil badge; T3 has no overrides -> no pencil badge
+      expect(root.querySelector('[data-gate-chip="1"] .channel-custom-icon')).not.toBeNull();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).toBeNull();
 
-      // Select timer 1 ("H1") -> Fine-tune box immediately opens for H1 on desktop; clicking inline row Fine-tune button opens it for mobile too
+      // Edit All timers · Fine-tune global minCrossingSec -> calls updateRules
+      const globalCrossInput = drawerEl.querySelector<HTMLInputElement>('[data-tune-input="minCrossingSec"]')!;
+      globalCrossInput.value = "0.14";
+      globalCrossInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks();
+      const globalRuleCall = calls.filter((c) => c.method === "updateRules").pop();
+      expect(globalRuleCall).toBeDefined();
+      expect((globalRuleCall!.args[0] as { minCrossingSec: number }).minCrossingSec).toBe(0.14);
+
+      // Select timer 1 ("H1") -> Fine-tune box immediately switches to H1 · Fine-tune; clicking inline row Fine-tune button opens it on mobile too
       root.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')!.click();
       expect(drawerEl.hidden).toBe(false);
       expect(drawerEl.textContent).toContain("H1 · Fine-tune");
@@ -611,7 +626,8 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(drawerEl.querySelector('[data-tune-act="test-beep"]')).toBeNull();
       expect(drawerEl.querySelector('[data-tune-act="reset-beep"]')).toBeNull();
 
-      // Default scope is "Only <Pilot>", inheriting minLapSec = 8 from H1 all-pilots
+      // Timer rules apply directly to H1 for all pilots (no per-pilot scope toggle)
+      expect(drawerEl.querySelector("[data-tune-scope]")).toBeNull();
       const minLapInput = drawerEl.querySelector<HTMLInputElement>('[data-tune-input="minLapSec"]')!;
       expect(minLapInput.value).toBe("8");
       const maxLapInput = drawerEl.querySelector<HTMLInputElement>('[data-tune-input="maxLapSec"]')!;
@@ -631,25 +647,22 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       minLapInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
       expect(minLapInput.value).toBe("8");
 
-      // On desktop (>860px), the Signals Fine-tune box uses the Track-style .rules rows with inline pencil/reset buttons
+      // Adjusting minLapSec at H1 updates timer-wide rules via setGateRules (never setPilotGateRules)
+      const minLapCard = drawerEl.querySelector<HTMLElement>('[data-tune-card="minLapSec"]')!;
+      expect(minLapCard.classList.contains("is-overridden")).toBe(true);
       const minLapOverrideToggle = drawerEl.querySelector<HTMLButtonElement>('[data-tune-override-toggle="minLapSec"]');
       if (minLapOverrideToggle) {
-        minLapOverrideToggle.click();
-        await flushMicrotasks();
         minLapInput.value = "8.5";
         minLapInput.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
         drawerEl.querySelector<HTMLButtonElement>('[data-tune-step="1"][data-tune-key="minLapSec"]')!.click();
       }
       await flushMicrotasks();
-      const pilotCall1 = calls.filter((c) => c.method === "setPilotGateRules").pop();
-      expect(pilotCall1).toBeDefined();
-      expect(pilotCall1!.args).toEqual([1, 1, { minLapSec: 8.5 }]);
+      expect(calls.filter((c) => c.method === "setPilotGateRules").length).toBe(0);
+      const gateStepCall = calls.filter((c) => c.method === "setGateRules").pop();
+      expect(gateStepCall).toBeDefined();
+      expect(gateStepCall!.args).toEqual([1, { minLapSec: 8.5 }]);
 
-      // Switch scope to "All pilots" -> minLapSec is overridden at H1
-      drawerEl.querySelector<HTMLButtonElement>('[data-tune-scope="gate"]')!.click();
-      const minLapCard = drawerEl.querySelector<HTMLElement>('[data-tune-card="minLapSec"]')!;
-      expect(minLapCard.classList.contains("is-overridden")).toBe(true);
       const crossOverrideToggle = drawerEl.querySelector<HTMLButtonElement>('[data-tune-override-toggle="minCrossingSec"]');
       if (crossOverrideToggle) {
         crossOverrideToggle.click();
@@ -672,8 +685,9 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(h1BeepCall).toBeDefined();
       expect(h1BeepCall!.args).toEqual([1, { minLapSec: 8, beepMode: "peak", beepOnCross: true }]);
 
-      // Select sector timer 2 ("T3") -> shows Off / Enter / Peak / Exit crossing beep switcher synced with Track
+      // Select sector timer 2 ("T3") -> shows Off / Enter / Peak / Exit crossing beep switcher and lights up pencil badge on T3 once overridden
       root.querySelector<HTMLButtonElement>('[data-gate-chip="2"]')!.click();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).toBeNull();
       const exitBeepBtn = drawerEl.querySelector<HTMLButtonElement>('[data-tune-beep-mode="exit"]')!;
       expect(exitBeepBtn).not.toBeNull();
       exitBeepBtn.click();
@@ -681,6 +695,16 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       const beepGateCall = calls.filter((c) => c.method === "setGateRules").pop();
       expect(beepGateCall).toBeDefined();
       expect(beepGateCall!.args).toEqual([2, { beepMode: "exit", beepOnCross: true }]);
+      store.hydrate(
+        makeFullState({
+          gates: [
+            makeGate(1, { name: "H1", role: "START_FINISH", ruleOverrides: { minLapSec: 8 } }),
+            makeGate(2, { name: "T3", role: "SECTOR_GATE", ruleOverrides: { beepMode: "exit", beepOnCross: true } }),
+          ],
+        })
+      );
+      await flushMicrotasks();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).not.toBeNull();
     } finally {
       chart.destroy();
     }

@@ -16,8 +16,6 @@ import {
   gateRulesAt,
   globalGateThresholdAt,
   isAiDetectorActive,
-  pilotGateOverridesAt,
-  pilotGateRulesAt,
   pilotHasCustomThresholds,
   resolveCrossingBeepMode,
 } from "../state/selectors";
@@ -58,6 +56,8 @@ export interface PilotRssiChartOptions {
   contextMode?: "practice" | "race";
   /** When set, locks the chart strictly to a single lap window `[minUs, maxUs]`. */
   lapWindow?: PilotRssiLapWindow;
+  /** Optional callback fired whenever the focused timer changes (`null` when All or 2+ timers selected). */
+  onFocusGateChange?: (gateId: number | null) => void;
 }
 
 interface TuneRuleSpec {
@@ -131,17 +131,6 @@ function countGateOverrides(ovr: GateRuleOverrides | undefined, baseRules: Timin
   const baseMode = resolveCrossingBeepMode(baseRules.beepMode, baseRules.beepOnCross);
   if (ovrMode !== undefined && ovrMode !== baseMode) {
     n++;
-  }
-  return n;
-}
-
-function countPilotOverrides(ovr: GateRuleOverrides | undefined, gateRules: TimingRules): number {
-  if (!ovr) return 0;
-  let n = 0;
-  for (const k of OVERRIDE_KEYS) {
-    if (ovr[k] !== undefined && Math.abs((ovr[k] as number) - gateRules[k as NumericGateRuleKey]) > 1e-6) {
-      n++;
-    }
   }
   return n;
 }
@@ -325,6 +314,7 @@ export class PilotRssiChart extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
   private readonly contextMode: "practice" | "race";
+  private readonly onFocusGateChange?: (gateId: number | null) => void;
   private lapWindow: {
     minUs: number;
     maxUs: number;
@@ -395,8 +385,10 @@ export class PilotRssiChart extends Component {
   private readonly liveEvalByEventId = new Map<number, LiveCrossingEval>();
   /** Optional explicit pilot slot override (e.g. when embedded in Race Control). */
   private pilotSlotOverride: number | null = null;
-  /** Optional multi-pilot overlay mode ("All" seated pilots in Race Control). */
+  /** Optional multi-pilot overlay mode ("All" or checked subset of pilots). */
   private multiPilotSlots: number[] | null = null;
+  /** True when `multiPilotSlots` represents "All" pilots (`slotIndex: 0`), false when a checked subset (`[slotA, slotB, ...]`). */
+  private multiPilotIsAll = true;
   /** Plot geometry from the last frame, for mapping pointer positions to time and dBm. */
   private plot = { x: PAD.l, w: 1, h: 1 };
   private lastHardwareMode: TimingHardwareMode = "slaprf";
@@ -416,9 +408,8 @@ export class PilotRssiChart extends Component {
   private lastTuneDrawerHtml = "";
   private lastDragReadoutText: string | null = null;
   private readonly tuneDrawerEl: HTMLElement;
-  private tuningGateId: number | null = null;
+  private tuningGateId: number | "all" | null = null;
   private tuneDrawerOpen = false;
-  private tuningScope: "pilot" | "gate" = "pilot";
   private tuneDrawerClosing = false;
   private tuneDrawerCloseTimer: number | null = null;
   private readonly labelWidthCache = new Map<string, number>();
@@ -470,6 +461,19 @@ export class PilotRssiChart extends Component {
     return Boolean(this.multiPilotSlots && this.multiPilotSlots.length > 0);
   }
 
+  private get isAllPilotsMode(): boolean {
+    return this.isMultiPilotMode && this.multiPilotIsAll;
+  }
+
+  private get isSubsetMultiPilotMode(): boolean {
+    return this.isMultiPilotMode && !this.multiPilotIsAll;
+  }
+
+  /** Currently focused single timer ID (`null` when All or 2+ timers are selected). */
+  public get focusedGateId(): number | null {
+    return this.focus;
+  }
+
   /** Single selected timer ID when exactly 1 timer is checked, otherwise null ("All" or 2+ compared timers). */
   private get focus(): number | null {
     return this.selectedGates.size === 1 ? this.selectedGates.values().next().value ?? null : null;
@@ -495,10 +499,10 @@ export class PilotRssiChart extends Component {
     return this.focus !== null && !this.store.isHistoricalTrack;
   }
 
-  /** Pilot slots targeted by threshold edits: `[0]` (gate-wide All pilots) when on "All", otherwise `[activePilotSlot]`. */
+  /** Pilot slots targeted by threshold edits: `[0]` when on "All", `[...multiPilotSlots]` for checked pilot subsets, or `[activePilotSlot]`. */
   private get targetThresholdSlots(): number[] {
     if (this.isMultiPilotMode) {
-      return [0];
+      return this.multiPilotIsAll ? [0] : [...(this.multiPilotSlots ?? [])];
     }
     return [this.activePilotSlot];
   }
@@ -540,6 +544,7 @@ export class PilotRssiChart extends Component {
     }
     this.pilotSlotOverride = slotIndex;
     this.multiPilotSlots = null;
+    this.multiPilotIsAll = false;
     this.tags = [];
     this.stickyPassRowByKey.clear();
     this.cachedLabelRows = new Map();
@@ -554,23 +559,26 @@ export class PilotRssiChart extends Component {
     this.renderTuningDrawer();
   }
 
-  public setMultiPilotSlots(slotIndices: number[] | null): void {
+  public setMultiPilotSlots(slotIndices: number[] | null, isAllPilots = true): void {
     const next =
       slotIndices && slotIndices.length > 0
         ? Array.from(new Set(slotIndices.filter((n) => n > 0)))
         : null;
+    const nextIsAll = Boolean(next && isAllPilots);
     const prev = this.multiPilotSlots;
     const same =
-      (prev === null && next === null) ||
-      (prev !== null &&
-        next !== null &&
-        prev.length === next.length &&
-        prev.every((v, idx) => v === next[idx]));
+      this.multiPilotIsAll === nextIsAll &&
+      ((prev === null && next === null) ||
+        (prev !== null &&
+          next !== null &&
+          prev.length === next.length &&
+          prev.every((v, idx) => v === next[idx])));
     if (same) {
       this.renderTuningDrawer();
       return;
     }
     this.multiPilotSlots = next;
+    this.multiPilotIsAll = nextIsAll;
     if (next !== null) {
       this.pilotSlotOverride = null;
     }
@@ -625,6 +633,7 @@ export class PilotRssiChart extends Component {
     this.store = store;
     this.api = api;
     this.contextMode = options?.contextMode ?? "practice";
+    this.onFocusGateChange = options?.onFocusGateChange;
     this.mobileLayoutCached = this.computeIsMobileLayout();
     if (options?.lapWindow) {
       const minUs = Math.max(0, Math.round(options.lapWindow.minUs));
@@ -720,17 +729,9 @@ export class PilotRssiChart extends Component {
 
     const handleTuneClick = (e: MouseEvent) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>(
-        "[data-tune-scope], [data-tune-act], [data-tune-beep-mode], [data-tune-step], [data-tune-reset-key], [data-tune-override-toggle]"
+        "[data-tune-act], [data-tune-beep-mode], [data-tune-step], [data-tune-reset-key], [data-tune-override-toggle]"
       );
       if (!btn) return;
-      if (btn.dataset.tuneScope) {
-        const nextScope = btn.dataset.tuneScope === "gate" ? "gate" : "pilot";
-        if (this.tuningScope !== nextScope) {
-          this.tuningScope = nextScope;
-          this.renderTuningDrawer();
-        }
-        return;
-      }
       if (btn.dataset.tuneAct === "close") {
         this.dismissMobileTuneDrawer();
         return;
@@ -755,12 +756,16 @@ export class PilotRssiChart extends Component {
           if (input.disabled) {
             input.disabled = false;
             row.classList.add("is-overridden");
+            btn.classList.add("is-active");
+            btn.setAttribute("aria-pressed", "true");
+            btn.innerHTML = icons.reset(14);
             input.focus();
             const raw = Number(input.value);
             if (Number.isFinite(raw)) {
               void this.applyTuneRuleValue(key, raw);
             }
           } else {
+            input.blur();
             void this.resetSingleTuneRule(key);
           }
         }
@@ -868,6 +873,7 @@ export class PilotRssiChart extends Component {
         e.stopPropagation();
         const gId = Number(btn.dataset.gateCheck);
         if (Number.isFinite(gId) && gId > 0) {
+          const prevFocus = this.focus;
           if (this.selectedGates.has(gId)) {
             this.selectedGates.delete(gId);
           } else {
@@ -892,6 +898,9 @@ export class PilotRssiChart extends Component {
           this.renderCalib();
           this.renderLegend();
           this.renderTuningDrawer();
+          if (this.focus !== prevFocus) {
+            this.onFocusGateChange?.(this.focus);
+          }
         }
         return;
       }
@@ -906,6 +915,7 @@ export class PilotRssiChart extends Component {
           return;
         }
         const mode = btn.dataset.calibMode === "reset" ? "reset" : "auto";
+        const prevFocus = this.focus;
         if (gId !== null && this.focus !== gId) {
           this.focus = gId;
           if (this.tuneDrawerOpen) {
@@ -922,13 +932,16 @@ export class PilotRssiChart extends Component {
         this.renderCalib();
         this.renderLegend();
         this.renderTuningDrawer();
+        if (this.focus !== prevFocus) {
+          this.onFocusGateChange?.(this.focus);
+        }
         return;
       }
       if (btn.dataset.tuneGate) {
         e.stopPropagation();
         const rawGate = btn.dataset.tuneGate;
-        const gId = rawGate === "all" ? null : Number(rawGate);
-        if (this.tuneDrawerOpen && this.tuningGateId === gId && !this.tuneDrawerClosing) {
+        const nextTuneId: number | "all" = rawGate === "all" ? "all" : Number(rawGate);
+        if (this.tuneDrawerOpen && this.tuningGateId === nextTuneId && !this.tuneDrawerClosing) {
           this.dismissMobileTuneDrawer();
           return;
         }
@@ -939,9 +952,17 @@ export class PilotRssiChart extends Component {
         this.tuneDrawerClosing = false;
         this.tuneDrawerEl.classList.remove("is-closing");
         this.tuneDrawerOpen = true;
-        this.tuningGateId = gId;
-        if (gId !== null && this.focus !== gId) {
-          this.focus = gId;
+        this.tuningGateId = nextTuneId;
+        const prevFocus = this.focus;
+        if (nextTuneId === "all") {
+          if (this.selectedGates.size === 1) {
+            this.focus = null;
+            this.calibMessage = "";
+            this.calibMessageShort = "";
+            this.saveChartPrefs();
+          }
+        } else if (this.focus !== nextTuneId) {
+          this.focus = nextTuneId;
           this.calibMessage = "";
           this.calibMessageShort = "";
           this.saveChartPrefs();
@@ -956,6 +977,9 @@ export class PilotRssiChart extends Component {
         this.renderCalib();
         this.renderLegend();
         this.renderTuningDrawer();
+        if (this.focus !== prevFocus) {
+          this.onFocusGateChange?.(this.focus);
+        }
         return;
       }
       if (btn.dataset.focus) {
@@ -965,6 +989,7 @@ export class PilotRssiChart extends Component {
         ) {
           document.activeElement.blur();
         }
+        const prevFocus = this.focus;
         this.focus = btn.dataset.focus === "all" ? null : Number(btn.dataset.focus);
         if (this.focus === null) {
           this.tuneDrawerOpen = false;
@@ -985,6 +1010,9 @@ export class PilotRssiChart extends Component {
         this.renderCalib();
         this.renderLegend();
         this.renderTuningDrawer();
+        if (this.focus !== prevFocus) {
+          this.onFocusGateChange?.(this.focus);
+        }
       } else if (btn.dataset.axisAct === "toggle-menu") {
         const menu = btn.dataset.menu as "rssi-x" | "rssi-y";
         this.openAxisMenu = this.openAxisMenu === menu ? null : menu;
@@ -2207,7 +2235,6 @@ export class PilotRssiChart extends Component {
     mixed: boolean;
     customCount: number;
   } {
-    const gl = globalGateThresholdAt(this.store, gateId);
     const slots =
       this.multiPilotSlots && this.multiPilotSlots.length > 0
         ? this.multiPilotSlots
@@ -2218,6 +2245,28 @@ export class PilotRssiChart extends Component {
         customCount++;
       }
     }
+    if (!this.multiPilotIsAll && slots.length > 0) {
+      const firstEn = enterThresholdAt(this.store, gateId, slots[0]);
+      const firstEx = exitThresholdAt(this.store, gateId, slots[0]);
+      let anyCal = firstEn.calibrated || firstEx.calibrated || customCount > 0;
+      let mixed = false;
+      for (let i = 1; i < slots.length; i++) {
+        const en = enterThresholdAt(this.store, gateId, slots[i]);
+        const ex = exitThresholdAt(this.store, gateId, slots[i]);
+        if (en.calibrated || ex.calibrated) anyCal = true;
+        if (en.dbm !== firstEn.dbm || (!this.isLapRF && ex.dbm !== firstEx.dbm)) {
+          mixed = true;
+        }
+      }
+      return {
+        enter: firstEn.dbm,
+        exit: firstEx.dbm,
+        calibrated: anyCal,
+        mixed,
+        customCount,
+      };
+    }
+    const gl = globalGateThresholdAt(this.store, gateId);
     return {
       enter: gl.enter,
       exit: gl.exit,
@@ -2666,16 +2715,25 @@ export class PilotRssiChart extends Component {
 
   private saveManual(gateId: number, kind: "enter" | "exit", dbm: number): Promise<void> {
     const slots = this.targetThresholdSlots;
-    const forAll = this.isMultiPilotMode;
+    const forAll = this.isAllPilotsMode;
+    const forSubset = this.isSubsetMultiPilotMode;
     const gName = gateLabel(this.store, gateId);
+    const scopeSuffix = forAll
+      ? " for all pilots"
+      : forSubset
+        ? ` for ${slots.length} selected pilots`
+        : "";
+    const shortScope = forAll
+      ? "all pilots"
+      : forSubset
+        ? `${slots.length} pilots`
+        : "";
     if (this.isLapRF) {
       const laprfThreshold = Math.max(300, Math.min(3500, Math.round(dbm)));
       return this.apply(
         slots.map((slotIndex) => ({ gateId, slotIndex, enterDbm: 0, laprfThreshold })),
-        forAll
-          ? `${gName} set to Threshold ${laprfThreshold} for all pilots.`
-          : `${gName} set to Threshold ${laprfThreshold}.`,
-        forAll ? `${gName}: ${laprfThreshold} (all pilots)` : undefined
+        `${gName} set to Threshold ${laprfThreshold}${scopeSuffix}.`,
+        shortScope ? `${gName}: ${laprfThreshold} (${shortScope})` : undefined
       );
     }
     if (this.isRH) {
@@ -2695,10 +2753,8 @@ export class PilotRssiChart extends Component {
           rhEnterThreshold,
           rhExitThreshold,
         })),
-        forAll
-          ? `${gName} set to Enter ${rhEnterThreshold} / Exit ${rhExitThreshold} for all pilots.`
-          : `${gName} set to Enter ${rhEnterThreshold} / Exit ${rhExitThreshold}.`,
-        forAll ? `${gName}: ${rhEnterThreshold}/${rhExitThreshold} (all pilots)` : undefined
+        `${gName} set to Enter ${rhEnterThreshold} / Exit ${rhExitThreshold}${scopeSuffix}.`,
+        shortScope ? `${gName}: ${rhEnterThreshold}/${rhExitThreshold} (${shortScope})` : undefined
       );
     }
     const curEnter = this.thresholdOf(gateId).dbm;
@@ -2710,10 +2766,8 @@ export class PilotRssiChart extends Component {
         : Math.max(-105, Math.min(enterDbm - 2, curExit));
     return this.apply(
       slots.map((slotIndex) => ({ gateId, slotIndex, enterDbm, exitDbm })),
-      forAll
-        ? `${gName} set to Enter ${enterDbm} / Exit ${exitDbm} dBm for all pilots.`
-        : `${gName} set to Enter ${enterDbm} / Exit ${exitDbm} dBm.`,
-      forAll ? `${gName}: ${enterDbm}/${exitDbm} dBm (all pilots)` : undefined
+      `${gName} set to Enter ${enterDbm} / Exit ${exitDbm} dBm${scopeSuffix}.`,
+      shortScope ? `${gName}: ${enterDbm}/${exitDbm} dBm (${shortScope})` : undefined
     );
   }
 
@@ -2880,7 +2934,11 @@ export class PilotRssiChart extends Component {
       }
       const minutes = Math.round(HISTORY_SECONDS / 60);
       const unit = isRH ? "RSSI" : "dBm";
-      const allSuffix = this.isMultiPilotMode ? " for all pilots" : "";
+      const allSuffix = this.isAllPilotsMode
+        ? " for all pilots"
+        : this.isSubsetMultiPilotMode
+          ? ` for ${(this.multiPilotSlots ?? []).length} selected pilots`
+          : "";
       await Promise.all([
         this.apply(
           updates,
@@ -2902,10 +2960,11 @@ export class PilotRssiChart extends Component {
 
   private resetToDefault(targetGateId?: number | null): Promise<void> {
     const slots = this.targetThresholdSlots;
-    const forAll = this.isMultiPilotMode;
+    const forAll = this.isAllPilotsMode;
+    const forSubset = this.isSubsetMultiPilotMode;
     const pilotObj = this.store.pilot(this.activePilotSlot);
-    const pilotName = pilotObj?.callsign ?? "the pilot";
-    const who = forAll ? "all pilots" : `${pilotName}'s own`;
+    const pilotName = forSubset ? `${slots.length} selected pilots` : (pilotObj?.callsign ?? "the pilot");
+    const who = forAll ? "all pilots" : forSubset ? "selected pilots'" : `${pilotName}'s own`;
     const effFocus = targetGateId === undefined ? this.focus : targetGateId;
     const targetGates =
       effFocus === null
@@ -3249,7 +3308,7 @@ export class PilotRssiChart extends Component {
     const rules = this.store.rules;
     const rulesSig = `${rules.minLapSec}:${rules.maxLapSec}:${nodes
       .map((n) => {
-        const eff = pilotGateRulesAt(this.store, n.gateId, slotIndex);
+        const eff = gateRulesAt(this.store, n.gateId);
         return `${n.gateId}:${n.trackOrder}:${n.role}:${eff.minLapSec}:${eff.maxLapSec}`;
       })
       .join("|")}`;
@@ -3297,7 +3356,7 @@ export class PilotRssiChart extends Component {
       let tmpLastTime = 0;
       for (let i = 0; i < list.length; i++) {
         const { ev, effTs } = list[i];
-        const effRules = pilotGateRulesAt(this.store, ev.gateId, slotIndex);
+        const effRules = gateRulesAt(this.store, ev.gateId);
         const isSF = Boolean(ev.isStartFinish || ev.gateId === sfGateId);
         if (tmpLastGate !== 0 && (effTs - tmpLastTime) / 1e6 > effRules.maxLapSec) {
           tmpLapStart = 0;
@@ -3325,7 +3384,7 @@ export class PilotRssiChart extends Component {
 
     for (let i = 0; i < list.length; i++) {
       const { ev, effTs } = list[i];
-      const effRules = pilotGateRulesAt(this.store, ev.gateId, slotIndex);
+      const effRules = gateRulesAt(this.store, ev.gateId);
       const isSF = Boolean(ev.isStartFinish || ev.gateId === sfGateId);
       const gateLbl = this.labelOfGate(ev.gateId);
 
@@ -4883,6 +4942,8 @@ export class PilotRssiChart extends Component {
     const canAutoCalib = !isLapRF && !isRH;
 
     const canTune = !this.store.isHistoricalTrack;
+    const isAllPilots = this.isAllPilotsMode;
+    const isSubsetPilots = this.isSubsetMultiPilotMode;
     let textHtml: string;
     let actions: string;
     if (this.focus === null) {
@@ -4891,14 +4952,20 @@ export class PilotRssiChart extends Component {
         textHtml = `<span class="scope-calib-text-full">${esc(this.calibMessage)}</span><span class="scope-calib-text-short">${esc(shortMsg)}</span>`;
       } else if (this.selectedGates.size >= 2) {
         const names = this.shownGates.map((g) => this.labelOfGate(g.gateId)).join(", ");
-        const fullText = isMulti
+        const fullText = isAllPilots
           ? `Comparing ${this.selectedGates.size} timers (${names}) across all ${multiCount} pilots · select a single timer to adjust thresholds for all pilots.`
-          : `Comparing ${this.selectedGates.size} timers (${names}) · select a single timer to unlock or adjust thresholds and crossings.`;
+          : isSubsetPilots
+            ? `Comparing ${this.selectedGates.size} timers (${names}) across ${multiCount} selected pilots · select a single timer to adjust thresholds for selected pilots.`
+            : `Comparing ${this.selectedGates.size} timers (${names}) · select a single timer to unlock or adjust thresholds and crossings.`;
         const shortText = `Comparing ${names} · select 1 timer to edit.`;
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
-      } else if (isMulti) {
+      } else if (isAllPilots) {
         const fullText = `Showing all ${multiCount} pilots · select a timer above to inspect or drag Enter & Exit thresholds for all pilots.`;
         const shortText = `All ${multiCount} pilots · select a timer to adjust thresholds for all.`;
+        textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
+      } else if (isSubsetPilots) {
+        const fullText = `Showing ${multiCount} selected pilots · select a timer above to inspect or drag Enter & Exit thresholds for selected pilots.`;
+        const shortText = `${multiCount} selected pilots · select a timer to adjust thresholds.`;
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       } else if (isAiMode) {
         const fullText = "AI crossing detector active · select a timer above to inspect or drag its Enter & Exit thresholds.";
@@ -4913,13 +4980,20 @@ export class PilotRssiChart extends Component {
         const shortText = "Select a timer above to inspect or adjust thresholds.";
         textHtml = `<span class="scope-calib-text-full">${esc(fullText)}</span><span class="scope-calib-text-short">${esc(shortText)}</span>`;
       }
-      actions = "";
+      const isAllTuneOpen = this.tuneDrawerOpen && this.tuningGateId === "all";
+      actions =
+        canTune && this.lapWindow === null
+          ? `<div class="scope-calib-actions"><button class="btn btn-sm btn-ghost scope-calib-tune-btn ${isAllTuneOpen ? "is-active" : ""}" type="button" data-tune-gate="all" aria-expanded="${isAllTuneOpen}" title="Fine-tune detection rules for all timers">${icons.sliders(17)}<span>Fine-tune</span></button></div>`
+          : "";
     } else {
       const name = gateLabel(this.store, this.focus);
       const multiSum = isMulti ? this.multiPilotThresholdSummary(this.focus) : null;
-      const glThr = !isMulti ? globalGateThresholdAt(this.store, this.focus) : null;
-      const isPilotCustom =
-        !isMulti && pilot ? pilotHasCustomThresholds(this.store, pilot.slotIndex, this.focus) : false;
+      const glThr = !isAllPilots ? globalGateThresholdAt(this.store, this.focus) : null;
+      const isPilotCustom = isSubsetPilots
+        ? Boolean(multiSum && multiSum.customCount > 0)
+        : !isMulti && pilot
+          ? pilotHasCustomThresholds(this.store, pilot.slotIndex, this.focus)
+          : false;
       const t = multiSum
         ? { dbm: multiSum.enter, calibrated: multiSum.calibrated }
         : enterThresholdAt(this.store, this.focus, pilot!.slotIndex);
@@ -4927,7 +5001,7 @@ export class PilotRssiChart extends Component {
         ? { dbm: multiSum.exit, calibrated: multiSum.calibrated }
         : exitThresholdAt(this.store, this.focus, pilot!.slotIndex);
       const isCal = isLapRF ? t.calibrated : t.calibrated || ex.calibrated;
-      const canResetThisGate = isMulti
+      const canResetThisGate = isAllPilots
         ? isCal || Boolean(multiSum && multiSum.customCount > 0)
         : isPilotCustom || (!glThr?.calibrated && isCal);
       const isCalibrating = this.calibratingGates.has(this.focus);
@@ -4946,7 +5020,7 @@ export class PilotRssiChart extends Component {
         const shortMsg = this.calibMessageShort || this.calibMessage;
         textHtml = `<span class="scope-calib-text-full">${esc(this.calibMessage)}</span><span class="scope-calib-text-short">${esc(shortMsg)}</span>`;
       } else {
-        const statusTag = isMulti
+        const statusTag = isAllPilots
           ? multiSum && multiSum.customCount > 0
             ? isCal
               ? `(calibrated · ${multiSum.customCount} custom)`
@@ -4954,42 +5028,66 @@ export class PilotRssiChart extends Component {
             : isCal
               ? "(calibrated)"
               : "(default)"
-          : isPilotCustom
-            ? "(custom)"
-            : glThr?.calibrated
-              ? "(All pilots)"
-              : isCal
-                ? "(calibrated)"
-                : "(default)";
-        const whoLabel = isMulti ? `${name} (All ${multiCount} pilots)` : name;
+          : isSubsetPilots
+            ? multiSum && multiSum.mixed
+              ? "(mixed)"
+              : isPilotCustom
+                ? "(custom)"
+                : glThr?.calibrated
+                  ? "(All pilots)"
+                  : isCal
+                    ? "(calibrated)"
+                    : "(default)"
+            : isPilotCustom
+              ? "(custom)"
+              : glThr?.calibrated
+                ? "(All pilots)"
+                : isCal
+                  ? "(calibrated)"
+                  : "(default)";
+        const whoLabel = isAllPilots
+          ? `${name} (All ${multiCount} pilots)`
+          : isSubsetPilots
+            ? `${name} (${multiCount} selected pilots)`
+            : name;
         const baseText = isLapRF
           ? `${whoLabel}: Threshold ${t.dbm.toFixed(0)} ${statusTag}`
           : `${whoLabel}: Enter ${t.dbm.toFixed(0)} / Exit ${ex.dbm.toFixed(0)}${this.unitSuffix} ${statusTag}`;
-        const dragHint = isMulti
+        const dragHint = isAllPilots
           ? isLapRF
             ? " · drag pill on chart to apply to all pilots"
             : " · drag Enter / Exit pills on chart to apply to all pilots"
-          : isPilotCustom
-            ? " · custom override for this pilot"
-            : isLapRF
-              ? " · drag pill on chart to customize this pilot"
-              : " · drag Enter / Exit pills on chart to customize this pilot";
+          : isSubsetPilots
+            ? isLapRF
+              ? " · drag pill on chart to apply to selected pilots"
+              : " · drag Enter / Exit pills on chart to apply to selected pilots"
+            : isPilotCustom
+              ? " · custom override for this pilot"
+              : isLapRF
+                ? " · drag pill on chart to customize this pilot"
+                : " · drag Enter / Exit pills on chart to customize this pilot";
         textHtml = `${esc(baseText)}<span class="scope-calib-drag-hint">${esc(dragHint)}</span>`;
       }
-      const resetBtnLabel = !isMulti && isPilotCustom
+      const resetBtnLabel = !isAllPilots && isPilotCustom
         ? glThr?.calibrated
           ? "Reset to All"
           : "Reset threshold"
         : "Clear calibration";
-      const resetBtnIcon = !isMulti && isPilotCustom ? icons.reset(15) : icons.targetOff(16);
-      const clearTitle = isMulti
+      const resetBtnIcon = !isAllPilots && isPilotCustom ? icons.reset(15) : icons.targetOff(16);
+      const clearTitle = isAllPilots
         ? `Clear calibrated thresholds at ${esc(name)} for all pilots`
-        : isPilotCustom && glThr?.calibrated
-          ? `Reset ${esc(pilot?.callsign ?? "pilot")} back to All pilots thresholds (${glThr.enter}/${glThr.exit}${this.unitSuffix}) at ${esc(name)}`
-          : `Clear custom thresholds at ${esc(name)} and restore ${esc(pilot?.callsign ?? "pilot")}'s default thresholds`;
-      const autoTitle = isMulti
+        : isSubsetPilots
+          ? glThr?.calibrated
+            ? `Reset ${multiCount} selected pilots back to All pilots thresholds (${glThr.enter}/${glThr.exit}${this.unitSuffix}) at ${esc(name)}`
+            : `Clear custom thresholds at ${esc(name)} for ${multiCount} selected pilots`
+          : isPilotCustom && glThr?.calibrated
+            ? `Reset ${esc(pilot?.callsign ?? "pilot")} back to All pilots thresholds (${glThr.enter}/${glThr.exit}${this.unitSuffix}) at ${esc(name)}`
+            : `Clear custom thresholds at ${esc(name)} and restore ${esc(pilot?.callsign ?? "pilot")}'s default thresholds`;
+      const autoTitle = isAllPilots
         ? `Calibrate ${esc(name)}'s thresholds for all pilots from the last ${minutes} minutes of signal`
-        : `Calibrate ${esc(name)}'s thresholds from the last ${minutes} minutes of signal`;
+        : isSubsetPilots
+          ? `Calibrate ${esc(name)}'s thresholds for ${multiCount} selected pilots from the last ${minutes} minutes of signal`
+          : `Calibrate ${esc(name)}'s thresholds from the last ${minutes} minutes of signal`;
       const calibButton = isCalibrating
         ? `<button class="btn btn-sm btn-ghost is-calibrating" type="button" data-calib="busy" disabled aria-disabled="true" title="Calibrating ${esc(name)}…">${icons.spinner(16)}<span>Calibrating…</span></button>`
         : canResetThisGate
@@ -4999,7 +5097,7 @@ export class PilotRssiChart extends Component {
             : "";
       const actionButtons = [
         calibButton,
-        canTune ? `<button class="btn btn-sm btn-ghost scope-calib-tune-btn ${isTuneOpen ? "is-active" : ""}" type="button" data-tune-gate="${this.focus}" aria-expanded="${isTuneOpen}" title="Fine-tune detection rules for ${esc(name)}">${icons.sliders(17)}<span>Fine-tune</span></button>` : "",
+        canTune && this.lapWindow === null ? `<button class="btn btn-sm btn-ghost scope-calib-tune-btn ${isTuneOpen ? "is-active" : ""}" type="button" data-tune-gate="${this.focus}" aria-expanded="${isTuneOpen}" title="Fine-tune detection rules for ${esc(name)}">${icons.sliders(17)}<span>Fine-tune</span></button>` : "",
       ].filter(Boolean).join("");
       actions = actionButtons ? `<div class="scope-calib-actions">${actionButtons}</div>` : "";
     }
@@ -5052,7 +5150,10 @@ export class PilotRssiChart extends Component {
     }
     const selKey = this.selectedGatesKey;
     const calibBusyKey = this.calibratingGates.size > 0 ? Array.from(this.calibratingGates).sort((a, b) => a - b).join(",") : "";
-    const fastKey = `${this.store.stateRev ?? 0}|${selKey}|${this.tuningGateId ?? "closed"}|${this.tuneDrawerOpen ? 1 : 0}|${activeSlot}|${this.isMultiPilotMode ? (this.multiPilotSlots ?? []).join(",") : "single"}|${unitSuffix}|${this.pending.size}|${calibBusyKey}|${readyMask}|${isAiMode ? 1 : 0}`;
+    const multiKey = this.isMultiPilotMode
+      ? `${this.multiPilotIsAll ? "all" : "sub"}:${(this.multiPilotSlots ?? []).join(",")}`
+      : "single";
+    const fastKey = `${this.store.stateRev ?? 0}|${selKey}|${this.tuningGateId ?? "closed"}|${this.tuneDrawerOpen ? 1 : 0}|${activeSlot}|${multiKey}|${unitSuffix}|${this.pending.size}|${calibBusyKey}|${readyMask}|${isAiMode ? 1 : 0}`;
     if (fastKey !== this.lastFastLegendKey || legendEl.childElementCount === 0) {
       this.lastFastLegendKey = fastKey;
       const globalOvrCount = canTune ? countGlobalOverrides(this.store.rules) : 0;
@@ -5077,7 +5178,7 @@ export class PilotRssiChart extends Component {
         selKey,
         this.tuningGateId ?? "closed",
         this.tuneDrawerOpen ? "open" : "closed",
-        this.isMultiPilotMode ? "multi" : "single",
+        multiKey,
         canTune ? "tunable" : "readonly",
         canAutoCalib ? "autocalib" : "manualcalib",
         isAiMode ? "ai" : "dsp",
@@ -5088,15 +5189,11 @@ export class PilotRssiChart extends Component {
         `ready:${readyMask}`,
         this.store.nodes
           .map((p) => {
-            const gEff = gateRulesAt(this.store, p.gateId);
             const gOvr = countGateOverrides(p.ruleOverrides, this.store.rules);
-            const pOvr = this.isMultiPilotMode
-              ? 0
-              : countPilotOverrides(pilotGateOverridesAt(p, activeSlot), gEff);
             const cal = isGateCalibrated(p.gateId) ? 1 : 0;
             const busy = this.calibratingGates.has(p.gateId) ? 1 : 0;
             const rdy = canAutoCalib && isGateReadyToCalib(p.gateId) ? 1 : 0;
-            return `${p.gateId}:${this.labelOfGate(p.gateId)}:${this.colorOf(p.gateId)}:${gOvr}:${pOvr}:${cal}:${busy}:${rdy}`;
+            return `${p.gateId}:${this.labelOfGate(p.gateId)}:${this.colorOf(p.gateId)}:${gOvr}:${cal}:${busy}:${rdy}`;
           })
           .join(","),
       ].join("|");
@@ -5104,6 +5201,10 @@ export class PilotRssiChart extends Component {
       if (structSig !== this.lastLegendStructSig || legendEl.childElementCount === 0) {
         this.lastLegendStructSig = structSig;
         const isAllSelected = this.selectedGates.size === 0;
+        const isAllTuneOpen = this.tuneDrawerOpen && this.tuningGateId === "all";
+        const allTuneColHtml = canTune
+          ? `<span role="button" tabindex="0" class="channel-mobile-action-btn is-tune ${isAllTuneOpen ? "is-active" : ""}" data-tune-gate="all" title="Fine-tune all timers" aria-label="Fine-tune all timers">${icons.sliders(18)}</span>`
+          : "";
         const allChip = `
           <button type="button" class="channel channel-all ${isAllSelected ? "is-focus" : "is-dim"}"
                   data-focus="all" title="Show all timers (${this.store.nodes.length})">
@@ -5111,6 +5212,8 @@ export class PilotRssiChart extends Component {
             <span class="channel-name">All timers</span>
             <span class="channel-right-cols">
               <span class="channel-dbm mono">${this.store.nodes.length} timers</span>
+              ${canTune ? `<span class="channel-mobile-action-spacer" aria-hidden="true"></span>` : ""}
+              ${allTuneColHtml}
             </span>
           </button>`;
         const gateChips = this.store.nodes
@@ -5130,11 +5233,7 @@ export class PilotRssiChart extends Component {
             const dim = !isAllSelected && !isChecked;
             const label = this.labelOfGate(p.gateId);
             const gOvrCount = canTune ? countGateOverrides(p.ruleOverrides, this.store.rules) : 0;
-            const pOvrCount =
-              canTune && !this.isMultiPilotMode
-                ? countPilotOverrides(pilotGateOverridesAt(p, activeSlot), gateRulesAt(this.store, p.gateId))
-                : 0;
-            const hasOvr = gOvrCount + pOvrCount > 0;
+            const hasOvr = gOvrCount > 0;
             const isCal = isGateCalibrated(p.gateId);
             const isCalibrating = this.calibratingGates.has(p.gateId);
             const canCalibGate = canAutoCalib && isGateReadyToCalib(p.gateId);
@@ -5226,29 +5325,22 @@ export class PilotRssiChart extends Component {
   }
 
   private get activeTuneGateId(): number | null {
-    return this.tuningGateId ?? this.focus;
+    if (this.tuningGateId === "all") return null;
+    if (typeof this.tuningGateId === "number") return this.tuningGateId;
+    return this.focus;
   }
 
-  private get effectiveTuningScope(): "pilot" | "gate" {
-    return this.isMultiPilotMode ? "gate" : this.tuningScope;
-  }
-
-  private currentScopeOverrides(gateId: number, slotIndex: number): GateRuleOverrides {
+  private currentScopeOverrides(gateId: number): GateRuleOverrides {
     const node = this.store.node(gateId);
     if (!node) return {};
-    if (this.effectiveTuningScope === "pilot") {
-      return { ...pilotGateOverridesAt(node, slotIndex) };
-    }
     return { ...(node.ruleOverrides ?? {}) };
   }
 
-  private effectiveRulesForScope(gateId: number | null, slotIndex: number): TimingRules {
+  private effectiveRulesForScope(gateId: number | null): TimingRules {
     if (gateId === null) {
       return this.store.rules;
     }
-    return this.effectiveTuningScope === "pilot"
-      ? pilotGateRulesAt(this.store, gateId, slotIndex)
-      : gateRulesAt(this.store, gateId);
+    return gateRulesAt(this.store, gateId);
   }
 
   private async applyTuneRuleValue(key: GateRuleKey, rawVal: number): Promise<void> {
@@ -5261,16 +5353,11 @@ export class PilotRssiChart extends Component {
       await this.api.updateRules({ ...this.store.rules, [key]: clamped }).catch(() => undefined);
       return;
     }
-    const slotIndex = this.activePilotSlot;
     const nextOverrides: GateRuleOverrides = {
-      ...this.currentScopeOverrides(targetGateId, slotIndex),
+      ...this.currentScopeOverrides(targetGateId),
       [key]: clamped,
     };
-    if (this.effectiveTuningScope === "pilot") {
-      await this.api.setPilotGateRules(targetGateId, slotIndex, nextOverrides).catch(() => undefined);
-    } else {
-      await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
-    }
+    await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
   }
 
   private async stepTuneRule(key: GateRuleKey, dir: number): Promise<void> {
@@ -5278,8 +5365,7 @@ export class PilotRssiChart extends Component {
     const spec = TUNE_RULES.find((s) => s.key === key);
     if (!spec) return;
     const targetGateId = this.activeTuneGateId;
-    const slotIndex = this.activePilotSlot;
-    const eff = this.effectiveRulesForScope(targetGateId, slotIndex);
+    const eff = this.effectiveRulesForScope(targetGateId);
     const next = eff[key] + dir * spec.step;
     await this.applyTuneRuleValue(key, next);
   }
@@ -5291,16 +5377,11 @@ export class PilotRssiChart extends Component {
       await this.api.updateRules({ ...this.store.rules, [key]: DEFAULT_TUNE_RULES[key] }).catch(() => undefined);
       return;
     }
-    const slotIndex = this.activePilotSlot;
     const nextOverrides: GateRuleOverrides = {
-      ...this.currentScopeOverrides(targetGateId, slotIndex),
+      ...this.currentScopeOverrides(targetGateId),
     };
     delete nextOverrides[key];
-    if (this.effectiveTuningScope === "pilot") {
-      await this.api.setPilotGateRules(targetGateId, slotIndex, nextOverrides).catch(() => undefined);
-    } else {
-      await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
-    }
+    await this.api.setGateRules(targetGateId, nextOverrides).catch(() => undefined);
   }
 
   private async setTuneBeepMode(nextMode: CrossingBeepMode): Promise<void> {
@@ -5371,12 +5452,7 @@ export class PilotRssiChart extends Component {
       await this.api.updateRules(DEFAULT_TUNE_RULES).catch(() => undefined);
       return;
     }
-    const slotIndex = this.activePilotSlot;
-    if (this.effectiveTuningScope === "pilot") {
-      await this.api.setPilotGateRules(targetGateId, slotIndex, {}).catch(() => undefined);
-    } else {
-      await this.api.setGateRules(targetGateId, {}).catch(() => undefined);
-    }
+    await this.api.setGateRules(targetGateId, {}).catch(() => undefined);
   }
 
   private async resetTuneBeep(): Promise<void> {
@@ -5459,13 +5535,33 @@ export class PilotRssiChart extends Component {
 
     const activeEl = document.activeElement;
     if (activeEl instanceof HTMLInputElement && drawerEl.contains(activeEl)) {
+      const targetGateId = this.activeTuneGateId;
+      const gate = targetGateId !== null ? this.store.node(targetGateId) : undefined;
+      const isGlobal = !gate;
+      const ovrCount = isGlobal
+        ? countGlobalOverrides(this.store.rules)
+        : countGateOverrides(gate.ruleOverrides, this.store.rules);
+      const restoreBtn = drawerEl.querySelector<HTMLButtonElement>('[data-tune-act="restore-defaults"]');
+      if (restoreBtn) {
+        restoreBtn.disabled = ovrCount === 0;
+      }
+      if (!isGlobal && !this.isMobileLayout) {
+        const headNote = drawerEl.querySelector<HTMLElement>(".scope-tune-head-actions > .note");
+        if (headNote) {
+          headNote.textContent =
+            ovrCount > 0
+              ? `${ovrCount} timer ${ovrCount === 1 ? "override" : "overrides"} · applies to all pilots`
+              : "Inherits from All timers · applies to all pilots";
+        }
+      }
+      this.lastTuneDrawerHtml = "";
       return;
     }
 
     const pilot = this.store.pilot(this.activePilotSlot);
     const targetGateId = this.activeTuneGateId;
     const gate = targetGateId !== null ? this.store.node(targetGateId) : undefined;
-    if ((!pilot && !this.isMultiPilotMode) || !gate) {
+    if ((!pilot && !this.isMultiPilotMode) || this.store.nodes.length === 0) {
       drawerEl.hidden = true;
       drawerEl.classList.add("is-mobile-closed");
       return;
@@ -5481,17 +5577,10 @@ export class PilotRssiChart extends Component {
     const gateName = gate ? gateLabel(this.store, gate.gateId) : "All timers";
     const color = gate ? this.colorOf(gate.gateId) : "";
     const gateOverrides = gate?.ruleOverrides ?? {};
-    const pilotOverrides = gate && pilot ? pilotGateOverridesAt(gate, pilot.slotIndex) : {};
     const gateEffRules = gate ? gateRulesAt(this.store, gate.gateId) : this.store.rules;
     const gateOvrCount = countGateOverrides(gateOverrides, this.store.rules);
-    const pilotOvrCount = countPilotOverrides(pilotOverrides, gateEffRules);
-    const isPilotScope = !isGlobalScope && this.effectiveTuningScope === "pilot" && Boolean(pilot);
-    const activeOverrides = isPilotScope ? pilotOverrides : gateOverrides;
-    const effRules = gate
-      ? isPilotScope && pilot
-        ? pilotGateRulesAt(this.store, gate.gateId, pilot.slotIndex)
-        : gateEffRules
-      : this.store.rules;
+    const activeOverrides = gateOverrides;
+    const effRules = gateEffRules;
 
     const isAiMode = this.isAiDetectorMode;
     const globalBeepMode = resolveCrossingBeepMode(
@@ -5584,11 +5673,7 @@ export class PilotRssiChart extends Component {
         </div>`;
     }).join("");
 
-    const inheritedRules = gate
-      ? isPilotScope
-        ? gateRulesAt(this.store, gate.gateId)
-        : this.store.rules
-      : DEFAULT_TUNE_RULES;
+    const inheritedRules = gate ? this.store.rules : DEFAULT_TUNE_RULES;
 
     const desktopRowsHtml = TUNE_RULES.map((spec) => {
       const isOverridden = isGlobalScope
@@ -5675,54 +5760,32 @@ export class PilotRssiChart extends Component {
       </div>`;
 
     const desktopFootNote = isGlobalScope
-      ? "Applies to new detections on this track."
-      : isPilotScope && pilot
-        ? `Edited rules apply only to ${esc(pilot.callsign)} at ${esc(gateName)}.`
-        : `Edited rules apply to all pilots at ${esc(gateName)}.`;
+      ? "Applies to all timers and pilots on this track unless overridden on a specific timer."
+      : `Applies to all pilots at ${esc(gateName)} (inherits unedited values from All timers).`;
 
     const headDotHtml = isGlobalScope
       ? `<span class="dot channel-all-dot"></span>`
       : `<span class="dot" style="--c:${color}"></span>`;
 
+    const globalOvrCount = isGlobalScope ? countGlobalOverrides(this.store.rules) : 0;
     const headActionsHtml = isGlobalScope
-      ? `<span class="note rc-hide-mobile">Select a timer above to customize per-timer or per-pilot rules</span>`
-      : this.isMultiPilotMode || !pilot
-        ? `<div class="scope-tune-seg" role="group" aria-label="Apply settings to">
-             <button
-               type="button"
-               class="scope-tune-seg-btn is-active"
-               data-tune-scope="gate"
-               aria-pressed="true"
-               title="Customize detection rules for all pilots at ${esc(gateName)}"
-             >
-               <span>All pilots</span>
-               ${gateOvrCount > 0 ? `<span class="scope-tune-badge">${gateOvrCount}</span>` : ""}
-             </button>
-           </div>`
-        : `
-          <div class="scope-tune-seg" role="group" aria-label="Apply settings to">
-            <button
-              type="button"
-              class="scope-tune-seg-btn ${isPilotScope ? "is-active" : ""}"
-              data-tune-scope="pilot"
-              aria-pressed="${isPilotScope}"
-              title="Customize detection rules only for ${esc(pilot.callsign)} at ${esc(gateName)}"
-            >
-              <span>Only ${esc(pilot.callsign)}</span>
-              ${pilotOvrCount > 0 ? `<span class="scope-tune-badge">${pilotOvrCount}</span>` : ""}
-            </button>
-            <button
-              type="button"
-              class="scope-tune-seg-btn ${!isPilotScope ? "is-active" : ""}"
-              data-tune-scope="gate"
-              aria-pressed="${!isPilotScope}"
-              title="Customize detection rules for all pilots at ${esc(gateName)}"
-            >
-              <span>All pilots</span>
-              ${gateOvrCount > 0 ? `<span class="scope-tune-badge">${gateOvrCount}</span>` : ""}
-            </button>
-          </div>`;
+      ? this.isMobileLayout
+        ? globalOvrCount > 0
+          ? `<button class="btn btn-ghost btn-sm" type="button" data-tune-act="restore-defaults">Restore defaults</button>`
+          : `<span class="note">All pilots</span>`
+        : `<span class="note rc-hide-mobile">Global defaults for all timers · select a timer above to override</span>`
+      : this.isMobileLayout
+        ? gateOvrCount > 0
+          ? `<button class="btn btn-ghost btn-sm" type="button" data-tune-act="restore-defaults">Reset to All timers</button>`
+          : `<span class="note">Inherits All timers</span>`
+        : `<span class="note rc-hide-mobile">${
+            gateOvrCount > 0
+              ? `${gateOvrCount} timer ${gateOvrCount === 1 ? "override" : "overrides"} · applies to all pilots`
+              : "Inherits from All timers · applies to all pilots"
+          }</span>`;
 
+    const restoreBtnLabel = isGlobalScope ? "Restore defaults" : "Reset to All timers";
+    const canRestore = isGlobalScope ? globalOvrCount > 0 : gateOvrCount > 0;
     const bodyContentHtml = this.isMobileLayout
       ? `<div class="scope-tune-grid">
           ${cardsHtml}
@@ -5733,7 +5796,7 @@ export class PilotRssiChart extends Component {
           ${desktopBeepRowHtml}
           <div class="rules-foot">
             <p class="note">${desktopFootNote}</p>
-            <button class="btn btn-ghost btn-sm" type="button" data-tune-act="restore-defaults">Restore defaults</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-tune-act="restore-defaults" ${canRestore ? "" : "disabled"}>${restoreBtnLabel}</button>
           </div>
         </div>`;
 

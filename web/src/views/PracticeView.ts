@@ -214,7 +214,9 @@ export class PracticeView extends Component {
   private lastMobileSectorSessionId = "";
   private lastMobileSectorCourseSig = "";
   private mobileSectorsScrollLeft = 0;
-  private practiceSignalsSlot: number | null = null;
+  private practiceSignalsInitialized = false;
+  private readonly practiceSignalsSelectedSlots = new Set<number>();
+  private pilotPicker: PilotPicker | null = null;
   private lastSyncedLiveFocus: number | null = null;
   private lastFocusedPracticePilotSlot: number | null = null;
   private trendsExplicitAll = false;
@@ -322,27 +324,40 @@ export class PracticeView extends Component {
         </div>
       </div>`;
 
-    this.adopt(
+    this.pilotPicker = this.adopt(
       new PilotPicker(this.slot("picker"), this.workspaceStore, {
         includeAll: true,
         value: () => store.liveFocus,
-        hasCustomBadge: (slot) => pilotHasCustomThresholds(this.workspaceStore, slot),
+        hasCustomBadge: (slot) =>
+          pilotHasCustomThresholds(
+            this.workspaceStore,
+            slot,
+            this.mobilePracticeTab === "signals"
+              ? (this.practiceSignalsChart?.focusedGateId ?? null)
+              : undefined
+          ),
+        showCheckboxes: () => this.mobilePracticeTab === "signals",
+        isSlotChecked: (slot) => this.resolvePracticeSignalsSelectedSlots().includes(slot),
+        onToggleCheck: (slot) => this.togglePracticeSignalsSlotCheck(slot),
         onSelect: (slot) => {
           this.lastSyncedLiveFocus = slot;
           this.lastMobileSignalsSig = "";
+          this.practiceSignalsInitialized = true;
+          this.practiceSignalsSelectedSlots.clear();
           if (slot !== null) {
             this.trendsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = slot;
-            this.practiceSignalsSlot = slot;
+            this.practiceSignalsSelectedSlots.add(slot);
             this.practiceSignalsChart?.setPilotSlotOverride(slot);
           } else {
             this.trendsExplicitAll = true;
-            this.practiceSignalsSlot = 0;
             this.practiceSignalsChart?.setMultiPilotSlots(
-              this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
+              this.getPracticeSignalsCandidates().map((c) => c.slotIndex),
+              true
             );
           }
           store.setLiveFocus(slot);
+          this.pilotPicker?.refresh();
         },
       })
     );
@@ -454,7 +469,9 @@ export class PracticeView extends Component {
           if (this.store.liveFocus !== null) {
             this.trendsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-            this.practiceSignalsSlot = this.store.liveFocus;
+            this.practiceSignalsInitialized = true;
+            this.practiceSignalsSelectedSlots.clear();
+            this.practiceSignalsSelectedSlots.add(this.store.liveFocus);
             this.practiceSignalsChart?.setPilotSlotOverride(this.store.liveFocus);
           }
         }
@@ -746,8 +763,10 @@ export class PracticeView extends Component {
   private ensureSinglePilotFocusForMobileTab(tab: MobilePracticeTab): void {
     if (this.store.liveFocus !== null) {
       this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-      if (this.practiceSignalsSlot !== 0) {
-        this.practiceSignalsSlot = this.store.liveFocus;
+      if (!this.practiceSignalsInitialized || this.practiceSignalsSelectedSlots.size === 1) {
+        this.practiceSignalsInitialized = true;
+        this.practiceSignalsSelectedSlots.clear();
+        this.practiceSignalsSelectedSlots.add(this.store.liveFocus);
       }
     }
     if (tab === "overview") {
@@ -772,27 +791,39 @@ export class PracticeView extends Component {
       if (tab === "trends" && this.trendsExplicitAll) {
         return;
       }
-      if (tab === "signals" && this.practiceSignalsSlot === 0) {
+      if (
+        tab === "signals" &&
+        this.practiceSignalsInitialized &&
+        this.practiceSignalsSelectedSlots.size !== 1
+      ) {
         return;
       }
+      const firstSelectedSig =
+        this.practiceSignalsSelectedSlots.size > 0
+          ? Array.from(this.practiceSignalsSelectedSlots).find((s) =>
+              enabled.some((p) => p.slotIndex === s)
+            ) ?? null
+          : null;
       const preferred =
         this.lastFocusedPracticePilotSlot !== null &&
         enabled.some((p) => p.slotIndex === this.lastFocusedPracticePilotSlot)
           ? this.lastFocusedPracticePilotSlot
-          : this.practiceSignalsSlot !== null &&
-              this.practiceSignalsSlot > 0 &&
-              enabled.some((p) => p.slotIndex === this.practiceSignalsSlot)
-            ? this.practiceSignalsSlot
+          : firstSelectedSig !== null
+            ? firstSelectedSig
             : enabled[0].slotIndex;
       this.lastFocusedPracticePilotSlot = preferred;
-      this.practiceSignalsSlot = preferred;
+      this.practiceSignalsInitialized = true;
+      this.practiceSignalsSelectedSlots.clear();
+      this.practiceSignalsSelectedSlots.add(preferred);
       this.lastSyncedLiveFocus = preferred;
       this.store.setLiveFocus(preferred);
     }
     if (this.store.liveFocus !== null) {
       this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-      if (this.practiceSignalsSlot !== 0) {
-        this.practiceSignalsSlot = this.store.liveFocus;
+      if (tab !== "signals" || !this.practiceSignalsInitialized || this.practiceSignalsSelectedSlots.size === 1) {
+        this.practiceSignalsInitialized = true;
+        this.practiceSignalsSelectedSlots.clear();
+        this.practiceSignalsSelectedSlots.add(this.store.liveFocus);
       }
     }
   }
@@ -817,12 +848,17 @@ export class PracticeView extends Component {
     if (nextTab === "overview") {
       if (this.store.liveFocus !== null) {
         this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-        this.practiceSignalsSlot = this.store.liveFocus;
+        if (!this.practiceSignalsInitialized || this.practiceSignalsSelectedSlots.size === 1) {
+          this.practiceSignalsInitialized = true;
+          this.practiceSignalsSelectedSlots.clear();
+          this.practiceSignalsSelectedSlots.add(this.store.liveFocus);
+        }
         this.store.setLiveFocus(null);
       }
     } else {
       this.ensureSinglePilotFocusForMobileTab(nextTab);
     }
+    this.pilotPicker?.refresh();
     if (nextTab === "pilots") {
       this.renderMobilePilotsPanel();
     } else if (nextTab === "track") {
@@ -978,40 +1014,40 @@ export class PracticeView extends Component {
       return;
     }
 
+    const sigPilotCheck = target.closest<HTMLElement>("[data-sig-pilot-check]");
+    if (sigPilotCheck && sigPilotCheck.closest("[data-slot='mobile-signals']")) {
+      e.stopPropagation();
+      const chkSlot = Number(sigPilotCheck.dataset.sigPilotCheck);
+      if (chkSlot > 0) {
+        this.togglePracticeSignalsSlotCheck(chkSlot);
+      }
+      return;
+    }
+
     const sigPilotBtn = target.closest<HTMLButtonElement>("[data-practice-sig-pilot]");
     if (sigPilotBtn) {
       const raw = sigPilotBtn.dataset.practiceSigPilot ?? "";
       const nextSlot = raw === "all" || raw === "0" ? 0 : Number(raw);
+      this.practiceSignalsInitialized = true;
+      this.practiceSignalsSelectedSlots.clear();
       if (nextSlot === 0) {
-        this.practiceSignalsSlot = 0;
         this.lastMobileSignalsSig = "";
-        this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
-          const active = btn.dataset.practiceSigPilot === "all";
-          btn.classList.toggle("is-active", active);
-          btn.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        this.practiceSignalsChart?.setMultiPilotSlots(
-          this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
-        );
         this.lastSyncedLiveFocus = null;
         if (this.store.liveFocus !== null) {
           this.store.setLiveFocus(null);
         }
       } else if (nextSlot > 0) {
         this.lastFocusedPracticePilotSlot = nextSlot;
-        this.practiceSignalsSlot = nextSlot;
+        this.practiceSignalsSelectedSlots.add(nextSlot);
         this.lastMobileSignalsSig = "";
-        this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
-          const active = btn.dataset.practiceSigPilot === String(nextSlot);
-          btn.classList.toggle("is-active", active);
-          btn.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        this.practiceSignalsChart?.setPilotSlotOverride(nextSlot);
         this.lastSyncedLiveFocus = nextSlot;
         if (this.store.liveFocus !== nextSlot) {
           this.store.setLiveFocus(nextSlot);
         }
       }
+      this.syncPracticeSignalsPilotBarDom();
+      this.applyPracticeSignalsToChart(this.practiceSignalsChart);
+      this.pilotPicker?.refresh();
       this.scrollTabButtonIntoStrip(sigPilotBtn);
       return;
     }
@@ -1788,6 +1824,16 @@ export class PracticeView extends Component {
   private handleKeyDown = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement | null;
     if (!t) return;
+
+    if (t.hasAttribute("data-sig-pilot-check") && (e.key === " " || e.key === "Enter")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const chkSlot = Number(t.dataset.sigPilotCheck);
+      if (chkSlot > 0) {
+        this.togglePracticeSignalsSlotCheck(chkSlot);
+      }
+      return;
+    }
 
     if (t instanceof HTMLInputElement && t.hasAttribute("data-session-name-input")) {
       const sid = t.dataset.sessionNameInput ?? "";
@@ -3804,6 +3850,100 @@ export class PracticeView extends Component {
     return candidates;
   }
 
+  private resolvePracticeSignalsSelectedSlots(
+    candidates = this.getPracticeSignalsCandidates()
+  ): number[] {
+    if (candidates.length === 0) return [];
+    for (const s of Array.from(this.practiceSignalsSelectedSlots)) {
+      if (!candidates.some((c) => c.slotIndex === s)) {
+        this.practiceSignalsSelectedSlots.delete(s);
+      }
+    }
+    if (!this.practiceSignalsInitialized) {
+      this.practiceSignalsInitialized = true;
+      const focusSlot = this.store.liveFocus;
+      const initSlot =
+        focusSlot !== null && candidates.some((c) => c.slotIndex === focusSlot)
+          ? focusSlot
+          : candidates[0].slotIndex;
+      this.practiceSignalsSelectedSlots.add(initSlot);
+    }
+    return candidates
+      .filter((c) => this.practiceSignalsSelectedSlots.has(c.slotIndex))
+      .map((c) => c.slotIndex);
+  }
+
+  private applyPracticeSignalsToChart(
+    chart: PilotRssiChart | null,
+    candidates = this.getPracticeSignalsCandidates()
+  ): void {
+    if (!chart || candidates.length === 0) return;
+    const selectedSlots = this.resolvePracticeSignalsSelectedSlots(candidates);
+    if (selectedSlots.length === 0) {
+      chart.setMultiPilotSlots(
+        candidates.map((c) => c.slotIndex),
+        true
+      );
+    } else if (selectedSlots.length === 1) {
+      chart.setPilotSlotOverride(selectedSlots[0]);
+    } else {
+      chart.setMultiPilotSlots(selectedSlots, false);
+    }
+  }
+
+  private syncPracticeSignalsPilotBarDom(): void {
+    const candidates = this.getPracticeSignalsCandidates();
+    const selectedSlots = this.resolvePracticeSignalsSelectedSlots(candidates);
+    const isAll = selectedSlots.length === 0;
+    const selSet = new Set(selectedSlots);
+    this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
+      const raw = btn.dataset.practiceSigPilot ?? "";
+      if (raw === "all") {
+        btn.classList.toggle("is-active", isAll);
+        btn.setAttribute("aria-selected", isAll ? "true" : "false");
+      } else {
+        const slot = Number(raw);
+        const isChecked = selSet.has(slot);
+        btn.classList.toggle("is-active", isChecked);
+        btn.classList.toggle("is-dim", !isAll && !isChecked);
+        btn.setAttribute("aria-selected", isChecked ? "true" : "false");
+        const chk = btn.querySelector<HTMLElement>("[data-sig-pilot-check]");
+        if (chk) {
+          chk.classList.toggle("is-checked", isChecked);
+          chk.setAttribute("aria-checked", isChecked ? "true" : "false");
+        }
+      }
+    });
+  }
+
+  private togglePracticeSignalsSlotCheck(slot: number): void {
+    const candidates = this.getPracticeSignalsCandidates();
+    if (!candidates.some((c) => c.slotIndex === slot)) return;
+    this.resolvePracticeSignalsSelectedSlots(candidates);
+    if (this.practiceSignalsSelectedSlots.has(slot)) {
+      this.practiceSignalsSelectedSlots.delete(slot);
+    } else {
+      this.practiceSignalsSelectedSlots.add(slot);
+    }
+    const selectedSlots = this.resolvePracticeSignalsSelectedSlots(candidates);
+    if (selectedSlots.length === 1) {
+      this.lastFocusedPracticePilotSlot = selectedSlots[0];
+      this.lastSyncedLiveFocus = selectedSlots[0];
+      if (this.store.liveFocus !== selectedSlots[0]) {
+        this.store.setLiveFocus(selectedSlots[0]);
+      }
+    } else {
+      this.lastSyncedLiveFocus = null;
+      if (this.store.liveFocus !== null) {
+        this.store.setLiveFocus(null);
+      }
+    }
+    this.lastMobileSignalsSig = "";
+    this.syncPracticeSignalsPilotBarDom();
+    this.applyPracticeSignalsToChart(this.practiceSignalsChart, candidates);
+    this.pilotPicker?.refresh();
+  }
+
   private renderMobileSignalsPanel(force = false): void {
     const host = this.slot("mobile-signals");
     if (this.activeTab !== "session") {
@@ -3817,34 +3957,20 @@ export class PracticeView extends Component {
       host.innerHTML = `<div class="rc-panel-body is-signals-body"><div class="note" style="padding:12px 4px">No pilots in this practice session yet.</div></div>`;
       return;
     }
-    const focusSlot = this.store.liveFocus;
-    if (this.practiceSignalsSlot === 0) {
-      // Explicit "All" pilots selected in Signals
-    } else if (
-      this.practiceSignalsSlot !== null &&
-      candidates.some((c) => c.slotIndex === this.practiceSignalsSlot)
-    ) {
-      // Keep user's explicit single-pilot selection
-    } else if (
-      focusSlot !== null &&
-      candidates.some((c) => c.slotIndex === focusSlot)
-    ) {
-      this.practiceSignalsSlot = focusSlot;
-    } else {
-      this.practiceSignalsSlot = candidates[0].slotIndex;
-    }
-    const selectedSlot = this.practiceSignalsSlot ?? candidates[0].slotIndex;
-    const applySignalsSelection = (chart: PilotRssiChart | null): void => {
-      if (!chart) return;
-      if (selectedSlot === 0) {
-        chart.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
-      } else {
-        chart.setPilotSlotOverride(selectedSlot);
-      }
-    };
-    const sig = `${selectedSlot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}:${pilotHasCustomThresholds(this.workspaceStore, c.slotIndex) ? 1 : 0}`).join("|")}`;
+    const selectedSlots = this.resolvePracticeSignalsSelectedSlots(candidates);
+    const isAllSelected = selectedSlots.length === 0;
+    const selectedSet = new Set(selectedSlots);
+    const focusedGateId = this.practiceSignalsChart?.focusedGateId ?? null;
+    const sig = `${selectedSlots.join(",")}:${focusedGateId ?? "all"}:${candidates
+      .map(
+        (c) =>
+          `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}:${
+            pilotHasCustomThresholds(this.workspaceStore, c.slotIndex, focusedGateId) ? 1 : 0
+          }`
+      )
+      .join("|")}`;
     if (!force && sig === this.lastMobileSignalsSig && host.querySelector("[data-practice-signals-chart]")) {
-      applySignalsSelection(this.practiceSignalsChart);
+      this.applyPracticeSignalsToChart(this.practiceSignalsChart, candidates);
       return;
     }
     this.lastMobileSignalsSig = sig;
@@ -3854,8 +3980,8 @@ export class PracticeView extends Component {
       <button
         type="button"
         role="tab"
-        aria-selected="${selectedSlot === 0 ? "true" : "false"}"
-        class="races-filter-pill rc-sig-pilot-pill ${selectedSlot === 0 ? "is-active" : ""}"
+        aria-selected="${isAllSelected ? "true" : "false"}"
+        class="races-filter-pill rc-sig-pilot-pill ${isAllSelected ? "is-active" : ""}"
         data-practice-sig-pilot="all"
       >
         <span class="dot channel-all-dot"></span>
@@ -3870,19 +3996,30 @@ export class PracticeView extends Component {
           ${allPilotBtnHtml}
           ${candidates
             .map((c) => {
-              const hasCustom = pilotHasCustomThresholds(this.workspaceStore, c.slotIndex);
+              const isChecked = selectedSet.has(c.slotIndex);
+              const isDim = !isAllSelected && !isChecked;
+              const hasCustom = pilotHasCustomThresholds(this.workspaceStore, c.slotIndex, focusedGateId);
               return `
                 <button
                   type="button"
                   role="tab"
-                  aria-selected="${c.slotIndex === selectedSlot ? "true" : "false"}"
-                  class="races-filter-pill rc-sig-pilot-pill ${c.slotIndex === selectedSlot ? "is-active" : ""}"
+                  aria-selected="${isChecked ? "true" : "false"}"
+                  class="races-filter-pill rc-sig-pilot-pill ${isChecked ? "is-active" : ""} ${isDim ? "is-dim" : ""}"
                   data-practice-sig-pilot="${c.slotIndex}"
                   style="--c:${esc(c.color)}"
                 >
+                  <span
+                    class="practice-sector-checkbox sig-pilot-check ${isChecked ? "is-checked" : ""}"
+                    data-sig-pilot-check="${c.slotIndex}"
+                    role="checkbox"
+                    aria-checked="${isChecked}"
+                    tabindex="0"
+                    title="${isChecked ? `Hide ${esc(c.callsign)} trace` : `Overlay ${esc(c.callsign)} trace`}"
+                    aria-label="Toggle ${esc(c.callsign)} trace"
+                  ></span>
                   <span class="dot" style="--c:${esc(c.color)}"></span>
                   <span>${esc(c.callsign)}</span>
-                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
+                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(12)}</span>` : ""}
                   ${c.channelLabel ? `<span class="mono note">${esc(c.channelLabel)}</span>` : ""}
                 </button>`;
             })
@@ -3915,12 +4052,19 @@ export class PracticeView extends Component {
         this.practiceSignalsChart = new PilotRssiChart(
           this.practiceSignalsChartEl,
           this.workspaceStore,
-          this.scopedApi
+          this.scopedApi,
+          {
+            onFocusGateChange: () => {
+              this.lastMobileSignalsSig = "";
+              this.renderMobileSignalsPanel(true);
+              this.pilotPicker?.refresh();
+            },
+          }
         );
       } else {
         chartHost.appendChild(this.practiceSignalsChartEl);
       }
-      applySignalsSelection(this.practiceSignalsChart);
+      this.applyPracticeSignalsToChart(this.practiceSignalsChart, candidates);
     }
     fitScheduleLineups(host);
   }

@@ -15,6 +15,10 @@ export interface PilotPickerOptions {
   includeAll?: boolean;
   /** Optional predicate to display a custom-threshold pencil icon next to customized pilot chips. */
   hasCustomBadge?: (slotIndex: number) => boolean;
+  /** Optional multi-select checkbox mode (used on Signals). */
+  showCheckboxes?: () => boolean;
+  isSlotChecked?: (slotIndex: number) => boolean;
+  onToggleCheck?: (slotIndex: number) => void;
 }
 
 /** Row of pilot chips. Used by the live view (with "All") and pilot analysis. */
@@ -34,6 +38,9 @@ export class PilotPicker extends Component {
       onSelect: opts?.onSelect ?? ((slot) => slot !== null && store.selectPilot(slot)),
       includeAll: opts?.includeAll ?? false,
       hasCustomBadge: opts?.hasCustomBadge,
+      showCheckboxes: opts?.showCheckboxes,
+      isSlotChecked: opts?.isSlotChecked,
+      onToggleCheck: opts?.onToggleCheck,
     };
     el.classList.add("pilot-picker-shell");
     el.innerHTML = `
@@ -180,6 +187,15 @@ export class PilotPicker extends Component {
         e.stopPropagation();
         return;
       }
+      const chk = (e.target as HTMLElement).closest<HTMLElement>("[data-sig-pilot-check]");
+      if (chk) {
+        e.stopPropagation();
+        const slot = Number(chk.dataset.sigPilotCheck);
+        if (slot > 0) {
+          this.opts.onToggleCheck?.(slot);
+        }
+        return;
+      }
       const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-pilot]");
       if (!chip) return;
       const v = chip.dataset.pilot;
@@ -240,31 +256,46 @@ export class PilotPicker extends Component {
     this.el.classList.toggle("can-scroll-right", canRight);
   }
 
+  public refresh(): void {
+    this.render();
+  }
+
   private render(): void {
     const selected = this.opts.value();
     const enabled = this.store.enabledPilots;
+    const withChecks = Boolean(this.opts.showCheckboxes?.());
+    const checkedSlots = withChecks
+      ? enabled.filter((p) => Boolean(this.opts.isSlotChecked?.(p.slotIndex))).map((p) => p.slotIndex)
+      : [];
     const customMask = enabled
       .map((p) => (this.opts.hasCustomBadge?.(p.slotIndex) ? "1" : "0"))
       .join("");
-    const structureSig = `${this.opts.includeAll ? "all|" : ""}${enabled.map((p) => p.slotIndex).join(",")}|${customMask}`;
+    const structureSig = `${this.opts.includeAll ? "all|" : ""}${withChecks ? `chk:${checkedSlots.join(",")}|` : ""}${enabled.map((p) => p.slotIndex).join(",")}|${customMask}`;
 
     if (structureSig !== this.renderedStructureSig) {
       this.renderedStructureSig = structureSig;
+      const isAllActive = withChecks ? checkedSlots.length === 0 : selected === null;
       const all = this.opts.includeAll
-        ? `<button class="pilot-chip pilot-chip-all ${selected === null ? "is-active" : ""}" role="tab"
-             aria-selected="${selected === null}" data-pilot="all">
+        ? `<button class="pilot-chip pilot-chip-all ${isAllActive ? "is-active" : ""}" role="tab"
+             aria-selected="${isAllActive}" data-pilot="all">
              <span class="pilot-chip-name">All</span>
            </button>`
         : "";
       const pilots = enabled
         .map((p) => {
-          const active = p.slotIndex === selected;
+          const isChecked = withChecks ? checkedSlots.includes(p.slotIndex) : p.slotIndex === selected;
+          const active = isChecked;
+          const dim = withChecks && !isAllActive && !isChecked;
           const s = practiceStats(this.store, p);
           const laps = s.laps.length;
           const chLabel = p.channel > 0 ? formatBandChannelShort(p.band, p.channel) : "";
           const hasCustom = Boolean(this.opts.hasCustomBadge?.(p.slotIndex));
+          const checkHtml = withChecks
+            ? `<span class="practice-sector-checkbox sig-pilot-check ${isChecked ? "is-checked" : ""}" data-sig-pilot-check="${p.slotIndex}" role="checkbox" aria-checked="${isChecked}" tabindex="0" title="${isChecked ? `Hide ${esc(p.callsign)} trace` : `Overlay ${esc(p.callsign)} trace`}" aria-label="Toggle ${esc(p.callsign)} trace"></span>`
+            : "";
           return `
-            <button class="pilot-chip ${active ? "is-active" : ""} ${s.onTrack ? "is-live" : ""}" role="tab" aria-selected="${active}" data-pilot="${p.slotIndex}" data-analytics-pilot-pill="${p.slotIndex}" style="--c:${p.color}">
+            <button class="pilot-chip ${active ? "is-active" : ""} ${dim ? "is-dim" : ""} ${s.onTrack ? "is-live" : ""}" role="tab" aria-selected="${active}" data-pilot="${p.slotIndex}" data-analytics-pilot-pill="${p.slotIndex}" style="--c:${p.color}">
+              ${checkHtml}
               <span class="dot ${s.onTrack ? "is-live" : ""}"></span>
               <span class="pilot-chip-name">${esc(p.callsign)}</span>
               ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
@@ -278,9 +309,9 @@ export class PilotPicker extends Component {
       return;
     }
 
+    const isAll = withChecks ? checkedSlots.length === 0 : selected === null;
     const allBtn = this.trackEl.querySelector<HTMLButtonElement>('button[data-pilot="all"]');
     if (allBtn) {
-      const isAll = selected === null;
       allBtn.classList.toggle("is-active", isAll);
       allBtn.setAttribute("aria-selected", String(isAll));
     }
@@ -288,11 +319,13 @@ export class PilotPicker extends Component {
     for (const p of enabled) {
       const btn = this.trackEl.querySelector<HTMLButtonElement>(`button[data-pilot="${p.slotIndex}"]`);
       if (!btn) continue;
-      const active = p.slotIndex === selected;
+      const active = withChecks ? checkedSlots.includes(p.slotIndex) : p.slotIndex === selected;
+      const dim = withChecks && !isAll && !active;
       const s = practiceStats(this.store, p);
       const laps = s.laps.length;
       const chLabel = p.channel > 0 ? formatBandChannelShort(p.band, p.channel) : "";
       btn.classList.toggle("is-active", active);
+      btn.classList.toggle("is-dim", dim);
       btn.classList.toggle("is-live", s.onTrack);
       btn.setAttribute("aria-selected", String(active));
       btn.style.setProperty("--c", p.color);

@@ -4279,12 +4279,13 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     location.hash = "#/practice/indoor-whoop-pack";
     const p1 = makePilot(9, { callsign: "FPV6", band: 1, channel: 1, frequencyMhz: 5658, color: "#38bdf8" });
     const p2 = makePilot(12, { callsign: "Ricky", band: 1, channel: 8, frequencyMhz: 5917, color: "#f59e0b" });
+    const p3 = makePilot(15, { callsign: "Faerry", band: 1, channel: 4, frequencyMhz: 5769, color: "#a3e635" });
     const g1 = makeGate(1, {
       name: "H1",
       timerLabel: "H1",
       role: "START_FINISH",
-      enterThresholds: [-55, -57],
-      exitThresholds: [-76, -62],
+      enterThresholds: [-55, -57, -56],
+      exitThresholds: [-76, -62, -66],
     });
     const sess = makePracticeSession("indoor-pack", {
       name: "Indoor Whoop Pack",
@@ -4292,6 +4293,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       pilots: [
         { slotIndex: 9, callsign: "FPV6", color: "#38bdf8", band: 1, channel: 1, frequencyMhz: 5658 },
         { slotIndex: 12, callsign: "Ricky", color: "#f59e0b", band: 1, channel: 8, frequencyMhz: 5917 },
+        { slotIndex: 15, callsign: "Faerry", color: "#a3e635", band: 1, channel: 4, frequencyMhz: 5769 },
       ],
       trackInitialized: true,
       trackSnapshot: [g1],
@@ -4307,7 +4309,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     const store = makeStore();
     store.hydrate({
       ...storeSnapshotFrom(store),
-      pilots: [p1, p2],
+      pilots: [p1, p2, p3],
       gates: [g1],
       crossings: sess.crossings,
       filtered: sess.filtered ?? [],
@@ -4361,12 +4363,12 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(chartRef().isMultiPilotMode).toBe(false);
       expect(chartRef().activePilotSlot).toBe(12);
 
-      // Switch back to All, focus H1, and drag Enter WHILE LIVE (without pausing or unlocking!) -> overrides BOTH FPV6 (9) and Ricky (12)!
+      // Switch back to All, focus H1, and drag Enter WHILE LIVE (without pausing or unlocking!) -> overrides ALL pilots (slotIndex=0)!
       sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="all"]')!.click();
       await flushMicrotasks();
       sigHost.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')!.click();
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
-      expect(sigHost.textContent ?? "").toContain("H1 (All 2 pilots): Enter -");
+      expect(sigHost.textContent ?? "").toContain("H1 (All 3 pilots): Enter -");
       expect((chartRef() as unknown as { endUs: number | null }).endUs).toBeNull();
       const enterTag = chartRef().tags.find((t) => t.gateId === 1 && t.kind === "enter")!;
       expect(enterTag).toBeDefined();
@@ -4386,6 +4388,40 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(updates.length).toBe(1);
       expect(updates[0]!.slotIndex).toBe(0); // Gate-wide All pilots!
 
+      // Check 2 specific pilots via their left-of-dot checkboxes (FPV6=9 and Ricky=12, leaving Faerry=15 unchecked)
+      const check9 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="9"] [data-sig-pilot-check="9"]')!;
+      const dot9 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="9"] .dot')!;
+      expect(check9).not.toBeNull();
+      expect(dot9).not.toBeNull();
+      // Checkbox sits strictly to the left of the colored dot when visible
+      const check9Rect = check9.getBoundingClientRect();
+      const dot9Rect = dot9.getBoundingClientRect();
+      if (check9Rect.width > 0) {
+        expect(check9Rect.right <= dot9Rect.left).toBe(true);
+      }
+      check9.click();
+      await flushMicrotasks();
+      const check12 = sigHost.querySelector<HTMLElement>('[data-practice-sig-pilot="12"] [data-sig-pilot-check="12"]')!;
+      check12.click();
+      await flushMicrotasks();
+      expect(chartRef().isMultiPilotMode).toBe(true);
+      expect(sigHost.textContent ?? "").toContain("H1 (2 selected pilots): Enter -");
+
+      // Drag Enter while those 2 pilots are checked -> updates ONLY slotIndex 9 and 12 (NOT 0 and NOT 15)!
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      const subsetTag = chartRef().tags.find((t) => t.gateId === 1 && t.kind === "enter")!;
+      const subsetBefore = calls.filter((c) => c.method === "setGateThresholds").length;
+      const sx = subsetTag.x + subsetTag.w * 0.5;
+      const sy = subsetTag.y + 9;
+      chartBox.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: cRect.left + sx, clientY: cRect.top + sy, pointerId: 22, pointerType: "mouse" }));
+      chartBox.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: cRect.left + sx, clientY: cRect.top + sy - 18, pointerId: 22, pointerType: "mouse" }));
+      chartBox.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cRect.left + sx, clientY: cRect.top + sy - 18, pointerId: 22, pointerType: "mouse" }));
+      await flushMicrotasks();
+      const subsetCalls = calls.filter((c) => c.method === "setGateThresholds");
+      expect(subsetCalls.length).toBe(subsetBefore + 1);
+      const subsetUpdates = subsetCalls[subsetCalls.length - 1]!.args[0] as Array<{ slotIndex: number; enterDbm: number }>;
+      expect(subsetUpdates.map((u) => u.slotIndex)).toEqual([9, 12]);
+
       // Simulate server snapshot with Global (-44 / -58) + Ricky (slot 12, pos 1) customized (-50 / -62):
       // Ricky's pilot pill shows `.sig-pilot-custom-icon` pencil, FPV6 does NOT, and Ricky's view offers "Reset to All"!
       const g1Custom = makeGate(1, {
@@ -4395,14 +4431,14 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
         globalEnterThreshold: -44,
         globalExitThreshold: -58,
         globalThresholdsPinned: true,
-        enterThresholds: [0, -50],
-        exitThresholds: [0, -62],
-        pilotCustomThresholds: [false, true],
+        enterThresholds: [0, -50, 0],
+        exitThresholds: [0, -62, 0],
+        pilotCustomThresholds: [false, true, false],
       });
       sess.trackSnapshot = [g1Custom];
       store.hydrate({
         ...storeSnapshotFrom(store),
-        pilots: [p1, p2],
+        pilots: [p1, p2, p3],
         gates: [g1Custom],
         crossings: sess.crossings,
         filtered: sess.filtered ?? [],

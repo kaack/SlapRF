@@ -796,7 +796,8 @@ export class RacesView extends Component {
   private mobileControlView: "live" | "queue" | "schedule" | "standings" | "signals" = "live";
   private raceSignalsChart: PilotRssiChart | null = null;
   private raceSignalsChartEl: HTMLElement | null = null;
-  private raceSignalsSlot: number | null = null;
+  private raceSignalsInitializedKey = "";
+  private readonly raceSignalsSelectedSlots = new Set<number>();
   private raceTrackView: ScopedTrackWorkspace | null = null;
   private raceTrackEl: HTMLElement | null = null;
   private raceTrackKey = "";
@@ -2449,22 +2450,67 @@ export class RacesView extends Component {
     return candidates;
   }
 
-  private resolveRaceSignalsSlot(race: RaceTournamentState): number | null {
+  private resolveRaceSignalsSelectedSlots(race: RaceTournamentState): number[] | null {
     const candidates = this.getRaceSignalsCandidates(race);
     if (candidates.length === 0) {
       return null;
     }
-    if (this.raceSignalsSlot === 0) {
-      return 0;
+    const raceKey = race.raceId ?? "__default__";
+    for (const s of Array.from(this.raceSignalsSelectedSlots)) {
+      if (!candidates.some((c) => c.slotIndex === s)) {
+        this.raceSignalsSelectedSlots.delete(s);
+      }
     }
-    if (
-      typeof this.raceSignalsSlot === "number" &&
-      candidates.some((c) => c.slotIndex === this.raceSignalsSlot)
-    ) {
-      return this.raceSignalsSlot;
+    if (this.raceSignalsInitializedKey !== raceKey) {
+      this.raceSignalsInitializedKey = raceKey;
+      this.raceSignalsSelectedSlots.clear();
+      this.raceSignalsSelectedSlots.add(candidates[0].slotIndex);
     }
-    this.raceSignalsSlot = candidates[0].slotIndex;
-    return this.raceSignalsSlot;
+    return candidates
+      .filter((c) => this.raceSignalsSelectedSlots.has(c.slotIndex))
+      .map((c) => c.slotIndex);
+  }
+
+  private applyRaceSignalsToChart(
+    chart: PilotRssiChart | null,
+    candidates: Array<{ slotIndex: number }>,
+    selectedSlots: number[]
+  ): void {
+    if (!chart || candidates.length === 0) return;
+    if (selectedSlots.length === 0) {
+      chart.setMultiPilotSlots(
+        candidates.map((c) => c.slotIndex),
+        true
+      );
+    } else if (selectedSlots.length === 1) {
+      chart.setPilotSlotOverride(selectedSlots[0]);
+    } else {
+      chart.setMultiPilotSlots(selectedSlots, false);
+    }
+  }
+
+  private syncRaceSignalsPilotBarDom(race: RaceTournamentState): void {
+    const selectedSlots = this.resolveRaceSignalsSelectedSlots(race) ?? [];
+    const isAll = selectedSlots.length === 0;
+    const selSet = new Set(selectedSlots);
+    this.el.querySelectorAll<HTMLElement>("[data-race-sig-pilot]").forEach((btn) => {
+      const raw = btn.dataset.raceSigPilot ?? "";
+      if (raw === "all") {
+        btn.classList.toggle("is-active", isAll);
+        btn.setAttribute("aria-selected", isAll ? "true" : "false");
+      } else {
+        const slot = Number(raw);
+        const isChecked = selSet.has(slot);
+        btn.classList.toggle("is-active", isChecked);
+        btn.classList.toggle("is-dim", !isAll && !isChecked);
+        btn.setAttribute("aria-selected", isChecked ? "true" : "false");
+        const chk = btn.querySelector<HTMLElement>("[data-sig-pilot-check]");
+        if (chk) {
+          chk.classList.toggle("is-checked", isChecked);
+          chk.setAttribute("aria-checked", isChecked ? "true" : "false");
+        }
+      }
+    });
   }
 
   private syncRaceSignalsChartDom(): void {
@@ -2475,19 +2521,19 @@ export class RacesView extends Component {
       !isSignalsPaneVisible
     ) {
       this.disposeRaceSignalsChart();
-    this.disposeRaceTrackView();
-    this.disposeRaceAnalyticsView();
-    this.dirOpenMenuRaceId = "";
+      this.disposeRaceTrackView();
+      this.disposeRaceAnalyticsView();
+      this.dirOpenMenuRaceId = "";
       return;
     }
     const race = this.currentRace;
-    const slot = this.resolveRaceSignalsSlot(race);
+    const selectedSlots = this.resolveRaceSignalsSelectedSlots(race);
     const host = this.el.querySelector<HTMLElement>("[data-race-signals-chart]");
-    if (!host || slot === null) {
+    if (!host || selectedSlots === null) {
       this.disposeRaceSignalsChart();
-    this.disposeRaceTrackView();
-    this.disposeRaceAnalyticsView();
-    this.dirOpenMenuRaceId = "";
+      this.disposeRaceTrackView();
+      this.disposeRaceAnalyticsView();
+      this.dirOpenMenuRaceId = "";
       return;
     }
     if (!this.raceSignalsChart || !this.raceSignalsChartEl) {
@@ -2501,6 +2547,12 @@ export class RacesView extends Component {
         this.raceScopedApi,
         {
           contextMode: "race",
+          onFocusGateChange: () => {
+            if (this.activeTab === "control" && this.mobileControlView === "signals") {
+              this.lastSig = "";
+              this.render();
+            }
+          },
         }
       );
     } else if (this.raceSignalsChartEl.parentElement !== host) {
@@ -2508,12 +2560,8 @@ export class RacesView extends Component {
       host.appendChild(this.raceSignalsChartEl);
     }
     const candidates = this.getRaceSignalsCandidates(race);
-    if (slot === 0) {
-      this.raceSignalsChart.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
-    } else {
-      this.raceSignalsChart.setPilotSlotOverride(slot);
-    }
-    this.lastRaceSignalsMountSig = `${race.raceId ?? ""}:${slot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
+    this.applyRaceSignalsToChart(this.raceSignalsChart, candidates, selectedSlots);
+    this.lastRaceSignalsMountSig = `${race.raceId ?? ""}:${selectedSlots.join(",")}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
   }
 
   private renderPanelById(race: RaceTournamentState, panelId: AnyCanvasPanelId): string {
@@ -3388,7 +3436,8 @@ export class RacesView extends Component {
       this.showSetupViewIntro ? 1 : 0,
       this.isMobileViewport() ? 1 : 0,
       this.reviewSelectedHeatId,
-      this.raceSignalsSlot ?? -1,
+      (this.resolveRaceSignalsSelectedSlots(race) ?? []).join(","),
+      this.raceSignalsChart?.focusedGateId ?? "all",
       this.raceWorkspaceStore.nodes
         .map((n) => `${n.gateId}:${(n.pilotCustomThresholds ?? []).map((b) => (b ? 1 : 0)).join("")}`)
         .join(","),
@@ -5304,6 +5353,15 @@ export class RacesView extends Component {
       return;
     }
     const t = e.target as HTMLElement | null;
+    if (t && t.hasAttribute("data-sig-pilot-check") && (e.key === " " || e.key === "Enter")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const chkSlot = Number(t.dataset.sigPilotCheck);
+      if (chkSlot > 0) {
+        this.toggleRaceSignalsSlotCheck(chkSlot);
+      }
+      return;
+    }
     if (!(t instanceof HTMLInputElement)) return;
     if (e.key === "Escape") {
       if (t.dataset.raceNameInput) {
@@ -6051,27 +6109,32 @@ export class RacesView extends Component {
       return;
     }
 
+    const sigPilotCheck = target.closest<HTMLElement>("[data-sig-pilot-check]");
+    if (sigPilotCheck) {
+      e.stopPropagation();
+      const chkSlot = Number(sigPilotCheck.dataset.sigPilotCheck);
+      if (chkSlot > 0) {
+        this.toggleRaceSignalsSlotCheck(chkSlot);
+      }
+      return;
+    }
+
     const sigPilotBtn = target.closest<HTMLButtonElement>("[data-race-sig-pilot]");
     if (sigPilotBtn) {
       const raw = sigPilotBtn.dataset.raceSigPilot ?? "";
       const nextSel: number | null = raw === "all" || raw === "0" ? 0 : Number(raw) > 0 ? Number(raw) : null;
       if (nextSel !== null) {
-        this.raceSignalsSlot = nextSel;
-        this.el.querySelectorAll<HTMLElement>("[data-race-sig-pilot]").forEach((btn) => {
-          const active =
-            nextSel === 0
-              ? btn.dataset.raceSigPilot === "all"
-              : btn.dataset.raceSigPilot === String(nextSel);
-          btn.classList.toggle("is-active", active);
-          btn.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        const candidates = this.getRaceSignalsCandidates(this.currentRace);
-        if (nextSel === 0) {
-          this.raceSignalsChart?.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
-        } else {
-          this.raceSignalsChart?.setPilotSlotOverride(nextSel);
+        const race = this.currentRace;
+        this.raceSignalsInitializedKey = race.raceId ?? "__default__";
+        this.raceSignalsSelectedSlots.clear();
+        if (nextSel > 0) {
+          this.raceSignalsSelectedSlots.add(nextSel);
         }
-        this.lastRaceSignalsMountSig = `${this.currentRace.raceId ?? ""}:${nextSel}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
+        this.syncRaceSignalsPilotBarDom(race);
+        const candidates = this.getRaceSignalsCandidates(race);
+        const selectedSlots = this.resolveRaceSignalsSelectedSlots(race) ?? [];
+        this.applyRaceSignalsToChart(this.raceSignalsChart, candidates, selectedSlots);
+        this.lastRaceSignalsMountSig = `${race.raceId ?? ""}:${selectedSlots.join(",")}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
         this.syncLastSig();
       }
       this.scrollTabButtonIntoStrip(sigPilotBtn);
@@ -10613,8 +10676,28 @@ export class RacesView extends Component {
       </section>`;
   }
 
+  private toggleRaceSignalsSlotCheck(slot: number): void {
+    const race = this.currentRace;
+    const candidates = this.getRaceSignalsCandidates(race);
+    if (!candidates.some((c) => c.slotIndex === slot)) return;
+    this.resolveRaceSignalsSelectedSlots(race);
+    if (this.raceSignalsSelectedSlots.has(slot)) {
+      this.raceSignalsSelectedSlots.delete(slot);
+    } else {
+      this.raceSignalsSelectedSlots.add(slot);
+    }
+    this.syncRaceSignalsPilotBarDom(race);
+    const selectedSlots = this.resolveRaceSignalsSelectedSlots(race) ?? [];
+    this.applyRaceSignalsToChart(this.raceSignalsChart, candidates, selectedSlots);
+    this.lastRaceSignalsMountSig = `${race.raceId ?? ""}:${selectedSlots.join(",")}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
+    this.syncLastSig();
+  }
+
   private renderControlSignalsPanel(race: RaceTournamentState): string {
-    const selectedSlot = this.resolveRaceSignalsSlot(race);
+    const selectedSlots = this.resolveRaceSignalsSelectedSlots(race) ?? [];
+    const isAllSelected = selectedSlots.length === 0;
+    const selectedSet = new Set(selectedSlots);
+    const focusedGateId = this.raceSignalsChart?.focusedGateId ?? null;
     const candidates = this.getRaceSignalsCandidates(race);
 
     const mobilePilotPickerHtml =
@@ -10625,9 +10708,9 @@ export class RacesView extends Component {
               <div class="pilot-picker sched-lineup" role="tablist" aria-label="Select pilot signal trace" data-fit-lineup>
                 <button
                   type="button"
-                  class="pilot-chip ${selectedSlot === 0 ? "is-active" : ""}"
+                  class="pilot-chip ${isAllSelected ? "is-active" : ""}"
                   role="tab"
-                  aria-selected="${selectedSlot === 0 ? "true" : "false"}"
+                  aria-selected="${isAllSelected ? "true" : "false"}"
                   data-race-sig-pilot="all"
                 >
                   <span class="dot channel-all-dot"></span>
@@ -10636,16 +10719,31 @@ export class RacesView extends Component {
                 </button>
                 ${candidates
                   .map((c) => {
-                    const hasCustom = pilotHasCustomThresholds(this.raceWorkspaceStore, c.slotIndex);
+                    const isChecked = selectedSet.has(c.slotIndex);
+                    const isDim = !isAllSelected && !isChecked;
+                    const hasCustom = pilotHasCustomThresholds(
+                      this.raceWorkspaceStore,
+                      c.slotIndex,
+                      focusedGateId
+                    );
                     return `
                   <button
                     type="button"
-                    class="pilot-chip ${c.slotIndex === selectedSlot ? "is-active" : ""}"
+                    class="pilot-chip ${isChecked ? "is-active" : ""} ${isDim ? "is-dim" : ""}"
                     role="tab"
-                    aria-selected="${c.slotIndex === selectedSlot ? "true" : "false"}"
+                    aria-selected="${isChecked ? "true" : "false"}"
                     data-race-sig-pilot="${c.slotIndex}"
                     style="--c:${c.color}"
                   >
+                    <span
+                      class="practice-sector-checkbox sig-pilot-check ${isChecked ? "is-checked" : ""}"
+                      data-sig-pilot-check="${c.slotIndex}"
+                      role="checkbox"
+                      aria-checked="${isChecked}"
+                      tabindex="0"
+                      title="${isChecked ? `Hide ${esc(c.callsign)} trace` : `Overlay ${esc(c.callsign)} trace`}"
+                      aria-label="Toggle ${esc(c.callsign)} trace"
+                    ></span>
                     <span class="dot" style="--c:${c.color}"></span>
                     <span class="pilot-chip-name">${esc(c.callsign)}</span>
                     ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
@@ -10667,8 +10765,8 @@ export class RacesView extends Component {
               <button
                 type="button"
                 role="tab"
-                aria-selected="${selectedSlot === 0 ? "true" : "false"}"
-                class="races-filter-pill rc-sig-pilot-pill ${selectedSlot === 0 ? "is-active" : ""}"
+                aria-selected="${isAllSelected ? "true" : "false"}"
+                class="races-filter-pill rc-sig-pilot-pill ${isAllSelected ? "is-active" : ""}"
                 data-race-sig-pilot="all"
               >
                 <span class="dot channel-all-dot"></span>
@@ -10677,19 +10775,34 @@ export class RacesView extends Component {
               </button>
               ${candidates
                 .map((c) => {
-                  const hasCustom = pilotHasCustomThresholds(this.raceWorkspaceStore, c.slotIndex);
+                  const isChecked = selectedSet.has(c.slotIndex);
+                  const isDim = !isAllSelected && !isChecked;
+                  const hasCustom = pilotHasCustomThresholds(
+                    this.raceWorkspaceStore,
+                    c.slotIndex,
+                    focusedGateId
+                  );
                   return `
                 <button
                   type="button"
                   role="tab"
-                  aria-selected="${c.slotIndex === selectedSlot ? "true" : "false"}"
-                  class="races-filter-pill rc-sig-pilot-pill ${c.slotIndex === selectedSlot ? "is-active" : ""}"
+                  aria-selected="${isChecked ? "true" : "false"}"
+                  class="races-filter-pill rc-sig-pilot-pill ${isChecked ? "is-active" : ""} ${isDim ? "is-dim" : ""}"
                   data-race-sig-pilot="${c.slotIndex}"
                   style="--c:${c.color}"
                 >
+                  <span
+                    class="practice-sector-checkbox sig-pilot-check ${isChecked ? "is-checked" : ""}"
+                    data-sig-pilot-check="${c.slotIndex}"
+                    role="checkbox"
+                    aria-checked="${isChecked}"
+                    tabindex="0"
+                    title="${isChecked ? `Hide ${esc(c.callsign)} trace` : `Overlay ${esc(c.callsign)} trace`}"
+                    aria-label="Toggle ${esc(c.callsign)} trace"
+                  ></span>
                   <span class="dot" style="--c:${c.color}"></span>
                   <span>${esc(c.callsign)}</span>
-                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(11)}</span>` : ""}
+                  ${hasCustom ? `<span class="sig-pilot-custom-icon" title="Custom Enter / Exit thresholds" aria-label="Custom thresholds">${icons.pencil(12)}</span>` : ""}
                   ${c.channelLabel ? `<span class="mono note">${esc(c.channelLabel)}</span>` : ""}
                 </button>`;
                 })
