@@ -2453,6 +2453,9 @@ export class RacesView extends Component {
     if (candidates.length === 0) {
       return null;
     }
+    if (this.raceSignalsSlot === 0) {
+      return 0;
+    }
     if (
       typeof this.raceSignalsSlot === "number" &&
       candidates.some((c) => c.slotIndex === this.raceSignalsSlot)
@@ -2503,8 +2506,12 @@ export class RacesView extends Component {
       host.innerHTML = "";
       host.appendChild(this.raceSignalsChartEl);
     }
-    this.raceSignalsChart.setPilotSlotOverride(slot);
     const candidates = this.getRaceSignalsCandidates(race);
+    if (slot === 0) {
+      this.raceSignalsChart.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
+    } else {
+      this.raceSignalsChart.setPilotSlotOverride(slot);
+    }
     this.lastRaceSignalsMountSig = `${race.raceId ?? ""}:${slot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
   }
 
@@ -3380,7 +3387,7 @@ export class RacesView extends Component {
       this.showSetupViewIntro ? 1 : 0,
       this.isMobileViewport() ? 1 : 0,
       this.reviewSelectedHeatId,
-      this.raceSignalsSlot ?? 0,
+      this.raceSignalsSlot ?? -1,
       this.attendanceExpanded ? 1 : 0,
       this.showWalkUpForm ? 1 : 0,
       this.lifecyclePrompt,
@@ -6043,15 +6050,24 @@ export class RacesView extends Component {
     const sigPilotBtn = target.closest<HTMLButtonElement>("[data-race-sig-pilot]");
     if (sigPilotBtn) {
       const raw = sigPilotBtn.dataset.raceSigPilot ?? "";
-      const nextSel: number | null = Number(raw) > 0 ? Number(raw) : null;
+      const nextSel: number | null = raw === "all" || raw === "0" ? 0 : Number(raw) > 0 ? Number(raw) : null;
       if (nextSel !== null && this.raceSignalsSlot !== nextSel) {
         this.raceSignalsSlot = nextSel;
         this.el.querySelectorAll<HTMLElement>("[data-race-sig-pilot]").forEach((btn) => {
-          const active = btn.dataset.raceSigPilot === String(nextSel);
+          const active =
+            nextSel === 0
+              ? btn.dataset.raceSigPilot === "all"
+              : btn.dataset.raceSigPilot === String(nextSel);
           btn.classList.toggle("is-active", active);
           btn.setAttribute("aria-selected", active ? "true" : "false");
         });
-        this.raceSignalsChart?.setPilotSlotOverride(nextSel);
+        if (nextSel === 0) {
+          this.raceSignalsChart?.setMultiPilotSlots(
+            this.getRaceSignalsCandidates(this.currentRace).map((c) => c.slotIndex)
+          );
+        } else {
+          this.raceSignalsChart?.setPilotSlotOverride(nextSel);
+        }
         this.syncLastSig();
       }
       this.scrollTabButtonIntoStrip(sigPilotBtn);
@@ -10603,6 +10619,17 @@ export class RacesView extends Component {
             <div class="pilot-picker-shell sched-lineup-wrap">
               <button type="button" class="pilot-picker-cue sched-lineup-cue is-left" data-lineup-scroll="-1" aria-label="Scroll pilots left" title="More pilots left" hidden>${icons.chevronLeft(14)}</button>
               <div class="pilot-picker sched-lineup" role="tablist" aria-label="Select pilot signal trace" data-fit-lineup>
+                <button
+                  type="button"
+                  class="pilot-chip ${selectedSlot === 0 ? "is-active" : ""}"
+                  role="tab"
+                  aria-selected="${selectedSlot === 0 ? "true" : "false"}"
+                  data-race-sig-pilot="all"
+                >
+                  <span class="dot channel-all-dot"></span>
+                  <span class="pilot-chip-name">All</span>
+                  <span class="pilot-chip-chan mono">${candidates.length}</span>
+                </button>
                 ${candidates
                   .map(
                     (c) => `
@@ -10631,11 +10658,24 @@ export class RacesView extends Component {
         ? `<div class="sched-lineup-wrap rc-signals-pilot-wrap">
             <button type="button" class="sched-lineup-cue is-left" data-lineup-scroll="-1" aria-label="Scroll pilots left" title="Scroll left" hidden>${icons.chevronLeft(13)}</button>
             <div class="rc-signals-pilot-bar sched-lineup" role="tablist" aria-label="Select pilot signal trace" data-fit-lineup>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${selectedSlot === 0 ? "true" : "false"}"
+                class="races-filter-pill rc-sig-pilot-pill ${selectedSlot === 0 ? "is-active" : ""}"
+                data-race-sig-pilot="all"
+              >
+                <span class="dot channel-all-dot"></span>
+                <span>All</span>
+                <span class="mono note">${candidates.length}</span>
+              </button>
               ${candidates
                 .map(
                   (c) => `
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected="${c.slotIndex === selectedSlot ? "true" : "false"}"
                   class="races-filter-pill rc-sig-pilot-pill ${c.slotIndex === selectedSlot ? "is-active" : ""}"
                   data-race-sig-pilot="${c.slotIndex}"
                   style="--c:${c.color}"

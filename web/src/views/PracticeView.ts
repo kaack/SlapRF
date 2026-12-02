@@ -207,6 +207,7 @@ export class PracticeView extends Component {
   private lastMobileSectorCourseSig = "";
   private mobileSectorsScrollLeft = 0;
   private practiceSignalsSlot: number | null = null;
+  private lastSyncedLiveFocus: number | null = null;
   private lastFocusedPracticePilotSlot: number | null = null;
   private trendsExplicitAll = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
@@ -318,6 +319,7 @@ export class PracticeView extends Component {
         includeAll: true,
         value: () => store.liveFocus,
         onSelect: (slot) => {
+          this.lastSyncedLiveFocus = slot;
           if (slot !== null) {
             this.trendsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = slot;
@@ -325,6 +327,10 @@ export class PracticeView extends Component {
             this.practiceSignalsChart?.setPilotSlotOverride(slot);
           } else {
             this.trendsExplicitAll = true;
+            this.practiceSignalsSlot = 0;
+            this.practiceSignalsChart?.setMultiPilotSlots(
+              this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
+            );
           }
           store.setLiveFocus(slot);
         },
@@ -433,11 +439,14 @@ export class PracticeView extends Component {
 
     this.onDispose(
       store.subscribe(["practice", "config", "laps", "crossings", "selection", "race", "status"], () => {
-        if (this.store.liveFocus !== null) {
-          this.trendsExplicitAll = false;
-          this.lastFocusedPracticePilotSlot = this.store.liveFocus;
-          this.practiceSignalsSlot = this.store.liveFocus;
-          this.practiceSignalsChart?.setPilotSlotOverride(this.store.liveFocus);
+        if (this.store.liveFocus !== this.lastSyncedLiveFocus) {
+          this.lastSyncedLiveFocus = this.store.liveFocus;
+          if (this.store.liveFocus !== null) {
+            this.trendsExplicitAll = false;
+            this.lastFocusedPracticePilotSlot = this.store.liveFocus;
+            this.practiceSignalsSlot = this.store.liveFocus;
+            this.practiceSignalsChart?.setPilotSlotOverride(this.store.liveFocus);
+          }
         }
         if (!this.isViewActive) return;
         if (this.pendingRouteTarget) {
@@ -952,14 +961,34 @@ export class PracticeView extends Component {
 
     const sigPilotBtn = target.closest<HTMLButtonElement>("[data-practice-sig-pilot]");
     if (sigPilotBtn) {
-      const nextSlot = Number(sigPilotBtn.dataset.practiceSigPilot ?? "0");
-      if (nextSlot > 0 && this.practiceSignalsSlot !== nextSlot) {
+      const raw = sigPilotBtn.dataset.practiceSigPilot ?? "";
+      const nextSlot = raw === "all" || raw === "0" ? 0 : Number(raw);
+      if (nextSlot === 0) {
+        if (this.practiceSignalsSlot !== 0) {
+          this.practiceSignalsSlot = 0;
+          this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
+            const active = btn.dataset.practiceSigPilot === "all";
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          this.practiceSignalsChart?.setMultiPilotSlots(
+            this.getPracticeSignalsCandidates().map((c) => c.slotIndex)
+          );
+          if (this.store.liveFocus !== null) {
+            this.lastSyncedLiveFocus = null;
+            this.store.setLiveFocus(null);
+          }
+        }
+      } else if (nextSlot > 0 && this.practiceSignalsSlot !== nextSlot) {
         this.practiceSignalsSlot = nextSlot;
         this.el.querySelectorAll<HTMLElement>("[data-practice-sig-pilot]").forEach((btn) => {
-          btn.classList.toggle("is-active", btn.dataset.practiceSigPilot === String(nextSlot));
+          const active = btn.dataset.practiceSigPilot === String(nextSlot);
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
         });
         this.practiceSignalsChart?.setPilotSlotOverride(nextSlot);
         if (this.store.liveFocus !== nextSlot) {
+          this.lastSyncedLiveFocus = nextSlot;
           this.store.setLiveFocus(nextSlot);
         }
       }
@@ -3769,35 +3798,63 @@ export class PracticeView extends Component {
       return;
     }
     const focusSlot = this.store.liveFocus;
-    if (
+    if (this.practiceSignalsSlot === 0) {
+      // Explicit "All" pilots selected in Signals
+    } else if (
+      this.practiceSignalsSlot !== null &&
+      candidates.some((c) => c.slotIndex === this.practiceSignalsSlot)
+    ) {
+      // Keep user's explicit single-pilot selection
+    } else if (
       focusSlot !== null &&
       candidates.some((c) => c.slotIndex === focusSlot)
     ) {
       this.practiceSignalsSlot = focusSlot;
-    } else if (
-      this.practiceSignalsSlot === null ||
-      !candidates.some((c) => c.slotIndex === this.practiceSignalsSlot)
-    ) {
+    } else {
       this.practiceSignalsSlot = candidates[0].slotIndex;
     }
-    const selectedSlot = this.practiceSignalsSlot;
+    const selectedSlot = this.practiceSignalsSlot ?? candidates[0].slotIndex;
+    const applySignalsSelection = (chart: PilotRssiChart | null): void => {
+      if (!chart) return;
+      if (selectedSlot === 0) {
+        chart.setMultiPilotSlots(candidates.map((c) => c.slotIndex));
+      } else {
+        chart.setPilotSlotOverride(selectedSlot);
+      }
+    };
     const sig = `${selectedSlot}:${candidates.map((c) => `${c.slotIndex}:${c.callsign}:${c.color}:${c.channelLabel}`).join("|")}`;
     if (!force && sig === this.lastMobileSignalsSig && host.querySelector("[data-practice-signals-chart]")) {
-      this.practiceSignalsChart?.setPilotSlotOverride(selectedSlot);
+      applySignalsSelection(this.practiceSignalsChart);
       return;
     }
     this.lastMobileSignalsSig = sig;
     this.practiceSignalsChartEl?.remove();
 
+    const allPilotBtnHtml = `
+      <button
+        type="button"
+        role="tab"
+        aria-selected="${selectedSlot === 0 ? "true" : "false"}"
+        class="races-filter-pill rc-sig-pilot-pill ${selectedSlot === 0 ? "is-active" : ""}"
+        data-practice-sig-pilot="all"
+      >
+        <span class="dot channel-all-dot"></span>
+        <span>All</span>
+        <span class="mono note">${candidates.length}</span>
+      </button>`;
+
     const pilotBarHtml = `
       <div class="sched-lineup-wrap rc-signals-pilot-wrap">
         <button type="button" class="sched-lineup-cue is-left" data-lineup-scroll="-1" aria-label="Scroll pilots left" title="Scroll left" hidden>${icons.chevronLeft(13)}</button>
         <div class="rc-signals-pilot-bar sched-lineup" role="tablist" aria-label="Select pilot signal trace" data-fit-lineup>
+          ${allPilotBtnHtml}
           ${candidates
             .map(
               (c) => `
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected="${c.slotIndex === selectedSlot ? "true" : "false"}"
                   class="races-filter-pill rc-sig-pilot-pill ${c.slotIndex === selectedSlot ? "is-active" : ""}"
                   data-practice-sig-pilot="${c.slotIndex}"
                   style="--c:${esc(c.color)}"
@@ -3841,7 +3898,7 @@ export class PracticeView extends Component {
       } else {
         chartHost.appendChild(this.practiceSignalsChartEl);
       }
-      this.practiceSignalsChart.setPilotSlotOverride(selectedSlot);
+      applySignalsSelection(this.practiceSignalsChart);
     }
     fitScheduleLineups(host);
   }

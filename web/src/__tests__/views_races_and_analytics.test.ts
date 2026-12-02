@@ -1151,9 +1151,10 @@ describe("views/PracticeView, PilotView & TopBar Integration", () => {
       const clockText = root.querySelector<HTMLElement>("[data-race-clock]")?.textContent ?? "";
       expect(clockText).toBe("01:35.0");
 
-      // Signal panel selects a single pilot at a time (no "All" pill)
+      // Signal panel offers an "All" pill alongside individual pilot pills (first pilot active by default)
       const allSigPill = root.querySelector<HTMLButtonElement>('[data-race-sig-pilot="all"]');
-      expect(allSigPill).toBeNull();
+      expect(allSigPill).not.toBeNull();
+      expect(allSigPill!.classList.contains("is-active")).toBe(false);
       const firstSigPill = root.querySelector<HTMLButtonElement>('[data-race-sig-pilot="1"]');
       expect(firstSigPill).not.toBeNull();
       expect(firstSigPill!.classList.contains("is-active")).toBe(true);
@@ -1241,7 +1242,7 @@ describe("views/PracticeView, PilotView & TopBar Integration", () => {
         races: [race],
       },
     });
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     window.history.replaceState(null, "", "/#/races/countdown-cup/control");
 
@@ -1447,7 +1448,7 @@ describe("views/PracticeView, PilotView & TopBar Integration", () => {
         races: [race],
       },
     });
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     window.history.replaceState(null, "", "/#/races/sort-cup/review");
 
@@ -3912,7 +3913,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       eventState: { initialized: true, activeRaceId: "qual-cap", races: [race] },
     });
     replaceAppHash("#/races/qual-cap/edit");
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     announcer.update({ enabled: false });
 
@@ -3986,7 +3987,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       eventState: { initialized: true, activeRaceId: "topbar-sym", races: [race] },
     });
     replaceAppHash("#/races/topbar-sym/live");
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     announcer.update({ enabled: false });
     const root = mountHtml('<div id="topbar-sym-host" style="width:1129px;height:771px"></div>');
@@ -4090,7 +4091,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       raceState: race,
       eventState: { initialized: true, activeRaceId: "pill-center-test", races: [race] },
     });
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     announcer.update({ enabled: false });
     const root = mountHtml('<div id="pill-center-host" style="width:1360px;height:820px"></div>');
@@ -4150,7 +4151,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       raceState: race,
       eventState: { initialized: true, activeRaceId: "lap-ed-fixed-h", races: [race] },
     });
-    const { api } = makeMockApiClient(store);
+    const { api, calls } = makeMockApiClient(store);
     const announcer = new Announcer(store);
     announcer.update({ enabled: false });
     const root = mountHtml('<div id="lap-ed-fixed-host" style="width:1360px;height:820px"></div>');
@@ -4207,6 +4208,67 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       sigPanel!.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')?.click();
       await flushMicrotasks();
       expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(true);
+
+      // Select "All" pilots pill -> shows all pilots & dragging Enter applies thresholds to EVERY pilot!
+      const allPilotsPill = sigPanel!.querySelector<HTMLButtonElement>('.rc-signals-pilot-bar [data-race-sig-pilot="all"]');
+      expect(allPilotsPill).not.toBeNull();
+      allPilotsPill!.click();
+      await flushMicrotasks();
+      expect(sigPanel!.textContent ?? "").toContain("(All 4 pilots): Enter -");
+
+      sigPanel!.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]')?.click();
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      const sigChart = (view as unknown as {
+        raceSignalsChart: {
+          tags: Array<{ gateId: number; kind: "enter" | "exit"; x: number; y: number; w: number }>;
+        };
+      }).raceSignalsChart;
+      const enterTag = sigChart.tags.find((t) => t.gateId === 1 && t.kind === "enter");
+      expect(enterTag).toBeDefined();
+      const chartHost = sigPanel!.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      const cRect = chartHost.getBoundingClientRect();
+      const hx = enterTag!.x + enterTag!.w * 0.5;
+      const hy = enterTag!.y + 9;
+      const thrCallsBefore = calls.filter((c) => c.method === "setGateThresholds").length;
+      chartHost.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: cRect.left + hx,
+          clientY: cRect.top + hy,
+          pointerId: 11,
+          pointerType: "mouse",
+        })
+      );
+      chartHost.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: cRect.left + hx,
+          clientY: cRect.top + hy - 28,
+          pointerId: 11,
+          pointerType: "mouse",
+        })
+      );
+      chartHost.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          clientX: cRect.left + hx,
+          clientY: cRect.top + hy - 28,
+          pointerId: 11,
+          pointerType: "mouse",
+        })
+      );
+      await flushMicrotasks();
+      const thrCallsAfter = calls.filter((c) => c.method === "setGateThresholds");
+      expect(thrCallsAfter.length).toBe(thrCallsBefore + 1);
+      const batch = thrCallsAfter[thrCallsAfter.length - 1]!.args[0] as Array<{
+        gateId: number;
+        slotIndex: number;
+        enterDbm: number;
+      }>;
+      const updatedSlots = batch.map((u) => u.slotIndex).sort((a, b) => a - b);
+      expect(updatedSlots.slice(0, 4)).toEqual([1, 2, 3, 4]);
+      expect(new Set(batch.map((u) => u.enterDbm)).size).toBe(1);
     } finally {
       document.querySelector<HTMLButtonElement>("button[data-lap-ed-close]")?.click();
       view.destroy();
