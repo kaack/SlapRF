@@ -30,6 +30,10 @@ If your `ESP32-C5` board does not appear in the browser serial port chooser:
 {{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_c5_pico" >}}
+{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Waveshare ESP32-C5-Pico BOOT Button Location" >}}
+{{< /board-only >}}
+
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
 > On the Waveshare ESP32-C5-WIFI6-KIT, make sure your USB-C cable is plugged into the port labeled **`USB`** (next to **`RST`**), not the `UART` port next to `BOOT`. SlapRF flashes and streams over the native `USB` port (`303A:1001`).
@@ -96,6 +100,8 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 {{< board-only id="waveshare_c5_pico" >}}
 > [!IMPORTANT]
 > If you have the `-U` external-antenna version of the Waveshare ESP32-C5-Pico (`ESP32-C5-Pico-U`), verify that the dual-band `IPEX-4` (`MHF4`) antenna is clicked onto the module socket.
+
+{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="Waveshare ESP32-C5-Pico IPEX-4 Antenna Socket" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}

@@ -60,6 +60,34 @@
     return "xiao_c5";
   };
 
+  const closeAllBoardDropdowns = () => {
+    document.querySelectorAll("[data-doc-board-dropdown]").forEach((wrap) => {
+      wrap.classList.remove("is-open");
+      const trig = wrap.querySelector("[data-doc-board-trigger]");
+      const pop = wrap.querySelector("[data-doc-board-popover]");
+      if (trig) trig.setAttribute("aria-expanded", "false");
+      if (pop) pop.hidden = true;
+    });
+  };
+
+  const toggleBoardDropdown = (wrap) => {
+    if (!wrap) return;
+    const pop = wrap.querySelector("[data-doc-board-popover]");
+    const trig = wrap.querySelector("[data-doc-board-trigger]");
+    if (!pop || !trig) return;
+    const willOpen = pop.hidden;
+    closeAllBoardDropdowns();
+    if (willOpen) {
+      wrap.classList.add("is-open");
+      trig.setAttribute("aria-expanded", "true");
+      pop.hidden = false;
+      const activeOpt = pop.querySelector('[data-board-tab][data-state="selected"]') || pop.querySelector("[data-board-tab]");
+      if (activeOpt && typeof activeOpt.focus === "function") {
+        activeOpt.focus({ preventScroll: true });
+      }
+    }
+  };
+
   const applyBoard = (board, persist) => {
     const clean = VALID_BOARDS.has(board) ? board : "xiao_c5";
     document.documentElement.dataset.docBoard = clean;
@@ -72,6 +100,7 @@
       const active = el.getAttribute("data-board-tab") === clean;
       el.setAttribute("data-state", active ? "selected" : "");
       el.setAttribute("aria-selected", active ? "true" : "false");
+      el.classList.toggle("is-selected", active);
     });
   };
 
@@ -271,13 +300,53 @@
     el.setAttribute("aria-hidden", "false");
   };
 
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const openDrop = document.querySelector("[data-doc-board-dropdown].is-open");
+      if (openDrop) {
+        e.preventDefault();
+        const trig = openDrop.querySelector("[data-doc-board-trigger]");
+        closeAllBoardDropdowns();
+        if (trig && typeof trig.focus === "function") trig.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const openDrop = document.querySelector("[data-doc-board-dropdown].is-open");
+      if (!openDrop) return;
+      const opts = Array.from(openDrop.querySelectorAll("[data-board-tab]"));
+      if (!opts.length) return;
+      e.preventDefault();
+      const idx = opts.indexOf(document.activeElement);
+      const nextIdx =
+        e.key === "ArrowDown"
+          ? (idx + 1) % opts.length
+          : (idx - 1 + opts.length) % opts.length;
+      opts[nextIdx].focus({ preventScroll: true });
+    }
+  });
+
   document.addEventListener("click", (e) => {
+    const boardTrigger =
+      e.target && e.target.closest && e.target.closest("[data-doc-board-trigger]");
+    if (boardTrigger) {
+      e.preventDefault();
+      toggleBoardDropdown(boardTrigger.closest("[data-doc-board-dropdown]"));
+      return;
+    }
     const boardBtn =
       e.target && e.target.closest && e.target.closest("[data-board-tab]");
     if (boardBtn) {
       e.preventDefault();
+      const wrap = boardBtn.closest("[data-doc-board-dropdown]");
+      const trig = wrap ? wrap.querySelector("[data-doc-board-trigger]") : null;
       applyBoard(boardBtn.getAttribute("data-board-tab") || "xiao_c5", true);
+      closeAllBoardDropdowns();
+      if (trig && typeof trig.focus === "function") trig.focus({ preventScroll: true });
       return;
+    }
+    if (!e.target || !e.target.closest || !e.target.closest("[data-doc-board-dropdown]")) {
+      closeAllBoardDropdowns();
     }
     const imgTarget =
       e.target && e.target.tagName === "IMG" && isZoomableDocImage(e.target)

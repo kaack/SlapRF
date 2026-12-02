@@ -29,6 +29,10 @@ func TestImageNameFor(t *testing.T) {
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkBLE, WaveshareC5MiniKitBLEImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkBLE, WaveshareC5MiniKitUSBImageName},
+		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
+		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkBLE, WaveshareC5PicoBLEImageName},
+		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
+		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkBLE, WaveshareC5PicoUSBImageName},
 	}
 	for _, c := range cases {
 		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {

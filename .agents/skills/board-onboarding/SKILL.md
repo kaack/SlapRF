@@ -141,9 +141,9 @@ python3 .agents/skills/board-onboarding/scripts/render_board_diagrams.py \
 Follow `docs-site-authoring` and `technical-writing-ste` (**zero** `GPIO`/`IO` pin numbers, **zero** `WS2812` part numbers, **zero** raw `.bin` filenames, `"track"` instead of `"course"`, and zero em-dashes):
 
 1. **Board Switcher Plumbing**:
-   - `docs-site/layouts/shortcodes/board-selector.html`: Add `<button type="button" role="tab" data-board-tab="<board_id>" ...>`.
+   - `docs-site/layouts/shortcodes/board-selector.html`: Add `<span data-board-label="<board_id>">...</span>` inside `.doc-board-select-trigger-label` and `<button type="button" role="option" class="doc-board-select-option" data-board-tab="<board_id>" ...>` inside `.doc-board-select-popover`.
    - `docs-site/assets/js/theme-switch.js` & `docs-site/layouts/_partials/custom/head-end.html`: Add `"<board_id>"` to `VALID_BOARDS`.
-   - `docs-site/assets/css/custom.css`: Add `html[data-doc-board="<board_id>"] [data-board-only]:not([data-board-only~="<board_id>"]) { display: none !important; }` and ensure `.doc-board-selector div[role="tablist"]` wraps cleanly (`flex-wrap: wrap`) without horizontal overflow.
+   - `docs-site/assets/css/custom.css`: Add `html[data-doc-board="<board_id>"] [data-board-label]:not([data-board-label="<board_id>"])` and `html[data-doc-board="<board_id>"] [data-board-only]:not([data-board-only~="<board_id>"]) { display: none !important; }`.
 2. **Content Pages**:
    - `docs-site/content/getting-started/supported-hardware.md`: Add row with `{{< unverified >}}` until physical hardware bench tests pass, and update `ESP32-C5 Board Comparison` (verify zero horizontal overflow!).
    - `docs-site/content/hardware/parts-and-assembly.md`: Add `{{< board-only id="<board_id>" >}}` Bill of Materials (include vendor link + Amazon `?tag=oneeyefpv-20` affiliate parameter when available), Board Layout (`themed-image`), Hardware Assembly, and Recommended Cases.

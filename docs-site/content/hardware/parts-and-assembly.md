@@ -63,7 +63,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Pico g
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Pico (-U) | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (`-U` model with external `2.4 / 5 GHz` `IPEX-4` antenna). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm) | \$9.99 |
+| ESP32-C5-Pico (-U) | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered `-U` model with included external `2.4 / 5 GHz` `IPEX-4` antenna). | [Waveshare (-U)](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico-U&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Pico. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
@@ -71,7 +71,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Pico g
 <p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 
 > [!WARNING]
-> **Order the `-U` external-antenna version (`ESP32-C5-Pico-U`), not the PCB-antenna version.** Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw 3S-6S LiPo voltage straight to `5V` or `3V3`).
+> **Order the `-U` external-antenna version (`ESP32-C5-Pico-U`), not the PCB-antenna version.** Waveshare also sells a non-`-U` variant (`ESP32-C5-Pico`) without an external antenna socket. If you already own the PCB-antenna board, it runs the same SlapRF firmware, **but do not buy the PCB-antenna version if you are building from scratch**. Always power the timer through a regulated `5 V` (`>= 500 mA`) USB-C BEC (never connect raw 3S-6S LiPo voltage straight to `BAT`, `VSYS`, or `3V3`).
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
@@ -122,7 +122,9 @@ Use this callout diagram to locate the USB-C port, `RGB` status LED (left side a
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-The Waveshare ESP32-C5-Pico (`-U`) has a USB-C port, `RGB` status LED, `BOOT` and `RESET` buttons, and an `IPEX-4` (`MHF4`) external antenna socket.
+Use this callout diagram to locate the USB-C port, centered `RGB` status LED (above the USB-C port), `PWR` and `CHG` power/charger LEDs, center-left `RESET` button, center-right `BOOT` button, and gold `IPEX-4` (`MHF4`) antenna socket on the Waveshare ESP32-C5-Pico (`-U`):
+
+{{< themed-image light="/images/c5-pico-board-guide.jpg" dark="/images/c5-pico-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Pico (-U) Board Layout" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
@@ -280,7 +282,9 @@ flowchart LR
 
 ### Attach Antenna
 
-Align the dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna plug flat over the gold socket on the module and press straight down until it clicks into place (note that `IPEX-4` is smaller than standard `U.FL` / `IPEX-1`).
+Align the included dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna plug flat over the gold socket at the top-right corner of the `ESP32-C5-MINI-1U` module and press straight down until it clicks into place (note that `IPEX-4` is smaller than standard `U.FL` / `IPEX-1`; use the included `IPEX-4` antenna).
+
+{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="Waveshare ESP32-C5-Pico IPEX-4 Antenna Socket" >}}
 
 ### Flash Firmware
 
@@ -288,7 +292,7 @@ Connect one Waveshare ESP32-C5-Pico at a time over USB-C, open **Flasher** (or t
 
 ### Connect Power
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-Pico. The `RGB` status LED lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then connect the short USB-C cable to the ESP32-C5-Pico. The centered `RGB` status LED (above the USB-C port) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -363,7 +367,12 @@ Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Order the unsoldered `-U` version (`ESP32-C5-Pico-U` without pin headers) so the `21.0 x 51.0 mm` board fits flat inside protective shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF).
+The Waveshare ESP32-C5-Pico shares the `21.0 x 51.0 mm` Raspberry Pi Pico / Waveshare ESP32-C6-Pico footprint. Order the **unsoldered** `-U` version (`ESP32-C5-Pico-U` without pin headers) so the board and included `IPEX-4` FPC antenna fit inside protective shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| Waveshare Pico Cases (MakerWorld) | Snap-fit and screw-lid enclosures sized for the `21.0 x 51.0 mm` Waveshare ESP32 Pico footprint with a USB-C opening. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=waveshare+esp32+pico+case) |
+| Waveshare Pico Cases (Printables) | Community two-piece shells and mounts compatible with pinless `21.0 x 51.0 mm` Waveshare ESP32 Pico boards. | [Browse Printables](https://www.printables.com/search/models?q=waveshare+esp32+pico+case) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}

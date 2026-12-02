@@ -14,7 +14,7 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 | [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna, yellow status LED, and `< 100 mA` draw. |
 | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with software-switched `IPEX-1` (`U.FL`) socket, ceramic antenna, and RGB status LED. Add an external `IPEX-1` antenna for track use. |
 | [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$7.99 - \$13.79). Order the **`-U` external-antenna model** (`ESP32-C5-MINI-KIT-U`, includes `2.4 / 5 GHz` `IPEX-4` antenna and RGB status LED). |
-| [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99). Order the **`-U` external-antenna model** (`ESP32-C5-Pico-U`, includes `2.4 / 5 GHz` `IPEX-4` antenna and RGB status LED). |
+| [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99 - \$14.99). Order the **`-U` external-antenna model** (`ESP32-C5-Pico-U`, includes `2.4 / 5 GHz` `IPEX-4` antenna and RGB status LED). |
 | [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Order the **`-U` external `U.FL` antenna model** (`ESP32-C5-WIFI6-KIT-N32R8-U`, includes `2.4 / 5 GHz` antenna and RGB status LED). |
 
 > [!WARNING]

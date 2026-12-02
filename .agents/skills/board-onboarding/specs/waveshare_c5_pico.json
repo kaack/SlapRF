@@ -1,0 +1,203 @@
+{
+  "slug": "c5-pico",
+  "cutoutPng": "../assets/c5-pico-cutout.webp",
+  "points": {
+    "ipex": [0.781, 0.038],
+    "reset": [0.320, 0.577],
+    "boot": [0.680, 0.577],
+    "led": [0.495, 0.766],
+    "chg": [0.206, 0.858],
+    "pwr": [0.789, 0.862],
+    "usb": [0.495, 0.916]
+  },
+  "diagrams": [
+    {
+      "name": "board-guide",
+      "width": 1376,
+      "height": 768,
+      "boardX": 688,
+      "boardY": 72,
+      "boardH": 620,
+      "showGuides": true,
+      "guideInsetTop": 6,
+      "guideInsetBottom": 12,
+      "highlights": [
+        { "point": "ipex", "kind": "ring", "color": "amber", "r": 16, "strokeWidth": 3.4 },
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 18, "strokeWidth": 3.6 },
+        { "point": "led", "kind": "led-glow", "r": 16 },
+        { "point": "usb", "kind": "rect", "color": "blue", "w": 106, "h": 114, "rx": 10, "dy": 2, "strokeWidth": 3.5 }
+      ],
+      "callouts": [
+        {
+          "id": "p-rst",
+          "style": "muted",
+          "title": "RESET Button",
+          "subtitle": "Reboots board",
+          "x": 250,
+          "y": 292,
+          "side": "right",
+          "elbowX": 484,
+          "point": "reset",
+          "dx": -16,
+          "dy": 0
+        },
+        {
+          "id": "p-led",
+          "style": "rgb",
+          "title": "RGB Status LED",
+          "subtitle": "Green Hub · Cyan Spoke · Blue BLE",
+          "x": 250,
+          "y": 472,
+          "side": "right",
+          "elbowX": 496,
+          "point": "led",
+          "dx": -18,
+          "dy": 0
+        },
+        {
+          "id": "p-usb",
+          "style": "blue",
+          "title": "USB-C Port",
+          "subtitle": "5V power, flashing & USB Hub",
+          "x": 258,
+          "y": 642,
+          "side": "right",
+          "elbowX": 516,
+          "point": "usb",
+          "dx": -55,
+          "dy": 2
+        },
+        {
+          "id": "p-ant",
+          "style": "amber",
+          "title": "IPEX-4 Antenna Socket",
+          "subtitle": "Snap included 2.4 / 5 GHz antenna",
+          "x": 1118,
+          "y": 146,
+          "side": "left",
+          "elbowX": 884,
+          "point": "ipex",
+          "dx": 18,
+          "dy": 0
+        },
+        {
+          "id": "p-boot",
+          "style": "blue",
+          "title": "BOOT Button",
+          "subtitle": "Hold 3s to clear Bluetooth pairing",
+          "x": 1118,
+          "y": 408,
+          "side": "left",
+          "elbowX": 884,
+          "point": "boot",
+          "dx": 20,
+          "dy": 0
+        },
+        {
+          "id": "p-pwr",
+          "style": "muted",
+          "title": "PWR & CHG LEDs",
+          "subtitle": "Red power · Green LiPo charge (left)",
+          "x": 1118,
+          "y": 606,
+          "side": "left",
+          "elbowX": 884,
+          "point": "pwr",
+          "dx": 14,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "antenna",
+      "width": 1376,
+      "height": 600,
+      "boardX": 688,
+      "boardY": 36,
+      "boardH": 528,
+      "highlights": [
+        { "point": "ipex", "kind": "ring", "color": "blue", "r": 18, "strokeWidth": 4.2 }
+      ],
+      "callouts": [
+        {
+          "id": "pa-ant",
+          "style": "blue",
+          "title": "IPEX-4 (MHF4) Socket",
+          "subtitle": "Snap included 2.4 / 5 GHz antenna here",
+          "x": 1096,
+          "y": 136,
+          "side": "left",
+          "elbowX": 858,
+          "point": "ipex",
+          "dx": 20,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "boot",
+      "width": 1376,
+      "height": 584,
+      "boardX": 688,
+      "boardY": 32,
+      "boardH": 520,
+      "highlights": [
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 19, "strokeWidth": 4.4 }
+      ],
+      "callouts": [
+        {
+          "id": "p2-boot",
+          "style": "blue",
+          "title": "BOOT Button",
+          "subtitle": "Center-right · Hold 3s to clear pairing",
+          "x": 1098,
+          "y": 332,
+          "side": "left",
+          "elbowX": 860,
+          "point": "boot",
+          "dx": 21,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "led",
+      "width": 1376,
+      "height": 560,
+      "boardX": 688,
+      "boardY": 28,
+      "boardH": 504,
+      "highlights": [
+        { "point": "led", "kind": "led-glow", "r": 18 }
+      ],
+      "callouts": [
+        {
+          "id": "p3-led",
+          "style": "rgb",
+          "title": "RGB Status LED",
+          "subtitle": "Green Hub · Cyan Spoke · Blue BLE",
+          "x": 264,
+          "y": 382,
+          "side": "right",
+          "elbowX": 500,
+          "point": "led",
+          "dx": -20,
+          "dy": 0
+        },
+        {
+          "id": "p3-pwr",
+          "style": "muted",
+          "title": "PWR & CHG LEDs",
+          "subtitle": "Red power (right) · Green charge (left)",
+          "x": 1104,
+          "y": 462,
+          "side": "left",
+          "elbowX": 866,
+          "point": "pwr",
+          "dx": 14,
+          "dy": 0
+        }
+      ]
+    }
+  ]
+}

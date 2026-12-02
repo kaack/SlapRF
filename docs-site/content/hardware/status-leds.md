@@ -29,7 +29,12 @@ The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (`RGB`, on the le
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-The Waveshare ESP32-C5-Pico uses an onboard RGB status LED (`RGB`), pairing distinct colors with simple solid or blink cadences:
+The Waveshare ESP32-C5-Pico uses an onboard RGB status LED (`RGB`, centered directly above the USB-C port), pairing distinct colors with simple solid or blink cadences:
+
+{{< themed-image light="/images/c5-pico-led.jpg" dark="/images/c5-pico-led-dark.jpg" alt="Waveshare ESP32-C5-Pico RGB Status LED Location" >}}
+
+> [!NOTE]
+> The ESP32-C5-Pico also has hardwired **`PWR`** (red power LED on the right side of the USB-C port) and **`CHG`** (green battery-charger LED on the left side of the USB-C port) indicators. Read SlapRF operational status from the centered **`RGB`** LED right above the USB-C port.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
@@ -186,6 +191,10 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
 {{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_c5_pico" >}}
+{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Waveshare ESP32-C5-Pico BOOT Button Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
