@@ -38,7 +38,16 @@ gh_box = [6.2, 24.85, 8.8, 4.25, 4.8];   // GH1.25 header [x, y, w, l, h]
 
 /* [Enclosure] */
 wall = 1.6;             // side + front walls
-wall_r = 2.0;           // rear wall (carries the detent groove)
+wall_r = 2.8;           // rear wall: detent V-groove + solid rear lip + lead-in chamfer
+det_from_rear = 1.95;    // detent groove/ridge centre, measured from the rear outer face
+det_h = 0.8;            // ridge height below the lid: must exceed lid vertical play (~0.3) + print tolerance
+
+/* [Vent grille (Jeep style) between levers and detent tongue] */
+vent_n = 5;
+vent_w = 1.6;           // >= 3 x 0.4 mm nozzle
+vent_l = 7.5;
+vent_pitch = 3.0;
+vent_y = 33.5;          // grille centre, board Y (between the clamp-rib segments)
 floor_h = 1.0;
 ant_bay_h_u = 1.1;      // U: PCB bottom -> floor (0.8 mm coax measured + 0.3 clearance; FPC 0.2 sits in recess)
 under_gap_pcb = 0.6;    // PCB variant: small air gap under board (bottom side is flat)
@@ -127,11 +136,14 @@ module base() {
                 cube([gd+0.02, tab_len+2*gap_clr, 10]);
 
         // detent V-groove in rear wall top
+        // The groove must keep a SOLID LIP behind it (toward the rear face); otherwise the ridge
+        // has nothing to climb when the lid is pulled open and the catch "floats".
         extrude_x(out_w/2-5, out_w/2+5)
-            polygon([[out_l-wall_r/2-0.75, rb+0.01], [out_l-wall_r/2+0.75, rb+0.01], [out_l-wall_r/2, rb-0.62]]);
+            polygon([[out_l-det_from_rear-0.8, rb+0.01], [out_l-det_from_rear+0.8, rb+0.01],
+                     [out_l-det_from_rear+0.25, rb-det_h-0.15], [out_l-det_from_rear-0.25, rb-det_h-0.15]]);
         // lead-in chamfer on rear wall outer top edge
         extrude_x(wall, out_w-wall)
-            polygon([[out_l-0.6, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-0.7]]);
+            polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);  // ramp: ridge climbs it, crosses the solid lip, drops into the groove
 
         // USB-C: through slot + outer counterbore so the receptacle face is flush
         usb_cz = pcb_top + usb_shell_h/2;
@@ -168,7 +180,7 @@ module led_hole(p) {
     translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
 }
 
-tongue_w = 9; tongue_l = 10;
+tongue_w = 9; tongue_l = 12;   // longer tongue: 0.8 mm ridge lift at ~1% strain
 
 module lid() {
     boss_bot = pcb_top + btn_cap_h + 0.15 - rb;
@@ -195,14 +207,18 @@ module lid() {
         translate([out_w/2-tongue_w/2, out_l-tongue_l, -0.1]) cube([tongue_w, tongue_l+0.2, 0.5]);
         // thumb grip grooves (push lid rearward to open)
         for (k = [0:2]) translate([out_w/2-5, out_l-tongue_l-2.5-k*1.6, lid_h-0.35]) cube([10, 0.8, 0.5]);
+        // vent grille: vertical stadium slots in a horizontal row (Jeep-style)
+        for (i = [0:vent_n-1])
+            translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, pcb_y0+vent_y, -0.1])
+                linear_extrude(lid_h+0.2) rotate(90) slot2d(vent_l, vent_w);
     }
     // plunger bosses under levers
     for (p = [btn_l, btn_r])
         translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=3.2, h=lid_h-flex_t-boss_bot+0.01); // wide root
     // detent ridge under tongue
     extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
-        polygon([[out_l-wall_r/2-0.6, 0.41], [out_l-wall_r/2+0.6, 0.41],
-                 [out_l-wall_r/2+0.15, -0.45], [out_l-wall_r/2-0.15, -0.45]]);
+        polygon([[out_l-det_from_rear-0.85, 0.41], [out_l-det_from_rear+0.85, 0.41],
+                 [out_l-det_from_rear+0.15, -det_h], [out_l-det_from_rear-0.15, -det_h]]);
     // PCB clamp ribs (press on edge pads only). Tapered buttress section: 1.0 mm contact tip,
     // ~2.8 mm wide root fused to the lid, so side loads do not snap them at a layer line.
     both_sides() for (seg = [[9, 15], [25, 31], [39, 47]])

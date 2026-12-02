@@ -118,7 +118,8 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger post `d 2.2` tip -> `d 3.2` root, tip `0.15` above the cap |
 | LED windows | size to the LED, not to the eye: 0603/0402 SMD LEDs are ~1 mm, so `led_d = 1.0` at the underside with a small chamfer to `led_d_top = 1.4`. Keep `>= 0.8` mm web to lever slots and edges (a 2.2-3.0 mm hole between the button levers left a dangerously thin divider) |
 | Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
-| Snap detent | flexible tongue `9 x 10` in the lid rear, ridge `0.45` below the lid; V-groove in rear wall top `0.62` deep; lead-in chamfer on the rear wall outer top edge; thumb grip grooves just in front of the tongue |
+| Snap detent | flexible tongue `9 x 12` in the lid rear (thinned to 1.2), ridge `det_h = 0.8` below the lid (**must exceed the lid's vertical play, about 0.3 mm, plus print tolerance**); rear wall `2.8` carries, from the outer face inward: a 45° lead-in ramp `det_h` deep, a **solid flat lip**, then a trapezoid groove `det_h + 0.15` deep. The ramp and the groove must never merge, or the catch floats (the first Pico print did). `check_case.sh` proves it with `detent_holds`. Thumb grip grooves sit just in front of the tongue |
+| Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) in a free band of the lid, for example between the button levers and the grip grooves; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
 | Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep; bay height = coax diameter + 0.3; rear gap ≥ 2.4 for the coax to wrap from the IPEX down past the PCB end |
 
 ### Design for FDM layer strength (apply to every feature)
@@ -164,7 +165,8 @@ and expose the bay height (`ant_bay_h_u`) so they can raise it to 2-3 mm if rang
 
 - Modules `base()`, `lid()` (local z = 0 at the lid underside, same XY frame as the base), `board()`
   (colored mockup of the PCB plus every tall component, using measured heights).
-- Variables `slide_s`, `rb` (lid underside z), `pcb_x0`, `pcb_y0`, `pcb_z`, `pcb_wid`, `pcb_len`, `pcb_thick`.
+- Variables `slide_s`, `rb` (lid underside z), `pcb_x0`, `pcb_y0`, `pcb_z`, `pcb_wid`, `pcb_len`, `pcb_thick`,
+  `out_w`, `out_l`, `wall`, `wall_r` (the detent check looks only at the rear-wall zone).
 - A `part` selector with `base`, `lid` (flipped top-face-down for printing), `both`, `assembled`,
   `assembled_open`, and any other value rendering nothing. The scripts pass `-D part="none"`.
   An in-file assignment inside an `include` overrides earlier assignments, so only `-D` wins.
@@ -173,7 +175,7 @@ and expose the bay height (`ant_bay_h_u`) so they can raise it to 2-3 mm if rang
 
 ```bash
 S=.agents/skills/device-case-design/scripts
-$S/check_case.sh path/case.scad -D 'variant="U"'     # all 5 lines must say EMPTY; repeat per variant
+$S/check_case.sh path/case.scad -D 'variant="U"'     # 5 x EMPTY + detent_holds HOLDS; repeat per variant
 ```
 
 - On COLLISION the script prints the bounding box of the overlap. Read it before changing
@@ -211,6 +213,13 @@ over the board to confirm LED and button alignment before printing the base.
 - Commit the `.scad`, `.3mf` and `images/` together, after `cases/build.sh` passes.
 
 ## 10. Pitfalls seen
+
+- **Floating snap (first print):** the rear-wall lead-in chamfer cut into the detent groove's rear
+  flank, so the ridge only had to rise about 0.29 mm to escape, which is less than the lid's
+  vertical play. Keep a solid lip between ramp and groove, make the ridge taller than play +
+  tolerance, and keep `detent_holds` passing.
+- **Print feedback that confirmed the defaults (0.4 mm nozzle, PETG/PLA):** 1.0 mm LED windows and
+  0.6 mm lever slots printed correctly, and the levers clicked the buttons.
 
 - Vendor shop pages behind Cloudflare: do not bypass. The docs site and GitHub served the drawings.
 - Assumed datasheet heights were wrong by 0.5 mm (GH1.25 header). A lid built on the guess would

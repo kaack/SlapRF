@@ -10,6 +10,9 @@
 #   parts_vs_lid_drop   lid in drop position vs board components (PCB slab itself excluded)
 #   parts_vs_lid_closed lid closed vs board components (clamp ribs may touch PCB top only)
 #   base_vs_parts       base vs board components (USB shell must pass through its opening)
+# And one check that must print "HOLDS" (a collision is REQUIRED):
+#   detent_holds        lid pulled 0.6 mm open AND lifted 0.4 mm (0.3 play + 0.1 print tolerance) must hit the base (ridge
+#                       against the lip behind its groove); otherwise the catch "floats"
 set -euo pipefail
 CASE="$(realpath "$1")"; shift
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -27,6 +30,9 @@ if (mode == "base_vs_lid_closed")  intersection() { base(); translate([0, 0, rb]
 if (mode == "parts_vs_lid_drop")   intersection() { _parts(); translate([0, slide_s, rb]) lid(); }
 if (mode == "parts_vs_lid_closed") intersection() { _parts(); translate([0, 0, rb]) lid(); }
 if (mode == "base_vs_parts")       intersection() { base(); _parts(); }
+// detent: only look at the rear-wall zone between the side walls (ignore tabs/lips)
+if (mode == "detent_holds")        intersection() { base(); translate([0, 0.6, rb + 0.4]) lid();
+    translate([wall + 0.05, out_l - wall_r - 0.3, -50]) cube([out_w - 2*wall - 0.1, wall_r + 5, 100]); }
 EOF
 fail=0
 for m in base_vs_lid_drop base_vs_lid_closed parts_vs_lid_drop parts_vs_lid_closed base_vs_parts; do
@@ -45,4 +51,10 @@ if v:
 PY
     fi
 done
+out="$(openscad -D 'part="none"' "$@" -D 'mode="detent_holds"' -o "$TMP/detent.stl" "$TMP/check.scad" 2>&1 || true)"
+if grep -q "Current top level object is empty" <<<"$out"; then
+    fail=1; printf '  %-22s FLOATS (nothing stops the lid sliding open)\n' detent_holds
+else
+    printf '  %-22s HOLDS\n' detent_holds
+fi
 exit $fail
