@@ -50,12 +50,12 @@ vent_l = 7.5;
 vent_pitch = 3.0;
 vent_y = 32.0;          // grille centre, board Y (between the clamp-rib segments)
 floor_h = 1.0;
-ant_bay_h_u = 1.1;      // U: PCB bottom -> floor (0.8 mm coax measured + 0.3 clearance; FPC 0.2 sits in recess)
+ant_bay_h_u = 2.0;      // U: PCB bottom -> floor. FPC sits ~2 mm under the PCB copper (vendor guides: >= 1-3 mm spacer); coax is NOT stored here
 under_gap_pcb = 0.6;    // PCB variant: small air gap under board (bottom side is flat)
 ant_l = 47.5;           // measured FPC antenna length
 ant_w = 10.0;
 ant_recess = 0.25;
-cable_gap = 2.4;        // U: rear gap for IPEX coax to wrap from module down to antenna bay
+cable_gap = 3.5;        // U: rear gap for the IPEX coax to bend from the board top down to the antenna (2.4 was too tight on the first print)
 pcb_ant_overhang = 5.85;// PCB variant: module antenna sticks out past board end
 pcb_ant_w = 15.4;       // PCB variant: module/antenna width (centered)
 comp_h = 4.8;           // PCB top -> lid underside = tallest part (GH1.25 header, measured 4.8): lid grazes it, zero gap

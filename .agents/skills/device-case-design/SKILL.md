@@ -120,7 +120,7 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
 | Snap detent | **over-the-wall catch, no groove**: flexible tongue `9 x 14` (thinned to 1.0) in the lid rear carries a ridge `det_h = 0.8` below the lid (45° flanks, **0.4 mm flat tip**, no knife edges). It must exceed the lid's vertical play (about 0.3) plus print tolerance. The ridge rides up a 45° ramp on the rear wall's outer top edge, crosses the flat top and drops off the inner face, hooking behind the wall. A small inner-edge release chamfer lets a firm rearward push open it. Keep the ridge about 11 mm from the tongue hinge (about 1% strain). `check_case.sh` proves it with `detent_holds`; drop checks use `lid(false)` because the tongue flexes. Thumb grip grooves sit just in front of the tongue |
 | Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) in a free band of the lid, for example between the button levers and the grip grooves; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
-| Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep; bay height = coax diameter + 0.3; rear gap ≥ 2.4 for the coax to wrap from the IPEX down past the PCB end |
+| Antenna bay (external FPC) | floor recess `antenna + 0.6`, `0.25` deep. Keep the FPC **about 2 mm or more from PCB copper** (bay `2.0`). Vendor guides (Taoglas, Molex) say never on metal, 1-3 mm spacer minimum, 5-20 mm ideal. Rear coax gap `>= 3.5` mm so a 0.8 mm coax can bend from the IPEX on the board top down to the antenna (2.4 was too tight). Store the spare coax on top of the board, **at least 5 mm from the antenna pattern** |
 
 ### Design for FDM layer strength (apply to every feature)
 
@@ -156,8 +156,12 @@ slides only `slide_s` (2.4 mm) to lock. Constraints:
 
 ### Antenna under the PCB: RF caution
 
-A sticker antenna ~1 mm under the board's ground plane can detune and lose range. Tell the user,
-and expose the bay height (`ant_bay_h_u`) so they can raise it to 2-3 mm if range suffers.
+Standard FPC antennas lose efficiency and detune near copper, and 5 GHz is more sensitive than
+2.4 GHz. Many dual-band FPCs are dipoles, so the loss is gradual: on the Pico-U at 1.15 mm the
+timer still read LIVE well at gate range. Its large signal margin hides several dB of loss. Use
+about 2 mm as the compact default, expose `ant_bay_h_u`, and confirm with an A/B `LIVE` RSSI test
+(antenna inside vs. taped to an outside wall). The FPC length (about 48 mm) is set by a 2.4 GHz
+half-wave, not by the board size.
 
 ## 6. Case contract (required by the scripts)
 

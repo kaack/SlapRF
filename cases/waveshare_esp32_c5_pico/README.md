@@ -4,7 +4,7 @@
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 57.2 x 10.0 mm |
+| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 58.3 x 10.9 mm |
 | [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 61.15 x 9.5 mm |
 
 ## Features
@@ -12,7 +12,7 @@
 - **Board cradle**: side ledges under the edge pads, wedge snap clips, the USB-C opening holds the
   front, solid rear stop blocks. Ribs under the lid press lightly on the edge pads.
 - **Antenna (Pico-U)**: the 47.5 x 10 mm sticker antenna sits in a 0.25 mm floor recess about
-  1.15 mm under the PCB. The coax wraps down through a 2.4 mm gap behind the module.
+  2 mm under the PCB. The coax bends down through a 3.5 mm gap behind the module.
 - **Lid**: lower it straight down 2.4 mm behind its closed position (press the rear down so the
   tongue flexes over the rear wall), then slide it forward. The tongue's 0.8 mm ridge crosses the
   rear wall and clicks down behind its inner face. To open, push the grip grooves backward firmly.
@@ -23,8 +23,10 @@
 
 ## Assembly
 
-1. Peel the sticker antenna, press it into the floor recess, and coil the spare coax beside it.
-2. Plug the coax into the module IPEX connector. Route it down through the rear gap.
+1. Peel the sticker antenna and press it into the floor recess.
+2. Route the coax up through the rear gap and plug it into the module IPEX connector. Coil the
+   spare cable on top of the board, not next to the antenna (antenna makers recommend keeping
+   the coax at least 5 mm from the antenna pattern).
 3. Tilt the board, put the USB-C end into the front opening first, then press the rear down past
    the side clips.
 4. Lower the lid straight down 2.4 mm behind its closed position and slide it forward until it clicks.

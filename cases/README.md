@@ -6,7 +6,7 @@ detent, print-in-place button levers, LED windows, and a flush USB-C opening.
 
 | Board | Variants | Size (W x L x H) | Files |
 |---|---|---|---|
-| Waveshare ESP32-C5-Pico | `-U` (IPEX + FPC antenna inside), PCB antenna | 24.6 x 57.2 x 10.0 mm (`-U`), 24.6 x 61.15 x 9.5 mm | [waveshare_esp32_c5_pico/](./waveshare_esp32_c5_pico/) |
+| Waveshare ESP32-C5-Pico | `-U` (IPEX + FPC antenna inside), PCB antenna | 24.6 x 58.3 x 10.9 mm (`-U`), 24.6 x 61.15 x 9.5 mm | [waveshare_esp32_c5_pico/](./waveshare_esp32_c5_pico/) |
 
 ## Print
 
