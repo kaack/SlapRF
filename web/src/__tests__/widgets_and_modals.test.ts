@@ -873,6 +873,93 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     }
   });
 
+  it("drags Enter and Exit threshold pills smoothly pixel-by-pixel without integer dBm stepping or grab jump", async () => {
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "Pilot 1", enabled: true, channel: 1 })],
+      gates: [makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 })],
+    });
+    const { api, calls } = makeMockApiClient(store);
+    const root = mountHtml(`<div style="width: 840px; height: 420px;"></div>`);
+    const chart = new PilotRssiChart(root.firstElementChild as HTMLElement, store, api, {
+      contextMode: "practice",
+    });
+
+    try {
+      root.querySelector<HTMLButtonElement>('[data-gate-chip="1"][data-focus="1"]')!.click();
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+
+      const hostEl = root.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      const rect = hostEl.getBoundingClientRect();
+      const getEnterTag = () =>
+        (
+          chart as unknown as {
+            tags: Array<{ gateId: number; kind: "enter" | "exit"; x: number; y: number; w: number; lineY: number }>;
+          }
+        ).tags.find((t) => t.gateId === 1 && t.kind === "enter")!;
+
+      const startTag = getEnterTag();
+      expect(startTag).toBeDefined();
+      const startLineY = startTag.lineY;
+      // Grab 5px above the center line inside the pill handle to verify zero initial grab jump
+      const grabX = startTag.x + startTag.w * 0.5;
+      const grabY = startTag.lineY - 5;
+
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: rect.left + grabX,
+          clientY: rect.top + grabY,
+          pointerId: 31,
+          pointerType: "mouse",
+        })
+      );
+
+      // Move 1px and 2px downward (each ~0.33 dB): lineY must glide by exact 1px and 2px instead of staying frozen at -58!
+      for (const dy of [1, 2]) {
+        hostEl.dispatchEvent(
+          new PointerEvent("pointermove", {
+            bubbles: true,
+            clientX: rect.left + grabX,
+            clientY: rect.top + grabY + dy,
+            pointerId: 31,
+            pointerType: "mouse",
+          })
+        );
+        await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+        expect(Math.abs(getEnterTag().lineY - (startLineY + dy))).toBeLessThan(0.25);
+      }
+
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          clientX: rect.left + grabX,
+          clientY: rect.top + grabY + 2,
+          pointerId: 31,
+          pointerType: "mouse",
+        })
+      );
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      const thrCalls = calls.filter((c) => c.method === "setGateThresholds");
+      expect(thrCalls.length).toBe(1);
+      const sentUpdates = thrCalls[0]!.args[0] as Array<{ enterDbm: number; exitDbm?: number }>;
+      expect(sentUpdates.length).toBe(1);
+      // Sub-dB 0.1 dB precision is preserved instead of snapping back to -58 or -59
+      expect(sentUpdates[0]!.enterDbm).toBeLessThan(-58);
+      expect(sentUpdates[0]!.enterDbm).toBeGreaterThan(-59);
+      store.nodes[0].enterThresholds[0] = sentUpdates[0]!.enterDbm;
+      if (sentUpdates[0]!.exitDbm) {
+        store.nodes[0].exitThresholds[0] = sentUpdates[0]!.exitDbm;
+      }
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      // After server hydrate, line stays within < 0.6px (0.1 dB precision) of where the pointer dropped it
+      expect(Math.abs(getEnterTag().lineY - (startLineY + 2))).toBeLessThan(0.6);
+    } finally {
+      chart.destroy();
+    }
+  });
+
   it("labels Signals gate crossings with Start and their counted Lap number instead of speed when selecting timers", async () => {
     const store = makeStore({
       pilots: [makePilot(1, { callsign: "OneEye", enabled: true, channel: 7 })],

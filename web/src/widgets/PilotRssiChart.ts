@@ -358,8 +358,8 @@ export class PilotRssiChart extends Component {
   private hoverY: number | null = null;
   private drag: RssiDragState | null = null;
   private yZoomBox: { y0: number; y1: number } | null = null;
-  /** Threshold being dragged, with its live value. */
-  private tagDrag: { gateId: number; kind: "enter" | "exit"; dbm: number } | null = null;
+  /** Threshold being dragged, with its live sub-pixel value and pointer grab offset. */
+  private tagDrag: { gateId: number; kind: "enter" | "exit"; dbm: number; grabOffsetPy: number } | null = null;
   /** Crossing line being dragged left/right while paused on a focused timer. */
   private crossingDrag: {
     eventId: number;
@@ -1314,7 +1314,13 @@ export class PilotRssiChart extends Component {
           grabbedBox.kind === "enter"
             ? this.thresholdOf(grabbedBox.gateId).dbm
             : this.exitThresholdOf(grabbedBox.gateId).dbm;
-        this.tagDrag = { gateId: grabbedBox.gateId, kind: grabbedBox.kind, dbm: curDbm };
+        this.tagDrag = {
+          gateId: grabbedBox.gateId,
+          kind: grabbedBox.kind,
+          dbm: curDbm,
+          grabOffsetPy: y - grabbedBox.lineY,
+        };
+        host.classList.add("is-dragging", "is-over-tag");
         return;
       }
 
@@ -1519,7 +1525,7 @@ export class PilotRssiChart extends Component {
       }
 
       if (this.tagDrag) {
-        const rawDbm = Math.round(this.dbmAt(y));
+        const rawDbm = this.dbmAt(y - this.tagDrag.grabOffsetPy);
         if (this.isLapRF) {
           this.tagDrag.dbm = Math.max(300, Math.min(3500, rawDbm));
         } else if (this.isRH) {
@@ -1725,9 +1731,16 @@ export class PilotRssiChart extends Component {
         const { gateId, kind, dbm } = this.tagDrag;
         this.tagDrag = null;
         this.syncDragReadout(null);
-        const prev = kind === "enter" ? this.thresholdOf(gateId).dbm : this.exitThresholdOf(gateId).dbm;
-        const forceSyncMixed = this.isMultiPilotMode && this.multiPilotThresholdSummary(gateId).mixed;
-        if (dbm !== prev || forceSyncMixed) void this.saveManual(gateId, kind, dbm);
+        host.classList.remove("is-dragging", "is-over-tag");
+        if (e.type !== "pointercancel") {
+          const savedDbm =
+            this.isLapRF || this.isRH ? Math.round(dbm) : Math.round(dbm * 10) / 10;
+          const prev = kind === "enter" ? this.thresholdOf(gateId).dbm : this.exitThresholdOf(gateId).dbm;
+          const forceSyncMixed = this.isMultiPilotMode && this.multiPilotThresholdSummary(gateId).mixed;
+          if (Math.abs(savedDbm - prev) >= 0.05 || forceSyncMixed) {
+            void this.saveManual(gateId, kind, savedDbm);
+          }
+        }
       }
       if (e.pointerType === "touch") {
         this.hoverX = null;
@@ -2344,21 +2357,27 @@ export class PilotRssiChart extends Component {
       }
     }
 
+    const roundThr = (v: number): number =>
+      this.isLapRF || this.isRH ? Math.round(v) : Math.round(v * 10) / 10;
+    const thrTol = this.isLapRF || this.isRH ? 0.5 : 0.05;
+
     const calEntries = entries.filter((e) => e.en.calibrated || e.ex.calibrated);
     if (calEntries.length > 0) {
       const sumEn = calEntries.reduce((acc, e) => acc + e.en.dbm, 0);
       const sumEx = calEntries.reduce((acc, e) => acc + e.ex.dbm, 0);
-      const enter = Math.round(sumEn / calEntries.length);
-      let exit = Math.round(sumEx / calEntries.length);
+      const enter = roundThr(sumEn / calEntries.length);
+      let exit = roundThr(sumEx / calEntries.length);
       if (this.isLapRF) {
         exit = enter;
       } else if (this.isRH) {
         exit = Math.max(6, Math.min(enter - 4, exit));
       } else {
-        exit = Math.max(-105, Math.min(enter - 2, exit));
+        exit = Math.max(-105, Math.min(roundThr(enter - 2), exit));
       }
       const mixed = entries.some(
-        (e) => e.en.dbm !== enter || (!this.isLapRF && e.ex.dbm !== exit)
+        (e) =>
+          Math.abs(e.en.dbm - enter) > thrTol ||
+          (!this.isLapRF && Math.abs(e.ex.dbm - exit) > thrTol)
       );
       return {
         enter,
@@ -2383,7 +2402,9 @@ export class PilotRssiChart extends Component {
     const firstEn = entries[0].en;
     const firstEx = entries[0].ex;
     const mixed = entries.some(
-      (e) => e.en.dbm !== firstEn.dbm || (!this.isLapRF && e.ex.dbm !== firstEx.dbm)
+      (e) =>
+        Math.abs(e.en.dbm - firstEn.dbm) > thrTol ||
+        (!this.isLapRF && Math.abs(e.ex.dbm - firstEx.dbm) > thrTol)
     );
     return {
       enter: firstEn.dbm,
@@ -2448,12 +2469,12 @@ export class PilotRssiChart extends Component {
   }
 
   /** Threshold pill handle directly under `(x, y)`, if any. Thresholds drag strictly by their pill handles. */
-  private tagBoxAt(x: number, y: number, isTouch = false): { gateId: number; kind: "enter" | "exit" } | null {
+  private tagBoxAt(x: number, y: number, isTouch = false): TagBox | null {
     if (!this.canEditLines) return null;
     const pad = isTouch ? 4 : 0;
     for (const t of this.tags) {
       if (x >= t.x - pad && x <= t.x + t.w + pad && y >= t.y - pad && y <= t.y + TAG_H + pad) {
-        return { gateId: t.gateId, kind: t.kind };
+        return t;
       }
     }
     return null;
@@ -2461,7 +2482,8 @@ export class PilotRssiChart extends Component {
 
   /** Gate & kind whose threshold pill handle is under the pointer, if any. */
   private tagAt(x: number, y: number): { gateId: number; kind: "enter" | "exit" } | null {
-    return this.tagBoxAt(x, y);
+    const hit = this.tagBoxAt(x, y);
+    return hit ? { gateId: hit.gateId, kind: hit.kind } : null;
   }
 
   /** Returns the microsecond timestamp at the horizontal center of the currently visible X window. */
@@ -2877,15 +2899,19 @@ export class PilotRssiChart extends Component {
     }
     const curEnter = this.thresholdOf(gateId).dbm;
     const curExit = this.exitThresholdOf(gateId).dbm;
-    const enterDbm = kind === "enter" ? Math.max(-95, Math.min(-20, dbm)) : curEnter;
-    const exitDbm =
+    const roundDbm = (v: number): number => Math.round(v * 10) / 10;
+    const enterDbm = roundDbm(kind === "enter" ? Math.max(-95, Math.min(-20, dbm)) : curEnter);
+    const exitDbm = roundDbm(
       kind === "exit"
         ? Math.max(-105, Math.min(enterDbm - 2, dbm))
-        : Math.max(-105, Math.min(enterDbm - 2, curExit));
+        : Math.max(-105, Math.min(enterDbm - 2, curExit))
+    );
+    const enterLbl = Math.round(enterDbm);
+    const exitLbl = Math.round(exitDbm);
     return this.apply(
       slots.map((slotIndex) => ({ gateId, slotIndex, enterDbm, exitDbm })),
-      `${gName} set to Enter ${enterDbm} / Exit ${exitDbm} dBm${scopeSuffix}.`,
-      shortScope ? `${gName}: ${enterDbm}/${exitDbm} dBm (${shortScope})` : undefined
+      `${gName} set to Enter ${enterLbl} / Exit ${exitLbl} dBm${scopeSuffix}.`,
+      shortScope ? `${gName}: ${enterLbl}/${exitLbl} dBm (${shortScope})` : undefined
     );
   }
 
@@ -4416,8 +4442,12 @@ export class PilotRssiChart extends Component {
         : this.tagDrag.kind === "enter"
           ? "Enter"
           : "Exit";
+      const valLbl =
+        this.isLapRF || this.isRH
+          ? `${Math.round(this.tagDrag.dbm)}`
+          : this.tagDrag.dbm.toFixed(1);
       const suffix = this.isMultiPilotMode ? " (all pilots)" : "";
-      this.syncDragReadout(`${gLbl} · ${kindLbl} ${this.tagDrag.dbm}${this.unitSuffix}${suffix}`);
+      this.syncDragReadout(`${gLbl} · ${kindLbl} ${valLbl}${this.unitSuffix}${suffix}`);
     } else {
       if (this.lastDragReadoutText !== null) {
         this.syncDragReadout(null);
@@ -4469,9 +4499,12 @@ export class PilotRssiChart extends Component {
       lineY: number;
       width: number;
     }> = [];
+    const measureStablePillWidth = (label: string): number =>
+      Math.max(ctx.measureText(label).width, ctx.measureText(label.replace(/\d/g, "8")).width) + 14;
     for (const p of this.shownGates) {
       const en = this.thresholdOf(p.gateId);
-      const enText = this.isLapRF ? `Thresh ${en.dbm.toFixed(0)}` : `Enter ${en.dbm.toFixed(0)}`;
+      const enDisp = Math.round(en.dbm);
+      const enText = this.isLapRF ? `Thresh ${enDisp}` : `Enter ${enDisp}`;
       const enY = Math.max(padT, Math.min(padT + plotH, this.yOf(en.dbm)));
       items.push({
         gateId: p.gateId,
@@ -4480,11 +4513,11 @@ export class PilotRssiChart extends Component {
         calibrated: en.calibrated,
         text: enText,
         lineY: enY,
-        width: ctx.measureText(enText).width + 14,
+        width: measureStablePillWidth(enText),
       });
       if (!this.isLapRF) {
         const ex = this.exitThresholdOf(p.gateId);
-        const exText = `Exit ${ex.dbm.toFixed(0)}`;
+        const exText = `Exit ${Math.round(ex.dbm)}`;
         const exY = Math.max(padT, Math.min(padT + plotH, this.yOf(ex.dbm)));
         items.push({
           gateId: p.gateId,
@@ -4493,7 +4526,7 @@ export class PilotRssiChart extends Component {
           calibrated: ex.calibrated,
           text: exText,
           lineY: exY,
-          width: ctx.measureText(exText).width + 14,
+          width: measureStablePillWidth(exText),
         });
       }
     }
@@ -4561,8 +4594,8 @@ export class PilotRssiChart extends Component {
       }
       ctx.fillStyle = item.calibrated ? inkOnColor(color) : color;
       ctx.font = font(700, 10.5);
-      ctx.textAlign = "left";
-      ctx.fillText(item.text, box.x + 7, box.y + 12.5);
+      ctx.textAlign = "center";
+      ctx.fillText(item.text, box.x + box.w * 0.5, box.y + 12.5);
     }
   }
 

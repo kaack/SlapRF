@@ -514,6 +514,7 @@ export function openHeatLapEditorModal(
     kind: "enter" | "exit";
     pointerId: number;
     currentDbm: number;
+    grabOffsetSvgY: number;
   } | null = null;
   let viewDrag: {
     mode: "pan" | "xstretch" | "ystretch";
@@ -609,6 +610,7 @@ export function openHeatLapEditorModal(
       }
       if (threshDrag) {
         thr = threshDrag.currentDbm;
+        return { enterDb: thr, exitDb: thr, hwMode };
       }
       return { enterDb: Math.round(thr), exitDb: Math.round(thr), hwMode };
     }
@@ -640,6 +642,7 @@ export function openHeatLapEditorModal(
         } else {
           exitVal = clamp(threshDrag.currentDbm, 6, enterVal - 4);
         }
+        return { enterDb: enterVal, exitDb: exitVal, hwMode };
       }
       return { enterDb: Math.round(enterVal), exitDb: Math.round(exitVal), hwMode };
     }
@@ -668,8 +671,13 @@ export function openHeatLapEditorModal(
       } else {
         exitDb = Math.min(enterDb - 2, threshDrag.currentDbm);
       }
+      return { enterDb, exitDb, hwMode: "slaprf" };
     }
-    return { enterDb: Math.round(enterDb), exitDb: Math.round(exitDb), hwMode: "slaprf" };
+    return {
+      enterDb: Math.round(enterDb * 10) / 10,
+      exitDb: Math.round(exitDb * 10) / 10,
+      hwMode: "slaprf",
+    };
   };
 
   let svgW = DEFAULT_SVG_W;
@@ -813,7 +821,7 @@ export function openHeatLapEditorModal(
   const yToDbm = (svgY: number): number => {
     const clampedY = clamp(svgY, PAD_T, PAD_T + PLOT_H);
     const frac = (clampedY - PAD_T) / PLOT_H;
-    return Math.round(lastYDomain.maxDbm - frac * (lastYDomain.maxDbm - lastYDomain.minDbm));
+    return lastYDomain.maxDbm - frac * (lastYDomain.maxDbm - lastYDomain.minDbm);
   };
 
   const clientToSvgCoords = (svgEl: SVGSVGElement, clientX: number, clientY: number): { svgX: number; svgY: number } => {
@@ -823,9 +831,9 @@ export function openHeatLapEditorModal(
     return { svgX, svgY };
   };
 
-  const clientYToDbm = (svgEl: SVGSVGElement, clientY: number): number => {
+  const clientYToDbm = (svgEl: SVGSVGElement, clientY: number, grabOffsetSvgY = 0): number => {
     const { svgY } = clientToSvgCoords(svgEl, 0, clientY);
-    return yToDbm(svgY);
+    return yToDbm(svgY - grabOffsetSvgY);
   };
 
   const msToX = (ms: number): number => {
@@ -987,13 +995,15 @@ export function openHeatLapEditorModal(
         (isSlapRFMode(store.timingHardwareMode) && isSlapRFMode(hwMode)) ||
         (isLapRFMode(store.timingHardwareMode) && isLapRFMode(hwMode)) ||
         (isNode255Mode(store.timingHardwareMode) && isNode255Mode(hwMode)));
+    const enterDisp = Math.round(enterDb);
+    const exitDisp = Math.round(exitDb);
     const enterLbl =
       isLapRFMode(hwMode)
-        ? `Thresh ${enterDb}`
+        ? `Thresh ${enterDisp}`
         : isNode255Mode(hwMode)
-          ? `Enter ${enterDb}`
-          : `Enter ${enterDb} dBm`;
-    const exitLbl = isNode255Mode(hwMode) ? `Exit ${exitDb}` : `Exit ${exitDb} dBm`;
+          ? `Enter ${enterDisp}`
+          : `Enter ${enterDisp} dBm`;
+    const exitLbl = isNode255Mode(hwMode) ? `Exit ${exitDisp}` : `Exit ${exitDisp} dBm`;
     const enterPillW = Math.max(76, enterLbl.length * 6.3 + 12);
     const exitPillW = Math.max(72, exitLbl.length * 6.3 + 12);
     const enterPillX = svgW - PAD_R - enterPillW - 4;
@@ -1937,10 +1947,12 @@ export function openHeatLapEditorModal(
     ) {
       e.preventDefault();
       const kind = threshHandle.getAttribute("data-thresh-handle") === "exit" ? "exit" : "enter";
+      const startDbm = kind === "enter" ? curGateThresh.enterDb : curGateThresh.exitDb;
       threshDrag = {
         kind,
         pointerId: e.pointerId,
-        currentDbm: kind === "enter" ? curGateThresh.enterDb : curGateThresh.exitDb,
+        currentDbm: startDbm,
+        grabOffsetSvgY: svgY - dbmToY(startDbm),
       };
       hoverInfo = null;
       try {
@@ -2142,7 +2154,7 @@ export function openHeatLapEditorModal(
     }
 
     if (threshDrag) {
-      const rawDbm = clientYToDbm(svg, e.clientY);
+      const rawDbm = clientYToDbm(svg, e.clientY, threshDrag.grabOffsetSvgY);
       const hwMode = getSeatHardwareMode(heat, seat);
       const drafted = draftThresholdsByGate.get(selectedGateId);
       if (isLapRFMode(hwMode)) {
@@ -2276,10 +2288,11 @@ export function openHeatLapEditorModal(
           hwMode: cur.hwMode,
         });
       } else {
-        const enterDbm = Math.round(
+        const roundDbm = (v: number): number => Math.round(v * 10) / 10;
+        const enterDbm = roundDbm(
           finishedThresh.kind === "enter" ? finishedThresh.currentDbm : cur.enterDb
         );
-        const exitDbm = Math.round(
+        const exitDbm = roundDbm(
           finishedThresh.kind === "exit"
             ? Math.min(enterDbm - 2, finishedThresh.currentDbm)
             : Math.min(enterDbm - 2, cur.exitDb)
