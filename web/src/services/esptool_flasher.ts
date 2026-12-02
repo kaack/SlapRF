@@ -921,10 +921,15 @@ export interface EspBoardHardwareProbe {
   /** `EFUSE_BLK1` Word 2 (`0x600b484c`) `TEMP` bits `[25:24]` (`0` = N 85°C, `1` = H 105°C on ESP32-C5HF4). */
   efuseTemp?: number;
   /**
-   * True when `GPIO6` rises to CMOS HIGH under the ESP32-C5 internal weak pull-up (`~45 kΩ`);
-   * false on `Waveshare ESP32-C5-MINI-KIT`, whose internal `BAT_ADC` divider (`100 kΩ + 200 nF` to GND) holds `GPIO6` LOW.
+   * True when `GPIO6` rises immediately (`< 1 ms`) to CMOS HIGH under the ESP32-C5 internal weak pull-up (`~45 kΩ`);
+   * false on `Waveshare ESP32-C5-MINI-KIT`, whose `BAT_ADC` circuit (`100 kΩ + 200 nF` to GND) holds `GPIO6` LOW for `~2.5 ms`.
    */
   gpio6PullupHigh?: boolean | null;
+  /**
+   * True when `GPIO26` stays CMOS HIGH right after switching from internal pull-up to floating high-Z (`< 2 ms`);
+   * false on `Waveshare ESP32-C5-Zero`, whose `ANT_Ctrl` RF switch `200 kΩ` pull-down (`R17`) discharges `GPIO26` in `~2 µs`.
+   */
+  gpio26FloatHigh?: boolean | null;
   /**
    * Optional raw ASCII/Latin-1 text peeked from app flash header `0x10000..0x12000` via the RAM flasher stub
    * (`esp_app_desc_t.project_name` and factory demo banner strings).
@@ -1053,16 +1058,20 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
     };
   }
 
-  // Remaining 4 MB boards:
-  //   - Waveshare ESP32-C5-Zero uses the bare `ESP32-C5HF4` SiP (`efuseFlashCap === 1` embedded 4 MB XMC flash,
-  //     `efuseTemp === 1` H-grade, `GPIO6` floating on header).
-  //   - Waveshare ESP32-C5-MINI-KIT uses `ESP32-C5-MINI-1-N4` / `-1U-N4` (`efuseFlashCap === 0` external module
-  //     4 MB SPI flash, `efuseTemp === 0` N-grade, internal `100k + 200nF` `BAT_ADC` divider on `GPIO6`).
+  // Remaining 4 MB boards (both C5-Zero and C5-MINI-KIT-U ship with the 4 MB `ESP32-C5HF4` SiP die, `efuseFlashCap === 1`):
+  //   - Waveshare ESP32-C5-MINI-KIT has a `200K/100K + 200nF` `BAT_ADC` network on `GPIO6` (`gpio6PullupHigh === false`)
+  //     and routes `GPIO26` to an unconnected header pin (`gpio26FloatHigh === true`).
+  //   - Waveshare ESP32-C5-Zero leaves `GPIO6` floating on its header (`gpio6PullupHigh === true`)
+  //     and wires `GPIO26` (`ANT_Ctrl`) to a `200 kΩ` RF-switch pull-down resistor (`gpio26FloatHigh === false`).
   if (
     flashMB === 4 &&
     (probe.efuseFlashCap === 0 ||
       probe.gpio6PullupHigh === false ||
-      (probe.gpio6PullupHigh == null && probe.efuseTemp === 0 && probe.efuseFlashCap !== undefined))
+      probe.gpio26FloatHigh === true ||
+      (probe.gpio6PullupHigh == null &&
+        probe.gpio26FloatHigh == null &&
+        probe.efuseTemp === 0 &&
+        probe.efuseFlashCap !== undefined))
   ) {
     const spec = getTimerBoardSpec("waveshare_c5_mini_kit");
     return {
@@ -1070,14 +1079,18 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
       boardName: spec.name,
       flashMB: 4,
       source: "rom_probe",
-      reason: probe.efuseFlashCap === 0 ? "4 MB module flash (ESP32-C5-MINI-1)" : "4 MB flash · MINI-KIT signature",
+      reason:
+        probe.efuseFlashCap === 0
+          ? "4 MB module flash (ESP32-C5-MINI-1)"
+          : "4 MB flash · MINI-KIT BAT_ADC / GPIO26 signature",
     };
   }
 
   if (
     (flashMB === 4 || (flashMB === 0 && probe.efuseFlashCap === 1)) &&
     probe.efuseFlashCap === 1 &&
-    (probe.efuseTemp === 1 || probe.gpio6PullupHigh === true)
+    probe.gpio26FloatHigh !== true &&
+    (probe.gpio6PullupHigh === true || (probe.gpio6PullupHigh == null && probe.efuseTemp === 1))
   ) {
     const spec = getTimerBoardSpec("waveshare_c5_zero");
     return {
@@ -1085,7 +1098,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
       boardName: spec.name,
       flashMB: 4,
       source: "rom_probe",
-      reason: "4 MB embedded flash (ESP32-C5HF4)",
+      reason: "4 MB embedded flash (ESP32-C5HF4 · C5-Zero)",
     };
   }
 
@@ -1138,6 +1151,7 @@ async function probeHardwareBoardInSession(
   let efusePsramCap: number | undefined;
   let efuseTemp: number | undefined;
   let gpio6PullupHigh: boolean | null = null;
+  let gpio26FloatHigh: boolean | null = null;
   let flashAppHeaderText: string | undefined;
 
   const isC5 = (sec?.chipId === 23 || /C5/i.test(chipName)) && sec?.chipId !== 18;
@@ -1160,25 +1174,38 @@ async function probeHardwareBoardInSession(
       pkgVersion = (w2 >>> 26) & 0x07;
     }
 
-    // Also run the non-invasive GPIO6 BAT_ADC check on 4 MB boards when no STATUS? tag was read.
+    // Run non-invasive passive RC checks on `GPIO6` (`BAT_ADC` 200nF+100k on MINI-KIT) and `GPIO26`
+    // (`ANT_Ctrl` 200k pull-down on C5-Zero) on 4 MB boards when no `STATUS?` tag was read.
+    // Note: Do NOT call `sleep(1)` before `readReg` — HTML5 `setTimeout(..., 1)` clamps to 4+ ms,
+    // which would exceed MINI-KIT's ~2.1 ms `200 nF` RC rise time!
     if (!existingStatusBoard && (flashMB === 4 || (flashMB === 0 && efuseFlashCap === 1))) {
       const IO_MUX_GPIO6_REG = 0x60090018;
+      const IO_MUX_GPIO26_REG = 0x60090068;
       const GPIO_ENABLE_W1TC_REG = 0x6009103c;
       const GPIO_IN_REG = 0x60091064;
-      const origMux = await rawLoader.readReg(IO_MUX_GPIO6_REG).catch(() => null);
-      if (origMux !== null) {
+      const origMux6 = await rawLoader.readReg(IO_MUX_GPIO6_REG).catch(() => null);
+      const origMux26 = await rawLoader.readReg(IO_MUX_GPIO26_REG).catch(() => null);
+      if (origMux6 !== null && origMux26 !== null) {
         try {
-          await rawLoader.writeReg(GPIO_ENABLE_W1TC_REG, 1 << 6); // ensure input-only
-          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x1280, 0x7380); // weak pull-down discharge
-          await sleep(6);
-          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x1300, 0x7380); // weak pull-up sample
-          await sleep(1);
-          const gpioIn = await rawLoader.readReg(GPIO_IN_REG);
-          gpio6PullupHigh = ((gpioIn >>> 6) & 1) === 1;
+          await rawLoader.writeReg(GPIO_ENABLE_W1TC_REG, (1 << 6) | (1 << 26)); // ensure input-only
+          // Fully discharge GPIO6's 200 nF cap via weak pull-down while pre-charging GPIO26 via weak pull-up
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x31280, 0x37380);
+          await rawLoader.writeReg(IO_MUX_GPIO26_REG, 0x31300, 0x37380);
+          await sleep(30);
+          // Sample GPIO6 immediately after switching from pull-down to pull-up (0 on MINI-KIT 200 nF, 1 on Zero)
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, 0x31300, 0x37380);
+          const gpioIn6 = await rawLoader.readReg(GPIO_IN_REG);
+          gpio6PullupHigh = ((gpioIn6 >>> 6) & 1) === 1;
+          // Sample GPIO26 immediately after switching from pull-up to floating high-Z (1 on MINI-KIT, 0 on Zero 200k R17)
+          await rawLoader.writeReg(IO_MUX_GPIO26_REG, 0x31200, 0x37380);
+          const gpioIn26 = await rawLoader.readReg(GPIO_IN_REG);
+          gpio26FloatHigh = ((gpioIn26 >>> 26) & 1) === 1;
         } catch {
           gpio6PullupHigh = null;
+          gpio26FloatHigh = null;
         } finally {
-          await rawLoader.writeReg(IO_MUX_GPIO6_REG, origMux >>> 0, 0xffffffff).catch(() => undefined);
+          await rawLoader.writeReg(IO_MUX_GPIO6_REG, origMux6 >>> 0, 0xffffffff).catch(() => undefined);
+          await rawLoader.writeReg(IO_MUX_GPIO26_REG, origMux26 >>> 0, 0xffffffff).catch(() => undefined);
         }
       }
     }
@@ -1190,7 +1217,8 @@ async function probeHardwareBoardInSession(
     } mfg=${flashManufacturerId !== undefined ? "0x" + flashManufacturerId.toString(16) : "?"} flashMB=${flashMB} ` +
       `wafer=v${waferMajor ?? "?"}.${waferMinor ?? "?"} pkg=${pkgVersion ?? "?"} ` +
       `efuseFlashCap=${efuseFlashCap ?? "?"} efuseFlashVendor=${efuseFlashVendor ?? "?"} ` +
-      `efusePsramCap=${efusePsramCap ?? "?"} efuseTemp=${efuseTemp ?? "?"} gpio6High=${String(gpio6PullupHigh)}`
+      `efusePsramCap=${efusePsramCap ?? "?"} efuseTemp=${efuseTemp ?? "?"} ` +
+      `gpio6High=${String(gpio6PullupHigh)} gpio26FloatHigh=${String(gpio26FloatHigh)}`
   );
 
   return classifyEspBoardFromHardwareProbe({
@@ -1208,6 +1236,7 @@ async function probeHardwareBoardInSession(
     efusePsramCap,
     efuseTemp,
     gpio6PullupHigh,
+    gpio26FloatHigh,
     flashAppHeaderText,
   });
 }

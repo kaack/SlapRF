@@ -14,7 +14,7 @@
 static rmt_channel_handle_t s_led_chan;
 static rmt_encoder_handle_t s_led_encoder;
 static bool s_led_ready;
-static uint8_t s_last_rgb[3] = {0xFF, 0xFF, 0xFF};
+static uint8_t s_last_grb[3] = {0xFF, 0xFF, 0xFF};
 
 void c5_mini_kit_board_init(void) {
     // 1. BOOT tactile button (GPIO28, active-low)
@@ -52,40 +52,40 @@ void c5_mini_kit_board_led_set(c5_mini_kit_led_color_t color) {
     if (!s_led_ready) {
         return;
     }
-    // Waveshare ESP32-C5-MINI-KIT 01_WS2812_RGB.ino specifies LED_COLOR_ORDER_RGB.
-    uint8_t rgb[3] = {0, 0, 0};
+    // Physical WS2812B-1010 on ESP32-C5-MINI-KIT uses GRB byte order (verified on bench hardware).
+    uint8_t grb[3] = {0, 0, 0};
     switch (color) {
     case C5_MINI_KIT_LED_HUB:
-        rgb[0] = 0; rgb[1] = 36; rgb[2] = 2;     // Steady emerald green (Hub ready)
+        grb[0] = 36; grb[1] = 0; grb[2] = 2;     // Steady emerald green (Hub ready)
         break;
     case C5_MINI_KIT_LED_SPOKE:
-        rgb[0] = 0; rgb[1] = 28; rgb[2] = 36;    // Steady cyan (Spoke synced)
+        grb[0] = 28; grb[1] = 0; grb[2] = 36;    // Steady cyan (Spoke synced)
         break;
     case C5_MINI_KIT_LED_WAITING:
-        rgb[0] = 44; rgb[1] = 18; rgb[2] = 0;    // Warm amber (Waiting for wireless link)
+        grb[0] = 18; grb[1] = 44; grb[2] = 0;    // Warm amber (Waiting for wireless link)
         break;
     case C5_MINI_KIT_LED_BLE_PAIRING:
-        rgb[0] = 0; rgb[1] = 8; rgb[2] = 52;     // Royal blue (Bluetooth pairing)
+        grb[0] = 8; grb[1] = 0; grb[2] = 52;     // Royal blue (Bluetooth pairing)
         break;
     case C5_MINI_KIT_LED_DIAG:
-        rgb[0] = 28; rgb[1] = 0; rgb[2] = 44;    // Purple (Live spectrum / debug stream)
+        grb[0] = 0; grb[1] = 28; grb[2] = 44;    // Purple (Live spectrum / debug stream)
         break;
     case C5_MINI_KIT_LED_IDENTIFY:
-        rgb[0] = 110; rgb[1] = 110; rgb[2] = 110; // Bright white strobe (Identify timer)
+        grb[0] = 110; grb[1] = 110; grb[2] = 110; // Bright white strobe (Identify timer)
         break;
     case C5_MINI_KIT_LED_ERROR:
-        rgb[0] = 68; rgb[1] = 0; rgb[2] = 0;     // Pure red (5.8 GHz radio fault)
+        grb[0] = 0; grb[1] = 68; grb[2] = 0;     // Pure red (5.8 GHz radio fault)
         break;
     case C5_MINI_KIT_LED_OFF:
     default:
         break;
     }
-    if (memcmp(rgb, s_last_rgb, sizeof(rgb)) == 0) {
+    if (memcmp(grb, s_last_grb, sizeof(grb)) == 0) {
         return;
     }
-    memcpy(s_last_rgb, rgb, sizeof(rgb));
+    memcpy(s_last_grb, grb, sizeof(grb));
     const rmt_transmit_config_t tx_cfg = {.loop_count = 0};
-    if (rmt_transmit(s_led_chan, s_led_encoder, rgb, sizeof(rgb), &tx_cfg) == ESP_OK) {
+    if (rmt_transmit(s_led_chan, s_led_encoder, grb, sizeof(grb), &tx_cfg) == ESP_OK) {
         rmt_tx_wait_all_done(s_led_chan, 20);
     }
 }

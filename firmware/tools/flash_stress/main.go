@@ -134,7 +134,7 @@ func ensureChromeCDP(cdpBase, appURL string, headless bool) (cleanup func(), err
 		"--disable-renderer-backgrounding",
 	}
 	if headless {
-		args = append(args, "--headless=new")
+		args = append(args, "--headless=new", "--no-sandbox", "--disable-gpu")
 	}
 	args = append(args, flasherURL)
 

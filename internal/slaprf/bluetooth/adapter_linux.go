@@ -80,6 +80,40 @@ func ensureBLEAdapterPowered(adapterID string) error {
 	return nil
 }
 
+// enableBLEDuplicateDataFilter upgrades tinygo's active BlueZ discovery filter to include
+// `DuplicateData: true` once StartDiscovery is underway. Without `DuplicateData: true`,
+// BlueZ suppresses `PropertiesChanged` events for a stationary SlapRF BLE Hub that was
+// already cached in BlueZ's ObjectManager (at constant RSSI and ManufacturerData) prior to
+// entering Bluetooth mode, causing `tinygo.org/x/bluetooth`'s Scan() to miss it completely.
+func enableBLEDuplicateDataFilter(adapterID string, stop <-chan struct{}) {
+	adapterID = strings.TrimSpace(strings.TrimPrefix(adapterID, "/org/bluez/"))
+	if adapterID == "" {
+		adapterID = "hci0"
+	}
+	go func() {
+		select {
+		case <-stop:
+			return
+		case <-time.After(65 * time.Millisecond):
+		}
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		bus, err := dbus.SystemBus()
+		if err != nil {
+			return
+		}
+		obj := bus.Object("org.bluez", dbus.ObjectPath("/org/bluez/"+adapterID))
+		filter := map[string]dbus.Variant{
+			"Transport":     dbus.MakeVariant("le"),
+			"DuplicateData": dbus.MakeVariant(true),
+		}
+		_ = obj.Call("org.bluez.Adapter1.SetDiscoveryFilter", 0, filter).Err
+	}()
+}
+
 func ensureBLEDiscoveryStopped(adapterID string) bool {
 	adapterID = strings.TrimSpace(strings.TrimPrefix(adapterID, "/org/bluez/"))
 	if adapterID == "" {

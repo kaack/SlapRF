@@ -12,6 +12,8 @@ func ensureBLEAdapterPowered(_ string) error {
 	return nil
 }
 
+func enableBLEDuplicateDataFilter(_ string, _ <-chan struct{}) {}
+
 func ensureBLEDiscoveryStopped(_ string) bool {
 	return false
 }

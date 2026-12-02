@@ -778,10 +778,11 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         efuseFlashVendor: 1,
         efuseTemp: 1,
         gpio6PullupHigh: true,
+        gpio26FloatHigh: false,
       }).board
     ).toBe("waveshare_c5_zero");
 
-    // 6. 4 MB module external flash (ESP32-C5-MINI-1-N4: efuseFlashCap=0 or GPIO6 pulled low by BAT_ADC) -> Waveshare ESP32-C5-MINI-KIT
+    // 6. 4 MB MINI-KIT (including ESP32-C5HF4 SiP modules with efuseFlashCap=1, efuseTemp=1 where GPIO6 is held low by 200nF BAT_ADC or GPIO26 floats high) -> Waveshare ESP32-C5-MINI-KIT
     expect(
       classifyEspBoardFromHardwareProbe({
         securityChipId: 23,
@@ -798,8 +799,23 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         chipName: "ESP32-C5",
         flashMB: 4,
         efuseFlashCap: 1,
-        efuseTemp: 0,
+        efuseFlashVendor: 1,
+        efuseTemp: 1,
         gpio6PullupHigh: false,
+        gpio26FloatHigh: true,
+      }).board
+    ).toBe("waveshare_c5_mini_kit");
+    // Even if slow USB hub allowed GPIO6 to finish charging, floating GPIO26=true still distinguishes MINI-KIT from C5-Zero (R17 200k pull-down)
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 23,
+        chipName: "ESP32-C5",
+        flashMB: 4,
+        efuseFlashCap: 1,
+        efuseFlashVendor: 1,
+        efuseTemp: 1,
+        gpio6PullupHigh: true,
+        gpio26FloatHigh: true,
       }).board
     ).toBe("waveshare_c5_mini_kit");
   });

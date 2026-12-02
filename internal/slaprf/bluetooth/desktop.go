@@ -383,6 +383,7 @@ func (h *bleDesktopHost) startScanLocked(window time.Duration) chan struct{} {
 	h.stopScanFn = stopFn
 	stopTimer := time.AfterFunc(window, stopFn)
 	go func() {
+		enableBLEDuplicateDataFilter(adapterID, done)
 		err := h.adapter.Scan(h.onScanResult)
 		if runtime.GOOS == "linux" && isBlueZStuckDiscoveryErr(err) {
 			h.mu.Lock()
@@ -394,6 +395,7 @@ func (h *bleDesktopHost) startScanLocked(window time.Duration) chan struct{} {
 			if canRecover && recoverStuckBlueZDiscovery(adapterID) {
 				scanStarted = time.Now()
 				stopTimer.Reset(window)
+				enableBLEDuplicateDataFilter(adapterID, done)
 				err = h.adapter.Scan(h.onScanResult)
 			} else if !canRecover {
 				log.Printf("[WARN] [BLE] BlueZ scan failed on %s: %v", adapterID, err)
