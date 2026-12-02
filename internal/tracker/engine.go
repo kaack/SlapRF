@@ -871,7 +871,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 					liveTunePtr = &ltCopy
 				}
 			}
-			aiCand = mlDet.ProcessSample(rawRSSI[i], gate.NoiseFloorDbm, frame.TimestampUs, enter, exit, detectorDebounceUs, liveTunePtr)
+			aiCand = mlDet.ProcessSampleWithEnvelope(rawRSSI[i], frame.RSSI[i], gate.NoiseFloorDbm, frame.TimestampUs, enter, exit, detectorDebounceUs, liveTunePtr)
 		}
 
 		candidate := classicCand

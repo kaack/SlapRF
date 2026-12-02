@@ -818,6 +818,45 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     }
   });
 
+  it("shows auto-calibrated Enter/Exit thresholds in All pilots and subset multi-pilot views when globalEnterThreshold is 0", () => {
+    const store = makeStore({
+      pilots: [
+        makePilot(1, { callsign: "Pilot 1", enabled: true, channel: 1 }),
+        makePilot(2, { callsign: "Pilot 2", enabled: true, channel: 3 }),
+        makePilot(3, { callsign: "Pilot 3", enabled: true, channel: 5 }),
+        makePilot(4, { callsign: "Pilot 4", enabled: true, channel: 8 }),
+      ],
+      gates: [
+        makeGate(1, {
+          name: "H1",
+          role: "START_FINISH",
+          assignedTimerId: 1,
+          enterThresholds: [0, 0, -77, 0],
+          exitThresholds: [0, 0, -84, 0],
+        }),
+      ],
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div style="width: 840px; height: 420px;"></div>`);
+    const chart = new PilotRssiChart(root.firstElementChild as HTMLElement, store, api, {
+      contextMode: "practice",
+    });
+
+    try {
+      // Focus single timer H1 and enable All 4 pilots mode -> must show Enter -77 / Exit -84 (not -58 / -68 default)
+      chart.setMultiPilotSlots([1, 2, 3, 4], true);
+      root.querySelector<HTMLButtonElement>('[data-gate-chip="1"][data-focus="1"]')!.click();
+      const calibEl = root.querySelector<HTMLElement>('[data-slot="calib"]')!;
+      expect(calibEl.textContent).toContain("Enter -77 / Exit -84 dBm (calibrated)");
+
+      // Subset [Pilot 1, Pilot 3] -> also shows calibrated Pilot 3 (-77 / -84) instead of uncalibrated Pilot 1 (-58 / -68)
+      chart.setMultiPilotSlots([1, 3], false);
+      expect(calibEl.textContent).toContain("Enter -77 / Exit -84 dBm (mixed)");
+    } finally {
+      chart.destroy();
+    }
+  });
+
   it("labels Signals gate crossings with Start and their counted Lap number instead of speed when selecting timers", async () => {
     const store = makeStore({
       pilots: [makePilot(1, { callsign: "OneEye", enabled: true, channel: 7 })],

@@ -2322,38 +2322,75 @@ export class PilotRssiChart extends Component {
         ? this.multiPilotSlots
         : this.store.pilots.map((p) => p.slotIndex);
     let customCount = 0;
-    for (const s of slots) {
+    const entries = slots.map((s) => {
       if (pilotHasCustomThresholds(this.store, s, gateId)) {
         customCount++;
       }
-    }
-    if (!this.multiPilotIsAll && slots.length > 0) {
-      const firstEn = enterThresholdAt(this.store, gateId, slots[0]);
-      const firstEx = exitThresholdAt(this.store, gateId, slots[0]);
-      let anyCal = firstEn.calibrated || firstEx.calibrated || customCount > 0;
-      let mixed = false;
-      for (let i = 1; i < slots.length; i++) {
-        const en = enterThresholdAt(this.store, gateId, slots[i]);
-        const ex = exitThresholdAt(this.store, gateId, slots[i]);
-        if (en.calibrated || ex.calibrated) anyCal = true;
-        if (en.dbm !== firstEn.dbm || (!this.isLapRF && ex.dbm !== firstEx.dbm)) {
-          mixed = true;
-        }
-      }
       return {
-        enter: firstEn.dbm,
-        exit: firstEx.dbm,
-        calibrated: anyCal,
+        en: enterThresholdAt(this.store, gateId, s),
+        ex: exitThresholdAt(this.store, gateId, s),
+      };
+    });
+
+    if (this.multiPilotIsAll) {
+      const gl = globalGateThresholdAt(this.store, gateId);
+      if (gl.calibrated) {
+        return {
+          enter: gl.enter,
+          exit: gl.exit,
+          calibrated: true,
+          mixed: customCount > 0,
+          customCount,
+        };
+      }
+    }
+
+    const calEntries = entries.filter((e) => e.en.calibrated || e.ex.calibrated);
+    if (calEntries.length > 0) {
+      const sumEn = calEntries.reduce((acc, e) => acc + e.en.dbm, 0);
+      const sumEx = calEntries.reduce((acc, e) => acc + e.ex.dbm, 0);
+      const enter = Math.round(sumEn / calEntries.length);
+      let exit = Math.round(sumEx / calEntries.length);
+      if (this.isLapRF) {
+        exit = enter;
+      } else if (this.isRH) {
+        exit = Math.max(6, Math.min(enter - 4, exit));
+      } else {
+        exit = Math.max(-105, Math.min(enter - 2, exit));
+      }
+      const mixed = entries.some(
+        (e) => e.en.dbm !== enter || (!this.isLapRF && e.ex.dbm !== exit)
+      );
+      return {
+        enter,
+        exit,
+        calibrated: true,
         mixed,
         customCount,
       };
     }
-    const gl = globalGateThresholdAt(this.store, gateId);
+
+    if (this.multiPilotIsAll || entries.length === 0) {
+      const gl = globalGateThresholdAt(this.store, gateId);
+      return {
+        enter: gl.enter,
+        exit: gl.exit,
+        calibrated: gl.calibrated,
+        mixed: customCount > 0,
+        customCount,
+      };
+    }
+
+    const firstEn = entries[0].en;
+    const firstEx = entries[0].ex;
+    const mixed = entries.some(
+      (e) => e.en.dbm !== firstEn.dbm || (!this.isLapRF && e.ex.dbm !== firstEx.dbm)
+    );
     return {
-      enter: gl.enter,
-      exit: gl.exit,
-      calibrated: gl.calibrated,
-      mixed: customCount > 0,
+      enter: firstEn.dbm,
+      exit: firstEx.dbm,
+      calibrated: customCount > 0,
+      mixed,
       customCount,
     };
   }

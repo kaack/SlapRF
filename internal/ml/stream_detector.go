@@ -44,13 +44,16 @@ type StreamDetector struct {
 	nextGridUs   uint64
 	binHasSample bool
 	binMaxRssi   float32
+	binMaxEnv    float32
 	binFloor     float32
 	lastRssi     float32
+	lastEnv      float32
 	lastFloor    float32
 	lastRawTsUs  uint64
 
 	featRing  [ringWinSize][InputChannels]float32
 	medRing   [ringWinSize]float32
+	envRing   [ringWinSize]float32
 	floorRing [ringWinSize]float32
 	tsRing    [ringWinSize]uint64
 	ringCount int
@@ -126,7 +129,7 @@ func (d *StreamDetector) RearmIfBelow(exitThresholdDbm float32) {
 		startIdx = 0
 	}
 	for i := startIdx; i < d.ringCount; i++ {
-		if d.medRing[i] <= exitThresholdDbm {
+		if d.envRing[i] <= exitThresholdDbm {
 			d.awaitingRearm = false
 			return
 		}
@@ -182,6 +185,37 @@ func (d *StreamDetector) ProcessSample(
 	minLockoutUs uint64,
 	liveTune *domain.MLLiveGateTune,
 ) *dsp.CrossingCandidate {
+	return d.processSampleInternal(rawRSSIDbm, 0, false, noiseFloorDbm, timestampUs, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune)
+}
+
+// ProcessSampleWithEnvelope ingests one raw hardware telemetry sample alongside the exact smoothed
+// `plottedRSSIDbm` envelope rendered on `PilotRssiChart` (`ChannelDetector.SmoothedRSSI()`), so
+// Enter/Exit threshold comparisons match the visible chart curve 1-for-1 while TCN features and
+// zero-phase peak timestamp refinement still operate on un-lagged raw/median samples.
+func (d *StreamDetector) ProcessSampleWithEnvelope(
+	rawRSSIDbm float32,
+	plottedRSSIDbm float32,
+	noiseFloorDbm float32,
+	timestampUs uint64,
+	enterThresholdDbm float32,
+	exitThresholdDbm float32,
+	minLockoutUs uint64,
+	liveTune *domain.MLLiveGateTune,
+) *dsp.CrossingCandidate {
+	return d.processSampleInternal(rawRSSIDbm, plottedRSSIDbm, true, noiseFloorDbm, timestampUs, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune)
+}
+
+func (d *StreamDetector) processSampleInternal(
+	rawRSSIDbm float32,
+	plottedRSSIDbm float32,
+	hasPlottedEnv bool,
+	noiseFloorDbm float32,
+	timestampUs uint64,
+	enterThresholdDbm float32,
+	exitThresholdDbm float32,
+	minLockoutUs uint64,
+	liveTune *domain.MLLiveGateTune,
+) *dsp.CrossingCandidate {
 	if rawRSSIDbm <= -120.0 {
 		d.smoothedRSSI = rawRSSIDbm
 		d.hasSmoothed = false
@@ -196,8 +230,13 @@ func (d *StreamDetector) ProcessSample(
 	if d.hasSmoothed && timestampUs < d.prevRawTsUs && d.prevRawTsUs-timestampUs <= 1_500_000 {
 		if !d.binHasSample || rawRSSIDbm > d.binMaxRssi {
 			d.binMaxRssi = rawRSSIDbm
+			if hasPlottedEnv {
+				d.binMaxEnv = plottedRSSIDbm
+			}
 			d.binFloor = noiseFloorDbm
 			d.binHasSample = true
+		} else if hasPlottedEnv && plottedRSSIDbm > d.binMaxEnv {
+			d.binMaxEnv = plottedRSSIDbm
 		}
 		return nil
 	}
@@ -205,25 +244,25 @@ func (d *StreamDetector) ProcessSample(
 	// Maintain clean display EMA for live Signals chart curve
 	if !d.hasSmoothed || timestampUs < d.prevRawTsUs || timestampUs-d.prevRawTsUs > 1_500_000 {
 		var flushed *dsp.CrossingCandidate
-		// Before resetting across a > 1.5 s telemetry packet gap, flush up to `LookaheadSteps + 3`
-		// (340 ms) of ambient decay so a pass crest that occurred right before an ESP-NOW/BLE
-		// packet dropout (e.g. 120-250 ms post-crest) still completes its 280 ms lookahead + NMS!
 		if d.hasSmoothed && timestampUs > d.prevRawTsUs {
 			flushTs := d.nextGridUs
 			if d.binHasSample {
-				if cand := d.pushGridStep(flushTs, d.binMaxRssi, d.binFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil {
+				if cand := d.pushGridStep(flushTs, d.binMaxRssi, d.binMaxEnv, hasPlottedEnv, d.binFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil {
 					flushed = cand
 				}
 				d.lastRssi = d.binMaxRssi
+				d.lastEnv = d.binMaxEnv
 				d.lastFloor = d.binFloor
 				d.binHasSample = false
 				flushTs += StepUs
 			}
 			tailRssi := d.lastRssi
+			tailEnv := d.lastEnv
 			tailFloor := d.lastFloor
 			for k := 0; k < LookaheadSteps+4; k++ {
 				tailRssi = 0.55*tailRssi + 0.45*tailFloor
-				if cand := d.pushGridStep(flushTs, tailRssi, tailFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil && flushed == nil {
+				tailEnv = 0.55*tailEnv + 0.45*tailFloor
+				if cand := d.pushGridStep(flushTs, tailRssi, tailEnv, hasPlottedEnv, tailFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil && flushed == nil {
 					flushed = cand
 				}
 				flushTs += StepUs
@@ -231,13 +270,18 @@ func (d *StreamDetector) ProcessSample(
 		}
 
 		d.norm.Reset()
-		d.smoothedRSSI = rawRSSIDbm
+		if hasPlottedEnv {
+			d.smoothedRSSI = plottedRSSIDbm
+		} else {
+			d.smoothedRSSI = rawRSSIDbm
+		}
 		d.hasSmoothed = true
 		d.prevRawTsUs = timestampUs
 		d.lastRawTsUs = timestampUs
 		d.nextGridUs = timestampUs + StepUs
 		d.binHasSample = false
 		d.lastRssi = rawRSSIDbm
+		d.lastEnv = d.smoothedRSSI
 		d.lastFloor = noiseFloorDbm
 		d.inExcursion = false
 		d.excSamples = d.excSamples[:0]
@@ -245,9 +289,14 @@ func (d *StreamDetector) ProcessSample(
 		// Pre-fill left-side receptive field (`LookaheadSteps = 14`) with replicate edge padding
 		// matching `TCN.forwardInto` so peaks right at stint start (t = 0..340 ms) are never dropped!
 		initFeat, initMed, initFl := d.norm.Step(rawRSSIDbm, noiseFloorDbm)
+		initEnv := initMed
+		if hasPlottedEnv {
+			initEnv = plottedRSSIDbm
+		}
 		for i := 0; i < LookaheadSteps; i++ {
 			d.featRing[i] = initFeat
 			d.medRing[i] = initMed
+			d.envRing[i] = initEnv
 			d.floorRing[i] = initFl
 			if timestampUs > uint64(LookaheadSteps-i)*StepUs {
 				d.tsRing[i] = timestampUs - uint64(LookaheadSteps-i)*StepUs
@@ -257,6 +306,7 @@ func (d *StreamDetector) ProcessSample(
 		}
 		d.featRing[LookaheadSteps] = initFeat
 		d.medRing[LookaheadSteps] = initMed
+		d.envRing[LookaheadSteps] = initEnv
 		d.floorRing[LookaheadSteps] = initFl
 		d.tsRing[LookaheadSteps] = timestampUs
 		d.ringCount = LookaheadSteps + 1
@@ -267,7 +317,7 @@ func (d *StreamDetector) ProcessSample(
 			if enterThresholdDbm < 0 && (effEx >= 0 || effEx > enterThresholdDbm-2.0) {
 				effEx = enterThresholdDbm - 6.0
 			}
-			if enterThresholdDbm >= 0 || initMed <= effEx {
+			if enterThresholdDbm >= 0 || initEnv <= effEx {
 				d.awaitingRearm = false
 			}
 		}
@@ -276,20 +326,34 @@ func (d *StreamDetector) ProcessSample(
 
 	dtUs := timestampUs - d.prevRawTsUs
 	d.prevRawTsUs = timestampUs
-	alpha := float32(1.0 - math.Exp(-float64(dtUs)/38_000.0))
-	d.smoothedRSSI += alpha * (rawRSSIDbm - d.smoothedRSSI)
+	if hasPlottedEnv {
+		d.smoothedRSSI = plottedRSSIDbm
+	} else {
+		alpha := float32(1.0 - math.Exp(-float64(dtUs)/38_000.0))
+		d.smoothedRSSI += alpha * (rawRSSIDbm - d.smoothedRSSI)
+	}
 
 	// Accumulate max RSSI inside current 20 ms bin (so 100 Hz Spokes preserve full peak height)
-	if !d.binHasSample || rawRSSIDbm > d.binMaxRssi {
+	if !d.binHasSample {
 		d.binMaxRssi = rawRSSIDbm
+		d.binMaxEnv = d.smoothedRSSI
 		d.binFloor = noiseFloorDbm
 		d.binHasSample = true
+	} else {
+		if rawRSSIDbm > d.binMaxRssi {
+			d.binMaxRssi = rawRSSIDbm
+			d.binFloor = noiseFloorDbm
+		}
+		if d.smoothedRSSI > d.binMaxEnv {
+			d.binMaxEnv = d.smoothedRSSI
+		}
 	}
 
 	var emitted *dsp.CrossingCandidate
 	if timestampUs >= d.nextGridUs {
 		anchorTs := d.lastRawTsUs
 		anchorRssi := d.lastRssi
+		anchorEnv := d.lastEnv
 		anchorFloor := d.lastFloor
 		spanUs := float64(0)
 		if timestampUs > anchorTs {
@@ -300,25 +364,27 @@ func (d *StreamDetector) ProcessSample(
 			stepsGuard++
 			gridTs := d.nextGridUs
 			d.nextGridUs += StepUs
-			var stepRssi, stepFloor float32
-			// Use the accumulated bin max on the final bin containing `timestampUs`; linearly
-			// interpolate intermediate missing 20 ms bins across packet gaps (matching ResampleSegments!).
+			var stepRssi, stepEnv, stepFloor float32
 			if timestampUs < d.nextGridUs && d.binHasSample {
 				stepRssi = d.binMaxRssi
+				stepEnv = d.binMaxEnv
 				stepFloor = d.binFloor
 				d.binHasSample = false
 			} else if spanUs > 0 && gridTs > anchorTs {
 				frac := float32(math.Min(1.0, float64(gridTs-anchorTs)/spanUs))
 				stepRssi = anchorRssi + frac*(rawRSSIDbm-anchorRssi)
+				stepEnv = anchorEnv + frac*(d.smoothedRSSI-anchorEnv)
 				stepFloor = anchorFloor + frac*(noiseFloorDbm-anchorFloor)
 			} else {
 				stepRssi = anchorRssi
+				stepEnv = anchorEnv
 				stepFloor = anchorFloor
 			}
 			d.lastRssi = stepRssi
+			d.lastEnv = stepEnv
 			d.lastFloor = stepFloor
 			d.lastRawTsUs = gridTs
-			if cand := d.pushGridStep(gridTs, stepRssi, stepFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil {
+			if cand := d.pushGridStep(gridTs, stepRssi, stepEnv, hasPlottedEnv, stepFloor, enterThresholdDbm, exitThresholdDbm, minLockoutUs, liveTune); cand != nil {
 				emitted = cand
 			}
 		}
@@ -333,6 +399,8 @@ func (d *StreamDetector) ProcessSample(
 func (d *StreamDetector) pushGridStep(
 	gridTsUs uint64,
 	rssiDbm float32,
+	plottedEnvDbm float32,
+	hasPlottedEnv bool,
 	floorDbm float32,
 	enterDbm float32,
 	exitDbm float32,
@@ -340,11 +408,16 @@ func (d *StreamDetector) pushGridStep(
 	liveTune *domain.MLLiveGateTune,
 ) *dsp.CrossingCandidate {
 	feat, med, fl := d.norm.Step(rssiDbm, floorDbm)
+	env := med
+	if hasPlottedEnv {
+		env = plottedEnvDbm
+	}
 
 	if d.ringCount < ringWinSize {
 		idx := d.ringCount
 		d.featRing[idx] = feat
 		d.medRing[idx] = med
+		d.envRing[idx] = env
 		d.floorRing[idx] = fl
 		d.tsRing[idx] = gridTsUs
 		d.ringCount++
@@ -354,10 +427,12 @@ func (d *StreamDetector) pushGridStep(
 	} else {
 		copy(d.featRing[:], d.featRing[1:])
 		copy(d.medRing[:], d.medRing[1:])
+		copy(d.envRing[:], d.envRing[1:])
 		copy(d.floorRing[:], d.floorRing[1:])
 		copy(d.tsRing[:], d.tsRing[1:])
 		d.featRing[ringWinSize-1] = feat
 		d.medRing[ringWinSize-1] = med
+		d.envRing[ringWinSize-1] = env
 		d.floorRing[ringWinSize-1] = fl
 		d.tsRing[ringWinSize-1] = gridTsUs
 	}
@@ -533,33 +608,34 @@ func (d *StreamDetector) pushThresholdedStep(
 	}
 
 	centerMedTs := medCenterTimestampUs(centerGridTs)
+	centerEnv := d.envRing[LookaheadSteps]
 	liveMedTs := medCenterTimestampUs(d.tsRing[ringWinSize-1])
-	liveMed := d.medRing[ringWinSize-1]
+	liveEnv := d.envRing[ringWinSize-1]
 
 	if !d.rearmScannedInit {
 		d.rearmScannedInit = true
 		if d.awaitingRearm {
 			for i := 0; i <= LookaheadSteps; i++ {
-				if d.medRing[i] <= effExit {
+				if d.envRing[i] <= effExit {
 					d.awaitingRearm = false
 					break
 				}
 			}
 		}
-	} else if !d.inExcursion && d.awaitingRearm && centerMed <= effExit {
+	} else if !d.inExcursion && d.awaitingRearm && centerEnv <= effExit {
 		d.awaitingRearm = false
 	}
-	if d.awaitingBelowEnter && centerMed < effEnter {
+	if d.awaitingBelowEnter && centerEnv < effEnter {
 		d.awaitingBelowEnter = false
 	}
 
 	if !d.inExcursion {
-		if d.awaitingRearm || d.awaitingBelowEnter || centerMed < effEnter {
+		if d.awaitingRearm || d.awaitingBelowEnter || centerEnv < effEnter {
 			return nil
 		}
 		d.inExcursion = true
 		d.excEnterTs = centerMedTs
-		d.excPeakRssi = centerMed
+		d.excPeakRssi = centerEnv
 		d.excPeakTs = centerMedTs
 		d.excPeakFloor = centerFloor
 		d.excMaxProb = prob
@@ -599,8 +675,8 @@ func (d *StreamDetector) pushThresholdedStep(
 				floor:   centerFloor,
 			})
 		}
-		if centerMed > d.excPeakRssi {
-			d.excPeakRssi = centerMed
+		if centerEnv > d.excPeakRssi {
+			d.excPeakRssi = centerEnv
 			d.excPeakTs = centerMedTs
 			d.excPeakFloor = centerFloor
 		}
@@ -611,42 +687,42 @@ func (d *StreamDetector) pushThresholdedStep(
 		}
 	}
 
-	// Never close an excursion while a higher RSSI peak is already visible in the 280 ms lookahead ring.
+	// Never close an excursion while a higher plotted peak is already visible in the 280 ms lookahead ring.
 	for i := LookaheadSteps + 1; i < ringWinSize; i++ {
-		if d.medRing[i] > d.excPeakRssi {
+		if d.envRing[i] > d.excPeakRssi {
 			return nil
 		}
 	}
 
-	exitedAtCenter := centerMed <= effExit
+	exitedAtCenter := centerEnv <= effExit
 	exitedEarly := false
 	if !exitedAtCenter && centerMedTs >= d.excPeakTs+3*StepUs {
-		nonRising := liveMed <= d.medRing[ringWinSize-3]+0.5
-		dropFromPeak := d.excPeakRssi - liveMed
+		nonRising := liveEnv <= d.envRing[ringWinSize-3]+0.5
+		dropFromPeak := d.excPeakRssi - liveEnv
 		strongEnoughForEarly := d.typicalPeakRssi == 0 ||
 			d.excPeakRssi >= d.typicalPeakRssi-8.0 ||
 			d.excPeakRssi >= effEnter+10.0
-		if liveMed <= effExit && nonRising {
+		if liveEnv <= effExit && nonRising {
 			exitedEarly = true
 		} else if d.excPeakRssi >= effEnter+5.0 &&
 			strongEnoughForEarly &&
 			liveMedTs >= d.excEnterTs+240_000 &&
 			liveMedTs >= d.excPeakTs+260_000 &&
-			((liveMed <= effEnter && dropFromPeak >= 6.0 && nonRising) ||
+			((liveEnv <= effEnter && dropFromPeak >= 6.0 && nonRising) ||
 				(dropFromPeak >= 9.0 && nonRising) ||
 				dropFromPeak >= 13.0) {
 			exitedEarly = true
-		} else if liveMed <= effEnter-3.0 && dropFromPeak >= 10.0 && liveMedTs >= d.excPeakTs+500_000 {
+		} else if liveEnv <= effEnter-3.0 && dropFromPeak >= 10.0 && liveMedTs >= d.excPeakTs+500_000 {
 			exitedEarly = true
 		}
 	}
 	if !exitedAtCenter && !exitedEarly && liveMedTs > d.excEnterTs+8_000_000 {
-		if d.excPeakRssi >= effEnter+3.0 && liveMed <= effEnter-2.0 && (d.excPeakRssi-liveMed) >= 6.0 {
+		if d.excPeakRssi >= effEnter+3.0 && liveEnv <= effEnter-2.0 && (d.excPeakRssi-liveEnv) >= 6.0 {
 			exitedEarly = true
 		} else if liveMedTs > d.excEnterTs+14_000_000 {
 			d.inExcursion = false
 			d.excSamples = d.excSamples[:0]
-			d.awaitingBelowEnter = centerMed >= effEnter
+			d.awaitingBelowEnter = centerEnv >= effEnter
 			return nil
 		}
 	}
@@ -662,25 +738,22 @@ func (d *StreamDetector) pushThresholdedStep(
 			rssiDbm: d.medRing[i],
 			floor:   d.floorRing[i],
 		})
-		if d.medRing[i] <= effExit {
+		if d.envRing[i] <= effExit {
 			break
 		}
 	}
 
 	// Both layers must agree:
 	//   Layer 1 (AI 1D-TCN): `excMaxProb >= DetectProbThreshold`
-	//   Layer 2 (Enter/Exit hysteresis + SNR): `excPeakRssi >= effEnter` and `>= floor + 7.5 dB`
+	//   Layer 2 (Enter/Exit hysteresis + SNR on plotted curve): `excPeakRssi >= effEnter` and `>= floor + 7.5 dB`
 	if d.excPeakRssi < effEnter || d.excPeakRssi < d.excPeakFloor+7.5 || d.excMaxProb < DetectProbThreshold {
 		d.excSamples = d.excSamples[:0]
-		d.awaitingBelowEnter = centerMed >= effEnter
+		d.awaitingBelowEnter = centerEnv >= effEnter
 		return nil
 	}
 
-	refinedTs, zpPeak := refineExcursionPeak(fullPts, d.excPeakTs, d.excPeakRssi)
+	refinedTs, _ := refineExcursionPeak(fullPts, d.excPeakTs, d.excPeakRssi)
 	peakRssi := d.excPeakRssi
-	if zpPeak > peakRssi {
-		peakRssi = zpPeak
-	}
 
 	if d.hasCrossed && refinedTs <= d.lastCrossingUs+minLockoutUs {
 		d.excSamples = d.excSamples[:0]

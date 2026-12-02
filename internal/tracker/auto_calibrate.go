@@ -56,6 +56,7 @@ type autoCalibState struct {
 	vtxWakeUs       uint64
 	freqMHz         uint16
 	assignedTimerID uint8
+	gainIdx         uint8
 	manualPinned    bool
 	provisional     bool
 	packRecovery    bool
@@ -218,8 +219,42 @@ func (e *Engine) recordAutoCalibSampleLocked(
 	}
 
 	// Heal any stale noise-floor threshold (< -79 dBm, e.g. from 5 GHz Wi-Fi bursts on an empty
-	// channel) immediately before bucket downsampling returns early.
+	// channel) immediately before bucket downsampling returns early, and shift unpinned
+	// auto-calibrated thresholds in lockstep when 5.8 GHz RF sensitivity changes.
 	healedStale := false
+	gateEffRules := gate.RulesForPilot(e.rules, pilot.SlotIndex)
+	curGainIdx := domain.RfSensitivityPctToGainIndex(gateEffRules.RfSensitivityPct)
+	if st.gainIdx == 0 {
+		st.gainIdx = curGainIdx
+	} else if st.gainIdx != curGainIdx {
+		deltaDb := float32(int(curGainIdx) - int(st.gainIdx))
+		st.gainIdx = curGainIdx
+		st.samples = st.samples[:0]
+		st.lastEvalUs = 0
+		st.vtxOffSinceUs = 0
+		st.vtxWakeUs = tsUs
+		if !isPinned && gate.GlobalEnterThreshold == 0 && gate.EnterThresholds[slotPos] != 0 {
+			shiftedEn := float32(math.Round(float64(gate.EnterThresholds[slotPos] + deltaDb)))
+			if shiftedEn < autoCalibMinEnterDbm {
+				shiftedEn = autoCalibMinEnterDbm
+			} else if shiftedEn > -25 {
+				shiftedEn = -25
+			}
+			gap := gate.EnterThresholds[slotPos] - gate.ExitThresholds[slotPos]
+			if gap < domain.MinHysteresisGapDb || gate.ExitThresholds[slotPos] == 0 {
+				gap = defaultExitGapDb
+			}
+			shiftedEx := clampExitDbm(shiftedEn-gap, shiftedEn)
+			gate.EnterThresholds[slotPos] = shiftedEn
+			gate.ExitThresholds[slotPos] = shiftedEx
+			st.provisional = true
+			st.packRecovery = true
+			if det != nil {
+				det.RearmIfBelow(shiftedEx)
+			}
+			healedStale = true
+		}
+	}
 	if !isPinned && gate.EnterThresholds[slotPos] != 0 && gate.EnterThresholds[slotPos] < autoCalibMinEnterDbm {
 		gate.EnterThresholds[slotPos] = 0
 		gate.ExitThresholds[slotPos] = 0
