@@ -636,6 +636,146 @@ func TestPauseRaceThenStartPracticeUnpausesSimulatedPilots(t *testing.T) {
 	}
 }
 
+type simPeakCaptureSub struct {
+	framesByTimer map[uint8][]domain.TimerTelemetryFrame
+	crossings     []domain.GateCrossingEvent
+}
+
+func (s *simPeakCaptureSub) OnTelemetryFrame(frame domain.TimerTelemetryFrame) {
+	s.framesByTimer[frame.TimerID] = append(s.framesByTimer[frame.TimerID], frame)
+}
+
+func (s *simPeakCaptureSub) OnGateCrossing(ev domain.GateCrossingEvent) {
+	s.crossings = append(s.crossings, ev)
+}
+
+func (s *simPeakCaptureSub) OnDetectionFiltered(domain.FilteredDetection) {}
+
+func (s *simPeakCaptureSub) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary) {}
+
+func (s *simPeakCaptureSub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate) {}
+
+func runSimDetectorCapture(t *testing.T, mode domain.DetectorMode) (*simPeakCaptureSub, []domain.PilotSlot, []domain.LapRecord) {
+	t.Helper()
+	engine := tracker.NewEngine()
+	modeStr := string(mode)
+	baseID := "ai-base-v0"
+	if _, err := engine.UpdateMLConfig(tracker.MLConfigPayload{
+		DetectorMode:  &modeStr,
+		ActiveModelID: &baseID,
+	}); err != nil {
+		t.Fatalf("UpdateMLConfig(%s) failed: %v", mode, err)
+	}
+
+	sub := &simPeakCaptureSub{
+		framesByTimer: make(map[uint8][]domain.TimerTelemetryFrame),
+	}
+	engine.Subscribe(sub)
+
+	sim := NewTrackSimulator(engine)
+	sim.rng = rand.New(rand.NewSource(1234))
+	sim.autoPracticeEvents = false
+
+	var nowUs uint64 = 1_000_000
+	sim.clock = func() uint64 { return nowUs }
+
+	const totalSteps = 60 * 50
+	for i := 0; i < totalSteps; i++ {
+		sim.step(0.020)
+		nowUs += 20_000
+	}
+	pilots, _, laps, _, _ := engine.StateSnapshot()
+	return sub, pilots, laps
+}
+
+func TestSimulatorAICrossingDetectorMarksTrueGatePeaks(t *testing.T) {
+	classicSub, _, classicLaps := runSimDetectorCapture(t, domain.DetectorModeClassic)
+	aiSub, pilots, aiLaps := runSimDetectorCapture(t, domain.DetectorModeAI)
+
+	if len(aiLaps) < 12 || len(aiLaps) != len(classicLaps) {
+		t.Fatalf("expected AI laps (%d) to match Classic laps (%d, >= 12) over 60s simulated racing",
+			len(aiLaps), len(classicLaps))
+	}
+	if len(aiSub.crossings) != len(classicSub.crossings) {
+		t.Fatalf("expected AI crossings (%d) to match Classic crossings (%d)",
+			len(aiSub.crossings), len(classicSub.crossings))
+	}
+
+	slotToPos := make(map[int]int)
+	for idx, p := range pilots {
+		slotToPos[p.SlotIndex] = idx
+	}
+
+	type gpKey struct {
+		gateID    uint8
+		slotIndex int
+	}
+	classicByGP := make(map[gpKey][]domain.GateCrossingEvent)
+	for _, ev := range classicSub.crossings {
+		k := gpKey{ev.GateID, ev.SlotIndex}
+		classicByGP[k] = append(classicByGP[k], ev)
+	}
+	aiByGP := make(map[gpKey][]domain.GateCrossingEvent)
+	for _, ev := range aiSub.crossings {
+		k := gpKey{ev.GateID, ev.SlotIndex}
+		aiByGP[k] = append(aiByGP[k], ev)
+	}
+
+	// Verify every AI crossing matches Classic zero-phase peak timing within +-30 ms and reports
+	// the true ~ -25..-28 dBm gate apex (never the -58 dBm Enter threshold rising-edge intersection!).
+	for k, aiList := range aiByGP {
+		clList := classicByGP[k]
+		if len(aiList) != len(clList) {
+			t.Fatalf("gate=%d slot=%d AI crossings (%d) != Classic crossings (%d)",
+				k.gateID, k.slotIndex, len(aiList), len(clList))
+		}
+		for idx, ev := range aiList {
+			clEv := clList[idx]
+			var diffVsClassicUs uint64
+			if ev.TimestampUs > clEv.TimestampUs {
+				diffVsClassicUs = ev.TimestampUs - clEv.TimestampUs
+			} else {
+				diffVsClassicUs = clEv.TimestampUs - ev.TimestampUs
+			}
+			if diffVsClassicUs > 30_000 {
+				t.Fatalf("gate=%d slot=%d pass[%d] AI ts=%.3fs differs from Classic zero-phase peak ts=%.3fs by %.1f ms (> 30 ms)",
+					ev.GateID, ev.SlotIndex, idx, float64(ev.TimestampUs)/1e6, float64(clEv.TimestampUs)/1e6, float64(diffVsClassicUs)/1000.0)
+			}
+			if ev.PeakRSSIDbm > -20.0 || ev.PeakRSSIDbm < -33.0 {
+				t.Fatalf("crossing eventId=%d gate=%d slot=%d had non-peak PeakRSSIDbm=%.1f dBm (expected ~ -25..-28 dBm gate apex)",
+					ev.EventID, ev.GateID, ev.SlotIndex, ev.PeakRSSIDbm)
+			}
+			pos := slotToPos[ev.SlotIndex]
+			frames := aiSub.framesByTimer[ev.GateID]
+
+			localMaxDbm := float32(-127.0)
+			var localMaxTs uint64
+			for _, f := range frames {
+				var dt uint64
+				if f.TimestampUs > ev.TimestampUs {
+					dt = f.TimestampUs - ev.TimestampUs
+				} else {
+					dt = ev.TimestampUs - f.TimestampUs
+				}
+				if dt <= 1_200_000 && f.RSSI[pos] > localMaxDbm {
+					localMaxDbm = f.RSSI[pos]
+					localMaxTs = f.TimestampUs
+				}
+			}
+			var peakTimingDiffUs uint64
+			if localMaxTs > ev.TimestampUs {
+				peakTimingDiffUs = localMaxTs - ev.TimestampUs
+			} else {
+				peakTimingDiffUs = ev.TimestampUs - localMaxTs
+			}
+			if peakTimingDiffUs > 80_000 {
+				t.Fatalf("crossing eventId=%d gate=%d slot=%d marked %.1f ms away from plotted curve peak",
+					ev.EventID, ev.GateID, ev.SlotIndex, float64(peakTimingDiffUs)/1000.0)
+			}
+		}
+	}
+}
+
 
 
 

@@ -506,7 +506,7 @@ export function hasAnyBeepOnCrossConfigured(store: AppStore): boolean {
   return false;
 }
 
-/** True when SlapRF hardware/simulator is using the on-device AI crossing detector (so Enter/Exit thresholds are inactive). */
+/** True when SlapRF hardware/simulator is using the AI crossing detector (1D-TCN confirmed within Enter/Exit thresholds). */
 export function isAiDetectorActive(store: AppStore, hwModeOverride?: TimingHardwareMode): boolean {
   const hw = hwModeOverride ?? store.timingHardwareMode;
   if (!isSlapRFMode(hw)) return false;

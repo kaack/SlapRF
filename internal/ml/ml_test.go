@@ -384,3 +384,88 @@ func TestStreamDetectorEnforcesEnterAndExitThresholdsOnCompactIndoorTrack(t *tes
 		t.Fatalf("expected 2nd pass near %.3fs, got %.3fs", float64(pass2PeakTs)/1e6, float64(detected[1])/1e6)
 	}
 }
+
+func TestStreamDetectorAnchorsCrossingsToTrueExcursionPeakOnWideAndMultipathPasses(t *testing.T) {
+	model, _ := PretrainedBaseModel()
+	det := NewStreamDetector(1, 3, model)
+
+	const (
+		enterDbm = float32(-58.0)
+		exitDbm  = float32(-68.0)
+	)
+	ts := uint64(2_000_000)
+	type hit struct {
+		tsUs    uint64
+		peakDbm float32
+		holdMs  float64
+	}
+	var hits []hit
+	feed := func(rssi float32) {
+		if c := det.ProcessSample(rssi, -91.0, ts, enterDbm, exitDbm, 500_000, nil); c != nil {
+			hits = append(hits, hit{tsUs: c.TimestampUs, peakDbm: c.PeakRSSIDbm, holdMs: c.HoldMs})
+		}
+		ts += StepUs
+	}
+
+	// 1. Settle baseline (-90 dBm)
+	for i := 0; i < 40; i++ {
+		feed(-90.0)
+	}
+
+	// 2. Wide ~1.8s pass peaking at -52.0 dBm with multipath ripples on the rising edge:
+	// crosses -58 dBm ~550 ms BEFORE the true -52.0 dBm peak; must mark the -52.0 dBm peak, NOT the -58 dBm entry!
+	widePeakTs := ts + 75*StepUs
+	for i := 0; i < 150; i++ {
+		dtSec := float64(i-75) * 0.02
+		ripple := 1.4 * math.Sin(dtSec*28.0)
+		env := 38.0 / (1.0 + (dtSec/0.62)*(dtSec/0.62))
+		rssi := float32(-90.0 + env + ripple)
+		if rssi < -90.0 {
+			rssi = -90.0
+		}
+		feed(rssi)
+	}
+	for i := 0; i < 35; i++ {
+		feed(-90.0)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("expected 1 crossing on wide 1.8s pass, got %d (%+v)", len(hits), hits)
+	}
+	wideErrMs := math.Abs(float64(int64(hits[0].tsUs)-int64(widePeakTs))) / 1000.0
+	if wideErrMs > 60.0 {
+		t.Fatalf("expected wide pass crossing anchored near true apex %.3fs (within +-60ms), got %.3fs (err=%.1fms)",
+			float64(widePeakTs)/1e6, float64(hits[0].tsUs)/1e6, wideErrMs)
+	}
+	if hits[0].peakDbm < -53.5 {
+		t.Fatalf("expected wide pass peak RSSI near -52 dBm (not -58 dBm entry), got %.1f dBm", hits[0].peakDbm)
+	}
+
+	// 3. Simulator inverse-square + multipath pass (`-24.5 - 23.5*log10(dist3D) + sin(dx*2.7)*1.8 + cos(dx*1.3)*1.2`):
+	// crosses -58 dBm at dx=27m (~1.08s BEFORE dx=0m apex at -25.6 dBm!).
+	simPeakTs := ts + 100*StepUs
+	for i := 0; i < 200; i++ {
+		dtSec := float64(i-100) * 0.02
+		dx := math.Abs(dtSec * 25.0)
+		dist3D := math.Sqrt(dx*dx + 1.25*1.25)
+		multipath := math.Sin(dx*2.7)*1.8 + math.Cos(dx*1.3)*1.2
+		sig := -24.5 - 23.5*math.Log10(dist3D) + multipath
+		if sig < -91.0 {
+			sig = -91.0
+		}
+		feed(float32(sig))
+	}
+	for i := 0; i < 40; i++ {
+		feed(-85.0)
+	}
+	if len(hits) != 2 {
+		t.Fatalf("expected 2nd crossing on simulator multipath pass, got %d (%+v)", len(hits), hits)
+	}
+	simErrMs := math.Abs(float64(int64(hits[1].tsUs)-int64(simPeakTs))) / 1000.0
+	if simErrMs > 40.0 {
+		t.Fatalf("expected simulator pass crossing anchored at true -25.6 dBm apex %.3fs (within +-40ms, not -58 dBm entry 1.08s earlier), got %.3fs (err=%.1fms)",
+			float64(simPeakTs)/1e6, float64(hits[1].tsUs)/1e6, simErrMs)
+	}
+	if hits[1].peakDbm < -28.0 {
+		t.Fatalf("expected simulator pass peak RSSI near -25.6 dBm, got %.1f dBm", hits[1].peakDbm)
+	}
+}
