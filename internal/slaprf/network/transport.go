@@ -131,6 +131,9 @@ type Transport struct {
 	discWindow   time.Duration
 	dialTimeout  time.Duration
 	probeTargets []string
+
+	ifaceMu   sync.RWMutex
+	hostIface map[string]int
 }
 
 // NewTransport constructs a SlapRF PoE Ethernet / LAN transport.
@@ -152,7 +155,27 @@ func NewTransport(cfg Config) *Transport {
 		discWindow:   win,
 		dialTimeout:  dialTmo,
 		probeTargets: append([]string(nil), cfg.ProbeTargets...),
+		hostIface:    make(map[string]int),
 	}
+}
+
+func (t *Transport) rememberHostInterface(host string, ifIndex int) {
+	if host == "" || ifIndex <= 0 {
+		return
+	}
+	t.ifaceMu.Lock()
+	t.hostIface[host] = ifIndex
+	t.ifaceMu.Unlock()
+}
+
+func (t *Transport) lookupHostInterface(host string) int {
+	if host == "" {
+		return 0
+	}
+	t.ifaceMu.RLock()
+	idx := t.hostIface[host]
+	t.ifaceMu.RUnlock()
+	return idx
 }
 
 func (t *Transport) Name() string { return "net" }
@@ -307,6 +330,18 @@ type udpDiscoveryReply struct {
 	TXBytes       uint64 `json:"txBytes"`
 }
 
+type ifaceDiscoverySocket struct {
+	conn    net.PacketConn
+	ifIndex int
+	targets []string
+}
+
+type rawDiscoveryPacket struct {
+	data    []byte
+	srcAddr net.Addr
+	ifIndex int
+}
+
 // DiscoverDevices broadcasts `DISCOVER?` over UDP `:5480` across active IPv4 LAN and Link-Local AutoIP
 // interfaces in a fast broadcast wave (~220 ms), falling back to a non-blocking /24 unicast sweep only
 // when broadcast packets are filtered by the local Wi-Fi AP or switch.
@@ -320,10 +355,29 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 	}
 	defer conn.Close()
 
-	fastTargets, sweepTargets, subnetLabel := t.collectDiscoveryTargets()
+	fastTargets, sweepTargets, ifaceSpecs, subnetLabel := t.collectDiscoveryTargets()
 	payload := []byte(discoverProbePayload)
 
-	sendList := func(targets []string) {
+	var ifaceSocks []ifaceDiscoverySocket
+	for _, sp := range ifaceSpecs {
+		lc := net.ListenConfig{Control: bindInterfaceControl(sp.ifIndex, true)}
+		pc, lErr := lc.ListenPacket(ctx, "udp4", net.JoinHostPort(sp.localIP, "0"))
+		if lErr != nil {
+			continue
+		}
+		ifaceSocks = append(ifaceSocks, ifaceDiscoverySocket{
+			conn:    pc,
+			ifIndex: sp.ifIndex,
+			targets: sp.bcastTargets,
+		})
+	}
+	defer func() {
+		for _, s := range ifaceSocks {
+			_ = s.conn.Close()
+		}
+	}()
+
+	sendOnConn := func(pc net.PacketConn, targets []string) {
 		for _, dstStr := range targets {
 			if ctx.Err() != nil {
 				return
@@ -332,110 +386,158 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 			if rErr != nil {
 				continue
 			}
-			_, _ = conn.WriteTo(payload, udpAddr)
+			_, _ = pc.WriteTo(payload, udpAddr)
 		}
 	}
 
+	sendFastWave := func() {
+		sendOnConn(conn, fastTargets)
+		for _, s := range ifaceSocks {
+			sendOnConn(s.conn, s.targets)
+		}
+	}
+
+	pktCh := make(chan rawDiscoveryPacket, 64)
+	startReader := func(pc net.PacketConn, ifIndex int) {
+		go func() {
+			buf := make([]byte, 2048)
+			for {
+				n, srcAddr, rErr := pc.ReadFrom(buf)
+				if rErr != nil {
+					return
+				}
+				cp := make([]byte, n)
+				copy(cp, buf[:n])
+				select {
+				case pktCh <- rawDiscoveryPacket{data: cp, srcAddr: srcAddr, ifIndex: ifIndex}:
+				default:
+				}
+			}
+		}()
+	}
+	startReader(conn, 0)
+	for _, s := range ifaceSocks {
+		startReader(s.conn, s.ifIndex)
+	}
+
 	byEndpoint := make(map[string]DiscoveredDevice)
-	buf := make([]byte, 2048)
+
+	ingestPacket := func(pkt rawDiscoveryPacket) {
+		raw := strings.TrimSpace(string(pkt.data))
+		raw = strings.TrimPrefix(raw, "@")
+		var rep udpDiscoveryReply
+		if err := json.Unmarshal([]byte(raw), &rep); err != nil {
+			return
+		}
+		if rep.Proto != "usb-serial-eth" && rep.Proto != "slaprf-eth" {
+			return
+		}
+		host := strings.TrimSpace(rep.IP)
+		if udpSrc, ok := pkt.srcAddr.(*net.UDPAddr); ok && udpSrc.IP != nil {
+			host = udpSrc.IP.String()
+		}
+		if host == "" {
+			return
+		}
+		if pkt.ifIndex > 0 {
+			t.rememberHostInterface(host, pkt.ifIndex)
+		}
+		port := rep.Port
+		if port <= 0 || port > 65535 {
+			port = t.discPort
+		}
+		ep := net.JoinHostPort(host, strconv.Itoa(port))
+		label := strings.TrimSpace(rep.Label)
+		dtr := true
+		if rep.DTR != nil {
+			dtr = *rep.DTR
+		}
+		rts := false
+		if rep.RTS != nil {
+			rts = *rep.RTS
+		}
+		linkUp := true
+		if rep.LinkUp != nil {
+			linkUp = *rep.LinkUp
+		}
+		dhcp := true
+		if rep.DHCP != nil {
+			dhcp = *rep.DHCP
+		}
+		board := strings.TrimSpace(rep.Board)
+		if board == "" || board == "ESP32-P4-POE-ETH" {
+			board = "ESP32-P4-WIFI6-POE-ETH"
+		}
+		tcpClients := rep.TCPClients
+		if tcpClients == 0 && rep.TCPConnected {
+			tcpClients = 1
+		}
+		maxClients := rep.MaxClients
+		if maxClients <= 0 {
+			maxClients = 1
+		}
+		byEndpoint[ep] = DiscoveredDevice{
+			Host:          host,
+			Port:          port,
+			Endpoint:      ep,
+			Board:         board,
+			FP:            strings.ToUpper(strings.TrimSpace(rep.FP)),
+			Label:         label,
+			FW:            strings.TrimSpace(rep.FW),
+			BridgeFW:      strings.TrimSpace(rep.BridgeFW),
+			UpMs:          rep.UpMs,
+			USBConnected:  rep.USBConnected,
+			USBVID:        strings.ToUpper(strings.TrimSpace(rep.USBVID)),
+			USBPID:        strings.ToUpper(strings.TrimSpace(rep.USBPID)),
+			Baud:          rep.Baud,
+			DTR:           dtr,
+			RTS:           rts,
+			IP:            strings.TrimSpace(rep.IP),
+			Netmask:       strings.TrimSpace(rep.Netmask),
+			Gateway:       strings.TrimSpace(rep.Gateway),
+			StaticIP:      strings.TrimSpace(rep.StaticIP),
+			StaticNetmask: strings.TrimSpace(rep.StaticNetmask),
+			StaticGateway: strings.TrimSpace(rep.StaticGateway),
+			MAC:           strings.ToUpper(strings.TrimSpace(rep.MAC)),
+			LinkUp:        linkUp,
+			LinkSpeedMbps: rep.LinkSpeedMbps,
+			FullDuplex:    rep.FullDuplex,
+			DHCP:          dhcp,
+			TCPConnected:  rep.TCPConnected || tcpClients > 0,
+			TCPClients:    tcpClients,
+			MaxClients:    maxClients,
+			TCPPeer:       strings.TrimSpace(rep.TCPPeer),
+			RXBytes:       rep.RXBytes,
+			TXBytes:       rep.TXBytes,
+			Verified:      true,
+		}
+	}
 
 	readUntil := func(deadline time.Time) {
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		_ = conn.SetReadDeadline(deadline)
+		wait := time.Until(deadline)
+		if wait <= 0 {
+			for {
+				select {
+				case pkt := <-pktCh:
+					ingestPacket(pkt)
+				default:
+					return
+				}
+			}
+		}
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
 		for {
-			if ctx.Err() != nil {
+			select {
+			case pkt := <-pktCh:
+				ingestPacket(pkt)
+			case <-ctx.Done():
 				return
-			}
-			n, srcAddr, rErr := conn.ReadFrom(buf)
-			if rErr != nil {
+			case <-timer.C:
 				return
-			}
-			raw := strings.TrimSpace(string(buf[:n]))
-			raw = strings.TrimPrefix(raw, "@")
-			var rep udpDiscoveryReply
-			if err := json.Unmarshal([]byte(raw), &rep); err != nil {
-				continue
-			}
-			if rep.Proto != "usb-serial-eth" && rep.Proto != "slaprf-eth" {
-				continue
-			}
-			host := strings.TrimSpace(rep.IP)
-			if udpSrc, ok := srcAddr.(*net.UDPAddr); ok && udpSrc.IP != nil {
-				host = udpSrc.IP.String()
-			}
-			if host == "" {
-				continue
-			}
-			port := rep.Port
-			if port <= 0 || port > 65535 {
-				port = t.discPort
-			}
-			ep := net.JoinHostPort(host, strconv.Itoa(port))
-			label := strings.TrimSpace(rep.Label)
-			dtr := true
-			if rep.DTR != nil {
-				dtr = *rep.DTR
-			}
-			rts := false
-			if rep.RTS != nil {
-				rts = *rep.RTS
-			}
-			linkUp := true
-			if rep.LinkUp != nil {
-				linkUp = *rep.LinkUp
-			}
-			dhcp := true
-			if rep.DHCP != nil {
-				dhcp = *rep.DHCP
-			}
-			board := strings.TrimSpace(rep.Board)
-			if board == "" || board == "ESP32-P4-POE-ETH" {
-				board = "ESP32-P4-WIFI6-POE-ETH"
-			}
-			tcpClients := rep.TCPClients
-			if tcpClients == 0 && rep.TCPConnected {
-				tcpClients = 1
-			}
-			maxClients := rep.MaxClients
-			if maxClients <= 0 {
-				maxClients = 1
-			}
-			byEndpoint[ep] = DiscoveredDevice{
-				Host:          host,
-				Port:          port,
-				Endpoint:      ep,
-				Board:         board,
-				FP:            strings.ToUpper(strings.TrimSpace(rep.FP)),
-				Label:         label,
-				FW:            strings.TrimSpace(rep.FW),
-				BridgeFW:      strings.TrimSpace(rep.BridgeFW),
-				UpMs:          rep.UpMs,
-				USBConnected:  rep.USBConnected,
-				USBVID:        strings.ToUpper(strings.TrimSpace(rep.USBVID)),
-				USBPID:        strings.ToUpper(strings.TrimSpace(rep.USBPID)),
-				Baud:          rep.Baud,
-				DTR:           dtr,
-				RTS:           rts,
-				IP:            strings.TrimSpace(rep.IP),
-				Netmask:       strings.TrimSpace(rep.Netmask),
-				Gateway:       strings.TrimSpace(rep.Gateway),
-				StaticIP:      strings.TrimSpace(rep.StaticIP),
-				StaticNetmask: strings.TrimSpace(rep.StaticNetmask),
-				StaticGateway: strings.TrimSpace(rep.StaticGateway),
-				MAC:           strings.ToUpper(strings.TrimSpace(rep.MAC)),
-				LinkUp:        linkUp,
-				LinkSpeedMbps: rep.LinkSpeedMbps,
-				FullDuplex:    rep.FullDuplex,
-				DHCP:          dhcp,
-				TCPConnected:  rep.TCPConnected || tcpClients > 0,
-				TCPClients:    tcpClients,
-				MaxClients:    maxClients,
-				TCPPeer:       strings.TrimSpace(rep.TCPPeer),
-				RXBytes:       rep.RXBytes,
-				TXBytes:       rep.TXBytes,
-				Verified:      true,
 			}
 		}
 	}
@@ -445,11 +547,11 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 	if len(sweepTargets) > 0 && fastWin > 220*time.Millisecond {
 		fastWin = 220 * time.Millisecond
 	}
-	sendList(fastTargets)
+	sendFastWave()
 	if fastWin > 90*time.Millisecond {
 		readUntil(time.Now().Add(45 * time.Millisecond))
 		if len(byEndpoint) == 0 {
-			sendList(fastTargets)
+			sendFastWave()
 		}
 		readUntil(time.Now().Add(fastWin - 45*time.Millisecond))
 	} else {
@@ -459,7 +561,7 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 	// Wave 2: only if broadcast returned 0 bridges, sweep /24 in a background goroutine so Linux ARP
 	// resolution queues on unused IPs never block `ReadFrom` or stall discovery for multiple seconds.
 	if len(byEndpoint) == 0 && len(sweepTargets) > 0 && ctx.Err() == nil {
-		go sendList(sweepTargets)
+		go sendOnConn(conn, sweepTargets)
 		sweepWin := t.discWindow
 		if sweepWin < 450*time.Millisecond {
 			sweepWin = 450 * time.Millisecond
@@ -480,7 +582,15 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 	return out, subnetLabel, nil
 }
 
-func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, primarySubnet string) {
+type ifaceProbeSpec struct {
+	ifIndex      int
+	ifName       string
+	localIP      string
+	isLinkLocal  bool
+	bcastTargets []string
+}
+
+func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, ifaceSpecs []ifaceProbeSpec, primarySubnet string) {
 	seenFast := make(map[string]bool)
 	seenSweep := make(map[string]bool)
 	addFast := func(host string, port int) {
@@ -507,14 +617,14 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, pr
 		}
 	}
 	if len(t.probeTargets) > 0 {
-		return fast, nil, "127.0.0.1/32"
+		return fast, nil, nil, "127.0.0.1/32"
 	}
 
 	addFast("255.255.255.255", t.discPort)
 
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return fast, nil, ""
+		return fast, nil, nil, ""
 	}
 	unicastSubnets := 0
 	for _, iface := range ifaces {
@@ -549,7 +659,22 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, pr
 
 			var bcastIP [4]byte
 			binary.BigEndian.PutUint32(bcastIP[:], bcastNum)
-			addFast(net.IP(bcastIP[:]).String(), t.discPort)
+			bcastStr := net.IP(bcastIP[:]).String()
+			addFast(bcastStr, t.discPort)
+
+			ifaceTargets := []string{
+				net.JoinHostPort("255.255.255.255", strconv.Itoa(t.discPort)),
+			}
+			if bcastStr != "255.255.255.255" {
+				ifaceTargets = append(ifaceTargets, net.JoinHostPort(bcastStr, strconv.Itoa(t.discPort)))
+			}
+			ifaceSpecs = append(ifaceSpecs, ifaceProbeSpec{
+				ifIndex:      iface.Index,
+				ifName:       iface.Name,
+				localIP:      ip4.String(),
+				isLinkLocal:  ip4.IsLinkLocalUnicast(),
+				bcastTargets: ifaceTargets,
+			})
 
 			var netIP [4]byte
 			binary.BigEndian.PutUint32(netIP[:], netNum)
@@ -573,7 +698,42 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, pr
 			}
 		}
 	}
-	return fast, sweep, primarySubnet
+	return fast, sweep, ifaceSpecs, primarySubnet
+}
+
+func (t *Transport) candidateInterfacesForHost(host string) []int {
+	var out []int
+	seen := make(map[int]bool)
+	add := func(idx int) {
+		if idx > 0 && !seen[idx] {
+			seen[idx] = true
+			out = append(out, idx)
+		}
+	}
+	add(t.lookupHostInterface(host))
+
+	ip := net.ParseIP(host)
+	ip4 := ip.To4()
+	if ip4 != nil && ip4.IsLinkLocalUnicast() {
+		_, _, specs, _ := t.collectDiscoveryTargets()
+		// Prefer secondary/USB Ethernet adapters (`en1`..`en99`, `eth*`) before `en0` Wi-Fi on multi-NIC hosts.
+		for _, sp := range specs {
+			if sp.isLinkLocal && sp.ifName != "en0" {
+				add(sp.ifIndex)
+			}
+		}
+		for _, sp := range specs {
+			if sp.isLinkLocal {
+				add(sp.ifIndex)
+			}
+		}
+		for _, sp := range specs {
+			if sp.ifName != "en0" {
+				add(sp.ifIndex)
+			}
+		}
+	}
+	return out
 }
 
 func (t *Transport) Open(ctx context.Context, target string, onProgress func(string)) (firmware.SerialPort, error) {
@@ -584,16 +744,51 @@ func (t *Transport) Open(ctx context.Context, target string, onProgress func(str
 	if onProgress != nil {
 		onProgress(fmt.Sprintf("Connecting to %s…", norm))
 	}
-	dialer := net.Dialer{
-		Timeout:   t.dialTimeout,
-		KeepAlive: 2 * time.Second,
-	}
-	conn, err := dialer.DialContext(ctx, "tcp", norm)
-	if err != nil {
+	host, _, _ := net.SplitHostPort(norm)
+	candIfaces := t.candidateInterfacesForHost(host)
+
+	var conn net.Conn
+	var usedIfIndex int
+	var lastErr error
+
+	for _, ifIdx := range candIfaces {
+		perAttemptTmo := t.dialTimeout
+		if len(candIfaces) > 1 && perAttemptTmo > 900*time.Millisecond {
+			perAttemptTmo = 900 * time.Millisecond
+		}
+		d := net.Dialer{
+			Timeout:   perAttemptTmo,
+			KeepAlive: 2 * time.Second,
+			Control:   bindInterfaceControl(ifIdx, false),
+		}
+		c, dErr := d.DialContext(ctx, "tcp", norm)
+		if dErr == nil {
+			conn = c
+			usedIfIndex = ifIdx
+			t.rememberHostInterface(host, ifIdx)
+			break
+		}
+		lastErr = dErr
 		if ctx.Err() != nil {
 			return nil, slaprf.ErrConnectCancelled
 		}
-		return nil, err
+	}
+
+	if conn == nil {
+		dialer := net.Dialer{
+			Timeout:   t.dialTimeout,
+			KeepAlive: 2 * time.Second,
+		}
+		conn, err = dialer.DialContext(ctx, "tcp", norm)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, slaprf.ErrConnectCancelled
+			}
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, err
+		}
 	}
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
 		_ = tcpConn.SetNoDelay(true)
@@ -603,6 +798,7 @@ func (t *Transport) Open(ctx context.Context, target string, onProgress func(str
 	return &tcpSerialPort{
 		conn:        conn,
 		ctrlAddr:    norm,
+		ifIndex:     usedIfIndex,
 		readTimeout: 120 * time.Millisecond,
 		dtr:         true,
 		rts:         false,
@@ -630,6 +826,7 @@ func OpenTCPSerialPort(ctx context.Context, rawTarget string, baud int) (firmwar
 type tcpSerialPort struct {
 	conn        net.Conn
 	ctrlAddr    string
+	ifIndex     int
 	mu          sync.Mutex
 	readTimeout time.Duration
 	dtr         bool
@@ -640,11 +837,11 @@ func (p *tcpSerialPort) sendCtrlPacket(msg string) {
 	if p.ctrlAddr == "" {
 		return
 	}
-	udpAddr, err := net.ResolveUDPAddr("udp", p.ctrlAddr)
-	if err != nil {
-		return
+	d := net.Dialer{
+		Timeout: 120 * time.Millisecond,
+		Control: bindInterfaceControl(p.ifIndex, false),
 	}
-	c, err := net.DialUDP("udp", nil, udpAddr)
+	c, err := d.Dial("udp4", p.ctrlAddr)
 	if err != nil {
 		return
 	}
@@ -754,39 +951,56 @@ func (t *Transport) udpRoundTrip(ctx context.Context, normEndpoint string, cmd s
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	udpAddr, err := net.ResolveUDPAddr("udp4", normEndpoint)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := net.DialUDP("udp4", nil, udpAddr)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-
 	if timeout <= 0 {
 		timeout = 700 * time.Millisecond
 	}
-	deadline := time.Now().Add(timeout)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
-	}
-	_ = conn.SetDeadline(deadline)
-
 	if !strings.HasSuffix(cmd, "\n") {
 		cmd += "\n"
 	}
-	if _, err := conn.Write([]byte(cmd)); err != nil {
-		return nil, err
+
+	host, _, _ := net.SplitHostPort(normEndpoint)
+	candIfaces := append(t.candidateInterfacesForHost(host), 0)
+
+	var lastErr error
+	for _, ifIdx := range candIfaces {
+		attemptTmo := timeout
+		if len(candIfaces) > 1 && ifIdx > 0 && attemptTmo > 350*time.Millisecond {
+			attemptTmo = 350 * time.Millisecond
+		}
+		d := net.Dialer{
+			Timeout: attemptTmo,
+			Control: bindInterfaceControl(ifIdx, false),
+		}
+		conn, err := d.DialContext(ctx, "udp4", normEndpoint)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		deadline := time.Now().Add(attemptTmo)
+		if cd, ok := ctx.Deadline(); ok && cd.Before(deadline) {
+			deadline = cd
+		}
+		_ = conn.SetDeadline(deadline)
+		if _, err := conn.Write([]byte(cmd)); err != nil {
+			_ = conn.Close()
+			lastErr = err
+			continue
+		}
+		buf := make([]byte, 2048)
+		n, err := conn.Read(buf)
+		_ = conn.Close()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if ifIdx > 0 {
+			t.rememberHostInterface(host, ifIdx)
+		}
+		raw := strings.TrimSpace(string(buf[:n]))
+		raw = strings.TrimPrefix(raw, "@")
+		return []byte(raw), nil
 	}
-	buf := make([]byte, 2048)
-	n, err := conn.Read(buf)
-	if err != nil {
-		return nil, err
-	}
-	raw := strings.TrimSpace(string(buf[:n]))
-	raw = strings.TrimPrefix(raw, "@")
-	return []byte(raw), nil
+	return nil, lastErr
 }
 
 // QueryBridgeStatus queries a specific PoE Bridge (`host:port`) over UDP `:5480` using `STATUS?`.
