@@ -31,6 +31,7 @@ func main() {
 	var pureBrowser bool
 	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
 	webDir := flag.String("web", "./web", "path to the web/ directory")
+	dbFlag := flag.String("db", "", "optional path to persistent bbolt database file (default: isolated temp DB)")
 	openBrowser := flag.Bool("open", false, "open the app in the default browser")
 	logFlag := flag.String("log", "", "path to rolling diagnostic log file (default: slaprf.log in repo root)")
 	logLevelFlag := flag.String("log-level", "", "diagnostic log level: trace, debug, info, warn, error (default: info)")
@@ -59,6 +60,7 @@ func main() {
 		defer appLogger.Close()
 		pSrv := portable.NewServer(portable.Config{
 			Version:    "dev",
+			DBPath:     strings.TrimSpace(*dbFlag),
 			TeacherDir: filepath.Join(repoRoot, ".cache", "teacher_models"),
 			LogPath:    logPath,
 			LogLevel:   *logLevelFlag,
