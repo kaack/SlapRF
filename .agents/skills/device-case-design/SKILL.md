@@ -111,7 +111,7 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 |---|---|
 | PCB pocket | `pcb_clr = 0.2` per side; side ledges `ledge_w = 1.5` under the edge pads |
 | Walls / floor | side+front `1.6`, rear `2.0` (carries detent), floor `1.0`, outer corner `r = 1.2` |
-| Height | `comp_h = tallest_part_above_top + 0.3`; `lid_h = 1.6` |
+| Height | most compact: `comp_h = tallest_part_above_top` (lid underside grazes the tallest part, zero gap; the user prefers this); add `+0.2-0.3` only if the part must not be pressed. `lid_h = 1.6` |
 | PCB retention | wedge snap nubs on side walls: flat underside at `pcb_top + 0.05`, protrude `0.45` (≈0.25 overlap over the PCB edge), sloped top for drop-in; rear stop posts; lid clamp ribs (1 mm wide) that touch only the edge pads. Insert board USB-end first at a slight tilt, then press down. |
 | USB-C opening | rounded rectangle `shell + 0.9` with `r = 0.8` (**not a stadium**: stadium ends clip the shell corners), plus an outer counterbore `12.0 x 5.6` deep enough that the receptacle face is flush with it so the plug seats fully |
 | Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger boss `d 2.2 -> 2.8`, tip `0.15` above the cap |

@@ -47,7 +47,7 @@ ant_recess = 0.25;
 cable_gap = 2.4;        // U: rear gap for IPEX coax to wrap from module down to antenna bay
 pcb_ant_overhang = 5.85;// PCB variant: module antenna sticks out past board end
 pcb_ant_w = 15.4;       // PCB variant: module/antenna width (centered)
-comp_h = 5.1;           // PCB top -> lid underside (GH1.25 measured 4.8 above PCB top + 0.3)
+comp_h = 4.8;           // PCB top -> lid underside = tallest part (GH1.25 header, measured 4.8): lid grazes it, zero gap
 ledge_w = 1.5;          // PCB support ledge (from wall face)
 lid_h = 1.6;
 flex_t = 0.9;           // lever flexure thickness
