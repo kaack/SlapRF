@@ -1,0 +1,46 @@
+# Waveshare ESP32-C5-Pico / ESP32-C5-Pico-U Case
+
+![Assembled case (Pico-U)](./images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png)
+
+| File | Board | Size (W x L x H) |
+|---|---|---|
+| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 57.4 x 10.0 mm |
+| [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 61.35 x 9.5 mm |
+
+## Features
+
+- **Board cradle**: side ledges under the edge pads, wedge snap clips, the USB-C opening holds the
+  front, solid rear stop blocks. Ribs under the lid press lightly on the edge pads.
+- **Antenna (Pico-U)**: the 47.5 x 10 mm sticker antenna sits in a 0.25 mm floor recess about
+  1.15 mm under the PCB. The coax wraps down through a 2.4 mm gap behind the module.
+- **Lid**: lower it straight down 2.4 mm behind its closed position, then slide it forward until
+  the rear tongue clicks. To open, push the grip grooves backward.
+- **Buttons**: print-in-place levers with posts over RESET and BOOT.
+- **LED windows** (1.0 mm): CHG, PWR, RGB (IO27), WARN.
+- **USB-C**: rounded opening with an outer recess, so the plug seats fully.
+
+## Assembly
+
+1. Peel the sticker antenna, press it into the floor recess, and coil the spare coax beside it.
+2. Plug the coax into the module IPEX connector. Route it down through the rear gap.
+3. Tilt the board, put the USB-C end into the front opening first, then press the rear down past
+   the side clips.
+4. Lower the lid straight down 2.4 mm behind its closed position and slide it forward until it clicks.
+
+## Measured board values
+
+Positions come from the Waveshare dimension drawing (docs.waveshare.com/ESP32-C5-Pico). Heights
+were caliper-measured from the PCB bottom surface on a real board.
+
+| Item | Value |
+|---|---|
+| PCB | 51.0 x 21.0 x 1.5 mm |
+| Buttons (RESET / BOOT) top | 4.0 mm from the PCB bottom; centers (6.5, 20.7) / (14.4, 20.7) |
+| GH1.25 battery header top (tallest part) | 6.3 mm from the PCB bottom; the lid underside grazes it |
+| USB-C shell | 4.5 mm from the PCB bottom, extends 1.3 mm past the PCB edge, 8.95 mm wide |
+| IPEX plug top / module shield top | 3.5 / 3.7 mm from the PCB bottom |
+| FPC antenna / coax | 47.5 x 10 mm / 0.8 mm diameter |
+
+X is measured from the VBUS pin edge, Y from the USB-C edge.
+
+Rebuild after you edit `case.scad`: `cases/build.sh waveshare_esp32_c5_pico`.

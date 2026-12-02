@@ -1,0 +1,43 @@
+# SlapRF 3D-Printed Cases
+
+Slim, supportless two-part cases (base + sliding lid) for the boards that SlapRF supports. Every
+case uses the same design language: a drop-in PCB cradle, a drop-and-slide lid with a snap
+detent, print-in-place button levers, LED windows, and a flush USB-C opening.
+
+| Board | Variants | Size (W x L x H) | Files |
+|---|---|---|---|
+| Waveshare ESP32-C5-Pico | `-U` (IPEX + FPC antenna inside), PCB antenna | 24.6 x 57.4 x 10.0 mm (`-U`), 24.6 x 61.35 x 9.5 mm | [waveshare_esp32_c5_pico/](./waveshare_esp32_c5_pico/) |
+
+## Print
+
+Open the `.3mf` in Bambu Studio (or OrcaSlicer / PrusaSlicer). Base and lid load as two separate
+objects that are already oriented and placed on the plate.
+
+- Material: PETG (best for the flexing button levers and detent tongue) or PLA
+- 0.4 mm nozzle, 0.16-0.20 mm layer height
+- **No supports**
+- Print the lid first and check LED and button alignment on your board before you print the base.
+
+## Edit and rebuild
+
+Each case directory contains:
+
+- `case.scad`: the parametric OpenSCAD source. Measured board values are at the top.
+- `variants.tsv`: one line per printable variant (`<output-name><TAB><openscad -D assignment>`).
+- `<name>.3mf` and `images/`: generated outputs, committed so that people without OpenSCAD can print.
+
+```bash
+sudo apt install openscad
+cases/build.sh                          # rebuild all cases (interference checks + 3MF + previews)
+cases/build.sh waveshare_esp32_c5_pico  # rebuild one case
+QT_QPA_PLATFORM=xcb openscad cases/waveshare_esp32_c5_pico/case.scad   # GUI (Window -> Customizer)
+```
+
+`build.sh` stops if an interference check fails. Commit the `.scad`, `.3mf` and `images/`
+together.
+
+## Add a case for a new board
+
+Follow the agent skill [`.agents/skills/device-case-design`](../.agents/skills/device-case-design/SKILL.md):
+get an orthographic dimension drawing, convert it to millimetres, caliper-measure the heights,
+copy an existing `case.scad` as the starting point, then run `cases/build.sh`.

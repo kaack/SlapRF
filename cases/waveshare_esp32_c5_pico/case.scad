@@ -1,5 +1,6 @@
 // Waveshare ESP32-C5-Pico / ESP32-C5-Pico-U slim sliding case
-// Reference implementation for .agents/skills/device-case-design (follows its "case contract").
+// Reference case for .agents/skills/device-case-design (follows its "case contract").
+// Rebuild 3MF + previews: cases/build.sh waveshare_esp32_c5_pico
 //  - PCB drop-in cradle: side ledges + snap nubs + front USB bezel + rear stop posts + lid clamp ribs
 //  - Pico-U: FPC sticker antenna in a floor recess ~1.15 mm under the PCB, rear coax wrap gap
 //  - Drop-and-slide lid (2.4 mm travel) with clicking rear detent tongue
