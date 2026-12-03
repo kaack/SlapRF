@@ -987,12 +987,27 @@ func (e *Engine) deactivateActivePracticeSessionLocked(markPaused bool) bool {
 	return true
 }
 
-func (e *Engine) notifyPracticeUpdated(snap domain.PracticeManagerState, subs []EventSubscriber) {
+func (e *Engine) notifyPracticeUpdated(_ domain.PracticeManagerState, subs []EventSubscriber) {
+	if len(subs) == 0 {
+		return
+	}
+	e.mu.RLock()
+	latestSnap := clonePracticeManagerState(e.practiceState)
+	e.mu.RUnlock()
 	for _, s := range subs {
 		if ps, ok := s.(PracticeEventSubscriber); ok {
-			ps.OnPracticeUpdated(snap)
+			ps.OnPracticeUpdated(latestSnap)
 		}
 	}
+}
+
+// LivePracticeStreamSnapshot returns a point-in-time copy of `practiceState` under `e.mu.RLock()`
+// for serialized real-time WebSocket broadcasting.
+func (e *Engine) LivePracticeStreamSnapshot() domain.PracticeManagerState {
+	e.mu.RLock()
+	snap := clonePracticeManagerState(e.practiceState)
+	e.mu.RUnlock()
+	return snap
 }
 
 // PracticeSnapshot returns a deep copy of the PracticeManagerState with up-to-date active session records.

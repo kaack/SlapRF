@@ -35,18 +35,30 @@ func newDefaultRaceState() domain.RaceTournamentState {
 	}
 }
 
-func (e *Engine) notifyRaceUpdated(state domain.RaceTournamentState, ann *domain.RaceAnnouncement, subs []EventSubscriber) {
+func (e *Engine) notifyRaceUpdated(_ domain.RaceTournamentState, ann *domain.RaceAnnouncement, subs []EventSubscriber) {
 	if len(subs) == 0 {
 		return
 	}
 	e.mu.RLock()
+	latestRace := cloneRaceState(e.raceState)
 	eventSnap := cloneEventManagerState(e.eventState)
 	e.mu.RUnlock()
 	for _, s := range subs {
 		if rs, ok := s.(RaceEventSubscriber); ok {
-			rs.OnRaceUpdated(state, eventSnap, ann)
+			rs.OnRaceUpdated(latestRace, eventSnap, ann)
 		}
 	}
+}
+
+// LiveRaceStreamSnapshot returns an atomic point-in-time copy of `raceState`, `eventState`,
+// and `NowUs()` under `e.mu.RLock()` for serialized real-time WebSocket broadcasting.
+func (e *Engine) LiveRaceStreamSnapshot() (domain.RaceTournamentState, domain.EventManagerState, uint64) {
+	e.mu.RLock()
+	raceSnap := cloneRaceState(e.raceState)
+	eventSnap := cloneEventManagerState(e.eventState)
+	nowUs := e.NowUs()
+	e.mu.RUnlock()
+	return raceSnap, eventSnap, nowUs
 }
 
 // OperatingMode returns the active mode ("practice" or "race").

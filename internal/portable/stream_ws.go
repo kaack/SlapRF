@@ -32,6 +32,7 @@ type engineStreamForwarder struct {
 	allow       func() bool
 
 	mu      sync.Mutex
+	stateMu sync.Mutex
 	pending []domain.TimerTelemetryFrame
 	encBuf  []byte
 }
@@ -162,8 +163,11 @@ func (f *engineStreamForwarder) OnLapCompleted(lap domain.LapRecord, summaries [
 }
 
 func (f *engineStreamForwarder) OnConfigUpdated(pilots []domain.PilotSlot, gates []domain.TrackGate) {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
 	var timers []domain.DetectedTimer
 	if f.engine != nil {
+		pilots, gates, _, _, _ = f.engine.StateSnapshot()
 		timers = f.engine.DetectedTimersSnapshot()
 	}
 	f.sendJSON("config", map[string]any{
@@ -174,13 +178,15 @@ func (f *engineStreamForwarder) OnConfigUpdated(pilots []domain.PilotSlot, gates
 }
 
 func (f *engineStreamForwarder) OnRaceUpdated(state domain.RaceTournamentState, eventState domain.EventManagerState, announcement *domain.RaceAnnouncement) {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
+	var serverTsUs uint64
+	if f.engine != nil {
+		state, eventState, serverTsUs = f.engine.LiveRaceStreamSnapshot()
+	}
 	if announcement != nil && announcement.Kind != "countdown_prompt" && f.isAllowed() {
 		f.appLog.Infof("%s[RaceEvent] kind=%s race=%q (id=%s, heat=%q, pilot=%q) %s",
 			f.logPrefix(), announcement.Kind, state.Config.EventName, state.RaceID, announcement.HeatID, announcement.Callsign, announcement.Text)
-	}
-	var serverTsUs uint64
-	if f.engine != nil {
-		serverTsUs = f.engine.NowUs()
 	}
 	f.sendJSON("race", map[string]any{
 		"serverTimestampUs": serverTsUs,
@@ -191,6 +197,11 @@ func (f *engineStreamForwarder) OnRaceUpdated(state domain.RaceTournamentState, 
 }
 
 func (f *engineStreamForwarder) OnPracticeUpdated(state domain.PracticeManagerState) {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
+	if f.engine != nil {
+		state = f.engine.LivePracticeStreamSnapshot()
+	}
 	f.sendJSON("practice", state)
 }
 

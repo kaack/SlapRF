@@ -39,6 +39,7 @@ var (
 
 	suiteRecordsMu sync.Mutex
 	suiteRecords   []testRunRecord
+	suiteDirCounts = map[string]int{}
 )
 
 type testRunRecord struct {
@@ -249,7 +250,15 @@ const seedBlankHTML = "<!doctype html><html lang=\"en\"><head><meta charset=\"ut
 func NewHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 	t.Helper()
 
-	dirName := sanitizeTestName(t.Name())
+	baseDirName := sanitizeTestName(t.Name())
+	suiteRecordsMu.Lock()
+	suiteDirCounts[baseDirName]++
+	runIdx := suiteDirCounts[baseDirName]
+	suiteRecordsMu.Unlock()
+	dirName := baseDirName
+	if runIdx > 1 {
+		dirName = fmt.Sprintf("%s__run%d", baseDirName, runIdx)
+	}
 	testDir := filepath.Join(suiteRunDir, dirName)
 	if err := os.MkdirAll(testDir, 0o755); err != nil {
 		t.Fatalf("mkdir test artifact dir %s: %v", testDir, err)
