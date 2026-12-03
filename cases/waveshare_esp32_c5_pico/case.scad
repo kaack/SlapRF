@@ -43,12 +43,11 @@ det_h = 0.8;            // ridge height below the lid: must exceed lid vertical 
 det_tip = 0.4;          // flat ridge tip width (no knife edges: printable)
 det_clr = 0.1;          // closed: gap between ridge flank and rear wall inner face
 
-/* [Vent grille (Jeep style) between levers and detent tongue] */
+/* [Vent grille (Jeep style) centered between button levers and rear push tab] */
 vent_n = 5;
 vent_w = 1.6;           // >= 3 x 0.4 mm nozzle
 vent_l = 7.5;
 vent_pitch = 3.0;
-vent_y = 32.0;          // grille centre, board Y (between the clamp-rib segments)
 floor_h = 1.0;
 ant_bay_h_u = 2.0;      // U: PCB bottom -> floor. FPC sits ~2 mm under the PCB copper (vendor guides: >= 1-3 mm spacer); coax is NOT stored here
 under_gap_pcb = 0.6;    // PCB variant: small air gap under board (bottom side is flat)
@@ -201,11 +200,15 @@ module lid(detent = true) {   // checks call lid(false) where the tongue would f
         for (s = [-1, 1])
             translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, out_l-tongue_l, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
         translate([out_w/2-tongue_w/2, out_l-tongue_l, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
-        // thumb grip grooves (push lid rearward to open)
-        for (k = [0:1]) translate([out_w/2-5, out_l-tongue_l-2.5-k*1.6, lid_h-0.35]) cube([10, 0.8, 0.5]);
-        // vent grille: vertical stadium slots in a horizontal row (Jeep-style)
+        // thumb grip grooves on the rear push/snap tab (over the thick ridge zone)
+        for (dy = [-1.2, 0, 1.2])
+            translate([out_w/2-3.5, det_y+dy-0.35, lid_h-0.3]) cube([7.0, 0.7, 0.45]);
+        // vent grille: vertical stadium slots centered equidistantly between levers and push tab
+        lever_end_y = by(btn_l) - 1.6 + 8.0;
+        tongue_start_y = out_l - tongue_l;
+        vent_cy = (lever_end_y + tongue_start_y) / 2;
         for (i = [0:vent_n-1])
-            translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, pcb_y0+vent_y, -0.1])
+            translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, vent_cy, -0.1])
                 linear_extrude(lid_h+0.2) rotate(90) slot2d(vent_l, vent_w);
     }
     // plunger bosses under levers
