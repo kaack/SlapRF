@@ -27,7 +27,7 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 | Size (`mm`) | `21.0 x 17.8` | `18.0 x 28.0` | `21.0 x 25.4` | `21.0 x 51.0` | `25.4 x 61.4` |
 | Antenna | `U.FL` (included) | Ceramic + `IPEX-1` | `IPEX-4` (`-U`, included) | `IPEX-4` (`-U`, included) | `U.FL` (`-U`, included) |
 | Status LED | Yellow SMD | RGB LED | RGB LED | RGB LED | RGB LED |
-| Power Input | `5 V` USB-C BEC | `5 V` USB-C BEC | `5 V` USB-C BEC | `5 V` USB-C BEC | `5 V` USB-C BEC |
+| Power Input | `5 V` USB-C (BEC or power bank) | `5 V` USB-C (BEC or power bank) | `5 V` USB-C (BEC or power bank) | `5 V` USB-C (BEC or power bank) | `5 V` USB-C (BEC or power bank) |
 | USB Port | Single `USB-C` | Single `USB-C` | Single `USB-C` | Single `USB-C` | Dual `USB-C` (`USB`) |
 
 ## DIY PoE Ethernet Hardware

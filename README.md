@@ -81,12 +81,12 @@ SlapRF combines native race control software with low-cost wireless field timers
 
 ## DIY Timers (ESP32-C5)
 
-Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C5 development board](https://slaprf.app/docs/getting-started/supported-hardware/)** to scan `5.8 GHz` Raceband channels. No custom PCB or soldering is required.
+Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C5 development board](https://slaprf.app/docs/getting-started/supported-hardware/)** to scan `5.8 GHz` Raceband channels with no custom PCB or soldering. Power each timer over `5 V` USB-C from a spare `3S-6S` flight LiPo with a BEC, or a `10,000 mAh` power bank (`50 to 60 hours` per charge).
 
 | Bluetooth Hub Mode | USB Hub Mode |
 | :---: | :---: |
 | <a href="docs-site/static/images/slaprf-setup-ble-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-ble-dark.jpg#gh-dark-mode-only" alt="SlapRF Bluetooth Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup-ble.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup-ble.jpg#gh-light-mode-only" alt="SlapRF Bluetooth Mode Setup" /></a> | <a href="docs-site/static/images/slaprf-setup-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-dark.jpg#gh-dark-mode-only" alt="SlapRF USB Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup.jpg#gh-light-mode-only" alt="SlapRF USB Mode Setup" /></a> |
-| Power `H1` from a battery at the Start/Finish gate and connect over Bluetooth LE. | Connect `H1` over USB-C at the flight line while wireless Spokes (`T1`-`T6`) stay on the track. |
+| Power `H1` from a spare LiPo + BEC or USB-C power bank at the Start/Finish gate and connect over Bluetooth LE. | Connect `H1` over USB-C at the flight line while wireless Spokes (`T1`-`T6`) stay on the track. |
 
 ### Power over Ethernet (PoE Bridge)
 
@@ -126,7 +126,7 @@ Each supported `ESP32-C5` board has a custom two-part snap-lid case (`cases/`) s
 | **Waveshare ESP32-C5-Pico (-U)** | `24.6 x 58.3 x 10.9 mm` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
 | **Waveshare ESP32-C5-WIFI6-KIT (-U)** | `29.0 x 67.6 x 10.8 mm` (`slim`) / `29.0 x 79.0 x 11.35 mm` (`-sma`) | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
 
-- **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Bill of materials, antenna installation, 3D-printable cases, and track placement.
+- **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, antenna installation, 3D-printable cases, and track placement.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
 - **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
