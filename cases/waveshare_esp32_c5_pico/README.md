@@ -1,5 +1,7 @@
 # Waveshare ESP32-C5-Pico / ESP32-C5-Pico-U Case
 
+Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)
+
 ![Assembled case (Pico-U)](./images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png)
 
 | File | Board | Size (W x L x H) |

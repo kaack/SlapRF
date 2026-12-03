@@ -50,7 +50,7 @@ Each publishable case directory under `cases/<board_id>/` stores two declarative
    }
    ```
 2. `cases/<board_id>/description.html`:
-   - Clean semantic HTML injected into MakerWorld's CKEditor 5 WYSIWYG editor (`.ck-editor__editable` via `ed.ckeditorInstance.setData(html)`, with `ClipboardEvent("paste")` `text/html` + `text/plain` fallback), never inserted as flat plain text.
+   - Clean semantic HTML injected into MakerWorld's CKEditor 5 WYSIWYG editor (`.ck-editor__editable`) via a real CKEditor 5 model transaction (`ck.data.processor.toView(html)` -> `ck.data.toModel` -> `ck.model.insertContent`), never flat plain text and never `ck.setData(html)` (which `@ckeditor/ckeditor5-react` ignores for React `onChange` state updates).
 
 ---
 

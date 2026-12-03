@@ -367,12 +367,12 @@ Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-The Waveshare ESP32-C5-Pico shares the `21.0 x 51.0 mm` Raspberry Pi Pico / Waveshare ESP32-C6-Pico footprint. Order the **unsoldered** `-U` version (`ESP32-C5-Pico-U` without pin headers) so the board and included `IPEX-4` FPC antenna fit inside protective shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+Order the **unsoldered** `-U` version (`ESP32-C5-Pico-U` without pin headers) so the `21.0 x 51.0 mm` board and included `IPEX-4` FPC sticker antenna fit flat inside protective shells printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Waveshare Pico Cases (MakerWorld) | Snap-fit and screw-lid enclosures sized for the `21.0 x 51.0 mm` Waveshare ESP32 Pico footprint with a USB-C opening. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=waveshare+esp32+pico+case) |
-| Waveshare Pico Cases (Printables) | Community two-piece shells and mounts compatible with pinless `21.0 x 51.0 mm` Waveshare ESP32 Pico boards. | [Browse Printables](https://www.printables.com/search/models?q=waveshare+esp32+pico+case) |
+| SlapRF Slim Snap Case | Official supportless two-part enclosure (`24.6 x 58.3 x 10.9 mm` for `-U`, `24.6 x 61.15 x 9.5 mm` for PCB antenna) with an internal FPC antenna bay, print-in-place `RESET`/`BOOT` levers, LED windows, and a sliding snap lid. | [MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case) |
+| Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plates and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_pico) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}

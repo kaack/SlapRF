@@ -4,10 +4,10 @@ Slim, supportless two-part cases (base + sliding lid) for the boards that SlapRF
 case uses the same design language: a drop-in PCB cradle, a drop-and-slide lid with a snap
 detent, print-in-place button levers, LED windows, and a flush USB-C opening.
 
-| Board | Variants | Size (W x L x H) | Files |
-|---|---|---|---|
-| Waveshare ESP32-C5-Pico | `-U` (IPEX + FPC antenna inside), PCB antenna | 24.6 x 58.3 x 10.9 mm (`-U`), 24.6 x 61.15 x 9.5 mm | [waveshare_esp32_c5_pico/](./waveshare_esp32_c5_pico/) |
-| Seeed Studio XIAO ESP32-C5 | single (included 40 x 20 mm U.FL FPC antenna inside) | 23.8 x 44.8 x 9.7 mm | [seeed_xiao_esp32c5/](./seeed_xiao_esp32c5/) |
+| Board | Variants | Size (W x L x H) | Files | MakerWorld |
+|---|---|---|---|---|
+| Waveshare ESP32-C5-Pico | `-U` (IPEX + FPC antenna inside), PCB antenna | 24.6 x 58.3 x 10.9 mm (`-U`), 24.6 x 61.15 x 9.5 mm | [waveshare_esp32_c5_pico/](./waveshare_esp32_c5_pico/) | [MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case) |
+| Seeed Studio XIAO ESP32-C5 | single (included 40 x 20 mm U.FL FPC antenna inside) | 23.8 x 44.8 x 9.7 mm | [seeed_xiao_esp32c5/](./seeed_xiao_esp32c5/) | - |
 
 ## Print
 

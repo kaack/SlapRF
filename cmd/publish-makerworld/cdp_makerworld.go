@@ -391,9 +391,21 @@ func RichHTMLPasteJS(descHTML string) string {
 
 		const html = %s;
 		let method = "paste";
-		if (ed.ckeditorInstance && typeof ed.ckeditorInstance.setData === "function") {
-			ed.ckeditorInstance.setData(html);
-			method = "ckeditor5.setData";
+		if (ed.ckeditorInstance) {
+			const ck = ed.ckeditorInstance;
+			// Use CKEditor 5 model transaction (processor.toView -> data.toModel -> model.insertContent)
+			// rather than ck.setData(html), because @ckeditor/ckeditor5-react suppresses React onChange
+			// callbacks during setData()! A real model.change transaction fires change:data -> React state.
+			const viewFrag = ck.data.processor.toView(html);
+			const modelFrag = ck.data.toModel(viewFrag);
+			ck.model.change(writer => {
+				const root = ck.model.document.getRoot();
+				writer.remove(writer.createRangeIn(root));
+				ck.model.insertContent(modelFrag, writer.createPositionAt(root, 0));
+			});
+			ed.dispatchEvent(new Event("input", { bubbles: true }));
+			ed.dispatchEvent(new Event("blur", { bubbles: true }));
+			method = "ckeditor5.model.insertContent";
 		} else {
 			const sel = window.getSelection();
 			const range = document.createRange();
@@ -514,9 +526,21 @@ func InspectMakerWorldOverCDP(cdpEndpoint string) error {
 			.filter(t => /\.(3mf|scad|stl|step)$/i.test(t) || /slaprf-case|pico/i.test(t))
 			.slice(0, 20);
 		const imgs = Array.from(document.querySelectorAll('img')).map(im => ({ src: im.src.slice(0, 120), w: im.naturalWidth, h: im.naturalHeight })).filter(im => im.src.includes("makerworld") || im.src.startsWith("blob:") || im.src.startsWith("https://"));
+		const links = Array.from(document.querySelectorAll('a[href]')).map(a => a.href).filter(h => /\/models\/\d+|@oneeyefpv/i.test(h)).slice(0, 20);
+		const nextDataEl = document.getElementById("__NEXT_DATA__");
+		let nextSnippet = "";
+		if (nextDataEl) {
+			const raw = nextDataEl.textContent || "";
+			const idx = raw.indexOf("Waveshare ESP32-C5-Pico");
+			nextSnippet = idx >= 0 ? raw.slice(Math.max(0, idx - 400), idx + 800) : raw.slice(0, 800);
+		}
+		const bodyHead = document.body.innerText.slice(0, 1200);
 		return {
 			url: location.href,
 			title: document.title,
+			bodyHead,
+			nextSnippet,
+			links,
 			rawNames,
 			imgCount: imgs.length,
 			imgs: imgs.slice(0, 15),
@@ -546,8 +570,14 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	defer cdp.close()
 
 	targetURL := "https://makerworld.com/en/my/models/publish"
-	isExistingDraft := strings.TrimSpace(spec.DraftID) != ""
-	if isExistingDraft {
+	publishedModelID := ""
+	if m := regexp.MustCompile(`/models/(\d+)`).FindStringSubmatch(spec.ModelURL); len(m) == 2 {
+		publishedModelID = m[1]
+	}
+	isExistingDraft := publishedModelID != "" || strings.TrimSpace(spec.DraftID) != ""
+	if publishedModelID != "" {
+		targetURL = fmt.Sprintf("https://makerworld.com/en/my/models/%s/edit", publishedModelID)
+	} else if strings.TrimSpace(spec.DraftID) != "" {
 		targetURL = fmt.Sprintf("https://makerworld.com/en/my/models/drafts/%s/edit", strings.TrimSpace(spec.DraftID))
 	}
 
@@ -708,10 +738,19 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 		}
 
-		// Upload Real life photos if new draft, -replace-media, or current draft still shows `( 0 / 16 )`.
-		hasZeroRealPhotos := cdp.evalBool(ctx, `/Real life photos\s*\(\s*0\s*\//i.test(document.body.innerText)`)
-		if len(spec.RealLifePhotos) > 0 && (!isExistingDraft || opts.ReplaceMedia || hasZeroRealPhotos) {
-			realAbs, err := resolveAbsFiles(opts.CaseDir, spec.RealLifePhotos)
+		// Upload missing Real life photos if current draft count < len(spec.RealLifePhotos).
+		existingRealStr, _ := cdp.evalString(ctx, `(() => {
+			const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
+			return m ? m[1] : "0";
+		})()`)
+		var existingReal int
+		_, _ = fmt.Sscanf(strings.TrimSpace(existingRealStr), "%d", &existingReal)
+		if len(spec.RealLifePhotos) > existingReal {
+			missingRels := spec.RealLifePhotos[existingReal:]
+			if opts.ReplaceMedia || !isExistingDraft {
+				missingRels = spec.RealLifePhotos
+			}
+			realAbs, err := resolveAbsFiles(opts.CaseDir, missingRels)
 			if err != nil {
 				return spec, err
 			}
@@ -726,8 +765,22 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 					return false;
 				}) || null;
 			})()`, realAbs); err == nil {
-				fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s)\n", len(realAbs))
-				time.Sleep(4 * time.Second)
+				fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) (%d -> %d)\n", len(realAbs), existingReal, len(spec.RealLifePhotos))
+				// Wait until MakerWorld finishes uploading all real-life photos (`( >=N / 16 )`).
+				photoDeadline := time.Now().Add(20 * time.Second)
+				for time.Now().Before(photoDeadline) {
+					curStr, _ := cdp.evalString(ctx, `(() => {
+						const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
+						return m ? m[1] : "0";
+					})()`)
+					var curN int
+					_, _ = fmt.Sscanf(strings.TrimSpace(curStr), "%d", &curN)
+					if curN >= len(spec.RealLifePhotos) {
+						break
+					}
+					time.Sleep(500 * time.Millisecond)
+				}
+				time.Sleep(1200 * time.Millisecond)
 			}
 		}
 
@@ -780,18 +833,44 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	if opts.Publish {
 		btnPattern = "^Publish$"
 	}
-	clicked := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
-		const re = new RegExp(%q, "i");
-		const btn = Array.from(document.querySelectorAll("button")).find(b => re.test((b.textContent || "").trim()) && !b.disabled);
-		if (!btn) return false;
-		btn.scrollIntoView({ block: "center" });
-		btn.click();
-		return true;
-	})()`, btnPattern))
+	clicked := false
+	btnDeadline := time.Now().Add(12 * time.Second)
+	for time.Now().Before(btnDeadline) {
+		if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const re = new RegExp(%q, "i");
+			const btn = Array.from(document.querySelectorAll("button")).find(b => re.test((b.innerText || b.textContent || "").trim()) && !b.disabled);
+			if (!btn) return false;
+			btn.scrollIntoView({ block: "center" });
+			btn.click();
+			return true;
+		})()`, btnPattern)) {
+			clicked = true
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
 	if !clicked {
 		return spec, fmt.Errorf("could not find enabled %q button on page", btnPattern)
 	}
-	time.Sleep(3500 * time.Millisecond)
+	if opts.Publish {
+		pubDeadline := time.Now().Add(18 * time.Second)
+		for time.Now().Before(pubDeadline) {
+			time.Sleep(800 * time.Millisecond)
+			// Confirm any publish confirmation dialog if MakerWorld presents one:
+			_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const find = %s;
+				const confirmBtn = find("^(Confirm|Continue|Publish Now|OK)$");
+				if (confirmBtn) { confirmBtn.click(); return true; }
+				return false;
+			})()`, findVisibleAction))
+			u, _ := cdp.evalString(ctx, `window.location.href`)
+			if !strings.Contains(u, "/drafts/") && !strings.HasSuffix(u, "/edit") {
+				break
+			}
+		}
+	} else {
+		time.Sleep(3500 * time.Millisecond)
+	}
 
 	if strings.TrimSpace(opts.ScreenshotPath) != "" {
 		_ = cdp.evalBool(ctx, `(() => {
