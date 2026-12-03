@@ -134,6 +134,11 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
   just grazes the switch without over-stroking it. If an LED sits directly behind a corner button
   (for example C5-Zero RGB behind RESET), punch its 1.0 mm window cleanly through the lever arm
   behind the plunger root.
+- **Unified case when a board has both external FPC and overhanging PCB-antenna variants (MINI-KIT):**
+  when the FPC sticker (`48 mm`) is already longer than the PCB (`28.5 mm`) + PCB-antenna overhang
+  (`5.75 mm`), omit rear backstops completely so the PCB antenna projects freely into the rear bay,
+  and lock the board fore-and-aft with **3 half-round vertical pegs fused into each inner side wall**
+  that index into the board's `2.54 mm`-spaced castellated half-moon cutouts.
 - **Unified case when a board has both onboard ceramic and external IPEX:** prefer **one single
   case** sized for the external FPC antenna so users can print once and use either antenna path
   without choosing between variants, keeping the ceramic-antenna corner free of ribs and walls.
