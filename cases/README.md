@@ -41,3 +41,15 @@ together.
 Follow the agent skill [`.agents/skills/device-case-design`](../.agents/skills/device-case-design/SKILL.md):
 get an orthographic dimension drawing, convert it to millimetres, caliper-measure the heights,
 copy an existing `case.scad` as the starting point, then run `cases/build.sh`.
+
+## Publish or update on MakerWorld
+
+Each case stores `makerworld.json` and `description.html` alongside its `.3mf` outputs so any CLI
+or coding agent can upload or update drafts on MakerWorld over Chrome DevTools Protocol (see
+[`.agents/skills/makerworld-publish`](../.agents/skills/makerworld-publish/SKILL.md)):
+
+```bash
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -dry-run
+go run ./cmd/publish-makerworld -launch-chrome
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico
+```

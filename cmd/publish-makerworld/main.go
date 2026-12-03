@@ -1,0 +1,290 @@
+// Command publish-makerworld validates and uploads/updates SlapRF 3D-printed case models on
+// MakerWorld (@oneeyefpv) over Chrome DevTools Protocol (CDP) using a persistent desktop Chrome
+// profile (~/.config/slaprf/chrome-makerworld-profile on 127.0.0.1:9224).
+//
+// Works from any terminal or coding agent on Linux, macOS, or Windows without built-in browser tools:
+//
+//  1. Launch persistent desktop Chrome & sign in once:
+//     go run ./cmd/publish-makerworld -launch-chrome
+//
+//  2. Validate case spec, assets, and rich HTML description offline (zero em-dashes / AI slop):
+//     go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -dry-run
+//
+//  3. Create or update a MakerWorld draft (or publish when >= 3 real print photos are attached):
+//     go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"html"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	defaultCDPPort  = 9224
+	maxTitleRunes   = 50
+	minRealPhotos   = 3
+	defaultCasesDir = "./cases"
+)
+
+// MakerWorldSpec is the declarative per-case manifest stored at `cases/<board_id>/makerworld.json`.
+type MakerWorldSpec struct {
+	Title               string   `json:"title"`
+	Category            string   `json:"category"`
+	Tags                []string `json:"tags"`
+	DescriptionHTMLFile string   `json:"descriptionHtmlFile"`
+	RawModelFiles       []string `json:"rawModelFiles"`
+	OpenSource          bool     `json:"openSource"`
+	Cover4x3            string   `json:"cover4x3"`
+	ModelPictures       []string `json:"modelPictures"`
+	RealLifePhotos      []string `json:"realLifePhotos"`
+	DraftID             string   `json:"draftId,omitempty"`
+	ModelURL            string   `json:"modelUrl,omitempty"`
+}
+
+var (
+	bannedSlopWords = regexp.MustCompile(`(?i)\b(seamless|seamlessly|effortless|effortlessly|robust|cutting-edge|next-generation|leverage|utilize|delve|dive into|unlock|supercharge|empower|streamline|elevate|game-changer|ecosystem|comprehensive|battle-tested|under the hood|first-class)\b`)
+	htmlTagStripper = regexp.MustCompile(`<[^>]+>`)
+	rawMarkdownBold = regexp.MustCompile(`\*\*[^*]+\*\*`)
+	rawMarkdownHead = regexp.MustCompile(`(?m)^\s*#{1,6}\s+\S`)
+	rawMarkdownList = regexp.MustCompile(`(?m)^\s*-\s+\S`)
+)
+
+func defaultConfigDir() string {
+	if runtime.GOOS == "windows" {
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			return filepath.Join(appData, "SlapRF")
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".config", "slaprf")
+	}
+	return ".slaprf"
+}
+
+// LoadAndValidateSpec loads `cases/<id>/makerworld.json` and its rich HTML description, enforcing
+// MakerWorld's 50-char title cap, asset existence, and SlapRF's STE / anti-AI-slop rules.
+func LoadAndValidateSpec(caseDir string) (MakerWorldSpec, string, error) {
+	specPath := filepath.Join(caseDir, "makerworld.json")
+	raw, err := os.ReadFile(specPath)
+	if err != nil {
+		return MakerWorldSpec{}, "", fmt.Errorf("read %s: %w", specPath, err)
+	}
+	var spec MakerWorldSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return MakerWorldSpec{}, "", fmt.Errorf("parse %s: %w", specPath, err)
+	}
+
+	title := strings.TrimSpace(spec.Title)
+	if title == "" {
+		return spec, "", fmt.Errorf("%s: title is required", specPath)
+	}
+	if n := utf8.RuneCountInString(title); n > maxTitleRunes {
+		return spec, "", fmt.Errorf("%s: title %q is %d chars (MakerWorld max is %d)", specPath, title, n, maxTitleRunes)
+	}
+	if strings.ContainsRune(title, '\u2014') || strings.ContainsRune(title, '\u2013') {
+		return spec, "", fmt.Errorf("%s: title contains banned em/en-dash", specPath)
+	}
+
+	if strings.TrimSpace(spec.DescriptionHTMLFile) == "" {
+		return spec, "", fmt.Errorf("%s: descriptionHtmlFile is required", specPath)
+	}
+	descPath := filepath.Join(caseDir, spec.DescriptionHTMLFile)
+	descBytes, err := os.ReadFile(descPath)
+	if err != nil {
+		return spec, "", fmt.Errorf("read description %s: %w", descPath, err)
+	}
+	descHTML := strings.TrimSpace(string(descBytes))
+	if err := ValidateRichDescriptionHTML(descHTML); err != nil {
+		return spec, "", fmt.Errorf("%s: %w", descPath, err)
+	}
+
+	if len(spec.RawModelFiles) == 0 {
+		return spec, "", fmt.Errorf("%s: rawModelFiles must list at least one .3mf/.stl/.scad file", specPath)
+	}
+	checkRelFile := func(rel, field string) error {
+		p := filepath.Join(caseDir, rel)
+		st, statErr := os.Stat(p)
+		if statErr != nil {
+			return fmt.Errorf("%s: %s file %q missing (%v)", specPath, field, p, statErr)
+		}
+		if st.IsDir() || st.Size() == 0 {
+			return fmt.Errorf("%s: %s file %q is empty or a directory", specPath, field, p)
+		}
+		return nil
+	}
+	for _, f := range spec.RawModelFiles {
+		if err := checkRelFile(f, "rawModelFiles"); err != nil {
+			return spec, "", err
+		}
+	}
+	if strings.TrimSpace(spec.Cover4x3) == "" {
+		return spec, "", fmt.Errorf("%s: cover4x3 is required", specPath)
+	}
+	if err := checkRelFile(spec.Cover4x3, "cover4x3"); err != nil {
+		return spec, "", err
+	}
+	for _, f := range spec.ModelPictures {
+		if err := checkRelFile(f, "modelPictures"); err != nil {
+			return spec, "", err
+		}
+	}
+	for _, f := range spec.RealLifePhotos {
+		if err := checkRelFile(f, "realLifePhotos"); err != nil {
+			return spec, "", err
+		}
+	}
+	return spec, descHTML, nil
+}
+
+// ValidateRichDescriptionHTML verifies that a MakerWorld description uses genuine rich HTML tags
+// (`<p>`, `<h3>`/`<h2>`, `<ul>`/`<ol>`) and contains zero em-dashes, unparsed Markdown, or AI slop.
+func ValidateRichDescriptionHTML(descHTML string) error {
+	if descHTML == "" {
+		return errors.New("description HTML is empty")
+	}
+	if !strings.Contains(descHTML, "<p>") || (!strings.Contains(descHTML, "<ul>") && !strings.Contains(descHTML, "<ol>")) {
+		return errors.New("description HTML must use rich HTML tags (<p> and <ul>/<ol>) rather than plain text")
+	}
+	if !strings.Contains(descHTML, "<h2>") && !strings.Contains(descHTML, "<h3>") {
+		return errors.New("description HTML must include section headings (<h2> or <h3>)")
+	}
+	if strings.ContainsRune(descHTML, '\u2014') || strings.Contains(descHTML, "&mdash;") || strings.Contains(descHTML, "&#8212;") {
+		return errors.New("description HTML contains a banned em-dash (rewrite with colon, comma, or parentheses)")
+	}
+	if strings.ContainsRune(descHTML, '\u2013') || strings.Contains(descHTML, "&ndash;") || strings.Contains(descHTML, "&#8211;") {
+		return errors.New("description HTML contains an en-dash (use ASCII '-' or 'to')")
+	}
+	plain := html.UnescapeString(htmlTagStripper.ReplaceAllString(descHTML, " "))
+	if rawMarkdownBold.MatchString(plain) || strings.Contains(plain, "`") || rawMarkdownHead.MatchString(plain) || rawMarkdownList.MatchString(plain) {
+		return errors.New("description HTML contains raw unparsed Markdown syntax (**, `, #, or '- '); use HTML tags instead")
+	}
+	if m := bannedSlopWords.FindString(plain); m != "" {
+		return fmt.Errorf("description HTML contains banned AI-slop word %q", m)
+	}
+	return nil
+}
+
+// PlainTextFromHTML produces a clean plain-text fallback for `ClipboardData` (`text/plain`).
+func PlainTextFromHTML(descHTML string) string {
+	s := descHTML
+	for _, br := range []string{"</p>", "</h2>", "</h3>", "</li>", "</tr>"} {
+		s = strings.ReplaceAll(s, br, "\n")
+	}
+	s = strings.ReplaceAll(s, "</td>", "\t")
+	s = strings.ReplaceAll(s, "</th>", "\t")
+	s = html.UnescapeString(htmlTagStripper.ReplaceAllString(s, ""))
+	var lines []string
+	for _, ln := range strings.Split(s, "\n") {
+		clean := strings.TrimSpace(ln)
+		if clean != "" {
+			lines = append(lines, clean)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func saveSpec(caseDir string, spec MakerWorldSpec) error {
+	specPath := filepath.Join(caseDir, "makerworld.json")
+	out, err := json.MarshalIndent(spec, "", "  ")
+	if err != nil {
+		return err
+	}
+	out = append(out, '\n')
+	return os.WriteFile(specPath, out, 0o644)
+}
+
+func main() {
+	casesDir := flag.String("cases-dir", defaultCasesDir, "Root cases directory")
+	caseID := flag.String("case", "", "Case directory name under -cases-dir (e.g. waveshare_esp32_c5_pico)")
+	launchChrome := flag.Bool("launch-chrome", false, "Launch visible desktop Chrome with persistent MakerWorld profile and CDP")
+	cdpPort := flag.Int("port", defaultCDPPort, "Chrome remote debugging port used with -launch-chrome")
+	profileDir := flag.String("profile", "", "Chrome user-data-dir (default: ~/.config/slaprf/chrome-makerworld-profile)")
+	cdpURL := flag.String("cdp", fmt.Sprintf("http://127.0.0.1:%d", defaultCDPPort), "CDP HTTP endpoint of running Chrome instance")
+	draftOverride := flag.String("draft", "", "Override MakerWorld draft ID to update an existing draft")
+	updateOnlyDesc := flag.Bool("description-only", false, "Only update Description + Title on an existing open/specified MakerWorld draft (skip re-uploading files)")
+	copyClipboard := flag.Bool("copy-clipboard", false, "Copy validated rich HTML (text/html + text/plain) to the system clipboard via Chrome CDP")
+	replaceMedia := flag.Bool("replace-media", false, "Re-upload cover and modelPictures even when editing an existing draft")
+	publishNow := flag.Bool("publish", false, "Click Publish after saving (requires >= 3 realLifePhotos)")
+	dryRun := flag.Bool("dry-run", false, "Validate makerworld.json, assets, and rich HTML offline without connecting to Chrome")
+	flag.Parse()
+
+	if *launchChrome {
+		startURL := "https://makerworld.com/en/my/models/drafts"
+		if err := LaunchVisibleChromeWithCDP(*cdpPort, *profileDir, startURL); err != nil {
+			fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
+			os.Exit(1)
+		}
+		if strings.TrimSpace(*caseID) == "" {
+			return
+		}
+	}
+
+	if strings.TrimSpace(*caseID) == "" {
+		fmt.Fprintln(os.Stderr, "publish-makerworld: pass -case <board_id> (for example -case waveshare_esp32_c5_pico) or -launch-chrome")
+		os.Exit(2)
+	}
+
+	caseDir := filepath.Join(*casesDir, strings.TrimSpace(*caseID))
+	spec, descHTML, err := LoadAndValidateSpec(caseDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "publish-makerworld: validation failed: %v\n", err)
+		os.Exit(1)
+	}
+	if strings.TrimSpace(*draftOverride) != "" {
+		spec.DraftID = strings.TrimSpace(*draftOverride)
+	}
+
+	if *dryRun {
+		fmt.Printf("[publish-makerworld] OK %s\n", caseDir)
+		fmt.Printf("  Title (%d/%d): %s\n", utf8.RuneCountInString(spec.Title), maxTitleRunes, spec.Title)
+		fmt.Printf("  Category:      %s\n", spec.Category)
+		fmt.Printf("  Tags (%d):     %s\n", len(spec.Tags), strings.Join(spec.Tags, ", "))
+		fmt.Printf("  Raw files:     %s\n", strings.Join(spec.RawModelFiles, ", "))
+		fmt.Printf("  Cover 4:3:     %s\n", spec.Cover4x3)
+		fmt.Printf("  Pictures:      %d render(s), %d real photo(s)\n", len(spec.ModelPictures), len(spec.RealLifePhotos))
+		fmt.Printf("  HTML length:   %d bytes (STE & rich-HTML validated)\n", len(descHTML))
+		if spec.DraftID != "" {
+			fmt.Printf("  Draft ID:      %s (https://makerworld.com/en/my/models/drafts/%s/edit)\n", spec.DraftID, spec.DraftID)
+		}
+		return
+	}
+
+	if *copyClipboard {
+		if err := CopyRichHTMLToClipboardOverCDP(*cdpURL, descHTML); err != nil {
+			fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if *publishNow && len(spec.RealLifePhotos) < minRealPhotos {
+		fmt.Fprintf(os.Stderr, "publish-makerworld: -publish requires at least %d entries in realLifePhotos (MakerWorld enforces >= 3 real print photos); omit -publish to save as draft\n", minRealPhotos)
+		os.Exit(1)
+	}
+
+	opts := PublishOptions{
+		CDPEndpoint:     *cdpURL,
+		CaseDir:         caseDir,
+		DescriptionHTML: descHTML,
+		DescriptionOnly: *updateOnlyDesc,
+		ReplaceMedia:    *replaceMedia,
+		Publish:         *publishNow,
+	}
+	updatedSpec, err := ExecuteMakerWorldOverCDP(spec, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
+		os.Exit(1)
+	}
+	if err := saveSpec(caseDir, updatedSpec); err != nil {
+		fmt.Fprintf(os.Stderr, "publish-makerworld: warning: failed to update makerworld.json: %v\n", err)
+	}
+}

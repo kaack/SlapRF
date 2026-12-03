@@ -1,0 +1,54 @@
+<p>Two-part snap-lid enclosure (drop-in base + sliding lid) for the <a href="https://www.waveshare.com/esp32-c5-pico.htm?sku=35532">Waveshare ESP32-C5-Pico-U</a> and <strong>ESP32-C5-Pico</strong> development boards (21.0 x 51.0 mm footprint). Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and general ESP32-C5 projects.</p>
+
+<h3>Included Files</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Board Variant</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-pico-u.3mf</strong></td>
+      <td><strong>ESP32-C5-Pico-U</strong> (IPEX-4 external FPC sticker antenna stored inside the bottom bay)</td>
+      <td>24.6 x 58.3 x 10.9 mm</td>
+    </tr>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-pico.3mf</strong></td>
+      <td><strong>ESP32-C5-Pico</strong> (onboard PCB antenna extending 5.85 mm past the board end)</td>
+      <td>24.6 x 61.15 x 9.5 mm</td>
+    </tr>
+    <tr>
+      <td><strong>waveshare-esp32-c5-pico-case.scad</strong></td>
+      <td>Parametric OpenSCAD source for both variants</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Design Highlights</h3>
+<ul>
+  <li><strong>Internal antenna bay (Pico-U):</strong> The 47.5 x 10 mm dual-band FPC sticker antenna adheres to the flat bottom floor with a 1.8 mm air gap below the PCB copper and a 3.5 mm rear channel for the coax cable.</li>
+  <li><strong>Drop-in PCB cradle:</strong> Side ledges, snap clips, bonded rear stop blocks, and a recessed USB-C opening hold the board flat while letting USB-C plugs seat completely.</li>
+  <li><strong>Drop-and-slide snap lid:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the 0.8 mm rear catch clicks behind the rear wall. Push the rear thumb grooves backward to open.</li>
+  <li><strong>Print-in-place buttons and LED windows:</strong> Cantilever levers press <strong>RESET</strong> and <strong>BOOT</strong> cleanly, 1.0 mm windows align over the <strong>RGB</strong>, <strong>PWR</strong>, <strong>CHG</strong>, and <strong>WARN</strong> LEDs, and five top slots vent heat.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
+  <li><strong>Supports:</strong> None. Each 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+</ul>
+
+<h3>Assembly (ESP32-C5-Pico-U)</h3>
+<ol>
+  <li>Peel the backing off the FPC sticker antenna and press it onto the flat floor inside the base.</li>
+  <li>Route the coax cable up through the rear slot, click the IPEX-4 plug onto the module socket, and coil spare coax above the board (keep coax at least 5 mm clear of the antenna element).</li>
+  <li>Tilt the board, insert the USB-C receptacle into the front cutout first, and press the rear of the PCB down past the side clips.</li>
+  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+</ol>
+
+<p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_pico">github.com/kaack/SlapRF</a></p>

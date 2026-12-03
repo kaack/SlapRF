@@ -1,0 +1,31 @@
+{
+  "title": "Waveshare ESP32-C5-Pico / C5-Pico-U Slim Snap Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-c5",
+    "esp32-c5-pico",
+    "waveshare",
+    "esp32",
+    "fpv",
+    "slaprf",
+    "enclosure",
+    "case"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "slaprf-case-waveshare-esp32-c5-pico-u.3mf",
+    "slaprf-case-waveshare-esp32-c5-pico.3mf",
+    "case.scad"
+  ],
+  "openSource": true,
+  "cover4x3": "images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png",
+  "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-c5-pico-u-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-u-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-u-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png"
+  ],
+  "realLifePhotos": [],
+  "draftId": "10921759",
+  "modelUrl": ""
+}

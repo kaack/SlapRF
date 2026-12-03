@@ -1,0 +1,679 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// PublishOptions configures a MakerWorld CDP session.
+type PublishOptions struct {
+	CDPEndpoint     string
+	CaseDir         string
+	DescriptionHTML string
+	DescriptionOnly bool
+	ReplaceMedia    bool
+	Publish         bool
+}
+
+// LaunchVisibleChromeWithCDP spawns a regular desktop Chrome window with remote debugging on `port`
+// and a persistent profile directory (`~/.config/slaprf/chrome-makerworld-profile`) without
+// `--enable-automation`, so Bambu Lab / MakerWorld login and Cloudflare checks behave normally.
+func LaunchVisibleChromeWithCDP(port int, profileDir, startURL string) error {
+	if strings.TrimSpace(profileDir) == "" {
+		profileDir = filepath.Join(defaultConfigDir(), "chrome-makerworld-profile")
+	}
+	if err := os.MkdirAll(profileDir, 0o700); err != nil {
+		return err
+	}
+	chromeBin := findDesktopChromeBinary()
+	if chromeBin == "" {
+		return fmt.Errorf("could not locate google-chrome or chromium binary on PATH")
+	}
+	if strings.TrimSpace(startURL) == "" {
+		startURL = "https://makerworld.com/en/my/models/drafts"
+	}
+
+	checkURL := fmt.Sprintf("http://127.0.0.1:%d/json/version", port)
+	if resp, err := http.Get(checkURL); err == nil {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			fmt.Printf("[publish-makerworld] Chrome CDP already active at http://127.0.0.1:%d\n", port)
+			return nil
+		}
+	}
+
+	args := []string{
+		"--user-data-dir=" + profileDir,
+		"--remote-debugging-address=127.0.0.1",
+		fmt.Sprintf("--remote-debugging-port=%d", port),
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--new-window",
+		startURL,
+	}
+	cmd := exec.Command(chromeBin, args...)
+	detachChromeProcess(cmd)
+	if devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0); err == nil {
+		cmd.Stdin = devNull
+		cmd.Stdout = devNull
+		cmd.Stderr = devNull
+		defer devNull.Close()
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start %s: %w", chromeBin, err)
+	}
+
+	deadline := time.Now().Add(12 * time.Second)
+	for time.Now().Before(deadline) {
+		if resp, err := http.Get(checkURL); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				fmt.Printf("[publish-makerworld] Launched visible Chrome (PID %d) with CDP at http://127.0.0.1:%d\n", cmd.Process.Pid, port)
+				fmt.Printf("[publish-makerworld] Sign in once to @oneeyefpv in that window; session cookies persist in %s\n", profileDir)
+				return nil
+			}
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return fmt.Errorf("launched Chrome (PID %d), timed out waiting for %s", cmd.Process.Pid, checkURL)
+}
+
+type discardWriter struct{}
+
+func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func findDesktopChromeBinary() string {
+	var candidates []string
+	switch runtime.GOOS {
+	case "darwin":
+		candidates = []string{
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"google-chrome",
+			"chromium",
+		}
+	case "windows":
+		candidates = []string{
+			filepath.Join(os.Getenv("ProgramFiles"), "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(os.Getenv("ProgramFiles(x86)"), "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(os.Getenv("LocalAppData"), "Google", "Chrome", "Application", "chrome.exe"),
+			"chrome.exe",
+		}
+	default:
+		candidates = []string{
+			"google-chrome",
+			"google-chrome-stable",
+			"chromium-browser",
+			"chromium",
+		}
+	}
+	for _, c := range candidates {
+		if filepath.IsAbs(c) {
+			if _, err := os.Stat(c); err == nil {
+				return c
+			}
+			continue
+		}
+		if p, err := exec.LookPath(c); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+type cdpTargetInfo struct {
+	ID                   string `json:"id"`
+	Type                 string `json:"type"`
+	Title                string `json:"title"`
+	URL                  string `json:"url"`
+	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+}
+
+type cdpPageClient struct {
+	conn      *websocket.Conn
+	sessionID string
+	nextID    atomic.Int64
+}
+
+func connectMakerWorldCDP(ctx context.Context, cdpEndpoint string) (*cdpPageClient, cdpTargetInfo, error) {
+	base := strings.TrimRight(strings.TrimSpace(cdpEndpoint), "/")
+	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+		base = "http://" + base
+	}
+	var ver struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	vResp, err := http.Get(base + "/json/version")
+	if err != nil {
+		return nil, cdpTargetInfo{}, fmt.Errorf("fetch %s/json/version (run with -launch-chrome first): %w", base, err)
+	}
+	_ = json.NewDecoder(vResp.Body).Decode(&ver)
+	vResp.Body.Close()
+	if ver.WebSocketDebuggerURL == "" {
+		return nil, cdpTargetInfo{}, fmt.Errorf("%s/json/version missing webSocketDebuggerUrl", base)
+	}
+
+	resp, err := http.Get(base + "/json/list")
+	if err != nil {
+		return nil, cdpTargetInfo{}, fmt.Errorf("fetch %s/json/list: %w", base, err)
+	}
+	defer resp.Body.Close()
+	var targets []cdpTargetInfo
+	if err := json.NewDecoder(resp.Body).Decode(&targets); err != nil {
+		return nil, cdpTargetInfo{}, fmt.Errorf("decode /json/list: %w", err)
+	}
+
+	var chosen *cdpTargetInfo
+	for i := range targets {
+		if targets[i].Type == "page" && strings.Contains(targets[i].URL, "makerworld.com") {
+			chosen = &targets[i]
+			break
+		}
+	}
+	if chosen == nil {
+		for i := range targets {
+			if targets[i].Type == "page" && !strings.HasPrefix(targets[i].URL, "chrome://") && !strings.HasPrefix(targets[i].URL, "devtools://") {
+				chosen = &targets[i]
+				break
+			}
+		}
+	}
+	if chosen == nil {
+		return nil, cdpTargetInfo{}, fmt.Errorf("no open browser tab found on %s", base)
+	}
+
+	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(dialCtx, ver.WebSocketDebuggerURL, &websocket.DialOptions{
+		CompressionMode: websocket.CompressionDisabled,
+	})
+	if err != nil {
+		return nil, *chosen, fmt.Errorf("dial browser CDP %s: %w", ver.WebSocketDebuggerURL, err)
+	}
+	ws.SetReadLimit(64 * 1024 * 1024)
+
+	c := &cdpPageClient{conn: ws}
+	attRaw, err := c.callBrowser(ctx, "Target.attachToTarget", map[string]any{
+		"targetId": chosen.ID,
+		"flatten":  true,
+	})
+	if err != nil {
+		ws.CloseNow()
+		return nil, *chosen, fmt.Errorf("attachToTarget(%s): %w", chosen.ID, err)
+	}
+	var att struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(attRaw, &att); err != nil || att.SessionID == "" {
+		ws.CloseNow()
+		return nil, *chosen, fmt.Errorf("attachToTarget missing sessionId: %s", string(attRaw))
+	}
+	c.sessionID = att.SessionID
+
+	for _, domain := range []string{"Page.enable", "DOM.enable", "Runtime.enable"} {
+		if _, err := c.call(ctx, domain, nil); err != nil {
+			ws.CloseNow()
+			return nil, *chosen, err
+		}
+	}
+	return c, *chosen, nil
+}
+
+func (c *cdpPageClient) close() {
+	if c != nil && c.conn != nil {
+		if c.sessionID != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_, _ = c.callBrowser(ctx, "Target.detachFromTarget", map[string]any{"sessionId": c.sessionID})
+			cancel()
+		}
+		_ = c.conn.Close(websocket.StatusNormalClosure, "done")
+	}
+}
+
+func (c *cdpPageClient) callBrowser(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	return c.callInternal(ctx, "", method, params)
+}
+
+func (c *cdpPageClient) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	return c.callInternal(ctx, c.sessionID, method, params)
+}
+
+func (c *cdpPageClient) callInternal(ctx context.Context, sessionID, method string, params map[string]any) (json.RawMessage, error) {
+	id := c.nextID.Add(1)
+	req := map[string]any{
+		"id":     id,
+		"method": method,
+	}
+	if sessionID != "" {
+		req["sessionId"] = sessionID
+	}
+	if params != nil {
+		req["params"] = params
+	}
+	reqBytes, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := c.conn.Write(callCtx, websocket.MessageText, reqBytes); err != nil {
+		return nil, fmt.Errorf("cdp write %s: %w", method, err)
+	}
+	for {
+		_, msg, err := c.conn.Read(callCtx)
+		if err != nil {
+			return nil, fmt.Errorf("cdp read %s: %w", method, err)
+		}
+		var env struct {
+			ID     int64           `json:"id"`
+			Method string          `json:"method"`
+			Result json.RawMessage `json:"result"`
+			Error  *struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(msg, &env); err != nil {
+			continue
+		}
+		if env.ID != id {
+			continue
+		}
+		if env.Error != nil {
+			return nil, fmt.Errorf("cdp %s error (%d): %s", method, env.Error.Code, env.Error.Message)
+		}
+		return env.Result, nil
+	}
+}
+
+func (c *cdpPageClient) evalValue(ctx context.Context, jsExpr string) (any, error) {
+	res, err := c.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    jsExpr,
+		"returnByValue": true,
+		"awaitPromise":  true,
+		"userGesture":   true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var parsed struct {
+		Result struct {
+			Value any `json:"value"`
+		} `json:"result"`
+		ExceptionDetails *struct {
+			Text string `json:"text"`
+		} `json:"exceptionDetails"`
+	}
+	if err := json.Unmarshal(res, &parsed); err != nil {
+		return nil, err
+	}
+	if parsed.ExceptionDetails != nil {
+		return nil, fmt.Errorf("js exception: %s", parsed.ExceptionDetails.Text)
+	}
+	return parsed.Result.Value, nil
+}
+
+func (c *cdpPageClient) evalString(ctx context.Context, jsExpr string) (string, error) {
+	v, err := c.evalValue(ctx, jsExpr)
+	if err != nil || v == nil {
+		return "", err
+	}
+	if s, ok := v.(string); ok {
+		return s, nil
+	}
+	b, _ := json.Marshal(v)
+	return string(b), nil
+}
+
+func (c *cdpPageClient) evalBool(ctx context.Context, jsExpr string) bool {
+	v, err := c.evalValue(ctx, jsExpr)
+	if err != nil {
+		return false
+	}
+	b, ok := v.(bool)
+	return ok && b
+}
+
+func (c *cdpPageClient) setFilesOnJSInput(ctx context.Context, jsFindInputExpr string, absPaths []string) error {
+	res, err := c.call(ctx, "Runtime.evaluate", map[string]any{
+		"expression":    jsFindInputExpr,
+		"returnByValue": false,
+	})
+	if err != nil {
+		return err
+	}
+	var parsed struct {
+		Result struct {
+			Subtype  string `json:"subtype"`
+			ObjectID string `json:"objectId"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(res, &parsed); err != nil {
+		return err
+	}
+	if parsed.Result.ObjectID == "" || parsed.Result.Subtype == "null" {
+		return fmt.Errorf("file input not found for expression: %s", jsFindInputExpr)
+	}
+	_, err = c.call(ctx, "DOM.setFileInputFiles", map[string]any{
+		"files":    absPaths,
+		"objectId": parsed.Result.ObjectID,
+	})
+	return err
+}
+
+var draftIDRegex = regexp.MustCompile(`/drafts/(\d+)/edit`)
+var modelURLRegex = regexp.MustCompile(`https://makerworld\.com/[a-z-]+/models/\d+[^\s"']*`)
+
+// RichHTMLPasteJS builds the in-page script that replaces MakerWorld's CKEditor 5
+// (`.ck-editor__editable[contenteditable="true"]`) Description editor with genuine formatted HTML
+// nodes via `ed.ckeditorInstance.setData(html)` (with synthetic `ClipboardEvent("paste")` fallback).
+func RichHTMLPasteJS(descHTML string) string {
+	htmlJSON, _ := json.Marshal(descHTML)
+	plainJSON, _ := json.Marshal(PlainTextFromHTML(descHTML))
+	return fmt.Sprintf(`(() => {
+		const editors = Array.from(document.querySelectorAll('.ck-editor__editable[contenteditable="true"], .ProseMirror[contenteditable="true"], [contenteditable="true"]'));
+		const ed = editors.find(el => el.offsetParent !== null) || editors[0];
+		if (!ed) return { ok: false, reason: "no contenteditable editor found" };
+		ed.scrollIntoView({ block: "center" });
+		ed.focus();
+
+		const html = %s;
+		let method = "paste";
+		if (ed.ckeditorInstance && typeof ed.ckeditorInstance.setData === "function") {
+			ed.ckeditorInstance.setData(html);
+			method = "ckeditor5.setData";
+		} else {
+			const sel = window.getSelection();
+			const range = document.createRange();
+			range.selectNodeContents(ed);
+			sel.removeAllRanges();
+			sel.addRange(range);
+			document.execCommand("delete", false, null);
+
+			const dt = new DataTransfer();
+			dt.setData("text/html", html);
+			dt.setData("text/plain", %s);
+			const pasteEv = new ClipboardEvent("paste", {
+				bubbles: true,
+				cancelable: true,
+				clipboardData: dt,
+			});
+			ed.dispatchEvent(pasteEv);
+			if (ed.textContent.trim().length < 20) {
+				ed.innerHTML = html;
+				ed.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+				method = "innerHTML";
+			}
+		}
+		return {
+			ok: true,
+			method,
+			headings: ed.querySelectorAll("h2, h3").length,
+			tables: ed.querySelectorAll("table").length,
+			lists: ed.querySelectorAll("ul, ol").length,
+			links: ed.querySelectorAll("a[href]").length,
+			textLen: ed.innerText.length,
+		};
+	})()`, string(htmlJSON), string(plainJSON))
+}
+
+func resolveAbsFiles(baseDir string, rels []string) ([]string, error) {
+	out := make([]string, 0, len(rels))
+	for _, r := range rels {
+		abs, err := filepath.Abs(filepath.Join(baseDir, r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, abs)
+	}
+	return out, nil
+}
+
+// CopyRichHTMLToClipboardOverCDP writes both `text/html` and `text/plain` onto the desktop OS
+// clipboard via the connected Chrome CDP window so the user (or any window) can Ctrl+V rich text.
+func CopyRichHTMLToClipboardOverCDP(cdpEndpoint, descHTML string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	cdp, _, err := connectMakerWorldCDP(ctx, cdpEndpoint)
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	_, _ = cdp.call(ctx, "Page.bringToFront", nil)
+	htmlJSON, _ := json.Marshal(descHTML)
+	plainJSON, _ := json.Marshal(PlainTextFromHTML(descHTML))
+	js := fmt.Sprintf(`(() => {
+		let fired = false;
+		const onCopy = (e) => {
+			e.clipboardData.setData("text/html", %s);
+			e.clipboardData.setData("text/plain", %s);
+			e.preventDefault();
+			fired = true;
+		};
+		document.addEventListener("copy", onCopy, { once: true });
+		const tmp = document.createElement("textarea");
+		tmp.value = "copy";
+		tmp.style.position = "fixed";
+		tmp.style.opacity = "0";
+		document.body.appendChild(tmp);
+		tmp.focus();
+		tmp.select();
+		const execOk = document.execCommand("copy");
+		tmp.remove();
+		document.removeEventListener("copy", onCopy);
+		return { execOk, fired };
+	})()`, string(htmlJSON), string(plainJSON))
+	res, err := cdp.evalString(ctx, js)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(res, `"fired":true`) {
+		return fmt.Errorf("clipboard copy did not fire in Chrome (%s)", res)
+	}
+	fmt.Printf("[publish-makerworld] Copied rich HTML (%d bytes) + plain text to system clipboard\n", len(descHTML))
+	return nil
+}
+
+// ExecuteMakerWorldOverCDP creates or updates a MakerWorld model draft (and optionally publishes it)
+// using direct Chrome DevTools Protocol commands against a persistent logged-in Chrome window.
+func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWorldSpec, error) {
+	ctx := context.Background()
+	cdp, _, err := connectMakerWorldCDP(ctx, opts.CDPEndpoint)
+	if err != nil {
+		return spec, err
+	}
+	defer cdp.close()
+
+	targetURL := "https://makerworld.com/en/my/models/publish"
+	isExistingDraft := strings.TrimSpace(spec.DraftID) != ""
+	if isExistingDraft {
+		targetURL = fmt.Sprintf("https://makerworld.com/en/my/models/drafts/%s/edit", strings.TrimSpace(spec.DraftID))
+	}
+
+	curURL, _ := cdp.evalString(ctx, `window.location.href`)
+	if !strings.Contains(curURL, targetURL) {
+		fmt.Printf("[publish-makerworld] Navigating to %s ...\n", targetURL)
+		if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": targetURL}); err != nil {
+			return spec, err
+		}
+		time.Sleep(3500 * time.Millisecond)
+	}
+
+	// Verify login state & ensure no Cloudflare challenge is blocking.
+	curURL, _ = cdp.evalString(ctx, `window.location.href`)
+	pageTitle, _ := cdp.evalString(ctx, `document.title`)
+	if strings.Contains(curURL, "bambulab.com") || strings.Contains(curURL, "/sign-in") {
+		return spec, fmt.Errorf("not signed in to MakerWorld (redirected to %s); sign into @oneeyefpv in the Chrome window and re-run", curURL)
+	}
+	if strings.Contains(strings.ToLower(pageTitle), "just a moment") {
+		return spec, fmt.Errorf("Cloudflare verification challenge active on %s; complete or wait for it in the visible Chrome window and re-run", curURL)
+	}
+
+	// Step 1: If creating a brand-new draft on /publish, select Raw Model Files, attach .3mf/.scad, and advance to Step 2.
+	if !isExistingDraft {
+		fmt.Println("[publish-makerworld] Creating new Raw Model Files draft...")
+		rawAbs, err := resolveAbsFiles(opts.CaseDir, spec.RawModelFiles)
+		if err != nil {
+			return spec, err
+		}
+		_ = cdp.evalBool(ctx, `(() => {
+			const opt = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /STL\/CAD files or other types of 3MF/i.test(el.textContent || ''));
+			if (opt) { opt.click(); return true; }
+			return false;
+		})()`)
+		time.Sleep(500 * time.Millisecond)
+		_ = cdp.evalBool(ctx, `(() => {
+			const btn = Array.from(document.querySelectorAll('button')).find(b => /Next Step/i.test(b.textContent || ''));
+			if (btn) { btn.click(); return true; }
+			return false;
+		})()`)
+		time.Sleep(1500 * time.Millisecond)
+
+		if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('input[type="file"]')`, rawAbs); err != nil {
+			return spec, fmt.Errorf("upload rawModelFiles: %w", err)
+		}
+		fmt.Printf("[publish-makerworld] Uploaded %d raw model file(s); waiting for MakerWorld processing...\n", len(rawAbs))
+		time.Sleep(5 * time.Second)
+
+		_ = cdp.evalBool(ctx, `(() => {
+			const btn = Array.from(document.querySelectorAll('button')).find(b => /Next Step/i.test(b.textContent || '') && !b.disabled);
+			if (btn) { btn.click(); return true; }
+			return false;
+		})()`)
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			u, _ := cdp.evalString(ctx, `window.location.href`)
+			if m := draftIDRegex.FindStringSubmatch(u); len(m) == 2 {
+				spec.DraftID = m[1]
+				fmt.Printf("[publish-makerworld] Created MakerWorld draft ID %s\n", spec.DraftID)
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+
+	// Wait for the Draft Edit form (`.ProseMirror` description editor) to mount.
+	deadline := time.Now().Add(20 * time.Second)
+	editorReady := false
+	for time.Now().Before(deadline) {
+		if cdp.evalBool(ctx, `Boolean(document.querySelector('.ProseMirror[contenteditable="true"], [contenteditable="true"]'))`) {
+			editorReady = true
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	if !editorReady {
+		return spec, fmt.Errorf("timed out waiting for MakerWorld draft editor at %s", targetURL)
+	}
+
+	// Step 2: Upload 4:3 cover, gallery renders, and real-life photos if new draft or -replace-media.
+	if !opts.DescriptionOnly && (!isExistingDraft || opts.ReplaceMedia) {
+		coverAbs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover4x3})
+		if err != nil {
+			return spec, err
+		}
+		if err := cdp.setFilesOnJSInput(ctx, `(() => {
+			const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+			return inputs[0] || null;
+		})()`, coverAbs); err == nil {
+			time.Sleep(2200 * time.Millisecond)
+			// Confirm 4:3 crop dialog if opened.
+			_ = cdp.evalBool(ctx, `(() => {
+				const dlg = document.querySelector('[role="dialog"]');
+				if (!dlg) return false;
+				const submit = Array.from(dlg.querySelectorAll('button')).find(b => /Submit|Confirm|Save|OK/i.test(b.textContent || ''));
+				if (submit) { submit.click(); return true; }
+				return false;
+			})()`)
+			time.Sleep(1800 * time.Millisecond)
+		}
+
+		if len(spec.RealLifePhotos) > 0 {
+			realAbs, err := resolveAbsFiles(opts.CaseDir, spec.RealLifePhotos)
+			if err != nil {
+				return spec, err
+			}
+			_ = cdp.setFilesOnJSInput(ctx, `(() => {
+				const sec = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /Real life photos/i.test(el.textContent || ''));
+				const box = sec ? sec.parentElement?.parentElement : null;
+				return box ? box.querySelector('input[type="file"]') : null;
+			})()`, realAbs)
+			time.Sleep(3500 * time.Millisecond)
+		}
+
+		if len(spec.ModelPictures) > 0 {
+			picAbs, err := resolveAbsFiles(opts.CaseDir, spec.ModelPictures)
+			if err != nil {
+				return spec, err
+			}
+			_ = cdp.setFilesOnJSInput(ctx, `(() => {
+				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+				return inputs[inputs.length - 1] || null;
+			})()`, picAbs)
+			time.Sleep(3500 * time.Millisecond)
+		}
+	}
+
+	// Step 3: Set Model Name.
+	titleJSON, _ := json.Marshal(spec.Title)
+	_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+		const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+		const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+		const nameBox = inputs.find(i => i.maxLength === 50 || /Model Name/i.test(i.placeholder || '')) || inputs[0];
+		if (!nameBox || !setter) return false;
+		setter.call(nameBox, %s);
+		nameBox.dispatchEvent(new Event("input", { bubbles: true }));
+		nameBox.dispatchEvent(new Event("change", { bubbles: true }));
+		return true;
+	})()`, string(titleJSON)))
+
+	// Step 4: Paste formatted rich HTML into MakerWorld's ProseMirror Description editor.
+	pasteRes, err := cdp.evalValue(ctx, RichHTMLPasteJS(opts.DescriptionHTML))
+	if err != nil {
+		return spec, fmt.Errorf("paste rich HTML description: %w", err)
+	}
+	resBytes, _ := json.Marshal(pasteRes)
+	fmt.Printf("[publish-makerworld] Rich HTML description applied: %s\n", string(resBytes))
+	time.Sleep(600 * time.Millisecond)
+
+	// Step 5: Save to draft (or Publish when explicitly requested).
+	btnPattern := "Save to draft"
+	if opts.Publish {
+		btnPattern = "^Publish$"
+	}
+	clicked := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+		const re = new RegExp(%q, "i");
+		const btn = Array.from(document.querySelectorAll("button")).find(b => re.test((b.textContent || "").trim()) && !b.disabled);
+		if (!btn) return false;
+		btn.scrollIntoView({ block: "center" });
+		btn.click();
+		return true;
+	})()`, btnPattern))
+	if !clicked {
+		return spec, fmt.Errorf("could not find enabled %q button on page", btnPattern)
+	}
+	time.Sleep(3 * time.Second)
+
+	finalURL, _ := cdp.evalString(ctx, `window.location.href`)
+	if m := draftIDRegex.FindStringSubmatch(finalURL); len(m) == 2 {
+		spec.DraftID = m[1]
+	}
+	if m := modelURLRegex.FindString(finalURL); m != "" {
+		spec.ModelURL = m
+	}
+	fmt.Printf("[publish-makerworld] Saved cleanly (%s)\n", finalURL)
+	return spec, nil
+}
