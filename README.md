@@ -26,7 +26,7 @@
     <a href="https://slaprf.app"><strong>Browser Demo</strong></a> ·
     <a href="https://github.com/kaack/SlapRF/releases/latest"><strong>Downloads</strong></a> ·
     <a href="https://slaprf.app/docs/"><strong>Documentation</strong></a> ·
-    <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a> ·
+    <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a><br />
     <a href="https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases"><strong>3D-Printed Cases</strong></a> ·
     <a href="https://slaprf.app/docs/hardware/flashing/"><strong>Firmware Flasher</strong></a> ·
     <a href="https://slaprf.app/docs/reference/api-reference/"><strong>API Reference</strong></a> ·
