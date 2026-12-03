@@ -37,11 +37,12 @@ The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/`
    ```markdown
    {{< themed-image light="images/xiao-c5-board-guide.jpg" dark="images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Guide" >}}
    ```
-2. **Embedded WebSerial Firmware Flasher (`web-flasher`) & Offline Announcer Tester (`voice-tester`)**:
-   Renders the inline `Open Firmware Flasher` trigger wired to `docs-flasher.js` or the interactive WebAssembly neural announcer tester wired to `docs-voice-tester.js`:
+2. **Embedded WebSerial Firmware Flasher (`web-flasher`), Offline Announcer Tester (`voice-tester`), & 3D Case Viewer (`case-viewer`)**:
+   Renders the inline `Open Firmware Flasher` trigger wired to `docs-flasher.js`, the interactive WebAssembly neural announcer tester wired to `docs-voice-tester.js`, or the zero-dependency WebGL2 `.3mf` enclosure viewer wired to `docs-case-viewer.js`:
    ```markdown
    {{< web-flasher >}}
    {{< voice-tester >}}
+   {{< case-viewer title="Seeed Studio XIAO ESP32-C5 · Slim Snap Case" model="models/slaprf-case-seeed-xiao-esp32c5.3mf" makerworld="https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case" >}}
    ```
 3. **Interactive API Spec Viewers (`api-spec-viewer`)**:
    Used in `reference/api-reference/rest.md` and `async.md`:

@@ -82,4 +82,6 @@ slaprf.log*
 /docs-site/static/js/docs-flasher.js
 /docs-site/static/js/docs-flasher.css
 /docs-site/static/js/docs-voice-tester.js
+/docs-site/static/js/docs-case-viewer.js
 /docs-site/static/firmware/
+/docs-site/static/models/

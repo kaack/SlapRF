@@ -8,6 +8,8 @@ on:
       - "docs-site/**"
       - "cmd/build-docs/**"
       - "web/src/docs_*.ts"
+      - "web/src/widgets/CaseViewer3D.ts"
+      - "cases/*/*.3mf"
   workflow_dispatch:
 
 permissions:

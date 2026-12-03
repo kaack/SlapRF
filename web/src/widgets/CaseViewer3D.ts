@@ -1,0 +1,1257 @@
+// Interactive zero-dependency WebGL2 3MF enclosure viewer for SlapRF documentation.
+// Loads multi-object Bambu Studio `.3mf` archives directly in the browser via native
+// DecompressionStream("deflate-raw"), computes crease-weighted smooth normals, and lets
+// readers inspect Closed, Slide-Open, and Print-Plate poses at 60 FPS with zero idle GPU load.
+
+export interface CaseVariantOption {
+  label: string;
+  src: string;
+}
+
+export interface CaseViewerConfig {
+  title: string;
+  modelUrl: string;
+  makerworldUrl?: string;
+  variants?: CaseVariantOption[];
+}
+
+type PoseMode = "closed" | "open" | "plate";
+
+interface RawMeshObject {
+  name: string;
+  positions: Float32Array; // [x0,y0,z0, ...] in 3MF local mm (bbox min at 0,0,0)
+  normals: Float32Array;
+  triCount: number;
+  size: [number, number, number]; // [W, L, H] in mm
+}
+
+interface ParsedCase3MF {
+  base: RawMeshObject;
+  lid: RawMeshObject | null;
+  totalTris: number;
+}
+
+interface GPUMesh {
+  vao: WebGLVertexArrayObject;
+  posBuf: WebGLBuffer;
+  nrmBuf: WebGLBuffer;
+  vertCount: number;
+  size: [number, number, number];
+}
+
+const VERT_SRC = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+
+uniform mat4 uViewProj;
+uniform mat4 uCadToGL;
+uniform vec3 uPartCenter;
+uniform vec3 uTranslate;
+uniform float uRotY;
+
+out vec3 vWorldPos;
+out vec3 vNormal;
+
+void main() {
+  vec3 local = aPos - uPartCenter;
+  float c = cos(uRotY);
+  float s = sin(uRotY);
+  vec3 rotPos = vec3(local.x * c + local.z * s, local.y, -local.x * s + local.z * c) + uTranslate;
+  vec3 rotNrm = vec3(aNormal.x * c + aNormal.z * s, aNormal.y, -aNormal.x * s + aNormal.z * c);
+
+  vec4 wp = uCadToGL * vec4(rotPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize((uCadToGL * vec4(rotNrm, 0.0)).xyz);
+  gl_Position = uViewProj * wp;
+}
+`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vWorldPos;
+in vec3 vNormal;
+
+uniform vec3 uCamPos;
+uniform vec3 uBaseColor;
+uniform vec3 uSkyColor;
+uniform vec3 uGroundColor;
+uniform float uRoughness;
+
+out vec4 outColor;
+
+void main() {
+  vec3 N = normalize(gl_FrontFacing ? vNormal : -vNormal);
+  vec3 V = normalize(uCamPos - vWorldPos);
+
+  // Studio 3-point rig (Y-up WebGL world)
+  vec3 Lkey = normalize(vec3(0.56, 0.74, 0.37));
+  vec3 Lfill = normalize(vec3(-0.68, 0.42, 0.60));
+  vec3 Lrim = normalize(vec3(-0.22, 0.64, -0.74));
+
+  float diffKey = max(dot(N, Lkey), 0.0);
+  float diffFill = max(dot(N, Lfill), 0.0);
+  float diffRim = max(dot(N, Lrim), 0.0);
+
+  // Hemisphere ambient bounce
+  float hemi = N.y * 0.5 + 0.5;
+  vec3 ambient = mix(uGroundColor, uSkyColor, hemi);
+
+  // Subtle screen-space crease highlight so bevels, slots, and thumb ridges stay crisp
+  float crease = clamp(length(fwidth(N)) * 0.55, 0.0, 0.14);
+
+  // Blinn-Phong specular from key + rim
+  vec3 Hkey = normalize(Lkey + V);
+  vec3 Hrim = normalize(Lrim + V);
+  float shininess = mix(96.0, 22.0, uRoughness);
+  float specStrength = mix(0.38, 0.14, uRoughness);
+  float spec = pow(max(dot(N, Hkey), 0.0), shininess) * specStrength
+             + pow(max(dot(N, Hrim), 0.0), shininess * 0.65) * (specStrength * 0.55);
+
+  // Subtle fresnel sheen at grazing angles
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.10;
+
+  // Soft contact darkening right near the Z=0 build plane
+  float groundOcc = mix(0.84, 1.0, smoothstep(0.0, 2.2, vWorldPos.y));
+
+  vec3 lit = uBaseColor * (ambient * 0.52 + diffKey * 0.66 + diffFill * 0.26 + diffRim * 0.18) * groundOcc;
+  lit += vec3(spec + fresnel + crease * 0.16);
+
+  outColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
+}
+`;
+
+const GRID_VERT_SRC = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aQuad;
+
+uniform mat4 uViewProj;
+uniform float uGridRadius;
+uniform vec2 uGridCenterXZ;
+
+out vec3 vWorldPos;
+
+void main() {
+  vec3 wp = vec3(uGridCenterXZ.x + aQuad.x * uGridRadius, -0.02, uGridCenterXZ.y + aQuad.y * uGridRadius);
+  vWorldPos = wp;
+  gl_Position = uViewProj * vec4(wp, 1.0);
+}
+`;
+
+const GRID_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vWorldPos;
+
+uniform vec2 uGridCenterXZ;
+uniform float uGridRadius;
+uniform vec3 uMinorColor;
+uniform vec3 uMajorColor;
+uniform float uGridAlpha;
+uniform vec4 uShadowBoxA; // (cx, cz, halfW, halfL)
+uniform vec4 uShadowBoxB; // (cx, cz, halfW, halfL)
+uniform float uShadowStrength;
+
+out vec4 outColor;
+
+float gridLine(vec2 coord, float stepMm) {
+  vec2 scaled = coord / stepMm;
+  vec2 grid = abs(fract(scaled - 0.5) - 0.5) / fwidth(scaled);
+  float d = min(grid.x, grid.y);
+  return 1.0 - min(d, 1.0);
+}
+
+float boxShadow(vec2 p, vec4 box) {
+  if (box.z <= 0.0) return 0.0;
+  vec2 d = abs(p - box.xy) - box.zw;
+  float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+  return 1.0 - smoothstep(-1.5, 5.5, dist);
+}
+
+void main() {
+  float dist = length(vWorldPos.xz - uGridCenterXZ);
+  float fade = 1.0 - smoothstep(uGridRadius * 0.38, uGridRadius * 0.96, dist);
+  if (fade <= 0.001) discard;
+
+  float minor = gridLine(vWorldPos.xz, 5.0);
+  float major = gridLine(vWorldPos.xz, 10.0);
+  float lineMask = max(minor * 0.48, major * 0.92);
+  vec3 gridCol = mix(uMinorColor, uMajorColor, major);
+  float gAlpha = lineMask * fade * uGridAlpha;
+
+  float sh = max(boxShadow(vWorldPos.xz, uShadowBoxA), boxShadow(vWorldPos.xz, uShadowBoxB)) * uShadowStrength * fade;
+
+  float totalAlpha = clamp(gAlpha + sh * (1.0 - gAlpha), 0.0, 1.0);
+  if (totalAlpha <= 0.002) discard;
+  vec3 finalCol = (gridCol * gAlpha) / max(totalAlpha, 0.0001);
+  outColor = vec4(finalCol, totalAlpha);
+}
+`;
+
+// Cached parsed 3MF promises per URL so toggling variants or boards never re-downloads
+const modelCache = new Map<string, Promise<ParsedCase3MF>>();
+
+async function load3MF(url: string): Promise<ParsedCase3MF> {
+  const hit = modelCache.get(url);
+  if (hit) return hit;
+  const p = (async () => {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} loading ${url}`);
+    }
+    const buf = await resp.arrayBuffer();
+    const xml = await extractModelXMLFromZip(buf);
+    return parse3MFModelXML(xml);
+  })();
+  modelCache.set(url, p);
+  p.catch(() => modelCache.delete(url));
+  return p;
+}
+
+async function extractModelXMLFromZip(buf: ArrayBuffer): Promise<string> {
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+
+  // Locate End of Central Directory (0x06054b50) scanning backward from EOF
+  let eocd = -1;
+  const minOff = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minOff; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new Error("Invalid 3MF archive (missing EOCD)");
+  }
+
+  const cdEntries = view.getUint16(eocd + 10, true);
+  let cdPos = view.getUint32(eocd + 16, true);
+  const decoder = new TextDecoder();
+
+  for (let e = 0; e < cdEntries; e++) {
+    if (cdPos + 46 > bytes.length || view.getUint32(cdPos, true) !== 0x02014b50) {
+      break;
+    }
+    const method = view.getUint16(cdPos + 10, true);
+    const compSize = view.getUint32(cdPos + 20, true);
+    const nameLen = view.getUint16(cdPos + 28, true);
+    const extraLen = view.getUint16(cdPos + 30, true);
+    const commentLen = view.getUint16(cdPos + 32, true);
+    const localOff = view.getUint32(cdPos + 42, true);
+    const name = decoder.decode(bytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
+    cdPos += 46 + nameLen + extraLen + commentLen;
+
+    if (!name.toLowerCase().endsWith(".model")) continue;
+    if (localOff + 30 > bytes.length || view.getUint32(localOff, true) !== 0x04034b50) {
+      throw new Error("Corrupt 3MF local file header");
+    }
+    const lNameLen = view.getUint16(localOff + 26, true);
+    const lExtraLen = view.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const slice = bytes.subarray(dataStart, dataStart + compSize);
+
+    if (method === 0) {
+      return decoder.decode(slice);
+    }
+    if (method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Browser does not support DecompressionStream");
+      }
+      const ds = new DecompressionStream("deflate-raw");
+      const stream = new Blob([slice]).stream().pipeThrough(ds);
+      return await new Response(stream).text();
+    }
+    throw new Error(`Unsupported 3MF compression method ${method}`);
+  }
+  throw new Error("No .model entry found inside 3MF archive");
+}
+
+function parse3MFModelXML(xml: string): ParsedCase3MF {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const objNodes = Array.from(doc.getElementsByTagName("object"));
+  const meshes: RawMeshObject[] = [];
+
+  for (const obj of objNodes) {
+    const vNodes = obj.getElementsByTagName("vertex");
+    const tNodes = obj.getElementsByTagName("triangle");
+    if (vNodes.length === 0 || tNodes.length === 0) continue;
+
+    const vCount = vNodes.length;
+    const verts = new Float32Array(vCount * 3);
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+    for (let i = 0; i < vCount; i++) {
+      const vn = vNodes[i];
+      const x = parseFloat(vn.getAttribute("x") || "0");
+      const y = parseFloat(vn.getAttribute("y") || "0");
+      const z = parseFloat(vn.getAttribute("z") || "0");
+      verts[i * 3] = x;
+      verts[i * 3 + 1] = y;
+      verts[i * 3 + 2] = z;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (z > maxZ) maxZ = z;
+    }
+
+    // Shift vertices so local bbox min sits cleanly at (0, 0, 0)
+    if (minX !== 0 || minY !== 0 || minZ !== 0) {
+      for (let i = 0; i < vCount; i++) {
+        verts[i * 3] -= minX;
+        verts[i * 3 + 1] -= minY;
+        verts[i * 3 + 2] -= minZ;
+      }
+    }
+
+    const tCount = tNodes.length;
+    const indices = new Uint32Array(tCount * 3);
+    for (let i = 0; i < tCount; i++) {
+      const tn = tNodes[i];
+      indices[i * 3] = parseInt(tn.getAttribute("v1") || "0", 10);
+      indices[i * 3 + 1] = parseInt(tn.getAttribute("v2") || "0", 10);
+      indices[i * 3 + 2] = parseInt(tn.getAttribute("v3") || "0", 10);
+    }
+
+    const { positions, normals } = buildCreaseWeightedGeometry(verts, vCount, indices, tCount);
+    meshes.push({
+      name: (obj.getAttribute("name") || "").toLowerCase(),
+      positions,
+      normals,
+      triCount: tCount,
+      size: [maxX - minX, maxY - minY, maxZ - minZ],
+    });
+  }
+
+  if (meshes.length === 0) {
+    throw new Error("3MF contains no triangle meshes");
+  }
+
+  let baseIdx = meshes.findIndex((m) => m.name.includes("base"));
+  if (baseIdx < 0) baseIdx = 0;
+  const base = meshes[baseIdx];
+  const lid = meshes.find((_, idx) => idx !== baseIdx) || null;
+  const totalTris = meshes.reduce((acc, m) => acc + m.triCount, 0);
+
+  return { base, lid, totalTris };
+}
+
+function buildCreaseWeightedGeometry(
+  verts: Float32Array,
+  vCount: number,
+  indices: Uint32Array,
+  tCount: number,
+): { positions: Float32Array; normals: Float32Array } {
+  // Area-weighted face normals + unit face normals
+  const faceAreaN = new Float32Array(tCount * 3);
+  const faceUnitN = new Float32Array(tCount * 3);
+  const vertCounts = new Uint32Array(vCount);
+
+  for (let f = 0; f < tCount; f++) {
+    const i0 = indices[f * 3];
+    const i1 = indices[f * 3 + 1];
+    const i2 = indices[f * 3 + 2];
+    vertCounts[i0]++;
+    vertCounts[i1]++;
+    vertCounts[i2]++;
+
+    const ax = verts[i0 * 3], ay = verts[i0 * 3 + 1], az = verts[i0 * 3 + 2];
+    const e1x = verts[i1 * 3] - ax, e1y = verts[i1 * 3 + 1] - ay, e1z = verts[i1 * 3 + 2] - az;
+    const e2x = verts[i2 * 3] - ax, e2y = verts[i2 * 3 + 1] - ay, e2z = verts[i2 * 3 + 2] - az;
+
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    faceAreaN[f * 3] = nx;
+    faceAreaN[f * 3 + 1] = ny;
+    faceAreaN[f * 3 + 2] = nz;
+
+    const len = Math.hypot(nx, ny, nz) || 1;
+    faceUnitN[f * 3] = nx / len;
+    faceUnitN[f * 3 + 1] = ny / len;
+    faceUnitN[f * 3 + 2] = nz / len;
+  }
+
+  // CSR vertex -> face adjacency table
+  const offsets = new Uint32Array(vCount + 1);
+  for (let v = 0; v < vCount; v++) {
+    offsets[v + 1] = offsets[v] + vertCounts[v];
+  }
+  const cursor = new Uint32Array(offsets);
+  const adjFaces = new Uint32Array(tCount * 3);
+  for (let f = 0; f < tCount; f++) {
+    for (let k = 0; k < 3; k++) {
+      const v = indices[f * 3 + k];
+      adjFaces[cursor[v]++] = f;
+    }
+  }
+
+  const positions = new Float32Array(tCount * 9);
+  const normals = new Float32Array(tCount * 9);
+  const cosCrease = 0.848; // ~32 deg crease threshold: smooth fillets, sharp walls/chamfers
+
+  for (let f = 0; f < tCount; f++) {
+    const ux = faceUnitN[f * 3];
+    const uy = faceUnitN[f * 3 + 1];
+    const uz = faceUnitN[f * 3 + 2];
+
+    for (let k = 0; k < 3; k++) {
+      const v = indices[f * 3 + k];
+      const outOff = f * 9 + k * 3;
+      positions[outOff] = verts[v * 3];
+      positions[outOff + 1] = verts[v * 3 + 1];
+      positions[outOff + 2] = verts[v * 3 + 2];
+
+      let sx = 0, sy = 0, sz = 0;
+      const start = offsets[v];
+      const end = offsets[v + 1];
+      for (let a = start; a < end; a++) {
+        const af = adjFaces[a];
+        const dot = ux * faceUnitN[af * 3] + uy * faceUnitN[af * 3 + 1] + uz * faceUnitN[af * 3 + 2];
+        if (dot >= cosCrease) {
+          sx += faceAreaN[af * 3];
+          sy += faceAreaN[af * 3 + 1];
+          sz += faceAreaN[af * 3 + 2];
+        }
+      }
+      const slen = Math.hypot(sx, sy, sz);
+      if (slen > 1e-8) {
+        normals[outOff] = sx / slen;
+        normals[outOff + 1] = sy / slen;
+        normals[outOff + 2] = sz / slen;
+      } else {
+        normals[outOff] = ux;
+        normals[outOff + 1] = uy;
+        normals[outOff + 2] = uz;
+      }
+    }
+  }
+
+  return { positions, normals };
+}
+
+// Column-major 4x4 matrix helpers
+function mat4Perspective(fovRad: number, aspect: number, near: number, far: number): Float32Array {
+  const f = 1.0 / Math.tan(fovRad * 0.5);
+  const nf = 1.0 / (near - far);
+  const m = new Float32Array(16);
+  m[0] = f / aspect;
+  m[5] = f;
+  m[10] = (far + near) * nf;
+  m[11] = -1;
+  m[14] = 2 * far * near * nf;
+  return m;
+}
+
+function mat4LookAt(eye: [number, number, number], target: [number, number, number]): Float32Array {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let zlen = Math.hypot(zx, zy, zz) || 1;
+  zx /= zlen; zy /= zlen; zz /= zlen;
+
+  // up = (0, 1, 0)
+  let xx = zz, xy = 0, xz = -zx;
+  let xlen = Math.hypot(xx, xy, xz);
+  if (xlen < 1e-5) {
+    xx = 1; xy = 0; xz = 0;
+  } else {
+    xx /= xlen; xz /= xlen;
+  }
+
+  const yx = zy * xz - zz * xy;
+  const yy = zz * xx - zx * xz;
+  const yz = zx * xy - zy * xx;
+
+  const m = new Float32Array(16);
+  m[0] = xx; m[4] = xy; m[8] = xz;  m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+  m[1] = yx; m[5] = yy; m[9] = yz;  m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+  m[2] = zx; m[6] = zy; m[10] = zz; m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+  m[3] = 0;  m[7] = 0;  m[11] = 0;  m[15] = 1;
+  return m;
+}
+
+function mat4Mul(a: Float32Array, b: Float32Array): Float32Array {
+  const out = new Float32Array(16);
+  for (let col = 0; col < 4; col++) {
+    const b0 = b[col * 4], b1 = b[col * 4 + 1], b2 = b[col * 4 + 2], b3 = b[col * 4 + 3];
+    out[col * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
+    out[col * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
+    out[col * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+    out[col * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+  }
+  return out;
+}
+
+// CAD (x = right, y = depth front->rear, z = up) -> WebGL (x = right, y = up, z = front toward viewer)
+// det = +1, so CCW winding is preserved.
+const CAD_TO_GL = new Float32Array([
+  1, 0,  0, 0,
+  0, 0, -1, 0,
+  0, 1,  0, 0,
+  0, 0,  0, 1,
+]);
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function compileProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): WebGLProgram {
+  const compile = (type: number, src: string): WebGLShader => {
+    const sh = gl.createShader(type)!;
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh) || "Shader compile error";
+      gl.deleteShader(sh);
+      throw new Error(log);
+    }
+    return sh;
+  };
+  const vs = compile(gl.VERTEX_SHADER, vsSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+  const prog = gl.createProgram()!;
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(prog) || "Program link error";
+    gl.deleteProgram(prog);
+    throw new Error(log);
+  }
+  return prog;
+}
+
+export class CaseViewer3D {
+  private host: HTMLElement;
+  private cfg: CaseViewerConfig;
+  private activeModelUrl: string;
+  private poseMode: PoseMode = "open";
+
+  // Smooth pose interpolation state (0..1)
+  private openCurr = 1.0;
+  private openTarget = 1.0;
+  private plateCurr = 0.0;
+  private plateTarget = 0.0;
+
+  // Orbit camera state (WebGL Y-up space, mm)
+  private yaw = -0.58; // ~-33 deg: shows front USB-C bezel + side profile + top lid
+  private pitch = 0.50; // ~29 deg down
+  private distance = 92;
+  private defaultDistance = 92;
+  private pan: [number, number, number] = [0, 5, 0];
+  private defaultPan: [number, number, number] = [0, 5, 0];
+
+  // Camera smooth reset animation
+  private camAnimStart = 0;
+  private camAnimActive = false;
+  private camFrom = { yaw: 0, pitch: 0, distance: 92, pan: [0, 5, 0] as [number, number, number] };
+  private camTo = { yaw: -0.58, pitch: 0.50, distance: 92, pan: [0, 5, 0] as [number, number, number] };
+
+  private wheelArmed = false;
+  private rafId = 0;
+  private lastFrameTs = 0;
+  private visibleInViewport = false;
+  private loadedUrl = "";
+  private loading = false;
+
+  // DOM elements
+  private stageEl!: HTMLElement;
+  private canvasEl!: HTMLCanvasElement;
+  private statusEl!: HTMLElement;
+  private dimsBadgeEl!: HTMLElement;
+  private hintEl!: HTMLElement;
+  private dlLinkEl!: HTMLAnchorElement;
+  private poseButtons = new Map<PoseMode, HTMLButtonElement>();
+  private variantButtons: HTMLButtonElement[] = [];
+
+  // WebGL resources
+  private gl: WebGL2RenderingContext | null = null;
+  private meshProg: WebGLProgram | null = null;
+  private gridProg: WebGLProgram | null = null;
+  private gridVao: WebGLVertexArrayObject | null = null;
+  private baseGPU: GPUMesh | null = null;
+  private lidGPU: GPUMesh | null = null;
+  private parsedData: ParsedCase3MF | null = null;
+
+  constructor(host: HTMLElement, cfg: CaseViewerConfig) {
+    this.host = host;
+    this.cfg = cfg;
+    this.activeModelUrl = cfg.variants && cfg.variants.length > 0 ? cfg.variants[0].src : cfg.modelUrl;
+    this.buildDOM();
+    this.bindObservers();
+  }
+
+  private buildDOM(): void {
+    this.host.classList.add("doc-case-viewer", "not-prose");
+
+    const header = document.createElement("div");
+    header.className = "doc-case-viewer-header";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "doc-case-viewer-title-wrap";
+    const cubeIcon = document.createElement("span");
+    cubeIcon.className = "doc-case-viewer-icon";
+    cubeIcon.setAttribute("aria-hidden", "true");
+    cubeIcon.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
+
+    const titleText = document.createElement("span");
+    titleText.className = "doc-case-viewer-title";
+    titleText.textContent = this.cfg.title;
+    titleWrap.append(cubeIcon, titleText);
+
+    const controlsWrap = document.createElement("div");
+    controlsWrap.className = "doc-case-viewer-controls";
+
+    // Optional variant switcher (e.g., SMA Whip vs Slim, or Pico-U vs PCB Ant)
+    if (this.cfg.variants && this.cfg.variants.length > 1) {
+      const varSeg = document.createElement("div");
+      varSeg.className = "doc-case-viewer-seg";
+      varSeg.setAttribute("role", "group");
+      varSeg.setAttribute("aria-label", "Case variant");
+      this.cfg.variants.forEach((v, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "doc-case-viewer-seg-btn" + (idx === 0 ? " is-active" : "");
+        btn.textContent = v.label;
+        btn.addEventListener("click", () => this.selectVariant(idx));
+        this.variantButtons.push(btn);
+        varSeg.appendChild(btn);
+      });
+      controlsWrap.appendChild(varSeg);
+    }
+
+    // Pose switcher: Closed | Open | Print Plate
+    const poseSeg = document.createElement("div");
+    poseSeg.className = "doc-case-viewer-seg";
+    poseSeg.setAttribute("role", "group");
+    poseSeg.setAttribute("aria-label", "Enclosure view mode");
+    const poses: Array<{ id: PoseMode; label: string }> = [
+      { id: "closed", label: "Closed" },
+      { id: "open", label: "Open" },
+      { id: "plate", label: "Print Plate" },
+    ];
+    for (const p of poses) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "doc-case-viewer-seg-btn" + (p.id === this.poseMode ? " is-active" : "");
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => this.setPose(p.id));
+      this.poseButtons.set(p.id, btn);
+      poseSeg.appendChild(btn);
+    }
+    controlsWrap.appendChild(poseSeg);
+
+    header.append(titleWrap, controlsWrap);
+
+    // 3D Stage
+    this.stageEl = document.createElement("div");
+    this.stageEl.className = "doc-case-viewer-stage";
+    this.stageEl.tabIndex = 0;
+    this.stageEl.setAttribute("role", "application");
+    this.stageEl.setAttribute("aria-label", `Interactive 3D preview of ${this.cfg.title}`);
+
+    this.canvasEl = document.createElement("canvas");
+    this.canvasEl.className = "doc-case-viewer-canvas";
+
+    this.statusEl = document.createElement("div");
+    this.statusEl.className = "doc-case-viewer-status";
+    this.statusEl.textContent = "Loading 3D model...";
+
+    // Floating camera buttons (+ / - / Reset)
+    const camTools = document.createElement("div");
+    camTools.className = "doc-case-viewer-cam-tools";
+    const zoomInBtn = this.makeIconBtn("Zoom in", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>`, () => {
+      this.camAnimActive = false;
+      this.distance = Math.max(28, this.distance * 0.82);
+      this.requestRender();
+    });
+    const zoomOutBtn = this.makeIconBtn("Zoom out", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="10" x2="16" y2="10"/></svg>`, () => {
+      this.camAnimActive = false;
+      this.distance = Math.min(260, this.distance * 1.22);
+      this.requestRender();
+    });
+    const resetBtn = this.makeIconBtn("Reset camera view", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6L3.5 7.3"/><polyline points="3.5 3.5 3.5 7.3 7.3 7.3"/></svg>`, () => {
+      this.animateResetCamera();
+    });
+    camTools.append(zoomInBtn, zoomOutBtn, resetBtn);
+
+    // Legend + interaction hint overlay
+    const legendEl = document.createElement("div");
+    legendEl.className = "doc-case-viewer-legend";
+    legendEl.innerHTML = `<span class="doc-case-legend-chip"><i class="doc-case-swatch is-base"></i>Base</span><span class="doc-case-legend-chip"><i class="doc-case-swatch is-lid"></i>Snap Lid</span>`;
+
+    this.hintEl = document.createElement("div");
+    this.hintEl.className = "doc-case-viewer-hint";
+    this.updateHintText();
+
+    this.stageEl.append(this.canvasEl, this.statusEl, legendEl, camTools, this.hintEl);
+    this.bindPointerControls();
+
+    // Footer bar
+    const footer = document.createElement("div");
+    footer.className = "doc-case-viewer-footer";
+
+    this.dimsBadgeEl = document.createElement("span");
+    this.dimsBadgeEl.className = "doc-case-viewer-meta";
+    this.dimsBadgeEl.textContent = "Supportless PETG / PLA";
+
+    const linksWrap = document.createElement("div");
+    linksWrap.className = "doc-case-viewer-links";
+
+    this.dlLinkEl = document.createElement("a");
+    this.dlLinkEl.className = "doc-case-viewer-btn";
+    this.dlLinkEl.href = this.activeModelUrl;
+    this.dlLinkEl.setAttribute("download", "");
+    this.dlLinkEl.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg><span>Download .3mf</span>`;
+    linksWrap.appendChild(this.dlLinkEl);
+
+    if (this.cfg.makerworldUrl) {
+      const mwLink = document.createElement("a");
+      mwLink.className = "doc-case-viewer-btn is-primary";
+      mwLink.href = this.cfg.makerworldUrl;
+      mwLink.target = "_blank";
+      mwLink.rel = "noopener noreferrer";
+      mwLink.innerHTML = `<span>MakerWorld</span><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14L14 6"/><polyline points="7.5 6 14 6 14 12.5"/></svg>`;
+      linksWrap.appendChild(mwLink);
+    }
+
+    footer.append(this.dimsBadgeEl, linksWrap);
+    this.host.replaceChildren(header, this.stageEl, footer);
+  }
+
+  private makeIconBtn(label: string, svg: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "doc-case-viewer-icon-btn";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.innerHTML = svg;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  private setWheelArmed(armed: boolean): void {
+    if (this.wheelArmed === armed) return;
+    this.wheelArmed = armed;
+    this.stageEl.classList.toggle("is-wheel-armed", armed);
+    this.updateHintText();
+  }
+
+  private updateHintText(): void {
+    this.hintEl.textContent = this.wheelArmed
+      ? "Drag to rotate · Scroll to zoom · Right-drag to pan"
+      : "Drag to rotate · Click viewer to scroll-zoom";
+  }
+
+  private bindPointerControls(): void {
+    const pointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist = 0;
+    let dragMode: "orbit" | "pan" = "orbit";
+
+    this.stageEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    this.stageEl.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest("button, a")) return;
+      this.setWheelArmed(true);
+      this.camAnimActive = false;
+      this.stageEl.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        dragMode = e.button === 2 || e.button === 1 || e.shiftKey ? "pan" : "orbit";
+      } else if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+    });
+
+    this.stageEl.addEventListener("pointermove", (e) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (pointers.size === 1) {
+        if (dragMode === "orbit") {
+          this.yaw -= dx * 0.0095;
+          this.pitch = Math.max(-1.35, Math.min(1.48, this.pitch + dy * 0.0085));
+        } else {
+          this.panByScreenDelta(dx, dy);
+        }
+        this.requestRender();
+      } else if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (lastPinchDist > 8 && dist > 8) {
+          const ratio = lastPinchDist / dist;
+          this.distance = Math.max(28, Math.min(260, this.distance * ratio));
+        }
+        lastPinchDist = dist;
+        this.panByScreenDelta(dx * 0.5, dy * 0.5);
+        this.requestRender();
+      }
+    });
+
+    const endPointer = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastPinchDist = 0;
+    };
+    this.stageEl.addEventListener("pointerup", endPointer);
+    this.stageEl.addEventListener("pointercancel", endPointer);
+
+    this.stageEl.addEventListener(
+      "wheel",
+      (e) => {
+        if (!this.wheelArmed && !e.ctrlKey && !e.metaKey) return;
+        e.preventDefault();
+        this.camAnimActive = false;
+        const factor = Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016);
+        this.distance = Math.max(28, Math.min(260, this.distance * factor));
+        this.requestRender();
+      },
+      { passive: false },
+    );
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.host.contains(e.target as Node)) {
+        this.setWheelArmed(false);
+      }
+    });
+
+    this.stageEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        this.setWheelArmed(false);
+      } else if (e.key === "r" || e.key === "R") {
+        this.animateResetCamera();
+      }
+    });
+  }
+
+  private panByScreenDelta(dx: number, dy: number): void {
+    const scale = this.distance * 0.0015;
+    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+    const sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
+    // Camera right = (cos(yaw), 0, -sin(yaw)), camera up = (-sin(yaw)*sin(pitch), cos(pitch), -cos(yaw)*sin(pitch))
+    this.pan[0] -= (cy * dx + sy * sp * dy) * scale;
+    this.pan[1] += cp * dy * scale;
+    this.pan[2] -= (-sy * dx + cy * sp * dy) * scale;
+  }
+
+  private bindObservers(): void {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          this.visibleInViewport = entry.isIntersecting;
+          if (entry.isIntersecting) {
+            this.maybeEnsureLoadedAndRender();
+          }
+        }
+      },
+      { rootMargin: "120px" },
+    );
+    io.observe(this.host);
+
+    const ro = new ResizeObserver(() => {
+      if (this.isDisplayed()) {
+        this.maybeEnsureLoadedAndRender();
+      }
+    });
+    ro.observe(this.stageEl);
+
+    // Watch <html class="dark|light" data-doc-board="..."> for live theme & board tab switches
+    const mo = new MutationObserver(() => {
+      if (this.isDisplayed()) {
+        this.maybeEnsureLoadedAndRender();
+      }
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "data-doc-board", "data-doc-theme-mode"],
+    });
+  }
+
+  private isDisplayed(): boolean {
+    return this.host.offsetParent !== null && this.stageEl.clientWidth > 0;
+  }
+
+  private selectVariant(idx: number): void {
+    if (!this.cfg.variants || !this.cfg.variants[idx]) return;
+    const chosen = this.cfg.variants[idx];
+    if (chosen.src === this.activeModelUrl) return;
+    this.activeModelUrl = chosen.src;
+    this.dlLinkEl.href = chosen.src;
+    this.variantButtons.forEach((b, i) => b.classList.toggle("is-active", i === idx));
+    this.loadedUrl = "";
+    this.maybeEnsureLoadedAndRender();
+  }
+
+  private setPose(mode: PoseMode): void {
+    this.poseMode = mode;
+    this.poseButtons.forEach((btn, key) => btn.classList.toggle("is-active", key === mode));
+    if (mode === "closed") {
+      this.openTarget = 0;
+      this.plateTarget = 0;
+    } else if (mode === "open") {
+      this.openTarget = 1;
+      this.plateTarget = 0;
+    } else {
+      this.openTarget = 0;
+      this.plateTarget = 1;
+    }
+    this.lastFrameTs = 0;
+    this.requestRender();
+  }
+
+  private animateResetCamera(): void {
+    this.camFrom = {
+      yaw: this.yaw,
+      pitch: this.pitch,
+      distance: this.distance,
+      pan: [this.pan[0], this.pan[1], this.pan[2]],
+    };
+    this.camTo = {
+      yaw: -0.58,
+      pitch: 0.50,
+      distance: this.defaultDistance,
+      pan: [this.defaultPan[0], this.defaultPan[1], this.defaultPan[2]],
+    };
+    this.camAnimStart = performance.now();
+    this.camAnimActive = true;
+    this.requestRender();
+  }
+
+  private ensureWebGL(): WebGL2RenderingContext | null {
+    if (this.gl) return this.gl;
+    const gl = this.canvasEl.getContext("webgl2", {
+      antialias: true,
+      alpha: false,
+      depth: true,
+      powerPreference: "low-power",
+    });
+    if (!gl) {
+      this.statusEl.hidden = false;
+      this.statusEl.textContent = "WebGL2 is disabled in this browser.";
+      return null;
+    }
+    this.gl = gl;
+    this.meshProg = compileProgram(gl, VERT_SRC, FRAG_SRC);
+    this.gridProg = compileProgram(gl, GRID_VERT_SRC, GRID_FRAG_SRC);
+
+    // Build ground quad VAO for the millimeter reference grid
+    const quad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
+    const vao = gl.createVertexArray()!;
+    const vbo = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    this.gridVao = vao;
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    return gl;
+  }
+
+  private uploadMesh(gl: WebGL2RenderingContext, raw: RawMeshObject): GPUMesh {
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+
+    const posBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, raw.positions, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+    const nrmBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, raw.normals, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindVertexArray(null);
+    return {
+      vao,
+      posBuf,
+      nrmBuf,
+      vertCount: raw.triCount * 3,
+      size: raw.size,
+    };
+  }
+
+  private disposeGPUMeshes(): void {
+    if (!this.gl) return;
+    for (const m of [this.baseGPU, this.lidGPU]) {
+      if (!m) continue;
+      this.gl.deleteBuffer(m.posBuf);
+      this.gl.deleteBuffer(m.nrmBuf);
+      this.gl.deleteVertexArray(m.vao);
+    }
+    this.baseGPU = null;
+    this.lidGPU = null;
+  }
+
+  private async maybeEnsureLoadedAndRender(): Promise<void> {
+    if (!this.visibleInViewport || !this.isDisplayed()) return;
+    if (this.loadedUrl === this.activeModelUrl && this.baseGPU) {
+      this.requestRender();
+      return;
+    }
+    if (this.loading) return;
+    this.loading = true;
+    const targetUrl = this.activeModelUrl;
+    this.statusEl.hidden = false;
+    this.statusEl.textContent = "Loading 3D model...";
+
+    try {
+      const parsed = await load3MF(targetUrl);
+      if (targetUrl !== this.activeModelUrl) {
+        this.loading = false;
+        return;
+      }
+      const gl = this.ensureWebGL();
+      if (!gl) {
+        this.loading = false;
+        return;
+      }
+      this.disposeGPUMeshes();
+      this.parsedData = parsed;
+      this.baseGPU = this.uploadMesh(gl, parsed.base);
+      this.lidGPU = parsed.lid ? this.uploadMesh(gl, parsed.lid) : null;
+      this.loadedUrl = targetUrl;
+
+      const [wb, lb, hb] = parsed.base.size;
+      const firstLoad = this.dimsBadgeEl.dataset.ready !== "1";
+      this.defaultDistance = Math.max(76, Math.hypot(wb, lb, hb) * 1.48);
+      this.defaultPan = [0, hb * 0.52, 0];
+      if (firstLoad) {
+        this.distance = this.defaultDistance;
+        this.pan = [...this.defaultPan];
+        this.dimsBadgeEl.dataset.ready = "1";
+      }
+
+      const fmtMm = (n: number): string => {
+        const s = n.toFixed(2);
+        return s.endsWith("0") ? s.slice(0, -1) : s;
+      };
+      this.dimsBadgeEl.textContent = `${fmtMm(wb)} × ${fmtMm(lb)} × ${fmtMm(hb)} mm · Supportless PETG / PLA`;
+      this.statusEl.hidden = true;
+      this.requestRender();
+    } catch (err) {
+      this.statusEl.hidden = false;
+      this.statusEl.textContent = `Could not load 3D model (${err instanceof Error ? err.message : "error"})`;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private requestRender(): void {
+    if (this.rafId !== 0) return;
+    this.rafId = requestAnimationFrame((ts) => this.tick(ts));
+  }
+
+  private tick(ts: number): void {
+    this.rafId = 0;
+    if (!this.gl || !this.baseGPU || !this.meshProg || !this.gridProg || !this.isDisplayed()) return;
+
+    const dt = this.lastFrameTs > 0 ? Math.min(0.05, (ts - this.lastFrameTs) / 1000) : 0.016;
+    let keepAnimating = false;
+
+    const stepToward = (curr: number, target: number, speed: number): number => {
+      if (Math.abs(target - curr) < 0.002) return target;
+      keepAnimating = true;
+      return curr + (target - curr) * Math.min(1, dt * speed);
+    };
+
+    this.openCurr = stepToward(this.openCurr, this.openTarget, 11.0);
+    this.plateCurr = stepToward(this.plateCurr, this.plateTarget, 9.5);
+
+    if (this.camAnimActive) {
+      const u = Math.min(1, (ts - this.camAnimStart) / 320);
+      const e = 1 - Math.pow(1 - u, 3);
+      this.yaw = this.camFrom.yaw + (this.camTo.yaw - this.camFrom.yaw) * e;
+      this.pitch = this.camFrom.pitch + (this.camTo.pitch - this.camFrom.pitch) * e;
+      this.distance = this.camFrom.distance + (this.camTo.distance - this.camFrom.distance) * e;
+      this.pan[0] = this.camFrom.pan[0] + (this.camTo.pan[0] - this.camFrom.pan[0]) * e;
+      this.pan[1] = this.camFrom.pan[1] + (this.camTo.pan[1] - this.camFrom.pan[1]) * e;
+      this.pan[2] = this.camFrom.pan[2] + (this.camTo.pan[2] - this.camFrom.pan[2]) * e;
+      if (u >= 1) {
+        this.camAnimActive = false;
+      } else {
+        keepAnimating = true;
+      }
+    }
+
+    this.renderScene();
+
+    if (keepAnimating) {
+      this.lastFrameTs = ts;
+      this.requestRender();
+    } else {
+      this.lastFrameTs = 0;
+    }
+  }
+
+  private renderScene(): void {
+    const gl = this.gl!;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = Math.max(1, this.stageEl.clientWidth);
+    const cssH = Math.max(1, this.stageEl.clientHeight);
+    const w = Math.round(cssW * dpr);
+    const h = Math.round(cssH * dpr);
+    if (this.canvasEl.width !== w || this.canvasEl.height !== h) {
+      this.canvasEl.width = w;
+      this.canvasEl.height = h;
+    }
+    gl.viewport(0, 0, w, h);
+
+    const isDark = document.documentElement.classList.contains("dark");
+    if (isDark) {
+      gl.clearColor(0.055, 0.067, 0.090, 1.0); // #0e1117 deep studio slate
+    } else {
+      gl.clearColor(0.957, 0.969, 0.984, 1.0); // #f4f7fb clean drafting studio
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+    const eye: [number, number, number] = [
+      this.pan[0] + this.distance * cp * sy,
+      this.pan[1] + this.distance * sp,
+      this.pan[2] + this.distance * cp * cy,
+    ];
+
+    const proj = mat4Perspective((36 * Math.PI) / 180, w / h, 1.5, 900.0);
+    const view = mat4LookAt(eye, this.pan);
+    const viewProj = mat4Mul(proj, view);
+
+    const [wb, lb, hb] = this.baseGPU!.size;
+    const [wl, ll, hl] = this.lidGPU ? this.lidGPU.size : [0, 0, 0];
+    const plateGap = 6.0;
+    const totalPlateW = this.lidGPU ? wb + plateGap + wl : wb;
+
+    // Base center in CAD coordinates:
+    // Assembled: centered at (0, 0, hb/2)
+    // Print Plate: shifted left to (wb/2 - totalPlateW/2, 0, hb/2)
+    const p = smoothstep(0, 1, this.plateCurr);
+    const baseTx = p * (wb * 0.5 - totalPlateW * 0.5);
+    const baseTy = 0;
+    const baseTz = hb * 0.5;
+
+    // Lid pose in CAD coordinates:
+    // Closed (o=0, p=0): rotY = pi, center = (0, (lb - ll)/2, hb - hl/2)
+    // Open (o=1, p=0): slides +2.4 mm back to unlatch, then lifts up +(hb + 4.5) mm and slides +5.0 mm back
+    const oSlide = smoothstep(0.0, 0.35, this.openCurr) * 2.4 + smoothstep(0.28, 1.0, this.openCurr) * 4.8;
+    const oLift = smoothstep(0.24, 1.0, this.openCurr) * (hb + 4.2);
+
+    const asmLidX = 0;
+    const asmLidY = (lb - ll) * 0.5 + oSlide;
+    const asmLidZ = hb - hl * 0.5 + oLift;
+
+    const plateLidX = wb + plateGap + wl * 0.5 - totalPlateW * 0.5;
+    const plateLidY = 0;
+    const plateLidZ = hl * 0.5;
+
+    // Arc lift during plate <-> assembled flip so the lid clears the base cleanly
+    const flipArcZ = Math.sin(p * Math.PI) * (hb + 10.0);
+    const lidTx = asmLidX + (plateLidX - asmLidX) * p;
+    const lidTy = asmLidY + (plateLidY - asmLidY) * p;
+    const lidTz = asmLidZ + (plateLidZ - asmLidZ) * p + flipArcZ;
+    const lidRotY = Math.PI * (1.0 - p);
+
+    // 1. Draw solid parts first
+    const mp = this.meshProg!;
+    gl.useProgram(mp);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+
+    gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uViewProj"), false, viewProj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uCadToGL"), false, CAD_TO_GL);
+    gl.uniform3f(gl.getUniformLocation(mp, "uCamPos"), eye[0], eye[1], eye[2]);
+
+    if (isDark) {
+      gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.72, 0.80, 0.94);
+      gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.22, 0.25, 0.32);
+    } else {
+      gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.92, 0.95, 1.0);
+      gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.44, 0.49, 0.58);
+    }
+
+    // Draw Base (Satin Graphite Slate PETG)
+    if (isDark) {
+      gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.30, 0.35, 0.43);
+    } else {
+      gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.31, 0.37, 0.46);
+    }
+    gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
+    gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wb * 0.5, lb * 0.5, hb * 0.5);
+    gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), baseTx, baseTy, baseTz);
+    gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), 0.0);
+    gl.bindVertexArray(this.baseGPU!.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, this.baseGPU!.vertCount);
+
+    // Draw Snap Lid (Satin Cobalt / Sky Blue PETG)
+    if (this.lidGPU) {
+      if (isDark) {
+        gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.26, 0.58, 0.96);
+      } else {
+        gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.19, 0.47, 0.88);
+      }
+      gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.46);
+      gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wl * 0.5, ll * 0.5, hl * 0.5);
+      gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), lidTx, lidTy, lidTz);
+      gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), lidRotY);
+      gl.bindVertexArray(this.lidGPU.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.lidGPU.vertCount);
+    }
+
+    // 2. Draw reference millimeter build-plate grid + soft contact shadow on Y=0
+    const gp = this.gridProg!;
+    gl.useProgram(gp);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+
+    const gridRadius = Math.max(75, Math.max(totalPlateW, lb) * 1.35);
+    gl.uniformMatrix4fv(gl.getUniformLocation(gp, "uViewProj"), false, viewProj);
+    gl.uniform2f(gl.getUniformLocation(gp, "uGridCenterXZ"), 0.0, 0.0);
+    gl.uniform1f(gl.getUniformLocation(gp, "uGridRadius"), gridRadius);
+
+    if (isDark) {
+      gl.uniform3f(gl.getUniformLocation(gp, "uMinorColor"), 0.16, 0.20, 0.27);
+      gl.uniform3f(gl.getUniformLocation(gp, "uMajorColor"), 0.24, 0.30, 0.40);
+      gl.uniform1f(gl.getUniformLocation(gp, "uGridAlpha"), 0.85);
+      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.45);
+    } else {
+      gl.uniform3f(gl.getUniformLocation(gp, "uMinorColor"), 0.82, 0.86, 0.92);
+      gl.uniform3f(gl.getUniformLocation(gp, "uMajorColor"), 0.68, 0.75, 0.84);
+      gl.uniform1f(gl.getUniformLocation(gp, "uGridAlpha"), 0.90);
+      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.16);
+    }
+
+    // Shadow footprints on WebGL (X = cadX, Z = -cadY)
+    gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxA"), baseTx, -baseTy, wb * 0.5, lb * 0.5);
+    if (this.lidGPU && p > 0.5) {
+      gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxB"), lidTx, -lidTy, wl * 0.5, ll * 0.5);
+    } else {
+      gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxB"), 0, 0, 0, 0);
+    }
+
+    gl.bindVertexArray(this.gridVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+}

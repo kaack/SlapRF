@@ -133,6 +133,12 @@ func BundleDocsVoiceTester(webRootDir string) ([]byte, error) {
 	return bundleDocsEntry(webRootDir, "docs_voice_tester.ts")
 }
 
+// BundleDocsCaseViewer compiles `src/docs_case_viewer.ts` inside `webRootDir` into a standalone
+// IIFE JS bundle for the interactive WebGL2 3MF enclosure viewer inside the documentation site.
+func BundleDocsCaseViewer(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_case_viewer.ts")
+}
+
 func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 	absRoot, err := filepath.Abs(webRootDir)
 	if err != nil {

@@ -1,0 +1,23 @@
+{{- $title := .Get "title" | default "SlapRF Slim Snap Case" -}}
+{{- $model := .Get "model" | default "" -}}
+{{- $makerworld := .Get "makerworld" | default "" -}}
+{{- $variantsRaw := .Get "variants" | default "" -}}
+{{- $resolvedVariants := slice -}}
+{{- if $variantsRaw -}}
+  {{- range (split $variantsRaw "|") -}}
+    {{- $kv := split . "=" -}}
+    {{- if eq (len $kv) 2 -}}
+      {{- $vLabel := index $kv 0 -}}
+      {{- $vPath := index $kv 1 | relURL -}}
+      {{- $resolvedVariants = $resolvedVariants | append (printf "%s=%s" $vLabel $vPath) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<div
+  class="doc-case-viewer not-prose"
+  data-slaprf-case-viewer="1"
+  data-case-title="{{ $title }}"
+  data-model-url="{{ $model | relURL }}"
+  {{- if $makerworld }} data-makerworld-url="{{ $makerworld }}"{{- end }}
+  {{- if gt (len $resolvedVariants) 0 }} data-variants="{{ delimit $resolvedVariants "|" }}"{{- end }}
+></div>

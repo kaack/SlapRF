@@ -50,3 +50,11 @@
 {{- $vtStat := os.Stat "static/js/docs-voice-tester.js" -}}
 <script src="{{ "js/docs-voice-tester.js" | relURL }}?v={{ $vtStat.ModTime.UnixNano }}" defer></script>
 {{- end -}}
+{{- if or (.HasShortcode "case-viewer") (in .RawContent "case-viewer") -}}
+{{- $cvVer := now.Unix -}}
+{{- if fileExists "static/js/docs-case-viewer.js" -}}
+  {{- $cvStat := os.Stat "static/js/docs-case-viewer.js" -}}
+  {{- $cvVer = $cvStat.ModTime.UnixNano -}}
+{{- end -}}
+<script src="{{ "js/docs-case-viewer.js" | relURL }}?v={{ $cvVer }}" defer></script>
+{{- end -}}
