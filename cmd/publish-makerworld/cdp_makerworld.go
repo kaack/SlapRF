@@ -23,6 +23,8 @@ type PublishOptions struct {
 	CaseDir         string
 	DescriptionHTML string
 	DescriptionOnly bool
+	ReplaceRawFiles bool
+	ChangelogNote   string
 	ReplaceCovers   bool
 	ReplaceMedia    bool
 	Publish         bool
@@ -749,6 +751,78 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	// Close any leftover open crop modal before proceeding.
 	confirmCropModal()
 
+	// Step 1b: Replace Raw Model Files (.3mf/.scad) on an existing draft/published model when -replace-files is set.
+	if isExistingDraft && opts.ReplaceRawFiles {
+		rawAbs, err := resolveAbsFiles(opts.CaseDir, spec.RawModelFiles)
+		if err != nil {
+			return spec, err
+		}
+		countOldRaw := func() int {
+			s, _ := cdp.evalString(ctx, `(() => {
+				const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
+				const sec = hdr ? hdr.parentElement?.parentElement : null;
+				return sec ? String(sec.querySelectorAll('[data-testid="DeleteOutlinedIcon"]').length) : "0";
+			})()`)
+			var n int
+			_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
+			return n
+		}
+		oldN := countOldRaw()
+		// Mark existing rows as stale BEFORE uploading so we delete ONLY the stale rows regardless of sort order!
+		_ = cdp.evalBool(ctx, `(() => {
+			const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
+			const sec = hdr ? hdr.parentElement?.parentElement : null;
+			if (!sec) return false;
+			sec.querySelectorAll('[data-testid="DeleteOutlinedIcon"]').forEach(el => el.setAttribute("data-slaprf-stale", "1"));
+			return true;
+		})()`)
+		// Upload new raw files first so raw file count never hits 0, then delete the stale rows!
+		if err := cdp.setFilesOnJSInput(ctx, `(() => {
+			const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
+			const sec = hdr ? hdr.parentElement?.parentElement : null;
+			if (!sec) return null;
+			const inputs = Array.from(sec.querySelectorAll('input[type="file"]'));
+			return inputs[inputs.length - 1] || inputs[0] || null;
+		})()`, rawAbs); err != nil {
+			return spec, fmt.Errorf("replace rawModelFiles: %w", err)
+		}
+		fmt.Printf("[publish-makerworld] Uploaded %d replacement raw model file(s); waiting for verification...\n", len(rawAbs))
+		waitUp := time.Now().Add(12 * time.Second)
+		for time.Now().Before(waitUp) {
+			if countOldRaw() >= oldN+len(rawAbs) {
+				break
+			}
+			time.Sleep(400 * time.Millisecond)
+		}
+		time.Sleep(2500 * time.Millisecond)
+
+		// Delete the `oldN` stale rows one by one:
+		for i := 0; i < oldN; i++ {
+			clickedDel := cdp.evalBool(ctx, `(() => {
+				const icon = document.querySelector('[data-testid="DeleteOutlinedIcon"][data-slaprf-stale="1"]');
+				if (!icon) return false;
+				const btn = icon.closest('button, [role="button"], span, div') || icon;
+				btn.scrollIntoView({ block: "center" });
+				btn.click();
+				return true;
+			})()`)
+			if !clickedDel {
+				break
+			}
+			time.Sleep(450 * time.Millisecond)
+			// Click confirmation modal Delete/Confirm if shown:
+			_ = cdp.evalBool(ctx, `(() => {
+				const btns = Array.from(document.querySelectorAll('button')).filter(b => /^(Delete|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+				const modalBtn = btns[btns.length - 1];
+				if (modalBtn) { modalBtn.click(); return true; }
+				return false;
+			})()`)
+			time.Sleep(550 * time.Millisecond)
+		}
+		fmt.Printf("[publish-makerworld] Replaced %d old raw model file(s) -> %d active raw file(s)\n", oldN, countOldRaw())
+		time.Sleep(1500 * time.Millisecond)
+	}
+
 	readRealPhotoCount := func() int {
 		s, _ := cdp.evalString(ctx, `(() => {
 			const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
@@ -800,7 +874,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		}
 
 		// Re-read the live `Real life photos ( N / 16 )` count from `[data-testid="publish-real-pictures"]`.
-		if !opts.ReplaceCovers {
+		if !opts.ReplaceCovers && !opts.ReplaceRawFiles {
 			existingReal := readRealPhotoCount()
 			missingRels := SelectMissingRealPhotos(spec, existingReal)
 			if len(missingRels) > 0 {
@@ -1019,13 +1093,32 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		pubDeadline := time.Now().Add(18 * time.Second)
 		for time.Now().Before(pubDeadline) {
 			time.Sleep(800 * time.Millisecond)
-			// Confirm any publish confirmation dialog if MakerWorld presents one:
+			// Confirm any publish confirmation dialog (including MakerWorld's "Model Data Changed?" modal
+			// when replacing .3mf/.scad files on an already-published model):
+			noteJSON, _ := json.Marshal(strings.TrimSpace(opts.ChangelogNote))
 			_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const dlg = document.querySelector('[role="dialog"]');
+				if (dlg) {
+					const ta = dlg.querySelector('textarea');
+					if (ta && !ta.value.trim()) {
+						const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
+						if (setter) {
+							ta.focus();
+							setter.call(ta, %s || "Updated 3MF plates and OpenSCAD model geometry.");
+							ta.dispatchEvent(new Event("input", { bubbles: true }));
+							ta.dispatchEvent(new Event("change", { bubbles: true }));
+						}
+					}
+					const dlgBtn = Array.from(dlg.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.innerText || '').trim()) && !b.disabled);
+					if (dlgBtn) { dlgBtn.click(); return true; }
+				}
+				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.innerText || '').trim()) && !b.disabled);
+				if (btn) { btn.click(); return true; }
 				const find = %s;
 				const confirmBtn = find("^(Confirm|Continue|Publish Now|OK)$");
 				if (confirmBtn) { confirmBtn.click(); return true; }
 				return false;
-			})()`, findVisibleAction))
+			})()`, string(noteJSON), findVisibleAction))
 			u, _ := cdp.evalString(ctx, `window.location.href`)
 			if !strings.Contains(u, "/drafts/") && !strings.HasSuffix(u, "/edit") {
 				break

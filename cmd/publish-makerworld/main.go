@@ -219,6 +219,8 @@ func main() {
 	updateOnlyDesc := flag.Bool("description-only", false, "Only update Description + Title on an existing open/specified MakerWorld draft (skip re-uploading files)")
 	copyClipboard := flag.Bool("copy-clipboard", false, "Copy validated rich HTML (text/html + text/plain) to the system clipboard via Chrome CDP")
 	inspectDOM := flag.Bool("inspect", false, "Inspect the currently open MakerWorld tab over Chrome CDP")
+	replaceFiles := flag.Bool("replace-files", false, "Replace Raw Model Files (.3mf/.scad) on an existing draft or published model without touching covers or photos")
+	changelogNote := flag.String("changelog", "Updated 3MF plates and OpenSCAD model geometry.", "Update note submitted if MakerWorld prompts 'Model Data Changed?' when replacing files on a published model")
 	replaceCovers := flag.Bool("replace-covers", false, "Re-upload only 4:3 and 3:4 covers on an existing draft/model without re-uploading gallery or real-life photos")
 	replaceMedia := flag.Bool("replace-media", false, "Re-upload covers on an existing draft and top up any missing realLifePhotos up to spec count")
 	screenshotPath := flag.String("screenshot", "", "Optional PNG file path to capture a CDP screenshot after saving")
@@ -293,6 +295,8 @@ func main() {
 		CaseDir:         caseDir,
 		DescriptionHTML: descHTML,
 		DescriptionOnly: *updateOnlyDesc,
+		ReplaceRawFiles: *replaceFiles,
+		ChangelogNote:   *changelogNote,
 		ReplaceCovers:   *replaceCovers,
 		ReplaceMedia:    *replaceMedia,
 		Publish:         *publishNow,

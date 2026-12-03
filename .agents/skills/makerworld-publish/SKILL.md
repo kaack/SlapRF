@@ -103,6 +103,9 @@ go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -description-only
 # Copy validated rich HTML (text/html + text/plain) straight onto the desktop OS clipboard via CDP:
 go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -copy-clipboard
 
+# Replace ONLY Raw Model Files (.3mf/.scad) on an existing draft or published model after case.scad changes:
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-files -publish
+
 # Re-upload ONLY 4:3 and 3:4 covers on an existing draft/model without touching gallery or real-life photos:
 go run ./cmd/publish-makerworld -case seeed_xiao_esp32c5 -replace-covers
 
