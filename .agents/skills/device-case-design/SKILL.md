@@ -117,8 +117,9 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | USB-C opening | rounded rectangle `shell + 0.9` with `r = 0.8` (**not a stadium**: stadium ends clip the shell corners), plus an outer counterbore `12.0 x 5.6` deep enough that the receptacle face is flush with it so the plug seats fully |
 | Push buttons | U-slot cantilever in the lid: lever `3.4 x 8.0`, slots `0.6`, hinge toward the rear, thinned from the **underside** to `flex_t = 0.9` (prints without bridging when the lid is flipped); plunger post `d 2.2` tip -> `d 3.2` root, tip `0.15` above the cap |
 | LED windows | size to the LED, not to the eye: 0603/0402 SMD LEDs are ~1 mm, so `led_d = 1.0` at the underside with a small chamfer to `led_d_top = 1.4`. Keep `>= 0.8` mm web to lever slots and edges (a 2.2-3.0 mm hole between the button levers left a dangerously thin divider) |
-| Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, tab clearance `0.18`, lip gaps `tab_len + 2 x 0.25` |
-| Snap detent | **over-the-wall catch, no groove**: flexible tongue `9 x 14` (thinned to 1.0) in the lid rear carries a ridge `det_h = 0.8` below the lid (45° flanks, **0.4 mm flat tip**, no knife edges). It must exceed the lid's vertical play (about 0.3) plus print tolerance. The ridge rides up a 45° ramp on the rear wall's outer top edge, crosses the flat top and drops off the inner face, hooking behind the wall. **No play:** when closed, the ridge's rear 45° flank overlaps the wall's inner top corner by `det_pre = 0.2`, so the slightly flexed tongue wedges the lid forward against its front stop (`front_gap = 0.1`). No release chamfer on that corner: the 45° flank itself cams over it when you push the lid open. Keep the ridge about 11 mm from the tongue hinge (about 1% strain). `check_case.sh` proves it with `detent_holds` and `detent_preload`. The drop and closed checks use `lid(false)`, because the tongue flexes and the ridge preloads the corner on purpose. Put shallow thumb grip grooves on the rear of the tongue directly over the thick ridge base |
+| Lid tabs / grooves | 45° groove ceiling (supportless), groove depth `gd = 0.7`, outer vertical face `0.3`, base `tc = 0.18`, lid tab clearance `lid_tc = 0.12` (`0.12 mm`/side plate clearance), lip gaps `tab_len + 2 x 0.25` |
+| Side anti-rattle spring ribs | **outward-angled leaf-spring ribs (`rib_pre = 0.18 mm`/side)**: static inward-tapered clamp ribs leave `0.25-0.40 mm` lateral clearance so the closed lid rattles when shaken. Instead, angle `~1.15 mm`-thick compliant side ribs **outward** from the lid underside so their outer apex overlaps each inside base wall (`x = wall` and `x = out_w - wall`) by `rib_pre = 0.18 mm` (`0.36 mm` total preload), with `0.85 mm` bottom and Y-end 45° lead-in bevels for smooth drop-and-slide. Keep spring ribs clear of wall snap nubs over the full `slide_s` sweep. `check_case.sh` proves interference with `side_spring SNUG` while passing `lid(false, false)` to the rigid drop/closed checks |
+| Snap detent | **over-the-wall positive catch, no groove**: flexible tongue (`9.8-12.6 x 14`, thinned to `1.0`) in the lid rear carries a tall wedge (`lid_det_h = 1.05-1.35` below the lid, **45° front closing ramp**, **steeper ~60-63° rear locking flank** via `det_rear_run = 0.60-0.70`, `0.45 mm` flat tip). A shallow 45° rear flank with `det_h = 0.8` can cam open under finger push without lifting the tab — especially if the rear wall has a centered cutout/chamfer (such as an SMA hex socket). Span the tongue/wedge **wider than any centered rear-wall cutout** (for example `12.6 mm` wide on `WIFI6-KIT -sma` so `3.7 mm` on each side hooks full-height vertical wall) and preload the steeper rear flank onto the inner top corner by `lid_det_pre = 0.22-0.25` (`front_gap = 0.1`). `check_case.sh` proves it with `detent_holds` and `detent_preload`. Put shallow thumb grip grooves on the rear of the tongue directly over the thick ridge base |
 | Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) **computed dynamically at the exact midpoint** `(lever_end_y + tongue_start_y) / 2` so it is always equidistant between the button levers and the rear push/snap tab; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
 | Antenna bay (external FPC) | keep the bottom floor **flat** (no locating recess — lets the user stick the adhesive antenna anywhere on the floor and preserves full floor thickness). Keep the FPC **about 1.8-2 mm or more from PCB copper** (bay `2.0`). Vendor guides (Taoglas, Molex) say never on metal, 1-3 mm spacer minimum, 5-20 mm ideal. Rear coax gap `>= 3.5` mm so a 0.8 mm coax can bend from the IPEX on the board top down to the antenna (2.4 was too tight). Store the spare coax on top of the board, **at least 5 mm from the antenna pattern** |
 
@@ -210,8 +211,8 @@ half-wave, not by the board size.
 
 `check_case.sh` and `export_case.sh` `include` the case file and expect:
 
-- Modules `base()`, `lid(detent = true)` (local z = 0 at the lid underside, same XY frame as the base;
-  `lid(false)` omits flexing catch features for the drop-in check), `board()`
+- Modules `base()`, `lid(detent = true, spring = true)` (local z = 0 at the lid underside, same XY frame as the base;
+  `lid(false, false)` omits flexing catch and outward side-spring features for the rigid drop/closed collision checks), `board()`
   (colored mockup of the PCB plus every tall component, using measured heights).
 - Variables `slide_s`, `rb` (lid underside z), `pcb_x0`, `pcb_y0`, `pcb_z`, `pcb_wid`, `pcb_len`, `pcb_thick`,
   `out_w`, `out_l`, `wall`, `wall_r` (the detent check looks only at the rear-wall zone).
@@ -223,7 +224,7 @@ half-wave, not by the board size.
 
 ```bash
 S=.agents/skills/device-case-design/scripts
-$S/check_case.sh path/case.scad -D 'variant="U"'     # 5 x EMPTY + detent_holds HOLDS; repeat per variant
+$S/check_case.sh path/case.scad -D 'variant="U"'     # 5 x EMPTY + detent_holds HOLDS + detent_preload PRELOADED + side_spring SNUG
 ```
 
 - On COLLISION the script prints the bounding box of the overlap. Read it before changing

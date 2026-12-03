@@ -167,21 +167,40 @@ module d_plunger(p, usb_dir, z0, h_post) {
     }
 }
 
-tongue_w = 9; tongue_l = 14; tongue_t = 1.0;
-det_y = out_l - wall_r + det_pre - det_tip/2 - det_h;
+tongue_w = 9.8; tongue_l = 14; tongue_t = 1.0;
+lid_det_h = 1.05;
+det_rear_run = 0.60;
+det_front_run = 1.10;
+lid_det_pre = 0.22;
+lid_tc = 0.12;
+rib_pre = 0.18;
+det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
 lever_end_y = by(btn_l) - 1.6 + ll;
 tongue_y0 = out_l - tongue_l;
 vent_cy = (lever_end_y + tongue_y0) / 2;
 
-module lid(detent = true) {
+module wall_spring_rib(y0, y1, z_bot, spring = true) {
+    z_apex = z_bot + 0.70;
+    x_out = spring ? (wall - rib_pre) : (wall + 0.04);
+    hull() {
+        extrude_y(y0 + 0.8, y1 - 0.8)
+            polygon([[wall+0.30, 0.01], [x_out, z_apex], [wall+0.28, z_bot],
+                     [wall+1.05, z_bot], [wall+1.45, 0.01]]);
+        extrude_y(y0, y1)
+            polygon([[wall+0.30, 0.01], [wall+0.08, z_apex], [wall+0.28, z_bot],
+                     [wall+1.05, z_bot], [wall+1.45, 0.01]]);
+    }
+}
+
+module lid(detent = true, spring = true) {
     boss_bot = pcb_top + btn_cap_h + btn_gap - rb;
     h_post = lid_h - flex_t - boss_bot + 0.01;
     difference() {
         union() {
-            translate([wall+0.2, lid_y0, 0]) cube([in_w-0.4, out_l-lid_y0, lid_h]);
+            translate([wall+0.12, lid_y0, 0]) cube([in_w-0.24, out_l-lid_y0, lid_h]);
             both_sides() for (o = tab_offs)
                 extrude_y(lid_y0+o, lid_y0+o+tab_len)
-                    polygon([[wall-(gd-tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-tc-0.1], [wall-(gd-tc), gv-0.1]]);
+                    polygon([[wall-(gd-lid_tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-lid_tc-0.04], [wall-(gd-lid_tc), gv-0.04]]);
         }
         for (p = [btn_l, btn_r]) {
             translate([0, 0, -0.1]) linear_extrude(lid_h+0.2) lever_slots(p);
@@ -194,7 +213,7 @@ module lid(detent = true) {
             translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, tongue_y0, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
         translate([out_w/2-tongue_w/2, tongue_y0, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
         for (dy = [-1.2, 0, 1.2])
-            translate([out_w/2-3.5, det_y+dy-0.35, lid_h-0.3]) cube([7.0, 0.7, 0.45]);
+            translate([out_w/2-3.6, det_y+dy-0.35, lid_h-0.3]) cube([7.2, 0.7, 0.45]);
         // vent grille centered equidistantly between levers and rear push tab
         for (i = [0:vent_n-1])
             translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, vent_cy, -0.1])
@@ -204,12 +223,17 @@ module lid(detent = true) {
     d_plunger(btn_l, +1, boss_bot, h_post);
     d_plunger(btn_r, -1, boss_bot, h_post);
     rt = lid_h - tongue_t + 0.01;
-    if (detent) extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
-        polygon([[det_y-det_tip/2-det_h-rt, rt], [det_y+det_tip/2+det_h+rt, rt],
-                 [det_y+det_tip/2, -det_h], [det_y-det_tip/2, -det_h]]);
-    // PCB clamp ribs over mid-board castellated pads (clear of shield, vent slots, and snap nubs)
-    both_sides() extrude_y(pcb_y0+9.0, pcb_y0+13.8)
-        polygon([[pcb_x0+0.25, pcb_top-rb], [pcb_x0+1.15, pcb_top-rb], [pcb_x0+1.9, 0.01], [pcb_x0+0.05, 0.01]]);
+    r_scale = 1 + rt / lid_det_h;
+    if (detent) extrude_x(out_w/2-tongue_w/2+0.2, out_w/2+tongue_w/2-0.2)
+        polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
+                 [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
+    // PCB clamp ribs over mid-board pads + outward-angled wall-spring ribs (mid & rear bay)
+    both_sides() {
+        extrude_y(pcb_y0+9.0, pcb_y0+13.8)
+            polygon([[pcb_x0+0.25, pcb_top-rb], [pcb_x0+1.15, pcb_top-rb], [pcb_x0+1.9, 0.01], [pcb_x0+0.05, 0.01]]);
+        wall_spring_rib(pcb_y0+9.0, pcb_y0+13.8, (pcb_top+1.15)-rb, spring);
+        wall_spring_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
+    }
 }
 
 // ---------- board mockup ----------

@@ -172,20 +172,40 @@ module led_hole(p) {
     translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
 }
 
-tongue_w = 9; tongue_l = 14;   // ridge sits ~11 mm from the hinge: 0.8 mm lift at ~1% strain
+tongue_w = 10.2; tongue_l = 14;
 tongue_t = 1.0;
-det_y = out_l - wall_r + det_pre - det_tip/2 - det_h;   // ridge centre when closed
+lid_det_h = 1.05;               // taller positive-catch wedge (base() keeps det_h = 0.8 untouched!)
+det_rear_run = 0.60;            // ~60 deg steep locking face
+det_front_run = 1.10;
+lid_det_pre = 0.22;
+lid_tc = 0.12;
+rib_pre = 0.18;                 // outward wall preload per side (0.36 mm total -> zero lid rattle)
+det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
 
-module lid(detent = true) {   // checks call lid(false) where the tongue would flex
+module spring_clamp_rib(y0, y1, spring = true) {
+    z_bot = pcb_top - rb;
+    z_apex = z_bot + 0.85;
+    x_out = spring ? (wall - rib_pre) : (wall + 0.04);
+    hull() {
+        extrude_y(y0 + 0.85, y1 - 0.85)
+            polygon([[wall+0.30, 0.01], [x_out, z_apex], [pcb_x0+0.15, z_bot],
+                     [pcb_x0+1.15, z_bot], [pcb_x0+1.65, 0.01]]);
+        extrude_y(y0, y1)
+            polygon([[wall+0.30, 0.01], [wall+0.08, z_apex], [pcb_x0+0.20, z_bot],
+                     [pcb_x0+1.15, z_bot], [pcb_x0+1.65, 0.01]]);
+    }
+}
+
+module lid(detent = true, spring = true) {
     boss_bot = pcb_top + btn_cap_h + 0.15 - rb;
     difference() {
         union() {
-            translate([wall+0.2, lid_y0, 0]) cube([in_w-0.4, out_l-lid_y0, lid_h]);
+            translate([wall+0.12, lid_y0, 0]) cube([in_w-0.24, out_l-lid_y0, lid_h]);
             // side tabs
             both_sides() for (o = tab_offs)
                 extrude_y(lid_y0+o, lid_y0+o+tab_len)
-                    polygon([[wall-(gd-tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-tc-0.1],
-                             [wall-(gd-tc), gv-0.1]]);
+                    polygon([[wall-(gd-lid_tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-lid_tc-0.04],
+                             [wall-(gd-lid_tc), gv-0.04]]);
         }
         // button levers: U slots + underside thinning
         for (p = [btn_l, btn_r]) {
@@ -201,7 +221,7 @@ module lid(detent = true) {   // checks call lid(false) where the tongue would f
         translate([out_w/2-tongue_w/2, out_l-tongue_l, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
         // thumb grip grooves on the rear push/snap tab (over the thick ridge zone)
         for (dy = [-1.2, 0, 1.2])
-            translate([out_w/2-3.5, det_y+dy-0.35, lid_h-0.3]) cube([7.0, 0.7, 0.45]);
+            translate([out_w/2-3.8, det_y+dy-0.35, lid_h-0.3]) cube([7.6, 0.7, 0.45]);
         // vent grille: vertical stadium slots centered equidistantly between levers and push tab
         lever_end_y = by(btn_l) - 1.6 + 8.0;
         tongue_start_y = out_l - tongue_l;
@@ -214,17 +234,14 @@ module lid(detent = true) {   // checks call lid(false) where the tongue would f
     for (p = [btn_l, btn_r])
         translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=3.2, h=lid_h-flex_t-boss_bot+0.01); // wide root
     // detent ridge under tongue
-    // 45 deg flanks, flat tip, fused into the tongue underside
     rt = lid_h - tongue_t + 0.01;
-    if (detent) extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
-        polygon([[det_y-det_tip/2-det_h-rt, rt], [det_y+det_tip/2+det_h+rt, rt],
-                 [det_y+det_tip/2, -det_h], [det_y-det_tip/2, -det_h]]);
-    // PCB clamp ribs (press on edge pads only). Tapered buttress section: 1.0 mm contact tip,
-    // ~2.8 mm wide root fused to the lid, so side loads do not snap them at a layer line.
-    both_sides() for (seg = [[9, 15], [25, 31], [39, 47]])
-        extrude_y(pcb_y0+seg[0], pcb_y0+seg[1])
-            polygon([[pcb_x0+0.3, pcb_top-rb], [pcb_x0+1.3, pcb_top-rb],
-                     [pcb_x0+2.8, 0.01], [pcb_x0+0.05, 0.01]]);
+    r_scale = 1 + rt / lid_det_h;
+    if (detent) extrude_x(out_w/2-tongue_w/2+0.2, out_w/2+tongue_w/2-0.2)
+        polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
+                 [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
+    // outward-angled spring-clamp ribs (clear of snap nubs at y = 18..22 and 33..37)
+    both_sides() for (seg = [[9.0, 15.0], [24.5, 30.0], [39.5, 46.5]])
+        spring_clamp_rib(pcb_y0+seg[0], pcb_y0+seg[1], spring);
 }
 
 // ---------- board mockup ----------
