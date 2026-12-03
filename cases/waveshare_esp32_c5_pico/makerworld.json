@@ -18,14 +18,17 @@
     "case.scad"
   ],
   "openSource": true,
-  "cover4x3": "images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png",
+  "cover4x3": "photos/c5-pico-u-print-cover-4x3.jpg",
+  "cover3x4": "photos/c5-pico-u-print-open.jpg",
   "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-u-open.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-u-plate.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-u-top.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png"
   ],
-  "realLifePhotos": [],
-  "draftId": "10921759",
-  "modelUrl": ""
+  "realLifePhotos": [
+    "photos/c5-pico-u-print-open.jpg"
+  ],
+  "draftId": "10921759"
 }

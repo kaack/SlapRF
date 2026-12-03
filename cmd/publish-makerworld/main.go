@@ -44,6 +44,7 @@ type MakerWorldSpec struct {
 	RawModelFiles       []string `json:"rawModelFiles"`
 	OpenSource          bool     `json:"openSource"`
 	Cover4x3            string   `json:"cover4x3"`
+	Cover3x4            string   `json:"cover3x4,omitempty"`
 	ModelPictures       []string `json:"modelPictures"`
 	RealLifePhotos      []string `json:"realLifePhotos"`
 	DraftID             string   `json:"draftId,omitempty"`
@@ -132,6 +133,11 @@ func LoadAndValidateSpec(caseDir string) (MakerWorldSpec, string, error) {
 	if err := checkRelFile(spec.Cover4x3, "cover4x3"); err != nil {
 		return spec, "", err
 	}
+	if strings.TrimSpace(spec.Cover3x4) != "" {
+		if err := checkRelFile(spec.Cover3x4, "cover3x4"); err != nil {
+			return spec, "", err
+		}
+	}
 	for _, f := range spec.ModelPictures {
 		if err := checkRelFile(f, "modelPictures"); err != nil {
 			return spec, "", err
@@ -212,7 +218,9 @@ func main() {
 	draftOverride := flag.String("draft", "", "Override MakerWorld draft ID to update an existing draft")
 	updateOnlyDesc := flag.Bool("description-only", false, "Only update Description + Title on an existing open/specified MakerWorld draft (skip re-uploading files)")
 	copyClipboard := flag.Bool("copy-clipboard", false, "Copy validated rich HTML (text/html + text/plain) to the system clipboard via Chrome CDP")
+	inspectDOM := flag.Bool("inspect", false, "Inspect the currently open MakerWorld tab over Chrome CDP")
 	replaceMedia := flag.Bool("replace-media", false, "Re-upload cover and modelPictures even when editing an existing draft")
+	screenshotPath := flag.String("screenshot", "", "Optional PNG file path to capture a CDP screenshot after saving")
 	publishNow := flag.Bool("publish", false, "Click Publish after saving (requires >= 3 realLifePhotos)")
 	dryRun := flag.Bool("dry-run", false, "Validate makerworld.json, assets, and rich HTML offline without connecting to Chrome")
 	flag.Parse()
@@ -223,9 +231,17 @@ func main() {
 			fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
 			os.Exit(1)
 		}
-		if strings.TrimSpace(*caseID) == "" {
+		if strings.TrimSpace(*caseID) == "" && !*inspectDOM {
 			return
 		}
+	}
+
+	if *inspectDOM {
+		if err := InspectMakerWorldOverCDP(*cdpURL); err != nil {
+			fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	if strings.TrimSpace(*caseID) == "" {
@@ -278,6 +294,7 @@ func main() {
 		DescriptionOnly: *updateOnlyDesc,
 		ReplaceMedia:    *replaceMedia,
 		Publish:         *publishNow,
+		ScreenshotPath:  *screenshotPath,
 	}
 	updatedSpec, err := ExecuteMakerWorldOverCDP(spec, opts)
 	if err != nil {

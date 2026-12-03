@@ -25,6 +25,7 @@ type PublishOptions struct {
 	DescriptionOnly bool
 	ReplaceMedia    bool
 	Publish         bool
+	ScreenshotPath  string
 }
 
 // LaunchVisibleChromeWithCDP spawns a regular desktop Chrome window with remote debugging on `port`
@@ -487,6 +488,53 @@ func CopyRichHTMLToClipboardOverCDP(cdpEndpoint, descHTML string) error {
 	return nil
 }
 
+// InspectMakerWorldOverCDP dumps a structured JSON snapshot of the active MakerWorld page over CDP.
+func InspectMakerWorldOverCDP(cdpEndpoint string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cdp, _, err := connectMakerWorldCDP(ctx, cdpEndpoint)
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	out, err := cdp.evalValue(ctx, `(() => {
+		const fileInputs = Array.from(document.querySelectorAll('input[type="file"]')).map((inp, idx) => {
+			let p = inp.parentElement;
+			let label = "";
+			for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+				const t = (p.innerText || "").trim().replace(/\s+/g, " ");
+				if (t.length > 0 && t.length < 220) label = t;
+			}
+			return { idx, accept: inp.accept, multiple: inp.multiple, context: label };
+		});
+		const ed = document.querySelector('.ck-editor__editable[contenteditable="true"], [contenteditable="true"]');
+		const rawNames = Array.from(document.querySelectorAll('input[type="text"], span, div'))
+			.map(el => (el.value || (el.children?.length === 0 ? el.textContent : "") || "").trim())
+			.filter(t => /\.(3mf|scad|stl|step)$/i.test(t) || /slaprf-case|pico/i.test(t))
+			.slice(0, 20);
+		const imgs = Array.from(document.querySelectorAll('img')).map(im => ({ src: im.src.slice(0, 120), w: im.naturalWidth, h: im.naturalHeight })).filter(im => im.src.includes("makerworld") || im.src.startsWith("blob:") || im.src.startsWith("https://"));
+		return {
+			url: location.href,
+			title: document.title,
+			rawNames,
+			imgCount: imgs.length,
+			imgs: imgs.slice(0, 15),
+			buttons: Array.from(document.querySelectorAll('button')).map(b => ({ text: (b.innerText || "").trim(), disabled: b.disabled })).filter(b => b.text),
+			fileInputs,
+			hasCkEditor: Boolean(ed),
+			hasCkInstance: Boolean(ed && ed.ckeditorInstance),
+			editorHTMLSample: ed ? ed.innerHTML.slice(0, 500) : "",
+		};
+	})()`)
+	if err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(out, "", "  ")
+	fmt.Println(string(b))
+	return nil
+}
+
 // ExecuteMakerWorldOverCDP creates or updates a MakerWorld model draft (and optionally publishes it)
 // using direct Chrome DevTools Protocol commands against a persistent logged-in Chrome window.
 func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWorldSpec, error) {
@@ -565,11 +613,11 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		}
 	}
 
-	// Wait for the Draft Edit form (`.ProseMirror` description editor) to mount.
+	// Wait for the Draft Edit form (CKEditor 5 `.ck-editor__editable` description editor) to mount.
 	deadline := time.Now().Add(20 * time.Second)
 	editorReady := false
 	for time.Now().Before(deadline) {
-		if cdp.evalBool(ctx, `Boolean(document.querySelector('.ProseMirror[contenteditable="true"], [contenteditable="true"]'))`) {
+		if cdp.evalBool(ctx, `Boolean(document.querySelector('.ck-editor__editable[contenteditable="true"], [contenteditable="true"]'))`) {
 			editorReady = true
 			break
 		}
@@ -579,51 +627,129 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		return spec, fmt.Errorf("timed out waiting for MakerWorld draft editor at %s", targetURL)
 	}
 
-	// Step 2: Upload 4:3 cover, gallery renders, and real-life photos if new draft or -replace-media.
-	if !opts.DescriptionOnly && (!isExistingDraft || opts.ReplaceMedia) {
-		coverAbs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover4x3})
-		if err != nil {
-			return spec, err
-		}
-		if err := cdp.setFilesOnJSInput(ctx, `(() => {
-			const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-			return inputs[0] || null;
-		})()`, coverAbs); err == nil {
-			time.Sleep(2200 * time.Millisecond)
-			// Confirm 4:3 crop dialog if opened.
-			_ = cdp.evalBool(ctx, `(() => {
-				const dlg = document.querySelector('[role="dialog"]');
-				if (!dlg) return false;
-				const submit = Array.from(dlg.querySelectorAll('button')).find(b => /Submit|Confirm|Save|OK/i.test(b.textContent || ''));
+	// Dismiss cookie banner if present so buttons/editors are unobstructed.
+	_ = cdp.evalBool(ctx, `(() => {
+		const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Reject All|Accept All)$/i.test((b.innerText || '').trim()));
+		if (btn) { btn.click(); return true; }
+		return false;
+	})()`)
+
+	findVisibleAction := `(pattern) => {
+		const re = new RegExp(pattern, "i");
+		const candidates = Array.from(document.querySelectorAll('button, [role="button"], div, span'));
+		return candidates.find(el => {
+			if (el.getClientRects().length === 0) return false;
+			if (el.disabled) return false;
+			const direct = (el.textContent || '').trim();
+			if (!re.test(direct)) return false;
+			// Prefer leaf-most interactive element matching the label:
+			const hasMatchingChild = Array.from(el.children || []).some(ch => re.test((ch.textContent || '').trim()));
+			return !hasMatchingChild;
+		}) || null;
+	}`
+
+	confirmCropModal := func() {
+		waitUntil := time.Now().Add(8 * time.Second)
+		clickedSubmit := false
+		for time.Now().Before(waitUntil) {
+			if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const find = %s;
+				const submit = find("^(Submit|Confirm)$");
 				if (submit) { submit.click(); return true; }
 				return false;
-			})()`)
-			time.Sleep(1800 * time.Millisecond)
+			})()`, findVisibleAction)) {
+				clickedSubmit = true
+				break
+			}
+			time.Sleep(350 * time.Millisecond)
+		}
+		if clickedSubmit {
+			closeUntil := time.Now().Add(6 * time.Second)
+			for time.Now().Before(closeUntil) {
+				stillOpen := cdp.evalBool(ctx, fmt.Sprintf(`Boolean((%s)("^(Submit|Confirm)$"))`, findVisibleAction))
+				if !stillOpen {
+					break
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
+			time.Sleep(800 * time.Millisecond)
+		}
+	}
+	// Close any leftover open crop modal before proceeding.
+	confirmCropModal()
+
+	// Step 2: Upload 4:3 cover, 3:4 cover, real-life photos, and gallery renders.
+	if !opts.DescriptionOnly {
+		if !isExistingDraft || opts.ReplaceMedia {
+			coverAbs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover4x3})
+			if err != nil {
+				return spec, err
+			}
+			if err := cdp.setFilesOnJSInput(ctx, `(() => {
+				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+				return inputs[0] || null;
+			})()`, coverAbs); err == nil {
+				fmt.Printf("[publish-makerworld] Uploaded 4:3 cover (%s)\n", spec.Cover4x3)
+				confirmCropModal()
+			}
+
+			if strings.TrimSpace(spec.Cover3x4) != "" {
+				c34Abs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover3x4})
+				if err != nil {
+					return spec, err
+				}
+				if err := cdp.setFilesOnJSInput(ctx, `(() => {
+					const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+					return inputs[1] || null;
+				})()`, c34Abs); err == nil {
+					fmt.Printf("[publish-makerworld] Uploaded 3:4 cover (%s)\n", spec.Cover3x4)
+					confirmCropModal()
+				}
+			}
 		}
 
-		if len(spec.RealLifePhotos) > 0 {
+		// Upload Real life photos if new draft, -replace-media, or current draft still shows `( 0 / 16 )`.
+		hasZeroRealPhotos := cdp.evalBool(ctx, `/Real life photos\s*\(\s*0\s*\//i.test(document.body.innerText)`)
+		if len(spec.RealLifePhotos) > 0 && (!isExistingDraft || opts.ReplaceMedia || hasZeroRealPhotos) {
 			realAbs, err := resolveAbsFiles(opts.CaseDir, spec.RealLifePhotos)
 			if err != nil {
 				return spec, err
 			}
-			_ = cdp.setFilesOnJSInput(ctx, `(() => {
-				const sec = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /Real life photos/i.test(el.textContent || ''));
-				const box = sec ? sec.parentElement?.parentElement : null;
-				return box ? box.querySelector('input[type="file"]') : null;
-			})()`, realAbs)
-			time.Sleep(3500 * time.Millisecond)
+			if err := cdp.setFilesOnJSInput(ctx, `(() => {
+				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+				return inputs.find(inp => {
+					let p = inp.parentElement;
+					for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+						const t = (p.innerText || '');
+						if (/Real life photos/i.test(t) && !/Model Pictures/i.test(t)) return true;
+					}
+					return false;
+				}) || null;
+			})()`, realAbs); err == nil {
+				fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s)\n", len(realAbs))
+				time.Sleep(4 * time.Second)
+			}
 		}
 
-		if len(spec.ModelPictures) > 0 {
+		if len(spec.ModelPictures) > 0 && !isExistingDraft {
 			picAbs, err := resolveAbsFiles(opts.CaseDir, spec.ModelPictures)
 			if err != nil {
 				return spec, err
 			}
-			_ = cdp.setFilesOnJSInput(ctx, `(() => {
+			if err := cdp.setFilesOnJSInput(ctx, `(() => {
 				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-				return inputs[inputs.length - 1] || null;
-			})()`, picAbs)
-			time.Sleep(3500 * time.Millisecond)
+				return inputs.find(inp => {
+					let p = inp.parentElement;
+					for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+						const t = (p.innerText || '');
+						if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) return true;
+					}
+					return false;
+				}) || null;
+			})()`, picAbs); err == nil {
+				fmt.Printf("[publish-makerworld] Uploaded %d model picture(s)\n", len(picAbs))
+				time.Sleep(4 * time.Second)
+			}
 		}
 	}
 
@@ -640,14 +766,14 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		return true;
 	})()`, string(titleJSON)))
 
-	// Step 4: Paste formatted rich HTML into MakerWorld's ProseMirror Description editor.
+	// Step 4: Set formatted rich HTML in MakerWorld's CKEditor 5 Description editor.
 	pasteRes, err := cdp.evalValue(ctx, RichHTMLPasteJS(opts.DescriptionHTML))
 	if err != nil {
 		return spec, fmt.Errorf("paste rich HTML description: %w", err)
 	}
 	resBytes, _ := json.Marshal(pasteRes)
 	fmt.Printf("[publish-makerworld] Rich HTML description applied: %s\n", string(resBytes))
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(800 * time.Millisecond)
 
 	// Step 5: Save to draft (or Publish when explicitly requested).
 	btnPattern := "Save to draft"
@@ -665,7 +791,26 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	if !clicked {
 		return spec, fmt.Errorf("could not find enabled %q button on page", btnPattern)
 	}
-	time.Sleep(3 * time.Second)
+	time.Sleep(3500 * time.Millisecond)
+
+	if strings.TrimSpace(opts.ScreenshotPath) != "" {
+		_ = cdp.evalBool(ctx, `(() => {
+			const ed = document.querySelector('.ck-editor__editable[contenteditable="true"], [contenteditable="true"]');
+			if (ed) ed.scrollIntoView({ block: "center" });
+			return true;
+		})()`)
+		time.Sleep(400 * time.Millisecond)
+		if rawShot, shotErr := cdp.call(ctx, "Page.captureScreenshot", map[string]any{"format": "png"}); shotErr == nil {
+			var parsed struct {
+				Data []byte `json:"data"`
+			}
+			if json.Unmarshal(rawShot, &parsed) == nil && len(parsed.Data) > 0 {
+				_ = os.MkdirAll(filepath.Dir(opts.ScreenshotPath), 0o755)
+				_ = os.WriteFile(opts.ScreenshotPath, parsed.Data, 0o644)
+				fmt.Printf("[publish-makerworld] Saved CDP screenshot to %s\n", opts.ScreenshotPath)
+			}
+		}
+	}
 
 	finalURL, _ := cdp.evalString(ctx, `window.location.href`)
 	if m := draftIDRegex.FindStringSubmatch(finalURL); len(m) == 2 {
