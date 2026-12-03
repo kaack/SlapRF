@@ -1,5 +1,7 @@
 # Waveshare ESP32-C5-WIFI6-KIT Case
 
+Published on MakerWorld: **[Waveshare ESP32-C5-WIFI6-KIT Slim & SMA Snap Case (#3736027)](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)**
+
 ![Assembled case (SMA pigtail variant)](./images/slaprf-case-waveshare-esp32-c5-wifi6-kit-sma-assembled.png)
 
 | File | Antenna / Variant | Size (W x L x H) |

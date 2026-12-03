@@ -124,6 +124,7 @@ Each supported `ESP32-C5` board has a custom two-part snap-lid case (`cases/`) s
 | **Waveshare ESP32-C5-Zero** | `23.8 x 44.8 x 9.9 mm` | **[MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)** · [`cases/waveshare_esp32_c5_zero`](cases/waveshare_esp32_c5_zero) |
 | **Waveshare ESP32-C5-MINI-KIT (-U)** | `24.6 x 52.6 x 9.4 mm` | **[MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_mini_kit`](cases/waveshare_esp32_c5_mini_kit) |
 | **Waveshare ESP32-C5-Pico (-U)** | `24.6 x 58.3 x 10.9 mm` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
+| **Waveshare ESP32-C5-WIFI6-KIT (-U)** | `29.0 x 67.6 x 10.8 mm` (`slim`) / `29.0 x 79.0 x 11.35 mm` (`-sma`) | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
 
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Bill of materials, antenna installation, 3D-printable cases, and track placement.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.

@@ -12,7 +12,7 @@ Browse real print photos and download published `.3mf` plates on MakerWorld in t
 | Seeed Studio XIAO ESP32-C5 | single (included 40 x 20 mm U.FL FPC antenna inside) | 23.8 x 44.8 x 9.7 mm | [seeed_xiao_esp32c5/](./seeed_xiao_esp32c5/) | [MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case) |
 | Waveshare ESP32-C5-Zero | unified (supports both onboard ceramic & external IPEX-1 40 x 20 mm FPC sticker inside) | 23.8 x 44.8 x 9.9 mm | [waveshare_esp32_c5_zero/](./waveshare_esp32_c5_zero/) | [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case) |
 | Waveshare ESP32-C5-MINI-KIT | unified (supports both `-U` `OA-FW4810` 48 x 10 mm FPC sticker inside & `5.75 mm` PCB-antenna overhang) | 24.6 x 52.6 x 9.4 mm | [waveshare_esp32_c5_mini_kit/](./waveshare_esp32_c5_mini_kit/) | [MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case) |
-| Waveshare ESP32-C5-WIFI6-KIT | `slim` (PCB antenna or under-board FPC sticker), `-sma` (`U.FL -> RP-SMA` pigtail via reinforced rear hex tunnel) | 29.0 x 67.6 x 10.8 mm (`slim`), 29.0 x 79.0 x 11.35 mm (`-sma`) | [waveshare_esp32_c5_wifi6_kit/](./waveshare_esp32_c5_wifi6_kit/) | - |
+| Waveshare ESP32-C5-WIFI6-KIT | `slim` (PCB antenna or under-board FPC sticker), `-sma` (`U.FL -> RP-SMA` pigtail via reinforced rear hex tunnel) | 29.0 x 67.6 x 10.8 mm (`slim`), 29.0 x 79.0 x 11.35 mm (`-sma`) | [waveshare_esp32_c5_wifi6_kit/](./waveshare_esp32_c5_wifi6_kit/) | [MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case) |
 
 ## Print
 
