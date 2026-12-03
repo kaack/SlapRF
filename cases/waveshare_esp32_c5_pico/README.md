@@ -11,8 +11,8 @@
 
 - **Board cradle**: side ledges under the edge pads, wedge snap clips, the USB-C opening holds the
   front, solid rear stop blocks. Ribs under the lid press lightly on the edge pads.
-- **Antenna (Pico-U)**: the 47.5 x 10 mm sticker antenna sits in a 0.25 mm floor recess about
-  2 mm under the PCB. The coax bends down through a 3.5 mm gap behind the module.
+- **Antenna (Pico-U)**: the 47.5 x 10 mm sticker antenna sticks onto the flat floor about
+  1.8 mm under the PCB. The coax bends down through a 3.5 mm gap behind the module.
 - **Lid**: lower it straight down 2.4 mm behind its closed position (press the rear down so the
   tongue flexes over the rear wall), then slide it forward. The tongue's 0.8 mm ridge crosses the
   rear wall and clicks down behind its inner face. To open, push the grip grooves backward firmly.
@@ -23,7 +23,7 @@
 
 ## Assembly
 
-1. Peel the sticker antenna and press it into the floor recess.
+1. Peel the sticker antenna and press it onto the flat bottom floor.
 2. Route the coax up through the rear gap and plug it into the module IPEX connector. Coil the
    spare cable on top of the board, not next to the antenna (antenna makers recommend keeping
    the coax at least 5 mm from the antenna pattern).

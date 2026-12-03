@@ -2,7 +2,7 @@
 // Reference case for .agents/skills/device-case-design (follows its "case contract").
 // Rebuild 3MF + previews: cases/build.sh waveshare_esp32_c5_pico
 //  - PCB drop-in cradle: side ledges + snap nubs + front USB bezel + rear stop posts + lid clamp ribs
-//  - Pico-U: FPC sticker antenna in a floor recess ~1.15 mm under the PCB, rear coax wrap gap
+//  - Pico-U: FPC sticker antenna sticks onto flat floor ~2 mm under the PCB, rear coax wrap gap
 //  - Drop-and-slide lid (2.4 mm travel) with clicking rear detent tongue
 //  - Print-in-place button levers + LED windows (XY from Waveshare orthographic size drawing,
 //    heights caliper-measured from the PCB bottom surface on a real board, 2026-12)
@@ -52,9 +52,8 @@ vent_y = 32.0;          // grille centre, board Y (between the clamp-rib segment
 floor_h = 1.0;
 ant_bay_h_u = 2.0;      // U: PCB bottom -> floor. FPC sits ~2 mm under the PCB copper (vendor guides: >= 1-3 mm spacer); coax is NOT stored here
 under_gap_pcb = 0.6;    // PCB variant: small air gap under board (bottom side is flat)
-ant_l = 47.5;           // measured FPC antenna length
+ant_l = 47.5;           // measured FPC antenna length (for board mockup)
 ant_w = 10.0;
-ant_recess = 0.25;
 cable_gap = 3.5;        // U: rear gap for the IPEX coax to bend from the board top down to the antenna (2.4 was too tight on the first print)
 pcb_ant_overhang = 5.85;// PCB variant: module antenna sticks out past board end
 pcb_ant_w = 15.4;       // PCB variant: module/antenna width (centered)
@@ -121,10 +120,6 @@ module base() {
         translate([wall+ledge_w, wall, floor_h]) cube([in_w-2*ledge_w, cav_l, ant_bay_h+0.01]);
         // rear coax gap, full width, down to floor
         translate([wall, wall+in_l_pcb, floor_h]) cube([in_w, rear_gap, 20]);
-        // antenna locating recess (U only)
-        if (is_u)
-            translate([out_w/2-(ant_w+0.6)/2, wall+(cav_l-ant_l-0.6)/2, floor_h-ant_recess])
-                cube([ant_w+0.6, ant_l+0.6, ant_recess+0.01]);
 
         // lid space (rear wall top is lowered to rb so lid can overhang it)
         translate([wall, wall, rb]) cube([in_w, out_l, 10]);
@@ -245,7 +240,7 @@ module board() {
     if (is_u) {
         color("lightgray") translate([out_w/2-6.6, pcb_y0+pcb_len-15.4, pcb_top]) cube([13.2, 15.4, 2.2]); // shield measured 3.7 from PCB bottom
         color("gold") translate([pcb_x0+17, pcb_y0+48.5, pcb_top]) cylinder(d=2.0, h=2.0); // IPEX plug top measured 3.5 from PCB bottom
-        color([0.85, 0.6, 0.2]) translate([out_w/2-ant_w/2, wall+(cav_l-ant_l)/2, floor_h-ant_recess+0.02]) cube([ant_w, ant_l, 0.2]);
+        color([0.85, 0.6, 0.2]) translate([out_w/2-ant_w/2, wall+(cav_l-ant_l)/2, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
     } else {
         color("lightgray") translate([out_w/2-pcb_ant_w/2, pcb_y0+35.6, pcb_top]) cube([pcb_ant_w, 15.4, 2.2]);
         color([0.1, 0.25, 0.1]) translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len, pcb_top]) cube([pcb_ant_w, pcb_ant_overhang, 0.8]);
