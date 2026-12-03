@@ -122,6 +122,24 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) **computed dynamically at the exact midpoint** `(lever_end_y + tongue_start_y) / 2` so it is always equidistant between the button levers and the rear push/snap tab; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
 | Antenna bay (external FPC) | keep the bottom floor **flat** (no locating recess — lets the user stick the adhesive antenna anywhere on the floor and preserves full floor thickness). Keep the FPC **about 1.8-2 mm or more from PCB copper** (bay `2.0`). Vendor guides (Taoglas, Molex) say never on metal, 1-3 mm spacer minimum, 5-20 mm ideal. Rear coax gap `>= 3.5` mm so a 0.8 mm coax can bend from the IPEX on the board top down to the antenna (2.4 was too tight). Store the spare coax on top of the board, **at least 5 mm from the antenna pattern** |
 
+### Layout adaptations (learned on the XIAO ESP32-C5)
+
+- **Antenna larger than the board:** size the cavity to `max(board, antenna)`. Support the board
+  on cantilever ledges from the side walls with a **45° underside**, and make the bay tall enough
+  (`ant_bay_h >= ledge protrusion`) that the antenna edges slide under the chamfers. Put the
+  antenna's raised feed joint in the open bay beyond the board footprint.
+- **Buttons at the rear board edge:** hinge the levers toward the front (free end just behind the
+  button). The plunger sweep during drop-and-slide then goes over the open rear bay.
+- **LEDs right at the front edge:** let the lid overhang the inner part of the front wall
+  (`lid_over`) so the LED windows keep at least 0.8 mm of plastic to the lid edge.
+- **Shield or tall parts near the board edge:** narrow the clamp-rib buttress so its root stays
+  over the edge pads, and keep snap nubs out of the ribs' swept range (closed position to closed
+  position + `slide_s`).
+- **USB-C overhang longer than the wall:** thicken the front wall (`wall_f`) so the shell face ends
+  about flush.
+- **Single-variant cases:** still give `variants.tsv` one harmless `-D` assignment (for example
+  `variant="std"`). Never put `part=` there, because it overrides the scripts' `part="none"`.
+
 ### Design for FDM layer strength (apply to every feature)
 
 FDM parts are weakest **between layers** (along print Z): a thin feature standing up from the bed
