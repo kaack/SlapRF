@@ -349,6 +349,7 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ensureLinuxEthernetLinkLocalFallback(ctx)
 	conn, err := net.ListenPacket("udp4", ":0")
 	if err != nil {
 		return nil, "", err
