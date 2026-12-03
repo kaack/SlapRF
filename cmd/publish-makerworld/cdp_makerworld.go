@@ -625,13 +625,27 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		targetURL = fmt.Sprintf("https://makerworld.com/en/my/models/drafts/%s/edit", strings.TrimSpace(spec.DraftID))
 	}
 
+	// Wake Blink's compositor on background tabs without calling Page.bringToFront (so we never steal
+	// tab focus from the user while preventing Chromium from freezing requestAnimationFrame / uploads).
+	pumpCompositor := func() {
+		_, _ = cdp.call(ctx, "Page.captureScreenshot", map[string]any{
+			"format":  "jpeg",
+			"quality": 5,
+		})
+	}
+
 	curURL, _ := cdp.evalString(ctx, `window.location.href`)
 	if !strings.Contains(curURL, targetURL) {
 		fmt.Printf("[publish-makerworld] Navigating to %s ...\n", targetURL)
 		if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": targetURL}); err != nil {
 			return spec, err
 		}
-		time.Sleep(3500 * time.Millisecond)
+		time.Sleep(2000 * time.Millisecond)
+		pumpCompositor()
+		time.Sleep(1800 * time.Millisecond)
+		pumpCompositor()
+	} else {
+		pumpCompositor()
 	}
 
 	// Verify login state & ensure no Cloudflare challenge is blocking.
@@ -758,70 +772,118 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		if err != nil {
 			return spec, err
 		}
-		countOldRaw := func() int {
-			s, _ := cdp.evalString(ctx, `(() => {
-				const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
-				const sec = hdr ? hdr.parentElement?.parentElement : null;
-				return sec ? String(sec.querySelectorAll('[data-testid="DeleteOutlinedIcon"]').length) : "0";
-			})()`)
-			var n int
-			_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
-			return n
+		readRawDragIDs := func() []string {
+			pumpCompositor()
+			val, evalErr := cdp.evalValue(ctx, `Array.from(document.querySelectorAll('[data-rbd-draggable-id]'))
+				.filter(el => el.querySelectorAll('[data-rbd-draggable-id]').length === 0 && el.querySelector('[data-testid="DeleteOutlinedIcon"]'))
+				.map(el => el.getAttribute('data-rbd-draggable-id') || '')
+				.filter(Boolean)`)
+			if evalErr != nil {
+				return nil
+			}
+			arr, _ := val.([]any)
+			ids := make([]string, 0, len(arr))
+			for _, v := range arr {
+				if s, ok := v.(string); ok && s != "" {
+					ids = append(ids, s)
+				}
+			}
+			return ids
 		}
-		oldN := countOldRaw()
-		// Mark existing rows as stale BEFORE uploading so we delete ONLY the stale rows regardless of sort order!
-		_ = cdp.evalBool(ctx, `(() => {
-			const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
-			const sec = hdr ? hdr.parentElement?.parentElement : null;
-			if (!sec) return false;
-			sec.querySelectorAll('[data-testid="DeleteOutlinedIcon"]').forEach(el => el.setAttribute("data-slaprf-stale", "1"));
-			return true;
-		})()`)
-		// Upload new raw files first so raw file count never hits 0, then delete the stale rows!
-		if err := cdp.setFilesOnJSInput(ctx, `(() => {
-			const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
-			const sec = hdr ? hdr.parentElement?.parentElement : null;
-			if (!sec) return null;
-			const inputs = Array.from(sec.querySelectorAll('input[type="file"]'));
-			return inputs[inputs.length - 1] || inputs[0] || null;
-		})()`, rawAbs); err != nil {
-			return spec, fmt.Errorf("replace rawModelFiles: %w", err)
-		}
-		fmt.Printf("[publish-makerworld] Uploaded %d replacement raw model file(s); waiting for verification...\n", len(rawAbs))
-		waitUp := time.Now().Add(12 * time.Second)
-		for time.Now().Before(waitUp) {
-			if countOldRaw() >= oldN+len(rawAbs) {
+
+		// Scroll to top + pump compositor so all Raw Model Files `[data-rbd-draggable-id]` rows hydrate.
+		_ = cdp.evalBool(ctx, `(() => { window.scrollTo(0, 0); return true; })()`)
+		time.Sleep(400 * time.Millisecond)
+
+		// Wait up to 12s for existing raw file rows (`[data-rbd-draggable-id]`) to hydrate on `/edit`.
+		hydrateDeadline := time.Now().Add(12 * time.Second)
+		var staleIDs []string
+		for time.Now().Before(hydrateDeadline) {
+			staleIDs = readRawDragIDs()
+			if len(staleIDs) > 0 {
 				break
 			}
 			time.Sleep(400 * time.Millisecond)
 		}
-		time.Sleep(2500 * time.Millisecond)
+		oldN := len(staleIDs)
 
-		// Delete the `oldN` stale rows one by one:
-		for i := 0; i < oldN; i++ {
-			clickedDel := cdp.evalBool(ctx, `(() => {
-				const icon = document.querySelector('[data-testid="DeleteOutlinedIcon"][data-slaprf-stale="1"]');
-				if (!icon) return false;
-				const btn = icon.closest('button, [role="button"], span, div') || icon;
+		// Upload new raw files onto the Raw Model Files dropzone input first so raw file count never hits 0!
+		if err := cdp.setFilesOnJSInput(ctx, `(() => {
+			const hdr = Array.from(document.querySelectorAll("*")).find(el => el.children.length === 0 && /^Raw Model Files$/i.test((el.textContent || "").trim()));
+			let sec = hdr ? hdr.parentElement : null;
+			for (let d = 0; d < 4 && sec; d++, sec = sec.parentElement) {
+				const inputs = Array.from(sec.querySelectorAll('input[type="file"]'));
+				if (inputs.length > 0) return inputs[inputs.length - 1];
+			}
+			return null;
+		})()`, rawAbs); err != nil {
+			return spec, fmt.Errorf("replace rawModelFiles: %w", err)
+		}
+		fmt.Printf("[publish-makerworld] Uploaded %d replacement raw model file(s) alongside %d existing row(s); waiting for upload & SCAD validation...\n", len(rawAbs), oldN)
+
+		// Wait until all new rows mount (`oldN + len(rawAbs)`) AND no "Cancel" / "Validating" spinner remains.
+		waitUp := time.Now().Add(35 * time.Second)
+		for time.Now().Before(waitUp) {
+			curIDs := readRawDragIDs()
+			inProgress := cdp.evalBool(ctx, `Array.from(document.querySelectorAll('[data-rbd-draggable-id]'))
+				.filter(el => el.querySelectorAll('[data-rbd-draggable-id]').length === 0)
+				.some(el => /\b(Validating|Uploading|Cancel)\b/i.test(el.innerText || ''))`)
+			if len(curIDs) >= oldN+len(rawAbs) && !inProgress {
+				break
+			}
+			time.Sleep(600 * time.Millisecond)
+		}
+		time.Sleep(800 * time.Millisecond)
+
+		// Because MakerWorld regenerates `data-rbd-draggable-id` UUIDs on upload and always appends
+		// newly uploaded files at the end of the list (`indices [oldN .. oldN+len(rawAbs)-1]`), remove
+		// leaf row `[0]` repeatedly until only the `len(rawAbs)` newly uploaded files remain!
+		delGuard := time.Now().Add(30 * time.Second)
+		for len(readRawDragIDs()) > len(rawAbs) && time.Now().Before(delGuard) {
+			beforeCnt := len(readRawDragIDs())
+			_ = cdp.evalBool(ctx, `(() => {
+				const rows = Array.from(document.querySelectorAll('[data-rbd-draggable-id]'))
+					.filter(el => el.querySelectorAll('[data-rbd-draggable-id]').length === 0 && el.querySelector('[data-testid="DeleteOutlinedIcon"]'));
+				const row = rows[0];
+				if (!row) return false;
+				const icon = row.querySelector('[data-testid="DeleteOutlinedIcon"]');
+				const btn = icon ? (icon.closest('button, [role="button"]') || icon) : null;
+				if (!btn) return false;
 				btn.scrollIntoView({ block: "center" });
 				btn.click();
 				return true;
 			})()`)
-			if !clickedDel {
-				break
-			}
-			time.Sleep(450 * time.Millisecond)
-			// Click confirmation modal Delete/Confirm if shown:
+			time.Sleep(650 * time.Millisecond)
+			pumpCompositor()
 			_ = cdp.evalBool(ctx, `(() => {
-				const btns = Array.from(document.querySelectorAll('button')).filter(b => /^(Delete|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+				const btns = Array.from(document.querySelectorAll('button')).filter(b => /^(Delete|Confirm)$/i.test((b.textContent || '').trim()) && !b.disabled);
 				const modalBtn = btns[btns.length - 1];
 				if (modalBtn) { modalBtn.click(); return true; }
 				return false;
 			})()`)
-			time.Sleep(550 * time.Millisecond)
+			rowWait := time.Now().Add(4 * time.Second)
+			for time.Now().Before(rowWait) {
+				time.Sleep(350 * time.Millisecond)
+				if len(readRawDragIDs()) < beforeCnt {
+					break
+				}
+			}
+			time.Sleep(450 * time.Millisecond)
 		}
-		fmt.Printf("[publish-makerworld] Replaced %d old raw model file(s) -> %d active raw file(s)\n", oldN, countOldRaw())
-		time.Sleep(1500 * time.Millisecond)
+
+		// Wait up to 15s for any remaining OpenSCAD "Validating" badge to turn "Passed" so Publish enables!
+		valWait := time.Now().Add(15 * time.Second)
+		for time.Now().Before(valWait) {
+			pumpCompositor()
+			if !cdp.evalBool(ctx, `Array.from(document.querySelectorAll('[data-rbd-draggable-id]'))
+				.filter(el => el.querySelectorAll('[data-rbd-draggable-id]').length === 0)
+				.some(el => /\b(Validating|Uploading|Cancel)\b/i.test(el.innerText || ''))`) {
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		fmt.Printf("[publish-makerworld] Replaced %d old raw model file(s) -> %d active raw file(s)\n", oldN, len(readRawDragIDs()))
+		time.Sleep(1000 * time.Millisecond)
 	}
 
 	readRealPhotoCount := func() int {
@@ -891,6 +953,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 				// Wait for count to increment by 1 AND all `img` inside publish-real-pictures to finish OSS upload (https://, not blob:).
 				upDeadline := time.Now().Add(20 * time.Second)
 				for time.Now().Before(upDeadline) {
+					pumpCompositor()
 					ready := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
 						const sec = document.querySelector('[data-testid="publish-real-pictures"]');
 						if (!sec) return false;
@@ -1150,6 +1213,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	clicked := false
 	btnDeadline := time.Now().Add(12 * time.Second)
 	for time.Now().Before(btnDeadline) {
+		pumpCompositor()
 		if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
 			const re = new RegExp(%q, "i");
 			const btn = Array.from(document.querySelectorAll("button")).find(b => re.test((b.innerText || b.textContent || "").trim()) && !b.disabled);
@@ -1170,6 +1234,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		pubDeadline := time.Now().Add(18 * time.Second)
 		for time.Now().Before(pubDeadline) {
 			time.Sleep(800 * time.Millisecond)
+			pumpCompositor()
 			// Confirm any publish confirmation dialog (including MakerWorld's "Model Data Changed?" modal
 			// when replacing .3mf/.scad files on an already-published model):
 			noteJSON, _ := json.Marshal(strings.TrimSpace(opts.ChangelogNote))
@@ -1186,10 +1251,10 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 							ta.dispatchEvent(new Event("change", { bubbles: true }));
 						}
 					}
-					const dlgBtn = Array.from(dlg.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.innerText || '').trim()) && !b.disabled);
+					const dlgBtn = Array.from(dlg.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.textContent || '').trim()) && !b.disabled);
 					if (dlgBtn) { dlgBtn.click(); return true; }
 				}
-				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.innerText || '').trim()) && !b.disabled);
+				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.textContent || '').trim()) && !b.disabled);
 				if (btn) { btn.click(); return true; }
 				const find = %s;
 				const confirmBtn = find("^(Confirm|Continue|Publish Now|OK)$");
@@ -1225,6 +1290,9 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	}
 
 	finalURL, _ := cdp.evalString(ctx, `window.location.href`)
+	if opts.Publish && (strings.Contains(finalURL, "/drafts/") || strings.HasSuffix(finalURL, "/edit")) {
+		return spec, fmt.Errorf("publish did not complete (remained on %s)", finalURL)
+	}
 	if m := draftIDRegex.FindStringSubmatch(finalURL); len(m) == 2 {
 		spec.DraftID = m[1]
 	}

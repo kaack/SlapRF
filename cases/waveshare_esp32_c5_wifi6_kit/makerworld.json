@@ -1,5 +1,5 @@
 {
-  "title": "Waveshare ESP32-C5-WIFI6-KIT Slim & SMA Snap Case",
+  "title": "Waveshare ESP32-C5-WIFI6-KIT Slim \u0026 SMA Snap Case",
   "category": "Electronics",
   "tags": [
     "esp32-c5",
@@ -31,7 +31,10 @@
   "realLifePhotos": [
     "photos/c5-wifi6-kit-print-closed.jpg",
     "photos/c5-wifi6-kit-print-usb.jpg",
-    "photos/c5-wifi6-kit-print-cradle.jpg"
+    "photos/c5-wifi6-kit-print-cradle.jpg",
+    "photos/c5-wifi6-kit-slim-print-open.jpg",
+    "photos/c5-wifi6-kit-slim-print-closed.jpg",
+    "photos/c5-wifi6-kit-slim-print-front.jpg"
   ],
   "modelUrl": "https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case"
 }

@@ -367,7 +367,6 @@ Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers
 | :--- | :--- | :--- |
 | SlapRF Slim Snap Case | Official unified two-part enclosure (`24.6 x 52.6 x 9.4 mm`) compatible with **both** `ESP32-C5-MINI-KIT-U` (`48 x 10 mm` `IPEX-4` FPC sticker inside) and `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang), featuring castellated indexing pegs, D-post `RESET`/`BOOT` levers, `RGB`/`CHG` LED windows, and a preloaded sliding snap lid. | [MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case) |
 | Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plate and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_mini_kit) |
-| Clip-Lid MINI-KIT Case | Community two-piece enclosure with internal PCB stops, retaining clips, and routing space for the included `IPEX-4` FPC antenna. | [MakerWorld #3520924](https://makerworld.com/en/models/3520924-esp32-c5-mini-enclosure-case-with-lid-and-clips) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
@@ -380,14 +379,12 @@ Order the **unsoldered** `-U` version (`ESP32-C5-Pico-U` without pin headers) so
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Order the **unsoldered** `-U` version (`ESP32-C5-WIFI6-KIT-N32R8-U` without pin headers) so the `25.4 x 61.4 mm` board fits flat inside the official SlapRF enclosure (or community options below) printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+Order the **unsoldered** `-U` version (`ESP32-C5-WIFI6-KIT-N32R8-U` without pin headers) so the `25.4 x 61.4 mm` board fits flat inside the official SlapRF enclosure printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
 | SlapRF Slim & SMA Snap Case | Official supportless two-part enclosure in two variants: **`-sma`** (`29.0 x 79.0 x 11.35 mm`, with an internal `8.0 mm` hex SMA bulkhead tunnel below the sliding lid for the `-U` whip antenna) and **`slim`** (`29.0 x 67.6 x 10.8 mm`, no SMA cutout, for PCB-antenna or under-board `U.FL` FPC sticker builds), with dual USB-C openings, `RST`/`BOOT` levers, and `RGB`/`PWR`/`CHG` LED windows. | [MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case) |
 | Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plates (`-sma` and `slim`) and single customizable `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_wifi6_kit) |
-| Universal WIFI6-KIT Case | Community protective enclosure that fits both the `-U` external-antenna board and the built-in PCB-antenna `ESP32-C5-WIFI6-KIT`, with dual USB-C openings. | [Printables #1751430](https://www.printables.com/model/1751430-esp32-c5-dual-band-wi-fi-6-development-board-with) |
-| External Antenna + LiPo Case | Community snap-fit enclosure for `-U` external-antenna builds with an `SMA` antenna bulkhead mount, dual USB-C cutouts, and an integrated `102050` LiPo compartment. | [Printables #1847328](https://www.printables.com/model/1847328-waveshare-esp32-c5-case-w-antenna-and-102050-lipo) |
 {{< /board-only >}}
 
 ## Track Placement
