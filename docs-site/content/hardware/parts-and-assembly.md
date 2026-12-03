@@ -63,7 +63,7 @@ Use the parts and example sources below to build a DIY Waveshare ESP32-C5-Zero g
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version recommended). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| IPEX-1 Antenna | Recommended external `2.4 / 5 GHz` `IPEX-1` (`U.FL`) antenna for clean `5.8 GHz` gate peaks and `2.4 GHz` field range (onboard ceramic antenna is only recommended for bench testing). | [IPEX-1 Antenna](https://www.amazon.com/s?k=2.4ghz+5.8ghz+ipex+1+ufl+antenna&tag=oneeyefpv-20) | \$3 - \$6 |
+| IPEX-1 FPC Antenna | Recommended external `2.4 / 5.8 GHz` `IPEX-1` (`U.FL` / `MHF1`, up to `40 x 20 mm`) peel-and-stick FPC antenna that fits inside the unified SlapRF case for clean `5.8 GHz` gate peaks and `2.4 GHz` field range (do not buy smaller `IPEX-4` / `MHF4` plugs; onboard ceramic antenna is only recommended for bench testing). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$3 - \$6 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Powers the gate timer in the field (any spare XT60 flight pack works). | [Tattu 850mAh 3S](https://www.amazon.com/s?k=Tattu+850mAh+3S+XT60+LiPo&tag=oneeyefpv-20) | \$15 |
@@ -349,12 +349,13 @@ Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer than the `ESP32-S3-Zero` and `ESP32-C6-Zero` to fit the ceramic antenna and `IPEX-1` socket. Order the **unsoldered** version without pin headers and print an enclosure made specifically for the ESP32-C5-Zero in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer than the `ESP32-S3-Zero` and `ESP32-C6-Zero` to fit the ceramic antenna and `IPEX-1` socket. Order the **unsoldered** version without pin headers and print the unified SlapRF enclosure in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Built-In Antenna Case | Compact two-piece case for the pinless ESP32-C5-Zero using its onboard ceramic antenna, with a USB-C opening, working `BOOT` button, and RGB LED window. | [MakerWorld #3527817](https://makerworld.com/en/models/3527817-waveshare-esp32-c5-zero-case) |
-| External Antenna Case | Modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing, an external `SMA` antenna bulkhead mount, and a USB-C cutout. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
+| SlapRF Slim Snap Case | Official unified two-part enclosure (`23.8 x 44.8 x 9.9 mm`) that works out of the box with **both** the onboard ceramic antenna and an internal [2.4 / 5.8 GHz IPEX-1 (U.FL) FPC sticker antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) up to `40 x 20 mm`, with gentle D-post `RESET`/`BOOT` levers, an `RGB` LED window, and a preloaded sliding snap lid. | [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case) |
+| Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plate and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_zero) |
+| External SMA Bulkhead Case | Community modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing and an external `SMA` antenna mount. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}

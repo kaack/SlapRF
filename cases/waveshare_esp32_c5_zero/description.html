@@ -1,0 +1,49 @@
+<p>Unified two-part snap-lid enclosure (drop-in base + sliding lid) for the <a href="https://www.waveshare.com/esp32-c5-zero.htm">Waveshare ESP32-C5-Zero</a> development board (18.0 x 28.0 mm pinless footprint). One compact print (23.8 x 44.8 x 9.9 mm) supports <strong>both</strong> an internal <a href="https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&amp;tag=oneeyefpv-20">2.4 / 5.8 GHz IPEX-1 (U.FL / MHF1) FPC sticker antenna</a> (up to 40 x 20 mm) and the <strong>onboard ceramic antenna</strong> out of the box. Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and compact ESP32-C5 builds.</p>
+
+<h3>Included Files</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Supported Antenna Modes</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-zero.3mf</strong></td>
+      <td><strong>Unified:</strong> External IPEX-1 (U.FL) FPC sticker antenna (up to 40 x 20 mm inside floor bay) <strong>or</strong> onboard ceramic antenna</td>
+      <td>23.8 x 44.8 x 9.9 mm</td>
+    </tr>
+    <tr>
+      <td><strong>case.scad</strong></td>
+      <td>Parametric OpenSCAD source</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Design Highlights</h3>
+<ul>
+  <li><strong>One case for both antenna options:</strong> Stick any dual-band 2.4 / 5.8 GHz <strong>IPEX-1 (U.FL / MHF1)</strong> peel-and-stick FPC antenna up to <strong>40 x 20 mm</strong> (such as 40 x 20 mm patches or 37 to 40 x 10 mm strips; do not buy smaller MHF4 / IPEX-4 plugs) onto the flat floor 2.4 mm below the PCB, or leave the floor bay empty to run the onboard ceramic antenna immediately.</li>
+  <li><strong>Gentle D-post button levers for fragile switches:</strong> Rear-hinged levers use a caliper-tuned 0.05 mm grazing gap so pressing <strong>RESET (R)</strong> and <strong>BOOT (B)</strong> never over-strokes the tiny front-corner switches, with flat inner D-posts spaced 1.0 mm clear of the USB-C shell.</li>
+  <li><strong>Supportless drop-in PCB cradle:</strong> Side ledges with 45-degree undersides let a 40 x 20 mm FPC sticker slide underneath without print supports, while side snap clips, a flush USB-C bezel, and rear corner stops clear of both the ceramic antenna and IPEX-1 socket hold the board flat.</li>
+  <li><strong>Preloaded snap lid and RGB window:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the over-the-wall rear catch clicks shut with zero play. Includes a 1.0 mm window over the <strong>RGB</strong> status LED and five top vent slots.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
+  <li><strong>Supports:</strong> None. The 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+</ul>
+
+<h3>Assembly</h3>
+<ol>
+  <li><strong>Optional FPC antenna:</strong> Peel the backing off a 2.4 / 5.8 GHz IPEX-1 (U.FL) FPC sticker antenna (up to 40 x 20 mm) and press it flat onto the center of the floor with the coax feed joint in the open rear bay. Skip this step when using the onboard ceramic antenna.</li>
+  <li>Tilt the pinless ESP32-C5-Zero board, insert the USB-C receptacle into the front opening first, and press the rear of the PCB down past the side snap clips.</li>
+  <li><strong>Optional FPC antenna:</strong> Route the coax cable up from the rear bay, click the IPEX-1 plug straight down onto the board socket, and coil spare coax in the rear bay away from the antenna element (select <strong>External U.FL / IPEX</strong> when flashing in SlapRF).</li>
+  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+</ol>
+
+<p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_zero">github.com/kaack/SlapRF</a></p>

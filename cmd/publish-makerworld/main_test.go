@@ -86,6 +86,20 @@ func TestLoadAndValidateXiaoSpec(t *testing.T) {
 	}
 }
 
+func TestLoadAndValidateZeroSpec(t *testing.T) {
+	caseDir := filepath.Join("..", "..", "cases", "waveshare_esp32_c5_zero")
+	spec, descHTML, err := LoadAndValidateSpec(caseDir)
+	if err != nil {
+		t.Fatalf("LoadAndValidateSpec(%s) failed: %v", caseDir, err)
+	}
+	if spec.Title == "" || len([]rune(spec.Title)) > maxTitleRunes {
+		t.Fatalf("unexpected title %q", spec.Title)
+	}
+	if !strings.Contains(descHTML, "<table>") || !strings.Contains(descHTML, "<ol>") {
+		t.Fatalf("expected rich table and ordered assembly list in description.html")
+	}
+}
+
 func TestSelectMissingRealPhotosNeverDuplicates(t *testing.T) {
 	spec := MakerWorldSpec{
 		Cover4x3: "photos/xiao-c5-print-cover-4x3.jpg",

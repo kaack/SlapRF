@@ -1,5 +1,7 @@
 # Waveshare ESP32-C5-Zero Case
 
+Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)
+
 ![Assembled case](./images/slaprf-case-waveshare-esp32-c5-zero-assembled.png)
 
 | File | Antenna | Size (W x L x H) |

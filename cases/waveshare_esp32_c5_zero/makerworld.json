@@ -1,0 +1,34 @@
+{
+  "title": "Waveshare ESP32-C5-Zero Slim Snap Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-c5",
+    "esp32-c5-zero",
+    "waveshare",
+    "esp32",
+    "fpv",
+    "slaprf",
+    "enclosure",
+    "case"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "slaprf-case-waveshare-esp32-c5-zero.3mf",
+    "case.scad"
+  ],
+  "openSource": true,
+  "cover4x3": "photos/c5-zero-print-cover-4x3.jpg",
+  "cover3x4": "photos/c5-zero-print-open.jpg",
+  "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-c5-zero-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-top.png"
+  ],
+  "realLifePhotos": [
+    "photos/c5-zero-print-open.jpg",
+    "photos/c5-zero-print-closed.jpg",
+    "photos/c5-zero-print-usb.jpg"
+  ],
+  "modelUrl": "https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case"
+}
