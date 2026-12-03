@@ -760,6 +760,10 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	}
 
 	// Step 2: Upload 4:3 cover, 3:4 cover, real-life photos, and gallery renders.
+	// IMPORTANT: Never use positional `inputs[1]` for 3:4 cover! Once 4:3 cover is submitted, MakerWorld
+	// unmounts its `<input type="file">`, shifting `inputs[1]` onto `[data-testid="publish-real-pictures"]`
+	// (which previously dumped the uncropped 3:4 portrait into `Real life photos`!). Always scope cover
+	// inputs strictly to the `Model Covers` card and `Real life photos` to `[data-testid="publish-real-pictures"]`.
 	if !opts.DescriptionOnly {
 		if !isExistingDraft || opts.ReplaceCovers || opts.ReplaceMedia {
 			coverAbs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover4x3})
@@ -767,8 +771,11 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 				return spec, err
 			}
 			if err := cdp.setFilesOnJSInput(ctx, `(() => {
-				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-				return inputs[0] || null;
+				const hdr = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /^Model Covers$/i.test((el.textContent || '').trim()));
+				const card = hdr ? hdr.parentElement?.parentElement : null;
+				if (!card) return null;
+				const inputs = Array.from(card.querySelectorAll('input[type="file"][accept*="image"]'));
+				return inputs.find(i => /4\s*:\s*3/i.test(i.parentElement?.innerText || '')) || inputs[0] || null;
 			})()`, coverAbs); err == nil {
 				fmt.Printf("[publish-makerworld] Uploaded 4:3 cover (%s)\n", spec.Cover4x3)
 				confirmCropModal()
@@ -780,8 +787,11 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 					return spec, err
 				}
 				if err := cdp.setFilesOnJSInput(ctx, `(() => {
-					const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-					return inputs[1] || null;
+					const hdr = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /^Model Covers$/i.test((el.textContent || '').trim()));
+					const card = hdr ? hdr.parentElement?.parentElement : null;
+					if (!card) return null;
+					const inputs = Array.from(card.querySelectorAll('input[type="file"][accept*="image"]'));
+					return inputs.find(i => /3\s*:\s*4/i.test(i.parentElement?.innerText || '')) || (inputs.length === 1 ? inputs[0] : null);
 				})()`, c34Abs); err == nil {
 					fmt.Printf("[publish-makerworld] Uploaded 3:4 cover (%s)\n", spec.Cover3x4)
 					confirmCropModal()
@@ -789,9 +799,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 		}
 
-		// Re-read the live `Real life photos ( N / 16 )` count AFTER covers (since MakerWorld auto-adds
-		// the 4:3 cover into `Real life photos` slot #1!) and NEVER upload when `-replace-covers` is used
-		// or when `postCoverReal >= len(spec.RealLifePhotos)`.
+		// Re-read the live `Real life photos ( N / 16 )` count from `[data-testid="publish-real-pictures"]`.
 		if !opts.ReplaceCovers {
 			existingReal := readRealPhotoCount()
 			missingRels := SelectMissingRealPhotos(spec, existingReal)
@@ -801,17 +809,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 					return spec, err
 				}
 				targetTotal := existingReal + len(realAbs)
-				if err := cdp.setFilesOnJSInput(ctx, `(() => {
-					const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-					return inputs.find(inp => {
-						let p = inp.parentElement;
-						for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
-							const t = (p.innerText || '');
-							if (/Real life photos/i.test(t) && !/Model Pictures/i.test(t)) return true;
-						}
-						return false;
-					}) || null;
-				})()`, realAbs); err == nil {
+				if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('[data-testid="publish-real-pictures"] input[type="file"]')`, realAbs); err == nil {
 					fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) (%d -> %d)\n", len(realAbs), existingReal, targetTotal)
 					photoDeadline := time.Now().Add(20 * time.Second)
 					for time.Now().Before(photoDeadline) {
