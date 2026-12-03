@@ -1,0 +1,34 @@
+{
+  "title": "Seeed Studio XIAO ESP32-C5 Slim Snap Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-c5",
+    "xiao-esp32-c5",
+    "seeed-xiao",
+    "seeed-studio",
+    "esp32",
+    "fpv",
+    "slaprf",
+    "case"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "slaprf-case-seeed-xiao-esp32c5.3mf",
+    "case.scad"
+  ],
+  "openSource": true,
+  "cover4x3": "photos/xiao-c5-print-cover-4x3.jpg",
+  "cover3x4": "photos/xiao-c5-print-open.jpg",
+  "modelPictures": [
+    "images/slaprf-case-seeed-xiao-esp32c5-assembled.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-open.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-plate.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-top.png"
+  ],
+  "realLifePhotos": [
+    "photos/xiao-c5-print-open.jpg",
+    "photos/xiao-c5-print-closed.jpg",
+    "photos/xiao-c5-print-usb.jpg"
+  ],
+  "modelUrl": "https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case"
+}

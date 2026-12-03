@@ -339,13 +339,13 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then 
 ## Recommended Cases
 
 {{< board-only id="xiao_c5" >}}
-Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Local print shops or online print services can print these STL/3MF files in PETG, ASA, or TPU:
+Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Print the official SlapRF enclosure (or community options below) in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Compact XIAO Case | Minimal snap-fit case with a USB-C cutout and internal space for the included Seeed U.FL antenna. Pair with your external USB-C adapter and LiPo pack. | [MakerWorld #3567817](https://makerworld.com/en/models/3567817-xaio-esp32-c5-case-with-usb-slot-and-antenna-hole) |
-| Biscuit 18650 Tube | All-in-one tube enclosure that houses the XIAO ESP32-C5, internal antenna, and an integrated `18650` battery compartment in one unit. | [MakerWorld #2612343](https://makerworld.com/en/models/2612343-biscuit-diy-node-tube-case-seeed-xiao-esp32-c5) |
-| More XIAO C5 Cases | Community enclosures, mounts, and gate clips designed for the `21.0 x 17.8 mm` Seeed Studio XIAO ESP32-C5 form factor. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=xiao+esp32-c5) |
+| SlapRF Slim Snap Case | Official supportless two-part enclosure (`23.8 x 44.8 x 9.7 mm`) that houses the pinless XIAO ESP32-C5 and its included `40 x 20 mm` U.FL FPC sticker antenna inside, with print-in-place `BOOT`/`RESET` levers, `L`/`C` LED windows, and a preloaded sliding snap lid. | [MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case) |
+| Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plate and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/seeed_xiao_esp32c5) |
+| Biscuit 18650 Tube | Community all-in-one tube enclosure that houses the XIAO ESP32-C5, internal antenna, and an integrated `18650` battery compartment in one unit. | [MakerWorld #2612343](https://makerworld.com/en/models/2612343-biscuit-diy-node-tube-case-seeed-xiao-esp32-c5) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}

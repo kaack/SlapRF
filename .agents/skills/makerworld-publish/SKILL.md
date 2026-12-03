@@ -103,7 +103,10 @@ go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -description-only
 # Copy validated rich HTML (text/html + text/plain) straight onto the desktop OS clipboard via CDP:
 go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -copy-clipboard
 
-# Re-upload 4:3 cover and gallery renders on an existing draft after regenerating images/*.png:
+# Re-upload ONLY 4:3 and 3:4 covers on an existing draft/model without touching gallery or real-life photos:
+go run ./cmd/publish-makerworld -case seeed_xiao_esp32c5 -replace-covers
+
+# Re-upload covers and top up any missing realLifePhotos up to the spec count:
 go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-media
 ```
 
@@ -113,7 +116,8 @@ When MakerWorld assigns a new draft URL (`/en/my/models/drafts/<id>/edit`), `cmd
 
 MakerWorld enforces **`>= 3` real-life photos of the physical printed model** (`* Real life photos`) before enabling **Publish**:
 
-- **Never** upload OpenSCAD / CAD renders into `realLifePhotos` to fake MakerWorld's photo check. Keep CAD previews in `cover4x3` and `modelPictures`.
+- **Never** upload OpenSCAD / CAD renders into `realLifePhotos` to fake MakerWorld's photo check. Keep CAD previews in `modelPictures`, and use real print photos for `cover4x3` / `cover3x4` (ensuring full margins around the entire base and lid with zero cropped edges).
+- **Avoid duplicate `Real life photos`**: Submitting `Web/App cover 4:3` on MakerWorld automatically inserts that cover as photo #1 in `Real life photos`. Put the cover view (`*-open.jpg`) first in `realLifePhotos`; `SelectMissingRealPhotos` re-reads the live `Real life photos ( N / 16 )` count after cover submission and uploads only the remaining `len(realLifePhotos) - N` non-cover views (`*-closed.jpg`, `*-usb.jpg`). When updating only covers on an existing draft/model, pass `-replace-covers` rather than `-replace-media`.
 - Once `>= 3` photos of the printed enclosure are added to `cases/<board_id>/photos/` and listed in `realLifePhotos` (or uploaded directly by the user in the draft UI):
   ```bash
   go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -publish

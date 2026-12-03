@@ -1,0 +1,49 @@
+<p>Two-part snap-lid enclosure (drop-in base + sliding lid) for the <a href="https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html">Seeed Studio XIAO ESP32-C5</a> development board (21.0 x 17.8 mm footprint) and its included 40 x 20 mm dual-band U.FL FPC sticker antenna. Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and compact ESP32-C5 builds.</p>
+
+<h3>Included Files</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Board &amp; Antenna</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-seeed-xiao-esp32c5.3mf</strong></td>
+      <td><strong>Seeed Studio XIAO ESP32-C5</strong> (pinless board + included 40 x 20 mm U.FL FPC sticker antenna inside)</td>
+      <td>23.8 x 44.8 x 9.7 mm</td>
+    </tr>
+    <tr>
+      <td><strong>case.scad</strong></td>
+      <td>Parametric OpenSCAD source</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Design Highlights</h3>
+<ul>
+  <li><strong>Internal 40 x 20 mm antenna bay:</strong> Because the included Seeed U.FL FPC sticker antenna is wider and longer than the 21.0 x 17.8 mm PCB, the flat floor holds the antenna 2.6 mm below the board and extends into a rear bay that clears the 1.35 mm feed joint and coax bend.</li>
+  <li><strong>Supportless drop-in PCB cradle:</strong> Side ledges with 45-degree undersides let the antenna edges tuck underneath without print supports, while snap clips, corner stop blocks, and a flush USB-C cutout lock the board in place.</li>
+  <li><strong>Preloaded drop-and-slide snap lid:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the over-the-wall rear catch clicks shut with zero rattle. Push the rear thumb grooves backward to open.</li>
+  <li><strong>Print-in-place buttons and LED windows:</strong> Forward-hinged levers press <strong>BOOT (B)</strong> and <strong>RESET (R)</strong> cleanly, 1.0 mm windows align over the <strong>L</strong> (status) and <strong>C</strong> (charge) LEDs beside USB-C, and five top slots vent heat.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
+  <li><strong>Supports:</strong> None. The 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+</ul>
+
+<h3>Assembly</h3>
+<ol>
+  <li>Peel the backing off the 40 x 20 mm FPC sticker antenna and press it flat onto the center of the floor with the coax feed joint toward the rear bay.</li>
+  <li>Tilt the XIAO ESP32-C5 board, insert the USB-C receptacle into the front opening first, and press the rear of the PCB down past the side clips.</li>
+  <li>Route the coax cable up from the rear bay, click the U.FL plug straight down onto the board socket, and tuck spare coax into the rear bay away from the antenna element.</li>
+  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+</ol>
+
+<p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/seeed_xiao_esp32c5">github.com/kaack/SlapRF</a></p>

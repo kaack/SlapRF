@@ -1,5 +1,7 @@
 # Seeed Studio XIAO ESP32-C5 Case
 
+Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case)
+
 ![Assembled case](./images/slaprf-case-seeed-xiao-esp32c5-assembled.png)
 
 | File | Board | Size (W x L x H) |

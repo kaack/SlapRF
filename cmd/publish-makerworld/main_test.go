@@ -71,3 +71,44 @@ func TestLoadAndValidatePicoSpec(t *testing.T) {
 		t.Fatalf("expected rich table and ordered assembly list in description.html")
 	}
 }
+
+func TestLoadAndValidateXiaoSpec(t *testing.T) {
+	caseDir := filepath.Join("..", "..", "cases", "seeed_xiao_esp32c5")
+	spec, descHTML, err := LoadAndValidateSpec(caseDir)
+	if err != nil {
+		t.Fatalf("LoadAndValidateSpec(%s) failed: %v", caseDir, err)
+	}
+	if spec.Title == "" || len([]rune(spec.Title)) > maxTitleRunes {
+		t.Fatalf("unexpected title %q", spec.Title)
+	}
+	if !strings.Contains(descHTML, "<table>") || !strings.Contains(descHTML, "<ol>") {
+		t.Fatalf("expected rich table and ordered assembly list in description.html")
+	}
+}
+
+func TestSelectMissingRealPhotosNeverDuplicates(t *testing.T) {
+	spec := MakerWorldSpec{
+		Cover4x3: "photos/xiao-c5-print-cover-4x3.jpg",
+		Cover3x4: "photos/xiao-c5-print-open.jpg",
+		RealLifePhotos: []string{
+			"photos/xiao-c5-print-open.jpg",
+			"photos/xiao-c5-print-closed.jpg",
+			"photos/xiao-c5-print-usb.jpg",
+		},
+	}
+
+	// When MakerWorld auto-adds the 4:3 cover into Real life photos slot #1 (`postCoverRealCount == 1`),
+	// only the 2 non-cover views (`closed` and `usb`) should be uploaded so total is 3 (never 4 or 8).
+	got := SelectMissingRealPhotos(spec, 1)
+	if len(got) != 2 || got[0] != "photos/xiao-c5-print-closed.jpg" || got[1] != "photos/xiao-c5-print-usb.jpg" {
+		t.Fatalf("expected [closed, usb] when postCoverRealCount=1, got %v", got)
+	}
+
+	// When all 3 real photos are already present (`>= 3`), 0 photos should be uploaded.
+	if gotFull := SelectMissingRealPhotos(spec, 3); len(gotFull) != 0 {
+		t.Fatalf("expected 0 uploads when postCoverRealCount=3, got %v", gotFull)
+	}
+	if gotOver := SelectMissingRealPhotos(spec, 5); len(gotOver) != 0 {
+		t.Fatalf("expected 0 uploads when postCoverRealCount=5, got %v", gotOver)
+	}
+}

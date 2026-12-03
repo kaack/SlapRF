@@ -23,9 +23,50 @@ type PublishOptions struct {
 	CaseDir         string
 	DescriptionHTML string
 	DescriptionOnly bool
+	ReplaceCovers   bool
 	ReplaceMedia    bool
 	Publish         bool
 	ScreenshotPath  string
+}
+
+// SelectMissingRealPhotos returns the exact subset of `spec.RealLifePhotos` that still needs to be
+// uploaded so `Real life photos` lands at `len(unique(spec.RealLifePhotos))` without duplicating
+// entries already uploaded or auto-copied by MakerWorld when `Web/App cover 4:3` is submitted.
+func SelectMissingRealPhotos(spec MakerWorldSpec, postCoverRealCount int) []string {
+	seen := make(map[string]bool, len(spec.RealLifePhotos))
+	var unique []string
+	for _, rel := range spec.RealLifePhotos {
+		norm := filepath.Clean(strings.TrimSpace(rel))
+		if norm == "" || norm == "." || seen[norm] {
+			continue
+		}
+		seen[norm] = true
+		unique = append(unique, rel)
+	}
+	if postCoverRealCount >= len(unique) {
+		return nil
+	}
+	if postCoverRealCount <= 0 {
+		return unique
+	}
+	// MakerWorld automatically inserts the submitted 4:3 cover as photo #1 in `Real life photos`.
+	// Place the cover view (`*-open.jpg`) first in `realLifePhotos` so `unique[postCoverRealCount:]`
+	// uploads only the remaining distinct angles (`*-closed.jpg`, `*-usb.jpg`).
+	c43 := filepath.Clean(strings.TrimSpace(spec.Cover4x3))
+	c34 := filepath.Clean(strings.TrimSpace(spec.Cover3x4))
+	var nonCover []string
+	for _, rel := range unique {
+		norm := filepath.Clean(strings.TrimSpace(rel))
+		if norm == c43 || (c34 != "." && norm == c34) {
+			continue
+		}
+		nonCover = append(nonCover, rel)
+	}
+	needed := len(unique) - postCoverRealCount
+	if len(nonCover) >= needed {
+		return nonCover[len(nonCover)-needed:]
+	}
+	return unique[postCoverRealCount:]
 }
 
 // LaunchVisibleChromeWithCDP spawns a regular desktop Chrome window with remote debugging on `port`
@@ -708,9 +749,19 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	// Close any leftover open crop modal before proceeding.
 	confirmCropModal()
 
+	readRealPhotoCount := func() int {
+		s, _ := cdp.evalString(ctx, `(() => {
+			const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
+			return m ? m[1] : "0";
+		})()`)
+		var n int
+		_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
+		return n
+	}
+
 	// Step 2: Upload 4:3 cover, 3:4 cover, real-life photos, and gallery renders.
 	if !opts.DescriptionOnly {
-		if !isExistingDraft || opts.ReplaceMedia {
+		if !isExistingDraft || opts.ReplaceCovers || opts.ReplaceMedia {
 			coverAbs, err := resolveAbsFiles(opts.CaseDir, []string{spec.Cover4x3})
 			if err != nil {
 				return spec, err
@@ -738,49 +789,39 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 		}
 
-		// Upload missing Real life photos if current draft count < len(spec.RealLifePhotos).
-		existingRealStr, _ := cdp.evalString(ctx, `(() => {
-			const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
-			return m ? m[1] : "0";
-		})()`)
-		var existingReal int
-		_, _ = fmt.Sscanf(strings.TrimSpace(existingRealStr), "%d", &existingReal)
-		if len(spec.RealLifePhotos) > existingReal {
-			missingRels := spec.RealLifePhotos[existingReal:]
-			if opts.ReplaceMedia || !isExistingDraft {
-				missingRels = spec.RealLifePhotos
-			}
-			realAbs, err := resolveAbsFiles(opts.CaseDir, missingRels)
-			if err != nil {
-				return spec, err
-			}
-			if err := cdp.setFilesOnJSInput(ctx, `(() => {
-				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-				return inputs.find(inp => {
-					let p = inp.parentElement;
-					for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
-						const t = (p.innerText || '');
-						if (/Real life photos/i.test(t) && !/Model Pictures/i.test(t)) return true;
-					}
-					return false;
-				}) || null;
-			})()`, realAbs); err == nil {
-				fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) (%d -> %d)\n", len(realAbs), existingReal, len(spec.RealLifePhotos))
-				// Wait until MakerWorld finishes uploading all real-life photos (`( >=N / 16 )`).
-				photoDeadline := time.Now().Add(20 * time.Second)
-				for time.Now().Before(photoDeadline) {
-					curStr, _ := cdp.evalString(ctx, `(() => {
-						const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
-						return m ? m[1] : "0";
-					})()`)
-					var curN int
-					_, _ = fmt.Sscanf(strings.TrimSpace(curStr), "%d", &curN)
-					if curN >= len(spec.RealLifePhotos) {
-						break
-					}
-					time.Sleep(500 * time.Millisecond)
+		// Re-read the live `Real life photos ( N / 16 )` count AFTER covers (since MakerWorld auto-adds
+		// the 4:3 cover into `Real life photos` slot #1!) and NEVER upload when `-replace-covers` is used
+		// or when `postCoverReal >= len(spec.RealLifePhotos)`.
+		if !opts.ReplaceCovers {
+			existingReal := readRealPhotoCount()
+			missingRels := SelectMissingRealPhotos(spec, existingReal)
+			if len(missingRels) > 0 {
+				realAbs, err := resolveAbsFiles(opts.CaseDir, missingRels)
+				if err != nil {
+					return spec, err
 				}
-				time.Sleep(1200 * time.Millisecond)
+				targetTotal := existingReal + len(realAbs)
+				if err := cdp.setFilesOnJSInput(ctx, `(() => {
+					const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+					return inputs.find(inp => {
+						let p = inp.parentElement;
+						for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+							const t = (p.innerText || '');
+							if (/Real life photos/i.test(t) && !/Model Pictures/i.test(t)) return true;
+						}
+						return false;
+					}) || null;
+				})()`, realAbs); err == nil {
+					fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) (%d -> %d)\n", len(realAbs), existingReal, targetTotal)
+					photoDeadline := time.Now().Add(20 * time.Second)
+					for time.Now().Before(photoDeadline) {
+						if readRealPhotoCount() >= targetTotal {
+							break
+						}
+						time.Sleep(500 * time.Millisecond)
+					}
+					time.Sleep(1200 * time.Millisecond)
+				}
 			}
 		}
 
@@ -806,18 +847,142 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		}
 	}
 
-	// Step 3: Set Model Name.
+	// Step 3: Set Model Origin ("Original"), Model Name, Category, and Tags.
+	// MakerWorld uses MUI floating labels (empty HTML `placeholder`), so match inputs by ancestor label text.
+	findInputByContext := `(reSource) => {
+		const re = new RegExp(reSource, "i");
+		const inputs = Array.from(document.querySelectorAll('input:not([type="file"]):not([type="checkbox"]):not([type="radio"])'));
+		return inputs.find(inp => {
+			if (inp.closest("header")) return false;
+			let p = inp.parentElement;
+			for (let d = 0; d < 5 && p; d++, p = p.parentElement) {
+				const t = (p.innerText || "").trim().replace(/\s+/g, " ");
+				if (t.length > 0 && t.length < 180 && re.test(t)) return true;
+			}
+			return false;
+		}) || null;
+	}`
+
+	// Select "Original" model origin radio if unchecked.
+	_ = cdp.evalBool(ctx, `(() => {
+		const r = document.querySelector('input[type="radio"][name="modelSource"][value="original"]');
+		if (r && !r.checked) {
+			r.scrollIntoView({ block: "center" });
+			(r.parentElement || r).click();
+			return true;
+		}
+		return false;
+	})()`)
+
+	// Clear navbar search box if anything strayed into it, then set Model Name.
 	titleJSON, _ := json.Marshal(spec.Title)
 	_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
 		const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-		const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
-		const nameBox = inputs.find(i => i.maxLength === 50 || /Model Name/i.test(i.placeholder || '')) || inputs[0];
-		if (!nameBox || !setter) return false;
+		if (!setter) return false;
+		const navInp = document.querySelector('header input[type="text"]');
+		if (navInp && navInp.value) {
+			setter.call(navInp, "");
+			navInp.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+		const findInp = %s;
+		const nameBox = findInp("Model Name\\s+\\d+\\/50|^\\*?\\s*Model Name");
+		if (!nameBox) return false;
+		nameBox.scrollIntoView({ block: "center" });
+		nameBox.focus();
 		setter.call(nameBox, %s);
 		nameBox.dispatchEvent(new Event("input", { bubbles: true }));
 		nameBox.dispatchEvent(new Event("change", { bubbles: true }));
+		nameBox.blur();
 		return true;
-	})()`, string(titleJSON)))
+	})()`, findInputByContext, string(titleJSON)))
+
+	// Ensure Open Source checkboxes on Raw Model Files are checked when spec.OpenSource is true.
+	if spec.OpenSource && !opts.DescriptionOnly {
+		_ = cdp.evalBool(ctx, `(() => {
+			const boxes = Array.from(document.querySelectorAll('input[type="checkbox"]'));
+			let changed = false;
+			for (const cb of boxes) {
+				const ctxText = (cb.parentElement?.parentElement?.innerText || '');
+				if (/Open Source/i.test(ctxText) && !cb.checked) {
+					cb.click();
+					changed = true;
+				}
+			}
+			return changed;
+		})()`)
+	}
+
+	// Select Category (e.g. "Electronics" -> "Hobby & DIY > Electronics") if not yet selected.
+	if strings.TrimSpace(spec.Category) != "" && !opts.DescriptionOnly {
+		catJSON, _ := json.Marshal(strings.TrimSpace(spec.Category))
+		typedCat := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+			const findInp = %s;
+			const inp = findInp("Quick search by entering category keywords|^\\*?\\s*Category");
+			if (!inp || !setter) return false;
+			if (inp.value && inp.value.toLowerCase().includes(%s.toLowerCase())) return false;
+			inp.scrollIntoView({ block: "center" });
+			inp.focus();
+			inp.click();
+			setter.call(inp, %s);
+			inp.dispatchEvent(new Event("input", { bubbles: true }));
+			inp.dispatchEvent(new Event("change", { bubbles: true }));
+			return true;
+		})()`, findInputByContext, string(catJSON), string(catJSON)))
+		if typedCat {
+			time.Sleep(900 * time.Millisecond)
+			_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const target = %s.toLowerCase();
+				const items = Array.from(document.querySelectorAll('[role="option"], li, div, span')).filter(el => el.getClientRects().length > 0 && !el.closest("header"));
+				const opt = items.find(el => {
+					const t = (el.textContent || '').trim().toLowerCase();
+					return (t.endsWith(target) || t.includes("> " + target)) && t.length < 80 && el.children.length <= 2;
+				});
+				if (opt) { opt.click(); return true; }
+				return false;
+			})()`, string(catJSON)))
+			time.Sleep(400 * time.Millisecond)
+		}
+	}
+
+	// Add Tags if current tag count is 0 (`0/50` or `Tags (0 / 50)`).
+	if len(spec.Tags) > 0 && !opts.DescriptionOnly && cdp.evalBool(ctx, `/Tags\s*\(\s*0\s*\/|Tags[\s\S]{0,140}0\/50/i.test(document.body.innerText)`) {
+		for _, tag := range spec.Tags {
+			tag = strings.TrimSpace(tag)
+			if tag == "" {
+				continue
+			}
+			tagJSON, _ := json.Marshal(tag)
+			if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+				const findInp = %s;
+				const inp = findInp('separate tags|^\\*?\\s*Tags');
+				if (!inp || !setter) return false;
+				inp.scrollIntoView({ block: "center" });
+				inp.focus();
+				setter.call(inp, %s);
+				inp.dispatchEvent(new Event("input", { bubbles: true }));
+				return true;
+			})()`, findInputByContext, string(tagJSON))) {
+				time.Sleep(120 * time.Millisecond)
+				_, _ = cdp.call(ctx, "Input.dispatchKeyEvent", map[string]any{
+					"type":                  "keyDown",
+					"key":                   "Enter",
+					"code":                  "Enter",
+					"windowsVirtualKeyCode": 13,
+					"nativeVirtualKeyCode":  13,
+				})
+				_, _ = cdp.call(ctx, "Input.dispatchKeyEvent", map[string]any{
+					"type":                  "keyUp",
+					"key":                   "Enter",
+					"code":                  "Enter",
+					"windowsVirtualKeyCode": 13,
+					"nativeVirtualKeyCode":  13,
+				})
+				time.Sleep(150 * time.Millisecond)
+			}
+		}
+	}
 
 	// Step 4: Set formatted rich HTML in MakerWorld's CKEditor 5 Description editor.
 	pasteRes, err := cdp.evalValue(ctx, RichHTMLPasteJS(opts.DescriptionHTML))
