@@ -1,5 +1,7 @@
 # Waveshare ESP32-C5-MINI-KIT Case
 
+Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)
+
 ![Assembled case](./images/slaprf-case-waveshare-esp32-c5-mini-kit-assembled.png)
 
 | File | Board | Size (W x L x H) |

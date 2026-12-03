@@ -1,0 +1,33 @@
+{
+  "title": "Waveshare ESP32-C5-MINI-KIT (-U) Slim Snap Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-c5",
+    "esp32-c5-mini-kit",
+    "waveshare",
+    "esp32",
+    "fpv",
+    "slaprf",
+    "enclosure",
+    "case"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "slaprf-case-waveshare-esp32-c5-mini-kit.3mf",
+    "case.scad"
+  ],
+  "openSource": true,
+  "cover4x3": "photos/c5-mini-kit-print-open.jpg",
+  "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-top.png"
+  ],
+  "realLifePhotos": [
+    "photos/c5-mini-kit-print-open.jpg",
+    "photos/c5-mini-kit-print-closed.jpg",
+    "photos/c5-mini-kit-print-usb.jpg"
+  ],
+  "modelUrl": "https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case"
+}

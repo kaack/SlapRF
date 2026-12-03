@@ -846,7 +846,11 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 			if err := cdp.setFilesOnJSInput(ctx, `(() => {
 				const hdr = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /^Model Covers$/i.test((el.textContent || '').trim()));
-				const card = hdr ? hdr.parentElement?.parentElement : null;
+				let card = hdr ? hdr.parentElement : null;
+				while (card && card.querySelectorAll('input[type="file"][accept*="image"]').length === 0) {
+					card = card.parentElement;
+					if (card && card.querySelector('[data-testid="publish-real-pictures"]')) return null;
+				}
 				if (!card) return null;
 				const inputs = Array.from(card.querySelectorAll('input[type="file"][accept*="image"]'));
 				return inputs.find(i => /4\s*:\s*3/i.test(i.parentElement?.innerText || '')) || inputs[0] || null;
@@ -862,7 +866,11 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 				}
 				if err := cdp.setFilesOnJSInput(ctx, `(() => {
 					const hdr = Array.from(document.querySelectorAll('*')).find(el => el.children.length === 0 && /^Model Covers$/i.test((el.textContent || '').trim()));
-					const card = hdr ? hdr.parentElement?.parentElement : null;
+					let card = hdr ? hdr.parentElement : null;
+					while (card && card.querySelectorAll('input[type="file"][accept*="image"]').length === 0) {
+						card = card.parentElement;
+						if (card && card.querySelector('[data-testid="publish-real-pictures"]')) return null;
+					}
 					if (!card) return null;
 					const inputs = Array.from(card.querySelectorAll('input[type="file"][accept*="image"]'));
 					return inputs.find(i => /3\s*:\s*4/i.test(i.parentElement?.innerText || '')) || (inputs.length === 1 ? inputs[0] : null);

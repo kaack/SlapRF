@@ -359,12 +359,13 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers) so the compact `21.0 x 25.4 mm` board fits flat inside protective shells printed in PETG, ASA, or TPU (avoid carbon-fiber filament, which blocks RF):
+Order the **unsoldered** `-U` version (`ESP32-C5-MINI-KIT-U` without pin headers) so the compact `21.0 x 28.5 mm` board and included `48 x 10 mm` `IPEX-4` FPC sticker antenna fit flat inside the unified SlapRF enclosure printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| Clip-Lid MINI-KIT Case | Compact two-piece enclosure with internal PCB stops, retaining clips, a USB-C opening, and routing space for the included `IPEX-4` FPC antenna. | [MakerWorld #3520924](https://makerworld.com/en/models/3520924-esp32-c5-mini-enclosure-case-with-lid-and-clips) |
-| More MINI-KIT Cases | Community enclosures and mounts designed for the `21.0 x 25.4 mm` Waveshare ESP32-C5-MINI-KIT footprint. | [Browse MakerWorld](https://makerworld.com/en/search/models?keyword=esp32-c5-mini-kit) |
+| SlapRF Slim Snap Case | Official unified two-part enclosure (`24.6 x 52.6 x 9.4 mm`) compatible with **both** `ESP32-C5-MINI-KIT-U` (`48 x 10 mm` `IPEX-4` FPC sticker inside) and `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang), featuring castellated indexing pegs, D-post `RESET`/`BOOT` levers, `RGB`/`CHG` LED windows, and a preloaded sliding snap lid. | [MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case) |
+| Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plate and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_mini_kit) |
+| Clip-Lid MINI-KIT Case | Community two-piece enclosure with internal PCB stops, retaining clips, and routing space for the included `IPEX-4` FPC antenna. | [MakerWorld #3520924](https://makerworld.com/en/models/3520924-esp32-c5-mini-enclosure-case-with-lid-and-clips) |
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}

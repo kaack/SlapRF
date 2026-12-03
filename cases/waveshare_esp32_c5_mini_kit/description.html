@@ -1,0 +1,49 @@
+<p>Unified two-part snap-lid enclosure (drop-in base + sliding lid) for the <a href="https://www.waveshare.com/esp32-c5-mini-kit.htm">Waveshare ESP32-C5-MINI-KIT-U</a> and <strong>ESP32-C5-MINI-KIT</strong> development boards (21.0 x 28.5 mm pinless footprint). One compact print (24.6 x 52.6 x 9.4 mm) supports <strong>both</strong> the <strong>-U</strong> model (with its included 48 x 10 mm IPEX-4 FPC sticker antenna stored inside) and the <strong>PCB-antenna</strong> model (5.75 mm rear antenna overhang). Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and compact ESP32-C5 projects.</p>
+
+<h3>Included Files</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Supported Board Variants</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-mini-kit.3mf</strong></td>
+      <td><strong>Unified:</strong> ESP32-C5-MINI-KIT-U (included OA-FW4810 48 x 10 mm IPEX-4 FPC sticker inside) <strong>and</strong> ESP32-C5-MINI-KIT (5.75 mm PCB-antenna overhang)</td>
+      <td>24.6 x 52.6 x 9.4 mm</td>
+    </tr>
+    <tr>
+      <td><strong>case.scad</strong></td>
+      <td>Parametric OpenSCAD source</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Design Highlights</h3>
+<ul>
+  <li><strong>Half-moon castellated indexing cradle:</strong> Three half-round pegs fused into each side wall drop directly into castellated notches #3, #6, and #9 (2.54 mm pitch) to lock the board fore-and-aft without rear backstops, leaving the rear bay wide open for both the 48 x 10 mm FPC sticker antenna and the 15.40 x 5.75 mm PCB-antenna overhang.</li>
+  <li><strong>Internal 48 x 10 mm FPC antenna bay (-U):</strong> The included OA-FW4810 dual-band IPEX-4 (MHF4) sticker antenna adheres to the flat floor 2.0 mm below the PCB, clearing its 1.10 mm coax solder joint with room to coil spare coax in the open rear bay.</li>
+  <li><strong>Gentle D-post levers and dual LED windows:</strong> Rear-hinged levers use a caliper-tuned 0.05 mm grazing gap over the low-profile 0.50 mm <strong>RESET</strong> and <strong>BOOT</strong> switches, with 1.0 mm windows for the <strong>RGB</strong> and <strong>CHG</strong> LEDs passing cleanly through the lever arms.</li>
+  <li><strong>Preloaded drop-and-slide snap lid:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the over-the-wall rear catch clicks shut with zero rattle. Includes rear thumb grooves and five centered top vent slots.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
+  <li><strong>Supports:</strong> None. The 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+</ul>
+
+<h3>Assembly</h3>
+<ol>
+  <li><strong>ESP32-C5-MINI-KIT-U:</strong> Peel the backing off the included 48 x 10 mm FPC sticker antenna and press it flat onto the center of the floor between the side ledges. Skip this step on PCB-antenna boards.</li>
+  <li>Tilt the pinless board, seat the USB-C receptacle into the front opening first, align the castellated edge notches over the three side-wall pegs, and press the rear down past the side snap clips.</li>
+  <li><strong>ESP32-C5-MINI-KIT-U:</strong> Route the coax cable up through the open rear bay, click the IPEX-4 (MHF4) plug onto the module socket, and coil spare coax in the rear bay clear of the antenna element.</li>
+  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+</ol>
+
+<p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_mini_kit">github.com/kaack/SlapRF</a></p>
