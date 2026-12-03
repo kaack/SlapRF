@@ -14,14 +14,14 @@
   hex flange from inside the rear bay into the snug `2.5 mm`-deep flat-top hex socket (chamfered
   entry, side gussets, `0.81 mm` continuous roof), spin the `1.95 mm` outer nut onto the `4.8 mm`
   of protruding threads (`1.20 mm` 3-perimeter compression panel wall leaves `~2.85 mm` of thread
-  for the whip antenna even on short `6.0 mm` barrels), snap the `U.FL` onto the board — all with
-  the lid **completely open** — and slide the lid closed or open anytime without touching the SMA
+  for the whip antenna even on short `6.0 mm` barrels), snap the `U.FL` onto the board (all with
+  the lid **completely open**), and slide the lid closed or open anytime without touching the SMA
   nut or whip antenna.
 - **Board cradle**: side ledges, snap clips, rear corner stops behind the mounting ears, **3
   half-round vertical pegs per side wall** indexing into the `2.54 mm`-spaced castellated half-moon
   notches (`#2`, `#8`, `#14`), and tapered lid clamp ribs.
 - **Dual front USB-C openings**: clean rounded openings and outer recesses for both the native
-  **`USB`** port (left — use this for SlapRF power, flashing & USB Hub) and the **`UART`** port
+  **`USB`** port (left: use this for SlapRF power, flashing & USB Hub) and the **`UART`** port
   (right).
 - **Buttons & LEDs**: print-in-place levers over `RST` and `BOOT` (clearing the centered `GH1.25`
   battery header), `1.0 mm` windows for `RGB` (`IO27`), `PWR`, and `CHG`.

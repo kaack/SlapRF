@@ -1,0 +1,54 @@
+<p>Two-part snap-lid enclosure (drop-in base + sliding lid) in two selectable variants (with or without rear SMA antenna cutout) for the <a href="https://www.waveshare.com/esp32-c5-wifi6-kit.htm">Waveshare ESP32-C5-WIFI6-KIT-N32R8-U</a> (<strong>WROOM-1U</strong>) and <strong>ESP32-C5-WIFI6-KIT</strong> (<strong>WROOM-1</strong>) development boards (25.4 x 61.4 mm pinless footprint). Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and dual-band ESP32-C5 projects.</p>
+
+<h3>Included Files &amp; Variants</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Variant &amp; Supported Antenna Setup</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf</strong></td>
+      <td><strong>SMA Bulkhead (variant = "sma"):</strong> For <strong>-U / WROOM-1U</strong> boards using the included U.FL to RP-SMA / SMA pigtail and external whip antenna via a reinforced rear 8.0 mm hex bulkhead tunnel</td>
+      <td>29.0 x 79.0 x 11.35 mm</td>
+    </tr>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf</strong></td>
+      <td><strong>Slim Closed Rear (variant = "slim"):</strong> No SMA cutout; fits <strong>WROOM-1</strong> PCB-antenna boards or <strong>-U / WROOM-1U</strong> boards with an under-board U.FL FPC sticker antenna on the flat floor</td>
+      <td>29.0 x 67.6 x 10.8 mm</td>
+    </tr>
+    <tr>
+      <td><strong>case.scad</strong></td>
+      <td>Single parametric OpenSCAD file; toggle <strong>variant = "sma"</strong> or <strong>"slim"</strong> in Customizer to generate either shell</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Design Highlights</h3>
+<ul>
+  <li><strong>One-piece internal SMA hex bulkhead tunnel (-sma variant):</strong> The entire 8.0 mm hex bulkhead socket sits inside the base below the sliding lid rather than splitting across a clamshell seam. Install the pigtail and outer nut with the lid off, then slide the lid closed or open anytime without touching the SMA nut or whip antenna.</li>
+  <li><strong>Castellated indexing cradle and dual USB-C bezel:</strong> Three half-round pegs per side wall index into castellated notches #2, #8, and #14 (2.54 mm pitch) alongside side snap clips, rear corner stops, and rounded front cutouts for both the native <strong>USB</strong> port (left, used by SlapRF) and the <strong>UART</strong> port (right).</li>
+  <li><strong>Print-in-place buttons and triple LED windows:</strong> Flexing levers press <strong>RST</strong> and <strong>BOOT</strong> cleanly around the centered GH1.25 battery header, while 1.0 mm windows align over the <strong>RGB</strong> (IO27), <strong>PWR</strong>, and <strong>CHG</strong> status LEDs.</li>
+  <li><strong>Preloaded drop-and-slide snap lid:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the over-the-wall rear catch clicks shut with zero fore-and-aft play. Includes rear thumb grooves and five centered top vent slots.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
+  <li><strong>Supports:</strong> None. Each 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+</ul>
+
+<h3>Assembly</h3>
+<ol>
+  <li><strong>SMA variant:</strong> With the lid off, push the pigtail barrel from inside the open rear bay out through the rear hex tunnel until the 8.0 mm hex flange seats in the internal hex socket, then thread and tighten the outer nut. (<strong>Slim variant:</strong> If using an under-board U.FL FPC sticker antenna on a -U board, adhere the sticker to the flat floor first.)</li>
+  <li>Click the U.FL plug onto the WROOM-1U socket (skip on PCB-antenna boards), insert both front USB-C ports into the front cutouts, align the side half-moons with the side pegs, and press the rear of the PCB down past the side clips while looping spare coax gently in the rear bay.</li>
+  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+  <li>For SlapRF flashing, USB Hub mode, or 5 V field power, plug your USB-C cable into the left port labeled <strong>USB</strong> (next to <strong>RST</strong>).</li>
+</ol>
+
+<p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_wifi6_kit">github.com/kaack/SlapRF</a></p>
