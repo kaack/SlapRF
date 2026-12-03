@@ -1,0 +1,304 @@
+// Waveshare ESP32-C5-WIFI6-KIT slim sliding case (two variants: "slim" and "sma")
+// Same design language as Pico, XIAO, Zero & MINI-KIT cases (device-case-design "case contract").
+// Rebuild 3MF + previews: cases/build.sh waveshare_esp32_c5_wifi6_kit
+//
+//  variant = "slim": compact enclosure for either the PCB-antenna version (WROOM-1) OR the -U version
+//                    with an under-board U.FL FPC sticker antenna on the flat floor.
+//  variant = "sma":  rear bay with a reinforced internal 8 mm hex bulkhead tunnel (100% inside the
+//                    base below the sliding lid!) for the -U model's U.FL -> RP-SMA/SMA pigtail + whip
+//                    antenna. Install the pigtail + outer nut with the lid completely open, then slide
+//                    the lid closed/open anytime without touching the SMA nut or antenna.
+//
+// XY: Waveshare dimension drawing (docs.waveshare.com/ESP32-C5-WIFI6-KIT, 25.40 x 61.40 mm).
+// Heights & SMA bulkhead: caliper-measured on real hardware (2026-12).
+// Units: mm. Board coords: looking down at component side with the dual USB-C ports toward you;
+// X from the left edge (native USB / RST / PWR side), Y from the front PCB/USB edge.
+
+/* [Render] */
+part = "both";     // ["both","base","lid","assembled","assembled_open"]
+variant = "sma";   // ["slim","sma"]
+
+/* [Board] */
+pcb_len = 61.40;        // Waveshare drawing: USB-C front faces are flush with the front PCB ears
+pcb_wid = 25.40;        // Waveshare drawing
+pcb_thick = 1.55;       // measured
+pcb_clr = 0.2;
+usb_overhang = 0.0;     // flush with front PCB ears
+usb_shell_w = 8.95;
+usb_shell_h = 3.35;     // measured: 4.90 from PCB bottom - 1.55 PCB
+usb_l_x = 6.325;        // native USB port center (12.70 - 12.75/2)
+usb_r_x = 19.075;       // UART port center       (12.70 + 12.75/2)
+
+btn_l = [6.20, 11.73];  // RST  (left, behind native USB)
+btn_r = [19.20, 11.73]; // BOOT (right, behind UART)
+btn_cap_h = 2.08;       // measured: 3.63 from PCB bottom - 1.55 PCB
+btn_gap = 0.12;
+
+led_rgb = [12.70, 3.55];// WS2812 RGB (IO27) centered between the two USB-C ports
+led_pwr = [8.10, 8.38]; // PWR LED
+led_chg = [17.30, 8.38];// CHG LED
+led_d = 1.0;
+led_d_top = 1.4;
+
+gh_box = [9.45, 8.77, 6.50, 3.94, 4.65]; // GH1.25 battery header [x,y,w,l,h]; h = 6.20 - 1.55 (tallest)
+shield = [3.97, 34.69, 17.46, 19.52, 3.45]; // WROOM-1/1U shield; h = 5.00 - 1.55
+ufl = [18.80, 55.20];   // U.FL socket on WROOM-1U
+ufl_h = 3.45;           // measured: 5.00 from PCB bottom - 1.55 PCB
+
+/* [Castellated half-moon side pegs (16 pins/side, 2.54 mm pitch starting at y = 14.54 mm)] */
+pad_y0 = 14.54;         // exact Waveshare dimension drawing callout
+pad_pitch = 2.54;
+peg_pads = [1, 7, 13];  // 3 pegs per side wall -> y = 17.08, 32.32, 47.56 mm
+peg_d = 0.80;
+peg_protrude = 0.50;
+
+/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, measured on included pigtail)] */
+sma_hex_af = 8.18;      // measured 7.95-8.00 across flats + ~0.20 FDM 0.4-nozzle snug-fit allowance
+sma_hex_depth = 2.50;   // internal hex tunnel depth (measured flange = 1.85 mm + 0.65 mm lead-in/guide)
+sma_web = 1.20;         // front panel wall (3 perimeters): leaves 4.8 mm of a 6.0 mm barrel outside
+                        // so a 1.95 mm nut still leaves ~2.85 mm of thread for the whip antenna!
+sma_hole_d = 6.45;      // measured 6.15 mm barrel + 0.30 mm clearance
+
+/* [Enclosure] */
+is_sma = (variant == "sma");
+wall = 1.6;
+wall_f = 1.5;           // slim front bezel (USB-C shells sit flush with PCB front edge)
+wall_r = is_sma ? (sma_hex_depth + sma_web) : 1.8; // 3.70 mm reinforced rear bulkhead wall on sma!
+floor_h = 1.0;
+ant_bay_h = is_sma ? 2.55 : 2.00; // sma adds 0.55 mm so 8.18 mm hex roof & outer nut stay below lid!
+rear_gap = is_sma ? 12.0 : 2.5;   // 12 mm rear bay on sma for pigtail ferrule + gentle coax bend
+ledge_w = 1.5;
+comp_h = gh_box[4];     // 4.65 mm: lid underside grazes GH1.25 battery header (zero gap)
+lid_h = 1.6;
+flex_t = 0.9;
+det_h = 0.8;
+det_tip = 0.4;
+det_pre = 0.2;          // closed: ridge overlaps rear wall inner corner (zero fore/aft play)
+front_gap = 0.1;
+
+/* [Vent grille (Jeep style) centered between levers and rear push tab] */
+vent_n = 5;
+vent_w = 1.6;
+vent_l = 7.5;
+vent_pitch = 3.2;
+
+/* [Lid slide] */
+slide_s = 2.4;
+tab_len = 1.8;
+tab_offs = [6, 23, 40, 56];
+gd = 0.7;
+gv = 0.3;
+tc = 0.18;
+gap_clr = 0.25;
+
+$fn = 44;
+
+// ---------- derived ----------
+in_w = pcb_wid + 2*pcb_clr;
+in_l_pcb = pcb_len + 2*pcb_clr;
+cav_l = in_l_pcb + rear_gap;
+out_w = in_w + 2*wall;
+out_l = wall_f + cav_l + wall_r;
+pcb_x0 = wall + pcb_clr;
+pcb_y0 = wall_f + pcb_clr;
+pcb_z = floor_h + ant_bay_h;
+pcb_top = pcb_z + pcb_thick;
+rb = pcb_top + comp_h;          // 9.75 mm on sma, 9.20 mm on slim
+total_h = rb + lid_h;
+lid_y0 = wall_f + front_gap;
+sma_cz = 4.85;                  // on sma: outer 8 mm nut corners (r=4.62 -> z=0.23..9.47) clear bed & lid!
+echo(str("OUTER (", variant, "): ", out_w, " x ", out_l, " x ", total_h, " mm"));
+
+function bx(p) = pcb_x0 + p[0];
+function by(p) = pcb_y0 + p[1];
+
+module rounded_box(w, l, h, r) {
+    hull() for (x = [r, w-r], y = [r, l-r]) translate([x, y, 0]) cylinder(r=r, h=h);
+}
+module extrude_y(y0, y1) { translate([0, y1, 0]) rotate([90, 0, 0]) linear_extrude(y1 - y0) children(); }
+module extrude_x(x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) children(); }
+module both_sides() { children(); translate([out_w, 0, 0]) mirror([1, 0, 0]) children(); }
+module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(d=h); }
+module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
+
+// Flat-top / flat-bottom 2D hexagon (width across flats = af): horizontal top/bottom flats + 60 deg
+// sides print cleanly without supports!
+module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
+
+// ---------- BASE ----------
+module base() {
+    difference() {
+        rounded_box(out_w, out_l, total_h, 1.2);
+
+        // cavity above PCB ledges + under-board bay + full-width open rear bay
+        translate([wall, wall_f, pcb_z]) cube([in_w, cav_l, 20]);
+        translate([wall+ledge_w, wall_f, floor_h]) cube([in_w-2*ledge_w, cav_l, ant_bay_h+0.01]);
+        translate([wall, wall_f+in_l_pcb, floor_h]) cube([in_w, rear_gap, 20]);
+
+        // lid space above rb (rear bulkhead wall top sits cleanly at z = rb)
+        translate([wall, wall_f, rb]) cube([in_w, out_l, 10]);
+        // side grooves for lid tabs (45 deg supportless ceiling)
+        both_sides() extrude_y(wall_f, out_l+1)
+            polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
+        both_sides() for (o = tab_offs)
+            translate([wall-gd-0.01, lid_y0+o+slide_s-gap_clr, rb]) cube([gd+0.02, tab_len+2*gap_clr, 10]);
+
+        // over-the-wall detent ramp on rear wall outer top edge
+        extrude_x(wall, out_w-wall)
+            polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
+
+        // Dual front USB-C openings (native USB on left, UART on right) + outer counterbores
+        usb_cz = pcb_top + usb_shell_h/2;
+        for (ux = [usb_l_x, usb_r_x]) {
+            translate([bx([ux, 0]), -0.1, usb_cz]) rotate([-90, 0, 0])
+                linear_extrude(wall_f+0.3) rrect2d(usb_shell_w+0.85, usb_shell_h+0.85, 0.8);
+            translate([bx([ux, 0]), -0.1, usb_cz]) rotate([-90, 0, 0])
+                linear_extrude(0.65) slot2d(10.8, 5.1);
+        }
+
+        // Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, 100% inside the base below rb!):
+        //  1) 6.45 mm barrel hole through the 1.20 mm outer panel wall
+        //  2) 2.50 mm deep snug 8.18 mm hex socket from the inside face up to the 1.20 mm panel stop
+        //  3) 0.35 mm 45 deg lead-in chamfer around the inner hex mouth for easy alignment
+        if (is_sma) {
+            translate([out_w/2, out_l - sma_web - 0.1, sma_cz]) rotate([-90, 0, 0])
+                cylinder(d = sma_hole_d, h = sma_web + 0.3);
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+                linear_extrude(sma_hex_depth + 0.1) hex_flat_top(sma_hex_af);
+            hull() {
+                translate([out_w/2, out_l - wall_r + 0.35, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af);
+                translate([out_w/2, out_l - wall_r - 0.05, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af + 0.70);
+            }
+        }
+    }
+
+    // Side corner gussets reinforcing the 3.70 mm SMA bulkhead wall into both side walls ("sma")
+    if (is_sma) both_sides()
+        extrude_x(wall-0.01, wall+3.0)
+            polygon([[out_l-wall_r+0.02, floor_h], [out_l-wall_r-2.5, floor_h],
+                     [out_l-wall_r+0.02, rb-1.2]]);
+
+    // 3 half-round vertical pegs per side wall indexing into the 2.54 mm castellated half-moon notches
+    both_sides() for (k = peg_pads) {
+        py = pcb_y0 + pad_y0 + k*pad_pitch;
+        intersection() {
+            hull() {
+                translate([wall + peg_protrude - peg_d/2, py, pcb_z]) cylinder(d=peg_d, h=pcb_thick-0.25);
+                translate([wall, py, pcb_z]) cylinder(d=peg_d, h=pcb_thick);
+            }
+            translate([wall-0.5, py-peg_d, pcb_z]) cube([peg_protrude+1, 2*peg_d, pcb_thick+0.1]);
+        }
+    }
+    // rear corner stops behind the PCB's outer 2.8 mm mounting ears (leaves center 20 mm open for coax/antenna)
+    both_sides()
+        translate([wall-0.01, wall_f+in_l_pcb-0.05, floor_h])
+            cube([2.8, 1.2, pcb_top+0.8-floor_h]);
+    // PCB snap clips on side walls (clear of pegs and lid clamp ribs' 2.4 mm slide sweep)
+    both_sides() for (y = [21.0, 52.0])
+        extrude_y(pcb_y0+y, pcb_y0+y+3.2)
+            polygon([[wall-0.01, pcb_top+0.05], [wall+0.45, pcb_top+0.05], [wall-0.01, pcb_top+1.0]]);
+}
+
+// ---------- LID ----------
+lw = 3.4; ll = 8.2; ls = 0.6;
+module lever_outline(p) { translate([bx(p)-lw/2-ls, by(p)-1.35-ls, 0]) square([lw+2*ls, ll+ls]); }
+module lever_slots(p) {
+    difference() { lever_outline(p); translate([bx(p)-lw/2, by(p)-1.35, 0]) square([lw, ll+1]); }
+}
+module led_hole(p) { translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2); }
+
+tongue_w = 9;
+tongue_l = is_sma ? 16 : 14;    // keeps constant ~11.4 mm bending beam from hinge to ridge on both variants
+tongue_t = 1.0;
+det_y = out_l - wall_r + det_pre - det_tip/2 - det_h;
+lever_end_y = by(btn_l) - 1.35 + ll;
+tongue_y0 = out_l - tongue_l;
+vent_cy = (lever_end_y + tongue_y0) / 2;
+
+module lid(detent = true) {
+    boss_bot = pcb_top + btn_cap_h + btn_gap - rb;
+    difference() {
+        union() {
+            translate([wall+0.2, lid_y0, 0]) cube([in_w-0.4, out_l-lid_y0, lid_h]);
+            both_sides() for (o = tab_offs)
+                extrude_y(lid_y0+o, lid_y0+o+tab_len)
+                    polygon([[wall-(gd-tc), 0], [wall+0.5, 0], [wall+0.5, 0.5+gd+gv-tc-0.1], [wall-(gd-tc), gv-0.1]]);
+        }
+        for (p = [btn_l, btn_r]) {
+            translate([0, 0, -0.1]) linear_extrude(lid_h+0.2) lever_slots(p);
+            translate([0, 0, -0.1]) linear_extrude(lid_h-flex_t+0.1) lever_outline(p);
+        }
+        led_hole(led_rgb); led_hole(led_pwr); led_hole(led_chg);
+        // detent tongue
+        for (s = [-1, 1])
+            translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, tongue_y0, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
+        translate([out_w/2-tongue_w/2, tongue_y0, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
+        for (dy = [-1.2, 0, 1.2])
+            translate([out_w/2-3.5, det_y+dy-0.35, lid_h-0.3]) cube([7.0, 0.7, 0.45]);
+        // vent grille centered equidistantly between levers and rear push tab
+        for (i = [0:vent_n-1])
+            translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, vent_cy, -0.1])
+                linear_extrude(lid_h+0.2) rotate(90) slot2d(vent_l, vent_w);
+    }
+    for (p = [btn_l, btn_r])
+        translate([bx(p), by(p), boss_bot]) cylinder(d1=2.2, d2=3.1, h=lid_h-flex_t-boss_bot+0.01);
+    rt = lid_h - tongue_t + 0.01;
+    if (detent) extrude_x(out_w/2-tongue_w/2+0.5, out_w/2+tongue_w/2-0.5)
+        polygon([[det_y-det_tip/2-det_h-rt, rt], [det_y+det_tip/2+det_h+rt, rt],
+                 [det_y+det_tip/2, -det_h], [det_y-det_tip/2, -det_h]]);
+    // tapered PCB clamp ribs over the wide 3.9 mm castellated-pad strips (clear of clips & shield)
+    both_sides() for (seg = [[26.0, 32.0], [40.0, 46.0]])
+        extrude_y(pcb_y0+seg[0], pcb_y0+seg[1])
+            polygon([[pcb_x0+0.25, pcb_top-rb], [pcb_x0+1.25, pcb_top-rb], [pcb_x0+2.8, 0.01], [pcb_x0+0.05, 0.01]]);
+}
+
+// ---------- board & SMA pigtail mockup ----------
+module board() {
+    color([0.1, 0.1, 0.12]) difference() {
+        translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
+        for (k = [0:15], sx = [0, pcb_wid])
+            translate([pcb_x0+sx, pcb_y0+pad_y0+k*pad_pitch, pcb_z-0.1]) cylinder(d=1.05, h=pcb_thick+0.2);
+    }
+    for (ux = [usb_l_x, usb_r_x])
+        color("silver") translate([bx([ux, 0]), pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
+            linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h);
+    for (p = [btn_l, btn_r]) {
+        color("silver") translate([bx(p)-1.6, by(p)-1.6, pcb_top]) cube([3.2, 3.2, 1.2]);
+        color("dimgray") translate([bx(p), by(p), pcb_top]) cylinder(d=1.8, h=btn_cap_h);
+    }
+    for (p = [led_rgb, led_pwr, led_chg])
+        color("red") translate([bx(p)-0.5, by(p)-0.5, pcb_top]) cube([1.0, 1.0, 0.5]);
+    color("ivory") translate([bx(gh_box), by(gh_box), pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]-0.001]);
+    color("lightgray") translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
+    if (is_sma) {
+        color("gold") translate([bx(ufl), by(ufl), pcb_top]) cylinder(d=2.0, h=ufl_h);
+        // SMA bulkhead mockup: 7.98 mm hex flange inside tunnel + 6.15 mm x 6.0 mm barrel + 1.95 mm outer nut
+        // (Only shown in assembled preview so check_case.sh does not flag outer nut touching outer wall face)
+        if (part == "assembled" || part == "assembled_open") color("gold") {
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+                linear_extrude(1.85) hex_flat_top(7.98);
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([-90, 0, 0])
+                cylinder(d=6.15, h=6.0);
+            translate([out_w/2, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
+                linear_extrude(1.95) difference() { hex_flat_top(8.0); circle(d=6.15); }
+        }
+    } else {
+        color([0.85, 0.6, 0.2]) translate([out_w/2-5, pcb_y0+6, floor_h+0.02]) cube([10, 48, 0.2]);
+    }
+}
+
+module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }
+
+if (part == "base") base();
+else if (part == "lid") lid_print();
+else if (part == "both") { base(); translate([out_w+5, 0, 0]) lid_print(); }
+else if (part == "assembled") {
+    color([0.3, 0.33, 0.38, 0.6]) base(); board();
+    color([0.8, 0.95, 0.3, 0.75]) translate([0, 0, rb]) lid();
+}
+else if (part == "assembled_open") {
+    color([0.3, 0.33, 0.38, 0.6]) base(); board();
+    color([0.8, 0.95, 0.3, 0.75]) translate([0, slide_s, rb + 3]) lid();
+}

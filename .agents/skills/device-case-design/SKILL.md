@@ -134,6 +134,17 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
   just grazes the switch without over-stroking it. If an LED sits directly behind a corner button
   (for example C5-Zero RGB behind RESET), punch its 1.0 mm window cleanly through the lever arm
   behind the plunger root.
+- **SMA / RP-SMA pigtail bulkhead (`U.FL -> SMA` whip antenna, WIFI6-KIT `-sma`):** **never split
+  the SMA hole across base and lid** — keep the entire bulkhead tunnel **100% inside the base below
+  `rb`** so the pigtail and outer nut install with the lid completely open, and keep the outer
+  `8 mm` hex nut corners (`r = 4.62 mm`) strictly between `z = 0` (table) and `z = rb` (sliding lid
+  underside) so the lid slides open right over the nut! Orient the internal anti-rotation hex
+  **flat-top / flat-bottom** (`circle(r = af/sqrt(3), $fn = 6)` — 60° sides + 4.7 mm bridge print
+  with zero supports), size `af = 8.18 mm` for a snug 0.4-nozzle fit on a `7.95-8.00 mm` hex
+  flange (`2.5 mm` deep with a `0.35 mm` inner lead-in chamfer + side wall gussets), and keep the
+  front panel wall thin (`sma_web = 1.20 mm`, 3 perimeters clamped in pure compression between the
+  inner flange and outer nut) so even a short `6.0 mm` barrel still leaves `~2.85 mm` of thread
+  past a `1.95 mm` nut for the whip antenna!
 - **Unified case when a board has both external FPC and overhanging PCB-antenna variants (MINI-KIT):**
   when the FPC sticker (`48 mm`) is already longer than the PCB (`28.5 mm`) + PCB-antenna overhang
   (`5.75 mm`), omit rear backstops completely so the PCB antenna projects freely into the rear bay,
