@@ -66,6 +66,12 @@ Each publishable case directory under `cases/<board_id>/` stores two declarative
   - Do not use `—` (`\u2014`, `&mdash;`) or `–` (`\u2013`, `&ndash;`). Use colons, commas, parentheses, ASCII `-`, or `to` (`0.16 to 0.20 mm`).
 - **Zero AI-slop filler**:
   - Banned words (`seamless`, `effortless`, `robust`, `cutting-edge`, `next-generation`, `leverage`, `utilize`, `delve`, `unlock`, `supercharge`, `empower`, `streamline`, `elevate`, `game-changer`, `ecosystem`, `comprehensive`, `battle-tested`, `under the hood`, `first-class`) fail validation immediately. State concrete dimensions (`24.6 x 58.3 x 10.9 mm`), nozzle/layer specs (`0.4 mm nozzle, 0.16 to 0.20 mm layer height`), and materials (`PETG or PLA`).
+- **Binary EXIF / GPS / XMP / Trailing-Stream Privacy Scrubbing (`ValidateImageMetadataClean`)**:
+  - `LoadAndValidateSpec` inspects every `cover4x3`, `cover3x4`, `modelPictures`, and `realLifePhotos` file at the binary container level and rejects any JPEG with `0xFFE1..0xFFEF` (EXIF, GPS, XMP, ICC, MPF, C2PA), `0xFFFE` (COM), or trailing UltraHDR/MotionPhoto bytes after `0xFFD9`, and any PNG with `eXIf`, `tEXt`, `zTXt`, `iTXt`, or `tIME` chunks.
+  - Whenever importing smartphone photos (`PXL_*.jpg`, `IMG_*.jpg`), always re-encode through `ImageOps.exif_transpose(im)` + `im.save(..., quality=94)` in PIL so 100% of camera, timestamp, and location metadata is stripped before staging in git or uploading to MakerWorld.
+- **No Cover Repetition in `realLifePhotos`**:
+  - MakerWorld **always** prepends `Web/App cover 4:3` as **Thumbnail #1** without deduplicating it against `Real life photos` (Thumbnails #2..#4), while enforcing `>= 3` `Real life photos`.
+  - Always set `cover4x3` to the full open-case shot showing the board inside alongside the lid, and populate `realLifePhotos` with **3 distinct non-cover views**: `[closed, usb, cradle]` (where `*-cradle.jpg` is a tight macro crop of just the seated PCB, castellated pegs/clips, and antenna bay with no detached lid). `LoadAndValidateSpec` rejects `makerworld.json` if `realLifePhotos` repeats `cover4x3`.
 
 ---
 
@@ -108,6 +114,9 @@ go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-files -pu
 
 # Re-upload ONLY 4:3 and 3:4 covers on an existing draft/model without touching gallery or real-life photos:
 go run ./cmd/publish-makerworld -case seeed_xiao_esp32c5 -replace-covers
+
+# Replace all Real life photos sequentially (1-by-1 OSS upload + remove old front tiles) and republish:
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_mini_kit -replace-real-photos -publish
 
 # Re-upload covers and top up any missing realLifePhotos up to the spec count:
 go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-media

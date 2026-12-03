@@ -26,9 +26,9 @@
     "images/slaprf-case-seeed-xiao-esp32c5-top.png"
   ],
   "realLifePhotos": [
-    "photos/xiao-c5-print-open.jpg",
     "photos/xiao-c5-print-closed.jpg",
-    "photos/xiao-c5-print-usb.jpg"
+    "photos/xiao-c5-print-usb.jpg",
+    "photos/xiao-c5-print-cradle.jpg"
   ],
   "modelUrl": "https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case"
 }

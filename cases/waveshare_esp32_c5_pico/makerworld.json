@@ -28,9 +28,9 @@
     "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png"
   ],
   "realLifePhotos": [
-    "photos/c5-pico-u-print-open.jpg",
     "photos/c5-pico-u-print-closed.jpg",
-    "photos/c5-pico-u-print-usb.jpg"
+    "photos/c5-pico-u-print-usb.jpg",
+    "photos/c5-pico-u-print-cradle.jpg"
   ],
   "modelUrl": "https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case"
 }

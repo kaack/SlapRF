@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -138,5 +139,48 @@ func TestSelectMissingRealPhotosNeverDuplicates(t *testing.T) {
 	}
 	if gotOver := SelectMissingRealPhotos(spec, 5); len(gotOver) != 0 {
 		t.Fatalf("expected 0 uploads when postCoverRealCount=5, got %v", gotOver)
+	}
+}
+
+func TestValidateImageMetadataClean(t *testing.T) {
+	dir := t.TempDir()
+
+	// Clean minimal JPEG (SOI + JFIF APP0 + SOS + scan + EOI)
+	cleanJPG := filepath.Join(dir, "clean.jpg")
+	cleanBytes := []byte{
+		0xFF, 0xD8,
+		0xFF, 0xE0, 0x00, 0x07, 'J', 'F', 'I', 'F', 0x00,
+		0xFF, 0xDA, 0x00, 0x02, 0x12, 0x34,
+		0xFF, 0xD9,
+	}
+	if err := os.WriteFile(cleanJPG, cleanBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateImageMetadataClean(cleanJPG); err != nil {
+		t.Fatalf("expected clean JPEG to pass, got: %v", err)
+	}
+
+	// Dirty JPEG with APP1 EXIF marker
+	exifJPG := filepath.Join(dir, "exif.jpg")
+	exifBytes := []byte{
+		0xFF, 0xD8,
+		0xFF, 0xE1, 0x00, 0x08, 'E', 'x', 'i', 'f', 0x00, 0x00,
+		0xFF, 0xDA, 0x00, 0x02, 0x12, 0x34,
+		0xFF, 0xD9,
+	}
+	if err := os.WriteFile(exifJPG, exifBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateImageMetadataClean(exifJPG); err == nil || !strings.Contains(err.Error(), "0xFFE1") {
+		t.Fatalf("expected APP1 EXIF rejection, got: %v", err)
+	}
+
+	// Dirty JPEG with trailing UltraHDR / MotionPhoto stream after EOI
+	trailingJPG := filepath.Join(dir, "trailing.jpg")
+	if err := os.WriteFile(trailingJPG, append(append([]byte{}, cleanBytes...), []byte("GainMap")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateImageMetadataClean(trailingJPG); err == nil || !strings.Contains(err.Error(), "trailing") {
+		t.Fatalf("expected trailing-bytes rejection, got: %v", err)
 	}
 }

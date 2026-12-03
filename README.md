@@ -27,6 +27,7 @@
     <a href="https://github.com/kaack/SlapRF/releases/latest"><strong>Downloads</strong></a> ·
     <a href="https://slaprf.app/docs/"><strong>Documentation</strong></a> ·
     <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a> ·
+    <a href="https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases"><strong>3D-Printed Cases</strong></a> ·
     <a href="https://slaprf.app/docs/hardware/flashing/"><strong>Firmware Flasher</strong></a> ·
     <a href="https://slaprf.app/docs/reference/api-reference/"><strong>API Reference</strong></a> ·
     <a href="https://discord.gg/zNrV3auRss"><strong>Discord</strong></a>
@@ -57,7 +58,7 @@ SlapRF combines native race control software with low-cost wireless field timers
 | :--- | :--- |
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
-| **Build a ~$25 field timer** | Attach an external `2.4 / 5 GHz` antenna to a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**. Connect the board over USB-C and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
+| **Build a ~$25 field timer** | Attach an external `2.4 / 5 GHz` antenna to a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a compact **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
 | **Connect and fly** | Download the app from **[GitHub Releases](https://github.com/kaack/SlapRF/releases/latest)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
@@ -112,6 +113,17 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
     <img src="docs-site/static/images/xiao-c5-board-guide.jpg#gh-light-mode-only" width="760" alt="Seeed Studio XIAO ESP32-C5 Board Guide" />
   </a>
 </div>
+
+### 3D-Printed Cases
+
+Each supported `ESP32-C5` board has a custom two-part snap-lid case (`cases/`) sized to hold the board and internal `2.4 / 5 GHz` FPC sticker antenna in a minimal track footprint with no screws or print supports. Browse real print photos and download Bambu Studio `.3mf` plates or parametric OpenSCAD files from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**:
+
+| Board | Outer Footprint (`W x L x H`) | MakerWorld & Source |
+| :--- | :--- | :--- |
+| **Seeed Studio XIAO ESP32-C5** | `23.8 x 44.8 x 9.7 mm` | **[MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case)** · [`cases/seeed_xiao_esp32c5`](cases/seeed_xiao_esp32c5) |
+| **Waveshare ESP32-C5-Zero** | `23.8 x 44.8 x 9.9 mm` | **[MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)** · [`cases/waveshare_esp32_c5_zero`](cases/waveshare_esp32_c5_zero) |
+| **Waveshare ESP32-C5-MINI-KIT (-U)** | `24.6 x 52.6 x 9.4 mm` | **[MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_mini_kit`](cases/waveshare_esp32_c5_mini_kit) |
+| **Waveshare ESP32-C5-Pico (-U)** | `24.6 x 58.3 x 10.9 mm` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
 
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Bill of materials, antenna installation, 3D-printable cases, and track placement.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.

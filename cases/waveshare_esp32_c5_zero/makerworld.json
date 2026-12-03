@@ -26,9 +26,9 @@
     "images/slaprf-case-waveshare-esp32-c5-zero-top.png"
   ],
   "realLifePhotos": [
-    "photos/c5-zero-print-cover-4x3.jpg",
     "photos/c5-zero-print-closed.jpg",
-    "photos/c5-zero-print-usb.jpg"
+    "photos/c5-zero-print-usb.jpg",
+    "photos/c5-zero-print-cradle.jpg"
   ],
   "modelUrl": "https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case"
 }

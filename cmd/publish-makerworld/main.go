@@ -15,6 +15,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -127,28 +129,112 @@ func LoadAndValidateSpec(caseDir string) (MakerWorldSpec, string, error) {
 			return spec, "", err
 		}
 	}
+	checkImageFile := func(rel, field string) error {
+		if err := checkRelFile(rel, field); err != nil {
+			return err
+		}
+		return ValidateImageMetadataClean(filepath.Join(caseDir, rel))
+	}
 	if strings.TrimSpace(spec.Cover4x3) == "" {
 		return spec, "", fmt.Errorf("%s: cover4x3 is required", specPath)
 	}
-	if err := checkRelFile(spec.Cover4x3, "cover4x3"); err != nil {
+	if err := checkImageFile(spec.Cover4x3, "cover4x3"); err != nil {
 		return spec, "", err
 	}
 	if strings.TrimSpace(spec.Cover3x4) != "" {
-		if err := checkRelFile(spec.Cover3x4, "cover3x4"); err != nil {
+		if err := checkImageFile(spec.Cover3x4, "cover3x4"); err != nil {
 			return spec, "", err
 		}
 	}
 	for _, f := range spec.ModelPictures {
-		if err := checkRelFile(f, "modelPictures"); err != nil {
+		if err := checkImageFile(f, "modelPictures"); err != nil {
 			return spec, "", err
 		}
 	}
+	cleanCover4x3 := filepath.ToSlash(filepath.Clean(spec.Cover4x3))
+	seenReal := make(map[string]bool, len(spec.RealLifePhotos))
 	for _, f := range spec.RealLifePhotos {
-		if err := checkRelFile(f, "realLifePhotos"); err != nil {
+		if err := checkImageFile(f, "realLifePhotos"); err != nil {
 			return spec, "", err
 		}
+		norm := filepath.ToSlash(filepath.Clean(f))
+		if norm == cleanCover4x3 {
+			return spec, "", fmt.Errorf("%s: realLifePhotos repeats cover4x3 (%q); MakerWorld prepends cover4x3 as Thumbnail #1 without deduplicating realLifePhotos, so use 3 distinct realLifePhotos (e.g. closed, usb, cradle close-up)", specPath, f)
+		}
+		if seenReal[norm] {
+			return spec, "", fmt.Errorf("%s: duplicate entry %q in realLifePhotos", specPath, f)
+		}
+		seenReal[norm] = true
 	}
 	return spec, descHTML, nil
+}
+
+// ValidateImageMetadataClean verifies at the binary container level that a JPEG or PNG image has
+// been scrubbed of EXIF, GPS, XMP, IPTC, ICC/MPF, C2PA, comments, and trailing MotionPhoto/GainMap
+// streams before entering git or MakerWorld.
+func ValidateImageMetadataClean(imgPath string) error {
+	data, err := os.ReadFile(imgPath)
+	if err != nil {
+		return err
+	}
+	if bytes.HasPrefix(data, []byte{0xFF, 0xD8}) {
+		i := 2
+		for i < len(data)-1 {
+			if data[i] != 0xFF {
+				break
+			}
+			for i < len(data) && data[i] == 0xFF {
+				i++
+			}
+			if i >= len(data) {
+				break
+			}
+			m := data[i]
+			i++
+			if m == 0xD8 || m == 0xD9 || (m >= 0xD0 && m <= 0xD7) || m == 0x01 {
+				continue
+			}
+			if m == 0xDA {
+				eoi := bytes.Index(data[i:], []byte{0xFF, 0xD9})
+				if eoi < 0 {
+					return fmt.Errorf("%s: truncated JPEG scan (missing FFD9 EOI)", imgPath)
+				}
+				trailing := len(data) - (i + eoi + 2)
+				if trailing > 0 {
+					return fmt.Errorf("%s: JPEG contains %d trailing metadata/MotionPhoto/GainMap bytes after FFD9; scrub via PIL re-encode before staging", imgPath, trailing)
+				}
+				break
+			}
+			if i+2 > len(data) {
+				return fmt.Errorf("%s: malformed JPEG segment header", imgPath)
+			}
+			segLen := int(binary.BigEndian.Uint16(data[i : i+2]))
+			if segLen < 2 || i+segLen > len(data) {
+				return fmt.Errorf("%s: invalid JPEG segment length %d", imgPath, segLen)
+			}
+			if (m >= 0xE1 && m <= 0xEF) || m == 0xFE {
+				return fmt.Errorf("%s: JPEG contains un-scrubbed metadata marker 0xFF%02X (%d bytes, e.g. EXIF/GPS/XMP/ICC); scrub via PIL re-encode before staging", imgPath, m, segLen)
+			}
+			i += segLen
+		}
+		return nil
+	}
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		i := 8
+		for i+8 <= len(data) {
+			chunkLen := int(binary.BigEndian.Uint32(data[i : i+4]))
+			chunkType := string(data[i+4 : i+8])
+			if i+12+chunkLen > len(data) {
+				return fmt.Errorf("%s: malformed PNG chunk %q", imgPath, chunkType)
+			}
+			switch chunkType {
+			case "eXIf", "tEXt", "zTXt", "iTXt", "tIME":
+				return fmt.Errorf("%s: PNG contains un-scrubbed metadata chunk %q (%d bytes); strip metadata before staging", imgPath, chunkType, chunkLen)
+			}
+			i += 12 + chunkLen
+		}
+	}
+	return nil
 }
 
 // ValidateRichDescriptionHTML verifies that a MakerWorld description uses genuine rich HTML tags
@@ -222,6 +308,7 @@ func main() {
 	replaceFiles := flag.Bool("replace-files", false, "Replace Raw Model Files (.3mf/.scad) on an existing draft or published model without touching covers or photos")
 	changelogNote := flag.String("changelog", "Updated 3MF plates and OpenSCAD model geometry.", "Update note submitted if MakerWorld prompts 'Model Data Changed?' when replacing files on a published model")
 	replaceCovers := flag.Bool("replace-covers", false, "Re-upload only 4:3 and 3:4 covers on an existing draft/model without re-uploading gallery or real-life photos")
+	replaceRealPhotos := flag.Bool("replace-real-photos", false, "Replace all Real life photos on an existing draft/model with the exact realLifePhotos list in makerworld.json")
 	replaceMedia := flag.Bool("replace-media", false, "Re-upload covers on an existing draft and top up any missing realLifePhotos up to spec count")
 	screenshotPath := flag.String("screenshot", "", "Optional PNG file path to capture a CDP screenshot after saving")
 	publishNow := flag.Bool("publish", false, "Click Publish after saving (requires >= 3 realLifePhotos)")
@@ -291,16 +378,17 @@ func main() {
 	}
 
 	opts := PublishOptions{
-		CDPEndpoint:     *cdpURL,
-		CaseDir:         caseDir,
-		DescriptionHTML: descHTML,
-		DescriptionOnly: *updateOnlyDesc,
-		ReplaceRawFiles: *replaceFiles,
-		ChangelogNote:   *changelogNote,
-		ReplaceCovers:   *replaceCovers,
-		ReplaceMedia:    *replaceMedia,
-		Publish:         *publishNow,
-		ScreenshotPath:  *screenshotPath,
+		CDPEndpoint:       *cdpURL,
+		CaseDir:           caseDir,
+		DescriptionHTML:   descHTML,
+		DescriptionOnly:   *updateOnlyDesc,
+		ReplaceRawFiles:   *replaceFiles,
+		ChangelogNote:     *changelogNote,
+		ReplaceCovers:     *replaceCovers,
+		ReplaceRealPhotos: *replaceRealPhotos,
+		ReplaceMedia:      *replaceMedia,
+		Publish:           *publishNow,
+		ScreenshotPath:    *screenshotPath,
 	}
 	updatedSpec, err := ExecuteMakerWorldOverCDP(spec, opts)
 	if err != nil {

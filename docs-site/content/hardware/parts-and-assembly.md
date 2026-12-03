@@ -338,6 +338,8 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC, then 
 
 ## Recommended Cases
 
+Browse real print photos and download all official SlapRF enclosures in one place from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**.
+
 {{< board-only id="xiao_c5" >}}
 Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Print the official SlapRF enclosure (or community options below) in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
 

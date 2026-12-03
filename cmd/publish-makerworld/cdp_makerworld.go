@@ -19,16 +19,17 @@ import (
 
 // PublishOptions configures a MakerWorld CDP session.
 type PublishOptions struct {
-	CDPEndpoint     string
-	CaseDir         string
-	DescriptionHTML string
-	DescriptionOnly bool
-	ReplaceRawFiles bool
-	ChangelogNote   string
-	ReplaceCovers   bool
-	ReplaceMedia    bool
-	Publish         bool
-	ScreenshotPath  string
+	CDPEndpoint       string
+	CaseDir           string
+	DescriptionHTML   string
+	DescriptionOnly   bool
+	ReplaceRawFiles   bool
+	ChangelogNote     string
+	ReplaceCovers     bool
+	ReplaceRealPhotos bool
+	ReplaceMedia      bool
+	Publish           bool
+	ScreenshotPath    string
 }
 
 // SelectMissingRealPhotos returns the exact subset of `spec.RealLifePhotos` that still needs to be
@@ -881,8 +882,84 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 		}
 
+		uploadRealPhotosSequentially := func(files []string) error {
+			for _, f := range files {
+				before := readRealPhotoCount()
+				if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('[data-testid="publish-real-pictures"] input[type="file"]')`, []string{f}); err != nil {
+					return err
+				}
+				// Wait for count to increment by 1 AND all `img` inside publish-real-pictures to finish OSS upload (https://, not blob:).
+				upDeadline := time.Now().Add(20 * time.Second)
+				for time.Now().Before(upDeadline) {
+					ready := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+						const sec = document.querySelector('[data-testid="publish-real-pictures"]');
+						if (!sec) return false;
+						const m = document.body.innerText.match(/Real life photos\s*\(\s*(\d+)\s*\//i);
+						const cnt = m ? parseInt(m[1], 10) : 0;
+						if (cnt < %d) return false;
+						const imgs = Array.from(sec.querySelectorAll('img'));
+						return imgs.length >= %d && imgs.every(im => im.src && im.src.startsWith("https://"));
+					})()`, before+1, before+1))
+					if ready {
+						break
+					}
+					time.Sleep(350 * time.Millisecond)
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
+			return nil
+		}
+
 		// Re-read the live `Real life photos ( N / 16 )` count from `[data-testid="publish-real-pictures"]`.
-		if !opts.ReplaceCovers && !opts.ReplaceRawFiles {
+		if opts.ReplaceRealPhotos && len(spec.RealLifePhotos) > 0 {
+			realAbs, err := resolveAbsFiles(opts.CaseDir, spec.RealLifePhotos)
+			if err != nil {
+				return spec, err
+			}
+			oldReal := readRealPhotoCount()
+			// Upload replacement photos ONE BY ONE first (appended after indices 0..oldReal-1) so:
+			// 1) MakerWorld's OSS uploader never races concurrent multi-file FormData uploads, and
+			// 2) total photo count never drops below MakerWorld's >= 3 floor during replacement.
+			if err := uploadRealPhotosSequentially(realAbs); err != nil {
+				return spec, fmt.Errorf("replace realLifePhotos: %w", err)
+			}
+			fmt.Printf("[publish-makerworld] Uploaded %d replacement real-life photo(s) sequentially (%d -> %d); removing %d front stale tile(s)...\n", len(realAbs), oldReal, readRealPhotoCount(), oldReal)
+
+			// Because React keys tiles by index (`key={idx}`) and appends new uploads at the end,
+			// removing tile[0] `oldReal` times shifts and removes every stale tile cleanly.
+			for i := 0; i < oldReal; i++ {
+				beforeDel := readRealPhotoCount()
+				clicked := cdp.evalBool(ctx, `(() => {
+					const sec = document.querySelector('[data-testid="publish-real-pictures"]');
+					if (!sec) return false;
+					const svgs = sec.querySelectorAll('svg[viewBox="0 0 16 16"]');
+					const btn = svgs[0] ? svgs[0].parentElement : null;
+					if (!btn) return false;
+					btn.scrollIntoView({ block: "center" });
+					btn.click();
+					return true;
+				})()`)
+				if !clicked {
+					break
+				}
+				delDeadline := time.Now().Add(5 * time.Second)
+				for time.Now().Before(delDeadline) {
+					if readRealPhotoCount() < beforeDel {
+						break
+					}
+					_ = cdp.evalBool(ctx, `(() => {
+						const btns = Array.from(document.querySelectorAll('button')).filter(b => /^(Delete|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+						const modalBtn = btns[btns.length - 1];
+						if (modalBtn) { modalBtn.click(); return true; }
+						return false;
+					})()`)
+					time.Sleep(250 * time.Millisecond)
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+			fmt.Printf("[publish-makerworld] Replaced real-life photos -> %d / 16 active\n", readRealPhotoCount())
+			time.Sleep(800 * time.Millisecond)
+		} else if !opts.ReplaceCovers && !opts.ReplaceRawFiles {
 			existingReal := readRealPhotoCount()
 			missingRels := SelectMissingRealPhotos(spec, existingReal)
 			if len(missingRels) > 0 {
@@ -891,16 +968,8 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 					return spec, err
 				}
 				targetTotal := existingReal + len(realAbs)
-				if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('[data-testid="publish-real-pictures"] input[type="file"]')`, realAbs); err == nil {
-					fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) (%d -> %d)\n", len(realAbs), existingReal, targetTotal)
-					photoDeadline := time.Now().Add(20 * time.Second)
-					for time.Now().Before(photoDeadline) {
-						if readRealPhotoCount() >= targetTotal {
-							break
-						}
-						time.Sleep(500 * time.Millisecond)
-					}
-					time.Sleep(1200 * time.Millisecond)
+				if err := uploadRealPhotosSequentially(realAbs); err == nil {
+					fmt.Printf("[publish-makerworld] Uploaded %d real-life print photo(s) sequentially (%d -> %d)\n", len(realAbs), existingReal, targetTotal)
 				}
 			}
 		}
