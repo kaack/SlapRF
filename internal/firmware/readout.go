@@ -63,10 +63,19 @@ func DisarmUSBJtagLatch(p SerialPort) {
 	SetUSBSerialDTRRTS(p, false, false)
 }
 
-// RebootESP32C5IntoApp toggles USB-Serial-JTAG DTR/RTS `(0,0) -> (1,1) -> (0,1) -> (0,0)`
+// AppRebooter is an optional interface implemented by transports (such as the ESP32-P4 PoE Bridge)
+// that can execute an atomic hardware reset out of ROM download mode into SPI flash app mode.
+type AppRebooter interface {
+	RebootIntoApp() bool
+}
+
+// RebootESP32C5IntoApp toggles USB-Serial-JTAG DTR/RTS `(0,0) -> (1,1) -> (0,1) -> (0,0) -> (1,0)`
 // so an ESP32-C5 trapped in ROM bootloader (`waiting for download`) resets into SPI flash app mode.
 func RebootESP32C5IntoApp(p SerialPort) {
 	if p == nil {
+		return
+	}
+	if r, ok := p.(AppRebooter); ok && r.RebootIntoApp() {
 		return
 	}
 	SetUSBSerialDTRRTS(p, false, false)
@@ -77,6 +86,7 @@ func RebootESP32C5IntoApp(p SerialPort) {
 	time.Sleep(100 * time.Millisecond)
 	SetUSBSerialDTRRTS(p, false, false)
 	time.Sleep(120 * time.Millisecond)
+	SetUSBSerialDTRRTS(p, true, false)
 }
 
 // ParseConfigReadout scans `raw` for a valid 160-byte `SLAPRF02` block and converts it to `TimerReadout`.

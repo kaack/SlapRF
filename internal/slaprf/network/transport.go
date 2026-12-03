@@ -883,6 +883,36 @@ func (p *tcpSerialPort) SetDTRRTS(dtr, rts bool) error {
 	return nil
 }
 
+// RebootIntoApp executes the PoE Bridge's atomic `RESET_USB` command over UDP `:5480` so an
+// attached ESP32-C5 stuck in silent ROM download mode boots cleanly into SPI flash app mode.
+func (p *tcpSerialPort) RebootIntoApp() bool {
+	if p.ctrlAddr == "" {
+		return false
+	}
+	d := net.Dialer{
+		Timeout: 250 * time.Millisecond,
+		Control: bindInterfaceControl(p.ifIndex, false),
+	}
+	c, err := d.Dial("udp4", p.ctrlAddr)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(1200 * time.Millisecond))
+	if _, err := c.Write([]byte("RESET_USB\n")); err != nil {
+		return false
+	}
+	var ack [128]byte
+	if n, rErr := c.Read(ack[:]); rErr == nil && n > 0 && strings.Contains(string(ack[:n]), `"ok":true`) {
+		p.mu.Lock()
+		p.dtr = true
+		p.rts = false
+		p.mu.Unlock()
+		return true
+	}
+	return false
+}
+
 func boolBit(v bool) int {
 	if v {
 		return 1

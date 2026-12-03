@@ -193,3 +193,88 @@ func TestPoENetworkDiscoveryConnectAnd100HzTelemetry(t *testing.T) {
 		t.Fatalf("expected PoE Hub H1 auto-assigned to Start/Finish Gate 1 in slaprf_net mode, got %+v", gates)
 	}
 }
+
+func TestPoEBridgeSilentROMDownloadAutoRecoveryOnConnect(t *testing.T) {
+	tcpLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen tcp: %v", err)
+	}
+	defer tcpLn.Close()
+	port := tcpLn.Addr().(*net.TCPAddr).Port
+
+	udpConn, err := net.ListenPacket("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skipf("UDP port %d busy, skipping matched TCP/UDP bridge test: %v", port, err)
+	}
+	defer udpConn.Close()
+
+	var resetCalled chan struct{} = make(chan struct{})
+	booted := false
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, addr, rErr := udpConn.ReadFrom(buf)
+			if rErr != nil {
+				return
+			}
+			cmd := strings.TrimSpace(string(buf[:n]))
+			if strings.EqualFold(cmd, "RESET_USB") {
+				if !booted {
+					booted = true
+					close(resetCalled)
+				}
+				_, _ = udpConn.WriteTo([]byte(`{"ok":true,"cmd":"RESET_USB"}`), addr)
+			}
+		}
+	}()
+
+	go func() {
+		for {
+			conn, aErr := tcpLn.Accept()
+			if aErr != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				sc := bufio.NewScanner(c)
+				for sc.Scan() {
+					select {
+					case <-resetCalled:
+						if strings.EqualFold(strings.TrimSpace(sc.Text()), "STATUS?") {
+							_, _ = c.Write([]byte("@{\"t\":\"status\",\"fw\":\"v0.1.8\",\"role\":1,\"fp\":\"19BB60FF\",\"label\":\"H1\",\"sweepHz\":100,\"slot\":1,\"board\":\"waveshare_c5_pico\",\"rf\":{\"ok\":true,\"enabled\":true,\"floorDb\":-88.3}}\n"))
+							_, _ = c.Write(wrapRecord0x1E(buildHelloFrame(1, 1, 0x19BB60FF, "H1")))
+							_, _ = c.Write(wrapRecord0x1E(buildWindowFrame(1, 1, -55.0)))
+						}
+					default:
+						// Silent ROM download state: ignore STATUS? / SLAPRF? without emitting "waiting for download".
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	tr := slaprfnet.NewTransport(slaprfnet.Config{DiscoveryPort: port})
+	eng := tracker.NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeSlapRFNet, false)
+	hubRx := ingest.NewHubFrameDecoder(eng)
+	mgr := slaprf.NewManager(slaprf.Config{
+		Transport: tr,
+		Timers:    slaprf.NewKnownTimerRegistry(nil),
+		Engine:    eng,
+		HubRx:     hubRx,
+	})
+	defer mgr.Close()
+
+	snap, err := mgr.Connect(0, fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatalf("mgr.Connect: %v", err)
+	}
+	select {
+	case <-resetCalled:
+	default:
+		t.Fatalf("expected silent PoE Bridge board to trigger UDP RESET_USB recovery")
+	}
+	if !snap.Connected || snap.LastStatus == nil || snap.LastStatus["fp"] != "19BB60FF" {
+		t.Fatalf("expected recovered Waveshare C5-Pico status after RESET_USB, got %+v", snap)
+	}
+}

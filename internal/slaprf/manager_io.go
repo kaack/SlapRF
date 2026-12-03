@@ -570,6 +570,7 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		rejErrNow := slot.lastError
 		hasAny := slot.lastStatus != nil || slot.lastConfig != nil
 		stNow := slot.lastStatus
+		completelySilent := !hasAny && slot.hubOwnFrames == 0 && len(slot.hubLive) == 0 && len(slot.hubHello) == 0
 		slot.mu.Unlock()
 		if authRejNow {
 			if rejErrNow == "" {
@@ -579,6 +580,17 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		}
 		if hasAny {
 			return stNow, nil
+		}
+		// If the board was already sitting silently in ROM download mode before Open() (so no
+		// "waiting for download" banner arrived during this session), kick it into SPI flash app once.
+		if completelySilent && !rebootedOnce && m.traits.SupportsROMBootloaderReset {
+			rebootedOnce = true
+			reopenedOnce = true
+			if m.rebootAndReopenROMPort(slot) {
+				deadline = time.Now().Add(1500 * time.Millisecond)
+				first = true
+				continue
+			}
 		}
 		if runtime.GOOS == "darwin" && m.traits.SupportsROMBootloaderReset && !rom && !reopenedOnce {
 			reopenedOnce = true
