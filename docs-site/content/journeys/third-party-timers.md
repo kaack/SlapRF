@@ -19,8 +19,8 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
 | **FPVGate (USB Serial)** | USB serial (`API 36`) | [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) receiver board plugged into a computer or Android phone over USB-C without an S3 board. |
 | **RotorHazard (Network)** | Wi-Fi or Ethernet (`:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
 | **RotorHazard (USB)** | USB serial (`API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
-| **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way puck plugged into a field router or network switch. |
-| **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way puck plugged directly into your phone or computer over USB (no router or IP setup). |
+| **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way unit plugged into a field router or network switch. |
+| **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way unit plugged directly into your phone or computer over USB (no router or IP setup). |
 
 > [!NOTE]
 > While a timer is connected (or connecting), the **Timing system** dropdown on **Network** locks to prevent accidental mode switches mid-session. Click **Disconnect** next to the dropdown to unlock it and switch to a different timing system.
@@ -98,16 +98,16 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   {{< tab name="LapRF 8-Way (Network)" >}}
   ### LapRF 8-Way (Network)
 
-  Use **LapRF 8-Way (Network)** when your LapRF 8-Way puck connects to the same Wi-Fi router or Ethernet switch as your laptop, Raspberry Pi, or phone.
+  Use **LapRF 8-Way (Network)** when your LapRF 8-Way timer connects to the same Wi-Fi router or Ethernet switch as your laptop, Raspberry Pi, or phone.
 
   1. Open **Network** and select **LapRF 8-Way (Network)** in **Timing system**.
-  2. Click **Connect** next to the dropdown to discover powered-on pucks on `TCP :5403`, or enter the IP address (default `192.168.1.2`) and port (`5403`) manually.
+  2. Click **Connect** next to the dropdown to discover powered-on units on `TCP :5403`, or enter the IP address (default `192.168.1.2`) and port (`5403`) manually.
   3. Confirm the timer card shows supply voltage, `Synced` clock offset, and live `300`-`3500` RSSI bars across the 8 receiver slots. SlapRF pushes pilot frequencies and thresholds automatically when a session or heat starts.
   {{< /tab >}}
   {{< tab name="LapRF 8-Way (USB)" >}}
   ### LapRF 8-Way (USB)
 
-  Use **LapRF 8-Way (USB)** when plugging a LapRF 8-Way puck directly into your laptop, Raspberry Pi, or Android phone over USB (`115200` baud CDC serial). Note that the LapRF 8-Way still requires external `10 V`-`25 V` DC pack power on its XT60 input to power its `5.8 GHz` RF receivers.
+  Use **LapRF 8-Way (USB)** when plugging a LapRF 8-Way unit directly into your laptop, Raspberry Pi, or Android phone over USB (`115200` baud CDC serial). Note that the LapRF 8-Way still requires external `10 V`-`25 V` DC pack power on its XT60 input to power its `5.8 GHz` RF receivers.
 
   1. Power the LapRF 8-Way from a LiPo battery via XT60 and connect its USB port to your host device.
   2. Open **Network** and select **LapRF 8-Way (USB)** in **Timing system**.

@@ -43,4 +43,4 @@ SlapRF consists of two parts that you can use together or separately:
 | SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. DIY `ESP32-C5` Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge/) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
 | FPVGate | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO) and [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) timers over Wi-Fi / Ethernet (`:80`), USB Net (`RNDIS`), or [C5MK Standalone](https://fpvgate.xyz/c5.html) USB Serial. |
 | RotorHazard | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to RotorHazard servers over Wi-Fi / Ethernet (`HTTP` / `Socket.IO` `:5000`) or standalone RotorHazard USB serial nodes (`115200` / `921600` baud). |
-| LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC LapRF 8-Way pucks over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |
+| LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC / Orqa LapRF 8-Way timers over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |

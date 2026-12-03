@@ -52,6 +52,12 @@ SlapRF combines native race control software with low-cost wireless field timers
 1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, USB-C, or Power over Ethernet (PoE).
 2. **SlapRF DIY Timers (~$25 per field timer, recommended)**: Wireless `5.8 GHz` timers built on **[supported ESP32-C5 boards](https://slaprf.app/docs/getting-started/supported-hardware/)** with no soldering. Place one Hub (`H1`) at the Start/Finish gate to time laps. Add up to 6 battery-powered Spokes (`T1`-`T6`) on the track to record `S1`, `S2`, and `S3` section splits over `2.4 GHz` ESP-NOW.
 
+## Slap It Together
+
+The name **SlapRF** is literal: you slap a field timer together from one single **ESP32-C5 board** and a 3D-printed snap case. Order the board directly from Amazon, AliExpress, Seeed Studio, or Waveshare, flash it in your browser, and fly with zero soldering, no custom PCBs, no Raspberry Pi SD cards, and no specialty boards from hobby shops.
+
+Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet** (or USB), with no field Wi-Fi router needed. SlapRF is also the only FPV lap timer that uses a **neural network for crossing detection** instead of traditional enter-and-exit RSSI thresholding. For a full comparison with other lap timing systems, read the **[Competitive Analysis](docs/COMPETITIVE_ANALYSIS.md)**.
+
 ## Quick Start
 
 | Task | Steps |
@@ -130,12 +136,6 @@ Each supported `ESP32-C5` board has a custom two-part snap-lid case (`cases/`) s
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
 - **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
-
----
-
-## Third-Party Lap Timers
-
-SlapRF DIY timers are the recommended hardware for SlapRF, including wireless multi-gate section splits and AI crossing detection. The SlapRF app also supports **FPVGate**, **RotorHazard**, and **ImmersionRC LapRF 8-Way** lap timers over Wi-Fi, Ethernet, USB Net, or USB serial; see **[Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)** for connection settings.
 
 ---
 
