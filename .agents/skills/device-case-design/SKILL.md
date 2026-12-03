@@ -122,12 +122,21 @@ USB-C shell 3.0 (not 3.16), USB overhang 1.3, coax 0.8 mm (allowed a thinner ant
 | Vent grille | Jeep-style row of vertical stadium slots (`vent_n = 5`, `1.6 x 7.5`, pitch `3.0`) **computed dynamically at the exact midpoint** `(lever_end_y + tongue_start_y) / 2` so it is always equidistant between the button levers and the rear push/snap tab; keep it clear of clamp-rib roots and `>= 1` mm from other openings |
 | Antenna bay (external FPC) | keep the bottom floor **flat** (no locating recess — lets the user stick the adhesive antenna anywhere on the floor and preserves full floor thickness). Keep the FPC **about 1.8-2 mm or more from PCB copper** (bay `2.0`). Vendor guides (Taoglas, Molex) say never on metal, 1-3 mm spacer minimum, 5-20 mm ideal. Rear coax gap `>= 3.5` mm so a 0.8 mm coax can bend from the IPEX on the board top down to the antenna (2.4 was too tight). Store the spare coax on top of the board, **at least 5 mm from the antenna pattern** |
 
-### Layout adaptations (learned on the XIAO ESP32-C5)
+### Layout adaptations (learned on the XIAO & C5-Zero)
 
 - **Antenna larger than the board:** size the cavity to `max(board, antenna)`. Support the board
   on cantilever ledges from the side walls with a **45° underside**, and make the bay tall enough
   (`ant_bay_h >= ledge protrusion`) that the antenna edges slide under the chamfers. Put the
   antenna's raised feed joint in the open bay beyond the board footprint.
+- **Buttons right beside the USB-C shell (fragile micro-switches):** use **D-shaped plunger posts**
+  (tapered cone on the outer/front/rear sides, clipped flat on the USB-facing side so ~1.0 mm gap
+  remains to the metal USB shell), and tighten the plunger-to-cap gap to `0.05 mm` so lever travel
+  just grazes the switch without over-stroking it. If an LED sits directly behind a corner button
+  (for example C5-Zero RGB behind RESET), punch its 1.0 mm window cleanly through the lever arm
+  behind the plunger root.
+- **Unified case when a board has both onboard ceramic and external IPEX:** prefer **one single
+  case** sized for the external FPC antenna so users can print once and use either antenna path
+  without choosing between variants, keeping the ceramic-antenna corner free of ribs and walls.
 - **Buttons at the rear board edge:** hinge the levers toward the front (free end just behind the
   button). The plunger sweep during drop-and-slide then goes over the open rear bay.
 - **LEDs right at the front edge:** let the lid overhang the inner part of the front wall
