@@ -450,6 +450,7 @@ jobs:
             web/firmware/slaprf-waveshare-c5-pico-usb.bin
             web/firmware/slaprf-waveshare-c5-pico-ble.bin
             web/firmware/slaprf-p4-poe-bridge.bin
+            cases/*/slaprf-case-*.3mf
             dist/slaprf-*
           fail_on_unmatched_files: true
 
