@@ -4,7 +4,7 @@
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-seeed-xiao-esp32c5.3mf](./slaprf-case-seeed-xiao-esp32c5.3mf) | **XIAO ESP32-C5** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.5 mm |
+| [slaprf-case-seeed-xiao-esp32c5.3mf](./slaprf-case-seeed-xiao-esp32c5.3mf) | **XIAO ESP32-C5** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.7 mm |
 
 The included antenna is larger than the 21 x 17.8 mm board, so it sets the case width and length.
 The board sits at the front. The antenna runs under it and continues into an open rear bay, where
@@ -18,7 +18,8 @@ its raised feed joint and the coax have room.
 - **Antenna**: the 40 x 20 mm sticker goes on the flat floor, about 2.6 mm under the PCB. Put the
   raised feed joint (1.35 mm) at the rear, outside the board footprint.
 - **Lid**: drop-and-slide (2.4 mm) with the over-the-wall rear catch. Press the rear down while
-  you lower it, slide forward until it clicks. To open, push the grip grooves on the tongue backward.
+  you lower it, slide forward until it clicks. The ridge stays pressed against the rear wall corner, so the closed lid has no play. To open,
+  push the grip grooves on the tongue backward.
 - **Buttons**: print-in-place levers with posts over BOOT (B) and RESET (R). The buttons sit at the
   rear board edge, so the levers hinge toward the front.
 - **LED windows** (1.0 mm): L (status) and C (charge), beside the USB-C port. The lid overlaps the
@@ -46,7 +47,7 @@ were caliper-measured from the PCB bottom surface on a real board.
 | Buttons BOOT / RESET top | 2.75 mm from the PCB bottom; centres (4.4, 19.65) / (13.1, 19.65) |
 | Metal shield top | 3.0 mm from the PCB bottom |
 | U.FL plug top (cable attached) | 3.6 mm from the PCB bottom; centre (8.8, 19.4) |
-| USB-C shell | extends 2.5 mm past the PCB edge; top height **assumed** 3.16 mm above the PCB (tallest part, sets the lid height) |
+| USB-C shell top | 4.5 mm from the PCB bottom (tallest part, sets the lid height); extends 2.5 mm past the PCB edge |
 | LEDs L / C | (3.0, 1.0) / (14.7, 1.0) |
 | FPC antenna | 40 x 20 mm, feed joint 1.35 mm high, coax 1.1 mm |
 

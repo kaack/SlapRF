@@ -7,11 +7,14 @@
 # Checks (each must print "EMPTY"):
 #   base_vs_lid_drop    lid lowered straight down in its open (drop-in) position vs base, using
 #                       lid(false) = without the flexing detent ridge (it rides over the rear wall)
-#   base_vs_lid_closed  lid slid fully closed vs base (tabs under lips, detent seated)
+#   base_vs_lid_closed  lid slid fully closed vs base (tabs under lips), using lid(false): the detent ridge
+#                       intentionally overlaps the rear wall corner by det_pre (wedge preload, no play)
 #   parts_vs_lid_drop   lid in drop position vs board components (PCB slab itself excluded)
 #   parts_vs_lid_closed lid closed vs board components (clamp ribs may touch PCB top only)
 #   base_vs_parts       base vs board components (USB shell must pass through its opening)
-# And one check that must print "HOLDS" (a collision is REQUIRED):
+# And two checks where a collision is REQUIRED:
+#   detent_preload      closed lid's ridge overlaps the rear wall's inner top corner (det_pre), so the
+#                       flexed tongue pushes the lid against its front stop: no fore/aft play (PRELOADED)
 #   detent_holds        lid pulled 1.5 mm open AND lifted 0.4 mm (0.3 play + 0.1 print tolerance) must hit the base (ridge
 #                       against the lip behind its groove); otherwise the catch "floats"
 set -euo pipefail
@@ -27,10 +30,13 @@ module _parts() {
     }
 }
 if (mode == "base_vs_lid_drop")    intersection() { base(); translate([0, slide_s, rb]) lid(false); }  // tongue flexes over the wall
-if (mode == "base_vs_lid_closed")  intersection() { base(); translate([0, 0, rb]) lid(); }
+if (mode == "base_vs_lid_closed")  intersection() { base(); translate([0, 0, rb]) lid(false); }  // ridge preloads the rear wall corner on purpose
 if (mode == "parts_vs_lid_drop")   intersection() { _parts(); translate([0, slide_s, rb]) lid(false); }
 if (mode == "parts_vs_lid_closed") intersection() { _parts(); translate([0, 0, rb]) lid(); }
 if (mode == "base_vs_parts")       intersection() { base(); _parts(); }
+// detent preload: closed lid (with ridge) must touch the rear wall corner -> no fore/aft play
+if (mode == "detent_preload")      intersection() { base(); translate([0, 0, rb]) lid();
+    translate([wall + 0.05, out_l - wall_r - 2, -50]) cube([out_w - 2*wall - 0.1, wall_r + 5, 100]); }
 // detent: only look at the rear-wall zone between the side walls (ignore tabs/lips)
 if (mode == "detent_holds")        intersection() { base(); translate([0, 1.5, rb + 0.4]) lid();
     translate([wall + 0.05, out_l - wall_r - 0.3, -50]) cube([out_w - 2*wall - 0.1, wall_r + 5, 100]); }
@@ -57,5 +63,11 @@ if grep -q "Current top level object is empty" <<<"$out"; then
     fail=1; printf '  %-22s FLOATS (nothing stops the lid sliding open)\n' detent_holds
 else
     printf '  %-22s HOLDS\n' detent_holds
+fi
+out="$(openscad -D 'part="none"' "$@" -D 'mode="detent_preload"' -o "$TMP/preload.stl" "$TMP/check.scad" 2>&1 || true)"
+if grep -q "Current top level object is empty" <<<"$out"; then
+    fail=1; printf '  %-22s LOOSE (closed lid can slide: ridge does not preload the rear wall)\n' detent_preload
+else
+    printf '  %-22s PRELOADED\n' detent_preload
 fi
 exit $fail

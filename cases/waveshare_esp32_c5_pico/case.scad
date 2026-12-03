@@ -41,7 +41,9 @@ wall = 1.6;             // side + front walls
 wall_r = 1.8;           // rear wall: lid ridge climbs its outer ramp, crosses it, hooks its inner face
 det_h = 0.8;            // ridge height below the lid: must exceed lid vertical play (~0.3) + print tolerance
 det_tip = 0.4;          // flat ridge tip width (no knife edges: printable)
-det_clr = 0.1;          // closed: gap between ridge flank and rear wall inner face
+front_gap = 0.1;        // lid front edge to front wall (was 0.2: part of the ~0.5 mm play)
+det_pre = 0.2;          // closed: ridge flank OVERLAPS the rear wall inner top corner (45 deg wedge preload):
+                        // the flexed tongue pushes the lid forward against its front stop -> no fore/aft play
 
 /* [Vent grille (Jeep style) centered between button levers and rear push tab] */
 vent_n = 5;
@@ -87,7 +89,7 @@ pcb_z = floor_h + ant_bay_h;
 pcb_top = pcb_z + pcb_thick;
 rb = pcb_top + comp_h;          // lid underside
 total_h = rb + lid_h;
-lid_y0 = wall + 0.2;
+lid_y0 = wall + front_gap;
 echo(str("OUTER: ", out_w, " x ", out_l, " x ", total_h, " mm"));
 
 function bx(p) = pcb_x0 + p[0];
@@ -134,9 +136,6 @@ module base() {
         // ramp, crosses the flat wall top and drops off the inner face, hooking behind the wall.
         extrude_x(wall, out_w-wall)
             polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
-        // small release chamfer on the inner top edge so a firm rearward push opens the lid
-        extrude_x(wall, out_w-wall)
-            polygon([[out_l-wall_r-0.1, rb+0.01], [out_l-wall_r+0.25, rb+0.01], [out_l-wall_r-0.1, rb-0.35]]);
 
         // USB-C: through slot + outer counterbore so the receptacle face is flush
         usb_cz = pcb_top + usb_shell_h/2;
@@ -175,7 +174,7 @@ module led_hole(p) {
 
 tongue_w = 9; tongue_l = 14;   // ridge sits ~11 mm from the hinge: 0.8 mm lift at ~1% strain
 tongue_t = 1.0;
-det_y = out_l - wall_r - det_clr - det_tip/2 - det_h;   // ridge centre when closed
+det_y = out_l - wall_r + det_pre - det_tip/2 - det_h;   // ridge centre when closed
 
 module lid(detent = true) {   // checks call lid(false) where the tongue would flex
     boss_bot = pcb_top + btn_cap_h + 0.15 - rb;

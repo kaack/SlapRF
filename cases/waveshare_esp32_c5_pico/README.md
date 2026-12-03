@@ -15,7 +15,8 @@
   1.8 mm under the PCB. The coax bends down through a 3.5 mm gap behind the module.
 - **Lid**: lower it straight down 2.4 mm behind its closed position (press the rear down so the
   tongue flexes over the rear wall), then slide it forward. The tongue's 0.8 mm ridge crosses the
-  rear wall and clicks down behind its inner face. To open, push the grip grooves backward firmly.
+  rear wall and clicks down behind its inner face. The ridge stays pressed against the rear wall corner, so the closed lid has no play. To open,
+  push the grip grooves backward firmly.
 - **Buttons**: print-in-place levers with posts over RESET and BOOT.
 - **LED windows** (1.0 mm): CHG, PWR, RGB (IO27), WARN.
 - **Vent grille**: 5 Jeep-style slots between the button levers and the grip grooves.

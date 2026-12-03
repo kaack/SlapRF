@@ -23,7 +23,7 @@ pcb_thick = 1.1;        // measured
 pcb_clr = 0.2;
 usb_overhang = 2.5;     // measured: USB-C shell past the PCB front edge
 usb_shell_w = 8.94;
-usb_shell_h = 3.16;     // ASSUMED (standard top-mount shell). Measure: shell top from PCB bottom - 1.1
+usb_shell_h = 3.4;      // measured: 4.5 from PCB bottom - 1.1 (tallest part)
 btn_l = [4.4, 19.65];   // BOOT (B)
 btn_r = [13.1, 19.65];  // RESET (R)
 btn_cap_h = 1.65;       // measured: 2.75 from PCB bottom - 1.1
@@ -56,7 +56,8 @@ lid_h = 1.6;
 flex_t = 0.9;
 det_h = 0.8;
 det_tip = 0.4;
-det_clr = 0.1;
+det_pre = 0.2;          // closed: ridge flank OVERLAPS the rear wall inner top corner (45 deg wedge preload)
+front_gap = 0.1;        // lid front edge to front-wall stop
 
 /* [Vent grille (Jeep style) centred between levers and rear push tab] */
 vent_n = 5;
@@ -89,7 +90,7 @@ pcb_top = pcb_z + pcb_thick;
 rb = pcb_top + comp_h;
 total_h = rb + lid_h;
 front_cut = wall_f - lid_over;
-lid_y0 = front_cut + 0.2;
+lid_y0 = front_cut + front_gap;
 echo(str("OUTER: ", out_w, " x ", out_l, " x ", total_h, " mm"));
 
 function bx(p) = pcb_x0 + p[0];
@@ -120,8 +121,6 @@ module base() {
         // over-the-wall detent: outer ramp + inner release chamfer on the rear wall
         extrude_x(wall, out_w-wall)
             polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
-        extrude_x(wall, out_w-wall)
-            polygon([[out_l-wall_r-0.1, rb+0.01], [out_l-wall_r+0.25, rb+0.01], [out_l-wall_r-0.1, rb-0.35]]);
         // USB-C: through opening + shallow outer recess
         usb_cz = pcb_top + usb_shell_h/2;
         translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0])
@@ -154,7 +153,7 @@ module lever_slots(p) {
 module led_hole(p) { translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2); }
 
 tongue_w = 9; tongue_l = 14; tongue_t = 1.0;
-det_y = out_l - wall_r - det_clr - det_tip/2 - det_h;
+det_y = out_l - wall_r + det_pre - det_tip/2 - det_h;
 lever_rear_y = by(btn_l) + 1.6 + ls;
 tongue_y0 = out_l - tongue_l;
 vent_cy = (lever_rear_y + tongue_y0) / 2;
