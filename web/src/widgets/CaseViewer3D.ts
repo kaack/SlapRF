@@ -1264,12 +1264,15 @@ export class CaseViewer3D {
 
       const [wb, lb, hb] = parsed.base.size;
       const firstLoad = this.dimsBadgeEl.dataset.ready !== "1";
-      this.defaultDistance = Math.max(76, Math.hypot(wb, lb, hb) * 1.48);
+      const prevDefault = this.defaultDistance;
+      this.defaultDistance = Math.max(76, Math.hypot(wb, lb, hb) * 1.62);
       this.defaultPan = [0, hb * 0.52, 0];
       if (firstLoad) {
         this.distance = this.defaultDistance;
         this.pan = [...this.defaultPan];
         this.dimsBadgeEl.dataset.ready = "1";
+      } else if (prevDefault > 0) {
+        this.distance = Math.max(28, Math.min(260, this.distance * (this.defaultDistance / prevDefault)));
       }
 
       const fmtMm = (n: number): string => {

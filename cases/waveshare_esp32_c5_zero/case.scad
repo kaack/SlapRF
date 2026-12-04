@@ -15,7 +15,8 @@
 
 /* [Render] */
 part = "both";   // ["both","base","lid","assembled","assembled_open"]
-variant = "std"; // "std" = unified case for both onboard ceramic and external IPEX-1 FPC antenna
+variant = "std"; // "ceramic" = ultra-slim case for onboard ceramic antenna (PCB rests directly on floor, zero under-board gap)
+                 // "std" = external IPEX-1 (U.FL) 40 x 20 mm FPC sticker antenna in under-board bay
                  // "sma" = IPEX-1 (U.FL) -> SMA/RP-SMA bulkhead pigtail via rear 8.18 mm hex tunnel
 
 /* [Board] */
@@ -54,16 +55,18 @@ sma_rear_gap = 16.5;    // enlarged rear bay on sma so unbent 10 mm heatshrink s
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
+is_ceramic = (variant == "ceramic" || variant == "CERAMIC");
 wall = 1.6;             // side walls
 wall_f = 2.4;           // front wall (receives 1.95 mm USB overhang + supports lid front overlap)
 wall_r = is_sma ? (sma_hex_depth + sma_web) : 1.8; // 3.70 mm reinforced rear bulkhead wall on sma
 floor_h = 1.0;
-ant_bay_h = is_sma ? 3.85 : 2.4; // sma adds +1.45 mm coax bay under PCB so rb = 9.75 mm clears 8 mm nut!
+ant_bay_h = is_sma ? 3.85 : (is_ceramic ? 0.0 : 2.4); // ceramic rests flat castellated PCB directly on floor_h!
+ceramic_rear_gap = 2.4; // compact rear stop + breathing gap behind onboard ceramic antenna
 min_rear_gap = 3.5;
 ant_clr = 0.3;
 ledge_sup = 0.9;        // ledge width under each PCB edge
 lid_over = 1.4;         // lid overhangs inner part of front wall so front lever slots have solid margin
-comp_h = max(usb_shell_h, ipex_h, shield[4], btn_cap_h); // lid underside grazes USB-C shell (zero gap)
+comp_h = max(usb_shell_h, is_ceramic ? 1.25 : ipex_h, shield[4], btn_cap_h); // lid underside grazes USB-C shell (zero gap)
 lid_h = 1.6;
 flex_t = 0.9;
 det_h = 0.8;
@@ -80,7 +83,7 @@ vent_pitch = 2.7;
 /* [Lid slide] */
 slide_s = 2.4;
 tab_len = 1.8;
-tab_offs = is_sma ? [5, 20, 35] : [5, 18, 31];
+tab_offs = is_sma ? [5, 20, 35] : (is_ceramic ? [4.5, 15.0, 25.5] : [5, 18, 31]);
 gd = 0.7;
 gv = 0.3;
 tc = 0.18;
@@ -89,9 +92,11 @@ gap_clr = 0.25;
 $fn = 40;
 
 // ---------- derived ----------
-in_w = max(pcb_wid + 2*pcb_clr, ant_w + 2*ant_clr);
+in_w = is_ceramic ? (pcb_wid + 2*pcb_clr) : max(pcb_wid + 2*pcb_clr, ant_w + 2*ant_clr);
 in_l_pcb = pcb_len + 2*pcb_clr;
-cav_l = is_sma ? (in_l_pcb + sma_rear_gap) : max(in_l_pcb + min_rear_gap, ant_l + 2*ant_clr);
+cav_l = is_sma
+    ? (in_l_pcb + sma_rear_gap)
+    : (is_ceramic ? (in_l_pcb + ceramic_rear_gap) : max(in_l_pcb + min_rear_gap, ant_l + 2*ant_clr));
 out_w = in_w + 2*wall;
 out_l = wall_f + cav_l + wall_r;
 pocket = (in_w - pcb_wid)/2 - pcb_clr;
@@ -160,16 +165,25 @@ module base() {
         extrude_x(wall-0.01, wall+2.6)
             polygon([[out_l-wall_r+0.02, floor_h], [out_l-wall_r-2.5, floor_h],
                      [out_l-wall_r+0.02, rb-1.2]]);
-    // board cradle: 45 deg cantilever ledges + pocket walls along PCB length
-    lp = pocket + pcb_clr + ledge_sup;
-    both_sides() extrude_y(wall_f-0.01, pcb_y0+pcb_len+pcb_clr)
-        polygon([[wall-0.01, pcb_z-lp], [wall+lp, pcb_z], [wall+pocket, pcb_z],
-                 [wall+pocket, pcb_top+1.0], [wall-0.01, pcb_top+1.0]]);
+    // board cradle: 45 deg cantilever ledges + pocket walls along PCB length (omitted on ceramic, where
+    // the flat single-sided PCB rests directly on floor_h and main walls sit at pcb_clr = 0.2 mm)
+    if (!is_ceramic) {
+        lp = pocket + pcb_clr + ledge_sup;
+        both_sides() extrude_y(wall_f-0.01, pcb_y0+pcb_len+pcb_clr)
+            polygon([[wall-0.01, pcb_z-lp], [wall+lp, pcb_z], [wall+pocket, pcb_z],
+                     [wall+pocket, pcb_top+1.0], [wall-0.01, pcb_top+1.0]]);
+    }
     // rear corner stops (overlap PCB corners by 1.0 mm, well clear of ceramic antenna & IPEX)
     sp = pocket + pcb_clr + 1.0;
-    both_sides() extrude_y(pcb_y0+pcb_len+pcb_clr-0.01, pcb_y0+pcb_len+pcb_clr+1.2)
-        polygon([[wall-0.01, pcb_z-sp], [wall+sp, pcb_z], [wall+sp, pcb_top+0.8], [wall-0.01, pcb_top+0.8]]);
-    // PCB snap nubs on pocket walls (placed clear of lid clamp ribs' 2.4 mm slide sweep)
+    if (is_ceramic) {
+        both_sides() extrude_y(pcb_y0+pcb_len+pcb_clr-0.01, out_l-wall_r+0.02)
+            polygon([[wall-0.01, floor_h-0.01], [wall+sp, floor_h-0.01],
+                     [wall+sp, pcb_top+0.8], [wall-0.01, pcb_top+0.8]]);
+    } else {
+        both_sides() extrude_y(pcb_y0+pcb_len+pcb_clr-0.01, pcb_y0+pcb_len+pcb_clr+1.2)
+            polygon([[wall-0.01, pcb_z-sp], [wall+sp, pcb_z], [wall+sp, pcb_top+0.8], [wall-0.01, pcb_top+0.8]]);
+    }
+    // PCB snap nubs on pocket/side walls (placed clear of lid clamp ribs' 2.4 mm slide sweep)
     both_sides() for (y = [5.0, 19.5])
         extrude_y(pcb_y0+y, pcb_y0+y+3.0)
             polygon([[wall+pocket-0.01, pcb_top+0.05], [wall+pocket+0.45, pcb_top+0.05], [wall+pocket-0.01, pcb_top+1.0]]);
@@ -197,8 +211,8 @@ module d_plunger(p, usb_dir, z0, h_post) {
     }
 }
 
-tongue_w = 12.6;
-tongue_l = is_sma ? 16 : 14;
+tongue_w = is_ceramic ? 11.4 : 12.6;
+tongue_l = is_sma ? 16 : (is_ceramic ? 12.6 : 14);
 tongue_t = 1.0;
 lid_det_h = 1.35;               // consistent tall positive-catch wedge across all variants (same as WIFI6-KIT)
 det_rear_run = 0.70;            // ~62.6 deg steep locking face
@@ -263,8 +277,13 @@ module lid(detent = true, spring = true) {
                  [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
     // outward-angled wall-spring ribs (mid & rear bay; pocket-wall clips hold PCB vertically)
     both_sides() {
-        wall_spring_rib(pcb_y0+9.0, pcb_y0+13.8, (pcb_top+1.15)-rb, spring);
-        wall_spring_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
+        if (is_ceramic) {
+            wall_spring_rib(pcb_y0+9.0, pcb_y0+15.8, (pcb_top+0.45)-rb, spring);
+            wall_spring_rib(pcb_y0+23.2, pcb_y0+26.8, (pcb_top+1.15)-rb, spring);
+        } else {
+            wall_spring_rib(pcb_y0+9.0, pcb_y0+13.8, (pcb_top+1.15)-rb, spring);
+            wall_spring_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
+        }
     }
 }
 
@@ -302,9 +321,8 @@ module board_metal() {
     translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
     for (p = [btn_l, btn_r])
         translate([bx(p)-0.95, by(p)-1.2, pcb_top]) cube([1.9, 2.4, 0.55]);
-    translate([bx(ceramic), by(ceramic), pcb_top]) cube([ceramic[2], ceramic[3], ceramic[4]]);
     // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" variant)
-    if (!is_sma) intersection() {
+    if (!is_sma && !is_ceramic) intersection() {
         hull() {
             translate([out_w/2+0.4, ant_ym-0.9, floor_h+0.21]) scale([1, 1, 0.58]) sphere(d=2.3, $fn=16);
             translate([out_w/2+1.1, ant_ym+0.9, floor_h+0.21]) scale([1, 1, 0.50]) sphere(d=1.7, $fn=16);
@@ -315,11 +333,12 @@ module board_metal() {
 
 module board_led() {
     translate([bx(led_rgb)-0.6, by(led_rgb)-0.6, pcb_top]) cube([1.2, 1.2, 0.5]);
+    translate([bx(ceramic), by(ceramic), pcb_top]) cube([ceramic[2], ceramic[3], ceramic[4]]);
 }
 
 module board_brass() {
-    translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h=min(ipex_h, 1.8));
-    if (show_pigtail) hull() {
+    translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h = is_ceramic ? 1.20 : min(ipex_h, 1.8));
+    if (!is_ceramic && show_pigtail) hull() {
         translate([bx(ipex), by(ipex), pcb_top+1.15]) sphere(d=1.6, $fn=14);
         translate([bx(ipex), by(ipex)+1.8, pcb_top+1.15]) sphere(d=1.35, $fn=14);
     }
@@ -347,7 +366,7 @@ module board_heatshrink() {
 }
 
 module board_fpc() {
-    if (!is_sma) translate([out_w/2-ant_w/2, ant_y0, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
+    if (!is_sma && !is_ceramic) translate([out_w/2-ant_w/2, ant_y0, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
 }
 
 module board_coax() {
@@ -362,7 +381,7 @@ module board_coax() {
             coax_curve([out_w/2+3.6, y_pr+1.8, zu], [bx(ipex), y_pr+5.2, zu+1.0],
                        [bx(ipex), y_pr+3.8, pcb_top+1.35], [bx(ipex), by(ipex)+1.8, pcb_top+1.15]);
         }
-    } else if (show_pigtail) {
+    } else if (!is_ceramic && show_pigtail) {
         zb = floor_h + 0.72;
         // Wraps from IPEX into the rear tray, turns down behind the PCB, and runs forward under
         // the board to the solder blob in the middle of the FPC sticker antenna
