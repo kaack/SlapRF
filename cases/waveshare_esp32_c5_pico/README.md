@@ -8,7 +8,7 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735171](https://makerworld
 |---|---|---|
 | [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX connector, FPC sticker antenna inside the case under the PCB | 24.6 x 58.3 x 10.9 mm |
 | [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 61.15 x 9.5 mm |
-| [slaprf-case-waveshare-esp32-c5-pico-sma.3mf](./slaprf-case-waveshare-esp32-c5-pico-sma.3mf) | **ESP32-C5-Pico-U (`-sma`)**: `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 68.7 x 11.35 mm |
+| [slaprf-case-waveshare-esp32-c5-pico-sma.3mf](./slaprf-case-waveshare-esp32-c5-pico-sma.3mf) | **ESP32-C5-Pico-U (`-sma`)**: `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 71.7 x 11.35 mm |
 
 ## Features
 

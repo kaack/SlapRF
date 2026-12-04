@@ -26,7 +26,7 @@ python3 "$HERE/stl_to_3mf.py" -o "$OUT/${NAME}_case.3mf" \
 
 # Optional multi-material board + antenna / SMA pigtail preview 3MF (for WebGL 3D docs viewer)
 board_args=()
-for bp in board_pcb board_metal board_brass board_coax board_led; do
+for bp in board_pcb board_fpc board_metal board_brass board_heatshrink board_coax board_led; do
     bstl="$OUT/${NAME}_${bp}.stl"
     if openscad "$@" -D "part=\"$bp\"" -o "$bstl" "$CASE" >/dev/null 2>&1 && [ -s "$bstl" ]; then
         board_args+=(--name "$bp" "$bstl")

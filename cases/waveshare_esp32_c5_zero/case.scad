@@ -50,7 +50,7 @@ sma_hex_af = 8.18;
 sma_hex_depth = 2.50;
 sma_web = 1.20;
 sma_hole_d = 6.45;
-sma_rear_gap = 14.0;    // enlarged rear bay on sma so rigid crimp ferrule clears rear corner stops
+sma_rear_gap = 16.5;    // enlarged rear bay on sma so unbent 10 mm heatshrink sleeve clears PCB + stops
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
@@ -80,7 +80,7 @@ vent_pitch = 2.7;
 /* [Lid slide] */
 slide_s = 2.4;
 tab_len = 1.8;
-tab_offs = is_sma ? [5, 19, 33] : [5, 18, 31];
+tab_offs = is_sma ? [5, 20, 35] : [5, 18, 31];
 gd = 0.7;
 gv = 0.3;
 tc = 0.18;
@@ -277,8 +277,20 @@ module coax_curve(p0, p1, p2, p3, d=1.13, n=10) {
         translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=12);
     }
 }
+module rod_seg(a, b, d1, d2) {
+    v = b - a; L = norm(v);
+    translate(a) rotate([0, acos(v[2]/L), atan2(v[1], v[0])]) cylinder(d1=d1, d2=d2, h=L, $fn=20);
+}
 
 show_pigtail = (part != "none");
+ant_y0 = wall_f + ant_clr;
+ant_ym = ant_y0 + ant_l * 0.50; // middle of 40 mm FPC sticker antenna
+
+// Straight 10.0 mm stiff heatshrink strain-relief sleeve from base of SMA hex flange
+hs_p0 = [out_w/2, out_l - sma_web - 1.80, sma_cz];
+hs_p1 = [out_w/2, out_l - sma_web - 6.80, sma_cz - 0.65];
+hs_p2 = [out_w/2, out_l - sma_web - 8.40, sma_cz - 0.85];
+hs_p3 = [out_w/2, out_l - sma_web - 11.80, sma_cz - 1.30];
 
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
@@ -293,6 +305,14 @@ module board_metal() {
         translate([bx(p), by(p), pcb_top]) cylinder(d=1.1, h=btn_cap_h);
     }
     translate([bx(ceramic), by(ceramic), pcb_top]) cube([ceramic[2], ceramic[3], ceramic[4]]);
+    // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" variant)
+    if (!is_sma) intersection() {
+        hull() {
+            translate([out_w/2+0.4, ant_ym-0.9, floor_h+0.21]) scale([1, 1, 0.58]) sphere(d=2.3, $fn=16);
+            translate([out_w/2+1.1, ant_ym+0.9, floor_h+0.21]) scale([1, 1, 0.50]) sphere(d=1.7, $fn=16);
+        }
+        translate([out_w/2-3, ant_ym-3, floor_h+0.21]) cube([6, 6, 2]);
+    }
 }
 
 module board_led() {
@@ -308,8 +328,6 @@ module board_brass() {
     if (is_sma && show_pigtail) {
         translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
             linear_extrude(1.85) hex_flat_top(7.98);
-        translate([out_w/2, out_l - sma_web - 1.80, sma_cz]) rotate([90, 0, 0])
-            cylinder(d=3.4, h=4.6);
         difference() {
             translate([out_w/2, out_l - sma_web, sma_cz]) rotate([-90, 0, 0]) cylinder(d=6.15, h=6.0);
             translate([out_w/2, out_l - sma_web + 3.8, sma_cz]) rotate([-90, 0, 0]) cylinder(d=4.3, h=2.5);
@@ -317,39 +335,51 @@ module board_brass() {
         translate([out_w/2, out_l - sma_web + 3.6, sma_cz]) rotate([-90, 0, 0]) cylinder(d=1.0, h=2.1);
         translate([out_w/2, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
             linear_extrude(1.95) difference() { hex_flat_top(8.0); circle(d=6.15); }
-    } else if (!is_sma) {
-        translate([out_w/2-2, wall_f+ant_clr+ant_l-6, floor_h+0.02]) cube([4, 3, ant_feed_h]);
     }
+}
+
+module board_heatshrink() {
+    if (is_sma && show_pigtail) {
+        rod_seg(hs_p0, hs_p1, 3.15, 3.15);
+        rod_seg(hs_p1, hs_p2, 3.15, 2.25);
+        rod_seg(hs_p2, hs_p3, 2.25, 2.20);
+    }
+}
+
+module board_fpc() {
+    if (!is_sma) translate([out_w/2-ant_w/2, ant_y0, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
 }
 
 module board_coax() {
     y_pr = pcb_y0 + pcb_len;
     if (is_sma) {
         if (show_pigtail) {
-            yc = out_l - sma_web - 6.3;
             zu = floor_h + 0.95;
-            coax_curve([out_w/2, yc+0.3, sma_cz], [out_w/2-1.2, yc-3.5, sma_cz-1.8],
-                       [out_w/2-3.6, y_pr+1.6, zu], [out_w/2-3.6, y_pr-8.5, zu]);
+            coax_curve(hs_p3, [out_w/2-1.8, y_pr+3.5, zu+0.6],
+                       [out_w/2-3.6, y_pr+0.8, zu], [out_w/2-3.6, y_pr-8.5, zu]);
             coax_curve([out_w/2-3.6, y_pr-8.5, zu], [out_w/2-3.6, y_pr-13.8, zu],
                        [out_w/2+3.6, y_pr-13.8, zu], [out_w/2+3.6, y_pr+1.8, zu]);
-            coax_curve([out_w/2+3.6, y_pr+1.8, zu], [bx(ipex), y_pr+5.0, zu+1.0],
+            coax_curve([out_w/2+3.6, y_pr+1.8, zu], [bx(ipex), y_pr+5.2, zu+1.0],
                        [bx(ipex), y_pr+3.8, pcb_top+1.35], [bx(ipex), by(ipex)+1.8, pcb_top+1.15]);
         }
-    } else {
-        translate([out_w/2-ant_w/2, wall_f+ant_clr, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
-        if (show_pigtail) {
-            yf = wall_f + ant_clr + ant_l - 4.5;
-            coax_curve([out_w/2, yf, floor_h+0.9], [out_w/2+3.2, yf-4.0, floor_h+1.8],
-                       [bx(ipex), y_pr+3.6, pcb_top+1.35], [bx(ipex), by(ipex)+1.8, pcb_top+1.15]);
-        }
+    } else if (show_pigtail) {
+        zb = floor_h + 0.72;
+        // Wraps from IPEX into the rear tray, turns down behind the PCB, and runs forward under
+        // the board to the solder blob in the middle of the FPC sticker antenna
+        coax_curve([bx(ipex), by(ipex)+1.8, pcb_top+1.15], [bx(ipex), y_pr+3.4, pcb_top+1.10],
+                   [out_w/2+3.0, y_pr+3.0, zb+0.4], [out_w/2+2.0, y_pr-1.0, zb]);
+        coax_curve([out_w/2+2.0, y_pr-1.0, zb], [out_w/2+1.4, y_pr-3.5, zb],
+                   [out_w/2+1.2, ant_ym+2.5, zb], [out_w/2+1.1, ant_ym+0.9, floor_h+0.55]);
     }
 }
 
 module board() {
     color([0.08, 0.22, 0.38]) board_pcb();
+    color([0.82, 0.56, 0.20]) board_fpc();
     color("silver") board_metal();
     color("red") board_led();
     color("gold") board_brass();
+    color([0.10, 0.11, 0.14]) board_heatshrink();
     color([0.18, 0.20, 0.24]) board_coax();
 }
 
@@ -359,8 +389,10 @@ if (part == "base") base();
 else if (part == "lid") lid_print();
 else if (part == "both") { base(); translate([out_w+5, 0, 0]) lid_print(); }
 else if (part == "board_pcb") board_pcb();
+else if (part == "board_fpc") board_fpc();
 else if (part == "board_metal") board_metal();
 else if (part == "board_brass") board_brass();
+else if (part == "board_heatshrink") board_heatshrink();
 else if (part == "board_coax") board_coax();
 else if (part == "board_led") board_led();
 else if (part == "assembled") {

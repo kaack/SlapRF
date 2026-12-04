@@ -1054,11 +1054,6 @@ export class CaseViewer3D {
   }
 
   private toggleBoard(): void {
-    if (this.poseMode === "plate") {
-      this.showBoard = true;
-      this.setPose("open");
-      return;
-    }
     this.showBoard = !this.showBoard;
     this.syncBoardButton();
     this.requestRender();
@@ -1068,15 +1063,14 @@ export class CaseViewer3D {
     const hasBoard = this.boardGPUs.length > 0 || this.loadedUrl === "";
     if (this.boardToggleBtn) {
       this.boardToggleBtn.hidden = !hasBoard;
-      const active = this.showBoard && this.poseMode !== "plate";
-      this.boardToggleBtn.classList.toggle("is-expanded", active);
-      this.boardToggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
-      this.boardToggleBtn.title = active
+      this.boardToggleBtn.classList.toggle("is-expanded", this.showBoard);
+      this.boardToggleBtn.setAttribute("aria-pressed", this.showBoard ? "true" : "false");
+      this.boardToggleBtn.title = this.showBoard
         ? "Hide board & antenna/SMA mockup"
         : "Show board & antenna/SMA mockup inside case";
     }
     if (this.boardChipEl) {
-      this.boardChipEl.hidden = !hasBoard || !this.showBoard || this.poseMode === "plate";
+      this.boardChipEl.hidden = !hasBoard || !this.showBoard;
     }
   }
 
@@ -1393,8 +1387,8 @@ export class CaseViewer3D {
     gl.bindVertexArray(this.baseGPU!.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.baseGPU!.vertCount);
 
-    // Draw Optional Multi-Material Board + Antenna / SMA Bulkhead & Coax Pigtail Mockup
-    if (this.showBoard && p < 0.5 && this.boardGPUs.length > 0) {
+    // Draw Optional Multi-Material Board + Antenna / SMA Bulkhead, Heatshrink & Coax Pigtail Mockup
+    if (this.showBoard && this.boardGPUs.length > 0) {
       const isBluePCB = this.activeModelUrl.toLowerCase().includes("zero");
       gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wb * 0.5, lb * 0.5, hb * 0.5);
       gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), baseTx, baseTy, baseTz);
@@ -1406,9 +1400,15 @@ export class CaseViewer3D {
         } else if (item.kind.includes("metal")) {
           gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.76, 0.81, 0.88);
           gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.22);
+        } else if (item.kind.includes("fpc")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.78, 0.52, 0.18);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.46);
+        } else if (item.kind.includes("heatshrink")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.08, 0.09, 0.12);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.54);
         } else if (item.kind.includes("coax")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.14, 0.16, 0.20);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.72);
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.17, 0.19, 0.24);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.68);
         } else if (item.kind.includes("led")) {
           gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.95, 0.24, 0.22);
           gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.30);

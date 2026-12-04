@@ -395,7 +395,7 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| SlapRF Slim & SMA Snap Case | Official supportless two-part enclosure in two variants: **`std`** (`23.8 x 44.8 x 9.9 mm`, works with both the onboard ceramic antenna and an internal [2.4 / 5.8 GHz IPEX-1 (U.FL) FPC sticker antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) up to `40 x 20 mm`) and **`-sma`** (`23.8 x 48.5 x 11.35 mm`, adds a rear `8.0 mm` hex SMA bulkhead tunnel and under-board coax bay), with D-post `RESET`/`BOOT` levers, `RGB` LED window, and shield-aligned vents. | [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case) |
+| SlapRF Slim & SMA Snap Case | Official supportless two-part enclosure in two variants: **`std`** (`23.8 x 44.8 x 9.9 mm`, works with both the onboard ceramic antenna and an internal [2.4 / 5.8 GHz IPEX-1 (U.FL) FPC sticker antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) up to `40 x 20 mm`) and **`-sma`** (`23.8 x 51.0 x 11.35 mm`, adds a rear `8.0 mm` hex SMA bulkhead tunnel and under-board coax bay), with D-post `RESET`/`BOOT` levers, `RGB` LED window, and shield-aligned vents. | [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case) |
 | Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plates (`std` and `-sma`) and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_zero) |
 | External SMA Bulkhead Case | Community modular enclosure for the ESP32-C5-Zero with internal `IPEX-1` (`U.FL`) pigtail routing and an external `SMA` antenna mount. | [MakerWorld #3339303](https://makerworld.com/en/models/3339303-esp32-c5-mini-development-board-case-enclosure) |
 {{< /board-only >}}
@@ -418,7 +418,7 @@ Order the **unsoldered** `-U` version (`ESP32-C5-Pico-U` without pin headers) so
 
 | Enclosure | Design Highlights | Model Link |
 | :--- | :--- | :--- |
-| SlapRF Slim & SMA Snap Case | Official supportless two-part enclosure in three variants: **`Pico-U`** (`24.6 x 58.3 x 10.9 mm`, internal FPC antenna bay), **`-sma`** (`24.6 x 68.7 x 11.35 mm`, rear `8.0 mm` hex SMA bulkhead tunnel and under-board coax bay), and **`PCB Ant`** (`24.6 x 61.15 x 9.5 mm`, `5.85 mm` PCB-antenna overhang), with print-in-place `RESET`/`BOOT` levers, LED windows, and shield-aligned vents. | [MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case) |
+| SlapRF Slim & SMA Snap Case | Official supportless two-part enclosure in three variants: **`Pico-U`** (`24.6 x 58.3 x 10.9 mm`, internal FPC antenna bay), **`-sma`** (`24.6 x 71.7 x 11.35 mm`, rear `8.0 mm` hex SMA bulkhead tunnel and under-board coax bay), and **`PCB Ant`** (`24.6 x 61.15 x 9.5 mm`, `5.85 mm` PCB-antenna overhang), with print-in-place `RESET`/`BOOT` levers, LED windows, and shield-aligned vents. | [MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case) |
 | Source 3MF & OpenSCAD | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plates (`-u`, `-sma`, and PCB) and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_pico) |
 {{< /board-only >}}
 
