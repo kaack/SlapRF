@@ -18,7 +18,7 @@ All supported `ESP32-C5` gate timers share the same timing engine and wireless l
 | [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (\$11.99). Dual `USB-C` board available with a built-in PCB antenna or `-U` `U.FL` external antenna; RGB status LED. |
 
 > [!TIP]
-> Built-in ceramic/PCB antennas and external `FPC`/`SMA` antennas all run the same SlapRF firmware and have matching 3D-printed snap cases. See [Antenna Selection](../../hardware/antenna-selection/) to match your antenna to indoor or outdoor gate layouts.
+> Boards with built-in ceramic or PCB antennas and boards with external `FPC` or `SMA` antennas run the same SlapRF firmware, and every option has a matching 3D-printed snap case. See [Antenna Selection](../../hardware/antenna-selection/) to choose the right antenna for indoor or outdoor gate layouts.
 
 ### ESP32-C5 Board Comparison
 
