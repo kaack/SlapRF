@@ -1,6 +1,6 @@
 ---
 title: Parts & Assembly
-weight: 1
+weight: 2
 ---
 
 Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts with no soldering or custom PCBs required, and fits inside a compact 3D-printed case for field durability.
@@ -58,7 +58,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version; includes onboard ceramic antenna and `IPEX-1` socket). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Antenna Selection](../antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
+| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Board & Antenna Selection](../board-and-antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
@@ -67,7 +67,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
   {{< board-only id="waveshare_c5_mini_kit" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
+| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-MINI-KIT. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
@@ -76,7 +76,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
   {{< board-only id="waveshare_c5_pico" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
+| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Pico. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
@@ -85,7 +85,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
   {{< board-only id="waveshare_c5_wifi6_kit" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
+| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
@@ -104,28 +104,28 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
 | ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless version; includes onboard ceramic antenna and `IPEX-1` socket). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Antenna Selection](../antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
+| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Board & Antenna Selection](../board-and-antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_mini_kit" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
+| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_pico" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
+| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_wifi6_kit" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Antenna Selection](../antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
+| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** plugged into the **`USB`** port (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
   {{< /tab >}}
@@ -214,7 +214,7 @@ Plug a 3S-6S LiPo battery into your `5 V` XT60-to-USB-C BEC and connect the shor
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero includes both a built-in `2.4 / 5 GHz` ceramic antenna and a gold `IPEX-1` (`U.FL`) socket selected in software when flashing. Use the onboard ceramic antenna for compact indoor builds (`Ceramic` case), or attach an external `2.4 / 5.8 GHz` `IPEX-1` FPC or `SMA` antenna (`FPC-ANT` or `SMA-ANT` case) for longer outdoor range (see [Antenna Selection](../antenna-selection/)).
+The Waveshare ESP32-C5-Zero includes both a built-in `2.4 / 5 GHz` ceramic antenna and a gold `IPEX-1` (`U.FL`) socket selected in software when flashing. Use the onboard ceramic antenna for compact indoor builds (`Ceramic` case), or attach an external `2.4 / 5.8 GHz` `IPEX-1` FPC or `SMA` antenna (`FPC-ANT` or `SMA-ANT` case) for longer outdoor range (see [Board & Antenna Selection](../board-and-antenna-selection/)).
 
 ```mermaid
 flowchart LR
@@ -256,7 +256,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Both the standard PCB-antenna `ESP32-C5-MINI-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-MINI-KIT-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Antenna Selection](../antenna-selection/) to pick the best variant for your track.
+Both the standard PCB-antenna `ESP32-C5-MINI-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-MINI-KIT-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
 
 ```mermaid
 flowchart LR
@@ -295,7 +295,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Both the standard PCB-antenna `ESP32-C5-Pico` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-Pico-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Antenna Selection](../antenna-selection/) to pick the best variant for your track.
+Both the standard PCB-antenna `ESP32-C5-Pico` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-Pico-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
 
 ```mermaid
 flowchart LR
@@ -334,7 +334,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Both the standard PCB-antenna `ESP32-C5-WIFI6-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-WIFI6-KIT-N32R8-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Antenna Selection](../antenna-selection/) to pick the best variant for your track.
+Both the standard PCB-antenna `ESP32-C5-WIFI6-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-WIFI6-KIT-N32R8-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
 
 ```mermaid
 flowchart LR

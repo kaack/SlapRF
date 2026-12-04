@@ -75,7 +75,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** or **Bluetooth** if flashing a Hub, and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Antenna Selection](../antenna-selection/)).
+3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** or **Bluetooth** if flashing a Hub, and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Board & Antenna Selection](../board-and-antenna-selection/)).
 
 ### Flash via USB
 

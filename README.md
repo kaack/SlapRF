@@ -132,8 +132,8 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 | **Waveshare ESP32-C5-Pico** | `FPC-ANT` · `SMA-ANT` · `PCB-ANT` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
 | **Waveshare ESP32-C5-WIFI6-KIT** | `SMA-ANT` · `FPC-ANT` · `PCB-ANT` | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
 
+- **[Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/)**: Compare `ESP32-C5` board sizes and choose ceramic, PCB, internal FPC, or external SMA whip antennas for indoor and outdoor tracks.
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, 3D-printable cases, and track placement.
-- **[Antenna Selection](https://slaprf.app/docs/hardware/antenna-selection/)**: When to use ceramic, PCB, internal FPC, or external SMA whip antennas on indoor and outdoor tracks.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
 - **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.

@@ -775,16 +775,16 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(2),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) th:nth-child(2),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(2),
-.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) th:nth-child(2),
-.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) td:nth-child(2) {
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) th:nth-child(2),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) td:nth-child(2) {
   width: 100% !important;
 }
 
-/* Keep column 1 compact and wrap variant subtitles cleanly in 3-column Enclosure tables */
-.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) td:first-child {
+/* Keep column 1 compact and wrap variant subtitles cleanly in 3-column Enclosure/Board tables */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) td:first-child {
   white-space: normal !important;
   min-width: 128px;
-  max-width: 148px;
+  max-width: 152px;
   line-height: 1.35 !important;
 }
 
@@ -835,8 +835,8 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) th:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) td:nth-child(3),
-.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) th:nth-child(3),
-.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) td:nth-child(3) {
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) th:nth-child(3),
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) td:nth-child(3) {
   width: 1% !important;
   white-space: nowrap !important;
 }
