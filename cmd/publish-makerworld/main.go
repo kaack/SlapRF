@@ -309,7 +309,11 @@ func main() {
 	changelogNote := flag.String("changelog", "Updated 3MF plates and OpenSCAD model geometry.", "Update note submitted if MakerWorld prompts 'Model Data Changed?' when replacing files on a published model")
 	replaceCovers := flag.Bool("replace-covers", false, "Re-upload only 4:3 and 3:4 covers on an existing draft/model without re-uploading gallery or real-life photos")
 	replaceRealPhotos := flag.Bool("replace-real-photos", false, "Replace all Real life photos on an existing draft/model with the exact realLifePhotos list in makerworld.json")
+	replaceModelPics := flag.Bool("replace-model-pictures", false, "Replace all Model Pictures (CAD renders) on an existing draft/model with the exact modelPictures list in makerworld.json")
 	replaceMedia := flag.Bool("replace-media", false, "Re-upload covers on an existing draft and top up any missing realLifePhotos up to spec count")
+	uploadProfile := flag.String("upload-profile", "", "Path to a Bambu Studio .3mf Print Profile file to upload onto the published model (https://makerworld.com/en/my/profiles/publish?designId=<id>)")
+	profileTitle := flag.String("profile-title", "0.20mm PLA, 15% infill, No Supports (All Variants)", "Print Profile Name (<= 60 chars) used with -upload-profile")
+	profileDesc := flag.String("profile-desc", "<p>Standard 0.4 mm nozzle, 0.20 mm layer height, 15% infill, no supports. Works with PLA or PETG. Select the plate that matches your board and antenna variant.</p>", "Rich HTML Print Profile Description used with -upload-profile")
 	screenshotPath := flag.String("screenshot", "", "Optional PNG file path to capture a CDP screenshot after saving")
 	publishNow := flag.Bool("publish", false, "Click Publish after saving (requires >= 3 realLifePhotos)")
 	dryRun := flag.Bool("dry-run", false, "Validate makerworld.json, assets, and rich HTML offline without connecting to Chrome")
@@ -377,18 +381,34 @@ func main() {
 		os.Exit(1)
 	}
 
+	if strings.TrimSpace(*uploadProfile) != "" {
+		if err := UploadPrintProfileOverCDP(spec, PrintProfileOptions{
+			CDPEndpoint:     *cdpURL,
+			CaseDir:         caseDir,
+			Profile3MFPath:  strings.TrimSpace(*uploadProfile),
+			ProfileTitle:    strings.TrimSpace(*profileTitle),
+			ProfileDescHTML: strings.TrimSpace(*profileDesc),
+			Publish:         *publishNow,
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "publish-makerworld: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	opts := PublishOptions{
-		CDPEndpoint:       *cdpURL,
-		CaseDir:           caseDir,
-		DescriptionHTML:   descHTML,
-		DescriptionOnly:   *updateOnlyDesc,
-		ReplaceRawFiles:   *replaceFiles,
-		ChangelogNote:     *changelogNote,
-		ReplaceCovers:     *replaceCovers,
-		ReplaceRealPhotos: *replaceRealPhotos,
-		ReplaceMedia:      *replaceMedia,
-		Publish:           *publishNow,
-		ScreenshotPath:    *screenshotPath,
+		CDPEndpoint:          *cdpURL,
+		CaseDir:              caseDir,
+		DescriptionHTML:      descHTML,
+		DescriptionOnly:      *updateOnlyDesc,
+		ReplaceRawFiles:      *replaceFiles,
+		ChangelogNote:        *changelogNote,
+		ReplaceCovers:        *replaceCovers,
+		ReplaceRealPhotos:    *replaceRealPhotos,
+		ReplaceModelPictures: *replaceModelPics,
+		ReplaceMedia:         *replaceMedia,
+		Publish:              *publishNow,
+		ScreenshotPath:       *screenshotPath,
 	}
 	updatedSpec, err := ExecuteMakerWorldOverCDP(spec, opts)
 	if err != nil {

@@ -64,8 +64,9 @@ Each publishable case directory under `cases/<board_id>/` stores two declarative
   - **Never** leave raw Markdown syntax (`**bold**`, `` `code` ``, `### Heading`, `- bullet`) inside `description.html`.
 - **Zero em-dashes or en-dashes**:
   - Do not use `—` (`\u2014`, `&mdash;`) or `–` (`\u2013`, `&ndash;`). Use colons, commas, parentheses, ASCII `-`, or `to` (`0.16 to 0.20 mm`).
-- **Zero AI-slop filler**:
-  - Banned words (`seamless`, `effortless`, `robust`, `cutting-edge`, `next-generation`, `leverage`, `utilize`, `delve`, `unlock`, `supercharge`, `empower`, `streamline`, `elevate`, `game-changer`, `ecosystem`, `comprehensive`, `battle-tested`, `under the hood`, `first-class`) fail validation immediately. State concrete dimensions (`24.6 x 58.3 x 10.9 mm`), nozzle/layer specs (`0.4 mm nozzle, 0.16 to 0.20 mm layer height`), and materials (`PETG or PLA`).
+- **Zero AI-slop filler & natural readability**:
+  - Banned words (`seamless`, `effortless`, `robust`, `cutting-edge`, `next-generation`, `leverage`, `utilize`, `delve`, `unlock`, `supercharge`, `empower`, `streamline`, `elevate`, `game-changer`, `ecosystem`, `comprehensive`, `battle-tested`, `under the hood`, `first-class`) fail validation immediately.
+  - Keep paragraphs and bullets short (15 to 22 words, one clear idea per sentence) without nested parenthetical run-ons. State `PLA or PETG` with `0.4 mm nozzle, 0.20 mm layer height, 15% infill, no supports` (do not claim PETG is required and do not claim carbon-fiber filament blocks RF).
 - **Binary EXIF / GPS / XMP / Trailing-Stream Privacy Scrubbing (`ValidateImageMetadataClean`)**:
   - `LoadAndValidateSpec` inspects every `cover4x3`, `cover3x4`, `modelPictures`, and `realLifePhotos` file at the binary container level and rejects any JPEG with `0xFFE1..0xFFEF` (EXIF, GPS, XMP, ICC, MPF, C2PA), `0xFFFE` (COM), or trailing UltraHDR/MotionPhoto bytes after `0xFFD9`, and any PNG with `eXIf`, `tEXt`, `zTXt`, `iTXt`, or `tIME` chunks.
   - Whenever importing smartphone photos (`PXL_*.jpg`, `IMG_*.jpg`), always re-encode through `ImageOps.exif_transpose(im)` + `im.save(..., quality=94)` in PIL so 100% of camera, timestamp, and location metadata is stripped before staging in git or uploading to MakerWorld.
@@ -109,8 +110,8 @@ go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -description-only
 # Copy validated rich HTML (text/html + text/plain) straight onto the desktop OS clipboard via CDP:
 go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -copy-clipboard
 
-# Replace ONLY Raw Model Files (.3mf/.scad) on an existing draft or published model after case.scad changes:
-go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-files -publish
+# Replace Raw Model Files (.3mf/.scad) AND Model Pictures (CAD renders) on a published model:
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -replace-files -replace-model-pictures -publish
 
 # Re-upload ONLY 4:3 and 3:4 covers on an existing draft/model without touching gallery or real-life photos:
 go run ./cmd/publish-makerworld -case seeed_xiao_esp32c5 -replace-covers
@@ -137,3 +138,17 @@ MakerWorld enforces **`>= 3` real-life photos of the physical printed model** (`
   go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico -publish
   ```
 - After publishing, record the public `https://makerworld.com/en/models/<id>-...` URL in `makerworld.json` (`modelUrl`) and link it in `docs-site/content/hardware/parts-and-assembly.md` and `cases/<board_id>/README.md`.
+
+### Step 5: Build & Upload Multi-Plate Bambu Lab X1C 0.4mm PLA Print Profiles
+
+MakerWorld flags models that only attach Raw Model Files without a Bambu Studio Print Profile. Use `scripts/build_bambu_profile.py` (which resolves Bambu Studio's `Bambu Lab X1 Carbon 0.4 nozzle` + `0.20mm Standard @BBL X1C` + `Bambu PLA Basic @BBL X1C` presets, sets `15%` infill and `enable_support = 0`, arranges each entry of `variants.tsv` onto its own named plate on Bambu Studio's 2-column `307.2 mm` grid, embeds `512x512` / `128x128` plate thumbnails, and slice-verifies every plate via `/snap/bin/bambu-studio --slice 0`) and upload with `-upload-profile`:
+
+```bash
+python3 .agents/skills/makerworld-publish/scripts/build_bambu_profile.py \
+  --case-dir ./cases/waveshare_esp32_c5_pico \
+  --out ~/snap/bambu-studio/common/slaprf_profiles/waveshare_esp32_c5_pico-x1c-pla.3mf
+
+go run ./cmd/publish-makerworld -case waveshare_esp32_c5_pico \
+  -upload-profile ~/snap/bambu-studio/common/slaprf_profiles/waveshare_esp32_c5_pico-x1c-pla.3mf \
+  -publish
+```

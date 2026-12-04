@@ -19,17 +19,18 @@ import (
 
 // PublishOptions configures a MakerWorld CDP session.
 type PublishOptions struct {
-	CDPEndpoint       string
-	CaseDir           string
-	DescriptionHTML   string
-	DescriptionOnly   bool
-	ReplaceRawFiles   bool
-	ChangelogNote     string
-	ReplaceCovers     bool
-	ReplaceRealPhotos bool
-	ReplaceMedia      bool
-	Publish           bool
-	ScreenshotPath    string
+	CDPEndpoint          string
+	CaseDir              string
+	DescriptionHTML      string
+	DescriptionOnly      bool
+	ReplaceRawFiles      bool
+	ChangelogNote        string
+	ReplaceCovers        bool
+	ReplaceRealPhotos    bool
+	ReplaceModelPictures bool
+	ReplaceMedia         bool
+	Publish              bool
+	ScreenshotPath       string
 }
 
 // SelectMissingRealPhotos returns the exact subset of `spec.RealLifePhotos` that still needs to be
@@ -1022,7 +1023,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 			fmt.Printf("[publish-makerworld] Replaced real-life photos -> %d / 16 active\n", readRealPhotoCount())
 			time.Sleep(800 * time.Millisecond)
-		} else if !opts.ReplaceCovers && !opts.ReplaceRawFiles {
+		} else if !opts.ReplaceCovers && !opts.ReplaceRawFiles && !opts.ReplaceModelPictures {
 			existingReal := readRealPhotoCount()
 			missingRels := SelectMissingRealPhotos(spec, existingReal)
 			if len(missingRels) > 0 {
@@ -1037,25 +1038,124 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 			}
 		}
 
-		if len(spec.ModelPictures) > 0 && !isExistingDraft {
+		readModelPicCount := func() int {
+			s, _ := cdp.evalString(ctx, `(() => {
+				const m = document.body.innerText.match(/Model Pictures\s*\(\s*(\d+)\s*\//i);
+				return m ? m[1] : "0";
+			})()`)
+			var n int
+			_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
+			return n
+		}
+		findModelPicInputJS := `(() => {
+			const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+			return inputs.find(inp => {
+				let p = inp.parentElement;
+				for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+					const t = (p.innerText || '');
+					if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) return true;
+				}
+				return false;
+			}) || null;
+		})()`
+
+		if len(spec.ModelPictures) > 0 && (!isExistingDraft || opts.ReplaceModelPictures) {
 			picAbs, err := resolveAbsFiles(opts.CaseDir, spec.ModelPictures)
 			if err != nil {
 				return spec, err
 			}
-			if err := cdp.setFilesOnJSInput(ctx, `(() => {
-				const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
-				return inputs.find(inp => {
-					let p = inp.parentElement;
-					for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
-						const t = (p.innerText || '');
-						if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) return true;
+			if isExistingDraft && opts.ReplaceModelPictures {
+				oldPics := readModelPicCount()
+				// Clear existing Model Pictures down to 0 first so replacing e.g. 6 -> 12 renders
+				// never overflows MakerWorld's 16-image gallery cap (Model Pictures has no >= 3 floor).
+				delGuard := time.Now().Add(30 * time.Second)
+				for readModelPicCount() > 0 && time.Now().Before(delGuard) {
+					beforeDel := readModelPicCount()
+					clicked := cdp.evalBool(ctx, `(() => {
+						const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+						const inp = inputs.find(el => {
+							let p = el.parentElement;
+							for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+								const t = p.innerText || '';
+								if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) return true;
+							}
+							return false;
+						});
+						if (!inp) return false;
+						let sec = inp.parentElement;
+						for (let d = 0; d < 6 && sec; d++, sec = sec.parentElement) {
+							const t = sec.innerText || '';
+							if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) break;
+						}
+						if (!sec) return false;
+						const tileSvg = Array.from(sec.querySelectorAll('svg[viewBox="0 0 16 16"]'))
+							.find(s => s.parentElement?.parentElement?.querySelectorAll('img').length === 1);
+						const btn = tileSvg ? tileSvg.parentElement : null;
+						if (!btn) return false;
+						btn.scrollIntoView({ block: "center" });
+						btn.click();
+						return true;
+					})()`)
+					if !clicked {
+						break
 					}
-					return false;
-				}) || null;
-			})()`, picAbs); err == nil {
-				fmt.Printf("[publish-makerworld] Uploaded %d model picture(s)\n", len(picAbs))
-				time.Sleep(4 * time.Second)
+					delWait := time.Now().Add(4 * time.Second)
+					for time.Now().Before(delWait) {
+						if readModelPicCount() < beforeDel {
+							break
+						}
+						_ = cdp.evalBool(ctx, `(() => {
+							const btns = Array.from(document.querySelectorAll('button')).filter(b => /^(Delete|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+							const modalBtn = btns[btns.length - 1];
+							if (modalBtn) { modalBtn.click(); return true; }
+							return false;
+						})()`)
+						time.Sleep(200 * time.Millisecond)
+					}
+					time.Sleep(200 * time.Millisecond)
+				}
+				fmt.Printf("[publish-makerworld] Cleared %d old model picture(s); uploading %d replacement render(s)...\n", oldPics, len(picAbs))
 			}
+
+			for _, f := range picAbs {
+				before := readModelPicCount()
+				if err := cdp.setFilesOnJSInput(ctx, findModelPicInputJS, []string{f}); err != nil {
+					return spec, fmt.Errorf("upload modelPictures (%s): %w", filepath.Base(f), err)
+				}
+				upDeadline := time.Now().Add(20 * time.Second)
+				for time.Now().Before(upDeadline) {
+					pumpCompositor()
+					ready := cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+						const m = document.body.innerText.match(/Model Pictures\s*\(\s*(\d+)\s*\//i);
+						const cnt = m ? parseInt(m[1], 10) : 0;
+						if (cnt < %d) return false;
+						const inputs = Array.from(document.querySelectorAll('input[type="file"][accept*="image"]'));
+						const inp = inputs.find(el => {
+							let p = el.parentElement;
+							for (let d = 0; d < 6 && p; d++, p = p.parentElement) {
+								const t = p.innerText || '';
+								if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) return true;
+							}
+							return false;
+						});
+						let sec = inp ? inp.parentElement : null;
+						for (let d = 0; d < 6 && sec; d++, sec = sec.parentElement) {
+							const t = sec.innerText || '';
+							if (/Model Pictures\s*\(/i.test(t) && !/Real life photos/i.test(t)) break;
+						}
+						if (!sec) return false;
+						const imgs = Array.from(sec.querySelectorAll('img'));
+						return imgs.length >= %d && imgs.every(im => im.src && im.src.startsWith("https://"));
+					})()`, before+1, before+1))
+					if ready {
+						break
+					}
+					time.Sleep(300 * time.Millisecond)
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+			fmt.Printf("[publish-makerworld] Uploaded %d model picture(s) -> %d / 16 active\n", len(picAbs), readModelPicCount())
+			time.Sleep(600 * time.Millisecond)
 		}
 	}
 
@@ -1301,4 +1401,202 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	}
 	fmt.Printf("[publish-makerworld] Saved cleanly (%s)\n", finalURL)
 	return spec, nil
+}
+
+// PrintProfileOptions configures uploading a Bambu Studio Print Profile `.3mf` onto a published MakerWorld model.
+type PrintProfileOptions struct {
+	CDPEndpoint     string
+	CaseDir         string
+	Profile3MFPath  string
+	ProfileTitle    string
+	ProfileDescHTML string
+	Publish         bool
+}
+
+// UploadPrintProfileOverCDP attaches a Bambu Studio `.3mf` Print Profile, sets its title, real print photo,
+// and description, checks the guideline box, and saves or publishes it on MakerWorld.
+func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) error {
+	m := regexp.MustCompile(`/models/(\d+)`).FindStringSubmatch(spec.ModelURL)
+	if len(m) != 2 {
+		return fmt.Errorf("upload-profile requires a published modelUrl in makerworld.json (got %q)", spec.ModelURL)
+	}
+	designID := m[1]
+	abs3MF, err := filepath.Abs(opts.Profile3MFPath)
+	if err != nil {
+		return err
+	}
+	if st, statErr := os.Stat(abs3MF); statErr != nil || st.Size() == 0 {
+		return fmt.Errorf("print profile 3mf missing or empty: %s", abs3MF)
+	}
+
+	ctx := context.Background()
+	cdp, _, err := connectMakerWorldCDP(ctx, opts.CDPEndpoint)
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	pumpCompositor := func() {
+		_, _ = cdp.call(ctx, "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 5})
+	}
+
+	targetURL := fmt.Sprintf("https://makerworld.com/en/my/profiles/publish?designId=%s", designID)
+	fmt.Printf("[publish-makerworld] Navigating to %s ...\n", targetURL)
+	if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": targetURL}); err != nil {
+		return err
+	}
+	time.Sleep(2500 * time.Millisecond)
+	pumpCompositor()
+	time.Sleep(1500 * time.Millisecond)
+
+	// Dismiss any onboarding "Got it" or cookie button.
+	_ = cdp.evalBool(ctx, `(() => {
+		for (const b of Array.from(document.querySelectorAll('button'))) {
+			if (/^(Got it|Reject All|Accept All)$/i.test((b.innerText || '').trim())) b.click();
+		}
+		return true;
+	})()`)
+
+	// 1. Attach the Bambu Studio .3mf file and wait for Print Plates (N >= 1) to parse.
+	if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('input[type="file"][accept=".3mf"]')`, []string{abs3MF}); err != nil {
+		return fmt.Errorf("attach print profile 3mf: %w", err)
+	}
+	fmt.Printf("[publish-makerworld] Attached %s; waiting for MakerWorld plate parser...\n", filepath.Base(abs3MF))
+
+	plateCount := 0
+	parseDeadline := time.Now().Add(25 * time.Second)
+	for time.Now().Before(parseDeadline) {
+		pumpCompositor()
+		s, _ := cdp.evalString(ctx, `(() => {
+			const m = document.body.innerText.match(/Print Plates\s*\(\s*(\d+)\s*\)/i);
+			return m ? m[1] : "0";
+		})()`)
+		_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &plateCount)
+		if plateCount >= 1 {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if plateCount < 1 {
+		return fmt.Errorf("MakerWorld reported Print Plates (0) after uploading %s", abs3MF)
+	}
+	fmt.Printf("[publish-makerworld] Parsed Print Plates (%d)\n", plateCount)
+
+	// 2. Set Print Profile Name (`input[name="profileTitle"]`).
+	if strings.TrimSpace(opts.ProfileTitle) != "" {
+		titleJSON, _ := json.Marshal(opts.ProfileTitle)
+		_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+			const inp = document.querySelector('input[name="profileTitle"]');
+			if (!inp || !setter) return false;
+			inp.scrollIntoView({ block: "center" });
+			inp.focus();
+			setter.call(inp, %s);
+			inp.dispatchEvent(new Event("input", { bubbles: true }));
+			inp.dispatchEvent(new Event("change", { bubbles: true }));
+			inp.blur();
+			return true;
+		})()`, string(titleJSON)))
+	}
+
+	// 3. Attach at least one real printed photo (`spec.Cover4x3` or `spec.RealLifePhotos[0]`) to Print Profile Pictures.
+	photoRel := spec.Cover4x3
+	if len(spec.RealLifePhotos) > 0 {
+		photoRel = spec.RealLifePhotos[0]
+	}
+	photoAbs, err := resolveAbsFiles(opts.CaseDir, []string{photoRel})
+	if err != nil {
+		return err
+	}
+	if err := cdp.setFilesOnJSInput(ctx, `(() => {
+		const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(i => i.accept !== ".3mf" && /image|\.jpg|\.png/i.test(i.accept || ""));
+		return inputs.find(i => /Add Photo|Print Profile Pictures/i.test(i.parentElement?.parentElement?.innerText || "")) || inputs[0] || null;
+	})()`, photoAbs); err != nil {
+		return fmt.Errorf("attach print profile photo: %w", err)
+	}
+	picWait := time.Now().Add(20 * time.Second)
+	for time.Now().Before(picWait) {
+		pumpCompositor()
+		// Submit crop dialog if MakerWorld opens one on profile cover upload:
+		_ = cdp.evalBool(ctx, `(() => {
+			const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Submit|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+			if (btn) { btn.click(); return true; }
+			return false;
+		})()`)
+		if cdp.evalBool(ctx, `/Print Profile Pictures\s*\(\s*[1-9]\d*\s*\//i.test(document.body.innerText)`) {
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	time.Sleep(600 * time.Millisecond)
+
+	// 4. Set Print Profile Description via CKEditor 5 if present.
+	if strings.TrimSpace(opts.ProfileDescHTML) != "" {
+		_, _ = cdp.evalValue(ctx, RichHTMLPasteJS(opts.ProfileDescHTML))
+		time.Sleep(400 * time.Millisecond)
+	}
+
+	// 5. Check the Print Profile Guidelines acknowledgement checkbox.
+	_ = cdp.evalBool(ctx, `(() => {
+		const cb = document.querySelector('input[type="checkbox"][name="instanceSetting.isPrinterTested"]');
+		if (cb && !cb.checked) {
+			cb.scrollIntoView({ block: "center" });
+			cb.click();
+			return true;
+		}
+		return false;
+	})()`)
+	time.Sleep(400 * time.Millisecond)
+
+	// 6. Click Save to draft or Publish.
+	btnPattern := "Save to draft"
+	if opts.Publish {
+		btnPattern = "^Publish$"
+	}
+	clicked := false
+	btnWait := time.Now().Add(12 * time.Second)
+	for time.Now().Before(btnWait) {
+		pumpCompositor()
+		if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const re = new RegExp(%q, "i");
+			const btn = Array.from(document.querySelectorAll("button")).find(b => re.test((b.innerText || b.textContent || "").trim()) && !b.disabled);
+			if (!btn) return false;
+			btn.scrollIntoView({ block: "center" });
+			btn.click();
+			return true;
+		})()`, btnPattern)) {
+			clicked = true
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	if !clicked {
+		return fmt.Errorf("could not find enabled %q button on Print Profile page", btnPattern)
+	}
+
+	if opts.Publish {
+		pubWait := time.Now().Add(18 * time.Second)
+		for time.Now().Before(pubWait) {
+			time.Sleep(700 * time.Millisecond)
+			pumpCompositor()
+			_ = cdp.evalBool(ctx, `(() => {
+				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.textContent || '').trim()) && !b.disabled);
+				if (btn) { btn.click(); return true; }
+				return false;
+			})()`)
+			u, _ := cdp.evalString(ctx, `window.location.href`)
+			if !strings.Contains(u, "/profiles/publish") && !strings.HasSuffix(u, "/edit") {
+				break
+			}
+		}
+	} else {
+		time.Sleep(2500 * time.Millisecond)
+	}
+
+	finalURL, _ := cdp.evalString(ctx, `window.location.href`)
+	if opts.Publish && (strings.Contains(finalURL, "/profiles/publish") || strings.HasSuffix(finalURL, "/edit")) {
+		return fmt.Errorf("print profile publish did not complete (remained on %s)", finalURL)
+	}
+	fmt.Printf("[publish-makerworld] Print Profile published cleanly (%s)\n", finalURL)
+	return nil
 }

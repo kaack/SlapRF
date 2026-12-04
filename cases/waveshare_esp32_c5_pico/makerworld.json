@@ -1,5 +1,5 @@
 {
-  "title": "Waveshare ESP32-C5-Pico / C5-Pico-U Slim Snap Case",
+  "title": "Waveshare ESP32-C5-Pico Slim \u0026 SMA Snap Case",
   "category": "Electronics",
   "tags": [
     "esp32-c5",
@@ -8,13 +8,14 @@
     "esp32",
     "fpv",
     "slaprf",
-    "enclosure",
+    "sma",
     "case"
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
     "slaprf-case-waveshare-esp32-c5-pico-u.3mf",
     "slaprf-case-waveshare-esp32-c5-pico.3mf",
+    "slaprf-case-waveshare-esp32-c5-pico-sma.3mf",
     "case.scad"
   ],
   "openSource": true,
@@ -25,7 +26,14 @@
     "images/slaprf-case-waveshare-esp32-c5-pico-u-open.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-u-plate.png",
     "images/slaprf-case-waveshare-esp32-c5-pico-u-top.png",
-    "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png"
+    "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-sma-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-sma-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-sma-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-pico-sma-top.png"
   ],
   "realLifePhotos": [
     "photos/c5-pico-u-print-closed.jpg",

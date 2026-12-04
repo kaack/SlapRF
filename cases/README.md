@@ -19,7 +19,7 @@ Browse real print photos and download published `.3mf` plates on MakerWorld in t
 Open the `.3mf` in Bambu Studio (or OrcaSlicer / PrusaSlicer). Base and lid load as two separate
 objects that are already oriented and placed on the plate.
 
-- Material: PETG (best for the flexing button levers and detent tongue) or PLA
+- Material: PLA or PETG
 - 0.4 mm nozzle, 0.16-0.20 mm layer height
 - **No supports**
 - Print the lid first and check LED and button alignment on your board before you print the base.

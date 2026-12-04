@@ -377,7 +377,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 Browse real print photos and download all official SlapRF enclosures in one place from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**.
 
 {{< board-only id="xiao_c5" >}}
-Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Inspect the official SlapRF enclosure in 3D below (`Closed`, `Open`, or `Print Plate`), switch between **`FPC-ANT`** (internal FPC sticker) and **`SMA-ANT`** (rear SMA bulkhead tunnel), and print it in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields the electronics at the base of the gate. Inspect the official SlapRF enclosure in 3D below (`Closed`, `Open`, or `Print Plate`), switch between **`FPC-ANT`** (internal FPC sticker) and **`SMA-ANT`** (rear SMA bulkhead tunnel), and print it in PLA or PETG:
 
 {{< case-viewer title="XIAO ESP32-C5 · Snap Case" model="models/slaprf-case-seeed-xiao-esp32c5.3mf" variants="FPC-ANT=models/slaprf-case-seeed-xiao-esp32c5.3mf|SMA-ANT=models/slaprf-case-seeed-xiao-esp32c5-sma.3mf" makerworld="https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case" >}}
 
@@ -389,7 +389,7 @@ Enclosing each timer keeps the snap-on U.FL antenna strain-relieved and shields 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer than the `ESP32-S3-Zero` and `ESP32-C6-Zero` to fit the ceramic antenna and `IPEX-1` socket. Order the **unsoldered** version without pin headers, inspect all three official SlapRF enclosure variants in 3D below (ultra-slim **`Ceramic`**, **`FPC-ANT`**, or **`SMA-ANT`**), and print in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer than the `ESP32-S3-Zero` and `ESP32-C6-Zero` to fit the ceramic antenna and `IPEX-1` socket. Order the **unsoldered** version without pin headers, inspect all three official SlapRF enclosure variants in 3D below (ultra-slim **`Ceramic`**, **`FPC-ANT`**, or **`SMA-ANT`**), and print in PLA or PETG:
 
 {{< case-viewer title="ESP32-C5-Zero · Snap Case" model="models/slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf" variants="Ceramic=models/slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf|FPC-ANT=models/slaprf-case-waveshare-esp32-c5-zero.3mf|SMA-ANT=models/slaprf-case-waveshare-esp32-c5-zero-sma.3mf" makerworld="https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case" >}}
 
@@ -400,7 +400,7 @@ The Waveshare ESP32-C5-Zero measures `18.0 x 28.0 mm`, which is 4.5 mm longer th
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Order an **unsoldered** version without pin headers so the compact `21.0 x 28.5 mm` board fits flat inside the official SlapRF enclosure (`FPC-ANT` for internal FPC sticker, compact `PCB-ANT` for the PCB-antenna version, or `SMA-ANT` for an external whip antenna) printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+Order an **unsoldered** version without pin headers so the compact `21.0 x 28.5 mm` board fits flat inside the official SlapRF enclosure (`FPC-ANT` for internal FPC sticker, compact `PCB-ANT` for the PCB-antenna version, or `SMA-ANT` for an external whip antenna) printed in PLA or PETG:
 
 {{< case-viewer title="ESP32-C5-MINI-KIT · Snap Case" model="models/slaprf-case-waveshare-esp32-c5-mini-kit.3mf" variants="FPC-ANT=models/slaprf-case-waveshare-esp32-c5-mini-kit.3mf|PCB-ANT=models/slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf|SMA-ANT=models/slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf" makerworld="https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case" >}}
 
@@ -411,7 +411,7 @@ Order an **unsoldered** version without pin headers so the compact `21.0 x 28.5 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Order an **unsoldered** version without pin headers so the `21.0 x 51.0 mm` board fits flat inside the official SlapRF enclosure (`FPC-ANT` internal FPC, `SMA-ANT` external whip antenna, or `PCB-ANT` built-in PCB antenna) printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+Order an **unsoldered** version without pin headers so the `21.0 x 51.0 mm` board fits flat inside the official SlapRF enclosure (`FPC-ANT` internal FPC, `SMA-ANT` external whip antenna, or `PCB-ANT` built-in PCB antenna) printed in PLA or PETG:
 
 {{< case-viewer title="ESP32-C5-Pico · Snap Case" model="models/slaprf-case-waveshare-esp32-c5-pico-u.3mf" variants="FPC-ANT=models/slaprf-case-waveshare-esp32-c5-pico-u.3mf|SMA-ANT=models/slaprf-case-waveshare-esp32-c5-pico-sma.3mf|PCB-ANT=models/slaprf-case-waveshare-esp32-c5-pico.3mf" makerworld="https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case" >}}
 
@@ -422,7 +422,7 @@ Order an **unsoldered** version without pin headers so the `21.0 x 51.0 mm` boar
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Order an **unsoldered** version without pin headers so the `25.4 x 61.4 mm` board fits flat inside the official SlapRF enclosure (`SMA-ANT`, `FPC-ANT`, or `PCB-ANT`) printed in PETG or PLA (avoid carbon-fiber filament, which blocks RF):
+Order an **unsoldered** version without pin headers so the `25.4 x 61.4 mm` board fits flat inside the official SlapRF enclosure (`SMA-ANT`, `FPC-ANT`, or `PCB-ANT`) printed in PLA or PETG:
 
 {{< case-viewer title="ESP32-C5-WIFI6-KIT · Snap Case" model="models/slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf" variants="SMA-ANT=models/slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf|FPC-ANT=models/slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf|PCB-ANT=models/slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf" makerworld="https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case" >}}
 

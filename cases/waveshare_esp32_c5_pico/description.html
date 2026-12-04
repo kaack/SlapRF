@@ -1,54 +1,62 @@
-<p>Two-part snap-lid enclosure (drop-in base + sliding lid) for the <a href="https://www.waveshare.com/esp32-c5-pico.htm?sku=35532">Waveshare ESP32-C5-Pico-U</a> and <strong>ESP32-C5-Pico</strong> development boards (21.0 x 51.0 mm footprint). Built for <a href="https://slaprf.app">SlapRF</a> DIY 5.8 GHz FPV drone gate timers and general ESP32-C5 projects.</p>
+<p>Compact two-piece snap case (drop-in base and sliding lid) for the <a href="https://www.waveshare.com/esp32-c5-pico.htm?sku=35532">Waveshare ESP32-C5-Pico</a> and <strong>ESP32-C5-Pico-U</strong> (21.0 x 51.0 mm pinless boards).</p>
 
-<h3>Included Files</h3>
+<p>Pick the variant below that matches your board and antenna so the case stays as small as possible. Designed for <a href="https://slaprf.app">SlapRF</a> 5.8 GHz FPV gate timers and dual-band ESP32-C5 builds (see <a href="https://slaprf.app/docs/hardware/board-and-antenna-selection/">Board &amp; Antenna Selection</a>).</p>
+
+<h3>Which File Should I Print?</h3>
 <table>
   <thead>
     <tr>
       <th>File</th>
-      <th>Board Variant</th>
-      <th>Outer Size (W x L x H)</th>
+      <th>Use With</th>
+      <th>Size (W x L x H)</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>slaprf-case-waveshare-esp32-c5-pico-u.3mf</strong></td>
-      <td><strong>ESP32-C5-Pico-U</strong> (IPEX-4 external FPC sticker antenna stored inside the bottom bay)</td>
-      <td>24.6 x 58.3 x 10.9 mm</td>
-    </tr>
-    <tr>
       <td><strong>slaprf-case-waveshare-esp32-c5-pico.3mf</strong></td>
-      <td><strong>ESP32-C5-Pico</strong> (onboard PCB antenna extending 5.85 mm past the board end)</td>
+      <td><strong>PCB-ANT:</strong> Standard board with built-in 5.85 mm PCB antenna overhang</td>
       <td>24.6 x 61.15 x 9.5 mm</td>
     </tr>
     <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-pico-u.3mf</strong></td>
+      <td><strong>FPC-ANT:</strong> <strong>-U</strong> board with included 47.5 x 10 mm IPEX-4 sticker antenna</td>
+      <td>24.6 x 58.3 x 10.9 mm</td>
+    </tr>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-c5-pico-sma.3mf</strong></td>
+      <td><strong>SMA-ANT:</strong> <strong>-U</strong> board with external IPEX-4 to SMA or RP-SMA whip antenna</td>
+      <td>24.6 x 71.7 x 11.35 mm</td>
+    </tr>
+    <tr>
       <td><strong>case.scad</strong></td>
-      <td>Parametric OpenSCAD source for both variants</td>
+      <td>Parametric OpenSCAD source (<strong>variant = "PCB"</strong>, <strong>"U"</strong>, or <strong>"SMA"</strong>)</td>
       <td>Customizable</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Design Highlights</h3>
+<h3>Features</h3>
 <ul>
-  <li><strong>Internal antenna bay (Pico-U):</strong> The 47.5 x 10 mm dual-band FPC sticker antenna adheres to the flat bottom floor with a 1.8 mm air gap below the PCB copper and a 3.5 mm rear channel for the coax cable.</li>
-  <li><strong>Drop-in PCB cradle:</strong> Side ledges, snap clips, bonded rear stop blocks, and a recessed USB-C opening hold the board flat while letting USB-C plugs seat completely.</li>
-  <li><strong>Preloaded drop-and-slide snap lid:</strong> Lower the lid 2.4 mm behind closed and slide it forward until the over-the-wall rear catch clicks shut with zero rattle. Push the rear thumb grooves backward to open.</li>
-  <li><strong>Print-in-place buttons and LED windows:</strong> Cantilever levers press <strong>RESET</strong> and <strong>BOOT</strong> cleanly, 1.0 mm windows align over the <strong>RGB</strong>, <strong>PWR</strong>, <strong>CHG</strong>, and <strong>WARN</strong> LEDs, and five top slots vent heat.</li>
+  <li><strong>Stopped slide rails:</strong> Lid tabs ride in blind pockets that stop at the 2.4 mm lift-out slots, so sliding the lid cannot hit board components.</li>
+  <li><strong>Enlarged rear snap catch:</strong> A wide 12.6 mm rear latch with a 1.35 mm locking wedge and angled side spring ribs hold the lid shut without rattle.</li>
+  <li><strong>Slide-safe button levers:</strong> Print-in-place levers press <strong>RESET</strong> and <strong>BOOT</strong> while clearing the switch tops and battery header when the lid slides.</li>
+  <li><strong>Internal SMA hex socket (SMA-ANT):</strong> Holds the 8 mm pigtail hex flange inside the base below the lid, so the lid opens without removing your antenna.</li>
+  <li><strong>Four LED windows and top vents:</strong> Dedicated 1.0 mm holes line up over <strong>RGB</strong>, <strong>PWR</strong>, <strong>CHG</strong>, and <strong>WARN</strong>, with five vent slots over the metal RF shield.</li>
 </ul>
 
 <h3>Print Settings</h3>
 <ul>
-  <li><strong>Material:</strong> PETG (recommended for the flexing button levers and rear snap tongue) or PLA. Avoid carbon-fiber filaments, which block 2.4 GHz and 5.8 GHz RF.</li>
-  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.16 to 0.20 mm layer height.</li>
-  <li><strong>Supports:</strong> None. Each 3MF plate loads the base upright and the lid top-face down as two separate objects.</li>
+  <li><strong>Filament:</strong> PLA or PETG.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.20 mm layer height, 15% infill.</li>
+  <li><strong>Supports:</strong> None. Base prints upright and lid prints top-face down.</li>
 </ul>
 
-<h3>Assembly (ESP32-C5-Pico-U)</h3>
+<h3>Assembly</h3>
 <ol>
-  <li>Peel the backing off the FPC sticker antenna and press it onto the flat floor inside the base.</li>
-  <li>Route the coax cable up through the rear slot, click the IPEX-4 plug onto the module socket, and coil spare coax above the board (keep coax at least 5 mm clear of the antenna element).</li>
-  <li>Tilt the board, insert the USB-C receptacle into the front cutout first, and press the rear of the PCB down past the side clips.</li>
-  <li>Set the lid straight down 2.4 mm behind closed and slide it forward until the rear catch clicks shut.</li>
+  <li><strong>PCB-ANT:</strong> No antenna cable is needed. <strong>FPC-ANT:</strong> Stick the 47.5 x 10 mm antenna onto the flat floor inside the base. <strong>SMA-ANT:</strong> Push the pigtail barrel from inside the rear bay out through the hex socket and tighten the outer nut.</li>
+  <li><strong>FPC-ANT &amp; SMA-ANT:</strong> Snap the IPEX-4 (MHF4) plug onto the top-right module socket and loop spare coax away from the antenna element.</li>
+  <li>Tilt the board, slide the USB-C port into the front cutout first, and press the back edge down past the side clips.</li>
+  <li>Drop the lid straight into the side slots 2.4 mm behind closed and slide it forward until the rear latch clicks.</li>
 </ol>
 
 <p>Open-source hardware and firmware repository: <a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_pico">github.com/kaack/SlapRF</a></p>

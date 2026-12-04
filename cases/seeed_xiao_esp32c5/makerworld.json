@@ -1,5 +1,5 @@
 {
-  "title": "Seeed Studio XIAO ESP32-C5 Slim Snap Case",
+  "title": "Seeed Studio XIAO ESP32-C5 FPC \u0026 SMA Snap Case",
   "category": "Electronics",
   "tags": [
     "esp32-c5",
@@ -9,11 +9,12 @@
     "esp32",
     "fpv",
     "slaprf",
-    "case"
+    "sma"
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
     "slaprf-case-seeed-xiao-esp32c5.3mf",
+    "slaprf-case-seeed-xiao-esp32c5-sma.3mf",
     "case.scad"
   ],
   "openSource": true,
@@ -23,7 +24,11 @@
     "images/slaprf-case-seeed-xiao-esp32c5-assembled.png",
     "images/slaprf-case-seeed-xiao-esp32c5-open.png",
     "images/slaprf-case-seeed-xiao-esp32c5-plate.png",
-    "images/slaprf-case-seeed-xiao-esp32c5-top.png"
+    "images/slaprf-case-seeed-xiao-esp32c5-top.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-sma-assembled.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-sma-open.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-sma-plate.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-sma-top.png"
   ],
   "realLifePhotos": [
     "photos/xiao-c5-print-closed.jpg",

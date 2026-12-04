@@ -1,5 +1,5 @@
 {
-  "title": "Waveshare ESP32-C5-MINI-KIT (-U) Slim Snap Case",
+  "title": "Waveshare ESP32-C5-MINI-KIT Slim \u0026 SMA Snap Case",
   "category": "Electronics",
   "tags": [
     "esp32-c5",
@@ -8,12 +8,14 @@
     "esp32",
     "fpv",
     "slaprf",
-    "enclosure",
+    "sma",
     "case"
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
     "slaprf-case-waveshare-esp32-c5-mini-kit.3mf",
+    "slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf",
+    "slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf",
     "case.scad"
   ],
   "openSource": true,
@@ -22,7 +24,15 @@
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-assembled.png",
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-open.png",
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-plate.png",
-    "images/slaprf-case-waveshare-esp32-c5-mini-kit-top.png"
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-sma-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-sma-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-sma-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-sma-top.png"
   ],
   "realLifePhotos": [
     "photos/c5-mini-kit-print-closed.jpg",

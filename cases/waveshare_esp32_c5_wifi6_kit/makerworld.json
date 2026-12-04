@@ -15,6 +15,7 @@
   "rawModelFiles": [
     "slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf",
     "slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf",
+    "slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf",
     "case.scad"
   ],
   "openSource": true,
@@ -26,7 +27,13 @@
     "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-sma-plate.png",
     "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-sma-top.png",
     "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-assembled.png",
-    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-plate.png"
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb-top.png"
   ],
   "realLifePhotos": [
     "photos/c5-wifi6-kit-print-closed.jpg",

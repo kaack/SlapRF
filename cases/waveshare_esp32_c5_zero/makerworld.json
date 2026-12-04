@@ -1,5 +1,5 @@
 {
-  "title": "Waveshare ESP32-C5-Zero Slim Snap Case",
+  "title": "Waveshare ESP32-C5-Zero Slim \u0026 SMA Snap Case",
   "category": "Electronics",
   "tags": [
     "esp32-c5",
@@ -8,22 +8,32 @@
     "esp32",
     "fpv",
     "slaprf",
-    "enclosure",
+    "sma",
     "case"
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
+    "slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf",
     "slaprf-case-waveshare-esp32-c5-zero.3mf",
+    "slaprf-case-waveshare-esp32-c5-zero-sma.3mf",
     "case.scad"
   ],
   "openSource": true,
   "cover4x3": "photos/c5-zero-print-cover-4x3.jpg",
   "cover3x4": "photos/c5-zero-print-open.jpg",
   "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-top.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-assembled.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-open.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-plate.png",
-    "images/slaprf-case-waveshare-esp32-c5-zero-top.png"
+    "images/slaprf-case-waveshare-esp32-c5-zero-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-sma-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-sma-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-sma-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-sma-top.png"
   ],
   "realLifePhotos": [
     "photos/c5-zero-print-closed.jpg",
