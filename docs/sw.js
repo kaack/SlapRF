@@ -28,51 +28,51 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "4ed337b9865b9c2d"
+    "rev": "07bb6e4e9f5b1ba2"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "0dc4e26997693ca9"
+    "rev": "79b23714e7a6e73d"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "77d9859d83c4c444"
+    "rev": "a4ca67fb21032af4"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "9d02292d2672bc63"
+    "rev": "76dcc5bb3c01bcbd"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "4f3e753d94b1e515"
+    "rev": "4430ee77f3bf3a98"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "b0778fe773fff812"
+    "rev": "1ede1a7da56336df"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "d0ba28be2a9c16e1"
+    "rev": "74c1fd260213da37"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "4881f97b33e4d3eb"
+    "rev": "2cc08b08d8dbd0b7"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "e04de1e4347624e8"
+    "rev": "46b468393de5c285"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "c61e6b2a87a845a3"
+    "rev": "e437240e2f20b4ef"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "5b0a0ddcf5d4bbf1"
+    "rev": "4584777f69ca6ffe"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "39fc3c6cb5d877d6"
+    "rev": "a4397da9765ea2ba"
   },
   {
     "url": "icons/icon.svg",
@@ -80,7 +80,7 @@ const PRECACHE = [
   },
   {
     "url": "index.html",
-    "rev": "97de934ff6c3c6b9"
+    "rev": "56b3997213a1170a"
   },
   {
     "url": "manifest.webmanifest",
@@ -112,14 +112,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "367dafb30d0099d2"
+    "rev": "7002a5bfc14f19e9"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "d05432733e8d8441";
+const VERSION = "9cc40ced862119ec";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
@@ -251,6 +251,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml") return;
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) return;
   if (url.pathname === "/preview" || url.pathname.startsWith("/preview/")) return;
   if (url.pathname === "/voices" || url.pathname.startsWith("/voices/")) return;
