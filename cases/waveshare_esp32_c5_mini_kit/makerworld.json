@@ -13,7 +13,7 @@
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
-    "slaprf-case-waveshare-esp32-c5-mini-kit.3mf",
+    "slaprf-case-waveshare-esp32-c5-mini-kit-fpc.3mf",
     "slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf",
     "slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf",
     "case.scad"
@@ -21,10 +21,10 @@
   "openSource": true,
   "cover4x3": "photos/c5-mini-kit-print-open.jpg",
   "modelPictures": [
-    "images/slaprf-case-waveshare-esp32-c5-mini-kit-assembled.png",
-    "images/slaprf-case-waveshare-esp32-c5-mini-kit-open.png",
-    "images/slaprf-case-waveshare-esp32-c5-mini-kit-plate.png",
-    "images/slaprf-case-waveshare-esp32-c5-mini-kit-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-fpc-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-fpc-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-fpc-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-mini-kit-fpc-top.png",
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-assembled.png",
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-open.png",
     "images/slaprf-case-waveshare-esp32-c5-mini-kit-pcb-plate.png",

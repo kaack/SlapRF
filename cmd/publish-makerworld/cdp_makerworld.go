@@ -1441,6 +1441,25 @@ func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) er
 	}
 
 	targetURL := fmt.Sprintf("https://makerworld.com/en/my/profiles/publish?designId=%s", designID)
+	if strings.TrimSpace(spec.ModelURL) != "" {
+		if _, navErr := cdp.call(ctx, "Page.navigate", map[string]any{"url": spec.ModelURL}); navErr == nil {
+			time.Sleep(2200 * time.Millisecond)
+			pumpCompositor()
+			profID, _ := cdp.evalString(ctx, `(() => {
+				try {
+					const el = document.getElementById("__NEXT_DATA__");
+					const d = JSON.parse(el ? el.textContent || "{}" : "{}");
+					const insts = d?.props?.pageProps?.design?.instances || [];
+					return insts.length > 0 && insts[0].id ? String(insts[0].id) : "";
+				} catch (_) {
+					return "";
+				}
+			})()`)
+			if strings.TrimSpace(profID) != "" {
+				targetURL = fmt.Sprintf("https://makerworld.com/en/my/profiles/%s/edit", strings.TrimSpace(profID))
+			}
+		}
+	}
 	fmt.Printf("[publish-makerworld] Navigating to %s ...\n", targetURL)
 	if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": targetURL}); err != nil {
 		return err
@@ -1458,22 +1477,33 @@ func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) er
 	})()`)
 
 	// 1. Attach the Bambu Studio .3mf file and wait for Print Plates (N >= 1) to parse.
+	isProfileEdit := strings.HasSuffix(targetURL, "/edit")
 	if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('input[type="file"][accept=".3mf"]')`, []string{abs3MF}); err != nil {
 		return fmt.Errorf("attach print profile 3mf: %w", err)
 	}
 	fmt.Printf("[publish-makerworld] Attached %s; waiting for MakerWorld plate parser...\n", filepath.Base(abs3MF))
+	if isProfileEdit {
+		time.Sleep(5 * time.Second)
+	}
 
 	plateCount := 0
-	parseDeadline := time.Now().Add(25 * time.Second)
+	parseDeadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(parseDeadline) {
 		pumpCompositor()
-		s, _ := cdp.evalString(ctx, `(() => {
-			const m = document.body.innerText.match(/Print Plates\s*\(\s*(\d+)\s*\)/i);
-			return m ? m[1] : "0";
+		busy := cdp.evalBool(ctx, `(() => {
+			const pb = document.querySelector('[role="progressbar"]');
+			if (pb && pb.getBoundingClientRect().width > 0) return true;
+			return /\b(Uploading|Parsing)\b/i.test(document.body.innerText);
 		})()`)
-		_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &plateCount)
-		if plateCount >= 1 {
-			break
+		if !busy {
+			s, _ := cdp.evalString(ctx, `(() => {
+				const m = document.body.innerText.match(/Print Plates\s*\(\s*(\d+)\s*\)/i);
+				return m ? m[1] : "0";
+			})()`)
+			_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &plateCount)
+			if plateCount >= 1 {
+				break
+			}
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -1484,6 +1514,9 @@ func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) er
 
 	// 2. Set Print Profile Name (`input[name="profileTitle"]`).
 	if strings.TrimSpace(opts.ProfileTitle) != "" {
+		if len([]rune(opts.ProfileTitle)) > 60 {
+			return fmt.Errorf("profileTitle exceeds MakerWorld 60-char limit (%d chars): %q", len([]rune(opts.ProfileTitle)), opts.ProfileTitle)
+		}
 		titleJSON, _ := json.Marshal(opts.ProfileTitle)
 		_ = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
 			const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
@@ -1499,36 +1532,37 @@ func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) er
 		})()`, string(titleJSON)))
 	}
 
-	// 3. Attach at least one real printed photo (`spec.Cover4x3` or `spec.RealLifePhotos[0]`) to Print Profile Pictures.
-	photoRel := spec.Cover4x3
-	if len(spec.RealLifePhotos) > 0 {
-		photoRel = spec.RealLifePhotos[0]
-	}
-	photoAbs, err := resolveAbsFiles(opts.CaseDir, []string{photoRel})
-	if err != nil {
-		return err
-	}
-	if err := cdp.setFilesOnJSInput(ctx, `(() => {
-		const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(i => i.accept !== ".3mf" && /image|\.jpg|\.png/i.test(i.accept || ""));
-		return inputs.find(i => /Add Photo|Print Profile Pictures/i.test(i.parentElement?.parentElement?.innerText || "")) || inputs[0] || null;
-	})()`, photoAbs); err != nil {
-		return fmt.Errorf("attach print profile photo: %w", err)
-	}
-	picWait := time.Now().Add(20 * time.Second)
-	for time.Now().Before(picWait) {
-		pumpCompositor()
-		// Submit crop dialog if MakerWorld opens one on profile cover upload:
-		_ = cdp.evalBool(ctx, `(() => {
-			const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Submit|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
-			if (btn) { btn.click(); return true; }
-			return false;
-		})()`)
-		if cdp.evalBool(ctx, `/Print Profile Pictures\s*\(\s*[1-9]\d*\s*\//i.test(document.body.innerText)`) {
-			break
+	// 3. Attach at least one real printed photo (`spec.Cover4x3` or `spec.RealLifePhotos[0]`) to Print Profile Pictures if none attached yet.
+	if !cdp.evalBool(ctx, `/Print Profile Pictures\s*\(\s*[1-9]\d*\s*\//i.test(document.body.innerText)`) {
+		photoRel := spec.Cover4x3
+		if len(spec.RealLifePhotos) > 0 {
+			photoRel = spec.RealLifePhotos[0]
 		}
-		time.Sleep(400 * time.Millisecond)
+		photoAbs, err := resolveAbsFiles(opts.CaseDir, []string{photoRel})
+		if err != nil {
+			return err
+		}
+		if err := cdp.setFilesOnJSInput(ctx, `(() => {
+			const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(i => i.accept !== ".3mf" && /image|\.jpg|\.png/i.test(i.accept || ""));
+			return inputs.find(i => /Add Photo|Print Profile Pictures/i.test(i.parentElement?.parentElement?.innerText || "")) || inputs[0] || null;
+		})()`, photoAbs); err != nil {
+			return fmt.Errorf("attach print profile photo: %w", err)
+		}
+		picWait := time.Now().Add(20 * time.Second)
+		for time.Now().Before(picWait) {
+			pumpCompositor()
+			_ = cdp.evalBool(ctx, `(() => {
+				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Submit|Confirm)$/i.test((b.innerText || '').trim()) && !b.disabled);
+				if (btn) { btn.click(); return true; }
+				return false;
+			})()`)
+			if cdp.evalBool(ctx, `/Print Profile Pictures\s*\(\s*[1-9]\d*\s*\//i.test(document.body.innerText)`) {
+				break
+			}
+			time.Sleep(400 * time.Millisecond)
+		}
+		time.Sleep(600 * time.Millisecond)
 	}
-	time.Sleep(600 * time.Millisecond)
 
 	// 4. Set Print Profile Description via CKEditor 5 if present.
 	if strings.TrimSpace(opts.ProfileDescHTML) != "" {
@@ -1575,11 +1609,26 @@ func UploadPrintProfileOverCDP(spec MakerWorldSpec, opts PrintProfileOptions) er
 	}
 
 	if opts.Publish {
-		pubWait := time.Now().Add(18 * time.Second)
+		pubWait := time.Now().Add(20 * time.Second)
 		for time.Now().Before(pubWait) {
 			time.Sleep(700 * time.Millisecond)
 			pumpCompositor()
 			_ = cdp.evalBool(ctx, `(() => {
+				const dlg = document.querySelector('[role="dialog"]');
+				if (dlg) {
+					const ta = dlg.querySelector('textarea');
+					if (ta && !ta.value.trim()) {
+						const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
+						if (setter) {
+							ta.focus();
+							setter.call(ta, "Updated Bambu Lab X1C 0.4 mm PLA plates with standardized -fpc, -pcb, -ceramic, and -sma names.");
+							ta.dispatchEvent(new Event("input", { bubbles: true }));
+							ta.dispatchEvent(new Event("change", { bubbles: true }));
+						}
+					}
+					const dlgBtn = Array.from(dlg.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.textContent || '').trim()) && !b.disabled);
+					if (dlgBtn) { dlgBtn.click(); return true; }
+				}
 				const btn = Array.from(document.querySelectorAll('button')).find(b => /^(Confirm|Continue|Publish Now|OK)$/i.test((b.textContent || '').trim()) && !b.disabled);
 				if (btn) { btn.click(); return true; }
 				return false;

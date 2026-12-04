@@ -2,11 +2,11 @@
 
 Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case)
 
-![Assembled case](./images/slaprf-case-seeed-xiao-esp32c5-assembled.png)
+![Assembled case](./images/slaprf-case-seeed-xiao-esp32c5-fpc-assembled.png)
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-seeed-xiao-esp32c5.3mf](./slaprf-case-seeed-xiao-esp32c5.3mf) | **XIAO ESP32-C5 (`std`)** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.7 mm |
+| [slaprf-case-seeed-xiao-esp32c5-fpc.3mf](./slaprf-case-seeed-xiao-esp32c5-fpc.3mf) | **XIAO ESP32-C5 (`-fpc`)** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.7 mm |
 | [slaprf-case-seeed-xiao-esp32c5-sma.3mf](./slaprf-case-seeed-xiao-esp32c5-sma.3mf) | **XIAO ESP32-C5 (`-sma`)** with a `U.FL -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 23.8 x 46.7 x 11.35 mm |
 
 The included antenna is larger than the 21 x 17.8 mm board, so it sets the case width and length.

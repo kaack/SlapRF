@@ -32,17 +32,18 @@ Each publishable case directory under `cases/<board_id>/` stores two declarative
      ],
      "descriptionHtmlFile": "description.html",
      "rawModelFiles": [
-       "slaprf-case-waveshare-esp32-c5-pico-u.3mf",
-       "slaprf-case-waveshare-esp32-c5-pico.3mf",
+       "slaprf-case-waveshare-esp32-c5-pico-fpc.3mf",
+       "slaprf-case-waveshare-esp32-c5-pico-pcb.3mf",
+       "slaprf-case-waveshare-esp32-c5-pico-sma.3mf",
        "case.scad"
      ],
      "openSource": true,
-     "cover4x3": "images/slaprf-case-waveshare-esp32-c5-pico-u-assembled.png",
+     "cover4x3": "images/slaprf-case-waveshare-esp32-c5-pico-fpc-assembled.png",
      "modelPictures": [
-       "images/slaprf-case-waveshare-esp32-c5-pico-u-open.png",
-       "images/slaprf-case-waveshare-esp32-c5-pico-u-plate.png",
-       "images/slaprf-case-waveshare-esp32-c5-pico-u-top.png",
-       "images/slaprf-case-waveshare-esp32-c5-pico-assembled.png"
+       "images/slaprf-case-waveshare-esp32-c5-pico-fpc-open.png",
+       "images/slaprf-case-waveshare-esp32-c5-pico-fpc-plate.png",
+       "images/slaprf-case-waveshare-esp32-c5-pico-fpc-top.png",
+       "images/slaprf-case-waveshare-esp32-c5-pico-pcb-assembled.png"
      ],
      "realLifePhotos": [],
      "draftId": "10921759",

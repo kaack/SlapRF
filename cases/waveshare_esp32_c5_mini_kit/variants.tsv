@@ -1,3 +1,3 @@
 slaprf-case-waveshare-esp32-c5-mini-kit-pcb	variant="pcb"
-slaprf-case-waveshare-esp32-c5-mini-kit	variant="std"
+slaprf-case-waveshare-esp32-c5-mini-kit-fpc	variant="std"
 slaprf-case-waveshare-esp32-c5-mini-kit-sma	variant="sma"

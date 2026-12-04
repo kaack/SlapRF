@@ -42,7 +42,7 @@ The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/`
    ```markdown
    {{< web-flasher >}}
    {{< voice-tester >}}
-   {{< case-viewer title="Seeed Studio XIAO ESP32-C5 · Slim Snap Case" model="models/slaprf-case-seeed-xiao-esp32c5.3mf" makerworld="https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case" >}}
+   {{< case-viewer title="XIAO ESP32-C5 · Snap Case" model="models/slaprf-case-seeed-xiao-esp32c5-fpc.3mf" variants="FPC-ANT=models/slaprf-case-seeed-xiao-esp32c5-fpc.3mf|SMA-ANT=models/slaprf-case-seeed-xiao-esp32c5-sma.3mf" makerworld="https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case" >}}
    ```
 3. **Interactive API Spec Viewers (`api-spec-viewer`)**:
    Used in `reference/api-reference/rest.md` and `async.md`:

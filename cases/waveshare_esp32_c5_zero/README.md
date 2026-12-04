@@ -2,12 +2,12 @@
 
 Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)
 
-![Assembled case](./images/slaprf-case-waveshare-esp32-c5-zero-assembled.png)
+![Assembled case](./images/slaprf-case-waveshare-esp32-c5-zero-fpc-assembled.png)
 
 | File | Antenna | Size (W x L x H) |
 |---|---|---|
 | [slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf](./slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf) | **`CERAMIC` (`-ceramic`)**: ultra-slim shell for the onboard `2.4 / 5 GHz` ceramic antenna (flat single-sided PCB rests directly on the `1.0 mm` floor with zero under-board gap) | 21.6 x 35.0 x 7.5 mm |
-| [slaprf-case-waveshare-esp32-c5-zero.3mf](./slaprf-case-waveshare-esp32-c5-zero.3mf) | **`FPC-ANT`**: external `IPEX-1` (`U.FL`) 40 x 20 mm FPC sticker antenna in a `2.4 mm` under-board bay | 23.8 x 44.8 x 9.9 mm |
+| [slaprf-case-waveshare-esp32-c5-zero-fpc.3mf](./slaprf-case-waveshare-esp32-c5-zero-fpc.3mf) | **`FPC-ANT` (`-fpc`)**: external `IPEX-1` (`U.FL`) 40 x 20 mm FPC sticker antenna in a `2.4 mm` under-board bay | 23.8 x 44.8 x 9.9 mm |
 | [slaprf-case-waveshare-esp32-c5-zero-sma.3mf](./slaprf-case-waveshare-esp32-c5-zero-sma.3mf) | **`SMA-ANT` (`-sma`)**: `IPEX-1` (`U.FL`) -> `SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 23.8 x 51.0 x 11.35 mm |
 
 One unified enclosure supports both antenna modes so you only ever download and print one model:

@@ -43,6 +43,7 @@ func main() {
 	if err := os.MkdirAll(fwDir, 0o755); err != nil {
 		log.Fatalf("[build-docs] mkdir %s: %v", fwDir, err)
 	}
+	_ = os.RemoveAll(modelsDir)
 	if err := os.MkdirAll(modelsDir, 0o755); err != nil {
 		log.Fatalf("[build-docs] mkdir %s: %v", modelsDir, err)
 	}

@@ -13,7 +13,7 @@
   ],
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
-    "slaprf-case-seeed-xiao-esp32c5.3mf",
+    "slaprf-case-seeed-xiao-esp32c5-fpc.3mf",
     "slaprf-case-seeed-xiao-esp32c5-sma.3mf",
     "case.scad"
   ],
@@ -21,10 +21,10 @@
   "cover4x3": "photos/xiao-c5-print-cover-4x3.jpg",
   "cover3x4": "photos/xiao-c5-print-open.jpg",
   "modelPictures": [
-    "images/slaprf-case-seeed-xiao-esp32c5-assembled.png",
-    "images/slaprf-case-seeed-xiao-esp32c5-open.png",
-    "images/slaprf-case-seeed-xiao-esp32c5-plate.png",
-    "images/slaprf-case-seeed-xiao-esp32c5-top.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-fpc-assembled.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-fpc-open.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-fpc-plate.png",
+    "images/slaprf-case-seeed-xiao-esp32c5-fpc-top.png",
     "images/slaprf-case-seeed-xiao-esp32c5-sma-assembled.png",
     "images/slaprf-case-seeed-xiao-esp32c5-sma-open.png",
     "images/slaprf-case-seeed-xiao-esp32c5-sma-plate.png",

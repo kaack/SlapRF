@@ -14,7 +14,7 @@
   "descriptionHtmlFile": "description.html",
   "rawModelFiles": [
     "slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf",
-    "slaprf-case-waveshare-esp32-c5-zero.3mf",
+    "slaprf-case-waveshare-esp32-c5-zero-fpc.3mf",
     "slaprf-case-waveshare-esp32-c5-zero-sma.3mf",
     "case.scad"
   ],
@@ -26,10 +26,10 @@
     "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-open.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-plate.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-ceramic-top.png",
-    "images/slaprf-case-waveshare-esp32-c5-zero-assembled.png",
-    "images/slaprf-case-waveshare-esp32-c5-zero-open.png",
-    "images/slaprf-case-waveshare-esp32-c5-zero-plate.png",
-    "images/slaprf-case-waveshare-esp32-c5-zero-top.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-fpc-assembled.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-fpc-open.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-fpc-plate.png",
+    "images/slaprf-case-waveshare-esp32-c5-zero-fpc-top.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-sma-assembled.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-sma-open.png",
     "images/slaprf-case-waveshare-esp32-c5-zero-sma-plate.png",

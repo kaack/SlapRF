@@ -1,3 +1,3 @@
-slaprf-case-waveshare-esp32-c5-pico-u	variant="U"
-slaprf-case-waveshare-esp32-c5-pico	variant="PCB"
+slaprf-case-waveshare-esp32-c5-pico-fpc	variant="U"
+slaprf-case-waveshare-esp32-c5-pico-pcb	variant="PCB"
 slaprf-case-waveshare-esp32-c5-pico-sma	variant="SMA"

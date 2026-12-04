@@ -67,13 +67,11 @@ def resolve_inherited_json(lut, category, name):
 
 
 def variant_plate_label(stem, assign):
-    m = re.search(r'variant="([^"]+)"', assign)
-    v = (m.group(1) if m else stem).lower()
-    if v == "ceramic" or stem.endswith("-ceramic"):
+    if stem.endswith("-ceramic"):
         return "Ceramic"
-    if v == "pcb" or stem.endswith("-pcb") or (v == "pcb" or stem == "slaprf-case-waveshare-esp32-c5-pico"):
+    if stem.endswith("-pcb"):
         return "PCB-ANT"
-    if v == "sma" or stem.endswith("-sma"):
+    if stem.endswith("-sma"):
         return "SMA-ANT"
     return "FPC-ANT"
 
