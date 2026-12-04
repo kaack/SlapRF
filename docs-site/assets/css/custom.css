@@ -780,6 +780,57 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   width: 100% !important;
 }
 
+/* Keep column 1 compact and wrap variant subtitles cleanly in 3-column Enclosure tables */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:only-child) td:first-child {
+  white-space: normal !important;
+  min-width: 128px;
+  max-width: 148px;
+  line-height: 1.35 !important;
+}
+
+.doc-enclosure-sub {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.71rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--doc-text-muted);
+}
+
+/* Rich bullet lists inside table cells (Design Highlights) */
+.content td ul.doc-table-list {
+  margin: 0.28rem 0 0.04rem !important;
+  padding-left: 1.1rem !important;
+  list-style-type: disc !important;
+  font-size: inherit !important;
+}
+
+.content td ul.doc-table-list li {
+  margin: 0.22rem 0 !important;
+  padding: 0 !important;
+  font-size: inherit !important;
+  line-height: 1.5 !important;
+}
+
+.content td ul.doc-table-list li strong {
+  color: var(--doc-text-strong);
+}
+
+/* Inline prose links inside Design Highlights bullets wrap naturally instead of becoming pill chips */
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td ul.doc-table-list a,
+html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) td ul.doc-table-list a {
+  display: inline !important;
+  white-space: normal !important;
+  font-size: inherit !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+}
+
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) th:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[style*="right"]) td:nth-child(3),
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(th:nth-child(4)[align="right"]) th:nth-child(3),
