@@ -289,10 +289,10 @@ module lid(detent = true, spring = true) {
 // ---------- board & SMA pigtail mockup ----------
 function bez3(p0, p1, p2, p3, t) =
     pow(1-t,3)*p0 + 3*pow(1-t,2)*t*p1 + 3*(1-t)*pow(t,2)*p2 + pow(t,3)*p3;
-module coax_curve(p0, p1, p2, p3, d=1.13, n=10) {
+module coax_curve(p0, p1, p2, p3, d=1.13, n=18) {
     for (i = [0:n-1]) hull() {
-        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d=d, $fn=12);
-        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=12);
+        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d=d, $fn=16);
+        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=16);
     }
 }
 module rod_seg(a, b, d1, d2) {
@@ -347,10 +347,13 @@ module board_led() {
 
 module board_brass() {
     if (is_u || is_sma) {
-        translate([bx(ipex_p), by(ipex_p), pcb_top]) cylinder(d=2.0, h=1.8);
-        if (show_pigtail) hull() {
-            translate([bx(ipex_p), by(ipex_p), pcb_top+1.15]) sphere(d=1.6, $fn=14);
-            translate([bx(ipex_p), by(ipex_p)+1.8, pcb_top+1.15]) sphere(d=1.35, $fn=14);
+        translate([bx(ipex_p), by(ipex_p), pcb_top]) cylinder(d=2.0, h=1.8, $fn=24);
+        if (show_pigtail) {
+            translate([bx(ipex_p), by(ipex_p), pcb_top+1.15]) sphere(d=1.62, $fn=20);
+            hull() {
+                translate([bx(ipex_p), by(ipex_p)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
+                translate([bx(ipex_p), by(ipex_p)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+            }
         }
     }
     if (is_sma && show_pigtail) {
@@ -382,24 +385,28 @@ module board_fpc() {
 
 module board_coax() {
     y_pr = pcb_y0 + pcb_len;
+    xr = bx(ipex_p);
+    yp = by(ipex_p) + 1.50;
+    zp = pcb_top + 1.15;
     if (is_sma) {
         if (show_pigtail) {
             zu = floor_h + 0.90;
-            coax_curve(hs_p3, [out_w/2-1.5, y_pr+3.0, zu+0.5],
+            // C1-continuous 3-segment curve: tangent exit from stiff 10 mm heatshrink -> smooth U-coil
+            // under PCB -> planar 180 deg vertical C-loop around rear PCB edge tangent into IPEX-4 boot
+            coax_curve(hs_p3, hs_p3 + (hs_p3 - hs_p2) * 1.15,
                        [out_w/2-3.6, y_pr+0.5, zu], [out_w/2-3.6, y_pr-9.5, zu]);
-            coax_curve([out_w/2-3.6, y_pr-9.5, zu], [out_w/2-3.6, y_pr-15.0, zu],
-                       [out_w/2+3.6, y_pr-15.0, zu], [out_w/2+3.6, y_pr+1.6, zu]);
-            coax_curve([out_w/2+3.6, y_pr+1.6, zu], [bx(ipex_p), y_pr+5.2, zu+1.0],
-                       [bx(ipex_p), y_pr+3.8, pcb_top+1.35], [bx(ipex_p), by(ipex_p)+1.8, pcb_top+1.15]);
+            coax_curve([out_w/2-3.6, y_pr-9.5, zu], [out_w/2-3.6, y_pr-15.5, zu],
+                       [xr, y_pr-15.5, zu], [xr, y_pr-0.4, zu]);
+            coax_curve([xr, y_pr-0.4, zu], [xr, y_pr+4.6, zu],
+                       [xr, y_pr+4.5, zp], [xr, yp, zp]);
         }
     } else if (is_u && show_pigtail) {
         zb = floor_h + 0.68;
-        // Wraps from IPEX into the rear gap, turns down behind the PCB, and runs forward under
-        // the board to the solder blob in the middle of the FPC sticker antenna
-        coax_curve([bx(ipex_p), by(ipex_p)+1.8, pcb_top+1.15], [bx(ipex_p), y_pr+2.6, pcb_top+1.10],
-                   [out_w/2+2.8, y_pr+2.3, zb+0.3], [out_w/2+2.0, y_pr-1.5, zb]);
-        coax_curve([out_w/2+2.0, y_pr-1.5, zb], [out_w/2+1.5, y_pr-9.0, zb],
-                   [out_w/2+1.2, ant_ym_u+7.0, zb], [out_w/2+1.1, ant_ym_u+0.9, floor_h+0.55]);
+        // C1-continuous 180 deg C-loop from IPEX-4 boot around rear PCB edge -> smooth under-board run to FPC middle solder blob
+        coax_curve([xr, yp, zp], [xr, y_pr+3.5, zp],
+                   [out_w/2+2.0, y_pr+3.5, zb], [out_w/2+2.0, y_pr-1.5, zb]);
+        coax_curve([out_w/2+2.0, y_pr-1.5, zb], [out_w/2+2.0, y_pr-8.5, zb],
+                   [out_w/2+1.1, ant_ym_u+7.5, zb], [out_w/2+1.1, ant_ym_u+0.9, floor_h+0.55]);
     }
 }
 

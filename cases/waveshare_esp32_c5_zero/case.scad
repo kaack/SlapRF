@@ -290,10 +290,10 @@ module lid(detent = true, spring = true) {
 // ---------- board & SMA pigtail mockup ----------
 function bez3(p0, p1, p2, p3, t) =
     pow(1-t,3)*p0 + 3*pow(1-t,2)*t*p1 + 3*(1-t)*pow(t,2)*p2 + pow(t,3)*p3;
-module coax_curve(p0, p1, p2, p3, d=1.13, n=10) {
+module coax_curve(p0, p1, p2, p3, d=1.13, n=18) {
     for (i = [0:n-1]) hull() {
-        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d=d, $fn=12);
-        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=12);
+        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d=d, $fn=16);
+        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=16);
     }
 }
 module rod_seg(a, b, d1, d2) {
@@ -337,10 +337,13 @@ module board_led() {
 }
 
 module board_brass() {
-    translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h = is_ceramic ? 1.20 : min(ipex_h, 1.8));
-    if (!is_ceramic && show_pigtail) hull() {
-        translate([bx(ipex), by(ipex), pcb_top+1.15]) sphere(d=1.6, $fn=14);
-        translate([bx(ipex), by(ipex)+1.8, pcb_top+1.15]) sphere(d=1.35, $fn=14);
+    translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h = is_ceramic ? 1.20 : min(ipex_h, 1.8), $fn=24);
+    if (!is_ceramic && show_pigtail) {
+        translate([bx(ipex), by(ipex), pcb_top+1.15]) sphere(d=1.62, $fn=20);
+        hull() {
+            translate([bx(ipex), by(ipex)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
+            translate([bx(ipex), by(ipex)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+        }
     }
     if (is_sma && show_pigtail) {
         translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
@@ -371,24 +374,25 @@ module board_fpc() {
 
 module board_coax() {
     y_pr = pcb_y0 + pcb_len;
+    xr = bx(ipex);
+    yp = by(ipex) + 1.50;
+    zp = pcb_top + 1.15;
     if (is_sma) {
         if (show_pigtail) {
             zu = floor_h + 0.95;
-            coax_curve(hs_p3, [out_w/2-1.8, y_pr+3.5, zu+0.6],
+            coax_curve(hs_p3, hs_p3 + (hs_p3 - hs_p2) * 1.15,
                        [out_w/2-3.6, y_pr+0.8, zu], [out_w/2-3.6, y_pr-8.5, zu]);
-            coax_curve([out_w/2-3.6, y_pr-8.5, zu], [out_w/2-3.6, y_pr-13.8, zu],
-                       [out_w/2+3.6, y_pr-13.8, zu], [out_w/2+3.6, y_pr+1.8, zu]);
-            coax_curve([out_w/2+3.6, y_pr+1.8, zu], [bx(ipex), y_pr+5.2, zu+1.0],
-                       [bx(ipex), y_pr+3.8, pcb_top+1.35], [bx(ipex), by(ipex)+1.8, pcb_top+1.15]);
+            coax_curve([out_w/2-3.6, y_pr-8.5, zu], [out_w/2-3.6, y_pr-14.2, zu],
+                       [xr, y_pr-14.2, zu], [xr, y_pr-0.4, zu]);
+            coax_curve([xr, y_pr-0.4, zu], [xr, y_pr+4.6, zu],
+                       [xr, y_pr+4.5, zp], [xr, yp, zp]);
         }
     } else if (!is_ceramic && show_pigtail) {
         zb = floor_h + 0.72;
-        // Wraps from IPEX into the rear tray, turns down behind the PCB, and runs forward under
-        // the board to the solder blob in the middle of the FPC sticker antenna
-        coax_curve([bx(ipex), by(ipex)+1.8, pcb_top+1.15], [bx(ipex), y_pr+3.4, pcb_top+1.10],
-                   [out_w/2+3.0, y_pr+3.0, zb+0.4], [out_w/2+2.0, y_pr-1.0, zb]);
-        coax_curve([out_w/2+2.0, y_pr-1.0, zb], [out_w/2+1.4, y_pr-3.5, zb],
-                   [out_w/2+1.2, ant_ym+2.5, zb], [out_w/2+1.1, ant_ym+0.9, floor_h+0.55]);
+        coax_curve([xr, yp, zp], [xr, y_pr+3.6, zp],
+                   [out_w/2+2.0, y_pr+3.6, zb], [out_w/2+2.0, y_pr-1.2, zb]);
+        coax_curve([out_w/2+2.0, y_pr-1.2, zb], [out_w/2+2.0, y_pr-4.0, zb],
+                   [out_w/2+1.1, ant_ym+3.0, zb], [out_w/2+1.1, ant_ym+0.9, floor_h+0.55]);
     }
 }
 
