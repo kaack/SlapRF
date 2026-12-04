@@ -252,32 +252,88 @@ module lid(detent = true, spring = true) {
     }
 }
 
-// ---------- board mockup ----------
-module board() {
-    color([0.1, 0.1, 0.12]) translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
-    color("silver") translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
-        linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h-0.002);
-    color("lightgray") translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
-    for (p = [btn_l, btn_r]) {
-        color("white") translate([bx(p)-2.0, by(p)-1.2, pcb_top]) cube([4.0, 2.4, 1.0]);
-        color("dimgray") translate([bx(p), by(p), pcb_top]) cylinder(d=1.5, h=btn_cap_h);
+// ---------- board & SMA pigtail mockup ----------
+function bez3(p0, p1, p2, p3, t) =
+    pow(1-t,3)*p0 + 3*pow(1-t,2)*t*p1 + 3*(1-t)*pow(t,2)*p2 + pow(t,3)*p3;
+module coax_curve(p0, p1, p2, p3, d=1.13, n=10) {
+    for (i = [0:n-1]) hull() {
+        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d=d, $fn=12);
+        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d=d, $fn=12);
     }
-    for (p = [led_l, led_c]) color("red") translate([bx(p)-0.4, by(p)-0.5, pcb_top]) cube([0.8, 1.0, 0.4]);
-    color("gold") translate([bx(ufl), by(ufl), pcb_top]) cylinder(d=2.0, h=ufl_h);
+}
+
+show_pigtail = (part != "none");
+
+module board_pcb() {
+    translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
+}
+
+module board_metal() {
+    translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
+        linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h-0.002);
+    translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
+    for (p = [btn_l, btn_r]) {
+        translate([bx(p)-2.0, by(p)-1.2, pcb_top]) cube([4.0, 2.4, 1.0]);
+        translate([bx(p), by(p), pcb_top]) cylinder(d=1.5, h=btn_cap_h);
+    }
+}
+
+module board_led() {
+    for (p = [led_l, led_c]) translate([bx(p)-0.4, by(p)-0.5, pcb_top]) cube([0.8, 1.0, 0.4]);
+}
+
+module board_brass() {
+    translate([bx(ufl), by(ufl), pcb_top]) cylinder(d=2.0, h=min(ufl_h, 1.8));
+    if (show_pigtail) hull() {
+        translate([bx(ufl), by(ufl), pcb_top+1.15]) sphere(d=1.6, $fn=14);
+        translate([bx(ufl), by(ufl)+1.8, pcb_top+1.15]) sphere(d=1.35, $fn=14);
+    }
+    if (is_sma && show_pigtail) {
+        translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+            linear_extrude(1.85) hex_flat_top(7.98);
+        translate([out_w/2, out_l - sma_web - 1.80, sma_cz]) rotate([90, 0, 0])
+            cylinder(d=3.4, h=4.6);
+        difference() {
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([-90, 0, 0]) cylinder(d=6.15, h=6.0);
+            translate([out_w/2, out_l - sma_web + 3.8, sma_cz]) rotate([-90, 0, 0]) cylinder(d=4.3, h=2.5);
+        }
+        translate([out_w/2, out_l - sma_web + 3.6, sma_cz]) rotate([-90, 0, 0]) cylinder(d=1.0, h=2.1);
+        translate([out_w/2, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
+            linear_extrude(1.95) difference() { hex_flat_top(8.0); circle(d=6.15); }
+    } else if (!is_sma) {
+        translate([out_w/2-2, wall_f+ant_clr+ant_l-6, floor_h+0.02]) cube([4, 3, ant_feed_h]);
+    }
+}
+
+module board_coax() {
+    y_pr = pcb_y0 + pcb_len;
     if (is_sma) {
-        if (part == "assembled" || part == "assembled_open") color("gold") {
-            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
-                linear_extrude(1.85) hex_flat_top(7.98);
-            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([-90, 0, 0])
-                cylinder(d=6.15, h=6.0);
-            translate([out_w/2, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
-                linear_extrude(1.95) difference() { hex_flat_top(8.0); circle(d=6.15); }
+        if (show_pigtail) {
+            yc = out_l - sma_web - 6.3;
+            zu = floor_h + 0.95;
+            coax_curve([out_w/2, yc+0.3, sma_cz], [out_w/2-1.5, yc-4.0, sma_cz-1.8],
+                       [out_w/2-3.6, y_pr+2.0, zu], [out_w/2-3.6, y_pr-7.5, zu]);
+            coax_curve([out_w/2-3.6, y_pr-7.5, zu], [out_w/2-3.6, y_pr-12.5, zu],
+                       [out_w/2+3.6, y_pr-12.5, zu], [out_w/2+3.6, y_pr+2.2, zu]);
+            coax_curve([out_w/2+3.6, y_pr+2.2, zu], [bx(ufl)+2.0, y_pr+6.0, zu+1.2],
+                       [bx(ufl), y_pr+4.2, pcb_top+1.35], [bx(ufl), by(ufl)+1.8, pcb_top+1.15]);
         }
     } else {
-        // antenna on the floor, feed joint at the rear (outside the board footprint)
-        color([0.15, 0.15, 0.15]) translate([out_w/2-ant_w/2, wall_f+ant_clr, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
-        color("gold") translate([out_w/2-2, wall_f+ant_clr+ant_l-6, floor_h+0.02]) cube([4, 3, ant_feed_h]);
+        translate([out_w/2-ant_w/2, wall_f+ant_clr, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
+        if (show_pigtail) {
+            yf = wall_f + ant_clr + ant_l - 4.5;
+            coax_curve([out_w/2, yf, floor_h+0.9], [out_w/2+3.2, yf-5.0, floor_h+2.0],
+                       [bx(ufl), y_pr+4.0, pcb_top+1.35], [bx(ufl), by(ufl)+1.8, pcb_top+1.15]);
+        }
     }
+}
+
+module board() {
+    color([0.1, 0.18, 0.15]) board_pcb();
+    color("silver") board_metal();
+    color("red") board_led();
+    color("gold") board_brass();
+    color([0.18, 0.20, 0.24]) board_coax();
 }
 
 module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }
@@ -285,6 +341,11 @@ module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }
 if (part == "base") base();
 else if (part == "lid") lid_print();
 else if (part == "both") { base(); translate([out_w+5, 0, 0]) lid_print(); }
+else if (part == "board_pcb") board_pcb();
+else if (part == "board_metal") board_metal();
+else if (part == "board_brass") board_brass();
+else if (part == "board_coax") board_coax();
+else if (part == "board_led") board_led();
 else if (part == "assembled") {
     color([0.3, 0.33, 0.38, 0.6]) base(); board();
     color([0.8, 0.95, 0.3, 0.75]) translate([0, 0, rb]) lid();

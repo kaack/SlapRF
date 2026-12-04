@@ -84,7 +84,8 @@ func main() {
 	log.Printf("[build-docs] Bundled %s (%d bytes)", cvJSPath, len(caseViewerJS))
 
 	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "*.3mf"))
-	for _, srcModel := range caseModels {
+	previewModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "preview", "*.3mf"))
+	for _, srcModel := range append(caseModels, previewModels...) {
 		name := filepath.Base(srcModel)
 		mustCopy(srcModel, filepath.Join(modelsDir, name))
 		log.Printf("[build-docs] Staged 3D model %s", name)

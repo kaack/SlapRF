@@ -23,3 +23,15 @@ openscad "$@" -D 'part="assembled"' --projection=o --camera=0,0,0,0,0,0,0 --view
 openscad "$@" -D 'part="both"' --viewall --autocenter "${R[@]}" -o "$OUT/${NAME}_plate.png" "$CASE" 2>/dev/null
 python3 "$HERE/stl_to_3mf.py" -o "$OUT/${NAME}_case.3mf" \
     --name "$NAME base" "$OUT/${NAME}_base.stl" --name "$NAME lid" "$OUT/${NAME}_lid.stl"
+
+# Optional multi-material board + antenna / SMA pigtail preview 3MF (for WebGL 3D docs viewer)
+board_args=()
+for bp in board_pcb board_metal board_brass board_coax board_led; do
+    bstl="$OUT/${NAME}_${bp}.stl"
+    if openscad "$@" -D "part=\"$bp\"" -o "$bstl" "$CASE" >/dev/null 2>&1 && [ -s "$bstl" ]; then
+        board_args+=(--name "$bp" "$bstl")
+    fi
+done
+if [ ${#board_args[@]} -gt 0 ]; then
+    python3 "$HERE/stl_to_3mf.py" --keep-coords -o "$OUT/${NAME}_board.3mf" "${board_args[@]}" >/dev/null
+fi

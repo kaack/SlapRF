@@ -24,7 +24,7 @@ fi
 for c in "${cases[@]}"; do
     dir="$ROOT/$c"
     [ -f "$dir/case.scad" ] && [ -f "$dir/variants.tsv" ] || { echo "skip $c (needs case.scad + variants.tsv)"; continue; }
-    mkdir -p "$dir/images"
+    mkdir -p "$dir/images" "$dir/preview"
     while IFS=$'\t' read -r name assign; do
         [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
         echo "== $c / $name ($assign)"
@@ -32,6 +32,7 @@ for c in "${cases[@]}"; do
         tmp="$(mktemp -d)"
         "$TOOLS/export_case.sh" "$dir/case.scad" "$tmp" "$name" -D "$assign" | grep -E "OUTER|wrote" | sort -u
         cp "$tmp/$name""_case.3mf" "$dir/$name.3mf"
+        [ -f "$tmp/${name}_board.3mf" ] && cp "$tmp/${name}_board.3mf" "$dir/preview/$name-board.3mf"
         for v in assembled open top plate; do cp "$tmp/${name}_$v.png" "$dir/images/$name-$v.png"; done
         rm -rf "$tmp"
     done < "$dir/variants.tsv"

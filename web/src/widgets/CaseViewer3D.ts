@@ -191,6 +191,11 @@ void main() {
 
 // Cached parsed 3MF promises per URL so toggling variants or boards never re-downloads
 const modelCache = new Map<string, Promise<ParsedCase3MF>>();
+const boardCache = new Map<string, Promise<RawMeshObject[]>>();
+
+function toBoardModelUrl(caseUrl: string): string {
+  return caseUrl.replace(/\.3mf(\?.*)?$/i, "-board.3mf$1");
+}
 
 async function load3MF(url: string): Promise<ParsedCase3MF> {
   const hit = modelCache.get(url);
@@ -206,6 +211,26 @@ async function load3MF(url: string): Promise<ParsedCase3MF> {
   })();
   modelCache.set(url, p);
   p.catch(() => modelCache.delete(url));
+  return p;
+}
+
+async function loadBoard3MF(caseUrl: string): Promise<RawMeshObject[]> {
+  const boardUrl = toBoardModelUrl(caseUrl);
+  if (boardUrl === caseUrl) return [];
+  const hit = boardCache.get(boardUrl);
+  if (hit) return hit;
+  const p = (async () => {
+    try {
+      const resp = await fetch(boardUrl);
+      if (!resp.ok) return [];
+      const buf = await resp.arrayBuffer();
+      const xml = await extractModelXMLFromZip(buf);
+      return parse3MFObjects(xml, true);
+    } catch {
+      return [];
+    }
+  })();
+  boardCache.set(boardUrl, p);
   return p;
 }
 
@@ -268,7 +293,7 @@ async function extractModelXMLFromZip(buf: ArrayBuffer): Promise<string> {
   throw new Error("No .model entry found inside 3MF archive");
 }
 
-function parse3MFModelXML(xml: string): ParsedCase3MF {
+function parse3MFObjects(xml: string, keepCoords: boolean): RawMeshObject[] {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   const objNodes = Array.from(doc.getElementsByTagName("object"));
   const meshes: RawMeshObject[] = [];
@@ -299,8 +324,9 @@ function parse3MFModelXML(xml: string): ParsedCase3MF {
       if (z > maxZ) maxZ = z;
     }
 
-    // Shift vertices so local bbox min sits cleanly at (0, 0, 0)
-    if (minX !== 0 || minY !== 0 || minZ !== 0) {
+    // Shift standalone printable objects so local bbox min sits at (0, 0, 0);
+    // keep exact OpenSCAD coordinates for multi-part board/SMA pigtail assemblies.
+    if (!keepCoords && (minX !== 0 || minY !== 0 || minZ !== 0)) {
       for (let i = 0; i < vCount; i++) {
         verts[i * 3] -= minX;
         verts[i * 3 + 1] -= minY;
@@ -326,7 +352,11 @@ function parse3MFModelXML(xml: string): ParsedCase3MF {
       size: [maxX - minX, maxY - minY, maxZ - minZ],
     });
   }
+  return meshes;
+}
 
+function parse3MFModelXML(xml: string): ParsedCase3MF {
+  const meshes = parse3MFObjects(xml, false);
   if (meshes.length === 0) {
     throw new Error("3MF contains no triangle meshes");
   }
@@ -554,6 +584,8 @@ export class CaseViewer3D {
   private camTo = { yaw: -0.58, pitch: 0.50, distance: 92, pan: [0, 5, 0] as [number, number, number] };
 
   private wheelArmed = false;
+  private expanded = false;
+  private showBoard = true;
   private rafId = 0;
   private lastFrameTs = 0;
   private visibleInViewport = false;
@@ -561,14 +593,21 @@ export class CaseViewer3D {
   private loading = false;
 
   // DOM elements
+  private cardEl!: HTMLElement;
+  private backdropEl: HTMLElement | null = null;
   private stageEl!: HTMLElement;
   private canvasEl!: HTMLCanvasElement;
   private statusEl!: HTMLElement;
   private dimsBadgeEl!: HTMLElement;
   private hintEl!: HTMLElement;
+  private boardChipEl!: HTMLElement;
   private dlLinkEl!: HTMLAnchorElement;
+  private boardToggleBtn!: HTMLButtonElement;
+  private headerExpandBtn!: HTMLButtonElement;
+  private stageExpandBtn!: HTMLButtonElement;
   private poseButtons = new Map<PoseMode, HTMLButtonElement>();
   private variantButtons: HTMLButtonElement[] = [];
+  private boundEscHandler = (e: KeyboardEvent) => this.onExpandedKeydown(e);
 
   // WebGL resources
   private gl: WebGL2RenderingContext | null = null;
@@ -577,6 +616,7 @@ export class CaseViewer3D {
   private gridVao: WebGLVertexArrayObject | null = null;
   private baseGPU: GPUMesh | null = null;
   private lidGPU: GPUMesh | null = null;
+  private boardGPUs: Array<{ kind: string; mesh: GPUMesh }> = [];
   private parsedData: ParsedCase3MF | null = null;
 
   constructor(host: HTMLElement, cfg: CaseViewerConfig) {
@@ -587,8 +627,15 @@ export class CaseViewer3D {
     this.bindObservers();
   }
 
+  private static readonly CHIP_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2"/><line x1="8" y1="2.5" x2="8" y2="5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="8" y1="15" x2="8" y2="17.5"/><line x1="12" y1="15" x2="12" y2="17.5"/><line x1="2.5" y1="8" x2="5" y2="8"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="15" y1="8" x2="17.5" y2="8"/><line x1="15" y1="12" x2="17.5" y2="12"/></svg>`;
+  private static readonly EXPAND_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12.5 3.5 16.5 3.5 16.5 7.5"/><line x1="16.5" y1="3.5" x2="11.5" y2="8.5"/><polyline points="7.5 16.5 3.5 16.5 3.5 12.5"/><line x1="3.5" y1="16.5" x2="8.5" y2="11.5"/></svg>`;
+  private static readonly COLLAPSE_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 8 12 8 12 4"/><line x1="12" y1="8" x2="17" y2="3"/><polyline points="4 12 8 12 8 16"/><line x1="8" y1="12" x2="3" y2="17"/></svg>`;
+
   private buildDOM(): void {
     this.host.classList.add("doc-case-viewer", "not-prose");
+
+    this.cardEl = document.createElement("div");
+    this.cardEl.className = "doc-case-viewer-card";
 
     const header = document.createElement("div");
     header.className = "doc-case-viewer-header";
@@ -647,6 +694,19 @@ export class CaseViewer3D {
     }
     controlsWrap.appendChild(poseSeg);
 
+    this.boardToggleBtn = document.createElement("button");
+    this.boardToggleBtn.type = "button";
+    this.boardToggleBtn.className = "doc-case-viewer-expand-btn is-board-toggle";
+    this.boardToggleBtn.innerHTML = `${CaseViewer3D.CHIP_SVG}<span>Board</span>`;
+    this.boardToggleBtn.addEventListener("click", () => this.toggleBoard());
+    controlsWrap.appendChild(this.boardToggleBtn);
+
+    this.headerExpandBtn = document.createElement("button");
+    this.headerExpandBtn.type = "button";
+    this.headerExpandBtn.className = "doc-case-viewer-expand-btn";
+    this.headerExpandBtn.addEventListener("click", () => this.setExpanded(!this.expanded));
+    controlsWrap.appendChild(this.headerExpandBtn);
+
     header.append(titleWrap, controlsWrap);
 
     // 3D Stage
@@ -663,7 +723,7 @@ export class CaseViewer3D {
     this.statusEl.className = "doc-case-viewer-status";
     this.statusEl.textContent = "Loading 3D model...";
 
-    // Floating camera buttons (+ / - / Reset)
+    // Floating camera buttons (+ / - / Reset / Expand)
     const camTools = document.createElement("div");
     camTools.className = "doc-case-viewer-cam-tools";
     const zoomInBtn = this.makeIconBtn("Zoom in", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>`, () => {
@@ -679,15 +739,24 @@ export class CaseViewer3D {
     const resetBtn = this.makeIconBtn("Reset camera view", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6L3.5 7.3"/><polyline points="3.5 3.5 3.5 7.3 7.3 7.3"/></svg>`, () => {
       this.animateResetCamera();
     });
-    camTools.append(zoomInBtn, zoomOutBtn, resetBtn);
+    this.stageExpandBtn = this.makeIconBtn("Expand 3D viewer", CaseViewer3D.EXPAND_SVG, () => {
+      this.setExpanded(!this.expanded);
+    });
+    camTools.append(zoomInBtn, zoomOutBtn, resetBtn, this.stageExpandBtn);
 
     // Legend + interaction hint overlay
     const legendEl = document.createElement("div");
     legendEl.className = "doc-case-viewer-legend";
     legendEl.innerHTML = `<span class="doc-case-legend-chip"><i class="doc-case-swatch is-base"></i>Base</span><span class="doc-case-legend-chip"><i class="doc-case-swatch is-lid"></i>Snap Lid</span>`;
+    this.boardChipEl = document.createElement("span");
+    this.boardChipEl.className = "doc-case-legend-chip";
+    this.boardChipEl.innerHTML = `<i class="doc-case-swatch is-board"></i>Board`;
+    legendEl.appendChild(this.boardChipEl);
 
     this.hintEl = document.createElement("div");
     this.hintEl.className = "doc-case-viewer-hint";
+    this.syncBoardButton();
+    this.syncExpandButtons();
     this.updateHintText();
 
     this.stageEl.append(this.canvasEl, this.statusEl, legendEl, camTools, this.hintEl);
@@ -722,7 +791,8 @@ export class CaseViewer3D {
     }
 
     footer.append(this.dimsBadgeEl, linksWrap);
-    this.host.replaceChildren(header, this.stageEl, footer);
+    this.cardEl.append(header, this.stageEl, footer);
+    this.host.replaceChildren(this.cardEl);
   }
 
   private makeIconBtn(label: string, svg: string, onClick: () => void): HTMLButtonElement {
@@ -746,7 +816,86 @@ export class CaseViewer3D {
     this.updateHintText();
   }
 
+  private syncExpandButtons(): void {
+    const label = this.expanded ? "Collapse" : "Expand";
+    const title = this.expanded ? "Collapse 3D viewer (Esc)" : "Expand 3D viewer";
+    const svg = this.expanded ? CaseViewer3D.COLLAPSE_SVG : CaseViewer3D.EXPAND_SVG;
+    if (this.headerExpandBtn) {
+      this.headerExpandBtn.innerHTML = `${svg}<span>${label}</span>`;
+      this.headerExpandBtn.title = title;
+      this.headerExpandBtn.setAttribute("aria-label", title);
+      this.headerExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
+      this.headerExpandBtn.classList.toggle("is-expanded", this.expanded);
+    }
+    if (this.stageExpandBtn) {
+      this.stageExpandBtn.innerHTML = svg;
+      this.stageExpandBtn.title = title;
+      this.stageExpandBtn.setAttribute("aria-label", title);
+      this.stageExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
+    }
+  }
+
+  private setExpanded(next: boolean): void {
+    if (this.expanded === next) return;
+    this.expanded = next;
+
+    if (next) {
+      // Preserve exact inline height on host so background doc page scroll position never shifts
+      const inlineH = this.host.offsetHeight;
+      if (inlineH > 0) {
+        this.host.style.minHeight = `${inlineH}px`;
+      }
+      this.host.classList.add("is-placeholder");
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "doc-case-viewer-backdrop not-prose";
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) {
+          this.setExpanded(false);
+        }
+      });
+      this.cardEl.classList.add("is-expanded");
+      backdrop.appendChild(this.cardEl);
+      document.body.appendChild(backdrop);
+      this.backdropEl = backdrop;
+      document.documentElement.classList.add("doc-case-viewer-modal-open");
+      document.addEventListener("keydown", this.boundEscHandler);
+      this.syncExpandButtons();
+      this.updateHintText();
+      this.stageEl.focus({ preventScroll: true });
+      this.maybeEnsureLoadedAndRender();
+    } else {
+      document.removeEventListener("keydown", this.boundEscHandler);
+      document.documentElement.classList.remove("doc-case-viewer-modal-open");
+      this.cardEl.classList.remove("is-expanded");
+      this.host.replaceChildren(this.cardEl);
+      this.host.classList.remove("is-placeholder");
+      this.host.style.minHeight = "";
+      if (this.backdropEl) {
+        this.backdropEl.remove();
+        this.backdropEl = null;
+      }
+      this.syncExpandButtons();
+      this.updateHintText();
+      this.requestRender();
+    }
+  }
+
+  private onExpandedKeydown(e: KeyboardEvent): void {
+    if (!this.expanded) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      this.setExpanded(false);
+    } else if ((e.key === "r" || e.key === "R") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+      this.animateResetCamera();
+    }
+  }
+
   private updateHintText(): void {
+    if (this.expanded) {
+      this.hintEl.textContent = "Drag to rotate · Scroll to zoom · Right-drag to pan · Esc to close";
+      return;
+    }
     this.hintEl.textContent = this.wheelArmed
       ? "Drag to rotate · Scroll to zoom · Right-drag to pan"
       : "Drag to rotate · Click viewer to scroll-zoom";
@@ -812,7 +961,7 @@ export class CaseViewer3D {
     this.stageEl.addEventListener(
       "wheel",
       (e) => {
-        if (!this.wheelArmed && !e.ctrlKey && !e.metaKey) return;
+        if (!this.expanded && !this.wheelArmed && !e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         this.camAnimActive = false;
         const factor = Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016);
@@ -823,14 +972,20 @@ export class CaseViewer3D {
     );
 
     document.addEventListener("pointerdown", (e) => {
-      if (!this.host.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (!this.host.contains(target) && (!this.cardEl || !this.cardEl.contains(target))) {
         this.setWheelArmed(false);
       }
     });
 
     this.stageEl.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        this.setWheelArmed(false);
+        if (this.expanded) {
+          e.preventDefault();
+          this.setExpanded(false);
+        } else {
+          this.setWheelArmed(false);
+        }
       } else if (e.key === "r" || e.key === "R") {
         this.animateResetCamera();
       }
@@ -881,6 +1036,9 @@ export class CaseViewer3D {
   }
 
   private isDisplayed(): boolean {
+    if (this.expanded) {
+      return this.stageEl.clientWidth > 0;
+    }
     return this.host.offsetParent !== null && this.stageEl.clientWidth > 0;
   }
 
@@ -895,9 +1053,37 @@ export class CaseViewer3D {
     this.maybeEnsureLoadedAndRender();
   }
 
+  private toggleBoard(): void {
+    if (this.poseMode === "plate") {
+      this.showBoard = true;
+      this.setPose("open");
+      return;
+    }
+    this.showBoard = !this.showBoard;
+    this.syncBoardButton();
+    this.requestRender();
+  }
+
+  private syncBoardButton(): void {
+    const hasBoard = this.boardGPUs.length > 0 || this.loadedUrl === "";
+    if (this.boardToggleBtn) {
+      this.boardToggleBtn.hidden = !hasBoard;
+      const active = this.showBoard && this.poseMode !== "plate";
+      this.boardToggleBtn.classList.toggle("is-expanded", active);
+      this.boardToggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+      this.boardToggleBtn.title = active
+        ? "Hide board & antenna/SMA mockup"
+        : "Show board & antenna/SMA mockup inside case";
+    }
+    if (this.boardChipEl) {
+      this.boardChipEl.hidden = !hasBoard || !this.showBoard || this.poseMode === "plate";
+    }
+  }
+
   private setPose(mode: PoseMode): void {
     this.poseMode = mode;
     this.poseButtons.forEach((btn, key) => btn.classList.toggle("is-active", key === mode));
+    this.syncBoardButton();
     if (mode === "closed") {
       this.openTarget = 0;
       this.plateTarget = 0;
@@ -992,7 +1178,7 @@ export class CaseViewer3D {
 
   private disposeGPUMeshes(): void {
     if (!this.gl) return;
-    for (const m of [this.baseGPU, this.lidGPU]) {
+    for (const m of [this.baseGPU, this.lidGPU, ...this.boardGPUs.map((b) => b.mesh)]) {
       if (!m) continue;
       this.gl.deleteBuffer(m.posBuf);
       this.gl.deleteBuffer(m.nrmBuf);
@@ -1000,10 +1186,11 @@ export class CaseViewer3D {
     }
     this.baseGPU = null;
     this.lidGPU = null;
+    this.boardGPUs = [];
   }
 
   private async maybeEnsureLoadedAndRender(): Promise<void> {
-    if (!this.visibleInViewport || !this.isDisplayed()) return;
+    if ((!this.visibleInViewport && !this.expanded) || !this.isDisplayed()) return;
     if (this.loadedUrl === this.activeModelUrl && this.baseGPU) {
       this.requestRender();
       return;
@@ -1015,7 +1202,7 @@ export class CaseViewer3D {
     this.statusEl.textContent = "Loading 3D model...";
 
     try {
-      const parsed = await load3MF(targetUrl);
+      const [parsed, boardParts] = await Promise.all([load3MF(targetUrl), loadBoard3MF(targetUrl)]);
       if (targetUrl !== this.activeModelUrl) {
         this.loading = false;
         return;
@@ -1029,7 +1216,12 @@ export class CaseViewer3D {
       this.parsedData = parsed;
       this.baseGPU = this.uploadMesh(gl, parsed.base);
       this.lidGPU = parsed.lid ? this.uploadMesh(gl, parsed.lid) : null;
+      this.boardGPUs = boardParts.map((raw) => ({
+        kind: raw.name,
+        mesh: this.uploadMesh(gl, raw),
+      }));
       this.loadedUrl = targetUrl;
+      this.syncBoardButton();
 
       const [wb, lb, hb] = parsed.base.size;
       const firstLoad = this.dimsBadgeEl.dataset.ready !== "1";
@@ -1200,6 +1392,37 @@ export class CaseViewer3D {
     gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), 0.0);
     gl.bindVertexArray(this.baseGPU!.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.baseGPU!.vertCount);
+
+    // Draw Optional Multi-Material Board + Antenna / SMA Bulkhead & Coax Pigtail Mockup
+    if (this.showBoard && p < 0.5 && this.boardGPUs.length > 0) {
+      const isBluePCB = this.activeModelUrl.toLowerCase().includes("zero");
+      gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wb * 0.5, lb * 0.5, hb * 0.5);
+      gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), baseTx, baseTy, baseTz);
+      gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), 0.0);
+      for (const item of this.boardGPUs) {
+        if (item.kind.includes("brass")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.92, 0.72, 0.22);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.20);
+        } else if (item.kind.includes("metal")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.76, 0.81, 0.88);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.22);
+        } else if (item.kind.includes("coax")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.14, 0.16, 0.20);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.72);
+        } else if (item.kind.includes("led")) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.95, 0.24, 0.22);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.30);
+        } else if (isBluePCB) {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.11, 0.32, 0.58);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
+        } else {
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.10, 0.29, 0.22);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
+        }
+        gl.bindVertexArray(item.mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+      }
+    }
 
     // Draw Snap Lid (Satin Cobalt / Sky Blue PETG)
     if (this.lidGPU) {

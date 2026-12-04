@@ -4112,11 +4112,76 @@ html.dark .voice-license-btn-primary:hover:not(:disabled) {
    ========================================================= */
 .doc-case-viewer {
   margin: 1rem 0 1.15rem;
+}
+
+.doc-case-viewer.is-placeholder {
+  border: 1px dashed var(--doc-border);
+  border-radius: 12px;
+  background-color: var(--doc-surface-2);
+}
+
+.doc-case-viewer-card {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--doc-border);
   border-radius: 12px;
   background-color: var(--doc-surface);
   box-shadow: var(--doc-shadow-sm);
   overflow: hidden;
+}
+
+html.doc-case-viewer-modal-open,
+html.doc-case-viewer-modal-open body {
+  overflow: hidden !important;
+}
+
+.doc-case-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.65rem, 2.2vw, 1.6rem);
+  background-color: rgba(10, 14, 23, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.doc-case-viewer-card.is-expanded {
+  width: min(95vw, 1380px);
+  height: min(91vh, 920px);
+  border-color: var(--doc-border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+}
+
+.doc-case-viewer-card.is-expanded .doc-case-viewer-stage {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.doc-case-viewer-card.is-expanded .doc-case-viewer-header {
+  padding: 0.7rem 1rem;
+}
+
+.doc-case-viewer-card.is-expanded .doc-case-viewer-title {
+  font-size: 0.94rem;
+}
+
+.doc-case-viewer-card.is-expanded .doc-case-viewer-footer {
+  padding: 0.6rem 1rem;
+}
+
+@media (max-width: 640px) {
+  .doc-case-viewer-backdrop {
+    padding: 0.35rem;
+  }
+  .doc-case-viewer-card.is-expanded {
+    width: 100%;
+    height: 94dvh;
+    border-radius: 11px;
+  }
 }
 
 .doc-case-viewer-header {
@@ -4204,6 +4269,41 @@ html.dark .doc-case-viewer-seg-btn.is-active {
   background-color: #222936;
   color: var(--doc-accent);
   box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.35);
+}
+
+.doc-case-viewer-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 28px;
+  padding: 0 0.62rem;
+  border-radius: 8px;
+  border: 1px solid var(--doc-border);
+  background-color: var(--doc-surface);
+  color: var(--doc-text-strong);
+  font-family: "Inter", sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.doc-case-viewer-expand-btn:hover {
+  background-color: var(--doc-surface-hover);
+  border-color: var(--doc-border-strong);
+}
+
+.doc-case-viewer-expand-btn.is-expanded {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+html.dark .doc-case-viewer-expand-btn.is-expanded {
+  background-color: #222936;
+  border-color: rgba(212, 255, 58, 0.45);
+  color: var(--doc-accent);
 }
 
 .doc-case-viewer-stage {
@@ -4300,6 +4400,16 @@ html.dark .doc-case-viewer-legend {
 .doc-case-swatch.is-lid {
   background-color: #3b82f6;
   border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.doc-case-swatch.is-board {
+  background: linear-gradient(135deg, #1b6b4d 0%, #eab308 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.doc-case-legend-chip[hidden],
+.doc-case-viewer-expand-btn[hidden] {
+  display: none !important;
 }
 
 .doc-case-viewer-cam-tools {
