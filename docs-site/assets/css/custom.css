@@ -780,17 +780,17 @@ html.dark .content :where(table):not(:where(.hextra-code-block table, [class~="n
   width: 100% !important;
 }
 
-/* Keep column 1 compact and wrap variant subtitles cleanly in 3-column Enclosure/Board tables */
+/* Keep column 1 primary title on one line while allowing .doc-enclosure-sub subtitles to wrap compactly */
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)):has(td:nth-child(3):last-child > a:first-child) td:first-child {
-  white-space: normal !important;
-  min-width: 128px;
-  max-width: 152px;
+  white-space: nowrap !important;
   line-height: 1.35 !important;
 }
 
 .doc-enclosure-sub {
   display: block;
   margin-top: 0.2rem;
+  max-width: 140px;
+  white-space: normal !important;
   font-size: 0.71rem;
   font-weight: 500;
   line-height: 1.4;
