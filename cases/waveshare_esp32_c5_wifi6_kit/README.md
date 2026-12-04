@@ -6,8 +6,9 @@ Published on MakerWorld: **[Waveshare ESP32-C5-WIFI6-KIT Slim & SMA Snap Case (#
 
 | File | Antenna / Variant | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf](./slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf) | **`slim`**: PCB-antenna boards (`WROOM-1`) **or** `-U` (`WROOM-1U`) with an under-board `U.FL` FPC sticker antenna on the flat floor | 29.0 x 67.6 x 10.8 mm |
-| [slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf](./slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf) | **`-sma`**: `-U` (`WROOM-1U`) with the included `U.FL -> RP-SMA / SMA` pigtail & whip antenna via a reinforced rear hex bulkhead tunnel | 29.0 x 79.0 x 11.35 mm |
+| [slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf](./slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf) | **`PCB-ANT` (`-pcb`)**: slim exact-fit shell for `WROOM-1` PCB-antenna boards with zero extra rear or under-board space | 29.0 x 65.1 x 9.2 mm |
+| [slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf](./slaprf-case-waveshare-esp32-c5-wifi6-kit.3mf) | **`FPC-ANT`**: `-U` (`WROOM-1U`) with an under-board `U.FL` FPC sticker antenna on the flat floor | 29.0 x 67.6 x 10.8 mm |
+| [slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf](./slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf) | **`SMA-ANT` (`-sma`)**: `-U` (`WROOM-1U`) with the included `U.FL -> RP-SMA / SMA` pigtail & whip antenna via a reinforced rear hex bulkhead tunnel | 29.0 x 79.0 x 11.35 mm |
 
 ## Features
 

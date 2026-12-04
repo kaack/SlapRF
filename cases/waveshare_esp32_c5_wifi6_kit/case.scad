@@ -42,7 +42,7 @@ led_d_top = 1.4;
 
 gh_box = [9.45, 8.77, 6.50, 3.94, 4.65]; // GH1.25 battery header [x,y,w,l,h]; h = 6.20 - 1.55 (tallest)
 shield = [3.97, 34.69, 17.46, 19.52, 3.45]; // WROOM-1/1U shield; h = 5.00 - 1.55
-ufl = [18.80, 55.85];   // U.FL socket on WROOM-1U (cleanly behind shield rear edge 54.21)
+ufl = [19.25, 52.45];   // U.FL socket inside WROOM-1U rear-right rectangular shield corner notch
 ufl_h = 3.45;           // measured: 5.00 from PCB bottom - 1.55 PCB
 
 /* [Castellated half-moon side pegs (16 pins/side, 2.54 mm pitch starting at y = 14.54 mm)] */
@@ -60,13 +60,14 @@ sma_web = 1.20;         // front panel wall (3 perimeters): leaves 4.8 mm of a 6
 sma_hole_d = 6.45;      // measured 6.15 mm barrel + 0.30 mm clearance
 
 /* [Enclosure] */
-is_sma = (variant == "sma");
+is_sma = (variant == "sma" || variant == "SMA");
+is_pcb = (variant == "pcb" || variant == "PCB");
 wall = 1.6;
-wall_f = 1.5;           // slim front bezel (USB-C shells sit flush with PCB front edge)
+wall_f = 1.5;           // slim front bezel (USB-C shells sit flush with front PCB edge)
 wall_r = is_sma ? (sma_hex_depth + sma_web) : 1.8; // 3.70 mm reinforced rear bulkhead wall on sma!
 floor_h = 1.0;
-ant_bay_h = is_sma ? 2.55 : 2.00; // sma adds 0.55 mm so 8.18 mm hex roof & outer nut stay below lid!
-rear_gap = is_sma ? 12.0 : 2.5;   // 12 mm rear bay on sma for pigtail ferrule + gentle coax bend
+ant_bay_h = is_sma ? 2.55 : (is_pcb ? 0.40 : 2.00); // pcb uses 0.40 mm relief (9.2 mm total height, zero wasted under-board bay!)
+rear_gap = is_sma ? 12.0 : (is_pcb ? 0.0 : 2.5);   // pcb has zero extra rear gap (mounting ears sit flush against rear wall!)
 ledge_w = 1.5;
 comp_h = gh_box[4];     // 4.65 mm: lid underside grazes GH1.25 battery header (zero gap)
 lid_h = 1.6;
@@ -85,7 +86,7 @@ vent_pitch = 3.2;
 /* [Lid slide] */
 slide_s = 2.4;
 tab_len = 1.8;
-tab_offs = [6, 23, 40, 56];
+tab_offs = is_pcb ? [6, 22, 38, 54] : [6, 23, 40, 56];
 gd = 0.7;
 gv = 0.3;
 tc = 0.18;
@@ -193,8 +194,8 @@ module base() {
             translate([wall-0.5, py-peg_d, pcb_z]) cube([peg_protrude+1, 2*peg_d, pcb_thick+0.1]);
         }
     }
-    // rear corner stops behind the PCB's outer 2.8 mm mounting ears (leaves center 20 mm open for coax/antenna)
-    both_sides()
+    // rear corner stops behind the PCB's outer 2.8 mm mounting ears (on pcb variant, rear wall itself stops the ears!)
+    if (!is_pcb) both_sides()
         translate([wall-0.01, wall_f+in_l_pcb-0.05, floor_h])
             cube([2.8, 1.2, pcb_top+0.8-floor_h]);
     // PCB snap clips on side walls (clear of pegs and lid clamp ribs' 2.4 mm slide sweep)
@@ -306,7 +307,13 @@ module board_pcb() {
         translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
         for (k = [0:15], sx = [0, pcb_wid])
             translate([pcb_x0+sx, pcb_y0+pad_y0+k*pad_pitch, pcb_z-0.1]) cylinder(d=1.05, h=pcb_thick+0.2);
+        // Rear U-cutout between the two mounting-hole ears (open on -U; occupied by WROOM-1 PCB antenna on pcb)
+        translate([bx(shield)-0.2, pcb_y0+54.4, pcb_z-0.1]) cube([shield[2]+0.4, 8.0, pcb_thick+0.2]);
+        for (ex = [2.2, pcb_wid-2.2])
+            translate([pcb_x0+ex, pcb_y0+pcb_len-2.2, pcb_z-0.1]) cylinder(d=2.1, h=pcb_thick+0.2, $fn=20);
     }
+    if (is_pcb)
+        translate([bx(shield), pcb_y0+54.0, pcb_top-0.02]) cube([shield[2], 6.7, 0.8]);
 }
 
 module board_metal() {
@@ -316,9 +323,17 @@ module board_metal() {
     for (p = [btn_l, btn_r])
         translate([bx(p)-1.6, by(p)-1.6, pcb_top]) cube([3.2, 3.2, 1.2]);
     translate([bx(gh_box), by(gh_box), pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]-0.001]);
-    translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
-    // Rounded solder blob at the middle feed point of the FPC sticker antenna ("slim" variant)
-    if (!is_sma) intersection() {
+    if (is_pcb) {
+        // ESP32-C5-WROOM-1 full rectangular shield
+        translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
+    } else {
+        // ESP32-C5-WROOM-1U shield with rear-right rectangular corner cutout for U.FL (matches real photo)
+        translate([bx(shield), by(shield), pcb_top]) linear_extrude(shield[4])
+            polygon([[0, 0], [shield[2], 0], [shield[2], shield[3]-3.8],
+                     [shield[2]-4.6, shield[3]-3.8], [shield[2]-4.6, shield[3]], [0, shield[3]]]);
+    }
+    // Rounded solder blob at the middle feed point of the FPC sticker antenna ("slim" / FPC-ANT variant)
+    if (!is_sma && !is_pcb) intersection() {
         hull() {
             translate([out_w/2+0.4, ant_ym-0.9, floor_h+0.21]) scale([1, 1, 0.58]) sphere(d=2.3, $fn=16);
             translate([out_w/2+1.1, ant_ym+0.9, floor_h+0.21]) scale([1, 1, 0.50]) sphere(d=1.7, $fn=16);
@@ -333,12 +348,23 @@ module board_led() {
 }
 
 module board_brass() {
-    translate([bx(ufl), by(ufl), pcb_top]) cylinder(d=2.1, h=min(ufl_h, 1.8), $fn=24);
-    if (show_pigtail) {
-        translate([bx(ufl), by(ufl), pcb_top+1.15]) sphere(d=1.62, $fn=20);
-        hull() {
-            translate([bx(ufl), by(ufl)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
-            translate([bx(ufl), by(ufl)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+    if (is_pcb) {
+        // Gold meander PCB trace antenna on ESP32-C5-WROOM-1 between the two rear mounting ears
+        ay = pcb_y0 + 55.1;
+        az = pcb_top + 0.79;
+        translate([out_w/2-6.4, ay+4.1, az]) cube([12.8, 0.80, 0.06]);
+        for (dx = [-6.4, -3.4, -0.4, 2.6, 5.6])
+            translate([out_w/2+dx, ay, az]) cube([0.80, 4.90, 0.06]);
+        for (dx = [-3.4, 2.6])
+            translate([out_w/2+dx, ay, az]) cube([3.80, 0.80, 0.06]);
+    } else {
+        translate([bx(ufl), by(ufl), pcb_top]) cylinder(d=2.1, h=min(ufl_h, 1.8), $fn=24);
+        if (show_pigtail) {
+            translate([bx(ufl), by(ufl), pcb_top+1.15]) sphere(d=1.62, $fn=20);
+            hull() {
+                translate([bx(ufl), by(ufl)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
+                translate([bx(ufl), by(ufl)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+            }
         }
     }
     if (is_sma && show_pigtail) {
@@ -365,7 +391,7 @@ module board_heatshrink() {
 }
 
 module board_fpc() {
-    if (!is_sma) translate([out_w/2-5, ant_y0, floor_h+0.02]) cube([10, 48, 0.2]);
+    if (!is_sma && !is_pcb) translate([out_w/2-5, ant_y0, floor_h+0.02]) cube([10, 48, 0.2]);
 }
 
 module board_coax() {
@@ -375,11 +401,11 @@ module board_coax() {
     if (is_sma) {
         if (show_pigtail) {
             coax_curve(hs_p3, hs_p3 + (hs_p3 - hs_p2) * 1.15,
-                       [pcb_x0+3.0, y_pr-1.0, pcb_top+1.65], [pcb_x0+4.0, y_pr+5.2, pcb_top+1.55]);
-            coax_curve([pcb_x0+4.0, y_pr+5.2, pcb_top+1.55], [pcb_x0+5.0, y_pr+10.4, pcb_top+1.45],
-                       [bx(ufl), y_pr+8.2, zp], [bx(ufl), yp, zp]);
+                       [pcb_x0+4.2, y_pr-1.0, pcb_top+1.65], [pcb_x0+5.0, y_pr+4.2, pcb_top+1.55]);
+            coax_curve([pcb_x0+5.0, y_pr+4.2, pcb_top+1.55], [pcb_x0+5.8, y_pr+9.4, pcb_top+1.45],
+                       [bx(ufl), y_pr+6.2, zp], [bx(ufl), yp, zp]);
         }
-    } else if (show_pigtail) {
+    } else if (!is_pcb && show_pigtail) {
         zb = floor_h + 0.68;
         coax_curve([bx(ufl), yp, zp], [bx(ufl), y_pr+1.9, zp],
                    [out_w/2+2.2, y_pr+1.9, zb], [out_w/2+2.2, y_pr-2.2, zb]);

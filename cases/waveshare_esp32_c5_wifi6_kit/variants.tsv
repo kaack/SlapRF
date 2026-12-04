@@ -1,2 +1,3 @@
+slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb	variant="pcb"
 slaprf-case-waveshare-esp32-c5-wifi6-kit	variant="slim"
 slaprf-case-waveshare-esp32-c5-wifi6-kit-sma	variant="sma"

@@ -6,8 +6,9 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735755](https://makerworld
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-mini-kit.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit.3mf) | **Unified (`std`)**: works with **both** `ESP32-C5-MINI-KIT-U` (included `OA-FW4810` 48 x 10 mm FPC sticker inside) and `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang) | 24.6 x 52.6 x 9.4 mm |
-| [slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf) | **SMA (`-sma`)**: `ESP32-C5-MINI-KIT-U` with an `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 54.5 x 11.35 mm |
+| [slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf) | **`PCB-ANT` (`-pcb`)**: ultra-compact shell tailored to `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang, zero extra rear or under-board space) | 24.6 x 39.1 x 7.75 mm |
+| [slaprf-case-waveshare-esp32-c5-mini-kit.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit.3mf) | **`FPC-ANT`**: `ESP32-C5-MINI-KIT-U` with its included `OA-FW4810` 48 x 10 mm FPC sticker inside | 24.6 x 52.6 x 9.4 mm |
+| [slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf) | **`SMA-ANT` (`-sma`)**: `ESP32-C5-MINI-KIT-U` with an `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 54.5 x 11.35 mm |
 
 ## Features
 

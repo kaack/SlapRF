@@ -61,15 +61,16 @@ sma_hole_d = 6.45;
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
+is_pcb = (variant == "pcb" || variant == "PCB");
 wall = 1.6;             // side walls
 wall_f = 2.2;           // front wall (receives 1.25 mm USB overhang + lid front overlap)
 wall_r = is_sma ? (sma_hex_depth + sma_web) : 1.8; // 3.70 mm reinforced rear bulkhead wall on sma
 floor_h = 1.0;
-ant_bay_h = is_sma ? 3.95 : 2.0; // sma adds +1.95 mm coax bay under PCB so rb = 9.75 mm clears 8 mm nut!
+ant_bay_h = is_sma ? 3.95 : (is_pcb ? 0.35 : 2.0); // pcb uses 0.35 mm relief between ledges (ultra-slim 7.75 mm!)
 ant_clr = 0.3;
 ledge_w = 1.35;         // PCB side support ledge (leaves 18.7 mm flat floor for 10 mm sticker / coax)
 lid_over = 1.2;         // lid overhangs inner part of front wall for solid margin ahead of lever slots
-comp_h = max(usb_shell_h, shield[4], ipex_h, btn_cap_h); // lid underside grazes USB-C shell (zero gap)
+comp_h = max(usb_shell_h, shield[4], is_pcb ? 0 : ipex_h, btn_cap_h); // lid underside grazes USB-C shell (zero gap)
 lid_h = 1.6;
 flex_t = 0.9;
 det_h = 0.8;
@@ -80,13 +81,13 @@ front_gap = 0.1;
 /* [Vent grille (Jeep style) aligned directly over the ESP32-C5 metal RF/heat shield] */
 vent_n = 5;
 vent_w = 1.6;
-vent_l = 7.5;
+vent_l = is_pcb ? 7.0 : 7.5;
 vent_pitch = 3.0;
 
 /* [Lid slide] */
 slide_s = 2.4;
 tab_len = 1.8;
-tab_offs = [5, 20, 35];
+tab_offs = is_pcb ? [4.5, 17.5, 30.0] : [5, 20, 35];
 gd = 0.7;
 gv = 0.3;
 tc = 0.18;
@@ -97,7 +98,7 @@ $fn = 40;
 // ---------- derived ----------
 in_w = pcb_wid + 2*pcb_clr;
 in_l_pcb = pcb_len + 2*pcb_clr;
-cav_l = max(in_l_pcb + pcb_ant_over + 1.0, ant_l + 2*ant_clr);
+cav_l = is_pcb ? (in_l_pcb + pcb_ant_over + 0.45) : max(in_l_pcb + pcb_ant_over + 1.0, ant_l + 2*ant_clr);
 out_w = in_w + 2*wall;
 out_l = wall_f + cav_l + wall_r;
 pcb_x0 = wall + pcb_clr;
@@ -214,7 +215,7 @@ module d_plunger(p, usb_dir, z0, h_post) {
 }
 
 tongue_w = 12.6;
-tongue_l = is_sma ? 16 : 14;
+tongue_l = is_sma ? 16 : (is_pcb ? 12.4 : 14);
 tongue_t = 1.0;
 lid_det_h = 1.35;               // consistent tall positive-catch wedge across all variants (same as WIFI6-KIT)
 det_rear_run = 0.70;            // ~62.6 deg steep locking face
@@ -277,8 +278,13 @@ module lid(detent = true, spring = true) {
                  [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
     // outward-angled spring ribs over mid-board pads + open rear bay (snug anti-rattle wall fit)
     both_sides() {
-        spring_clamp_rib(pcb_y0+10.5, pcb_y0+16.5, pcb_top-rb, spring);
-        spring_clamp_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
+        if (is_pcb) {
+            spring_clamp_rib(pcb_y0+8.5, pcb_y0+18.5, pcb_top-rb, spring);
+            spring_clamp_rib(pcb_y0+26.6, pcb_y0+30.8, (pcb_top+0.90)-rb, spring);
+        } else {
+            spring_clamp_rib(pcb_y0+10.5, pcb_y0+16.5, pcb_top-rb, spring);
+            spring_clamp_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
+        }
     }
 }
 
@@ -312,21 +318,26 @@ module board_pcb() {
         for (k = [0:10], sx = [0, pcb_wid])
             translate([pcb_x0+sx, pcb_y0+pad_y0+k*pad_pitch, pcb_z-0.1]) cylinder(d=1.05, h=pcb_thick+0.2);
     }
-    if (!is_sma && part == "none")
-        translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len, pcb_top]) cube([pcb_ant_w, pcb_ant_over, 0.8]);
+    if (is_pcb)
+        translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len-1.0, pcb_top-0.02]) cube([pcb_ant_w, pcb_ant_over+1.0, 0.8]);
 }
 
 module board_metal() {
     translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
         linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h-0.002);
-    // ESP32-C5-MINI-1U shield with stepped-chamfer rear-right corner cutout (matches board photo)
-    translate([bx(shield), by(shield), pcb_top]) linear_extrude(shield[4])
-        polygon([[0, 0], [shield[2], 0], [shield[2], shield[3]-3.0],
-                 [shield[2]-1.6, shield[3]-3.0], [shield[2]-4.4, shield[3]], [0, shield[3]]]);
+    if (is_pcb) {
+        // ESP32-C5-MINI-1 full rectangular shield (PCB-antenna SKU)
+        translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3]+0.8, shield[4]]);
+    } else {
+        // ESP32-C5-MINI-1U shield with stepped-chamfer rear-right corner cutout (matches board photo)
+        translate([bx(shield), by(shield), pcb_top]) linear_extrude(shield[4])
+            polygon([[0, 0], [shield[2], 0], [shield[2], shield[3]-3.0],
+                     [shield[2]-1.6, shield[3]-3.0], [shield[2]-4.4, shield[3]], [0, shield[3]]]);
+    }
     for (p = [btn_l, btn_r])
         translate([bx(p)-0.95, by(p)-1.2, pcb_top]) cube([1.9, 2.4, 0.35]);
-    // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" variant)
-    if (!is_sma) intersection() {
+    // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" / FPC-ANT variant)
+    if (!is_sma && !is_pcb) intersection() {
         hull() {
             translate([out_w/2+0.4, ant_ym-0.9, floor_h+0.21]) scale([1, 1, 0.58]) sphere(d=2.3, $fn=16);
             translate([out_w/2+1.1, ant_ym+0.9, floor_h+0.21]) scale([1, 1, 0.50]) sphere(d=1.7, $fn=16);
@@ -340,12 +351,23 @@ module board_led() {
 }
 
 module board_brass() {
-    translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h=min(ipex_h, 1.8), $fn=24);
-    if (show_pigtail) {
-        translate([bx(ipex), by(ipex), pcb_top+1.15]) sphere(d=1.62, $fn=20);
-        hull() {
-            translate([bx(ipex), by(ipex)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
-            translate([bx(ipex), by(ipex)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+    if (is_pcb) {
+        // Gold meander PCB trace antenna on the overhanging ESP32-C5-MINI-1 strip
+        ay = pcb_y0 + pcb_len + 0.7;
+        az = pcb_top + 0.79;
+        translate([out_w/2-5.8, ay+3.6, az]) cube([11.6, 0.75, 0.06]);
+        for (dx = [-5.8, -3.1, -0.4, 2.3, 5.05])
+            translate([out_w/2+dx, ay, az]) cube([0.75, 4.35, 0.06]);
+        for (dx = [-3.1, 2.3])
+            translate([out_w/2+dx, ay, az]) cube([3.45, 0.75, 0.06]);
+    } else {
+        translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h=min(ipex_h, 1.8), $fn=24);
+        if (show_pigtail) {
+            translate([bx(ipex), by(ipex), pcb_top+1.15]) sphere(d=1.62, $fn=20);
+            hull() {
+                translate([bx(ipex), by(ipex)+0.2, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.55, h=0.1, $fn=20);
+                translate([bx(ipex), by(ipex)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
+            }
         }
     }
     if (is_sma && show_pigtail) {
@@ -372,7 +394,7 @@ module board_heatshrink() {
 }
 
 module board_fpc() {
-    if (!is_sma) translate([out_w/2-ant_w/2, ant_y0, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
+    if (!is_sma && !is_pcb) translate([out_w/2-ant_w/2, ant_y0, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
 }
 
 module board_coax() {
@@ -390,7 +412,7 @@ module board_coax() {
             coax_curve([xr, y_pr-0.4, zu], [xr, y_pr+4.8, zu],
                        [xr, y_pr+4.6, zp], [xr, yp, zp]);
         }
-    } else if (show_pigtail) {
+    } else if (!is_pcb && show_pigtail) {
         zb = floor_h + 0.68;
         coax_curve([xr, yp, zp], [xr, y_pr+3.8, zp],
                    [out_w/2+2.0, y_pr+3.8, zb], [out_w/2+2.0, y_pr-1.2, zb]);

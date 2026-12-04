@@ -355,6 +355,15 @@ module board_brass() {
                 translate([bx(ipex_p), by(ipex_p)+1.75, pcb_top+1.15]) rotate([-90, 0, 0]) cylinder(d=1.38, h=0.1, $fn=20);
             }
         }
+    } else {
+        // Gold meander PCB trace antenna on the overhanging ESP32-C5-Pico PCB-antenna strip
+        ay = pcb_y0 + pcb_len + 0.7;
+        az = pcb_top + 0.79;
+        translate([out_w/2-5.8, ay+3.7, az]) cube([11.6, 0.75, 0.06]);
+        for (dx = [-5.8, -3.1, -0.4, 2.3, 5.05])
+            translate([out_w/2+dx, ay, az]) cube([0.75, 4.45, 0.06]);
+        for (dx = [-3.1, 2.3])
+            translate([out_w/2+dx, ay, az]) cube([3.45, 0.75, 0.06]);
     }
     if (is_sma && show_pigtail) {
         translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
