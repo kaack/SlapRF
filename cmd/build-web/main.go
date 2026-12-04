@@ -150,14 +150,18 @@ func main() {
 				log.Printf("[build-web] Warning: hugo not found on PATH; skipping %s build", *docsDir)
 			} else {
 				docsOut := filepath.Join(*outDir, "docs")
-				docsCmd := exec.Command(
-					"go", "run", "./cmd/build-docs",
+				docsArgs := []string{
+					"run", "./cmd/build-docs",
 					"-web", *webDir,
 					"-docs", *docsDir,
 					"-out", docsOut,
-					"-base-url", "/docs/",
+					"-base-url", "https://slaprf.app/docs/",
 					"-skip-firmware",
-				)
+				}
+				if !*preview {
+					docsArgs = append(docsArgs, "-site-root", *outDir)
+				}
+				docsCmd := exec.Command("go", docsArgs...)
 				docsCmd.Stdout = os.Stdout
 				docsCmd.Stderr = os.Stderr
 				if err := docsCmd.Run(); err != nil {
@@ -171,6 +175,14 @@ func main() {
 	_ = os.WriteFile(filepath.Join(*outDir, ".nojekyll"), []byte{}, 0o644)
 	if !*preview {
 		_ = os.WriteFile(filepath.Join(*outDir, "CNAME"), []byte("slaprf.app\n"), 0o644)
+		if _, err := os.Stat(filepath.Join(*outDir, "robots.txt")); err != nil {
+			const fallbackRobots = "User-agent: *\nAllow: /\nDisallow: /preview/\n\nSitemap: https://slaprf.app/sitemap.xml\nSitemap: https://slaprf.app/docs/sitemap.xml\n"
+			_ = os.WriteFile(filepath.Join(*outDir, "robots.txt"), []byte(fallbackRobots), 0o644)
+		}
+		if _, err := os.Stat(filepath.Join(*outDir, "sitemap.xml")); err != nil {
+			const fallbackSitemap = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url>\n    <loc>https://slaprf.app/</loc>\n  </url>\n</urlset>\n"
+			_ = os.WriteFile(filepath.Join(*outDir, "sitemap.xml"), []byte(fallbackSitemap), 0o644)
+		}
 	}
 	// 7. Offline shell assets: web manifest (display:browser), icons, sounds, then the service worker
 	// (last, so its content-hashed precache manifest covers every file written above).

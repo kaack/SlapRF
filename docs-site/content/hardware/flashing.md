@@ -1,5 +1,6 @@
 ---
 title: Flashing Firmware
+description: "Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app."
 weight: 3
 ---
 

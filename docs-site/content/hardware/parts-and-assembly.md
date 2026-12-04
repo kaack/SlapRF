@@ -1,5 +1,6 @@
 ---
 title: Parts & Assembly
+description: "Bill of materials, battery options, zero-solder assembly steps, and 3D-printed snap cases for DIY ESP32-C5 SlapRF FPV gate timers."
 weight: 2
 ---
 

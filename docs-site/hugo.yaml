@@ -1,11 +1,12 @@
-baseURL: "/docs/"
+baseURL: "https://slaprf.app/docs/"
 title: "SlapRF Docs"
+enableGitInfo: true
+enableRobotsTXT: false
 disableHugoGeneratorInject: true
 disableKinds:
   - taxonomy
   - term
   - RSS
-  - sitemap
 
 module:
   hugoVersion:

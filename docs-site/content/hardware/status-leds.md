@@ -1,5 +1,6 @@
 ---
 title: Status LED Patterns
+description: "Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers."
 weight: 4
 ---
 

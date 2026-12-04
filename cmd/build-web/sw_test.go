@@ -57,7 +57,7 @@ func TestBuildPrecacheExcludesAndVersionsByContent(t *testing.T) {
 	}
 
 	// Excluded files don't affect the version; content changes do.
-	writeTree(t, dir, map[string]string{"sw.js": "changed", "CNAME": "other"})
+	writeTree(t, dir, map[string]string{"sw.js": "changed", "CNAME": "other", "robots.txt": "User-agent: *", "sitemap.xml": "<urlset/>"})
 	if _, v2, _ := buildPrecache(dir); v2 != v1 {
 		t.Fatalf("version changed on excluded-file edit: %s -> %s", v1, v2)
 	}

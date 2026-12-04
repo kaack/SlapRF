@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -43,7 +45,7 @@ jobs:
           "$HOME/.local/bin/hugo" version
 
       - name: Build static Hugo documentation
-        run: go run ./cmd/build-docs -web ./web -docs ./docs-site -out ./_site/docs -base-url /docs/ -skip-firmware
+        run: go run ./cmd/build-docs -web ./web -docs ./docs-site -out ./_site/docs -site-root ./_site -skip-firmware
 
       - name: Deploy docs to github-page branch
         run: |
@@ -60,6 +62,8 @@ jobs:
           rm -rf "$WORKTREE_DIR/docs/docs"
           mkdir -p "$WORKTREE_DIR/docs/docs"
           cp -r ./_site/docs/. "$WORKTREE_DIR/docs/docs/"
+          cp ./_site/robots.txt "$WORKTREE_DIR/docs/robots.txt"
+          cp ./_site/sitemap.xml "$WORKTREE_DIR/docs/sitemap.xml"
 
           cd "$WORKTREE_DIR"
           git config user.name "github-actions[bot]"

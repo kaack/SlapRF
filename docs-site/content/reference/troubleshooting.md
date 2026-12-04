@@ -1,5 +1,6 @@
 ---
 title: Troubleshooting
+description: "Quick diagnostics and fixes for USB firmware flashing, 2.4 GHz wireless Spoke links, power banks, and 5.8 GHz gate crossing detection."
 weight: 3
 ---
 

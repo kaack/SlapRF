@@ -35,6 +35,8 @@ var precacheExcluded = map[string]bool{
 	"404.html":                true,
 	"CNAME":                   true,
 	".nojekyll":               true,
+	"robots.txt":              true,
+	"sitemap.xml":             true,
 	"altstore-source.json":    true,
 	"icons/app-icon-1024.png": true,
 }
