@@ -1,6 +1,6 @@
 ---
 title: Flashing Firmware
-weight: 2
+weight: 3
 ---
 
 Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) firmware onto a Waveshare `ESP32-P4-WIFI6-POE-ETH` board. Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
@@ -75,7 +75,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** or **Bluetooth** if flashing a Hub, and set **5.8 GHz antenna** to **External U.FL / IPEX** (recommended for track use with an `IPEX-1` antenna attached) or **Onboard ceramic** (default for bench setup without an external antenna).
+3. In Step 3, set **Firmware** to **Waveshare ESP32-C5-Zero**, choose **USB cable** or **Bluetooth** if flashing a Hub, and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Antenna Selection](../antenna-selection/)).
 
 ### Flash via USB
 
@@ -95,7 +95,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
 
@@ -115,7 +115,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**), then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
 
@@ -135,7 +135,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the recommended `-U` external-antenna model and the PCB-antenna model use the same firmware image.
+3. In Step 3, confirm **Firmware** is set to **Waveshare ESP32-C5-WIFI6-KIT**, then choose **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
 
 ### Flash via USB
 

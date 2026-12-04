@@ -64,7 +64,7 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 | :--- | :--- |
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
-| **Build a ~$25 field timer** | Attach an external `2.4 / 5 GHz` antenna to a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a compact **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
+| **Build a ~$25 field timer** | Pick a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a matching **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
 | **Connect and fly** | Download the app from **[GitHub Releases](https://github.com/kaack/SlapRF/releases/latest)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
@@ -122,17 +122,18 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
 
 ### 3D-Printed Cases
 
-Each supported `ESP32-C5` board has a custom two-part snap-lid case (`cases/`) sized to hold the board and internal `2.4 / 5 GHz` FPC sticker antenna in a minimal track footprint with no screws or print supports. Browse real print photos and download Bambu Studio `.3mf` plates or parametric OpenSCAD files from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**:
+Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) for onboard ceramic/PCB antennas (`Ceramic`, `PCB-ANT`), internal `2.4 / 5 GHz` FPC sticker antennas (`FPC-ANT`), and external whip antennas (`SMA-ANT`), requiring no screws or print supports. Browse real print photos and download Bambu Studio `.3mf` plates or parametric OpenSCAD files from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**:
 
-| Board | Outer Footprint (`W x L x H`) | MakerWorld & Source |
+| Board | Case Variants | MakerWorld & Source |
 | :--- | :--- | :--- |
-| **Seeed Studio XIAO ESP32-C5** | `23.8 x 44.8 x 9.7 mm` | **[MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case)** · [`cases/seeed_xiao_esp32c5`](cases/seeed_xiao_esp32c5) |
-| **Waveshare ESP32-C5-Zero** | `23.8 x 44.8 x 9.9 mm` | **[MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)** · [`cases/waveshare_esp32_c5_zero`](cases/waveshare_esp32_c5_zero) |
-| **Waveshare ESP32-C5-MINI-KIT (-U)** | `24.6 x 52.6 x 9.4 mm` | **[MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_mini_kit`](cases/waveshare_esp32_c5_mini_kit) |
-| **Waveshare ESP32-C5-Pico (-U)** | `24.6 x 58.3 x 10.9 mm` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
-| **Waveshare ESP32-C5-WIFI6-KIT (-U)** | `29.0 x 67.6 x 10.8 mm` (`slim`) / `29.0 x 79.0 x 11.35 mm` (`-sma`) | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
+| **Seeed Studio XIAO ESP32-C5** | `FPC-ANT` · `SMA-ANT` | **[MakerWorld #3735418](https://makerworld.com/en/models/3735418-seeed-studio-xiao-esp32-c5-slim-snap-case)** · [`cases/seeed_xiao_esp32c5`](cases/seeed_xiao_esp32c5) |
+| **Waveshare ESP32-C5-Zero** | `Ceramic` · `FPC-ANT` · `SMA-ANT` | **[MakerWorld #3735549](https://makerworld.com/en/models/3735549-waveshare-esp32-c5-zero-slim-snap-case)** · [`cases/waveshare_esp32_c5_zero`](cases/waveshare_esp32_c5_zero) |
+| **Waveshare ESP32-C5-MINI-KIT** | `FPC-ANT` · `PCB-ANT` · `SMA-ANT` | **[MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_mini_kit`](cases/waveshare_esp32_c5_mini_kit) |
+| **Waveshare ESP32-C5-Pico** | `FPC-ANT` · `SMA-ANT` · `PCB-ANT` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
+| **Waveshare ESP32-C5-WIFI6-KIT** | `SMA-ANT` · `FPC-ANT` · `PCB-ANT` | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
 
-- **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, antenna installation, 3D-printable cases, and track placement.
+- **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, 3D-printable cases, and track placement.
+- **[Antenna Selection](https://slaprf.app/docs/hardware/antenna-selection/)**: When to use ceramic, PCB, internal FPC, or external SMA whip antennas on indoor and outdoor tracks.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
 - **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.

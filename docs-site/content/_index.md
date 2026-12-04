@@ -25,6 +25,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 gate timer boards, the ESP32-P4 PoE Bridge, and third-party timers." >}}
   {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
   {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble battery-powered ESP32-C5 gate timers with zero soldering." >}}
+  {{< card link="hardware/antenna-selection" title="Antenna Selection" icon="wifi" subtitle="Choose ceramic, PCB, internal FPC, or SMA whip antennas for indoor and outdoor tracks." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
   {{< card link="hardware/poe-bridge" title="PoE Ethernet Bridge" icon="server" subtitle="Run power and 100 Hz gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
   {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}

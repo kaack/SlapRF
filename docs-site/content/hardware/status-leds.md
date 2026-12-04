@@ -1,6 +1,6 @@
 ---
 title: Status LED Patterns
-weight: 3
+weight: 4
 ---
 
 Every SlapRF gate timer drives its onboard status LED from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
