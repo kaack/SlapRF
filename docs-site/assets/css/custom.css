@@ -4600,6 +4600,18 @@ html.dark .doc-case-viewer-icon-btn:hover {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 
+.doc-case-viewer-icon-btn.is-expanded {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+html.dark .doc-case-viewer-icon-btn.is-expanded {
+  background-color: rgba(212, 255, 58, 0.14);
+  border-color: rgba(212, 255, 58, 0.65);
+  color: var(--doc-accent);
+}
+
 .doc-case-viewer-icon-btn:active {
   transform: translateY(1px);
 }

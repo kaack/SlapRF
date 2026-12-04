@@ -617,7 +617,7 @@ export class CaseViewer3D {
   private dimsBadgeEl!: HTMLElement;
   private hintEl!: HTMLElement;
   private dlLinkEl!: HTMLAnchorElement;
-  private headerExpandBtn!: HTMLButtonElement;
+  private stageExpandBtn!: HTMLButtonElement;
   private legendButtons = new Map<PartKey, { btn: HTMLButtonElement; iconWrap: HTMLElement; label: string }>();
   private poseButtons = new Map<PoseMode, HTMLButtonElement>();
   private variantButtons: HTMLButtonElement[] = [];
@@ -644,8 +644,8 @@ export class CaseViewer3D {
   private static readonly EYE_SOLID_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.3" fill="currentColor"/></svg>`;
   private static readonly EYE_XRAY_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke-dasharray="2.3 2.3"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" fill-opacity="0.45" stroke="none"/></svg>`;
   private static readonly EYE_HIDDEN_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l14 14"/><path d="M8.4 4.7A8.2 8.2 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14.4 14.4 0 0 1-2.4 3.2"/><path d="M5.2 6.8C3.3 8.3 2 10 2 10s3 5.5 8 5.5a8.4 8.4 0 0 0 3.8-.9"/></svg>`;
-  private static readonly EXPAND_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12.5 3.5 16.5 3.5 16.5 7.5"/><line x1="16.5" y1="3.5" x2="11.5" y2="8.5"/><polyline points="7.5 16.5 3.5 16.5 3.5 12.5"/><line x1="3.5" y1="16.5" x2="8.5" y2="11.5"/></svg>`;
-  private static readonly COLLAPSE_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 8 12 8 12 4"/><line x1="12" y1="8" x2="17" y2="3"/><polyline points="4 12 8 12 8 16"/><line x1="8" y1="12" x2="3" y2="17"/></svg>`;
+  private static readonly EXPAND_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 4 20 4 20 9"/><line x1="20" y1="4" x2="14" y2="10"/><polyline points="9 20 4 20 4 15"/><line x1="4" y1="20" x2="10" y2="14"/></svg>`;
+  private static readonly COLLAPSE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="19 9 15 9 15 5"/><line x1="15" y1="9" x2="20" y2="4"/><polyline points="5 15 9 15 9 19"/><line x1="9" y1="15" x2="4" y2="20"/></svg>`;
 
   private buildDOM(): void {
     this.host.classList.add("doc-case-viewer", "not-prose");
@@ -710,12 +710,6 @@ export class CaseViewer3D {
     }
     controlsWrap.appendChild(poseSeg);
 
-    this.headerExpandBtn = document.createElement("button");
-    this.headerExpandBtn.type = "button";
-    this.headerExpandBtn.className = "doc-case-viewer-expand-btn";
-    this.headerExpandBtn.addEventListener("click", () => this.setExpanded(!this.expanded));
-    controlsWrap.appendChild(this.headerExpandBtn);
-
     header.append(titleWrap, controlsWrap);
 
     // 3D Stage
@@ -760,7 +754,10 @@ export class CaseViewer3D {
         this.animateResetCamera();
       },
     );
-    camTools.append(zoomInBtn, zoomOutBtn, resetBtn);
+    this.stageExpandBtn = this.makeIconBtn("Expand 3D viewer", CaseViewer3D.EXPAND_SVG, () => {
+      this.setExpanded(!this.expanded);
+    });
+    camTools.append(zoomInBtn, zoomOutBtn, resetBtn, this.stageExpandBtn);
 
     // Interactive component visibility toolbar (Solid -> Transparent X-ray -> Hidden)
     const legendEl = document.createElement("div");
@@ -857,15 +854,14 @@ export class CaseViewer3D {
   }
 
   private syncExpandButtons(): void {
-    const label = this.expanded ? "Collapse" : "Expand";
     const title = this.expanded ? "Collapse 3D viewer (Esc)" : "Expand 3D viewer";
     const svg = this.expanded ? CaseViewer3D.COLLAPSE_SVG : CaseViewer3D.EXPAND_SVG;
-    if (this.headerExpandBtn) {
-      this.headerExpandBtn.innerHTML = `${svg}<span>${label}</span>`;
-      this.headerExpandBtn.title = title;
-      this.headerExpandBtn.setAttribute("aria-label", title);
-      this.headerExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
-      this.headerExpandBtn.classList.toggle("is-expanded", this.expanded);
+    if (this.stageExpandBtn) {
+      this.stageExpandBtn.innerHTML = svg;
+      this.stageExpandBtn.title = title;
+      this.stageExpandBtn.setAttribute("aria-label", title);
+      this.stageExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
+      this.stageExpandBtn.classList.toggle("is-expanded", this.expanded);
     }
   }
 
