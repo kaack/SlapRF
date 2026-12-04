@@ -618,7 +618,6 @@ export class CaseViewer3D {
   private hintEl!: HTMLElement;
   private dlLinkEl!: HTMLAnchorElement;
   private headerExpandBtn!: HTMLButtonElement;
-  private stageExpandBtn!: HTMLButtonElement;
   private legendButtons = new Map<PartKey, { btn: HTMLButtonElement; iconWrap: HTMLElement; label: string }>();
   private poseButtons = new Map<PoseMode, HTMLButtonElement>();
   private variantButtons: HTMLButtonElement[] = [];
@@ -733,26 +732,35 @@ export class CaseViewer3D {
     this.statusEl.className = "doc-case-viewer-status";
     this.statusEl.textContent = "Loading 3D model...";
 
-    // Floating camera buttons (+ / - / Reset / Expand)
+    // Floating camera buttons (+ / - / Reset)
     const camTools = document.createElement("div");
     camTools.className = "doc-case-viewer-cam-tools";
-    const zoomInBtn = this.makeIconBtn("Zoom in", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>`, () => {
-      this.camAnimActive = false;
-      this.distance = Math.max(28, this.distance * 0.82);
-      this.requestRender();
-    });
-    const zoomOutBtn = this.makeIconBtn("Zoom out", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="10" x2="16" y2="10"/></svg>`, () => {
-      this.camAnimActive = false;
-      this.distance = Math.min(260, this.distance * 1.22);
-      this.requestRender();
-    });
-    const resetBtn = this.makeIconBtn("Reset camera view", `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6L3.5 7.3"/><polyline points="3.5 3.5 3.5 7.3 7.3 7.3"/></svg>`, () => {
-      this.animateResetCamera();
-    });
-    this.stageExpandBtn = this.makeIconBtn("Expand 3D viewer", CaseViewer3D.EXPAND_SVG, () => {
-      this.setExpanded(!this.expanded);
-    });
-    camTools.append(zoomInBtn, zoomOutBtn, resetBtn, this.stageExpandBtn);
+    const zoomInBtn = this.makeIconBtn(
+      "Zoom in",
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+      () => {
+        this.camAnimActive = false;
+        this.distance = Math.max(28, this.distance * 0.82);
+        this.requestRender();
+      },
+    );
+    const zoomOutBtn = this.makeIconBtn(
+      "Zoom out",
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+      () => {
+        this.camAnimActive = false;
+        this.distance = Math.min(260, this.distance * 1.22);
+        this.requestRender();
+      },
+    );
+    const resetBtn = this.makeIconBtn(
+      "Reset camera view (R)",
+      `<svg class="is-reset-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.35-5.88L3.5 8.5"/><polyline points="3.5 3.2 3.5 8.5 8.8 8.5"/></svg>`,
+      () => {
+        this.animateResetCamera();
+      },
+    );
+    camTools.append(zoomInBtn, zoomOutBtn, resetBtn);
 
     // Interactive component visibility toolbar (Solid -> Transparent X-ray -> Hidden)
     const legendEl = document.createElement("div");
@@ -858,12 +866,6 @@ export class CaseViewer3D {
       this.headerExpandBtn.setAttribute("aria-label", title);
       this.headerExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
       this.headerExpandBtn.classList.toggle("is-expanded", this.expanded);
-    }
-    if (this.stageExpandBtn) {
-      this.stageExpandBtn.innerHTML = svg;
-      this.stageExpandBtn.title = title;
-      this.stageExpandBtn.setAttribute("aria-label", title);
-      this.stageExpandBtn.setAttribute("aria-expanded", this.expanded ? "true" : "false");
     }
   }
 
