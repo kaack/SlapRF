@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /preview/
+
+Sitemap: https://slaprf.app/sitemap.xml
+Sitemap: https://slaprf.app/docs/sitemap.xml
