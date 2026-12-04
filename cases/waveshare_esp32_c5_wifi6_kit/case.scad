@@ -32,7 +32,7 @@ usb_r_x = 19.075;       // UART port center       (12.70 + 12.75/2)
 btn_l = [6.20, 11.73];  // RST  (left, behind native USB)
 btn_r = [19.20, 11.73]; // BOOT (right, behind UART)
 btn_cap_h = 2.08;       // measured: 3.63 from PCB bottom - 1.55 PCB
-btn_gap = 0.12;
+btn_gap = 0.62;         // 0.62 mm slide-safe gap so FDM Z-droop never catches button edges
 
 led_rgb = [12.70, 3.55];// WS2812 RGB (IO27) centered between the two USB-C ports
 led_pwr = [8.10, 8.38]; // PWR LED

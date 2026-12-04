@@ -236,7 +236,7 @@ module spring_clamp_rib(y0, y1, spring = true) {
 }
 
 module lid(detent = true, spring = true) {
-    boss_bot = pcb_top + btn_cap_h + 0.15 - rb;
+    boss_bot = pcb_top + btn_cap_h + 0.65 - rb; // 0.65 mm slide-safe gap so FDM Z-droop never catches button edges
     difference() {
         union() {
             translate([wall+0.12, lid_y0, 0]) cube([in_w-0.24, out_l-lid_y0, lid_h]);

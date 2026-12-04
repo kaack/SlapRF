@@ -18,7 +18,7 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735755](https://makerworld
 - **Antenna (`-U`)**: the included `OA-FW4810` (`48 x 10 mm`) sticker antenna presses onto the flat
   floor (`2.0 mm` below the PCB, clearing its `1.10 mm` coax solder bump anywhere).
 - **Front-corner buttons (`RESET` & `BOOT`)**: rear-hinged levers (`3.9 mm` wide) with D-shaped
-  plunger posts (`0.05 mm` grazing gap above the `0.50 mm` switch caps) and `1.0 mm` `RGB` / `CHG`
+  plunger posts (`0.55 mm` slide-safe gap above the `0.50 mm` switch caps) and `1.0 mm` `RGB` / `CHG`
   LED windows passing cleanly through the lever arms behind the posts.
 - **Lid**: drop-and-slide (`2.4 mm`) with outward-angled anti-rattle spring ribs, preloaded over-the-wall rear catch, and 5-slot Jeep-style vent grille aligned directly over the ESP32-C5 metal RF/heat shield.
 

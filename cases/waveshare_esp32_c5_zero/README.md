@@ -23,8 +23,8 @@ One unified enclosure supports both antenna modes so you only ever download and 
   rear corner stops clear of both the `IPEX-1` socket and ceramic antenna, and tapered lid clamp ribs.
 - **Fragile front-corner buttons (`R` & `B`)**: rear-hinged levers with **D-shaped plunger posts**
   (flat on the inner face toward the USB-C shell with ~1.0 mm clearance so they never touch or
-  scrape the port, flared cone on the outer sides for strength) and a `0.05 mm` grazing gap so
-  pressing never over-strokes the tiny switches.
+  scrape the port, flared cone on the outer sides for strength) and a `0.55 mm` slide-safe gap so
+  FDM layer tolerance never catches or knocks off the tiny switches when sliding the lid.
 - **RGB LED window** (`1.0 mm`): aligned over the `WS2812` status LED just behind `RESET`, passing
   cleanly through the `RESET` lever arm behind its plunger post.
 - **Lid**: drop-and-slide (`2.4 mm`) with the preloaded over-the-wall rear catch (zero fore/aft
