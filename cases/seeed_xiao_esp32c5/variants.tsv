@@ -1,1 +1,2 @@
 slaprf-case-seeed-xiao-esp32c5	variant="std"
+slaprf-case-seeed-xiao-esp32c5-sma	variant="sma"

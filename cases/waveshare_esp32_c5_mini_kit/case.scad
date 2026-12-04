@@ -14,8 +14,9 @@
 // X from the left edge (BAT / RESET / RGB side), Y from the USB-C PCB edge.
 
 /* [Render] */
-part = "both"; // ["both","base","lid","assembled","assembled_open"]
-variant = "std"; // unified case for both -U (OA-FW4810 FPC antenna) and PCB-antenna MINI-KIT
+part = "both";   // ["both","base","lid","assembled","assembled_open"]
+variant = "std"; // "std" = unified case for both -U (OA-FW4810 FPC antenna) and PCB-antenna MINI-KIT
+                 // "sma" = -U model with U.FL/IPEX -> SMA/RP-SMA bulkhead pigtail via rear hex tunnel
 
 /* [Board] */
 pcb_len = 28.5;
@@ -52,14 +53,21 @@ ant_l = 48.0;           // measured
 ant_w = 10.0;           // measured
 ant_bump_h = 1.10;      // measured coax solder bump height
 
+/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, caliper-measured)] */
+sma_hex_af = 8.18;
+sma_hex_depth = 2.50;
+sma_web = 1.20;
+sma_hole_d = 6.45;
+
 /* [Enclosure] */
+is_sma = (variant == "sma" || variant == "SMA");
 wall = 1.6;             // side walls
 wall_f = 2.2;           // front wall (receives 1.25 mm USB overhang + lid front overlap)
-wall_r = 1.8;           // rear wall: detent ramp + flat top + preloaded inner hook corner
+wall_r = is_sma ? (sma_hex_depth + sma_web) : 1.8; // 3.70 mm reinforced rear bulkhead wall on sma
 floor_h = 1.0;
-ant_bay_h = 2.0;        // floor -> PCB bottom (~1.8 mm above sticker; clears 1.10 mm solder bump anywhere)
+ant_bay_h = is_sma ? 3.95 : 2.0; // sma adds +1.95 mm coax bay under PCB so rb = 9.75 mm clears 8 mm nut!
 ant_clr = 0.3;
-ledge_w = 1.35;         // PCB side support ledge (leaves 18.7 mm flat floor for 10 mm sticker)
+ledge_w = 1.35;         // PCB side support ledge (leaves 18.7 mm flat floor for 10 mm sticker / coax)
 lid_over = 1.2;         // lid overhangs inner part of front wall for solid margin ahead of lever slots
 comp_h = max(usb_shell_h, shield[4], ipex_h, btn_cap_h); // lid underside grazes USB-C shell (zero gap)
 lid_h = 1.6;
@@ -69,7 +77,7 @@ det_tip = 0.4;
 det_pre = 0.2;          // closed: ridge flank overlaps rear wall inner corner (45 deg wedge preload, zero play)
 front_gap = 0.1;
 
-/* [Vent grille (Jeep style) centered between levers and rear push tab] */
+/* [Vent grille (Jeep style) aligned directly over the ESP32-C5 metal RF/heat shield] */
 vent_n = 5;
 vent_w = 1.6;
 vent_l = 7.5;
@@ -100,7 +108,8 @@ rb = pcb_top + comp_h;
 total_h = rb + lid_h;
 front_cut = wall_f - lid_over;
 lid_y0 = front_cut + front_gap;
-echo(str("OUTER: ", out_w, " x ", out_l, " x ", total_h, " mm"));
+sma_cz = 4.85;                  // on sma: outer 8 mm nut corners (r=4.62 -> z=0.23..9.47) clear bed & lid!
+echo(str("OUTER (", variant, "): ", out_w, " x ", out_l, " x ", total_h, " mm"));
 
 function bx(p) = pcb_x0 + p[0];
 function by(p) = pcb_y0 + p[1];
@@ -113,6 +122,7 @@ module extrude_x(x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extr
 module both_sides() { children(); translate([out_w, 0, 0]) mirror([1, 0, 0]) children(); }
 module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(d=h); }
 module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
+module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 
 // ---------- BASE ----------
 module base() {
@@ -120,7 +130,7 @@ module base() {
         rounded_box(out_w, out_l, total_h, 1.2);
         // cavity above PCB ledges (runs full length: NO rear backstops so PCB antenna clears freely)
         translate([wall, wall_f, pcb_z]) cube([in_w, cav_l, 20]);
-        // under-board antenna bay between side ledges, plus full-width open rear bay behind the PCB
+        // under-board antenna / coax bay between side ledges, plus full-width open rear bay behind the PCB
         translate([wall+ledge_w, wall_f, floor_h]) cube([in_w-2*ledge_w, cav_l, ant_bay_h+0.01]);
         translate([wall, wall_f+in_l_pcb, floor_h]) cube([in_w, cav_l-in_l_pcb, 20]);
         // lid space
@@ -138,7 +148,24 @@ module base() {
         translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_f+0.2) rrect2d(usb_shell_w+0.9, usb_shell_h+0.9, 0.8);
         translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0]) linear_extrude(0.65) slot2d(12.0, 5.6);
+        // Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, 100% inside the base below rb!)
+        if (is_sma) {
+            translate([out_w/2, out_l - sma_web - 0.1, sma_cz]) rotate([-90, 0, 0])
+                cylinder(d = sma_hole_d, h = sma_web + 0.3);
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+                linear_extrude(sma_hex_depth + 0.1) hex_flat_top(sma_hex_af);
+            hull() {
+                translate([out_w/2, out_l - wall_r + 0.35, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af);
+                translate([out_w/2, out_l - wall_r - 0.05, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af + 0.70);
+            }
+        }
     }
+    if (is_sma) both_sides()
+        extrude_x(wall-0.01, wall+3.0)
+            polygon([[out_l-wall_r+0.02, floor_h], [out_l-wall_r-2.5, floor_h],
+                     [out_l-wall_r+0.02, rb-1.2]]);
     // 3 half-round vertical pegs per side wall: fused into the wall from ledge to pcb_top (with a
     // gentle top chamfer for easy drop-in), indexing into the castellated half-moon notches.
     both_sides() for (k = peg_pads) {
@@ -184,17 +211,20 @@ module d_plunger(p, usb_dir, z0, h_post) {
     }
 }
 
-tongue_w = 10.2; tongue_l = 14; tongue_t = 1.0;
-lid_det_h = 1.05;
-det_rear_run = 0.60;
-det_front_run = 1.10;
-lid_det_pre = 0.22;
+tongue_w = is_sma ? 12.6 : 10.2;
+tongue_l = is_sma ? 16 : 14;
+tongue_t = 1.0;
+lid_det_h = is_sma ? 1.35 : 1.05;
+det_rear_run = is_sma ? 0.70 : 0.60;
+det_front_run = is_sma ? 1.45 : 1.10;
+lid_det_pre = is_sma ? 0.25 : 0.22;
 lid_tc = 0.12;
 rib_pre = 0.18;
 det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
 lever_end_y = by(btn_l) - 1.6 + ll;
 tongue_y0 = out_l - tongue_l;
-vent_cy = (lever_end_y + tongue_y0) / 2;
+shield_cy = by(shield) + shield[3]/2;
+vent_cy = min(max(shield_cy, lever_end_y + 1.4 + vent_l/2), tongue_y0 - 1.4 - vent_l/2);
 
 module spring_clamp_rib(y0, y1, z_bot, spring = true) {
     z_apex = z_bot + 0.80;
@@ -228,8 +258,9 @@ module lid(detent = true, spring = true) {
         for (s = [-1, 1])
             translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, tongue_y0, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
         translate([out_w/2-tongue_w/2, tongue_y0, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
+        grip_w = is_sma ? 9.6 : 7.6;
         for (dy = [-1.2, 0, 1.2])
-            translate([out_w/2-3.8, det_y+dy-0.35, lid_h-0.3]) cube([7.6, 0.7, 0.45]);
+            translate([out_w/2-grip_w/2, det_y+dy-0.35, lid_h-0.3]) cube([grip_w, 0.7, 0.45]);
         // vent grille centered equidistantly between levers and rear push tab
         for (i = [0:vent_n-1])
             translate([out_w/2 + (i-(vent_n-1)/2)*vent_pitch, vent_cy, -0.1])
@@ -257,7 +288,7 @@ module board() {
             translate([pcb_x0+sx, pcb_y0+pad_y0+k*pad_pitch, pcb_z-0.1]) cylinder(d=1.05, h=pcb_thick+0.2);
     }
     color("silver") translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
-        linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h);
+        linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h-0.002);
     color("lightgray") translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
     for (p = [btn_l, btn_r]) {
         color("silver") translate([bx(p)-0.95, by(p)-1.2, pcb_top]) cube([1.9, 2.4, 0.35]);
@@ -265,10 +296,21 @@ module board() {
     }
     for (p = [led_rgb, led_chg]) color("red") translate([bx(p)-0.5, by(p)-0.5, pcb_top]) cube([1.0, 1.0, 0.5]);
     color("gold") translate([bx(ipex), by(ipex), pcb_top]) cylinder(d=2.0, h=ipex_h);
-    // ghost PCB antenna overhang (non-U) + OA-FW4810 FPC sticker on floor (-U)
-    color([0.12, 0.25, 0.12, 0.5]) translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len, pcb_top]) cube([pcb_ant_w, pcb_ant_over, 0.8]);
-    color([0.85, 0.6, 0.2]) translate([out_w/2-ant_w/2, wall_f+ant_clr, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
-    color("gold") translate([out_w/2-2, wall_f+ant_clr+22, floor_h+0.02]) cube([4, 3, ant_bump_h]);
+    if (is_sma) {
+        if (part == "assembled" || part == "assembled_open") color("gold") {
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+                linear_extrude(1.85) hex_flat_top(7.98);
+            translate([out_w/2, out_l - sma_web, sma_cz]) rotate([-90, 0, 0])
+                cylinder(d=6.15, h=6.0);
+            translate([out_w/2, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
+                linear_extrude(1.95) difference() { hex_flat_top(8.0); circle(d=6.15); }
+        }
+    } else {
+        // ghost PCB antenna overhang (non-U) + OA-FW4810 FPC sticker on floor (-U)
+        color([0.12, 0.25, 0.12, 0.5]) translate([out_w/2-pcb_ant_w/2, pcb_y0+pcb_len, pcb_top]) cube([pcb_ant_w, pcb_ant_over, 0.8]);
+        color([0.85, 0.6, 0.2]) translate([out_w/2-ant_w/2, wall_f+ant_clr, floor_h+0.02]) cube([ant_w, ant_l, 0.2]);
+        color("gold") translate([out_w/2-2, wall_f+ant_clr+22, floor_h+0.02]) cube([4, 3, ant_bump_h]);
+    }
 }
 
 module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }

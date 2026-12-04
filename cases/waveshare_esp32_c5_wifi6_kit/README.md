@@ -27,8 +27,7 @@ Published on MakerWorld: **[Waveshare ESP32-C5-WIFI6-KIT Slim & SMA Snap Case (#
   (right).
 - **Buttons & LEDs**: print-in-place levers over `RST` and `BOOT` (clearing the centered `GH1.25`
   battery header), `1.0 mm` windows for `RGB` (`IO27`), `PWR`, and `CHG`.
-- **Lid**: drop-and-slide (`2.4 mm`) with the preloaded over-the-wall rear catch (zero fore/aft
-  play) and centered 5-slot Jeep-style vent grille.
+- **Lid**: drop-and-slide (`2.4 mm`) with outward-angled anti-rattle spring ribs, positive-catch over-the-wall rear detent, and 5-slot Jeep-style vent grille aligned directly over the ESP32-C5 metal RF/heat shield.
 
 ## Assembly (`-sma` variant)
 

@@ -6,8 +6,9 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735171](https://makerworld
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX-4 connector, FPC sticker antenna inside the case under the PCB | 24.6 x 58.3 x 10.9 mm |
+| [slaprf-case-waveshare-esp32-c5-pico-u.3mf](./slaprf-case-waveshare-esp32-c5-pico-u.3mf) | **ESP32-C5-Pico-U**: IPEX connector, FPC sticker antenna inside the case under the PCB | 24.6 x 58.3 x 10.9 mm |
 | [slaprf-case-waveshare-esp32-c5-pico.3mf](./slaprf-case-waveshare-esp32-c5-pico.3mf) | **ESP32-C5-Pico**: module PCB antenna that extends 5.85 mm past the board end | 24.6 x 61.15 x 9.5 mm |
+| [slaprf-case-waveshare-esp32-c5-pico-sma.3mf](./slaprf-case-waveshare-esp32-c5-pico-sma.3mf) | **ESP32-C5-Pico-U (`-sma`)**: `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 68.7 x 11.35 mm |
 
 ## Features
 
@@ -21,7 +22,7 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735171](https://makerworld
   push the grip grooves backward firmly.
 - **Buttons**: print-in-place levers with posts over RESET and BOOT.
 - **LED windows** (1.0 mm): CHG, PWR, RGB (IO27), WARN.
-- **Vent grille**: 5 Jeep-style slots between the button levers and the grip grooves.
+- **Vent grille**: 5 Jeep-style slots aligned over the ESP32-C5 metal RF/heat shield.
 - **USB-C**: rounded opening with an outer recess, so the plug seats fully.
 
 ## Assembly

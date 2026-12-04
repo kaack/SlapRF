@@ -6,7 +6,8 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735549](https://makerworld
 
 | File | Antenna | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-zero.3mf](./slaprf-case-waveshare-esp32-c5-zero.3mf) | **Unified**: works with **both** the onboard ceramic antenna and an external `IPEX-1` (`U.FL`) 40 x 20 mm FPC sticker antenna inside the case | 23.8 x 44.8 x 9.9 mm |
+| [slaprf-case-waveshare-esp32-c5-zero.3mf](./slaprf-case-waveshare-esp32-c5-zero.3mf) | **Unified (`std`)**: works with **both** the onboard ceramic antenna and an external `IPEX-1` (`U.FL`) 40 x 20 mm FPC sticker antenna inside the case | 23.8 x 44.8 x 9.9 mm |
+| [slaprf-case-waveshare-esp32-c5-zero-sma.3mf](./slaprf-case-waveshare-esp32-c5-zero-sma.3mf) | **SMA (`-sma`)**: `IPEX-1` (`U.FL`) -> `SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 23.8 x 48.5 x 11.35 mm |
 
 One unified enclosure supports both antenna modes so you only ever download and print one model:
 - **External `IPEX-1` (`U.FL`) FPC sticker antenna** (recommended for track range): stick the 40 x 20 mm
@@ -27,8 +28,7 @@ One unified enclosure supports both antenna modes so you only ever download and 
   cleanly through the `RESET` lever arm behind its plunger post.
 - **Lid**: drop-and-slide (`2.4 mm`) with the preloaded over-the-wall rear catch (zero fore/aft
   play) and thumb grip grooves on the rear push tab.
-- **Vent grille**: 5 Jeep-style slots centered equidistantly between the button levers and the rear
-  push tab.
+- **Vent grille**: 5 Jeep-style slots aligned directly over the ESP32-C5 metal RF/heat shield.
 
 ## Assembly
 

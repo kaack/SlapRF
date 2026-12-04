@@ -76,7 +76,7 @@ det_tip = 0.4;
 det_pre = 0.2;          // closed: ridge overlaps rear wall inner corner (zero fore/aft play)
 front_gap = 0.1;
 
-/* [Vent grille (Jeep style) centered between levers and rear push tab] */
+/* [Vent grille (Jeep style) aligned directly over the ESP32-C5 metal RF/heat shield] */
 vent_n = 5;
 vent_w = 1.6;
 vent_l = 7.5;
@@ -221,7 +221,8 @@ rib_pre = 0.18;                 // outward wall preload per side (0.36 mm total 
 det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
 lever_end_y = by(btn_l) - 1.35 + ll;
 tongue_y0 = out_l - tongue_l;
-vent_cy = (lever_end_y + tongue_y0) / 2;
+shield_cy = by(shield) + shield[3]/2;
+vent_cy = min(max(shield_cy, lever_end_y + 1.4 + vent_l/2), tongue_y0 - 1.4 - vent_l/2);
 
 module spring_clamp_rib(y0, y1, spring = true) {
     z_bot = pcb_top - rb;

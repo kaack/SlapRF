@@ -6,7 +6,8 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735418](https://makerworld
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-seeed-xiao-esp32c5.3mf](./slaprf-case-seeed-xiao-esp32c5.3mf) | **XIAO ESP32-C5** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.7 mm |
+| [slaprf-case-seeed-xiao-esp32c5.3mf](./slaprf-case-seeed-xiao-esp32c5.3mf) | **XIAO ESP32-C5 (`std`)** with the included 40 x 20 mm U.FL FPC antenna inside the case | 23.8 x 44.8 x 9.7 mm |
+| [slaprf-case-seeed-xiao-esp32c5-sma.3mf](./slaprf-case-seeed-xiao-esp32c5-sma.3mf) | **XIAO ESP32-C5 (`-sma`)** with a `U.FL -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 23.8 x 46.7 x 11.35 mm |
 
 The included antenna is larger than the 21 x 17.8 mm board, so it sets the case width and length.
 The board sits at the front. The antenna runs under it and continues into an open rear bay, where
@@ -26,7 +27,7 @@ its raised feed joint and the coax have room.
   rear board edge, so the levers hinge toward the front.
 - **LED windows** (1.0 mm): L (status) and C (charge), beside the USB-C port. The lid overlaps the
   inner part of the front wall so these windows are not at the lid edge.
-- **Vent grille**: 5 Jeep-style slots centred between the levers and the push tab.
+- **Vent grille**: 5 Jeep-style slots positioned directly over the ESP32-C5 metal RF/heat shield (between the front LEDs and the front-hinged button levers).
 - **USB-C**: rounded opening. The 2.5 mm shell overhang ends about flush with the 2.4 mm front wall.
 
 ## Assembly

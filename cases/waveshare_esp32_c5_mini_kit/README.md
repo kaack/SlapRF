@@ -6,7 +6,8 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735755](https://makerworld
 
 | File | Board | Size (W x L x H) |
 |---|---|---|
-| [slaprf-case-waveshare-esp32-c5-mini-kit.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit.3mf) | **Unified**: works with **both** `ESP32-C5-MINI-KIT-U` (included `OA-FW4810` 48 x 10 mm `IPEX-4` FPC sticker inside) and `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang) | 24.6 x 52.6 x 9.4 mm |
+| [slaprf-case-waveshare-esp32-c5-mini-kit.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit.3mf) | **Unified (`std`)**: works with **both** `ESP32-C5-MINI-KIT-U` (included `OA-FW4810` 48 x 10 mm FPC sticker inside) and `ESP32-C5-MINI-KIT` (`5.75 mm` PCB-antenna overhang) | 24.6 x 52.6 x 9.4 mm |
+| [slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf](./slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf) | **SMA (`-sma`)**: `ESP32-C5-MINI-KIT-U` with an `IPEX -> SMA/RP-SMA` bulkhead pigtail in a reinforced rear `8.18 mm` hex tunnel + under-board coax bay | 24.6 x 54.5 x 11.35 mm |
 
 ## Features
 
@@ -19,8 +20,7 @@ Published on MakerWorld (`@oneeyefpv`): [MakerWorld #3735755](https://makerworld
 - **Front-corner buttons (`RESET` & `BOOT`)**: rear-hinged levers (`3.9 mm` wide) with D-shaped
   plunger posts (`0.05 mm` grazing gap above the `0.50 mm` switch caps) and `1.0 mm` `RGB` / `CHG`
   LED windows passing cleanly through the lever arms behind the posts.
-- **Lid**: drop-and-slide (`2.4 mm`) with the preloaded over-the-wall rear catch (zero fore/aft play)
-  and centered 5-slot Jeep-style vent grille.
+- **Lid**: drop-and-slide (`2.4 mm`) with outward-angled anti-rattle spring ribs, preloaded over-the-wall rear catch, and 5-slot Jeep-style vent grille aligned directly over the ESP32-C5 metal RF/heat shield.
 
 ## Assembly
 
