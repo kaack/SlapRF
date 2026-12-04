@@ -44,6 +44,8 @@ if (mode == "detent_holds")        intersection() { base(); translate([0, 1.5, r
     translate([wall + 0.05, out_l - wall_r - 0.3, -50]) cube([out_w - 2*wall - 0.1, wall_r + 5, 100]); }
 // side spring preload: outward-angled side ribs must press into the inside side walls
 if (mode == "side_spring")         intersection() { base(); translate([0, 0, rb]) lid(false, true); }
+// rear slide hard-stopper: pulling past the lift-out opening (+slide_s + gap_clr) must hit solid rail stops
+if (mode == "slide_back_stop")     intersection() { base(); translate([0, slide_s + 0.65, rb]) lid(false, false); }
 EOF
 fail=0
 for m in base_vs_lid_drop base_vs_lid_closed parts_vs_lid_drop parts_vs_lid_closed base_vs_parts; do
@@ -79,5 +81,11 @@ if grep -q "Current top level object is empty" <<<"$out"; then
     fail=1; printf '  %-22s RATTLE (side ribs do not preload the inside case walls)\n' side_spring
 else
     printf '  %-22s SNUG\n' side_spring
+fi
+out="$(openscad -D 'part="none"' "$@" -D 'mode="slide_back_stop"' -o "$TMP/stop.stl" "$TMP/check.scad" 2>&1 || true)"
+if grep -q "Current top level object is empty" <<<"$out"; then
+    fail=1; printf '  %-22s OVERRUN (lid can slide past the lift-out opening into board components!)\n' slide_back_stop
+else
+    printf '  %-22s STOPPED\n' slide_back_stop
 fi
 exit $fail

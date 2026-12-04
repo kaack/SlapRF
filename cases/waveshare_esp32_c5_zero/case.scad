@@ -127,11 +127,13 @@ module base() {
         translate([wall, wall_f, floor_h]) cube([in_w, cav_l, 20]);
         // lid space
         translate([wall, front_cut, rb]) cube([in_w, out_l, 10]);
-        // side grooves for lid tabs (45 deg supportless ceiling)
-        both_sides() extrude_y(front_cut, out_l+1)
-            polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
-        both_sides() for (o = tab_offs)
+        // Per-tab blind rail pockets + drop-in openings: hard-stops rear travel at +slide_s + gap_clr
+        // so the lid cannot slide past the lift-out alignment point and knock off board components!
+        both_sides() for (o = tab_offs) {
+            extrude_y(lid_y0+o-0.15, lid_y0+o+slide_s+tab_len+gap_clr)
+                polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
             translate([wall-gd-0.01, lid_y0+o+slide_s-gap_clr, rb]) cube([gd+0.02, tab_len+2*gap_clr, 10]);
+        }
         // over-the-wall detent ramp on rear wall outer top edge
         extrude_x(wall, out_w-wall)
             polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
@@ -195,13 +197,13 @@ module d_plunger(p, usb_dir, z0, h_post) {
     }
 }
 
-tongue_w = is_sma ? 12.6 : 9.8;
+tongue_w = 12.6;
 tongue_l = is_sma ? 16 : 14;
 tongue_t = 1.0;
-lid_det_h = is_sma ? 1.35 : 1.05;
-det_rear_run = is_sma ? 0.70 : 0.60;
-det_front_run = is_sma ? 1.45 : 1.10;
-lid_det_pre = is_sma ? 0.25 : 0.22;
+lid_det_h = 1.35;               // consistent tall positive-catch wedge across all variants (same as WIFI6-KIT)
+det_rear_run = 0.70;            // ~62.6 deg steep locking face
+det_front_run = 1.45;
+lid_det_pre = 0.25;
 lid_tc = 0.12;
 rib_pre = 0.18;
 det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
@@ -243,7 +245,7 @@ module lid(detent = true, spring = true) {
         for (s = [-1, 1])
             translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, tongue_y0, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
         translate([out_w/2-tongue_w/2, tongue_y0, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
-        grip_w = is_sma ? 9.6 : 7.2;
+        grip_w = 9.6;
         for (dy = [-1.2, 0, 1.2])
             translate([out_w/2-grip_w/2, det_y+dy-0.35, lid_h-0.3]) cube([grip_w, 0.7, 0.45]);
         // vent grille centered equidistantly between levers and rear push tab
@@ -259,10 +261,8 @@ module lid(detent = true, spring = true) {
     if (detent) extrude_x(out_w/2-tongue_w/2+0.2, out_w/2+tongue_w/2-0.2)
         polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
                  [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
-    // PCB clamp ribs over mid-board pads + outward-angled wall-spring ribs (mid & rear bay)
+    // outward-angled wall-spring ribs (mid & rear bay; pocket-wall clips hold PCB vertically)
     both_sides() {
-        extrude_y(pcb_y0+9.0, pcb_y0+13.8)
-            polygon([[pcb_x0+0.25, pcb_top-rb], [pcb_x0+1.15, pcb_top-rb], [pcb_x0+1.9, 0.01], [pcb_x0+0.05, 0.01]]);
         wall_spring_rib(pcb_y0+9.0, pcb_y0+13.8, (pcb_top+1.15)-rb, spring);
         wall_spring_rib(pcb_y0+30.0, pcb_y0+35.5, -2.80, spring);
     }
@@ -300,10 +300,8 @@ module board_metal() {
     translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
         linear_extrude(7.4) slot2d(usb_shell_w, usb_shell_h-0.002);
     translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
-    for (p = [btn_l, btn_r]) {
+    for (p = [btn_l, btn_r])
         translate([bx(p)-0.95, by(p)-1.2, pcb_top]) cube([1.9, 2.4, 0.55]);
-        translate([bx(p), by(p), pcb_top]) cylinder(d=1.1, h=btn_cap_h);
-    }
     translate([bx(ceramic), by(ceramic), pcb_top]) cube([ceramic[2], ceramic[3], ceramic[4]]);
     // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" variant)
     if (!is_sma) intersection() {
@@ -339,6 +337,8 @@ module board_brass() {
 }
 
 module board_heatshrink() {
+    for (p = [btn_l, btn_r])
+        translate([bx(p), by(p), pcb_top]) cylinder(d=1.1, h=btn_cap_h);
     if (is_sma && show_pigtail) {
         rod_seg(hs_p0, hs_p1, 3.15, 3.15);
         rod_seg(hs_p1, hs_p2, 3.15, 2.25);
@@ -375,7 +375,7 @@ module board_coax() {
 
 module board() {
     color([0.08, 0.22, 0.38]) board_pcb();
-    color([0.82, 0.56, 0.20]) board_fpc();
+    color([0.14, 0.15, 0.17]) board_fpc();
     color("silver") board_metal();
     color("red") board_led();
     color("gold") board_brass();

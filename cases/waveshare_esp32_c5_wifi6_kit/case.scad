@@ -137,11 +137,13 @@ module base() {
 
         // lid space above rb (rear bulkhead wall top sits cleanly at z = rb)
         translate([wall, wall_f, rb]) cube([in_w, out_l, 10]);
-        // side grooves for lid tabs (45 deg supportless ceiling)
-        both_sides() extrude_y(wall_f, out_l+1)
-            polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
-        both_sides() for (o = tab_offs)
+        // Per-tab blind rail pockets + drop-in openings: hard-stops rear travel at +slide_s + gap_clr
+        // so the lid cannot slide past the lift-out alignment point and knock off board components!
+        both_sides() for (o = tab_offs) {
+            extrude_y(lid_y0+o-0.15, lid_y0+o+slide_s+tab_len+gap_clr)
+                polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
             translate([wall-gd-0.01, lid_y0+o+slide_s-gap_clr, rb]) cube([gd+0.02, tab_len+2*gap_clr, 10]);
+        }
 
         // over-the-wall detent ramp on rear wall outer top edge
         extrude_x(wall, out_w-wall)
@@ -311,10 +313,8 @@ module board_metal() {
     for (ux = [usb_l_x, usb_r_x])
         translate([bx([ux, 0]), pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
             linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h);
-    for (p = [btn_l, btn_r]) {
+    for (p = [btn_l, btn_r])
         translate([bx(p)-1.6, by(p)-1.6, pcb_top]) cube([3.2, 3.2, 1.2]);
-        translate([bx(p), by(p), pcb_top]) cylinder(d=1.8, h=btn_cap_h);
-    }
     translate([bx(gh_box), by(gh_box), pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]-0.001]);
     translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
     // Rounded solder blob at the middle feed point of the FPC sticker antenna ("slim" variant)
@@ -354,6 +354,8 @@ module board_brass() {
 }
 
 module board_heatshrink() {
+    for (p = [btn_l, btn_r])
+        translate([bx(p), by(p), pcb_top]) cylinder(d=1.8, h=btn_cap_h);
     if (is_sma && show_pigtail) {
         rod_seg(hs_p0, hs_p1, 3.15, 3.15);
         rod_seg(hs_p1, hs_p2, 3.15, 2.25);
@@ -389,7 +391,7 @@ module board_coax() {
 
 module board() {
     color([0.1, 0.18, 0.15]) board_pcb();
-    color([0.82, 0.56, 0.20]) board_fpc();
+    color([0.14, 0.15, 0.17]) board_fpc();
     color("silver") board_metal();
     color("red") board_led();
     color("gold") board_brass();

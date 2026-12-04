@@ -1401,8 +1401,8 @@ export class CaseViewer3D {
           gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.76, 0.81, 0.88);
           gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.22);
         } else if (item.kind.includes("fpc")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.78, 0.52, 0.18);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.46);
+          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.12, 0.13, 0.15);
+          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.72);
         } else if (item.kind.includes("heatshrink")) {
           gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.08, 0.09, 0.12);
           gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.54);

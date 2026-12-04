@@ -137,13 +137,14 @@ module base() {
 
         // lid space (rear wall top is lowered to rb so lid can overhang it)
         translate([wall, wall, rb]) cube([in_w, out_l, 10]);
-        // side grooves for lid tabs (45 deg ceiling, prints without support)
-        both_sides() extrude_y(wall, out_l+1)
-            polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
-        // drop-in gaps in the lips
-        both_sides() for (o = tab_offs)
+        // Per-tab blind rail pockets + drop-in openings: hard-stops rear travel at +slide_s + gap_clr
+        // so the lid cannot slide past the lift-out alignment point and knock off board components!
+        both_sides() for (o = tab_offs) {
+            extrude_y(lid_y0+o-0.15, lid_y0+o+slide_s+tab_len+gap_clr)
+                polygon([[wall+0.01, rb], [wall-gd, rb], [wall-gd, rb+gv], [wall+0.01, rb+gv+gd+0.01]]);
             translate([wall-gd-0.01, lid_y0+o+slide_s-gap_clr, rb])
                 cube([gd+0.02, tab_len+2*gap_clr, 10]);
+        }
 
         // Over-the-wall detent (no groove, no thin edges): the lid ridge climbs this 45 deg outer
         // ramp, crosses the flat wall top and drops off the inner face, hooking behind the wall.
@@ -209,13 +210,13 @@ module led_hole(p) {
     translate([bx(p), by(p), -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
 }
 
-tongue_w = is_sma ? 12.6 : 10.2;
+tongue_w = 12.6;
 tongue_l = is_sma ? 16 : 14;
 tongue_t = 1.0;
-lid_det_h = is_sma ? 1.35 : 1.05; // taller positive-catch wedge (base() keeps det_h = 0.8 untouched!)
-det_rear_run = is_sma ? 0.70 : 0.60; // ~60-63 deg steep locking face
-det_front_run = is_sma ? 1.45 : 1.10;
-lid_det_pre = is_sma ? 0.25 : 0.22;
+lid_det_h = 1.35;               // consistent tall positive-catch wedge across all variants (same as WIFI6-KIT)
+det_rear_run = 0.70;            // ~62.6 deg steep locking face
+det_front_run = 1.45;
+lid_det_pre = 0.25;
 lid_tc = 0.12;
 rib_pre = 0.18;                 // outward wall preload per side (0.36 mm total -> zero lid rattle)
 det_y = out_l - wall_r + lid_det_pre - det_tip/2 - det_rear_run;
@@ -258,7 +259,7 @@ module lid(detent = true, spring = true) {
             translate([out_w/2 + s*(tongue_w/2+0.3) - 0.3, out_l-tongue_l, -0.1]) cube([0.6, tongue_l+0.2, lid_h+0.2]);
         translate([out_w/2-tongue_w/2, out_l-tongue_l, -0.1]) cube([tongue_w, tongue_l+0.2, lid_h-tongue_t+0.1]);
         // thumb grip grooves on the rear push/snap tab (over the thick ridge zone)
-        grip_w = is_sma ? 9.6 : 7.6;
+        grip_w = 9.6;
         for (dy = [-1.2, 0, 1.2])
             translate([out_w/2-grip_w/2, det_y+dy-0.35, lid_h-0.3]) cube([grip_w, 0.7, 0.45]);
         // vent grille: vertical stadium slots aligned over the ESP32-C5 metal RF/heat shield
@@ -319,10 +320,8 @@ module board_pcb() {
 module board_metal() {
     translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
         linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h);
-    for (p = [btn_l, btn_r]) {
+    for (p = [btn_l, btn_r])
         translate([bx(p)-1.5, by(p)-2, pcb_top]) cube([3, 4, 1.5]);
-        translate([bx(p), by(p), pcb_top]) cylinder(d=2.4, h=btn_cap_h);
-    }
     translate([pcb_x0+gh_box[0], pcb_y0+gh_box[1], pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]-0.001]);
     if (is_u || is_sma)
         translate([out_w/2-6.6, pcb_y0+pcb_len-15.4, pcb_top]) cube([13.2, 15.4, 2.2]);
@@ -365,6 +364,8 @@ module board_brass() {
 }
 
 module board_heatshrink() {
+    for (p = [btn_l, btn_r])
+        translate([bx(p), by(p), pcb_top]) cylinder(d=2.4, h=btn_cap_h);
     if (is_sma && show_pigtail) {
         rod_seg(hs_p0, hs_p1, 3.15, 3.15);
         rod_seg(hs_p1, hs_p2, 3.15, 2.25);
@@ -401,7 +402,7 @@ module board_coax() {
 
 module board() {
     color([0.1, 0.18, 0.15]) board_pcb();
-    color([0.82, 0.56, 0.20]) board_fpc();
+    color([0.14, 0.15, 0.17]) board_fpc();
     color("silver") board_metal();
     color("red") board_led();
     color("gold") board_brass();
