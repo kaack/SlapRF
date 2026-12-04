@@ -28,51 +28,51 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "07bb6e4e9f5b1ba2"
+    "rev": "fc4ac47a73f0e737"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "79b23714e7a6e73d"
+    "rev": "420a5dc43882a128"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "a4ca67fb21032af4"
+    "rev": "5c0976e5543c744a"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "76dcc5bb3c01bcbd"
+    "rev": "7c6672579afbb6f0"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "4430ee77f3bf3a98"
+    "rev": "0ebc6fbdbd77cd1d"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "1ede1a7da56336df"
+    "rev": "69d124b0baa9a700"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "74c1fd260213da37"
+    "rev": "822d20edc48a18ba"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "2cc08b08d8dbd0b7"
+    "rev": "413203cac17e1b90"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "46b468393de5c285"
+    "rev": "c9cfe19185ffb3d1"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "e437240e2f20b4ef"
+    "rev": "7d854aea63b2bd0f"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "4584777f69ca6ffe"
+    "rev": "dbd372846a05be67"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "a4397da9765ea2ba"
+    "rev": "eb82f18b19bf1ff7"
   },
   {
     "url": "icons/icon.svg",
@@ -80,11 +80,15 @@ const PRECACHE = [
   },
   {
     "url": "index.html",
-    "rev": "56b3997213a1170a"
+    "rev": "84d06cab14f7f8d8"
   },
   {
     "url": "manifest.webmanifest",
     "rev": "630aa77bc6c3b0f6"
+  },
+  {
+    "url": "sitemap.xml",
+    "rev": "f9a4727f1d3e1e33"
   },
   {
     "url": "sounds/airhorn.wav",
@@ -112,14 +116,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "7002a5bfc14f19e9"
+    "rev": "2f4116a1fceac008"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "9cc40ced862119ec";
+const VERSION = "b2351ff7657b7ab4";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
@@ -251,7 +255,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml") return;
+  if (url.pathname === "/robots.txt") return;
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) return;
   if (url.pathname === "/preview" || url.pathname.startsWith("/preview/")) return;
   if (url.pathname === "/voices" || url.pathname.startsWith("/voices/")) return;
