@@ -28,7 +28,7 @@ Once you pick a board below, continue to [Parts & Assembly](../parts-and-assembl
 
 ## Choosing an Antenna Type
 
-Every gate timer uses one shared `2.4 / 5 GHz` antenna path for both **`5.8 GHz` VTX gate peak detection** and **`2.4 GHz` wireless telemetry** (ESP-NOW Spoke sync and Bluetooth LE Hub connection):
+Every `ESP32-C5` timer uses one shared antenna for both `5.8 GHz` and `2.4 GHz`: drone crossings are detected on `5.8 GHz`, and wireless telemetry runs on `2.4 GHz`.
 
 | Antenna Type | Case Variant | Best Venue & Track Layout | Example Boards & Kits |
 | :--- | :--- | :--- | :--- |
@@ -50,7 +50,7 @@ On indoor tracks, gates often sit `2 to 5 m` apart, walls and metal rafters refl
 
 On full-size outdoor tracks, gates sit `30 to 100+ m` apart across open grass, and race directors often place Hub `H1` or the pilot bench well away from the Start / Finish line.
 
-- **Overcome ground absorption on `2.4 GHz`**: Wet grass and soil absorb `2.4 GHz` ESP-NOW and Bluetooth LE signals when a small trace antenna rests flat on the ground.
+- **Overcome ground absorption on `2.4 GHz`**: Wet grass and soil absorb `2.4 GHz` wireless telemetry signals when a small trace antenna rests flat on the ground.
 - **Internal FPC vs. upright SMA whip**: For backyard and mid-size park tracks, an **internal FPC sticker** (`FPC-ANT`) adds balanced `2.4 / 5 GHz` aperture while staying enclosed inside the plastic shell. For wide fields or distant pilot benches, an **external dual-band `SMA` whip** (`SMA-ANT`) raises the radiating element vertically above the grass for maximum `2.4 GHz` Hub-to-Spoke link margin.
 
 > [!TIP]
@@ -66,4 +66,4 @@ When ordering a dual-band (`2.4 / 5.8 GHz`) `SMA` bulkhead pigtail (`5 to 8 cm` 
 | `IPEX-4` (`MHF4`) | `1.5 mm` | [WS C5 Mini Kit (-U)](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20)<br/>[WS C5 Pico (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico-U&tag=oneeyefpv-20) | [IPEX-4 FPC](https://www.amazon.com/s?k=2.4GHz+5.8GHz+MHF4+IPEX4+FPC+internal+antenna&tag=oneeyefpv-20)<br/>[IPEX-4 SMA Whip](https://www.amazon.com/s?k=2.4GHz+5.8GHz+dual+band+SMA+antenna+MHF4+IPEX4+pigtail&tag=oneeyefpv-20) |
 
 > [!IMPORTANT]
-> Always buy **dual-band `2.4 / 5.8 GHz`** (Wi-Fi 6) antennas and pigtails. Single-band `2.4 GHz` antennas attenuate `5.8 GHz` VTX gate crossings, and `5.8 GHz` FPV video antennas weaken `2.4 GHz` ESP-NOW and Bluetooth links.
+> Always buy **dual-band `2.4 / 5.8 GHz`** (Wi-Fi 6) antennas and pigtails. Single-band `2.4 GHz` antennas attenuate `5.8 GHz` drone crossings, and `5.8 GHz` FPV video antennas weaken `2.4 GHz` wireless telemetry.
