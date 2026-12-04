@@ -16,6 +16,8 @@ export interface CaseViewerConfig {
 }
 
 type PoseMode = "closed" | "open" | "plate";
+type PartKey = "base" | "lid" | "board";
+type PartVis = "solid" | "xray" | "hidden";
 
 interface RawMeshObject {
   name: string;
@@ -78,12 +80,14 @@ uniform vec3 uBaseColor;
 uniform vec3 uSkyColor;
 uniform vec3 uGroundColor;
 uniform float uRoughness;
+uniform float uAlpha;
 
 out vec4 outColor;
 
 void main() {
   vec3 N = normalize(gl_FrontFacing ? vNormal : -vNormal);
   vec3 V = normalize(uCamPos - vWorldPos);
+  float NdotV = max(dot(N, V), 0.0);
 
   // Studio 3-point rig (Y-up WebGL world)
   vec3 Lkey = normalize(vec3(0.56, 0.74, 0.37));
@@ -110,7 +114,7 @@ void main() {
              + pow(max(dot(N, Hrim), 0.0), shininess * 0.65) * (specStrength * 0.55);
 
   // Subtle fresnel sheen at grazing angles
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.10;
+  float fresnel = pow(1.0 - NdotV, 4.0) * 0.10;
 
   // Soft contact darkening right near the Z=0 build plane
   float groundOcc = mix(0.84, 1.0, smoothstep(0.0, 2.2, vWorldPos.y));
@@ -118,7 +122,15 @@ void main() {
   vec3 lit = uBaseColor * (ambient * 0.52 + diffKey * 0.66 + diffFill * 0.26 + diffRim * 0.18) * groundOcc;
   lit += vec3(spec + fresnel + crease * 0.16);
 
-  outColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
+  if (uAlpha >= 0.999) {
+    outColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
+  } else {
+    float rim = pow(1.0 - NdotV, 2.35);
+    float edgeHighlight = rim * 0.28 + crease * 0.95 + spec * 0.55;
+    float alpha = clamp(uAlpha + edgeHighlight, 0.0, 0.74);
+    vec3 xrayCol = clamp(lit + vec3(rim * 0.14 + crease * 0.26), 0.0, 1.0);
+    outColor = vec4(xrayCol, alpha);
+  }
 }
 `;
 
@@ -585,7 +597,11 @@ export class CaseViewer3D {
 
   private wheelArmed = false;
   private expanded = false;
-  private showBoard = true;
+  private partVis: Record<PartKey, PartVis> = {
+    base: "solid",
+    lid: "solid",
+    board: "solid",
+  };
   private rafId = 0;
   private lastFrameTs = 0;
   private visibleInViewport = false;
@@ -600,11 +616,10 @@ export class CaseViewer3D {
   private statusEl!: HTMLElement;
   private dimsBadgeEl!: HTMLElement;
   private hintEl!: HTMLElement;
-  private boardChipEl!: HTMLElement;
   private dlLinkEl!: HTMLAnchorElement;
-  private boardToggleBtn!: HTMLButtonElement;
   private headerExpandBtn!: HTMLButtonElement;
   private stageExpandBtn!: HTMLButtonElement;
+  private legendButtons = new Map<PartKey, { btn: HTMLButtonElement; iconWrap: HTMLElement; label: string }>();
   private poseButtons = new Map<PoseMode, HTMLButtonElement>();
   private variantButtons: HTMLButtonElement[] = [];
   private boundEscHandler = (e: KeyboardEvent) => this.onExpandedKeydown(e);
@@ -627,7 +642,9 @@ export class CaseViewer3D {
     this.bindObservers();
   }
 
-  private static readonly CHIP_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2"/><line x1="8" y1="2.5" x2="8" y2="5"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="8" y1="15" x2="8" y2="17.5"/><line x1="12" y1="15" x2="12" y2="17.5"/><line x1="2.5" y1="8" x2="5" y2="8"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="15" y1="8" x2="17.5" y2="8"/><line x1="15" y1="12" x2="17.5" y2="12"/></svg>`;
+  private static readonly EYE_SOLID_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.3" fill="currentColor"/></svg>`;
+  private static readonly EYE_XRAY_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke-dasharray="2.3 2.3"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" fill-opacity="0.45" stroke="none"/></svg>`;
+  private static readonly EYE_HIDDEN_SVG = `<svg class="doc-case-vis-icon" viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l14 14"/><path d="M8.4 4.7A8.2 8.2 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14.4 14.4 0 0 1-2.4 3.2"/><path d="M5.2 6.8C3.3 8.3 2 10 2 10s3 5.5 8 5.5a8.4 8.4 0 0 0 3.8-.9"/></svg>`;
   private static readonly EXPAND_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12.5 3.5 16.5 3.5 16.5 7.5"/><line x1="16.5" y1="3.5" x2="11.5" y2="8.5"/><polyline points="7.5 16.5 3.5 16.5 3.5 12.5"/><line x1="3.5" y1="16.5" x2="8.5" y2="11.5"/></svg>`;
   private static readonly COLLAPSE_SVG = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 8 12 8 12 4"/><line x1="12" y1="8" x2="17" y2="3"/><polyline points="4 12 8 12 8 16"/><line x1="8" y1="12" x2="3" y2="17"/></svg>`;
 
@@ -694,13 +711,6 @@ export class CaseViewer3D {
     }
     controlsWrap.appendChild(poseSeg);
 
-    this.boardToggleBtn = document.createElement("button");
-    this.boardToggleBtn.type = "button";
-    this.boardToggleBtn.className = "doc-case-viewer-expand-btn is-board-toggle";
-    this.boardToggleBtn.innerHTML = `${CaseViewer3D.CHIP_SVG}<span>Board</span>`;
-    this.boardToggleBtn.addEventListener("click", () => this.toggleBoard());
-    controlsWrap.appendChild(this.boardToggleBtn);
-
     this.headerExpandBtn = document.createElement("button");
     this.headerExpandBtn.type = "button";
     this.headerExpandBtn.className = "doc-case-viewer-expand-btn";
@@ -744,18 +754,40 @@ export class CaseViewer3D {
     });
     camTools.append(zoomInBtn, zoomOutBtn, resetBtn, this.stageExpandBtn);
 
-    // Legend + interaction hint overlay
+    // Interactive component visibility toolbar (Solid -> Transparent X-ray -> Hidden)
     const legendEl = document.createElement("div");
     legendEl.className = "doc-case-viewer-legend";
-    legendEl.innerHTML = `<span class="doc-case-legend-chip"><i class="doc-case-swatch is-base"></i>Base</span><span class="doc-case-legend-chip"><i class="doc-case-swatch is-lid"></i>Snap Lid</span>`;
-    this.boardChipEl = document.createElement("span");
-    this.boardChipEl.className = "doc-case-legend-chip";
-    this.boardChipEl.innerHTML = `<i class="doc-case-swatch is-board"></i>Board`;
-    legendEl.appendChild(this.boardChipEl);
+    legendEl.setAttribute("role", "group");
+    legendEl.setAttribute("aria-label", "Component visibility (click for transparent X-ray or hide)");
+    const legendItems: Array<{ key: PartKey; label: string; swatchClass: string }> = [
+      { key: "base", label: "Base", swatchClass: "is-base" },
+      { key: "lid", label: "Snap Lid", swatchClass: "is-lid" },
+      { key: "board", label: "Board", swatchClass: "is-board" },
+    ];
+    for (const item of legendItems) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "doc-case-legend-chip";
+      const swatch = document.createElement("i");
+      swatch.className = `doc-case-swatch ${item.swatchClass}`;
+      swatch.setAttribute("aria-hidden", "true");
+      const lbl = document.createElement("span");
+      lbl.className = "doc-case-legend-label";
+      lbl.textContent = item.label;
+      const iconWrap = document.createElement("span");
+      iconWrap.style.display = "inline-flex";
+      btn.append(swatch, lbl, iconWrap);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.cyclePartVis(item.key);
+      });
+      this.legendButtons.set(item.key, { btn, iconWrap, label: item.label });
+      legendEl.appendChild(btn);
+    }
 
     this.hintEl = document.createElement("div");
     this.hintEl.className = "doc-case-viewer-hint";
-    this.syncBoardButton();
+    this.syncLegendButtons();
     this.syncExpandButtons();
     this.updateHintText();
 
@@ -893,12 +925,12 @@ export class CaseViewer3D {
 
   private updateHintText(): void {
     if (this.expanded) {
-      this.hintEl.textContent = "Drag to rotate · Scroll to zoom · Right-drag to pan · Esc to close";
+      this.hintEl.textContent = "Drag to rotate · Scroll to zoom · Right-drag to pan · Click Base / Snap Lid / Board for X-ray · Esc to close";
       return;
     }
     this.hintEl.textContent = this.wheelArmed
-      ? "Drag to rotate · Scroll to zoom · Right-drag to pan"
-      : "Drag to rotate · Click viewer to scroll-zoom";
+      ? "Drag to rotate · Scroll to zoom · Right-drag to pan · Click buttons above for X-ray / hide"
+      : "Drag to rotate · Click viewer to zoom · Click Base / Snap Lid / Board for X-ray";
   }
 
   private bindPointerControls(): void {
@@ -1053,31 +1085,44 @@ export class CaseViewer3D {
     this.maybeEnsureLoadedAndRender();
   }
 
-  private toggleBoard(): void {
-    this.showBoard = !this.showBoard;
-    this.syncBoardButton();
+  private cyclePartVis(key: PartKey): void {
+    const curr = this.partVis[key];
+    this.partVis[key] = curr === "solid" ? "xray" : curr === "xray" ? "hidden" : "solid";
+    this.syncLegendButtons();
     this.requestRender();
   }
 
-  private syncBoardButton(): void {
+  private syncLegendButtons(): void {
+    const hasLid = this.lidGPU !== null || this.loadedUrl === "";
     const hasBoard = this.boardGPUs.length > 0 || this.loadedUrl === "";
-    if (this.boardToggleBtn) {
-      this.boardToggleBtn.hidden = !hasBoard;
-      this.boardToggleBtn.classList.toggle("is-expanded", this.showBoard);
-      this.boardToggleBtn.setAttribute("aria-pressed", this.showBoard ? "true" : "false");
-      this.boardToggleBtn.title = this.showBoard
-        ? "Hide board & antenna/SMA mockup"
-        : "Show board & antenna/SMA mockup inside case";
-    }
-    if (this.boardChipEl) {
-      this.boardChipEl.hidden = !hasBoard || !this.showBoard;
+    for (const [key, entry] of this.legendButtons.entries()) {
+      const vis = this.partVis[key];
+      entry.btn.dataset.vis = vis;
+      if (key === "lid") {
+        entry.btn.hidden = !hasLid;
+      } else if (key === "board") {
+        entry.btn.hidden = !hasBoard;
+      }
+      entry.iconWrap.innerHTML =
+        vis === "solid"
+          ? CaseViewer3D.EYE_SOLID_SVG
+          : vis === "xray"
+            ? CaseViewer3D.EYE_XRAY_SVG
+            : CaseViewer3D.EYE_HIDDEN_SVG;
+      const desc =
+        vis === "solid"
+          ? `${entry.label}: Solid — click for transparent X-ray`
+          : vis === "xray"
+            ? `${entry.label}: Transparent X-ray — click to hide`
+            : `${entry.label}: Hidden — click to show solid`;
+      entry.btn.title = desc;
+      entry.btn.setAttribute("aria-label", desc);
     }
   }
 
   private setPose(mode: PoseMode): void {
     this.poseMode = mode;
     this.poseButtons.forEach((btn, key) => btn.classList.toggle("is-active", key === mode));
-    this.syncBoardButton();
     if (mode === "closed") {
       this.openTarget = 0;
       this.plateTarget = 0;
@@ -1215,7 +1260,7 @@ export class CaseViewer3D {
         mesh: this.uploadMesh(gl, raw),
       }));
       this.loadedUrl = targetUrl;
-      this.syncBoardButton();
+      this.syncLegendButtons();
 
       const [wb, lb, hb] = parsed.base.size;
       const firstLoad = this.dimsBadgeEl.dataset.ready !== "1";
@@ -1356,90 +1401,113 @@ export class CaseViewer3D {
     const lidTz = asmLidZ + (plateLidZ - asmLidZ) * p + flipArcZ;
     const lidRotY = Math.PI * (1.0 - p);
 
-    // 1. Draw solid parts first
     const mp = this.meshProg!;
-    gl.useProgram(mp);
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
+    const locBaseColor = gl.getUniformLocation(mp, "uBaseColor");
+    const locRoughness = gl.getUniformLocation(mp, "uRoughness");
+    const locPartCenter = gl.getUniformLocation(mp, "uPartCenter");
+    const locTranslate = gl.getUniformLocation(mp, "uTranslate");
+    const locRotY = gl.getUniformLocation(mp, "uRotY");
+    const locAlpha = gl.getUniformLocation(mp, "uAlpha");
 
-    gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uViewProj"), false, viewProj);
-    gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uCadToGL"), false, CAD_TO_GL);
-    gl.uniform3f(gl.getUniformLocation(mp, "uCamPos"), eye[0], eye[1], eye[2]);
+    const bindMeshProgramGlobals = () => {
+      gl.useProgram(mp);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uViewProj"), false, viewProj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mp, "uCadToGL"), false, CAD_TO_GL);
+      gl.uniform3f(gl.getUniformLocation(mp, "uCamPos"), eye[0], eye[1], eye[2]);
+      if (isDark) {
+        gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.72, 0.80, 0.94);
+        gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.22, 0.25, 0.32);
+      } else {
+        gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.92, 0.95, 1.0);
+        gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.44, 0.49, 0.58);
+      }
+    };
 
-    if (isDark) {
-      gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.72, 0.80, 0.94);
-      gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.22, 0.25, 0.32);
-    } else {
-      gl.uniform3f(gl.getUniformLocation(mp, "uSkyColor"), 0.92, 0.95, 1.0);
-      gl.uniform3f(gl.getUniformLocation(mp, "uGroundColor"), 0.44, 0.49, 0.58);
-    }
+    const drawBaseMesh = (alpha: number) => {
+      if (isDark) {
+        gl.uniform3f(locBaseColor, 0.30, 0.35, 0.43);
+      } else {
+        gl.uniform3f(locBaseColor, 0.31, 0.37, 0.46);
+      }
+      gl.uniform1f(locRoughness, 0.56);
+      gl.uniform1f(locAlpha, alpha);
+      gl.uniform3f(locPartCenter, wb * 0.5, lb * 0.5, hb * 0.5);
+      gl.uniform3f(locTranslate, baseTx, baseTy, baseTz);
+      gl.uniform1f(locRotY, 0.0);
+      gl.bindVertexArray(this.baseGPU!.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.baseGPU!.vertCount);
+    };
 
-    // Draw Base (Satin Graphite Slate PETG)
-    if (isDark) {
-      gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.30, 0.35, 0.43);
-    } else {
-      gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.31, 0.37, 0.46);
-    }
-    gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
-    gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wb * 0.5, lb * 0.5, hb * 0.5);
-    gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), baseTx, baseTy, baseTz);
-    gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), 0.0);
-    gl.bindVertexArray(this.baseGPU!.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, this.baseGPU!.vertCount);
-
-    // Draw Optional Multi-Material Board + Antenna / SMA Bulkhead, Heatshrink & Coax Pigtail Mockup
-    if (this.showBoard && this.boardGPUs.length > 0) {
+    const drawBoardMeshes = (alpha: number) => {
+      if (this.boardGPUs.length === 0) return;
       const isBluePCB = this.activeModelUrl.toLowerCase().includes("zero");
-      gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wb * 0.5, lb * 0.5, hb * 0.5);
-      gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), baseTx, baseTy, baseTz);
-      gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), 0.0);
+      gl.uniform1f(locAlpha, alpha);
+      gl.uniform3f(locPartCenter, wb * 0.5, lb * 0.5, hb * 0.5);
+      gl.uniform3f(locTranslate, baseTx, baseTy, baseTz);
+      gl.uniform1f(locRotY, 0.0);
       for (const item of this.boardGPUs) {
         if (item.kind.includes("brass")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.92, 0.72, 0.22);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.20);
+          gl.uniform3f(locBaseColor, 0.92, 0.72, 0.22);
+          gl.uniform1f(locRoughness, 0.20);
         } else if (item.kind.includes("metal")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.76, 0.81, 0.88);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.22);
+          gl.uniform3f(locBaseColor, 0.76, 0.81, 0.88);
+          gl.uniform1f(locRoughness, 0.22);
         } else if (item.kind.includes("fpc")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.12, 0.13, 0.15);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.72);
+          gl.uniform3f(locBaseColor, 0.12, 0.13, 0.15);
+          gl.uniform1f(locRoughness, 0.72);
         } else if (item.kind.includes("heatshrink")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.08, 0.09, 0.12);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.54);
+          gl.uniform3f(locBaseColor, 0.08, 0.09, 0.12);
+          gl.uniform1f(locRoughness, 0.54);
         } else if (item.kind.includes("coax")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.17, 0.19, 0.24);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.68);
+          gl.uniform3f(locBaseColor, 0.17, 0.19, 0.24);
+          gl.uniform1f(locRoughness, 0.68);
         } else if (item.kind.includes("led")) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.95, 0.24, 0.22);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.30);
+          gl.uniform3f(locBaseColor, 0.95, 0.24, 0.22);
+          gl.uniform1f(locRoughness, 0.30);
         } else if (isBluePCB) {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.11, 0.32, 0.58);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
+          gl.uniform3f(locBaseColor, 0.11, 0.32, 0.58);
+          gl.uniform1f(locRoughness, 0.56);
         } else {
-          gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.10, 0.29, 0.22);
-          gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.56);
+          gl.uniform3f(locBaseColor, 0.10, 0.29, 0.22);
+          gl.uniform1f(locRoughness, 0.56);
         }
         gl.bindVertexArray(item.mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
       }
-    }
+    };
 
-    // Draw Snap Lid (Satin Cobalt / Sky Blue PETG)
-    if (this.lidGPU) {
+    const drawLidMesh = (alpha: number) => {
+      if (!this.lidGPU) return;
       if (isDark) {
-        gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.26, 0.58, 0.96);
+        gl.uniform3f(locBaseColor, 0.26, 0.58, 0.96);
       } else {
-        gl.uniform3f(gl.getUniformLocation(mp, "uBaseColor"), 0.19, 0.47, 0.88);
+        gl.uniform3f(locBaseColor, 0.19, 0.47, 0.88);
       }
-      gl.uniform1f(gl.getUniformLocation(mp, "uRoughness"), 0.46);
-      gl.uniform3f(gl.getUniformLocation(mp, "uPartCenter"), wl * 0.5, ll * 0.5, hl * 0.5);
-      gl.uniform3f(gl.getUniformLocation(mp, "uTranslate"), lidTx, lidTy, lidTz);
-      gl.uniform1f(gl.getUniformLocation(mp, "uRotY"), lidRotY);
+      gl.uniform1f(locRoughness, 0.46);
+      gl.uniform1f(locAlpha, alpha);
+      gl.uniform3f(locPartCenter, wl * 0.5, ll * 0.5, hl * 0.5);
+      gl.uniform3f(locTranslate, lidTx, lidTy, lidTz);
+      gl.uniform1f(locRotY, lidRotY);
       gl.bindVertexArray(this.lidGPU.vao);
       gl.drawArrays(gl.TRIANGLES, 0, this.lidGPU.vertCount);
-    }
+    };
 
-    // 2. Draw reference millimeter build-plate grid + soft contact shadow on Y=0
+    const baseVis = this.partVis.base;
+    const boardVis = this.boardGPUs.length > 0 ? this.partVis.board : "hidden";
+    const lidVis = this.lidGPU ? this.partVis.lid : "hidden";
+
+    // 1. Pass 1: Solid opaque components (full depth buffer write)
+    bindMeshProgramGlobals();
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(true);
+
+    if (baseVis === "solid") drawBaseMesh(1.0);
+    if (boardVis === "solid") drawBoardMeshes(1.0);
+    if (lidVis === "solid") drawLidMesh(1.0);
+
+    // 2. Pass 2: Reference millimeter build-plate grid + soft contact shadow on Y=0
+    // Drawn before translucent X-ray shells so the grid remains visible through X-ray parts.
     const gp = this.gridProg!;
     gl.useProgram(gp);
     gl.enable(gl.BLEND);
@@ -1451,21 +1519,29 @@ export class CaseViewer3D {
     gl.uniform2f(gl.getUniformLocation(gp, "uGridCenterXZ"), 0.0, 0.0);
     gl.uniform1f(gl.getUniformLocation(gp, "uGridRadius"), gridRadius);
 
+    const baseVisible = baseVis !== "hidden" || boardVis !== "hidden";
+    const lidOnPlateVisible = lidVis !== "hidden" && p > 0.5;
+    const shadowFade = baseVis === "solid" || (lidOnPlateVisible && lidVis === "solid") ? 1.0 : 0.45;
+
     if (isDark) {
       gl.uniform3f(gl.getUniformLocation(gp, "uMinorColor"), 0.16, 0.20, 0.27);
       gl.uniform3f(gl.getUniformLocation(gp, "uMajorColor"), 0.24, 0.30, 0.40);
       gl.uniform1f(gl.getUniformLocation(gp, "uGridAlpha"), 0.85);
-      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.45);
+      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.45 * shadowFade);
     } else {
       gl.uniform3f(gl.getUniformLocation(gp, "uMinorColor"), 0.82, 0.86, 0.92);
       gl.uniform3f(gl.getUniformLocation(gp, "uMajorColor"), 0.68, 0.75, 0.84);
       gl.uniform1f(gl.getUniformLocation(gp, "uGridAlpha"), 0.90);
-      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.16);
+      gl.uniform1f(gl.getUniformLocation(gp, "uShadowStrength"), 0.16 * shadowFade);
     }
 
     // Shadow footprints on WebGL (X = cadX, Z = -cadY)
-    gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxA"), baseTx, -baseTy, wb * 0.5, lb * 0.5);
-    if (this.lidGPU && p > 0.5) {
+    if (baseVisible) {
+      gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxA"), baseTx, -baseTy, wb * 0.5, lb * 0.5);
+    } else {
+      gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxA"), 0, 0, 0, 0);
+    }
+    if (lidOnPlateVisible) {
       gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxB"), lidTx, -lidTy, wl * 0.5, ll * 0.5);
     } else {
       gl.uniform4f(gl.getUniformLocation(gp, "uShadowBoxB"), 0, 0, 0, 0);
@@ -1473,6 +1549,41 @@ export class CaseViewer3D {
 
     gl.bindVertexArray(this.gridVao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 3. Pass 3: Two-pass back-face -> front-face X-ray shells sorted back-to-front
+    if (baseVis === "xray" || boardVis === "xray" || lidVis === "xray") {
+      bindMeshProgramGlobals();
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.enable(gl.CULL_FACE);
+
+      const dist2 = (wx: number, wy: number, wz: number): number => {
+        const dx = eye[0] - wx, dy = eye[1] - wy, dz = eye[2] - wz;
+        return dx * dx + dy * dy + dz * dz;
+      };
+      // CAD (x, y, z) maps to WebGL (x, z, -y); bias inner board slightly farther than outer base shell
+      const xrayDrawList: Array<{ d2: number; draw: (alpha: number) => void }> = [];
+      if (boardVis === "xray") {
+        xrayDrawList.push({ d2: dist2(baseTx, baseTz, -baseTy) + 0.5, draw: drawBoardMeshes });
+      }
+      if (baseVis === "xray") {
+        xrayDrawList.push({ d2: dist2(baseTx, baseTz, -baseTy), draw: drawBaseMesh });
+      }
+      if (lidVis === "xray") {
+        xrayDrawList.push({ d2: dist2(lidTx, lidTz, -lidTy), draw: drawLidMesh });
+      }
+      xrayDrawList.sort((a, b) => b.d2 - a.d2);
+
+      for (const item of xrayDrawList) {
+        gl.cullFace(gl.FRONT);
+        item.draw(0.09);
+        gl.cullFace(gl.BACK);
+        item.draw(0.19);
+      }
+      gl.disable(gl.CULL_FACE);
+    }
+
     gl.bindVertexArray(null);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
