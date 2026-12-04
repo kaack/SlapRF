@@ -42,7 +42,7 @@ led_d_top = 1.4;
 
 gh_box = [9.45, 8.77, 6.50, 3.94, 4.65]; // GH1.25 battery header [x,y,w,l,h]; h = 6.20 - 1.55 (tallest)
 shield = [3.97, 34.69, 17.46, 19.52, 3.45]; // WROOM-1/1U shield; h = 5.00 - 1.55
-ufl = [18.80, 55.20];   // U.FL socket on WROOM-1U
+ufl = [18.80, 55.85];   // U.FL socket on WROOM-1U (cleanly behind shield rear edge 54.21)
 ufl_h = 3.45;           // measured: 5.00 from PCB bottom - 1.55 PCB
 
 /* [Castellated half-moon side pegs (16 pins/side, 2.54 mm pitch starting at y = 14.54 mm)] */

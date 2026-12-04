@@ -301,7 +301,7 @@ module rod_seg(a, b, d1, d2) {
 }
 
 show_pigtail = (part != "none");
-ipex_p = [17.0, 48.5];
+ipex_p = [16.35, 49.05];        // IPEX-4 inside the ESP32-C5-MINI-1U rear-right corner shield cutout
 ant_y0_u = wall + (cav_l - ant_l)/2;
 ant_ym_u = ant_y0_u + ant_l * 0.50;
 
@@ -323,9 +323,12 @@ module board_metal() {
     for (p = [btn_l, btn_r])
         translate([bx(p)-1.5, by(p)-2, pcb_top]) cube([3, 4, 1.5]);
     translate([pcb_x0+gh_box[0], pcb_y0+gh_box[1], pcb_top]) cube([gh_box[2], gh_box[3], gh_box[4]-0.001]);
-    if (is_u || is_sma)
-        translate([out_w/2-6.6, pcb_y0+pcb_len-15.4, pcb_top]) cube([13.2, 15.4, 2.2]);
-    else
+    if (is_u || is_sma) {
+        // ESP32-C5-MINI-1U shield with stepped-chamfer rear-right corner cutout (matches board photo)
+        sw = 13.8; sl = 14.8;
+        translate([pcb_x0+3.6, pcb_y0+35.4, pcb_top]) linear_extrude(2.2)
+            polygon([[0, 0], [sw, 0], [sw, sl-3.0], [sw-1.6, sl-3.0], [sw-4.4, sl], [0, sl]]);
+    } else
         translate([out_w/2-pcb_ant_w/2, pcb_y0+35.6, pcb_top]) cube([pcb_ant_w, 15.4, 2.2]);
     // Rounded solder blob at the middle feed point of the FPC sticker antenna ("U" variant)
     if (is_u) intersection() {

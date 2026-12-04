@@ -35,9 +35,9 @@ led_rgb = [4.25, 6.10]; // RGB status LED behind RESET
 led_chg = [16.72, 6.00];// CHG LED behind BOOT
 led_d = 1.0;
 led_d_top = 1.4;
-ipex = [16.78, 26.96];  // IPEX-4 (MHF4) socket on -U module (rear right)
+ipex = [16.65, 26.55];  // IPEX-4 (MHF4) socket in rear-right ESP32-C5-MINI-1U shield corner cutout
 ipex_h = 2.05;          // measured: 3.65 from PCB bottom - 1.60 PCB
-shield = [3.30, 13.61, 14.40, 13.71, 2.40]; // [x, y, w, l, h]; h measured 4.00 from bottom - 1.60
+shield = [3.30, 13.61, 14.40, 14.00, 2.40]; // [x, y, w, l, h]; h measured 4.00 from bottom - 1.60
 pcb_ant_w = 15.40;      // non-U variant PCB antenna width (centered)
 pcb_ant_over = 5.75;    // non-U variant PCB antenna rear overhang (fits inside open rear bay)
 
@@ -319,7 +319,10 @@ module board_pcb() {
 module board_metal() {
     translate([out_w/2, pcb_y0-usb_overhang, pcb_top+usb_shell_h/2]) rotate([-90, 0, 0])
         linear_extrude(7.35) slot2d(usb_shell_w, usb_shell_h-0.002);
-    translate([bx(shield), by(shield), pcb_top]) cube([shield[2], shield[3], shield[4]]);
+    // ESP32-C5-MINI-1U shield with stepped-chamfer rear-right corner cutout (matches board photo)
+    translate([bx(shield), by(shield), pcb_top]) linear_extrude(shield[4])
+        polygon([[0, 0], [shield[2], 0], [shield[2], shield[3]-3.0],
+                 [shield[2]-1.6, shield[3]-3.0], [shield[2]-4.4, shield[3]], [0, shield[3]]]);
     for (p = [btn_l, btn_r])
         translate([bx(p)-0.95, by(p)-1.2, pcb_top]) cube([1.9, 2.4, 0.35]);
     // Rounded solder blob at the middle feed point of the FPC sticker antenna ("std" variant)
