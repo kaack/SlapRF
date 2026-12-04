@@ -7,10 +7,14 @@ import (
 	"testing"
 )
 
-func TestWriteRootRobotsAndSitemap(t *testing.T) {
+func TestWriteRootRobotsTXT(t *testing.T) {
 	dir := t.TempDir()
 	docsDir := filepath.Join(dir, "docs")
 	if err := os.MkdirAll(docsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Seed a stale root sitemap.xml to verify WriteRootRobotsTXT removes it.
+	if err := os.WriteFile(filepath.Join(dir, "sitemap.xml"), []byte("<urlset/>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	docsSitemap := filepath.Join(docsDir, "sitemap.xml")
@@ -29,12 +33,16 @@ func TestWriteRootRobotsAndSitemap(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	n, err := WriteRootRobotsAndSitemap(dir, docsSitemap, "https://slaprf.app")
+	n, err := WriteRootRobotsTXT(dir, docsSitemap, "https://slaprf.app")
 	if err != nil {
-		t.Fatalf("WriteRootRobotsAndSitemap failed: %v", err)
+		t.Fatalf("WriteRootRobotsTXT failed: %v", err)
 	}
-	if n != 3 {
-		t.Fatalf("expected 3 total URLs (root + 2 docs), got %d", n)
+	if n != 2 {
+		t.Fatalf("expected 2 docs URLs, got %d", n)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "sitemap.xml")); !os.IsNotExist(err) {
+		t.Fatalf("expected root sitemap.xml to be absent, stat err = %v", err)
 	}
 
 	robotsBytes, err := os.ReadFile(filepath.Join(dir, "robots.txt"))
@@ -46,27 +54,13 @@ func TestWriteRootRobotsAndSitemap(t *testing.T) {
 		"User-agent: *",
 		"Allow: /",
 		"Disallow: /preview/",
-		"Sitemap: https://slaprf.app/sitemap.xml",
 		"Sitemap: https://slaprf.app/docs/sitemap.xml",
 	} {
 		if !strings.Contains(robots, want) {
 			t.Fatalf("robots.txt missing %q:\n%s", want, robots)
 		}
 	}
-
-	rootSitemapBytes, err := os.ReadFile(filepath.Join(dir, "sitemap.xml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rootSitemap := string(rootSitemapBytes)
-	for _, want := range []string{
-		"<loc>https://slaprf.app/</loc>",
-		"<loc>https://slaprf.app/docs/</loc>",
-		"<loc>https://slaprf.app/docs/hardware/parts-and-assembly/</loc>",
-		"<lastmod>2026-12-03T18:00:00-08:00</lastmod>",
-	} {
-		if !strings.Contains(rootSitemap, want) {
-			t.Fatalf("root sitemap.xml missing %q:\n%s", want, rootSitemap)
-		}
+	if strings.Contains(robots, "https://slaprf.app/sitemap.xml") {
+		t.Fatalf("robots.txt must not advertise a root sitemap.xml:\n%s", robots)
 	}
 }

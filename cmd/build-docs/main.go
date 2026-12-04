@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"slaprf/internal/devbundle"
@@ -27,7 +26,7 @@ func main() {
 	docsDir := flag.String("docs", "./docs-site", "Hugo documentation source directory")
 	outDir := flag.String("out", "", "Optional output directory for `hugo --destination` (e.g. ./_site/docs)")
 	baseURL := flag.String("base-url", canonicalSiteOrigin+"/docs/", "Base URL passed to Hugo when -out is set")
-	siteRoot := flag.String("site-root", "", "Optional site root directory (e.g. ./_site) where root robots.txt and unified sitemap.xml are written")
+	siteRoot := flag.String("site-root", "", "Optional site root directory (e.g. ./_site) where root robots.txt pointing to /docs/sitemap.xml is written")
 	skipFirmware := flag.Bool("skip-firmware", false, "Omit duplicate firmware/*.bin inside -out when /firmware is already served at site root")
 	flag.Parse()
 
@@ -158,11 +157,11 @@ func main() {
 		log.Printf("[build-docs] Built Hugo docs into %s", absOut)
 
 		if strings.TrimSpace(*siteRoot) != "" {
-			urlCount, err := WriteRootRobotsAndSitemap(*siteRoot, filepath.Join(absOut, "sitemap.xml"), canonicalSiteOrigin)
+			urlCount, err := WriteRootRobotsTXT(*siteRoot, filepath.Join(absOut, "sitemap.xml"), canonicalSiteOrigin)
 			if err != nil {
-				log.Fatalf("[build-docs] write root robots.txt / sitemap.xml: %v", err)
+				log.Fatalf("[build-docs] write root robots.txt: %v", err)
 			}
-			log.Printf("[build-docs] Wrote %s/robots.txt and %s/sitemap.xml (%d URLs)", *siteRoot, *siteRoot, urlCount)
+			log.Printf("[build-docs] Wrote %s/robots.txt -> /docs/sitemap.xml (%d docs URLs)", *siteRoot, urlCount)
 		}
 	}
 }
@@ -177,71 +176,44 @@ type sitemapEntry struct {
 	LastMod string `xml:"lastmod,omitempty"`
 }
 
-// WriteRootRobotsAndSitemap writes `<siteRoot>/robots.txt` and `<siteRoot>/sitemap.xml`, combining
-// the root web app (`<origin>/`) with all canonical documentation URLs from Hugo's `docs/sitemap.xml`.
-func WriteRootRobotsAndSitemap(siteRoot, docsSitemapPath, origin string) (int, error) {
+// WriteRootRobotsTXT validates Hugo's `<docs>/sitemap.xml` (ensuring only `/docs/` URLs are indexed),
+// removes any legacy `<siteRoot>/sitemap.xml`, and writes `<siteRoot>/robots.txt` pointing solely to `/docs/sitemap.xml`.
+func WriteRootRobotsTXT(siteRoot, docsSitemapPath, origin string) (int, error) {
 	origin = strings.TrimRight(strings.TrimSpace(origin), "/")
 	if err := os.MkdirAll(siteRoot, 0o755); err != nil {
 		return 0, err
 	}
+	_ = os.Remove(filepath.Join(siteRoot, "sitemap.xml"))
 
-	var docEntries []sitemapEntry
-	if raw, err := os.ReadFile(docsSitemapPath); err == nil && len(raw) > 0 {
-		var parsed sitemapURLSet
-		if err := xml.Unmarshal(raw, &parsed); err != nil {
-			return 0, fmt.Errorf("parse %s: %w", docsSitemapPath, err)
-		}
-		docEntries = parsed.URLs
+	raw, err := os.ReadFile(docsSitemapPath)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", docsSitemapPath, err)
 	}
-
-	seen := make(map[string]bool, len(docEntries)+1)
-	var latestMod string
-	var cleanedDocs []sitemapEntry
-	for _, e := range docEntries {
+	var parsed sitemapURLSet
+	if err := xml.Unmarshal(raw, &parsed); err != nil {
+		return 0, fmt.Errorf("parse %s: %w", docsSitemapPath, err)
+	}
+	docsPrefix := origin + "/docs/"
+	count := 0
+	for _, e := range parsed.URLs {
 		loc := strings.TrimSpace(e.Loc)
 		if loc == "" {
 			continue
 		}
-		if strings.HasPrefix(loc, "/") {
-			loc = origin + loc
+		if !strings.HasPrefix(loc, docsPrefix) {
+			return 0, fmt.Errorf("docs sitemap entry %q is outside %s", loc, docsPrefix)
 		}
-		if seen[loc] {
-			continue
-		}
-		seen[loc] = true
-		mod := strings.TrimSpace(e.LastMod)
-		if mod > latestMod {
-			latestMod = mod
-		}
-		cleanedDocs = append(cleanedDocs, sitemapEntry{Loc: loc, LastMod: mod})
+		count++
 	}
-	sort.Slice(cleanedDocs, func(i, j int) bool {
-		return cleanedDocs[i].Loc < cleanedDocs[j].Loc
-	})
-
-	rootLoc := origin + "/"
-	all := make([]sitemapEntry, 0, len(cleanedDocs)+1)
-	if !seen[rootLoc] {
-		all = append(all, sitemapEntry{Loc: rootLoc, LastMod: latestMod})
-	}
-	all = append(all, cleanedDocs...)
-
-	outSet := sitemapURLSet{URLs: all}
-	xmlBody, err := xml.MarshalIndent(outSet, "", "  ")
-	if err != nil {
-		return 0, err
-	}
-	xmlFull := append([]byte(xml.Header), xmlBody...)
-	xmlFull = append(xmlFull, '\n')
-	if err := os.WriteFile(filepath.Join(siteRoot, "sitemap.xml"), xmlFull, 0o644); err != nil {
-		return 0, err
+	if count == 0 {
+		return 0, fmt.Errorf("docs sitemap %s contains 0 URLs", docsSitemapPath)
 	}
 
-	robots := fmt.Sprintf("User-agent: *\nAllow: /\nDisallow: /preview/\n\nSitemap: %s/sitemap.xml\nSitemap: %s/docs/sitemap.xml\n", origin, origin)
+	robots := fmt.Sprintf("User-agent: *\nAllow: /\nDisallow: /preview/\n\nSitemap: %s/docs/sitemap.xml\n", origin)
 	if err := os.WriteFile(filepath.Join(siteRoot, "robots.txt"), []byte(robots), 0o644); err != nil {
 		return 0, err
 	}
-	return len(all), nil
+	return count, nil
 }
 
 func buildShadowFlasherCSS(webDir, docsDir string) string {

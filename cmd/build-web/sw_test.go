@@ -57,7 +57,7 @@ func TestBuildPrecacheExcludesAndVersionsByContent(t *testing.T) {
 	}
 
 	// Excluded files don't affect the version; content changes do.
-	writeTree(t, dir, map[string]string{"sw.js": "changed", "CNAME": "other", "robots.txt": "User-agent: *", "sitemap.xml": "<urlset/>"})
+	writeTree(t, dir, map[string]string{"sw.js": "changed", "CNAME": "other", "robots.txt": "User-agent: *"})
 	if _, v2, _ := buildPrecache(dir); v2 != v1 {
 		t.Fatalf("version changed on excluded-file edit: %s -> %s", v1, v2)
 	}
@@ -111,9 +111,13 @@ func TestManifestAndIndexDisableStandalonePwaInstall(t *testing.T) {
 		"apple-mobile-web-app-capable",
 		"apple-mobile-web-app-title",
 		"apple-touch-icon",
+		`content="index, follow"`,
 	} {
 		if strings.Contains(indexHTML, forbidden) {
-			t.Fatalf("web/index.html still contains standalone PWA tag %q", forbidden)
+			t.Fatalf("web/index.html still contains forbidden tag %q", forbidden)
 		}
+	}
+	if !strings.Contains(indexHTML, `<meta name="robots" content="noindex, follow" />`) {
+		t.Fatal("web/index.html must keep noindex, follow so search engines index /docs/ instead of the SPA shell")
 	}
 }

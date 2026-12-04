@@ -114,6 +114,7 @@ func rewritePreviewIndexHTML(html string, rev string) (string, error) {
 		return "", fmt.Errorf("index.html is missing ./dist/app.js script tag")
 	}
 	out := strings.Replace(html, "<title>SlapRF</title>", "<title>SlapRF (Preview)</title>", 1)
+	out = strings.Replace(out, `<meta name="robots" content="noindex, follow" />`, `<meta name="robots" content="noindex, nofollow" />`, 1)
 	out = strings.Replace(out, `<meta name="robots" content="index, follow" />`, `<meta name="robots" content="noindex, nofollow" />`, 1)
 	out = strings.Replace(
 		out,

@@ -63,7 +63,7 @@ jobs:
           mkdir -p "$WORKTREE_DIR/docs/docs"
           cp -r ./_site/docs/. "$WORKTREE_DIR/docs/docs/"
           cp ./_site/robots.txt "$WORKTREE_DIR/docs/robots.txt"
-          cp ./_site/sitemap.xml "$WORKTREE_DIR/docs/sitemap.xml"
+          rm -f "$WORKTREE_DIR/docs/sitemap.xml"
 
           cd "$WORKTREE_DIR"
           git config user.name "github-actions[bot]"
