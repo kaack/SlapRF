@@ -12,12 +12,14 @@ SlapRF provides matching 3D-printed snap cases (`Ceramic`, `PCB-ANT`, `FPC-ANT`,
 
 ## Antenna Options at a Glance
 
-| Antenna Type | Case Variant | Best Venue & Track Layout | Example Boards |
+| Antenna Type | Case Variant | Best Venue & Track Layout | Example Boards & Kits |
 | :--- | :--- | :--- | :--- |
-| Onboard Ceramic<span class="doc-enclosure-sub">~0 to 1 dBi</span> | `Ceramic` | Tight indoor whoop tracks and micro gates where low gain prevents adjacent-lane crosstalk in the slimmest shell (`7.5 mm` tall). | `ESP32-C5-Zero` |
-| Onboard PCB Trace<span class="doc-enclosure-sub">~1 to 2 dBi</span> | `PCB-ANT` | Indoor gyms, backyard practice gates, and compact courses (`20 to 30 m` Hub distance) with zero coax cables to snap on. | Standard `C5-MINI-KIT`, `C5-Pico`, `C5-WIFI6-KIT` |
-| Internal FPC Sticker<span class="doc-enclosure-sub">~2 to 3 dBi</span> | `FPC-ANT` | All-around indoor and medium outdoor club tracks. Seals a peel-and-stick dual-band antenna inside the shell against prop strikes. | `XIAO ESP32-C5`, `-U` Waveshare boards, or `C5-Zero` + FPC |
-| External SMA Whip<span class="doc-enclosure-sub">~3 to 5 dBi</span> | `SMA-ANT` | Large outdoor fields where Spokes sit `30 to 100+ m` from the Hub, or where the pilot bench sits far from the Start / Finish line. | Socketed boards (`XIAO`, `C5-Zero`, `-U` models) + SMA pigtail |
+| Onboard Ceramic<span class="doc-enclosure-sub">~0 to 1 dBi</span> | `Ceramic` | Tight indoor whoop tracks and micro gates where low gain prevents adjacent-lane crosstalk in the slimmest shell (`7.5 mm` tall). | [ESP32-C5-Zero](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) |
+| Onboard PCB Trace<span class="doc-enclosure-sub">~1 to 2 dBi</span> | `PCB-ANT` | Indoor gyms, backyard practice gates, and compact courses (`20 to 30 m` Hub distance) with zero coax cables to snap on. | [C5-MINI-KIT](https://www.amazon.com/s?k=Waveshare+ESP32-C5-MINI-KIT&tag=oneeyefpv-20)<br/>[C5-Pico](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20)<br/>[C5-WIFI6-KIT](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) |
+| Internal FPC Sticker<span class="doc-enclosure-sub">~2 to 3 dBi</span> | `FPC-ANT` | All-around indoor and medium outdoor club tracks. Seals a peel-and-stick dual-band antenna inside the shell against prop strikes. | [XIAO ESP32-C5](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20)<br/>[C5-MINI-KIT (-U)](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20)<br/>[C5-Pico (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico-U&tag=oneeyefpv-20)<br/>[C5-WIFI6-KIT (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT-N32R8-U&tag=oneeyefpv-20)<br/>[IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) |
+| External SMA Whip<span class="doc-enclosure-sub">~3 to 5 dBi</span> | `SMA-ANT` | Large outdoor fields where Spokes sit `30 to 100+ m` from the Hub, or where the pilot bench sits far from the Start / Finish line. | [XIAO ESP32-C5](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20)<br/>[ESP32-C5-Zero](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20)<br/>[U.FL SMA Whip Kit](https://www.amazon.com/s?k=2.4GHz+5.8GHz+dual+band+SMA+antenna+U.FL+IPEX+pigtail&tag=oneeyefpv-20)<br/>[IPEX-4 SMA Whip Kit](https://www.amazon.com/s?k=2.4GHz+5.8GHz+dual+band+SMA+antenna+MHF4+IPEX4+pigtail&tag=oneeyefpv-20) |
+
+<p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 
 ## Indoor vs. Outdoor Track Tradeoffs
 
@@ -42,20 +44,20 @@ On full-size outdoor tracks, gates sit `30 to 100+ m` apart across open grass, a
 
 Supported `ESP32-C5` boards fall into three hardware groups that all run the same SlapRF timing engine:
 
-- **External socket only (`Seeed Studio XIAO ESP32-C5`)**: Ships with a snap-on `2.4 / 5 GHz` FPC antenna and a standard `U.FL` (`IPEX-1`) socket. Print the **`FPC-ANT`** case for the included sticker antenna, or attach a `U.FL`-to-`SMA` bulkhead pigtail for the **`SMA-ANT`** case (always connect an antenna before powering on, as the board has no built-in trace antenna).
-- **Dual onboard + external (`Waveshare ESP32-C5-Zero`)**: Includes both an onboard ceramic chip antenna and a gold `IPEX-1` (`U.FL`) socket on the same PCB. Select **Onboard ceramic** in [Flashing Firmware](../flashing/?board=waveshare_c5_zero) for the `7.5 mm` **`Ceramic`** case, or plug in an `IPEX-1` antenna and select **External U.FL / IPEX** for the **`FPC-ANT`** or **`SMA-ANT`** case.
+- **External socket only ([Seeed Studio XIAO ESP32-C5](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20))**: Ships with a snap-on `2.4 / 5 GHz` FPC antenna and a standard `U.FL` (`IPEX-1`) socket. Print the **`FPC-ANT`** case for the included sticker antenna, or attach a `U.FL`-to-`SMA` bulkhead pigtail for the **`SMA-ANT`** case (always connect an antenna before powering on, as the board has no built-in trace antenna).
+- **Dual onboard + external ([Waveshare ESP32-C5-Zero](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20))**: Includes both an onboard ceramic chip antenna and a gold `IPEX-1` (`U.FL`) socket on the same PCB. Select **Onboard ceramic** in [Flashing Firmware](../flashing/?board=waveshare_c5_zero) for the `7.5 mm` **`Ceramic`** case, or plug in an `IPEX-1` antenna and select **External U.FL / IPEX** for the **`FPC-ANT`** or **`SMA-ANT`** case.
 - **Separate PCB-antenna and `-U` SKUs (`C5-MINI-KIT`, `C5-Pico`, `C5-WIFI6-KIT`)**: Waveshare sells each of these boards in two hardware variants that share the exact same firmware image:
-  - **Standard (non-`-U`) board**: Etched `2.4 / 5 GHz` PCB meander antenna on the module overhang with no coax socket. Pairs with the compact **`PCB-ANT`** case.
-  - **`-U` board** (`ESP32-C5-MINI-KIT-U`, `ESP32-C5-Pico-U`, `ESP32-C5-WIFI6-KIT-N32R8-U`): Coax receptacle on the module shield with an included dual-band external antenna. Pairs with the **`FPC-ANT`** or **`SMA-ANT`** case.
+  - **Standard (non-`-U`) board**: Etched `2.4 / 5 GHz` PCB meander antenna on the module overhang with no coax socket ([ESP32-C5-MINI-KIT](https://www.amazon.com/s?k=Waveshare+ESP32-C5-MINI-KIT&tag=oneeyefpv-20), [ESP32-C5-Pico](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20), [ESP32-C5-WIFI6-KIT](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20)). Pairs with the compact **`PCB-ANT`** case.
+  - **`-U` board**: Coax receptacle on the module shield with an included dual-band external antenna ([ESP32-C5-MINI-KIT-U](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20), [ESP32-C5-Pico-U](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico-U&tag=oneeyefpv-20), [ESP32-C5-WIFI6-KIT-N32R8-U](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT-N32R8-U&tag=oneeyefpv-20)). Pairs with the **`FPC-ANT`** or **`SMA-ANT`** case.
 
 ### Coax Connector Sizes for FPC and SMA Upgrades
 
 When ordering a dual-band (`2.4 / 5.8 GHz`) `SMA` bulkhead pigtail (`5 to 8 cm` `RG1.13` coax) or replacement FPC sticker antenna, match the board's receptacle diameter:
 
-| Connector Standard | Ring Diameter | Matching Boards |
-| :--- | :--- | :--- |
-| `U.FL` / `IPEX-1` (`MHF1`) | `2.0 mm` | `Seeed XIAO ESP32-C5`, `Waveshare ESP32-C5-Zero`, `Waveshare ESP32-C5-WIFI6-KIT (-U)` |
-| `IPEX-4` (`MHF4`) | `1.5 mm` | `Waveshare ESP32-C5-MINI-KIT (-U)`, `Waveshare ESP32-C5-Pico (-U)` |
+| Connector Standard | Ring Diameter | Matching Boards | Example Antennas |
+| :--- | :--- | :--- | :--- |
+| `U.FL` / `IPEX-1` (`MHF1`) | `2.0 mm` | [XIAO ESP32-C5](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20)<br/>[ESP32-C5-Zero](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20)<br/>[C5-WIFI6-KIT (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT-N32R8-U&tag=oneeyefpv-20) | [IPEX-1 FPC](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20)<br/>[U.FL SMA Whip](https://www.amazon.com/s?k=2.4GHz+5.8GHz+dual+band+SMA+antenna+U.FL+IPEX+pigtail&tag=oneeyefpv-20) |
+| `IPEX-4` (`MHF4`) | `1.5 mm` | [C5-MINI-KIT (-U)](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20)<br/>[C5-Pico (-U)](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico-U&tag=oneeyefpv-20) | [IPEX-4 FPC](https://www.amazon.com/s?k=2.4GHz+5.8GHz+MHF4+IPEX4+FPC+internal+antenna&tag=oneeyefpv-20)<br/>[IPEX-4 SMA Whip](https://www.amazon.com/s?k=2.4GHz+5.8GHz+dual+band+SMA+antenna+MHF4+IPEX4+pigtail&tag=oneeyefpv-20) |
 
 > [!IMPORTANT]
 > Always buy **dual-band `2.4 / 5.8 GHz`** (Wi-Fi 6) antennas and pigtails. Single-band `2.4 GHz` antennas attenuate `5.8 GHz` VTX gate crossings, and `5.8 GHz` FPV video antennas weaken `2.4 GHz` ESP-NOW and Bluetooth links.
