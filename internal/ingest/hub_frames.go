@@ -542,17 +542,20 @@ func (r *HubFrameDecoder) resolveSlotLocked(slot uint8) (uint8, uint64, bool) {
 
 const (
 	// maxSeqRunSamples bounds the sequence gap still bridged by the seq-predicted timeline
-	// (640 ms at 100 Hz); longer gaps re-seed from the arrival time.
+	// (640 ms at 100 Hz, 1.28 s at 50 Hz); longer gaps re-seed from the arrival time.
 	maxSeqRunSamples = 64
 	// staleSeqSamples: after this many sample intervals without a frame from a timer, its 8-bit
 	// sequence number may have wrapped half-way (128), so dedupe/timeline state is reset instead of
 	// silently dropping fresh samples as "old" (1 s at 100 Hz, 2 s at 50 Hz).
 	staleSeqSamples = 100
-	// lateToleranceUs: how late (USB batching, a busy browser main thread, radio retries) a frame may
-	// arrive and still be placed on the seq-predicted timeline rather than re-seeding from arrival.
+	// lateToleranceUs: minimum lateness before re-seeding from arrival (1 s at >=100 Hz; scaled up to
+	// staleSeqSamples*intervalUs at lower sweep rates such as 50 Hz BLE Hubs so buffered frames drain
+	// on their true capture grid instead of re-seeding early).
 	lateToleranceUs = 1_000_000
 	// earlyToleranceUs: how far ahead of arrival a prediction may drift before re-seeding.
 	earlyToleranceUs = 120_000
+	// clockResetThresholdUs: backward jump in arrival time indicating the engine/sim clock restarted.
+	clockResetThresholdUs = 5_000_000
 	// latencyWindowUs: the timeline is advanced by the smallest lateness seen over each window
 	// (the true offset: clock drift / sweep-rate mismatch), never by burst latency.
 	latencyWindowUs = 1_000_000
@@ -575,15 +578,34 @@ func (r *HubFrameDecoder) trackerLocked(timerID uint8, nowUs uint64) *tsTracker 
 }
 
 // expireStaleSeqLocked forgets a timer's sequence/timeline state when it has been silent long enough
-// for its 8-bit sequence counter to wrap past the dedupe window.
+// for its 8-bit sequence counter to wrap past the dedupe window. `lastTs` is preserved unless the
+// arrival clock restarted from zero so re-seeded samples never step backward in time.
 func (r *HubFrameDecoder) expireStaleSeqLocked(timerID uint8, intervalUs, nowUs uint64) {
-	if last, ok := r.lastArrival[timerID]; ok && nowUs > last && nowUs-last > staleSeqSamples*intervalUs {
-		r.appLog.Debugf("%s Resetting stale sequence timeline for timerID=%d after %d us silence", r.logTagLocked(), timerID, nowUs-last)
-		delete(r.hasSeq, timerID)
-		delete(r.lastTs, timerID)
-		delete(r.timelines, timerID)
+	if last, ok := r.lastArrival[timerID]; ok {
+		if last > clockResetThresholdUs && nowUs+clockResetThresholdUs < last {
+			delete(r.hasSeq, timerID)
+			delete(r.lastTs, timerID)
+			delete(r.timelines, timerID)
+		} else if nowUs > last && nowUs-last > staleSeqSamples*intervalUs {
+			r.appLog.Debugf("%s Resetting stale sequence timeline for timerID=%d after %d us silence", r.logTagLocked(), timerID, nowUs-last)
+			delete(r.hasSeq, timerID)
+			delete(r.timelines, timerID)
+		}
 	}
 	r.lastArrival[timerID] = nowUs
+}
+
+func clampMonotonicSampleTs(last uint64, hasLast bool, ts, rawTs, minStepUs uint64) uint64 {
+	if !hasLast || (last > clockResetThresholdUs && rawTs+clockResetThresholdUs < last) {
+		return ts
+	}
+	if minStepUs == 0 {
+		minStepUs = 1
+	}
+	if ts < last+minStepUs {
+		return last + minStepUs
+	}
+	return ts
 }
 
 // sampleTimestampLocked reconstructs a sample's capture time from its frame's arrival time
@@ -593,18 +615,26 @@ func (r *HubFrameDecoder) expireStaleSeqLocked(timerID uint8, intervalUs, nowUs 
 // the lower envelope of arrivals: consecutive samples are spaced exactly `seqDelta × interval`
 // (no bunching or stretching when frames arrive in bursts — 4-sample windows every 20 ms, a whole
 // USB read at once, a stalled main thread), a sample arriving *earlier* than predicted pulls the
-// timeline back toward its arrival (staying monotonic), and the smallest lateness seen over each
-// second is spread forward over the following samples (clock drift, sweep-rate mismatch).
+// timeline back toward its arrival (staying strictly monotonic), and the smallest lateness seen
+// over each second is spread forward over the following samples (clock drift, sweep-rate mismatch).
 func (r *HubFrameDecoder) sampleTimestampLocked(timerID uint8, hadPrev bool, seqDelta uint8, age int, intervalUs, nowUs uint64) uint64 {
 	ageUs := uint64(age) * intervalUs
 	rawTs := nowUs
 	if nowUs > ageUs {
 		rawTs = nowUs - ageUs
 	}
-	last, ok := r.lastTs[timerID]
-	if !ok || !hadPrev || seqDelta < 1 || int(seqDelta) > maxSeqRunSamples {
+	minResetStepUs := intervalUs / 8
+	if minResetStepUs == 0 {
+		minResetStepUs = 1
+	}
+	last, hasLast := r.lastTs[timerID]
+	if hasLast && last > clockResetThresholdUs && rawTs+clockResetThresholdUs < last {
 		delete(r.timelines, timerID)
 		return rawTs
+	}
+	if !hasLast || !hadPrev || seqDelta < 1 || int(seqDelta) > maxSeqRunSamples {
+		delete(r.timelines, timerID)
+		return clampMonotonicSampleTs(last, hasLast, rawTs, rawTs, minResetStepUs)
 	}
 	tr := r.trackerLocked(timerID, nowUs)
 	predicted := last + uint64(seqDelta)*intervalUs
@@ -612,20 +642,20 @@ func (r *HubFrameDecoder) sampleTimestampLocked(timerID uint8, hadPrev bool, seq
 		early := predicted - rawTs
 		if early > earlyToleranceUs {
 			delete(r.timelines, timerID)
-			return rawTs // timeline ran away (e.g. wrong sweep rate): re-seed
+			return clampMonotonicSampleTs(last, hasLast, rawTs, rawTs, minResetStepUs)
 		}
 		tr.pendingUs = 0
 		tr.minLateUs = 0
-		ts := rawTs
-		if minTs := last + intervalUs/2; ts < minTs {
-			ts = minTs // stay strictly monotonic
-		}
-		return ts
+		return clampMonotonicSampleTs(last, hasLast, rawTs, rawTs, intervalUs/2)
 	}
 	late := rawTs - predicted
-	if late > lateToleranceUs {
+	maxLateUs := uint64(lateToleranceUs)
+	if staleWinUs := staleSeqSamples * intervalUs; staleWinUs > maxLateUs {
+		maxLateUs = staleWinUs
+	}
+	if late > maxLateUs {
 		delete(r.timelines, timerID)
-		return rawTs
+		return clampMonotonicSampleTs(last, hasLast, rawTs, rawTs, minResetStepUs)
 	}
 	if late < tr.minLateUs {
 		tr.minLateUs = late
@@ -644,7 +674,7 @@ func (r *HubFrameDecoder) sampleTimestampLocked(timerID uint8, hadPrev bool, seq
 		ts += step
 		tr.pendingUs -= step
 	}
-	return ts
+	return clampMonotonicSampleTs(last, hasLast, ts, rawTs, 1)
 }
 
 // DecodePacket parses a binary packet and returns only the newly recovered frames in
@@ -740,12 +770,16 @@ func (r *HubFrameDecoder) DecodePacket(raw []byte, nowUs uint64) []domain.TimerT
 			return nil
 		}
 		r.expireStaleSeqLocked(timerID, intervalUs, nowUs)
-		if r.hasSeq[timerID] && !isNewerSeq(seq, r.seenSeq[timerID]) {
+		prevSeq := r.seenSeq[timerID]
+		hadPrev := r.hasSeq[timerID]
+		if hadPrev && !isNewerSeq(seq, prevSeq) {
 			r.mu.Unlock()
 			return nil
 		}
 		r.seenSeq[timerID] = seq
 		r.hasSeq[timerID] = true
+		sampleTs := r.sampleTimestampLocked(timerID, hadPrev, seq-prevSeq, 0, intervalUs, nowUs)
+		r.lastTs[timerID] = sampleTs
 		survey := r.survey
 		r.mu.Unlock()
 
@@ -763,7 +797,7 @@ func (r *HubFrameDecoder) DecodePacket(raw []byte, nowUs uint64) []domain.TimerT
 		return []domain.TimerTelemetryFrame{{
 			TimerID:       timerID,
 			SeqNum:        uint32(seq),
-			TimestampUs:   nowUs,
+			TimestampUs:   sampleTs,
 			RSSI:          rssi,
 			BatteryMv:     battMv,
 			NoiseFloorDbm: noiseFloor,

@@ -676,4 +676,40 @@ describe("state/calibration — Automatic RSSI Pass & Hysteresis Threshold Sugge
     expect(m1).toBe(m2);
     expect(m1).toHaveLength(2);
   });
+
+  it("keeps per-timer history sorted and playhead monotonic across BLE stalls", () => {
+    const store = makeStore({
+      timingHardwareMode: "slaprf_ble",
+      simulatorRunning: false,
+      gates: [makeGate(1)],
+    });
+
+    store.ingestTelemetry({
+      timerId: 1,
+      seqNum: 10,
+      timestampUs: 10_000_000,
+      rssi: [-85, -90, -90, -90],
+      batteryMv: 4100,
+      noiseFloorDbm: -92,
+    });
+    // Out-of-order older sample arriving in a burst must be inserted in chronological order
+    store.ingestTelemetry({
+      timerId: 1,
+      seqNum: 9,
+      timestampUs: 9_960_000,
+      rssi: [-84, -90, -90, -90],
+      batteryMv: 4100,
+      noiseFloorDbm: -92,
+    });
+    const hist = store.historyFor(1);
+    expect(hist.map((f) => f.timestampUs)).toEqual([9_960_000, 10_000_000]);
+
+    // Advance playhead slightly ahead of `latest` (within softCapUs), then simulate >500 ms BLE stall:
+    // smoothLatestTimestampUs must hold steady instead of snapping backward to `latest`.
+    (store as unknown as { _playheadUs: number; _lastPlayheadPerfMs: number; _lastIngestPerfMs: number })._playheadUs =
+      10_060_000;
+    (store as unknown as { _lastPlayheadPerfMs: number })._lastPlayheadPerfMs = performance.now() - 20;
+    (store as unknown as { _lastIngestPerfMs: number })._lastIngestPerfMs = performance.now() - 650;
+    expect(store.smoothLatestTimestampUs).toBeGreaterThanOrEqual(10_060_000);
+  });
 });

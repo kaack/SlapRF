@@ -1970,13 +1970,22 @@ export class AppStore {
     if (this._playheadUs > 0 && Math.abs(nowMs - this._lastPlayheadPerfMs) < 0.5) {
       return Math.round(this._playheadUs);
     }
-    // If no telemetry has arrived in the last 500 ms (e.g. simulator paused or timers powered off), hold steady.
-    if (this._lastIngestPerfMs === 0 || nowMs - this._lastIngestPerfMs > 500) {
-      this._playheadUs = latest;
-      this._lastPlayheadPerfMs = nowMs;
-      return latest;
-    }
     const speedMult = this._simulatorRunning ? Math.max(1, this._simState?.speedMultiplier || 1) : 1;
+    // If no telemetry has arrived yet (or in the last 500 ms — simulator paused, timers powered off, or BLE link stall),
+    // hold the playhead steady without snapping backward.
+    if (this._lastIngestPerfMs === 0 || nowMs - this._lastIngestPerfMs > 500) {
+      if (
+        this._lastIngestPerfMs === 0 ||
+        this._playheadUs === 0 ||
+        latest < this._playheadUs - 5_000_000 * speedMult
+      ) {
+        this._playheadUs = latest;
+      } else if (latest > this._playheadUs) {
+        this._playheadUs = latest;
+      }
+      this._lastPlayheadPerfMs = nowMs;
+      return Math.round(this._playheadUs);
+    }
     const wallDtUs = Math.max(0, Math.min(100_000, (nowMs - this._lastPlayheadPerfMs) * 1000));
     const dtUs = wallDtUs * speedMult;
     this._lastPlayheadPerfMs = nowMs;
@@ -1995,12 +2004,15 @@ export class AppStore {
           ? 230_000
           : 195_000;
     const targetUs = Math.max(0, streamClockUs - baseLookbackUs * speedMult);
+    const clockRestarted = latest < this._playheadUs - 5_000_000 * speedMult;
     if (
       this._playheadUs === 0 ||
-      latest < this._playheadUs - 2_000_000 * speedMult ||
+      clockRestarted ||
       Math.abs(targetUs - this._playheadUs) > 2_500_000 * speedMult
     ) {
-      this._playheadUs = Math.min(latest, targetUs);
+      const snapped = Math.min(latest, targetUs);
+      this._playheadUs =
+        this._playheadUs === 0 || clockRestarted ? snapped : Math.max(this._playheadUs, snapped);
       return Math.round(this._playheadUs);
     }
     // Advance monotonically at the active engine clock rate (`dtUs`), with a gentle PLL trim so
@@ -2459,20 +2471,31 @@ export class AppStore {
   }
 
   public ingestTelemetry(frame: TimerTelemetryFrame): void {
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const speedMult = this._simulatorRunning ? Math.max(1, this._simState?.speedMultiplier || 1) : 1;
     const hist = this.activeHistory;
     let buf = hist.get(frame.timerId);
     if (!buf) {
       buf = [];
       hist.set(frame.timerId, buf);
     }
-    buf.push(frame);
+    if (
+      buf.length > 0 &&
+      frame.timestampUs < buf[buf.length - 1].timestampUs &&
+      frame.timestampUs >= buf[buf.length - 1].timestampUs - 5_000_000 * speedMult
+    ) {
+      let ins = buf.length - 1;
+      while (ins > 0 && buf[ins - 1].timestampUs > frame.timestampUs) {
+        ins--;
+      }
+      buf.splice(ins, 0, frame);
+    } else {
+      buf.push(frame);
+    }
     this._ingestCount = (this._ingestCount + 1) | 0;
     if (buf.length > HISTORY_SAMPLES + HISTORY_TRIM_SLACK || (this._ingestCount & 1023) === 0) {
       this.trimHistory(buf);
     }
-
-    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const speedMult = this._simulatorRunning ? Math.max(1, this._simState?.speedMultiplier || 1) : 1;
     if (
       this._latestTelemetryTimestampUs > 0 &&
       frame.timestampUs < this._latestTelemetryTimestampUs - 5_000_000 * speedMult

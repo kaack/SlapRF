@@ -106,3 +106,55 @@ func TestEarlyArrivalPullsTimelineBack(t *testing.T) {
 		t.Fatalf("timeline not pulled back to on-time arrivals: stamped %d, arrived %d", last.TimestampUs, arrival)
 	}
 }
+
+// Reproduces weak-signal 50 Hz BLE Hub stalls where s_tx_sb buffers 1.5-2.6 s of 4-sample windows
+// and flushes them in a 3 ms GATT burst (plus mid-stream CRC resync sequence jumps): reconstructed
+// timestamps must never sawtooth or step backward in time.
+func TestBleStallBacklogFlushStaysStrictlyMonotonic(t *testing.T) {
+	eng := tracker.NewRealEngine()
+	rx := NewHubFrameDecoder(eng)
+	rx.IngestPacket(EncodeHelloFrame(1, 1, 0x4F91C6A9, 50, "H1"), 0)
+
+	var got []domain.TimerTelemetryFrame
+	seq := 3
+	nowUs := uint64(1_000_000)
+
+	// Normal 50 Hz steady state (4-sample window every 80 ms = 4 sweeps).
+	for step := 0; step < 10; step++ {
+		got = append(got, rx.DecodePacket(windowAt(1, seq), nowUs)...)
+		seq += 4
+		nowUs += 80_000
+	}
+
+	// Phase 1: 1.52 s BLE radio stall (19 windows = 76 sweeps buffered on Hub, delivered together).
+	var stallBurst1 [][]byte
+	for step := 0; step < 19; step++ {
+		stallBurst1 = append(stallBurst1, windowAt(1, seq))
+		seq += 4
+		nowUs += 80_000
+	}
+	for _, pkt := range stallBurst1 {
+		got = append(got, rx.DecodePacket(pkt, nowUs)...)
+	}
+
+	// Phase 2: 2.64 s BLE radio stall (> 2.0 s staleSeqSamples*intervalUs), followed by 15 queued
+	// windows flushing in 3 ms plus a 70-sample sequence jump from a dropped MTU chunk.
+	nowUs += 2_640_000
+	seq += 132
+	for step := 0; step < 15; step++ {
+		got = append(got, rx.DecodePacket(windowAt(1, seq), nowUs+uint64(step)*200)...)
+		seq += 4
+	}
+	seq += 70 // > maxSeqRunSamples gap right at the same burst timestamp
+	got = append(got, rx.DecodePacket(windowAt(1, seq), nowUs+3_500)...)
+
+	if len(got) < 150 {
+		t.Fatalf("expected >=150 decoded samples across stall bursts, got %d", len(got))
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i].TimestampUs <= got[i-1].TimestampUs {
+			t.Fatalf("sample %d went backward in time: %d <= %d (seq %d -> %d)",
+				i, got[i].TimestampUs, got[i-1].TimestampUs, got[i-1].SeqNum, got[i].SeqNum)
+		}
+	}
+}
