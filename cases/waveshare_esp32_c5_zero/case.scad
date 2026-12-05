@@ -147,6 +147,13 @@ module base() {
         translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_f+0.2) rrect2d(usb_shell_w+0.9, usb_shell_h+0.9, 0.8);
         translate([out_w/2, -0.1, usb_cz]) rotate([-90, 0, 0]) linear_extrude(0.45) slot2d(11.4, 5.2);
+        // Accessory mount side-wall V-grooves ("ceramic" variant: 0.50 mm deep at z = 1.85 mm, 44 deg supportless)
+        if (is_ceramic) both_sides() hull() {
+            extrude_y(2.50, out_l - 2.50)
+                polygon([[-0.05, 1.85 - 0.57], [0.50, 1.85], [-0.05, 1.85 + 0.57]]);
+            extrude_y(2.00, out_l - 2.00)
+                polygon([[-0.05, 1.85 - 0.08], [0.02, 1.85], [-0.05, 1.85 + 0.08]]);
+        }
         // Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, 100% inside the base below rb!)
         if (is_sma) {
             translate([out_w/2, out_l - sma_web - 0.1, sma_cz]) rotate([-90, 0, 0])

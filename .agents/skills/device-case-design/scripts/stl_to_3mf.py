@@ -68,6 +68,7 @@ def main():
     ap.add_argument("-o", "--output", required=True, help="output .3mf path")
     ap.add_argument("--plate", type=float, default=256.0, help="square plate size in mm (Bambu X1/P1 = 256)")
     ap.add_argument("--gap", type=float, default=6.0, help="gap between objects in mm")
+    ap.add_argument("--cols", type=int, default=0, help="optional max columns per row on build plate (0 = single row)")
     ap.add_argument("--keep-coords", action="store_true", help="preserve exact CAD coordinates (for assembly viewer)")
     ap.add_argument("items", nargs="+", help="STL files, each optionally preceded by --name NAME")
     # allow interleaved --name NAME file.stl pairs
@@ -102,25 +103,37 @@ def main():
     if not meshes:
         sys.exit("error: no non-empty STL meshes provided")
 
-    total_w = sum(b[1][0] - b[0][0] for _, _, _, b in meshes) + args.gap * (len(meshes) - 1)
-    max_d = max(b[1][1] - b[0][1] for _, _, _, b in meshes)
-    if not args.keep_coords and (total_w > args.plate or max_d > args.plate):
-        print(f"warning: layout {total_w:.1f} x {max_d:.1f} mm exceeds {args.plate} mm plate", file=sys.stderr)
-    cursor = args.plate / 2 - total_w / 2
+    if args.keep_coords:
+        placements = [(0.0, 0.0)] * len(meshes)
+    else:
+        cols = args.cols if args.cols > 0 else len(meshes)
+        rows = [meshes[r : r + cols] for r in range(0, len(meshes), cols)]
+        row_ws = [sum(b[1][0] - b[0][0] for _, _, _, b in row) + args.gap * (len(row) - 1) for row in rows]
+        row_hs = [max(b[1][1] - b[0][1] for _, _, _, b in row) for row in rows]
+        total_w = max(row_ws)
+        total_h = sum(row_hs) + args.gap * (len(rows) - 1)
+        if total_w > args.plate or total_h > args.plate:
+            print(f"warning: layout {total_w:.1f} x {total_h:.1f} mm exceeds {args.plate} mm plate", file=sys.stderr)
+        placements = []
+        y_cursor = args.plate / 2 - total_h / 2
+        for row, rw, rh in zip(rows, row_ws, row_hs):
+            x_cursor = args.plate / 2 - rw / 2
+            for _, _, _, (lo, hi) in row:
+                w_obj = hi[0] - lo[0]
+                h_obj = hi[1] - lo[1]
+                placements.append((x_cursor, y_cursor + (rh - h_obj) / 2))
+                x_cursor += w_obj + args.gap
+            y_cursor += rh + args.gap
 
     objects, items = [], []
-    for oid, (name, verts, faces, (lo, hi)) in enumerate(meshes, start=1):
+    for oid, ((name, verts, faces, (lo, hi)), (tx, ty)) in enumerate(zip(meshes, placements), start=1):
         if args.keep_coords:
             vx = "\n".join(f'     <vertex x="{x:.5f}" y="{y:.5f}" z="{z:.5f}"/>' for x, y, z in verts)
-            tx, ty = 0.0, 0.0
         else:
             # move mesh so its bbox min sits at origin; placement goes in the build transform
             vx = "\n".join(
                 f'     <vertex x="{x - lo[0]:.5f}" y="{y - lo[1]:.5f}" z="{z - lo[2]:.5f}"/>' for x, y, z in verts
             )
-            tx = cursor
-            ty = args.plate / 2 - (hi[1] - lo[1]) / 2
-            cursor += (hi[0] - lo[0]) + args.gap
         tr = "\n".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in faces)
         objects.append(
             f'  <object id="{oid}" name="{escape(name)}" type="model">\n   <mesh>\n    <vertices>\n{vx}\n'
