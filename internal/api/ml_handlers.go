@@ -40,13 +40,8 @@ func (s *Server) handleGetPracticeSessionTrace(w http.ResponseWriter, r *http.Re
 	}
 
 	rssiCount := domain.MaxPilotSlots
-	for _, sp := range sess.Pilots {
-		if sp.SlotIndex > rssiCount {
-			rssiCount = sp.SlotIndex
-		}
-	}
-	if pc := eng.PilotCount(); pc > rssiCount {
-		rssiCount = pc
+	if needed := eng.PilotCount() + len(sess.Pilots); needed > rssiCount {
+		rssiCount = needed
 	}
 	if rssiCount > domain.MaxPilotPoolSize {
 		rssiCount = domain.MaxPilotPoolSize

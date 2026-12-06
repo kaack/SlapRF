@@ -361,8 +361,16 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 }
 
 // ToTelemetryFrames expands compact `Sample` records back into full `domain.TimerTelemetryFrame`
-// items suitable for replaying historical sessions in `AppStore` / `PilotRssiChart`.
+// items using default `slotIdx - 1` array positions.
 func ToTelemetryFrames(samples []Sample) []domain.TimerTelemetryFrame {
+	return ToTelemetryFramesWithSlotMap(samples, nil)
+}
+
+// ToTelemetryFramesWithSlotMap expands compact `Sample` records back into full
+// `domain.TimerTelemetryFrame` items, placing each pilot's RSSI at `slotToPos[slotIdx]` so saved
+// `.rfbin` traces match `Engine.IngestTelemetryFrame` and `PilotRssiChart` (`store.pilots.indexOf`)
+// even when earlier pilots were deleted and remaining pilots have `SlotIndex > pos + 1`.
+func ToTelemetryFramesWithSlotMap(samples []Sample, slotToPos map[uint8]int) []domain.TimerTelemetryFrame {
 	out := make([]domain.TimerTelemetryFrame, len(samples))
 	for i, s := range samples {
 		var rssi [domain.MaxPilotPoolSize]float32
@@ -370,8 +378,19 @@ func ToTelemetryFrames(samples []Sample) []domain.TimerTelemetryFrame {
 			rssi[j] = -127.0
 		}
 		for k, slotIdx := range s.SlotIndices {
-			if slotIdx >= 1 && int(slotIdx) <= domain.MaxPilotPoolSize && k < len(s.RSSIDbm) {
-				rssi[slotIdx-1] = s.RSSIDbm[k]
+			if k >= len(s.RSSIDbm) || slotIdx < 1 {
+				continue
+			}
+			pos := int(slotIdx) - 1
+			if slotToPos != nil {
+				mapped, ok := slotToPos[slotIdx]
+				if !ok {
+					continue
+				}
+				pos = mapped
+			}
+			if pos >= 0 && pos < domain.MaxPilotPoolSize {
+				rssi[pos] = s.RSSIDbm[k]
 			}
 		}
 		out[i] = domain.TimerTelemetryFrame{

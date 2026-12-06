@@ -113,6 +113,32 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 		cp := clonePracticeSession(*found)
 		sessSnap = &cp
 	}
+	slotToPos := make(map[uint8]int, len(e.pilots)+8)
+	nextPos := 0
+	for idx, p := range e.pilots {
+		if idx >= domain.MaxPilotPoolSize {
+			break
+		}
+		nextPos = idx + 1
+		if p.SlotIndex >= 1 && p.SlotIndex <= 255 {
+			slotToPos[uint8(p.SlotIndex)] = idx
+		}
+	}
+	if sessSnap != nil {
+		for _, sp := range sessSnap.Pilots {
+			if nextPos >= domain.MaxPilotPoolSize {
+				break
+			}
+			if sp.SlotIndex < 1 || sp.SlotIndex > 255 {
+				continue
+			}
+			key := uint8(sp.SlotIndex)
+			if _, exists := slotToPos[key]; !exists {
+				slotToPos[key] = nextPos
+				nextPos++
+			}
+		}
+	}
 	e.mu.RUnlock()
 	if ts == nil {
 		return nil, nil
@@ -136,7 +162,7 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 	if len(samples) > 80_000 && sessSnap != nil {
 		samples = compactIdleBenchSamples(*sessSnap, samples)
 	}
-	return tracestore.ToTelemetryFrames(samples), nil
+	return tracestore.ToTelemetryFramesWithSlotMap(samples, slotToPos), nil
 }
 
 func smoothPracticeTraceSamples(samples []tracestore.Sample) {
@@ -735,7 +761,7 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 	}
 
 	for _, sp := range sess.Pilots {
-		if sp.SlotIndex < 1 || sp.SlotIndex > domain.MaxPilotPoolSize || sp.Channel == 0 {
+		if sp.SlotIndex < 1 || sp.SlotIndex > 255 || sp.Channel == 0 {
 			continue
 		}
 		pos := e.pilotPosLocked(sp.SlotIndex)
@@ -755,7 +781,7 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 	if len(slots) == 0 {
 		for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
 			p := e.pilots[i]
-			if p.Enabled && p.Channel > 0 && p.SlotIndex >= 1 && p.SlotIndex <= domain.MaxPilotPoolSize {
+			if p.Enabled && p.Channel > 0 && p.SlotIndex >= 1 && p.SlotIndex <= 255 {
 				r := rawRSSI[i]
 				slots = append(slots, uint8(p.SlotIndex))
 				rssis = append(rssis, r)

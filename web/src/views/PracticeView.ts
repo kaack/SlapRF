@@ -665,9 +665,16 @@ export class PracticeView extends Component {
       dirEl.style.display = "none";
       wsEl.style.display = "";
       const selSess = this.store.selectedPracticeSession;
+      const needsTraceOnTab =
+        this.mobilePracticeTab === "review" ||
+        this.mobilePracticeTab === "signals" ||
+        this.mobilePracticeTab === "ai";
       if (
         selSess &&
-        (!selSess.active || !this.store.hasSessionTrace(selSess.sessionId)) &&
+        (!selSess.active ||
+          needsTraceOnTab ||
+          !this.store.hasSessionTrace(selSess.sessionId) ||
+          !this.store.liveHistoryCoversSessionEvents(selSess)) &&
         this.store.sessionTraceNeedsRefresh(selSess)
       ) {
         void this.api
@@ -3649,15 +3656,17 @@ export class PracticeView extends Component {
       host.innerHTML = "";
       return;
     }
+    let created = false;
     if (!this.practiceReviewView || !this.practiceReviewEl) {
       this.practiceReviewEl = document.createElement("div");
       this.practiceReviewEl.className = "rc-review-embedded";
       this.practiceReviewView = new PracticeReviewTab(this.practiceReviewEl, this.store, this.api);
+      created = true;
     }
     if (this.practiceReviewEl.parentElement !== host) {
       host.appendChild(this.practiceReviewEl);
     }
-    if (force) {
+    if (force || created) {
       this.practiceReviewView.onActivate();
     }
   }

@@ -194,6 +194,7 @@ export interface ScopedStoreOverrides {
   breaks?: () => import("../types/models").PracticeBreakMark[];
   filtered?: () => FilteredDetection[];
   summaries?: () => PilotTrackSummary[];
+  pilots?: () => PilotSlot[];
   enabledPilots?: () => PilotSlot[];
   pilot?: (slotIndex: number) => PilotSlot | undefined;
   selectedPilot?: () => number;
@@ -470,6 +471,7 @@ export class AppStore {
     {
       byGate: Map<number, TimerTelemetryFrame[]>;
       maxTsUs: number;
+      sampleCount: number;
       fetchedEventMaxUs: number;
       mergedLiveByGate?: Map<
         number,
@@ -644,9 +646,33 @@ export class AppStore {
   }
 
   /**
+   * Returns true when the live WebSocket ring buffer continuously covers `sess`'s latest recorded
+   * crossing/lap after any cached `.rfbin` trace (false if the screen/WebView was suspended mid-pack).
+   */
+  public liveHistoryCoversSessionEvents(sess: PracticeSession | undefined | null): boolean {
+    if (!sess || !sess.active) return false;
+    const eventMaxUs = this.sessionRecordedMaxEventTsUs(sess);
+    if (eventMaxUs <= 0) return true;
+    const cachedMaxUs = this.sessionTraces.get(sess.sessionId)?.maxTsUs ?? 0;
+    if (cachedMaxUs >= eventMaxUs) return true;
+    const nodes = this.practiceSessionNodes(sess).nodes;
+    if (nodes.length === 0) return false;
+    for (let i = 0; i < nodes.length; i++) {
+      const live = this.historyFor(nodes[i].gateId);
+      if (live.length === 0) continue;
+      const firstLiveUs = live[0].timestampUs;
+      const lastLiveUs = live[live.length - 1].timestampUs;
+      if (lastLiveUs >= eventMaxUs && (cachedMaxUs === 0 ? firstLiveUs <= eventMaxUs - 2_000_000 : firstLiveUs <= cachedMaxUs + 1_000_000)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns true when `sess` has recorded telemetry/laps/crossings that are not yet present in
    * `this.sessionTraces` (including when an empty trace was cached before `action=start` and the
-   * session was later flown and paused).
+   * session was later flown, or when the mobile WebView missed frames while locked in a pocket).
    */
   public sessionTraceNeedsRefresh(sess: PracticeSession | undefined | null): boolean {
     if (!sess || !sess.sessionId) return false;
@@ -657,8 +683,13 @@ export class AppStore {
     if (!cached) {
       return hasRecordedData;
     }
-    if (eventMaxUs > cached.maxTsUs && eventMaxUs > cached.fetchedEventMaxUs) {
-      return true;
+    if (eventMaxUs > cached.maxTsUs) {
+      if (
+        eventMaxUs > cached.fetchedEventMaxUs ||
+        Boolean(sess.traceSampleCount && sess.traceSampleCount > cached.sampleCount)
+      ) {
+        return true;
+      }
     }
     if (
       cached.maxTsUs <= 0 &&
@@ -768,7 +799,12 @@ export class AppStore {
     }
     const matchingSess = (this._practiceState.sessions ?? []).find((s) => s.sessionId === sessionId);
     const fetchedEventMaxUs = this.sessionRecordedMaxEventTsUs(matchingSess);
-    this.sessionTraces.set(sessionId, { byGate, maxTsUs, fetchedEventMaxUs });
+    this.sessionTraces.set(sessionId, {
+      byGate,
+      maxTsUs,
+      sampleCount: frames.length,
+      fetchedEventMaxUs,
+    });
     // Evict oldest cached traces beyond 16 sessions in browser RAM
     if (this.sessionTraces.size > 16) {
       const firstKey = this.sessionTraces.keys().next().value;
@@ -1566,6 +1602,9 @@ export class AppStore {
     if (overrides.summaries) {
       props.summaries = { get: overrides.summaries, enumerable: true };
     }
+    if (overrides.pilots) {
+      props.pilots = { get: overrides.pilots, enumerable: true };
+    }
     if (overrides.enabledPilots) {
       props.enabledPilots = { get: overrides.enabledPilots, enumerable: true };
     }
@@ -1584,11 +1623,63 @@ export class AppStore {
     this.emit("selection");
   }
 
+  private buildPracticeSessionPilotsResolver(
+    getSession: () => PracticeSession | null | undefined
+  ): () => PilotSlot[] {
+    let cachedBaseRef: PilotSlot[] | null = null;
+    let cachedSessRef: PracticeSession | null | undefined = undefined;
+    let cachedReviewPilots: PilotSlot[] = [];
+    return (): PilotSlot[] => {
+      const sess = getSession();
+      if (this._pilots === cachedBaseRef && sess === cachedSessRef) {
+        return cachedReviewPilots;
+      }
+      cachedBaseRef = this._pilots;
+      cachedSessRef = sess;
+      if (!sess || !Array.isArray(sess.pilots) || sess.pilots.length === 0) {
+        cachedReviewPilots = this._pilots;
+        return cachedReviewPilots;
+      }
+      const existingSlots = new Set<number>();
+      for (let i = 0; i < this._pilots.length; i++) {
+        existingSlots.add(this._pilots[i].slotIndex);
+      }
+      const missing: PilotSlot[] = [];
+      for (const sp of sess.pilots) {
+        if (existingSlots.has(sp.slotIndex)) continue;
+        existingSlots.add(sp.slotIndex);
+        missing.push({
+          slotIndex: sp.slotIndex,
+          callsign: sp.callsign || `Pilot ${sp.slotIndex}`,
+          phoneticName: sp.phoneticName ?? "",
+          enabled: true,
+          band: sp.band || 1,
+          channel: sp.channel,
+          frequencyMhz: sp.frequencyMhz || 0,
+          enterThreshold: -58,
+          exitThreshold: -66,
+          laprfThreshold: 800,
+          rhEnterThreshold: 95,
+          rhExitThreshold: 70,
+          attenuationGain: 59,
+          color: sp.color || "#38bdf8",
+        });
+      }
+      cachedReviewPilots = missing.length > 0 ? this._pilots.concat(missing) : this._pilots;
+      return cachedReviewPilots;
+    };
+  }
+
   /** Scoped store view for Practice workspace views (`Overview`, `Laps`, `Trends`, `Signals`). */
   public forPracticeWorkspace(): AppStore {
+    const resolveWorkspacePilots = this.buildPracticeSessionPilotsResolver(
+      () => this.selectedPracticeSession
+    );
     return this.createScopedView({
       nodes: () => this.practiceSessionNodes(this.selectedPracticeSession),
       rules: () => this.practiceSessionRules(this.selectedPracticeSession),
+      pilots: () => resolveWorkspacePilots(),
+      pilot: (slotIndex: number) => resolveWorkspacePilots().find((p) => p.slotIndex === slotIndex),
       historyFor: (gateId: number) => {
         const sess = this.selectedPracticeSession;
         if (sess) {
@@ -1621,6 +1712,8 @@ export class AppStore {
 
   /** Scoped store view for reviewing & editing a specific Practice session's `.rfbin` trace (`Review` / `AI Training`). */
   public forPracticeSessionReview(getSession: () => PracticeSession | null | undefined): AppStore {
+    const resolveReviewPilots = this.buildPracticeSessionPilotsResolver(getSession);
+
     return this.createScopedView({
       nodes: () => {
         const res = this.practiceSessionNodes(getSession() ?? undefined);
@@ -1633,6 +1726,8 @@ export class AppStore {
       breaks: () => getSession()?.breaks ?? [],
       filtered: () => getSession()?.filtered ?? [],
       summaries: () => getSession()?.summaries ?? [],
+      pilots: () => resolveReviewPilots(),
+      pilot: (slotIndex: number) => resolveReviewPilots().find((p) => p.slotIndex === slotIndex),
       enabledPilots: () => {
         const sess = getSession();
         if (!sess) return [];

@@ -1185,17 +1185,25 @@ export class ApiClient {
     this.transport.pushHubChannels();
   }
 
-  private readonly pendingTraceFetches = new Set<string>();
+  private readonly pendingTraceFetches = new Map<string, Promise<void>>();
 
-  /** Loads and caches a stopped PracticeSession's `.rfbin` trace for interactive Signals replay. */
+  /** Loads and caches a PracticeSession's `.rfbin` trace for interactive Signals / Review replay. */
   public async ensurePracticeSessionTrace(sessionId: string, force = false): Promise<void> {
     const clean = (sessionId || "").trim();
     if (!clean) return;
-    if (!force && (this.store.hasSessionTrace(clean) || this.pendingTraceFetches.has(clean))) {
+    const inflight = this.pendingTraceFetches.get(clean);
+    if (inflight) {
+      await inflight;
+      if (!force) return;
+      const sess = this.store.practiceSessions.find((s) => s.sessionId === clean);
+      if (!this.store.sessionTraceNeedsRefresh(sess)) {
+        return;
+      }
+    } else if (!force && this.store.hasSessionTrace(clean)) {
       return;
     }
-    this.pendingTraceFetches.add(clean);
-    try {
+
+    const run = (async () => {
       const resp = await this.transport.request<SessionTraceResponse>(
         "GET",
         `/v1/practice/sessions/${encodeURIComponent(clean)}/trace`
@@ -1214,8 +1222,14 @@ export class ApiClient {
         }
       }
       this.store.setSessionTrace(clean, frames);
+    })();
+    this.pendingTraceFetches.set(clean, run);
+    try {
+      await run;
     } finally {
-      this.pendingTraceFetches.delete(clean);
+      if (this.pendingTraceFetches.get(clean) === run) {
+        this.pendingTraceFetches.delete(clean);
+      }
     }
   }
 
