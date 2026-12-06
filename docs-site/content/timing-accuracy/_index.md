@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` high-speed camera crossings.
+How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` slow-motion phone camera crossings.
 
 {{< cards >}}
   {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}

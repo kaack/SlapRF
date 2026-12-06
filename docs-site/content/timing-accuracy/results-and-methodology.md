@@ -6,7 +6,7 @@ aliases:
   - /hardware/timing-accuracy/
 ---
 
-This page shows how SlapRF timing accuracy is verified. The app includes an optional **GateCam** mode that uses a `240 FPS` high-speed camera to capture visual gate crossings alongside `5.8 GHz` RF crossings and compare them against each other.
+This page shows how SlapRF timing accuracy is verified. The Android app includes an optional **GateCam** mode that uses your phone's built-in `240 FPS` slow-motion camera to capture visual gate crossings alongside `5.8 GHz` RF crossings and compare them against each other.
 
 {{< themed-image light="/images/gatecam-setup.jpg" dark="/images/gatecam-setup-dark.jpg" alt="GateCam 240 FPS Optical Verification Setup" >}}
 
