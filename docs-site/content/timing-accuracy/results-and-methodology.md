@@ -18,17 +18,17 @@ Open [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) to play back 
 
 ## Methodology
 
-On any single pass <var>k</var>, the difference between the RF peak timestamp (<span class="doc-math-inline"><var>t</var><sub>RF</sub></span>) and the rolling-shutter-compensated camera crossing timestamp (<span class="doc-math-inline"><var>t</var><sub>Cam</sub></span>) includes a constant geometric offset (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) if the camera sightline sits slightly ahead of or behind the antenna's RF lobe center:
+On any single pass <var>k</var>, the difference between the RF peak timestamp (<span class="doc-math-inline"><var>t</var><sub>RF</sub></span>) and the camera crossing timestamp (<span class="doc-math-inline"><var>t</var><sub>Cam</sub></span>) combines three terms: any constant clock offset (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span>), any static alignment offset between the camera sightline and the antenna's RF lobe center (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>), and the random pass-to-pass timing jitter on that pass (<span class="doc-math-inline"><var>jitter</var>[<var>k</var>]</span>):
 
 <div class="doc-math-block not-prose">
-  <span class="doc-math-expr"><var>t</var><sub>RF</sub>[<var>k</var>] &minus; <var>t</var><sub>Cam</sub>[<var>k</var>] = <var>b</var><sub>clock</sub> + <var>b</var><sub>geom</sub> + <var>e</var>[<var>k</var>]</span>
+  <span class="doc-math-expr"><var>t</var><sub>RF</sub>[<var>k</var>] &minus; <var>t</var><sub>Cam</sub>[<var>k</var>] = <var>b</var><sub>clock</sub> + <var>b</var><sub>geom</sub> + <var>jitter</var>[<var>k</var>]</span>
   <span class="doc-math-tag">Single-crossing offset</span>
 </div>
 
-When one pilot flies consecutive passes <var>k</var> &minus; 1 and <var>k</var> through the same Start/Finish gate, both the constant clock offset (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span>) and the static tripod-to-antenna offset (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) cancel out:
+When one pilot flies consecutive passes <var>k</var> &minus; 1 and <var>k</var> through the same Start/Finish gate, both constant offsets (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span> and <span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) cancel out, leaving only the pass-to-pass jitter:
 
 <div class="doc-math-block not-prose">
-  <span class="doc-math-expr">&Delta;<var>Lap</var>[<var>k</var>] = <var>Lap</var><sub>RF</sub>[<var>k</var>] &minus; <var>Lap</var><sub>Cam</sub>[<var>k</var>] = <var>e</var>[<var>k</var>] &minus; <var>e</var>[<var>k</var> &minus; 1]</span>
+  <span class="doc-math-expr">&Delta;<var>Lap</var>[<var>k</var>] = <var>Lap</var><sub>RF</sub>[<var>k</var>] &minus; <var>Lap</var><sub>Cam</sub>[<var>k</var>] = <var>jitter</var>[<var>k</var>] &minus; <var>jitter</var>[<var>k</var> &minus; 1]</span>
   <span class="doc-math-tag">Lap-error cancellation</span>
 </div>
 
