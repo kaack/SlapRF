@@ -29,6 +29,7 @@ import {
   subscribeConnectionLost,
 } from "./services/capabilities";
 import { enginePersistence } from "./services/engine_persistence";
+import { sharedGateCamService } from "./services/gatecam_service";
 import { sharedLapRFLink } from "./services/laprf_hardware_link";
 import { sharedLapRFEmulatorRelay } from "./services/laprf_emulator_relay";
 import { installOffline } from "./services/offline";
@@ -478,6 +479,7 @@ async function bootstrap(): Promise<void> {
   sharedRHLink.subscribe(() => void api.pollStatusNow().catch(() => undefined));
   sharedFPVGateLink.subscribe(() => void api.pollStatusNow().catch(() => undefined));
   sharedLapRFEmulatorRelay.start();
+  sharedGateCamService.start();
 
   const initialLost = connectionLostSnapshot();
   if (initialLost.lost) {

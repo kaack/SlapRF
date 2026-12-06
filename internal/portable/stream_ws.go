@@ -12,6 +12,7 @@ import (
 	"slaprf/internal/api"
 	"slaprf/internal/applog"
 	"slaprf/internal/domain"
+	"slaprf/internal/gatecam"
 	"slaprf/internal/tracker"
 )
 
@@ -113,6 +114,9 @@ func (f *engineStreamForwarder) OnTelemetryFrame(frame domain.TimerTelemetryFram
 	if f.allow != nil && !f.allow() {
 		return
 	}
+	if f.hub.gatecam != nil {
+		f.hub.gatecam.IngestTelemetryDirect(frame)
+	}
 	if !f.hub.hasClients() {
 		return
 	}
@@ -138,6 +142,9 @@ func (f *engineStreamForwarder) OnGateCrossing(ev domain.GateCrossingEvent) {
 		} else {
 			f.appLog.Debugf("%s[Crossing] %s (slot=%d) crossed gate #%d %q (peak=%.1f dBm, hold=%.0f ms, eventId=%d)",
 				pfx, ev.Callsign, ev.SlotIndex, ev.GateID, ev.GateName, ev.PeakRSSIDbm, ev.HoldMs, ev.EventID)
+		}
+		if f.hub.gatecam != nil {
+			f.hub.gatecam.IngestCrossingDirect(ev)
 		}
 	}
 	f.sendJSON("crossing", ev)
@@ -210,17 +217,19 @@ func (f *engineStreamForwarder) OnMLUpdated(status domain.MLStatus) {
 }
 
 type streamHub struct {
-	mu      sync.RWMutex
-	clients map[*wsStreamClient]struct{}
-	simFwd  *engineStreamForwarder
-	realFwd *engineStreamForwarder
-	stopCh  chan struct{}
+	mu       sync.RWMutex
+	clients  map[*wsStreamClient]struct{}
+	simFwd   *engineStreamForwarder
+	realFwd  *engineStreamForwarder
+	gatecam  *gatecam.Server
+	stopCh   chan struct{}
 	stopOnce sync.Once
 }
 
-func newStreamHub(simEngine, realEngine *tracker.Engine, isSim func() bool, appLog *applog.Logger) *streamHub {
+func newStreamHub(simEngine, realEngine *tracker.Engine, isSim func() bool, appLog *applog.Logger, gc *gatecam.Server) *streamHub {
 	h := &streamHub{
 		clients: make(map[*wsStreamClient]struct{}),
+		gatecam: gc,
 		stopCh:  make(chan struct{}),
 	}
 	h.simFwd = newEngineStreamForwarder(h, simEngine, appLog, true, isSim)

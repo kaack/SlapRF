@@ -6,6 +6,7 @@ export type RouteId =
   | "races"
   | "pilot"
   | "pilots"
+  | "gatecam"
   | "laprf-emulator"
   | "sim"
   | "network"
@@ -407,6 +408,7 @@ export interface RouteMeta {
   subtitle: string;
   icon: () => string;
   simOnly?: boolean;
+  gatecamOnly?: boolean;
   laprfEmulatorOnly?: boolean;
   poeBridgeOnly?: boolean;
   hiddenFromNav?: boolean;
@@ -434,6 +436,14 @@ export const ROUTES: RouteMeta[] = [
     title: "Pilots",
     subtitle: "Master directory of known pilots, phonetic callouts, default channels, and RF thresholds",
     icon: () => icons.pilot(20),
+  },
+  {
+    id: "gatecam",
+    label: "GateCam",
+    title: "GateCam",
+    subtitle: "High-speed optical start-gate verification, trajectory tracking, and synchronized RF-vs-video accuracy",
+    icon: () => icons.camera(20),
+    gatecamOnly: true,
   },
   {
     id: "pilot",

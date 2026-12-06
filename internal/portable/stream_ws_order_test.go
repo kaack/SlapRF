@@ -47,7 +47,7 @@ func TestStreamForwarderNeverRevertsFinishedHeat(t *testing.T) {
 	eng.Subscribe(slowSub)
 
 	realEng := tracker.NewEngine()
-	hub := newStreamHub(eng, realEng, func() bool { return true }, applog.New(applog.Options{Level: applog.LevelError}))
+	hub := newStreamHub(eng, realEng, func() bool { return true }, applog.New(applog.Options{Level: applog.LevelError}), nil)
 	defer hub.close()
 
 	cl := &wsStreamClient{ch: make(chan wsStreamMsg, 256)}

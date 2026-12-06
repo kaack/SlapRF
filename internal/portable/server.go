@@ -27,6 +27,7 @@ import (
 	"slaprf/internal/applog"
 	"slaprf/internal/domain"
 	"slaprf/internal/firmware"
+	"slaprf/internal/gatecam"
 	"slaprf/internal/ingest"
 	"slaprf/internal/laprf"
 	"slaprf/internal/ml"
@@ -99,12 +100,14 @@ type Config struct {
 	AppLog          *applog.Logger
 	LogPath         string // Optional rolling log file path; defaults to slaprf.log next to DBPath
 	LogLevel        string // Optional initial log level: trace, debug, info, warn, error
-	USBOpenPort     firmware.SerialOpener
-	USBListPorts    serialport.Lister
-	BLEOpenPort     firmware.SerialOpener
-	BLEListPorts    serialport.Lister
-	DisableUSB      bool // When true (e.g. native iOS/iPadOS host), reports nativeUsb=false and omits direct USB serial links
-	DisableAuth     bool // When true (-no-auth), clears persisted Basic Auth on startup
+	USBOpenPort      firmware.SerialOpener
+	USBListPorts     serialport.Lister
+	BLEOpenPort      firmware.SerialOpener
+	BLEListPorts     serialport.Lister
+	GateCamCamera    gatecam.CameraProvider // Optional native Camera2 + OpenCV provider (defaults to SimCameraProvider)
+	OnGateCamEnabled func(enabled bool)     // Optional native hook invoked when GateCam is enabled/disabled
+	DisableUSB       bool                   // When true (e.g. native iOS/iPadOS host), reports nativeUsb=false and omits direct USB serial links
+	DisableAuth      bool                   // When true (-no-auth), clears persisted Basic Auth on startup
 }
 
 // Server owns the complete native Go timing engines (`realEngine` + `simEngine`), `TrackSimulator`,
@@ -129,6 +132,7 @@ type Server struct {
 	simHubRx   *ingest.HubFrameDecoder
 	laprfSrv   *laprf.Server
 	apiSrv     *api.Server
+	gatecamSrv *gatecam.Server
 	stream     *streamHub
 
 	usbTransport     *slaprfusb.Transport
@@ -349,7 +353,44 @@ func NewServer(cfg Config) *Server {
 	s.laprfSrv = laprfSrv
 	s.apiSrv = apiSrv
 
-	s.stream = newStreamHub(simEngine, realEngine, sim.IsRunning, appLogger)
+	gatecamDir := ""
+	if dbPath != "" && tempDB == "" {
+		gatecamDir = filepath.Join(filepath.Dir(dbPath), "gatecam")
+	}
+	var gcSrv *gatecam.Server
+	syncGateCamEngine := func() {
+		if gcSrv == nil {
+			return
+		}
+		isSim := sim.IsRunning()
+		eng := realEngine
+		if isSim {
+			eng = simEngine
+		}
+		pilots, gates, _, _, _ := eng.StateSnapshot()
+		gcSrv.SyncEngineDirect(
+			eng.NowUs(),
+			string(eng.TimingHardwareMode()),
+			isSim,
+			cfg.Version,
+			eng.Rules(),
+			pilots,
+			gates,
+		)
+	}
+	gcSrv = gatecam.NewServer(gatecam.Config{
+		Version:          cfg.Version,
+		DataDir:          gatecamDir,
+		EmbeddedMode:     true,
+		Camera:           cfg.GateCamCamera,
+		AppLog:           appLogger,
+		OnEnabledChanged: cfg.OnGateCamEnabled,
+		SyncEngineNow:    syncGateCamEngine,
+	})
+	syncGateCamEngine()
+	s.gatecamSrv = gcSrv
+
+	s.stream = newStreamHub(simEngine, realEngine, sim.IsRunning, appLogger, gcSrv)
 
 	sharedTimers := slaprf.NewKnownTimerRegistry(store)
 	s.usbTransport = slaprfusb.NewTransport(slaprfusb.Config{
@@ -697,6 +738,9 @@ func (s *Server) Close() {
 	if s.stream != nil {
 		s.stream.close()
 	}
+	if s.gatecamSrv != nil {
+		s.gatecamSrv.Close()
+	}
 	if s.realTraceStore != nil {
 		_ = s.realTraceStore.Close()
 	}
@@ -811,6 +855,11 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	// Official MultiGP WebService proxy
 	mux.HandleFunc("POST /v1/race/multigp/proxy/{subPath...}", s.handleMultiGPProxy)
 	mux.HandleFunc("PUT /v1/race/multigp/proxy/{subPath...}", s.handleMultiGPProxy)
+
+	// In-process GateCam optical verification routes (/v1/gatecam/*)
+	if s.gatecamSrv != nil {
+		s.gatecamSrv.RegisterAPIRoutes(mux)
+	}
 }
 
 // Handler returns a complete http.Handler with CORS/Private-Network-Access support, `/v1/*`, and embedded SPA.

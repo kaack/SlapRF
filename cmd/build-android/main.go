@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"slaprf/internal/firmware"
 )
@@ -25,6 +27,9 @@ import (
 const (
 	usbSerialJarRel    = "android/libs/usb-serial-for-android-3.8.1.jar"
 	usbSerialJarSHA256 = "5a6b278271d5ab04e273e20334c3e8579ede83323cca243d1e970eb37e656556"
+	openCVVersion      = "4.12.0"
+	openCVMavenURL     = "https://repo1.maven.org/maven2/org/opencv/opencv/4.12.0/opencv-4.12.0.aar"
+	openCVAARSHA256    = "f71846a313388d9da667a59be1e921669fcf792d1ba264b3898253ca789bc3f0"
 )
 
 type archTarget struct {
@@ -78,6 +83,10 @@ func main() {
 	if err := verifyFileSHA256(filepath.FromSlash(usbSerialJarRel), usbSerialJarSHA256); err != nil {
 		log.Fatalf("[build-android] Vendored JAR check failed: %v", err)
 	}
+	aarPath, err := ensureOpenCVAAR()
+	if err != nil {
+		log.Fatalf("[build-android] OpenCV AAR error: %v", err)
+	}
 
 	verName := strings.TrimPrefix(strings.TrimSpace(*versionFlag), "v")
 	if verName == "" {
@@ -126,8 +135,13 @@ func main() {
 	}
 	defer os.RemoveAll(workDir)
 
-	// 2. Cross-compile ./cmd/slaprf-android -> lib/<abi>/libslaprf.so (16KB ELF page-aligned)
-	soFiles := make(map[string]string, len(targets))
+	// 2. Extract OpenCV 4.12.0 classes.jar + native libopencv_java4.so & libc++_shared.so,
+	//    then cross-compile ./cmd/slaprf-android -> lib/<abi>/libslaprf.so (16KB ELF page-aligned)
+	openCVJar := filepath.Join(workDir, "opencv-classes.jar")
+	soFiles := make(map[string]string, len(targets)*3)
+	if err := extractOpenCVAssets(aarPath, workDir, openCVJar, targets, soFiles); err != nil {
+		log.Fatalf("[build-android] extractOpenCVAssets failed: %v", err)
+	}
 	for _, t := range targets {
 		cc := filepath.Join(tc.ndkBinDir, exeOrCmd(t.clangPrefix))
 		soOut := filepath.Join(workDir, "jni", t.abi, "libslaprf.so")
@@ -201,9 +215,9 @@ func main() {
 	if err := os.WriteFile(bootCfgJava, []byte(bootCfgSrc), 0o644); err != nil {
 		log.Fatalf("[build-android] write BootLogConfig.java: %v", err)
 	}
-	cp := tc.androidJar + string(os.PathListSeparator) + usbJarAbs
+	cp := tc.androidJar + string(os.PathListSeparator) + usbJarAbs + string(os.PathListSeparator) + openCVJar
 
-	log.Printf("[build-android] Compiling SlapRFApp.java, SlapRFHost.java, SlapRFUsbShim.java & SlapRFBleShim.java...")
+	log.Printf("[build-android] Compiling SlapRF + GateCam Java shims against OpenCV %s...", openCVVersion)
 	runCmd(
 		tc.env(nil),
 		tc.javac,
@@ -215,6 +229,9 @@ func main() {
 		filepath.FromSlash("android/java/app/slaprf/SlapRFHost.java"),
 		filepath.FromSlash("android/java/app/slaprf/SlapRFUsbShim.java"),
 		filepath.FromSlash("android/java/app/slaprf/SlapRFBleShim.java"),
+		filepath.FromSlash("tools/gatecam/android/java/app/slaprf/gatecam/GateCamShim.java"),
+		filepath.FromSlash("tools/gatecam/android/java/app/slaprf/gatecam/HighSpeedGlPipe.java"),
+		filepath.FromSlash("tools/gatecam/android/java/app/slaprf/gatecam/HighSpeedCodecRing.java"),
 		bootCfgJava,
 		rJava,
 	)
@@ -238,7 +255,7 @@ func main() {
 		"--output", dexDir,
 	}
 	d8Args = append(d8Args, classFiles...)
-	d8Args = append(d8Args, usbJarAbs)
+	d8Args = append(d8Args, usbJarAbs, openCVJar)
 	runCmd(tc.env(nil), tc.d8, d8Args...)
 
 	dexPath := filepath.Join(dexDir, "classes.dex")
@@ -246,10 +263,10 @@ func main() {
 		log.Fatalf("[build-android] d8 did not produce %s: %v", dexPath, err)
 	}
 
-	// 5. Merge base APK + classes.dex + uncompressed lib/<abi>/libslaprf.so, 16KB-align, and sign
+	// 5. Merge base APK + classes*.dex + uncompressed native .so files, 16KB-align, and sign
 	unalignedAPK := filepath.Join(workDir, "unaligned.apk")
 	alignedAPK := filepath.Join(workDir, "aligned.apk")
-	if err := assembleAPK(baseAPK, dexPath, soFiles, unalignedAPK); err != nil {
+	if err := assembleAPK(baseAPK, dexDir, soFiles, unalignedAPK); err != nil {
 		log.Fatalf("[build-android] assembleAPK failed: %v", err)
 	}
 
@@ -286,7 +303,117 @@ func main() {
 	log.Printf("[build-android] Ready: %s (%.2f MB)", *outAPK, float64(apkStat.Size())/(1024.0*1024.0))
 }
 
-func assembleAPK(baseAPK string, dexPath string, soFiles map[string]string, dstAPK string) error {
+func ensureOpenCVAAR() (string, error) {
+	cacheDir := os.Getenv("SLAPRF_GATECAM_CACHE")
+	if strings.TrimSpace(cacheDir) == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		cacheDir = filepath.Join(home, ".cache", "slaprf-gatecam")
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return "", err
+	}
+	aarPath := filepath.Join(cacheDir, "opencv-"+openCVVersion+".aar")
+	if verifyFileSHA256(aarPath, openCVAARSHA256) == nil {
+		return aarPath, nil
+	}
+
+	log.Printf("[build-android] Downloading org.opencv:opencv:%s from Maven Central...", openCVVersion)
+	hc := &http.Client{Timeout: 3 * time.Minute}
+	resp, err := hc.Get(openCVMavenURL)
+	if err != nil {
+		return "", fmt.Errorf("download %s: %w", openCVMavenURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("download %s: HTTP %d", openCVMavenURL, resp.StatusCode)
+	}
+	tmpPath := aarPath + ".tmp"
+	f, err := os.Create(tmpPath)
+	if err != nil {
+		return "", err
+	}
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	_ = f.Close()
+	if err := verifyFileSHA256(tmpPath, openCVAARSHA256); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	if err := os.Rename(tmpPath, aarPath); err != nil {
+		return "", err
+	}
+	return aarPath, nil
+}
+
+func extractOpenCVAssets(aarPath, workDir, outJar string, targets []archTarget, soFiles map[string]string) error {
+	zr, err := zip.OpenReader(aarPath)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+
+	wantABIs := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		wantABIs[t.abi] = true
+	}
+
+	gotJar := false
+	for _, f := range zr.File {
+		if f.Name == "classes.jar" {
+			if err := extractZipEntry(f, outJar); err != nil {
+				return err
+			}
+			gotJar = true
+			continue
+		}
+		for abi := range wantABIs {
+			for _, libName := range []string{"libopencv_java4.so", "libc++_shared.so"} {
+				if f.Name == "jni/"+abi+"/"+libName {
+					dst := filepath.Join(workDir, "opencv-jni", abi, libName)
+					if err := extractZipEntry(f, dst); err != nil {
+						return err
+					}
+					soFiles["lib/"+abi+"/"+libName] = dst
+				}
+			}
+		}
+	}
+	if !gotJar {
+		return fmt.Errorf("classes.jar missing from %s", aarPath)
+	}
+	for abi := range wantABIs {
+		if soFiles["lib/"+abi+"/libopencv_java4.so"] == "" {
+			return fmt.Errorf("libopencv_java4.so for %s missing from %s", abi, aarPath)
+		}
+	}
+	return nil
+}
+
+func extractZipEntry(f *zip.File, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, rc)
+	return err
+}
+
+func assembleAPK(baseAPK string, dexDir string, soFiles map[string]string, dstAPK string) error {
 	zr, err := zip.OpenReader(baseAPK)
 	if err != nil {
 		return err
@@ -323,10 +450,28 @@ func assembleAPK(baseAPK string, dexPath string, soFiles map[string]string, dstA
 		_ = rc.Close()
 	}
 
-	// Add classes.dex (Deflate compressed).
-	if err := addFileToZip(zw, "classes.dex", dexPath, zip.Deflate); err != nil {
+	// Add all classes*.dex files (Deflate compressed).
+	dexEntries, err := os.ReadDir(dexDir)
+	if err != nil {
 		_ = zw.Close()
 		return err
+	}
+	var dexNames []string
+	for _, e := range dexEntries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".dex") {
+			dexNames = append(dexNames, e.Name())
+		}
+	}
+	sort.Strings(dexNames)
+	if len(dexNames) == 0 {
+		_ = zw.Close()
+		return fmt.Errorf("no .dex files found in %s", dexDir)
+	}
+	for _, name := range dexNames {
+		if err := addFileToZip(zw, name, filepath.Join(dexDir, name), zip.Deflate); err != nil {
+			_ = zw.Close()
+			return err
+		}
 	}
 
 	// Add native shared libraries UNCOMPRESSED (zip.Store) so Android maps them directly from the APK

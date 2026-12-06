@@ -425,24 +425,25 @@ func (d *ChannelDetector) ProcessSample(
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
 	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
-		d.peakRSSI >= enterThresholdDbm+3.5 &&
-		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.0 || d.peakRSSI >= enterThresholdDbm+8.5) &&
-		timestampUs >= d.enterTimeUs+180_000 &&
-		medCenterTs >= d.peakTimestampUs+180_000 &&
-		(d.peakRSSI-medVal) >= 4.5 &&
-		(d.peakRSSI-s) >= 3.0 &&
-		medVal <= d.prevMedVal+0.25 &&
+		d.peakRSSI >= enterThresholdDbm+1.8 &&
+		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.5 || d.peakRSSI >= enterThresholdDbm+7.5) &&
+		timestampUs >= d.enterTimeUs+140_000 &&
+		medCenterTs >= d.peakTimestampUs+110_000 &&
+		(d.peakRSSI-medVal) >= 2.6 &&
+		(d.peakRSSI-s) >= 1.5 &&
+		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
 	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
-		medVal <= enterThresholdDbm-3.0 &&
-		s <= enterThresholdDbm-1.5 &&
-		(d.peakRSSI-medVal) >= 4.0 &&
-		(d.peakRSSI-s) >= 2.5 &&
-		timestampUs >= d.enterTimeUs+180_000 &&
-		medCenterTs >= d.peakTimestampUs+180_000 &&
-		medVal <= d.prevMedVal+0.25 &&
+		d.peakRSSI >= enterThresholdDbm+1.8 &&
+		medVal <= enterThresholdDbm-2.0 &&
+		s <= enterThresholdDbm-1.0 &&
+		(d.peakRSSI-medVal) >= 2.8 &&
+		(d.peakRSSI-s) >= 1.5 &&
+		timestampUs >= d.enterTimeUs+140_000 &&
+		medCenterTs >= d.peakTimestampUs+110_000 &&
+		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
 	}

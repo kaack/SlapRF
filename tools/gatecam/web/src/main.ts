@@ -995,8 +995,10 @@ function computeTimelineScale(p: PassRecord): TimelineScale {
         if (s.relMs > activeRfMax) activeRfMax = s.relMs;
       }
     }
-    minRel = Math.max(traceMinMs, Math.min(clipMinMs - 80, activeRfMin - 180, -350));
-    maxRel = Math.min(traceMaxMs, Math.max(clipMaxMs + 80, activeRfMax + 180, 350));
+    const lowerFloor = Math.min(clipMinMs - 40, traceMinMs, -200);
+    const upperCeil = Math.max(clipMaxMs + 40, traceMaxMs, 200);
+    minRel = Math.max(lowerFloor, Math.min(clipMinMs - 60, activeRfMin - 180, -350));
+    maxRel = Math.min(upperCeil, Math.max(clipMaxMs + 60, activeRfMax + 180, 350));
   }
   const spanMs = Math.max(20, maxRel - minRel);
 

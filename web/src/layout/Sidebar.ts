@@ -21,6 +21,7 @@ import {
   openDatasourceSettings,
   subscribeCapabilities,
 } from "../services/capabilities";
+import { sharedGateCamService } from "../services/gatecam_service";
 import { sharedLapRFEmulatorRelay } from "../services/laprf_emulator_relay";
 import { sharedMultiGPService } from "../services/multigp_service";
 import { usbPool } from "../services/timer_console";
@@ -60,7 +61,7 @@ export class Sidebar extends Component {
       </div>
       <div class="sidebar-nav-shell">
         <nav class="nav nav-flat" data-sidebar-nav>
-          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}>${r.icon()}<span>${r.label}</span></a>`).join("")}
+          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}>${r.icon()}<span>${r.label}</span></a>`).join("")}
           <button
             type="button"
             class="nav-item mobile-more-tab-btn"
@@ -107,7 +108,7 @@ export class Sidebar extends Component {
                 class="mobile-more-tile"
                 href="${getRememberedRouteHash(r.id)}"
                 data-route="${r.id}"
-                ${r.simOnly ? 'data-sim-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}
+                ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}
               >
                 <span class="mobile-more-tile-icon">${r.icon()}</span>
                 <span class="mobile-more-tile-label">${r.label}</span>
@@ -291,6 +292,11 @@ export class Sidebar extends Component {
       })
     );
     this.onDispose(
+      sharedGateCamService.subscribe(() => {
+        this.syncConditionalNav();
+      })
+    );
+    this.onDispose(
       subscribeCapabilities(() => {
         this.syncConditionalNav();
       })
@@ -463,6 +469,10 @@ export class Sidebar extends Component {
     const emulOn = isPortable && !isExternalTimer && sharedLapRFEmulatorRelay.snapshot.enabled;
     this.el.querySelectorAll<HTMLElement>("[data-laprf-emulator-only]").forEach((a) => {
       a.style.display = emulOn ? "" : "none";
+    });
+    const gatecamOn = !lockedOut && isPortable && sharedGateCamService.snapshot.enabled;
+    this.el.querySelectorAll<HTMLElement>("[data-gatecam-only]").forEach((a) => {
+      a.style.display = gatecamOn ? "" : "none";
     });
     const poeConnected =
       this.store.timingHardwareMode === "slaprf_net" &&

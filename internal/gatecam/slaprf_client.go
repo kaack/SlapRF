@@ -20,7 +20,7 @@ import (
 	"slaprf/internal/domain"
 )
 
-const rssiRingDurationUs = 12_000_000 // Keep 12 s of 50 Hz RSSI history per pilot slot
+const rssiRingDurationUs = 45_000_000 // Keep 45 s of 50 Hz RSSI history per pilot slot so queued CV lookbacks never evict pre-pass curves
 
 type rssiPoint struct {
 	tsUs uint64
@@ -48,9 +48,13 @@ type slaprfClient struct {
 	stopOnce sync.Once
 }
 
-func newSlapRFClient(cam CameraProvider, cfg LinkConfig, appLog *applog.Logger, onCrossing func(domain.GateCrossingEvent), onStatus func()) *slaprfClient {
+func newSlapRFClient(cam CameraProvider, cfg LinkConfig, appLog *applog.Logger, onCrossing func(domain.GateCrossingEvent), onStatus func(), embedded bool) *slaprfClient {
 	if strings.TrimSpace(cfg.SlapRFURL) == "" {
-		cfg.SlapRFURL = "http://127.0.0.1:18090"
+		if embedded {
+			cfg.SlapRFURL = "in-process"
+		} else {
+			cfg.SlapRFURL = "http://127.0.0.1:18090"
+		}
 	}
 	c := &slaprfClient{
 		cam:         cam,
@@ -67,8 +71,96 @@ func newSlapRFClient(cam CameraProvider, cfg LinkConfig, appLog *applog.Logger, 
 	for i := range c.latestRSSI {
 		c.latestRSSI[i] = -120
 	}
-	go c.runLoop()
+	if embedded {
+		c.syncSt.Connected = true
+		c.syncSt.ClockLocked = true
+		c.syncSt.MinRTTUs = 0
+		c.syncSt.SyncErrorBoundMs = 0.01
+	} else {
+		go c.runLoop()
+	}
 	return c
+}
+
+// SyncFromEngineDirect updates GateCam's clock offset, provenance, pilots, and gates directly in-process
+// from SlapRF's `tracker.Engine` with zero HTTP/WebSocket loopback overhead.
+func (c *slaprfClient) SyncFromEngineDirect(
+	engNowUs uint64,
+	hwMode string,
+	simRunning bool,
+	releaseTag string,
+	rules domain.TimingRules,
+	pilots []domain.PilotSlot,
+	gates []domain.TrackGate,
+) {
+	sensorUs := c.cam.CurrentSensorClockNs() / 1000
+	offsetUs := int64(engNowUs) - sensorUs
+
+	c.mu.Lock()
+	c.syncSt.Connected = true
+	c.syncSt.SlapRFURL = "in-process"
+	c.syncSt.ClockLocked = true
+	c.syncSt.ClockOffsetUs = offsetUs
+	c.syncSt.MinRTTUs = 0
+	c.syncSt.SyncErrorBoundMs = 0.01
+	c.syncSt.LastError = ""
+	if hwMode != "" {
+		c.syncSt.Provenance.TimingHardwareMode = hwMode
+	}
+	c.syncSt.Provenance.SimulatorRunning = simRunning
+	if releaseTag != "" {
+		c.syncSt.Provenance.ReleaseTag = releaseTag
+	}
+	c.syncSt.Provenance.MinCrossingSec = rules.MinCrossingSec
+	c.syncSt.Provenance.RfSensitivityPct = rules.RfSensitivityPct
+	if len(gates) > 0 {
+		c.applyGatesLocked(gates)
+	}
+	if len(pilots) > 0 {
+		c.applyPilotsLocked(pilots)
+	}
+	c.refreshThresholdProvenanceLocked(gates, pilots)
+	c.mu.Unlock()
+}
+
+// IngestFrameDirect records a live 50/100 Hz `TimerTelemetryFrame` directly from SlapRF's in-process engine.
+func (c *slaprfClient) IngestFrameDirect(frame domain.TimerTelemetryFrame) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	timerID := frame.TimerID
+	tsUs := frame.TimestampUs
+	maxSlots := len(frame.RSSI)
+	if maxSlots > domain.MaxPilotPoolSize {
+		maxSlots = domain.MaxPilotPoolSize
+	}
+	for s := 0; s < maxSlots; s++ {
+		dbm := frame.RSSI[s]
+		if dbm > -119 && dbm < 0 {
+			slotIdx := s + 1
+			if s < len(c.pilotSlotAtPos) && c.pilotSlotAtPos[s] > 0 {
+				slotIdx = c.pilotSlotAtPos[s]
+			}
+			if (c.startTimerID == 0 || timerID == c.startTimerID) && slotIdx >= 1 && slotIdx <= domain.MaxPilotPoolSize {
+				c.latestRSSI[slotIdx-1] = dbm
+			}
+			key := fmt.Sprintf("%d:%d", timerID, slotIdx)
+			ring := append(c.rssiRing[key], rssiPoint{tsUs: tsUs, dbm: dbm})
+			if len(ring) > 2400 {
+				var cutoff uint64
+				if tsUs > rssiRingDurationUs {
+					cutoff = tsUs - rssiRingDurationUs
+				}
+				trimIdx := 0
+				for trimIdx < len(ring) && ring[trimIdx].tsUs < cutoff {
+					trimIdx++
+				}
+				if trimIdx > 0 {
+					ring = append([]rssiPoint(nil), ring[trimIdx:]...)
+				}
+			}
+			c.rssiRing[key] = ring
+		}
+	}
 }
 
 func (c *slaprfClient) Close() {

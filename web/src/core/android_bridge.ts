@@ -25,7 +25,19 @@ export interface SlapRFAndroidBridge {
   isSpeaking(): boolean;
   playBeep?(freqHz: number, durationMs: number, volume: number): void;
   playPcm16Base64?(base64Pcm16: string, sampleRate: number, volume: number): void;
+  beginPcm16Stream?(base64Pcm16: string, sampleRate: number, volume: number, isFinal: boolean): void;
+  appendPcm16Stream?(base64Pcm16: string, isFinal: boolean): void;
   stopPcm16?(): void;
+  isGateCamSupported?(): boolean;
+  setGateCamEnabled?(enabled: boolean): boolean;
+  setGateCamPreviewVisible?(visible: boolean): void;
+  setGateCamPreviewBounds?(
+    leftCss: number,
+    topCss: number,
+    widthCss: number,
+    heightCss: number,
+    dpr: number
+  ): void;
   setKeepScreenOn(enabled: boolean): void;
   setThemeMode(mode: string): void;
   getLanStatusJson(): string;

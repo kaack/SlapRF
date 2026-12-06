@@ -16,6 +16,7 @@ import {
   PersistenceSettings,
 } from "../widgets/DataSourceCard";
 import { DiagnosticsSettings } from "../widgets/DiagnosticsSettings";
+import { GateCamSettingsCard } from "../widgets/GateCamSettingsCard";
 import { LapRFEmulatorCard } from "../widgets/LapRFEmulatorCard";
 
 /** Settings page: label/description on the left, controls on the right. */
@@ -50,6 +51,14 @@ export class SetupView extends Component {
             <p>Calls out lap times at the start timer using offline voices built into the app and browser.</p>
           </div>
           <div class="settings-cards" data-slot="announcer"></div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="gatecam" data-slot="gatecam-section">
+          <div class="settings-intro">
+            <h2>GateCam</h2>
+            <p>Unlock a dedicated high-speed start-gate camera verification section to correlate 60–240 FPS video trajectories with 50 Hz RF passes.</p>
+          </div>
+          <div class="card" data-slot="gatecam"></div>
         </section>
 
         <section class="settings-section" data-section-anchor="laprf-emulator" data-slot="emulator-section">
@@ -88,6 +97,7 @@ export class SetupView extends Component {
     this.adopt(new DataSourceCard(this.slot("source"), store, api));
     this.adopt(new MultiGPSettingsCard(this.slot("multigp"), store, api));
     this.adopt(new AnnouncerSettings(this.slot("announcer"), announcer));
+    this.adopt(new GateCamSettingsCard(this.slot("gatecam")));
     this.adopt(new LapRFEmulatorCard(this.slot("laprf-emulator"), store));
     this.adopt(new AuthenticationSettingsCard(this.slot("authentication")));
     this.adopt(new PersistenceSettings(this.slot("persistence"), api, announcer));
@@ -111,6 +121,10 @@ export class SetupView extends Component {
     const emuSec = this.el.querySelector<HTMLElement>('[data-slot="emulator-section"]');
     if (emuSec) {
       emuSec.style.display = caps.portable && !isLapRF ? "" : "none";
+    }
+    const gcSec = this.el.querySelector<HTMLElement>('[data-slot="gatecam-section"]');
+    if (gcSec) {
+      gcSec.style.display = caps.portable ? "" : "none";
     }
 
     this.el.querySelectorAll<HTMLElement>(".settings-section").forEach((sec) => {

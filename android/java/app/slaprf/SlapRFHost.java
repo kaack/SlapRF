@@ -18,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -34,6 +35,7 @@ import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -61,6 +63,9 @@ import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.opencv.android.OpenCVLoader;
+
+import app.slaprf.gatecam.GateCamShim;
 
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -88,6 +93,15 @@ public final class SlapRFHost extends Activity {
         }
         if (nativeLoadError != null) {
             return nativeLoadError;
+        }
+        try {
+            OpenCVLoader.initLocal();
+        } catch (Throwable ignored) {
+            try {
+                System.loadLibrary("c++_shared");
+                System.loadLibrary("opencv_java4");
+            } catch (Throwable ignored2) {
+            }
         }
         SlapRFApp.step(ctx, "BEFORE System.loadLibrary(\"slaprf\")");
         try {
@@ -117,6 +131,7 @@ public final class SlapRFHost extends Activity {
     private static final int REQ_CREATE_DOCUMENT = 4102;
     private static final int REQ_POST_NOTIF = 4103;
     private static final int REQ_BLE_PERMS = 4104;
+    private static final int REQ_GATECAM_CAMERA = 4105;
 
     private static final int DARK_BG = 0xFF0B0C0F;
     private static final int LIGHT_BG = 0xFFF3F5F8;
@@ -125,8 +140,13 @@ public final class SlapRFHost extends Activity {
     private static volatile boolean ttsReady = false;
     private static final AtomicInteger utteranceSeq = new AtomicInteger(1);
     private static volatile SlapRFHost activeActivity;
+    private static volatile boolean gateCamDesiredEnabled = false;
 
     private FrameLayout rootLayout;
+    private FrameLayout gateCamPreviewBox;
+    private TextureView gateCamPreviewView;
+    private boolean gateCamUnderlayVisible = false;
+    private boolean currentThemeDark = true;
     private WebView webView;
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customVideoCallback;
@@ -248,30 +268,35 @@ public final class SlapRFHost extends Activity {
     }
 
     private static final Object pcmSpeechLock = new Object();
+    private static final java.util.ArrayDeque<byte[]> pcmSpeechQueue = new java.util.ArrayDeque<>();
     private static AudioTrack activePcmSpeechTrack = null;
+    private static boolean pcmSpeechStreamFinal = true;
     private static int pcmSpeechSeq = 0;
 
     private static void stopNativePcmSpeech() {
         final AudioTrack prev;
         synchronized (pcmSpeechLock) {
             pcmSpeechSeq++;
+            pcmSpeechQueue.clear();
+            pcmSpeechStreamFinal = true;
             prev = activePcmSpeechTrack;
             activePcmSpeechTrack = null;
+            pcmSpeechLock.notifyAll();
         }
         safeReleaseBeepTrack(prev);
     }
 
-    private static void playNativePcm16Base64(String base64Pcm16, int sampleRate, float volume) {
+    private static void beginNativePcm16Stream(String base64Pcm16, int sampleRate, float volume, boolean isFinal) {
         if (base64Pcm16 == null || base64Pcm16.isEmpty()) {
             return;
         }
-        final byte[] pcmBytes;
+        final byte[] firstBytes;
         try {
-            pcmBytes = Base64.decode(base64Pcm16, Base64.DEFAULT);
+            firstBytes = Base64.decode(base64Pcm16, Base64.DEFAULT);
         } catch (Throwable ignored) {
             return;
         }
-        if (pcmBytes == null || pcmBytes.length < 4) {
+        if (firstBytes == null || firstBytes.length < 4) {
             return;
         }
         final int safeRate = Math.max(8000, Math.min(48000, sampleRate));
@@ -292,39 +317,128 @@ public final class SlapRFHost extends Activity {
                     .setSampleRate(safeRate)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build();
-            int evenLen = pcmBytes.length & ~1;
+            int minBuf = AudioTrack.getMinBufferSize(
+                    safeRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            int bufBytes = Math.max(minBuf > 0 ? minBuf : 2048, (safeRate / 10) * 2);
             track = new AudioTrack.Builder()
                     .setAudioAttributes(attrBuilder.build())
                     .setAudioFormat(fmt)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(Math.max(4, evenLen))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(bufBytes)
                     .build();
-            track.write(pcmBytes, 0, evenLen);
             track.setVolume(safeVol);
             synchronized (pcmSpeechLock) {
                 mySeq = ++pcmSpeechSeq;
+                pcmSpeechQueue.clear();
+                pcmSpeechQueue.addLast(firstBytes);
+                pcmSpeechStreamFinal = isFinal;
                 activePcmSpeechTrack = track;
             }
-            track.play();
-            final long durMs = ((evenLen / 2L) * 1000L) / safeRate + 140L;
-            Thread cleaner = new Thread(() -> {
+            Thread feeder = new Thread(() -> {
+                final byte[] silence20ms = new byte[Math.max(4, ((safeRate * 20) / 1000) * 2)];
+                long waitStartMs = 0L;
+                boolean started = false;
                 try {
-                    Thread.sleep(Math.max(60L, durMs));
-                } catch (InterruptedException ignored) {
-                }
-                AudioTrack toRelease = null;
-                synchronized (pcmSpeechLock) {
-                    if (pcmSpeechSeq == mySeq && activePcmSpeechTrack == track) {
-                        activePcmSpeechTrack = null;
-                        toRelease = track;
+                    while (true) {
+                        byte[] chunk;
+                        boolean done;
+                        synchronized (pcmSpeechLock) {
+                            if (pcmSpeechSeq != mySeq || activePcmSpeechTrack != track) {
+                                return;
+                            }
+                            chunk = pcmSpeechQueue.pollFirst();
+                            done = pcmSpeechStreamFinal;
+                        }
+                        if (chunk != null) {
+                            waitStartMs = 0L;
+                            int evenLen = chunk.length & ~1;
+                            int pos = 0;
+                            final int stepBytes = 1024;
+                            while (pos < evenLen) {
+                                synchronized (pcmSpeechLock) {
+                                    if (pcmSpeechSeq != mySeq || activePcmSpeechTrack != track) {
+                                        return;
+                                    }
+                                }
+                                int toWrite = Math.min(stepBytes, evenLen - pos);
+                                if (!started) {
+                                    track.play();
+                                    started = true;
+                                }
+                                int w = track.write(chunk, pos, toWrite, AudioTrack.WRITE_BLOCKING);
+                                if (w <= 0) break;
+                                pos += w;
+                            }
+                            continue;
+                        }
+                        if (done) {
+                            break;
+                        }
+                        // Clause 1 (lap number) is still synthesizing: feed 20 ms silence so AudioTrack stays warm
+                        long now = SystemClock.uptimeMillis();
+                        if (waitStartMs == 0L) {
+                            waitStartMs = now;
+                        } else if (now - waitStartMs > 1600L) {
+                            break;
+                        }
+                        if (!started) {
+                            track.play();
+                            started = true;
+                        }
+                        track.write(silence20ms, 0, silence20ms.length, AudioTrack.WRITE_BLOCKING);
                     }
+                    // Allow hardware mixer buffer (~100 ms) to finish draining final consonant cleanly
+                    long drainEnd = SystemClock.uptimeMillis() + 130L;
+                    while (SystemClock.uptimeMillis() < drainEnd) {
+                        synchronized (pcmSpeechLock) {
+                            if (pcmSpeechSeq != mySeq || activePcmSpeechTrack != track) {
+                                return;
+                            }
+                        }
+                        Thread.sleep(20L);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    AudioTrack toRelease = null;
+                    synchronized (pcmSpeechLock) {
+                        if (pcmSpeechSeq == mySeq && activePcmSpeechTrack == track) {
+                            activePcmSpeechTrack = null;
+                            toRelease = track;
+                        }
+                    }
+                    safeReleaseBeepTrack(toRelease);
                 }
-                safeReleaseBeepTrack(toRelease);
             }, "slaprf-pcm-speech");
-            cleaner.setDaemon(true);
-            cleaner.start();
+            feeder.setDaemon(true);
+            feeder.start();
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void appendNativePcm16Stream(String base64Pcm16, boolean isFinal) {
+        byte[] nextBytes = null;
+        if (base64Pcm16 != null && !base64Pcm16.isEmpty()) {
+            try {
+                nextBytes = Base64.decode(base64Pcm16, Base64.DEFAULT);
+            } catch (Throwable ignored) {
+            }
+        }
+        synchronized (pcmSpeechLock) {
+            if (activePcmSpeechTrack == null) {
+                return;
+            }
+            if (nextBytes != null && nextBytes.length >= 2) {
+                pcmSpeechQueue.addLast(nextBytes);
+            }
+            if (isFinal) {
+                pcmSpeechStreamFinal = true;
+            }
+            pcmSpeechLock.notifyAll();
+        }
+    }
+
+    private static void playNativePcm16Base64(String base64Pcm16, int sampleRate, float volume) {
+        beginNativePcm16Stream(base64Pcm16, sampleRate, volume, true);
     }
 
     private static void runBeepMixerLoop() {
@@ -521,6 +635,50 @@ public final class SlapRFHost extends Activity {
         setContentView(rootLayout);
 
         try {
+            GateCamShim.init(getApplicationContext(), this);
+            gateCamPreviewBox = new FrameLayout(this);
+            gateCamPreviewBox.setClipChildren(true);
+            gateCamPreviewBox.setClipToPadding(true);
+            gateCamPreviewView = new TextureView(this);
+            gateCamPreviewView.setPivotX(0f);
+            gateCamPreviewView.setPivotY(0f);
+            gateCamPreviewBox.addView(
+                    gateCamPreviewView,
+                    new FrameLayout.LayoutParams(1280, 720, Gravity.TOP | Gravity.START));
+            rootLayout.addView(
+                    gateCamPreviewBox,
+                    new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
+            gateCamPreviewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                @Override
+                public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+                    if (activeActivity != SlapRFHost.this) return;
+                    GateCamShim.onPreviewSurfaceAvailable(gateCamPreviewView, width, height);
+                    if (gateCamDesiredEnabled && hasGateCamPermission()) {
+                        GateCamShim.startCameraIfReady();
+                    }
+                }
+
+                @Override
+                public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
+                    if (activeActivity != SlapRFHost.this) return;
+                    GateCamShim.onPreviewSurfaceSizeChanged(gateCamPreviewView, width, height);
+                }
+
+                @Override
+                public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                    GateCamShim.onPreviewSurfaceDestroyed(gateCamPreviewView);
+                    return true;
+                }
+
+                @Override
+                public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+                }
+            });
+        } catch (Throwable t) {
+            SlapRFApp.recordError(this, "GateCam preview init", t, false);
+        }
+
+        try {
             SlapRFUsbShim.init(this);
             SlapRFBleShim.init(this);
             // Bluetooth runtime permissions are requested lazily, the first time the Go engine lists
@@ -597,6 +755,10 @@ public final class SlapRFHost extends Activity {
                 }
             };
             webView.setBackgroundColor(DARK_BG);
+            if (Build.VERSION.SDK_INT >= 26) {
+                // Keep WASM neural VITS worker & WebSocket dispatcher on top-app performance cores even when occluded
+                webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            }
             WebSettings ws = webView.getSettings();
             ws.setJavaScriptEnabled(true);
             ws.setDomStorageEnabled(true);
@@ -901,7 +1063,85 @@ public final class SlapRFHost extends Activity {
         requestPermissions(SlapRFBleShim.requiredPermissions(), REQ_BLE_PERMS);
     }
 
+    private boolean hasGateCamPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    static void onNativeGateCamEnabledChanged(final boolean enabled) {
+        gateCamDesiredEnabled = enabled;
+        final SlapRFHost act = activeActivity;
+        if (!enabled) {
+            try {
+                GateCamShim.stopCamera();
+            } catch (Throwable ignored) {
+            }
+            if (act != null) {
+                act.runOnUiThread(() -> act.applyGateCamPreviewVisible(false));
+            }
+            return;
+        }
+        if (act != null && !act.isFinishing()) {
+            act.runOnUiThread(act::ensureGateCamStartedIfPermitted);
+        }
+    }
+
+    private void ensureGateCamStartedIfPermitted() {
+        if (!gateCamDesiredEnabled) {
+            return;
+        }
+        if (!hasGateCamPermission()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_GATECAM_CAMERA);
+            }
+            return;
+        }
+        GateCamShim.startCameraIfReady();
+    }
+
+    private void applyGateCamPreviewVisible(boolean visible) {
+        gateCamUnderlayVisible = visible;
+        if (webView != null) {
+            webView.setBackgroundColor(visible ? Color.TRANSPARENT : (currentThemeDark ? DARK_BG : LIGHT_BG));
+        }
+        if (!visible && gateCamPreviewBox != null) {
+            // Shrink to 1x1 behind opaque WebView rather than View.GONE so SurfaceTexture & 240 FPS ring stay alive across tabs!
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START);
+            gateCamPreviewBox.setLayoutParams(lp);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        activeActivity = this;
+        try {
+            GateCamShim.setActivity(this);
+            if (gateCamDesiredEnabled && hasGateCamPermission()) {
+                GateCamShim.startCameraIfReady();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_GATECAM_CAMERA && grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (gateCamDesiredEnabled) {
+                GateCamShim.startCameraIfReady();
+            }
+        }
+    }
+
     private void configureSystemBarsAndInsets(boolean darkTheme) {
+        currentThemeDark = darkTheme;
+        if (webView != null && !gateCamUnderlayVisible) {
+            webView.setBackgroundColor(darkTheme ? DARK_BG : LIGHT_BG);
+        }
         Window window = getWindow();
         if (window == null) {
             return;
@@ -1198,6 +1438,16 @@ public final class SlapRFHost extends Activity {
         }
 
         @JavascriptInterface
+        public void beginPcm16Stream(String base64Pcm16, int sampleRate, float volume, boolean isFinal) {
+            beginNativePcm16Stream(base64Pcm16, sampleRate, volume, isFinal);
+        }
+
+        @JavascriptInterface
+        public void appendPcm16Stream(String base64Pcm16, boolean isFinal) {
+            appendNativePcm16Stream(base64Pcm16, isFinal);
+        }
+
+        @JavascriptInterface
         public void stopPcm16() {
             stopNativePcmSpeech();
         }
@@ -1236,6 +1486,53 @@ public final class SlapRFHost extends Activity {
         public void setThemeMode(String mode) {
             final boolean dark = !"light".equalsIgnoreCase(mode);
             runOnUiThread(() -> configureSystemBarsAndInsets(dark));
+        }
+
+        @JavascriptInterface
+        public boolean isGateCamSupported() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean setGateCamEnabled(final boolean enabled) {
+            onNativeGateCamEnabledChanged(enabled);
+            return enabled;
+        }
+
+        @JavascriptInterface
+        public void setGateCamPreviewVisible(final boolean visible) {
+            runOnUiThread(() -> applyGateCamPreviewVisible(visible && gateCamDesiredEnabled));
+        }
+
+        @JavascriptInterface
+        public void setGateCamPreviewBounds(
+                final double leftCss,
+                final double topCss,
+                final double widthCss,
+                final double heightCss,
+                final double dpr) {
+            runOnUiThread(() -> {
+                if (gateCamPreviewBox == null || gateCamPreviewView == null || widthCss <= 1 || heightCss <= 1) {
+                    return;
+                }
+                if (!gateCamUnderlayVisible) {
+                    return;
+                }
+                double scale = dpr > 0 ? dpr : getResources().getDisplayMetrics().density;
+                int x = (int) Math.round(leftCss * scale);
+                int y = (int) Math.round(topCss * scale);
+                int w = (int) Math.round(widthCss * scale);
+                int h = (int) Math.round(heightCss * scale);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.START);
+                lp.leftMargin = x;
+                lp.topMargin = y;
+                gateCamPreviewBox.setLayoutParams(lp);
+                gateCamPreviewView.setPivotX(0f);
+                gateCamPreviewView.setPivotY(0f);
+                gateCamPreviewView.setScaleX((float) w / 1280f);
+                gateCamPreviewView.setScaleY((float) h / 720f);
+                GateCamShim.onPreviewSurfaceSizeChanged(gateCamPreviewView, 1280, 720);
+            });
         }
 
         @JavascriptInterface
@@ -1403,6 +1700,11 @@ public final class SlapRFHost extends Activity {
                     } catch (Throwable ignored) {
                     }
                 }
+                try {
+                    GateCamShim.stopCamera();
+                } catch (Throwable ignored) {
+                }
+                stopNativePcmSpeech();
                 shutdownSharedBeepTrack();
                 shutdownSharedTts();
                 releaseLocks();

@@ -29,9 +29,11 @@ import {
   registerBackendConnectModalOpener,
   subscribeCapabilities,
 } from "../services/capabilities";
+import { sharedGateCamService } from "../services/gatecam_service";
 import { sharedLapRFEmulatorRelay } from "../services/laprf_emulator_relay";
 import { usbPool } from "../services/timer_console";
 import { AppStore } from "../state/store";
+import { GateCamView } from "../views/GateCamView";
 import { PracticeView } from "../views/PracticeView";
 import { LapRFEmulatorView } from "../views/LapRFEmulatorView";
 import { PilotView } from "../views/PilotView";
@@ -202,6 +204,13 @@ export class AppShell extends Component {
         }
       })
     );
+    this.onDispose(
+      sharedGateCamService.subscribe(() => {
+        if (!sharedGateCamService.snapshot.enabled && this.router.route === "gatecam") {
+          this.router.navigateSection("setup");
+        }
+      })
+    );
     this.onDispose(() => {
       this.cancelIdleNeighborWarmup();
       this.finishSwipeSettleImmediately();
@@ -243,6 +252,7 @@ export class AppShell extends Component {
     for (const r of ROUTES) {
       if (r.hiddenFromNav) continue;
       if (r.simOnly && !simOn) continue;
+      if (r.gatecamOnly && !(caps.portable && sharedGateCamService.snapshot.enabled)) continue;
       if (r.laprfEmulatorOnly && !emulOn) continue;
       if (r.id === "flasher" && caps.portable && !caps.nativeUsb) continue;
       const poeOn =
@@ -483,6 +493,7 @@ export class AppShell extends Component {
           cur instanceof HTMLTextAreaElement ||
           cur instanceof HTMLSelectElement ||
           cur.hasAttribute("data-rc-viewport") ||
+          cur.hasAttribute("data-gc-interactive") ||
           cur.hasAttribute("data-mre-carousel") ||
           cur.classList.contains("debug-canvas") ||
           cur.classList.contains("debug-canvas-wrap") ||
@@ -1253,6 +1264,8 @@ export class AppShell extends Component {
         return new PilotView(host, this.store);
       case "pilots":
         return new PilotsView(host, this.store, this.api);
+      case "gatecam":
+        return new GateCamView(host, this.store);
       case "laprf-emulator":
         return new LapRFEmulatorView(host, this.store);
       case "sim":

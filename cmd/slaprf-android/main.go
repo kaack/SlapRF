@@ -178,16 +178,18 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 	}
 
 	pSrv := portable.NewServer(portable.Config{
-		Version:         ver,
-		StaticFS:        siteFS,
-		DBPath:          dbPath,
-		DisableTeacher:  true,
-		LogPath:         logPath,
-		AllowLANOrigins: true,
-		USBListPorts:    jniListUSBPorts,
-		USBOpenPort:     jniOpenUSBPort,
-		BLEListPorts:    jniListBLEPorts,
-		BLEOpenPort:     jniOpenBLEPort,
+		Version:          ver,
+		StaticFS:         siteFS,
+		DBPath:           dbPath,
+		DisableTeacher:   true,
+		LogPath:          logPath,
+		AllowLANOrigins:  true,
+		USBListPorts:     jniListUSBPorts,
+		USBOpenPort:      jniOpenUSBPort,
+		BLEListPorts:     jniListBLEPorts,
+		BLEOpenPort:      jniOpenBLEPort,
+		GateCamCamera:    resolveAndroidGateCamProvider(),
+		OnGateCamEnabled: notifyAndroidGateCamEnabled,
 	})
 	log.SetFlags(0)
 	log.SetOutput(pSrv.AppLog().StdLogger().Writer())

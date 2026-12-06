@@ -1272,11 +1272,107 @@ export class PiperNeuralTts {
   ): Promise<void> {
     const desc = getPiperVoice(uri);
     const clampedRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
+    const clampedVol = Math.max(0, Math.min(1, volume));
     const normalizedText = prepareTextForPiper(text);
-    const cacheKey = `${desc.voiceId}:${clampedRate.toFixed(2)}:${normalizedText}`;
+    const rateStr = clampedRate.toFixed(2);
+    const cacheKey = `${desc.voiceId}:${rateStr}:${normalizedText}`;
 
     let audioBuffer = this.audioCache.get(cacheKey);
     if (!audioBuffer) {
+      // Zero-wait native streaming path: if Clause 0 (e.g. "OneEye,") is already pre-cached in RAM
+      // and Android's sample-accurate streaming AudioTrack is available, begin speaking Clause 0 in
+      // ~0 ms right after the crossing beep while Clause 1 (the lap number) synthesizes in parallel!
+      const bridge = getAndroidBridge();
+      const clauses = splitPiperClauses(normalizedText, clampedRate);
+      const clause0Key = clauses.length >= 2 ? `${desc.voiceId}:${rateStr}:${clauses[0].text}` : "";
+      if (
+        clauses.length >= 2 &&
+        this.clauseCache.has(clause0Key) &&
+        typeof bridge?.beginPcm16Stream === "function" &&
+        typeof bridge?.appendPcm16Stream === "function"
+      ) {
+        if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
+          return;
+        }
+        const c0 = this.clauseCache.get(clause0Key)!;
+        const headTrim = trimPiperClauseEdges(c0.pcm, c0.sampleRate, true, true, 0.008, 0.024);
+        const netPauseMs = Math.max(0, clauses[0].pauseAfterMs - 42);
+        const pauseSamples = netPauseMs > 0 ? Math.round(c0.sampleRate * (netPauseMs / 1000)) : 0;
+        const firstChunk = new Float32Array(headTrim.length + pauseSamples);
+        firstChunk.set(headTrim, 0);
+
+        this.stop();
+        const mySeq = ++this.speakSeq;
+        const streamStartMs = Date.now();
+        bridge.beginPcm16Stream(
+          encodeFloat32ToPcm16Base64(firstChunk),
+          c0.sampleRate,
+          clampedVol,
+          false
+        );
+
+        this.liveSpeakDepth++;
+        let tailChunks: Float32Array[] = [];
+        try {
+          const loaded = await this.ensureVoiceSession(desc);
+          for (let i = 1; i < clauses.length; i++) {
+            const c = clauses[i];
+            const isFinal = i === clauses.length - 1;
+            const res = await this.synthesizeSingleClausePcm(c.text, desc, loaded, clampedRate);
+            tailChunks.push(trimPiperClauseEdges(res.pcm, c0.sampleRate, true, !isFinal, 0.018, 0.024));
+            if (c.pauseAfterMs > 0 && !isFinal) {
+              const tailPauseMs = Math.max(0, c.pauseAfterMs - 42);
+              if (tailPauseMs > 0) {
+                tailChunks.push(new Float32Array(Math.round(c0.sampleRate * (tailPauseMs / 1000))));
+              }
+            }
+          }
+        } finally {
+          this.liveSpeakDepth = Math.max(0, this.liveSpeakDepth - 1);
+          this.notifyLiveSpeakIdle();
+        }
+
+        let tailLen = 0;
+        for (const ch of tailChunks) tailLen += ch.length;
+        const restChunk = new Float32Array(tailLen);
+        let off = 0;
+        for (const ch of tailChunks) {
+          restChunk.set(ch, off);
+          off += ch.length;
+        }
+
+        // Populate audioCache with the full stitched utterance so exact repeats hit RAM in 0 ms
+        const fullSamples = new Float32Array(firstChunk.length + restChunk.length);
+        fullSamples.set(firstChunk, 0);
+        fullSamples.set(restChunk, firstChunk.length);
+        const fullBuf = ctx.createBuffer(1, fullSamples.length, c0.sampleRate);
+        fullBuf.getChannelData(0).set(fullSamples);
+        this.setCache(cacheKey, fullBuf);
+
+        if (this.speakSeq !== mySeq) {
+          return;
+        }
+        bridge.appendPcm16Stream(encodeFloat32ToPcm16Base64(restChunk), true);
+        const totalDurMs = Math.round((fullSamples.length / c0.sampleRate) * 1000);
+        const remainMs = Math.max(20, streamStartMs + totalDurMs - Date.now());
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          let timer = 0;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (timer) window.clearTimeout(timer);
+            if (this.stopCurrentWait === finish) {
+              this.stopCurrentWait = null;
+            }
+            resolve();
+          };
+          this.stopCurrentWait = finish;
+          timer = window.setTimeout(finish, remainMs);
+        });
+        return;
+      }
+
       this.liveSpeakDepth++;
       let synthResult: { pcm: Float32Array; sampleRate: number };
       try {

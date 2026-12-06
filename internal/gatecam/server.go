@@ -33,19 +33,23 @@ const maxRetainedFullBurstPasses = 40
 
 // Config configures a GateCam HTTP + WebSocket verification server.
 type Config struct {
-	Version      string
-	DataDir      string
-	StaticFS     fs.FS
-	DefaultLink  string // Defaults to "http://127.0.0.1:18090"
-	Camera       CameraProvider
-	AppLog       *applog.Logger
-	OnLanChanged func(expose bool) ([]string, error)
+	Version          string
+	DataDir          string
+	StaticFS         fs.FS
+	DefaultLink      string // Defaults to "http://127.0.0.1:18090"
+	EmbeddedMode     bool   // True when hosted inside SlapRF's main server (defaults enabled=false, in-process clock/events)
+	Camera           CameraProvider
+	AppLog           *applog.Logger
+	OnLanChanged     func(expose bool) ([]string, error)
+	OnEnabledChanged func(enabled bool)
+	SyncEngineNow    func()
 }
 
 type persistedSettings struct {
-	Gate   GateLine     `json:"gate"`
-	Camera CameraConfig `json:"camera"`
-	Link   LinkConfig   `json:"link"`
+	Enabled *bool        `json:"enabled,omitempty"`
+	Gate    GateLine     `json:"gate"`
+	Camera  CameraConfig `json:"camera"`
+	Link    LinkConfig   `json:"link"`
 }
 
 type wsSubscriber struct {
@@ -62,6 +66,7 @@ type Server struct {
 	savePath string
 
 	mu          sync.RWMutex
+	enabled     bool
 	gate        GateLine
 	camCfg      CameraConfig
 	linkCfg     LinkConfig
@@ -97,13 +102,18 @@ func NewServer(cfg Config) *Server {
 	}
 	defLink := strings.TrimSpace(cfg.DefaultLink)
 	if defLink == "" {
-		defLink = "http://127.0.0.1:18090"
+		if cfg.EmbeddedMode {
+			defLink = "in-process"
+		} else {
+			defLink = "http://127.0.0.1:18090"
+		}
 	}
 
 	s := &Server{
 		cfg:       cfg,
 		appLog:    appLogger,
 		cam:       cfg.Camera,
+		enabled:   !cfg.EmbeddedMode,
 		gate:      DefaultGateLine(),
 		camCfg:    DefaultCameraConfig(),
 		linkCfg:   LinkConfig{SlapRFURL: defLink, ExposeLAN: false},
@@ -112,17 +122,23 @@ func NewServer(cfg Config) *Server {
 		stopCh:    make(chan struct{}),
 	}
 	if cfg.DataDir != "" {
+		_ = os.MkdirAll(cfg.DataDir, 0o755)
 		s.savePath = filepath.Join(cfg.DataDir, "gatecam-settings.json")
 		s.loadSettings()
 	}
-	_, _ = s.cam.Configure(s.camCfg)
+	if s.enabled {
+		_, _ = s.cam.Configure(s.camCfg)
+	}
+	if cfg.OnEnabledChanged != nil {
+		cfg.OnEnabledChanged(s.enabled)
+	}
 	s.stats = RecomputeLapsAndStats(nil)
 
 	s.client = newSlapRFClient(s.cam, s.linkCfg, appLogger, s.handleSlapRFCrossing, func() {
 		s.broadcastWS("status", s.buildStateSnapshot())
-	})
+	}, cfg.EmbeddedMode)
 
-	// Push live 5 Hz HUD status/RSSI updates to connected WebView / remote laptop browsers
+	// Push live 4 Hz HUD status/RSSI updates to connected WebView / remote laptop browsers
 	go func() {
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
@@ -132,6 +148,9 @@ func NewServer(cfg Config) *Server {
 				return
 			case <-ticker.C:
 				if s.hasWSClients() {
+					if s.cfg.SyncEngineNow != nil && s.IsEnabled() {
+						s.cfg.SyncEngineNow()
+					}
 					s.broadcastWS("hud", map[string]any{
 						"camera": s.cam.Status(),
 						"sync":   s.syncStatusWithLAN(),
@@ -181,6 +200,9 @@ func (s *Server) loadSettings() {
 	if json.Unmarshal(b, &saved) != nil {
 		return
 	}
+	if saved.Enabled != nil {
+		s.enabled = *saved.Enabled
+	}
 	if saved.Gate.BandHalfWidthNorm > 0 {
 		s.gate = saved.Gate
 	}
@@ -214,14 +236,80 @@ func (s *Server) saveSettingsLocked() {
 	if s.savePath == "" {
 		return
 	}
+	en := s.enabled
 	b, err := json.MarshalIndent(persistedSettings{
-		Gate:   s.gate,
-		Camera: s.camCfg,
-		Link:   s.linkCfg,
+		Enabled: &en,
+		Gate:    s.gate,
+		Camera:  s.camCfg,
+		Link:    s.linkCfg,
 	}, "", "  ")
 	if err == nil {
 		_ = os.WriteFile(s.savePath, b, 0o644)
 	}
+}
+
+// IsEnabled reports whether GateCam optical verification is currently enabled.
+func (s *Server) IsEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.enabled
+}
+
+// SetEnabled enables or disables GateCam optical verification and persists the preference.
+func (s *Server) SetEnabled(enabled bool) {
+	s.mu.Lock()
+	changed := s.enabled != enabled
+	s.enabled = enabled
+	camCfg := s.camCfg
+	s.saveSettingsLocked()
+	s.mu.Unlock()
+
+	if s.cfg.OnEnabledChanged != nil {
+		s.cfg.OnEnabledChanged(enabled)
+	}
+	if enabled {
+		if s.cfg.SyncEngineNow != nil {
+			s.cfg.SyncEngineNow()
+		}
+		_, _ = s.cam.Configure(camCfg)
+	}
+	if changed {
+		s.broadcastWS("status", s.buildStateSnapshot())
+	}
+}
+
+// SyncEngineDirect updates in-process engine state, clock offset, pilots, and gates.
+func (s *Server) SyncEngineDirect(
+	engNowUs uint64,
+	hwMode string,
+	simRunning bool,
+	releaseTag string,
+	rules domain.TimingRules,
+	pilots []domain.PilotSlot,
+	gates []domain.TrackGate,
+) {
+	if s.client != nil {
+		s.client.SyncFromEngineDirect(engNowUs, hwMode, simRunning, releaseTag, rules, pilots, gates)
+	}
+}
+
+// IngestTelemetryDirect feeds a live telemetry frame from SlapRF's in-process engine when GateCam is enabled.
+func (s *Server) IngestTelemetryDirect(frame domain.TimerTelemetryFrame) {
+	if !s.IsEnabled() || s.client == nil {
+		return
+	}
+	s.client.IngestFrameDirect(frame)
+}
+
+// IngestCrossingDirect triggers a lookback pass capture from SlapRF's in-process engine when GateCam is enabled.
+func (s *Server) IngestCrossingDirect(ev domain.GateCrossingEvent) {
+	if !s.IsEnabled() {
+		return
+	}
+	if s.cfg.SyncEngineNow != nil {
+		s.cfg.SyncEngineNow()
+	}
+	s.handleSlapRFCrossing(ev)
 }
 
 func isStartGateCrossing(ev domain.GateCrossingEvent, gates []GateInfo, explicitFilter int) bool {
@@ -248,12 +336,16 @@ func isStartGateCrossing(ev domain.GateCrossingEvent, gates []GateInfo, explicit
 
 func (s *Server) handleSlapRFCrossing(ev domain.GateCrossingEvent) {
 	s.mu.RLock()
+	enabled := s.enabled
 	gateFilter := s.linkCfg.GateFilter
 	pilotFilter := s.linkCfg.PilotFilter
 	halfMs := s.camCfg.LookbackHalfMs
 	gate := s.gate
 	camCfg := s.camCfg
 	s.mu.RUnlock()
+	if !enabled {
+		return
+	}
 
 	syncSt := s.client.Status()
 	if !isStartGateCrossing(ev, syncSt.Gates, gateFilter) {
@@ -357,19 +449,19 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	preMs := halfMs
 	postMs := halfMs
 	if !simulated {
-		// Capture a wide bounded window around t_RF (-1000 ms .. +1150 ms, extendable up to +1600 ms max
+		// Capture a bounded window around t_RF (-850 ms .. +750 ms, extendable up to +1500 ms max
 		// if RF triggered early while RSSI is still cresting) so the entire drone flight from entering the
-		// frame to exiting the frame is captured before GateCamShim trims outer dead-air margins.
-		if preMs < 1000 {
-			preMs = 1000
+		// frame to exiting the frame is captured fast enough to keep up with rapid 7 s indoor laps.
+		if preMs < 850 {
+			preMs = 850
 		}
-		if postMs < 1150 {
-			postMs = 1150
+		if postMs < 750 {
+			postMs = 750
 		}
 	}
 	startSensorNs := targetSensorNs - int64(preMs)*1_000_000
 	endSensorNs := targetSensorNs + int64(postMs)*1_000_000
-	maxEndSensorNs := targetSensorNs + 1_600_000_000 // Hard +1.60 s max post-RF bound so false passes never hang
+	maxEndSensorNs := targetSensorNs + 1_500_000_000 // Hard +1.50 s max post-RF bound so false passes never hang
 
 	if !simulated {
 		nowSensorNs := s.cam.CurrentSensorClockNs()
@@ -380,15 +472,15 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 		if bufLagNs <= 800_000_000 && crossingAgeNs <= 3_000_000_000 {
 			enterDbm := s.client.Status().Provenance.EnterThresholdDbm
 			highestDbm := ev.PeakRSSIDbm
-			deadline := time.Now().Add(1550 * time.Millisecond)
+			deadline := time.Now().Add(1150 * time.Millisecond)
 
 			for time.Now().Before(deadline) {
 				curDbm := s.client.LatestSlotRSSI(ev.SlotIndex)
 				nowBufNs := s.newestBufferedSensorNs()
 				if curDbm > highestDbm {
 					highestDbm = curDbm
-					// RF triggered early before the true gate crest: extend video capture +500 ms past new crest (up to hard max)
-					wantEnd := nowBufNs + 500_000_000
+					// RF triggered early before the true gate crest: extend video capture +450 ms past new crest (up to hard max)
+					wantEnd := nowBufNs + 450_000_000
 					if wantEnd > maxEndSensorNs {
 						wantEnd = maxEndSensorNs
 					}
@@ -405,11 +497,14 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 				select {
 				case <-s.stopCh:
 					return
-				case <-time.After(35 * time.Millisecond):
+				case <-time.After(30 * time.Millisecond):
 				}
 			}
 		}
 	}
+
+	// Snapshot the pre-pass + crest RSSI curve BEFORE running OpenCV burst analysis so rapid queued laps never lose pre-pass samples
+	earlyRSSITrace := s.slicePassRSSI(ev.GateID, ev.SlotIndex, ev.TimestampUs)
 
 	frames, err := s.cam.ExtractAndAnalyzeBurst(LookbackRequest{
 		StartSensorNs: startSensorNs,
@@ -423,7 +518,7 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 		s.appLog.Warnf("[GateCam] Lookback extraction failed for crossing #%d: %v", ev.EventID, err)
 	}
 
-	rssiTrace := s.slicePassRSSI(ev.GateID, ev.SlotIndex, ev.TimestampUs)
+	rssiTrace := mergeRSSITraces(earlyRSSITrace, s.slicePassRSSI(ev.GateID, ev.SlotIndex, ev.TimestampUs))
 	if len(rssiTrace) == 0 && simulated {
 		rssiTrace = synthWalkthroughRSSI(ev.TimestampUs, ev.PeakRSSIDbm, ev.HoldMs, 2500)
 	}
@@ -503,20 +598,25 @@ func (s *Server) syncStatusWithLAN() SyncStatus {
 }
 
 func (s *Server) buildStateSnapshot() map[string]any {
+	if s.cfg.SyncEngineNow != nil && s.IsEnabled() {
+		s.cfg.SyncEngineNow()
+	}
 	s.mu.RLock()
 	summaries := make([]PassSummary, 0, len(s.passes))
 	for i := len(s.passes) - 1; i >= 0; i-- {
 		summaries = append(summaries, SummaryOf(s.passes[i]))
 	}
 	out := map[string]any{
-		"version": s.cfg.Version,
-		"gate":    s.gate,
-		"camera":  s.camCfg,
-		"link":    s.linkCfg,
-		"camInfo": s.cam.Status(),
-		"sync":    s.syncStatusWithLAN(),
-		"stats":   s.stats,
-		"passes":  summaries,
+		"version":  s.cfg.Version,
+		"enabled":  s.enabled,
+		"embedded": s.cfg.EmbeddedMode,
+		"gate":     s.gate,
+		"camera":   s.camCfg,
+		"link":     s.linkCfg,
+		"camInfo":  s.cam.Status(),
+		"sync":     s.syncStatusWithLAN(),
+		"stats":    s.stats,
+		"passes":   summaries,
 	}
 	s.mu.RUnlock()
 	return out
@@ -557,6 +657,8 @@ func (s *Server) Handler() http.Handler {
 // RegisterAPIRoutes mounts `/v1/gatecam/*` onto `mux`.
 func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/gatecam/state", s.handleGetState)
+	mux.HandleFunc("GET /v1/gatecam/enabled", s.handleGetEnabled)
+	mux.HandleFunc("PUT /v1/gatecam/enabled", s.handlePutEnabled)
 	mux.HandleFunc("PUT /v1/gatecam/gate", s.handlePutGate)
 	mux.HandleFunc("PUT /v1/gatecam/camera", s.handlePutCamera)
 	mux.HandleFunc("POST /v1/gatecam/camera:focus", s.handlePostFocus)
@@ -581,6 +683,25 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) handleGetState(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.buildStateSnapshot())
+}
+
+func (s *Server) handleGetEnabled(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":  s.IsEnabled(),
+		"embedded": s.cfg.EmbeddedMode,
+	})
+}
+
+func (s *Server) handlePutEnabled(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.SetEnabled(body.Enabled)
 	writeJSON(w, http.StatusOK, s.buildStateSnapshot())
 }
 
