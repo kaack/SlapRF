@@ -77,6 +77,15 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 | <a href="docs/slaprf-bracket-2x-dark.png?raw=1#gh-dark-mode-only"><img src="docs/slaprf-bracket-2x-dark.png#gh-dark-mode-only" alt="Tournament Bracket Canvas" /></a><a href="docs/slaprf-bracket-2x-light.png?raw=1#gh-light-mode-only"><img src="docs/slaprf-bracket-2x-light.png#gh-light-mode-only" alt="Tournament Bracket Canvas" /></a> | <a href="docs/slaprf-cockpit-2x-dark.png?raw=1#gh-dark-mode-only"><img src="docs/slaprf-cockpit-2x-dark.png#gh-dark-mode-only" alt="Race Control Cockpit" /></a><a href="docs/slaprf-cockpit-2x-light.png?raw=1#gh-light-mode-only"><img src="docs/slaprf-cockpit-2x-light.png#gh-light-mode-only" alt="Race Control Cockpit" /></a> |
 | Build qualifying, redemption, and finals stages on the bracket graph. | Run start horns, record holeshots and laps, and monitor 50 Hz RSSI. |
 
+<div align="center">
+  <a href="https://slaprf.app#gh-dark-mode-only">
+    <img src="docs/slaprf-signals-2x-dark.gif#gh-dark-mode-only" alt="SlapRF Live 50 Hz Multi-Gate RSSI Scope and Section Crossing Markers" />
+  </a>
+  <a href="https://slaprf.app#gh-light-mode-only">
+    <img src="docs/slaprf-signals-2x-light.gif#gh-light-mode-only" alt="SlapRF Live 50 Hz Multi-Gate RSSI Scope and Section Crossing Markers" />
+  </a>
+</div>
+
 - **Practice and Section Splits**: Configure an independent track layout and timing rules per session, and record best laps, 3-lap and 5-lap averages, consistency spread, and `S1`/`S2`/`S3` section deltas with voice callouts.
 - **AI and DSP Crossing Detection**: Fly out of the box with the pre-trained `SlapRF Base` neural crossing detector, train or fine-tune custom models on your own `.rfbin` practice sessions, or switch to traditional `Enter` and `Exit` dBm threshold detection.
 - **Tournament Formats**: Run Controlled Qualifying, Double-Elimination brackets, Chase-the-Ace finals, and Open Qualifier (ZippyQ) queues, each with its own race track and timing rules.
@@ -142,7 +151,16 @@ To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no
 
 ### 3D-Printed Cases
 
-Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) for onboard ceramic/PCB antennas (`Ceramic`, `PCB-ANT`), internal `2.4 / 5 GHz` FPC sticker antennas (`FPC-ANT`), and external whip antennas (`SMA-ANT`), requiring no screws or print supports. Browse real print photos and download Bambu Studio `.3mf` plates or parametric OpenSCAD files from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**:
+Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) for onboard ceramic/PCB antennas (`Ceramic`, `PCB-ANT`), internal `2.4 / 5 GHz` FPC sticker antennas (`FPC-ANT`), and external whip antennas (`SMA-ANT`), requiring no screws or print supports. Inspect each enclosure in 3D (`Open`, `Closed`, `Print Plate`, and `X-ray`) on **[3D Printed Cases](https://slaprf.app/docs/hardware/3d-printed-cases/)**, or download Bambu Studio `.3mf` plates and OpenSCAD files from the **[SlapRF ESP32-C5 Cases Collection on MakerWorld](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**:
+
+<div align="center">
+  <a href="https://slaprf.app/docs/hardware/3d-printed-cases/#gh-dark-mode-only">
+    <img src="docs/slaprf-case-3d-2x-dark.gif#gh-dark-mode-only" width="760" alt="Interactive 3D ESP32-C5 Snap-Lid Case Viewer" />
+  </a>
+  <a href="https://slaprf.app/docs/hardware/3d-printed-cases/#gh-light-mode-only">
+    <img src="docs/slaprf-case-3d-2x-light.gif#gh-light-mode-only" width="760" alt="Interactive 3D ESP32-C5 Snap-Lid Case Viewer" />
+  </a>
+</div>
 
 | Board | Case Variants | MakerWorld & Source |
 | :--- | :--- | :--- |

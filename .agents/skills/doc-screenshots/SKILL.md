@@ -54,12 +54,22 @@ If you already built a WASM-free site directory, pass `-site <dir>` to skip rebu
 python3 .agents/skills/doc-screenshots/scripts/render_gatecam_reading_guide.py
 ```
 
-### Regenerate the Animated 240 FPS GateCam `README.md` GIFs
+### Regenerate the Animated `README.md` Showcase GIFs
 
-`docs/slaprf-gatecam-2x-{dark,light}.gif` steps frame-by-frame (`24 FPS` = exact `0.1x` slow-motion of `240 FPS`) through `GateCam Inspector` at `2x` Retina and encodes two-pass `palettegen` + `paletteuse` GIFs:
-```bash
-go run .agents/skills/doc-screenshots/scripts/render_gatecam_gif.go
-```
+All three Dark/Light `README.md` GIF pairs are generated deterministically at `2x` Retina and encoded with two-pass `ffmpeg` (`palettegen` + `paletteuse`), staying well below GitHub Camo's `10 MB` image proxy limit:
+
+1. **Live `50 Hz` Multi-Gate RSSI Scope** (`docs/slaprf-signals-2x-{dark,light}.gif`):
+   ```bash
+   go run .agents/skills/doc-screenshots/scripts/render_practice_signals_gif.go
+   ```
+2. **240 FPS GateCam Optical Verification** (`docs/slaprf-gatecam-2x-{dark,light}.gif`, `24 FPS` = exact `0.1x` slow-motion of `240 FPS`):
+   ```bash
+   go run .agents/skills/doc-screenshots/scripts/render_gatecam_gif.go
+   ```
+3. **Interactive 3D Snap-Case Viewer** (`docs/slaprf-case-3d-2x-{dark,light}.gif`, frame-accurate `360°` WebGL2 turntable across `Open`, `Closed`, and `X-ray`):
+   ```bash
+   go run .agents/skills/doc-screenshots/scripts/render_case_3d_gif.go
+   ```
 
 ## 4. Embedding Theme-Aware Pairs in Markdown
 
