@@ -28,51 +28,51 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "0364a6140fc551bb"
+    "rev": "a6c2e89b7a6390c8"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "07fd620d3af3cfe0"
+    "rev": "ed4b5e17040d71db"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "7b2e004821467afb"
+    "rev": "d523b2845ddbc9b5"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "ca9d510c8272ba44"
+    "rev": "ae431fdf20a45410"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "4e2ea5586c4e01c5"
+    "rev": "59bf4a6e55b39164"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "34cf6dc282be20d3"
+    "rev": "f99f114ad10af5d1"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "dd105cbeb51f8614"
+    "rev": "c386048999b7f329"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "08ed3ae7769a160a"
+    "rev": "933bad32557485aa"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "d1928b36b0441f13"
+    "rev": "9a3570073e930279"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "459901f9c2eabb17"
+    "rev": "586f5c3db508e27a"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "e7161de6b760972f"
+    "rev": "c819ee18818b2866"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "73f3a0cee2350d94"
+    "rev": "183bbc6e51762d87"
   },
   {
     "url": "icons/icon.svg",
@@ -80,7 +80,7 @@ const PRECACHE = [
   },
   {
     "url": "index.html",
-    "rev": "84d06cab14f7f8d8"
+    "rev": "8a8348d54912541a"
   },
   {
     "url": "manifest.webmanifest",
@@ -103,8 +103,12 @@ const PRECACHE = [
     "rev": "3c9d7d45d181d1fc"
   },
   {
+    "url": "styles/gatecam.css",
+    "rev": "2bc3ab851c81cc6d"
+  },
+  {
     "url": "styles/layout.css",
-    "rev": "daaabac6a1798103"
+    "rev": "c67a77ed5038b5e9"
   },
   {
     "url": "styles/tokens.css",
@@ -112,18 +116,18 @@ const PRECACHE = [
   },
   {
     "url": "styles/views.css",
-    "rev": "c634184140ef0f5b"
+    "rev": "7e47a181d87ac23f"
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "1030334f7d90304f"
+    "rev": "a7377bad26015143"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "4afeb5ad849fd251";
+const VERSION = "fd53d44a51cdb52d";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
