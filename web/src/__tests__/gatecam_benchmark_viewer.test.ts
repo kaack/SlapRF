@@ -236,13 +236,23 @@ describe("GateCamBenchmarkViewer", () => {
         title: "Test Verification",
         bundleUrl: "",
       });
+      // Initial empty-url state shows centered "Loading dataset" box
+      expect(host.textContent || "").toContain("Loading dataset");
+
       const file = new File([zipBuf], "test-gatecam.zip", { type: "application/zip" });
       await viewer.loadLocalFile(file);
       expect(host.textContent || "").toContain("SIMULATED WALKTHROUGH");
       expect(host.textContent || "").toContain("SHA-256 verified (3 files)");
       expect(host.textContent || "").toContain("-0.60 ms");
 
-      // Verify DVR player controls (Play/Pause, speed dropdown, cue buttons)
+      // Verify DVR player controls ([ < ] [ Play/Pause ] [ > ], speed dropdown, cue buttons)
+      const navBtns = Array.from(host.querySelectorAll<HTMLButtonElement>(".doc-gc-nav-btn"));
+      expect(navBtns.length).toBe(2);
+      expect(navBtns[0].disabled).toBe(false); // Can step back from Pass #2 (Lap 1) to Pass #1 (Start)
+      expect(navBtns[1].disabled).toBe(true); // Pass #2 is the last pass
+      navBtns[0].click();
+      expect(host.querySelector(".doc-gc-hud-top")?.textContent || "").toContain("Pass #1");
+
       const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
       expect(playBtn !== null).toBe(true);
       expect(playBtn!.textContent || "").toContain("Play");

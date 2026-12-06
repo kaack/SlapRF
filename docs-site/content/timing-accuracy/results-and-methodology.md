@@ -31,14 +31,13 @@ When the pilot completes consecutive passes `k - 1` and `k` through the same Sta
 dLap[k] = Lap_RF[k] - Lap_Cam[k] = jitter[k] - jitter[k - 1]
 ```
 
-GateCam reports four metrics for every solo verification pack:
+GateCam reports three core timing metrics for every solo verification pack:
 
 | Metric | Formula | What It Measures |
 | :--- | :--- | :--- |
 | **Lap Error (`dLap`)** | `Lap_RF - Lap_Cam` | True lap-duration accuracy (`ms`), independent of static tripod alignment or constant clock offset. |
 | **Lap Jitter (`1 SD`)** | `SD(Lap_RF - Lap_Cam)` | Pass-to-pass timing repeatability across consecutive laps (`1 frame = 4.17 ms` at `240 FPS`). |
-| **Gate Bias** | `t_RF - t_Cam` | Single-crossing offset (`ms` and `cm`) between the `5.8 GHz` crossing timestamp and the optical gate line. |
-| **Speed vs. Bias** | Gate Bias grouped by pass hold time | Checks whether fast passes (`< 130 ms` hold) shift the RF crossing relative to slow passes (`> 250 ms` hold). |
+| **Gate Bias** | `t_RF - t_Cam` | Single-crossing offset (`ms`) between the `5.8 GHz` crossing timestamp and the optical gate line. |
 
 ## How GateCam Measures Optical Ground Truth
 

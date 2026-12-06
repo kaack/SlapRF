@@ -29,4 +29,14 @@
   data-viewer-title="{{ $title }}"
   {{- if $bundle }} data-bundle-url="{{ $bundleUrl }}"{{- end }}
   {{- if gt (len $resolvedDatasets) 0 }} data-datasets="{{ delimit $resolvedDatasets "|" }}"{{- end }}
-></div>
+>
+  <div class="doc-gc-card">
+    <div class="doc-gc-body">
+      <div class="doc-gc-loading" role="status" aria-live="polite">
+        <div class="doc-gc-loading-title">Loading dataset</div>
+        <div class="doc-gc-lr-track" aria-hidden="true"><div class="doc-gc-lr-bar"></div></div>
+        <div class="doc-gc-loading-sub">Downloading bundle and verifying SHA-256 manifest…</div>
+      </div>
+    </div>
+  </div>
+</div>

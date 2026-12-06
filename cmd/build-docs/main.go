@@ -332,25 +332,6 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 		log.Printf("[build-docs] Staged field benchmark %s (%q)", base, label)
 	}
 
-	simBytes, err := gatecam.GenerateSimulatedWalkthroughZIP()
-	if err != nil {
-		log.Fatalf("[build-docs] generate simulated GateCam walkthrough: %v", err)
-	}
-	const simName = "gatecam-simulated-walkthrough.zip"
-	if err := os.WriteFile(filepath.Join(benchOutDir, simName), simBytes, 0o644); err != nil {
-		log.Fatalf("[build-docs] write %s: %v", simName, err)
-	}
-	// Keep the lightweight local simulated pack first so default GateCam Inspector page views do not
-	// auto-fetch multi-megabyte remote field archives unless selected via ?bundle= or the switcher.
-	datasets = append([]benchmarkDatasetEntry{
-		{
-			Label:     "Demo Pack (Simulated 120 FPS)",
-			Src:       "benchmarks/" + simName,
-			Simulated: true,
-		},
-	}, datasets...)
-	log.Printf("[build-docs] Generated %s (%d bytes)", simName, len(simBytes))
-
 	remotePath := filepath.Join(repoRoot, "benchmarks", "remote_runs.json")
 	if rawRemote, rErr := os.ReadFile(remotePath); rErr == nil {
 		var remoteRuns []publishedFieldRunSummary
@@ -372,6 +353,24 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 			})
 			log.Printf("[build-docs] Registered remote field benchmark %s -> %s", rr.Label, rr.Src)
 		}
+	}
+
+	// Only fall back to generating the synthetic demo walkthrough if no real field runs are registered yet.
+	if len(datasets) == 0 {
+		simBytes, err := gatecam.GenerateSimulatedWalkthroughZIP()
+		if err != nil {
+			log.Fatalf("[build-docs] generate simulated GateCam walkthrough: %v", err)
+		}
+		const simName = "gatecam-simulated-walkthrough.zip"
+		if err := os.WriteFile(filepath.Join(benchOutDir, simName), simBytes, 0o644); err != nil {
+			log.Fatalf("[build-docs] write %s: %v", simName, err)
+		}
+		datasets = append(datasets, benchmarkDatasetEntry{
+			Label:     "Demo Pack (Simulated 120 FPS)",
+			Src:       "benchmarks/" + simName,
+			Simulated: true,
+		})
+		log.Printf("[build-docs] Generated %s (%d bytes)", simName, len(simBytes))
 	}
 
 	manifestJSON, err := json.MarshalIndent(map[string]any{
