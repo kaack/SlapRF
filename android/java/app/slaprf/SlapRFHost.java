@@ -342,7 +342,9 @@ public final class SlapRFHost extends Activity {
                 activePcmSpeechTrack = track;
             }
             Thread feeder = new Thread(() -> {
-                final byte[] silence20ms = new byte[Math.max(4, ((safeRate * 20) / 1000) * 2)];
+                final byte[] silence8ms = new byte[Math.max(4, ((safeRate * 8) / 1000) * 2)];
+                final long keepWarmFloorFrames = Math.max(64L, (safeRate * 14L) / 1000L);
+                long writtenFrames = 0L;
                 long waitStartMs = 0L;
                 boolean started = false;
                 try {
@@ -375,35 +377,60 @@ public final class SlapRFHost extends Activity {
                                 int w = track.write(chunk, pos, toWrite, AudioTrack.WRITE_BLOCKING);
                                 if (w <= 0) break;
                                 pos += w;
+                                writtenFrames += (w / 2);
                             }
                             continue;
                         }
                         if (done) {
                             break;
                         }
-                        // Clause 1 (lap number) is still synthesizing: feed 20 ms silence so AudioTrack stays warm
                         long now = SystemClock.uptimeMillis();
                         if (waitStartMs == 0L) {
                             waitStartMs = now;
                         } else if (now - waitStartMs > 4500L) {
                             break;
                         }
-                        if (!started) {
+                        // Do NOT pre-fill AudioTrack's ~180 ms ring buffer with silence while real speech
+                        // frames are still queued in hardware; wait on pcmSpeechLock so Clause 1 appends
+                        // immediately behind Clause 0 with zero buffered dead air.
+                        if (started) {
+                            long playedFrames = track.getPlaybackHeadPosition() & 0xFFFFFFFFL;
+                            long pendingFrames = writtenFrames - playedFrames;
+                            if (pendingFrames > keepWarmFloorFrames) {
+                                synchronized (pcmSpeechLock) {
+                                    if (pcmSpeechQueue.isEmpty()
+                                            && !pcmSpeechStreamFinal
+                                            && pcmSpeechSeq == mySeq
+                                            && activePcmSpeechTrack == track) {
+                                        pcmSpeechLock.wait(5L);
+                                    }
+                                }
+                                continue;
+                            }
+                        } else {
                             track.play();
                             started = true;
                         }
-                        track.write(silence20ms, 0, silence20ms.length, AudioTrack.WRITE_BLOCKING);
+                        int sw = track.write(silence8ms, 0, silence8ms.length, AudioTrack.WRITE_BLOCKING);
+                        if (sw > 0) {
+                            writtenFrames += (sw / 2);
+                        }
                     }
-                    // Allow hardware mixer buffer (~100 ms) to finish draining final consonant cleanly
-                    long drainEnd = SystemClock.uptimeMillis() + 130L;
-                    while (SystemClock.uptimeMillis() < drainEnd) {
+                    // Drain remaining hardware frames cleanly before releasing AudioTrack
+                    long drainDeadline = SystemClock.uptimeMillis() + 260L;
+                    while (started && SystemClock.uptimeMillis() < drainDeadline) {
                         synchronized (pcmSpeechLock) {
                             if (pcmSpeechSeq != mySeq || activePcmSpeechTrack != track) {
                                 return;
                             }
                         }
-                        Thread.sleep(20L);
+                        long playedFrames = track.getPlaybackHeadPosition() & 0xFFFFFFFFL;
+                        if (writtenFrames - playedFrames <= 0L) {
+                            break;
+                        }
+                        Thread.sleep(12L);
                     }
+                    Thread.sleep(20L);
                 } catch (Throwable ignored) {
                 } finally {
                     AudioTrack toRelease = null;

@@ -179,9 +179,6 @@ export class GateCamView extends Component {
   private inspectLoading = false;
   private inspectFrameIdx = 0;
   private playSpeed: PlaySpeed = 0.25;
-  private showGateOverlay = true;
-  private showBlobOverlay = true;
-  private showMaskMode = false;
   private timelineFullRange = false;
 
   private ws: WebSocket | null = null;
@@ -645,8 +642,7 @@ export class GateCamView extends Component {
   private async loadReviewPass(passId: number, keepCurrentFrame: boolean): Promise<void> {
     this.inspectPassId = passId;
     this.inspectLoading = true;
-    if (!keepCurrentFrame) {
-      this.inspectPass = null;
+    if (!keepCurrentFrame && !this.inspectPass) {
       this.render();
     }
     try {
@@ -1014,11 +1010,8 @@ export class GateCamView extends Component {
   private renderInspectorOverlaySVG(p: PassRecord, f: FrameObservation | undefined): string {
     const W = f?.frameWidth || 640;
     const H = f?.frameHeight || 360;
-    let out = "";
-    if (this.showGateOverlay) {
-      out += this.gateGeometrySVG(p.gateSnapshot, false, W, H);
-    }
-    if (this.showBlobOverlay && p.frames) {
+    let out = this.gateGeometrySVG(p.gateSnapshot, false, W, H);
+    if (p.frames) {
       const pts: string[] = [];
       for (const fr of p.frames) {
         if (fr.onTrack) {
@@ -1028,17 +1021,16 @@ export class GateCamView extends Component {
       if (pts.length >= 2) {
         out += `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(52,211,153,0.62)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
       }
-      if (f && f.hasBlob && (f.onTrack || this.showMaskMode)) {
+      if (f && f.hasBlob && f.onTrack) {
         const cx = f.blobCx * W;
         const cy = f.blobCy * H;
         const bx = f.blobBoxX * W;
         const by = f.blobBoxY * H;
         const bw = Math.max(12, f.blobBoxW * W);
         const bh = Math.max(12, f.blobBoxH * H);
-        const col = f.onTrack ? "#34d399" : "#a3a8b3";
         out += `
           <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}"
-                rx="3" fill="none" stroke="${col}" stroke-width="2" />
+                rx="3" fill="none" stroke="#34d399" stroke-width="2" />
           <line x1="${(cx - 7).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + 7).toFixed(1)}" y2="${cy.toFixed(1)}"
                 stroke="#d4ff3a" stroke-width="2" />
           <line x1="${cx.toFixed(1)}" y1="${(cy - 7).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + 7).toFixed(1)}"
@@ -1056,8 +1048,7 @@ export class GateCamView extends Component {
     const f = p.frames?.[this.inspectFrameIdx];
     const img = this.el.querySelector<HTMLImageElement>("#gc-insp-img");
     if (img && f) {
-      const q = this.showMaskMode ? "?mask=1" : "";
-      img.src = resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg${q}`);
+      img.src = resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg`);
     }
     const svg = this.el.querySelector<HTMLElement>("#gc-insp-svg");
     if (svg) {
@@ -1118,7 +1109,7 @@ export class GateCamView extends Component {
       `;
     }
     const p = this.inspectPass;
-    if (!p || this.inspectLoading) {
+    if (!p) {
       return `<div class="gc-side-card"><div class="gc-empty">Loading pass #${this.inspectPassId || st.passes[0].passId} frames…</div></div>`;
     }
 
@@ -1134,9 +1125,7 @@ export class GateCamView extends Component {
     const fh = f?.frameHeight || 360;
     const frameSrc =
       frames.length > 0 && !p.framesPurged
-        ? resolveBackendUrl(
-            `/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg${this.showMaskMode ? "?mask=1" : ""}`
-          )
+        ? resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg`)
         : resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`);
     const curMs = f?.relToRfMs ?? 0;
     const rfDbm = this.interpRssiAtMs(p.rssiTrace, curMs);
@@ -1165,11 +1154,6 @@ export class GateCamView extends Component {
                 <span class="gc-vf-status-txt mono">
                   ${p.gateBiasMs !== undefined ? `Bias ${fmtSigned(p.gateBiasMs, 2)}` : "Drag playhead to pin"}
                 </span>
-              </div>
-              <div class="gc-bar-seg" role="group" aria-label="Overlays">
-                <button type="button" class="${this.showGateOverlay ? "is-active" : ""}" data-gc-toggle="gate">Gate</button>
-                <button type="button" class="${this.showBlobOverlay ? "is-active" : ""}" data-gc-toggle="blob">Drone</button>
-                <button type="button" class="${this.showMaskMode ? "is-active" : ""}" data-gc-toggle="mask">Mask</button>
               </div>
             </div>
 
@@ -1516,12 +1500,10 @@ export class GateCamView extends Component {
 
     const togBtn = t.closest<HTMLElement>("[data-gc-toggle]");
     if (togBtn) {
-      const k = togBtn.dataset.gcToggle;
-      if (k === "gate") this.showGateOverlay = !this.showGateOverlay;
-      else if (k === "blob") this.showBlobOverlay = !this.showBlobOverlay;
-      else if (k === "mask") this.showMaskMode = !this.showMaskMode;
-      else if (k === "range") this.timelineFullRange = !this.timelineFullRange;
-      this.render();
+      if (togBtn.dataset.gcToggle === "range") {
+        this.timelineFullRange = !this.timelineFullRange;
+        this.render();
+      }
       return;
     }
 

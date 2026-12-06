@@ -1368,7 +1368,7 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     }
   }
   .app.is-mobile-subpage .outlet {
-    padding-bottom: 24px;
+    padding-bottom: 38px;
   }
 
   .app > .sidebar,
@@ -1431,13 +1431,13 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
 
   .app.is-mobile-subpage > .mobile-subpage-nav-pill {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
     position: fixed;
     left: 50%;
-    bottom: 0;
-    width: 124px;
-    height: 24px;
+    bottom: calc(9px + env(safe-area-inset-bottom, 0px));
+    width: 112px;
+    height: 26px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1455,40 +1455,38 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
   .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill {
     opacity: 0;
     pointer-events: none;
-    transform: translate3d(-50%, 16px, 0);
+    transform: translate3d(-50%, 20px, 0);
   }
 
   .mobile-subpage-nav-tab {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 56px;
-    height: 15px;
-    border-radius: 9px 9px 0 0;
+    width: 48px;
+    height: 19px;
+    border-radius: 999px;
     background: rgba(24, 28, 35, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-bottom: 0;
-    color: rgba(255, 255, 255, 0.9);
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
     transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
   }
 
   .mobile-subpage-nav-tab > svg {
     display: block;
-    transform: translateY(0.5px);
   }
 
   .mobile-subpage-nav-pill:active .mobile-subpage-nav-tab {
     transform: translateY(-1px);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.45);
+    border-color: rgba(255, 255, 255, 0.48);
   }
 
   html[data-theme="light"] .mobile-subpage-nav-tab {
-    background: rgba(255, 255, 255, 0.95);
-    border-color: rgba(15, 23, 42, 0.22);
-    color: rgba(15, 23, 42, 0.82);
-    box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.12);
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.24);
+    color: rgba(15, 23, 42, 0.85);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   }
   html[data-theme="light"] .app > .sidebar,
   html[data-theme="light"] .app.is-sidebar-collapsed > .sidebar {
@@ -1822,7 +1820,7 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     padding-bottom: 68px;
   }
   .app.is-mobile-subpage .outlet {
-    padding-bottom: 24px;
+    padding-bottom: 38px;
   }
   .sidebar .nav {
     gap: 4px;

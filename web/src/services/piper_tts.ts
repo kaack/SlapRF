@@ -348,6 +348,8 @@ export function resolvePiperVoiceUrls(
 
 /** Target natural comma pause duration (ms at 1.0x rate, matching OS espeak-ng 145 ms comma beat). */
 export const DEFAULT_CLAUSE_PAUSE_MS = 145;
+/** Crisp announcer beat (ms at 1.0x rate) between pilot callsign and numeric lap time ("OneEye, 8.36"). */
+export const LAP_CALLOUT_PAUSE_MS = 48;
 /** Target sentence-break pause duration (ms at 1.0x rate) between multi-sentence announcements. */
 export const DEFAULT_SENTENCE_PAUSE_MS = 320;
 /** Target dramatic beat pause duration (ms at 1.0x rate) for ellipsis (`...` / `…`) sequences. */
@@ -1294,32 +1296,40 @@ export class PiperNeuralTts {
         if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
           return;
         }
+        const isLapCallout =
+          clauses.length === 2 && splitLapNumberIntoVocabWords(clauses[1].text) !== null;
         const c0 = this.clauseCache.get(clause0Key)!;
-        const headTrim = trimPiperClauseEdges(c0.pcm, c0.sampleRate, true, true, 0.008, 0.024);
-        const netPauseMs = Math.max(0, clauses[0].pauseAfterMs - 42);
-        const pauseSamples = netPauseMs > 0 ? Math.round(c0.sampleRate * (netPauseMs / 1000)) : 0;
-        const firstChunk = new Float32Array(headTrim.length + pauseSamples);
-        firstChunk.set(headTrim, 0);
+        const headPadR = isLapCallout ? 0.016 : 0.024;
+        const tailPadL = isLapCallout ? 0.014 : 0.018;
+        const headTrim = trimPiperClauseEdges(c0.pcm, c0.sampleRate, true, true, 0.008, headPadR);
+        const headDurMs = (headTrim.length / c0.sampleRate) * 1000;
+        const nominalGapMs = isLapCallout
+          ? Math.round(LAP_CALLOUT_PAUSE_MS / clampedRate)
+          : Math.max(0, clauses[0].pauseAfterMs - 42);
 
         this.stop();
         const mySeq = ++this.speakSeq;
         const streamStartMs = Date.now();
+        // Stream ONLY headTrim first (zero baked trailing silence) so any synthesis time past
+        // headDurMs counts directly toward the natural breath instead of stacking on top of it.
         bridge.beginPcm16Stream(
-          encodeFloat32ToPcm16Base64(firstChunk),
+          encodeFloat32ToPcm16Base64(headTrim),
           c0.sampleRate,
           clampedVol,
           false
         );
 
         this.liveSpeakDepth++;
-        let tailChunks: Float32Array[] = [];
+        const tailChunks: Float32Array[] = [];
         try {
           const loaded = await this.ensureVoiceSession(desc);
           for (let i = 1; i < clauses.length; i++) {
             const c = clauses[i];
             const isFinal = i === clauses.length - 1;
             const res = await this.synthesizeSingleClausePcm(c.text, desc, loaded, clampedRate);
-            tailChunks.push(trimPiperClauseEdges(res.pcm, c0.sampleRate, true, !isFinal, 0.018, 0.024));
+            tailChunks.push(
+              trimPiperClauseEdges(res.pcm, c0.sampleRate, true, !isFinal, tailPadL, 0.024)
+            );
             if (c.pauseAfterMs > 0 && !isFinal) {
               const tailPauseMs = Math.max(0, c.pauseAfterMs - 42);
               if (tailPauseMs > 0) {
@@ -1332,19 +1342,19 @@ export class PiperNeuralTts {
           this.notifyLiveSpeakIdle();
         }
 
-        let tailLen = 0;
-        for (const ch of tailChunks) tailLen += ch.length;
-        const restChunk = new Float32Array(tailLen);
-        let off = 0;
-        for (const ch of tailChunks) {
-          restChunk.set(ch, off);
-          off += ch.length;
-        }
+        let tailSpeechLen = 0;
+        for (const ch of tailChunks) tailSpeechLen += ch.length;
 
-        // Populate audioCache with the full stitched utterance so exact repeats hit RAM in 0 ms
-        const fullSamples = new Float32Array(firstChunk.length + restChunk.length);
-        fullSamples.set(firstChunk, 0);
-        fullSamples.set(restChunk, firstChunk.length);
+        // Populate audioCache with the canonical nominalGapMs beat so exact repeats hit RAM in 0 ms
+        const nominalGapSamples =
+          nominalGapMs > 0 ? Math.round(c0.sampleRate * (nominalGapMs / 1000)) : 0;
+        const fullSamples = new Float32Array(headTrim.length + nominalGapSamples + tailSpeechLen);
+        fullSamples.set(headTrim, 0);
+        let cacheOff = headTrim.length + nominalGapSamples;
+        for (const ch of tailChunks) {
+          fullSamples.set(ch, cacheOff);
+          cacheOff += ch.length;
+        }
         const fullBuf = ctx.createBuffer(1, fullSamples.length, c0.sampleRate);
         fullBuf.getChannelData(0).set(fullSamples);
         this.setCache(cacheKey, fullBuf);
@@ -1352,9 +1362,21 @@ export class PiperNeuralTts {
         if (this.speakSeq !== mySeq) {
           return;
         }
+        const synthElapsedMs = Date.now() - streamStartMs;
+        const alreadySilentMs = Math.max(0, synthElapsedMs - headDurMs);
+        const liveGapMs = Math.max(0, nominalGapMs - alreadySilentMs);
+        const liveGapSamples = liveGapMs > 0 ? Math.round(c0.sampleRate * (liveGapMs / 1000)) : 0;
+        const restChunk = new Float32Array(liveGapSamples + tailSpeechLen);
+        let off = liveGapSamples;
+        for (const ch of tailChunks) {
+          restChunk.set(ch, off);
+          off += ch.length;
+        }
+
         bridge.appendPcm16Stream(encodeFloat32ToPcm16Base64(restChunk), true);
-        const totalDurMs = Math.round((fullSamples.length / c0.sampleRate) * 1000);
-        const remainMs = Math.max(20, streamStartMs + totalDurMs - Date.now());
+        const spokenBaseMs = Math.max(headDurMs, synthElapsedMs);
+        const restDurMs = (restChunk.length / c0.sampleRate) * 1000;
+        const remainMs = Math.max(20, Math.round(spokenBaseMs + restDurMs - (Date.now() - streamStartMs)));
         await new Promise<void>((resolve) => {
           let settled = false;
           let timer = 0;
@@ -1644,6 +1666,8 @@ export class PiperNeuralTts {
       };
     }
 
+    const isLapCallout =
+      clauses.length === 2 && splitLapNumberIntoVocabWords(clauses[1].text) !== null;
     const chunks: Float32Array[] = [];
     let sampleRate = loaded?.config.audio.sample_rate || 22050;
     for (let i = 0; i < clauses.length; i++) {
@@ -1654,11 +1678,15 @@ export class PiperNeuralTts {
         ? this.clauseCache.get(`${desc.voiceId}:${rateStr}:${c.text}`)!
         : await this.synthesizeSingleClausePcm(c.text, desc, loaded!, rate);
       sampleRate = res.sampleRate;
-      const padL = isFirst ? 0.008 : 0.018;
-      chunks.push(trimPiperClauseEdges(res.pcm, sampleRate, true, !isFinal, padL, 0.024));
+      const padL = isFirst ? 0.008 : isLapCallout ? 0.014 : 0.018;
+      const padR = isLapCallout && isFirst ? 0.016 : 0.024;
+      chunks.push(trimPiperClauseEdges(res.pcm, sampleRate, true, !isFinal, padL, padR));
       if (c.pauseAfterMs > 0 && !isFinal) {
-        // Subtract ~42 ms already preserved in the 24 ms trailing + 18 ms leading edge pads
-        const netMs = Math.max(0, c.pauseAfterMs - 42);
+        // Subtract edge pads already preserved; use crisp announcer beat for "<Callsign>, <LapTime>"
+        const netMs =
+          isLapCallout && isFirst
+            ? Math.round(LAP_CALLOUT_PAUSE_MS / Math.max(0.7, Math.min(1.8, rate || 1.0)))
+            : Math.max(0, c.pauseAfterMs - 42);
         if (netMs > 0) {
           chunks.push(new Float32Array(Math.round(sampleRate * (netMs / 1000))));
         }
