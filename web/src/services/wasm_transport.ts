@@ -337,12 +337,6 @@ export class WasmSimTransport implements ApiTransport {
     this.hubCommandCallback = cb;
     if (window.slaprfWasm && typeof window.slaprfWasm.onHubCommand === "function") {
       window.slaprfWasm.onHubCommand(cb);
-    } else if (cb) {
-      void this.ensureReady().then((wasm) => {
-        if (this.hubCommandCallback === cb) {
-          wasm.onHubCommand?.(cb);
-        }
-      });
     }
   }
 
@@ -356,11 +350,15 @@ export class WasmSimTransport implements ApiTransport {
 
   public connectStream(onEnvelope: (msg: StreamEnvelope) => void): void {
     this.streamCallback = onEnvelope;
-    void this.ensureReady().then((wasm) => {
-      if (this.streamCallback === onEnvelope) {
-        this.bindStream(wasm, onEnvelope);
-      }
-    });
+    void this.ensureReady()
+      .then((wasm) => {
+        if (this.streamCallback === onEnvelope) {
+          this.bindStream(wasm, onEnvelope);
+        }
+      })
+      .catch((err) => {
+        console.error("[WasmSimTransport] stream boot error:", err);
+      });
   }
 
   public disconnectStream(): void {

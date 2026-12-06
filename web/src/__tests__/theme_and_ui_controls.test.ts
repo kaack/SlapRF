@@ -18,13 +18,12 @@ import { TopBar } from "../layout/TopBar";
 import { AppShell } from "../layout/AppShell";
 import { setDatasourceUiMode } from "../services/capabilities";
 import { Announcer } from "../services/announcer";
-import { ApiClient } from "../services/api_client";
 import * as offlineModule from "../services/offline";
 import { gateColor, TIMER_COLORS, timerColor } from "../state/selectors";
 import { AppStore } from "../state/store";
 import { channelColor, dbmToRgb } from "../views/debug/charts";
 import { PilotRssiChart } from "../widgets/PilotRssiChart";
-import { describe, expect, it, mountHtml } from "./harness";
+import { describe, expect, it, makeMockApiClient, mountHtml } from "./harness";
 
 describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control styling", () => {
   it("switches between Dark (#d4ff3a neon) and Light (#2563eb Signal Cobalt + #f3f5f8 Soft Slate) and persists to localStorage", () => {
@@ -73,7 +72,7 @@ describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control
   it("renders Quarter Moon & Sun theme toggler directly below About in Sidebar and mobile TopBar menu", () => {
     const host = mountHtml(`<aside id="sb"></aside><header id="tb"></header>`);
     const store = new AppStore();
-    const api = new ApiClient(store);
+    const { api } = makeMockApiClient(store);
     const router = new Router();
     const announcer = new Announcer(store);
     const sbEl = host.querySelector<HTMLElement>("#sb")!;
@@ -588,7 +587,7 @@ describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control
     const root = mountHtml(`<div style="width: 420px; height: 320px;"></div>`);
     const hostEl = root.firstElementChild as HTMLElement;
     const store = new AppStore();
-    const api = new ApiClient(() => {});
+    const { api } = makeMockApiClient(store);
     const chart = new PilotRssiChart(hostEl, store, api);
     try {
       const scopeHost = hostEl.querySelector<HTMLElement>('[data-slot="chart"]')!;
