@@ -5882,24 +5882,24 @@ html.dark .doc-gc-svg-cur-line {
 
 .doc-gc-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.42rem;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 440px) {
   .doc-gc-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 }
 
 .doc-gc-metric-cell {
-  padding: 0.48rem 0.55rem;
+  padding: 0.5rem 0.62rem;
   border-radius: 8px;
   background-color: var(--doc-surface);
   border: 1px solid var(--doc-border);
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.12rem;
 }
 
 .doc-gc-metric-cell.is-accent {
@@ -5913,10 +5913,9 @@ html.dark .doc-gc-metric-cell.is-accent {
 }
 
 .doc-gc-metric-k {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-family: "Inter", sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
   color: var(--doc-text-muted);
 }
 
@@ -6027,4 +6026,158 @@ html.dark .doc-gc-metric-cell.is-accent {
 
 .doc-gc-table td.is-mono {
   font-family: "JetBrains Mono", monospace;
+}
+
+/* =========================================================
+   Timing Accuracy Benchmark Summary Table & Math Equations
+   ========================================================= */
+.doc-bench-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--doc-border);
+  border-radius: 12px;
+  background-color: var(--doc-surface);
+  box-shadow: var(--doc-shadow-sm);
+}
+
+.doc-bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.81rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-bench-table thead {
+  background-color: var(--doc-surface-2);
+}
+
+.doc-bench-table th {
+  padding: 0.56rem 0.68rem;
+  text-align: left;
+  border-bottom: 1px solid var(--doc-border);
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--doc-text-muted);
+  white-space: nowrap;
+}
+
+.doc-bench-table td {
+  padding: 0.62rem 0.68rem;
+  border-bottom: 1px solid var(--doc-border-subtle);
+  vertical-align: middle;
+  color: var(--doc-text);
+}
+
+.doc-bench-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.doc-bench-table tbody tr:hover {
+  background-color: var(--doc-surface-hover);
+}
+
+.doc-bench-session-title {
+  font-weight: 700;
+  font-size: 0.83rem;
+  color: var(--doc-text-strong);
+}
+
+.doc-bench-session-sub {
+  margin-top: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.69rem;
+  color: var(--doc-text-muted);
+}
+
+.doc-bench-table td.is-num {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--doc-text-strong);
+  white-space: nowrap;
+}
+
+.doc-bench-table td.is-actions {
+  white-space: nowrap;
+}
+
+.doc-bench-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.doc-bench-link:hover {
+  text-decoration: underline;
+}
+
+html.dark .doc-bench-link {
+  color: var(--doc-accent);
+}
+
+.doc-bench-sep {
+  margin: 0 0.25rem;
+  color: var(--doc-text-muted);
+}
+
+.doc-math-block {
+  margin: 1rem 0 1.15rem;
+  padding: 0.85rem 1.15rem;
+  border-radius: 10px;
+  border: 1px solid var(--doc-border);
+  border-left: 3px solid #2563eb;
+  background-color: var(--doc-surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+html.dark .doc-math-block {
+  border-left-color: var(--doc-accent);
+}
+
+.doc-math-expr {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  color: var(--doc-text-strong);
+  letter-spacing: 0.01em;
+}
+
+.doc-math-expr var,
+.doc-math-inline var {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+
+.doc-math-expr sub,
+.doc-math-inline sub {
+  font-family: "Inter", sans-serif;
+  font-style: normal;
+  font-size: 0.72em;
+  font-weight: 600;
+  color: var(--doc-text-muted);
+}
+
+.doc-math-tag {
+  font-family: "Inter", sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--doc-text-muted);
+}
+
+.doc-math-inline {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+  font-size: 0.98em;
+  color: var(--doc-text-strong);
+  white-space: nowrap;
 }

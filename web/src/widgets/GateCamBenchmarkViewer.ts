@@ -499,7 +499,6 @@ export class GateCamBenchmarkViewer {
   private bundle: ParsedGateCamBundle | null = null;
   private objectUrls = new Map<string, string>();
 
-  private filterMode: "all" | "laps" = "all";
   private selectedPassId = 0;
   private selectedFramePos = 0;
   private showOverlay = true;
@@ -881,7 +880,6 @@ export class GateCamBenchmarkViewer {
   private applyBundle(parsed: ParsedGateCamBundle): void {
     this.revokeFrameUrls();
     this.bundle = parsed;
-    this.filterMode = "all";
     // Default selection: first paired lap if present, else first pass
     const firstLap = parsed.passes.find((p) => (p.lapNumber ?? 0) > 0);
     const initial = firstLap || parsed.passes[0];
@@ -908,14 +906,6 @@ export class GateCamBenchmarkViewer {
     const url = URL.createObjectURL(new Blob([copy], { type: "image/jpeg" }));
     this.objectUrls.set(path, url);
     return url;
-  }
-
-  private filteredPasses(): GateCamEvidencePass[] {
-    if (!this.bundle) return [];
-    if (this.filterMode === "laps") {
-      return this.bundle.passes.filter((p) => (p.lapNumber ?? 0) > 0);
-    }
-    return this.bundle.passes;
   }
 
   private currentPass(): GateCamEvidencePass | undefined {
@@ -1006,12 +996,12 @@ export class GateCamBenchmarkViewer {
     kpiGrid.className = "doc-gc-kpis";
     const cards: Array<{ label: string; value: string; sub: string }> = [
       {
-        label: "Paired Laps",
+        label: "Completed Laps",
         value: `${stats.lapCount}`,
         sub: `${stats.validPasses}/${stats.totalPasses} valid gate passes`,
       },
       {
-        label: "Mean Lap Error (RF - Cam)",
+        label: "Mean Lap Error (RF - Visual)",
         value: fmtSignedMs(stats.meanLapDeltaMs),
         sub: "Clock and line-offset invariant",
       },
@@ -1021,9 +1011,9 @@ export class GateCamBenchmarkViewer {
         sub: `1 frame = ${framePeriodMs.toFixed(2)} ms @ ${Math.round(fps)} FPS`,
       },
       {
-        label: "95% Within (P95 |dLap|)",
+        label: "95% Within",
         value: `+/-${stats.p95AbsLapDeltaMs.toFixed(2)} ms`,
-        sub: `Max |dLap| ${stats.maxAbsLapDeltaMs.toFixed(2)} ms · Gate bias ${fmtSignedMs(stats.meanBiasMs)}`,
+        sub: `Max error ${stats.maxAbsLapDeltaMs.toFixed(2)} ms · Gate bias ${fmtSignedMs(stats.meanBiasMs)}`,
       },
     ];
     for (const c of cards) {
@@ -1045,8 +1035,7 @@ export class GateCamBenchmarkViewer {
 
   private stepPass(delta: number): void {
     if (!this.bundle) return;
-    const rawList = this.filteredPasses();
-    const list = rawList.length > 0 ? rawList : this.bundle.passes;
+    const list = this.bundle.passes;
     if (list.length === 0) return;
     const curIdx = list.findIndex((p) => p.passId === this.selectedPassId);
     const nextIdx = (curIdx >= 0 ? curIdx : 0) + delta;
@@ -1066,64 +1055,12 @@ export class GateCamBenchmarkViewer {
     const wrap = document.createElement("div");
     wrap.className = "doc-gc-inspector";
 
-    // Filter / Jump bar
-    const bar = document.createElement("div");
-    bar.className = "doc-gc-inspector-bar";
-
-    const pairedCount = passes.filter((p) => (p.lapNumber ?? 0) > 0).length;
-    const leftBtns = document.createElement("div");
-    leftBtns.className = "doc-gc-seg";
-    for (const f of [
-      { id: "all" as const, label: `All Passes (${passes.length})` },
-      { id: "laps" as const, label: `Paired Laps (${pairedCount})` },
-    ]) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "doc-gc-seg-btn" + (this.filterMode === f.id ? " is-active" : "");
-      b.textContent = f.label;
-      b.addEventListener("click", () => {
-        this.filterMode = f.id;
-        const list = this.filteredPasses();
-        if (list.length > 0 && !list.some((p) => p.passId === this.selectedPassId)) {
-          this.selectedPassId = list[0].passId;
-          this.selectCrossingFrameForPass(list[0]);
-        }
-        this.render();
-      });
-      leftBtns.appendChild(b);
-    }
-
-    const jumpBtns = document.createElement("div");
-    jumpBtns.className = "doc-gc-jumps";
-
-    const worstLapPass = passes
-      .filter((p) => typeof p.lapDeltaMs === "number")
-      .sort((a, b) => Math.abs(b.lapDeltaMs as number) - Math.abs(a.lapDeltaMs as number))[0];
-    if (worstLapPass) {
-      const jb = document.createElement("button");
-      jb.type = "button";
-      jb.className = "doc-gc-jump-btn";
-      jb.textContent = `Max |dLap|: #${worstLapPass.passId} (${fmtSignedMs(worstLapPass.lapDeltaMs)})`;
-      jb.addEventListener("click", () => {
-        this.stopPlayback();
-        this.selectedPassId = worstLapPass.passId;
-        this.selectCrossingFrameForPass(worstLapPass);
-        this.render();
-      });
-      jumpBtns.appendChild(jb);
-    }
-
-    bar.append(leftBtns, jumpBtns);
-    wrap.appendChild(bar);
-
     const pass = this.currentPass();
     if (!pass) return wrap;
 
-    const navList = this.filteredPasses();
-    const activeList = navList.length > 0 ? navList : passes;
-    const passIdx = Math.max(0, activeList.findIndex((p) => p.passId === pass.passId));
-    const prevPassObj = passIdx > 0 ? activeList[passIdx - 1] : null;
-    const nextPassObj = passIdx < activeList.length - 1 ? activeList[passIdx + 1] : null;
+    const passIdx = Math.max(0, passes.findIndex((p) => p.passId === pass.passId));
+    const prevPassObj = passIdx > 0 ? passes[passIdx - 1] : null;
+    const nextPassObj = passIdx < passes.length - 1 ? passes[passIdx + 1] : null;
 
     const frames = pass.frames || [];
     const safePos = Math.max(0, Math.min(frames.length - 1, this.selectedFramePos));
@@ -1870,32 +1807,32 @@ export class GateCamBenchmarkViewer {
     const frameMs = 1000 / Math.max(1, fps);
     const items: Array<{ label: string; val: string; sub: string; title: string; accent?: boolean }> = [
       {
-        label: "BIAS",
-        val: typeof pass.gateBiasMs === "number" ? fmtSignedMs(pass.gateBiasMs) : "-",
-        sub:
-          typeof pass.gateBiasMs === "number"
-            ? `${(pass.gateBiasMs / frameMs).toFixed(1)} frames`
-            : "Gate offset",
-        title: "Single-pass Gate Crossing Bias (t_RF - t_Cam)",
-      },
-      {
-        label: "RFT",
-        val: typeof pass.lapRfSec === "number" && pass.lapRfSec > 0 ? `${pass.lapRfSec.toFixed(3)}s` : "Start",
-        sub: "SlapRF lap",
+        label: "RF Lap Time",
+        val: typeof pass.lapRfSec === "number" && pass.lapRfSec > 0 ? `${pass.lapRfSec.toFixed(3)} s` : "Start Pass",
+        sub: "SlapRF 5.8 GHz timer",
         title: "SlapRF 5.8 GHz Lap Duration",
       },
       {
-        label: "VT",
-        val: typeof pass.lapCamSec === "number" && pass.lapCamSec > 0 ? `${pass.lapCamSec.toFixed(3)}s` : "Start",
-        sub: "Camera lap",
+        label: "Visual Lap Time",
+        val: typeof pass.lapCamSec === "number" && pass.lapCamSec > 0 ? `${pass.lapCamSec.toFixed(3)} s` : "Start Pass",
+        sub: `${Math.round(fps)} FPS gate camera`,
         title: "Optical Gate-Camera Lap Duration",
       },
       {
-        label: "Δ",
-        val: typeof pass.lapDeltaMs === "number" ? fmtSignedMs(pass.lapDeltaMs) : "-",
-        sub: "RF - Cam",
-        title: "Lap Timing Error (Lap_RF - Lap_Cam)",
+        label: "Lap Error (RF - Visual)",
+        val: typeof pass.lapDeltaMs === "number" ? fmtSignedMs(pass.lapDeltaMs) : "Start Pass",
+        sub: "Difference between RF and camera",
+        title: "Lap Timing Error (Lap_RF - Lap_Visual)",
         accent: typeof pass.lapDeltaMs === "number",
+      },
+      {
+        label: "Gate Crossing Bias",
+        val: typeof pass.gateBiasMs === "number" ? fmtSignedMs(pass.gateBiasMs) : "-",
+        sub:
+          typeof pass.gateBiasMs === "number"
+            ? `${(pass.gateBiasMs / frameMs).toFixed(1)} frames vs gate line`
+            : "Single-pass offset",
+        title: "Single-pass Gate Crossing Offset (t_RF - t_Visual)",
       },
     ];
     for (const item of items) {
@@ -1916,7 +1853,6 @@ export class GateCamBenchmarkViewer {
   }
 
   private buildPassTable(passes: GateCamEvidencePass[]): HTMLElement {
-    const list = this.filteredPasses();
     const uniquePilots = new Set(passes.map((p) => p.callsign)).size;
     const multiPilot = uniquePilots > 1;
     const maxAbsDelta = Math.max(
@@ -1935,15 +1871,15 @@ export class GateCamBenchmarkViewer {
       <th>Pass</th>
       ${multiPilot ? "<th>Pilot</th>" : "<th>Time</th>"}
       <th>Lap</th>
-      <th>RF Lap (RFT)</th>
-      <th>Cam Lap (VT)</th>
-      <th>Lap Error (RF - Cam)</th>
-      <th>Gate Bias</th>
+      <th>RF Lap Time</th>
+      <th>Visual Lap Time</th>
+      <th>Lap Error (RF - Visual)</th>
+      <th>Gate Crossing Bias</th>
       <th>Peak RSSI</th>
     </tr></thead>`;
 
     const tbody = document.createElement("tbody");
-    for (const p of list.length > 0 ? list : passes) {
+    for (const p of passes) {
       const tr = document.createElement("tr");
       if (p.passId === this.selectedPassId) {
         tr.className = "is-selected";
