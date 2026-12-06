@@ -172,6 +172,10 @@ func main() {
 			log.Fatalf("seed demo: %v", err)
 		}
 
+		// Warm up on #/practice first so the 15s telemetry ring buffer is 100% populated
+		// with steady-state passes before PilotRssiChart mounts and latches its initial Auto Y bounds.
+		time.Sleep(signalsWarmupDelay)
+
 		if _, err := page.Goto(httpSrv.URL + "/#/practice/open-track-practice/signals"); err != nil {
 			log.Fatal(err)
 		}
@@ -192,9 +196,7 @@ func main() {
 			}
 		}`, mode.name)
 		_ = page.Mouse().Move(5, 5)
-
-		// Let 50 Hz multi-gate H1/T1/T2 traces + stamped crossings fill the live scope window
-		time.Sleep(signalsWarmupDelay)
+		time.Sleep(600 * time.Millisecond)
 
 		if sharedClipH == 0 {
 			rawBottom, evalErr := page.Evaluate(`() => {

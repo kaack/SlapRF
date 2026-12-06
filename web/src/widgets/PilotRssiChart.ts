@@ -2093,32 +2093,33 @@ export class PilotRssiChart extends Component {
       ? Math.max(absLo, Math.floor((minD - 120) / 50) * 50)
       : isRH
         ? Math.max(absLo, Math.floor((minD - 12) / 5) * 5)
-        : Math.max(absLo, Math.floor((minD - 5) / 2) * 2);
+        : Math.max(absLo, Math.floor((minD - 7) / 5) * 5);
     let targetMax = isLapRF
       ? Math.min(absHi, Math.ceil((maxD + 160) / 50) * 50)
       : isRH
         ? Math.min(absHi, Math.ceil((maxD + 16) / 5) * 5)
-        : Math.min(absHi, Math.ceil((maxD + 3) / 2) * 2);
-    const minSpan = isLapRF ? 700 : isRH ? 60 : 22;
+        : Math.min(absHi, Math.ceil((maxD + 7) / 5) * 5);
+    const minSpan = isLapRF ? 700 : isRH ? 60 : 25;
     if (targetMax - targetMin < minSpan) {
       const extra = minSpan - (targetMax - targetMin);
       targetMin = Math.max(absLo, targetMin - Math.floor(extra * 0.35));
       targetMax = Math.min(absHi, targetMin + minSpan);
     }
+    const holdWindowMs = 12_000;
     const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (this.smoothYMin === null || this.smoothYMax === null) {
       this.smoothYMin = targetMin;
       this.smoothYMax = targetMax;
-      this.autoYHoldUntilMs = nowMs + 5000;
+      this.autoYHoldUntilMs = nowMs + holdWindowMs;
     } else {
       const curMin = this.smoothYMin;
       const curMax = this.smoothYMax;
       const marginLo = isLapRF ? 40 : isRH ? 5 : 2;
-      const marginHi = isLapRF ? 260 : isRH ? 32 : 12;
+      const marginHi = isLapRF ? 260 : isRH ? 32 : 18;
       const expandMin = minD < curMin + marginLo;
       const expandMax = maxD > curMax - marginLo;
       if (expandMin || expandMax) {
-        this.autoYHoldUntilMs = nowMs + 5000;
+        this.autoYHoldUntilMs = nowMs + holdWindowMs;
       }
       const canShrink = nowMs >= this.autoYHoldUntilMs;
       const shrinkMin = canShrink && minD > curMin + marginHi;
@@ -4742,7 +4743,7 @@ export class PilotRssiChart extends Component {
           ? 2
           : ySpan <= 32
             ? 5
-            : ySpan <= 80
+            : ySpan <= 90
               ? 10
               : 15;
     const padL = this.padL;
