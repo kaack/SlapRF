@@ -29,6 +29,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
   {{< card link="hardware/poe-bridge" title="PoE Ethernet Bridge" icon="server" subtitle="Run power and 100 Hz gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
   {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
+  {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 120 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
   {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}
   {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the track to measure S1, S2, and S3 section splits." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}

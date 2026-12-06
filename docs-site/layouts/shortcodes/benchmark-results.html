@@ -1,5 +1,5 @@
 {{- $runs := hugo.Data.benchmarks.fieldRuns -}}
-{{- $inspectorBase := "reference/gatecam-inspector/" | relURL -}}
+{{- $inspectorBase := "timing-accuracy/gatecam-inspector/" | relURL -}}
 {{- if and $runs (gt (len $runs) 0) -}}
 <table>
   <thead>

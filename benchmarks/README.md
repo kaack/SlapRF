@@ -1,6 +1,6 @@
 # SlapRF GateCam Verification Bundles (`benchmarks/`)
 
-Place field-recorded `gatecam-verification.zip` bundles exported from the **SlapRF GateCam** Android app (`GET /v1/gatecam/export.zip`) in this directory to publish their summary metrics on `/docs/hardware/timing-accuracy/` and stage them in **GateCam Inspector** (`/docs/reference/gatecam-inspector/`).
+Place field-recorded `gatecam-verification.zip` bundles exported from the **SlapRF GateCam** Android app (`GET /v1/gatecam/export.zip`) in this directory to publish their summary metrics on `/docs/timing-accuracy/results-and-methodology/` and stage them in **GateCam Inspector** (`/docs/timing-accuracy/gatecam-inspector/`).
 
 ## Publishing a Solo Field Verification Run
 
@@ -16,4 +16,4 @@ Place field-recorded `gatecam-verification.zip` bundles exported from the **Slap
      "2026-12-xiao-c5-120fps.zip": "XIAO ESP32-C5 · 120 FPS Solo Pack"
    }
    ```
-5. Run `go run ./cmd/build-docs -web ./web -docs ./docs-site -out ./_site/docs -base-url /docs/ -skip-firmware` to verify locally, then commit and push. `cmd/build-docs` extracts the summary statistics into `/docs/hardware/timing-accuracy/` and stages the full `.zip` in **GateCam Inspector** ahead of the simulated demo pack.
+5. Run `go run ./cmd/build-docs -web ./web -docs ./docs-site -out ./_site/docs -base-url /docs/ -skip-firmware` to verify locally, then commit and push. `cmd/build-docs` extracts the summary statistics into `/docs/timing-accuracy/results-and-methodology/` and stages the full `.zip` in **GateCam Inspector** ahead of the simulated demo pack.

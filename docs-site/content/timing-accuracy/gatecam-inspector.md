@@ -1,9 +1,10 @@
 ---
 title: GateCam Inspector
 description: "Standalone browser inspector for SlapRF GateCam 120 FPS verification bundles (SHA256SUMS verification, lap deltas, 50 Hz RSSI curves, and optical frame scrubbing)."
-weight: 3
+weight: 2
 aliases:
   - /gatecam-inspector/
+  - /reference/gatecam-inspector/
   - /hardware/gatecam-inspector/
 ---
 

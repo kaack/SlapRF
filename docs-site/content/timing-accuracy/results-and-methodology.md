@@ -1,7 +1,9 @@
 ---
-title: Timing Accuracy & GateCam
+title: Results & Methodology
 description: "Published 120 FPS optical verification results, lap-error math, and reproducible single-pilot testing protocol for SlapRF 5.8 GHz gate timers."
-weight: 6
+weight: 1
+aliases:
+  - /hardware/timing-accuracy/
 ---
 
 SlapRF pairs with **SlapRF GateCam** (`slaprf-gatecam.apk`), a companion `120 FPS` Android high-speed camera verifier, to benchmark `5.8 GHz` RF lap timing against optical gate-plane video. Each test run exports a self-contained `gatecam-verification.zip` archive signed with `SHA256SUMS` so anyone who questions the timer's accuracy can inspect our raw camera frames and `50 Hz` RSSI traces or run the same single-pilot test on their own gate.
@@ -10,7 +12,7 @@ SlapRF pairs with **SlapRF GateCam** (`slaprf-gatecam.apk`), a companion `120 FP
 
 {{< benchmark-results >}}
 
-- **Interactive Evidence Browser**: [Open GateCam Inspector](/docs/reference/gatecam-inspector/) to scrub `120 FPS` crossing frames, inspect `50 Hz` RSSI curves, or open any local `gatecam-verification.zip` file.
+- **Interactive Evidence Browser**: [Open GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) to scrub `120 FPS` crossing frames, inspect `50 Hz` RSSI curves, or open any local `gatecam-verification.zip` file.
 
 ## Why Lap Delta Is the Primary Accuracy Metric
 
@@ -58,7 +60,7 @@ Anyone can run an independent single-pilot verification session with an Android 
 3. **Connect to SlapRF**: Open **SlapRF GateCam**. If SlapRF runs on the same Android phone, GateCam locks onto `http://127.0.0.1:18090` automatically. If SlapRF runs on a MacBook, iPad, or laptop on the same Wi-Fi LAN, enter `http://<host-ip>:8090` in the **Link** tab and confirm `Clock Locked` turns green.
 4. **Align and Lock the Gate Line**: Drag the two endpoints (`P1`, `P2`) onto the front edge of the Start/Finish gate posts, set the forward flight arrow, select `120 FPS` and `1/1000 s` or `1/2000 s` shutter in sunlit outdoor conditions, and tap **Lock Gate**.
 5. **Fly a Solo Lap Pack**: Arm Practice mode in SlapRF and fly `10+` consecutive laps with a single quad across slow, cruising, and full-throttle gate entries. GateCam saves the crossing thumbnail and `+/-3` bracketing `120 FPS` frames to flash storage on every pass.
-6. **Export and Inspect**: Open the **Accuracy** tab and tap **ZIP** to save `gatecam-verification.zip`. Open [GateCam Inspector](/docs/reference/gatecam-inspector/) and drop the `.zip` onto the page, or verify its cryptographic digest manifest from a terminal:
+6. **Export and Inspect**: Open the **Accuracy** tab and tap **ZIP** to save `gatecam-verification.zip`. Open [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) and drop the `.zip` onto the page, or verify its cryptographic digest manifest from a terminal:
    ```bash
    unzip gatecam-verification.zip -d audit-run
    cd audit-run && sha256sum -c SHA256SUMS
