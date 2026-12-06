@@ -925,11 +925,11 @@ export class GateCamView extends Component {
 
   private computeTimelineScale(p: PassRecord) {
     const W = 600;
-    const H = 150;
-    const padL = 40;
-    const padR = 14;
-    const padT = 16;
-    const padB = 22;
+    const H = 114;
+    const padL = 36;
+    const padR = 12;
+    const padT = 8;
+    const padB = 15;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -937,30 +937,24 @@ export class GateCamView extends Component {
     const trace = p.rssiTrace ?? [];
     const clipMinMs = frames.length > 0 ? frames[0].relToRfMs : -300;
     const clipMaxMs = frames.length > 0 ? frames[frames.length - 1].relToRfMs : 300;
-    const traceMinMs = trace.length > 0 ? trace[0].relMs : clipMinMs;
-    const traceMaxMs = trace.length > 0 ? trace[trace.length - 1].relMs : clipMaxMs;
 
-    const lowerFloor = Math.min(clipMinMs - 40, traceMinMs, -200);
-    const upperCeil = Math.max(clipMaxMs + 40, traceMaxMs, 200);
-    let minRel = lowerFloor;
-    let maxRel = upperCeil;
-
-    if (!this.timelineFullRange && trace.length > 6) {
-      const rawMinDbm = Math.min(...trace.map((s) => s.rssiDbm));
-      const rawMaxDbm = Math.max(...trace.map((s) => s.rssiDbm));
-      const activeFloor = rawMinDbm + Math.max(2.0, (rawMaxDbm - rawMinDbm) * 0.16);
-      let activeRfMin = 0;
-      let activeRfMax = 0;
-      for (const s of trace) {
-        if (s.rssiDbm >= activeFloor) {
-          if (s.relMs < activeRfMin) activeRfMin = s.relMs;
-          if (s.relMs > activeRfMax) activeRfMax = s.relMs;
-        }
-      }
-      minRel = Math.max(lowerFloor, Math.min(clipMinMs - 60, activeRfMin - 180, -350));
-      maxRel = Math.min(upperCeil, Math.max(clipMaxMs + 60, activeRfMax + 180, 350));
+    // Use a fixed symmetric ±500 ms (1.0 s) ruler centered at 0 ms so pixel distance between the
+    // yellow RF dot and green Cam dot always has the exact same millisecond scale from pass to pass.
+    // Only step up to ±1000 ms (or ±2500 ms) if an outlier pass's visual crossing lies outside ±440 ms.
+    const hasCamCrossing = p.status !== "NEEDS_MANUAL" && Boolean(p.camTimestampUs);
+    const camRelMs = hasCamCrossing ? (p.camTimestampUs - p.rfTimestampUs) / 1000.0 : 0;
+    const absCamMs = Math.abs(camRelMs);
+    let halfSpanMs = 500;
+    if (this.timelineFullRange) {
+      halfSpanMs = 2500;
+    } else if (absCamMs > 940) {
+      halfSpanMs = 2500;
+    } else if (absCamMs > 440) {
+      halfSpanMs = 1000;
     }
-    const spanMs = Math.max(20, maxRel - minRel);
+    const minRel = -halfSpanMs;
+    const maxRel = halfSpanMs;
+    const spanMs = maxRel - minRel;
 
     const rawEnter = this.state?.sync?.provenance?.enterThresholdDbm;
     const enterDbm = typeof rawEnter === "number" && rawEnter > -115 && rawEnter < 0 ? rawEnter : null;
@@ -1145,13 +1139,13 @@ export class GateCamView extends Component {
           <circle id="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" fill="#0c0e12" stroke="#ffffff" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
         </g>
 
-        <text x="${padL}" y="${H - 5}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(minRel)}</text>
+        <text x="${padL}" y="${H - 3}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(minRel)}</text>
         ${
           xRF >= padL + 36 && xRF <= padL + plotW - 36
-            ? `<text x="${xRF.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-family="monospace">0 ms</text>`
+            ? `<text x="${xRF.toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-family="monospace">0 ms</text>`
             : ""
         }
-        <text x="${W - padR}" y="${H - 5}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(maxRel)}</text>
+        <text x="${W - padR}" y="${H - 3}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(maxRel)}</text>
       </svg>
     `;
   }
@@ -1207,7 +1201,7 @@ export class GateCamView extends Component {
     }
     const pinBtn = this.el.querySelector<HTMLButtonElement>("#gc-btn-pin");
     if (pinBtn) {
-      pinBtn.textContent = `Pin Frame #${this.inspectFrameIdx + 1}`;
+      pinBtn.textContent = `Pin #${this.inspectFrameIdx + 1}`;
     }
     if ((p.frames?.length ?? 0) > 0) {
       const sc = this.computeTimelineScale(p);
@@ -1264,29 +1258,15 @@ export class GateCamView extends Component {
     const roleShort = p.lapNumber ? `Lap ${p.lapNumber}` : "Start Pass";
 
     return `
-      <div class="gc-review-switcher">
-        <button type="button" class="btn btn-sm" ${olderId ? `data-gc-open-pass="${olderId}"` : "disabled"} title="Previous pass">
-          ${icons.chevronLeft(14)}<span>Prev</span>
-        </button>
-        <div class="gc-review-title">
-          <strong>#${p.passId} ${esc(p.callsign)}</strong>
-          <span class="mono" style="color:var(--text-2);font-size:12px;">· ${roleShort}</span>
-        </div>
-        <button type="button" class="btn btn-sm" ${newerId ? `data-gc-open-pass="${newerId}"` : "disabled"} title="Next pass">
-          <span>Next</span>${icons.chevronRight(14)}
-        </button>
-      </div>
-
       <div class="gc-insp-grid">
         <div class="gc-insp-main">
           <div class="gc-vf-card">
-            <div class="gc-vf-bar is-top">
-              <div class="gc-vf-status">
-                ${this.renderBadge(p.status, p.confidence)}
-                <span class="gc-vf-status-txt mono">
-                  ${p.gateBiasMs !== undefined ? `Bias ${fmtSigned(p.gateBiasMs, 2)}` : "Drag playhead to pin"}
-                </span>
+            <div class="gc-vf-bar is-top gc-review-top-bar">
+              <div class="gc-review-title">
+                <strong>#${p.passId} ${esc(p.callsign)}</strong>
+                <span class="mono" style="color:rgba(243,245,248,0.62);font-size:11.5px;">· ${roleShort}</span>
               </div>
+              ${this.renderBadge(p.status, p.confidence)}
             </div>
 
             <div class="gc-vf-stage gc-review-stage" style="aspect-ratio:${fw} / ${fh}">
@@ -1295,26 +1275,35 @@ export class GateCamView extends Component {
                   ? `<img id="gc-insp-img" class="gc-preview-img" src="${frameSrc}" alt="Frame ${this.inspectFrameIdx}" />
                      <svg id="gc-insp-svg" class="gc-overlay-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
                        ${this.renderInspectorOverlaySVG(p, f)}
-                     </svg>`
+                     </svg>
+                     <span id="gc-dvr-time-lbl" class="gc-stage-frame-hud mono">
+                       ${f ? fmtSigned(f.relToRfMs, 1) : "--"} · ${this.inspectFrameIdx + 1}/${frames.length}
+                     </span>`
                   : `<div class="gc-empty">No video frames buffered for this pass.</div>`
               }
             </div>
 
-            <div class="gc-vf-bar is-bottom gc-dvr-bar">
-              <div class="gc-dvr-left">
+            <div class="gc-vf-bar is-bottom gc-dvr-bar gc-dvr-bar-centered">
+              <div class="gc-dvr-side" aria-hidden="true"></div>
+              <div class="gc-dvr-transport">
+                <button type="button" class="gc-bar-btn gc-nav-pass-btn" ${olderId ? `data-gc-open-pass="${olderId}"` : "disabled"} title="Previous pass" aria-label="Previous pass">
+                  ${icons.chevronLeft(15)}
+                </button>
                 <button type="button" class="gc-bar-btn gc-play-btn ${this.isPlaying ? "is-playing" : ""}" data-gc-act="toggle-play">
                   ${this.isPlaying ? icons.pause(13) : icons.play(13)}<span>${this.isPlaying ? "Pause" : "Play"}</span>
                 </button>
-                <span id="gc-dvr-time-lbl" class="gc-dvr-time mono">
-                  ${f ? fmtSigned(f.relToRfMs, 1) : "--"} · ${this.inspectFrameIdx + 1}/${frames.length}
-                </span>
+                <button type="button" class="gc-bar-btn gc-nav-pass-btn" ${newerId ? `data-gc-open-pass="${newerId}"` : "disabled"} title="Next pass" aria-label="Next pass">
+                  ${icons.chevronRight(15)}
+                </button>
               </div>
-              <select class="gc-speed-select mono" data-gc-speed-select aria-label="Playback speed">
-                <option value="0.1" ${this.playSpeed === 0.1 ? "selected" : ""}>0.1x</option>
-                <option value="0.25" ${this.playSpeed === 0.25 ? "selected" : ""}>0.25x</option>
-                <option value="0.5" ${this.playSpeed === 0.5 ? "selected" : ""}>0.5x</option>
-                <option value="1" ${this.playSpeed === 1 ? "selected" : ""}>1.0x</option>
-              </select>
+              <div class="gc-dvr-side is-right">
+                <select class="gc-speed-select mono" data-gc-speed-select aria-label="Playback speed">
+                  <option value="0.1" ${this.playSpeed === 0.1 ? "selected" : ""}>0.1x</option>
+                  <option value="0.25" ${this.playSpeed === 0.25 ? "selected" : ""}>0.25x</option>
+                  <option value="0.5" ${this.playSpeed === 0.5 ? "selected" : ""}>0.5x</option>
+                  <option value="1" ${this.playSpeed === 1 ? "selected" : ""}>1.0x</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -1326,44 +1315,40 @@ export class GateCamView extends Component {
               </div>
               <div class="gc-tl-right">
                 <span id="gc-tl-readout" class="gc-tl-readout mono">${rfDbm !== null ? `${rfDbm.toFixed(1)} dBm` : "-- dBm"}</span>
-                <button type="button" class="btn btn-sm mono gc-tl-zoom-btn" data-gc-toggle="range">${this.timelineFullRange ? "Fit" : "5s"}</button>
+                <button type="button" class="btn btn-sm mono gc-tl-zoom-btn" data-gc-toggle="range">${this.timelineFullRange ? "1s" : "5s"}</button>
               </div>
             </div>
             ${this.renderTimelineSVG(p, this.inspectFrameIdx)}
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="gc-side-card">
-            <div class="gc-card-head"><h3>Pass Details</h3></div>
-            <div class="gc-kv-list">
-              <div class="gc-kv-row">
-                <span>Pass Role</span>
-                <strong class="mono">${p.lapNumber ? `Lap ${p.lapNumber} Finish` : "Start Pass (arms Lap 1)"}</strong>
-              </div>
-              <div class="gc-kv-row">
-                <span>Start Bias (RF − Cam)</span>
-                <strong class="mono">${fmtSigned(p.gateBiasMs, 2)}</strong>
-              </div>
-              ${
-                p.lapNumber && p.lapRfSec !== undefined && p.lapCamSec !== undefined
-                  ? `<div class="gc-kv-row"><span>Lap ${p.lapNumber} (SlapRF)</span><span class="mono">${p.lapRfSec.toFixed(4)} s</span></div>
-                     <div class="gc-kv-row"><span>Lap ${p.lapNumber} (Camera)</span><span class="mono">${p.lapCamSec.toFixed(4)} s</span></div>
-                     <div class="gc-kv-row"><span>Lap Delta</span><strong class="mono">${fmtSigned(p.lapDeltaMs, 2)}</strong></div>`
-                  : ""
-              }
-              <div class="gc-kv-row">
-                <span>RF Peak / Hold</span>
-                <span class="mono">${p.peakRssiDbm.toFixed(1)} dBm / ${p.holdMs.toFixed(0)} ms</span>
-              </div>
+        <div class="gc-insp-side">
+          <div class="gc-kpi-grid">
+            <div class="gc-kpi-box" title="Gate crossing bias (RF − Visual)">
+              <span class="gc-kpi-lbl">BIAS</span>
+              <strong class="gc-kpi-val mono">${fmtSigned(p.gateBiasMs, 1)}</strong>
+            </div>
+            <div class="gc-kpi-box" title="Radio lap time (SlapRF)">
+              <span class="gc-kpi-lbl is-rf">RFT</span>
+              <strong class="gc-kpi-val mono">${p.lapRfSec !== undefined ? `${p.lapRfSec.toFixed(3)}s` : "--"}</strong>
+            </div>
+            <div class="gc-kpi-box" title="Visual lap time (Camera)">
+              <span class="gc-kpi-lbl is-cam">VT</span>
+              <strong class="gc-kpi-val mono">${p.lapCamSec !== undefined ? `${p.lapCamSec.toFixed(3)}s` : "--"}</strong>
+            </div>
+            <div class="gc-kpi-box" title="Lap delta (RFT − VT)">
+              <span class="gc-kpi-lbl">Δ</span>
+              <strong class="gc-kpi-val mono">${fmtSigned(p.lapDeltaMs, 1)}</strong>
             </div>
           </div>
 
-          <div class="gc-side-card">
-            <button type="button" class="btn btn-primary" id="gc-btn-pin" data-gc-act="pin-frame">Pin Frame #${this.inspectFrameIdx + 1}</button>
-            <button type="button" class="btn" data-gc-act="restore-auto">Restore Auto (#${p.autoCrossingFrameIdx + 1})</button>
-            <button type="button" class="btn" data-gc-act="toggle-exclude">${p.status === "EXCLUDED" ? "Include in Accuracy" : "Exclude Pass"}</button>
-            <button type="button" class="btn btn-danger" data-gc-act="delete-current-pass">Delete Pass #${p.passId}</button>
+          <div class="gc-insp-actions-row">
+            <button type="button" class="btn btn-sm btn-primary" id="gc-btn-pin" data-gc-act="pin-frame">Pin #${this.inspectFrameIdx + 1}</button>
+            <button type="button" class="btn btn-sm" data-gc-act="restore-auto" title="Restore automatic CV frame #${p.autoCrossingFrameIdx + 1}">Auto</button>
+            <button type="button" class="btn btn-sm" data-gc-act="toggle-exclude">${p.status === "EXCLUDED" ? "Include" : "Exclude"}</button>
+            <button type="button" class="btn btn-sm btn-danger gc-insp-del-btn" data-gc-act="delete-current-pass" title="Delete pass #${p.passId}" aria-label="Delete pass #${p.passId}">
+              ${icons.trash(14)}
+            </button>
           </div>
         </div>
       </div>
