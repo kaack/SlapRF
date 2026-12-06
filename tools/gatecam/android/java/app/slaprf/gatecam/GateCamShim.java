@@ -132,9 +132,9 @@ public final class GateCamShim {
     private static volatile int manualBoost = 100;
     private static int aeTick = 0;
 
-    // Zero-GC Circular Frame + Metadata Ring Buffer
+    // Zero-GC Circular Frame + Metadata Ring Buffer (allocated lazily only in 60 fps non-codec mode)
     private static final Object ringLock = new Object();
-    private static final byte[][] ringNV21 = new byte[RING_CAP][NV21_BYTES];
+    private static byte[][] ringNV21 = null;
     private static final long[] ringSensorTsNs = new long[RING_CAP];
     private static final long[] ringExposureNs = new long[RING_CAP];
     private static final long[] ringSkewNs = new long[RING_CAP];
@@ -517,6 +517,7 @@ public final class GateCamShim {
         activeSessionFps = 0;
         boundSurfaceTexture = null;
         synchronized (ringLock) {
+            ringNV21 = null;
             ringHead = 0;
             ringCount = 0;
             prevFrameTsNs = 0;
@@ -612,6 +613,9 @@ public final class GateCamShim {
 
         List<Surface> targets;
         if (wantHs) {
+            synchronized (ringLock) {
+                ringNV21 = null;
+            }
             HighSpeedCodecRing ring = new HighSpeedCodecRing(
                     hsCapW,
                     hsCapH,
@@ -625,10 +629,16 @@ public final class GateCamShim {
                 targets = Arrays.asList(pipe.getCameraInputSurface(), ring.getInputSurface());
             } else {
                 ring.release();
+                synchronized (ringLock) {
+                    if (ringNV21 == null) ringNV21 = new byte[RING_CAP][NV21_BYTES];
+                }
                 pipe.setCaptureConfig(hsCapW, hsCapH, false);
                 targets = Collections.singletonList(pipe.getCameraInputSurface());
             }
         } else {
+            synchronized (ringLock) {
+                if (ringNV21 == null) ringNV21 = new byte[RING_CAP][NV21_BYTES];
+            }
             pipe.setCaptureConfig(capW, capH, false);
             targets = Collections.singletonList(pipe.getCameraInputSurface());
         }
@@ -1015,6 +1025,9 @@ public final class GateCamShim {
         int slot;
         byte[] dst;
         synchronized (ringLock) {
+            if (ringNV21 == null) {
+                ringNV21 = new byte[RING_CAP][NV21_BYTES];
+            }
             slot = ringHead;
             dst = ringNV21[slot];
         }
@@ -1408,7 +1421,7 @@ public final class GateCamShim {
         }
         if (copy == null) {
             synchronized (ringLock) {
-                if (ringCount > 0) {
+                if (ringNV21 != null && ringCount > 0) {
                     int newest = (ringHead - 1 + RING_CAP) % RING_CAP;
                     copy = Arrays.copyOf(ringNV21[newest], NV21_BYTES);
                 }
@@ -1468,6 +1481,7 @@ public final class GateCamShim {
      * both the complete visual flight and t_RF, and encodes JPEGs + optical flow on the active clip.
      */
     public static String extractAndAnalyzeJson(String reqJson) {
+        int burstIdToClean = 0;
         try {
             JSONObject req = new JSONObject(reqJson);
             long startNs = req.optLong("startSensorNs", 0);
@@ -1508,17 +1522,20 @@ public final class GateCamShim {
                     slicedExp.add(meta[0]);
                     slicedSkew.add(meta[1]);
                 }
+                decoded.clear();
             } else {
                 synchronized (ringLock) {
-                    int oldest = (ringHead - ringCount + RING_CAP) % RING_CAP;
-                    for (int i = 0; i < ringCount; i++) {
-                        int idx = (oldest + i) % RING_CAP;
-                        long ts = ringSensorTsNs[idx];
-                        if (ts >= startNs && ts <= endNs) {
-                            slicedNV21.add(Arrays.copyOf(ringNV21[idx], NV21_BYTES));
-                            slicedTs.add(ts);
-                            slicedExp.add(ringExposureNs[idx]);
-                            slicedSkew.add(ringSkewNs[idx]);
+                    if (ringNV21 != null) {
+                        int oldest = (ringHead - ringCount + RING_CAP) % RING_CAP;
+                        for (int i = 0; i < ringCount; i++) {
+                            int idx = (oldest + i) % RING_CAP;
+                            long ts = ringSensorTsNs[idx];
+                            if (ts >= startNs && ts <= endNs) {
+                                slicedNV21.add(Arrays.copyOf(ringNV21[idx], NV21_BYTES));
+                                slicedTs.add(ts);
+                                slicedExp.add(ringExposureNs[idx]);
+                                slicedSkew.add(ringSkewNs[idx]);
+                            }
                         }
                     }
                 }
@@ -1538,7 +1555,8 @@ public final class GateCamShim {
             }
 
             int totalScan = slicedNV21.size();
-            int burstId = nextBurstId.getAndIncrement();
+            burstIdToClean = nextBurstId.getAndIncrement();
+            int burstId = burstIdToClean;
             if (totalScan == 0) {
                 activeBursts.put(burstId, new BurstBuffers(0));
                 JSONObject empty = new JSONObject();
@@ -1634,6 +1652,12 @@ public final class GateCamShim {
                 int keepStart = span[0];
                 int keepEnd = span[1];
                 int keptCount = Math.max(1, keepEnd - keepStart + 1);
+                // Immediately release NV21 buffers outside [keepStart..keepEnd] before encoding JPEGs
+                for (int i = 0; i < totalScan; i++) {
+                    if (i < keepStart || i > keepEnd) {
+                        slicedNV21.set(i, null);
+                    }
+                }
 
                 BurstBuffers burst = new BurstBuffers(keptCount);
                 activeBursts.put(burstId, burst);
@@ -1642,6 +1666,7 @@ public final class GateCamShim {
                 for (int k = keepStart; k <= keepEnd; k++) {
                     int outIdx = k - keepStart;
                     byte[] nv21 = slicedNV21.get(k);
+                    slicedNV21.set(k, null);
                     burst.colorJpegs[outIdx] = encodeNV21ToJpeg(nv21, 78);
 
                     System.arraycopy(nv21, 0, lumaScratch, 0, RING_W * RING_H);
@@ -1726,8 +1751,12 @@ public final class GateCamShim {
             JSONObject res = new JSONObject();
             res.put("burstId", burstId);
             res.put("frames", framesJson);
+            burstIdToClean = 0;
             return res.toString();
         } catch (Throwable t) {
+            if (burstIdToClean > 0) {
+                activeBursts.remove(burstIdToClean);
+            }
             android.util.Log.e("GateCamShim", "extractAndAnalyzeJson failed: " + t.getMessage(), t);
             try {
                 JSONObject err = new JSONObject();

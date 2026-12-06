@@ -33,6 +33,7 @@
         android:extractNativeLibs="false"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:allowBackup="true"
         android:allowAudioPlaybackCapture="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

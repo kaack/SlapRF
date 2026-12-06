@@ -271,6 +271,9 @@ public final class SlapRFHost extends Activity {
     private static final java.util.ArrayDeque<byte[]> pcmSpeechQueue = new java.util.ArrayDeque<>();
     private static AudioTrack activePcmSpeechTrack = null;
     private static boolean pcmSpeechStreamFinal = true;
+    private static boolean pcmSpeechStreamCancelled = false;
+    private static int lastPcmSpeechSampleRate = 22050;
+    private static float lastPcmSpeechVolume = 1.0f;
     private static int pcmSpeechSeq = 0;
 
     private static void stopNativePcmSpeech() {
@@ -279,6 +282,7 @@ public final class SlapRFHost extends Activity {
             pcmSpeechSeq++;
             pcmSpeechQueue.clear();
             pcmSpeechStreamFinal = true;
+            pcmSpeechStreamCancelled = true;
             prev = activePcmSpeechTrack;
             activePcmSpeechTrack = null;
             pcmSpeechLock.notifyAll();
@@ -332,6 +336,9 @@ public final class SlapRFHost extends Activity {
                 pcmSpeechQueue.clear();
                 pcmSpeechQueue.addLast(firstBytes);
                 pcmSpeechStreamFinal = isFinal;
+                pcmSpeechStreamCancelled = false;
+                lastPcmSpeechSampleRate = safeRate;
+                lastPcmSpeechVolume = safeVol;
                 activePcmSpeechTrack = track;
             }
             Thread feeder = new Thread(() -> {
@@ -378,7 +385,7 @@ public final class SlapRFHost extends Activity {
                         long now = SystemClock.uptimeMillis();
                         if (waitStartMs == 0L) {
                             waitStartMs = now;
-                        } else if (now - waitStartMs > 1600L) {
+                        } else if (now - waitStartMs > 4500L) {
                             break;
                         }
                         if (!started) {
@@ -423,17 +430,30 @@ public final class SlapRFHost extends Activity {
             } catch (Throwable ignored) {
             }
         }
+        boolean restartFresh = false;
+        int rate = 22050;
+        float vol = 1.0f;
         synchronized (pcmSpeechLock) {
             if (activePcmSpeechTrack == null) {
-                return;
+                if (!pcmSpeechStreamCancelled && nextBytes != null && nextBytes.length >= 4) {
+                    restartFresh = true;
+                    rate = lastPcmSpeechSampleRate;
+                    vol = lastPcmSpeechVolume;
+                } else {
+                    return;
+                }
+            } else {
+                if (nextBytes != null && nextBytes.length >= 2) {
+                    pcmSpeechQueue.addLast(nextBytes);
+                }
+                if (isFinal) {
+                    pcmSpeechStreamFinal = true;
+                }
+                pcmSpeechLock.notifyAll();
             }
-            if (nextBytes != null && nextBytes.length >= 2) {
-                pcmSpeechQueue.addLast(nextBytes);
-            }
-            if (isFinal) {
-                pcmSpeechStreamFinal = true;
-            }
-            pcmSpeechLock.notifyAll();
+        }
+        if (restartFresh) {
+            beginNativePcm16Stream(base64Pcm16, rate, vol, isFinal);
         }
     }
 
@@ -628,6 +648,10 @@ public final class SlapRFHost extends Activity {
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(DARK_BG);
         try {
+            Window w = getWindow();
+            if (w != null) {
+                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
             configureSystemBarsAndInsets(true);
         } catch (Throwable t) {
             SlapRFApp.recordError(this, "configureSystemBarsAndInsets", t, false);
