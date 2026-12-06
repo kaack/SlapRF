@@ -668,22 +668,6 @@ export class GateCamBenchmarkViewer {
       crumbMenu.appendChild(opt);
     });
 
-    if (datasets.length > 0) {
-      const sep = document.createElement("div");
-      sep.className = "doc-gc-crumb-sep";
-      crumbMenu.appendChild(sep);
-    }
-    const localOpt = document.createElement("button");
-    localOpt.type = "button";
-    localOpt.className = "doc-gc-crumb-opt is-local";
-    localOpt.innerHTML = `<span class="doc-gc-crumb-opt-name">Inspect Local .zip…</span>`;
-    localOpt.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeCrumbMenu();
-      fileInput.click();
-    });
-    crumbMenu.appendChild(localOpt);
-
     triggerBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const nextOpen = crumbMenu.hidden;
