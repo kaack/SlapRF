@@ -5914,26 +5914,26 @@ html.dark .doc-gc-metric-cell.is-accent {
 
 .doc-gc-metric-k {
   font-family: "Inter", sans-serif;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--doc-text-muted);
 }
 
 .doc-gc-metric-v {
   font-family: "JetBrains Mono", monospace;
-  font-size: 0.82rem;
+  font-size: 0.95rem;
   font-weight: 700;
   color: var(--doc-text-strong);
 }
 
 .doc-gc-metric-sub {
-  font-size: 0.63rem;
+  font-size: 0.71rem;
   color: var(--doc-text-muted);
 }
 
 .doc-gc-pass-meta {
   font-family: "JetBrains Mono", monospace;
-  font-size: 0.67rem;
+  font-size: 0.73rem;
   color: var(--doc-text-muted);
   padding: 0 0.15rem;
 }
@@ -5941,18 +5941,19 @@ html.dark .doc-gc-metric-cell.is-accent {
 .doc-gc-delta-cell {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .doc-gc-delta-val {
-  min-width: 68px;
+  min-width: 82px;
+  font-weight: 600;
 }
 
 .doc-gc-delta-track {
   position: relative;
   display: inline-block;
-  width: 68px;
-  height: 7px;
+  width: 76px;
+  height: 8px;
   border-radius: 999px;
   background-color: var(--doc-surface-2);
   border: 1px solid var(--doc-border);
@@ -5982,33 +5983,41 @@ html.dark .doc-gc-metric-cell.is-accent {
 }
 
 .doc-gc-table-wrap {
-  max-height: 250px;
+  max-height: 440px;
   overflow: auto;
   border: 1px solid var(--doc-border);
-  border-radius: 9px;
+  border-radius: 10px;
+  background-color: var(--doc-surface);
 }
 
 .doc-gc-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--doc-text-strong);
 }
 
 .doc-gc-table th,
 .doc-gc-table td {
-  padding: 0.42rem 0.6rem;
+  padding: 0.68rem 0.88rem;
   text-align: left;
   border-bottom: 1px solid var(--doc-border);
   white-space: nowrap;
+}
+
+.doc-gc-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .doc-gc-table th {
   position: sticky;
   top: 0;
   background-color: var(--doc-surface-2);
-  color: var(--doc-text-muted);
-  font-size: 0.69rem;
+  color: var(--doc-text-strong);
+  font-size: 0.79rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
   z-index: 1;
 }
 
@@ -6026,6 +6035,8 @@ html.dark .doc-gc-metric-cell.is-accent {
 
 .doc-gc-table td.is-mono {
   font-family: "JetBrains Mono", monospace;
+  font-size: 0.85rem;
+  font-weight: 500;
 }
 
 /* =========================================================
