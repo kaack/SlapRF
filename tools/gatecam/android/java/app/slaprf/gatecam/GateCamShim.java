@@ -184,12 +184,12 @@ public final class GateCamShim {
 
     private static synchronized void ensureThreads() {
         if (camThread == null) {
-            camThread = new HandlerThread("GateCamControl");
+            camThread = new HandlerThread("GateCamControl", android.os.Process.THREAD_PRIORITY_DISPLAY);
             camThread.start();
             camHandler = new Handler(camThread.getLooper());
         }
         if (cbThread == null) {
-            cbThread = new HandlerThread("GateCamCallbacks");
+            cbThread = new HandlerThread("GateCamCallbacks", android.os.Process.THREAD_PRIORITY_VIDEO);
             cbThread.start();
             cbHandler = new Handler(cbThread.getLooper());
         }

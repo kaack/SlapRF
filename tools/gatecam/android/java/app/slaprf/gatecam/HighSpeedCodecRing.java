@@ -7,12 +7,14 @@ import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -46,7 +48,8 @@ final class HighSpeedCodecRing {
         }
     }
 
-    private static final int PKT_CAP = 3072; // ~12.8s @ 240 fps, ~25.6s @ 120 fps (~15 MB compressed)
+    private static final int PKT_CAP = 3072; // ~12.8s @ 240 fps, ~25.6s @ 120 fps
+    private static final int SLAB_BYTES = 28 * 1024 * 1024; // Zero-GC circular NAL slab
 
     private final int width;
     private final int height;
@@ -63,10 +66,13 @@ final class HighSpeedCodecRing {
     private volatile boolean released = false;
 
     private final Object ringLock = new Object();
-    private final byte[][] pktData = new byte[PKT_CAP][];
+    private final byte[] pktSlab = new byte[SLAB_BYTES];
+    private final int[] pktOff = new int[PKT_CAP];
+    private final int[] pktLen = new int[PKT_CAP];
     private final long[] pktPtsUs = new long[PKT_CAP];
     private final long[] pktSensorNs = new long[PKT_CAP];
     private final int[] pktFlags = new int[PKT_CAP];
+    private int slabWritePos = 0;
     private int pktHead = 0;
     private int pktCount = 0;
     private int totalEncoded = 0;
@@ -93,7 +99,7 @@ final class HighSpeedCodecRing {
 
     boolean start() {
         try {
-            codecThread = new HandlerThread("GateCamHsEncoder");
+            codecThread = new HandlerThread("GateCamHsEncoder", Process.THREAD_PRIORITY_VIDEO);
             codecThread.start();
             codecHandler = new Handler(codecThread.getLooper());
 
@@ -109,32 +115,64 @@ final class HighSpeedCodecRing {
                     if (released) return;
                     try {
                         ByteBuffer buf = mc.getOutputBuffer(index);
-                        if (buf != null && info.size > 0) {
+                        int size = info.size;
+                        if (buf != null && size > 0 && size <= SLAB_BYTES / 2) {
                             buf.position(info.offset);
-                            buf.limit(info.offset + info.size);
-                            byte[] copy = new byte[info.size];
-                            buf.get(copy);
+                            buf.limit(info.offset + size);
 
                             if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                                byte[] csdCopy = new byte[size];
+                                buf.get(csdCopy);
                                 synchronized (ringLock) {
-                                    fallbackCsd0 = copy;
+                                    fallbackCsd0 = csdCopy;
                                 }
                             } else {
                                 long sensorNs = tsResolver != null
                                         ? tsResolver.resolveSensorTimestampNs(info.presentationTimeUs)
                                         : (info.presentationTimeUs * 1000L);
                                 synchronized (ringLock) {
-                                    pktData[pktHead] = copy;
+                                    int writeOff = slabWritePos;
+                                    if (writeOff + size > SLAB_BYTES) {
+                                        // Evict any oldest packets occupying the skipped tail [writeOff, SLAB_BYTES)
+                                        while (pktCount > 0) {
+                                            int oldest = (pktHead - pktCount + PKT_CAP) % PKT_CAP;
+                                            if (pktOff[oldest] + pktLen[oldest] > writeOff) {
+                                                pktCount--;
+                                            } else {
+                                                break;
+                                            }
+                                        }
+                                        writeOff = 0;
+                                    }
+                                    int writeEnd = writeOff + size;
+                                    // Evict any oldest packets overlapping [writeOff, writeEnd)
+                                    while (pktCount > 0) {
+                                        int oldest = (pktHead - pktCount + PKT_CAP) % PKT_CAP;
+                                        int oStart = pktOff[oldest];
+                                        int oEnd = oStart + pktLen[oldest];
+                                        if (oStart < writeEnd && oEnd > writeOff) {
+                                            pktCount--;
+                                        } else {
+                                            break;
+                                        }
+                                    }
+                                    if (pktCount == PKT_CAP) {
+                                        pktCount--;
+                                    }
+                                    buf.get(pktSlab, writeOff, size);
+                                    slabWritePos = writeEnd;
+                                    pktOff[pktHead] = writeOff;
+                                    pktLen[pktHead] = size;
                                     pktPtsUs[pktHead] = info.presentationTimeUs;
                                     pktSensorNs[pktHead] = sensorNs;
                                     pktFlags[pktHead] = info.flags;
                                     pktHead = (pktHead + 1) % PKT_CAP;
-                                    if (pktCount < PKT_CAP) pktCount++;
+                                    pktCount++;
                                 }
                                 if (!loggedFirstPacket) {
                                     loggedFirstPacket = true;
                                     Log.i(TAG, "First H.264 FIFO packet: targetFps=" + targetFps
-                                            + " size=" + info.size
+                                            + " size=" + size
                                             + " ptsUs=" + info.presentationTimeUs
                                             + " sensorNs=" + sensorNs);
                                 }
@@ -170,7 +208,7 @@ final class HighSpeedCodecRing {
             };
 
             encoder.setCallback(cb, codecHandler);
-            int bitrate = targetFps >= 200 ? 14_000_000 : 10_000_000;
+            int bitrate = targetFps >= 200 ? 10_000_000 : 8_000_000;
             try {
                 MediaFormat fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
                 fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -178,7 +216,7 @@ final class HighSpeedCodecRing {
                 fmt.setInteger(MediaFormat.KEY_FRAME_RATE, targetFps);
                 fmt.setInteger(MediaFormat.KEY_OPERATING_RATE, targetFps);
                 fmt.setInteger(MediaFormat.KEY_PRIORITY, 0);
-                fmt.setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, 0.25f);
+                fmt.setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, 0.5f);
                 if (Build.VERSION.SDK_INT >= 29) {
                     fmt.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
                 }
@@ -330,7 +368,9 @@ final class HighSpeedCodecRing {
 
             for (int i = keyOffset; i <= lastInWindowOffset; i++) {
                 int idx = (oldest + i) % PKT_CAP;
-                sliceData.add(pktData[idx]);
+                int off = pktOff[idx];
+                int len = pktLen[idx];
+                sliceData.add(Arrays.copyOfRange(pktSlab, off, off + len));
                 slicePtsUs.add(pktPtsUs[idx]);
                 sliceSensorNs.add(pktSensorNs[idx]);
                 sliceFlags.add(pktFlags[idx]);

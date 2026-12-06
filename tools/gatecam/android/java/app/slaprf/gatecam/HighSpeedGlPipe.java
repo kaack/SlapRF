@@ -189,7 +189,7 @@ final class HighSpeedGlPipe implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     boolean start(final SurfaceTexture previewSt) {
-        glThread = new HandlerThread("GateCamHighSpeedGL");
+        glThread = new HandlerThread("GateCamHighSpeedGL", android.os.Process.THREAD_PRIORITY_DISPLAY);
         glThread.start();
         glHandler = new Handler(glThread.getLooper());
 
@@ -457,7 +457,7 @@ final class HighSpeedGlPipe implements SurfaceTexture.OnFrameAvailableListener {
                 GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTexId);
             }
 
-            long minPreviewGapNs = highSpeedRate ? 15_500_000L : 0L;
+            long minPreviewGapNs = highSpeedRate ? 31_000_000L : 0L;
             if (windowSurface != EGL14.EGL_NO_SURFACE && (tsNs - lastPreviewDrawNs) >= minPreviewGapNs) {
                 lastPreviewDrawNs = tsNs;
                 GLES20.glViewport(0, 0, 1280, 720);
