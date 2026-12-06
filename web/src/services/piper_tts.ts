@@ -630,6 +630,7 @@ let ort = null;
 let piperWasmBlobUrl = "";
 let piperDataBlobUrl = "";
 const sessions = new Map();
+const phonemeCache = new Map();
 const runtimeImport = new Function("u", "return import(u)");
 
 let queue = Promise.resolve();
@@ -705,37 +706,46 @@ async function handleMessage(msg) {
     if (!loaded) {
       throw new Error("Voice session not loaded: " + msg.voiceId);
     }
-    const inputJson = JSON.stringify([{ text: msg.normalizedText }]);
-    const phonemeIds = await new Promise((resolve, reject) => {
-      createPiperPhonemize({
-        print: (out) => {
-          try {
-            resolve(JSON.parse(out).phoneme_ids);
-          } catch (err) {
-            reject(err);
-          }
-        },
-        printErr: (errText) => {
-          reject(new Error(errText));
-        },
-        locateFile: (url) => {
-          if (url.endsWith(".wasm")) return piperWasmBlobUrl;
-          if (url.endsWith(".data")) return piperDataBlobUrl;
-          return url;
-        },
-      })
-        .then((mod) => {
-          mod.callMain([
-            "-l",
-            loaded.config.espeak.voice,
-            "--input",
-            inputJson,
-            "--espeak_data",
-            "/espeak-ng-data",
-          ]);
+    const phKey = loaded.config.espeak.voice + ":" + msg.normalizedText;
+    let phonemeIds = phonemeCache.get(phKey);
+    if (!phonemeIds) {
+      const inputJson = JSON.stringify([{ text: msg.normalizedText }]);
+      phonemeIds = await new Promise((resolve, reject) => {
+        createPiperPhonemize({
+          print: (out) => {
+            try {
+              resolve(JSON.parse(out).phoneme_ids);
+            } catch (err) {
+              reject(err);
+            }
+          },
+          printErr: (errText) => {
+            reject(new Error(errText));
+          },
+          locateFile: (url) => {
+            if (url.endsWith(".wasm")) return piperWasmBlobUrl;
+            if (url.endsWith(".data")) return piperDataBlobUrl;
+            return url;
+          },
         })
-        .catch(reject);
-    });
+          .then((mod) => {
+            mod.callMain([
+              "-l",
+              loaded.config.espeak.voice,
+              "--input",
+              inputJson,
+              "--espeak_data",
+              "/espeak-ng-data",
+            ]);
+          })
+          .catch(reject);
+      });
+      if (phonemeCache.size >= 512) {
+        const oldest = phonemeCache.keys().next().value;
+        if (oldest !== undefined) phonemeCache.delete(oldest);
+      }
+      phonemeCache.set(phKey, phonemeIds);
+    }
 
     const noiseScale = loaded.config.inference.noise_scale;
     const lengthScale = loaded.config.inference.length_scale / msg.rate;
@@ -947,9 +957,10 @@ export class PiperNeuralTts {
   }
 
   /**
-   * Synthesizes `text` using the specified Piper voice and plays it through `ctx`.
-   * For multi-clause callouts (e.g. `"OneEye, 7.79"`), Clause 0 (`"OneEye"`, pre-cached in RAM)
-   * begins playing immediately while Clause 1 (`"7.79"`) synthesizes concurrently in the Worker.
+   * Synthesizes `text` using the specified Piper voice and plays it through `ctx` as a single
+   * seamless AudioBuffer. Pre-cached pilot name clauses in `clauseCache` are reused in ~0 ms so
+   * only the numeric lap time is synthesized, then stitched with tight natural prosody before
+   * playback starts (eliminating any mid-callout render pause between pilot name and lap time).
    */
   public async speak(
     text: string,
@@ -965,131 +976,20 @@ export class PiperNeuralTts {
     const normalizedText = prepareTextForPiper(text);
     const cacheKey = `${desc.voiceId}:${clampedRate.toFixed(2)}:${normalizedText}`;
 
-    const fullCached = this.audioCache.get(cacheKey);
-    if (fullCached) {
-      if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
-        return;
-      }
-      await ctx.resume().catch(() => undefined);
-      return this.playSingleBuffer(fullCached, volume, ctx);
-    }
-
-    const clauses = splitPiperClauses(normalizedText, clampedRate);
-    if (clauses.length <= 1) {
+    let audioBuffer = this.audioCache.get(cacheKey);
+    if (!audioBuffer) {
       const { pcm, sampleRate } = await this.synthesizePcm(normalizedText, desc, clampedRate);
-      const audioBuffer = ctx.createBuffer(1, pcm.length, sampleRate);
+      audioBuffer = ctx.createBuffer(1, pcm.length, sampleRate);
       audioBuffer.getChannelData(0).set(pcm);
       this.setCache(cacheKey, audioBuffer);
-      if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
-        return;
-      }
-      await ctx.resume().catch(() => undefined);
-      return this.playSingleBuffer(audioBuffer, volume, ctx);
     }
 
-    // Multi-clause streaming path: start Clause 0 (cached pilot name) immediately while
-    // synthesizing Clause 1..N (numeric lap time) concurrently!
-    const loaded = await this.ensureVoiceSession(desc);
-    const firstRaw = await this.synthesizeSingleClausePcm(
-      clauses[0].text,
-      desc,
-      loaded,
-      clampedRate
-    );
     if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
       return;
     }
 
-    // Launch sequential synthesis of remaining clauses immediately so the Worker runs while Clause 0 plays!
-    const restPromises: Array<Promise<{ pcm: Float32Array; sampleRate: number }>> = [];
-    let chain: Promise<unknown> = Promise.resolve();
-    for (let i = 1; i < clauses.length; i++) {
-      const clauseText = clauses[i].text;
-      const p = chain.then(() =>
-        this.synthesizeSingleClausePcm(clauseText, desc, loaded, clampedRate)
-      );
-      restPromises.push(p);
-      chain = p.catch(() => undefined);
-    }
-
     await ctx.resume().catch(() => undefined);
-    this.stop();
-    const mySeq = ++this.speakSeq;
-    const clampedVol = Math.max(0, Math.min(1, volume));
-
-    return new Promise<void>((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        if (this.stopCurrentWait === finish) {
-          this.stopCurrentWait = null;
-        }
-        resolve();
-      };
-      this.stopCurrentWait = finish;
-
-      const scheduleClauseBuffer = (
-        pcmChunk: Float32Array,
-        sr: number,
-        startAtSec: number | undefined,
-        isLast: boolean
-      ): number => {
-        const buf = ctx.createBuffer(1, pcmChunk.length, sr);
-        buf.getChannelData(0).set(pcmChunk);
-        const source = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        source.buffer = buf;
-        gain.gain.value = clampedVol;
-        source.connect(gain).connect(ctx.destination);
-        this.activeSources.push(source);
-        source.onended = () => {
-          const idx = this.activeSources.indexOf(source);
-          if (idx >= 0) this.activeSources.splice(idx, 1);
-          if (isLast && this.speakSeq === mySeq) {
-            finish();
-          }
-        };
-        const nowSec = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-        const actualStart = startAtSec !== undefined ? Math.max(nowSec + 0.005, startAtSec) : nowSec;
-        if (startAtSec !== undefined && source.start.length >= 1) {
-          source.start(actualStart);
-        } else {
-          source.start();
-        }
-        const durSec = typeof buf.duration === "number" && buf.duration > 0 ? buf.duration : pcmChunk.length / sr;
-        return actualStart + durSec;
-      };
-
-      const firstTrimmed = trimPiperClauseEdges(firstRaw.pcm, firstRaw.sampleRate, false, true);
-      const end0Sec = scheduleClauseBuffer(firstTrimmed, firstRaw.sampleRate, undefined, false);
-      const netPause0Sec = Math.max(0, (clauses[0].pauseAfterMs - 48) / 1000);
-      let nextStartSec = end0Sec + netPause0Sec;
-
-      void (async () => {
-        for (let i = 1; i < clauses.length; i++) {
-          const res = await restPromises[i - 1];
-          if (this.speakSeq !== mySeq || settled) return;
-          const isFinal = i === clauses.length - 1;
-          let trimmed = trimPiperClauseEdges(res.pcm, res.sampleRate, true, !isFinal);
-          if (isFinal) {
-            const tailPad = Math.round(res.sampleRate * 0.025);
-            const padded = new Float32Array(trimmed.length + tailPad);
-            padded.set(trimmed, 0);
-            trimmed = padded;
-          }
-          const endISec = scheduleClauseBuffer(trimmed, res.sampleRate, nextStartSec, isFinal);
-          if (!isFinal) {
-            const netPauseSec = Math.max(0, (clauses[i].pauseAfterMs - 48) / 1000);
-            nextStartSec = endISec + netPauseSec;
-          }
-        }
-      })().catch(() => {
-        if (this.speakSeq === mySeq) {
-          finish();
-        }
-      });
-    });
+    return this.playSingleBuffer(audioBuffer, volume, ctx);
   }
 
   private playSingleBuffer(

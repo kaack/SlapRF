@@ -250,6 +250,35 @@ func TestServerLiveSlapRFIntegrationPinAndExportZIP(t *testing.T) {
 			}
 		}
 	}
+
+	// Test permanent single-pass deletion (DELETE /v1/gatecam/passes/1)
+	delReq, err := http.NewRequest(http.MethodDelete, gcHTTP.URL+"/v1/gatecam/passes/1", nil)
+	if err != nil {
+		t.Fatalf("new DELETE request: %v", err)
+	}
+	delResp, err := http.DefaultClient.Do(delReq)
+	if err != nil || delResp.StatusCode != http.StatusOK {
+		t.Fatalf("DELETE pass #1 failed: err=%v resp=%v", err, delResp)
+	}
+	var afterDel struct {
+		Passes []gatecam.PassSummary `json:"passes"`
+		Stats  gatecam.SessionStats  `json:"stats"`
+	}
+	if err := json.NewDecoder(delResp.Body).Decode(&afterDel); err != nil {
+		t.Fatalf("decode DELETE response: %v", err)
+	}
+	_ = delResp.Body.Close()
+	if len(afterDel.Passes) != 1 || afterDel.Passes[0].PassID != 2 || afterDel.Stats.TotalPasses != 1 || afterDel.Stats.LapCount != 0 {
+		t.Fatalf("unexpected state after deleting pass #1: passes=%+v stats=%+v", afterDel.Passes, afterDel.Stats)
+	}
+	goneResp, err := http.Get(gcHTTP.URL + "/v1/gatecam/passes/1")
+	if err != nil {
+		t.Fatalf("GET deleted pass #1: %v", err)
+	}
+	_ = goneResp.Body.Close()
+	if goneResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 after deleting pass #1, got %d", goneResp.StatusCode)
+	}
 }
 
 func TestDiskBackedKeyframesSurviveRAMBurstEviction(t *testing.T) {
@@ -357,8 +386,8 @@ func TestGenerateSimulatedWalkthroughZIP(t *testing.T) {
 	if len(rep.EvidencePasses) != 11 || rep.Stats.LapCount != 10 {
 		t.Fatalf("expected 11 passes and 10 paired laps, got passes=%d laps=%d", len(rep.EvidencePasses), rep.Stats.LapCount)
 	}
-	if len(rep.EvidencePasses[0].RSSITrace) < 20 {
-		t.Fatalf("expected populated RSSITrace on walkthrough passes, got %d samples", len(rep.EvidencePasses[0].RSSITrace))
+	if len(rep.EvidencePasses[0].RSSITrace) < 200 {
+		t.Fatalf("expected full 5.0s RSSITrace (>=200 samples at 50 Hz) on walkthrough passes, got %d samples", len(rep.EvidencePasses[0].RSSITrace))
 	}
 }
 

@@ -58,6 +58,11 @@ interface SyncStatus {
   minRttUs: number;
   syncErrorBoundMs: number;
   lastError?: string;
+  provenance?: {
+    noiseFloorDbm?: number;
+    enterThresholdDbm?: number;
+    exitThresholdDbm?: number;
+  };
   pilots?: Array<{ slotIndex: number; callsign: string; frequencyMhz: number; color?: string }>;
   gates?: Array<{ gateId: number; name: string; role: string }>;
   liveRssi?: Array<{ slotIndex: number; callsign: string; rssiDbm: number }>;
@@ -774,6 +779,9 @@ function renderPassCard(p: PassSummary): string {
         <span class="pass-bias">${fmtSigned(p.gateBiasMs, 2)}</span>
         ${renderStatusBadge(p.status, p.confidence)}
       </div>
+      <button type="button" class="pass-del-btn" data-delete-pass="${p.passId}" title="Delete pass #${p.passId}" aria-label="Delete pass #${p.passId}">
+        ${icons.trash(14)}
+      </button>
     </div>
   `;
 }
@@ -930,57 +938,283 @@ function renderPassesView(): string {
   `;
 }
 
-function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
+interface TimelineScale {
+  W: number;
+  H: number;
+  padL: number;
+  padR: number;
+  padT: number;
+  padB: number;
+  plotW: number;
+  plotH: number;
+  minRel: number;
+  maxRel: number;
+  clipMinMs: number;
+  clipMaxMs: number;
+  minDbm: number;
+  maxDbm: number;
+  enterDbm: number | null;
+  maxAbsDistPx: number;
+  xOfMs: (ms: number) => number;
+  yOfDbm: (dbm: number) => number;
+  yOfDistPx: (distPx: number) => number;
+}
+
+function computeTimelineScale(p: PassRecord): TimelineScale {
   const W = 600;
-  const H = 78;
+  const H = 148;
+  const padL = 40;
+  const padR = 14;
+  const padT = 16;
+  const padB = 22;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const frames = p.frames ?? [];
+  const trace = p.rssiTrace ?? [];
+  const clipMinMs = frames.length > 0 ? frames[0].relToRfMs : -300;
+  const clipMaxMs = frames.length > 0 ? frames[frames.length - 1].relToRfMs : 300;
+  const traceMinMs = trace.length > 0 ? trace[0].relMs : clipMinMs;
+  const traceMaxMs = trace.length > 0 ? trace[trace.length - 1].relMs : clipMaxMs;
+
+  const minRel = Math.min(clipMinMs, traceMinMs, -200);
+  const maxRel = Math.max(clipMaxMs, traceMaxMs, 200);
+  const spanMs = Math.max(20, maxRel - minRel);
+
+  const rawEnter = state?.sync?.provenance?.enterThresholdDbm;
+  const enterDbm = typeof rawEnter === "number" && rawEnter > -115 && rawEnter < 0 ? rawEnter : null;
+
+  const dbmVals: number[] = [];
+  for (const s of trace) {
+    if (s.rssiDbm > -118 && s.rssiDbm < 0) dbmVals.push(s.rssiDbm);
+  }
+  if (p.peakRssiDbm > -118 && p.peakRssiDbm < 0) dbmVals.push(p.peakRssiDbm);
+  if (enterDbm !== null) dbmVals.push(enterDbm);
+
+  let minDbm = -96;
+  let maxDbm = -44;
+  if (dbmVals.length > 0) {
+    minDbm = Math.floor(Math.min(...dbmVals) - 3);
+    maxDbm = Math.ceil(Math.max(...dbmVals) + 3);
+    if (maxDbm - minDbm < 14) {
+      const mid = 0.5 * (minDbm + maxDbm);
+      minDbm = Math.floor(mid - 7);
+      maxDbm = Math.ceil(mid + 7);
+    }
+    minDbm = Math.max(-116, minDbm);
+    maxDbm = Math.min(-10, maxDbm);
+  }
+  const spanDbm = Math.max(1, maxDbm - minDbm);
+
+  let maxAbsDistPx = 45;
+  for (const f of frames) {
+    if (f.hasBlob) {
+      const a = Math.abs(f.signedDistPx);
+      if (a > maxAbsDistPx) maxAbsDistPx = a;
+    }
+  }
+
+  const xOfMs = (ms: number) => padL + ((ms - minRel) / spanMs) * plotW;
+  const yOfDbm = (dbm: number) => {
+    const clamped = Math.max(minDbm, Math.min(maxDbm, dbm));
+    return padT + ((maxDbm - clamped) / spanDbm) * plotH;
+  };
+  const yOfDistPx = (distPx: number) => {
+    const norm = Math.max(-1, Math.min(1, distPx / maxAbsDistPx));
+    return padT + plotH * 0.5 - norm * (plotH * 0.4);
+  };
+
+  return {
+    W,
+    H,
+    padL,
+    padR,
+    padT,
+    padB,
+    plotW,
+    plotH,
+    minRel,
+    maxRel,
+    clipMinMs,
+    clipMaxMs,
+    minDbm,
+    maxDbm,
+    enterDbm,
+    maxAbsDistPx,
+    xOfMs,
+    yOfDbm,
+    yOfDistPx,
+  };
+}
+
+function interpRssiAtMs(trace: PassRecord["rssiTrace"], relMs: number): number | null {
+  if (!trace || trace.length === 0) return null;
+  if (relMs <= trace[0].relMs) return trace[0].rssiDbm;
+  const last = trace[trace.length - 1];
+  if (relMs >= last.relMs) return last.rssiDbm;
+  for (let i = 0; i < trace.length - 1; i++) {
+    const a = trace[i];
+    const b = trace[i + 1];
+    if (relMs >= a.relMs && relMs <= b.relMs) {
+      const dt = b.relMs - a.relMs;
+      if (dt <= 0.001) return a.rssiDbm;
+      const t = (relMs - a.relMs) / dt;
+      return a.rssiDbm + t * (b.rssiDbm - a.rssiDbm);
+    }
+  }
+  return last.rssiDbm;
+}
+
+function fmtTimelineTick(ms: number, totalSpanMs: number): string {
+  if (Math.abs(ms) < 0.5) return "0 ms (RF)";
+  if (totalSpanMs >= 1800) {
+    return `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`;
+  }
+  return `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
+}
+
+function fmtTimelineReadout(p: PassRecord, f: FrameObservation | undefined): string {
+  const curMs = f?.relToRfMs ?? 0;
+  const rfDbm = interpRssiAtMs(p.rssiTrace, curMs);
+  const rfPart = rfDbm !== null ? ` · RF ${rfDbm.toFixed(1)} dBm` : "";
+  return `t ${fmtSigned(curMs, 1)}${rfPart}`;
+}
+
+function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
   const frames = p.frames;
   if (!frames || frames.length === 0) return "";
-  const minRel = frames[0].relToRfMs;
-  const maxRel = frames[frames.length - 1].relToRfMs;
-  const span = Math.max(10, maxRel - minRel);
-  const xOfMs = (ms: number) => 12 + ((ms - minRel) / span) * (W - 24);
+  const sc = computeTimelineScale(p);
+  const { W, H, padL, padR, padT, plotW, plotH, minRel, maxRel, clipMinMs, clipMaxMs, minDbm, maxDbm, enterDbm } = sc;
+  const botY = padT + plotH;
+  const midY = padT + plotH * 0.5;
+  const midDbm = Math.round(0.5 * (minDbm + maxDbm));
 
-  let rssiPts = "";
-  for (const s of p.rssiTrace ?? []) {
-    const x = xOfMs(s.relMs);
-    const norm = Math.max(0, Math.min(1, (s.rssiDbm - -96) / 62));
-    const y = H - 12 - norm * (H - 24);
-    rssiPts += `${x.toFixed(1)},${y.toFixed(1)} `;
+  const trace = p.rssiTrace ?? [];
+  let rssiPath = "";
+  let rssiArea = "";
+  let peakSample: { relMs: number; rssiDbm: number } | null = null;
+  trace.forEach((s, idx) => {
+    const x = sc.xOfMs(s.relMs);
+    const y = sc.yOfDbm(s.rssiDbm);
+    rssiPath += `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
+    if (!peakSample || s.rssiDbm > peakSample.rssiDbm) {
+      peakSample = s;
+    }
+  });
+  if (trace.length > 1) {
+    const x0 = sc.xOfMs(trace[0].relMs).toFixed(1);
+    const xN = sc.xOfMs(trace[trace.length - 1].relMs).toFixed(1);
+    rssiArea = `${rssiPath}L${xN},${botY.toFixed(1)} L${x0},${botY.toFixed(1)} Z`;
   }
 
-  let distPts = "";
+  let distPath = "";
+  let hasDist = false;
   for (const f of frames) {
     if (!f.hasBlob) continue;
-    const x = xOfMs(f.relToRfMs);
-    const norm = Math.max(-1, Math.min(1, f.signedDistPx / 110));
-    const y = H * 0.5 - norm * (H * 0.36);
-    distPts += `${x.toFixed(1)},${y.toFixed(1)} `;
+    const x = sc.xOfMs(f.relToRfMs);
+    const y = sc.yOfDistPx(f.signedDistPx);
+    distPath += `${!hasDist ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
+    hasDist = true;
   }
 
-  const xRF = xOfMs(0);
+  const xClip0 = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(clipMinMs)));
+  const xClip1 = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(clipMaxMs)));
+  const clipW = Math.max(2, xClip1 - xClip0);
+
+  const xRF = sc.xOfMs(0);
   const camRelMs = p.camTimestampUs ? (p.camTimestampUs - p.rfTimestampUs) / 1000.0 : null;
-  const xCam = camRelMs !== null ? xOfMs(camRelMs) : null;
-  const curRel = frames[curIdx]?.relToRfMs ?? 0;
-  const xCur = xOfMs(curRel);
+  const xCam = camRelMs !== null ? sc.xOfMs(camRelMs) : null;
+
+  const curFrame = frames[curIdx];
+  const curRel = curFrame?.relToRfMs ?? 0;
+  const xCur = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(curRel)));
+  const curDbm = interpRssiAtMs(trace, curRel);
+  const yCurRf = curDbm !== null ? sc.yOfDbm(curDbm) : midY;
+  const yCurCam = curFrame?.hasBlob ? sc.yOfDistPx(curFrame.signedDistPx) : midY;
+
+  const spanMs = maxRel - minRel;
+  const q1Ms = minRel * 0.5;
+  const q3Ms = maxRel * 0.5;
 
   return `
-    <svg class="timeline-svg" id="inspector-timeline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      <line x1="12" y1="${(H * 0.5).toFixed(1)}" x2="${W - 12}" y2="${(H * 0.5).toFixed(1)}"
-            stroke="rgba(163, 168, 179, 0.2)" stroke-dasharray="4 4" />
-      ${rssiPts ? `<polyline fill="none" stroke="#fbbf24" stroke-width="1.75" points="${rssiPts.trim()}" />` : ""}
-      ${distPts ? `<polyline fill="none" stroke="#d4ff3a" stroke-width="2" points="${distPts.trim()}" />` : ""}
+    <svg class="timeline-svg" id="inspector-timeline" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="tl-rf-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
 
-      <line x1="${xRF.toFixed(1)}" y1="4" x2="${xRF.toFixed(1)}" y2="${H - 4}" stroke="#fbbf24" stroke-width="1.8" />
-      <text x="${(xRF + 4).toFixed(1)}" y="12" fill="#fbbf24" font-size="10" font-family="monospace">RF</text>
+      <!-- Shaded high-speed video clip window inside wider RF pass -->
+      <rect x="${xClip0.toFixed(1)}" y="${padT}" width="${clipW.toFixed(1)}" height="${plotH}"
+            fill="rgba(52, 211, 153, 0.07)" />
+      <line x1="${xClip0.toFixed(1)}" y1="${padT}" x2="${xClip0.toFixed(1)}" y2="${botY}"
+            stroke="rgba(52, 211, 153, 0.28)" stroke-dasharray="2 3" />
+      <line x1="${xClip1.toFixed(1)}" y1="${padT}" x2="${xClip1.toFixed(1)}" y2="${botY}"
+            stroke="rgba(52, 211, 153, 0.28)" stroke-dasharray="2 3" />
+
+      <!-- Y-axis gridlines & dBm labels -->
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(163, 168, 179, 0.14)" />
+      <line x1="${padL}" y1="${midY.toFixed(1)}" x2="${W - padR}" y2="${midY.toFixed(1)}"
+            stroke="rgba(163, 168, 179, 0.18)" stroke-dasharray="3 4" />
+      <line x1="${padL}" y1="${botY}" x2="${W - padR}" y2="${botY}" stroke="rgba(163, 168, 179, 0.24)" />
+
+      <text x="${padL - 5}" y="${padT + 4}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${maxDbm}</text>
+      <text x="${padL - 5}" y="${(midY + 3).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${midDbm}</text>
+      <text x="${padL - 5}" y="${botY}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${minDbm}</text>
 
       ${
-        xCam !== null
-          ? `<line x1="${xCam.toFixed(1)}" y1="4" x2="${xCam.toFixed(1)}" y2="${H - 4}" stroke="#d4ff3a" stroke-width="1.8" />
-             <text x="${Math.max(14, xCam - 28).toFixed(1)}" y="${H - 5}" fill="#d4ff3a" font-size="10" font-family="monospace">CAM</text>`
+        enterDbm !== null && enterDbm >= minDbm && enterDbm <= maxDbm
+          ? `<line x1="${padL}" y1="${sc.yOfDbm(enterDbm).toFixed(1)}" x2="${W - padR}" y2="${sc.yOfDbm(enterDbm).toFixed(1)}"
+                   stroke="rgba(251, 191, 36, 0.45)" stroke-width="1" stroke-dasharray="4 3" />
+             <text x="${W - padR - 2}" y="${Math.max(padT + 9, sc.yOfDbm(enterDbm) - 3).toFixed(1)}"
+                   text-anchor="end" fill="var(--warn)" font-size="9" font-family="monospace" opacity="0.85">Enter ${enterDbm.toFixed(0)} dBm</text>`
           : ""
       }
 
-      <line id="tl-playhead" x1="${xCur.toFixed(1)}" y1="0" x2="${xCur.toFixed(1)}" y2="${H}" stroke="#ffffff" stroke-width="1.8" />
+      <!-- Full RF RSSI envelope + crest dot -->
+      ${rssiArea ? `<path d="${rssiArea}" fill="url(#tl-rf-grad)" />` : ""}
+      ${rssiPath ? `<path d="${rssiPath.trim()}" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linejoin="round" />` : ""}
+      ${
+        peakSample !== null
+          ? `<circle cx="${sc.xOfMs((peakSample as { relMs: number }).relMs).toFixed(1)}" cy="${sc.yOfDbm((peakSample as { rssiDbm: number }).rssiDbm).toFixed(1)}"
+                     r="3" fill="var(--warn)" />`
+          : ""
+      }
+
+      <!-- Optical drone trajectory across gate plane -->
+      ${distPath ? `<path d="${distPath.trim()}" fill="none" stroke="var(--good)" stroke-width="1.9" stroke-linejoin="round" />` : ""}
+
+      <!-- RF & Camera crossing markers -->
+      <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="3 2" />
+      <text x="${(xRF + 4).toFixed(1)}" y="${padT - 4}" fill="var(--warn)" font-size="9.5" font-weight="600" font-family="monospace">RF</text>
+
+      ${
+        xCam !== null
+          ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${botY}" stroke="var(--good)" stroke-width="1.6" />
+             <text x="${Math.max(padL + 2, xCam - 24).toFixed(1)}" y="${padT - 4}" fill="var(--good)" font-size="9.5" font-weight="600" font-family="monospace">CAM</text>`
+          : ""
+      }
+
+      <!-- X-axis duration ticks -->
+      <text x="${padL}" y="${H - 5}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTimelineTick(minRel, spanMs)}</text>
+      ${
+        spanMs >= 1600
+          ? `<text x="${sc.xOfMs(q1Ms).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTimelineTick(q1Ms, spanMs)}</text>
+             <text x="${sc.xOfMs(q3Ms).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTimelineTick(q3Ms, spanMs)}</text>`
+          : ""
+      }
+      <text x="${xRF.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--text-2)" font-size="9.5" font-family="monospace">0 ms</text>
+      <text x="${W - padR}" y="${H - 5}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTimelineTick(maxRel, spanMs)}</text>
+
+      <!-- Synchronized live playhead & signal followers -->
+      <line id="tl-playhead" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke="var(--text)" stroke-width="1.8" />
+      <circle id="tl-rf-dot" cx="${xCur.toFixed(1)}" cy="${yCurRf.toFixed(1)}" r="3.6"
+              fill="var(--warn)" stroke="var(--surface)" stroke-width="1.4"
+              visibility="${curDbm !== null ? "visible" : "hidden"}" />
+      <circle id="tl-cam-dot" cx="${xCur.toFixed(1)}" cy="${yCurCam.toFixed(1)}" r="3.4"
+              fill="var(--good)" stroke="var(--surface)" stroke-width="1.4"
+              visibility="${curFrame?.hasBlob ? "visible" : "hidden"}" />
     </svg>
   `;
 }
@@ -1070,6 +1304,14 @@ function renderInspectorView(): string {
         </div>
 
         <div class="timeline-card">
+          <div class="timeline-head">
+            <div class="timeline-legend">
+              <span class="tl-key"><i class="tl-swatch is-rf"></i>RF (dBm)</span>
+              <span class="tl-key"><i class="tl-swatch is-cam"></i>Cam Track</span>
+              <span class="tl-key"><i class="tl-swatch is-clip"></i>Video Clip</span>
+            </div>
+            <span id="tl-readout" class="timeline-readout mono">${fmtTimelineReadout(p, f)}</span>
+          </div>
           ${renderInspectorTimelineSVG(p, inspectFrameIdx)}
           <div class="scrubber-bar">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1137,9 +1379,13 @@ function renderInspectorView(): string {
             ${icons.reset(15)}
             <span>Restore Auto (#${p.autoCrossingFrameIdx + 1})</span>
           </button>
-          <button type="button" class="btn ${p.status === "EXCLUDED" ? "btn-armed" : "btn-danger"}" data-act="toggle-exclude">
+          <button type="button" class="btn ${p.status === "EXCLUDED" ? "btn-armed" : ""}" data-act="toggle-exclude">
             ${p.status === "EXCLUDED" ? icons.check(15) : icons.ban(15)}
             <span>${p.status === "EXCLUDED" ? "Include in Accuracy" : "Exclude Pass"}</span>
+          </button>
+          <button type="button" class="btn btn-danger" data-act="delete-pass">
+            ${icons.trash(15)}
+            <span>Delete Pass #${p.passId}</span>
           </button>
         </div>
       </aside>
@@ -1163,18 +1409,43 @@ function renderInspectorDynamicOnly(): void {
   if (lbl) {
     lbl.textContent = `Fr ${inspectFrameIdx + 1}/${p.frames.length} · ${f ? fmtSigned(f.relToRfMs, 2) : "--"} vs RF`;
   }
+  const readout = document.getElementById("tl-readout");
+  if (readout) {
+    readout.textContent = fmtTimelineReadout(p, f);
+  }
   const pinBtn = document.getElementById("btn-pin-frame");
   if (pinBtn) {
     pinBtn.innerHTML = `${icons.pin(15)}<span>Pin Frame #${inspectFrameIdx + 1}</span>`;
   }
   const playhead = document.getElementById("tl-playhead");
-  if (playhead && p.frames.length > 1) {
-    const minRel = p.frames[0].relToRfMs;
-    const maxRel = p.frames[p.frames.length - 1].relToRfMs;
-    const span = Math.max(10, maxRel - minRel);
-    const xCur = 12 + (((f?.relToRfMs ?? 0) - minRel) / span) * (600 - 24);
+  if (playhead && p.frames.length > 0) {
+    const sc = computeTimelineScale(p);
+    const curRel = f?.relToRfMs ?? 0;
+    const xCur = Math.max(sc.padL, Math.min(sc.padL + sc.plotW, sc.xOfMs(curRel)));
     playhead.setAttribute("x1", xCur.toFixed(1));
     playhead.setAttribute("x2", xCur.toFixed(1));
+
+    const rfDot = document.getElementById("tl-rf-dot");
+    if (rfDot) {
+      const curDbm = interpRssiAtMs(p.rssiTrace, curRel);
+      if (curDbm !== null) {
+        rfDot.setAttribute("cx", xCur.toFixed(1));
+        rfDot.setAttribute("cy", sc.yOfDbm(curDbm).toFixed(1));
+        rfDot.setAttribute("visibility", "visible");
+      } else {
+        rfDot.setAttribute("visibility", "hidden");
+      }
+    }
+    const camDot = document.getElementById("tl-cam-dot");
+    if (camDot) {
+      if (f?.hasBlob) {
+        camDot.setAttribute("cx", xCur.toFixed(1));
+        camDot.setAttribute("cy", sc.yOfDistPx(f.signedDistPx).toFixed(1));
+        camDot.setAttribute("visibility", "visible");
+      } else {
+        camDot.setAttribute("visibility", "hidden");
+      }
+    }
   }
 }
 
@@ -1534,11 +1805,12 @@ function bindTimelineScrubHandlers(): void {
   let scrubbing = false;
   const scrubAt = (clientX: number) => {
     if (!inspectPass || inspectPass.frames.length === 0) return;
+    const sc = computeTimelineScale(inspectPass);
     const r = tl.getBoundingClientRect();
-    const frac = Math.max(0, Math.min(1, (clientX - r.left - 8) / Math.max(1, r.width - 16)));
-    const minRel = inspectPass.frames[0].relToRfMs;
-    const maxRel = inspectPass.frames[inspectPass.frames.length - 1].relToRfMs;
-    const wantMs = minRel + frac * (maxRel - minRel);
+    if (r.width <= 0) return;
+    const svgX = ((clientX - r.left) / r.width) * sc.W;
+    const frac = Math.max(0, Math.min(1, (svgX - sc.padL) / Math.max(1, sc.plotW)));
+    const wantMs = sc.minRel + frac * (sc.maxRel - sc.minRel);
     let bestIdx = 0;
     let bestDiff = Infinity;
     inspectPass.frames.forEach((f, idx) => {
@@ -1564,6 +1836,30 @@ function bindTimelineScrubHandlers(): void {
   tl.onpointerup = () => {
     scrubbing = false;
   };
+  tl.onpointercancel = () => {
+    scrubbing = false;
+  };
+}
+
+async function deletePass(passId: number): Promise<void> {
+  if (!state || passId <= 0) return;
+  stopSlowPlay();
+  const prevIds = state.passes.map((p) => p.passId);
+  const pos = prevIds.indexOf(passId);
+  state = await apiJSON<AppState>("DELETE", `/v1/gatecam/passes/${passId}`);
+  if (route === "inspector" && inspectPassId === passId) {
+    const remaining = state.passes.map((p) => p.passId);
+    if (remaining.length > 0) {
+      const nextId = remaining[Math.min(Math.max(0, pos), remaining.length - 1)];
+      window.location.hash = `#/pass/${nextId}`;
+    } else {
+      inspectPass = null;
+      inspectPassId = 0;
+      window.location.hash = prevRouteBeforeInspect === "live" ? "#/" : `#/${prevRouteBeforeInspect}`;
+    }
+    return;
+  }
+  render();
 }
 
 async function updateGate(next: GateLine): Promise<void> {
@@ -1595,9 +1891,16 @@ document.addEventListener("keydown", (e) => {
 
 appRoot.addEventListener("click", async (e) => {
   const el = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-    "[data-nav],[data-open-pass],[data-fps],[data-zoom],[data-focus-val],[data-shutter-val],[data-pass-filter],[data-cfg-lb],[data-cfg-model],[data-pilot-opt],[data-theme-set],[data-act],[data-insp-step],[data-insp-jump],[data-insp-toggle]"
+    "[data-delete-pass],[data-nav],[data-open-pass],[data-fps],[data-zoom],[data-focus-val],[data-shutter-val],[data-pass-filter],[data-cfg-lb],[data-cfg-model],[data-pilot-opt],[data-theme-set],[data-act],[data-insp-step],[data-insp-jump],[data-insp-toggle]"
   );
   if (!el || !state) return;
+
+  const delPassAttr = el.getAttribute("data-delete-pass");
+  if (delPassAttr) {
+    e.stopPropagation();
+    await deletePass(parseInt(delPassAttr, 10) || 0);
+    return;
+  }
 
   const themeAttr = el.getAttribute("data-theme-set");
   if (themeAttr === "dark" || themeAttr === "light") {
@@ -1779,6 +2082,11 @@ appRoot.addEventListener("click", async (e) => {
         inspectPass = res.pass;
         await refreshStateSilently();
         render();
+      }
+      break;
+    case "delete-pass":
+      if (inspectPass) {
+        await deletePass(inspectPass.passId);
       }
       break;
     case "clear-passes":

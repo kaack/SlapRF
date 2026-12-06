@@ -110,7 +110,7 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 			return nil, fmt.Errorf("simulate burst #%d: %w", i+1, err)
 		}
 
-		trace := synthWalkthroughRSSI(sp.rfUs, sp.peakDbm, sp.holdMs, halfMs)
+		trace := synthWalkthroughRSSI(sp.rfUs, sp.peakDbm, sp.holdMs, 2500)
 		wall := baseWall.Add(time.Duration(sp.rfUs) * time.Microsecond)
 		rec := &PassRecord{
 			PassID:            i + 1,
@@ -139,15 +139,21 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 }
 
 func synthWalkthroughRSSI(rfUs uint64, peakDbm float32, holdMs float64, halfMs int) []RSSISample {
-	const noiseFloor = -96.0
-	sigmaMs := math.Max(42.0, holdMs*0.44)
+	const noiseFloor = -95.0
+	coreSigmaMs := math.Max(140.0, holdMs*1.15)
+	skirtSigmaMs := math.Max(680.0, holdMs*3.8)
 	var out []RSSISample
 	for relMs := -float64(halfMs); relMs <= float64(halfMs); relMs += 20.0 {
-		ts := uint64(int64(rfUs) + int64(relMs*1000.0))
-		z := relMs / sigmaMs
-		rise := (float64(peakDbm) - noiseFloor) * math.Exp(-0.5*z*z)
-		ripple := 0.8 * math.Sin(relMs*0.09)
-		dbm := math.Min(-25.0, math.Max(noiseFloor-2.0, noiseFloor+rise+ripple))
+		ts := uint64(0)
+		if int64(rfUs)+int64(relMs*1000.0) > 0 {
+			ts = uint64(int64(rfUs) + int64(relMs*1000.0))
+		}
+		zCore := relMs / coreSigmaMs
+		zSkirt := relMs / skirtSigmaMs
+		span := float64(peakDbm) - noiseFloor
+		rise := span * (0.58*math.Exp(-0.5*zCore*zCore) + 0.42*math.Exp(-0.5*zSkirt*zSkirt))
+		ripple := 0.7 * math.Sin(relMs*0.045)
+		dbm := math.Min(-25.0, math.Max(noiseFloor-1.8, noiseFloor+rise+ripple))
 		out = append(out, RSSISample{
 			TimestampUs: ts,
 			RelMs:       round2(relMs),

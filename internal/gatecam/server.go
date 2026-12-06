@@ -275,13 +275,52 @@ func (s *Server) handleSlapRFCrossing(ev domain.GateCrossingEvent) {
 	go s.processCrossingLookback(ev, gate, camCfg, halfMs, clockOffsetUs)
 }
 
+const rssiTraceHalfUs = 2_500_000 // Capture ±2.5 s (5.0 s total) of 50 Hz RSSI around crossing
+
+func (s *Server) slicePassRSSI(gateID uint8, slotIndex int, rfTsUs uint64) []RSSISample {
+	startUs := uint64(0)
+	if rfTsUs > rssiTraceHalfUs {
+		startUs = rfTsUs - rssiTraceHalfUs
+	}
+	endUs := rfTsUs + rssiTraceHalfUs
+	return s.client.SliceRSSITrace(gateID, slotIndex, rfTsUs, startUs, endUs)
+}
+
+func (s *Server) refreshPassRSSITrace(passID int) bool {
+	s.mu.RLock()
+	p := s.passByID[passID]
+	if p == nil {
+		s.mu.RUnlock()
+		return false
+	}
+	gateID := p.GateID
+	slotIdx := p.SlotIndex
+	rfTsUs := p.RFTimestampUs
+	prevLen := len(p.RSSITrace)
+	s.mu.RUnlock()
+
+	fresh := s.slicePassRSSI(gateID, slotIdx, rfTsUs)
+	if len(fresh) <= prevLen {
+		return false
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur := s.passByID[passID]; cur != nil && len(fresh) > len(cur.RSSITrace) {
+		cur.RSSITrace = fresh
+		return true
+	}
+	return false
+}
+
 func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateLine, camCfg CameraConfig, halfMs int, clockOffsetUs int64) {
 	targetSensorNs := (int64(ev.TimestampUs) - clockOffsetUs) * 1000
 	endSensorNs := targetSensorNs + int64(halfMs)*1_000_000
 	startSensorNs := targetSensorNs - int64(halfMs)*1_000_000
 
 	// Wait briefly if post-crossing frames up to endSensorNs are still arriving from a live hardware sensor
-	if !s.cam.Status().Simulated {
+	simulated := s.cam.Status().Simulated
+	if !simulated {
 		nowSensorNs := s.cam.CurrentSensorClockNs()
 		if waitNs := endSensorNs - nowSensorNs + 18_000_000; waitNs > 0 && waitNs <= 700_000_000 {
 			select {
@@ -303,12 +342,10 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 		s.appLog.Warnf("[GateCam] Lookback extraction failed for crossing #%d: %v", ev.EventID, err)
 	}
 
-	startUs := uint64(0)
-	if int64(ev.TimestampUs) > int64(halfMs)*1000 {
-		startUs = ev.TimestampUs - uint64(halfMs)*1000
+	rssiTrace := s.slicePassRSSI(ev.GateID, ev.SlotIndex, ev.TimestampUs)
+	if len(rssiTrace) == 0 && simulated {
+		rssiTrace = synthWalkthroughRSSI(ev.TimestampUs, ev.PeakRSSIDbm, ev.HoldMs, 2500)
 	}
-	endUs := ev.TimestampUs + uint64(halfMs)*1000
-	rssiTrace := s.client.SliceRSSITrace(ev.GateID, ev.SlotIndex, ev.TimestampUs, startUs, endUs)
 
 	rec := &PassRecord{
 		CreatedAt:         time.Now().Format("15:04:05.000"),
@@ -330,6 +367,7 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	s.mu.Lock()
 	s.nextPassID++
 	rec.PassID = s.nextPassID
+	passID := rec.PassID
 	s.passes = append(s.passes, rec)
 	s.passByID[rec.PassID] = rec
 	s.persistPassKeyframes(rec)
@@ -349,6 +387,18 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	summary := SummaryOf(rec)
 	statsSnap := s.stats
 	s.mu.Unlock()
+
+	if !simulated {
+		// Backfill the trailing +600..+2500 ms departure skirt once 50 Hz telemetry settles in the 12 s ring
+		go func(id int) {
+			select {
+			case <-s.stopCh:
+				return
+			case <-time.After(2100 * time.Millisecond):
+				s.refreshPassRSSITrace(id)
+			}
+		}(passID)
+	}
 
 	biasTxt := "needs-manual"
 	if rec.GateBiasMs != nil {
@@ -436,6 +486,7 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/gatecam/passes", s.handleListPasses)
 	mux.HandleFunc("POST /v1/gatecam/passes:clear", s.handleClearPasses)
 	mux.HandleFunc("GET /v1/gatecam/passes/{passId}", s.handleGetPassOrCustom)
+	mux.HandleFunc("DELETE /v1/gatecam/passes/{passId}", s.handleDeletePass)
 	mux.HandleFunc("POST /v1/gatecam/passes/{passId}", s.handlePassAction)
 	mux.HandleFunc("GET /v1/gatecam/passes/{passId}/thumb.jpg", s.handlePassThumb)
 	mux.HandleFunc("GET /v1/gatecam/passes/{passId}/frames/{frameFile}", s.handlePassFrameJPEG)
@@ -720,6 +771,50 @@ func (s *Server) handleClearPasses(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
+func (s *Server) deletePassByID(id int) (map[string]any, bool) {
+	s.mu.Lock()
+	if s.passByID[id] == nil {
+		s.mu.Unlock()
+		return nil, false
+	}
+	delete(s.passByID, id)
+	filtered := s.passes[:0]
+	for _, item := range s.passes {
+		if item.PassID != id {
+			filtered = append(filtered, item)
+		}
+	}
+	s.passes = filtered
+	if dir := s.burstsDir(); dir != "" {
+		if matches, err := filepath.Glob(filepath.Join(dir, fmt.Sprintf("pass_%03d_*.jpg", id))); err == nil {
+			for _, m := range matches {
+				_ = os.Remove(m)
+			}
+		}
+	}
+	s.stats = RecomputeLapsAndStats(s.passes)
+	s.mu.Unlock()
+
+	snap := s.buildStateSnapshot()
+	s.broadcastWS("status", snap)
+	return snap, true
+}
+
+func (s *Server) handleDeletePass(w http.ResponseWriter, r *http.Request) {
+	raw := strings.TrimSpace(r.PathValue("passId"))
+	id, err := strconv.Atoi(raw)
+	if err != nil || id <= 0 {
+		writeErr(w, http.StatusBadRequest, "invalid passId")
+		return
+	}
+	snap, ok := s.deletePassByID(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "pass not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (s *Server) handleGetPassOrCustom(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.PathValue("passId"))
 	id, err := strconv.Atoi(raw)
@@ -727,6 +822,7 @@ func (s *Server) handleGetPassOrCustom(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid passId")
 		return
 	}
+	s.refreshPassRSSITrace(id)
 	s.mu.RLock()
 	p := s.passByID[id]
 	s.mu.RUnlock()
@@ -741,12 +837,21 @@ func (s *Server) handlePassAction(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.PathValue("passId"))
 	idStr, verb, ok := strings.Cut(raw, ":")
 	if !ok {
-		writeErr(w, http.StatusMethodNotAllowed, "POST requires :pin, :restoreAuto, or :exclude")
+		writeErr(w, http.StatusMethodNotAllowed, "POST requires :pin, :restoreAuto, :exclude, or :delete")
 		return
 	}
 	id, err := strconv.Atoi(idStr)
 	if err != nil || id <= 0 {
 		writeErr(w, http.StatusBadRequest, "invalid passId")
+		return
+	}
+	if verb == "delete" {
+		snap, deleted := s.deletePassByID(id)
+		if !deleted {
+			writeErr(w, http.StatusNotFound, "pass not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, snap)
 		return
 	}
 
@@ -1034,6 +1139,17 @@ type zipAsset struct {
 }
 
 func (s *Server) buildVerificationReport(generatedAtUtc string) (map[string]any, []zipAsset) {
+	if s.client != nil {
+		s.mu.RLock()
+		ids := make([]int, 0, len(s.passes))
+		for _, p := range s.passes {
+			ids = append(ids, p.PassID)
+		}
+		s.mu.RUnlock()
+		for _, id := range ids {
+			s.refreshPassRSSITrace(id)
+		}
+	}
 	snap := s.buildStateSnapshot()
 	syncSt := s.syncStatusWithLAN()
 

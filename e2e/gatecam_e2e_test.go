@@ -82,12 +82,20 @@ func TestGateCamLiveAlignmentInspectorAndStatsE2E(t *testing.T) {
 		t.Fatalf("click pass card #1: %v", err)
 	}
 
-	// 3. Step +1 frame, toggle MOG2 Mask, and Pin Frame as Manual Crossing
+	// 3. Verify synchronized RF + optical correlation timeline, step +1 frame, toggle MOG2 Mask, and Pin Frame
 	if err := page.Locator("#insp-img").WaitFor(); err != nil {
 		t.Fatalf("inspector image did not render: %v", err)
 	}
+	if err := page.Locator("#inspector-timeline #tl-rf-dot").WaitFor(); err != nil {
+		t.Fatalf("expected RF follower dot on #inspector-timeline: %v", err)
+	}
+	phBefore, _ := page.Locator("#tl-playhead").GetAttribute("x1")
 	if err := page.Locator("[data-insp-step='1']").Click(); err != nil {
 		t.Fatalf("step +1 frame: %v", err)
+	}
+	phAfter, _ := page.Locator("#tl-playhead").GetAttribute("x1")
+	if phBefore == "" || phAfter == "" || phBefore == phAfter {
+		t.Fatalf("expected #tl-playhead to advance on frame step, got before=%q after=%q", phBefore, phAfter)
 	}
 	if err := page.Locator("[data-insp-toggle='mask']").Click(); err != nil {
 		t.Fatalf("toggle MOG2 Mask: %v", err)
@@ -97,6 +105,25 @@ func TestGateCamLiveAlignmentInspectorAndStatsE2E(t *testing.T) {
 	}
 	if err := page.Locator(".badge.manual").WaitFor(); err != nil {
 		t.Fatalf("expected MANUAL badge after pinning frame: %v", err)
+	}
+
+	// Simulate a 2nd garbage pass and permanently delete it from the Passes list
+	if err := page.Locator("[data-act='sim-pass']").Click(); err != nil {
+		t.Fatalf("click + Sim Pass #2: %v", err)
+	}
+	if err := page.Locator(".sidebar [data-nav='#/passes']").Click(); err != nil {
+		t.Fatalf("navigate to #/passes: %v", err)
+	}
+	if err := page.Locator("[data-delete-pass='2']").WaitFor(); err != nil {
+		t.Fatalf("expected delete button on pass #2: %v", err)
+	}
+	if err := page.Locator("[data-delete-pass='2']").Click(); err != nil {
+		t.Fatalf("click delete on pass #2: %v", err)
+	}
+	if err := page.Locator("[data-open-pass='2']").WaitFor(playwright.LocatorWaitForOptions{
+		State: playwright.WaitForSelectorStateDetached,
+	}); err != nil {
+		t.Fatalf("expected pass #2 to be permanently removed after delete: %v", err)
 	}
 
 	// 4. Open Accuracy (#/stats) and Speeds (#/speeds) reports and verify headers & inline ZIP/CSV

@@ -1735,12 +1735,11 @@ You must not use this voice model inside SlapRF at any commercial event without 
     }
   });
 
-  it("PiperNeuralTts caches pilot name clauses once and streams Clause 0 before Clause 1 finishes synthesizing", async () => {
+  it("PiperNeuralTts caches pilot name clauses once and stitches cached name + numeric time into one seamless buffer", async () => {
     const piper = new PiperNeuralTts(() => {});
     const synthesizedClauses: string[] = [];
     let resolveNumericClause: (() => void) | null = null;
 
-    // Stub internal voice session + Worker call so we measure exact per-clause synthesis & playback ordering
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pAny = piper as any;
     pAny.ensureVoiceSession = async () => ({
@@ -1752,7 +1751,7 @@ You must not use this voice model inside SlapRF at any commercial event without 
     pAny.callWorker = (payload: { normalizedText: string }) => {
       synthesizedClauses.push(payload.normalizedText);
       const makeSamples = () => {
-        const buf = new Float32Array(4410); // 200 ms @ 22050 Hz
+        const buf = new Float32Array(4410);
         buf.fill(0.15);
         return { sampleRate: 22050, pcmBuffer: buf.buffer };
       };
@@ -1769,8 +1768,8 @@ You must not use this voice model inside SlapRF at any commercial event without 
     expect(piper.isPhraseCached("OneEye", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
     expect(synthesizedClauses).toEqual(["OneEye,", "OneEye."]);
 
-    // 2. Speak "OneEye, 7.82" while numeric clause synthesis is still pending:
-    //    Clause 0 ("OneEye,") must start playing immediately BEFORE resolveNumericClause() fires!
+    // 2. Speak "OneEye, 7.82": "OneEye," is reused from cache (zero re-synthesis), and playback waits
+    //    until "7.82." finishes so both play as ONE continuous buffer with zero mid-sentence pause!
     const startedSources: Array<{ onended?: (() => void) | null }> = [];
     const fakeCtx = {
       currentTime: 1.0,
@@ -1800,25 +1799,24 @@ You must not use this voice model inside SlapRF at any commercial event without 
     const speakDone = piper.speak("OneEye, 7.82", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
     await new Promise((r) => window.setTimeout(r, 15));
 
-    // Pilot name ("OneEye,") is ALREADY playing on AudioContext while "7.82." hasn't even resolved yet,
-    // and "OneEye," was served from RAM cache with zero re-synthesis!
-    expect(startedSources.length).toBe(1);
+    // Zero mid-sentence gap: source does NOT start prematurely before numeric clause is ready,
+    // and "OneEye," was NOT re-synthesized!
+    expect(startedSources.length).toBe(0);
     expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82."]);
 
-    // Finish synthesizing "7.82." -> schedules Clause 1 seamlessly
     expect(resolveNumericClause).not.toBeNull();
     resolveNumericClause!();
     await new Promise((r) => window.setTimeout(r, 15));
-    expect(startedSources.length).toBe(2);
+    expect(startedSources.length).toBe(1);
     startedSources[0]!.onended?.();
-    startedSources[1]!.onended?.();
     await speakDone;
 
-    // 3. Second lap ("OneEye, 7.64") STILL reuses cached "OneEye," and only synthesizes "7.64."!
+    // 3. Second lap ("OneEye, 7.64") STILL reuses cached "OneEye," and only synthesizes "7.64." into 1 continuous buffer!
     const p2 = piper.speak("OneEye, 7.64", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
     await new Promise((r) => window.setTimeout(r, 15));
     expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82.", "7.64."]);
-    startedSources[startedSources.length - 1]!.onended?.();
+    expect(startedSources.length).toBe(2);
+    startedSources[1]!.onended?.();
     await p2;
   });
 });

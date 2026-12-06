@@ -929,9 +929,9 @@ html.is-native-underlay.route-live .viewfinder-stage {
   border-radius: var(--radius);
   padding: 8px 10px;
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
+  grid-template-columns: 76px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease;
 }
@@ -939,6 +939,28 @@ html.is-native-underlay.route-live .viewfinder-stage {
 .pass-card:hover {
   background: var(--surface-3);
   border-color: var(--border-strong);
+}
+
+.pass-del-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.pass-del-btn:hover {
+  color: var(--bad);
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.28);
 }
 
 .pass-thumb {
@@ -1116,12 +1138,68 @@ html.is-native-underlay.route-live .viewfinder-stage {
   gap: 8px;
 }
 
+.timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.timeline-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.tl-swatch {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.tl-swatch.is-rf {
+  background: var(--warn);
+}
+
+.tl-swatch.is-cam {
+  background: var(--good);
+}
+
+.tl-swatch.is-clip {
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+}
+
+.timeline-readout {
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
 .timeline-svg {
   width: 100%;
-  height: 78px;
+  height: auto;
+  min-height: 118px;
+  max-height: 168px;
   display: block;
   cursor: ew-resize;
   touch-action: none;
+  user-select: none;
 }
 
 .scrubber-bar {

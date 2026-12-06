@@ -1705,30 +1705,59 @@ export class GateCamBenchmarkViewer {
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
-    let minRel = -320;
-    let maxRel = 320;
+    const frames = pass.frames || [];
+    const clipMinMs = frames.length > 0 ? frames[0].relToRfMs : -250;
+    const clipMaxMs = frames.length > 0 ? frames[frames.length - 1].relToRfMs : 250;
+
+    let minRel = Math.min(-250, clipMinMs);
+    let maxRel = Math.max(250, clipMaxMs);
     if (trace.length > 1) {
-      minRel = Math.min(-120, trace[0].relMs);
-      maxRel = Math.max(120, trace[trace.length - 1].relMs);
+      minRel = Math.min(minRel, trace[0].relMs);
+      maxRel = Math.max(maxRel, trace[trace.length - 1].relMs);
     }
     this.rssiRange = { minRel, maxRel, padL, plotW };
 
-    let minDbm = -102;
-    let maxDbm = -32;
-    if (trace.length > 0) {
-      const vals = trace.map((s) => s.rssiDbm);
-      minDbm = Math.min(-98, Math.floor(Math.min(...vals) - 4));
-      maxDbm = Math.max(-36, Math.ceil(Math.max(...vals) + 4));
+    const dbmVals: number[] = [];
+    for (const s of trace) {
+      if (s.rssiDbm > -118 && s.rssiDbm < 0) dbmVals.push(s.rssiDbm);
+    }
+    if (pass.peakRssiDbm > -118 && pass.peakRssiDbm < 0) dbmVals.push(pass.peakRssiDbm);
+    if (prov.enterThresholdDbm && prov.enterThresholdDbm > -115 && prov.enterThresholdDbm < 0) {
+      dbmVals.push(prov.enterThresholdDbm);
     }
 
+    let minDbm = -96;
+    let maxDbm = -40;
+    if (dbmVals.length > 0) {
+      minDbm = Math.floor(Math.min(...dbmVals) - 3);
+      maxDbm = Math.ceil(Math.max(...dbmVals) + 3);
+      if (maxDbm - minDbm < 14) {
+        const mid = 0.5 * (minDbm + maxDbm);
+        minDbm = Math.floor(mid - 7);
+        maxDbm = Math.ceil(mid + 7);
+      }
+      minDbm = Math.max(-116, minDbm);
+      maxDbm = Math.min(-10, maxDbm);
+    }
+    const midDbm = Math.round(0.5 * (minDbm + maxDbm));
+
     const xOf = (ms: number) => padL + ((ms - minRel) / Math.max(1, maxRel - minRel)) * plotW;
-    const yOf = (dbm: number) => padT + ((maxDbm - dbm) / Math.max(1, maxDbm - minDbm)) * plotH;
+    const yOf = (dbm: number) =>
+      padT + ((maxDbm - Math.max(minDbm, Math.min(maxDbm, dbm))) / Math.max(1, maxDbm - minDbm)) * plotH;
 
     let pathD = "";
     trace.forEach((pt, idx) => {
       const cmd = idx === 0 ? "M" : "L";
       pathD += `${cmd}${xOf(pt.relMs).toFixed(1)},${yOf(pt.rssiDbm).toFixed(1)} `;
     });
+
+    const xClip0 = Math.max(padL, Math.min(padL + plotW, xOf(clipMinMs)));
+    const xClip1 = Math.max(padL, Math.min(padL + plotW, xOf(clipMaxMs)));
+    const clipW = Math.max(2, xClip1 - xClip0);
+    const fmtTick = (ms: number) =>
+      maxRel - minRel >= 1800
+        ? `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`
+        : `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
 
     const xRF = xOf(0);
     const camRelMs = typeof pass.gateBiasMs === "number" ? -pass.gateBiasMs : null;
@@ -1745,6 +1774,8 @@ export class GateCamBenchmarkViewer {
     svgWrap.className = "doc-gc-svg-wrap doc-gc-rssi-interactive";
     svgWrap.title = "Click or drag along the RSSI curve to scrub video frames";
     svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Synchronized RSSI and camera crossing timeline">
+      <rect x="${xClip0.toFixed(1)}" y="${padT}" width="${clipW.toFixed(1)}" height="${plotH}" fill="rgba(52, 211, 153, 0.08)"/>
+      <line x1="${padL}" y1="${(padT + plotH * 0.5).toFixed(1)}" x2="${W - padR}" y2="${(padT + plotH * 0.5).toFixed(1)}" class="doc-gc-svg-grid" stroke-dasharray="3 4"/>
       <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
       ${threshMarkup}
       ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
@@ -1752,10 +1783,11 @@ export class GateCamBenchmarkViewer {
       <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
       <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
+      <text x="${padL - 5}" y="${(padT + plotH * 0.5 + 3).toFixed(1)}" text-anchor="end" class="doc-gc-svg-axis">${midDbm}</text>
       <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
-      <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${Math.round(minRel)} ms</text>
+      <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${fmtTick(minRel)}</text>
       <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms (RF)</text>
-      <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">+${Math.round(maxRel)} ms</text>
+      <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">${fmtTick(maxRel)}</text>
     </svg>`;
 
     const svgEl = svgWrap.querySelector("svg")!;
