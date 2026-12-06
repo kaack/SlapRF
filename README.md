@@ -27,7 +27,7 @@
     <a href="https://slaprf.app/docs/downloads/"><strong>Downloads</strong></a> ·
     <a href="https://slaprf.app/docs/"><strong>Documentation</strong></a> ·
     <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a><br />
-    <a href="https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases"><strong>3D-Printed Cases</strong></a> ·
+    <a href="https://slaprf.app/docs/hardware/3d-prints/"><strong>3D-Printed Cases</strong></a> ·
     <a href="https://slaprf.app/docs/hardware/flashing/"><strong>Firmware Flasher</strong></a> ·
     <a href="https://slaprf.app/docs/reference/api-reference/"><strong>API Reference</strong></a> ·
     <a href="https://discord.gg/zNrV3auRss"><strong>Discord</strong></a>
@@ -160,7 +160,7 @@ See **[Installation and LAN Sharing](https://slaprf.app/docs/getting-started/ins
 
 - **Getting Started**: [Overview](https://slaprf.app/docs/) · [Downloads](https://slaprf.app/docs/downloads/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
 - **Video Tutorials**: [SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8) · [@SlapRF YouTube Channel](https://www.youtube.com/@SlapRF) · [Docs Video Catalog](https://slaprf.app/docs/tutorials/)
-- **Hardware**: [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
+- **Hardware**: [Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/) · [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [3D Prints](https://slaprf.app/docs/hardware/3d-prints/) · [PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
 - **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)
 - **Reference**: [UI Reference](https://slaprf.app/docs/reference/ui-reference/) · [REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/) · [Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/) · [Troubleshooting](https://slaprf.app/docs/reference/troubleshooting/)
 

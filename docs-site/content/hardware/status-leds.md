@@ -1,7 +1,7 @@
 ---
 title: Status LED Patterns
 description: "Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers."
-weight: 4
+weight: 5
 ---
 
 Every SlapRF gate timer drives its onboard status LED from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.

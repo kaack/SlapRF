@@ -6277,48 +6277,52 @@ html.dark .doc-dl-hero {
   gap: 0.42rem;
 }
 
-.doc-dl-hero-badges {
+.doc-dl-release-row {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.doc-dl-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 0.56rem;
-  border-radius: 999px;
+.doc-dl-version-select {
+  height: 28px;
+  padding: 0 1.85rem 0 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--doc-border-strong);
+  background-color: var(--doc-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  color: var(--doc-text-strong);
   font-family: "Inter", sans-serif;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-decoration: none !important;
-}
-
-.doc-dl-pill.is-detected {
-  background-color: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.34);
-  color: #047857;
-}
-
-html.dark .doc-dl-pill.is-detected {
-  background-color: rgba(16, 185, 129, 0.16);
-  border-color: rgba(52, 211, 153, 0.36);
-  color: #34d399;
-}
-
-.doc-dl-pill.is-version {
-  background-color: var(--doc-surface-2);
-  border: 1px solid var(--doc-border);
-  color: var(--doc-text-muted) !important;
-  font-family: "JetBrains Mono", monospace;
+  font-size: 0.77rem;
   font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.doc-dl-pill.is-version:hover {
-  border-color: var(--doc-border-strong);
-  color: var(--doc-text-strong) !important;
+.doc-dl-version-select:hover {
+  border-color: #2563eb;
+}
+
+html.dark .doc-dl-version-select {
+  background-color: #151922;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+html.dark .doc-dl-version-select:hover {
+  border-color: var(--doc-accent);
+}
+
+.doc-dl-version-select option {
+  background-color: var(--doc-surface);
+  color: var(--doc-text-strong);
+}
+
+html.dark .doc-dl-version-select option {
+  background-color: #151922;
+  color: #f1f5f9;
 }
 
 .doc-dl-hero-title {
@@ -6342,16 +6346,6 @@ html.dark .doc-dl-pill.is-detected {
   flex-wrap: wrap;
   font-size: 0.8rem;
   color: var(--doc-text-muted);
-}
-
-.doc-dl-hero-meta code {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.76rem;
-  padding: 0.14rem 0.45rem;
-  border-radius: 5px;
-  background-color: var(--doc-surface-2);
-  border: 1px solid var(--doc-border);
-  color: var(--doc-text-strong);
 }
 
 .doc-dl-inline-link {
@@ -6417,14 +6411,11 @@ html.dark .doc-dl-primary-btn:hover {
   background-color: #e2ff66;
 }
 
-.doc-dl-alt-link {
-  font-size: 0.74rem;
-  color: var(--doc-text-muted) !important;
-  text-decoration: underline !important;
-}
-
-.doc-dl-alt-link:hover {
-  color: var(--doc-text-strong) !important;
+.doc-dl-primary-btn.is-disabled,
+.doc-dl-sm-btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  cursor: default;
 }
 
 .doc-dl-all-details {
@@ -6508,8 +6499,7 @@ html.dark .doc-dl-primary-btn:hover {
   background-color: var(--doc-surface);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 0.55rem;
+  gap: 0.45rem;
   transition: border-color 0.14s ease;
 }
 
@@ -6517,15 +6507,11 @@ html.dark .doc-dl-primary-btn:hover {
   border-color: var(--doc-border-strong);
 }
 
-.doc-dl-os-card.is-detected {
-  border-color: rgba(16, 185, 129, 0.45);
-}
-
 .doc-dl-os-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .doc-dl-os-name {
@@ -6542,42 +6528,10 @@ html.dark .doc-dl-primary-btn:hover {
   color: var(--doc-text-muted);
 }
 
-.doc-dl-os-tag {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background-color: rgba(16, 185, 129, 0.14);
-  color: #047857;
-  font-size: 0.68rem;
-  font-weight: 700;
-}
-
-html.dark .doc-dl-os-tag {
-  background-color: rgba(16, 185, 129, 0.16);
-  color: #34d399;
-}
-
 .doc-dl-os-desc {
   font-size: 0.8rem;
   line-height: 1.45;
   color: var(--doc-text);
-}
-
-.doc-dl-os-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-top: 0.2rem;
-}
-
-.doc-dl-os-foot code,
-.doc-dl-asset-file {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.73rem;
-  color: var(--doc-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .doc-dl-sm-btn {
@@ -6585,7 +6539,7 @@ html.dark .doc-dl-os-tag {
   align-items: center;
   gap: 0.34rem;
   height: 30px;
-  padding: 0 0.72rem;
+  padding: 0 0.75rem;
   border-radius: 7px;
   border: 1px solid var(--doc-border-strong);
   background-color: var(--doc-surface-2);
@@ -6606,88 +6560,4 @@ html.dark .doc-dl-os-tag {
 
 html.dark .doc-dl-sm-btn:hover {
   border-color: var(--doc-accent);
-}
-
-.doc-dl-sm-btn.is-primary {
-  background-color: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff !important;
-}
-
-.doc-dl-sm-btn.is-primary:hover {
-  background-color: #1d4ed8;
-}
-
-html.dark .doc-dl-sm-btn.is-primary {
-  background-color: #1f2632;
-  border-color: rgba(212, 255, 58, 0.55);
-  color: var(--doc-accent) !important;
-}
-
-html.dark .doc-dl-sm-btn.is-primary:hover {
-  background-color: #273040;
-}
-
-.doc-dl-asset-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  margin: 0.75rem 0 1.25rem;
-}
-
-.doc-dl-asset-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem 1.05rem;
-  border-radius: 11px;
-  border: 1px solid var(--doc-border);
-  background-color: var(--doc-surface);
-}
-
-@media (max-width: 600px) {
-  .doc-dl-asset-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-.doc-dl-asset-card.is-recommended {
-  border-color: rgba(37, 99, 235, 0.3);
-}
-
-html.dark .doc-dl-asset-card.is-recommended {
-  border-color: rgba(212, 255, 58, 0.28);
-}
-
-.doc-dl-asset-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.28rem;
-}
-
-.doc-dl-asset-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.doc-dl-asset-title {
-  font-size: 0.91rem;
-  font-weight: 700;
-  color: var(--doc-text-strong);
-}
-
-.doc-dl-asset-desc {
-  margin: 0 !important;
-  font-size: 0.82rem !important;
-  line-height: 1.48 !important;
-  color: var(--doc-text) !important;
-}
-
-.doc-dl-asset-action {
-  flex-shrink: 0;
 }

@@ -1,7 +1,7 @@
 ---
 title: Flashing Firmware
 description: "Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app."
-weight: 3
+weight: 4
 ---
 
 Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) firmware onto a Waveshare `ESP32-P4-WIFI6-POE-ETH` board. Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.

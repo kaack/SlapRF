@@ -1,6 +1,6 @@
 ---
 title: PoE Ethernet Bridge
-weight: 5
+weight: 6
 ---
 
 In organized FPV racing, race directors typically run Power over Ethernet (PoE) to the Start / Finish gate so the primary timer has continuous wired power and a wired network link with no risk of dead gate batteries or `2.4 GHz` wireless interference. This is the recommended setup for official events such as MultiGP qualifiers and championships.
