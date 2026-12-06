@@ -544,3 +544,65 @@ func TestBundleWebSPA(t *testing.T) {
 		t.Fatalf("expected non-trivial JS bundle, got %d bytes", len(js))
 	}
 }
+
+func TestGatePostOcclusionCrossingLinksCleanly(t *testing.T) {
+	// Reproduces real 240 FPS side-view gate pass where the vertical gate post at x=0.50 occludes
+	// the middle of a TinyWhoop flying Right -> Left (DirSign = -1), causing a ~63 px single-frame
+	// centroid jump from cx=0.545 (d=-28.8 px) to cx=0.445 (d=+35.2 px) across the post.
+	gate := gatecam.GateLine{
+		P1X:               0.50,
+		P1Y:               0.14,
+		P2X:               0.50,
+		P2Y:               0.92,
+		DirSign:           -1,
+		BandHalfWidthNorm: 0.18,
+		Locked:            true,
+	}
+	cxs := []float64{
+		0.98, 0.95, 0.91, 0.87, 0.83, 0.79, 0.75, 0.71, 0.67, 0.63,
+		0.59, 0.56, 0.55, 0.545, // tail partially visible on right of post
+		0.445, 0.435, 0.415, 0.38, 0.34, 0.30, 0.26, 0.22, 0.18, 0.14, 0.08, 0.03,
+	}
+	frames := make([]gatecam.FrameObservation, len(cxs))
+	baseNs := int64(10_000_000_000)
+	for i, cx := range cxs {
+		area := 1800
+		if cx > 0.43 && cx < 0.57 {
+			area = 540
+		}
+		frames[i] = gatecam.FrameObservation{
+			Index:             i,
+			SensorTimestampNs: baseNs + int64(i)*4_166_667,
+			ExposureTimeNs:    4_000_000,
+			FrameWidth:        640,
+			FrameHeight:       360,
+			SensorRotDeg:      90,
+			HasBlob:           true,
+			BlobCX:            cx,
+			BlobCY:            0.44,
+			BlobBoxX:          cx - 0.03,
+			BlobBoxY:          0.41,
+			BlobBoxW:          0.06,
+			BlobBoxH:          0.06,
+			BlobAreaPx:        area,
+		}
+	}
+	var rec gatecam.PassRecord
+	rec.RFTimestampUs = uint64((baseNs + 14*4_166_667) / 1000)
+	gatecam.SolveLookback(&rec, frames, gate, 0, false)
+	if rec.Status != gatecam.PassStatusAuto {
+		t.Fatalf("expected AUTO status across gate-post occlusion, got %s (conf=%.2f)", rec.Status, rec.Confidence)
+	}
+	onTrack := 0
+	for _, f := range rec.Frames {
+		if f.OnTrack {
+			onTrack++
+		}
+	}
+	if onTrack < 20 {
+		t.Fatalf("expected full entry-to-exit trajectory (>=20 frames onTrack), got %d", onTrack)
+	}
+	if rec.GateBiasMs == nil || *rec.GateBiasMs < -12 || *rec.GateBiasMs > 12 {
+		t.Fatalf("expected tight sub-frame crossing bias near 0 ms, got %v", rec.GateBiasMs)
+	}
+}

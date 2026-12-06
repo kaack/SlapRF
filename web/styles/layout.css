@@ -1222,6 +1222,11 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
 .mobile-nav-handle,
 .mobile-nav-scroll-cue,
 .mobile-dock-fab,
+.mobile-subpage-nav-pill,
+.mobile-subpage-nav-backdrop {
+  display: none;
+}
+
 .topbar .topbar-back-btn,
 .topbar .topbar-mobile-brand {
   display: none;
@@ -1403,8 +1408,8 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
       opacity 0.22s ease,
       visibility 0s linear 0s;
   }
-  .app.is-mobile-subpage > .sidebar,
-  .app.is-sidebar-collapsed.is-mobile-subpage > .sidebar {
+  .app.is-mobile-subpage:not(.is-subpage-nav-peek) > .sidebar,
+  .app.is-sidebar-collapsed.is-mobile-subpage:not(.is-subpage-nav-peek) > .sidebar {
     transform: translate3d(0, calc(100% + 28px), 0);
     opacity: 0;
     visibility: hidden;
@@ -1413,6 +1418,68 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
       transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.18s ease,
       visibility 0s linear 0.26s;
+  }
+
+  .mobile-subpage-nav-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 649;
+    background: transparent;
+    touch-action: manipulation;
+  }
+
+  .app.is-mobile-subpage > .mobile-subpage-nav-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    left: 50%;
+    bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+    width: 196px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    z-index: 648;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transform: translate3d(-50%, 0, 0);
+    opacity: 1;
+    transition:
+      opacity 0.18s ease,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(-50%, 12px, 0);
+  }
+
+  .mobile-subpage-nav-pill-bar {
+    display: block;
+    width: 108px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.84);
+    box-shadow:
+      0 1px 6px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(0, 0, 0, 0.32);
+    transition: transform 0.14s ease, background 0.14s ease;
+  }
+
+  .mobile-subpage-nav-pill:active .mobile-subpage-nav-pill-bar {
+    transform: scaleX(1.06);
+    background: #ffffff;
+  }
+
+  html[data-theme="light"] .mobile-subpage-nav-pill-bar {
+    background: rgba(15, 23, 42, 0.62);
+    box-shadow:
+      0 1px 4px rgba(15, 23, 42, 0.18),
+      0 0 0 1px rgba(255, 255, 255, 0.65);
   }
   html[data-theme="light"] .app > .sidebar,
   html[data-theme="light"] .app.is-sidebar-collapsed > .sidebar {

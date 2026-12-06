@@ -196,6 +196,57 @@ html.is-gatecam-underlay .gc-vf-card {
   color: #d4ff3a;
 }
 
+.gc-play-btn {
+  min-width: 66px;
+  border-color: rgba(212, 255, 58, 0.45);
+  background: rgba(212, 255, 58, 0.14);
+  color: #d4ff3a;
+}
+
+.gc-play-btn.is-playing {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.22);
+  color: #fbbf24;
+}
+
+.gc-dvr-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.gc-dvr-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.gc-review-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.gc-review-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gc-pass-card.is-selected {
+  border-color: rgba(212, 255, 58, 0.55);
+}
+
 .gc-bar-seg {
   display: inline-flex;
   align-items: center;

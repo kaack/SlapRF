@@ -72,6 +72,7 @@ export class TopBar extends Component {
   private mobileCollapsed = false;
   private lastWasSubPage = false;
   private lastRacesTab = "";
+  private lastNonGateCamRoute: RouteId = "practice";
   private readonly lastScrollTopByEl = new WeakMap<EventTarget, number>();
   private readonly downScrollAnchorByEl = new WeakMap<EventTarget, number>();
 
@@ -313,6 +314,10 @@ export class TopBar extends Component {
         e.preventDefault();
         dispatchTutorialsTopBarCommand({ type: "back-to-catalog" });
         break;
+      case "gatecam-back":
+        e.preventDefault();
+        this.router.navigateSection(this.lastNonGateCamRoute || "practice");
+        break;
       case "ws-go-run":
         e.preventDefault();
         e.stopPropagation();
@@ -433,6 +438,10 @@ export class TopBar extends Component {
     const rCtx = getRacesTopBarContext();
     const pCtx = getPracticeTopBarContext();
     const tCtx = getTutorialsTopBarContext();
+    if (meta.id !== "gatecam") {
+      this.lastNonGateCamRoute = meta.id;
+    }
+    const inGateCam = meta.id === "gatecam";
     const inRaceWorkspace = meta.id === "races" && rCtx.tab !== "directory";
     const inPracticeWorkspace = meta.id === "practice" && pCtx.tab === "session";
     const inTutorialWatch = meta.id === "tutorials" && tCtx.watching;
@@ -441,7 +450,7 @@ export class TopBar extends Component {
     const rawAnalyticsScope = inAnalytics ? getAnalyticsScope() : null;
     const aScope = rawAnalyticsScope ? this.store.resolveAnalyticsScope(rawAnalyticsScope) : null;
     const inAnalyticsScope = inAnalytics && (aTopCtx.mode === "scope" || Boolean(aScope));
-    const isSubPage = inRaceWorkspace || inPracticeWorkspace || inAnalyticsScope || inTutorialWatch;
+    const isSubPage = inRaceWorkspace || inPracticeWorkspace || inAnalyticsScope || inTutorialWatch || inGateCam;
     const scopePopoverCounts =
       inAnalytics && this.scopeMenuOpen
         ? `${this.store.practiceSessions.map((s) => `${s.sessionId}:${s.name}:${s.active ? 1 : 0}:${s.laps.length}`).join("|")}::${this.store.races.map((r) => `${r.raceId ?? ""}:${r.config.eventName}:${r.lifecycle ?? ""}`).join("|")}`
@@ -712,7 +721,7 @@ export class TopBar extends Component {
                               ? "SlapRF PoE Ethernet Bridge (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
                               : meta.subtitle;
 
-    const hideTopLevelSubtitle = meta.id === "races" || meta.id === "practice";
+    const hideTopLevelSubtitle = meta.id === "races" || meta.id === "practice" || meta.id === "gatecam";
     const titleMarkup =
       this.activeCrumbItems.length > 0
         ? `<nav class="${breadcrumbClass}" ${breadcrumbAttr} aria-label="${esc(breadcrumbAria)}">
@@ -746,7 +755,11 @@ export class TopBar extends Component {
             ? `<a class="${backBtnCls}" href="#/tutorials" data-action="tutorials-back" title="Back to Tutorials" aria-label="Back to Tutorials">
                  ${icons.chevronLeft(18)}<span>Back</span>
                </a>`
-            : "";
+            : inGateCam
+              ? `<a class="${backBtnCls}" href="#/${this.lastNonGateCamRoute}" data-action="gatecam-back" title="Back" aria-label="Back">
+                   ${icons.chevronLeft(18)}<span>Back</span>
+                 </a>`
+              : "";
 
     const mobileTopBrandMarkup = !isSubPage
       ? `<div class="topbar-mobile-brand" data-topbar-mobile-brand>

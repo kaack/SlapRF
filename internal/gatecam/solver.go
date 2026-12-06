@@ -227,13 +227,30 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 			cur := &tracks[len(tracks)-1]
 			prevIdx := cur.idxs[len(cur.idxs)-1]
 			gap := idx - prevIdx
-			if gap <= 4 {
-				dStep := frames[idx].SignedDistPx - frames[prevIdx].SignedDistPx
-				stepDistPx := math.Hypot(
-					(frames[idx].BlobCX-frames[prevIdx].BlobCX)*w,
-					(frames[idx].BlobCY-frames[prevIdx].BlobCY)*h,
-				)
+			if gap <= 6 {
+				prevF := frames[prevIdx]
+				curF := frames[idx]
+				dStep := curF.SignedDistPx - prevF.SignedDistPx
+				dxPx := (curF.BlobCX - prevF.BlobCX) * w
+				dyPx := (curF.BlobCY - prevF.BlobCY) * h
+				stepDistPx := math.Hypot(dxPx, dyPx)
 				maxStepPx := 48.0 * float64(gap)
+				// When the physical gate post sits directly on the Gate Line (d = 0), it occludes the middle
+				// of the passing drone so the visible centroid jumps ~55..95 px from the approach side of the
+				// post to the departure side while staying at the same gate height (small |dAlong|).
+				crossingPost := prevF.SignedDistPx <= 8.0 && curF.SignedDistPx >= -8.0 &&
+					math.Abs(prevF.SignedDistPx) <= 68.0 && math.Abs(curF.SignedDistPx) <= 68.0
+				if crossingPost {
+					dAlong := math.Abs(dxPx*tx + dyPx*ty)
+					hasRealDroneArea := (prevF.BlobAreaPx == 0 && curF.BlobAreaPx == 0) ||
+						prevF.BlobAreaPx >= 90 || curF.BlobAreaPx >= 90
+					if dAlong <= 34.0+10.0*float64(gap) && hasRealDroneArea {
+						postBridgeMax := 108.0 + 16.0*float64(gap-1)
+						if postBridgeMax > maxStepPx {
+							maxStepPx = postBridgeMax
+						}
+					}
+				}
 				if dStep >= -4.0 && dStep <= maxStepPx && stepDistPx <= maxStepPx {
 					cur.idxs = append(cur.idxs, idx)
 					placed = true

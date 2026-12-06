@@ -5,10 +5,12 @@ import {
   getPracticeTopBarContext,
   getRacesTopBarContext,
   getRememberedRouteHash,
+  getTutorialsTopBarContext,
   onAnalyticsTopBarContextChange,
   onPracticeTopBarContextChange,
   onRacesTopBarContextChange,
   onRememberedRouteHashChange,
+  onTutorialsTopBarContextChange,
   ROUTES,
   RouteId,
   Router,
@@ -39,6 +41,9 @@ export class Sidebar extends Component {
   private moreDrawerWarmupRaf = 0;
   private moreDrawerPendingAction: (() => void) | null = null;
   private moreDrawerDragStartY: number | null = null;
+  private subpageNavPeekOpen = false;
+  private navSwipeDownStartY: number | null = null;
+  private pillDragStartY: number | null = null;
   private lastMoreBtnKey = "";
 
   constructor(el: HTMLElement, store: AppStore, router: Router) {
@@ -204,6 +209,7 @@ export class Sidebar extends Component {
       }
       if (this.moreDrawerOpen || this.moreDrawerClosing) {
         this.closeMoreDrawer(false, () => {
+          this.setSubpageNavPeek(false);
           if (routeId) {
             this.router.navigateSection(routeId);
           }
@@ -215,11 +221,72 @@ export class Sidebar extends Component {
         }
         return;
       }
+      this.setSubpageNavPeek(false);
       if (routeId) {
         this.router.navigateSection(routeId);
       }
     };
     el.addEventListener("click", onNavClick);
+
+    const appRoot = el.closest<HTMLElement>(".app");
+    const peekPill = appRoot?.querySelector<HTMLButtonElement>("[data-subpage-nav-pill]") ?? null;
+    const peekBackdrop = appRoot?.querySelector<HTMLElement>("[data-subpage-nav-backdrop]") ?? null;
+
+    const onPillClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setSubpageNavPeek(true);
+    };
+    const onPillPointerDown = (e: PointerEvent) => {
+      this.pillDragStartY = e.clientY;
+    };
+    const onPillPointerMove = (e: PointerEvent) => {
+      if (this.pillDragStartY !== null && this.pillDragStartY - e.clientY >= 12) {
+        this.pillDragStartY = null;
+        this.setSubpageNavPeek(true);
+      }
+    };
+    const onPillPointerUp = () => {
+      this.pillDragStartY = null;
+    };
+    const onBackdropDismiss = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setSubpageNavPeek(false);
+    };
+    const onSidebarSwipeStart = (e: PointerEvent) => {
+      if (!this.subpageNavPeekOpen || this.moreDrawerOpen) return;
+      this.navSwipeDownStartY = e.clientY;
+    };
+    const onSidebarSwipeMove = (e: PointerEvent) => {
+      if (this.navSwipeDownStartY === null) return;
+      if (e.clientY - this.navSwipeDownStartY >= 20) {
+        this.navSwipeDownStartY = null;
+        this.setSubpageNavPeek(false);
+      }
+    };
+    const onSidebarSwipeEnd = () => {
+      this.navSwipeDownStartY = null;
+    };
+    const onEscKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && this.subpageNavPeekOpen) {
+        this.setSubpageNavPeek(false);
+      }
+    };
+
+    peekPill?.addEventListener("click", onPillClick);
+    peekPill?.addEventListener("pointerdown", onPillPointerDown);
+    peekPill?.addEventListener("pointermove", onPillPointerMove);
+    peekPill?.addEventListener("pointerup", onPillPointerUp);
+    peekPill?.addEventListener("pointercancel", onPillPointerUp);
+    peekBackdrop?.addEventListener("pointerdown", onBackdropDismiss);
+    peekBackdrop?.addEventListener("click", onBackdropDismiss);
+    el.addEventListener("pointerdown", onSidebarSwipeStart);
+    el.addEventListener("pointermove", onSidebarSwipeMove);
+    el.addEventListener("pointerup", onSidebarSwipeEnd);
+    el.addEventListener("pointercancel", onSidebarSwipeEnd);
+    window.addEventListener("keydown", onEscKey);
+
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         this.scheduleMoreDrawerGpuPrewarm(260);
@@ -234,6 +301,18 @@ export class Sidebar extends Component {
       el.removeEventListener("pointerup", onDrawerPointerUp);
       el.removeEventListener("pointercancel", onDrawerPointerUp);
       el.removeEventListener("click", onNavClick);
+      peekPill?.removeEventListener("click", onPillClick);
+      peekPill?.removeEventListener("pointerdown", onPillPointerDown);
+      peekPill?.removeEventListener("pointermove", onPillPointerMove);
+      peekPill?.removeEventListener("pointerup", onPillPointerUp);
+      peekPill?.removeEventListener("pointercancel", onPillPointerUp);
+      peekBackdrop?.removeEventListener("pointerdown", onBackdropDismiss);
+      peekBackdrop?.removeEventListener("click", onBackdropDismiss);
+      el.removeEventListener("pointerdown", onSidebarSwipeStart);
+      el.removeEventListener("pointermove", onSidebarSwipeMove);
+      el.removeEventListener("pointerup", onSidebarSwipeEnd);
+      el.removeEventListener("pointercancel", onSidebarSwipeEnd);
+      window.removeEventListener("keydown", onEscKey);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       this.cancelMoreDrawerGpuPrewarm();
       if (this.moreDrawerCloseTimer !== null) {
@@ -275,6 +354,14 @@ export class Sidebar extends Component {
     );
     this.onDispose(
       onAnalyticsTopBarContextChange(() => {
+        if (this.moreDrawerOpen && !this.moreDrawerClosing) {
+          this.closeMoreDrawer(false);
+        }
+        this.syncMobileSubPageState();
+      })
+    );
+    this.onDispose(
+      onTutorialsTopBarContextChange(() => {
         if (this.moreDrawerOpen && !this.moreDrawerClosing) {
           this.closeMoreDrawer(false);
         }
@@ -425,16 +512,46 @@ export class Sidebar extends Component {
     }, 195);
   }
 
+  private setSubpageNavPeek(open: boolean): void {
+    const app = this.el.closest<HTMLElement>(".app");
+    const isSubPage = Boolean(app?.classList.contains("is-mobile-subpage"));
+    const nextOpen = open && isSubPage;
+    if (this.subpageNavPeekOpen === nextOpen) {
+      if (!nextOpen && app) {
+        app.classList.remove("is-subpage-nav-peek");
+        const bd = app.querySelector<HTMLElement>("[data-subpage-nav-backdrop]");
+        if (bd) bd.hidden = true;
+      }
+      return;
+    }
+    this.subpageNavPeekOpen = nextOpen;
+    if (!nextOpen && (this.moreDrawerOpen || this.moreDrawerClosing)) {
+      this.closeMoreDrawer(false);
+    }
+    if (app) {
+      app.classList.toggle("is-subpage-nav-peek", nextOpen);
+      const bd = app.querySelector<HTMLElement>("[data-subpage-nav-backdrop]");
+      if (bd) bd.hidden = !nextOpen;
+    }
+  }
+
   private syncMobileSubPageState(): void {
     const route = this.router.route;
     const rCtx = getRacesTopBarContext();
     const pCtx = getPracticeTopBarContext();
     const aCtx = getAnalyticsTopBarContext();
+    const tCtx = getTutorialsTopBarContext();
     const isSubPage =
+      route === "gatecam" ||
       (route === "races" && rCtx.tab !== "directory") ||
       (route === "practice" && pCtx.tab === "session") ||
-      (route === "pilot" && aCtx.mode === "scope");
-    this.el.closest(".app")?.classList.toggle("is-mobile-subpage", isSubPage);
+      (route === "pilot" && aCtx.mode === "scope") ||
+      (route === "tutorials" && tCtx.watching);
+    const app = this.el.closest<HTMLElement>(".app");
+    app?.classList.toggle("is-mobile-subpage", isSubPage);
+    if (!isSubPage || this.subpageNavPeekOpen) {
+      this.setSubpageNavPeek(false);
+    }
   }
 
   private syncConditionalNav(): void {

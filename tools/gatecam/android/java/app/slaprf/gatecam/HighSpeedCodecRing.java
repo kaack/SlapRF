@@ -48,8 +48,8 @@ final class HighSpeedCodecRing {
         }
     }
 
-    private static final int PKT_CAP = 3072; // ~12.8s @ 240 fps, ~25.6s @ 120 fps
-    private static final int SLAB_BYTES = 28 * 1024 * 1024; // Zero-GC circular NAL slab
+    private static final int PKT_CAP = 6144; // ~25.6s @ 240 fps, ~51.2s @ 120 fps
+    private static final int SLAB_BYTES = 44 * 1024 * 1024; // Zero-GC circular NAL slab (largeHeap=512MB)
 
     private final int width;
     private final int height;

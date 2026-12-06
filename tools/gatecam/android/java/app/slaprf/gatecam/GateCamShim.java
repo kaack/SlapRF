@@ -1824,8 +1824,9 @@ public final class GateCamShim {
                 double minD = d0;
                 int count = 1;
                 int miss = 0;
-                for (int b = i - 1; b >= 0 && miss < 5; b--) {
-                    RawBlob match = pickNearestBlob(frameBlobs[b], curX, curY, 42.0 + 20.0 * miss);
+                for (int b = i - 1; b >= 0 && miss < 6; b--) {
+                    double rad = (Math.abs(curD) <= 68.0 ? 105.0 : 52.0) + 22.0 * miss;
+                    RawBlob match = pickNearestBlob(frameBlobs[b], curX, curY, rad);
                     if (match != null) {
                         double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
                         if (curD - md >= -6.0) {
@@ -1849,8 +1850,9 @@ public final class GateCamShim {
                 curD = d0;
                 double maxD = d0;
                 miss = 0;
-                for (int f = i + 1; f < n && miss < 5; f++) {
-                    RawBlob match = pickNearestBlob(frameBlobs[f], curX, curY, 42.0 + 20.0 * miss);
+                for (int f = i + 1; f < n && miss < 6; f++) {
+                    double rad = (Math.abs(curD) <= 68.0 ? 105.0 : 52.0) + 22.0 * miss;
+                    RawBlob match = pickNearestBlob(frameBlobs[f], curX, curY, rad);
                     if (match != null) {
                         double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
                         if (md - curD >= -6.0) {

@@ -97,6 +97,10 @@ export class AppShell extends Component {
 
     el.innerHTML = `
       <aside class="sidebar" data-slot="sidebar"></aside>
+      <div class="mobile-subpage-nav-backdrop" data-subpage-nav-backdrop hidden></div>
+      <button type="button" class="mobile-subpage-nav-pill" data-subpage-nav-pill aria-label="Show main navigation" title="Show main navigation">
+        <span class="mobile-subpage-nav-pill-bar" aria-hidden="true"></span>
+      </button>
       <div class="main">
         <header class="topbar" data-slot="topbar"></header>
         <main class="outlet" data-slot="outlet"></main>
@@ -282,6 +286,7 @@ export class AppShell extends Component {
     const aCtx = getAnalyticsTopBarContext();
     const tCtx = getTutorialsTopBarContext();
     return (
+      route === "gatecam" ||
       (route === "races" && rCtx.tab !== "directory") ||
       (route === "practice" && pCtx.tab === "session") ||
       (route === "pilot" && aCtx.mode === "scope") ||

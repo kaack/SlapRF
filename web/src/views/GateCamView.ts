@@ -87,18 +87,19 @@ interface PassSummary {
 }
 
 interface FrameObservation {
-  idx: number;
+  index: number;
   relToRfMs: number;
   frameWidth: number;
   frameHeight: number;
   hasBlob: boolean;
   onTrack: boolean;
-  cx: number;
-  cy: number;
-  bboxX: number;
-  bboxY: number;
-  bboxW: number;
-  bboxH: number;
+  blobCx: number;
+  blobCy: number;
+  blobBoxX: number;
+  blobBoxY: number;
+  blobBoxW: number;
+  blobBoxH: number;
+  blobAreaPx: number;
   signedDistPx: number;
 }
 
@@ -146,7 +147,9 @@ interface StateSnapshot {
   passes: PassSummary[];
 }
 
-type SubTab = "live" | "passes" | "stats" | "settings" | "inspector";
+type SubTab = "live" | "passes" | "review" | "stats" | "settings";
+const SUBTAB_ORDER: SubTab[] = ["live", "passes", "review", "stats", "settings"];
+type PlaySpeed = 0.1 | 0.25 | 0.5 | 1;
 
 type DragState =
   | { kind: "p1" | "p2" }
@@ -170,11 +173,12 @@ export class GateCamView extends Component {
   private readonly store: AppStore;
   private isActive = false;
   private subTab: SubTab = "live";
-  private prevSubTab: Exclude<SubTab, "inspector"> = "live";
   private state: StateSnapshot | null = null;
   private inspectPass: PassRecord | null = null;
   private inspectPassId = 0;
+  private inspectLoading = false;
   private inspectFrameIdx = 0;
+  private playSpeed: PlaySpeed = 0.25;
   private showGateOverlay = true;
   private showBlobOverlay = true;
   private showMaskMode = false;
@@ -183,11 +187,19 @@ export class GateCamView extends Component {
   private ws: WebSocket | null = null;
   private wsRetryTimer: number | null = null;
   private previewPollTimer: number | null = null;
-  private slowPlayTimer: number | null = null;
+  private playTimer: number | null = null;
+  private playAccumFrames = 0;
+  private playLastTickMs = 0;
   private settleTimers: number[] = [];
   private resizeObs: ResizeObserver | null = null;
   private dragState: DragState | null = null;
   private lastBoundsSig = "";
+
+  // Horizontal swipe across GateCam sub-tabs ("live" | "passes" | "review" | "stats" | "settings")
+  private swipeId: number | null = null;
+  private swipeStartX = 0;
+  private swipeStartY = 0;
+  private swipeStartMs = 0;
 
   constructor(el: HTMLElement, store: AppStore) {
     super(el);
@@ -229,8 +241,6 @@ export class GateCamView extends Component {
       })
     );
 
-    // First-time mount via AppShell.createView does not invoke onActivate unless cached;
-    // activate immediately unless mounted hidden for swipe-peek warmup.
     if (!el.hidden && !el.classList.contains("is-swipe-peek")) {
       this.onActivate();
     }
@@ -257,7 +267,7 @@ export class GateCamView extends Component {
   public override onDeactivate(): void {
     this.isActive = false;
     this.clearSettleTimers();
-    this.stopSlowPlay();
+    this.stopPlayback();
     this.disconnectWS();
     if (this.previewPollTimer !== null) {
       window.clearInterval(this.previewPollTimer);
@@ -309,6 +319,12 @@ export class GateCamView extends Component {
   private async refreshState(): Promise<void> {
     try {
       this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/state");
+      if (this.subTab === "review" && !this.inspectPass && !this.inspectLoading) {
+        const firstId = this.inspectPassId || this.state.passes[0]?.passId || 0;
+        if (firstId > 0) {
+          void this.loadReviewPass(firstId, false);
+        }
+      }
       if (this.isActive) {
         this.render();
       }
@@ -334,7 +350,7 @@ export class GateCamView extends Component {
           const msg = JSON.parse(String(ev.data)) as { type: string; payload: unknown };
           if (msg.type === "status") {
             this.state = msg.payload as StateSnapshot;
-            if (this.subTab !== "inspector" && !this.dragState) {
+            if (this.subTab !== "review" && !this.dragState) {
               this.render();
             }
           } else if (msg.type === "hud" && this.state) {
@@ -363,7 +379,9 @@ export class GateCamView extends Component {
               ...this.state.passes.filter((x) => x.passId !== pa.pass.passId),
             ];
             this.state.stats = pa.stats;
-            if (this.subTab !== "inspector" && !this.dragState) {
+            if (this.subTab === "review" && !this.inspectPass && !this.inspectLoading) {
+              void this.loadReviewPass(pa.pass.passId, false);
+            } else if (!this.dragState) {
               this.render();
             }
           } else if (msg.type === "pass_updated" && this.state) {
@@ -372,26 +390,32 @@ export class GateCamView extends Component {
               x.passId === pu.pass.passId ? pu.pass : x
             );
             this.state.stats = pu.stats;
-            if (this.subTab !== "inspector") {
+            if (this.subTab === "review" && this.inspectPassId === pu.pass.passId && !this.playTimer) {
+              // Refresh RSSI departure backfill if updated in background
+              void this.loadReviewPass(pu.pass.passId, true);
+            } else if (this.subTab !== "review") {
               this.render();
             }
           } else if (msg.type === "pass_deleted" && this.state) {
             const pd = msg.payload as { passId: number; stats: SessionStats };
             this.state.passes = this.state.passes.filter((x) => x.passId !== pd.passId);
             this.state.stats = pd.stats;
-            if (this.subTab === "inspector" && this.inspectPassId === pd.passId) {
-              this.subTab = this.prevSubTab;
+            if (this.inspectPassId === pd.passId) {
+              this.stopPlayback();
               this.inspectPass = null;
+              this.inspectPassId = this.state.passes[0]?.passId ?? 0;
+              if (this.subTab === "review" && this.inspectPassId > 0) {
+                void this.loadReviewPass(this.inspectPassId, false);
+              }
             }
             this.render();
           } else if (msg.type === "passes_cleared" && this.state) {
             const pc = msg.payload as { stats: SessionStats };
             this.state.passes = [];
             this.state.stats = pc.stats;
-            if (this.subTab === "inspector") {
-              this.subTab = "live";
-              this.inspectPass = null;
-            }
+            this.stopPlayback();
+            this.inspectPass = null;
+            this.inspectPassId = 0;
             this.render();
           }
         } catch {
@@ -426,10 +450,77 @@ export class GateCamView extends Component {
     }
   }
 
-  private stopSlowPlay(): void {
-    if (this.slowPlayTimer !== null) {
-      window.clearInterval(this.slowPlayTimer);
-      this.slowPlayTimer = null;
+  private get isPlaying(): boolean {
+    return this.playTimer !== null;
+  }
+
+  private estimatePassFps(p: PassRecord | null): number {
+    const frames = p?.frames ?? [];
+    if (frames.length >= 3) {
+      const spanMs = frames[frames.length - 1].relToRfMs - frames[0].relToRfMs;
+      if (spanMs > 1) {
+        const fps = ((frames.length - 1) * 1000) / spanMs;
+        if (fps >= 20 && fps <= 360) return fps;
+      }
+    }
+    return this.state?.camInfo?.actualFps || this.state?.camera?.targetFps || 240;
+  }
+
+  private startPlayback(): void {
+    if (!this.inspectPass || (this.inspectPass.frames?.length ?? 0) === 0) return;
+    this.stopPlayback(false);
+    // If sitting on the very last frame when Play is pressed, restart from frame 0
+    if (this.inspectFrameIdx >= this.inspectPass.frames.length - 1) {
+      this.inspectFrameIdx = 0;
+      this.renderInspectorDynamicOnly();
+    }
+    this.playAccumFrames = 0;
+    this.playLastTickMs = performance.now();
+    this.playTimer = window.setInterval(() => {
+      const p = this.inspectPass;
+      if (!p || p.frames.length === 0) {
+        this.stopPlayback(true);
+        return;
+      }
+      const now = performance.now();
+      const dtSec = Math.min(0.12, Math.max(0.001, (now - this.playLastTickMs) / 1000));
+      this.playLastTickMs = now;
+      const fps = this.estimatePassFps(p);
+      this.playAccumFrames += dtSec * fps * this.playSpeed;
+      const step = Math.floor(this.playAccumFrames);
+      if (step >= 1) {
+        this.playAccumFrames -= step;
+        const nextIdx = this.inspectFrameIdx + step;
+        if (nextIdx >= p.frames.length - 1) {
+          this.inspectFrameIdx = p.frames.length - 1;
+          this.renderInspectorDynamicOnly();
+          // Loop cleanly back to frame 0 after reaching end of clip
+          this.inspectFrameIdx = 0;
+        } else {
+          this.inspectFrameIdx = nextIdx;
+          this.renderInspectorDynamicOnly();
+        }
+      }
+    }, 24);
+    this.patchPlayButtonDom();
+  }
+
+  private stopPlayback(updateDom = true): void {
+    if (this.playTimer !== null) {
+      window.clearInterval(this.playTimer);
+      this.playTimer = null;
+    }
+    this.playAccumFrames = 0;
+    if (updateDom) {
+      this.patchPlayButtonDom();
+    }
+  }
+
+  private patchPlayButtonDom(): void {
+    const btn = this.el.querySelector<HTMLButtonElement>('[data-gc-act="toggle-play"]');
+    if (btn) {
+      btn.classList.toggle("is-playing", this.isPlaying);
+      btn.innerHTML = `${this.isPlaying ? icons.pause(13) : icons.play(13)}<span>${this.isPlaying ? "Pause" : "Play"}</span>`;
     }
   }
 
@@ -522,26 +613,61 @@ export class GateCamView extends Component {
     return parts.join(" · ") || "Camera active";
   }
 
-  private async openPass(passId: number): Promise<void> {
-    this.stopSlowPlay();
-    if (this.subTab !== "inspector") {
-      this.prevSubTab = this.subTab;
+  private setSubTab(next: SubTab): void {
+    if (this.subTab === next) return;
+    if (next !== "review") {
+      this.stopPlayback(false);
     }
-    this.subTab = "inspector";
-    this.inspectPassId = passId;
-    this.inspectPass = null;
+    this.subTab = next;
+    if (next === "review" && !this.inspectPass && !this.inspectLoading) {
+      const targetId = this.inspectPassId || this.state?.passes[0]?.passId || 0;
+      if (targetId > 0) {
+        void this.loadReviewPass(targetId, false);
+        return;
+      }
+    }
     this.render();
+    this.scrollActiveTabIntoView();
+  }
+
+  private scrollActiveTabIntoView(): void {
+    const activeBtn = this.el.querySelector<HTMLElement>(`[data-gc-tab="${this.subTab}"]`);
+    activeBtn?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
+
+  private async openPassInReview(passId: number): Promise<void> {
+    this.stopPlayback(false);
+    this.subTab = "review";
+    await this.loadReviewPass(passId, false);
+    this.scrollActiveTabIntoView();
+  }
+
+  private async loadReviewPass(passId: number, keepCurrentFrame: boolean): Promise<void> {
+    this.inspectPassId = passId;
+    this.inspectLoading = true;
+    if (!keepCurrentFrame) {
+      this.inspectPass = null;
+      this.render();
+    }
     try {
       const p = await this.apiJson<PassRecord>(`/v1/gatecam/passes/${passId}`);
+      if (this.inspectPassId !== passId) return;
       this.inspectPass = p;
-      this.inspectFrameIdx = Math.max(
-        0,
-        Math.min((p.frames?.length ?? 1) - 1, p.crossingFrameIdx || 0)
-      );
-      this.render();
+      const maxIdx = Math.max(0, (p.frames?.length ?? 1) - 1);
+      this.inspectFrameIdx = keepCurrentFrame
+        ? Math.max(0, Math.min(maxIdx, this.inspectFrameIdx))
+        : Math.max(0, Math.min(maxIdx, p.crossingFrameIdx || 0));
     } catch {
-      this.subTab = this.prevSubTab;
-      this.render();
+      if (this.inspectPassId === passId) {
+        this.inspectPass = null;
+      }
+    } finally {
+      if (this.inspectPassId === passId) {
+        this.inspectLoading = false;
+      }
+      if (this.isActive) {
+        this.render();
+      }
     }
   }
 
@@ -619,8 +745,9 @@ export class GateCamView extends Component {
         ? `<span class="gc-pass-bias mono" style="color:var(--text-3);">No drone</span>`
         : `<span class="gc-pass-bias mono">${fmtSigned(p.gateBiasMs, 2)}</span>`;
     const thumbSrc = resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`);
+    const isSelected = p.passId === this.inspectPassId;
     return `
-      <div class="gc-pass-card" data-gc-open-pass="${p.passId}">
+      <div class="gc-pass-card ${isSelected ? "is-selected" : ""}" data-gc-open-pass="${p.passId}">
         <img class="gc-pass-thumb" src="${thumbSrc}" alt="Pass ${p.passId}" loading="lazy" />
         <div class="gc-pass-meta">
           <div class="gc-pass-title">#${p.passId} ${esc(p.callsign)}</div>
@@ -853,7 +980,7 @@ export class GateCamView extends Component {
               ? `<circle cx="${sc.xOfMs((peakSample as { relMs: number }).relMs).toFixed(1)}" cy="${sc.yOfDbm((peakSample as { rssiDbm: number }).rssiDbm).toFixed(1)}" r="3" fill="#fbbf24" />`
               : ""
           }
-          ${distPath ? `<path d="${distPath}" fill="none" stroke="#34d399" stroke-width="1.9" stroke-linejoin="round" />` : ""}
+          ${distPath ? `<path d="${distPath}" fill="none" stroke="#34d399" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />` : ""}
 
           ${
             xRF >= padL && xRF <= padL + plotW
@@ -885,28 +1012,38 @@ export class GateCamView extends Component {
   }
 
   private renderInspectorOverlaySVG(p: PassRecord, f: FrameObservation | undefined): string {
-    const fw = f?.frameWidth || 640;
-    const fh = f?.frameHeight || 360;
+    const W = f?.frameWidth || 640;
+    const H = f?.frameHeight || 360;
     let out = "";
     if (this.showGateOverlay) {
-      out += this.gateGeometrySVG(p.gateSnapshot, false, fw, fh);
+      out += this.gateGeometrySVG(p.gateSnapshot, false, W, H);
     }
     if (this.showBlobOverlay && p.frames) {
       const pts: string[] = [];
       for (const fr of p.frames) {
         if (fr.onTrack) {
-          pts.push(`${fr.cx.toFixed(1)},${fr.cy.toFixed(1)}`);
+          pts.push(`${(fr.blobCx * W).toFixed(1)},${(fr.blobCy * H).toFixed(1)}`);
         }
       }
-      if (pts.length > 1) {
-        out += `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(52,211,153,0.72)" stroke-width="2" stroke-dasharray="3 2" />`;
+      if (pts.length >= 2) {
+        out += `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(52,211,153,0.62)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
       }
-      if (f && f.hasBlob) {
-        const col = f.onTrack ? "#34d399" : "#fbbf24";
+      if (f && f.hasBlob && (f.onTrack || this.showMaskMode)) {
+        const cx = f.blobCx * W;
+        const cy = f.blobCy * H;
+        const bx = f.blobBoxX * W;
+        const by = f.blobBoxY * H;
+        const bw = Math.max(12, f.blobBoxW * W);
+        const bh = Math.max(12, f.blobBoxH * H);
+        const col = f.onTrack ? "#34d399" : "#a3a8b3";
         out += `
-          <rect x="${f.bboxX.toFixed(1)}" y="${f.bboxY.toFixed(1)}" width="${f.bboxW.toFixed(1)}" height="${f.bboxH.toFixed(1)}"
-                fill="none" stroke="${col}" stroke-width="2" />
-          <circle cx="${f.cx.toFixed(1)}" cy="${f.cy.toFixed(1)}" r="4" fill="${col}" />
+          <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}"
+                rx="3" fill="none" stroke="${col}" stroke-width="2" />
+          <line x1="${(cx - 7).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + 7).toFixed(1)}" y2="${cy.toFixed(1)}"
+                stroke="#d4ff3a" stroke-width="2" />
+          <line x1="${cx.toFixed(1)}" y1="${(cy - 7).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + 7).toFixed(1)}"
+                stroke="#d4ff3a" stroke-width="2" />
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="#d4ff3a" />
         `;
       }
     }
@@ -972,6 +1109,153 @@ export class GateCamView extends Component {
     }
   }
 
+  private renderReviewTab(st: StateSnapshot): string {
+    if (st.passes.length === 0) {
+      return `
+        <div class="gc-side-card">
+          <div class="gc-empty">No passes recorded yet. Fly through your start gate on the Live tab, then tap any pass to inspect its high-speed video and RF trace here.</div>
+        </div>
+      `;
+    }
+    const p = this.inspectPass;
+    if (!p || this.inspectLoading) {
+      return `<div class="gc-side-card"><div class="gc-empty">Loading pass #${this.inspectPassId || st.passes[0].passId} frames…</div></div>`;
+    }
+
+    const allIds = st.passes.map((x) => x.passId);
+    const curPos = allIds.indexOf(p.passId);
+    // st.passes is newest-first: older pass is curPos + 1, newer pass is curPos - 1
+    const olderId = curPos >= 0 && curPos < allIds.length - 1 ? allIds[curPos + 1] : 0;
+    const newerId = curPos > 0 ? allIds[curPos - 1] : 0;
+
+    const frames = p.frames ?? [];
+    const f = frames[this.inspectFrameIdx];
+    const fw = f?.frameWidth || 640;
+    const fh = f?.frameHeight || 360;
+    const frameSrc =
+      frames.length > 0 && !p.framesPurged
+        ? resolveBackendUrl(
+            `/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg${this.showMaskMode ? "?mask=1" : ""}`
+          )
+        : resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`);
+    const curMs = f?.relToRfMs ?? 0;
+    const rfDbm = this.interpRssiAtMs(p.rssiTrace, curMs);
+    const roleShort = p.lapNumber ? `Lap ${p.lapNumber}` : "Start Pass";
+
+    return `
+      <div class="gc-review-switcher">
+        <button type="button" class="btn btn-sm" ${olderId ? `data-gc-open-pass="${olderId}"` : "disabled"} title="Previous pass">
+          ${icons.chevronLeft(14)}<span>Prev</span>
+        </button>
+        <div class="gc-review-title">
+          <strong>#${p.passId} ${esc(p.callsign)}</strong>
+          <span class="mono" style="color:var(--text-2);font-size:12px;">· ${roleShort}</span>
+        </div>
+        <button type="button" class="btn btn-sm" ${newerId ? `data-gc-open-pass="${newerId}"` : "disabled"} title="Next pass">
+          <span>Next</span>${icons.chevronRight(14)}
+        </button>
+      </div>
+
+      <div class="gc-insp-grid">
+        <div class="gc-insp-main">
+          <div class="gc-vf-card">
+            <div class="gc-vf-bar is-top">
+              <div class="gc-vf-status">
+                ${this.renderBadge(p.status, p.confidence)}
+                <span id="gc-insp-frame-lbl" class="gc-vf-status-txt mono">
+                  Fr ${this.inspectFrameIdx + 1}/${frames.length} · ${f ? fmtSigned(f.relToRfMs, 2) : "--"}
+                </span>
+              </div>
+              <div class="gc-bar-seg" role="group" aria-label="Overlays">
+                <button type="button" class="${this.showGateOverlay ? "is-active" : ""}" data-gc-toggle="gate">Gate</button>
+                <button type="button" class="${this.showBlobOverlay ? "is-active" : ""}" data-gc-toggle="blob">Drone</button>
+                <button type="button" class="${this.showMaskMode ? "is-active" : ""}" data-gc-toggle="mask">Mask</button>
+              </div>
+            </div>
+
+            <div class="gc-vf-stage" data-gc-interactive="1" style="aspect-ratio:${fw} / ${fh}">
+              ${
+                frames.length > 0
+                  ? `<img id="gc-insp-img" class="gc-preview-img" src="${frameSrc}" alt="Frame ${this.inspectFrameIdx}" />
+                     <svg id="gc-insp-svg" class="gc-overlay-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
+                       ${this.renderInspectorOverlaySVG(p, f)}
+                     </svg>`
+                  : `<div class="gc-empty">No video frames buffered for this pass.</div>`
+              }
+            </div>
+
+            <div class="gc-vf-bar is-bottom gc-dvr-bar">
+              <div class="gc-dvr-transport">
+                <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.crossingFrameIdx}" title="Jump to camera crossing">@Cam</button>
+                <button type="button" class="gc-bar-btn" data-gc-step="-1" title="Previous frame">-1</button>
+                <button type="button" class="gc-bar-btn gc-play-btn ${this.isPlaying ? "is-playing" : ""}" data-gc-act="toggle-play">
+                  ${this.isPlaying ? icons.pause(13) : icons.play(13)}<span>${this.isPlaying ? "Pause" : "Play"}</span>
+                </button>
+                <button type="button" class="gc-bar-btn" data-gc-step="1" title="Next frame">+1</button>
+                <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.rfNearestFrameIdx}" title="Jump to RF timestamp">@RF</button>
+              </div>
+              <div class="gc-bar-seg mono" role="group" aria-label="Playback speed">
+                <button type="button" class="${this.playSpeed === 0.1 ? "is-active" : ""}" data-gc-speed="0.1">0.1x</button>
+                <button type="button" class="${this.playSpeed === 0.25 ? "is-active" : ""}" data-gc-speed="0.25">0.25x</button>
+                <button type="button" class="${this.playSpeed === 0.5 ? "is-active" : ""}" data-gc-speed="0.5">0.5x</button>
+                <button type="button" class="${this.playSpeed === 1 ? "is-active" : ""}" data-gc-speed="1">1x</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="gc-tl-card">
+            <div class="gc-tl-head">
+              <div class="gc-tl-legend">
+                <span class="gc-tl-key"><i class="gc-tl-swatch is-rf"></i>RF</span>
+                <span class="gc-tl-key"><i class="gc-tl-swatch is-cam"></i>Cam</span>
+                <span class="gc-tl-key"><i class="gc-tl-swatch is-clip"></i>Clip</span>
+              </div>
+              <div style="display:inline-flex;align-items:center;gap:8px;">
+                <span id="gc-tl-readout" class="mono" style="color:var(--text-2);">t ${fmtSigned(curMs, 1)}${rfDbm !== null ? ` · RF ${rfDbm.toFixed(1)} dBm` : ""}</span>
+                <button type="button" class="btn btn-sm mono" data-gc-toggle="range">${this.timelineFullRange ? "Fit Pass" : "Full 5s"}</button>
+              </div>
+            </div>
+            ${this.renderTimelineSVG(p, this.inspectFrameIdx)}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="gc-side-card">
+            <div class="gc-card-head"><h3>Pass Details</h3></div>
+            <div class="gc-kv-list">
+              <div class="gc-kv-row">
+                <span>Pass Role</span>
+                <strong class="mono">${p.lapNumber ? `Lap ${p.lapNumber} Finish` : "Start Pass (arms Lap 1)"}</strong>
+              </div>
+              <div class="gc-kv-row">
+                <span>Start Bias (RF − Cam)</span>
+                <strong class="mono">${fmtSigned(p.gateBiasMs, 2)}</strong>
+              </div>
+              ${
+                p.lapNumber && p.lapRfSec !== undefined && p.lapCamSec !== undefined
+                  ? `<div class="gc-kv-row"><span>Lap ${p.lapNumber} (SlapRF)</span><span class="mono">${p.lapRfSec.toFixed(4)} s</span></div>
+                     <div class="gc-kv-row"><span>Lap ${p.lapNumber} (Camera)</span><span class="mono">${p.lapCamSec.toFixed(4)} s</span></div>
+                     <div class="gc-kv-row"><span>Lap Delta</span><strong class="mono">${fmtSigned(p.lapDeltaMs, 2)}</strong></div>`
+                  : ""
+              }
+              <div class="gc-kv-row">
+                <span>RF Peak / Hold</span>
+                <span class="mono">${p.peakRssiDbm.toFixed(1)} dBm / ${p.holdMs.toFixed(0)} ms</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="gc-side-card">
+            <button type="button" class="btn btn-primary" id="gc-btn-pin" data-gc-act="pin-frame">Pin Frame #${this.inspectFrameIdx + 1}</button>
+            <button type="button" class="btn" data-gc-act="restore-auto">Restore Auto (#${p.autoCrossingFrameIdx + 1})</button>
+            <button type="button" class="btn" data-gc-act="toggle-exclude">${p.status === "EXCLUDED" ? "Include in Accuracy" : "Exclude Pass"}</button>
+            <button type="button" class="btn btn-danger" data-gc-act="delete-current-pass">Delete Pass #${p.passId}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   private render(): void {
     if (!this.state) {
       this.el.innerHTML = `<div class="gatecam-page"><div class="gatecam-stack"><div class="gc-empty">Loading GateCam…</div></div></div>`;
@@ -987,25 +1271,21 @@ export class GateCamView extends Component {
         <div class="rc-topleft-bar">
           <div class="sched-lineup-wrap rc-topleft-scroll-wrap">
             <div class="rc-topleft-seg sched-lineup" role="tablist" aria-label="GateCam workspace mode">
-              ${
-                this.subTab === "inspector"
-                  ? `<button type="button" class="rc-topleft-btn rc-mode-btn" data-gc-act="back-from-inspector">
-                       ${icons.chevronLeft(15)}<span>Back</span>
-                     </button>
-                     <span class="gc-insp-strip-title mono">#${this.inspectPassId} ${esc(this.inspectPass?.callsign ?? "")}</span>`
-                  : `<button type="button" role="tab" aria-selected="${this.subTab === "live"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "live" ? "is-active" : ""}" data-gc-tab="live">
-                       ${icons.camera(15)}<span>Live</span>
-                     </button>
-                     <button type="button" role="tab" aria-selected="${this.subTab === "passes"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "passes" ? "is-active" : ""}" data-gc-tab="passes">
-                       ${icons.timer(15)}<span>Passes${passCount > 0 ? ` (${passCount})` : ""}</span>
-                     </button>
-                     <button type="button" role="tab" aria-selected="${this.subTab === "stats"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "stats" ? "is-active" : ""}" data-gc-tab="stats">
-                       ${icons.chart(15)}<span>Accuracy</span>
-                     </button>
-                     <button type="button" role="tab" aria-selected="${this.subTab === "settings"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "settings" ? "is-active" : ""}" data-gc-tab="settings">
-                       ${icons.sliders(15)}<span>CV Config</span>
-                     </button>`
-              }
+              <button type="button" role="tab" aria-selected="${this.subTab === "live"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "live" ? "is-active" : ""}" data-gc-tab="live">
+                ${icons.camera(15)}<span>Live</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${this.subTab === "passes"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "passes" ? "is-active" : ""}" data-gc-tab="passes">
+                ${icons.timer(15)}<span>Passes${passCount > 0 ? ` (${passCount})` : ""}</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${this.subTab === "review"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "review" ? "is-active" : ""}" data-gc-tab="review">
+                ${icons.reviewCheck(15)}<span>Review</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${this.subTab === "stats"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "stats" ? "is-active" : ""}" data-gc-tab="stats">
+                ${icons.chart(15)}<span>Accuracy</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${this.subTab === "settings"}" class="rc-topleft-btn rc-mode-btn ${this.subTab === "settings" ? "is-active" : ""}" data-gc-tab="settings">
+                ${icons.sliders(15)}<span>CV Config</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1110,6 +1390,8 @@ export class GateCamView extends Component {
           }
         </div>
       `;
+    } else if (this.subTab === "review") {
+      bodyHtml = this.renderReviewTab(st);
     } else if (this.subTab === "stats") {
       const s = st.stats;
       bodyHtml = `
@@ -1168,117 +1450,6 @@ export class GateCamView extends Component {
           </div>
         </div>
       `;
-    } else if (this.subTab === "inspector") {
-      const p = this.inspectPass;
-      if (!p) {
-        bodyHtml = `<div class="gc-side-card"><div class="gc-empty">Loading pass #${this.inspectPassId} frames…</div></div>`;
-      } else {
-        const frames = p.frames ?? [];
-        const f = frames[this.inspectFrameIdx];
-        const fw = f?.frameWidth || 640;
-        const fh = f?.frameHeight || 360;
-        const frameSrc =
-          frames.length > 0 && !p.framesPurged
-            ? resolveBackendUrl(
-                `/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg${this.showMaskMode ? "?mask=1" : ""}`
-              )
-            : resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`);
-        const curMs = f?.relToRfMs ?? 0;
-        const rfDbm = this.interpRssiAtMs(p.rssiTrace, curMs);
-        bodyHtml = `
-          <div class="gc-insp-grid">
-            <div class="gc-insp-main">
-              <div class="gc-vf-card">
-                <div class="gc-vf-bar is-top">
-                  <div class="gc-vf-status">
-                    ${this.renderBadge(p.status, p.confidence)}
-                    <span id="gc-insp-frame-lbl" class="gc-vf-status-txt mono">
-                      Fr ${this.inspectFrameIdx + 1}/${frames.length} · ${f ? fmtSigned(f.relToRfMs, 2) : "--"}
-                    </span>
-                  </div>
-                  <div class="gc-bar-seg" role="group" aria-label="Overlays">
-                    <button type="button" class="${this.showGateOverlay ? "is-active" : ""}" data-gc-toggle="gate">Gate</button>
-                    <button type="button" class="${this.showBlobOverlay ? "is-active" : ""}" data-gc-toggle="blob">Drone</button>
-                    <button type="button" class="${this.showMaskMode ? "is-active" : ""}" data-gc-toggle="mask">Mask</button>
-                  </div>
-                </div>
-
-                <div class="gc-vf-stage" style="aspect-ratio:${fw} / ${fh}">
-                  ${
-                    frames.length > 0
-                      ? `<img id="gc-insp-img" class="gc-preview-img" src="${frameSrc}" alt="Frame ${this.inspectFrameIdx}" />
-                         <svg id="gc-insp-svg" class="gc-overlay-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
-                           ${this.renderInspectorOverlaySVG(p, f)}
-                         </svg>`
-                      : `<div class="gc-empty">No video frames buffered for this pass.</div>`
-                  }
-                </div>
-
-                <div class="gc-vf-bar is-bottom">
-                  <div class="gc-vf-bar-actions" style="width:100%;justify-content:space-between;">
-                    <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.crossingFrameIdx}">@Cam #${p.crossingFrameIdx + 1}</button>
-                    <div style="display:inline-flex;gap:5px;">
-                      <button type="button" class="gc-bar-btn" data-gc-step="-1">-1</button>
-                      <button type="button" class="gc-bar-btn" data-gc-act="slow-play">${this.slowPlayTimer !== null ? "Pause" : "0.1x"}</button>
-                      <button type="button" class="gc-bar-btn" data-gc-step="1">+1</button>
-                    </div>
-                    <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.rfNearestFrameIdx}">@RF #${p.rfNearestFrameIdx + 1}</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="gc-tl-card">
-                <div class="gc-tl-head">
-                  <div class="gc-tl-legend">
-                    <span class="gc-tl-key"><i class="gc-tl-swatch is-rf"></i>RF</span>
-                    <span class="gc-tl-key"><i class="gc-tl-swatch is-cam"></i>Cam</span>
-                    <span class="gc-tl-key"><i class="gc-tl-swatch is-clip"></i>Clip</span>
-                  </div>
-                  <div style="display:inline-flex;align-items:center;gap:8px;">
-                    <span id="gc-tl-readout" class="mono" style="color:var(--text-2);">t ${fmtSigned(curMs, 1)}${rfDbm !== null ? ` · RF ${rfDbm.toFixed(1)} dBm` : ""}</span>
-                    <button type="button" class="btn btn-sm mono" data-gc-toggle="range">${this.timelineFullRange ? "Fit Pass" : "Full 5s"}</button>
-                  </div>
-                </div>
-                ${this.renderTimelineSVG(p, this.inspectFrameIdx)}
-              </div>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <div class="gc-side-card">
-                <div class="gc-card-head"><h3>Pass Details</h3></div>
-                <div class="gc-kv-list">
-                  <div class="gc-kv-row">
-                    <span>Pass Role</span>
-                    <strong class="mono">${p.lapNumber ? `Lap ${p.lapNumber} Finish` : "Start Pass (arms Lap 1)"}</strong>
-                  </div>
-                  <div class="gc-kv-row">
-                    <span>Start Bias (RF − Cam)</span>
-                    <strong class="mono">${fmtSigned(p.gateBiasMs, 2)}</strong>
-                  </div>
-                  ${
-                    p.lapNumber && p.lapRfSec !== undefined && p.lapCamSec !== undefined
-                      ? `<div class="gc-kv-row"><span>Lap ${p.lapNumber} (SlapRF)</span><span class="mono">${p.lapRfSec.toFixed(4)} s</span></div>
-                         <div class="gc-kv-row"><span>Lap ${p.lapNumber} (Camera)</span><span class="mono">${p.lapCamSec.toFixed(4)} s</span></div>
-                         <div class="gc-kv-row"><span>Lap Delta</span><strong class="mono">${fmtSigned(p.lapDeltaMs, 2)}</strong></div>`
-                      : ""
-                  }
-                  <div class="gc-kv-row">
-                    <span>RF Peak / Hold</span>
-                    <span class="mono">${p.peakRssiDbm.toFixed(1)} dBm / ${p.holdMs.toFixed(0)} ms</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="gc-side-card">
-                <button type="button" class="btn btn-primary" id="gc-btn-pin" data-gc-act="pin-frame">Pin Frame #${this.inspectFrameIdx + 1}</button>
-                <button type="button" class="btn" data-gc-act="restore-auto">Restore Auto (#${p.autoCrossingFrameIdx + 1})</button>
-                <button type="button" class="btn" data-gc-act="toggle-exclude">${p.status === "EXCLUDED" ? "Include in Accuracy" : "Exclude Pass"}</button>
-                <button type="button" class="btn btn-danger" data-gc-act="delete-current-pass">Delete Pass #${p.passId}</button>
-              </div>
-            </div>
-          </div>
-        `;
-      }
     }
 
     this.el.innerHTML = `<div class="gatecam-page">${topBarHtml}<div class="gatecam-stack">${bodyHtml}</div></div>`;
@@ -1304,17 +1475,28 @@ export class GateCamView extends Component {
     const openCard = t.closest<HTMLElement>("[data-gc-open-pass]");
     if (openCard) {
       const pid = Number(openCard.dataset.gcOpenPass);
-      if (pid > 0) void this.openPass(pid);
+      if (pid > 0) void this.openPassInReview(pid);
       return;
     }
 
     const tabBtn = t.closest<HTMLElement>("[data-gc-tab]");
     if (tabBtn) {
-      this.stopSlowPlay();
-      this.subTab = tabBtn.dataset.gcTab as SubTab;
-      this.render();
-      const nextActive = this.el.querySelector<HTMLElement>(`[data-gc-tab="${this.subTab}"]`);
-      nextActive?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      this.setSubTab(tabBtn.dataset.gcTab as SubTab);
+      return;
+    }
+
+    // Independent speed selector: changes rate WITHOUT implicitly starting playback!
+    const speedBtn = t.closest<HTMLElement>("[data-gc-speed]");
+    if (speedBtn) {
+      const sp = Number(speedBtn.dataset.gcSpeed) as PlaySpeed;
+      if (sp === 0.1 || sp === 0.25 || sp === 0.5 || sp === 1) {
+        this.playSpeed = sp;
+        this.playAccumFrames = 0;
+        this.playLastTickMs = performance.now();
+        this.el.querySelectorAll<HTMLElement>("[data-gc-speed]").forEach((b) => {
+          b.classList.toggle("is-active", Number(b.dataset.gcSpeed) === sp);
+        });
+      }
       return;
     }
 
@@ -1347,7 +1529,7 @@ export class GateCamView extends Component {
 
     const stepBtn = t.closest<HTMLElement>("[data-gc-step]");
     if (stepBtn && this.inspectPass) {
-      this.stopSlowPlay();
+      this.stopPlayback(true);
       const d = Number(stepBtn.dataset.gcStep);
       this.inspectFrameIdx = Math.max(
         0,
@@ -1359,7 +1541,7 @@ export class GateCamView extends Component {
 
     const jumpBtn = t.closest<HTMLElement>("[data-gc-jump]");
     if (jumpBtn && this.inspectPass) {
-      this.stopSlowPlay();
+      this.stopPlayback(true);
       this.inspectFrameIdx = Math.max(
         0,
         Math.min(this.inspectPass.frames.length - 1, Number(jumpBtn.dataset.gcJump))
@@ -1371,12 +1553,7 @@ export class GateCamView extends Component {
     const actEl = t.closest<HTMLElement>("[data-gc-act]");
     if (!actEl || !this.state) return;
     const act = actEl.dataset.gcAct;
-    if (act === "back-from-inspector") {
-      this.stopSlowPlay();
-      this.subTab = this.prevSubTab;
-      this.inspectPass = null;
-      this.render();
-    } else if (act === "flip-dir") {
+    if (act === "flip-dir") {
       const next = { ...this.state.gate, dirSign: -this.state.gate.dirSign };
       this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/gate", "PUT", next);
       this.render();
@@ -1390,18 +1567,14 @@ export class GateCamView extends Component {
     } else if (act === "clear-passes") {
       await this.apiJson("/v1/gatecam/passes:clear", "POST", {});
       await this.refreshState();
-    } else if (act === "slow-play" && this.inspectPass) {
-      if (this.slowPlayTimer !== null) {
-        this.stopSlowPlay();
+    } else if (act === "toggle-play" && this.inspectPass) {
+      if (this.isPlaying) {
+        this.stopPlayback(true);
       } else {
-        this.slowPlayTimer = window.setInterval(() => {
-          if (!this.inspectPass || this.inspectPass.frames.length === 0) return;
-          this.inspectFrameIdx = (this.inspectFrameIdx + 1) % this.inspectPass.frames.length;
-          this.renderInspectorDynamicOnly();
-        }, 85);
+        this.startPlayback();
       }
-      this.render();
     } else if (act === "pin-frame" && this.inspectPass) {
+      this.stopPlayback(false);
       const res = await this.apiJson<{ pass: PassRecord; stats: SessionStats }>(
         `/v1/gatecam/passes/${this.inspectPass.passId}:pin`,
         "POST",
@@ -1410,6 +1583,7 @@ export class GateCamView extends Component {
       this.inspectPass = res.pass;
       this.render();
     } else if (act === "restore-auto" && this.inspectPass) {
+      this.stopPlayback(false);
       const res = await this.apiJson<{ pass: PassRecord; stats: SessionStats }>(
         `/v1/gatecam/passes/${this.inspectPass.passId}:auto`,
         "POST",
@@ -1419,6 +1593,7 @@ export class GateCamView extends Component {
       this.inspectFrameIdx = res.pass.crossingFrameIdx;
       this.render();
     } else if (act === "toggle-exclude" && this.inspectPass) {
+      this.stopPlayback(false);
       const res = await this.apiJson<{ pass: PassRecord; stats: SessionStats }>(
         `/v1/gatecam/passes/${this.inspectPass.passId}:exclude`,
         "POST",
@@ -1427,11 +1602,16 @@ export class GateCamView extends Component {
       this.inspectPass = res.pass;
       this.render();
     } else if (act === "delete-current-pass" && this.inspectPass) {
+      this.stopPlayback(false);
       const pid = this.inspectPass.passId;
       await this.apiJson(`/v1/gatecam/passes/${pid}`, "DELETE").catch(() => undefined);
-      this.subTab = this.prevSubTab;
       this.inspectPass = null;
       await this.refreshState();
+      if (this.state && this.state.passes.length > 0) {
+        void this.loadReviewPass(this.state.passes[0].passId, false);
+      } else {
+        this.render();
+      }
     }
   }
 
@@ -1481,9 +1661,24 @@ export class GateCamView extends Component {
       }
       return;
     }
+
     const tl = t?.closest("#gc-insp-timeline") as SVGSVGElement | null;
     if (tl && this.inspectPass) {
       this.scrubTimelineByPointer(tl, e.clientX);
+      return;
+    }
+
+    // Track horizontal swipe across GateCam sub-tabs on mobile when touching non-interactive areas
+    if (
+      e.pointerType !== "mouse" &&
+      !t?.closest("[data-gc-interactive], input, select, button, a, .rc-topleft-seg")
+    ) {
+      this.swipeId = e.pointerId;
+      this.swipeStartX = e.clientX;
+      this.swipeStartY = e.clientY;
+      this.swipeStartMs = performance.now();
+    } else {
+      this.swipeId = null;
     }
   }
 
@@ -1525,12 +1720,28 @@ export class GateCamView extends Component {
     }
   }
 
-  private handlePointerUp(_e: PointerEvent): void {
-    if (!this.dragState || !this.state) return;
-    this.dragState = null;
-    void this.apiJson<StateSnapshot>("/v1/gatecam/gate", "PUT", this.state.gate).catch(
-      () => undefined
-    );
+  private handlePointerUp(e: PointerEvent): void {
+    if (this.dragState && this.state) {
+      this.dragState = null;
+      void this.apiJson<StateSnapshot>("/v1/gatecam/gate", "PUT", this.state.gate).catch(
+        () => undefined
+      );
+      return;
+    }
+
+    if (this.swipeId !== null && e.pointerId === this.swipeId) {
+      this.swipeId = null;
+      const dx = e.clientX - this.swipeStartX;
+      const dy = e.clientY - this.swipeStartY;
+      const dt = performance.now() - this.swipeStartMs;
+      if (dt <= 450 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.45) {
+        const curIdx = SUBTAB_ORDER.indexOf(this.subTab);
+        const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+        if (curIdx >= 0 && nextIdx >= 0 && nextIdx < SUBTAB_ORDER.length) {
+          this.setSubTab(SUBTAB_ORDER[nextIdx]);
+        }
+      }
+    }
   }
 
   private scrubTimelineByPointer(tl: SVGSVGElement, clientX: number): void {
@@ -1550,7 +1761,7 @@ export class GateCamView extends Component {
         bestIdx = i;
       }
     }
-    this.stopSlowPlay();
+    this.stopPlayback(true);
     this.inspectFrameIdx = bestIdx;
     this.renderInspectorDynamicOnly();
   }
