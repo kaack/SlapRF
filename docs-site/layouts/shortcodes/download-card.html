@@ -1,22 +1,17 @@
 {{- $title := .Get "title" -}}
-{{- $badge := .Get "badge" | default "" -}}
 {{- $file := .Get "file" -}}
 {{- $desc := .Get "desc" -}}
-{{- $recommended := .Get "recommended" | default "false" -}}
 {{- $relBase := "https://github.com/kaack/SlapRF/releases/latest/download/" -}}
-<div class="doc-dl-asset-card not-prose{{ if eq $recommended "true" }} is-recommended{{ end }}">
+<div class="doc-dl-asset-card not-prose">
   <div class="doc-dl-asset-info">
     <div class="doc-dl-asset-head">
       <span class="doc-dl-asset-title">{{ $title }}</span>
-      {{- if $badge }}
-      <span class="doc-dl-asset-badge{{ if eq $recommended "true" }} is-rec{{ end }}">{{ $badge }}</span>
-      {{- end }}
     </div>
     <p class="doc-dl-asset-desc">{{ $desc }}</p>
     <code class="doc-dl-asset-file">{{ $file }}</code>
   </div>
   <div class="doc-dl-asset-action">
-    <a href="{{ $relBase }}{{ $file }}" class="doc-dl-sm-btn{{ if eq $recommended "true" }} is-primary{{ end }}">
+    <a href="{{ $relBase }}{{ $file }}" class="doc-dl-sm-btn">
       <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg>
       <span>Download</span>
     </a>

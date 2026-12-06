@@ -19,39 +19,39 @@ Multi-object `.3mf` files ready to slice in **Bambu Studio**, **OrcaSlicer**, or
 
 {{< board-only id="xiao_c5" >}}
 <div class="doc-dl-asset-stack">
-  {{< download-card title="XIAO ESP32-C5 · FPC Flex Antenna Case" badge="FPC Antenna" recommended="true" file="slaprf-case-seeed-xiao-esp32c5-fpc.3mf" desc="Slim snap-lid enclosure with an internal bay for the flat 5.8 GHz U.FL flex antenna." >}}
-  {{< download-card title="XIAO ESP32-C5 · SMA Whip Antenna Case" badge="SMA Antenna" file="slaprf-case-seeed-xiao-esp32c5-sma.3mf" desc="Snap-lid enclosure with an integrated bulkhead mount for an external SMA / RP-SMA 5.8 GHz whip antenna." >}}
+  {{< download-card title="XIAO ESP32-C5 · FPC Antenna Case" file="slaprf-case-seeed-xiao-esp32c5-fpc.3mf" desc="Slim snap-lid enclosure with an internal bay for the bundled dual-band U.FL FPC sticker antenna." >}}
+  {{< download-card title="XIAO ESP32-C5 · SMA Whip Antenna Case" file="slaprf-case-seeed-xiao-esp32c5-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external dual-band SMA / RP-SMA whip antenna." >}}
 </div>
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
 <div class="doc-dl-asset-stack">
-  {{< download-card title="ESP32-C5-Zero · Ceramic Antenna Case" badge="Onboard Ceramic" recommended="true" file="slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf" desc="Ultra-compact enclosure using the board's built-in 5.8 GHz ceramic chip antenna with zero antenna cables." >}}
-  {{< download-card title="ESP32-C5-Zero · FPC Flex Antenna Case" badge="FPC Antenna" file="slaprf-case-waveshare-esp32-c5-zero-fpc.3mf" desc="Snap-lid enclosure with an internal bay for an external U.FL / IPEX flex antenna." >}}
-  {{< download-card title="ESP32-C5-Zero · SMA Whip Antenna Case" badge="SMA Antenna" file="slaprf-case-waveshare-esp32-c5-zero-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external SMA / RP-SMA 5.8 GHz whip antenna." >}}
+  {{< download-card title="ESP32-C5-Zero · Ceramic Antenna Case" file="slaprf-case-waveshare-esp32-c5-zero-ceramic.3mf" desc="Compact snap-lid enclosure for the board's built-in ceramic antenna with zero coax cables." >}}
+  {{< download-card title="ESP32-C5-Zero · FPC Antenna Case" file="slaprf-case-waveshare-esp32-c5-zero-fpc.3mf" desc="Snap-lid enclosure with an internal bay for a dual-band U.FL (IPEX-1) FPC sticker antenna." >}}
+  {{< download-card title="ESP32-C5-Zero · SMA Whip Antenna Case" file="slaprf-case-waveshare-esp32-c5-zero-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external dual-band SMA / RP-SMA whip antenna." >}}
 </div>
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
 <div class="doc-dl-asset-stack">
-  {{< download-card title="ESP32-C5-MINI-KIT · FPC Flex Antenna Case" badge="FPC Antenna" recommended="true" file="slaprf-case-waveshare-esp32-c5-mini-kit-fpc.3mf" desc="Snap-lid enclosure with an internal bay for a flat IPEX-4 5.8 GHz flex antenna." >}}
-  {{< download-card title="ESP32-C5-MINI-KIT · Rigid PCB Antenna Case" badge="PCB Paddle" file="slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf" desc="Snap-lid enclosure sized to house a rigid 5.8 GHz PCB dipole paddle antenna internally." >}}
-  {{< download-card title="ESP32-C5-MINI-KIT · SMA Whip Antenna Case" badge="SMA Antenna" file="slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external SMA / RP-SMA 5.8 GHz whip antenna." >}}
+  {{< download-card title="ESP32-C5-MINI-KIT · PCB Antenna Case" file="slaprf-case-waveshare-esp32-c5-mini-kit-pcb.3mf" desc="Compact snap-lid enclosure for the standard board's built-in onboard PCB trace antenna with zero coax cables." >}}
+  {{< download-card title="ESP32-C5-MINI-KIT · FPC Antenna Case" file="slaprf-case-waveshare-esp32-c5-mini-kit-fpc.3mf" desc="Snap-lid enclosure for the -U model with an internal bay for a dual-band IPEX-4 FPC sticker antenna." >}}
+  {{< download-card title="ESP32-C5-MINI-KIT · SMA Whip Antenna Case" file="slaprf-case-waveshare-esp32-c5-mini-kit-sma.3mf" desc="Snap-lid enclosure for the -U model with a bulkhead mount for an external dual-band SMA / RP-SMA whip antenna." >}}
 </div>
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
 <div class="doc-dl-asset-stack">
-  {{< download-card title="ESP32-C5-Pico · FPC Flex Antenna Case" badge="FPC Antenna" recommended="true" file="slaprf-case-waveshare-esp32-c5-pico-fpc.3mf" desc="Snap-lid enclosure with an internal bay for a flat IPEX-4 5.8 GHz flex antenna." >}}
-  {{< download-card title="ESP32-C5-Pico · Rigid PCB Antenna Case" badge="PCB Paddle" file="slaprf-case-waveshare-esp32-c5-pico-pcb.3mf" desc="Snap-lid enclosure sized to house a rigid 5.8 GHz PCB dipole paddle antenna internally." >}}
-  {{< download-card title="ESP32-C5-Pico · SMA Whip Antenna Case" badge="SMA Antenna" file="slaprf-case-waveshare-esp32-c5-pico-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external SMA / RP-SMA 5.8 GHz whip antenna." >}}
+  {{< download-card title="ESP32-C5-Pico · PCB Antenna Case" file="slaprf-case-waveshare-esp32-c5-pico-pcb.3mf" desc="Compact snap-lid enclosure for the standard board's built-in onboard PCB trace antenna with zero coax cables." >}}
+  {{< download-card title="ESP32-C5-Pico · FPC Antenna Case" file="slaprf-case-waveshare-esp32-c5-pico-fpc.3mf" desc="Snap-lid enclosure for the -U model with an internal bay for a dual-band IPEX-4 FPC sticker antenna." >}}
+  {{< download-card title="ESP32-C5-Pico · SMA Whip Antenna Case" file="slaprf-case-waveshare-esp32-c5-pico-sma.3mf" desc="Snap-lid enclosure for the -U model with a bulkhead mount for an external dual-band SMA / RP-SMA whip antenna." >}}
 </div>
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 <div class="doc-dl-asset-stack">
-  {{< download-card title="ESP32-C5-WIFI6-KIT · FPC Flex Antenna Case" badge="FPC Antenna" recommended="true" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-fpc.3mf" desc="Snap-lid enclosure with an internal bay for a flat U.FL 5.8 GHz flex antenna." >}}
-  {{< download-card title="ESP32-C5-WIFI6-KIT · Rigid PCB Antenna Case" badge="PCB Paddle" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf" desc="Snap-lid enclosure sized to house a rigid 5.8 GHz PCB dipole paddle antenna internally." >}}
-  {{< download-card title="ESP32-C5-WIFI6-KIT · SMA Whip Antenna Case" badge="SMA Antenna" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf" desc="Snap-lid enclosure with a bulkhead mount for an external SMA / RP-SMA 5.8 GHz whip antenna." >}}
+  {{< download-card title="ESP32-C5-WIFI6-KIT · PCB Antenna Case" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-pcb.3mf" desc="Compact snap-lid enclosure for the standard board's built-in onboard PCB trace antenna with zero coax cables." >}}
+  {{< download-card title="ESP32-C5-WIFI6-KIT · FPC Antenna Case" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-fpc.3mf" desc="Snap-lid enclosure for the -U model with an internal bay for a dual-band U.FL FPC sticker antenna." >}}
+  {{< download-card title="ESP32-C5-WIFI6-KIT · SMA Whip Antenna Case" file="slaprf-case-waveshare-esp32-c5-wifi6-kit-sma.3mf" desc="Snap-lid enclosure for the -U model with a bulkhead mount for an external dual-band SMA / RP-SMA whip antenna." >}}
 </div>
 {{< /board-only >}}
