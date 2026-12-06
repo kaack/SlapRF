@@ -25,7 +25,7 @@ Use **GateCam** in the SlapRF Android app to benchmark your own gate setup with 
 
 ### Enable GateCam
 
-Open **Setup**, scroll to the **GateCam** section, turn on **GateCam optical verification**, and tap **Open GateCam**.
+Open **Settings** (**More -> Settings** on phones), scroll to the **GateCam** section, turn on **GateCam optical verification**, and tap **Open GateCam**.
 
 ### Align & Lock the Gate Line
 
