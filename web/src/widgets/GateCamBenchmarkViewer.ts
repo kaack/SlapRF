@@ -607,6 +607,16 @@ export class GateCamBenchmarkViewer {
       }
     });
 
+    document.addEventListener("click", (e) => {
+      const openMenus = this.cardEl.querySelectorAll<HTMLElement>(".doc-gc-speed-menu:not([hidden])");
+      openMenus.forEach((menu) => {
+        if (!menu.parentElement?.contains(e.target as Node)) {
+          menu.hidden = true;
+          menu.parentElement?.querySelector(".doc-gc-speed-trigger")?.setAttribute("aria-expanded", "false");
+        }
+      });
+    });
+
     this.cardEl.append(header, this.bodyEl);
     this.host.replaceChildren(this.cardEl);
   }
@@ -1469,33 +1479,61 @@ export class GateCamBenchmarkViewer {
         cueGroup.appendChild(rfBtn);
       }
 
-      // Playback Speed Selector
+      // Playback Speed Dropdown
       const speedGroup = document.createElement("div");
-      speedGroup.className = "doc-gc-speed-group";
-      const speedLbl = document.createElement("span");
-      speedLbl.className = "doc-gc-speed-lbl";
-      speedLbl.textContent = "Speed";
-      const speedSeg = document.createElement("div");
-      speedSeg.className = "doc-gc-seg";
+      speedGroup.className = "doc-gc-speed-dropdown";
+
+      const speedTrigger = document.createElement("button");
+      speedTrigger.type = "button";
+      speedTrigger.className = "doc-gc-speed-trigger";
+      speedTrigger.setAttribute("aria-haspopup", "listbox");
+      speedTrigger.setAttribute("aria-expanded", "false");
+      speedTrigger.title = "Playback speed";
+
+      const updateTriggerLabel = () => {
+        speedTrigger.innerHTML = `<span class="doc-gc-speed-prefix">Speed</span><strong>${this.playbackRate}x</strong><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>`;
+      };
+      updateTriggerLabel();
+
+      const speedMenu = document.createElement("div");
+      speedMenu.className = "doc-gc-speed-menu";
+      speedMenu.setAttribute("role", "listbox");
+      speedMenu.hidden = true;
+
+      const closeMenu = () => {
+        speedMenu.hidden = true;
+        speedTrigger.setAttribute("aria-expanded", "false");
+      };
+
       this.speedBtns.clear();
       for (const rate of [0.05, 0.1, 0.25, 0.5, 1]) {
-        const sb = document.createElement("button");
-        sb.type = "button";
-        sb.className =
-          "doc-gc-seg-btn is-compact" + (this.playbackRate === rate ? " is-active" : "");
-        sb.textContent = `${rate}x`;
-        sb.title =
-          rate === 1
-            ? "Real-time speed (1x)"
-            : `${Math.round(1 / rate)}x slow-motion (${rate}x)`;
-        sb.addEventListener("click", () => {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        opt.setAttribute("role", "option");
+        opt.dataset.rate = String(rate);
+        opt.className =
+          "doc-gc-speed-option" + (this.playbackRate === rate ? " is-active" : "");
+        const desc = rate === 1 ? "Real-time" : `${Math.round(1 / rate)}x slow`;
+        opt.innerHTML = `<span class="doc-gc-speed-opt-rate">${rate}x</span><span class="doc-gc-speed-opt-desc">${desc}</span>`;
+        opt.addEventListener("click", (e) => {
+          e.stopPropagation();
           this.playbackRate = rate;
           this.speedBtns.forEach((btn, r) => btn.classList.toggle("is-active", r === rate));
+          updateTriggerLabel();
+          closeMenu();
         });
-        this.speedBtns.set(rate, sb);
-        speedSeg.appendChild(sb);
+        this.speedBtns.set(rate, opt);
+        speedMenu.appendChild(opt);
       }
-      speedGroup.append(speedLbl, speedSeg);
+
+      speedTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const nextOpen = speedMenu.hidden;
+        speedMenu.hidden = !nextOpen;
+        speedTrigger.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+      });
+
+      speedGroup.append(speedTrigger, speedMenu);
 
       transportRow.append(leftTransport, cueGroup, speedGroup);
       playerControls.appendChild(transportRow);

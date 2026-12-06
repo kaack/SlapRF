@@ -242,14 +242,19 @@ describe("GateCamBenchmarkViewer", () => {
       expect(host.textContent || "").toContain("SHA-256 verified (3 files)");
       expect(host.textContent || "").toContain("-0.60 ms");
 
-      // Verify DVR player controls (Play/Pause, speed selector, cue buttons)
+      // Verify DVR player controls (Play/Pause, speed dropdown, cue buttons)
       const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
       expect(playBtn !== null).toBe(true);
       expect(playBtn!.textContent || "").toContain("Play");
-      const speedBtns = Array.from(host.querySelectorAll<HTMLButtonElement>(".doc-gc-speed-group .doc-gc-seg-btn"));
-      expect(speedBtns.map((b) => b.textContent)).toEqual(["0.05x", "0.1x", "0.25x", "0.5x", "1x"]);
-      speedBtns[4].click(); // Select 1x
-      expect(speedBtns[4].classList.contains("is-active")).toBe(true);
+      const speedTrigger = host.querySelector<HTMLButtonElement>(".doc-gc-speed-trigger");
+      expect(speedTrigger !== null).toBe(true);
+      expect(speedTrigger!.textContent || "").toContain("0.1x");
+      speedTrigger!.click();
+      const speedOpts = Array.from(host.querySelectorAll<HTMLButtonElement>(".doc-gc-speed-option"));
+      expect(speedOpts.map((b) => b.dataset.rate)).toEqual(["0.05", "0.1", "0.25", "0.5", "1"]);
+      speedOpts[4].click(); // Select 1x
+      expect(speedOpts[4].classList.contains("is-active")).toBe(true);
+      expect(speedTrigger!.textContent || "").toContain("1x");
     } finally {
       host.remove();
     }

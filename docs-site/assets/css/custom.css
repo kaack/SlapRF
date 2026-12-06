@@ -5283,7 +5283,6 @@ html.dark .doc-gc-svg-dot {
   border-radius: 9px;
   border: 1px solid var(--doc-border);
   background-color: var(--doc-surface);
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   outline: none;
@@ -5304,6 +5303,7 @@ html.dark .doc-gc-svg-dot {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
+  border-radius: 8px 8px 0 0;
   overflow: hidden;
   background-color: #0b0e14;
   border-bottom: 1px solid var(--doc-border);
@@ -5373,6 +5373,7 @@ html.dark .doc-gc-svg-dot {
 
 .doc-gc-dvr-controls {
   padding: 0.58rem 0.72rem 0.68rem;
+  border-radius: 0 0 8px 8px;
   display: flex;
   flex-direction: column;
   gap: 0.52rem;
@@ -5472,24 +5473,32 @@ html.dark .doc-gc-scrub-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
 }
 
-.doc-gc-transport-group,
-.doc-gc-speed-group {
+@media (max-width: 580px) {
+  .doc-gc-transport-row {
+    flex-wrap: wrap;
+  }
+}
+
+.doc-gc-transport-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.32rem;
-  flex-wrap: wrap;
+  gap: 0.3rem;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .doc-gc-play-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.34rem;
+  justify-content: center;
+  gap: 0.32rem;
+  width: 82px;
   height: 27px;
-  padding: 0 0.72rem;
+  padding: 0 0.5rem;
   border-radius: 7px;
   border: 1px solid #2563eb;
   background-color: #2563eb;
@@ -5498,6 +5507,7 @@ html.dark .doc-gc-scrub-thumb {
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .doc-gc-play-btn:hover {
@@ -5590,10 +5600,99 @@ html.dark .doc-gc-ctrl-btn.is-active {
   background-color: #ef4444;
 }
 
-.doc-gc-speed-lbl {
+.doc-gc-speed-dropdown {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.doc-gc-speed-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.32rem;
+  min-width: 102px;
+  height: 27px;
+  padding: 0 0.56rem;
+  border-radius: 7px;
+  border: 1px solid var(--doc-border);
+  background-color: var(--doc-surface-2);
+  color: var(--doc-text-strong);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.doc-gc-speed-trigger:hover {
+  border-color: var(--doc-border-strong);
+}
+
+.doc-gc-speed-prefix {
+  font-family: "Inter", sans-serif;
   font-size: 0.69rem;
   font-weight: 600;
   color: var(--doc-text-muted);
+}
+
+.doc-gc-speed-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  min-width: 148px;
+  padding: 0.28rem;
+  border-radius: 9px;
+  border: 1px solid var(--doc-border-strong);
+  background-color: var(--doc-surface);
+  box-shadow: var(--doc-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 30;
+}
+
+.doc-gc-speed-menu[hidden] {
+  display: none !important;
+}
+
+.doc-gc-speed-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.34rem 0.52rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--doc-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.doc-gc-speed-option:hover {
+  background-color: var(--doc-surface-hover);
+  color: var(--doc-text-strong);
+}
+
+.doc-gc-speed-option.is-active {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+html.dark .doc-gc-speed-option.is-active {
+  background-color: #222936;
+  color: var(--doc-accent);
+}
+
+.doc-gc-speed-opt-rate {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.doc-gc-speed-opt-desc {
+  font-family: "Inter", sans-serif;
+  font-size: 0.67rem;
+  opacity: 0.78;
 }
 
 .doc-gc-rssi-interactive svg {
