@@ -93,6 +93,19 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 - **MultiGP RaceSync**: Import chapters, pilot rosters, and schedules from MultiGP. Send heat results and event standings back to MultiGP.
 - **External Software and APIs**: Stream crossings over the LapRF 8-Way TCP (`:5403`) server, the **[REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/)**, and the **[WebSocket Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/)**.
 
+### Post-Heat RSSI Crossing Editor
+
+Before confirming a heat, open any pilot's recorded `5.8 GHz` RSSI trace to cross out false mid-lap triggers, drop missed passes on unmarked peaks, drag crossing pins onto signal crests, and recalculate splits and standings live:
+
+<div align="center">
+  <a href="https://slaprf.app#gh-dark-mode-only">
+    <img src="docs/slaprf-rssi-editor-2x-dark.gif#gh-dark-mode-only" width="760" alt="SlapRF Post-Heat RSSI Waveform Crossing Editor" />
+  </a>
+  <a href="https://slaprf.app#gh-light-mode-only">
+    <img src="docs/slaprf-rssi-editor-2x-light.gif#gh-light-mode-only" width="760" alt="SlapRF Post-Heat RSSI Waveform Crossing Editor" />
+  </a>
+</div>
+
 ---
 
 ## Timing Accuracy (240 FPS GateCam)

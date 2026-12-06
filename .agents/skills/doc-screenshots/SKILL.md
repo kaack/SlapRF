@@ -56,17 +56,21 @@ python3 .agents/skills/doc-screenshots/scripts/render_gatecam_reading_guide.py
 
 ### Regenerate the Animated `README.md` Showcase GIFs
 
-All three Dark/Light `README.md` GIF pairs are generated deterministically at `2x` Retina and encoded with two-pass `ffmpeg` (`palettegen` + `paletteuse`), staying well below GitHub Camo's `10 MB` image proxy limit:
+All four Dark/Light `README.md` GIF pairs are generated deterministically at `2x` Retina and encoded with two-pass `ffmpeg` (`palettegen` + `paletteuse`), staying well below GitHub Camo's `10 MB` image proxy limit:
 
 1. **Live `50 Hz` Multi-Gate RSSI Scope** (`docs/slaprf-signals-2x-{dark,light}.gif`):
    ```bash
    go run .agents/skills/doc-screenshots/scripts/render_practice_signals_gif.go
    ```
-2. **240 FPS GateCam Optical Verification** (`docs/slaprf-gatecam-2x-{dark,light}.gif`, `24 FPS` = exact `0.1x` slow-motion of `240 FPS`):
+2. **Post-Heat RSSI Crossing Editor** (`docs/slaprf-rssi-editor-2x-{dark,light}.gif`, invalidating a false mid-lap trigger, adding a missed pass, dragging onto the `5.8 GHz` crest, and saving):
+   ```bash
+   go run .agents/skills/doc-screenshots/scripts/render_rssi_editor_gif.go
+   ```
+3. **240 FPS GateCam Optical Verification** (`docs/slaprf-gatecam-2x-{dark,light}.gif`, `24 FPS` = exact `0.1x` slow-motion of `240 FPS`):
    ```bash
    go run .agents/skills/doc-screenshots/scripts/render_gatecam_gif.go
    ```
-3. **Interactive 3D Snap-Case Viewer** (`docs/slaprf-case-3d-2x-{dark,light}.gif`, frame-accurate `360°` WebGL2 turntable across `Open`, `Closed`, and `X-ray`):
+4. **Interactive 3D Snap-Case Viewer** (`docs/slaprf-case-3d-2x-{dark,light}.gif`, frame-accurate `360°` WebGL2 turntable across `Open`, `Closed`, and `X-ray`):
    ```bash
    go run .agents/skills/doc-screenshots/scripts/render_case_3d_gif.go
    ```
