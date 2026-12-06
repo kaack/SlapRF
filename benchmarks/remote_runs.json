@@ -1,7 +1,23 @@
 [
   {
+    "file": "2026-12-06-indoor-tinywhoop-usb-run2-240fps.zip",
+    "label": "Indoor Tiny Whoop · USB #2 (240 FPS · 9 Laps)",
+    "src": "https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks/resolve/main/runs/2026-12-06-indoor-tinywhoop-usb-run2-240fps.zip",
+    "fps": 240,
+    "validPasses": 10,
+    "lapCount": 9,
+    "meanLapDeltaMs": 2.84,
+    "stdLapDeltaMs": 25.48,
+    "p95AbsLapDeltaMs": 52.16,
+    "maxAbsLapDeltaMs": 52.16,
+    "meanBiasMs": 12.05,
+    "stdBiasMs": 16.85,
+    "releaseTag": "v0.1.4",
+    "timerLabel": "XIAO ESP32-C5 (USB)"
+  },
+  {
     "file": "2026-12-06-indoor-tinywhoop-usb-240fps.zip",
-    "label": "Indoor Tiny Whoop · USB (240 FPS)",
+    "label": "Indoor Tiny Whoop · USB #1 (240 FPS · 5 Laps)",
     "src": "https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks/resolve/main/runs/2026-12-06-indoor-tinywhoop-usb-240fps.zip",
     "fps": 240,
     "validPasses": 6,
