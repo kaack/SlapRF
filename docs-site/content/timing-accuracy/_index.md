@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-High-speed `240 FPS` optical gate-camera lap benchmarks and verification methodology for SlapRF `5.8 GHz` gate timers.
+SlapRF times laps using the drone's `5.8 GHz` video signal alone. This section documents optional `240 FPS` high-speed camera benchmarks (**GateCam**) that measure how closely those RF crossings match the physical gate plane.
 
 {{< cards >}}
   {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}

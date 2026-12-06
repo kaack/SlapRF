@@ -6,7 +6,7 @@ aliases:
   - /hardware/timing-accuracy/
 ---
 
-SlapRF verifies `5.8 GHz` RF lap timing against `240 FPS` high-speed gate-plane video during live flight sessions. Each pass compares the timer's RF crossing timestamp against the camera frame where the drone crosses the physical Start/Finish gate plane.
+During normal practice and racing, SlapRF times laps purely from the drone's `5.8 GHz` video transmitter signal with no camera required. To verify how closely those RF crossings match the physical gate plane, **GateCam** pairs the timer with a `240 FPS` high-speed camera aimed edge-on across the Start/Finish gate and compares each RF crossing timestamp against the exact visual crossing frame.
 
 {{< themed-image light="/images/gatecam-setup.jpg" dark="/images/gatecam-setup-dark.jpg" alt="GateCam 240 FPS Optical Verification Setup" >}}
 
