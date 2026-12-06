@@ -1125,20 +1125,20 @@ export class GateCamView extends Component {
               : ""
           }
 
-          <line id="gc-tl-playhead" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke="rgba(255, 255, 255, 0.9)" stroke-width="1.5" />
+          <line id="gc-tl-playhead" class="gc-tl-playhead-line" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke-width="1.5" />
 
           ${
             xRF >= padL && xRF <= padL + plotW
-              ? `<circle cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.6" />`
+              ? `<circle class="gc-tl-marker-dot" cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" fill="#fbbf24" stroke-width="1.6" />`
               : ""
           }
           ${
             xCam !== null && yCam !== null && xCam >= padL && xCam <= padL + plotW
-              ? `<circle cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.8" fill="#34d399" stroke="#0c0e12" stroke-width="1.6" />`
+              ? `<circle class="gc-tl-marker-dot" cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.8" fill="#34d399" stroke-width="1.6" />`
               : ""
           }
 
-          <circle id="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" fill="#0c0e12" stroke="#ffffff" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
+          <circle id="gc-tl-playhead-dot" class="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
         </g>
 
         <text x="${padL}" y="${H - 3}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(minRel)}</text>
@@ -1321,7 +1321,7 @@ export class GateCamView extends Component {
             <div class="gc-vf-bar is-top gc-review-top-bar">
               <div class="gc-review-title">
                 <strong>#${p.passId} ${esc(p.callsign)}</strong>
-                <span class="mono" style="color:rgba(243,245,248,0.62);font-size:11.5px;">· ${roleShort}</span>
+                <span class="gc-review-sub mono">· ${roleShort}</span>
               </div>
               ${this.renderBadge(p.status, p.confidence)}
             </div>
