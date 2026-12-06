@@ -34,13 +34,14 @@ type slaprfClient struct {
 	onCrossing func(ev domain.GateCrossingEvent)
 	onStatus   func()
 
-	mu           sync.RWMutex
-	cfg          LinkConfig
-	syncSt       SyncStatus
-	gateToTimer  map[uint8]uint8
-	startTimerID uint8
-	rssiRing     map[string][]rssiPoint // key: "timerId:slotIndex"
-	latestRSSI   [domain.MaxPilotSlots]float32
+	mu             sync.RWMutex
+	cfg            LinkConfig
+	syncSt         SyncStatus
+	gateToTimer    map[uint8]uint8
+	startTimerID   uint8
+	pilotSlotAtPos []int // telemetry array index s -> PilotSlot.SlotIndex
+	rssiRing       map[string][]rssiPoint // key: "timerId:slotIndex"
+	latestRSSI     [domain.MaxPilotPoolSize]float32
 
 	reconnCh chan struct{}
 	stopCh   chan struct{}
@@ -108,7 +109,7 @@ func (c *slaprfClient) Status() SyncStatus {
 		cp.Pilots = append([]PilotChannelInfo(nil), c.syncSt.Pilots...)
 		var live []SlotRSSI
 		for _, p := range cp.Pilots {
-			if p.SlotIndex >= 1 && p.SlotIndex <= domain.MaxPilotSlots {
+			if p.SlotIndex >= 1 && p.SlotIndex <= domain.MaxPilotPoolSize {
 				dbm := c.latestRSSI[p.SlotIndex-1]
 				if dbm > -118 && dbm < 0 {
 					live = append(live, SlotRSSI{
@@ -479,8 +480,10 @@ func (c *slaprfClient) applyGatesLocked(gates []domain.TrackGate) {
 }
 
 func (c *slaprfClient) applyPilotsLocked(pilots []domain.PilotSlot) {
+	posMap := make([]int, len(pilots))
 	out := make([]PilotChannelInfo, 0, len(pilots))
-	for _, p := range pilots {
+	for i, p := range pilots {
+		posMap[i] = p.SlotIndex
 		if !p.Enabled && p.FrequencyMHz == 0 && strings.TrimSpace(p.Callsign) == "" {
 			continue
 		}
@@ -491,6 +494,7 @@ func (c *slaprfClient) applyPilotsLocked(pilots []domain.PilotSlot) {
 			Color:        p.Color,
 		})
 	}
+	c.pilotSlotAtPos = posMap
 	c.syncSt.Pilots = out
 }
 
@@ -512,16 +516,20 @@ func (c *slaprfClient) ingestBinaryTelemetry(b []byte) {
 		timerID := b[o]
 		tsUs := uint64(math.Float64frombits(binary.LittleEndian.Uint64(b[o+8 : o+16])))
 		maxSlots := rssiCount
-		if maxSlots > domain.MaxPilotSlots {
-			maxSlots = domain.MaxPilotSlots
+		if maxSlots > domain.MaxPilotPoolSize {
+			maxSlots = domain.MaxPilotPoolSize
 		}
 		for s := 0; s < maxSlots; s++ {
 			dbm := math.Float32frombits(binary.LittleEndian.Uint32(b[o+20+4*s : o+24+4*s]))
 			if dbm > -119 && dbm < 0 {
-				if c.startTimerID == 0 || timerID == c.startTimerID {
-					c.latestRSSI[s] = dbm
+				slotIdx := s + 1
+				if s < len(c.pilotSlotAtPos) && c.pilotSlotAtPos[s] > 0 {
+					slotIdx = c.pilotSlotAtPos[s]
 				}
-				key := fmt.Sprintf("%d:%d", timerID, s+1)
+				if (c.startTimerID == 0 || timerID == c.startTimerID) && slotIdx >= 1 && slotIdx <= domain.MaxPilotPoolSize {
+					c.latestRSSI[slotIdx-1] = dbm
+				}
+				key := fmt.Sprintf("%d:%d", timerID, slotIdx)
 				ring := append(c.rssiRing[key], rssiPoint{tsUs: tsUs, dbm: dbm})
 				if len(ring) > 640 {
 					cutoff := tsUs - rssiRingDurationUs

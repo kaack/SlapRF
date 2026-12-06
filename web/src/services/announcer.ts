@@ -260,6 +260,7 @@ export class Announcer {
     setWakeLockEnabled(this.prefs.keepScreenAwake !== false);
     this.piper = new PiperNeuralTts(() => {
       this.maybeAutoPromoteToFola();
+      this.warmActivePilotNames();
       this.notify();
     });
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -339,6 +340,7 @@ export class Announcer {
         } else {
           this.scheduleTimingConnCheck();
         }
+        this.warmActivePilotNames();
         this.notify();
       })
     );
@@ -432,6 +434,29 @@ export class Announcer {
 
   public piperVoices(): PiperVoiceDescriptor[] {
     return PIPER_VOICES;
+  }
+
+  /**
+   * Pre-synthesizes active pilot callsigns once into `PiperNeuralTts`'s clause cache so lap
+   * callouts ("<PilotName>, <LapTime>") start playing the cached pilot name in ~0 ms and only
+   * synthesize the numeric lap time on each pass.
+   */
+  public warmActivePilotNames(): void {
+    if (this.stopped || !this.prefs.enabled) return;
+    const activeURI = this.activeVoiceURI();
+    if (!isPiperVoiceURI(activeURI) || !this.piper.isVoiceLoaded(activeURI)) {
+      return;
+    }
+    const names = new Set<string>();
+    for (const p of this.store.pilots) {
+      if (!p.enabled && (p.channel ?? 0) <= 0) continue;
+      const clean = spokenName(p.callsign, p.phoneticName);
+      if (clean) {
+        names.add(clean);
+      }
+    }
+    if (names.size === 0) return;
+    void this.piper.warmPhrases([...names], activeURI, this.prefs.rate, true).catch(() => undefined);
   }
 
   private maybeAutoPromoteToFola(): void {
@@ -624,8 +649,12 @@ export class Announcer {
     }
     const activeURI = this.activeVoiceURI();
     if (isPiperVoiceURI(activeURI) && (this.prefs.enabled || next.voiceURI !== undefined)) {
-      void this.piper.preloadVoice(activeURI).catch(() => undefined);
+      void this.piper
+        .preloadVoice(activeURI)
+        .then(() => this.warmActivePilotNames())
+        .catch(() => undefined);
     }
+    this.warmActivePilotNames();
     if (!wasEnabled && this.prefs.enabled) {
       if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
         this.wakeAudio();

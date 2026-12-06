@@ -738,7 +738,11 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 		if sp.SlotIndex < 1 || sp.SlotIndex > domain.MaxPilotPoolSize || sp.Channel == 0 {
 			continue
 		}
-		r := rawRSSI[sp.SlotIndex-1]
+		pos := e.pilotPosLocked(sp.SlotIndex)
+		if pos < 0 || pos >= len(rawRSSI) {
+			continue
+		}
+		r := rawRSSI[pos]
 		slots = append(slots, uint8(sp.SlotIndex))
 		rssis = append(rssis, r)
 		if r > -120.0 {

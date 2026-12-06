@@ -15,6 +15,7 @@ import {
   normalizeVoiceFolderUrl,
   ORUS_PIPER_VOICE_URI,
   PIPER_VOICES,
+  PiperNeuralTts,
   prepareTextForPiper,
   readPreviewVoiceQuery,
   resolvePiperVoiceUrls,
@@ -1732,6 +1733,93 @@ You must not use this voice model inside SlapRF at any commercial event without 
     } finally {
       ann.stop();
     }
+  });
+
+  it("PiperNeuralTts caches pilot name clauses once and streams Clause 0 before Clause 1 finishes synthesizing", async () => {
+    const piper = new PiperNeuralTts(() => {});
+    const synthesizedClauses: string[] = [];
+    let resolveNumericClause: (() => void) | null = null;
+
+    // Stub internal voice session + Worker call so we measure exact per-clause synthesis & playback ordering
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pAny = piper as any;
+    pAny.ensureVoiceSession = async () => ({
+      voiceId: "en_US-slaprf_orus-medium",
+      config: { audio: { sample_rate: 22050 }, espeak: { voice: "en-us" }, inference: { noise_scale: 0.667, length_scale: 1, noise_w: 0.8 } },
+    });
+    pAny.worker = {} as Worker;
+    pAny.workerBroken = false;
+    pAny.callWorker = (payload: { normalizedText: string }) => {
+      synthesizedClauses.push(payload.normalizedText);
+      const makeSamples = () => {
+        const buf = new Float32Array(4410); // 200 ms @ 22050 Hz
+        buf.fill(0.15);
+        return { sampleRate: 22050, pcmBuffer: buf.buffer };
+      };
+      if (/\d/.test(payload.normalizedText) && !resolveNumericClause) {
+        return new Promise((resolve) => {
+          resolveNumericClause = () => resolve(makeSamples());
+        });
+      }
+      return Promise.resolve(makeSamples());
+    };
+
+    // 1. Pre-warm pilot name once (warms both "OneEye," continuation and "OneEye." standalone prosody)
+    await piper.warmPhrases(["OneEye"], ORUS_PIPER_VOICE_URI, 1.0);
+    expect(piper.isPhraseCached("OneEye", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
+    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye."]);
+
+    // 2. Speak "OneEye, 7.82" while numeric clause synthesis is still pending:
+    //    Clause 0 ("OneEye,") must start playing immediately BEFORE resolveNumericClause() fires!
+    const startedSources: Array<{ onended?: (() => void) | null }> = [];
+    const fakeCtx = {
+      currentTime: 1.0,
+      state: "running",
+      destination: {},
+      resume: async () => {},
+      createGain: () => ({ gain: { value: 1 }, connect: (n: unknown) => n }),
+      createBuffer: (_ch: number, len: number, sr: number) => {
+        const data = new Float32Array(len);
+        return { length: len, sampleRate: sr, duration: len / sr, getChannelData: () => data };
+      },
+      createBufferSource: () => {
+        const src: { buffer: unknown; onended: (() => void) | null; connect: (n: unknown) => unknown; start: () => void; stop: () => void; disconnect: () => void } = {
+          buffer: null,
+          onended: null,
+          connect: (n: unknown) => n,
+          start: () => {
+            startedSources.push(src);
+          },
+          stop: () => {},
+          disconnect: () => {},
+        };
+        return src;
+      },
+    } as unknown as AudioContext;
+
+    const speakDone = piper.speak("OneEye, 7.82", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
+    await new Promise((r) => window.setTimeout(r, 15));
+
+    // Pilot name ("OneEye,") is ALREADY playing on AudioContext while "7.82." hasn't even resolved yet,
+    // and "OneEye," was served from RAM cache with zero re-synthesis!
+    expect(startedSources.length).toBe(1);
+    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82."]);
+
+    // Finish synthesizing "7.82." -> schedules Clause 1 seamlessly
+    expect(resolveNumericClause).not.toBeNull();
+    resolveNumericClause!();
+    await new Promise((r) => window.setTimeout(r, 15));
+    expect(startedSources.length).toBe(2);
+    startedSources[0]!.onended?.();
+    startedSources[1]!.onended?.();
+    await speakDone;
+
+    // 3. Second lap ("OneEye, 7.64") STILL reuses cached "OneEye," and only synthesizes "7.64."!
+    const p2 = piper.speak("OneEye, 7.64", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
+    await new Promise((r) => window.setTimeout(r, 15));
+    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82.", "7.64."]);
+    startedSources[startedSources.length - 1]!.onended?.();
+    await p2;
   });
 });
 

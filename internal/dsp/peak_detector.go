@@ -373,25 +373,33 @@ func (d *ChannelDetector) ProcessSample(
 		d.peakTimestampUs = medCenterTs
 	}
 
-	// 4. Check gate exit (dual-threshold Schmitt hysteresis + fast post-peak departure):
-	// On compact tracks a drone can stay above exitThreshold for 1.5-2.2 s while cruising to the
-	// next gate. Once a genuine pass crest has turned over and dropped >= 6.0 dB on the median
-	// curve (>= 4.2 dB smoothed) >= 260 ms past closest approach, confirm immediately so the
-	// crossing marker and announcer fire in real time while `awaitingRearm` guards the departure tail.
+	// 4. Check gate exit / post-peak turnover confirmation:
+	// Once `s >= enterThresholdDbm` has opened the gate window and a genuine pass crest has turned
+	// over, confirm immediately (~180-220 ms post-peak) rather than waiting 1-2 s to decay all the
+	// way down to `exitThresholdDbm`. `awaitingRearm` holds Schmitt hysteresis until `effectiveExit`
+	// is crossed so the departure tail cannot re-trigger and late room reflections cannot shift t_RF.
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
 	if !exited && enterThresholdDbm < 0 &&
-		d.peakRSSI >= enterThresholdDbm+5.0 &&
-		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.0 || d.peakRSSI >= enterThresholdDbm+10.0) &&
-		timestampUs >= d.enterTimeUs+240_000 &&
-		medCenterTs >= d.peakTimestampUs+260_000 &&
-		(d.peakRSSI-medVal) >= 6.0 &&
-		(d.peakRSSI-s) >= 4.2 &&
+		d.peakRSSI >= enterThresholdDbm+3.5 &&
+		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.0 || d.peakRSSI >= enterThresholdDbm+8.5) &&
+		timestampUs >= d.enterTimeUs+180_000 &&
+		medCenterTs >= d.peakTimestampUs+180_000 &&
+		(d.peakRSSI-medVal) >= 4.5 &&
+		(d.peakRSSI-s) >= 3.0 &&
 		medVal <= d.prevMedVal+0.25 &&
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
-	if !exited && s <= enterThresholdDbm-3.0 && (d.peakRSSI-s) >= 10.0 && medCenterTs >= d.peakTimestampUs+500_000 {
+	if !exited && enterThresholdDbm < 0 &&
+		medVal <= enterThresholdDbm-3.0 &&
+		s <= enterThresholdDbm-1.5 &&
+		(d.peakRSSI-medVal) >= 4.0 &&
+		(d.peakRSSI-s) >= 2.5 &&
+		timestampUs >= d.enterTimeUs+180_000 &&
+		medCenterTs >= d.peakTimestampUs+180_000 &&
+		medVal <= d.prevMedVal+0.25 &&
+		!d.hasAbruptStepUp() {
 		exited = true
 	}
 	if !exited && timestampUs-d.enterTimeUs > 8_000_000 &&

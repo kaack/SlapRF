@@ -367,6 +367,10 @@ func (e *Engine) checkSpikeRejectionLocked(
 				)
 			}
 			minEnterAreaDbSec := math.Max(0.18, minCrossingSec*1.5)
+			minFullAreaForShallow := math.Max(2.2, minCrossingSec*18.0)
+			if ev.PassAreaDbSec >= minFullAreaForShallow && ev.HoldMs >= math.Max(220.0, minHoldMs*1.8) {
+				minEnterAreaDbSec = math.Max(0.08, minCrossingSec*0.65)
+			}
 			if aboveEnterArea < minEnterAreaDbSec {
 				return fmt.Sprintf(
 					"Shallow %.2f dB*s jitter near threshold at %s (%.1f dBm, min %.2f dB*s above enter)",

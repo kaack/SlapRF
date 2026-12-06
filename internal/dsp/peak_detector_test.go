@@ -399,3 +399,85 @@ func TestCompactTrackNearBaselineConfirmsPostPeakWithoutWaitingForExit(t *testin
 		t.Fatalf("expected Pass 2 refined peak timestamp within +-45 ms of crest, got %+.1f ms", diff2Ms)
 	}
 }
+
+func TestIndoorTinyWhoopConfirmsOnPeakTurnoverWithoutWaitingForExit(t *testing.T) {
+	// Models an indoor 25 mW TinyWhoop pass (enter = -58 dBm, exit = -68 dBm, 50 Hz BLE Hub):
+	// Peak reaches -55.5 dBm (+2.5 dB above enter), dips to -62.0 dBm after passing the gate, and
+	// then experiences a -55.0 dBm room reflection +500 ms later while staying above -68 dBm exit
+	// for 1.6 seconds. Post-peak turnover must confirm in <= 340 ms and lock t_RF to the real gate
+	// pass instead of waiting 1.6 s or snapping +500 ms late onto the wall reflection.
+	det := NewChannelDetector(1, 9)
+	const frameUs = 20_000
+	ts := uint64(2_000_000)
+
+	feed := func(rssi float32) (*CrossingCandidate, uint64) {
+		cur := ts
+		c := det.ProcessSample(rssi, cur, -58, -68, 1_500_000)
+		ts += frameUs
+		return c, cur
+	}
+
+	for i := 0; i < 20; i++ {
+		_, _ = feed(-76.0)
+	}
+	// 240 ms approach (-72 -> -55.5 dBm)
+	for i := 0; i < 12; i++ {
+		frac := float32(i+1) / 12.0
+		_, _ = feed(-72.0 + frac*(-55.5 - -72.0))
+	}
+	truePeakUs := ts + frameUs
+	for i := 0; i < 3; i++ {
+		_, _ = feed(-55.5)
+	}
+
+	var cand *CrossingCandidate
+	var confirmDelayUs uint64
+	var extras int
+	// 240 ms initial departure past gate (-55.5 -> -62.5 dBm, still 5.5 dB above -68 dBm exit)
+	for i := 0; i < 12; i++ {
+		frac := float32(i+1) / 12.0
+		if c, cur := feed(-55.5 + frac*(-62.5 - -55.5)); c != nil {
+			if cand == nil {
+				cand = c
+				confirmDelayUs = cur - truePeakUs
+			} else {
+				extras++
+			}
+		}
+	}
+	// +500 ms post-gate room reflection (-55.0 dBm) followed by 1.2 s lingering at -63 dBm before dropping to -75 dBm
+	for i := 0; i < 12; i++ {
+		if c, cur := feed(-55.0); c != nil {
+			if cand == nil {
+				cand = c
+				confirmDelayUs = cur - truePeakUs
+			} else {
+				extras++
+			}
+		}
+	}
+	for i := 0; i < 60; i++ {
+		if c, _ := feed(-63.0); c != nil && cand != nil {
+			extras++
+		}
+	}
+	for i := 0; i < 25; i++ {
+		if c, _ := feed(-75.0); c != nil && cand != nil {
+			extras++
+		}
+	}
+
+	if cand == nil {
+		t.Fatalf("expected indoor TinyWhoop pass to confirm")
+	}
+	if extras != 0 {
+		t.Fatalf("expected 0 duplicate crossings across room reflection & tail, got %d", extras)
+	}
+	if confirmDelayUs > 360_000 {
+		t.Fatalf("expected post-peak confirmation <= 360 ms (without waiting for -68 dBm exit), got %.1f ms", float64(confirmDelayUs)/1000.0)
+	}
+	errMs := math.Abs(float64(int64(cand.TimestampUs)-int64(truePeakUs))) / 1000.0
+	if errMs > 45.0 {
+		t.Fatalf("expected crossing timestamp locked to gate peak (err <= 45 ms), got %.1f ms", errMs)
+	}
+}

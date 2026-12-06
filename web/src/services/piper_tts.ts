@@ -801,8 +801,11 @@ export class PiperNeuralTts {
   private readonly cachedVoices = new Set<string>();
   private readonly downloadProgress = new Map<string, number>();
   private readonly audioCache = new Map<string, AudioBuffer>();
+  private readonly clauseCache = new Map<string, { pcm: Float32Array; sampleRate: number }>();
   private readonly memoryBlobs = new Map<string, Blob>();
-  private activeSource: AudioBufferSourceNode | null = null;
+  private activeSources: AudioBufferSourceNode[] = [];
+  private speakSeq = 0;
+  private stopCurrentWait: (() => void) | null = null;
   private readonly onStatusChange: () => void;
 
   constructor(onStatusChange: () => void) {
@@ -869,23 +872,84 @@ export class PiperNeuralTts {
     await this.ensureVoiceSession(desc);
   }
 
+  /**
+   * Pre-synthesizes static pilot callsigns / phrases once into `clauseCache` so lap callouts
+   * ("<PilotName>, <LapTime>") start playing the cached pilot name in ~0 ms while synthesizing
+   * only the numeric lap time in parallel.
+   */
+  public async warmPhrases(
+    phrases: string[],
+    uri: string,
+    rate = 1.0,
+    onlyIfSessionLoaded = false
+  ): Promise<void> {
+    if (!phrases || phrases.length === 0) return;
+    const desc = getPiperVoice(uri);
+    if (onlyIfSessionLoaded && !this.voiceSessions.has(desc.voiceId)) {
+      return;
+    }
+    const clampedRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
+    const loaded = await this.ensureVoiceSession(desc);
+    for (const raw of phrases) {
+      const clean = (raw ?? "").trim();
+      if (!clean) continue;
+      const normalized = prepareTextForPiper(clean);
+      const clauses = splitPiperClauses(normalized, clampedRate);
+      if (clauses.length === 0) {
+        await this.synthesizeSingleClausePcm(normalized, desc, loaded, clampedRate);
+      } else if (clauses.length === 1) {
+        // Warm both continuation prosody ("OneEye," before lap times) and terminal prosody ("OneEye." on start pass)
+        const base = clauses[0].text.replace(/[.!?,]+$/, "");
+        await this.synthesizeSingleClausePcm(`${base},`, desc, loaded, clampedRate);
+        await this.synthesizeSingleClausePcm(`${base}.`, desc, loaded, clampedRate);
+      } else {
+        for (const c of clauses) {
+          await this.synthesizeSingleClausePcm(c.text, desc, loaded, clampedRate);
+        }
+      }
+    }
+  }
+
+  /** Reports whether every spoken clause of `phrase` is already cached in RAM for `(uri, rate)`. */
+  public isPhraseCached(phrase: string, uri: string, rate = 1.0): boolean {
+    const clean = (phrase ?? "").trim();
+    if (!clean) return false;
+    const desc = getPiperVoice(uri);
+    const clampedRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
+    const normalized = prepareTextForPiper(clean);
+    const clauses = splitPiperClauses(normalized, clampedRate);
+    if (clauses.length === 0) {
+      return this.clauseCache.has(`${desc.voiceId}:${clampedRate.toFixed(2)}:${normalized}`);
+    }
+    return clauses.every((c) =>
+      this.clauseCache.has(`${desc.voiceId}:${clampedRate.toFixed(2)}:${c.text}`)
+    );
+  }
+
   /** Stops any currently playing neural utterance immediately. */
   public stop(): void {
-    if (this.activeSource) {
+    this.speakSeq++;
+    const sources = this.activeSources.splice(0, this.activeSources.length);
+    for (const src of sources) {
       try {
-        this.activeSource.onended = null;
-        this.activeSource.stop();
-        this.activeSource.disconnect();
+        src.onended = null;
+        src.stop();
+        src.disconnect();
       } catch {
         // Ignore if already stopped
       }
-      this.activeSource = null;
+    }
+    if (this.stopCurrentWait) {
+      const fn = this.stopCurrentWait;
+      this.stopCurrentWait = null;
+      fn();
     }
   }
 
   /**
    * Synthesizes `text` using the specified Piper voice and plays it through `ctx`.
-   * Resolves when playback finishes (or is stopped).
+   * For multi-clause callouts (e.g. `"OneEye, 7.79"`), Clause 0 (`"OneEye"`, pre-cached in RAM)
+   * begins playing immediately while Clause 1 (`"7.79"`) synthesizes concurrently in the Worker.
    */
   public async speak(
     text: string,
@@ -901,32 +965,163 @@ export class PiperNeuralTts {
     const normalizedText = prepareTextForPiper(text);
     const cacheKey = `${desc.voiceId}:${clampedRate.toFixed(2)}:${normalizedText}`;
 
-    let audioBuffer = this.audioCache.get(cacheKey);
-    if (!audioBuffer) {
-      const { pcm, sampleRate } = await this.synthesizePcm(normalizedText, desc, clampedRate);
-      audioBuffer = ctx.createBuffer(1, pcm.length, sampleRate);
-      audioBuffer.getChannelData(0).set(pcm);
-      this.setCache(cacheKey, audioBuffer);
+    const fullCached = this.audioCache.get(cacheKey);
+    if (fullCached) {
+      if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
+        return;
+      }
+      await ctx.resume().catch(() => undefined);
+      return this.playSingleBuffer(fullCached, volume, ctx);
     }
 
+    const clauses = splitPiperClauses(normalizedText, clampedRate);
+    if (clauses.length <= 1) {
+      const { pcm, sampleRate } = await this.synthesizePcm(normalizedText, desc, clampedRate);
+      const audioBuffer = ctx.createBuffer(1, pcm.length, sampleRate);
+      audioBuffer.getChannelData(0).set(pcm);
+      this.setCache(cacheKey, audioBuffer);
+      if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
+        return;
+      }
+      await ctx.resume().catch(() => undefined);
+      return this.playSingleBuffer(audioBuffer, volume, ctx);
+    }
+
+    // Multi-clause streaming path: start Clause 0 (cached pilot name) immediately while
+    // synthesizing Clause 1..N (numeric lap time) concurrently!
+    const loaded = await this.ensureVoiceSession(desc);
+    const firstRaw = await this.synthesizeSingleClausePcm(
+      clauses[0].text,
+      desc,
+      loaded,
+      clampedRate
+    );
     if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
       return;
     }
 
+    // Launch sequential synthesis of remaining clauses immediately so the Worker runs while Clause 0 plays!
+    const restPromises: Array<Promise<{ pcm: Float32Array; sampleRate: number }>> = [];
+    let chain: Promise<unknown> = Promise.resolve();
+    for (let i = 1; i < clauses.length; i++) {
+      const clauseText = clauses[i].text;
+      const p = chain.then(() =>
+        this.synthesizeSingleClausePcm(clauseText, desc, loaded, clampedRate)
+      );
+      restPromises.push(p);
+      chain = p.catch(() => undefined);
+    }
+
     await ctx.resume().catch(() => undefined);
+    this.stop();
+    const mySeq = ++this.speakSeq;
+    const clampedVol = Math.max(0, Math.min(1, volume));
+
     return new Promise<void>((resolve) => {
-      this.stop();
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      source.buffer = audioBuffer!;
-      gain.gain.value = Math.max(0, Math.min(1, volume));
-      source.connect(gain).connect(ctx.destination);
-      this.activeSource = source;
-      source.onended = () => {
-        if (this.activeSource === source) {
-          this.activeSource = null;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (this.stopCurrentWait === finish) {
+          this.stopCurrentWait = null;
         }
         resolve();
+      };
+      this.stopCurrentWait = finish;
+
+      const scheduleClauseBuffer = (
+        pcmChunk: Float32Array,
+        sr: number,
+        startAtSec: number | undefined,
+        isLast: boolean
+      ): number => {
+        const buf = ctx.createBuffer(1, pcmChunk.length, sr);
+        buf.getChannelData(0).set(pcmChunk);
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buf;
+        gain.gain.value = clampedVol;
+        source.connect(gain).connect(ctx.destination);
+        this.activeSources.push(source);
+        source.onended = () => {
+          const idx = this.activeSources.indexOf(source);
+          if (idx >= 0) this.activeSources.splice(idx, 1);
+          if (isLast && this.speakSeq === mySeq) {
+            finish();
+          }
+        };
+        const nowSec = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
+        const actualStart = startAtSec !== undefined ? Math.max(nowSec + 0.005, startAtSec) : nowSec;
+        if (startAtSec !== undefined && source.start.length >= 1) {
+          source.start(actualStart);
+        } else {
+          source.start();
+        }
+        const durSec = typeof buf.duration === "number" && buf.duration > 0 ? buf.duration : pcmChunk.length / sr;
+        return actualStart + durSec;
+      };
+
+      const firstTrimmed = trimPiperClauseEdges(firstRaw.pcm, firstRaw.sampleRate, false, true);
+      const end0Sec = scheduleClauseBuffer(firstTrimmed, firstRaw.sampleRate, undefined, false);
+      const netPause0Sec = Math.max(0, (clauses[0].pauseAfterMs - 48) / 1000);
+      let nextStartSec = end0Sec + netPause0Sec;
+
+      void (async () => {
+        for (let i = 1; i < clauses.length; i++) {
+          const res = await restPromises[i - 1];
+          if (this.speakSeq !== mySeq || settled) return;
+          const isFinal = i === clauses.length - 1;
+          let trimmed = trimPiperClauseEdges(res.pcm, res.sampleRate, true, !isFinal);
+          if (isFinal) {
+            const tailPad = Math.round(res.sampleRate * 0.025);
+            const padded = new Float32Array(trimmed.length + tailPad);
+            padded.set(trimmed, 0);
+            trimmed = padded;
+          }
+          const endISec = scheduleClauseBuffer(trimmed, res.sampleRate, nextStartSec, isFinal);
+          if (!isFinal) {
+            const netPauseSec = Math.max(0, (clauses[i].pauseAfterMs - 48) / 1000);
+            nextStartSec = endISec + netPauseSec;
+          }
+        }
+      })().catch(() => {
+        if (this.speakSeq === mySeq) {
+          finish();
+        }
+      });
+    });
+  }
+
+  private playSingleBuffer(
+    audioBuffer: AudioBuffer,
+    volume: number,
+    ctx: AudioContext
+  ): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.stop();
+      const mySeq = ++this.speakSeq;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (this.stopCurrentWait === finish) {
+          this.stopCurrentWait = null;
+        }
+        resolve();
+      };
+      this.stopCurrentWait = finish;
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = audioBuffer;
+      gain.gain.value = Math.max(0, Math.min(1, volume));
+      source.connect(gain).connect(ctx.destination);
+      this.activeSources.push(source);
+      source.onended = () => {
+        const idx = this.activeSources.indexOf(source);
+        if (idx >= 0) this.activeSources.splice(idx, 1);
+        if (this.speakSeq === mySeq) {
+          finish();
+        }
       };
       source.start();
     });
@@ -1000,12 +1195,32 @@ export class PiperNeuralTts {
     });
   }
 
+  private setClauseCache(key: string, entry: { pcm: Float32Array; sampleRate: number }): void {
+    const MAX_CLAUSE_CACHE_ENTRIES = 256;
+    if (this.clauseCache.has(key)) {
+      this.clauseCache.delete(key);
+    } else if (this.clauseCache.size >= MAX_CLAUSE_CACHE_ENTRIES) {
+      const oldest = this.clauseCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.clauseCache.delete(oldest);
+      }
+    }
+    this.clauseCache.set(key, entry);
+  }
+
   private async synthesizeSingleClausePcm(
     clauseText: string,
     desc: PiperVoiceDescriptor,
     loaded: LoadedVoiceSession,
     rate: number
   ): Promise<{ pcm: Float32Array; sampleRate: number }> {
+    const clauseKey = `${desc.voiceId}:${rate.toFixed(2)}:${clauseText}`;
+    const cached = this.clauseCache.get(clauseKey);
+    if (cached) {
+      this.setClauseCache(clauseKey, cached);
+      return cached;
+    }
+
     if (this.worker && !this.workerBroken) {
       const res = await this.callWorker({
         type: "synthesize",
@@ -1015,7 +1230,9 @@ export class PiperNeuralTts {
       });
       const sampleRate = Number(res.sampleRate) || 22050;
       const rawPcm = new Float32Array(res.pcmBuffer as ArrayBuffer);
-      return { pcm: rawPcm, sampleRate };
+      const entry = { pcm: rawPcm, sampleRate };
+      this.setClauseCache(clauseKey, entry);
+      return entry;
     }
 
     // Fallback main-thread path if Worker is unavailable
@@ -1070,7 +1287,9 @@ export class PiperNeuralTts {
     const results = await loaded.session.run(feeds);
     const rawData = results.output.data as Float32Array;
     const sampleRate = loaded.config.audio.sample_rate || 22050;
-    return { pcm: new Float32Array(rawData), sampleRate };
+    const entry = { pcm: new Float32Array(rawData), sampleRate };
+    this.setClauseCache(clauseKey, entry);
+    return entry;
   }
 
   private async synthesizePcm(
