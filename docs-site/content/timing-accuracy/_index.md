@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-SlapRF times laps using the drone's `5.8 GHz` video signal alone. This section documents optional `240 FPS` high-speed camera benchmarks (**GateCam**) that measure how closely those RF crossings match the physical gate plane.
+How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` high-speed camera crossings.
 
 {{< cards >}}
   {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}
