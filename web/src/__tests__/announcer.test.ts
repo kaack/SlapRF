@@ -9,6 +9,8 @@ import {
   spokenName,
 } from "../services/announcer";
 import {
+  buildPiperNumberBankClauses,
+  decomposeNumericLapClause,
   DEFAULT_PIPER_VOICE_URI,
   FOLA_PIPER_VOICE_URI,
   getPiperVoice,
@@ -1735,42 +1737,69 @@ You must not use this voice model inside SlapRF at any commercial event without 
     }
   });
 
-  it("PiperNeuralTts caches pilot name clauses once and stitches cached name + numeric time into one seamless buffer", async () => {
+  it("PiperNeuralTts caches pilot names and 0..99 numbers so lap callouts play with zero runtime synthesis", async () => {
+    expect(buildPiperNumberBankClauses().length).toBe(209);
+    expect(decomposeNumericLapClause({ text: "14.", pauseAfterMs: 0 })).toEqual([
+      { text: "14.", pauseAfterMs: 0 },
+    ]);
+    expect(decomposeNumericLapClause({ text: "7.82.", pauseAfterMs: 0 })).toEqual([
+      { text: "7 point,", pauseAfterMs: 0, tightWordJoin: true },
+      { text: "82.", pauseAfterMs: 0 },
+    ]);
+    expect(decomposeNumericLapClause({ text: "14.8.", pauseAfterMs: 0 })).toEqual([
+      { text: "14 point,", pauseAfterMs: 0, tightWordJoin: true },
+      { text: "8.", pauseAfterMs: 0 },
+    ]);
+    expect(decomposeNumericLapClause({ text: "14 point zero 8.", pauseAfterMs: 0 })).toEqual([
+      { text: "14 point,", pauseAfterMs: 0, tightWordJoin: true },
+      { text: "zero 8.", pauseAfterMs: 0 },
+    ]);
+    // >= 100s falls back gracefully to normal single-clause synthesis
+    expect(decomposeNumericLapClause({ text: "105.42.", pauseAfterMs: 0 })).toEqual([
+      { text: "105.42.", pauseAfterMs: 0 },
+    ]);
+
     const piper = new PiperNeuralTts(() => {});
     const synthesizedClauses: string[] = [];
-    let resolveNumericClause: (() => void) | null = null;
+    let batchPhonemizeCalls = 0;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pAny = piper as any;
+    pAny.getOpfsDir = async () => null;
     pAny.ensureVoiceSession = async () => ({
       voiceId: "en_US-slaprf_orus-medium",
-      config: { audio: { sample_rate: 22050 }, espeak: { voice: "en-us" }, inference: { noise_scale: 0.667, length_scale: 1, noise_w: 0.8 } },
+      config: {
+        audio: { sample_rate: 22050 },
+        espeak: { voice: "en-us" },
+        inference: { noise_scale: 0.667, length_scale: 1, noise_w: 0.8 },
+      },
     });
     pAny.worker = {} as Worker;
     pAny.workerBroken = false;
-    pAny.callWorker = (payload: { normalizedText: string }) => {
-      synthesizedClauses.push(payload.normalizedText);
-      const makeSamples = () => {
-        const buf = new Float32Array(4410);
-        buf.fill(0.15);
-        return { sampleRate: 22050, pcmBuffer: buf.buffer };
-      };
-      if (/\d/.test(payload.normalizedText) && !resolveNumericClause) {
-        return new Promise((resolve) => {
-          resolveNumericClause = () => resolve(makeSamples());
-        });
+    pAny.callWorker = (payload: { type?: string; normalizedText?: string }) => {
+      if (payload.type === "phonemize-batch") {
+        batchPhonemizeCalls++;
+        return Promise.resolve({ type: "ok" });
       }
-      return Promise.resolve(makeSamples());
+      synthesizedClauses.push(String(payload.normalizedText));
+      const buf = new Float32Array(4410);
+      buf.fill(0.15);
+      return Promise.resolve({ sampleRate: 22050, pcmBuffer: buf.buffer });
     };
 
-    // 1. Pre-warm pilot name once (warms both "OneEye," continuation and "OneEye." standalone prosody)
+    // 1. Pre-warm pilot name + 0..99 number bank once
     await piper.warmPhrases(["OneEye"], ORUS_PIPER_VOICE_URI, 1.0);
-    expect(piper.isPhraseCached("OneEye", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
-    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye."]);
+    await piper.warmNumberBank(ORUS_PIPER_VOICE_URI, 1.0);
+    expect(batchPhonemizeCalls).toBe(1);
+    expect(piper.isPhraseCached("OneEye, 7.82", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
+    expect(piper.isPhraseCached("OneEye, 14.08", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
+    expect(piper.isPhraseCached("OneEye, 14.8", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
+    expect(piper.isPhraseCached("OneEye, 14", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
 
-    // 2. Speak "OneEye, 7.82": "OneEye," is reused from cache (zero re-synthesis), and playback waits
-    //    until "7.82." finishes so both play as ONE continuous buffer with zero mid-sentence pause!
-    const startedSources: Array<{ onended?: (() => void) | null }> = [];
+    // Clear tracker: from now on, ANY 0..99.99 lap callout must require ZERO synthesis calls!
+    synthesizedClauses.length = 0;
+
+    const startedSources: Array<{ onended?: (() => void) | null; buffer?: { length: number } | null }> = [];
     const fakeCtx = {
       currentTime: 1.0,
       state: "running",
@@ -1782,12 +1811,20 @@ You must not use this voice model inside SlapRF at any commercial event without 
         return { length: len, sampleRate: sr, duration: len / sr, getChannelData: () => data };
       },
       createBufferSource: () => {
-        const src: { buffer: unknown; onended: (() => void) | null; connect: (n: unknown) => unknown; start: () => void; stop: () => void; disconnect: () => void } = {
+        const src: {
+          buffer: { length: number } | null;
+          onended: (() => void) | null;
+          connect: (n: unknown) => unknown;
+          start: () => void;
+          stop: () => void;
+          disconnect: () => void;
+        } = {
           buffer: null,
           onended: null,
           connect: (n: unknown) => n,
           start: () => {
             startedSources.push(src);
+            src.onended?.();
           },
           stop: () => {},
           disconnect: () => {},
@@ -1796,28 +1833,13 @@ You must not use this voice model inside SlapRF at any commercial event without 
       },
     } as unknown as AudioContext;
 
-    const speakDone = piper.speak("OneEye, 7.82", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
-    await new Promise((r) => window.setTimeout(r, 15));
+    for (const callout of ["OneEye, 7.82", "OneEye, 14.08", "OneEye, 14.8", "OneEye, 14", "OneEye, 0.45"]) {
+      await piper.speak(callout, ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
+    }
 
-    // Zero mid-sentence gap: source does NOT start prematurely before numeric clause is ready,
-    // and "OneEye," was NOT re-synthesized!
-    expect(startedSources.length).toBe(0);
-    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82."]);
-
-    expect(resolveNumericClause).not.toBeNull();
-    resolveNumericClause!();
-    await new Promise((r) => window.setTimeout(r, 15));
-    expect(startedSources.length).toBe(1);
-    startedSources[0]!.onended?.();
-    await speakDone;
-
-    // 3. Second lap ("OneEye, 7.64") STILL reuses cached "OneEye," and only synthesizes "7.64." into 1 continuous buffer!
-    const p2 = piper.speak("OneEye, 7.64", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
-    await new Promise((r) => window.setTimeout(r, 15));
-    expect(synthesizedClauses).toEqual(["OneEye,", "OneEye.", "7.82.", "7.64."]);
-    expect(startedSources.length).toBe(2);
-    startedSources[1]!.onended?.();
-    await p2;
+    // Zero runtime synthesis calls across all 5 lap formats, each played as 1 stitched buffer!
+    expect(synthesizedClauses).toEqual([]);
+    expect(startedSources.length).toBe(5);
   });
 });
 

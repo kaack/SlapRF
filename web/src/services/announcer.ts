@@ -437,9 +437,9 @@ export class Announcer {
   }
 
   /**
-   * Pre-synthesizes active pilot callsigns once into `PiperNeuralTts`'s clause cache so lap
-   * callouts ("<PilotName>, <LapTime>") start playing the cached pilot name in ~0 ms and only
-   * synthesize the numeric lap time on each pass.
+   * Pre-synthesizes active pilot callsigns first and then warms the `0 .. 99` number bank
+   * (`"0." .. "99."`, `"0 point," .. "99 point,"`, `"zero 1." .. "zero 9."`) so lap callouts
+   * ("<PilotName>, <LapTime>") assemble 100% from cached PCM with zero runtime synthesis.
    */
   public warmActivePilotNames(): void {
     if (this.stopped || !this.prefs.enabled) return;
@@ -455,8 +455,17 @@ export class Announcer {
         names.add(clean);
       }
     }
-    if (names.size === 0) return;
-    void this.piper.warmPhrases([...names], activeURI, this.prefs.rate, true).catch(() => undefined);
+    const warmPilotPromise =
+      names.size > 0
+        ? this.piper.warmPhrases([...names], activeURI, this.prefs.rate, true)
+        : Promise.resolve();
+    void warmPilotPromise
+      .then(() => {
+        if (!this.stopped && this.prefs.enabled) {
+          return this.piper.warmNumberBank(activeURI, this.prefs.rate, true);
+        }
+      })
+      .catch(() => undefined);
   }
 
   private maybeAutoPromoteToFola(): void {
