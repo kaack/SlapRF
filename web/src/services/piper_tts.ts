@@ -1,4 +1,21 @@
+import { getAndroidBridge } from "../core/android_bridge";
 import { hasAcceptedVoiceLicense } from "./voice_license";
+
+function encodeFloat32ToPcm16Base64(samples: Float32Array): string {
+  const pcm16 = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+  }
+  const bytes = new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
+  const chunkSize = 8192;
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const slice = bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
 
 export interface PiperVoiceDescriptor {
   uri: string;
@@ -1223,6 +1240,14 @@ export class PiperNeuralTts {
         // Ignore if already stopped
       }
     }
+    const bridge = getAndroidBridge();
+    if (typeof bridge?.stopPcm16 === "function") {
+      try {
+        bridge.stopPcm16();
+      } catch {
+        // Ignore native bridge stop errors
+      }
+    }
     if (this.stopCurrentWait) {
       const fn = this.stopCurrentWait;
       this.stopCurrentWait = null;
@@ -1283,19 +1308,44 @@ export class PiperNeuralTts {
       this.stop();
       const mySeq = ++this.speakSeq;
       let settled = false;
+      let nativeTimer = 0;
       const finish = () => {
         if (settled) return;
         settled = true;
+        if (nativeTimer) {
+          window.clearTimeout(nativeTimer);
+          nativeTimer = 0;
+        }
         if (this.stopCurrentWait === finish) {
           this.stopCurrentWait = null;
         }
         resolve();
       };
       this.stopCurrentWait = finish;
+
+      const clampedVol = Math.max(0, Math.min(1, volume));
+      const bridge = getAndroidBridge();
+      if (typeof bridge?.playPcm16Base64 === "function") {
+        try {
+          const samples = audioBuffer.getChannelData(0);
+          const b64 = encodeFloat32ToPcm16Base64(samples);
+          bridge.playPcm16Base64(b64, audioBuffer.sampleRate, clampedVol);
+          const durMs = Math.max(40, Math.round((samples.length / audioBuffer.sampleRate) * 1000));
+          nativeTimer = window.setTimeout(() => {
+            if (this.speakSeq === mySeq) {
+              finish();
+            }
+          }, durMs);
+          return;
+        } catch {
+          // Fall back to WebAudio BufferSource below
+        }
+      }
+
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       source.buffer = audioBuffer;
-      gain.gain.value = Math.max(0, Math.min(1, volume));
+      gain.gain.value = clampedVol;
       source.connect(gain).connect(ctx.destination);
       this.activeSources.push(source);
       source.onended = () => {

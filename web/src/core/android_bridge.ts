@@ -24,6 +24,8 @@ export interface SlapRFAndroidBridge {
   stopSpeech(): void;
   isSpeaking(): boolean;
   playBeep?(freqHz: number, durationMs: number, volume: number): void;
+  playPcm16Base64?(base64Pcm16: string, sampleRate: number, volume: number): void;
+  stopPcm16?(): void;
   setKeepScreenOn(enabled: boolean): void;
   setThemeMode(mode: string): void;
   getLanStatusJson(): string;

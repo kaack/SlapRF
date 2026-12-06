@@ -214,7 +214,9 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 	// Estimate nominal frame period (ms) for frame-unit bias reporting.
 	framePeriodMs := estimateFramePeriodMs(frames)
 
-	// 2. Group gate-corridor detections into contiguous forward tracks (allowing up to 3 missed frames).
+	// 2. Group gate-corridor detections into contiguous, kinematically consistent forward tracks
+	// (allowing up to 3 missed frames, and capping Euclidean step displacement so unrelated sensor
+	// grain speckles across the room can never be linked into a fake crossing).
 	type trackSeg struct {
 		idxs []int
 	}
@@ -227,7 +229,12 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 			gap := idx - prevIdx
 			if gap <= 4 {
 				dStep := frames[idx].SignedDistPx - frames[prevIdx].SignedDistPx
-				if dStep >= -4.5 {
+				stepDistPx := math.Hypot(
+					(frames[idx].BlobCX-frames[prevIdx].BlobCX)*w,
+					(frames[idx].BlobCY-frames[prevIdx].BlobCY)*h,
+				)
+				maxStepPx := 48.0 * float64(gap)
+				if dStep >= -4.0 && dStep <= maxStepPx && stepDistPx <= maxStepPx {
 					cur.idxs = append(cur.idxs, idx)
 					placed = true
 				}
@@ -238,17 +245,21 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 		}
 	}
 
-	// 3. Score tracks: must advance forward across or right onto d = 0.
+	// 3. Score tracks: must advance forward across or right onto d = 0 with physical support.
+	minTrackFrames := 3
+	if framePeriodMs > 0 && framePeriodMs < 10.0 {
+		minTrackFrames = 4
+	}
 	bestTrackIdx := -1
 	bestScore := -1e9
 	for ti, tr := range tracks {
-		if len(tr.idxs) < 2 {
+		if len(tr.idxs) < minTrackFrames {
 			continue
 		}
 		first := frames[tr.idxs[0]]
 		last := frames[tr.idxs[len(tr.idxs)-1]]
 		advance := last.SignedDistPx - first.SignedDistPx
-		if advance < 6.0 {
+		if advance < 12.0 {
 			continue
 		}
 		minD := first.SignedDistPx
@@ -256,6 +267,8 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 		minAbsD := math.Abs(first.SignedDistPx)
 		closestFrame := tr.idxs[0]
 		flowForwardSum := 0.0
+		maxTrackArea := 0
+		hasAreaMeta := false
 		for _, k := range tr.idxs {
 			d := frames[k].SignedDistPx
 			if d < minD {
@@ -268,7 +281,16 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 				minAbsD = math.Abs(d)
 				closestFrame = k
 			}
+			if frames[k].BlobAreaPx > 0 {
+				hasAreaMeta = true
+				if frames[k].BlobAreaPx > maxTrackArea {
+					maxTrackArea = frames[k].BlobAreaPx
+				}
+			}
 			flowForwardSum += frames[k].FlowVX*nx + frames[k].FlowVY*ny
+		}
+		if hasAreaMeta && maxTrackArea < 42 {
+			continue
 		}
 		straddles := minD <= 2.5 && maxD >= -2.5 && (minD <= 0 && maxD >= 0 || minAbsD <= 5.5)
 		if !straddles {
@@ -278,6 +300,9 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 			continue
 		}
 		timeDistMs := math.Abs(frames[closestFrame].RelToRFMs)
+		if timeDistMs > 650.0 {
+			continue
+		}
 		score := 400.0 - timeDistMs*0.35 + math.Min(60.0, float64(len(tr.idxs))*5.0) + math.Min(40.0, advance*0.4)
 		if score > bestScore {
 			bestScore = score

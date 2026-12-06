@@ -924,7 +924,10 @@ public final class GateCamShim {
 
     private static long resolveCodecSensorTimestampNs(long presentationTimeUs) {
         long rawNs = presentationTimeUs * 1000L;
-        if (!ptsEpochCalibrated) {
+        long capRefNs = latestCaptureSensorTsNs;
+        boolean driftDetected = ptsEpochCalibrated && capRefNs > 0L
+                && Math.abs((rawNs + ptsEpochOffsetNs) - capRefNs) > 25_000_000L;
+        if (!ptsEpochCalibrated || driftDetected) {
             long boot1 = SystemClock.elapsedRealtimeNanos();
             long mono = System.nanoTime();
             long boot2 = SystemClock.elapsedRealtimeNanos();
@@ -936,14 +939,14 @@ public final class GateCamShim {
                     // GraphicBufferSource converted BOOTTIME -> MONOTONIC; restore exact kernel BOOTTIME-MONOTONIC offset
                     ptsEpochOffsetNs = bootNow - mono;
                 } else {
-                    long refNs = latestCaptureSensorTsNs > 0L ? latestCaptureSensorTsNs : bootNow;
+                    long refNs = capRefNs > 0L ? capRefNs : bootNow;
                     ptsEpochOffsetNs = refNs - rawNs;
                 }
             } else {
                 if (Math.abs(mono - rawNs) < 5_000_000_000L) {
                     ptsEpochOffsetNs = 0L;
                 } else {
-                    long refNs = latestCaptureSensorTsNs > 0L ? latestCaptureSensorTsNs : mono;
+                    long refNs = capRefNs > 0L ? capRefNs : mono;
                     ptsEpochOffsetNs = refNs - rawNs;
                 }
             }
@@ -1594,8 +1597,8 @@ public final class GateCamShim {
                     for (int lbl = 1; lbl < numLabels; lbl++) {
                         stats.get(lbl, 0, statRow);
                         int area = statRow[4];
-                        // >= 16 px catches small TinyWhoops right at lens entry/exit edges
-                        if (area >= 16 && area <= maxAllowedArea) {
+                        // >= 22 px catches small TinyWhoops at frame edges while suppressing single-speckle sensor grain
+                        if (area >= 22 && area <= maxAllowedArea) {
                             centroids.get(lbl, 0, cent);
                             double cx = Double.isFinite(cent[0]) ? cent[0] : (statRow[0] + statRow[2] * 0.5);
                             double cy = Double.isFinite(cent[1]) ? cent[1] : (statRow[1] + statRow[3] * 0.5);
@@ -1779,8 +1782,8 @@ public final class GateCamShim {
                 double ry = seed.cy - gy1;
                 double along = rx * tx + ry * ty;
                 double d0 = rx * nx + ry * ny;
-                // Seed near the gate crossing plane (|d| <= 45 px) inside gate height
-                if (Math.abs(d0) > 45.0 || along < -0.25 * segLen || along > 1.25 * segLen) {
+                // Seed near the gate crossing plane (|d| <= 45 px) inside gate height with a substantive drone area
+                if (seed.area < 40 || Math.abs(d0) > 45.0 || along < -0.25 * segLen || along > 1.25 * segLen) {
                     continue;
                 }
 
@@ -1792,11 +1795,11 @@ public final class GateCamShim {
                 double minD = d0;
                 int count = 1;
                 int miss = 0;
-                for (int b = i - 1; b >= 0 && miss < 6; b--) {
-                    RawBlob match = pickNearestBlob(frameBlobs[b], curX, curY, 44.0 + 22.0 * miss);
+                for (int b = i - 1; b >= 0 && miss < 5; b--) {
+                    RawBlob match = pickNearestBlob(frameBlobs[b], curX, curY, 42.0 + 20.0 * miss);
                     if (match != null) {
                         double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
-                        if (curD - md >= -8.0) {
+                        if (curD - md >= -6.0) {
                             curX = match.cx;
                             curY = match.cy;
                             curD = md;
@@ -1817,11 +1820,11 @@ public final class GateCamShim {
                 curD = d0;
                 double maxD = d0;
                 miss = 0;
-                for (int f = i + 1; f < n && miss < 6; f++) {
-                    RawBlob match = pickNearestBlob(frameBlobs[f], curX, curY, 44.0 + 22.0 * miss);
+                for (int f = i + 1; f < n && miss < 5; f++) {
+                    RawBlob match = pickNearestBlob(frameBlobs[f], curX, curY, 42.0 + 20.0 * miss);
                     if (match != null) {
                         double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
-                        if (md - curD >= -8.0) {
+                        if (md - curD >= -6.0) {
                             curX = match.cx;
                             curY = match.cy;
                             curD = md;
@@ -1837,9 +1840,10 @@ public final class GateCamShim {
 
                 double advance = maxD - minD;
                 boolean straddles = (minD <= 6.0 && maxD >= -6.0 && advance >= Math.min(corridorHalfPx * 0.15, 16.0));
-                if (!straddles || count < 3) continue;
+                if (!straddles || count < 4) continue;
 
                 double rfDistMs = Math.abs(slicedTs.get(i) - slicedTs.get(rfIdx)) / 1e6;
+                if (rfDistMs > 650.0) continue;
                 double score = 600.0 - rfDistMs * 0.4 + Math.min(120.0, count * 2.5) + Math.min(100.0, advance * 0.25);
                 if (score > bestScore) {
                     bestScore = score;

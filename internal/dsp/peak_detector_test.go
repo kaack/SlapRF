@@ -481,3 +481,73 @@ func TestIndoorTinyWhoopConfirmsOnPeakTurnoverWithoutWaitingForExit(t *testing.T
 		t.Fatalf("expected crossing timestamp locked to gate peak (err <= 45 ms), got %.1f ms", errMs)
 	}
 }
+
+func TestVTXPowerOnFromThermalNoiseAbsorbedAndSubsequentTakeoffArmsLap(t *testing.T) {
+	// Reproduces live Run #4 BLE TinyWhoop session (enter = -61.6 dBm, exit = -71.3 dBm):
+	// 1. Channel sits in thermal noise (-93 dBm), then pilot plugs in battery: RSSI jumps to
+	//    -55.2 dBm in hand and settles on the launch pad at -65.5 dBm (above -71.3 dBm exit).
+	//    Must absorb the VTX power-on with 0 false crossings.
+	// 2. Pilot takes off 6 seconds later and flies through the gate (-65.5 -> -52.5 -> -64.5 dBm),
+	//    followed by a tight indoor lap whose far turn only dips to -61.0 dBm (0.6 dB above enter)
+	//    before the next -51.5 dBm pass. Both real passes must confirm cleanly.
+	det := NewChannelDetector(1, 9)
+	const frameUs = 20_000
+	ts := uint64(5_000_000)
+
+	feed := func(rssi float32, n int) []*CrossingCandidate {
+		var out []*CrossingCandidate
+		for i := 0; i < n; i++ {
+			if c := det.ProcessSample(rssi, ts, -61.6, -71.3, 1_500_000); c != nil {
+				out = append(out, c)
+			}
+			ts += frameUs
+		}
+		return out
+	}
+
+	// 1. Cold thermal noise (-93 dBm) + 400 ms BLE squelch gap + VTX battery plug-in (-55.2 dBm -> -65.5 dBm bench plateau)
+	if got := feed(-93.0, 25); len(got) != 0 {
+		t.Fatalf("unexpected crossing in thermal noise: %d", len(got))
+	}
+	ts += 400_000 // BLE squelch wakeup gap
+	var plugInOut []*CrossingCandidate
+	plugInOut = append(plugInOut, feed(-55.2, 8)...)  // 160 ms in hand during plug-in
+	plugInOut = append(plugInOut, feed(-65.5, 250)...) // 5.0 s sitting powered on launch pad (> -71.3 exit)
+	if len(plugInOut) != 0 {
+		t.Fatalf("expected 0 false crossings on VTX battery plug-in from thermal noise, got %d", len(plugInOut))
+	}
+
+	// 2. Real Pass #1 (Start Pass): approach -65.5 -> -52.5 dBm, depart to -64.5 dBm
+	var pass1 []*CrossingCandidate
+	for i := 0; i < 12; i++ {
+		v := -65.5 + (float32(i+1)/12.0)*(-52.5 - -65.5)
+		pass1 = append(pass1, feed(v, 1)...)
+	}
+	pass1 = append(pass1, feed(-52.5, 4)...)
+	for i := 0; i < 12; i++ {
+		v := -52.5 + (float32(i+1)/12.0)*(-64.5 - -52.5)
+		pass1 = append(pass1, feed(v, 1)...)
+	}
+	pass1 = append(pass1, feed(-64.5, 60)...)
+	if len(pass1) != 1 {
+		t.Fatalf("expected real takeoff Pass #1 to confirm after bench VTX warm-up, got %d", len(pass1))
+	}
+
+	// 3. Real Pass #2 on a tight indoor course where far-side RSSI only dips to -61.0 dBm (>= -61.6 enter!)
+	var pass2 []*CrossingCandidate
+	pass2 = append(pass2, feed(-61.0, 90)...) // 1.8 s across tight room at -61.0 dBm
+	for i := 0; i < 12; i++ {
+		v := -61.0 + (float32(i+1)/12.0)*(-51.5 - -61.0)
+		pass2 = append(pass2, feed(v, 1)...)
+	}
+	pass2 = append(pass2, feed(-51.5, 4)...)
+	for i := 0; i < 12; i++ {
+		v := -51.5 + (float32(i+1)/12.0)*(-63.5 - -51.5)
+		pass2 = append(pass2, feed(v, 1)...)
+	}
+	pass2 = append(pass2, feed(-63.5, 40)...)
+	if len(pass2) != 1 {
+		t.Fatalf("expected tight-room Pass #2 (valley -61.0 dBm) to re-arm and confirm, got %d", len(pass2))
+	}
+}
+

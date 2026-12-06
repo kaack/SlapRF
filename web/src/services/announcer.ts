@@ -274,6 +274,10 @@ export class Announcer {
     }
     if (this.prefs.enabled) {
       this.bindGestureAudioUnlock();
+      if (Boolean(getAndroidBridge())) {
+        this.wakeAudio();
+        warmCrossingBeepAudio();
+      }
       if (isPiperVoiceURI(this.prefs.voiceURI)) {
         void this.piper.preloadVoice(this.activeVoiceURI()).catch(() => undefined);
       }
@@ -1805,12 +1809,17 @@ export class Announcer {
         };
 
         void (async () => {
-          if (ctx.state !== "running") {
+          const hasNativePcm = typeof getAndroidBridge()?.playPcm16Base64 === "function";
+          if (ctx.state !== "running" && !hasNativePcm) {
             await ctx.resume().catch(() => undefined);
           }
           if (this.utteranceToken !== token) return;
-          if (ctx.state !== "running") {
+          if (ctx.state !== "running" && !hasNativePcm) {
             this.neuralSpeaking = false;
+            if (Boolean(getAndroidBridge())) {
+              this.speakBrowserUtterance(next.text, next);
+              return;
+            }
             this.blockedByAutoplay = true;
             this.lastUnspokenEntry = next;
             this.bindGestureAudioUnlock();

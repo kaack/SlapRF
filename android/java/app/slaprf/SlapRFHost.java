@@ -247,6 +247,86 @@ public final class SlapRFHost extends Activity {
         }
     }
 
+    private static final Object pcmSpeechLock = new Object();
+    private static AudioTrack activePcmSpeechTrack = null;
+    private static int pcmSpeechSeq = 0;
+
+    private static void stopNativePcmSpeech() {
+        final AudioTrack prev;
+        synchronized (pcmSpeechLock) {
+            pcmSpeechSeq++;
+            prev = activePcmSpeechTrack;
+            activePcmSpeechTrack = null;
+        }
+        safeReleaseBeepTrack(prev);
+    }
+
+    private static void playNativePcm16Base64(String base64Pcm16, int sampleRate, float volume) {
+        if (base64Pcm16 == null || base64Pcm16.isEmpty()) {
+            return;
+        }
+        final byte[] pcmBytes;
+        try {
+            pcmBytes = Base64.decode(base64Pcm16, Base64.DEFAULT);
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (pcmBytes == null || pcmBytes.length < 4) {
+            return;
+        }
+        final int safeRate = Math.max(8000, Math.min(48000, sampleRate));
+        final float safeVol = Math.max(0.0f, Math.min(1.0f, volume));
+        stopNativePcmSpeech();
+
+        final int mySeq;
+        final AudioTrack track;
+        try {
+            AudioAttributes.Builder attrBuilder = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
+            if (Build.VERSION.SDK_INT >= 29) {
+                attrBuilder.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL);
+            }
+            AudioFormat fmt = new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(safeRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build();
+            int evenLen = pcmBytes.length & ~1;
+            track = new AudioTrack.Builder()
+                    .setAudioAttributes(attrBuilder.build())
+                    .setAudioFormat(fmt)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(Math.max(4, evenLen))
+                    .build();
+            track.write(pcmBytes, 0, evenLen);
+            track.setVolume(safeVol);
+            synchronized (pcmSpeechLock) {
+                mySeq = ++pcmSpeechSeq;
+                activePcmSpeechTrack = track;
+            }
+            track.play();
+            final long durMs = ((evenLen / 2L) * 1000L) / safeRate + 140L;
+            Thread cleaner = new Thread(() -> {
+                try {
+                    Thread.sleep(Math.max(60L, durMs));
+                } catch (InterruptedException ignored) {
+                }
+                AudioTrack toRelease = null;
+                synchronized (pcmSpeechLock) {
+                    if (pcmSpeechSeq == mySeq && activePcmSpeechTrack == track) {
+                        activePcmSpeechTrack = null;
+                        toRelease = track;
+                    }
+                }
+                safeReleaseBeepTrack(toRelease);
+            }, "slaprf-pcm-speech");
+            cleaner.setDaemon(true);
+            cleaner.start();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void runBeepMixerLoop() {
         final int sampleRate = 48000;
         final int chunkSamples = 240; // 5 ms low-latency mixer frames -> minimal queue ahead of Bluetooth/speaker output
@@ -1102,6 +1182,7 @@ public final class SlapRFHost extends Activity {
 
         @JavascriptInterface
         public void stopSpeech() {
+            stopNativePcmSpeech();
             TextToSpeech tts = sharedTts;
             if (tts != null) {
                 try {
@@ -1109,6 +1190,16 @@ public final class SlapRFHost extends Activity {
                 } catch (Exception ignored) {
                 }
             }
+        }
+
+        @JavascriptInterface
+        public void playPcm16Base64(String base64Pcm16, int sampleRate, float volume) {
+            playNativePcm16Base64(base64Pcm16, sampleRate, volume);
+        }
+
+        @JavascriptInterface
+        public void stopPcm16() {
+            stopNativePcmSpeech();
         }
 
         @JavascriptInterface

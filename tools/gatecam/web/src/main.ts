@@ -766,7 +766,9 @@ function renderPassCard(p: PassSummary): string {
   const subTxt =
     p.lapNumber && p.lapRfSec !== undefined
       ? `Lap ${p.lapNumber} · ${p.lapRfSec.toFixed(3)}s (${fmtSigned(p.lapDeltaMs, 2)})`
-      : `${p.peakRssiDbm.toFixed(0)} dBm · ${p.holdMs.toFixed(0)} ms hold`;
+      : `Start Pass (arms Lap 1) · ${p.peakRssiDbm.toFixed(0)} dBm`;
+  const rightBias =
+    p.status === "NEEDS_MANUAL" ? `<span class="pass-bias" style="color:var(--text-3);">No drone</span>` : `<span class="pass-bias">${fmtSigned(p.gateBiasMs, 2)}</span>`;
   return `
     <div class="pass-card" data-open-pass="${p.passId}">
       <img class="pass-thumb" src="/v1/gatecam/passes/${p.passId}/thumb.jpg" alt="Pass ${p.passId}" loading="lazy" />
@@ -777,7 +779,7 @@ function renderPassCard(p: PassSummary): string {
         <div class="pass-sub mono">${subTxt}</div>
       </div>
       <div class="pass-right">
-        <span class="pass-bias">${fmtSigned(p.gateBiasMs, 2)}</span>
+        ${rightBias}
         ${renderStatusBadge(p.status, p.confidence)}
       </div>
       <button type="button" class="pass-del-btn" data-delete-pass="${p.passId}" title="Delete pass #${p.passId}" aria-label="Delete pass #${p.passId}">
@@ -1023,10 +1025,9 @@ function computeTimelineScale(p: PassRecord): TimelineScale {
   }
   const spanDbm = Math.max(1, maxDbm - minDbm);
 
-  const hasAnyTrack = frames.some((f) => f.onTrack);
   let maxAbsDistPx = 45;
   for (const f of frames) {
-    if (hasAnyTrack ? f.onTrack : f.hasBlob) {
+    if (f.onTrack) {
       const a = Math.abs(f.signedDistPx);
       if (a > maxAbsDistPx) maxAbsDistPx = a;
     }
@@ -1125,12 +1126,11 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
     rssiArea = `${rssiPath}L${xN},${botY.toFixed(1)} L${x0},${botY.toFixed(1)} Z`;
   }
 
-  const hasAnyTrack = frames.some((f) => f.onTrack);
   let distPath = "";
   let firstTrackPt: { x: number; y: number } | null = null;
   let lastTrackPt: { x: number; y: number } | null = null;
   for (const f of frames) {
-    if (!(hasAnyTrack ? f.onTrack : f.hasBlob)) continue;
+    if (!f.onTrack) continue;
     const x = sc.xOfMs(f.relToRfMs);
     const y = sc.yOfDistPx(f.signedDistPx);
     distPath += `${firstTrackPt === null ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
@@ -1151,7 +1151,7 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
   const xCur = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(curRel)));
   const curDbm = interpRssiAtMs(trace, curRel);
   const yCurRf = curDbm !== null ? sc.yOfDbm(curDbm) : midY;
-  const curHasTrack = Boolean(curFrame && (hasAnyTrack ? curFrame.onTrack : curFrame.hasBlob));
+  const curHasTrack = Boolean(curFrame && curFrame.onTrack);
   const yCurCam = curHasTrack && curFrame ? sc.yOfDistPx(curFrame.signedDistPx) : midY;
 
   const spanMs = maxRel - minRel;
@@ -1252,6 +1252,7 @@ function renderInspectorFrameOverlaySVG(p: PassRecord, f: FrameObservation | und
   const W = f?.frameWidth || state?.camInfo?.frameWidth || 640;
   const H = f?.frameHeight || state?.camInfo?.frameHeight || 360;
   let out = showGateOverlay ? gateGeometrySVG(p.gateSnapshot, false, W, H) : "";
+  const hasAnyTrack = (p.frames ?? []).some((tf) => tf.onTrack);
   if (showBlobOverlay) {
     // Draw smooth full-frame flight trajectory trail across all tracked frames
     let trailPts = "";
@@ -1264,7 +1265,8 @@ function renderInspectorFrameOverlaySVG(p: PassRecord, f: FrameObservation | und
     if (trailCount >= 2) {
       out += `<polyline fill="none" stroke="rgba(52, 211, 153, 0.55)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${trailPts.trim()}" />`;
     }
-    if (f && f.hasBlob) {
+    // Only draw drone tracking box on verified trajectory frames (or raw foreground candidates in Mask debug view)
+    if (f && f.hasBlob && (f.onTrack || showMaskMode)) {
       const cx = f.blobCx * W;
       const cy = f.blobCy * H;
       const bx = f.blobBoxX * W;
@@ -1282,6 +1284,12 @@ function renderInspectorFrameOverlaySVG(p: PassRecord, f: FrameObservation | und
         <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="#d4ff3a" />
       `;
     }
+  }
+  if (!hasAnyTrack && p.status === "NEEDS_MANUAL") {
+    out += `
+      <rect x="12" y="12" width="232" height="24" rx="6" fill="rgba(15, 17, 21, 0.78)" stroke="rgba(251, 191, 36, 0.45)" />
+      <text x="22" y="28" fill="#fbbf24" font-size="11.5" font-weight="600" font-family="system-ui, sans-serif">No drone crossing detected in frame</text>
+    `;
   }
   return out;
 }
@@ -1377,6 +1385,10 @@ function renderInspectorView(): string {
         <div class="card">
           <div class="card-head"><h2>Start Gate Timing</h2></div>
           <div class="kv-list">
+            <div class="kv-row">
+              <span>Pass Role</span>
+              <span class="mono">${p.lapNumber ? `Lap ${p.lapNumber} Finish` : "Start Pass (arms Lap 1)"}</span>
+            </div>
             <div class="kv-row">
               <span>Start Bias (RF - Cam)</span>
               <strong class="mono">${fmtSigned(p.gateBiasMs, 2)}</strong>
@@ -1483,8 +1495,7 @@ function renderInspectorDynamicOnly(): void {
     }
     const camDot = document.getElementById("tl-cam-dot");
     if (camDot) {
-      const hasAnyTrack = p.frames.some((fr) => fr.onTrack);
-      const showCam = Boolean(f && (hasAnyTrack ? f.onTrack : f.hasBlob));
+      const showCam = Boolean(f && f.onTrack);
       if (showCam && f) {
         camDot.setAttribute("cx", xCur.toFixed(1));
         camDot.setAttribute("cy", sc.yOfDistPx(f.signedDistPx).toFixed(1));

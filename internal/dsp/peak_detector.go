@@ -91,6 +91,11 @@ type ChannelDetector struct {
 	lastConfirmedPeak  float32
 	prevConfirmedPeak  float32
 	prevMedVal         float32
+	carrierWarm        bool
+	warmSinceUs        uint64
+	enteredFromCold    bool
+	coldBenchHold      bool
+	rearmMinRSSI       float32
 	windowSamples      []samplePoint // Smoothed envelope samples (for -6 dB beamwidth)
 	passMedSamples     []samplePoint // Delay-centered median samples (for zero-phase peak timing)
 }
@@ -123,6 +128,7 @@ func (d *ChannelDetector) RearmIfBelow(exitThresholdDbm float32) {
 	if d.initialized && d.smoothedRSSI <= exitThresholdDbm {
 		d.inGate = false
 		d.awaitingRearm = false
+		d.coldBenchHold = false
 	}
 }
 
@@ -135,6 +141,7 @@ func (d *ChannelDetector) RollbackRejectedSpike() {
 	d.typicalPeakRSSI = d.prevTypicalPeak
 	d.lastConfirmedPeak = d.prevConfirmedPeak
 	d.awaitingRearm = false
+	d.coldBenchHold = false
 }
 
 func (d *ChannelDetector) resetFilterState(rssi float32, tsUs uint64) {
@@ -270,16 +277,23 @@ func (d *ChannelDetector) ProcessSample(
 	if rawRSSIDbm <= disabledCutoffDbm {
 		d.resetFilterState(rawRSSIDbm, timestampUs)
 		d.initialized = true
+		d.carrierWarm = false
+		d.warmSinceUs = 0
 		return nil
 	}
 
 	// 1. Spike-rejecting 45 ms time-window median + dt-weighted EMA low-pass filter.
+	wasColdBeforeGap := !d.initialized || d.smoothedRSSI <= -85.0
 	var medVal float32
 	var medCenterTs uint64
 	if !d.initialized || d.smoothedRSSI <= disabledCutoffDbm ||
 		timestampUs < d.prevSampleTsUs || timestampUs-d.prevSampleTsUs > maxGapResetUs {
 		d.initialized = true
 		d.resetFilterState(rawRSSIDbm, timestampUs)
+		if wasColdBeforeGap {
+			d.carrierWarm = false
+			d.warmSinceUs = 0
+		}
 		medVal = rawRSSIDbm
 		medCenterTs = timestampUs
 	} else {
@@ -312,6 +326,21 @@ func (d *ChannelDetector) ProcessSample(
 	s := d.smoothedRSSI
 	medPt := samplePoint{timestampUs: medCenterTs, rssiDbm: medVal}
 
+	// Track whether an active VTX carrier is already on the air before entering the gate, vs
+	// dead thermal receiver noise (<= -86.5 dBm) jumping abruptly into a bench VTX power-on.
+	if enterThresholdDbm < 0 {
+		if medVal <= -86.5 {
+			d.carrierWarm = false
+			d.warmSinceUs = 0
+		} else if !d.inGate && !d.carrierWarm && medVal > -85.0 && s < enterThresholdDbm {
+			if d.warmSinceUs == 0 {
+				d.warmSinceUs = timestampUs
+			} else if timestampUs >= d.warmSinceUs+350_000 {
+				d.carrierWarm = true
+			}
+		}
+	}
+
 	effectiveExit := exitThresholdDbm
 	if effectiveExit == 0 || effectiveExit > enterThresholdDbm-2.0 {
 		effectiveExit = enterThresholdDbm - 2.0
@@ -323,20 +352,32 @@ func (d *ChannelDetector) ProcessSample(
 		// below the exit threshold (or stays clearly below the entry threshold past a close-gate /
 		// lingering timeout), so the tail of one pass cannot re-trigger as a second pass.
 		if d.awaitingRearm {
+			if s < d.rearmMinRSSI {
+				d.rearmMinRSSI = s
+			}
+			valleyRearmWaitUs := uint64(1_400_000)
+			if minLockoutUs > valleyRearmWaitUs {
+				valleyRearmWaitUs = minLockoutUs
+			}
 			rearmed := s <= effectiveExit ||
+				(d.coldBenchHold && s <= enterThresholdDbm-1.5) ||
 				(s <= enterThresholdDbm-3.0 && timestampUs >= d.lastCrossingUs+600_000) ||
 				(s < enterThresholdDbm && timestampUs >= d.lastCrossingUs+rearmTimeoutUs) ||
-				(enterThresholdDbm < 0 && d.lastConfirmedPeak < 0 && s >= d.lastConfirmedPeak+5.5 && timestampUs >= d.lastCrossingUs+300_000)
+				(enterThresholdDbm < 0 && d.lastConfirmedPeak < 0 && s >= d.lastConfirmedPeak+5.5 && timestampUs >= d.lastCrossingUs+300_000) ||
+				(enterThresholdDbm < 0 && d.lastConfirmedPeak < 0 && timestampUs >= d.lastCrossingUs+valleyRearmWaitUs &&
+					d.rearmMinRSSI <= d.lastConfirmedPeak-6.0 && d.rearmMinRSSI <= enterThresholdDbm+2.0 && s >= d.rearmMinRSSI+4.0)
 			if !rearmed {
 				d.prevMedVal = medVal
 				d.pushPrePassSample(medPt)
 				return nil
 			}
 			d.awaitingRearm = false
+			d.coldBenchHold = false
 		}
 		lockedOut := d.hasCrossed && timestampUs <= d.lastCrossingUs+minLockoutUs
 		if s >= enterThresholdDbm && !lockedOut {
 			d.inGate = true
+			d.enteredFromCold = enterThresholdDbm < 0 && !d.carrierWarm
 			d.peakRSSI = s
 			d.peakTimestampUs = medCenterTs
 			d.enterTimeUs = timestampUs
@@ -378,9 +419,12 @@ func (d *ChannelDetector) ProcessSample(
 	// over, confirm immediately (~180-220 ms post-peak) rather than waiting 1-2 s to decay all the
 	// way down to `exitThresholdDbm`. `awaitingRearm` holds Schmitt hysteresis until `effectiveExit`
 	// is crossed so the departure tail cannot re-trigger and late room reflections cannot shift t_RF.
+	// Note: when `enteredFromCold` is true (carrier just stepped up out of dead thermal noise), we do
+	// not allow early post-peak turnover while `s > effectiveExit`, so plugging in a VTX battery on the
+	// bench (which peaks in hand and then lingers continuously above `effectiveExit`) is absorbed cleanly.
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
-	if !exited && enterThresholdDbm < 0 &&
+	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
 		d.peakRSSI >= enterThresholdDbm+3.5 &&
 		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.0 || d.peakRSSI >= enterThresholdDbm+8.5) &&
 		timestampUs >= d.enterTimeUs+180_000 &&
@@ -391,7 +435,7 @@ func (d *ChannelDetector) ProcessSample(
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
-	if !exited && enterThresholdDbm < 0 &&
+	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
 		medVal <= enterThresholdDbm-3.0 &&
 		s <= enterThresholdDbm-1.5 &&
 		(d.peakRSSI-medVal) >= 4.0 &&
@@ -401,6 +445,27 @@ func (d *ChannelDetector) ProcessSample(
 		medVal <= d.prevMedVal+0.25 &&
 		!d.hasAbruptStepUp() {
 		exited = true
+	}
+	if !exited && d.enteredFromCold && timestampUs-d.enterTimeUs >= 1_100_000 {
+		// Stationary VTX power-on / battery plug-in: jumped from thermal noise above enterThresholdDbm
+		// and lingered continuously above effectiveExit for >= 1.1 s without flying away.
+		d.inGate = false
+		d.enteredFromCold = false
+		d.carrierWarm = true
+		d.prevMedVal = medVal
+		if s >= enterThresholdDbm-1.5 {
+			d.awaitingRearm = true
+			d.coldBenchHold = true
+			d.rearmMinRSSI = s
+			if d.lastConfirmedPeak == 0 || d.peakRSSI > d.lastConfirmedPeak {
+				d.lastConfirmedPeak = d.peakRSSI
+			}
+			d.lastCrossingUs = timestampUs
+		} else {
+			d.awaitingRearm = false
+			d.coldBenchHold = false
+		}
+		return nil
 	}
 	if !exited && timestampUs-d.enterTimeUs > 8_000_000 &&
 		(medCenterTs >= d.peakTimestampUs+3_000_000 || timestampUs-d.enterTimeUs > 14_000_000) {
@@ -416,6 +481,9 @@ func (d *ChannelDetector) ProcessSample(
 
 	if exited {
 		d.inGate = false
+		d.enteredFromCold = false
+		d.carrierWarm = true
+		d.coldBenchHold = false
 		holdMs, aboveEnterMs, aboveEnterAreaDbSec, areaDbSec := d.measurePassHoldAndArea(enterThresholdDbm, effectiveExit)
 		// Discard sub-45 ms micro-grazes (< 4 dB above enter in dBm mode) immediately without arming
 		// lockout so an ambient Wi-Fi/RF impulse never blocks an approaching drone right behind it.
@@ -435,6 +503,7 @@ func (d *ChannelDetector) ProcessSample(
 		d.lastCrossingUs = refinedTimeUs
 		d.hasCrossed = true
 		d.lastConfirmedPeak = d.peakRSSI
+		d.rearmMinRSSI = s
 		if enterThresholdDbm < 0 && !isStepBurst {
 			if d.typicalPeakRSSI == 0 {
 				d.typicalPeakRSSI = d.peakRSSI

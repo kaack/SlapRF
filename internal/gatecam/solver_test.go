@@ -171,6 +171,56 @@ func TestSolveLookbackFullFrameEntryToExitAndOcclusionBridge(t *testing.T) {
 	}
 }
 
+func TestSolveLookbackRejectsRandomGrainSpecklesInEmptyRoom(t *testing.T) {
+	// Reproduces Run #4 Pass #1: empty room at ISO 744 where two unrelated sensor grain speckles
+	// appear 2 frames apart (fr#16 area=22 at cx=0.602, d=-64.8 px; fr#18 area=75 at cx=0.371, d=+83.4 px —
+	// jumping 148 px in 2 frames at -755 ms from t_RF). Must classify as NEEDS_MANUAL with 0 OnTrack frames.
+	gate := gatecam.GateLine{
+		P1X:               0.50,
+		P1Y:               0.14,
+		P2X:               0.504,
+		P2Y:               0.95,
+		DirSign:           -1,
+		BandHalfWidthNorm: 0.18,
+	}
+	const rfUs = uint64(20_970_405_510)
+	const periodNs = int64(1_000_000_000 / 240)
+	startNs := int64(rfUs-858_000) * 1000
+
+	frames := make([]gatecam.FrameObservation, 85)
+	for i := range frames {
+		frames[i] = gatecam.FrameObservation{
+			Index:             i,
+			SensorTimestampNs: startNs + int64(i)*periodNs,
+			FrameWidth:        640,
+			FrameHeight:       360,
+		}
+	}
+	frames[16].HasBlob = true
+	frames[16].BlobCX = 0.602
+	frames[16].BlobCY = 0.44
+	frames[16].BlobAreaPx = 22
+	frames[16].Candidates = []gatecam.BlobCandidate{{CX: 0.602, CY: 0.44, BoxX: 0.59, BoxY: 0.43, BoxW: 0.02, BoxH: 0.02, AreaPx: 22}}
+
+	frames[18].HasBlob = true
+	frames[18].BlobCX = 0.371
+	frames[18].BlobCY = 0.51
+	frames[18].BlobAreaPx = 75
+	frames[18].Candidates = []gatecam.BlobCandidate{{CX: 0.371, CY: 0.51, BoxX: 0.36, BoxY: 0.49, BoxW: 0.03, BoxH: 0.03, AreaPx: 75}}
+
+	rec := &gatecam.PassRecord{GateID: 1, SlotIndex: 9, Callsign: "OneEye", RFTimestampUs: rfUs}
+	gatecam.SolveLookback(rec, frames, gate, 0, false)
+
+	if rec.Status != gatecam.PassStatusNeedsManual || rec.GateBiasMs != nil {
+		t.Fatalf("expected NEEDS_MANUAL with nil bias on random grain speckles, got status=%s bias=%v", rec.Status, rec.GateBiasMs)
+	}
+	for _, f := range rec.Frames {
+		if f.OnTrack {
+			t.Fatalf("expected 0 OnTrack frames on random grain speckles, got frame #%d OnTrack=true", f.Index)
+		}
+	}
+}
+
 func TestServerLiveSlapRFIntegrationPinAndExportZIP(t *testing.T) {
 	tmp := t.TempDir()
 	slapSrv := portable.NewServer(portable.Config{

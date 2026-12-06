@@ -372,34 +372,41 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	maxEndSensorNs := targetSensorNs + 1_600_000_000 // Hard +1.60 s max post-RF bound so false passes never hang
 
 	if !simulated {
-		enterDbm := s.client.Status().Provenance.EnterThresholdDbm
-		highestDbm := ev.PeakRSSIDbm
-		deadline := time.Now().Add(1550 * time.Millisecond)
+		nowSensorNs := s.cam.CurrentSensorClockNs()
+		bufLagNs := nowSensorNs - s.newestBufferedSensorNs()
+		crossingAgeNs := nowSensorNs - targetSensorNs
+		// Skip the post-RF live wait if the camera stream was paused/backgrounded (> 800 ms behind sensor clock)
+		// or if the crossing arrived stale (> 3.0 s old after an OS background freeze) so we slice the ring immediately.
+		if bufLagNs <= 800_000_000 && crossingAgeNs <= 3_000_000_000 {
+			enterDbm := s.client.Status().Provenance.EnterThresholdDbm
+			highestDbm := ev.PeakRSSIDbm
+			deadline := time.Now().Add(1550 * time.Millisecond)
 
-		for time.Now().Before(deadline) {
-			curDbm := s.client.LatestSlotRSSI(ev.SlotIndex)
-			nowBufNs := s.newestBufferedSensorNs()
-			if curDbm > highestDbm {
-				highestDbm = curDbm
-				// RF triggered early before the true gate crest: extend video capture +500 ms past new crest (up to hard max)
-				wantEnd := nowBufNs + 500_000_000
-				if wantEnd > maxEndSensorNs {
-					wantEnd = maxEndSensorNs
+			for time.Now().Before(deadline) {
+				curDbm := s.client.LatestSlotRSSI(ev.SlotIndex)
+				nowBufNs := s.newestBufferedSensorNs()
+				if curDbm > highestDbm {
+					highestDbm = curDbm
+					// RF triggered early before the true gate crest: extend video capture +500 ms past new crest (up to hard max)
+					wantEnd := nowBufNs + 500_000_000
+					if wantEnd > maxEndSensorNs {
+						wantEnd = maxEndSensorNs
+					}
+					if wantEnd > endSensorNs {
+						endSensorNs = wantEnd
+					}
 				}
-				if wantEnd > endSensorNs {
-					endSensorNs = wantEnd
+				rfCleared := curDbm <= -115 ||
+					curDbm <= highestDbm-3.5 ||
+					(enterDbm < 0 && curDbm <= enterDbm-1.0)
+				if nowBufNs >= endSensorNs && rfCleared {
+					break
 				}
-			}
-			rfCleared := curDbm <= -115 ||
-				curDbm <= highestDbm-3.5 ||
-				(enterDbm < 0 && curDbm <= enterDbm-1.0)
-			if nowBufNs >= endSensorNs && rfCleared {
-				break
-			}
-			select {
-			case <-s.stopCh:
-				return
-			case <-time.After(35 * time.Millisecond):
+				select {
+				case <-s.stopCh:
+					return
+				case <-time.After(35 * time.Millisecond):
+				}
 			}
 		}
 	}
