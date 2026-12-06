@@ -28,51 +28,51 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "a6c2e89b7a6390c8"
+    "rev": "a230b3bd7fc279d6"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "ed4b5e17040d71db"
+    "rev": "4211bf5f2e6bb647"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "d523b2845ddbc9b5"
+    "rev": "11f5d4629af8c70f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "ae431fdf20a45410"
+    "rev": "6ddd5b75b3a3a11a"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "59bf4a6e55b39164"
+    "rev": "7a6c9ffab93d149f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "f99f114ad10af5d1"
+    "rev": "e791f65efb8e9218"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "c386048999b7f329"
+    "rev": "bc0665bd37db0836"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "933bad32557485aa"
+    "rev": "5f281551aaf025cd"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "9a3570073e930279"
+    "rev": "79fdc811a8583beb"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "586f5c3db508e27a"
+    "rev": "f143691fbe68e0b7"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "c819ee18818b2866"
+    "rev": "353b2fafd12078c1"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "183bbc6e51762d87"
+    "rev": "dcadf514b9e51ff5"
   },
   {
     "url": "icons/icon.svg",
@@ -104,7 +104,7 @@ const PRECACHE = [
   },
   {
     "url": "styles/gatecam.css",
-    "rev": "2bc3ab851c81cc6d"
+    "rev": "e574f125c34ebd0b"
   },
   {
     "url": "styles/layout.css",
@@ -120,14 +120,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "a7377bad26015143"
+    "rev": "09beb4f544853a2c"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "fd53d44a51cdb52d";
+const VERSION = "3e7a24812eed64d7";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
