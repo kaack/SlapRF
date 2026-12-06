@@ -1056,10 +1056,16 @@ function renderInspectorView(): string {
 
         <div class="inspector-frame-box">
           <div class="inspector-stage" style="aspect-ratio:${fw} / ${fh}">
-            <img id="insp-img" class="preview-img" src="${frameSrc}" alt="Frame ${inspectFrameIdx}" />
-            <svg id="insp-svg" class="gate-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
-              ${renderInspectorFrameOverlaySVG(p, f)}
-            </svg>
+            ${
+              frames.length > 0
+                ? `<img id="insp-img" class="preview-img" src="${frameSrc}" alt="Frame ${inspectFrameIdx}" />
+                   <svg id="insp-svg" class="gate-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
+                     ${renderInspectorFrameOverlaySVG(p, f)}
+                   </svg>`
+                : `<div class="empty-state" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;">
+                     No camera frames captured for this pass. Keep SlapRF GateCam open on screen while flying.
+                   </div>`
+            }
           </div>
         </div>
 

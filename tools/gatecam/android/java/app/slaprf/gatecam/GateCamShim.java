@@ -67,7 +67,7 @@ public final class GateCamShim {
     private static final int RING_H = 360;
     private static final int NV21_BYTES = RING_W * RING_H * 3 / 2;
     private static final int RING_CAP = 180; // ~62 MB static allocation: 3.0s @ 60fps (120/240fps uses HighSpeedCodecRing)
-    private static final int META_CAP = 1024;
+    private static final int META_CAP = 4096;
     private static final int META_MASK = META_CAP - 1;
 
     private static Context appCtx;
@@ -1448,7 +1448,7 @@ public final class GateCamShim {
                 List<HighSpeedCodecRing.DecodedFrame> decoded = hsRing.decodeWindowToNV21(
                         startNs,
                         endNs,
-                        180,
+                        128,
                         rotDeg,
                         GateCamShim::downsampleLandscapeWidescreenToNV21);
                 long[] meta = new long[2];
@@ -1475,13 +1475,13 @@ public final class GateCamShim {
                 }
             }
 
-            // Trim symmetrically to <= 180 frames at 240 fps so full 4.16 ms resolution is kept around t_RF
-            while (slicedNV21.size() > 180) {
+            // Trim symmetrically to <= 128 frames around t_RF so 120/240 fps bursts decode & analyze in <2s
+            while (slicedNV21.size() > 128) {
                 slicedNV21.remove(slicedNV21.size() - 1);
                 slicedTs.remove(slicedTs.size() - 1);
                 slicedExp.remove(slicedExp.size() - 1);
                 slicedSkew.remove(slicedSkew.size() - 1);
-                if (slicedNV21.size() > 180) {
+                if (slicedNV21.size() > 128) {
                     slicedNV21.remove(0);
                     slicedTs.remove(0);
                     slicedExp.remove(0);
@@ -1583,16 +1583,17 @@ public final class GateCamShim {
 
                     if (bestLabel > 0) {
                         stats.get(bestLabel, 0, statRow);
-                        double[] cent = centroids.get(bestLabel, 0);
-                        double cx = cent[0];
-                        double cy = cent[1];
+                        double[] cent = new double[2];
+                        centroids.get(bestLabel, 0, cent);
+                        double cx = Double.isFinite(cent[0]) ? cent[0] : (statRow[0] + statRow[2] * 0.5);
+                        double cy = Double.isFinite(cent[1]) ? cent[1] : (statRow[1] + statRow[3] * 0.5);
 
                         double flowVx = 0.0;
                         double flowVy = 0.0;
                         if (!prevGray.empty()) {
                             double[] fv = computeBlobOpticalFlow(prevGray, gray, statRow[0], statRow[1], statRow[2], statRow[3]);
-                            flowVx = fv[0];
-                            flowVy = fv[1];
+                            if (Double.isFinite(fv[0])) flowVx = fv[0];
+                            if (Double.isFinite(fv[1])) flowVy = fv[1];
                         }
 
                         fObj.put("hasBlob", true);
@@ -1632,9 +1633,10 @@ public final class GateCamShim {
             res.put("frames", framesJson);
             return res.toString();
         } catch (Throwable t) {
+            android.util.Log.e("GateCamShim", "extractAndAnalyzeJson failed: " + t.getMessage(), t);
             try {
                 JSONObject err = new JSONObject();
-                err.put("error", String.valueOf(t.getMessage()));
+                err.put("error", t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()));
                 err.put("frames", new JSONArray());
                 return err.toString();
             } catch (Throwable ignored) {

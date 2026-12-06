@@ -46,7 +46,7 @@ final class HighSpeedCodecRing {
         }
     }
 
-    private static final int PKT_CAP = 1024; // ~4.26s @ 240 fps, ~8.53s @ 120 fps
+    private static final int PKT_CAP = 3072; // ~12.8s @ 240 fps, ~25.6s @ 120 fps (~15 MB compressed)
 
     private final int width;
     private final int height;
@@ -372,7 +372,7 @@ final class HighSpeedCodecRing {
             int ptsMatchHint = 0;
             boolean inputDone = false;
             boolean outputDone = false;
-            long deadlineMs = t0Ms + 3000L;
+            long deadlineMs = t0Ms + 4500L;
 
             while (!outputDone && SystemClock.uptimeMillis() < deadlineMs) {
                 boolean progressed = false;
