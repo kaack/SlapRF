@@ -212,7 +212,7 @@ public final class SlapRFHost extends Activity {
                 .build();
         int minBuf = AudioTrack.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        int targetBufBytes = Math.max(minBuf > 0 ? minBuf : 7680, chunkSamples * 2 * 4);
+        int targetBufBytes = Math.max(minBuf > 0 ? minBuf : 1920, chunkSamples * 2 * 2);
         AudioTrack.Builder tb = new AudioTrack.Builder()
                 .setAudioAttributes(attrBuilder.build())
                 .setAudioFormat(fmt)
@@ -249,7 +249,7 @@ public final class SlapRFHost extends Activity {
 
     private static void runBeepMixerLoop() {
         final int sampleRate = 48000;
-        final int chunkSamples = 960; // 20 ms continuous mixer frames -> zero underrun & instant first-click playback
+        final int chunkSamples = 240; // 5 ms low-latency mixer frames -> minimal queue ahead of Bluetooth/speaker output
         final short[] pcm = new short[chunkSamples];
         final ArrayList<ActiveBeepVoice> localVoices = new ArrayList<>(8);
         AudioTrack track = null;

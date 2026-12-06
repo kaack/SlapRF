@@ -2017,7 +2017,12 @@ export class Announcer {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     if (!this.keepAwake) {
-      const ctx = new Ctx();
+      let ctx: AudioContext;
+      try {
+        ctx = new Ctx({ latencyHint: "interactive" });
+      } catch {
+        ctx = new Ctx();
+      }
       const tone = ctx.createOscillator();
       const gain = ctx.createGain();
       tone.frequency.value = 440;

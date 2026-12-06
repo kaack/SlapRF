@@ -1534,10 +1534,13 @@ export class PiperNeuralTts {
 
     if (clauses.length <= 1) {
       const textToRun = clauses[0]?.text ?? normalizedText;
-      if (allCached) {
-        return this.clauseCache.get(`${desc.voiceId}:${rateStr}:${textToRun}`)!;
-      }
-      return this.synthesizeSingleClausePcm(textToRun, desc, loaded!, rate);
+      const single = allCached
+        ? this.clauseCache.get(`${desc.voiceId}:${rateStr}:${textToRun}`)!
+        : await this.synthesizeSingleClausePcm(textToRun, desc, loaded!, rate);
+      return {
+        pcm: trimPiperClauseEdges(single.pcm, single.sampleRate, true, false, 0.008, 0.025),
+        sampleRate: single.sampleRate,
+      };
     }
 
     const segClips: Array<{ pcm: Float32Array; tightAfter: boolean; pauseAfterMs: number }> = [];
@@ -1552,10 +1555,10 @@ export class PiperNeuralTts {
         ? this.clauseCache.get(`${desc.voiceId}:${rateStr}:${c.text}`)!
         : await this.synthesizeSingleClausePcm(c.text, desc, loaded!, rate);
       sampleRate = res.sampleRate;
-      const padL = prevTight ? 0.014 : 0.02;
+      const padL = isFirst ? 0.008 : prevTight ? 0.014 : 0.02;
       const padR = nextTight ? 0.016 : 0.028;
       segClips.push({
-        pcm: trimPiperClauseEdges(res.pcm, sampleRate, !isFirst, !isFinal, padL, padR),
+        pcm: trimPiperClauseEdges(res.pcm, sampleRate, true, !isFinal, padL, padR),
         tightAfter: nextTight,
         pauseAfterMs: isFinal ? 0 : c.pauseAfterMs,
       });
