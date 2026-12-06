@@ -83,9 +83,56 @@ func FrameTimestampUs(obs FrameObservation, rowNorm float64, clockOffsetUs int64
 	return uint64(us)
 }
 
+func rowNormForObservation(f FrameObservation, cxNorm, cyNorm, w, h float64) float64 {
+	if f.SensorRotDeg == 90 || (f.SensorRotDeg == 0 && h > w) {
+		return 1.0 - cxNorm
+	}
+	if f.SensorRotDeg == 270 {
+		return cxNorm
+	}
+	return cyNorm
+}
+
+func candidatesForFrame(f FrameObservation) []BlobCandidate {
+	if len(f.Candidates) > 0 {
+		return f.Candidates
+	}
+	if f.HasBlob {
+		return []BlobCandidate{{
+			CX:     f.BlobCX,
+			CY:     f.BlobCY,
+			BoxX:   f.BlobBoxX,
+			BoxY:   f.BlobBoxY,
+			BoxW:   f.BlobBoxW,
+			BoxH:   f.BlobBoxH,
+			AreaPx: f.BlobAreaPx,
+		}}
+	}
+	return nil
+}
+
+func applyBlobCandidate(f *FrameObservation, c BlobCandidate, p1x, p1y, nx, ny, w, h float64, rfTsUs uint64, clockOffsetUs int64, rsComp bool) {
+	f.HasBlob = true
+	f.BlobCX = c.CX
+	f.BlobCY = c.CY
+	f.BlobBoxX = c.BoxX
+	f.BlobBoxY = c.BoxY
+	f.BlobBoxW = c.BoxW
+	f.BlobBoxH = c.BoxH
+	f.BlobAreaPx = c.AreaPx
+	row := rowNormForObservation(*f, c.CX, c.CY, w, h)
+	tsUs := FrameTimestampUs(*f, row, clockOffsetUs, rsComp)
+	f.FrameTimestampUs = tsUs
+	f.RelToRFMs = round3(float64(int64(tsUs)-int64(rfTsUs)) / 1000.0)
+	rx := c.CX*w - p1x
+	ry := c.CY*h - p1y
+	f.SignedDistPx = round2(rx*nx + ry*ny)
+}
+
 // SolveLookback analyzes per-frame OpenCV observations in a lookback burst around `rfTimestampUs`,
 // populates per-frame timestamps and signed distances `d_k` from the Gate Plane Line, identifies
-// the forward-moving drone trajectory crossing `d = 0`, and computes sub-frame `CamTimestampUs` + `GateBiasMs`.
+// the forward-moving drone trajectory crossing `d = 0`, computes sub-frame `CamTimestampUs` + `GateBiasMs`
+// from raw un-interpolated sensor observations, and bidirectionally links the full frame entry-to-exit path.
 func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, clockOffsetUs int64, rollingShutterComp bool) {
 	rec.GateSnapshot = gate
 	rec.FrameCount = len(frames)
@@ -109,8 +156,10 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 	if bandHalfPx < 40 {
 		bandHalfPx = 115
 	}
+	corridorLimitPx := math.Max(bandHalfPx*1.55, 150.0)
 
-	// 1. Stamp every frame's timestamp & signed Gate-Line distance, and locate frame nearest t_RF.
+	// 1. Stamp every frame's timestamp & signed Gate-Line distance, selecting the best gate-corridor
+	// candidate when multiple motion blobs exist so background edge motion never masks the crossing quad.
 	nearestRFIdx := 0
 	nearestRFAbsUs := uint64(math.MaxUint64)
 	var candidateIdxs []int
@@ -118,45 +167,46 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 	for i := range frames {
 		f := &frames[i]
 		f.Index = i
-		row := 0.5
-		if f.HasBlob {
-			// When rotated 90/270 deg from a landscape sensor (Portrait phone hold), sensor readout rows run horizontally
-			if f.SensorRotDeg == 90 || (f.SensorRotDeg == 0 && h > w) {
-				row = 1.0 - f.BlobCX
-			} else if f.SensorRotDeg == 270 {
-				row = f.BlobCX
-			} else {
-				row = f.BlobCY
+		f.OnTrack = false
+		cands := candidatesForFrame(*f)
+
+		var pickedCorridor *BlobCandidate
+		bestCorridorScore := -1e9
+		for ci := range cands {
+			c := &cands[ci]
+			rx := c.CX*w - p1x
+			ry := c.CY*h - p1y
+			along := rx*tx + ry*ty
+			signedD := rx*nx + ry*ny
+			if along >= -0.25*segLen && along <= 1.25*segLen && math.Abs(signedD) <= corridorLimitPx {
+				sc := 300.0 - math.Abs(signedD) + math.Min(80.0, float64(c.AreaPx)*0.12)
+				if sc > bestCorridorScore {
+					bestCorridorScore = sc
+					pickedCorridor = c
+				}
 			}
 		}
-		tsUs := FrameTimestampUs(*f, row, clockOffsetUs, rollingShutterComp)
-		f.FrameTimestampUs = tsUs
-		f.RelToRFMs = round3(float64(int64(tsUs)-int64(rec.RFTimestampUs)) / 1000.0)
+
+		if pickedCorridor != nil {
+			applyBlobCandidate(f, *pickedCorridor, p1x, p1y, nx, ny, w, h, rec.RFTimestampUs, clockOffsetUs, rollingShutterComp)
+			candidateIdxs = append(candidateIdxs, i)
+		} else if len(cands) > 0 {
+			applyBlobCandidate(f, cands[0], p1x, p1y, nx, ny, w, h, rec.RFTimestampUs, clockOffsetUs, rollingShutterComp)
+		} else {
+			tsUs := FrameTimestampUs(*f, 0.5, clockOffsetUs, rollingShutterComp)
+			f.FrameTimestampUs = tsUs
+			f.RelToRFMs = round3(float64(int64(tsUs)-int64(rec.RFTimestampUs)) / 1000.0)
+		}
 
 		var absDiff uint64
-		if tsUs >= rec.RFTimestampUs {
-			absDiff = tsUs - rec.RFTimestampUs
+		if f.FrameTimestampUs >= rec.RFTimestampUs {
+			absDiff = f.FrameTimestampUs - rec.RFTimestampUs
 		} else {
-			absDiff = rec.RFTimestampUs - tsUs
+			absDiff = rec.RFTimestampUs - f.FrameTimestampUs
 		}
 		if absDiff < nearestRFAbsUs {
 			nearestRFAbsUs = absDiff
 			nearestRFIdx = i
-		}
-
-		if f.HasBlob {
-			cx := f.BlobCX * w
-			cy := f.BlobCY * h
-			rx := cx - p1x
-			ry := cy - p1y
-			along := rx*tx + ry*ty
-			signedD := rx*nx + ry*ny
-			f.SignedDistPx = round2(signedD)
-
-			// Accept blobs within longitudinal margin [-0.20*L, +1.20*L] and lateral band
-			if along >= -0.20*segLen && along <= 1.20*segLen && math.Abs(signedD) <= bandHalfPx*1.35 {
-				candidateIdxs = append(candidateIdxs, i)
-			}
 		}
 	}
 	rec.RFNearestFrameIdx = nearestRFIdx
@@ -164,7 +214,7 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 	// Estimate nominal frame period (ms) for frame-unit bias reporting.
 	framePeriodMs := estimateFramePeriodMs(frames)
 
-	// 2. Group candidate detections into contiguous forward tracks (allowing up to 2 missed frames).
+	// 2. Group gate-corridor detections into contiguous forward tracks (allowing up to 3 missed frames).
 	type trackSeg struct {
 		idxs []int
 	}
@@ -175,10 +225,9 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 			cur := &tracks[len(tracks)-1]
 			prevIdx := cur.idxs[len(cur.idxs)-1]
 			gap := idx - prevIdx
-			if gap <= 3 {
+			if gap <= 4 {
 				dStep := frames[idx].SignedDistPx - frames[prevIdx].SignedDistPx
-				// Forward progression (allow tiny -3 px jitter on slow hovering passes)
-				if dStep >= -3.5 {
+				if dStep >= -4.5 {
 					cur.idxs = append(cur.idxs, idx)
 					placed = true
 				}
@@ -189,7 +238,7 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 		}
 	}
 
-	// 3. Score tracks: must advance forward across or right onto d = 0 near t_RF.
+	// 3. Score tracks: must advance forward across or right onto d = 0.
 	bestTrackIdx := -1
 	bestScore := -1e9
 	for ti, tr := range tracks {
@@ -221,17 +270,15 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 			}
 			flowForwardSum += frames[k].FlowVX*nx + frames[k].FlowVY*ny
 		}
-		// Must either straddle d = 0 or pass within 5 px of the line
-		straddles := minD <= 2.0 && maxD >= -2.0 && (minD <= 0 && maxD >= 0 || minAbsD <= 5.0)
+		straddles := minD <= 2.5 && maxD >= -2.5 && (minD <= 0 && maxD >= 0 || minAbsD <= 5.5)
 		if !straddles {
 			continue
 		}
-		// Reject tracks whose optical flow strongly opposes the Gate normal
 		if flowForwardSum < -4.0 {
 			continue
 		}
 		timeDistMs := math.Abs(frames[closestFrame].RelToRFMs)
-		score := 200.0 - timeDistMs + math.Min(40.0, float64(len(tr.idxs))*6.0) + math.Min(30.0, advance*0.5)
+		score := 400.0 - timeDistMs*0.35 + math.Min(60.0, float64(len(tr.idxs))*5.0) + math.Min(40.0, advance*0.4)
 		if score > bestScore {
 			bestScore = score
 			bestTrackIdx = ti
@@ -251,9 +298,6 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 	}
 
 	chosen := tracks[bestTrackIdx].idxs
-	for _, k := range chosen {
-		frames[k].OnTrack = true
-	}
 
 	// 4. Find crossing frame k* (minimal |d_k|) and sub-frame zero-crossing interpolation.
 	crossIdx := chosen[0]
@@ -330,12 +374,24 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 		}
 	}
 
+	// 5. Bidirectionally extend the solved crossing track across all full-frame candidates right out to
+	// frame entry (x -> 0/1) and frame exit (x -> 0/1), and bridge brief 1..5 frame bar occlusions
+	// AFTER `camTsUs` has been locked from raw un-interpolated frames.
+	fullTrack := extendFullFrameTrack(frames, chosen, p1x, p1y, nx, ny, w, h, rec.RFTimestampUs, clockOffsetUs, rollingShutterComp)
+	for _, k := range fullTrack {
+		frames[k].OnTrack = true
+		if frames[k].BlobAreaPx > maxArea {
+			maxArea = frames[k].BlobAreaPx
+		}
+	}
+	bridgeAndSmoothVisualTrack(frames, fullTrack, p1x, p1y, nx, ny, w, h, crossIdx)
+
 	// Confidence score (0.55 .. 0.99)
 	conf := 0.65
 	if bracketA >= 0 {
 		conf += 0.18
 	}
-	if len(chosen) >= 4 {
+	if len(fullTrack) >= 4 {
 		conf += 0.10
 	}
 	if avgSpeedPx >= 4.0 {
@@ -360,6 +416,181 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 		rec.ThumbJPEG = frames[crossIdx].JPEG
 	}
 	populatePassBias(rec, framePeriodMs)
+}
+
+func extendFullFrameTrack(
+	frames []FrameObservation,
+	anchor []int,
+	p1x, p1y, nx, ny, w, h float64,
+	rfTsUs uint64,
+	clockOffsetUs int64,
+	rsComp bool,
+) []int {
+	if len(anchor) == 0 {
+		return nil
+	}
+	f0 := frames[anchor[0]]
+	fLast := frames[anchor[len(anchor)-1]]
+	spanFr := math.Max(1.0, float64(anchor[len(anchor)-1]-anchor[0]))
+	vx := (fLast.BlobCX - f0.BlobCX) * w / spanFr
+	vy := (fLast.BlobCY - f0.BlobCY) * h / spanFr
+
+	// Walk backward toward frame 0 (entry edge)
+	var pre []int
+	curIdx := anchor[0]
+	curX := f0.BlobCX * w
+	curY := f0.BlobCY * h
+	curD := f0.SignedDistPx
+	curVx, curVy := vx, vy
+	for b := curIdx - 1; b >= 0; b-- {
+		gap := curIdx - b
+		if gap > 6 {
+			break
+		}
+		predX := curX - curVx*float64(gap)
+		predY := curY - curVy*float64(gap)
+		maxDist := 44.0 + 20.0*float64(gap-1)
+		cands := candidatesForFrame(frames[b])
+		var best *BlobCandidate
+		bestDist := maxDist
+		for ci := range cands {
+			c := &cands[ci]
+			cx := c.CX * w
+			cy := c.CY * h
+			d := math.Hypot(cx-predX, cy-predY)
+			candD := (cx-p1x)*nx + (cy-p1y)*ny
+			if d <= bestDist && (curD-candD) >= -8.0 {
+				bestDist = d
+				best = c
+			}
+		}
+		if best != nil {
+			applyBlobCandidate(&frames[b], *best, p1x, p1y, nx, ny, w, h, rfTsUs, clockOffsetUs, rsComp)
+			stepVx := (curX - best.CX*w) / float64(gap)
+			stepVy := (curY - best.CY*h) / float64(gap)
+			curVx = 0.7*curVx + 0.3*stepVx
+			curVy = 0.7*curVy + 0.3*stepVy
+			curX = best.CX * w
+			curY = best.CY * h
+			curD = frames[b].SignedDistPx
+			curIdx = b
+			pre = append(pre, b)
+		}
+	}
+	// Reverse `pre` so indices ascend
+	for i, j := 0, len(pre)-1; i < j; i, j = i+1, j-1 {
+		pre[i], pre[j] = pre[j], pre[i]
+	}
+
+	// Walk forward toward end of clip (exit edge)
+	var post []int
+	curIdx = anchor[len(anchor)-1]
+	curX = fLast.BlobCX * w
+	curY = fLast.BlobCY * h
+	curD = fLast.SignedDistPx
+	curVx, curVy = vx, vy
+	for fwd := curIdx + 1; fwd < len(frames); fwd++ {
+		gap := fwd - curIdx
+		if gap > 6 {
+			break
+		}
+		predX := curX + curVx*float64(gap)
+		predY := curY + curVy*float64(gap)
+		maxDist := 44.0 + 20.0*float64(gap-1)
+		cands := candidatesForFrame(frames[fwd])
+		var best *BlobCandidate
+		bestDist := maxDist
+		for ci := range cands {
+			c := &cands[ci]
+			cx := c.CX * w
+			cy := c.CY * h
+			d := math.Hypot(cx-predX, cy-predY)
+			candD := (cx-p1x)*nx + (cy-p1y)*ny
+			if d <= bestDist && (candD-curD) >= -8.0 {
+				bestDist = d
+				best = c
+			}
+		}
+		if best != nil {
+			applyBlobCandidate(&frames[fwd], *best, p1x, p1y, nx, ny, w, h, rfTsUs, clockOffsetUs, rsComp)
+			stepVx := (best.CX*w - curX) / float64(gap)
+			stepVy := (best.CY*h - curY) / float64(gap)
+			curVx = 0.7*curVx + 0.3*stepVx
+			curVy = 0.7*curVy + 0.3*stepVy
+			curX = best.CX * w
+			curY = best.CY * h
+			curD = frames[fwd].SignedDistPx
+			curIdx = fwd
+			post = append(post, fwd)
+		}
+	}
+
+	out := make([]int, 0, len(pre)+len(anchor)+len(post))
+	out = append(out, pre...)
+	out = append(out, anchor...)
+	out = append(out, post...)
+	return out
+}
+
+func bridgeAndSmoothVisualTrack(frames []FrameObservation, fullTrack []int, p1x, p1y, nx, ny, w, h float64, crossIdx int) {
+	if len(fullTrack) < 2 {
+		return
+	}
+	// 1. Bridge brief 1..5 frame interior occlusions (e.g. TinyWhoop passing behind a gate arch post)
+	for i := 0; i < len(fullTrack)-1; i++ {
+		aIdx := fullTrack[i]
+		bIdx := fullTrack[i+1]
+		gap := bIdx - aIdx
+		if gap <= 1 || gap > 6 {
+			continue
+		}
+		fa := frames[aIdx]
+		fb := frames[bIdx]
+		for k := aIdx + 1; k < bIdx; k++ {
+			t := float64(k-aIdx) / float64(gap)
+			cx := fa.BlobCX + t*(fb.BlobCX-fa.BlobCX)
+			cy := fa.BlobCY + t*(fb.BlobCY-fa.BlobCY)
+			bw := fa.BlobBoxW + t*(fb.BlobBoxW-fa.BlobBoxW)
+			bh := fa.BlobBoxH + t*(fb.BlobBoxH-fa.BlobBoxH)
+			frames[k].HasBlob = true
+			frames[k].OnTrack = true
+			frames[k].BlobCX = round4(cx)
+			frames[k].BlobCY = round4(cy)
+			frames[k].BlobBoxW = round4(bw)
+			frames[k].BlobBoxH = round4(bh)
+			frames[k].BlobBoxX = clamp01(cx - bw*0.5)
+			frames[k].BlobBoxY = clamp01(cy - bh*0.5)
+			rx := cx*w - p1x
+			ry := cy*h - p1y
+			frames[k].SignedDistPx = round2(rx*nx + ry*ny)
+		}
+	}
+
+	// 2. Light 3-tap zero-phase smoothing on contiguous OnTrack centroids away from the crossing frame
+	// so 1-px MOG2 mask edge flicker never looks janky in slow-motion playback.
+	startK := fullTrack[0]
+	endK := fullTrack[len(fullTrack)-1]
+	if endK-startK < 4 {
+		return
+	}
+	origCX := make([]float64, len(frames))
+	origCY := make([]float64, len(frames))
+	origD := make([]float64, len(frames))
+	for k := startK; k <= endK; k++ {
+		origCX[k] = frames[k].BlobCX
+		origCY[k] = frames[k].BlobCY
+		origD[k] = frames[k].SignedDistPx
+	}
+	for k := startK + 1; k < endK; k++ {
+		if k == crossIdx || !frames[k-1].OnTrack || !frames[k].OnTrack || !frames[k+1].OnTrack {
+			continue
+		}
+		frames[k].BlobCX = round4(0.2*origCX[k-1] + 0.6*origCX[k] + 0.2*origCX[k+1])
+		frames[k].BlobCY = round4(0.2*origCY[k-1] + 0.6*origCY[k] + 0.2*origCY[k+1])
+		frames[k].SignedDistPx = round2(0.2*origD[k-1] + 0.6*origD[k] + 0.2*origD[k+1])
+		frames[k].BlobBoxX = clamp01(frames[k].BlobCX - frames[k].BlobBoxW*0.5)
+		frames[k].BlobBoxY = clamp01(frames[k].BlobCY - frames[k].BlobBoxH*0.5)
+	}
 }
 
 func fitZeroCrossingUs(frames []FrameObservation, trackIdxs []int, centerFrame int) (float64, bool) {

@@ -253,6 +253,14 @@ final class HighSpeedCodecRing {
         return PKT_CAP;
     }
 
+    long getNewestSensorTimestampNs() {
+        synchronized (ringLock) {
+            if (pktCount <= 0) return 0L;
+            int newest = (pktHead - 1 + PKT_CAP) % PKT_CAP;
+            return pktSensorNs[newest];
+        }
+    }
+
     /**
      * Populates [filledCount, spanMs, actualFps] directly from the hardware-encoded FIFO ring.
      */

@@ -151,8 +151,8 @@ func (s *SimCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]Frame
 		cxPx := midGateX + distPx*nx
 		cyPx := midGateY + distPx*ny
 
-		inFrame := cxPx >= 12 && cxPx <= w-12 && cyPx >= 12 && cyPx <= h-12
-		inROI := inFrame && math.Abs(distPx) <= 150
+		inFrame := cxPx >= 10 && cxPx <= w-10 && cyPx >= 10 && cyPx <= h-10
+		inROI := inFrame
 		obs := FrameObservation{
 			Index:                idx,
 			SensorTimestampNs:    tStartNs,

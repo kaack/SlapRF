@@ -128,6 +128,16 @@ func (c *slaprfClient) Status() SyncStatus {
 	return cp
 }
 
+// LatestSlotRSSI returns the latest observed RSSI (dBm) for `slotIndex`, or -120 if unknown.
+func (c *slaprfClient) LatestSlotRSSI(slotIndex int) float32 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if slotIndex >= 1 && slotIndex <= domain.MaxPilotPoolSize {
+		return c.latestRSSI[slotIndex-1]
+	}
+	return -120
+}
+
 // SliceRSSITrace extracts buffered 50 Hz RSSI samples for `(gateId, slotIndex)` in `[startUs, endUs]`.
 func (c *slaprfClient) SliceRSSITrace(gateID uint8, slotIndex int, rfTsUs, startUs, endUs uint64) []RSSISample {
 	c.mu.RLock()
@@ -406,6 +416,38 @@ func (c *slaprfClient) syncClockAndMetadata(ctx context.Context, hc *http.Client
 	}
 	if len(pilots) > 0 {
 		c.applyPilotsLocked(pilots)
+	}
+	// Seed/append quiet-baseline RSSI from /v1/status gates[].lastRssi so BLE squelch gaps still record ambient floor
+	if len(lastGates) > 0 && bestOffsetUs != 0 {
+		statusTsUs := uint64(0)
+		if nowUs := c.cam.CurrentSensorClockNs()/1000 + bestOffsetUs; nowUs > 0 {
+			statusTsUs = uint64(nowUs)
+		}
+		if statusTsUs > 0 {
+			for _, g := range lastGates {
+				timerID := g.AssignedTimerID
+				if timerID == 0 {
+					timerID = g.GateID
+				}
+				for s, dbm := range g.LastRSSI {
+					if dbm <= -119 || dbm >= 0 {
+						continue
+					}
+					slotIdx := s + 1
+					if s < len(c.pilotSlotAtPos) && c.pilotSlotAtPos[s] > 0 {
+						slotIdx = c.pilotSlotAtPos[s]
+					}
+					if (c.startTimerID == 0 || timerID == c.startTimerID) && slotIdx >= 1 && slotIdx <= domain.MaxPilotPoolSize {
+						c.latestRSSI[slotIdx-1] = dbm
+					}
+					key := fmt.Sprintf("%d:%d", timerID, slotIdx)
+					ring := c.rssiRing[key]
+					if len(ring) == 0 || statusTsUs > ring[len(ring)-1].tsUs+120_000 {
+						c.rssiRing[key] = append(ring, rssiPoint{tsUs: statusTsUs, dbm: dbm})
+					}
+				}
+			}
+		}
 	}
 	c.refreshThresholdProvenanceLocked(lastGates, pilots)
 	c.mu.Unlock()

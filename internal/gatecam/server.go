@@ -286,6 +286,28 @@ func (s *Server) slicePassRSSI(gateID uint8, slotIndex int, rfTsUs uint64) []RSS
 	return s.client.SliceRSSITrace(gateID, slotIndex, rfTsUs, startUs, endUs)
 }
 
+func mergeRSSITraces(existing, fresh []RSSISample) []RSSISample {
+	if len(existing) == 0 {
+		return fresh
+	}
+	if len(fresh) == 0 {
+		return existing
+	}
+	byTs := make(map[uint64]RSSISample, len(existing)+len(fresh))
+	for _, s := range existing {
+		byTs[s.TimestampUs] = s
+	}
+	for _, s := range fresh {
+		byTs[s.TimestampUs] = s
+	}
+	out := make([]RSSISample, 0, len(byTs))
+	for _, s := range byTs {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TimestampUs < out[j].TimestampUs })
+	return out
+}
+
 func (s *Server) refreshPassRSSITrace(passID int) bool {
 	s.mu.RLock()
 	p := s.passByID[passID]
@@ -296,37 +318,88 @@ func (s *Server) refreshPassRSSITrace(passID int) bool {
 	gateID := p.GateID
 	slotIdx := p.SlotIndex
 	rfTsUs := p.RFTimestampUs
-	prevLen := len(p.RSSITrace)
+	prev := append([]RSSISample(nil), p.RSSITrace...)
 	s.mu.RUnlock()
 
 	fresh := s.slicePassRSSI(gateID, slotIdx, rfTsUs)
-	if len(fresh) <= prevLen {
+	if len(fresh) == 0 {
+		return false
+	}
+	merged := mergeRSSITraces(prev, fresh)
+	if len(merged) <= len(prev) {
 		return false
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if cur := s.passByID[passID]; cur != nil && len(fresh) > len(cur.RSSITrace) {
-		cur.RSSITrace = fresh
-		return true
+	if cur := s.passByID[passID]; cur != nil {
+		curMerged := mergeRSSITraces(cur.RSSITrace, fresh)
+		if len(curMerged) > len(cur.RSSITrace) {
+			cur.RSSITrace = curMerged
+			return true
+		}
 	}
 	return false
 }
 
+func (s *Server) newestBufferedSensorNs() int64 {
+	st := s.cam.Status()
+	if st.NewestSensorNs > 0 {
+		return st.NewestSensorNs
+	}
+	return s.cam.CurrentSensorClockNs()
+}
+
 func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateLine, camCfg CameraConfig, halfMs int, clockOffsetUs int64) {
 	targetSensorNs := (int64(ev.TimestampUs) - clockOffsetUs) * 1000
-	endSensorNs := targetSensorNs + int64(halfMs)*1_000_000
-	startSensorNs := targetSensorNs - int64(halfMs)*1_000_000
 
-	// Wait briefly if post-crossing frames up to endSensorNs are still arriving from a live hardware sensor
 	simulated := s.cam.Status().Simulated
+	preMs := halfMs
+	postMs := halfMs
 	if !simulated {
-		nowSensorNs := s.cam.CurrentSensorClockNs()
-		if waitNs := endSensorNs - nowSensorNs + 18_000_000; waitNs > 0 && waitNs <= 700_000_000 {
+		// Capture a wide bounded window around t_RF (-1000 ms .. +1150 ms, extendable up to +1600 ms max
+		// if RF triggered early while RSSI is still cresting) so the entire drone flight from entering the
+		// frame to exiting the frame is captured before GateCamShim trims outer dead-air margins.
+		if preMs < 1000 {
+			preMs = 1000
+		}
+		if postMs < 1150 {
+			postMs = 1150
+		}
+	}
+	startSensorNs := targetSensorNs - int64(preMs)*1_000_000
+	endSensorNs := targetSensorNs + int64(postMs)*1_000_000
+	maxEndSensorNs := targetSensorNs + 1_600_000_000 // Hard +1.60 s max post-RF bound so false passes never hang
+
+	if !simulated {
+		enterDbm := s.client.Status().Provenance.EnterThresholdDbm
+		highestDbm := ev.PeakRSSIDbm
+		deadline := time.Now().Add(1550 * time.Millisecond)
+
+		for time.Now().Before(deadline) {
+			curDbm := s.client.LatestSlotRSSI(ev.SlotIndex)
+			nowBufNs := s.newestBufferedSensorNs()
+			if curDbm > highestDbm {
+				highestDbm = curDbm
+				// RF triggered early before the true gate crest: extend video capture +500 ms past new crest (up to hard max)
+				wantEnd := nowBufNs + 500_000_000
+				if wantEnd > maxEndSensorNs {
+					wantEnd = maxEndSensorNs
+				}
+				if wantEnd > endSensorNs {
+					endSensorNs = wantEnd
+				}
+			}
+			rfCleared := curDbm <= -115 ||
+				curDbm <= highestDbm-3.5 ||
+				(enterDbm < 0 && curDbm <= enterDbm-1.0)
+			if nowBufNs >= endSensorNs && rfCleared {
+				break
+			}
 			select {
 			case <-s.stopCh:
 				return
-			case <-time.After(time.Duration(waitNs)):
+			case <-time.After(35 * time.Millisecond):
 			}
 		}
 	}
@@ -334,6 +407,7 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	frames, err := s.cam.ExtractAndAnalyzeBurst(LookbackRequest{
 		StartSensorNs: startSensorNs,
 		EndSensorNs:   endSensorNs,
+		RFSensorNs:    targetSensorNs,
 		Gate:          gate,
 		MotionModel:   camCfg.MotionModel,
 		Sensitivity:   camCfg.Sensitivity,
@@ -1052,9 +1126,34 @@ func retainedKeyframeIndices(p *PassRecord) []int {
 			}
 		}
 	}
+	// Retain the entire solved entry-to-exit drone trajectory (+8 frame lead-in/lead-out) so exports
+	// and disk-backed bursts preserve the complete flight across the frame.
+	firstTrack := -1
+	lastTrack := -1
+	for i, f := range p.Frames {
+		if f.OnTrack {
+			if firstTrack < 0 {
+				firstTrack = i
+			}
+			lastTrack = i
+		}
+	}
+	if firstTrack >= 0 && lastTrack >= firstTrack {
+		s := firstTrack - 8
+		if s < 0 {
+			s = 0
+		}
+		e := lastTrack + 8
+		if e >= len(p.Frames) {
+			e = len(p.Frames) - 1
+		}
+		for k := s; k <= e; k++ {
+			seen[k] = true
+		}
+	}
 	addSpan(p.CrossingFrameIdx, 24)
 	addSpan(p.AutoCrossingFrameIdx, 24)
-	addSpan(p.RFNearestFrameIdx, 4)
+	addSpan(p.RFNearestFrameIdx, 8)
 	if p.ManualFrameIdx != nil {
 		addSpan(*p.ManualFrameIdx, 24)
 	}

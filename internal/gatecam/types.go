@@ -56,6 +56,7 @@ type CameraStatus struct {
 	RingCapacity      int     `json:"ringCapacity"`
 	RingFilled        int     `json:"ringFilled"`
 	RingSpanMs        float64 `json:"ringSpanMs"`
+	NewestSensorNs    int64   `json:"newestSensorNs,omitempty"`
 	TimestampSource   int     `json:"timestampSource"` // 0 = CLOCK_MONOTONIC, 1 = REALTIME
 	OpenCVVersion     string  `json:"opencvVersion"`
 	LastError         string  `json:"lastError,omitempty"`
@@ -123,9 +124,21 @@ type RSSISample struct {
 type LookbackRequest struct {
 	StartSensorNs int64    `json:"startSensorNs"`
 	EndSensorNs   int64    `json:"endSensorNs"`
+	RFSensorNs    int64    `json:"rfSensorNs,omitempty"`
 	Gate          GateLine `json:"gate"`
 	MotionModel   string   `json:"motionModel"`
 	Sensitivity   float64  `json:"sensitivity"`
+}
+
+// BlobCandidate represents one candidate foreground motion component detected in a frame.
+type BlobCandidate struct {
+	CX     float64 `json:"cx"`
+	CY     float64 `json:"cy"`
+	BoxX   float64 `json:"bx"`
+	BoxY   float64 `json:"by"`
+	BoxW   float64 `json:"bw"`
+	BoxH   float64 `json:"bh"`
+	AreaPx int     `json:"areaPx"`
 }
 
 // FrameObservation holds OpenCV's per-frame blob & optical-flow measurement plus encoded JPEGs.
@@ -149,10 +162,11 @@ type FrameObservation struct {
 	FlowVX               float64 `json:"flowVx"` // Pixels/frame
 	FlowVY               float64 `json:"flowVy"`
 	SignedDistPx         float64 `json:"signedDistPx"` // Computed along Gate normal (<0 before, 0 on line, >0 after)
-	FrameTimestampUs     uint64  `json:"frameTimestampUs"`
-	RelToRFMs            float64 `json:"relToRfMs"`
-	JPEG                 []byte  `json:"-"`
-	MaskJPEG             []byte  `json:"-"`
+	FrameTimestampUs     uint64          `json:"frameTimestampUs"`
+	RelToRFMs            float64         `json:"relToRfMs"`
+	Candidates           []BlobCandidate `json:"candidates,omitempty"`
+	JPEG                 []byte          `json:"-"`
+	MaskJPEG             []byte          `json:"-"`
 }
 
 // PassStatus classifies how a pass's camera crossing timestamp was determined.

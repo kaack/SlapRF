@@ -1179,6 +1179,7 @@ public final class GateCamShim {
             int filled;
             double spanMs = 0.0;
             double fpsVal = measuredFps;
+            long newestSensorNs = 0L;
             HighSpeedCodecRing hsRing = activeHighSpeedSession ? codecRing : null;
             if (hsRing != null) {
                 double[] stats = new double[3];
@@ -1187,9 +1188,14 @@ public final class GateCamShim {
                 filled = (int) Math.round(stats[0]);
                 spanMs = stats[1];
                 fpsVal = stats[2];
+                newestSensorNs = hsRing.getNewestSensorTimestampNs();
             } else {
                 synchronized (ringLock) {
                     filled = ringCount;
+                    if (ringCount >= 1) {
+                        int newest = (ringHead - 1 + RING_CAP) % RING_CAP;
+                        newestSensorNs = ringSensorTsNs[newest];
+                    }
                     if (ringCount >= 2) {
                         int newest = (ringHead - 1 + RING_CAP) % RING_CAP;
                         int oldest = (ringHead - ringCount + RING_CAP) % RING_CAP;
@@ -1225,6 +1231,9 @@ public final class GateCamShim {
             o.put("ringCapacity", ringCap);
             o.put("ringFilled", filled);
             o.put("ringSpanMs", Math.round(spanMs * 10.0) / 10.0);
+            if (newestSensorNs > 0L) {
+                o.put("newestSensorNs", newestSensorNs);
+            }
             o.put("timestampSource", timestampSource);
             o.put("opencvVersion", OpenCVLoader.OPENCV_VERSION);
             if (lastError != null && !lastError.isEmpty()) {
@@ -1429,16 +1438,38 @@ public final class GateCamShim {
         activeBursts.remove(burstId);
     }
 
+    private static final class RawBlob {
+        final double cx;
+        final double cy;
+        final int bx;
+        final int by;
+        final int bw;
+        final int bh;
+        final int area;
+
+        RawBlob(double cx, double cy, int bx, int by, int bw, int bh, int area) {
+            this.cx = cx;
+            this.cy = cy;
+            this.bx = bx;
+            this.by = by;
+            this.bw = bw;
+            this.bh = bh;
+            this.area = area;
+        }
+    }
+
     /**
-     * Slices buffered frames inside [startSensorNs, endSensorNs] and runs OpenCV 4.12
-     * BackgroundSubtractorMOG2/KNN (shadow rejection) + morphologyEx + connectedComponentsWithStats
-     * + Pyramidal Lucas-Kanade optical flow inside the Gate Plane corridor.
+     * Slices buffered frames inside [startSensorNs, endSensorNs], scans full-frame OpenCV 4.12
+     * BackgroundSubtractorMOG2/KNN across the entire 640x360 field of view so the drone is tracked
+     * continuously from frame entry to frame exit, trims outer dead-air margins while preserving
+     * both the complete visual flight and t_RF, and encodes JPEGs + optical flow on the active clip.
      */
     public static String extractAndAnalyzeJson(String reqJson) {
         try {
             JSONObject req = new JSONObject(reqJson);
             long startNs = req.optLong("startSensorNs", 0);
             long endNs = req.optLong("endSensorNs", 0);
+            long rfSensorNs = req.optLong("rfSensorNs", (startNs >>> 1) + (endNs >>> 1));
             String model = req.optString("motionModel", "mog2");
             double sens = req.optDouble("sensitivity", 16.0);
             JSONObject gateObj = req.optJSONObject("gate");
@@ -1446,9 +1477,11 @@ public final class GateCamShim {
             double p1y = gateObj != null ? gateObj.optDouble("p1y", 0.14) : 0.14;
             double p2x = gateObj != null ? gateObj.optDouble("p2x", 0.5) : 0.5;
             double p2y = gateObj != null ? gateObj.optDouble("p2y", 0.86) : 0.86;
+            int dirSign = (gateObj != null && gateObj.optInt("dirSign", 1) < 0) ? -1 : 1;
             double bandNorm = gateObj != null ? gateObj.optDouble("bandHalfWidthNorm", 0.18) : 0.18;
 
-            // 1. Decode matching H.264 FIFO burst slice (120/240 fps) or copy raw NV21 ring slots (60 fps)
+            // 1. Decode wide H.264 FIFO slice (up to 520 frames ~2.17s @ 240 fps) or copy raw NV21 ring slots (60 fps)
+            final int MAX_SCAN_FRAMES = 520;
             List<byte[]> slicedNV21 = new ArrayList<>();
             List<Long> slicedTs = new ArrayList<>();
             List<Long> slicedExp = new ArrayList<>();
@@ -1461,7 +1494,7 @@ public final class GateCamShim {
                 List<HighSpeedCodecRing.DecodedFrame> decoded = hsRing.decodeWindowToNV21(
                         startNs,
                         endNs,
-                        128,
+                        MAX_SCAN_FRAMES,
                         rotDeg,
                         GateCamShim::downsampleLandscapeWidescreenToNV21);
                 long[] meta = new long[2];
@@ -1488,13 +1521,12 @@ public final class GateCamShim {
                 }
             }
 
-            // Trim symmetrically to <= 128 frames around t_RF so 120/240 fps bursts decode & analyze in <2s
-            while (slicedNV21.size() > 128) {
+            while (slicedNV21.size() > MAX_SCAN_FRAMES) {
                 slicedNV21.remove(slicedNV21.size() - 1);
                 slicedTs.remove(slicedTs.size() - 1);
                 slicedExp.remove(slicedExp.size() - 1);
                 slicedSkew.remove(slicedSkew.size() - 1);
-                if (slicedNV21.size() > 128) {
+                if (slicedNV21.size() > MAX_SCAN_FRAMES) {
                     slicedNV21.remove(0);
                     slicedTs.remove(0);
                     slicedExp.remove(0);
@@ -1502,123 +1534,171 @@ public final class GateCamShim {
                 }
             }
 
-            int n = slicedNV21.size();
+            int totalScan = slicedNV21.size();
             int burstId = nextBurstId.getAndIncrement();
-            BurstBuffers burst = new BurstBuffers(n);
-            activeBursts.put(burstId, burst);
-
-            if (n == 0) {
+            if (totalScan == 0) {
+                activeBursts.put(burstId, new BurstBuffers(0));
                 JSONObject empty = new JSONObject();
                 empty.put("burstId", burstId);
                 empty.put("frames", new JSONArray());
                 return empty.toString();
             }
 
-            // 2. Build Gate corridor mask (only pixels within ±bandPx of segment P1-P2 are evaluated)
-            Mat corridorMask = Mat.zeros(RING_H, RING_W, CvType.CV_8UC1);
-            int gx1 = (int) Math.round(p1x * RING_W);
-            int gy1 = (int) Math.round(p1y * RING_H);
-            int gx2 = (int) Math.round(p2x * RING_W);
-            int gy2 = (int) Math.round(p2y * RING_H);
-            int thickness = Math.max(48, (int) Math.round(bandNorm * RING_W * 2.0));
-            Imgproc.line(corridorMask, new Point(gx1, gy1), new Point(gx2, gy2), new Scalar(255), thickness);
-
+            // 2. Stage 1: Fast full-frame luma MOG2/KNN scan across all decoded frames (no narrow corridor mask!)
             BackgroundSubtractor bgSub = "knn".equalsIgnoreCase(model)
-                    ? Video.createBackgroundSubtractorKNN(60, Math.max(100.0, sens * 25.0), true)
-                    : Video.createBackgroundSubtractorMOG2(60, Math.max(4.0, sens), true);
+                    ? Video.createBackgroundSubtractorKNN(90, Math.max(100.0, sens * 25.0), true)
+                    : Video.createBackgroundSubtractorMOG2(90, Math.max(4.0, sens), true);
 
             Mat kOpen = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, new org.opencv.core.Size(3, 3));
             Mat kClose = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, new org.opencv.core.Size(9, 9));
             Mat gray = new Mat(RING_H, RING_W, CvType.CV_8UC1);
             Mat prevGray = new Mat();
+            Mat bgImg = new Mat();
             Mat fgRaw = new Mat();
             Mat fgBin = new Mat();
-            Mat fgCorridor = new Mat();
             Mat labels = new Mat();
             Mat stats = new Mat();
             Mat centroids = new Mat();
             MatOfInt jpgParams = new MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 74);
+            byte[] lumaScratch = new byte[RING_W * RING_H];
 
+            @SuppressWarnings("unchecked")
+            List<RawBlob>[] frameBlobs = new List[totalScan];
             JSONArray framesJson = new JSONArray();
+
             try {
-                // Warm up OpenCV background subtractor across 6 evenly spaced anchor frames
-                int step = Math.max(1, n / 6);
+                // Seed background model across 8 evenly-spaced anchor frames spanning the ~2.1s window
+                int anchorStep = Math.max(1, totalScan / 8);
                 for (int pass = 0; pass < 2; pass++) {
-                    for (int k = 0; k < n; k += step) {
-                        gray.put(0, 0, Arrays.copyOfRange(slicedNV21.get(k), 0, RING_W * RING_H));
-                        bgSub.apply(gray, fgRaw, 0.25);
+                    for (int k = 0; k < totalScan; k += anchorStep) {
+                        System.arraycopy(slicedNV21.get(k), 0, lumaScratch, 0, RING_W * RING_H);
+                        gray.put(0, 0, lumaScratch);
+                        bgSub.apply(gray, fgRaw, 0.22);
                     }
                 }
 
-                for (int i = 0; i < n; i++) {
-                    byte[] nv21 = slicedNV21.get(i);
-                    burst.colorJpegs[i] = encodeNV21ToJpeg(nv21, 78);
+                int maxAllowedArea = RING_W * RING_H * 30 / 100;
+                int[] statRow = new int[5];
+                double[] cent = new double[2];
 
-                    gray.put(0, 0, Arrays.copyOfRange(nv21, 0, RING_W * RING_H));
-                    // Freeze learning rate low (0.01) during sequential scan so slow drones don't absorb into bg
-                    bgSub.apply(gray, fgRaw, 0.01);
-
-                    // Strip MOG2/KNN cast shadows (127 -> 0, keeping 255 foreground)
+                for (int i = 0; i < totalScan; i++) {
+                    System.arraycopy(slicedNV21.get(i), 0, lumaScratch, 0, RING_W * RING_H);
+                    gray.put(0, 0, lumaScratch);
+                    bgSub.apply(gray, fgRaw, 0.004);
                     Imgproc.threshold(fgRaw, fgBin, 200, 255, Imgproc.THRESH_BINARY);
-                    Core.bitwise_and(fgBin, corridorMask, fgCorridor);
-                    Imgproc.morphologyEx(fgCorridor, fgCorridor, Imgproc.MORPH_OPEN, kOpen);
-                    Imgproc.morphologyEx(fgCorridor, fgCorridor, Imgproc.MORPH_CLOSE, kClose);
+                    Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_OPEN, kOpen);
+                    Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_CLOSE, kClose);
 
-                    // Encode clean MOG2 foreground mask JPEG for Inspector's [MOG2 Mask] toggle
-                    MatOfByte maskBuf = new MatOfByte();
-                    if (Imgcodecs.imencode(".jpg", fgCorridor, maskBuf, jpgParams)) {
-                        burst.maskJpegs[i] = maskBuf.toArray();
-                    }
-                    maskBuf.release();
-
-                    int numLabels = Imgproc.connectedComponentsWithStats(fgCorridor, labels, stats, centroids);
-                    int bestLabel = -1;
-                    int bestArea = 0;
-                    int[] statRow = new int[5];
+                    int numLabels = Imgproc.connectedComponentsWithStats(fgBin, labels, stats, centroids);
+                    List<RawBlob> cands = new ArrayList<>(4);
                     for (int lbl = 1; lbl < numLabels; lbl++) {
                         stats.get(lbl, 0, statRow);
                         int area = statRow[4];
-                        // Reject tiny speckle (<28 px) and global camera shake (>35% of frame)
-                        if (area >= 28 && area <= (RING_W * RING_H * 35 / 100) && area > bestArea) {
-                            bestArea = area;
-                            bestLabel = lbl;
+                        // >= 16 px catches small TinyWhoops right at lens entry/exit edges
+                        if (area >= 16 && area <= maxAllowedArea) {
+                            centroids.get(lbl, 0, cent);
+                            double cx = Double.isFinite(cent[0]) ? cent[0] : (statRow[0] + statRow[2] * 0.5);
+                            double cy = Double.isFinite(cent[1]) ? cent[1] : (statRow[1] + statRow[3] * 0.5);
+                            cands.add(new RawBlob(cx, cy, statRow[0], statRow[1], statRow[2], statRow[3], area));
                         }
                     }
+                    if (cands.size() > 1) {
+                        Collections.sort(cands, (a, b) -> Integer.compare(b.area, a.area));
+                        if (cands.size() > 4) {
+                            cands = new ArrayList<>(cands.subList(0, 4));
+                        }
+                    }
+                    frameBlobs[i] = cands;
+                }
 
+                try {
+                    bgSub.getBackgroundImage(bgImg);
+                } catch (Throwable ignored) {
+                }
+
+                // 3. Locate active drone entry-to-exit trajectory + t_RF so we keep 100% of the flight without dead air
+                int rfIdx = 0;
+                long bestRfDiff = Long.MAX_VALUE;
+                for (int i = 0; i < totalScan; i++) {
+                    long d = Math.abs(slicedTs.get(i) - rfSensorNs);
+                    if (d < bestRfDiff) {
+                        bestRfDiff = d;
+                        rfIdx = i;
+                    }
+                }
+
+                int[] span = findSmartActiveSpan(frameBlobs, slicedTs, rfIdx, p1x, p1y, p2x, p2y, dirSign, bandNorm);
+                int keepStart = span[0];
+                int keepEnd = span[1];
+                int keptCount = Math.max(1, keepEnd - keepStart + 1);
+
+                BurstBuffers burst = new BurstBuffers(keptCount);
+                activeBursts.put(burstId, burst);
+
+                // 4. Stage 2: Encode color & foreground mask JPEGs + optical flow on the kept entry-to-exit clip
+                for (int k = keepStart; k <= keepEnd; k++) {
+                    int outIdx = k - keepStart;
+                    byte[] nv21 = slicedNV21.get(k);
+                    burst.colorJpegs[outIdx] = encodeNV21ToJpeg(nv21, 78);
+
+                    System.arraycopy(nv21, 0, lumaScratch, 0, RING_W * RING_H);
+                    gray.put(0, 0, lumaScratch);
+
+                    if (!bgImg.empty()) {
+                        Core.absdiff(gray, bgImg, fgRaw);
+                        Imgproc.threshold(fgRaw, fgBin, Math.max(14.0, sens * 1.15), 255, Imgproc.THRESH_BINARY);
+                        Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_OPEN, kOpen);
+                        Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_CLOSE, kClose);
+                        MatOfByte maskBuf = new MatOfByte();
+                        if (Imgcodecs.imencode(".jpg", fgBin, maskBuf, jpgParams)) {
+                            burst.maskJpegs[outIdx] = maskBuf.toArray();
+                        }
+                        maskBuf.release();
+                    }
+
+                    List<RawBlob> cands = frameBlobs[k];
                     JSONObject fObj = new JSONObject();
-                    fObj.put("index", i);
-                    fObj.put("sensorTimestampNs", slicedTs.get(i));
-                    fObj.put("exposureTimeNs", slicedExp.get(i));
-                    fObj.put("rollingShutterSkewNs", slicedSkew.get(i));
+                    fObj.put("index", outIdx);
+                    fObj.put("sensorTimestampNs", slicedTs.get(k));
+                    fObj.put("exposureTimeNs", slicedExp.get(k));
+                    fObj.put("rollingShutterSkewNs", slicedSkew.get(k));
                     fObj.put("frameWidth", RING_W);
                     fObj.put("frameHeight", RING_H);
                     fObj.put("sensorRotDeg", lastRotDeg);
 
-                    if (bestLabel > 0) {
-                        stats.get(bestLabel, 0, statRow);
-                        double[] cent = new double[2];
-                        centroids.get(bestLabel, 0, cent);
-                        double cx = Double.isFinite(cent[0]) ? cent[0] : (statRow[0] + statRow[2] * 0.5);
-                        double cy = Double.isFinite(cent[1]) ? cent[1] : (statRow[1] + statRow[3] * 0.5);
-
+                    if (cands != null && !cands.isEmpty()) {
+                        RawBlob primary = cands.get(0);
                         double flowVx = 0.0;
                         double flowVy = 0.0;
                         if (!prevGray.empty()) {
-                            double[] fv = computeBlobOpticalFlow(prevGray, gray, statRow[0], statRow[1], statRow[2], statRow[3]);
+                            double[] fv = computeBlobOpticalFlow(prevGray, gray, primary.bx, primary.by, primary.bw, primary.bh);
                             if (Double.isFinite(fv[0])) flowVx = fv[0];
                             if (Double.isFinite(fv[1])) flowVy = fv[1];
                         }
-
                         fObj.put("hasBlob", true);
-                        fObj.put("blobCx", cx / RING_W);
-                        fObj.put("blobCy", cy / RING_H);
-                        fObj.put("blobBoxX", (double) statRow[0] / RING_W);
-                        fObj.put("blobBoxY", (double) statRow[1] / RING_H);
-                        fObj.put("blobBoxW", (double) statRow[2] / RING_W);
-                        fObj.put("blobBoxH", (double) statRow[3] / RING_H);
-                        fObj.put("blobAreaPx", bestArea);
+                        fObj.put("blobCx", primary.cx / RING_W);
+                        fObj.put("blobCy", primary.cy / RING_H);
+                        fObj.put("blobBoxX", (double) primary.bx / RING_W);
+                        fObj.put("blobBoxY", (double) primary.by / RING_H);
+                        fObj.put("blobBoxW", (double) primary.bw / RING_W);
+                        fObj.put("blobBoxH", (double) primary.bh / RING_H);
+                        fObj.put("blobAreaPx", primary.area);
                         fObj.put("flowVx", flowVx);
                         fObj.put("flowVy", flowVy);
+
+                        JSONArray candArr = new JSONArray();
+                        for (RawBlob rb : cands) {
+                            JSONObject cObj = new JSONObject();
+                            cObj.put("cx", rb.cx / RING_W);
+                            cObj.put("cy", rb.cy / RING_H);
+                            cObj.put("bx", (double) rb.bx / RING_W);
+                            cObj.put("by", (double) rb.by / RING_H);
+                            cObj.put("bw", (double) rb.bw / RING_W);
+                            cObj.put("bh", (double) rb.bh / RING_H);
+                            cObj.put("areaPx", rb.area);
+                            candArr.put(cObj);
+                        }
+                        fObj.put("candidates", candArr);
                     } else {
                         fObj.put("hasBlob", false);
                     }
@@ -1627,14 +1707,13 @@ public final class GateCamShim {
                     framesJson.put(fObj);
                 }
             } finally {
-                corridorMask.release();
                 kOpen.release();
                 kClose.release();
                 gray.release();
                 prevGray.release();
+                bgImg.release();
                 fgRaw.release();
                 fgBin.release();
-                fgCorridor.release();
                 labels.release();
                 stats.release();
                 centroids.release();
@@ -1656,6 +1735,161 @@ public final class GateCamShim {
                 return "{\"frames\":[]}";
             }
         }
+    }
+
+    /**
+     * Finds the complete entry-to-exit frame range [keepStart, keepEnd] covering the drone entering the
+     * 640x360 frame, crossing the Gate Line, and clearing the opposite edge (plus t_RF context).
+     * Falls back to a bounded window around rfIdx when no drone crossed (false RF trigger).
+     */
+    private static int[] findSmartActiveSpan(
+            List<RawBlob>[] frameBlobs,
+            List<Long> slicedTs,
+            int rfIdx,
+            double p1xNorm,
+            double p1yNorm,
+            double p2xNorm,
+            double p2yNorm,
+            int dirSign,
+            double bandNorm) {
+        int n = frameBlobs.length;
+        if (n <= 1) return new int[]{0, Math.max(0, n - 1)};
+
+        double gx1 = p1xNorm * RING_W;
+        double gy1 = p1yNorm * RING_H;
+        double dx = p2xNorm * RING_W - gx1;
+        double dy = p2yNorm * RING_H - gy1;
+        double segLen = Math.hypot(dx, dy);
+        double tx = segLen > 1e-3 ? dx / segLen : 0.0;
+        double ty = segLen > 1e-3 ? dy / segLen : 1.0;
+        double nx = dirSign * ty;
+        double ny = -dirSign * tx;
+        double corridorHalfPx = Math.max(145.0, bandNorm * RING_W * 1.6);
+
+        // Seed candidate tracks near the Gate Line and extend bidirectionally across the entire frame
+        int bestEnter = -1;
+        int bestExit = -1;
+        double bestScore = -1e9;
+
+        for (int i = 0; i < n; i++) {
+            List<RawBlob> cands = frameBlobs[i];
+            if (cands == null) continue;
+            for (RawBlob seed : cands) {
+                double rx = seed.cx - gx1;
+                double ry = seed.cy - gy1;
+                double along = rx * tx + ry * ty;
+                double d0 = rx * nx + ry * ny;
+                // Seed near the gate crossing plane (|d| <= 45 px) inside gate height
+                if (Math.abs(d0) > 45.0 || along < -0.25 * segLen || along > 1.25 * segLen) {
+                    continue;
+                }
+
+                // Walk backward to frame entry edge
+                int enterIdx = i;
+                double curX = seed.cx;
+                double curY = seed.cy;
+                double curD = d0;
+                double minD = d0;
+                int count = 1;
+                int miss = 0;
+                for (int b = i - 1; b >= 0 && miss < 6; b--) {
+                    RawBlob match = pickNearestBlob(frameBlobs[b], curX, curY, 44.0 + 22.0 * miss);
+                    if (match != null) {
+                        double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
+                        if (curD - md >= -8.0) {
+                            curX = match.cx;
+                            curY = match.cy;
+                            curD = md;
+                            if (md < minD) minD = md;
+                            enterIdx = b;
+                            count++;
+                            miss = 0;
+                            continue;
+                        }
+                    }
+                    miss++;
+                }
+
+                // Walk forward to frame exit edge
+                int exitIdx = i;
+                curX = seed.cx;
+                curY = seed.cy;
+                curD = d0;
+                double maxD = d0;
+                miss = 0;
+                for (int f = i + 1; f < n && miss < 6; f++) {
+                    RawBlob match = pickNearestBlob(frameBlobs[f], curX, curY, 44.0 + 22.0 * miss);
+                    if (match != null) {
+                        double md = (match.cx - gx1) * nx + (match.cy - gy1) * ny;
+                        if (md - curD >= -8.0) {
+                            curX = match.cx;
+                            curY = match.cy;
+                            curD = md;
+                            if (md > maxD) maxD = md;
+                            exitIdx = f;
+                            count++;
+                            miss = 0;
+                            continue;
+                        }
+                    }
+                    miss++;
+                }
+
+                double advance = maxD - minD;
+                boolean straddles = (minD <= 6.0 && maxD >= -6.0 && advance >= Math.min(corridorHalfPx * 0.15, 16.0));
+                if (!straddles || count < 3) continue;
+
+                double rfDistMs = Math.abs(slicedTs.get(i) - slicedTs.get(rfIdx)) / 1e6;
+                double score = 600.0 - rfDistMs * 0.4 + Math.min(120.0, count * 2.5) + Math.min(100.0, advance * 0.25);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestEnter = enterIdx;
+                    bestExit = exitIdx;
+                }
+            }
+        }
+
+        final int MAX_KEPT_FRAMES = 320;
+        if (bestEnter >= 0 && bestExit >= bestEnter) {
+            int pad = 16;   // ~67 ms @ 240 fps before entry and after exit
+            int rfPad = 20; // ~83 ms @ 240 fps around t_RF
+            int s = Math.max(0, Math.min(bestEnter - pad, rfIdx - rfPad));
+            int e = Math.min(n - 1, Math.max(bestExit + pad, rfIdx + rfPad));
+            while (e - s + 1 > MAX_KEPT_FRAMES) {
+                // Trim excess furthest from the optical flight [bestEnter .. bestExit] first
+                int leftExcess = bestEnter - s;
+                int rightExcess = e - bestExit;
+                if (leftExcess >= rightExcess && s < bestEnter) {
+                    s++;
+                } else if (e > bestExit) {
+                    e--;
+                } else {
+                    e--;
+                    if (e - s + 1 > MAX_KEPT_FRAMES) s++;
+                }
+            }
+            return new int[]{s, e};
+        }
+
+        // False pass / no crossing detected: bound review clip to ±110 frames (~0.92s @ 240 fps) around t_RF
+        int half = 110;
+        int s = Math.max(0, rfIdx - half);
+        int e = Math.min(n - 1, rfIdx + half);
+        return new int[]{s, e};
+    }
+
+    private static RawBlob pickNearestBlob(List<RawBlob> cands, double targetX, double targetY, double maxDistPx) {
+        if (cands == null || cands.isEmpty()) return null;
+        RawBlob best = null;
+        double bestDist = maxDistPx;
+        for (RawBlob b : cands) {
+            double d = Math.hypot(b.cx - targetX, b.cy - targetY);
+            if (d <= bestDist) {
+                bestDist = d;
+                best = b;
+            }
+        }
+        return best;
     }
 
     private static double[] computeBlobOpticalFlow(Mat prevGray, Mat curGray, int bx, int by, int bw, int bh) {

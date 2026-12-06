@@ -247,6 +247,7 @@ let inspectFrameIdx = 0;
 let showGateOverlay = true;
 let showBlobOverlay = true;
 let showMaskMode = false;
+let timelineFullRange = false;
 let slowPlayTimer: number | null = null;
 let passFilter: "all" | "valid" | "review" = "all";
 let dragHandle: "p1" | "p2" | null = null;
@@ -977,8 +978,24 @@ function computeTimelineScale(p: PassRecord): TimelineScale {
   const traceMinMs = trace.length > 0 ? trace[0].relMs : clipMinMs;
   const traceMaxMs = trace.length > 0 ? trace[trace.length - 1].relMs : clipMaxMs;
 
-  const minRel = Math.min(clipMinMs, traceMinMs, -200);
-  const maxRel = Math.max(clipMaxMs, traceMaxMs, 200);
+  let minRel = Math.min(clipMinMs, traceMinMs, -200);
+  let maxRel = Math.max(clipMaxMs, traceMaxMs, 200);
+  if (!timelineFullRange && trace.length > 6) {
+    // Auto-bound X to the active RF bell curve + 100% of the video clip so neither is squashed by flat room tail
+    const rawMinDbm = Math.min(...trace.map((s) => s.rssiDbm));
+    const rawMaxDbm = Math.max(...trace.map((s) => s.rssiDbm));
+    const activeFloor = rawMinDbm + Math.max(2.0, (rawMaxDbm - rawMinDbm) * 0.16);
+    let activeRfMin = 0;
+    let activeRfMax = 0;
+    for (const s of trace) {
+      if (s.rssiDbm >= activeFloor) {
+        if (s.relMs < activeRfMin) activeRfMin = s.relMs;
+        if (s.relMs > activeRfMax) activeRfMax = s.relMs;
+      }
+    }
+    minRel = Math.max(traceMinMs, Math.min(clipMinMs - 80, activeRfMin - 180, -350));
+    maxRel = Math.min(traceMaxMs, Math.max(clipMaxMs + 80, activeRfMax + 180, 350));
+  }
   const spanMs = Math.max(20, maxRel - minRel);
 
   const rawEnter = state?.sync?.provenance?.enterThresholdDbm;
@@ -1006,9 +1023,10 @@ function computeTimelineScale(p: PassRecord): TimelineScale {
   }
   const spanDbm = Math.max(1, maxDbm - minDbm);
 
+  const hasAnyTrack = frames.some((f) => f.onTrack);
   let maxAbsDistPx = 45;
   for (const f of frames) {
-    if (f.hasBlob) {
+    if (hasAnyTrack ? f.onTrack : f.hasBlob) {
       const a = Math.abs(f.signedDistPx);
       if (a > maxAbsDistPx) maxAbsDistPx = a;
     }
@@ -1107,14 +1125,17 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
     rssiArea = `${rssiPath}L${xN},${botY.toFixed(1)} L${x0},${botY.toFixed(1)} Z`;
   }
 
+  const hasAnyTrack = frames.some((f) => f.onTrack);
   let distPath = "";
-  let hasDist = false;
+  let firstTrackPt: { x: number; y: number } | null = null;
+  let lastTrackPt: { x: number; y: number } | null = null;
   for (const f of frames) {
-    if (!f.hasBlob) continue;
+    if (!(hasAnyTrack ? f.onTrack : f.hasBlob)) continue;
     const x = sc.xOfMs(f.relToRfMs);
     const y = sc.yOfDistPx(f.signedDistPx);
-    distPath += `${!hasDist ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
-    hasDist = true;
+    distPath += `${firstTrackPt === null ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
+    if (firstTrackPt === null) firstTrackPt = { x, y };
+    lastTrackPt = { x, y };
   }
 
   const xClip0 = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(clipMinMs)));
@@ -1130,7 +1151,8 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
   const xCur = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(curRel)));
   const curDbm = interpRssiAtMs(trace, curRel);
   const yCurRf = curDbm !== null ? sc.yOfDbm(curDbm) : midY;
-  const yCurCam = curFrame?.hasBlob ? sc.yOfDistPx(curFrame.signedDistPx) : midY;
+  const curHasTrack = Boolean(curFrame && (hasAnyTrack ? curFrame.onTrack : curFrame.hasBlob));
+  const yCurCam = curHasTrack && curFrame ? sc.yOfDistPx(curFrame.signedDistPx) : midY;
 
   const spanMs = maxRel - minRel;
   const q1Ms = minRel * 0.5;
@@ -1143,6 +1165,9 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
           <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.24" />
           <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02" />
         </linearGradient>
+        <clipPath id="tl-plot-clip">
+          <rect x="${padL}" y="${padT - 2}" width="${plotW}" height="${plotH + 4}" />
+        </clipPath>
       </defs>
 
       <!-- Shaded high-speed video clip window inside wider RF pass -->
@@ -1172,18 +1197,22 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
           : ""
       }
 
-      <!-- Full RF RSSI envelope + crest dot -->
-      ${rssiArea ? `<path d="${rssiArea}" fill="url(#tl-rf-grad)" />` : ""}
-      ${rssiPath ? `<path d="${rssiPath.trim()}" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linejoin="round" />` : ""}
-      ${
-        peakSample !== null
-          ? `<circle cx="${sc.xOfMs((peakSample as { relMs: number }).relMs).toFixed(1)}" cy="${sc.yOfDbm((peakSample as { rssiDbm: number }).rssiDbm).toFixed(1)}"
-                     r="3" fill="var(--warn)" />`
-          : ""
-      }
+      <g clip-path="url(#tl-plot-clip)">
+        <!-- Full RF RSSI envelope + crest dot -->
+        ${rssiArea ? `<path d="${rssiArea}" fill="url(#tl-rf-grad)" />` : ""}
+        ${rssiPath ? `<path d="${rssiPath.trim()}" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linejoin="round" />` : ""}
+        ${
+          peakSample !== null
+            ? `<circle cx="${sc.xOfMs((peakSample as { relMs: number }).relMs).toFixed(1)}" cy="${sc.yOfDbm((peakSample as { rssiDbm: number }).rssiDbm).toFixed(1)}"
+                       r="3" fill="var(--warn)" />`
+            : ""
+        }
 
-      <!-- Optical drone trajectory across gate plane -->
-      ${distPath ? `<path d="${distPath.trim()}" fill="none" stroke="var(--good)" stroke-width="1.9" stroke-linejoin="round" />` : ""}
+        <!-- Continuous entry-to-exit optical drone trajectory across gate plane -->
+        ${distPath ? `<path d="${distPath.trim()}" fill="none" stroke="var(--good)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+        ${firstTrackPt ? `<circle cx="${firstTrackPt.x.toFixed(1)}" cy="${firstTrackPt.y.toFixed(1)}" r="2.4" fill="var(--good)" opacity="0.85" />` : ""}
+        ${lastTrackPt ? `<circle cx="${lastTrackPt.x.toFixed(1)}" cy="${lastTrackPt.y.toFixed(1)}" r="2.4" fill="var(--good)" opacity="0.85" />` : ""}
+      </g>
 
       <!-- RF & Camera crossing markers -->
       <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="3 2" />
@@ -1212,9 +1241,9 @@ function renderInspectorTimelineSVG(p: PassRecord, curIdx: number): string {
       <circle id="tl-rf-dot" cx="${xCur.toFixed(1)}" cy="${yCurRf.toFixed(1)}" r="3.6"
               fill="var(--warn)" stroke="var(--surface)" stroke-width="1.4"
               visibility="${curDbm !== null ? "visible" : "hidden"}" />
-      <circle id="tl-cam-dot" cx="${xCur.toFixed(1)}" cy="${yCurCam.toFixed(1)}" r="3.4"
+      <circle id="tl-cam-dot" cx="${xCur.toFixed(1)}" cy="${yCurCam.toFixed(1)}" r="3.6"
               fill="var(--good)" stroke="var(--surface)" stroke-width="1.4"
-              visibility="${curFrame?.hasBlob ? "visible" : "hidden"}" />
+              visibility="${curHasTrack ? "visible" : "hidden"}" />
     </svg>
   `;
 }
@@ -1223,23 +1252,36 @@ function renderInspectorFrameOverlaySVG(p: PassRecord, f: FrameObservation | und
   const W = f?.frameWidth || state?.camInfo?.frameWidth || 640;
   const H = f?.frameHeight || state?.camInfo?.frameHeight || 360;
   let out = showGateOverlay ? gateGeometrySVG(p.gateSnapshot, false, W, H) : "";
-  if (showBlobOverlay && f && f.hasBlob) {
-    const cx = f.blobCx * W;
-    const cy = f.blobCy * H;
-    const bx = f.blobBoxX * W;
-    const by = f.blobBoxY * H;
-    const bw = Math.max(12, f.blobBoxW * W);
-    const bh = Math.max(12, f.blobBoxH * H);
-    const color = f.onTrack ? "#34d399" : "#a3a8b3";
-    out += `
-      <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}"
-            rx="3" fill="none" stroke="${color}" stroke-width="2" />
-      <line x1="${(cx - 8).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + 8).toFixed(1)}" y2="${cy.toFixed(1)}"
-            stroke="#d4ff3a" stroke-width="2" />
-      <line x1="${cx.toFixed(1)}" y1="${(cy - 8).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + 8).toFixed(1)}"
-            stroke="#d4ff3a" stroke-width="2" />
-      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="#d4ff3a" />
-    `;
+  if (showBlobOverlay) {
+    // Draw smooth full-frame flight trajectory trail across all tracked frames
+    let trailPts = "";
+    let trailCount = 0;
+    for (const tf of p.frames ?? []) {
+      if (!tf.onTrack) continue;
+      trailPts += `${(tf.blobCx * W).toFixed(1)},${(tf.blobCy * H).toFixed(1)} `;
+      trailCount++;
+    }
+    if (trailCount >= 2) {
+      out += `<polyline fill="none" stroke="rgba(52, 211, 153, 0.55)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${trailPts.trim()}" />`;
+    }
+    if (f && f.hasBlob) {
+      const cx = f.blobCx * W;
+      const cy = f.blobCy * H;
+      const bx = f.blobBoxX * W;
+      const by = f.blobBoxY * H;
+      const bw = Math.max(12, f.blobBoxW * W);
+      const bh = Math.max(12, f.blobBoxH * H);
+      const color = f.onTrack ? "#34d399" : "#a3a8b3";
+      out += `
+        <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}"
+              rx="3" fill="none" stroke="${color}" stroke-width="2" />
+        <line x1="${(cx - 8).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + 8).toFixed(1)}" y2="${cy.toFixed(1)}"
+              stroke="#d4ff3a" stroke-width="2" />
+        <line x1="${cx.toFixed(1)}" y1="${(cy - 8).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + 8).toFixed(1)}"
+              stroke="#d4ff3a" stroke-width="2" />
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="#d4ff3a" />
+      `;
+    }
   }
   return out;
 }
@@ -1310,7 +1352,10 @@ function renderInspectorView(): string {
               <span class="tl-key"><i class="tl-swatch is-cam"></i>Cam Track</span>
               <span class="tl-key"><i class="tl-swatch is-clip"></i>Video Clip</span>
             </div>
-            <span id="tl-readout" class="timeline-readout mono">${fmtTimelineReadout(p, f)}</span>
+            <div style="display:inline-flex;align-items:center;gap:8px;">
+              <span id="tl-readout" class="timeline-readout mono">${fmtTimelineReadout(p, f)}</span>
+              <button type="button" class="btn btn-sm mono" style="height:22px;padding:0 7px;font-size:10.5px;" data-insp-toggle="range" title="Toggle Pass Zoom / Full 5s Window">${timelineFullRange ? "Fit Pass" : "Full 5s"}</button>
+            </div>
           </div>
           ${renderInspectorTimelineSVG(p, inspectFrameIdx)}
           <div class="scrubber-bar">
@@ -1438,7 +1483,9 @@ function renderInspectorDynamicOnly(): void {
     }
     const camDot = document.getElementById("tl-cam-dot");
     if (camDot) {
-      if (f?.hasBlob) {
+      const hasAnyTrack = p.frames.some((fr) => fr.onTrack);
+      const showCam = Boolean(f && (hasAnyTrack ? f.onTrack : f.hasBlob));
+      if (showCam && f) {
         camDot.setAttribute("cx", xCur.toFixed(1));
         camDot.setAttribute("cy", sc.yOfDistPx(f.signedDistPx).toFixed(1));
         camDot.setAttribute("visibility", "visible");
@@ -1985,6 +2032,7 @@ appRoot.addEventListener("click", async (e) => {
     if (toggleAttr === "gate") showGateOverlay = !showGateOverlay;
     if (toggleAttr === "blob") showBlobOverlay = !showBlobOverlay;
     if (toggleAttr === "mask") showMaskMode = !showMaskMode;
+    if (toggleAttr === "range") timelineFullRange = !timelineFullRange;
     render();
     return;
   }

@@ -102,6 +102,75 @@ func TestSolveLookbackSubFrameAndRollingShutterAccuracy(t *testing.T) {
 	}
 }
 
+func TestSolveLookbackFullFrameEntryToExitAndOcclusionBridge(t *testing.T) {
+	gate := gatecam.DefaultGateLine()
+	const w = 640.0
+	const h = 360.0
+	const rfUs = uint64(5_000_000)
+	// Delayed crossing (+380 ms after t_RF, like an early RF multipath bump) spanning x=0.04 -> x=0.96
+	const trueCamUs = uint64(5_380_000)
+	const periodNs = int64(1_000_000_000 / 240)
+	const speedPxPerSec = 1800.0
+
+	var frames []gatecam.FrameObservation
+	startNs := int64(4_800_000) * 1000
+	endNs := int64(5_800_000) * 1000
+	for idx, tNs := 0, startNs; tNs <= endNs; idx, tNs = idx+1, tNs+periodNs {
+		dtSec := float64(tNs/1000-int64(trueCamUs)) / 1e6
+		cxPx := 320.0 + dtSec*speedPxPerSec
+		cyPx := 180.0
+		f := gatecam.FrameObservation{
+			Index:             idx,
+			SensorTimestampNs: tNs,
+			FrameWidth:        640,
+			FrameHeight:       360,
+		}
+		// Distracting larger static/fluttering clutter blob at far corner on every frame
+		clutter := gatecam.BlobCandidate{CX: 0.92, CY: 0.08, BoxX: 0.89, BoxY: 0.05, BoxW: 0.06, BoxH: 0.06, AreaPx: 900}
+		f.Candidates = append(f.Candidates, clutter)
+		f.HasBlob = true
+		f.BlobCX = clutter.CX
+		f.BlobCY = clutter.CY
+		f.BlobAreaPx = clutter.AreaPx
+
+		// Simulate 2-frame gate-post occlusion at cxPx in [335..352] while drone flies x=16..624
+		occluded := cxPx >= 335 && cxPx <= 352
+		if cxPx >= 16 && cxPx <= 624 && !occluded {
+			drone := gatecam.BlobCandidate{
+				CX:     cxPx / w,
+				CY:     cyPx / h,
+				BoxX:   (cxPx - 12) / w,
+				BoxY:   (cyPx - 8) / h,
+				BoxW:   24.0 / w,
+				BoxH:   16.0 / h,
+				AreaPx: 180,
+			}
+			f.Candidates = append(f.Candidates, drone)
+		}
+		frames = append(frames, f)
+	}
+
+	rec := &gatecam.PassRecord{GateID: 1, SlotIndex: 9, Callsign: "OneEye", RFTimestampUs: rfUs}
+	gatecam.SolveLookback(rec, frames, gate, 0, false)
+	if rec.Status != gatecam.PassStatusAuto || rec.GateBiasMs == nil {
+		t.Fatalf("expected AUTO solve on delayed pass with clutter, got status=%s", rec.Status)
+	}
+	// rfUs - trueCamUs = -380 ms
+	if math.Abs(*rec.GateBiasMs-(-380.0)) > 1.5 {
+		t.Fatalf("expected GateBiasMs ~ -380.0 ms, got %+.2f ms", *rec.GateBiasMs)
+	}
+	var trackCxs []float64
+	for _, f := range rec.Frames {
+		if f.OnTrack {
+			trackCxs = append(trackCxs, f.BlobCX)
+		}
+	}
+	if len(trackCxs) < 75 || trackCxs[0] > 0.06 || trackCxs[len(trackCxs)-1] < 0.94 {
+		t.Fatalf("expected continuous full-frame OnTrack trajectory (0.04..0.96), got count=%d first=%.2f last=%.2f",
+			len(trackCxs), trackCxs[0], trackCxs[len(trackCxs)-1])
+	}
+}
+
 func TestServerLiveSlapRFIntegrationPinAndExportZIP(t *testing.T) {
 	tmp := t.TempDir()
 	slapSrv := portable.NewServer(portable.Config{
