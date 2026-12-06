@@ -1155,15 +1155,70 @@ export class GateCamView extends Component {
     const H = f?.frameHeight || 360;
     let out = this.gateGeometrySVG(p.gateSnapshot, false, W, H);
     if (p.frames) {
+      const trackFrames: FrameObservation[] = [];
       const pts: string[] = [];
       for (const fr of p.frames) {
         if (fr.onTrack) {
+          trackFrames.push(fr);
           pts.push(`${(fr.blobCx * W).toFixed(1)},${(fr.blobCy * H).toFixed(1)}`);
         }
       }
       if (pts.length >= 2) {
         out += `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(52,211,153,0.62)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
       }
+
+      // Plot the yellow RF crossing point (relToRfMs === 0) directly along the drone's 2D trajectory
+      // so you can immediately see whether RF triggered before or after the gate line.
+      if (trackFrames.length >= 2) {
+        const firstT = trackFrames[0];
+        const lastT = trackFrames[trackFrames.length - 1];
+        let rfX = 0;
+        let rfY = 0;
+        let anchorX: number | null = null;
+        let anchorY: number | null = null;
+
+        if (0 >= firstT.relToRfMs && 0 <= lastT.relToRfMs) {
+          for (let i = 0; i < trackFrames.length - 1; i++) {
+            const a = trackFrames[i];
+            const b = trackFrames[i + 1];
+            if (0 >= a.relToRfMs && 0 <= b.relToRfMs) {
+              const dt = b.relToRfMs - a.relToRfMs;
+              const u = dt > 0.01 ? (0 - a.relToRfMs) / dt : 0;
+              rfX = (a.blobCx + u * (b.blobCx - a.blobCx)) * W;
+              rfY = (a.blobCy + u * (b.blobCy - a.blobCy)) * H;
+              break;
+            }
+          }
+        } else {
+          const totalDt = Math.max(1, lastT.relToRfMs - firstT.relToRfMs);
+          const vxPerMs = ((lastT.blobCx - firstT.blobCx) * W) / totalDt;
+          const vyPerMs = ((lastT.blobCy - firstT.blobCy) * H) / totalDt;
+          if (0 < firstT.relToRfMs) {
+            anchorX = firstT.blobCx * W;
+            anchorY = firstT.blobCy * H;
+            rfX = anchorX + vxPerMs * (0 - firstT.relToRfMs);
+            rfY = anchorY + vyPerMs * (0 - firstT.relToRfMs);
+          } else {
+            anchorX = lastT.blobCx * W;
+            anchorY = lastT.blobCy * H;
+            rfX = anchorX + vxPerMs * (0 - lastT.relToRfMs);
+            rfY = anchorY + vyPerMs * (0 - lastT.relToRfMs);
+          }
+        }
+
+        const clampedX = Math.max(14, Math.min(W - 14, rfX));
+        const clampedY = Math.max(18, Math.min(H - 14, rfY));
+        if (anchorX !== null && anchorY !== null) {
+          out += `<line x1="${anchorX.toFixed(1)}" y1="${anchorY.toFixed(1)}" x2="${clampedX.toFixed(1)}" y2="${clampedY.toFixed(1)}"
+                        stroke="rgba(251,191,36,0.55)" stroke-width="1.6" stroke-dasharray="4 3" />`;
+        }
+        const lblY = clampedY > 28 ? clampedY - 9 : clampedY + 17;
+        out += `
+          <circle cx="${clampedX.toFixed(1)}" cy="${clampedY.toFixed(1)}" r="5.4" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.8" />
+          <text x="${clampedX.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="#fbbf24" stroke="#0c0e12" stroke-width="2.6" paint-order="stroke" font-size="10.5" font-weight="800" font-family="monospace">RF</text>
+        `;
+      }
+
       if (f && f.hasBlob && f.onTrack) {
         const cx = f.blobCx * W;
         const cy = f.blobCy * H;

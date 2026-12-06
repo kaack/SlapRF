@@ -234,7 +234,15 @@ func SolveLookback(rec *PassRecord, frames []FrameObservation, gate GateLine, cl
 				dxPx := (curF.BlobCX - prevF.BlobCX) * w
 				dyPx := (curF.BlobCY - prevF.BlobCY) * h
 				stepDistPx := math.Hypot(dxPx, dyPx)
-				maxStepPx := 48.0 * float64(gap)
+				effGap := float64(gap)
+				if framePeriodMs > 0.5 && curF.FrameTimestampUs > prevF.FrameTimestampUs {
+					dtMs := float64(curF.FrameTimestampUs-prevF.FrameTimestampUs) / 1000.0
+					timeGap := math.Min(16.0, dtMs/framePeriodMs)
+					if timeGap > effGap {
+						effGap = timeGap
+					}
+				}
+				maxStepPx := 48.0 * effGap
 				// When the physical gate post sits directly on the Gate Line (d = 0), it occludes the middle
 				// of the passing drone so the visible centroid jumps ~55..95 px from the approach side of the
 				// post to the departure side while staying at the same gate height (small |dAlong|).

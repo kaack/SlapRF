@@ -76,8 +76,9 @@ type Server struct {
 	nextPassID  int
 	stats       SessionStats
 
-	wsMu    sync.RWMutex
+	wsMu      sync.RWMutex
 	wsClients map[*wsSubscriber]struct{}
+	extractMu sync.Mutex
 
 	stopCh   chan struct{}
 	stopOnce sync.Once
@@ -449,19 +450,19 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	preMs := halfMs
 	postMs := halfMs
 	if !simulated {
-		// Capture a bounded window around t_RF (-850 ms .. +750 ms, extendable up to +1500 ms max
-		// if RF triggered early while RSSI is still cresting) so the entire drone flight from entering the
-		// frame to exiting the frame is captured fast enough to keep up with rapid 7 s indoor laps.
-		if preMs < 850 {
-			preMs = 850
+		// Capture a focused window around t_RF (-580 ms .. +480 ms, extendable up to +950 ms max
+		// if RF triggered early while RSSI is still cresting) so the full drone entry-to-exit flight
+		// decodes in < 1 s and easily keeps pace with rapid 5-7 s indoor laps.
+		if preMs < 580 {
+			preMs = 580
 		}
-		if postMs < 750 {
-			postMs = 750
+		if postMs < 480 {
+			postMs = 480
 		}
 	}
 	startSensorNs := targetSensorNs - int64(preMs)*1_000_000
 	endSensorNs := targetSensorNs + int64(postMs)*1_000_000
-	maxEndSensorNs := targetSensorNs + 1_500_000_000 // Hard +1.50 s max post-RF bound so false passes never hang
+	maxEndSensorNs := targetSensorNs + 950_000_000 // Hard +0.95 s max post-RF bound
 
 	if !simulated {
 		nowSensorNs := s.cam.CurrentSensorClockNs()
@@ -472,15 +473,15 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 		if bufLagNs <= 800_000_000 && crossingAgeNs <= 3_000_000_000 {
 			enterDbm := s.client.Status().Provenance.EnterThresholdDbm
 			highestDbm := ev.PeakRSSIDbm
-			deadline := time.Now().Add(1150 * time.Millisecond)
+			deadline := time.Now().Add(750 * time.Millisecond)
 
 			for time.Now().Before(deadline) {
 				curDbm := s.client.LatestSlotRSSI(ev.SlotIndex)
 				nowBufNs := s.newestBufferedSensorNs()
 				if curDbm > highestDbm {
 					highestDbm = curDbm
-					// RF triggered early before the true gate crest: extend video capture +450 ms past new crest (up to hard max)
-					wantEnd := nowBufNs + 450_000_000
+					// RF triggered early before the true gate crest: extend video capture +380 ms past new crest (up to hard max)
+					wantEnd := nowBufNs + 380_000_000
 					if wantEnd > maxEndSensorNs {
 						wantEnd = maxEndSensorNs
 					}
@@ -497,15 +498,19 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 				select {
 				case <-s.stopCh:
 					return
-				case <-time.After(30 * time.Millisecond):
+				case <-time.After(25 * time.Millisecond):
 				}
 			}
 		}
 	}
 
-	// Snapshot the pre-pass + crest RSSI curve BEFORE running OpenCV burst analysis so rapid queued laps never lose pre-pass samples
+	// Snapshot the pre-pass + crest RSSI curve BEFORE queuing hardware decoder extraction
 	earlyRSSITrace := s.slicePassRSSI(ev.GateID, ev.SlotIndex, ev.TimestampUs)
 
+	// Serialize hardware MediaCodec H.264 burst decoding + OpenCV analysis so two rapid crossings
+	// never open concurrent hardware AVC decoders or starve the 240 FPS Camera2 ISP; the 25.6 s
+	// compressed ring buffer preserves earlier passes intact while queued.
+	s.extractMu.Lock()
 	frames, err := s.cam.ExtractAndAnalyzeBurst(LookbackRequest{
 		StartSensorNs: startSensorNs,
 		EndSensorNs:   endSensorNs,
@@ -514,6 +519,7 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 		MotionModel:   camCfg.MotionModel,
 		Sensitivity:   camCfg.Sensitivity,
 	})
+	s.extractMu.Unlock()
 	if err != nil {
 		s.appLog.Warnf("[GateCam] Lookback extraction failed for crossing #%d: %v", ev.EventID, err)
 	}

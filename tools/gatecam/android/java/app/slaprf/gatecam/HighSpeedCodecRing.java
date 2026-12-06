@@ -216,7 +216,7 @@ final class HighSpeedCodecRing {
                 fmt.setInteger(MediaFormat.KEY_FRAME_RATE, targetFps);
                 fmt.setInteger(MediaFormat.KEY_OPERATING_RATE, targetFps);
                 fmt.setInteger(MediaFormat.KEY_PRIORITY, 0);
-                fmt.setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, 0.5f);
+                fmt.setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, 0.25f);
                 if (Build.VERSION.SDK_INT >= 29) {
                     fmt.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
                 }
@@ -420,7 +420,7 @@ final class HighSpeedCodecRing {
             int ptsMatchHint = 0;
             boolean inputDone = false;
             boolean outputDone = false;
-            long deadlineMs = t0Ms + 4500L;
+            long deadlineMs = t0Ms + 8500L;
 
             while (!outputDone && SystemClock.uptimeMillis() < deadlineMs) {
                 boolean progressed = false;

@@ -126,11 +126,6 @@ func (jniGateCamProvider) ExtractAndAnalyzeBurst(req gatecam.LookbackRequest) ([
 			resp.Frames[i].JPEG = C.GoBytes(unsafe.Pointer(jpgPtr), jpgLen)
 			C.free(unsafe.Pointer(jpgPtr))
 		}
-		var maskLen C.int
-		if maskPtr := C.slaprf_gatecam_get_burst_jpeg(C.int(resp.BurstID), C.int(i), 1, &maskLen); maskPtr != nil && maskLen > 0 {
-			resp.Frames[i].MaskJPEG = C.GoBytes(unsafe.Pointer(maskPtr), maskLen)
-			C.free(unsafe.Pointer(maskPtr))
-		}
 	}
 	return resp.Frames, nil
 }

@@ -169,6 +169,10 @@ public final class GateCamShim {
     }
     private static final AtomicInteger nextBurstId = new AtomicInteger(1);
     private static final ConcurrentHashMap<Integer, BurstBuffers> activeBursts = new ConcurrentHashMap<>();
+    private static final Object extractLock = new Object();
+    private static final ThreadLocal<byte[]> yPlaneScratchTl = new ThreadLocal<>();
+    private static final ThreadLocal<byte[]> uPlaneScratchTl = new ThreadLocal<>();
+    private static final ThreadLocal<byte[]> vPlaneScratchTl = new ThreadLocal<>();
 
     private GateCamShim() {}
 
@@ -1078,11 +1082,19 @@ public final class GateCamShim {
         }
     }
 
+    private static byte[] borrowScratch(ThreadLocal<byte[]> tl, int minLen) {
+        byte[] buf = tl.get();
+        if (buf == null || buf.length < minLen) {
+            buf = new byte[minLen];
+            tl.set(buf);
+        }
+        return buf;
+    }
+
     /**
      * Converts sensor/decoder YUV_420_888 (e.g. 1280x960 or 1280x720) into an upright 640x360 (16:9)
-     * Landscape widescreen NV21 frame in a single zero-allocation pass. When the phone is held upright
-     * in Portrait (rotDeg=90/270), uses 100% of the sensor's horizontal width and center-crops vertically,
-     * matching the TextureView preview pixel-for-pixel.
+     * Landscape widescreen NV21 frame using bulk JNI plane copies + pure Java array indexing (zero
+     * per-pixel DirectByteBuffer JNI calls).
      */
     private static void downsampleLandscapeWidescreenToNV21(Image img, byte[] dst, int rotDeg) {
         Image.Plane[] planes = img.getPlanes();
@@ -1093,9 +1105,19 @@ public final class GateCamShim {
         int yPixStride = planes[0].getPixelStride();
         int uvRowStride = planes[1].getRowStride();
         int uvPixStride = planes[1].getPixelStride();
-        int maxYOff = yBuf.limit() - 1;
-        int maxUvOff = Math.min(uBuf.limit(), vBuf.limit()) - 1;
+        int yLim = yBuf.limit();
+        int uLim = uBuf.limit();
+        int vLim = vBuf.limit();
+        int maxYOff = yLim - 1;
+        int maxUvOff = Math.min(uLim, vLim) - 1;
         if (maxYOff < 0 || maxUvOff < 0) return;
+
+        byte[] yArr = borrowScratch(yPlaneScratchTl, yLim);
+        byte[] uArr = borrowScratch(uPlaneScratchTl, uLim);
+        byte[] vArr = borrowScratch(vPlaneScratchTl, vLim);
+        yBuf.duplicate().get(yArr, 0, yLim);
+        uBuf.duplicate().get(uArr, 0, uLim);
+        vBuf.duplicate().get(vArr, 0, vLim);
 
         int srcW = img.getWidth();  // 1280
         int srcH = img.getHeight(); // 960 or 720
@@ -1110,16 +1132,23 @@ public final class GateCamShim {
             int cropH = Math.min(srcW, (srcH * RING_H) / RING_W);
             int uTop = (srcW - cropH) / 2;
 
+            int[] syRowTable = new int[RING_W];
+            for (int dx = 0; dx < RING_W; dx++) {
+                int ux = (dx * srcH) / RING_W;
+                int sy = rot270 ? ux : (srcH - 1 - ux);
+                syRowTable[dx] = sy * yRowStride;
+            }
+
             int outIdx = 0;
             for (int dy = 0; dy < RING_H; dy++) {
                 int uy = uTop + (dy * cropH) / RING_H;
                 int sx = rot270 ? (srcW - 1 - uy) : uy;
                 int sxOff = sx * yPixStride;
                 for (int dx = 0; dx < RING_W; dx++) {
-                    int ux = (dx * srcH) / RING_W;
-                    int sy = rot270 ? ux : (srcH - 1 - ux);
-                    int yOff = Math.min(maxYOff, Math.max(0, sy * yRowStride + sxOff));
-                    dst[outIdx++] = yBuf.get(yOff);
+                    int yOff = syRowTable[dx] + sxOff;
+                    if (yOff < 0) yOff = 0;
+                    else if (yOff > maxYOff) yOff = maxYOff;
+                    dst[outIdx++] = yArr[yOff];
                 }
             }
 
@@ -1129,16 +1158,22 @@ public final class GateCamShim {
             int srcUvH = srcH / 2;
             int cropUvH = Math.min(srcUvW, (srcUvH * uvH) / uvW);
             int uUvTop = (srcUvW - cropUvH) / 2;
+            int[] syUvRowTable = new int[uvW];
+            for (int dx = 0; dx < uvW; dx++) {
+                int ux = (dx * srcUvH) / uvW;
+                int sy = rot270 ? ux : (srcUvH - 1 - ux);
+                syUvRowTable[dx] = sy * uvRowStride;
+            }
             for (int dy = 0; dy < uvH; dy++) {
                 int uy = uUvTop + (dy * cropUvH) / uvH;
                 int sx = rot270 ? (srcUvW - 1 - uy) : uy;
                 int sxOff = Math.min(srcUvW - 1, Math.max(0, sx)) * uvPixStride;
                 for (int dx = 0; dx < uvW; dx++) {
-                    int ux = (dx * srcUvH) / uvW;
-                    int sy = rot270 ? ux : (srcUvH - 1 - ux);
-                    int off = Math.min(maxUvOff, Math.max(0, sy * uvRowStride + sxOff));
-                    dst[outIdx++] = vBuf.get(off);
-                    dst[outIdx++] = uBuf.get(off);
+                    int off = syUvRowTable[dx] + sxOff;
+                    if (off < 0) off = 0;
+                    else if (off > maxUvOff) off = maxUvOff;
+                    dst[outIdx++] = vArr[off];
+                    dst[outIdx++] = uArr[off];
                 }
             }
             return;
@@ -1148,16 +1183,22 @@ public final class GateCamShim {
         boolean rot180 = (rotDeg == 180);
         int cropH = Math.min(srcH, (srcW * RING_H) / RING_W);
         int yTop = (srcH - cropH) / 2;
+        int[] sxColTable = new int[RING_W];
+        for (int dx = 0; dx < RING_W; dx++) {
+            int sx = (dx * srcW) / RING_W;
+            if (rot180) sx = srcW - 1 - sx;
+            sxColTable[dx] = sx * yPixStride;
+        }
         int outIdx = 0;
         for (int dy = 0; dy < RING_H; dy++) {
             int sy = yTop + (dy * cropH) / RING_H;
             if (rot180) sy = srcH - 1 - sy;
             int rowBase = sy * yRowStride;
             for (int dx = 0; dx < RING_W; dx++) {
-                int sx = (dx * srcW) / RING_W;
-                if (rot180) sx = srcW - 1 - sx;
-                int yOff = Math.min(maxYOff, Math.max(0, rowBase + sx * yPixStride));
-                dst[outIdx++] = yBuf.get(yOff);
+                int yOff = rowBase + sxColTable[dx];
+                if (yOff < 0) yOff = 0;
+                else if (yOff > maxYOff) yOff = maxYOff;
+                dst[outIdx++] = yArr[yOff];
             }
         }
         int uvW = RING_W / 2;
@@ -1166,16 +1207,22 @@ public final class GateCamShim {
         int srcUvH = srcH / 2;
         int cropUvH = Math.min(srcUvH, (srcUvW * uvH) / uvW);
         int uvTop = (srcUvH - cropUvH) / 2;
+        int[] sxUvColTable = new int[uvW];
+        for (int dx = 0; dx < uvW; dx++) {
+            int sx = Math.min(srcUvW - 1, (dx * srcUvW) / uvW);
+            if (rot180) sx = Math.min(srcUvW - 1, srcUvW - 1 - sx);
+            sxUvColTable[dx] = sx * uvPixStride;
+        }
         for (int dy = 0; dy < uvH; dy++) {
             int sy = uvTop + (dy * cropUvH) / uvH;
             if (rot180) sy = srcUvH - 1 - sy;
             int rowBase = sy * uvRowStride;
             for (int dx = 0; dx < uvW; dx++) {
-                int sx = Math.min(srcUvW - 1, (dx * srcUvW) / uvW);
-                if (rot180) sx = Math.min(srcUvW - 1, srcUvW - 1 - sx);
-                int off = Math.min(maxUvOff, Math.max(0, rowBase + sx * uvPixStride));
-                dst[outIdx++] = vBuf.get(off);
-                dst[outIdx++] = uBuf.get(off);
+                int off = rowBase + sxUvColTable[dx];
+                if (off < 0) off = 0;
+                else if (off > maxUvOff) off = maxUvOff;
+                dst[outIdx++] = vArr[off];
+                dst[outIdx++] = uArr[off];
             }
         }
     }
@@ -1481,6 +1528,12 @@ public final class GateCamShim {
      * both the complete visual flight and t_RF, and encodes JPEGs + optical flow on the active clip.
      */
     public static String extractAndAnalyzeJson(String reqJson) {
+        synchronized (extractLock) {
+            return extractAndAnalyzeJsonLocked(reqJson);
+        }
+    }
+
+    private static String extractAndAnalyzeJsonLocked(String reqJson) {
         int burstIdToClean = 0;
         try {
             JSONObject req = new JSONObject(reqJson);
@@ -1662,27 +1715,12 @@ public final class GateCamShim {
                 BurstBuffers burst = new BurstBuffers(keptCount);
                 activeBursts.put(burstId, burst);
 
-                // 4. Stage 2: Encode color & foreground mask JPEGs + optical flow on the kept entry-to-exit clip
+                // 4. Stage 2: Encode color JPEGs + emit candidate metadata on the kept entry-to-exit clip
                 for (int k = keepStart; k <= keepEnd; k++) {
                     int outIdx = k - keepStart;
                     byte[] nv21 = slicedNV21.get(k);
                     slicedNV21.set(k, null);
-                    burst.colorJpegs[outIdx] = encodeNV21ToJpeg(nv21, 78);
-
-                    System.arraycopy(nv21, 0, lumaScratch, 0, RING_W * RING_H);
-                    gray.put(0, 0, lumaScratch);
-
-                    if (!bgImg.empty()) {
-                        Core.absdiff(gray, bgImg, fgRaw);
-                        Imgproc.threshold(fgRaw, fgBin, Math.max(14.0, sens * 1.15), 255, Imgproc.THRESH_BINARY);
-                        Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_OPEN, kOpen);
-                        Imgproc.morphologyEx(fgBin, fgBin, Imgproc.MORPH_CLOSE, kClose);
-                        MatOfByte maskBuf = new MatOfByte();
-                        if (Imgcodecs.imencode(".jpg", fgBin, maskBuf, jpgParams)) {
-                            burst.maskJpegs[outIdx] = maskBuf.toArray();
-                        }
-                        maskBuf.release();
-                    }
+                    burst.colorJpegs[outIdx] = encodeNV21ToJpeg(nv21, 76);
 
                     List<RawBlob> cands = frameBlobs[k];
                     JSONObject fObj = new JSONObject();
@@ -1696,13 +1734,6 @@ public final class GateCamShim {
 
                     if (cands != null && !cands.isEmpty()) {
                         RawBlob primary = cands.get(0);
-                        double flowVx = 0.0;
-                        double flowVy = 0.0;
-                        if (!prevGray.empty()) {
-                            double[] fv = computeBlobOpticalFlow(prevGray, gray, primary.bx, primary.by, primary.bw, primary.bh);
-                            if (Double.isFinite(fv[0])) flowVx = fv[0];
-                            if (Double.isFinite(fv[1])) flowVy = fv[1];
-                        }
                         fObj.put("hasBlob", true);
                         fObj.put("blobCx", primary.cx / RING_W);
                         fObj.put("blobCy", primary.cy / RING_H);
@@ -1711,8 +1742,8 @@ public final class GateCamShim {
                         fObj.put("blobBoxW", (double) primary.bw / RING_W);
                         fObj.put("blobBoxH", (double) primary.bh / RING_H);
                         fObj.put("blobAreaPx", primary.area);
-                        fObj.put("flowVx", flowVx);
-                        fObj.put("flowVy", flowVy);
+                        fObj.put("flowVx", 0.0);
+                        fObj.put("flowVy", 0.0);
 
                         JSONArray candArr = new JSONArray();
                         for (RawBlob rb : cands) {
@@ -1731,7 +1762,6 @@ public final class GateCamShim {
                         fObj.put("hasBlob", false);
                     }
 
-                    gray.copyTo(prevGray);
                     framesJson.put(fObj);
                 }
             } finally {
