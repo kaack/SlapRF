@@ -16,6 +16,19 @@ This page shows how SlapRF timing accuracy is verified. The Android app includes
 
 Open [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) to play back the `240 FPS` crossing clips and synchronized `5.8 GHz` RSSI curves for each pass, or browse the raw benchmark files on [Hugging Face](https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks).
 
+## Reading the Playback & RSSI Graph
+
+Each pass in [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) pairs the `240 FPS` gate video with a `1.0 s` (`±500 ms`) `5.8 GHz` RSSI graph centered at the SlapRF crossing (`0 ms`). The snapshot below from **Indoor Tiny Whoop · USB #1** (`Pass #3`) shows a pass where RF triggered `96.1 ms` before the drone reached the gate hoop:
+
+{{< themed-image light="/images/gatecam-reading-guide.jpg" dark="/images/gatecam-reading-guide-dark.jpg" alt="Annotated GateCam 240 FPS Playback and 5.8 GHz RSSI Graph" >}}
+
+| Element | In Video Playback (Left) | On the RSSI Graph (Right) |
+| :--- | :--- | :--- |
+| **RSSI Curve (`dBm`)** | Not shown in video | Amber curve showing `5.8 GHz` signal strength (`dBm`) rising toward the gate and falling on exit. |
+| **RF Crossing (`0 ms`)** | Amber **RF** dot on the green 2D flight path, marking where the drone was when SlapRF recorded the pass. | Vertical dashed amber line labeled **RF** inside the graph, pinned to `0 ms` with an amber dot on the curve. |
+| **Visual Crossing (`Cam`)** | Bright **Gate Crossing Line** drawn across the gate opening where the green 2D flight path crosses the hoop. | Vertical dashed green line and green dot marking when the drone crossed the optical gate line (`+96.1 ms`). |
+| **Tracked Drone & Playhead** | Green bounding box tracking the drone at the active `240 FPS` video frame (`+166.0 ms`). | Solid vertical cursor and dot synced to the active video frame inside the green shaded `240 FPS` clip window. |
+
 ## Methodology
 
 On any single pass <var>k</var>, the difference between the RF peak timestamp (<span class="doc-math-inline"><var>t</var><sub>RF</sub></span>) and the camera crossing timestamp (<span class="doc-math-inline"><var>t</var><sub>Cam</sub></span>) combines three terms: any constant clock offset (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span>), any static alignment offset between the camera sightline and the antenna's RF lobe center (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>), and the random pass-to-pass timing jitter on that pass (<span class="doc-math-inline"><var>jitter</var>[<var>k</var>]</span>):

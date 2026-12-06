@@ -1736,18 +1736,20 @@ export class GateCamBenchmarkViewer {
 
     const head = document.createElement("div");
     head.className = "doc-gc-trace-head";
-    head.innerHTML = `<span class="doc-gc-panel-title">5.8 GHz RSSI vs. Optical Crossing</span><span class="doc-gc-trace-legend"><i class="is-cam"></i>Cam <i class="is-rf"></i>RF <i class="is-frame"></i>Playhead</span>`;
+    head.innerHTML = `<span class="doc-gc-panel-title">5.8 GHz RSSI vs. Optical Crossing</span><span class="doc-gc-trace-legend"><span class="doc-gc-legend-item"><i class="is-rf"></i>RF</span><span class="doc-gc-legend-item"><i class="is-cam"></i>Cam</span><span class="doc-gc-legend-item"><i class="is-frame"></i>Playhead</span></span>`;
     box.appendChild(head);
 
     const trace = pass.rssiTrace || [];
-    const W = 440;
-    const H = 168;
-    const padL = 38;
+    const W = 452;
+    const H = 172;
+    const padL = 48;
     const padR = 14;
     const padT = 16;
     const padB = 26;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
+    const botY = padT + plotH;
+    const midY = padT + plotH * 0.5;
 
     const frames = pass.frames || [];
     const clipMinMs = frames.length > 0 ? frames[0].relToRfMs : -250;
@@ -1772,11 +1774,11 @@ export class GateCamBenchmarkViewer {
     let maxDbm = -40;
     if (dbmVals.length > 0) {
       minDbm = Math.floor(Math.min(...dbmVals) - 3);
-      maxDbm = Math.ceil(Math.max(...dbmVals) + 3);
-      if (maxDbm - minDbm < 14) {
+      maxDbm = Math.ceil(Math.max(...dbmVals) + 4.5);
+      if (maxDbm - minDbm < 15) {
         const mid = 0.5 * (minDbm + maxDbm);
-        minDbm = Math.floor(mid - 7);
-        maxDbm = Math.ceil(mid + 7);
+        minDbm = Math.floor(mid - 7.5);
+        maxDbm = Math.ceil(mid + 7.5);
       }
       minDbm = Math.max(-116, minDbm);
       maxDbm = Math.min(-10, maxDbm);
@@ -1789,18 +1791,26 @@ export class GateCamBenchmarkViewer {
       padT + ((maxDbm - Math.max(minDbm, Math.min(maxDbm, dbm))) / Math.max(1, maxDbm - minDbm)) * plotH;
 
     let pathD = "";
+    let areaD = "";
     trace.forEach((pt, idx) => {
       const cmd = idx === 0 ? "M" : "L";
       pathD += `${cmd}${xOf(pt.relMs).toFixed(1)},${yOf(pt.rssiDbm).toFixed(1)} `;
     });
+    if (trace.length > 1) {
+      const x0 = xOf(trace[0].relMs).toFixed(1);
+      const xN = xOf(trace[trace.length - 1].relMs).toFixed(1);
+      areaD = `${pathD}L${xN},${botY.toFixed(1)} L${x0},${botY.toFixed(1)} Z`;
+    }
 
     const xClip0 = Math.max(padL, Math.min(padL + plotW, xOf(clipMinMs)));
     const xClip1 = Math.max(padL, Math.min(padL + plotW, xOf(clipMaxMs)));
     const clipW = Math.max(2, xClip1 - xClip0);
     const fmtTick = (ms: number) =>
-      maxRel - minRel >= 1800
-        ? `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`
-        : `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
+      Math.abs(ms) < 0.5
+        ? "0 ms"
+        : maxRel - minRel >= 1800
+          ? `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`
+          : `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
 
     const xRF = xOf(0);
     const rfZeroDbm = this.interpRssiAtMs(trace, 0) ?? pass.peakRssiDbm;
@@ -1811,8 +1821,15 @@ export class GateCamBenchmarkViewer {
     const curRel = curFrame ? curFrame.relToRfMs : 0;
     const xCur = Math.max(padL, Math.min(padL + plotW, xOf(curRel)));
     const curDbm = this.interpRssiAtMs(trace, curRel);
-    const yCur = curDbm !== null ? yOf(curDbm) : padT + plotH * 0.5;
+    const yCur = curDbm !== null ? yOf(curDbm) : midY;
     const clipId = `doc-gc-clip-${pass.passId}`;
+    const gradId = `doc-gc-rf-grad-${pass.passId}`;
+
+    // Place "RF" inside the plot right next to the vertical RF crossing line, stepping away from Cam
+    const rfLabelOnLeft = xCam !== null && xCam >= xRF;
+    const rfLblX = rfLabelOnLeft ? xRF - 6 : xRF + 6;
+    const rfLblAnchor = rfLabelOnLeft ? "end" : "start";
+    const rfLblY = padT + 11;
 
     let threshMarkup = "";
     if (prov.enterThresholdDbm && prov.enterThresholdDbm >= minDbm && prov.enterThresholdDbm <= maxDbm) {
@@ -1825,28 +1842,38 @@ export class GateCamBenchmarkViewer {
     svgWrap.title = "Click or drag along the RSSI curve to scrub video frames";
     svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Synchronized RSSI and camera crossing timeline">
       <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" class="doc-gc-svg-rssi-stop-top"/>
+          <stop offset="100%" class="doc-gc-svg-rssi-stop-bot"/>
+        </linearGradient>
         <clipPath id="${clipId}">
           <rect x="${padL}" y="${padT - 6}" width="${plotW}" height="${plotH + 12}"/>
         </clipPath>
       </defs>
       <rect x="${xClip0.toFixed(1)}" y="${padT}" width="${clipW.toFixed(1)}" height="${plotH}" fill="rgba(52, 211, 153, 0.08)"/>
-      <line x1="${padL}" y1="${(padT + plotH * 0.5).toFixed(1)}" x2="${W - padR}" y2="${(padT + plotH * 0.5).toFixed(1)}" class="doc-gc-svg-grid" stroke-dasharray="3 4"/>
-      <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
+      <line x1="${xClip0.toFixed(1)}" y1="${padT}" x2="${xClip0.toFixed(1)}" y2="${botY}" stroke="rgba(52, 211, 153, 0.28)" stroke-dasharray="2 3"/>
+      <line x1="${xClip1.toFixed(1)}" y1="${padT}" x2="${xClip1.toFixed(1)}" y2="${botY}" stroke="rgba(52, 211, 153, 0.28)" stroke-dasharray="2 3"/>
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" class="doc-gc-svg-grid-top"/>
+      <line x1="${padL}" y1="${midY.toFixed(1)}" x2="${W - padR}" y2="${midY.toFixed(1)}" class="doc-gc-svg-grid" stroke-dasharray="3 4"/>
+      <line x1="${padL}" y1="${botY}" x2="${W - padR}" y2="${botY}" class="doc-gc-svg-grid"/>
       ${threshMarkup}
       <g clip-path="url(#${clipId})">
-        ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
-        ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cam-line"/>` : ""}
-        <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
-        <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>
-        ${pathD ? `<circle cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.6" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.6"/>` : ""}
-        ${pathD && xCam !== null && yCam !== null ? `<circle cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.6" fill="#34d399" stroke="#0c0e12" stroke-width="1.6"/>` : ""}
-        <circle data-rssi-playhead-dot="1" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" fill="#0c0e12" stroke="#ffffff" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}"/>
+        ${areaD ? `<path d="${areaD}" fill="url(#${gradId})"/>` : ""}
+        ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi" stroke-linejoin="round"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
+        <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" class="doc-gc-svg-rf-line"/>
+        ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${botY}" class="doc-gc-svg-cam-line"/>` : ""}
+        <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" class="doc-gc-svg-cur-line"/>
+        <circle data-rssi-playhead-dot="1" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" class="doc-gc-svg-cur-dot" visibility="${curDbm !== null ? "visible" : "hidden"}"/>
+        ${pathD ? `<circle cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" class="doc-gc-svg-rf-dot"/>` : ""}
+        ${pathD && xCam !== null && yCam !== null ? `<circle cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.8" class="doc-gc-svg-cam-dot"/>` : ""}
+        <text x="${rfLblX.toFixed(1)}" y="${rfLblY.toFixed(1)}" text-anchor="${rfLblAnchor}" class="doc-gc-svg-rf-lbl">RF</text>
       </g>
+      <text x="12" y="${midY.toFixed(1)}" text-anchor="middle" transform="rotate(-90 12 ${midY.toFixed(1)})" class="doc-gc-svg-axis-unit">dBm</text>
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
-      <text x="${padL - 5}" y="${(padT + plotH * 0.5 + 3).toFixed(1)}" text-anchor="end" class="doc-gc-svg-axis">${midDbm}</text>
-      <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
+      <text x="${padL - 5}" y="${(midY + 3).toFixed(1)}" text-anchor="end" class="doc-gc-svg-axis">${midDbm}</text>
+      <text x="${padL - 5}" y="${botY}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
       <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${fmtTick(minRel)}</text>
-      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms (RF)</text>
+      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms</text>
       <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">${fmtTick(maxRel)}</text>
     </svg>`;
 

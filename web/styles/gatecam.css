@@ -881,6 +881,35 @@ html.is-gatecam-underlay #gc-live-stage {
   user-select: none;
 }
 
+.gc-tl-rf-stop-top {
+  stop-color: #fbbf24;
+  stop-opacity: 0.24;
+}
+
+.gc-tl-rf-stop-bot {
+  stop-color: #fbbf24;
+  stop-opacity: 0.02;
+}
+
+.gc-tl-rssi-line {
+  stroke: #fbbf24;
+}
+
+.gc-tl-rf-line {
+  stroke: rgba(251, 191, 36, 0.58);
+}
+
+.gc-tl-rf-dot {
+  fill: #fbbf24;
+}
+
+.gc-tl-rf-lbl {
+  fill: #fbbf24;
+  stroke: var(--surface);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+
 .gc-tl-playhead-line {
   stroke: rgba(255, 255, 255, 0.9);
 }
@@ -892,6 +921,36 @@ html.is-gatecam-underlay #gc-live-stage {
 .gc-tl-playhead-dot {
   fill: #0c0e12;
   stroke: #ffffff;
+}
+
+html[data-theme="light"] .gc-tl-rf-stop-top {
+  stop-color: #d97706;
+  stop-opacity: 0.22;
+}
+
+html[data-theme="light"] .gc-tl-rf-stop-bot {
+  stop-color: #d97706;
+  stop-opacity: 0.02;
+}
+
+html[data-theme="light"] .gc-tl-rssi-line {
+  stroke: #d97706;
+}
+
+html[data-theme="light"] .gc-tl-rf-line {
+  stroke: rgba(217, 119, 6, 0.68);
+}
+
+html[data-theme="light"] .gc-tl-rf-dot {
+  fill: #d97706;
+}
+
+html[data-theme="light"] .gc-tl-rf-lbl {
+  fill: #b45309;
+}
+
+html[data-theme="light"] .gc-tl-swatch.is-rf {
+  background: #d97706;
 }
 
 html[data-theme="light"] .gc-tl-playhead-line {

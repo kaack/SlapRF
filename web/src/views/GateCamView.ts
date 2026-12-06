@@ -928,7 +928,7 @@ export class GateCamView extends Component {
   private computeTimelineScale(p: PassRecord) {
     const W = 600;
     const H = 114;
-    const padL = 36;
+    const padL = 48;
     const padR = 12;
     const padT = 8;
     const padB = 15;
@@ -972,11 +972,11 @@ export class GateCamView extends Component {
     let maxDbm = -44;
     if (dbmVals.length > 0) {
       minDbm = Math.floor(Math.min(...dbmVals) - 3);
-      maxDbm = Math.ceil(Math.max(...dbmVals) + 3);
-      if (maxDbm - minDbm < 14) {
+      maxDbm = Math.ceil(Math.max(...dbmVals) + 4.5);
+      if (maxDbm - minDbm < 15) {
         const mid = 0.5 * (minDbm + maxDbm);
-        minDbm = Math.floor(mid - 7);
-        maxDbm = Math.ceil(mid + 7);
+        minDbm = Math.floor(mid - 7.5);
+        maxDbm = Math.ceil(mid + 7.5);
       }
       minDbm = Math.max(-116, minDbm);
       maxDbm = Math.min(-10, maxDbm);
@@ -1080,12 +1080,17 @@ export class GateCamView extends Component {
           ? `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`
           : `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
 
+    const rfLabelOnLeft = xCam !== null && xCam >= xRF;
+    const rfLblX = rfLabelOnLeft ? xRF - 6 : xRF + 6;
+    const rfLblAnchor = rfLabelOnLeft ? "end" : "start";
+    const rfLblY = padT + 10;
+
     return `
       <svg class="gc-tl-svg" id="gc-insp-timeline" data-gc-interactive="1" viewBox="0 0 ${W} ${H}">
         <defs>
           <linearGradient id="gc-tl-rf-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.24" />
-            <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02" />
+            <stop offset="0%" class="gc-tl-rf-stop-top" />
+            <stop offset="100%" class="gc-tl-rf-stop-bot" />
           </linearGradient>
           <clipPath id="gc-tl-clip">
             <rect x="${padL}" y="${padT - 6}" width="${plotW}" height="${plotH + 12}" />
@@ -1099,6 +1104,7 @@ export class GateCamView extends Component {
         <line x1="${padL}" y1="${midY.toFixed(1)}" x2="${W - padR}" y2="${midY.toFixed(1)}" stroke="rgba(163, 168, 179, 0.18)" stroke-dasharray="3 4" />
         <line x1="${padL}" y1="${botY}" x2="${W - padR}" y2="${botY}" stroke="rgba(163, 168, 179, 0.24)" />
 
+        <text x="12" y="${midY.toFixed(1)}" text-anchor="middle" transform="rotate(-90 12 ${midY.toFixed(1)})" fill="var(--text-3)" font-size="9" font-weight="600" font-family="monospace">dBm</text>
         <text x="${padL - 5}" y="${padT + 4}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${maxDbm}</text>
         <text x="${padL - 5}" y="${(midY + 3).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${midDbm}</text>
         <text x="${padL - 5}" y="${botY}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${minDbm}</text>
@@ -1112,11 +1118,11 @@ export class GateCamView extends Component {
 
         <g clip-path="url(#gc-tl-clip)">
           ${rssiArea ? `<path d="${rssiArea}" fill="url(#gc-tl-rf-grad)" />` : ""}
-          ${rssiPath ? `<path d="${rssiPath}" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round" />` : ""}
+          ${rssiPath ? `<path d="${rssiPath}" fill="none" class="gc-tl-rssi-line" stroke-width="2" stroke-linejoin="round" />` : ""}
 
           ${
             xRF >= padL && xRF <= padL + plotW
-              ? `<line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" stroke="rgba(251, 191, 36, 0.55)" stroke-width="1.3" stroke-dasharray="3 2" />`
+              ? `<line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" class="gc-tl-rf-line" stroke-width="1.3" stroke-dasharray="3 2" />`
               : ""
           }
           ${
@@ -1126,10 +1132,11 @@ export class GateCamView extends Component {
           }
 
           <line id="gc-tl-playhead" class="gc-tl-playhead-line" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke-width="1.5" />
+          <circle id="gc-tl-playhead-dot" class="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
 
           ${
             xRF >= padL && xRF <= padL + plotW
-              ? `<circle class="gc-tl-marker-dot" cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" fill="#fbbf24" stroke-width="1.6" />`
+              ? `<circle class="gc-tl-marker-dot gc-tl-rf-dot" cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" stroke-width="1.6" />`
               : ""
           }
           ${
@@ -1137,14 +1144,17 @@ export class GateCamView extends Component {
               ? `<circle class="gc-tl-marker-dot" cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.8" fill="#34d399" stroke-width="1.6" />`
               : ""
           }
-
-          <circle id="gc-tl-playhead-dot" class="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
+          ${
+            xRF >= padL && xRF <= padL + plotW
+              ? `<text x="${rfLblX.toFixed(1)}" y="${rfLblY.toFixed(1)}" text-anchor="${rfLblAnchor}" class="gc-tl-rf-lbl" font-size="9.5" font-weight="700" font-family="monospace">RF</text>`
+              : ""
+          }
         </g>
 
         <text x="${padL}" y="${H - 3}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(minRel)}</text>
         ${
-          xRF >= padL + 36 && xRF <= padL + plotW - 36
-            ? `<text x="${xRF.toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-family="monospace">0 ms</text>`
+          xRF >= padL + 36 && xRF <= padL - 36 + plotW
+            ? `<text x="${xRF.toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="var(--text-3)" font-size="9.5" font-family="monospace">0 ms</text>`
             : ""
         }
         <text x="${W - padR}" y="${H - 3}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(maxRel)}</text>

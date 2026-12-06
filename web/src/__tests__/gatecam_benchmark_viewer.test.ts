@@ -253,6 +253,14 @@ describe("GateCamBenchmarkViewer", () => {
       navBtns[0].click();
       expect(host.querySelector(".doc-gc-hud-top")?.textContent || "").toContain("Pass #1");
 
+      // Verify RSSI chart y-axis dBm label, in-graph RF crossing label, clean 0 ms x-axis tick, and gradient fill
+      expect(host.querySelector(".doc-gc-svg-axis-unit")?.textContent).toBe("dBm");
+      expect(host.querySelector(".doc-gc-svg-rf-lbl")?.textContent).toBe("RF");
+      const axisTicks = Array.from(host.querySelectorAll(".doc-gc-svg-axis")).map((n) => n.textContent || "");
+      expect(axisTicks.includes("0 ms")).toBe(true);
+      expect(axisTicks.some((t) => t.includes("0 ms (RF)"))).toBe(false);
+      expect(host.querySelector(".doc-gc-svg-rssi-stop-top") !== null).toBe(true);
+
       const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
       expect(playBtn !== null).toBe(true);
       expect(playBtn!.textContent || "").toContain("Play");
