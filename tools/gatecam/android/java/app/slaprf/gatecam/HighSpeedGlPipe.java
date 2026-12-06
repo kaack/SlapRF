@@ -233,6 +233,65 @@ final class HighSpeedGlPipe implements SurfaceTexture.OnFrameAvailableListener {
         }
     }
 
+    void attachPreviewSurface(final SurfaceTexture previewSt) {
+        final Handler h = glHandler;
+        if (released || h == null || previewSt == null) return;
+        h.post(new Runnable() {
+            @Override
+            public void run() {
+                if (released || eglDisplay == EGL14.EGL_NO_DISPLAY) return;
+                releaseWindowSurfaceOnGlThread();
+                try {
+                    previewSt.setDefaultBufferSize(1280, 720);
+                    boundPreviewSurface = new Surface(previewSt);
+                    int[] surfAttribs = new int[]{EGL14.EGL_NONE};
+                    windowSurface = EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, boundPreviewSurface, surfAttribs, 0);
+                    if (windowSurface != EGL14.EGL_NO_SURFACE) {
+                        if (EGL14.eglMakeCurrent(eglDisplay, windowSurface, windowSurface, eglContext)) {
+                            EGL14.eglSwapInterval(eglDisplay, 0);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    releaseWindowSurfaceOnGlThread();
+                }
+            }
+        });
+    }
+
+    void detachPreviewSurface() {
+        final Handler h = glHandler;
+        if (released || h == null) return;
+        final CountDownLatch latch = new CountDownLatch(1);
+        h.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    releaseWindowSurfaceOnGlThread();
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(250, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    private void releaseWindowSurfaceOnGlThread() {
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext);
+            if (windowSurface != EGL14.EGL_NO_SURFACE) {
+                try { EGL14.eglDestroySurface(eglDisplay, windowSurface); } catch (Throwable ignored) {}
+                windowSurface = EGL14.EGL_NO_SURFACE;
+            }
+        }
+        if (boundPreviewSurface != null) {
+            try { boundPreviewSurface.release(); } catch (Throwable ignored) {}
+            boundPreviewSurface = null;
+        }
+    }
+
     void release() {
         if (released) return;
         released = true;

@@ -3,15 +3,24 @@ package app.slaprf.gatecam;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.SurfaceTexture;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
+import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
@@ -36,6 +45,10 @@ import org.opencv.android.OpenCVLoader;
  */
 public final class GateCamHost extends Activity {
     private static final int REQ_CAMERA = 4201;
+    private static final int REQ_POST_NOTIF = 4202;
+    private static final String ACTION_STOP_GATECAM = "app.slaprf.gatecam.ACTION_STOP_GATECAM";
+    private static final String NOTIF_CHANNEL_ID = "slaprf_gatecam_channel";
+    private static final int NOTIF_ID = 5804;
     private static volatile GateCamHost activeHost;
 
     static {
@@ -137,7 +150,16 @@ public final class GateCamHost extends Activity {
         });
 
         WebView.setWebContentsDebuggingEnabled(true);
-        webView = new WebView(this);
+        webView = new WebView(this) {
+            @Override
+            protected void onWindowVisibilityChanged(int visibility) {
+                if (visibility != View.GONE && visibility != View.INVISIBLE) {
+                    super.onWindowVisibilityChanged(visibility);
+                } else {
+                    super.onWindowVisibilityChanged(View.VISIBLE);
+                }
+            }
+        };
         webView.setBackgroundColor(Color.TRANSPARENT);
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -180,6 +202,23 @@ public final class GateCamHost extends Activity {
         }
 
         ensureCameraStarted();
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIF);
+            }
+        }
+    }
+
+    private void startCaptureForegroundService() {
+        try {
+            Intent svc = new Intent(this, CaptureService.class);
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void ensureCameraStarted() {
@@ -189,6 +228,7 @@ public final class GateCamHost extends Activity {
                 return;
             }
         }
+        startCaptureForegroundService();
         GateCamShim.startCameraIfReady();
     }
 
@@ -197,6 +237,7 @@ public final class GateCamHost extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_CAMERA && grantResults != null && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startCaptureForegroundService();
             GateCamShim.startCameraIfReady();
         }
     }
@@ -210,9 +251,7 @@ public final class GateCamHost extends Activity {
 
     @Override
     protected void onPause() {
-        if (activeHost == this) {
-            GateCamShim.stopCamera();
-        }
+        // Keep Camera2 + 240 FPS H.264 ring active via CaptureService when switching to SlapRF.
         super.onPause();
     }
 
@@ -227,10 +266,135 @@ public final class GateCamHost extends Activity {
         }
         if (activeHost == this && isFinishing()) {
             GateCamShim.stopCamera();
+            try {
+                stopService(new Intent(this, CaptureService.class));
+            } catch (Throwable ignored) {
+            }
             nativeStopServer();
             activeHost = null;
         }
         super.onDestroy();
+    }
+
+    public static final class CaptureService extends Service {
+        private PowerManager.WakeLock wakeLock;
+
+        private static Notification buildCaptureNotification(Context ctx) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(
+                        NOTIF_CHANNEL_ID,
+                        "SlapRF GateCam Capture",
+                        NotificationManager.IMPORTANCE_LOW);
+                ch.setDescription("Keeps high-speed optical gate verification active in the background");
+                ch.setShowBadge(false);
+                nm.createNotificationChannel(ch);
+            }
+
+            int immutableFlags = PendingIntent.FLAG_UPDATE_CURRENT
+                    | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+
+            Intent openIntent = new Intent(ctx, GateCamHost.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent contentPi = PendingIntent.getActivity(ctx, 1, openIntent, immutableFlags);
+
+            Intent stopIntent = new Intent(ctx, CaptureService.class);
+            stopIntent.setAction(ACTION_STOP_GATECAM);
+            PendingIntent stopPi = PendingIntent.getService(ctx, 2, stopIntent, immutableFlags);
+
+            Notification.Action stopAction = new Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Stop GateCam",
+                    stopPi).build();
+
+            return new Notification.Builder(ctx, NOTIF_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_menu_camera)
+                    .setContentTitle("SlapRF GateCam")
+                    .setContentText("High-speed optical gate verification active")
+                    .setContentIntent(contentPi)
+                    .setOngoing(true)
+                    .setColor(Color.parseColor("#15181D"))
+                    .addAction(stopAction)
+                    .build();
+        }
+
+        @Override
+        public void onCreate() {
+            super.onCreate();
+            acquireWakeLock();
+        }
+
+        @Override
+        public int onStartCommand(Intent intent, int flags, int startId) {
+            if (intent != null && ACTION_STOP_GATECAM.equals(intent.getAction())) {
+                GateCamShim.stopCamera();
+                GateCamHost act = activeHost;
+                if (act != null) {
+                    act.runOnUiThread(act::finishAndRemoveTask);
+                }
+                try {
+                    nativeStopServer();
+                } catch (Throwable ignored) {
+                }
+                releaseWakeLock();
+                try {
+                    stopForeground(STOP_FOREGROUND_REMOVE);
+                } catch (Throwable ignored) {
+                }
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+
+            try {
+                Notification notif = buildCaptureNotification(this);
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+                } else {
+                    startForeground(NOTIF_ID, notif);
+                }
+            } catch (Throwable fgsErr) {
+                releaseWakeLock();
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            return START_STICKY;
+        }
+
+        @SuppressWarnings("deprecation")
+        private void acquireWakeLock() {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null && wakeLock == null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SlapRFGateCam::CaptureWakeLock");
+                    wakeLock.setReferenceCounted(false);
+                    wakeLock.acquire();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private void releaseWakeLock() {
+            if (wakeLock != null) {
+                try {
+                    if (wakeLock.isHeld()) {
+                        wakeLock.release();
+                    }
+                } catch (Throwable ignored) {
+                }
+                wakeLock = null;
+            }
+        }
+
+        @Override
+        public void onDestroy() {
+            releaseWakeLock();
+            super.onDestroy();
+        }
+
+        @Override
+        public IBinder onBind(Intent intent) {
+            return null;
+        }
     }
 
     public final class JSBridge {

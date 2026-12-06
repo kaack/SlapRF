@@ -504,7 +504,18 @@ public final class SlapRFHost extends Activity {
 
         try {
             SlapRFApp.step(this, "BEFORE new WebView");
-            webView = new WebView(this);
+            webView = new WebView(this) {
+                @Override
+                protected void onWindowVisibilityChanged(int visibility) {
+                    if (visibility != View.GONE && visibility != View.INVISIBLE) {
+                        super.onWindowVisibilityChanged(visibility);
+                    } else {
+                        // Keep WebAudio AudioContext (Piper neural announcer voices) and WS
+                        // callbacks alive while SlapRF runs in the background or screen is off.
+                        super.onWindowVisibilityChanged(View.VISIBLE);
+                    }
+                }
+            };
             webView.setBackgroundColor(DARK_BG);
             WebSettings ws = webView.getSettings();
             ws.setJavaScriptEnabled(true);
@@ -1320,7 +1331,15 @@ public final class SlapRFHost extends Activity {
             try {
                 Notification notif = buildEngineNotification(this);
                 if (Build.VERSION.SDK_INT >= 34) {
-                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                    try {
+                        startForeground(
+                                NOTIF_ID,
+                                notif,
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                    } catch (Throwable typeErr) {
+                        startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                    }
                 } else {
                     startForeground(NOTIF_ID, notif);
                 }

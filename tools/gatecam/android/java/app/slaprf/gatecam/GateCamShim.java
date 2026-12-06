@@ -205,8 +205,13 @@ public final class GateCamShim {
         camHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (cameraDevice != null && tv != null && tv.isAvailable() && tv.getSurfaceTexture() != boundSurfaceTexture) {
-                    closeCameraOnControlThread();
+                SurfaceTexture st = (tv != null && tv.isAvailable()) ? tv.getSurfaceTexture() : null;
+                if (cameraDevice != null && glPipe != null) {
+                    if (st != null && st != boundSurfaceTexture) {
+                        boundSurfaceTexture = st;
+                        glPipe.attachPreviewSurface(st);
+                    }
+                    return;
                 }
                 if (wantCameraOpen) {
                     openCameraOnControlThread();
@@ -230,12 +235,18 @@ public final class GateCamShim {
             return;
         }
         previewTexture = null;
+        final HighSpeedGlPipe pipe = glPipe;
+        if (pipe != null) {
+            // Detach only the window preview EGLSurface so background 240 FPS Camera2 + H.264
+            // ring capture continues uninterrupted while another app is in the foreground.
+            pipe.detachPreviewSurface();
+        }
         ensureThreads();
         camHandler.post(new Runnable() {
             @Override
             public void run() {
                 if (previewTexture == null) {
-                    closeCameraOnControlThread();
+                    boundSurfaceTexture = null;
                 }
             }
         });
@@ -313,8 +324,7 @@ public final class GateCamShim {
 
     @SuppressLint("MissingPermission")
     private static void openCameraOnControlThread() {
-        TextureView tv = previewTexture;
-        if (!wantCameraOpen || appCtx == null || tv == null || !tv.isAvailable() || cameraDevice != null || cameraOpening) {
+        if (!wantCameraOpen || appCtx == null || cameraDevice != null || cameraOpening) {
             return;
         }
         try {
@@ -514,18 +524,15 @@ public final class GateCamShim {
     }
 
     private static void openGlAndSessionOnControlThread() {
+        if (cameraDevice == null) return;
         TextureView tv = previewTexture;
-        if (cameraDevice == null || tv == null || !tv.isAvailable()) return;
-        SurfaceTexture st = tv.getSurfaceTexture();
-        if (st == null) return;
+        SurfaceTexture st = (tv != null && tv.isAvailable()) ? tv.getSurfaceTexture() : null;
 
-        if (glPipe == null || boundSurfaceTexture != st) {
-            if (glPipe != null) {
-                try { glPipe.release(); } catch (Throwable ignored) {}
-                glPipe = null;
-            }
+        if (glPipe == null) {
             boundSurfaceTexture = st;
-            applyPreviewTransform(tv, previewWidth, previewHeight);
+            if (tv != null) {
+                applyPreviewTransform(tv, previewWidth, previewHeight);
+            }
             boolean wantHs = (targetFps >= 120 && supports120Fps && !availableHsFpsRanges.isEmpty());
             int initW = wantHs ? hsCapW : capW;
             int initH = wantHs ? hsCapH : capH;
@@ -548,6 +555,12 @@ public final class GateCamShim {
                 return;
             }
             glPipe = pipe;
+        } else if (st != null && st != boundSurfaceTexture) {
+            boundSurfaceTexture = st;
+            if (tv != null) {
+                applyPreviewTransform(tv, previewWidth, previewHeight);
+            }
+            glPipe.attachPreviewSurface(st);
         }
         startCaptureSessionOnControlThread();
     }
