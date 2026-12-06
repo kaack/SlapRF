@@ -1,40 +1,30 @@
 {{- $runs := hugo.Data.benchmarks.fieldRuns -}}
 {{- $inspectorBase := "timing-accuracy/gatecam-inspector/" | relURL -}}
 {{- if and $runs (gt (len $runs) 0) -}}
-<div class="doc-bench-table-wrap not-prose">
-  <table class="doc-bench-table">
-    <thead>
-      <tr>
-        <th>Session</th>
-        <th>Mean Error</th>
-        <th>Jitter (1 SD)</th>
-        <th>95% Within</th>
-        <th>Gate Bias</th>
-        <th>Evidence</th>
-      </tr>
-    </thead>
-    <tbody>
-      {{- range $runs -}}
-      <tr>
-        <td>
-          <div class="doc-bench-session-title">{{ .label }}</div>
-          <div class="doc-bench-session-sub">{{ .lapCount }} laps ({{ .validPasses }} passes){{- if .releaseTag }} · {{ .releaseTag }}{{- end -}}</div>
-        </td>
-        <td class="is-num">{{ printf "%+.2f ms" .meanLapDeltaMs }}</td>
-        <td class="is-num">&plusmn;{{ printf "%.2f ms" .stdLapDeltaMs }}</td>
-        <td class="is-num">&plusmn;{{ printf "%.2f ms" .p95AbsLapDeltaMs }}</td>
-        <td class="is-num">{{ printf "%+.2f ms" .meanBiasMs }}</td>
-        <td class="is-actions">
-          {{- $dlUrl := cond (or (hasPrefix .src "http://") (hasPrefix .src "https://")) .src (.src | relURL) -}}
-          <a href="{{ $inspectorBase }}?bundle={{ .file }}" class="doc-bench-link is-primary">Inspect</a>
-          <span class="doc-bench-sep">&middot;</span>
-          <a href="{{ $dlUrl }}" download="{{ .file }}" class="doc-bench-link">.zip</a>
-        </td>
-      </tr>
-      {{- end -}}
-    </tbody>
-  </table>
-</div>
+<table>
+  <thead>
+    <tr>
+      <th>Session</th>
+      <th>Mean Error</th>
+      <th>Jitter (<code>1 SD</code>)</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{- range $runs -}}
+    <tr>
+      <td><strong>{{ .label }}</strong>{{- if .releaseTag }} <br/><small><code>{{ .releaseTag }}</code></small>{{- end -}}</td>
+      <td><code>{{ printf "%+.2f ms" .meanLapDeltaMs }}</code></td>
+      <td><code>&plusmn;{{ printf "%.2f ms" .stdLapDeltaMs }}</code></td>
+      <td>
+        {{- $dlUrl := cond (or (hasPrefix .src "http://") (hasPrefix .src "https://")) .src (.src | relURL) -}}
+        <a href="{{ $inspectorBase }}?bundle={{ .file }}">Inspect</a>
+        <a href="{{ $dlUrl }}" download="{{ .file }}">Download .zip</a>
+      </td>
+    </tr>
+    {{- end -}}
+  </tbody>
+</table>
 {{- else -}}
 <div class="hx:overflow-x-auto hx:mt-4 hx:mb-6 hx:rounded-lg hx:border hx:border-gray-200 hx:dark:border-neutral-800 hx:p-4">
   <p class="hx:m-0 hx:text-sm">
