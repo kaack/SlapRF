@@ -21,7 +21,8 @@ SlapRF consists of two parts that you can use together or separately:
 ## Documentation Guides
 
 {{< cards >}}
-  {{< card link="getting-started/installation" title="Install the App" icon="download" subtitle="Download and run SlapRF on Android, iOS, iPadOS, Windows, macOS, or Linux." >}}
+  {{< card link="downloads" title="Downloads" icon="download" subtitle="Auto-detected app downloads for Windows, macOS, Linux, Android, and iOS, plus 3D-printable cases." >}}
+  {{< card link="getting-started/installation" title="Install the App" icon="terminal" subtitle="Step-by-step setup on Android, iOS, iPadOS, Windows, macOS, Linux, and Raspberry Pi." >}}
   {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 gate timer boards, the ESP32-P4 PoE Bridge, and third-party timers." >}}
   {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
   {{< card link="hardware/board-and-antenna-selection" title="Board & Antenna Selection" icon="wifi" subtitle="Compare ESP32-C5 board sizes and choose ceramic, PCB, FPC, or SMA whip antennas." >}}

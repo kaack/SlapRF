@@ -24,7 +24,7 @@
 
   <p>
     <a href="https://slaprf.app"><strong>Browser Demo</strong></a> ·
-    <a href="https://github.com/kaack/SlapRF/releases/latest"><strong>Downloads</strong></a> ·
+    <a href="https://slaprf.app/docs/downloads/"><strong>Downloads</strong></a> ·
     <a href="https://slaprf.app/docs/"><strong>Documentation</strong></a> ·
     <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a><br />
     <a href="https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases"><strong>3D-Printed Cases</strong></a> ·
@@ -65,7 +65,7 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
 | **Build a ~$25 field timer** | Pick a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a matching **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
-| **Connect and fly** | Download the app from **[GitHub Releases](https://github.com/kaack/SlapRF/releases/latest)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
+| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
 
@@ -142,7 +142,7 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 
 ## Downloads
 
-Download prebuilt releases from **[GitHub Releases](https://github.com/kaack/SlapRF/releases/latest)**. Each build stores data locally in an embedded `bbolt` database and needs no external runtime.
+Download the latest build for your operating system from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Each build stores data locally in an embedded `bbolt` database and needs no external runtime.
 
 | Platform | Release File | Notes |
 | :--- | :--- | :--- |
@@ -158,7 +158,7 @@ See **[Installation and LAN Sharing](https://slaprf.app/docs/getting-started/ins
 
 ## Documentation
 
-- **Getting Started**: [Overview](https://slaprf.app/docs/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
+- **Getting Started**: [Overview](https://slaprf.app/docs/) · [Downloads](https://slaprf.app/docs/downloads/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
 - **Video Tutorials**: [SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8) · [@SlapRF YouTube Channel](https://www.youtube.com/@SlapRF) · [Docs Video Catalog](https://slaprf.app/docs/tutorials/)
 - **Hardware**: [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
 - **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)

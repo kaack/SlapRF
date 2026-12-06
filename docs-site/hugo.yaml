@@ -53,7 +53,7 @@ menu:
       weight: 100
     - identifier: releases
       name: "Download Releases"
-      url: "https://github.com/kaack/SlapRF/releases/latest"
+      pageRef: /downloads
       weight: 101
     - identifier: discord
       name: "Join Discord"

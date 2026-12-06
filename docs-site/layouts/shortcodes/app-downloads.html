@@ -1,0 +1,307 @@
+{{- $installUrl := "getting-started/installation/" | relURL -}}
+{{- $relBase := "https://github.com/kaack/SlapRF/releases/latest/download/" -}}
+<div class="doc-dl-app-hub not-prose" data-doc-app-downloads="1" data-rel-base="{{ $relBase }}" data-install-url="{{ $installUrl }}">
+  <!-- Primary OS-Detected Hero Card -->
+  <div class="doc-dl-hero">
+    <div class="doc-dl-hero-main">
+      <div class="doc-dl-hero-badges">
+        <span class="doc-dl-pill is-detected" data-dl-hero-badge>Recommended for your device</span>
+        <a href="https://github.com/kaack/SlapRF/releases/latest" target="_blank" rel="noopener" class="doc-dl-pill is-version" data-dl-version-pill>Latest Release</a>
+      </div>
+      <div class="doc-dl-hero-title" data-dl-hero-title>SlapRF for Windows (x86_64)</div>
+      <div class="doc-dl-hero-desc" data-dl-hero-desc>Single-file desktop timing app with Bluetooth LE, USB Serial, firmware flasher, and offline database.</div>
+      <div class="doc-dl-hero-meta">
+        <code data-dl-hero-file>slaprf-windows-amd64.exe</code>
+        <span>&middot;</span>
+        <a href="{{ $installUrl }}" class="doc-dl-inline-link">Installation steps &rarr;</a>
+        <span>&middot;</span>
+        <a href="https://github.com/kaack/SlapRF/releases/latest" target="_blank" rel="noopener" class="doc-dl-inline-link">Release notes &nearr;</a>
+      </div>
+    </div>
+    <div class="doc-dl-hero-cta">
+      <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-primary-btn" data-dl-hero-btn>
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg>
+        <span data-dl-hero-btn-label>Download for Windows</span>
+      </a>
+      <a href="{{ $relBase }}slaprf-macos-amd64" class="doc-dl-alt-link" data-dl-hero-alt hidden></a>
+    </div>
+  </div>
+
+  <!-- Collapsible All Operating Systems Grid -->
+  <details class="doc-dl-all-details">
+    <summary class="doc-dl-all-summary">
+      <span class="doc-dl-all-summary-left">
+        <svg class="doc-dl-all-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 4 10 8 6 12"/></svg>
+        <span>All operating systems</span>
+      </span>
+      <span class="doc-dl-all-summary-hint">Windows, macOS, Linux, Raspberry Pi, Android, iOS</span>
+    </summary>
+    <div class="doc-dl-all-body">
+      <div class="doc-dl-os-grid">
+        <div class="doc-dl-os-card" data-os-id="android">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">Android <small>ARM64 APK</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Phones &amp; tablets. Supports Bluetooth LE, USB-C OTG, in-app Flasher, and 240 FPS GateCam.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-android-arm64.apk</code>
+            <a href="{{ $relBase }}slaprf-android-arm64.apk" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="ios">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">iOS &amp; iPadOS <small>ARM64 IPA</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">iPhone &amp; iPad (16.0+). Free sideload via Sideloadly or SideStore with Bluetooth LE &amp; PoE LAN.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-ios-arm64.ipa</code>
+            <a href="{{ $relBase }}slaprf-ios-arm64.ipa" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="windows">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">Windows <small>x86_64</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Windows 10 &amp; 11 portable executable with WinRT Bluetooth LE and USB Serial support.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-windows-amd64.exe</code>
+            <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="macos-arm64">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">macOS <small>Apple Silicon</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Native M1 / M2 / M3 / M4 Mac build with CoreBluetooth and USB Serial support.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-macos-arm64</code>
+            <a href="{{ $relBase }}slaprf-macos-arm64" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="macos-amd64">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">macOS <small>Intel x86_64</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Intel Mac build with CoreBluetooth and USB Serial support.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-macos-amd64</code>
+            <a href="{{ $relBase }}slaprf-macos-amd64" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="linux-amd64">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">Linux <small>x86_64</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Ubuntu, Debian, Fedora, and Arch PCs with BlueZ Bluetooth LE and USB Serial support.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-linux-amd64</code>
+            <a href="{{ $relBase }}slaprf-linux-amd64" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+
+        <div class="doc-dl-os-card" data-os-id="linux-arm64">
+          <div class="doc-dl-os-top">
+            <span class="doc-dl-os-name">Linux &amp; Raspberry Pi <small>ARM64</small></span>
+            <span class="doc-dl-os-tag" data-os-detected-badge hidden>Your OS</span>
+          </div>
+          <div class="doc-dl-os-desc">Raspberry Pi 4 / 5 (64-bit OS) and ARM64 Linux boards for headless or field timing.</div>
+          <div class="doc-dl-os-foot">
+            <code>slaprf-linux-arm64</code>
+            <a href="{{ $relBase }}slaprf-linux-arm64" class="doc-dl-sm-btn">Download</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+(function () {
+  var hub = document.querySelector("[data-doc-app-downloads='1']");
+  if (!hub) return;
+  var relBase = hub.getAttribute("data-rel-base") || "https://github.com/kaack/SlapRF/releases/latest/download/";
+
+  var targets = {
+    "android": {
+      badge: "Detected: Android",
+      title: "SlapRF for Android (ARM64 APK)",
+      desc: "Native Android app with offline database, spoken lap callouts, Bluetooth LE, USB-C OTG flasher, and 240 FPS GateCam.",
+      file: "slaprf-android-arm64.apk",
+      btn: "Download Android APK",
+      altText: "",
+      altFile: ""
+    },
+    "ios": {
+      badge: "Detected: iOS / iPadOS",
+      title: "SlapRF for iPhone & iPad (IPA)",
+      desc: "Native iOS & iPadOS 16.0+ app with CoreBluetooth and PoE Ethernet LAN support. Free sideload via Sideloadly or SideStore.",
+      file: "slaprf-ios-arm64.ipa",
+      btn: "Download iOS / iPadOS IPA",
+      altText: "",
+      altFile: ""
+    },
+    "windows": {
+      badge: "Detected: Windows",
+      title: "SlapRF for Windows (x86_64)",
+      desc: "Single-file portable executable for Windows 10 & 11 with WinRT Bluetooth LE, USB Serial, and built-in firmware flasher.",
+      file: "slaprf-windows-amd64.exe",
+      btn: "Download for Windows",
+      altText: "",
+      altFile: ""
+    },
+    "macos-arm64": {
+      badge: "Detected: macOS (Apple Silicon)",
+      title: "SlapRF for macOS (Apple Silicon)",
+      desc: "Single-file native binary for M1, M2, M3, and M4 Macs with CoreBluetooth, USB Serial, and offline race storage.",
+      file: "slaprf-macos-arm64",
+      btn: "Download for macOS (Apple Silicon)",
+      altText: "Using an older Intel Mac? Download slaprf-macos-amd64",
+      altFile: "slaprf-macos-amd64"
+    },
+    "macos-amd64": {
+      badge: "Detected: macOS (Intel)",
+      title: "SlapRF for macOS (Intel x86_64)",
+      desc: "Single-file native binary for Intel Macs with CoreBluetooth, USB Serial, and offline race storage.",
+      file: "slaprf-macos-amd64",
+      btn: "Download for macOS (Intel)",
+      altText: "Using an Apple Silicon Mac (M1-M4)? Download slaprf-macos-arm64",
+      altFile: "slaprf-macos-arm64"
+    },
+    "linux-amd64": {
+      badge: "Detected: Linux (x86_64)",
+      title: "SlapRF for Linux (x86_64)",
+      desc: "Single-file native binary for x86_64 Linux desktops with BlueZ Bluetooth LE, USB Serial, and built-in firmware flasher.",
+      file: "slaprf-linux-amd64",
+      btn: "Download for Linux (x86_64)",
+      altText: "Running on Raspberry Pi / ARM64? Download slaprf-linux-arm64",
+      altFile: "slaprf-linux-arm64"
+    },
+    "linux-arm64": {
+      badge: "Detected: Linux (ARM64)",
+      title: "SlapRF for Linux & Raspberry Pi (ARM64)",
+      desc: "Single-file native binary for 64-bit Raspberry Pi OS and ARM64 Linux systems with BlueZ Bluetooth LE and USB Serial.",
+      file: "slaprf-linux-arm64",
+      btn: "Download for Linux (ARM64)",
+      altText: "Running on an x86_64 PC? Download slaprf-linux-amd64",
+      altFile: "slaprf-linux-amd64"
+    }
+  };
+
+  function applyDetected(id, isFallback) {
+    var t = targets[id] || targets["windows"];
+    var badgeEl = hub.querySelector("[data-dl-hero-badge]");
+    var titleEl = hub.querySelector("[data-dl-hero-title]");
+    var descEl = hub.querySelector("[data-dl-hero-desc]");
+    var fileEl = hub.querySelector("[data-dl-hero-file]");
+    var btnEl = hub.querySelector("[data-dl-hero-btn]");
+    var btnLblEl = hub.querySelector("[data-dl-hero-btn-label]");
+    var altEl = hub.querySelector("[data-dl-hero-alt]");
+
+    if (badgeEl) badgeEl.textContent = isFallback ? "Recommended Download" : t.badge;
+    if (titleEl) titleEl.textContent = t.title;
+    if (descEl) descEl.textContent = t.desc;
+    if (fileEl) fileEl.textContent = t.file;
+    if (btnEl) btnEl.setAttribute("href", relBase + t.file);
+    if (btnLblEl) btnLblEl.textContent = t.btn;
+    if (altEl) {
+      if (t.altText && t.altFile) {
+        altEl.textContent = t.altText;
+        altEl.setAttribute("href", relBase + t.altFile);
+        altEl.hidden = false;
+      } else {
+        altEl.hidden = true;
+      }
+    }
+
+    var cards = hub.querySelectorAll("[data-os-id]");
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      var match = !isFallback && c.getAttribute("data-os-id") === id;
+      c.classList.toggle("is-detected", match);
+      var tag = c.querySelector("[data-os-detected-badge]");
+      if (tag) tag.hidden = !match;
+    }
+  }
+
+  function detectInitialOS() {
+    var ua = (navigator.userAgent || "").toLowerCase();
+    var plat = (navigator.platform || "").toLowerCase();
+    var maxTouch = navigator.maxTouchPoints || 0;
+
+    if (/iphone|ipad|ipod/.test(ua) || (plat === "macintel" && maxTouch > 1)) {
+      return { id: "ios", fallback: false };
+    }
+    if (/android/.test(ua)) {
+      return { id: "android", fallback: false };
+    }
+    if (/win/.test(plat) || /windows/.test(ua)) {
+      return { id: "windows", fallback: false };
+    }
+    if (/mac/.test(plat) || /macintosh|mac os x/.test(ua)) {
+      try {
+        var canvas = document.createElement("canvas");
+        var gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+        if (gl) {
+          var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+          var renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+          if (/intel/i.test(renderer) && !/apple/i.test(renderer)) {
+            return { id: "macos-amd64", fallback: false };
+          }
+        }
+      } catch (_) {}
+      return { id: "macos-arm64", fallback: false };
+    }
+    if (/linux/.test(plat) || /linux/.test(ua)) {
+      if (/aarch64|arm64|armv8/.test(ua) || /aarch64|arm64/.test(plat)) {
+        return { id: "linux-arm64", fallback: false };
+      }
+      return { id: "linux-amd64", fallback: false };
+    }
+    return { id: "windows", fallback: true };
+  }
+
+  var initial = detectInitialOS();
+  applyDetected(initial.id, initial.fallback);
+
+  // Refine CPU architecture via User-Agent Client Hints when supported
+  if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === "function") {
+    navigator.userAgentData.getHighEntropyValues(["architecture", "platform"]).then(function (hints) {
+      var p = String(hints.platform || "").toLowerCase();
+      var arch = String(hints.architecture || "").toLowerCase();
+      if (p === "macos") {
+        applyDetected(arch === "x86" ? "macos-amd64" : "macos-arm64", false);
+      } else if (p === "linux") {
+        applyDetected(arch === "arm" ? "linux-arm64" : "linux-amd64", false);
+      } else if (p === "windows") {
+        applyDetected("windows", false);
+      } else if (p === "android") {
+        applyDetected("android", false);
+      } else if (p === "ios") {
+        applyDetected("ios", false);
+      }
+    }).catch(function () {});
+  }
+
+  // Soft-fetch latest release tag label (non-blocking)
+  fetch("https://api.github.com/repos/kaack/SlapRF/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (d && d.tag_name) {
+        var vEl = hub.querySelector("[data-dl-version-pill]");
+        if (vEl) vEl.textContent = "Latest Release · " + d.tag_name;
+      }
+    })
+    .catch(function () {});
+})();
+</script>

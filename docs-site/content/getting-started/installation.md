@@ -3,7 +3,7 @@ title: Installation
 weight: 2
 ---
 
-Download the latest native SlapRF release from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest). Each build is self-contained and requires no external runtime or database server.
+Download the latest native SlapRF build for your operating system on the [Downloads](../../downloads/) page. Each build is self-contained and requires no external runtime or database server.
 
 > [!NOTE]
 > The online preview at `https://slaprf.app` runs a simulated track for exploring the interface. Because web browsers throttle background tabs and audio, install the native Android app, sideloaded iOS/iPadOS app, or desktop binary below to time real flights.
