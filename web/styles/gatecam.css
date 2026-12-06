@@ -587,9 +587,9 @@ html.is-gatecam-underlay #gc-live-stage {
 }
 
 .gc-tl-swatch {
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   display: inline-block;
 }
 

@@ -824,22 +824,10 @@ export class GateCamView extends Component {
     }
     const spanDbm = Math.max(1, maxDbm - minDbm);
 
-    let maxAbsDistPx = 45;
-    for (const f of frames) {
-      if (f.onTrack) {
-        const a = Math.abs(f.signedDistPx);
-        if (a > maxAbsDistPx) maxAbsDistPx = a;
-      }
-    }
-
     const xOfMs = (ms: number) => padL + ((ms - minRel) / spanMs) * plotW;
     const yOfDbm = (dbm: number) => {
       const clamped = Math.max(minDbm, Math.min(maxDbm, dbm));
       return padT + ((maxDbm - clamped) / spanDbm) * plotH;
-    };
-    const yOfDistPx = (distPx: number) => {
-      const norm = Math.max(-1, Math.min(1, distPx / maxAbsDistPx));
-      return padT + plotH * 0.5 - norm * (plotH * 0.4);
     };
 
     return {
@@ -860,7 +848,6 @@ export class GateCamView extends Component {
       enterDbm,
       xOfMs,
       yOfDbm,
-      yOfDistPx,
     };
   }
 
@@ -893,12 +880,10 @@ export class GateCamView extends Component {
     const trace = p.rssiTrace ?? [];
     let rssiPath = "";
     let rssiArea = "";
-    let peakSample: { relMs: number; rssiDbm: number } | null = null;
     trace.forEach((s, idx) => {
       const x = sc.xOfMs(s.relMs);
       const y = sc.yOfDbm(s.rssiDbm);
       rssiPath += `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
-      if (!peakSample || s.rssiDbm > peakSample.rssiDbm) peakSample = s;
     });
     if (trace.length > 1) {
       const x0 = sc.xOfMs(trace[0].relMs).toFixed(1);
@@ -906,30 +891,28 @@ export class GateCamView extends Component {
       rssiArea = `${rssiPath}L${xN},${botY.toFixed(1)} L${x0},${botY.toFixed(1)} Z`;
     }
 
-    let distPath = "";
-    let started = false;
-    for (const f of frames) {
-      if (!f.onTrack) continue;
-      const x = sc.xOfMs(f.relToRfMs);
-      const y = sc.yOfDistPx(f.signedDistPx);
-      distPath += `${!started ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
-      started = true;
-    }
-
     const xClip0 = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(clipMinMs)));
     const xClip1 = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(clipMaxMs)));
     const clipW = Math.max(2, xClip1 - xClip0);
-    const xRF = sc.xOfMs(0);
-    const camRelMs = p.camTimestampUs ? (p.camTimestampUs - p.rfTimestampUs) / 1000.0 : null;
-    const xCam = camRelMs !== null ? sc.xOfMs(camRelMs) : null;
 
+    // Fixed RF crossing point (0 ms) on the RSSI curve
+    const xRF = sc.xOfMs(0);
+    const rfZeroDbm = this.interpRssiAtMs(trace, 0) ?? p.peakRssiDbm;
+    const yRF = sc.yOfDbm(rfZeroDbm);
+
+    // Fixed visual camera crossing point on the RSSI curve
+    const hasCamCrossing = p.status !== "NEEDS_MANUAL" && Boolean(p.camTimestampUs);
+    const camRelMs = hasCamCrossing ? (p.camTimestampUs - p.rfTimestampUs) / 1000.0 : null;
+    const xCam = camRelMs !== null ? sc.xOfMs(camRelMs) : null;
+    const rfCamDbm = camRelMs !== null ? (this.interpRssiAtMs(trace, camRelMs) ?? rfZeroDbm) : null;
+    const yCam = rfCamDbm !== null ? sc.yOfDbm(rfCamDbm) : null;
+
+    // Moving playback cursor
     const curFrame = frames[curIdx];
     const curRel = curFrame?.relToRfMs ?? 0;
     const xCur = Math.max(padL, Math.min(padL + plotW, sc.xOfMs(curRel)));
     const curDbm = this.interpRssiAtMs(trace, curRel);
-    const yCurRf = curDbm !== null ? sc.yOfDbm(curDbm) : midY;
-    const curHasTrack = Boolean(curFrame && curFrame.onTrack);
-    const yCurCam = curHasTrack && curFrame ? sc.yOfDistPx(curFrame.signedDistPx) : midY;
+    const yCur = curDbm !== null ? sc.yOfDbm(curDbm) : midY;
 
     const fmtTick = (ms: number) =>
       Math.abs(ms) < 0.5
@@ -946,7 +929,7 @@ export class GateCamView extends Component {
             <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02" />
           </linearGradient>
           <clipPath id="gc-tl-clip">
-            <rect x="${padL}" y="${padT - 2}" width="${plotW}" height="${plotH + 4}" />
+            <rect x="${padL}" y="${padT - 6}" width="${plotW}" height="${plotH + 12}" />
           </clipPath>
         </defs>
         <rect x="${xClip0.toFixed(1)}" y="${padT}" width="${clipW.toFixed(1)}" height="${plotH}" fill="rgba(52, 211, 153, 0.08)" />
@@ -971,30 +954,33 @@ export class GateCamView extends Component {
         <g clip-path="url(#gc-tl-clip)">
           ${rssiArea ? `<path d="${rssiArea}" fill="url(#gc-tl-rf-grad)" />` : ""}
           ${rssiPath ? `<path d="${rssiPath}" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round" />` : ""}
-          ${
-            peakSample
-              ? `<circle cx="${sc.xOfMs((peakSample as { relMs: number }).relMs).toFixed(1)}" cy="${sc.yOfDbm((peakSample as { rssiDbm: number }).rssiDbm).toFixed(1)}" r="3" fill="#fbbf24" />`
-              : ""
-          }
-          ${distPath ? `<path d="${distPath}" fill="none" stroke="#34d399" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />` : ""}
 
           ${
             xRF >= padL && xRF <= padL + plotW
-              ? `<line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="3 2" />
-                 <text x="${(xRF + 3).toFixed(1)}" y="${padT + 10}" fill="#fbbf24" font-size="9.5" font-weight="700" font-family="monospace">RF</text>`
+              ? `<line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${botY}" stroke="rgba(251, 191, 36, 0.55)" stroke-width="1.3" stroke-dasharray="3 2" />`
               : ""
           }
           ${
             xCam !== null && xCam >= padL && xCam <= padL + plotW
-              ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${botY}" stroke="#d4ff3a" stroke-width="1.6" />
-                 <text x="${(xCam - 3).toFixed(1)}" y="${botY - 4}" text-anchor="end" fill="#d4ff3a" font-size="9.5" font-weight="700" font-family="monospace">CAM</text>`
+              ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${botY}" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.3" stroke-dasharray="3 2" />`
               : ""
           }
-        </g>
 
-        <line id="gc-tl-playhead" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke="rgba(255,255,255,0.88)" stroke-width="1.5" />
-        <circle id="gc-tl-rf-dot" cx="${xCur.toFixed(1)}" cy="${yCurRf.toFixed(1)}" r="3.8" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.4" visibility="${curDbm !== null ? "visible" : "hidden"}" />
-        <circle id="gc-tl-cam-dot" cx="${xCur.toFixed(1)}" cy="${yCurCam.toFixed(1)}" r="3.8" fill="#34d399" stroke="#0c0e12" stroke-width="1.4" visibility="${curHasTrack ? "visible" : "hidden"}" />
+          <line id="gc-tl-playhead" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${botY}" stroke="rgba(255, 255, 255, 0.9)" stroke-width="1.5" />
+
+          ${
+            xRF >= padL && xRF <= padL + plotW
+              ? `<circle cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.8" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.6" />`
+              : ""
+          }
+          ${
+            xCam !== null && yCam !== null && xCam >= padL && xCam <= padL + plotW
+              ? `<circle cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.8" fill="#34d399" stroke="#0c0e12" stroke-width="1.6" />`
+              : ""
+          }
+
+          <circle id="gc-tl-playhead-dot" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" fill="#0c0e12" stroke="#ffffff" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}" />
+        </g>
 
         <text x="${padL}" y="${H - 5}" text-anchor="start" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(minRel)}</text>
         ${
@@ -1077,24 +1063,14 @@ export class GateCamView extends Component {
         playhead.setAttribute("x2", xCur.toFixed(1));
       }
       const curDbm = this.interpRssiAtMs(p.rssiTrace, curRel);
-      const rfDot = this.el.querySelector<SVGCircleElement>("#gc-tl-rf-dot");
-      if (rfDot) {
+      const playheadDot = this.el.querySelector<SVGCircleElement>("#gc-tl-playhead-dot");
+      if (playheadDot) {
         if (curDbm !== null) {
-          rfDot.setAttribute("cx", xCur.toFixed(1));
-          rfDot.setAttribute("cy", sc.yOfDbm(curDbm).toFixed(1));
-          rfDot.setAttribute("visibility", "visible");
+          playheadDot.setAttribute("cx", xCur.toFixed(1));
+          playheadDot.setAttribute("cy", sc.yOfDbm(curDbm).toFixed(1));
+          playheadDot.setAttribute("visibility", "visible");
         } else {
-          rfDot.setAttribute("visibility", "hidden");
-        }
-      }
-      const camDot = this.el.querySelector<SVGCircleElement>("#gc-tl-cam-dot");
-      if (camDot) {
-        if (f && f.onTrack) {
-          camDot.setAttribute("cx", xCur.toFixed(1));
-          camDot.setAttribute("cy", sc.yOfDistPx(f.signedDistPx).toFixed(1));
-          camDot.setAttribute("visibility", "visible");
-        } else {
-          camDot.setAttribute("visibility", "hidden");
+          playheadDot.setAttribute("visibility", "hidden");
         }
       }
     }
