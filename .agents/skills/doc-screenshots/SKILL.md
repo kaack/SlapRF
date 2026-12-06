@@ -47,6 +47,13 @@ go run .agents/skills/doc-screenshots/scripts/capture_retina.go \
 ```
 If you already built a WASM-free site directory, pass `-site <dir>` to skip rebuilding.
 
+### Regenerate the Annotated GateCam Playback & RSSI Reading Guide
+
+`docs-site/static/images/gatecam-reading-guide{,-dark}.jpg` is rendered deterministically from vector HTML + SVG + the raw archive frame inside `2026-12-06-indoor-tinywhoop-usb-240fps.zip` (never via iterative AI image editing):
+```bash
+python3 .agents/skills/doc-screenshots/scripts/render_gatecam_reading_guide.py
+```
+
 ## 4. Embedding Theme-Aware Pairs in Markdown
 
 ### In `README.md` (GitHub `#gh-dark-mode-only` / `#gh-light-mode-only`)
