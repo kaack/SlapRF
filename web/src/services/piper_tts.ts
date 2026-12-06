@@ -339,80 +339,104 @@ export const DEFAULT_ELLIPSIS_PAUSE_MS = 1400;
 export interface PiperClauseSegment {
   text: string;
   pauseAfterMs: number;
-  /** True when joining adjacent words inside a decomposed number ("7 point," + "82.") with zero comma gap. */
-  tightWordJoin?: boolean;
 }
 
 /**
- * Decomposes a terminal numeric lap-time clause (`"7."`, `"14.8."`, `"7.82."`, `"14 point zero 8."`)
- * for `0.00 .. 99.99` into pre-cached `0..99` number-bank tokens so lap callouts stitch 100% from RAM
- * with zero runtime WASM phonemization or ONNX VITS synthesis.
+ * Splits a terminal numeric lap-time clause (`"14."`, `"1.5."`, `"1.67."`, `"14 point zero 8."`)
+ * for `0.00 .. 99.99` into atomic word keys (`"0." .. "99."`, `"point."`, `"zero."`) so its full
+ * sentence `phoneme_ids` can be assembled in <0.01 ms without invoking `piper_phonemize.wasm` while
+ * VITS still synthesizes the entire number in one natural, unbroken breath.
  */
-export function decomposeNumericLapClause(clause: PiperClauseSegment): PiperClauseSegment[] {
-  const txt = clause.text.trim();
+export function splitLapNumberIntoVocabWords(clauseText: string): string[] | null {
+  const txt = clauseText.trim();
   let m: RegExpExecArray | null;
 
   if ((m = /^(\d{1,2})\.$/.exec(txt))) {
-    const whole = Number(m[1]);
-    return [{ ...clause, text: `${whole}.` }];
+    return [`${Number(m[1])}.`];
   }
 
   if ((m = /^(\d{1,2})\s+point\s+zero\s+([1-9])\.$/.exec(txt))) {
-    const whole = Number(m[1]);
-    const digit = Number(m[2]);
-    return [
-      { text: `${whole} point,`, pauseAfterMs: 0, tightWordJoin: true },
-      { text: `zero ${digit}.`, pauseAfterMs: clause.pauseAfterMs },
-    ];
+    return [`${Number(m[1])}.`, "point.", "zero.", `${m[2]}.`];
   }
 
   if ((m = /^(\d{1,2})\.(\d{1,2})\.$/.exec(txt))) {
     const whole = Number(m[1]);
     const rawFrac = m[2];
     if (rawFrac === "0" || rawFrac === "00") {
-      return [{ ...clause, text: `${whole}.` }];
+      return [`${whole}.`];
     }
-    if (rawFrac.length === 2 && rawFrac.startsWith("0")) {
-      const digit = Number(rawFrac);
-      return [
-        { text: `${whole} point,`, pauseAfterMs: 0, tightWordJoin: true },
-        { text: `zero ${digit}.`, pauseAfterMs: clause.pauseAfterMs },
-      ];
+    if (rawFrac.length === 1) {
+      return [`${whole}.`, "point.", `${rawFrac}.`];
     }
-    const cleanFrac =
-      rawFrac.length === 2 && rawFrac.endsWith("0") ? rawFrac[0] : String(Number(rawFrac));
-    return [
-      { text: `${whole} point,`, pauseAfterMs: 0, tightWordJoin: true },
-      { text: `${cleanFrac}.`, pauseAfterMs: clause.pauseAfterMs },
-    ];
+    if (rawFrac.endsWith("0")) {
+      return [`${whole}.`, "point.", `${rawFrac[0]}.`];
+    }
+    if (rawFrac.startsWith("0")) {
+      return [`${whole}.`, "point.", "zero.", `${rawFrac[1]}.`];
+    }
+    return [`${whole}.`, "point.", `${rawFrac[0]}.`, `${rawFrac[1]}.`];
   }
 
-  return [clause];
+  return null;
 }
 
 /**
- * Ordered list of 209 number-bank clauses covering every `0 .. 99.99` lap time:
- * 1. `"1 point," .. "30 point,"` (most common indoor/outdoor whole lap seconds first)
- * 2. `"1." .. "99."` and `"0."` (all integer laps + all `.1 .. .99` post-decimal values)
- * 3. `"zero 1." .. "zero 9."` (all `.01 .. .09` post-decimal values)
- * 4. `"31 point," .. "99 point,"` and `"0 point,"` (remaining whole seconds)
+ * Concatenates pre-phonemized word `phoneme_ids` (`[BOS, pad, ...body..., period, pad, EOS]`) with
+ * `[spaceId, padId]` word boundaries so VITS synthesizes e.g. `"1.67."` ("one point six seven.") as
+ * one seamless neural sentence with zero WASM phonemizer startup cost.
  */
-export function buildPiperNumberBankClauses(): string[] {
-  const out: string[] = [];
-  for (let n = 1; n <= 30; n++) {
-    out.push(`${n} point,`);
+export function assembleNumericPhonemeIds(
+  clauseText: string,
+  lookupWordIds: (wordKey: string) => number[] | undefined,
+  phonemeIdMap?: Record<string, number[]>
+): number[] | null {
+  const words = splitLapNumberIntoVocabWords(clauseText);
+  if (!words || words.length === 0) return null;
+  if (words.length === 1) {
+    const single = lookupWordIds(words[0]);
+    return single ? [...single] : null;
   }
-  for (let n = 1; n <= 99; n++) {
+
+  const padId = phonemeIdMap?.["_"]?.[0] ?? 0;
+  const bosId = phonemeIdMap?.["^"]?.[0] ?? 1;
+  const eosId = phonemeIdMap?.["$"]?.[0] ?? 2;
+  const spaceId = phonemeIdMap?.[" "]?.[0] ?? 3;
+  const periodId = phonemeIdMap?.["."]?.[0] ?? 10;
+
+  const out: number[] = [bosId, padId];
+  for (let i = 0; i < words.length; i++) {
+    const wIds = lookupWordIds(words[i]);
+    if (!wIds || wIds.length < 6) return null;
+    const n = wIds.length;
+    if (
+      wIds[0] !== bosId ||
+      wIds[1] !== padId ||
+      wIds[n - 3] !== periodId ||
+      wIds[n - 2] !== padId ||
+      wIds[n - 1] !== eosId
+    ) {
+      return null;
+    }
+    if (i > 0) {
+      out.push(spaceId, padId);
+    }
+    for (let k = 2; k < n - 3; k++) {
+      out.push(wIds[k]);
+    }
+  }
+  out.push(periodId, padId, eosId);
+  return out;
+}
+
+/**
+ * Ordered 102-word phoneme vocabulary (`"0." .. "99."`, `"point."`, `"zero."`) covering every
+ * `0.00 .. 99.99` lap time in a single ~180 ms batch phonemization pass.
+ */
+export function buildPiperNumberVocabWords(): string[] {
+  const out: string[] = ["point.", "zero."];
+  for (let n = 0; n <= 99; n++) {
     out.push(`${n}.`);
   }
-  out.push("0.");
-  for (let d = 1; d <= 9; d++) {
-    out.push(`zero ${d}.`);
-  }
-  for (let n = 31; n <= 99; n++) {
-    out.push(`${n} point,`);
-  }
-  out.push("0 point,");
   return out;
 }
 
@@ -837,13 +861,70 @@ async function handleMessage(msg) {
     return;
   }
 
+function splitWorkerLapNumberWords(clauseText) {
+  const txt = String(clauseText || "").trim();
+  let m;
+  if ((m = /^(\\d{1,2})\\.$/.exec(txt))) {
+    return [Number(m[1]) + "."];
+  }
+  if ((m = /^(\\d{1,2})\\s+point\\s+zero\\s+([1-9])\\.$/.exec(txt))) {
+    return [Number(m[1]) + ".", "point.", "zero.", m[2] + "."];
+  }
+  if ((m = /^(\\d{1,2})\\.(\\d{1,2})\\.$/.exec(txt))) {
+    const whole = Number(m[1]);
+    const rawFrac = m[2];
+    if (rawFrac === "0" || rawFrac === "00") return [whole + "."];
+    if (rawFrac.length === 1) return [whole + ".", "point.", rawFrac + "."];
+    if (rawFrac.endsWith("0")) return [whole + ".", "point.", rawFrac[0] + "."];
+    if (rawFrac.startsWith("0")) return [whole + ".", "point.", "zero.", rawFrac[1] + "."];
+    return [whole + ".", "point.", rawFrac[0] + ".", rawFrac[1] + "."];
+  }
+  return null;
+}
+
+function tryAssembleNumericPhonemes(espeakVoice, config, clauseText) {
+  const words = splitWorkerLapNumberWords(clauseText);
+  if (!words || words.length === 0) return null;
+  if (words.length === 1) {
+    return phonemeCache.get(espeakVoice + ":" + words[0]) || null;
+  }
+  const idMap = (config && config.phoneme_id_map) || {};
+  const padId = (idMap["_"] && idMap["_"][0]) !== undefined ? idMap["_"][0] : 0;
+  const bosId = (idMap["^"] && idMap["^"][0]) !== undefined ? idMap["^"][0] : 1;
+  const eosId = (idMap["$"] && idMap["$"][0]) !== undefined ? idMap["$"][0] : 2;
+  const spaceId = (idMap[" "] && idMap[" "][0]) !== undefined ? idMap[" "][0] : 3;
+  const periodId = (idMap["."] && idMap["."][0]) !== undefined ? idMap["."][0] : 10;
+
+  const out = [bosId, padId];
+  for (let i = 0; i < words.length; i++) {
+    const wIds = phonemeCache.get(espeakVoice + ":" + words[i]);
+    if (!wIds || wIds.length < 6) return null;
+    const n = wIds.length;
+    if (
+      wIds[0] !== bosId ||
+      wIds[1] !== padId ||
+      wIds[n - 3] !== periodId ||
+      wIds[n - 2] !== padId ||
+      wIds[n - 1] !== eosId
+    ) {
+      return null;
+    }
+    if (i > 0) out.push(spaceId, padId);
+    for (let k = 2; k < n - 3; k++) out.push(wIds[k]);
+  }
+  out.push(periodId, padId, eosId);
+  return out;
+}
+
   if (msg.type === "synthesize") {
     const loaded = sessions.get(msg.voiceId);
     if (!loaded) {
       throw new Error("Voice session not loaded: " + msg.voiceId);
     }
     const phKey = loaded.config.espeak.voice + ":" + msg.normalizedText;
-    let phonemeIds = phonemeCache.get(phKey);
+    let phonemeIds =
+      phonemeCache.get(phKey) ||
+      tryAssembleNumericPhonemes(loaded.config.espeak.voice, loaded.config, msg.normalizedText);
     if (!phonemeIds) {
       const inputJson = JSON.stringify([{ text: msg.normalizedText }]);
       phonemeIds = await new Promise((resolve, reject) => {
@@ -1066,7 +1147,7 @@ export class PiperNeuralTts {
     const desc = getPiperVoice(uri);
     const clampedRate = Math.max(0.7, Math.min(1.8, rate || 1.0));
     const normalized = prepareTextForPiper(clean);
-    const clauses = splitPiperClauses(normalized, clampedRate).flatMap(decomposeNumericLapClause);
+    const clauses = splitPiperClauses(normalized, clampedRate);
     if (clauses.length === 0) {
       return this.clauseCache.has(`${desc.voiceId}:${clampedRate.toFixed(2)}:${normalized}`);
     }
@@ -1076,9 +1157,9 @@ export class PiperNeuralTts {
   }
 
   /**
-   * Pre-synthesizes (or restores from OPFS in ~10 ms) the complete `0 .. 99` number bank
-   * (`"0." .. "99."`, `"0 point," .. "99 point,"`, and `"zero 1." .. "zero 9."`) so every
-   * `<PilotName>, <LapTime>` callout plays 100% from cached PCM with zero runtime synthesis.
+   * Pre-phonemizes the 102-word number vocabulary (`"0." .. "99."`, `"point."`, `"zero."`) in one
+   * ~180 ms batch pass so VITS synthesizes any `0.00 .. 99.99` decimal lap time in one unbroken
+   * natural breath (~65 ms ONNX SIMD) with zero `piper_phonemize.wasm` startup overhead.
    */
   public warmNumberBank(uri: string, rate = 1.0, onlyIfSessionLoaded = false): Promise<void> {
     const desc = getPiperVoice(uri);
@@ -1099,39 +1180,21 @@ export class PiperNeuralTts {
   }
 
   private async doWarmNumberBank(desc: PiperVoiceDescriptor, clampedRate: number): Promise<void> {
-    const tokens = buildPiperNumberBankClauses();
-    const rateStr = clampedRate.toFixed(2);
-    const allInRam = tokens.every((t) => this.clauseCache.has(`${desc.voiceId}:${rateStr}:${t}`));
-    if (allInRam) return;
-
-    if (await this.loadNumberPackFromOpfs(desc.voiceId, rateStr, tokens.length)) {
-      const nowAllInRam = tokens.every((t) =>
-        this.clauseCache.has(`${desc.voiceId}:${rateStr}:${t}`)
-      );
-      if (nowAllInRam) return;
-    }
-
     const loaded = await this.ensureVoiceSession(desc);
-    const missing = tokens.filter((t) => !this.clauseCache.has(`${desc.voiceId}:${rateStr}:${t}`));
-    if (missing.length === 0) return;
-
-    if (this.worker && !this.workerBroken && missing.length > 1) {
+    const vocab = buildPiperNumberVocabWords();
+    if (this.worker && !this.workerBroken) {
       await this.waitForLiveSpeakIdle();
       await this.callWorker({
         type: "phonemize-batch",
         voiceId: desc.voiceId,
-        texts: missing,
+        texts: vocab,
       }).catch(() => undefined);
     }
-
-    let sampleRate = loaded.config.audio.sample_rate || 22050;
-    for (const tok of missing) {
+    // Pre-cache integer seconds 1..25 ("8.", "14.") directly in RAM PCM for 0 ms whole-second laps
+    for (let n = 1; n <= 25; n++) {
       await this.waitForLiveSpeakIdle();
-      const res = await this.synthesizeSingleClausePcm(tok, desc, loaded, clampedRate);
-      sampleRate = res.sampleRate;
+      await this.synthesizeSingleClausePcm(`${n}.`, desc, loaded, clampedRate);
     }
-
-    await this.saveNumberPackToOpfs(desc.voiceId, rateStr, tokens, sampleRate);
   }
 
   private waitForLiveSpeakIdle(): Promise<void> {
@@ -1145,112 +1208,6 @@ export class PiperNeuralTts {
     if (this.liveSpeakDepth > 0) return;
     const waiters = this.liveSpeakIdleWaiters.splice(0, this.liveSpeakIdleWaiters.length);
     for (const w of waiters) w();
-  }
-
-  private numberPackFilename(voiceId: string, rateStr: string): string {
-    return `numpack-v1-${voiceId}-${rateStr}.bin`;
-  }
-
-  private async loadNumberPackFromOpfs(
-    voiceId: string,
-    rateStr: string,
-    expectedCount: number
-  ): Promise<boolean> {
-    const dir = await this.getOpfsDir();
-    if (!dir) return false;
-    try {
-      const handle = await dir.getFileHandle(this.numberPackFilename(voiceId, rateStr));
-      const file = await handle.getFile();
-      if (file.size < 16) return false;
-      const buf = await file.arrayBuffer();
-      const view = new DataView(buf);
-      const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 8));
-      if (magic !== "SLAPNUM1") return false;
-      const sampleRate = view.getUint32(8, true);
-      const count = view.getUint32(12, true);
-      if (count !== expectedCount || sampleRate < 8000 || sampleRate > 96000) return false;
-
-      const dec = new TextDecoder();
-      let offset = 16;
-      for (let i = 0; i < count; i++) {
-        if (offset + 6 > buf.byteLength) return false;
-        const keyLen = view.getUint16(offset, true);
-        offset += 2;
-        if (offset + keyLen + 4 > buf.byteLength) return false;
-        const clauseText = dec.decode(new Uint8Array(buf, offset, keyLen));
-        offset += keyLen;
-        const sampleCount = view.getUint32(offset, true);
-        offset += 4;
-        const pcmByteLen = sampleCount * 2;
-        if (offset + pcmByteLen > buf.byteLength) return false;
-        const pcm = new Float32Array(sampleCount);
-        for (let s = 0; s < sampleCount; s++) {
-          pcm[s] = view.getInt16(offset + s * 2, true) / 32767;
-        }
-        offset += pcmByteLen;
-        this.setClauseCache(`${voiceId}:${rateStr}:${clauseText}`, { pcm, sampleRate });
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private async saveNumberPackToOpfs(
-    voiceId: string,
-    rateStr: string,
-    tokens: string[],
-    sampleRate: number
-  ): Promise<void> {
-    const dir = await this.getOpfsDir();
-    if (!dir) return;
-    try {
-      const enc = new TextEncoder();
-      const encodedKeys: Uint8Array[] = [];
-      const entries: Float32Array[] = [];
-      let totalBytes = 16;
-      for (const tok of tokens) {
-        const hit = this.clauseCache.get(`${voiceId}:${rateStr}:${tok}`);
-        if (!hit) return;
-        const kBytes = enc.encode(tok);
-        encodedKeys.push(kBytes);
-        entries.push(hit.pcm);
-        totalBytes += 2 + kBytes.byteLength + 4 + hit.pcm.length * 2;
-      }
-
-      const buf = new ArrayBuffer(totalBytes);
-      const u8 = new Uint8Array(buf);
-      const view = new DataView(buf);
-      u8.set(enc.encode("SLAPNUM1"), 0);
-      view.setUint32(8, sampleRate, true);
-      view.setUint32(12, tokens.length, true);
-
-      let offset = 16;
-      for (let i = 0; i < tokens.length; i++) {
-        const kBytes = encodedKeys[i];
-        const pcm = entries[i];
-        view.setUint16(offset, kBytes.byteLength, true);
-        offset += 2;
-        u8.set(kBytes, offset);
-        offset += kBytes.byteLength;
-        view.setUint32(offset, pcm.length, true);
-        offset += 4;
-        for (let s = 0; s < pcm.length; s++) {
-          const q = Math.max(-32768, Math.min(32767, Math.round(pcm[s] * 32767)));
-          view.setInt16(offset + s * 2, q, true);
-        }
-        offset += pcm.length * 2;
-      }
-
-      const handle = await dir.getFileHandle(this.numberPackFilename(voiceId, rateStr), {
-        create: true,
-      });
-      const writable = await handle.createWritable();
-      await writable.write(buf);
-      await writable.close();
-    } catch {
-      // Ignore OPFS quota or write errors; RAM clauseCache remains populated
-    }
   }
 
   /** Stops any currently playing neural utterance immediately. */
@@ -1522,14 +1479,12 @@ export class PiperNeuralTts {
     desc: PiperVoiceDescriptor,
     rate: number
   ): Promise<{ pcm: Float32Array; sampleRate: number }> {
-    const clauses = splitPiperClauses(normalizedText, rate).flatMap(decomposeNumericLapClause);
+    const clauses = splitPiperClauses(normalizedText, rate);
     const rateStr = rate.toFixed(2);
     const allCached =
       clauses.length > 0 &&
       clauses.every((c) => this.clauseCache.has(`${desc.voiceId}:${rateStr}:${c.text}`));
 
-    // Fast path: if every clause token (pilot name + whole number + decimal number) is already in
-    // RAM clauseCache, stitch immediately in <0.5 ms without awaiting ensureVoiceSession or Worker!
     const loaded = allCached ? null : await this.ensureVoiceSession(desc);
 
     if (clauses.length <= 1) {
@@ -1543,64 +1498,35 @@ export class PiperNeuralTts {
       };
     }
 
-    const segClips: Array<{ pcm: Float32Array; tightAfter: boolean; pauseAfterMs: number }> = [];
+    const chunks: Float32Array[] = [];
     let sampleRate = loaded?.config.audio.sample_rate || 22050;
     for (let i = 0; i < clauses.length; i++) {
       const c = clauses[i];
-      const prevTight = i > 0 && Boolean(clauses[i - 1].tightWordJoin);
-      const nextTight = i < clauses.length - 1 && Boolean(c.tightWordJoin);
       const isFirst = i === 0;
       const isFinal = i === clauses.length - 1;
       const res = allCached
         ? this.clauseCache.get(`${desc.voiceId}:${rateStr}:${c.text}`)!
         : await this.synthesizeSingleClausePcm(c.text, desc, loaded!, rate);
       sampleRate = res.sampleRate;
-      const padL = isFirst ? 0.008 : prevTight ? 0.014 : 0.02;
-      const padR = nextTight ? 0.016 : 0.028;
-      segClips.push({
-        pcm: trimPiperClauseEdges(res.pcm, sampleRate, true, !isFinal, padL, padR),
-        tightAfter: nextTight,
-        pauseAfterMs: isFinal ? 0 : c.pauseAfterMs,
-      });
-    }
-
-    const tailPad = Math.round(sampleRate * 0.025);
-    const xfadeSamples = Math.max(2, Math.round(sampleRate * 0.006));
-    let totalLen = tailPad;
-    for (let i = 0; i < segClips.length; i++) {
-      const seg = segClips[i];
-      totalLen += seg.pcm.length;
-      if (seg.tightAfter && i + 1 < segClips.length) {
-        const overlap = Math.min(xfadeSamples, seg.pcm.length >> 2, segClips[i + 1].pcm.length >> 2);
-        totalLen -= overlap;
-      } else if (seg.pauseAfterMs > 0) {
-        const netMs = Math.max(0, seg.pauseAfterMs - 48);
-        totalLen += Math.round(sampleRate * (netMs / 1000));
+      const padL = isFirst ? 0.008 : 0.018;
+      chunks.push(trimPiperClauseEdges(res.pcm, sampleRate, true, !isFinal, padL, 0.024));
+      if (c.pauseAfterMs > 0 && !isFinal) {
+        // Subtract ~42 ms already preserved in the 24 ms trailing + 18 ms leading edge pads
+        const netMs = Math.max(0, c.pauseAfterMs - 42);
+        if (netMs > 0) {
+          chunks.push(new Float32Array(Math.round(sampleRate * (netMs / 1000))));
+        }
       }
     }
+    chunks.push(new Float32Array(Math.round(sampleRate * 0.025)));
 
+    let totalLen = 0;
+    for (const ch of chunks) totalLen += ch.length;
     const out = new Float32Array(Math.max(1, totalLen));
     let offset = 0;
-    for (let i = 0; i < segClips.length; i++) {
-      const seg = segClips[i];
-      const prevTight = i > 0 && segClips[i - 1].tightAfter;
-      if (prevTight) {
-        const overlap = Math.min(xfadeSamples, segClips[i - 1].pcm.length >> 2, seg.pcm.length >> 2);
-        offset -= overlap;
-        for (let f = 0; f < overlap; f++) {
-          const w = f / overlap;
-          out[offset + f] = out[offset + f] * (1 - w) + seg.pcm[f] * w;
-        }
-        out.set(seg.pcm.subarray(overlap), offset + overlap);
-        offset += seg.pcm.length;
-      } else {
-        out.set(seg.pcm, offset);
-        offset += seg.pcm.length;
-      }
-      if (!seg.tightAfter && seg.pauseAfterMs > 0) {
-        const netMs = Math.max(0, seg.pauseAfterMs - 48);
-        offset += Math.round(sampleRate * (netMs / 1000));
-      }
+    for (const ch of chunks) {
+      out.set(ch, offset);
+      offset += ch.length;
     }
     return { pcm: out, sampleRate };
   }

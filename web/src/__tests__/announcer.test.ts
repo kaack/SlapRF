@@ -9,8 +9,8 @@ import {
   spokenName,
 } from "../services/announcer";
 import {
-  buildPiperNumberBankClauses,
-  decomposeNumericLapClause,
+  assembleNumericPhonemeIds,
+  buildPiperNumberVocabWords,
   DEFAULT_PIPER_VOICE_URI,
   FOLA_PIPER_VOICE_URI,
   getPiperVoice,
@@ -21,6 +21,7 @@ import {
   prepareTextForPiper,
   readPreviewVoiceQuery,
   resolvePiperVoiceUrls,
+  splitLapNumberIntoVocabWords,
   splitPiperClauses,
   tightenPiperClausePauses,
   trimPiperClauseEdges,
@@ -1737,26 +1738,37 @@ You must not use this voice model inside SlapRF at any commercial event without 
     }
   });
 
-  it("PiperNeuralTts caches pilot names and 0..99 numbers so lap callouts play with zero runtime synthesis", async () => {
-    expect(buildPiperNumberBankClauses().length).toBe(209);
-    expect(decomposeNumericLapClause({ text: "14.", pauseAfterMs: 0 })).toEqual([
-      { text: "14.", pauseAfterMs: 0 },
+  it("PiperNeuralTts pre-phonemizes 0..99 words and synthesizes decimal laps as one unbroken phrase", async () => {
+    expect(buildPiperNumberVocabWords().length).toBe(102);
+    expect(splitLapNumberIntoVocabWords("14.")).toEqual(["14."]);
+    expect(splitLapNumberIntoVocabWords("1.5.")).toEqual(["1.", "point.", "5."]);
+    expect(splitLapNumberIntoVocabWords("1.67.")).toEqual(["1.", "point.", "6.", "7."]);
+    expect(splitLapNumberIntoVocabWords("14 point zero 8.")).toEqual([
+      "14.",
+      "point.",
+      "zero.",
+      "8.",
     ]);
-    expect(decomposeNumericLapClause({ text: "7.82.", pauseAfterMs: 0 })).toEqual([
-      { text: "7 point,", pauseAfterMs: 0, tightWordJoin: true },
-      { text: "82.", pauseAfterMs: 0 },
-    ]);
-    expect(decomposeNumericLapClause({ text: "14.8.", pauseAfterMs: 0 })).toEqual([
-      { text: "14 point,", pauseAfterMs: 0, tightWordJoin: true },
-      { text: "8.", pauseAfterMs: 0 },
-    ]);
-    expect(decomposeNumericLapClause({ text: "14 point zero 8.", pauseAfterMs: 0 })).toEqual([
-      { text: "14 point,", pauseAfterMs: 0, tightWordJoin: true },
-      { text: "zero 8.", pauseAfterMs: 0 },
-    ]);
-    // >= 100s falls back gracefully to normal single-clause synthesis
-    expect(decomposeNumericLapClause({ text: "105.42.", pauseAfterMs: 0 })).toEqual([
-      { text: "105.42.", pauseAfterMs: 0 },
+    expect(splitLapNumberIntoVocabWords("105.42.")).toBeNull();
+
+    // Verify exact BOS(1)/PAD(0)/SPACE(3)/PERIOD(10)/EOS(2) phoneme ID concatenation
+    const fakeVocab: Record<string, number[]> = {
+      "1.": [1, 0, 35, 0, 120, 0, 102, 0, 26, 0, 10, 0, 2],
+      "point.": [1, 0, 28, 0, 120, 0, 54, 0, 74, 0, 26, 0, 32, 0, 10, 0, 2],
+      "6.": [1, 0, 31, 0, 120, 0, 74, 0, 23, 0, 31, 0, 10, 0, 2],
+      "7.": [1, 0, 31, 0, 120, 0, 61, 0, 34, 0, 59, 0, 26, 0, 10, 0, 2],
+    };
+    const assembled = assembleNumericPhonemeIds("1.67.", (w) => fakeVocab[w]);
+    expect(assembled).toEqual([
+      1, 0,
+      35, 0, 120, 0, 102, 0, 26, 0,
+      3, 0,
+      28, 0, 120, 0, 54, 0, 74, 0, 26, 0, 32, 0,
+      3, 0,
+      31, 0, 120, 0, 74, 0, 23, 0, 31, 0,
+      3, 0,
+      31, 0, 120, 0, 61, 0, 34, 0, 59, 0, 26, 0,
+      10, 0, 2,
     ]);
 
     const piper = new PiperNeuralTts(() => {});
@@ -1787,16 +1799,12 @@ You must not use this voice model inside SlapRF at any commercial event without 
       return Promise.resolve({ sampleRate: 22050, pcmBuffer: buf.buffer });
     };
 
-    // 1. Pre-warm pilot name + 0..99 number bank once
+    // 1. Pre-warm pilot name + 102-word phoneme vocabulary + integer 1..25 PCM
     await piper.warmPhrases(["OneEye"], ORUS_PIPER_VOICE_URI, 1.0);
     await piper.warmNumberBank(ORUS_PIPER_VOICE_URI, 1.0);
     expect(batchPhonemizeCalls).toBe(1);
-    expect(piper.isPhraseCached("OneEye, 7.82", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
-    expect(piper.isPhraseCached("OneEye, 14.08", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
-    expect(piper.isPhraseCached("OneEye, 14.8", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
     expect(piper.isPhraseCached("OneEye, 14", ORUS_PIPER_VOICE_URI, 1.0)).toBe(true);
 
-    // Clear tracker: from now on, ANY 0..99.99 lap callout must require ZERO synthesis calls!
     synthesizedClauses.length = 0;
 
     const startedSources: Array<{ onended?: (() => void) | null; buffer?: { length: number } | null }> = [];
@@ -1833,13 +1841,13 @@ You must not use this voice model inside SlapRF at any commercial event without 
       },
     } as unknown as AudioContext;
 
-    for (const callout of ["OneEye, 7.82", "OneEye, 14.08", "OneEye, 14.8", "OneEye, 14", "OneEye, 0.45"]) {
-      await piper.speak(callout, ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
-    }
+    // Integer lap ("OneEye, 14") hits RAM PCM cache in 0 synthesis calls;
+    // Decimal lap ("OneEye, 1.67") reuses cached "OneEye," and synthesizes "1.67." as ONE unbroken clause!
+    await piper.speak("OneEye, 14", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
+    await piper.speak("OneEye, 1.67", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
 
-    // Zero runtime synthesis calls across all 5 lap formats, each played as 1 stitched buffer!
-    expect(synthesizedClauses).toEqual([]);
-    expect(startedSources.length).toBe(5);
+    expect(synthesizedClauses).toEqual(["1.67."]);
+    expect(startedSources.length).toBe(2);
   });
 });
 
