@@ -376,23 +376,23 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 ## Recommended Cases
 
 {{< board-only id="xiao_c5" >}}
-Enclose the XIAO ESP32-C5 and its U.FL antenna in a supportless two-part snap case (`FPC-ANT` or `SMA-ANT`) to protect them from prop strikes, dust, and wet grass. Open **[3D Prints (Seeed Studio XIAO ESP32-C5)](../3d-prints/?board=xiao_c5)** to preview the case in interactive 3D and download the `.3mf` files.
+Go to [3D Printed Cases](../3d-printed-cases/?board=xiao_c5) to view and download the cases available for this board.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Order the unsoldered pinless board and enclose it in the matching supportless two-part snap case (`Ceramic`, `FPC-ANT`, or `SMA-ANT`). Open **[3D Prints (Waveshare ESP32-C5-Zero)](../3d-prints/?board=waveshare_c5_zero)** to preview all three variants in interactive 3D and download the `.3mf` files.
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_zero) to view and download the cases available for this board.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Order an unsoldered pinless board and enclose it in the matching supportless two-part snap case (`FPC-ANT`, `PCB-ANT`, or `SMA-ANT`). Open **[3D Prints (Waveshare ESP32-C5-MINI-KIT)](../3d-prints/?board=waveshare_c5_mini_kit)** to preview all three variants in interactive 3D and download the `.3mf` files.
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_mini_kit) to view and download the cases available for this board.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Order an unsoldered pinless board and enclose it in the matching supportless two-part snap case (`FPC-ANT`, `SMA-ANT`, or `PCB-ANT`). Open **[3D Prints (Waveshare ESP32-C5-Pico)](../3d-prints/?board=waveshare_c5_pico)** to preview all three variants in interactive 3D and download the `.3mf` files.
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_pico) to view and download the cases available for this board.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Order an unsoldered pinless board and enclose it in the matching supportless two-part snap case (`SMA-ANT`, `FPC-ANT`, or `PCB-ANT`). Open **[3D Prints (Waveshare ESP32-C5-WIFI6-KIT)](../3d-prints/?board=waveshare_c5_wifi6_kit)** to preview all three variants in interactive 3D and download the `.3mf` files.
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_wifi6_kit) to view and download the cases available for this board.
 {{< /board-only >}}
 
 ## Track Placement

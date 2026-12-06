@@ -10,7 +10,7 @@ Every supported board runs the same `ESP32-C5` dual-band (`2.4 / 5 GHz`) radio, 
 1. **Form factor and handling**: thumb-sized stamps for minimal gate clutter (`XIAO C5`, `WS C5 Zero`), bright `RGB` status LEDs (all `WS` Waveshare boards), or larger boards with spaced-out buttons and dual `USB-C` ports for bench Hubs (`WS C5 Pico`, `WS C5 WiFi6 Kit`).
 2. **Track venue and antenna style**: built-in low-gain **ceramic** or **PCB** antennas for tight indoor tracks where low gain prevents gate crosstalk, versus external **FPC** sticker or upright **SMA** whip antennas for wide outdoor fields.
 
-Once you pick a board below, continue to [Parts & Assembly](../parts-and-assembly/) for battery options and [3D Prints](../3d-prints/) for printable snap cases.
+Once you pick a board below, continue to [Parts & Assembly](../parts-and-assembly/) for battery options and [3D Printed Cases](../3d-printed-cases/) for printable snap cases.
 
 ## Choosing a Board by Use Case
 

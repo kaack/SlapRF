@@ -192,6 +192,8 @@ export class GateCamView extends Component {
   private dragState: DragState | null = null;
   private tlScrubId: number | null = null;
   private lastBoundsSig = "";
+  private lastLiveFrameW = 640;
+  private lastLiveFrameH = 360;
   private reviewPassSeq = 0;
   private frameBlobUrls = new Map<string, string>();
   private frameDecodeBusy = false;
@@ -1449,8 +1451,12 @@ export class GateCamView extends Component {
 
     let bodyHtml = "";
     if (this.subTab === "live") {
-      const fw = st.camInfo.frameWidth || 640;
-      const fh = st.camInfo.frameHeight || 360;
+      if (st.camInfo.frameWidth > 0 && st.camInfo.frameHeight > 0) {
+        this.lastLiveFrameW = st.camInfo.frameWidth;
+        this.lastLiveFrameH = st.camInfo.frameHeight;
+      }
+      const fw = this.lastLiveFrameW;
+      const fh = this.lastLiveFrameH;
       const supFps = st.camInfo.supportedFps?.length ? st.camInfo.supportedFps : [60, 120];
       const curFocus = st.camInfo.focusMode || st.camera.focusMode || "gate";
       const syncUp = Boolean(sync.connected && sync.clockLocked);

@@ -1368,7 +1368,7 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     }
   }
   .app.is-mobile-subpage .outlet {
-    padding-bottom: 38px;
+    padding-bottom: 24px;
   }
 
   .app > .sidebar,
@@ -1431,13 +1431,13 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
 
   .app.is-mobile-subpage > .mobile-subpage-nav-pill {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
     position: fixed;
     left: 50%;
-    bottom: calc(9px + env(safe-area-inset-bottom, 0px));
+    bottom: env(safe-area-inset-bottom, 0px);
     width: 112px;
-    height: 26px;
+    height: 21px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1448,22 +1448,41 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     transform: translate3d(-50%, 0, 0);
     opacity: 1;
     transition:
-      opacity 0.18s ease,
+      opacity 0.16s ease,
       transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill {
-    opacity: 0;
-    pointer-events: none;
-    transform: translate3d(-50%, 20px, 0);
+  .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill,
+  body:has(
+    .scope-tune-drawer:not([hidden]):not(.is-mobile-closed),
+    .mobile-more-drawer-overlay:not([hidden]):not(.is-gpu-prewarm),
+    .pilot-dir-mobile-drawer-overlay:not([hidden]),
+    .practice-pilot-drawer-overlay:not([hidden]),
+    .device-conn-drawer-overlay:not([hidden]),
+    .mre-sheet-overlay:not([hidden]),
+    .slaprf-modal-backdrop:not([hidden]),
+    .confirm-modal-backdrop:not([hidden]),
+    .modal-backdrop:not([hidden]),
+    .lap-editor-backdrop:not([hidden]),
+    .mgp-page-backdrop:not([hidden]),
+    .voice-license-backdrop:not([hidden]),
+    .rc-setup-view-wizard-overlay:not([hidden]),
+    .rc-setup-tour-overlay:not([hidden]),
+    .practice-ws-fab-menu.is-open,
+    .rc-fab-menu.is-open
+  ) .app.is-mobile-subpage > .mobile-subpage-nav-pill {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: translate3d(-50%, 16px, 0);
   }
 
   .mobile-subpage-nav-tab {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 19px;
+    width: 46px;
+    height: 18px;
     border-radius: 999px;
     background: rgba(24, 28, 35, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.28);
@@ -1820,7 +1839,7 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     padding-bottom: 68px;
   }
   .app.is-mobile-subpage .outlet {
-    padding-bottom: 38px;
+    padding-bottom: 24px;
   }
   .sidebar .nav {
     gap: 4px;
