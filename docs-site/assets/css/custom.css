@@ -6088,7 +6088,7 @@ html.dark .doc-gc-metric-cell.is-accent {
 
 .doc-gc-delta-val {
   min-width: 82px;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .doc-gc-delta-track {
@@ -6136,8 +6136,9 @@ html.dark .doc-gc-metric-cell.is-accent {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.875rem;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: var(--doc-text-strong);
+  color: var(--doc-text);
 }
 
 .doc-gc-table th,
@@ -6146,6 +6147,7 @@ html.dark .doc-gc-metric-cell.is-accent {
   text-align: left;
   border-bottom: 1px solid var(--doc-border);
   white-space: nowrap;
+  font-weight: 400;
 }
 
 .doc-gc-table tbody tr:last-child td {
@@ -6156,9 +6158,9 @@ html.dark .doc-gc-metric-cell.is-accent {
   position: sticky;
   top: 0;
   background-color: var(--doc-surface-2);
-  color: var(--doc-text-strong);
+  color: var(--doc-text-muted);
   font-size: 0.79rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.01em;
   z-index: 1;
 }
@@ -6178,7 +6180,7 @@ html.dark .doc-gc-metric-cell.is-accent {
 .doc-gc-table td.is-mono {
   font-family: "JetBrains Mono", monospace;
   font-size: 0.85rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* =========================================================

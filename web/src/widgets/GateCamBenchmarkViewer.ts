@@ -2011,7 +2011,7 @@ export class GateCamBenchmarkViewer {
 
       tr.innerHTML = `
         <td>#${p.passId}</td>
-        ${multiPilot ? `<td><strong>${escapeHtml(p.callsign)}</strong></td>` : `<td class="is-mono">${escapeHtml(p.createdAt)}</td>`}
+        ${multiPilot ? `<td>${escapeHtml(p.callsign)}</td>` : `<td class="is-mono">${escapeHtml(p.createdAt)}</td>`}
         <td>${p.lapNumber ? `Lap ${p.lapNumber}` : "Start"}</td>
         <td class="is-mono">${typeof p.lapRfSec === "number" && p.lapRfSec > 0 ? `${p.lapRfSec.toFixed(3)} s` : "-"}</td>
         <td class="is-mono">${typeof p.lapCamSec === "number" && p.lapCamSec > 0 ? `${p.lapCamSec.toFixed(3)} s` : "-"}</td>
