@@ -696,9 +696,23 @@ func TestSimulatorAICrossingDetectorMarksTrueGatePeaks(t *testing.T) {
 		t.Fatalf("expected AI laps (%d) to match Classic laps (%d, >= 12) over 60s simulated racing",
 			len(aiLaps), len(classicLaps))
 	}
-	if len(aiSub.crossings) != len(classicSub.crossings) {
+	// Exclude any pass occurring inside the final 600 ms stream cutoff where Classic's 180 ms
+	// peak-turnover confirms before the 1D-TCN's centered trailing lookahead window completes.
+	const streamCutoffUs uint64 = 1_000_000 + 60*50*20_000 - 600_000
+	trimTail := func(in []domain.GateCrossingEvent) []domain.GateCrossingEvent {
+		out := make([]domain.GateCrossingEvent, 0, len(in))
+		for _, ev := range in {
+			if ev.TimestampUs <= streamCutoffUs {
+				out = append(out, ev)
+			}
+		}
+		return out
+	}
+	classicCrossings := trimTail(classicSub.crossings)
+	aiCrossings := trimTail(aiSub.crossings)
+	if len(aiCrossings) != len(classicCrossings) {
 		t.Fatalf("expected AI crossings (%d) to match Classic crossings (%d)",
-			len(aiSub.crossings), len(classicSub.crossings))
+			len(aiCrossings), len(classicCrossings))
 	}
 
 	slotToPos := make(map[int]int)
@@ -711,12 +725,12 @@ func TestSimulatorAICrossingDetectorMarksTrueGatePeaks(t *testing.T) {
 		slotIndex int
 	}
 	classicByGP := make(map[gpKey][]domain.GateCrossingEvent)
-	for _, ev := range classicSub.crossings {
+	for _, ev := range classicCrossings {
 		k := gpKey{ev.GateID, ev.SlotIndex}
 		classicByGP[k] = append(classicByGP[k], ev)
 	}
 	aiByGP := make(map[gpKey][]domain.GateCrossingEvent)
-	for _, ev := range aiSub.crossings {
+	for _, ev := range aiCrossings {
 		k := gpKey{ev.GateID, ev.SlotIndex}
 		aiByGP[k] = append(aiByGP[k], ev)
 	}

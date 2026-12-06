@@ -424,7 +424,11 @@ func (d *ChannelDetector) ProcessSample(
 	// bench (which peaks in hand and then lingers continuously above `effectiveExit`) is absorbed cleanly.
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
-	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
+	allowColdFlyThroughTurnover := !d.enteredFromCold ||
+		(!d.hasAbruptStepUp() &&
+			d.peakRSSI >= enterThresholdDbm+14.0 &&
+			(d.peakRSSI-s) >= 15.0)
+	if !exited && allowColdFlyThroughTurnover && enterThresholdDbm < 0 &&
 		d.peakRSSI >= enterThresholdDbm+1.8 &&
 		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.5 || d.peakRSSI >= enterThresholdDbm+7.5) &&
 		timestampUs >= d.enterTimeUs+140_000 &&
@@ -447,7 +451,8 @@ func (d *ChannelDetector) ProcessSample(
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
-	if !exited && d.enteredFromCold && timestampUs-d.enterTimeUs >= 1_100_000 {
+	if !exited && d.enteredFromCold && timestampUs-d.enterTimeUs >= 1_100_000 &&
+		(d.hasAbruptStepUp() || d.peakRSSI < enterThresholdDbm+14.0 || (d.peakRSSI-s) < 12.0) {
 		// Stationary VTX power-on / battery plug-in: jumped from thermal noise above enterThresholdDbm
 		// and lingered continuously above effectiveExit for >= 1.1 s without flying away.
 		d.inGate = false
