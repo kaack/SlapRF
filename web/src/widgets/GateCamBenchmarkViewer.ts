@@ -1630,9 +1630,11 @@ export class GateCamBenchmarkViewer {
     const dx = p2x - p1x;
     const dy = p2y - p1y;
     const segLen = Math.hypot(dx, dy) || 1;
+    const tx = dx / segLen;
+    const ty = dy / segLen;
     const dir = g.dirSign < 0 ? -1 : 1;
-    const nx = (dir * dy) / segLen;
-    const ny = (-dir * dx) / segLen;
+    const nx = dir * ty;
+    const ny = -dir * tx;
     const bandPx = Math.max(40, (g.bandHalfWidthNorm || 0.18) * W);
 
     const c1x = p1x - nx * bandPx;
@@ -1646,8 +1648,12 @@ export class GateCamBenchmarkViewer {
 
     const midX = (p1x + p2x) * 0.5;
     const midY = (p1y + p2y) * 0.5;
-    const arrX = midX + nx * 28;
-    const arrY = midY + ny * 28;
+    const arrX = midX + nx * 34;
+    const arrY = midY + ny * 34;
+    const baseX = arrX - nx * 10;
+    const baseY = arrY - ny * 10;
+    const hw = tx * 8;
+    const hy = ty * 8;
 
     let trackMarkup = "";
     const trackFrames: GateCamEvidenceFrame[] = [];
@@ -1716,9 +1722,9 @@ export class GateCamBenchmarkViewer {
     svg.setAttribute("class", "doc-gc-overlay-svg");
     svg.innerHTML = `
       <polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${c3x.toFixed(1)},${c3y.toFixed(1)} ${c4x.toFixed(1)},${c4y.toFixed(1)}" fill="rgba(212, 255, 58, 0.06)" stroke="rgba(212, 255, 58, 0.28)" stroke-dasharray="5 4" stroke-width="1.2"/>
-      <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.4"/>
-      <line x1="${midX.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${arrX.toFixed(1)}" y2="${arrY.toFixed(1)}" stroke="#d4ff3a" stroke-width="2"/>
-      <circle cx="${arrX.toFixed(1)}" cy="${arrY.toFixed(1)}" r="3" fill="#d4ff3a"/>
+      <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.6"/>
+      <line x1="${midX.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${baseX.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.2"/>
+      <polygon points="${arrX.toFixed(1)},${arrY.toFixed(1)} ${(baseX + hw).toFixed(1)},${(baseY + hy).toFixed(1)} ${(baseX - hw).toFixed(1)},${(baseY - hy).toFixed(1)}" fill="#d4ff3a"/>
       ${trackMarkup}
       <g data-overlay-blob="1">${this.renderOverlayBlobMarkup(frame, W, H)}</g>
     `;

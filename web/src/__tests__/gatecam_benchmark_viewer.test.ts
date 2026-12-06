@@ -260,6 +260,8 @@ describe("GateCamBenchmarkViewer", () => {
       expect(axisTicks.includes("0 ms")).toBe(true);
       expect(axisTicks.some((t) => t.includes("0 ms (RF)"))).toBe(false);
       expect(host.querySelector(".doc-gc-svg-rssi-stop-top") !== null).toBe(true);
+      // Gate crossing line uses a triangular polygon arrowhead (not a circle dot) for flight direction
+      expect(host.querySelectorAll(".doc-gc-overlay-svg polygon").length).toBe(2);
 
       const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
       expect(playBtn !== null).toBe(true);

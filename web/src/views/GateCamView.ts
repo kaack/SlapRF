@@ -862,7 +862,7 @@ export class GateCamView extends Component {
       }
       <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
             stroke="#d4ff3a" stroke-width="2.6" pointer-events="none" />
-      <line x1="${mx.toFixed(1)}" y1="${my.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}"
+      <line x1="${mx.toFixed(1)}" y1="${my.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}"
             stroke="#d4ff3a" stroke-width="2.2" pointer-events="none" />
       <polygon points="${ax.toFixed(1)},${ay.toFixed(1)} ${(bx + hw).toFixed(1)},${(by + hy).toFixed(1)} ${(bx - hw).toFixed(1)},${(by - hy).toFixed(1)}"
                fill="#d4ff3a" pointer-events="none" />
