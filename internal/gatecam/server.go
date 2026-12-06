@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -329,10 +332,12 @@ func (s *Server) processCrossingLookback(ev domain.GateCrossingEvent, gate GateL
 	rec.PassID = s.nextPassID
 	s.passes = append(s.passes, rec)
 	s.passByID[rec.PassID] = rec
-	// Evict heavy JPEG slices on older passes beyond maxRetainedFullBurstPasses while keeping ThumbJPEG & stats
+	s.persistPassKeyframes(rec)
+	// Evict heavy JPEG slices on older passes beyond maxRetainedFullBurstPasses while keeping ThumbJPEG & disk keyframes
 	if len(s.passes) > maxRetainedFullBurstPasses {
 		old := s.passes[len(s.passes)-maxRetainedFullBurstPasses-1]
 		if !old.FramesPurged {
+			s.persistPassKeyframes(old)
 			for i := range old.Frames {
 				old.Frames[i].JPEG = nil
 				old.Frames[i].MaskJPEG = nil
@@ -706,6 +711,9 @@ func (s *Server) handleClearPasses(w http.ResponseWriter, _ *http.Request) {
 	s.passByID = make(map[int]*PassRecord)
 	s.nextPassID = 0
 	s.stats = RecomputeLapsAndStats(nil)
+	if dir := s.burstsDir(); dir != "" {
+		_ = os.RemoveAll(dir)
+	}
 	s.mu.Unlock()
 	snap := s.buildStateSnapshot()
 	s.broadcastWS("status", snap)
@@ -771,20 +779,24 @@ func (s *Server) handlePassAction(w http.ResponseWriter, r *http.Request) {
 		p.CrossingFrameIdx = idx
 		p.CamTimestampUs = p.Frames[idx].FrameTimestampUs
 		p.Confidence = 1.0
-		if len(p.Frames[idx].JPEG) > 0 {
-			p.ThumbJPEG = p.Frames[idx].JPEG
+		if jpg := s.readPassFrameJPEG(p, idx, false); len(jpg) > 0 {
+			p.ThumbJPEG = jpg
 		}
 		populatePassBias(p, estimateFramePeriodMs(p.Frames))
+		s.persistPassKeyframes(p)
 
 	case "restoreAuto":
 		p.ManualFrameIdx = nil
 		p.Status = p.AutoStatus
 		p.CamTimestampUs = p.AutoCamTimestampUs
 		p.CrossingFrameIdx = p.AutoCrossingFrameIdx
-		if p.CrossingFrameIdx >= 0 && p.CrossingFrameIdx < len(p.Frames) && len(p.Frames[p.CrossingFrameIdx].JPEG) > 0 {
-			p.ThumbJPEG = p.Frames[p.CrossingFrameIdx].JPEG
+		if p.CrossingFrameIdx >= 0 && p.CrossingFrameIdx < len(p.Frames) {
+			if jpg := s.readPassFrameJPEG(p, p.CrossingFrameIdx, false); len(jpg) > 0 {
+				p.ThumbJPEG = jpg
+			}
 		}
 		populatePassBias(p, estimateFramePeriodMs(p.Frames))
+		s.persistPassKeyframes(p)
 
 	case "exclude":
 		var body struct {
@@ -828,7 +840,7 @@ func (s *Server) handlePassThumb(w http.ResponseWriter, r *http.Request) {
 	p := s.passByID[id]
 	var jpg []byte
 	if p != nil {
-		jpg = p.ThumbJPEG
+		jpg = s.readPassThumbJPEG(p)
 	}
 	s.mu.RUnlock()
 	if len(jpg) == 0 {
@@ -854,11 +866,7 @@ func (s *Server) handlePassFrameJPEG(w http.ResponseWriter, r *http.Request) {
 	p := s.passByID[id]
 	var jpg []byte
 	if p != nil && idx < len(p.Frames) {
-		if wantMask && len(p.Frames[idx].MaskJPEG) > 0 {
-			jpg = p.Frames[idx].MaskJPEG
-		} else {
-			jpg = p.Frames[idx].JPEG
-		}
+		jpg = s.readPassFrameJPEG(p, idx, wantMask)
 	}
 	s.mu.RUnlock()
 	if len(jpg) == 0 {
@@ -896,8 +904,9 @@ func (s *Server) handleDevSimulatePass(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleReportJSON(w http.ResponseWriter, _ *http.Request) {
+	rep, _ := s.buildVerificationReport(time.Now().UTC().Format(time.RFC3339))
 	w.Header().Set("Content-Disposition", `attachment; filename="gatecam-report.json"`)
-	writeJSON(w, http.StatusOK, s.buildStateSnapshot())
+	writeJSON(w, http.StatusOK, rep)
 }
 
 func (s *Server) handleReportCSV(w http.ResponseWriter, _ *http.Request) {
@@ -907,43 +916,274 @@ func (s *Server) handleReportCSV(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(csvBytes)
 }
 
-func (s *Server) handleExportZIP(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleExportZIP(w http.ResponseWriter, r *http.Request) {
+	zipBytes, err := s.BuildVerificationZIP()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="gatecam-verification.zip"`)
+	_, _ = w.Write(zipBytes)
+}
+
+func (s *Server) burstsDir() string {
+	if s.cfg.DataDir == "" {
+		return ""
+	}
+	return filepath.Join(s.cfg.DataDir, "bursts")
+}
+
+func retainedKeyframeIndices(p *PassRecord) []int {
+	if p == nil || len(p.Frames) == 0 {
+		return nil
+	}
+	seen := make(map[int]bool)
+	addSpan := func(center, half int) {
+		for d := -half; d <= half; d++ {
+			k := center + d
+			if k >= 0 && k < len(p.Frames) {
+				seen[k] = true
+			}
+		}
+	}
+	addSpan(p.CrossingFrameIdx, 3)
+	addSpan(p.AutoCrossingFrameIdx, 3)
+	addSpan(p.RFNearestFrameIdx, 1)
+	if p.ManualFrameIdx != nil {
+		addSpan(*p.ManualFrameIdx, 3)
+	}
+	out := make([]int, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+func (s *Server) persistPassKeyframes(p *PassRecord) {
+	dir := s.burstsDir()
+	if dir == "" || p == nil || p.PassID <= 0 {
+		return
+	}
+	_ = os.MkdirAll(dir, 0o755)
+	if len(p.ThumbJPEG) > 0 {
+		thumbPath := filepath.Join(dir, fmt.Sprintf("pass_%03d_thumb.jpg", p.PassID))
+		_ = os.WriteFile(thumbPath, p.ThumbJPEG, 0o644)
+	}
+	for _, k := range retainedKeyframeIndices(p) {
+		if len(p.Frames[k].JPEG) == 0 {
+			continue
+		}
+		framePath := filepath.Join(dir, fmt.Sprintf("pass_%03d_frame_%03d.jpg", p.PassID, k))
+		if _, err := os.Stat(framePath); err != nil {
+			_ = os.WriteFile(framePath, p.Frames[k].JPEG, 0o644)
+		}
+	}
+}
+
+func (s *Server) readPassThumbJPEG(p *PassRecord) []byte {
+	if p == nil {
+		return nil
+	}
+	if len(p.ThumbJPEG) > 0 {
+		return p.ThumbJPEG
+	}
+	if dir := s.burstsDir(); dir != "" && p.PassID > 0 {
+		if b, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("pass_%03d_thumb.jpg", p.PassID))); err == nil && len(b) > 0 {
+			return b
+		}
+	}
+	return nil
+}
+
+func (s *Server) readPassFrameJPEG(p *PassRecord, idx int, wantMask bool) []byte {
+	if p == nil || idx < 0 || idx >= len(p.Frames) {
+		return nil
+	}
+	if wantMask {
+		return p.Frames[idx].MaskJPEG
+	}
+	if len(p.Frames[idx].JPEG) > 0 {
+		return p.Frames[idx].JPEG
+	}
+	if dir := s.burstsDir(); dir != "" && p.PassID > 0 {
+		if b, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("pass_%03d_frame_%03d.jpg", p.PassID, idx))); err == nil && len(b) > 0 {
+			return b
+		}
+	}
+	return nil
+}
+
+func sanitizeFileToken(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "PILOT"
+	}
+	return b.String()
+}
+
+type zipAsset struct {
+	name string
+	data []byte
+}
+
+func (s *Server) buildVerificationReport(generatedAtUtc string) (map[string]any, []zipAsset) {
+	snap := s.buildStateSnapshot()
+	syncSt := s.syncStatusWithLAN()
+
+	s.mu.RLock()
+	evidence := make([]EvidencePass, 0, len(s.passes))
+	var assets []zipAsset
+
+	for _, p := range s.passes {
+		ep := EvidencePass{
+			PassSummary:          SummaryOf(p),
+			EventID:              p.EventID,
+			AutoStatus:           p.AutoStatus,
+			MotionModel:          p.MotionModel,
+			GateSnapshot:         p.GateSnapshot,
+			AutoCamTimestampUs:   p.AutoCamTimestampUs,
+			AutoCrossingFrameIdx: p.AutoCrossingFrameIdx,
+			AutoFractionalFrame:  p.AutoFractionalFrame,
+			RFNearestFrameIdx:    p.RFNearestFrameIdx,
+			FlowSpeedPxPerFr:     p.FlowSpeedPxPerFr,
+			BlobAreaPx:           p.BlobAreaPx,
+		}
+		if p.ManualFrameIdx != nil {
+			mv := *p.ManualFrameIdx
+			ep.ManualFrameIdx = &mv
+		}
+		if len(p.RSSITrace) > 0 {
+			ep.RSSITrace = append([]RSSISample(nil), p.RSSITrace...)
+		}
+
+		if thumb := s.readPassThumbJPEG(p); len(thumb) > 0 {
+			thumbName := fmt.Sprintf("passes/pass_%03d_%s_crossing.jpg", p.PassID, sanitizeFileToken(p.Callsign))
+			ep.CrossingThumbFile = thumbName
+			assets = append(assets, zipAsset{name: thumbName, data: thumb})
+		}
+
+		indices := retainedKeyframeIndices(p)
+		for _, k := range indices {
+			jpg := s.readPassFrameJPEG(p, k, false)
+			frameFile := ""
+			if len(jpg) > 0 {
+				frameFile = fmt.Sprintf("passes/pass_%03d_frame_%03d.jpg", p.PassID, k)
+				assets = append(assets, zipAsset{name: frameFile, data: jpg})
+			}
+			obs := p.Frames[k]
+			obs.JPEG = nil
+			obs.MaskJPEG = nil
+			ep.Frames = append(ep.Frames, EvidenceFrame{
+				FrameObservation: obs,
+				FrameFile:        frameFile,
+			})
+		}
+		evidence = append(evidence, ep)
+	}
+	s.mu.RUnlock()
+
+	snap["schemaVersion"] = 1
+	snap["generatedAtUtc"] = generatedAtUtc
+	snap["provenance"] = syncSt.Provenance
+	snap["evidencePasses"] = evidence
+	return snap, assets
+}
+
+// BuildVerificationZIP packages `gatecam-report.json`, `gatecam-passes.csv`, all retained pass
+// crossing & bracketing frame JPEGs, and a sorted `SHA256SUMS` digest manifest into an export `.zip`.
+func (s *Server) BuildVerificationZIP() ([]byte, error) {
+	return s.buildVerificationZIPAt(time.Now().UTC().Format(time.RFC3339))
+}
+
+func (s *Server) buildVerificationZIPAt(generatedAtUtc string) ([]byte, error) {
+	rep, assets := s.buildVerificationReport(generatedAtUtc)
+	repBytes, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	csvBytes := s.encodePassesCSV()
+
+	allFiles := make([]zipAsset, 0, 2+len(assets))
+	allFiles = append(allFiles,
+		zipAsset{name: "gatecam-report.json", data: repBytes},
+		zipAsset{name: "gatecam-passes.csv", data: csvBytes},
+	)
+	allFiles = append(allFiles, assets...)
+
+	modTime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if t, pErr := time.Parse(time.RFC3339, generatedAtUtc); pErr == nil {
+		modTime = t.UTC()
+	}
+
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 
-	if repBytes, err := json.MarshalIndent(s.buildStateSnapshot(), "", "  "); err == nil {
-		if f, cErr := zw.Create("gatecam-report.json"); cErr == nil {
-			_, _ = f.Write(repBytes)
-		}
+	type sumEntry struct {
+		name string
+		hex  string
 	}
-	if f, err := zw.Create("gatecam-passes.csv"); err == nil {
-		_, _ = f.Write(s.encodePassesCSV())
+	sums := make([]sumEntry, 0, len(allFiles))
+
+	for _, item := range allFiles {
+		hdr := &zip.FileHeader{
+			Name:     item.name,
+			Method:   zip.Deflate,
+			Modified: modTime,
+		}
+		if strings.HasSuffix(item.name, ".jpg") {
+			// JPEGs are already compressed; Store avoids CPU overhead and allows zero-copy browser slicing
+			hdr.Method = zip.Store
+		}
+		w, cErr := zw.CreateHeader(hdr)
+		if cErr != nil {
+			_ = zw.Close()
+			return nil, cErr
+		}
+		if _, wErr := w.Write(item.data); wErr != nil {
+			_ = zw.Close()
+			return nil, wErr
+		}
+		digest := sha256.Sum256(item.data)
+		sums = append(sums, sumEntry{
+			name: item.name,
+			hex:  hex.EncodeToString(digest[:]),
+		})
 	}
 
-	s.mu.RLock()
-	for _, p := range s.passes {
-		if len(p.ThumbJPEG) > 0 {
-			if f, err := zw.Create(fmt.Sprintf("passes/pass_%03d_%s_crossing.jpg", p.PassID, p.Callsign)); err == nil {
-				_, _ = f.Write(p.ThumbJPEG)
-			}
-		}
-		// Include bracketing ±2 keyframes when retained in memory
-		for delta := -2; delta <= 2; delta++ {
-			k := p.CrossingFrameIdx + delta
-			if k >= 0 && k < len(p.Frames) && len(p.Frames[k].JPEG) > 0 {
-				name := fmt.Sprintf("passes/pass_%03d_frame_%03d.jpg", p.PassID, k)
-				if f, err := zw.Create(name); err == nil {
-					_, _ = f.Write(p.Frames[k].JPEG)
-				}
-			}
-		}
+	sort.Slice(sums, func(i, j int) bool { return sums[i].name < sums[j].name })
+	var sumBuf strings.Builder
+	for _, se := range sums {
+		sumBuf.WriteString(se.hex)
+		sumBuf.WriteString("  ")
+		sumBuf.WriteString(se.name)
+		sumBuf.WriteByte('\n')
 	}
-	s.mu.RUnlock()
-	_ = zw.Close()
+	sumHdr := &zip.FileHeader{
+		Name:     "SHA256SUMS",
+		Method:   zip.Deflate,
+		Modified: modTime,
+	}
+	sw, cErr := zw.CreateHeader(sumHdr)
+	if cErr != nil {
+		_ = zw.Close()
+		return nil, cErr
+	}
+	if _, wErr := sw.Write([]byte(sumBuf.String())); wErr != nil {
+		_ = zw.Close()
+		return nil, wErr
+	}
 
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="gatecam-verification.zip"`)
-	_, _ = w.Write(buf.Bytes())
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (s *Server) encodePassesCSV() []byte {

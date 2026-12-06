@@ -3,12 +3,16 @@ package gatecam_test
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,16 +206,184 @@ func TestServerLiveSlapRFIntegrationPinAndExportZIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open export.zip: %v", err)
 	}
-	names := make(map[string]bool)
+	filesByName := make(map[string][]byte)
 	jpgCount := 0
 	for _, f := range zr.File {
-		names[f.Name] = true
+		rc, oErr := f.Open()
+		if oErr != nil {
+			t.Fatalf("open %s in zip: %v", f.Name, oErr)
+		}
+		data, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		filesByName[f.Name] = data
 		if filepath.Ext(f.Name) == ".jpg" {
 			jpgCount++
 		}
 	}
-	if !names["gatecam-report.json"] || !names["gatecam-passes.csv"] || jpgCount < 2 {
-		t.Fatalf("unexpected ZIP contents: names=%v jpgCount=%d", names, jpgCount)
+	if filesByName["gatecam-report.json"] == nil || filesByName["gatecam-passes.csv"] == nil || filesByName["SHA256SUMS"] == nil || jpgCount < 2 {
+		t.Fatalf("unexpected ZIP contents: count=%d jpgCount=%d", len(filesByName), jpgCount)
+	}
+	verifyZIPSHA256Sums(t, filesByName)
+
+	var report struct {
+		SchemaVersion  int                      `json:"schemaVersion"`
+		Provenance     gatecam.SlapRFProvenance `json:"provenance"`
+		Stats          gatecam.SessionStats     `json:"stats"`
+		EvidencePasses []gatecam.EvidencePass   `json:"evidencePasses"`
+	}
+	if err := json.Unmarshal(filesByName["gatecam-report.json"], &report); err != nil {
+		t.Fatalf("decode gatecam-report.json: %v", err)
+	}
+	if report.SchemaVersion != 1 || report.Provenance.TimingHardwareMode == "" || len(report.Stats.LapHistogram) == 0 {
+		t.Fatalf("missing report provenance or lapHistogram: %+v", report)
+	}
+	if len(report.EvidencePasses) != 2 || len(report.EvidencePasses[0].Frames) < 5 {
+		t.Fatalf("expected 2 evidencePasses with bracketing frames, got %d passes", len(report.EvidencePasses))
+	}
+	for _, ep := range report.EvidencePasses {
+		if ep.CrossingThumbFile == "" || filesByName[ep.CrossingThumbFile] == nil {
+			t.Fatalf("missing crossingThumbFile %q in ZIP", ep.CrossingThumbFile)
+		}
+		for _, fr := range ep.Frames {
+			if fr.FrameFile == "" || filesByName[fr.FrameFile] == nil {
+				t.Fatalf("missing frameFile %q in ZIP", fr.FrameFile)
+			}
+		}
+	}
+}
+
+func TestDiskBackedKeyframesSurviveRAMBurstEviction(t *testing.T) {
+	tmp := t.TempDir()
+	simCam := gatecam.NewSimCameraProvider()
+	gcSrv := gatecam.NewServer(gatecam.Config{
+		Version:     "dev-evict",
+		DataDir:     filepath.Join(tmp, "gatecam"),
+		DefaultLink: "http://127.0.0.1:1", // offline is fine for dev:simulatePass
+		Camera:      simCam,
+	})
+	gcHTTP := httptest.NewServer(gcSrv.Handler())
+	defer func() {
+		gcHTTP.Close()
+		gcSrv.Close()
+	}()
+
+	// Trigger 43 passes (> maxRetainedFullBurstPasses = 40) so passes 1..3 evict RAM JPEGs
+	for i := 0; i < 43; i++ {
+		resp, err := http.Post(gcHTTP.URL+"/v1/gatecam/dev:simulatePass", "application/json", bytes.NewReader([]byte(`{}`)))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("dev:simulatePass #%d failed: err=%v resp=%v", i+1, err, resp)
+		}
+		_ = resp.Body.Close()
+	}
+
+	// Pass #1 must have FramesPurged == true in RAM yet still serve its crossing frame JPEG from disk
+	p1Resp, err := http.Get(gcHTTP.URL + "/v1/gatecam/passes/1")
+	if err != nil || p1Resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET pass #1: err=%v resp=%v", err, p1Resp)
+	}
+	var p1 gatecam.PassRecord
+	_ = json.NewDecoder(p1Resp.Body).Decode(&p1)
+	_ = p1Resp.Body.Close()
+	if !p1.FramesPurged {
+		t.Fatalf("expected pass #1 FramesPurged=true after 43 passes")
+	}
+
+	frURL := fmt.Sprintf("%s/v1/gatecam/passes/1/frames/%d.jpg", gcHTTP.URL, p1.CrossingFrameIdx)
+	frResp, err := http.Get(frURL)
+	if err != nil || frResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected evicted pass #1 crossing frame JPEG from disk, got err=%v resp=%v", err, frResp)
+	}
+	frBytes, _ := io.ReadAll(frResp.Body)
+	_ = frResp.Body.Close()
+	if len(frBytes) < 200 {
+		t.Fatalf("expected valid JPEG from disk, got %d bytes", len(frBytes))
+	}
+
+	zipBytes, err := gcSrv.BuildVerificationZIP()
+	if err != nil {
+		t.Fatalf("BuildVerificationZIP: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	filesByName := make(map[string][]byte)
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		filesByName[f.Name], _ = io.ReadAll(rc)
+		_ = rc.Close()
+	}
+	verifyZIPSHA256Sums(t, filesByName)
+	wantFrame := fmt.Sprintf("passes/pass_001_frame_%03d.jpg", p1.CrossingFrameIdx)
+	if len(filesByName[wantFrame]) == 0 {
+		t.Fatalf("expected evicted pass #1 keyframe %s in export.zip", wantFrame)
+	}
+}
+
+func TestGenerateSimulatedWalkthroughZIP(t *testing.T) {
+	z1, err := gatecam.GenerateSimulatedWalkthroughZIP()
+	if err != nil {
+		t.Fatalf("GenerateSimulatedWalkthroughZIP: %v", err)
+	}
+	z2, err := gatecam.GenerateSimulatedWalkthroughZIP()
+	if err != nil {
+		t.Fatalf("second GenerateSimulatedWalkthroughZIP: %v", err)
+	}
+	if !bytes.Equal(z1, z2) {
+		t.Fatalf("expected deterministic byte-identical walkthrough ZIP")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(z1), int64(len(z1)))
+	if err != nil {
+		t.Fatalf("open walkthrough zip: %v", err)
+	}
+	filesByName := make(map[string][]byte)
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		filesByName[f.Name], _ = io.ReadAll(rc)
+		_ = rc.Close()
+	}
+	verifyZIPSHA256Sums(t, filesByName)
+	var rep struct {
+		CamInfo        gatecam.CameraStatus   `json:"camInfo"`
+		Stats          gatecam.SessionStats   `json:"stats"`
+		EvidencePasses []gatecam.EvidencePass `json:"evidencePasses"`
+	}
+	if err := json.Unmarshal(filesByName["gatecam-report.json"], &rep); err != nil {
+		t.Fatalf("unmarshal report: %v", err)
+	}
+	if !rep.CamInfo.Simulated {
+		t.Fatalf("walkthrough bundle must be explicitly marked camInfo.simulated=true")
+	}
+	if len(rep.EvidencePasses) != 12 || rep.Stats.LapCount != 10 {
+		t.Fatalf("expected 12 passes and 10 paired laps, got passes=%d laps=%d", len(rep.EvidencePasses), rep.Stats.LapCount)
+	}
+	if len(rep.EvidencePasses[0].RSSITrace) < 20 {
+		t.Fatalf("expected populated RSSITrace on walkthrough passes, got %d samples", len(rep.EvidencePasses[0].RSSITrace))
+	}
+}
+
+func verifyZIPSHA256Sums(t *testing.T, filesByName map[string][]byte) {
+	t.Helper()
+	raw := string(filesByName["SHA256SUMS"])
+	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	if len(lines) != len(filesByName)-1 {
+		t.Fatalf("SHA256SUMS line count %d != expected %d", len(lines), len(filesByName)-1)
+	}
+	for _, line := range lines {
+		parts := strings.SplitN(line, "  ", 2)
+		if len(parts) != 2 {
+			t.Fatalf("malformed SHA256SUMS line %q", line)
+		}
+		wantHex, name := parts[0], parts[1]
+		data, ok := filesByName[name]
+		if !ok {
+			t.Fatalf("SHA256SUMS references missing file %q", name)
+		}
+		sum := sha256.Sum256(data)
+		gotHex := hex.EncodeToString(sum[:])
+		if gotHex != wantHex {
+			t.Fatalf("SHA-256 mismatch for %s: got %s want %s", name, gotHex, wantHex)
+		}
 	}
 }
 

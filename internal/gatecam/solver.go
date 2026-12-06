@@ -524,6 +524,7 @@ func RecomputeLapsAndStats(passes []*PassRecord) SessionStats {
 	st.LapCount = len(lapDeltas)
 	st.MeanLapDeltaMs, st.StdLapDeltaMs, st.P95AbsLapDeltaMs, st.MaxAbsLapDeltaMs = summarizeSeries(lapDeltas)
 	st.Histogram = buildBiasHistogram(biases)
+	st.LapHistogram = buildBiasHistogram(lapDeltas)
 	st.SpeedBuckets = []SpeedBucketStats{
 		buildSpeedBucket("Slow (>250 ms hold)", slowBiases),
 		buildSpeedBucket("Medium (130-250 ms)", medBiases),

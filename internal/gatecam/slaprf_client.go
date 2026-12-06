@@ -279,6 +279,8 @@ func (c *slaprfClient) syncClockAndMetadata(ctx context.Context, hc *http.Client
 	bestRTTNs := int64(math.MaxInt64)
 	var bestOffsetUs int64
 	var lastGates []domain.TrackGate
+	var hwMode string
+	var simRunning bool
 
 	for i := 0; i < samples; i++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/v1/status?lite=1", nil)
@@ -300,13 +302,17 @@ func (c *slaprfClient) syncClockAndMetadata(ctx context.Context, hc *http.Client
 			return fmt.Errorf("SlapRF HTTP %d on /v1/status", resp.StatusCode)
 		}
 		var st struct {
-			ServerTimestampUs uint64             `json:"serverTimestampUs"`
-			Gates             []domain.TrackGate `json:"gates"`
+			ServerTimestampUs  uint64             `json:"serverTimestampUs"`
+			TimingHardwareMode string             `json:"timingHardwareMode"`
+			SimulatorRunning   bool               `json:"simulatorRunning"`
+			Gates              []domain.TrackGate `json:"gates"`
 		}
 		if err := json.Unmarshal(body, &st); err != nil {
 			return err
 		}
 		lastGates = st.Gates
+		hwMode = st.TimingHardwareMode
+		simRunning = st.SimulatorRunning
 		rttNs := t1Ns - t0Ns
 		if rttNs >= 0 && rttNs < bestRTTNs {
 			bestRTTNs = rttNs
@@ -329,6 +335,49 @@ func (c *slaprfClient) syncClockAndMetadata(ctx context.Context, hc *http.Client
 		}
 	}
 
+	// Fetch backend version & timing rules on initial connect (or if not yet populated)
+	c.mu.RLock()
+	needVersion := c.syncSt.Provenance.ReleaseTag == ""
+	c.mu.RUnlock()
+
+	var verInfo struct {
+		ReleaseTag string `json:"release_tag"`
+		CommitHash string `json:"commit_hash"`
+	}
+	if needVersion || samples >= 7 {
+		if vReq, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/v1/version", nil); err == nil {
+			if strings.TrimSpace(basicAuth) != "" {
+				vReq.Header.Set("Authorization", basicAuthHeaderVal(basicAuth))
+			}
+			if vResp, vErr := hc.Do(vReq); vErr == nil {
+				if vResp.StatusCode == http.StatusOK {
+					_ = json.NewDecoder(io.LimitReader(vResp.Body, 32<<10)).Decode(&verInfo)
+				}
+				_ = vResp.Body.Close()
+			}
+		}
+	}
+
+	var stateRules *domain.TimingRules
+	if samples >= 7 {
+		if sReq, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/v1/state", nil); err == nil {
+			if strings.TrimSpace(basicAuth) != "" {
+				sReq.Header.Set("Authorization", basicAuthHeaderVal(basicAuth))
+			}
+			if sResp, sErr := hc.Do(sReq); sErr == nil {
+				if sResp.StatusCode == http.StatusOK {
+					var full struct {
+						Rules domain.TimingRules `json:"rules"`
+					}
+					if json.NewDecoder(io.LimitReader(sResp.Body, 2<<20)).Decode(&full) == nil {
+						stateRules = &full.Rules
+					}
+				}
+				_ = sResp.Body.Close()
+			}
+		}
+	}
+
 	c.mu.Lock()
 	if bestRTTNs < math.MaxInt64 {
 		minRTTUs := bestRTTNs / 1000
@@ -337,14 +386,72 @@ func (c *slaprfClient) syncClockAndMetadata(ctx context.Context, hc *http.Client
 		c.syncSt.MinRTTUs = minRTTUs
 		c.syncSt.SyncErrorBoundMs = round2(float64(bestRTTNs) / 2e6)
 	}
+	if hwMode != "" {
+		c.syncSt.Provenance.TimingHardwareMode = hwMode
+	}
+	c.syncSt.Provenance.SimulatorRunning = simRunning
+	if verInfo.ReleaseTag != "" {
+		c.syncSt.Provenance.ReleaseTag = verInfo.ReleaseTag
+	}
+	if verInfo.CommitHash != "" {
+		c.syncSt.Provenance.CommitHash = verInfo.CommitHash
+	}
+	if stateRules != nil {
+		c.syncSt.Provenance.MinCrossingSec = stateRules.MinCrossingSec
+		c.syncSt.Provenance.RfSensitivityPct = stateRules.RfSensitivityPct
+	}
 	if len(lastGates) > 0 {
 		c.applyGatesLocked(lastGates)
 	}
 	if len(pilots) > 0 {
 		c.applyPilotsLocked(pilots)
 	}
+	c.refreshThresholdProvenanceLocked(lastGates, pilots)
 	c.mu.Unlock()
 	return nil
+}
+
+func (c *slaprfClient) refreshThresholdProvenanceLocked(gates []domain.TrackGate, pilots []domain.PilotSlot) {
+	var startGate *domain.TrackGate
+	for i := range gates {
+		if gates[i].Role == domain.GateRoleStartFinish {
+			startGate = &gates[i]
+			break
+		}
+	}
+	if startGate == nil && len(gates) > 0 {
+		startGate = &gates[0]
+	}
+	if startGate != nil {
+		if startGate.TimerLabel != "" {
+			c.syncSt.Provenance.TimerLabel = startGate.TimerLabel
+		}
+		if startGate.FirmwareVersion != "" {
+			c.syncSt.Provenance.FirmwareVersion = startGate.FirmwareVersion
+		}
+		if startGate.NoiseFloorDbm != 0 {
+			c.syncSt.Provenance.NoiseFloorDbm = float32(round1(float64(startGate.NoiseFloorDbm)))
+		}
+		if startGate.GlobalEnterThreshold != 0 {
+			c.syncSt.Provenance.EnterThresholdDbm = float32(round1(float64(startGate.GlobalEnterThreshold)))
+		} else if startGate.EnterThresholds[0] != 0 {
+			c.syncSt.Provenance.EnterThresholdDbm = float32(round1(float64(startGate.EnterThresholds[0])))
+		}
+		if startGate.GlobalExitThreshold != 0 {
+			c.syncSt.Provenance.ExitThresholdDbm = float32(round1(float64(startGate.GlobalExitThreshold)))
+		} else if startGate.ExitThresholds[0] != 0 {
+			c.syncSt.Provenance.ExitThresholdDbm = float32(round1(float64(startGate.ExitThresholds[0])))
+		}
+	}
+	if c.syncSt.Provenance.EnterThresholdDbm == 0 && len(pilots) > 0 {
+		for _, p := range pilots {
+			if p.Enabled && p.EnterThreshold != 0 {
+				c.syncSt.Provenance.EnterThresholdDbm = float32(round1(float64(p.EnterThreshold)))
+				c.syncSt.Provenance.ExitThresholdDbm = float32(round1(float64(p.ExitThreshold)))
+				break
+			}
+		}
+	}
 }
 
 func (c *slaprfClient) applyGatesLocked(gates []domain.TrackGate) {
@@ -460,6 +567,7 @@ func (c *slaprfClient) ingestTextEnvelope(raw []byte) {
 			if len(cfg.Gates) > 0 {
 				c.applyGatesLocked(cfg.Gates)
 			}
+			c.refreshThresholdProvenanceLocked(cfg.Gates, cfg.Pilots)
 			c.mu.Unlock()
 			if c.onStatus != nil {
 				c.onStatus()

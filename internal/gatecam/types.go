@@ -61,19 +61,35 @@ type CameraStatus struct {
 	LastError         string  `json:"lastError,omitempty"`
 }
 
+// SlapRFProvenance records the connected SlapRF engine version, hardware mode, and gate calibration metadata.
+type SlapRFProvenance struct {
+	ReleaseTag         string  `json:"releaseTag,omitempty"`
+	CommitHash         string  `json:"commitHash,omitempty"`
+	TimingHardwareMode string  `json:"timingHardwareMode,omitempty"`
+	SimulatorRunning   bool    `json:"simulatorRunning,omitempty"`
+	TimerLabel         string  `json:"timerLabel,omitempty"`
+	FirmwareVersion    string  `json:"firmwareVersion,omitempty"`
+	NoiseFloorDbm      float32 `json:"noiseFloorDbm,omitempty"`
+	EnterThresholdDbm  float32 `json:"enterThresholdDbm,omitempty"`
+	ExitThresholdDbm   float32 `json:"exitThresholdDbm,omitempty"`
+	MinCrossingSec     float64 `json:"minCrossingSec,omitempty"`
+	RfSensitivityPct   int     `json:"rfSensitivityPct,omitempty"`
+}
+
 // SyncStatus reports the Cristian min-RTT clock lock between the camera sensor clock and SlapRF's serverTimestampUs.
 type SyncStatus struct {
-	Connected       bool     `json:"connected"`
-	SlapRFURL       string   `json:"slaprfUrl"`
-	ClockLocked     bool     `json:"clockLocked"`
-	ClockOffsetUs   int64    `json:"clockOffsetUs"` // serverTimestampUs - sensorClockUs
-	MinRTTUs        int64    `json:"minRttUs"`
-	SyncErrorBoundMs float64 `json:"syncErrorBoundMs"`
-	LastError       string   `json:"lastError,omitempty"`
-	Pilots          []PilotChannelInfo `json:"pilots,omitempty"`
-	Gates           []GateInfo         `json:"gates,omitempty"`
-	LiveRSSI        []SlotRSSI         `json:"liveRssi,omitempty"`
-	LanURLs         []string           `json:"lanUrls,omitempty"`
+	Connected        bool               `json:"connected"`
+	SlapRFURL        string             `json:"slaprfUrl"`
+	ClockLocked      bool               `json:"clockLocked"`
+	ClockOffsetUs    int64              `json:"clockOffsetUs"` // serverTimestampUs - sensorClockUs
+	MinRTTUs         int64              `json:"minRttUs"`
+	SyncErrorBoundMs float64            `json:"syncErrorBoundMs"`
+	LastError        string             `json:"lastError,omitempty"`
+	Provenance       SlapRFProvenance   `json:"provenance,omitempty"`
+	Pilots           []PilotChannelInfo `json:"pilots,omitempty"`
+	Gates            []GateInfo         `json:"gates,omitempty"`
+	LiveRSSI         []SlotRSSI         `json:"liveRssi,omitempty"`
+	LanURLs          []string           `json:"lanUrls,omitempty"`
 }
 
 type PilotChannelInfo struct {
@@ -224,7 +240,32 @@ type PassSummary struct {
 	LapDeltaMs        *float64   `json:"lapDeltaMs,omitempty"`
 }
 
-// HistogramBin represents one bucket in the Gate Bias distribution chart.
+// EvidenceFrame describes one exported keyframe inside `gatecam-verification.zip` with its OpenCV observation.
+type EvidenceFrame struct {
+	FrameObservation
+	FrameFile string `json:"frameFile,omitempty"` // Relative ZIP path, e.g. "passes/pass_001_frame_054.jpg"
+}
+
+// EvidencePass is the self-contained per-pass record exported in `gatecam-report.json` for offline and `/docs/` verification.
+type EvidencePass struct {
+	PassSummary
+	EventID              uint64          `json:"eventId,omitempty"`
+	AutoStatus           PassStatus      `json:"autoStatus"`
+	MotionModel          string          `json:"motionModel"`
+	GateSnapshot         GateLine        `json:"gateSnapshot"`
+	AutoCamTimestampUs   uint64          `json:"autoCamTimestampUs,omitempty"`
+	AutoCrossingFrameIdx int             `json:"autoCrossingFrameIdx"`
+	AutoFractionalFrame  float64         `json:"autoFractionalFrame"`
+	ManualFrameIdx       *int            `json:"manualFrameIdx,omitempty"`
+	RFNearestFrameIdx    int             `json:"rfNearestFrameIdx"`
+	FlowSpeedPxPerFr     float64         `json:"flowSpeedPxPerFr,omitempty"`
+	BlobAreaPx           int             `json:"blobAreaPx,omitempty"`
+	CrossingThumbFile    string          `json:"crossingThumbFile,omitempty"`
+	RSSITrace            []RSSISample    `json:"rssiTrace,omitempty"`
+	Frames               []EvidenceFrame `json:"frames,omitempty"`
+}
+
+// HistogramBin represents one bucket in the Gate Bias or Lap Delta distribution chart.
 type HistogramBin struct {
 	Label string  `json:"label"`
 	MinMs float64 `json:"minMs"`
@@ -258,6 +299,7 @@ type SessionStats struct {
 	P95AbsLapDeltaMs float64            `json:"p95AbsLapDeltaMs"`
 	MaxAbsLapDeltaMs float64            `json:"maxAbsLapDeltaMs"`
 	Histogram        []HistogramBin     `json:"histogram"`
+	LapHistogram     []HistogramBin     `json:"lapHistogram,omitempty"`
 	SpeedBuckets     []SpeedBucketStats `json:"speedBuckets"`
 }
 
