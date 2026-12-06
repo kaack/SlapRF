@@ -948,6 +948,7 @@ export class GateCamBenchmarkViewer {
 
   public async loadLocalFile(file: File): Promise<void> {
     this.stopPlayback();
+    this.activeUrl = "";
     this.clearLocalBlob();
     this.titleEl.textContent = file.name;
     this.datasetMenuBtns.forEach((b) => b.classList.remove("is-active"));

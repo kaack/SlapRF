@@ -26,6 +26,7 @@
     <a href="https://slaprf.app"><strong>Browser Demo</strong></a> ·
     <a href="https://slaprf.app/docs/downloads/"><strong>Downloads</strong></a> ·
     <a href="https://slaprf.app/docs/"><strong>Documentation</strong></a> ·
+    <a href="https://slaprf.app/docs/timing-accuracy/results-and-methodology/"><strong>Timing Accuracy</strong></a> ·
     <a href="https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"><strong>Video Tutorials</strong></a><br />
     <a href="https://slaprf.app/docs/hardware/3d-printed-cases/"><strong>3D-Printed Cases</strong></a> ·
     <a href="https://slaprf.app/docs/hardware/flashing/"><strong>Firmware Flasher</strong></a> ·
@@ -82,6 +83,25 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 - **Waveform Review**: Inspect recorded `5.8 GHz` RSSI pass curves after a heat. Add missed crossings, remove false triggers, or apply time penalties.
 - **MultiGP RaceSync**: Import chapters, pilot rosters, and schedules from MultiGP. Send heat results and event standings back to MultiGP.
 - **External Software and APIs**: Stream crossings over the LapRF 8-Way TCP (`:5403`) server, the **[REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/)**, and the **[WebSocket Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/)**.
+
+---
+
+## Timing Accuracy (240 FPS GateCam)
+
+The Android app includes an optional **GateCam** mode that uses your phone's `240 FPS` slow-motion camera (`4.17 ms` per frame) to record optical gate crossings in sync with `5.8 GHz` RF crossings. Across published indoor Tiny Whoop benchmark runs, SlapRF recorded **`+1.83 ms` to `+2.84 ms` mean lap error** against the `240 FPS` optical reference.
+
+<div align="center">
+  <a href="https://slaprf.app/docs/timing-accuracy/gatecam-inspector/#gh-dark-mode-only">
+    <img src="docs/slaprf-gatecam-2x-dark.gif#gh-dark-mode-only" alt="SlapRF 240 FPS GateCam Inspector and Synchronized 5.8 GHz RSSI Playback" />
+  </a>
+  <a href="https://slaprf.app/docs/timing-accuracy/gatecam-inspector/#gh-light-mode-only">
+    <img src="docs/slaprf-gatecam-2x-light.gif#gh-light-mode-only" alt="SlapRF 240 FPS GateCam Inspector and Synchronized 5.8 GHz RSSI Playback" />
+  </a>
+</div>
+
+- **[Results and Methodology](https://slaprf.app/docs/timing-accuracy/results-and-methodology/)**: Published `240 FPS` benchmark runs, lap-error cancellation math, and how to read the RSSI graph.
+- **[GateCam Inspector](https://slaprf.app/docs/timing-accuracy/gatecam-inspector/)**: Play back every `240 FPS` gate pass and `5.8 GHz` RSSI trace in your browser with client-side `SHA-256` verification.
+- **[Run Your Own Verification](https://slaprf.app/docs/timing-accuracy/gatecam-setup/)**: Mount your Android phone on a tripod beside the Start/Finish gate and export your own `.zip` verification bundle.
 
 ---
 
@@ -146,7 +166,7 @@ Download the latest build for your operating system from **[SlapRF Downloads](ht
 
 | Platform | Release File | Notes |
 | :--- | :--- | :--- |
-| **Android** (`ARM64`) | `slaprf-android-arm64.apk` | USB-C serial, Bluetooth LE Hub, PoE Bridge over LAN, voice callouts, and `-lan` Wi-Fi server |
+| **Android** (`ARM64`) | `slaprf-android-arm64.apk` | USB-C serial, Bluetooth LE Hub, PoE Bridge over LAN, `240 FPS` GateCam, voice callouts, and `-lan` Wi-Fi server |
 | **iOS and iPadOS** (`ARM64`) | `slaprf-ios-arm64.ipa` | Free sideload via Sideloadly or SideStore; Bluetooth LE Hub, PoE Bridge over LAN, voice callouts, and Wi-Fi server |
 | **Windows** (`x86_64`) | `slaprf-windows-amd64.exe` | Portable executable with USB serial, Bluetooth LE, and PoE Bridge support |
 | **macOS** (`Apple Silicon` / `Intel`) | `slaprf-macos-arm64` / `slaprf-macos-amd64` | Single binary for Apple Silicon and Intel Macs |
@@ -161,6 +181,7 @@ See **[Installation and LAN Sharing](https://slaprf.app/docs/getting-started/ins
 - **Getting Started**: [Overview](https://slaprf.app/docs/) · [Downloads](https://slaprf.app/docs/downloads/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
 - **Video Tutorials**: [SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8) · [@SlapRF YouTube Channel](https://www.youtube.com/@SlapRF) · [Docs Video Catalog](https://slaprf.app/docs/tutorials/)
 - **Hardware**: [Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/) · [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [3D Printed Cases](https://slaprf.app/docs/hardware/3d-printed-cases/) · [PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
+- **Timing Accuracy**: [Results and Methodology](https://slaprf.app/docs/timing-accuracy/results-and-methodology/) · [GateCam Inspector](https://slaprf.app/docs/timing-accuracy/gatecam-inspector/) · [Run Your Own Verification](https://slaprf.app/docs/timing-accuracy/gatecam-setup/)
 - **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/)
 - **Reference**: [UI Reference](https://slaprf.app/docs/reference/ui-reference/) · [REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/) · [Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/) · [Troubleshooting](https://slaprf.app/docs/reference/troubleshooting/)
 

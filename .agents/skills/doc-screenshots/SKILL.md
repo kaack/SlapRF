@@ -54,6 +54,13 @@ If you already built a WASM-free site directory, pass `-site <dir>` to skip rebu
 python3 .agents/skills/doc-screenshots/scripts/render_gatecam_reading_guide.py
 ```
 
+### Regenerate the Animated 240 FPS GateCam `README.md` GIFs
+
+`docs/slaprf-gatecam-2x-{dark,light}.gif` steps frame-by-frame (`24 FPS` = exact `0.1x` slow-motion of `240 FPS`) through `GateCam Inspector` at `2x` Retina and encodes two-pass `palettegen` + `paletteuse` GIFs:
+```bash
+go run .agents/skills/doc-screenshots/scripts/render_gatecam_gif.go
+```
+
 ## 4. Embedding Theme-Aware Pairs in Markdown
 
 ### In `README.md` (GitHub `#gh-dark-mode-only` / `#gh-light-mode-only`)
