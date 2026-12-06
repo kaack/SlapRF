@@ -190,7 +190,12 @@ export class GateCamView extends Component {
   private settleTimers: number[] = [];
   private resizeObs: ResizeObserver | null = null;
   private dragState: DragState | null = null;
+  private tlScrubId: number | null = null;
   private lastBoundsSig = "";
+  private reviewPassSeq = 0;
+  private frameBlobUrls = new Map<string, string>();
+  private frameDecodeBusy = false;
+  private pendingStageFrameIdx: number | null = null;
 
   // Horizontal swipe across GateCam sub-tabs ("live" | "passes" | "review" | "stats" | "settings")
   private swipeId: number | null = null;
@@ -265,6 +270,7 @@ export class GateCamView extends Component {
     this.isActive = false;
     this.clearSettleTimers();
     this.stopPlayback();
+    this.clearFrameBlobCache();
     this.disconnectWS();
     if (this.previewPollTimer !== null) {
       window.clearInterval(this.previewPollTimer);
@@ -399,6 +405,7 @@ export class GateCamView extends Component {
             this.state.stats = pd.stats;
             if (this.inspectPassId === pd.passId) {
               this.stopPlayback();
+              this.clearFrameBlobCache();
               this.inspectPass = null;
               this.inspectPassId = this.state.passes[0]?.passId ?? 0;
               if (this.subTab === "review" && this.inspectPassId > 0) {
@@ -411,6 +418,7 @@ export class GateCamView extends Component {
             this.state.passes = [];
             this.state.stats = pc.stats;
             this.stopPlayback();
+            this.clearFrameBlobCache();
             this.inspectPass = null;
             this.inspectPassId = 0;
             this.render();
@@ -627,6 +635,142 @@ export class GateCamView extends Component {
     this.scrollActiveTabIntoView();
   }
 
+  private clearFrameBlobCache(): void {
+    this.reviewPassSeq++;
+    this.frameDecodeBusy = false;
+    this.pendingStageFrameIdx = null;
+    for (const objUrl of this.frameBlobUrls.values()) {
+      try {
+        URL.revokeObjectURL(objUrl);
+      } catch {
+        // Ignore
+      }
+    }
+    this.frameBlobUrls.clear();
+  }
+
+  private frameUrlForPass(passId: number, idx: number): string {
+    const key = `${passId}:${idx}`;
+    return (
+      this.frameBlobUrls.get(key) ??
+      resolveBackendUrl(`/v1/gatecam/passes/${passId}/frames/${idx}.jpg`)
+    );
+  }
+
+  private async fetchAndCacheFrameBlobUrl(
+    passId: number,
+    idx: number,
+    seq: number
+  ): Promise<string> {
+    const key = `${passId}:${idx}`;
+    const existing = this.frameBlobUrls.get(key);
+    if (existing) return existing;
+    const rawUrl = resolveBackendUrl(`/v1/gatecam/passes/${passId}/frames/${idx}.jpg`);
+    try {
+      const res = await fetch(rawUrl);
+      if (!res.ok) return rawUrl;
+      const blob = await res.blob();
+      if (this.reviewPassSeq !== seq || !this.isActive) {
+        return rawUrl;
+      }
+      const prev = this.frameBlobUrls.get(key);
+      if (prev) return prev;
+      const objUrl = URL.createObjectURL(blob);
+      this.frameBlobUrls.set(key, objUrl);
+      return objUrl;
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  private async decodeImageUrl(src: string): Promise<void> {
+    const probe = new Image();
+    probe.decoding = "async";
+    probe.src = src;
+    try {
+      if (typeof probe.decode === "function") {
+        await probe.decode();
+      }
+    } catch {
+      // Ignore decode failure
+    }
+  }
+
+  private prefetchPassFramesInBackground(p: PassRecord, seq: number): void {
+    if (!p.frames || p.frames.length === 0 || p.framesPurged) return;
+    const total = p.frames.length;
+    const start = Math.max(0, Math.min(total - 1, p.crossingFrameIdx || 0));
+    // Order outward from the crossing frame, then forward from 0 so both instant scrubbing and Play hit RAM
+    const order: number[] = [];
+    const seen = new Set<number>();
+    const pushIdx = (k: number) => {
+      if (k >= 0 && k < total && !seen.has(k)) {
+        seen.add(k);
+        order.push(k);
+      }
+    };
+    pushIdx(start);
+    for (let d = 1; d <= 20; d++) {
+      pushIdx(start - d);
+      pushIdx(start + d);
+    }
+    for (let k = 0; k < total; k++) {
+      pushIdx(k);
+    }
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < order.length && this.reviewPassSeq === seq && this.isActive) {
+        const idx = order[cursor++];
+        await this.fetchAndCacheFrameBlobUrl(p.passId, idx, seq);
+      }
+    };
+    // 3 lightweight concurrent loopback readers populate ~140 frames in ~120 ms without starving UI
+    for (let w = 0; w < 3; w++) {
+      void worker();
+    }
+  }
+
+  private syncStageFrameAtomically(targetIdx: number): void {
+    this.pendingStageFrameIdx = targetIdx;
+    if (this.frameDecodeBusy) return;
+    this.frameDecodeBusy = true;
+    const seq = this.reviewPassSeq;
+
+    void (async () => {
+      try {
+        while (this.pendingStageFrameIdx !== null && this.reviewPassSeq === seq && this.isActive) {
+          const idx = this.pendingStageFrameIdx;
+          this.pendingStageFrameIdx = null;
+          const p = this.inspectPass;
+          const f = p?.frames?.[idx];
+          if (!p || !f) break;
+
+          const url = p.framesPurged
+            ? resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`)
+            : await this.fetchAndCacheFrameBlobUrl(p.passId, idx, seq);
+          await this.decodeImageUrl(url);
+
+          if (this.reviewPassSeq !== seq || !this.isActive || this.inspectPass?.passId !== p.passId) {
+            break;
+          }
+          const img = this.el.querySelector<HTMLImageElement>("#gc-insp-img");
+          const svg = this.el.querySelector<HTMLElement>("#gc-insp-svg");
+          if (img) {
+            img.src = url;
+          }
+          if (svg) {
+            svg.innerHTML = this.renderInspectorOverlaySVG(p, f);
+          }
+        }
+      } finally {
+        if (this.reviewPassSeq === seq) {
+          this.frameDecodeBusy = false;
+        }
+      }
+    })();
+  }
+
   private scrollActiveTabIntoView(): void {
     const activeBtn = this.el.querySelector<HTMLElement>(`[data-gc-tab="${this.subTab}"]`);
     activeBtn?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
@@ -640,6 +784,12 @@ export class GateCamView extends Component {
   }
 
   private async loadReviewPass(passId: number, keepCurrentFrame: boolean): Promise<void> {
+    const switchingPass = !keepCurrentFrame || this.inspectPass?.passId !== passId;
+    if (switchingPass) {
+      this.stopPlayback(false);
+      this.clearFrameBlobCache();
+    }
+    const seq = this.reviewPassSeq;
     this.inspectPassId = passId;
     this.inspectLoading = true;
     if (!keepCurrentFrame && !this.inspectPass) {
@@ -647,12 +797,25 @@ export class GateCamView extends Component {
     }
     try {
       const p = await this.apiJson<PassRecord>(`/v1/gatecam/passes/${passId}`);
-      if (this.inspectPassId !== passId) return;
-      this.inspectPass = p;
+      if (this.inspectPassId !== passId || this.reviewPassSeq !== seq) return;
       const maxIdx = Math.max(0, (p.frames?.length ?? 1) - 1);
-      this.inspectFrameIdx = keepCurrentFrame
+      const nextFrameIdx = keepCurrentFrame
         ? Math.max(0, Math.min(maxIdx, this.inspectFrameIdx))
         : Math.max(0, Math.min(maxIdx, p.crossingFrameIdx || 0));
+
+      // Pre-decode the initial frame BEFORE swapping DOM so the new pass's image and OpenCV box
+      // paint on the exact same frame with zero lingering image/box from the previous pass.
+      if (switchingPass && (p.frames?.length ?? 0) > 0 && !p.framesPurged) {
+        const initUrl = await this.fetchAndCacheFrameBlobUrl(p.passId, nextFrameIdx, seq);
+        await this.decodeImageUrl(initUrl);
+        if (this.inspectPassId !== passId || this.reviewPassSeq !== seq) return;
+      }
+
+      this.inspectPass = p;
+      this.inspectFrameIdx = nextFrameIdx;
+      if (switchingPass) {
+        this.prefetchPassFramesInBackground(p, seq);
+      }
     } catch {
       if (this.inspectPassId === passId) {
         this.inspectPass = null;
@@ -661,7 +824,7 @@ export class GateCamView extends Component {
       if (this.inspectPassId === passId) {
         this.inspectLoading = false;
       }
-      if (this.isActive) {
+      if (this.isActive && this.reviewPassSeq === seq) {
         this.render();
       }
     }
@@ -1032,14 +1195,7 @@ export class GateCamView extends Component {
     const p = this.inspectPass;
     if (!p) return;
     const f = p.frames?.[this.inspectFrameIdx];
-    const img = this.el.querySelector<HTMLImageElement>("#gc-insp-img");
-    if (img && f) {
-      img.src = resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg`);
-    }
-    const svg = this.el.querySelector<HTMLElement>("#gc-insp-svg");
-    if (svg) {
-      svg.innerHTML = this.renderInspectorOverlaySVG(p, f);
-    }
+    this.syncStageFrameAtomically(this.inspectFrameIdx);
     const dvrLbl = this.el.querySelector<HTMLElement>("#gc-dvr-time-lbl");
     if (dvrLbl && f) {
       dvrLbl.textContent = `${fmtSigned(f.relToRfMs, 1)} · ${this.inspectFrameIdx + 1}/${p.frames.length}`;
@@ -1101,7 +1257,7 @@ export class GateCamView extends Component {
     const fh = f?.frameHeight || 360;
     const frameSrc =
       frames.length > 0 && !p.framesPurged
-        ? resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/frames/${this.inspectFrameIdx}.jpg`)
+        ? this.frameUrlForPass(p.passId, this.inspectFrameIdx)
         : resolveBackendUrl(`/v1/gatecam/passes/${p.passId}/thumb.jpg`);
     const curMs = f?.relToRfMs ?? 0;
     const rfDbm = this.interpRssiAtMs(p.rssiTrace, curMs);
@@ -1629,6 +1785,13 @@ export class GateCamView extends Component {
 
     const tl = t?.closest("#gc-insp-timeline") as SVGSVGElement | null;
     if (tl && this.inspectPass) {
+      e.preventDefault();
+      this.tlScrubId = e.pointerId;
+      try {
+        tl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if synthetic pointer event
+      }
       this.scrubTimelineByPointer(tl, e.clientX);
       return;
     }
@@ -1648,6 +1811,13 @@ export class GateCamView extends Component {
   }
 
   private handlePointerMove(e: PointerEvent): void {
+    if (this.tlScrubId !== null && e.pointerId === this.tlScrubId) {
+      const tl = this.el.querySelector<SVGSVGElement>("#gc-insp-timeline");
+      if (tl && this.inspectPass) {
+        this.scrubTimelineByPointer(tl, e.clientX);
+      }
+      return;
+    }
     if (!this.dragState || !this.state) return;
     const stage = this.el.querySelector<HTMLElement>("#gc-live-stage");
     if (!stage) return;
@@ -1686,6 +1856,10 @@ export class GateCamView extends Component {
   }
 
   private handlePointerUp(e: PointerEvent): void {
+    if (this.tlScrubId !== null && e.pointerId === this.tlScrubId) {
+      this.tlScrubId = null;
+      return;
+    }
     if (this.dragState && this.state) {
       this.dragState = null;
       void this.apiJson<StateSnapshot>("/v1/gatecam/gate", "PUT", this.state.gate).catch(
