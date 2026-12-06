@@ -927,11 +927,11 @@ export class GateCamView extends Component {
 
   private computeTimelineScale(p: PassRecord) {
     const W = 600;
-    const H = 114;
+    const H = 128;
     const padL = 48;
-    const padR = 12;
+    const padR = 14;
     const padT = 8;
-    const padB = 15;
+    const padB = 29;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -1158,6 +1158,13 @@ export class GateCamView extends Component {
             : ""
         }
         <text x="${W - padR}" y="${H - 3}" text-anchor="end" fill="var(--text-3)" font-size="9.5" font-family="monospace">${fmtTick(maxRel)}</text>
+        <g id="gc-tl-playhead-handle" transform="translate(${xCur.toFixed(1)}, ${(botY + 7.5).toFixed(1)})" class="gc-tl-cur-handle">
+          <line x1="0" y1="-7.5" x2="0" y2="-6" class="gc-tl-playhead-line" stroke-width="1.5" />
+          <rect x="-11.5" y="-6" width="23" height="12" rx="6" class="gc-tl-cur-pill" />
+          <line x1="-5.8" y1="0" x2="5.8" y2="0" class="gc-tl-cur-arrow" />
+          <polyline points="-3.3,-2.5 -6.2,0 -3.3,2.5" fill="none" class="gc-tl-cur-arrow" />
+          <polyline points="3.3,-2.5 6.2,0 3.3,2.5" fill="none" class="gc-tl-cur-arrow" />
+        </g>
       </svg>
     `;
   }
@@ -1278,6 +1285,13 @@ export class GateCamView extends Component {
       if (playhead) {
         playhead.setAttribute("x1", xCur.toFixed(1));
         playhead.setAttribute("x2", xCur.toFixed(1));
+      }
+      const playheadHandle = this.el.querySelector<SVGGElement>("#gc-tl-playhead-handle");
+      if (playheadHandle) {
+        playheadHandle.setAttribute(
+          "transform",
+          `translate(${xCur.toFixed(1)}, ${(sc.padT + sc.plotH + 7.5).toFixed(1)})`
+        );
       }
       const curDbm = this.interpRssiAtMs(p.rssiTrace, curRel);
       const playheadDot = this.el.querySelector<SVGCircleElement>("#gc-tl-playhead-dot");

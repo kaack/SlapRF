@@ -525,6 +525,7 @@ export class GateCamBenchmarkViewer {
   private scrubberThumbEl: HTMLDivElement | null = null;
   private rssiPlayheadLineEl: SVGLineElement | null = null;
   private rssiPlayheadDotEl: SVGCircleElement | null = null;
+  private rssiPlayheadHandleEl: SVGGElement | null = null;
   private rssiRange: {
     minRel: number;
     maxRel: number;
@@ -1311,14 +1312,21 @@ export class GateCamBenchmarkViewer {
       };
 
       let draggingScrub = false;
+      trackHit.addEventListener("selectstart", (e) => e.preventDefault());
       trackHit.addEventListener("pointerdown", (e) => {
         e.preventDefault();
+        window.getSelection?.()?.removeAllRanges();
         draggingScrub = true;
-        trackHit.setPointerCapture(e.pointerId);
+        try {
+          trackHit.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic PointerEvent without active OS pointer id
+        }
         scrubFromPointer(e.clientX);
       });
       trackHit.addEventListener("pointermove", (e) => {
         if (!draggingScrub) return;
+        e.preventDefault();
         scrubFromPointer(e.clientX);
       });
       const endScrub = (e: PointerEvent) => {
@@ -1559,6 +1567,12 @@ export class GateCamBenchmarkViewer {
       const xClamped = Math.max(padL, Math.min(padL + plotW, x));
       this.rssiPlayheadLineEl.setAttribute("x1", xClamped.toFixed(1));
       this.rssiPlayheadLineEl.setAttribute("x2", xClamped.toFixed(1));
+      if (this.rssiPlayheadHandleEl) {
+        this.rssiPlayheadHandleEl.setAttribute(
+          "transform",
+          `translate(${xClamped.toFixed(1)}, ${(padT + plotH + 8).toFixed(1)})`,
+        );
+      }
       if (this.rssiPlayheadDotEl) {
         const curDbm = this.interpRssiAtMs(pass.rssiTrace, curFrame.relToRfMs);
         if (curDbm !== null) {
@@ -1747,11 +1761,11 @@ export class GateCamBenchmarkViewer {
 
     const trace = pass.rssiTrace || [];
     const W = 452;
-    const H = 172;
+    const H = 186;
     const padL = 48;
     const padR = 14;
     const padT = 16;
-    const padB = 26;
+    const padB = 34;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const botY = padT + plotH;
@@ -1878,14 +1892,22 @@ export class GateCamBenchmarkViewer {
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
       <text x="${padL - 5}" y="${(midY + 3).toFixed(1)}" text-anchor="end" class="doc-gc-svg-axis">${midDbm}</text>
       <text x="${padL - 5}" y="${botY}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
-      <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${fmtTick(minRel)}</text>
-      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms</text>
-      <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">${fmtTick(maxRel)}</text>
+      <text x="${padL}" y="${H - 5}" text-anchor="start" class="doc-gc-svg-axis">${fmtTick(minRel)}</text>
+      <text x="${xRF.toFixed(1)}" y="${H - 5}" text-anchor="middle" class="doc-gc-svg-axis">0 ms</text>
+      <text x="${W - padR}" y="${H - 5}" text-anchor="end" class="doc-gc-svg-axis">${fmtTick(maxRel)}</text>
+      <g data-rssi-playhead-handle="1" transform="translate(${xCur.toFixed(1)}, ${(botY + 8).toFixed(1)})" class="doc-gc-svg-cur-handle">
+        <line x1="0" y1="-8" x2="0" y2="-6.5" class="doc-gc-svg-cur-line"/>
+        <rect x="-12" y="-6.5" width="24" height="13" rx="6.5" class="doc-gc-svg-cur-pill"/>
+        <line x1="-6.2" y1="0" x2="6.2" y2="0" class="doc-gc-svg-cur-arrow"/>
+        <polyline points="-3.6,-2.7 -6.6,0 -3.6,2.7" fill="none" class="doc-gc-svg-cur-arrow"/>
+        <polyline points="3.6,-2.7 6.6,0 3.6,2.7" fill="none" class="doc-gc-svg-cur-arrow"/>
+      </g>
     </svg>`;
 
     const svgEl = svgWrap.querySelector("svg")!;
     this.rssiPlayheadLineEl = svgEl.querySelector("line[data-rssi-playhead]");
     this.rssiPlayheadDotEl = svgEl.querySelector("circle[data-rssi-playhead-dot]");
+    this.rssiPlayheadHandleEl = svgEl.querySelector("g[data-rssi-playhead-handle]");
 
     let draggingChart = false;
     const scrubChart = (clientX: number) => {
@@ -1896,13 +1918,22 @@ export class GateCamBenchmarkViewer {
       const ms = minRel + ratio * (maxRel - minRel);
       this.scrubToRelMs(ms, true);
     };
+    svgEl.addEventListener("selectstart", (e) => e.preventDefault());
     svgEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      window.getSelection?.()?.removeAllRanges();
       draggingChart = true;
-      svgEl.setPointerCapture(e.pointerId);
+      try {
+        svgEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic PointerEvent without active OS pointer id
+      }
       scrubChart(e.clientX);
     });
     svgEl.addEventListener("pointermove", (e) => {
-      if (draggingChart) scrubChart(e.clientX);
+      if (!draggingChart) return;
+      e.preventDefault();
+      scrubChart(e.clientX);
     });
     const stopChartDrag = (e: PointerEvent) => {
       if (!draggingChart) return;

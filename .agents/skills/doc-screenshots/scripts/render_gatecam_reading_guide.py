@@ -154,9 +154,9 @@ def build_html(mode: str, pass_obj: dict, frame_obj: dict, jpg_b64: str) -> str:
     cx0, cy0, cw, ch = 12.0, 84.0, 486.0, 273.375
     pad_l = cx0 + 50.0
     pad_r = 510.0 - (cx0 + cw) + 16.0
-    pad_t = cy0 + 24.0
+    pad_t = cy0 + 22.0
     plot_w = 510.0 - pad_l - pad_r
-    plot_h = 212.0
+    plot_h = 204.0
     bot_y = pad_t + plot_h
     mid_y = pad_t + 0.5 * plot_h
 
@@ -390,9 +390,18 @@ def build_html(mode: str, pass_obj: dict, frame_obj: dict, jpg_b64: str) -> str:
         <text x="{pad_l - 6:.1f}" y="{mid_y + 3:.1f}" text-anchor="end" fill="{text_muted}" class="mono" font-size="9.5">{mid_dbm}</text>
         <text x="{pad_l - 6:.1f}" y="{bot_y:.1f}" text-anchor="end" fill="{text_muted}" class="mono" font-size="9.5">{min_dbm}</text>
 
-        <text x="{pad_l:.1f}" y="{cy0 + ch - 11:.1f}" text-anchor="start" fill="{text_muted}" class="mono" font-size="9.5">-500 ms</text>
-        <text x="{x_rf:.1f}" y="{cy0 + ch - 11:.1f}" text-anchor="middle" fill="{text_muted}" class="mono" font-size="9.5">0 ms</text>
-        <text x="{pad_l + plot_w:.1f}" y="{cy0 + ch - 11:.1f}" text-anchor="end" fill="{text_muted}" class="mono" font-size="9.5">+500 ms</text>
+        <text x="{pad_l:.1f}" y="{cy0 + ch - 8:.1f}" text-anchor="start" fill="{text_muted}" class="mono" font-size="9.5">-500 ms</text>
+        <text x="{x_rf:.1f}" y="{cy0 + ch - 8:.1f}" text-anchor="middle" fill="{text_muted}" class="mono" font-size="9.5">0 ms</text>
+        <text x="{pad_l + plot_w:.1f}" y="{cy0 + ch - 8:.1f}" text-anchor="end" fill="{text_muted}" class="mono" font-size="9.5">+500 ms</text>
+
+        <!-- Playhead <-> Drag Handle below X-Axis -->
+        <g transform="translate({x_cur:.1f}, {bot_y + 8.5:.1f})">
+          <line x1="0" y1="-8.5" x2="0" y2="-6.5" stroke="{play_stroke}" stroke-width="1.6"/>
+          <rect x="-12" y="-6.5" width="24" height="13" rx="6.5" fill="{'#182235' if is_dark else '#ffffff'}" stroke="{play_stroke}" stroke-width="1.35"/>
+          <line x1="-6.2" y1="0" x2="6.2" y2="0" stroke="{'#ffffff' if is_dark else '#181d27'}" stroke-width="1.35" stroke-linecap="round"/>
+          <polyline points="-3.6,-2.7 -6.6,0 -3.6,2.7" fill="none" stroke="{'#ffffff' if is_dark else '#181d27'}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="3.6,-2.7 6.6,0 3.6,2.7" fill="none" stroke="{'#ffffff' if is_dark else '#181d27'}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
 
         <path d="M 88,64 L 88,75 L {x_slope:.1f},75 L {x_slope:.1f},{y_slope - 4:.1f}" fill="none" stroke="{rf_color}" stroke-width="1.5"/>
         <circle cx="{x_slope:.1f}" cy="{y_slope - 4:.1f}" r="3" fill="{rf_color}"/>
@@ -423,11 +432,11 @@ def build_html(mode: str, pass_obj: dict, frame_obj: dict, jpg_b64: str) -> str:
         <text x="22" y="409" class="callout-sub">Gap between RF and Cam on one pass;</text>
         <text x="22" y="423" class="callout-sub">static offset cancels out across full laps.</text>
 
-        <path d="M {x_cur:.1f},{y_cur + 6:.1f} L {x_cur:.1f},367 L 384,367 L 384,376" fill="none" stroke="{leader_neutral}" stroke-width="1.4"/>
+        <path d="M {x_cur:.1f},{bot_y + 17:.1f} L {x_cur:.1f},367 L 384,367 L 384,376" fill="none" stroke="{leader_neutral}" stroke-width="1.4"/>
         <rect x="270" y="376" width="228" height="58" rx="7" class="callout-box"/>
-        <text x="280" y="394" class="callout-title">Playhead &amp; Video Window</text>
-        <text x="280" y="409" class="callout-sub">Solid cursor (+166.0 ms) tracks the active</text>
-        <text x="280" y="423" class="callout-sub">frame; green band is the 240 FPS clip.</text>
+        <text x="280" y="394" class="callout-title">Playhead Handle &amp; Video Window</text>
+        <text x="280" y="409" class="callout-sub">Drag the &harr; handle (+166.0 ms) to scrub</text>
+        <text x="280" y="423" class="callout-sub">frames; green band is the 240 FPS clip.</text>
       </svg>
     </div>
   </div>

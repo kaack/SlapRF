@@ -5593,6 +5593,8 @@ html.dark .doc-gc-svg-dot {
 .doc-gc-scrub-wrap {
   display: flex;
   flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .doc-gc-scrub-hit {
@@ -5602,6 +5604,8 @@ html.dark .doc-gc-svg-dot {
   align-items: center;
   cursor: pointer;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .doc-gc-scrub-rail {
@@ -5937,9 +5941,22 @@ html.dark .doc-gc-speed-option.is-active {
   opacity: 0.78;
 }
 
+.doc-gc-rssi-interactive {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .doc-gc-rssi-interactive svg {
   cursor: ew-resize;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.doc-gc-rssi-interactive svg text {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .doc-gc-trace-card {
@@ -5947,6 +5964,8 @@ html.dark .doc-gc-speed-option.is-active {
   border-radius: 8px;
   background-color: var(--doc-surface);
   border: 1px solid var(--doc-border);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .doc-gc-trace-legend {
@@ -6096,6 +6115,32 @@ html.dark .doc-gc-svg-cur-line {
 
 html.dark .doc-gc-svg-cur-dot {
   fill: #0c0e12;
+  stroke: #ffffff;
+}
+
+.doc-gc-svg-cur-handle {
+  cursor: ew-resize;
+}
+
+.doc-gc-svg-cur-pill {
+  fill: #ffffff;
+  stroke: #181d27;
+  stroke-width: 1.35;
+}
+
+html.dark .doc-gc-svg-cur-pill {
+  fill: #182235;
+  stroke: rgba(255, 255, 255, 0.9);
+}
+
+.doc-gc-svg-cur-arrow {
+  stroke: #181d27;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html.dark .doc-gc-svg-cur-arrow {
   stroke: #ffffff;
 }
 

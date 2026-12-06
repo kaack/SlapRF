@@ -27,7 +27,7 @@ Each pass in [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) pairs
 | **RSSI Curve (`dBm`)** | Not shown in video | Amber curve showing `5.8 GHz` signal strength (`dBm`) rising toward the gate and falling on exit. |
 | **RF Crossing (`0 ms`)** | Amber **RF** dot on the green 2D flight path, marking where the drone was when SlapRF recorded the pass. | Vertical dashed amber line labeled **RF** inside the graph, pinned to `0 ms` with an amber dot on the curve. |
 | **Visual Crossing (`Cam`)** | Bright **Gate Crossing Line** drawn across the gate opening where the green 2D flight path crosses the hoop. | Vertical dashed green line and green dot marking when the drone crossed the optical gate line (`+96.1 ms`). |
-| **Tracked Drone & Playhead** | Green bounding box tracking the drone at the active `240 FPS` video frame (`+166.0 ms`). | Solid vertical cursor and dot synced to the active video frame inside the green shaded `240 FPS` clip window. |
+| **Tracked Drone & Playhead** | Green bounding box tracking the drone at the active `240 FPS` video frame (`+166.0 ms`). | Solid vertical cursor and bottom `↔` drag handle synced to the active video frame inside the green `240 FPS` clip window. |
 
 ## Methodology
 

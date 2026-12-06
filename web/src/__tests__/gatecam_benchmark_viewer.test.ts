@@ -262,6 +262,13 @@ describe("GateCamBenchmarkViewer", () => {
       expect(host.querySelector(".doc-gc-svg-rssi-stop-top") !== null).toBe(true);
       // Gate crossing line uses a triangular polygon arrowhead (not a circle dot) for flight direction
       expect(host.querySelectorAll(".doc-gc-overlay-svg polygon").length).toBe(2);
+      // Playhead bottom <-> drag handle renders and pointerdown prevents text selection
+      const handleEl = host.querySelector<SVGGElement>("g[data-rssi-playhead-handle]");
+      expect(handleEl !== null).toBe(true);
+      const rssiSvg = host.querySelector<SVGSVGElement>(".doc-gc-rssi-interactive svg")!;
+      const downEv = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 120 });
+      rssiSvg.dispatchEvent(downEv);
+      expect(downEv.defaultPrevented).toBe(true);
 
       const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
       expect(playBtn !== null).toBe(true);
