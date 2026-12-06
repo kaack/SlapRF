@@ -947,11 +947,11 @@ func retainedKeyframeIndices(p *PassRecord) []int {
 			}
 		}
 	}
-	addSpan(p.CrossingFrameIdx, 3)
-	addSpan(p.AutoCrossingFrameIdx, 3)
-	addSpan(p.RFNearestFrameIdx, 1)
+	addSpan(p.CrossingFrameIdx, 24)
+	addSpan(p.AutoCrossingFrameIdx, 24)
+	addSpan(p.RFNearestFrameIdx, 4)
 	if p.ManualFrameIdx != nil {
-		addSpan(*p.ManualFrameIdx, 3)
+		addSpan(*p.ManualFrameIdx, 24)
 	}
 	out := make([]int, 0, len(seen))
 	for k := range seen {

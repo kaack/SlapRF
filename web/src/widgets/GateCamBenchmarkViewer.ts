@@ -464,7 +464,29 @@ export class GateCamBenchmarkViewer {
   private selectedPassId = 0;
   private selectedFramePos = 0;
   private showOverlay = true;
-  private playTimer: number | null = null;
+  private isPlaying = false;
+  private loopEnabled = true;
+  private playbackRate = 0.1;
+  private playRafId: number | null = null;
+  private lastPlayTs = 0;
+  private playCursorMs = 0;
+  private endHoldRemainingMs = 0;
+
+  // Live DVR DOM references for zero-thrash 60 FPS scrubbing and playback
+  private frameImgEl: HTMLImageElement | null = null;
+  private overlaySvgEl: SVGSVGElement | null = null;
+  private overlayBlobGroupEl: SVGGElement | null = null;
+  private hudTopEl: HTMLDivElement | null = null;
+  private playBtnEl: HTMLButtonElement | null = null;
+  private loopBtnEl: HTMLButtonElement | null = null;
+  private camCueBtnEl: HTMLButtonElement | null = null;
+  private rfCueBtnEl: HTMLButtonElement | null = null;
+  private speedBtns = new Map<number, HTMLButtonElement>();
+  private scrubberFillEl: HTMLDivElement | null = null;
+  private scrubberThumbEl: HTMLDivElement | null = null;
+  private scrubberCenterLblEl: HTMLSpanElement | null = null;
+  private rssiPlayheadLineEl: SVGLineElement | null = null;
+  private rssiRange: { minRel: number; maxRel: number; padL: number; plotW: number } | null = null;
 
   private cardEl!: HTMLDivElement;
   private bodyEl!: HTMLDivElement;
@@ -605,10 +627,129 @@ export class GateCamBenchmarkViewer {
   }
 
   private stopPlayback(): void {
-    if (this.playTimer !== null) {
-      window.clearInterval(this.playTimer);
-      this.playTimer = null;
+    this.isPlaying = false;
+    if (this.playRafId !== null) {
+      window.cancelAnimationFrame(this.playRafId);
+      this.playRafId = null;
     }
+    this.syncPlayButtonDOM();
+  }
+
+  private togglePlayback(): void {
+    const pass = this.currentPass();
+    const frames = pass?.frames || [];
+    if (frames.length <= 1) return;
+
+    if (this.isPlaying) {
+      this.stopPlayback();
+      return;
+    }
+
+    // If paused on the very last frame, restart from frame 0
+    if (this.selectedFramePos >= frames.length - 1) {
+      this.selectedFramePos = 0;
+      this.syncDVRFrameDOM();
+    }
+    this.isPlaying = true;
+    this.endHoldRemainingMs = 0;
+    this.playCursorMs = frames[this.selectedFramePos].relToRfMs;
+    this.lastPlayTs = performance.now();
+    this.syncPlayButtonDOM();
+    this.playRafId = window.requestAnimationFrame((ts) => this.onPlayTick(ts));
+  }
+
+  private onPlayTick(nowTs: number): void {
+    if (!this.isPlaying) return;
+    const pass = this.currentPass();
+    const frames = pass?.frames || [];
+    if (frames.length <= 1) {
+      this.stopPlayback();
+      return;
+    }
+
+    const dtWallMs = Math.min(80, Math.max(0, nowTs - this.lastPlayTs));
+    this.lastPlayTs = nowTs;
+
+    if (this.endHoldRemainingMs > 0) {
+      this.endHoldRemainingMs -= dtWallMs;
+      if (this.endHoldRemainingMs <= 0) {
+        this.selectedFramePos = 0;
+        this.playCursorMs = frames[0].relToRfMs;
+        this.syncDVRFrameDOM();
+      }
+      this.playRafId = window.requestAnimationFrame((ts) => this.onPlayTick(ts));
+      return;
+    }
+
+    const minMs = frames[0].relToRfMs;
+    const maxMs = frames[frames.length - 1].relToRfMs;
+    this.playCursorMs += dtWallMs * this.playbackRate;
+
+    if (this.playCursorMs >= maxMs) {
+      this.selectedFramePos = frames.length - 1;
+      this.syncDVRFrameDOM();
+      if (this.loopEnabled) {
+        this.endHoldRemainingMs = 240;
+        this.playRafId = window.requestAnimationFrame((ts) => this.onPlayTick(ts));
+      } else {
+        this.stopPlayback();
+      }
+      return;
+    }
+
+    // Advance to nearest frame at playCursorMs
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < frames.length; i++) {
+      const diff = Math.abs(frames[i].relToRfMs - this.playCursorMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx !== this.selectedFramePos && this.playCursorMs >= minMs) {
+      this.selectedFramePos = bestIdx;
+      this.syncDVRFrameDOM();
+    }
+
+    this.playRafId = window.requestAnimationFrame((ts) => this.onPlayTick(ts));
+  }
+
+  private syncPlayButtonDOM(): void {
+    if (!this.playBtnEl) return;
+    this.playBtnEl.classList.toggle("is-playing", this.isPlaying);
+    this.playBtnEl.innerHTML = this.isPlaying
+      ? `<svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="4.5" y="3.5" width="3.8" height="13" rx="1"/><rect x="11.7" y="3.5" width="3.8" height="13" rx="1"/></svg><span>Pause</span>`
+      : `<svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="5.5,3.5 16.5,10 5.5,16.5"/></svg><span>Play</span>`;
+  }
+
+  private scrubToFramePos(nextPos: number, pause = true): void {
+    const pass = this.currentPass();
+    const frames = pass?.frames || [];
+    if (frames.length === 0) return;
+    if (pause && this.isPlaying) {
+      this.stopPlayback();
+    }
+    const clamped = Math.max(0, Math.min(frames.length - 1, nextPos));
+    this.selectedFramePos = clamped;
+    this.playCursorMs = frames[clamped].relToRfMs;
+    this.syncDVRFrameDOM();
+  }
+
+  private scrubToRelMs(targetRelMs: number, pause = true): void {
+    const pass = this.currentPass();
+    const frames = pass?.frames || [];
+    if (frames.length === 0) return;
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < frames.length; i++) {
+      const diff = Math.abs(frames[i].relToRfMs - targetRelMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    this.scrubToFramePos(bestIdx, pause);
   }
 
   private async loadUrl(url: string): Promise<void> {
@@ -1069,25 +1210,52 @@ export class GateCamBenchmarkViewer {
 
     const frames = pass.frames || [];
     const safePos = Math.max(0, Math.min(frames.length - 1, this.selectedFramePos));
+    this.selectedFramePos = safePos;
     const curFrame: GateCamEvidenceFrame | undefined = frames[safePos];
+
+    // Pre-warm object URLs for smooth zero-flicker DVR playback
+    for (const fr of frames) {
+      if (fr.frameFile) this.getFrameObjectUrl(fr.frameFile);
+    }
 
     const grid = document.createElement("div");
     grid.className = "doc-gc-inspector-grid";
 
-    // Left Column: 120 FPS Frame Stage + Scrubber
+    // Left Column: High-Speed 120 FPS DVR Video Player
     const frameCol = document.createElement("div");
-    frameCol.className = "doc-gc-frame-col";
+    frameCol.className = "doc-gc-dvr-deck";
+    frameCol.tabIndex = 0;
+    frameCol.setAttribute("aria-label", "GateCam 120 FPS DVR video player");
+    frameCol.addEventListener("keydown", (e) => {
+      if (e.key === " ") {
+        e.preventDefault();
+        this.togglePlayback();
+      } else if (e.key === "ArrowLeft" || e.key === ",") {
+        e.preventDefault();
+        this.scrubToFramePos(this.selectedFramePos - 1, true);
+      } else if (e.key === "ArrowRight" || e.key === ".") {
+        e.preventDefault();
+        this.scrubToFramePos(this.selectedFramePos + 1, true);
+      }
+    });
 
     const viewport = document.createElement("div");
     viewport.className = "doc-gc-viewport";
+    viewport.title = "Click video to Play or Pause (Left/Right arrows step 1 frame)";
+    viewport.addEventListener("click", (e) => {
+      if ((e.target as HTMLElement).closest(".doc-gc-hud-toggle")) return;
+      this.togglePlayback();
+    });
 
     const imgPath = curFrame?.frameFile || pass.crossingThumbFile;
     const imgUrl = this.getFrameObjectUrl(imgPath);
+    this.frameImgEl = null;
     if (imgUrl) {
       const img = document.createElement("img");
       img.className = "doc-gc-frame-img";
       img.src = imgUrl;
       img.alt = `Pass #${pass.passId} ${pass.callsign} optical verification frame`;
+      this.frameImgEl = img;
       viewport.appendChild(img);
     } else {
       const empty = document.createElement("div");
@@ -1096,107 +1264,242 @@ export class GateCamBenchmarkViewer {
       viewport.appendChild(empty);
     }
 
-    if (this.showOverlay) {
-      viewport.appendChild(this.buildGateOverlaySVG(pass, curFrame));
-    }
+    this.overlaySvgEl = this.buildGateOverlaySVG(pass, curFrame);
+    this.overlaySvgEl.style.display = this.showOverlay ? "" : "none";
+    viewport.appendChild(this.overlaySvgEl);
 
     const hudTop = document.createElement("div");
     hudTop.className = "doc-gc-hud-top";
-    const relTxt = curFrame ? `${curFrame.relToRfMs >= 0 ? "+" : ""}${curFrame.relToRfMs.toFixed(2)} ms vs RF` : "";
-    hudTop.textContent = `Pass #${pass.passId} · ${pass.callsign} (${pass.frequencyMhz} MHz)${curFrame ? ` · Frame #${curFrame.index} (${relTxt})` : ""}`;
+    this.hudTopEl = hudTop;
     viewport.appendChild(hudTop);
+
+    const hudToggle = document.createElement("button");
+    hudToggle.type = "button";
+    hudToggle.className = "doc-gc-hud-toggle" + (this.showOverlay ? " is-active" : "");
+    hudToggle.textContent = this.showOverlay ? "Gate Overlay: ON" : "Gate Overlay: OFF";
+    hudToggle.title = "Show or hide the Gate Plane Line and OpenCV tracker box";
+    hudToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.showOverlay = !this.showOverlay;
+      hudToggle.classList.toggle("is-active", this.showOverlay);
+      hudToggle.textContent = this.showOverlay ? "Gate Overlay: ON" : "Gate Overlay: OFF";
+      if (this.overlaySvgEl) {
+        this.overlaySvgEl.style.display = this.showOverlay ? "" : "none";
+      }
+    });
+    viewport.appendChild(hudToggle);
 
     frameCol.appendChild(viewport);
 
-    // Scrubber Controls
+    // DVR Scrubber Timeline + Transport Bar
     if (frames.length > 0) {
-      const controls = document.createElement("div");
-      controls.className = "doc-gc-scrubber";
+      const playerControls = document.createElement("div");
+      playerControls.className = "doc-gc-dvr-controls";
+
+      // 1. Continuous Scrubber Track with Optical Crossing (Cam) and RF Trigger (RF) pins
+      const minMs = frames[0].relToRfMs;
+      const maxMs = frames[frames.length - 1].relToRfMs;
+      const spanMs = Math.max(0.001, maxMs - minMs);
+      const pctOfMs = (ms: number) =>
+        Math.max(0, Math.min(100, ((ms - minMs) / spanMs) * 100));
+
+      const scrubWrap = document.createElement("div");
+      scrubWrap.className = "doc-gc-scrub-wrap";
+
+      const trackHit = document.createElement("div");
+      trackHit.className = "doc-gc-scrub-hit";
+
+      const rail = document.createElement("div");
+      rail.className = "doc-gc-scrub-rail";
+
+      const fill = document.createElement("div");
+      fill.className = "doc-gc-scrub-fill";
+      this.scrubberFillEl = fill;
+      rail.appendChild(fill);
+
+      // Cam crossing marker on timeline
+      const camRelMs =
+        typeof pass.gateBiasMs === "number"
+          ? -pass.gateBiasMs
+          : frames.find((f) => f.index === pass.crossingFrameIdx)?.relToRfMs;
+      if (typeof camRelMs === "number" && camRelMs >= minMs && camRelMs <= maxMs) {
+        const camPin = document.createElement("div");
+        camPin.className = "doc-gc-scrub-pin is-cam";
+        camPin.style.left = `${pctOfMs(camRelMs).toFixed(2)}%`;
+        camPin.title = `Optical Gate Crossing (${camRelMs >= 0 ? "+" : ""}${camRelMs.toFixed(2)} ms vs RF)`;
+        rail.appendChild(camPin);
+      }
+
+      // RF trigger marker on timeline (0 ms)
+      if (0 >= minMs && 0 <= maxMs) {
+        const rfPin = document.createElement("div");
+        rfPin.className = "doc-gc-scrub-pin is-rf";
+        rfPin.style.left = `${pctOfMs(0).toFixed(2)}%`;
+        rfPin.title = "SlapRF Crossing Timestamp (0.00 ms)";
+        rail.appendChild(rfPin);
+      }
+
+      const thumb = document.createElement("div");
+      thumb.className = "doc-gc-scrub-thumb";
+      this.scrubberThumbEl = thumb;
+      rail.appendChild(thumb);
+
+      trackHit.appendChild(rail);
+
+      const scrubFromPointer = (clientX: number) => {
+        const rect = rail.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const targetMs = minMs + ratio * spanMs;
+        this.scrubToRelMs(targetMs, true);
+      };
+
+      let draggingScrub = false;
+      trackHit.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        draggingScrub = true;
+        trackHit.setPointerCapture(e.pointerId);
+        scrubFromPointer(e.clientX);
+      });
+      trackHit.addEventListener("pointermove", (e) => {
+        if (!draggingScrub) return;
+        scrubFromPointer(e.clientX);
+      });
+      const endScrub = (e: PointerEvent) => {
+        if (!draggingScrub) return;
+        draggingScrub = false;
+        try {
+          trackHit.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      };
+      trackHit.addEventListener("pointerup", endScrub);
+      trackHit.addEventListener("pointercancel", endScrub);
+
+      const timeRow = document.createElement("div");
+      timeRow.className = "doc-gc-scrub-times";
+      const leftTime = document.createElement("span");
+      leftTime.textContent = `${minMs >= 0 ? "+" : ""}${minMs.toFixed(0)} ms`;
+      const centerTime = document.createElement("span");
+      centerTime.className = "doc-gc-scrub-now";
+      this.scrubberCenterLblEl = centerTime;
+      const rightTime = document.createElement("span");
+      rightTime.textContent = `${maxMs >= 0 ? "+" : ""}${maxMs.toFixed(0)} ms`;
+      timeRow.append(leftTime, centerTime, rightTime);
+
+      scrubWrap.append(trackHit, timeRow);
+      playerControls.appendChild(scrubWrap);
+
+      // 2. DVR Transport Row: [Play/Pause | -1f | +1f | Loop]  [Cam | RF]  [Speed: 0.05x..1x]
+      const transportRow = document.createElement("div");
+      transportRow.className = "doc-gc-transport-row";
+
+      const leftTransport = document.createElement("div");
+      leftTransport.className = "doc-gc-transport-group";
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "doc-gc-play-btn";
+      playBtn.addEventListener("click", () => this.togglePlayback());
+      this.playBtnEl = playBtn;
+      this.syncPlayButtonDOM();
+
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "doc-gc-ctrl-btn";
+      prevBtn.title = `Step back 1 frame (-${(1000 / fps).toFixed(2)} ms)`;
+      prevBtn.textContent = "-1f";
+      prevBtn.addEventListener("click", () =>
+        this.scrubToFramePos(this.selectedFramePos - 1, true),
+      );
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "doc-gc-ctrl-btn";
+      nextBtn.title = `Step forward 1 frame (+${(1000 / fps).toFixed(2)} ms)`;
+      nextBtn.textContent = "+1f";
+      nextBtn.addEventListener("click", () =>
+        this.scrubToFramePos(this.selectedFramePos + 1, true),
+      );
+
+      const loopBtn = document.createElement("button");
+      loopBtn.type = "button";
+      loopBtn.className = "doc-gc-ctrl-btn" + (this.loopEnabled ? " is-active" : "");
+      loopBtn.title = "Loop clip playback";
+      loopBtn.textContent = "Loop";
+      loopBtn.addEventListener("click", () => {
+        this.loopEnabled = !this.loopEnabled;
+        loopBtn.classList.toggle("is-active", this.loopEnabled);
+      });
+      this.loopBtnEl = loopBtn;
+
+      leftTransport.append(playBtn, prevBtn, nextBtn, loopBtn);
+
+      // Cue Bookmark Buttons
+      const cueGroup = document.createElement("div");
+      cueGroup.className = "doc-gc-transport-group";
 
       const camPos = frames.findIndex((f) => f.index === pass.crossingFrameIdx);
+      this.camCueBtnEl = null;
+      if (camPos >= 0) {
+        const camBtn = document.createElement("button");
+        camBtn.type = "button";
+        camBtn.className = "doc-gc-cue-btn is-cam";
+        camBtn.innerHTML = `<i class="doc-gc-cue-dot is-cam"></i><span>Cam Crossing</span>`;
+        camBtn.title = "Jump to optical Gate Plane Line crossing frame";
+        camBtn.addEventListener("click", () => this.scrubToFramePos(camPos, true));
+        this.camCueBtnEl = camBtn;
+        cueGroup.appendChild(camBtn);
+      }
+
       const rfPos =
         typeof pass.rfNearestFrameIdx === "number"
           ? frames.findIndex((f) => f.index === pass.rfNearestFrameIdx)
           : -1;
-
-      const addCtrlBtn = (label: string, active: boolean, onClick: () => void) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "doc-gc-ctrl-btn" + (active ? " is-active" : "");
-        b.textContent = label;
-        b.addEventListener("click", onClick);
-        controls.appendChild(b);
-      };
-
-      if (camPos >= 0) {
-        addCtrlBtn("@Cam", safePos === camPos, () => {
-          this.stopPlayback();
-          this.selectedFramePos = camPos;
-          this.render();
-        });
-      }
-      addCtrlBtn("-1 Fr", false, () => {
-        this.stopPlayback();
-        this.selectedFramePos = Math.max(0, safePos - 1);
-        this.render();
-      });
-      addCtrlBtn(this.playTimer !== null ? "Pause" : "0.1x Loop", this.playTimer !== null, () => {
-        if (this.playTimer !== null) {
-          this.stopPlayback();
-          this.render();
-        } else {
-          this.playTimer = window.setInterval(() => {
-            const p = this.currentPass();
-            const len = p?.frames?.length || 0;
-            if (len === 0) {
-              this.stopPlayback();
-              return;
-            }
-            this.selectedFramePos = (this.selectedFramePos + 1) % len;
-            this.render();
-          }, 180);
-          this.render();
-        }
-      });
-      addCtrlBtn("+1 Fr", false, () => {
-        this.stopPlayback();
-        this.selectedFramePos = Math.min(frames.length - 1, safePos + 1);
-        this.render();
-      });
+      this.rfCueBtnEl = null;
       if (rfPos >= 0) {
-        addCtrlBtn("@RF", safePos === rfPos, () => {
-          this.stopPlayback();
-          this.selectedFramePos = rfPos;
-          this.render();
-        });
+        const rfBtn = document.createElement("button");
+        rfBtn.type = "button";
+        rfBtn.className = "doc-gc-cue-btn is-rf";
+        rfBtn.innerHTML = `<i class="doc-gc-cue-dot is-rf"></i><span>RF Trigger</span>`;
+        rfBtn.title = "Jump to frame nearest SlapRF crossing timestamp (0 ms)";
+        rfBtn.addEventListener("click", () => this.scrubToFramePos(rfPos, true));
+        this.rfCueBtnEl = rfBtn;
+        cueGroup.appendChild(rfBtn);
       }
-      addCtrlBtn("HUD", this.showOverlay, () => {
-        this.showOverlay = !this.showOverlay;
-        this.render();
-      });
-      frameCol.appendChild(controls);
 
-      const strip = document.createElement("div");
-      strip.className = "doc-gc-frame-strip";
-      frames.forEach((fr, idx) => {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        const delta = fr.index - pass.crossingFrameIdx;
-        const isCam = fr.index === pass.crossingFrameIdx;
-        chip.className =
-          "doc-gc-frame-chip" +
-          (idx === safePos ? " is-active" : "") +
-          (isCam ? " is-cam" : "");
-        chip.textContent = isCam ? "0 (@Cam)" : `${delta > 0 ? "+" : ""}${delta}`;
-        chip.title = `Frame #${fr.index}: ${fr.relToRfMs >= 0 ? "+" : ""}${fr.relToRfMs.toFixed(2)} ms vs RF, d=${fr.signedDistPx.toFixed(1)} px`;
-        chip.addEventListener("click", () => {
-          this.stopPlayback();
-          this.selectedFramePos = idx;
-          this.render();
+      // Playback Speed Selector
+      const speedGroup = document.createElement("div");
+      speedGroup.className = "doc-gc-speed-group";
+      const speedLbl = document.createElement("span");
+      speedLbl.className = "doc-gc-speed-lbl";
+      speedLbl.textContent = "Speed";
+      const speedSeg = document.createElement("div");
+      speedSeg.className = "doc-gc-seg";
+      this.speedBtns.clear();
+      for (const rate of [0.05, 0.1, 0.25, 0.5, 1]) {
+        const sb = document.createElement("button");
+        sb.type = "button";
+        sb.className =
+          "doc-gc-seg-btn is-compact" + (this.playbackRate === rate ? " is-active" : "");
+        sb.textContent = `${rate}x`;
+        sb.title =
+          rate === 1
+            ? "Real-time speed (1x)"
+            : `${Math.round(1 / rate)}x slow-motion (${rate}x)`;
+        sb.addEventListener("click", () => {
+          this.playbackRate = rate;
+          this.speedBtns.forEach((btn, r) => btn.classList.toggle("is-active", r === rate));
         });
-        strip.appendChild(chip);
-      });
-      frameCol.appendChild(strip);
+        this.speedBtns.set(rate, sb);
+        speedSeg.appendChild(sb);
+      }
+      speedGroup.append(speedLbl, speedSeg);
+
+      transportRow.append(leftTransport, cueGroup, speedGroup);
+      playerControls.appendChild(transportRow);
+      frameCol.appendChild(playerControls);
     }
 
     // Right Column: Synchronized RSSI Trace + Pass Metrics
@@ -1209,7 +1512,87 @@ export class GateCamBenchmarkViewer {
 
     grid.append(frameCol, traceCol);
     wrap.appendChild(grid);
+    this.syncDVRFrameDOM();
     return wrap;
+  }
+
+  private syncDVRFrameDOM(): void {
+    const pass = this.currentPass();
+    if (!pass) return;
+    const frames = pass.frames || [];
+    const safePos = Math.max(0, Math.min(frames.length - 1, this.selectedFramePos));
+    const curFrame: GateCamEvidenceFrame | undefined = frames[safePos];
+
+    if (this.frameImgEl && curFrame?.frameFile) {
+      const nextUrl = this.getFrameObjectUrl(curFrame.frameFile);
+      if (nextUrl && this.frameImgEl.src !== nextUrl) {
+        this.frameImgEl.src = nextUrl;
+      }
+    }
+
+    if (this.overlayBlobGroupEl) {
+      const W = curFrame?.frameWidth || this.bundle?.report.camInfo?.frameWidth || 640;
+      const H = curFrame?.frameHeight || this.bundle?.report.camInfo?.frameHeight || 360;
+      this.overlayBlobGroupEl.innerHTML = this.renderOverlayBlobMarkup(curFrame, W, H);
+    }
+
+    if (this.hudTopEl) {
+      const lapLbl = pass.lapNumber ? `Lap ${pass.lapNumber}` : "Start Pass";
+      const frameLbl =
+        frames.length > 0 ? ` · Frame ${safePos + 1} / ${frames.length}` : "";
+      this.hudTopEl.textContent = `Pass #${pass.passId} (${lapLbl}) · ${pass.callsign}${frameLbl}`;
+    }
+
+    if (frames.length > 0 && curFrame) {
+      const minMs = frames[0].relToRfMs;
+      const maxMs = frames[frames.length - 1].relToRfMs;
+      const spanMs = Math.max(0.001, maxMs - minMs);
+      const pct = Math.max(0, Math.min(100, ((curFrame.relToRfMs - minMs) / spanMs) * 100));
+      if (this.scrubberFillEl) {
+        this.scrubberFillEl.style.width = `${pct.toFixed(2)}%`;
+      }
+      if (this.scrubberThumbEl) {
+        this.scrubberThumbEl.style.left = `${pct.toFixed(2)}%`;
+      }
+      if (this.scrubberCenterLblEl) {
+        const sign = curFrame.relToRfMs >= 0 ? "+" : "";
+        this.scrubberCenterLblEl.textContent = `${sign}${curFrame.relToRfMs.toFixed(2)} ms vs RF  ·  Frame ${safePos + 1}/${frames.length}`;
+      }
+      if (this.camCueBtnEl) {
+        this.camCueBtnEl.classList.toggle("is-active", curFrame.index === pass.crossingFrameIdx);
+      }
+      if (this.rfCueBtnEl && typeof pass.rfNearestFrameIdx === "number") {
+        this.rfCueBtnEl.classList.toggle("is-active", curFrame.index === pass.rfNearestFrameIdx);
+      }
+    }
+
+    if (this.rssiPlayheadLineEl && this.rssiRange && curFrame) {
+      const { minRel, maxRel, padL, plotW } = this.rssiRange;
+      const x =
+        padL + ((curFrame.relToRfMs - minRel) / Math.max(1, maxRel - minRel)) * plotW;
+      const xClamped = Math.max(padL, Math.min(padL + plotW, x));
+      this.rssiPlayheadLineEl.setAttribute("x1", xClamped.toFixed(1));
+      this.rssiPlayheadLineEl.setAttribute("x2", xClamped.toFixed(1));
+    }
+  }
+
+  private renderOverlayBlobMarkup(
+    frame: GateCamEvidenceFrame | undefined,
+    W: number,
+    H: number,
+  ): string {
+    if (!frame?.hasBlob) return "";
+    const bx = frame.blobBoxX * W;
+    const by = frame.blobBoxY * H;
+    const bw = Math.max(12, frame.blobBoxW * W);
+    const bh = Math.max(10, frame.blobBoxH * H);
+    const cx = frame.blobCx * W;
+    const cy = frame.blobCy * H;
+    return `
+      <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="2"/>
+      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="#facc15"/>
+      <text x="${(bx + bw + 6).toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="#f8fafc" font-size="11" font-family="JetBrains Mono, monospace" paint-order="stroke" stroke="#0f172a" stroke-width="3">d=${frame.signedDistPx >= 0 ? "+" : ""}${frame.signedDistPx.toFixed(1)} px</text>
+    `;
   }
 
   private buildGateOverlaySVG(
@@ -1246,21 +1629,6 @@ export class GateCamBenchmarkViewer {
     const arrX = midX + nx * 28;
     const arrY = midY + ny * 28;
 
-    let blobMarkup = "";
-    if (frame?.hasBlob) {
-      const bx = frame.blobBoxX * W;
-      const by = frame.blobBoxY * H;
-      const bw = Math.max(12, frame.blobBoxW * W);
-      const bh = Math.max(10, frame.blobBoxH * H);
-      const cx = frame.blobCx * W;
-      const cy = frame.blobCy * H;
-      blobMarkup = `
-        <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="2"/>
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="#facc15"/>
-        <text x="${(bx + bw + 6).toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="#f8fafc" font-size="11" font-family="JetBrains Mono, monospace" paint-order="stroke" stroke="#0f172a" stroke-width="3">d=${frame.signedDistPx >= 0 ? "+" : ""}${frame.signedDistPx.toFixed(1)} px</text>
-      `;
-    }
-
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -1270,8 +1638,9 @@ export class GateCamBenchmarkViewer {
       <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.4"/>
       <line x1="${midX.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${arrX.toFixed(1)}" y2="${arrY.toFixed(1)}" stroke="#d4ff3a" stroke-width="2"/>
       <circle cx="${arrX.toFixed(1)}" cy="${arrY.toFixed(1)}" r="3" fill="#d4ff3a"/>
-      ${blobMarkup}
+      <g data-overlay-blob="1">${this.renderOverlayBlobMarkup(frame, W, H)}</g>
     `;
+    this.overlayBlobGroupEl = svg.querySelector("g[data-overlay-blob]");
     return svg;
   }
 
@@ -1285,7 +1654,7 @@ export class GateCamBenchmarkViewer {
 
     const head = document.createElement("div");
     head.className = "doc-gc-trace-head";
-    head.innerHTML = `<span class="doc-gc-panel-title">5.8 GHz RSSI vs. Optical Crossing</span><span class="doc-gc-trace-legend"><i class="is-cam"></i>t_Cam <i class="is-rf"></i>t_RF <i class="is-frame"></i>Frame</span>`;
+    head.innerHTML = `<span class="doc-gc-panel-title">5.8 GHz RSSI vs. Optical Crossing</span><span class="doc-gc-trace-legend"><i class="is-cam"></i>Cam <i class="is-rf"></i>RF <i class="is-frame"></i>Playhead</span>`;
     box.appendChild(head);
 
     const trace = pass.rssiTrace || [];
@@ -1304,6 +1673,8 @@ export class GateCamBenchmarkViewer {
       minRel = Math.min(-120, trace[0].relMs);
       maxRel = Math.max(120, trace[trace.length - 1].relMs);
     }
+    this.rssiRange = { minRel, maxRel, padL, plotW };
+
     let minDbm = -102;
     let maxDbm = -32;
     if (trace.length > 0) {
@@ -1324,7 +1695,7 @@ export class GateCamBenchmarkViewer {
     const xRF = xOf(0);
     const camRelMs = typeof pass.gateBiasMs === "number" ? -pass.gateBiasMs : null;
     const xCam = camRelMs !== null ? xOf(camRelMs) : null;
-    const xCur = curFrame ? xOf(curFrame.relToRfMs) : null;
+    const xCur = curFrame ? xOf(curFrame.relToRfMs) : xRF;
 
     let threshMarkup = "";
     if (prov.enterThresholdDbm && prov.enterThresholdDbm >= minDbm && prov.enterThresholdDbm <= maxDbm) {
@@ -1333,20 +1704,54 @@ export class GateCamBenchmarkViewer {
     }
 
     const svgWrap = document.createElement("div");
-    svgWrap.className = "doc-gc-svg-wrap";
+    svgWrap.className = "doc-gc-svg-wrap doc-gc-rssi-interactive";
+    svgWrap.title = "Click or drag along the RSSI curve to scrub video frames";
     svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Synchronized RSSI and camera crossing timeline">
       <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
       ${threshMarkup}
       ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
       ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cam-line"/>` : ""}
       <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
-      ${xCur !== null ? `<line x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>` : ""}
+      <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
       <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
       <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${Math.round(minRel)} ms</text>
-      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms (t_RF)</text>
+      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms (RF)</text>
       <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">+${Math.round(maxRel)} ms</text>
     </svg>`;
+
+    const svgEl = svgWrap.querySelector("svg")!;
+    this.rssiPlayheadLineEl = svgEl.querySelector("line[data-rssi-playhead]");
+
+    let draggingChart = false;
+    const scrubChart = (clientX: number) => {
+      const rect = svgEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const svgX = ((clientX - rect.left) / rect.width) * W;
+      const ratio = Math.max(0, Math.min(1, (svgX - padL) / plotW));
+      const ms = minRel + ratio * (maxRel - minRel);
+      this.scrubToRelMs(ms, true);
+    };
+    svgEl.addEventListener("pointerdown", (e) => {
+      draggingChart = true;
+      svgEl.setPointerCapture(e.pointerId);
+      scrubChart(e.clientX);
+    });
+    svgEl.addEventListener("pointermove", (e) => {
+      if (draggingChart) scrubChart(e.clientX);
+    });
+    const stopChartDrag = (e: PointerEvent) => {
+      if (!draggingChart) return;
+      draggingChart = false;
+      try {
+        svgEl.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+    svgEl.addEventListener("pointerup", stopChartDrag);
+    svgEl.addEventListener("pointercancel", stopChartDrag);
+
     box.appendChild(svgWrap);
     return box;
   }

@@ -137,7 +137,7 @@ func (s *SimCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]Frame
 	midGateX := p1x + 0.48*segLen*tx
 	midGateY := p1y + 0.48*segLen*ty
 
-	speedPxPerSec := 2400.0 // ~20 px/frame @ 120 fps
+	speedPxPerSec := 1680.0 // ~14 px/frame @ 120 fps -> ~44 visible frames across 640px frame
 
 	var out []FrameObservation
 	idx := 0
@@ -151,7 +151,8 @@ func (s *SimCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]Frame
 		cxPx := midGateX + distPx*nx
 		cyPx := midGateY + distPx*ny
 
-		visible := cxPx >= 12 && cxPx <= w-12 && cyPx >= 12 && cyPx <= h-12 && math.Abs(distPx) <= 135
+		inFrame := cxPx >= 12 && cxPx <= w-12 && cyPx >= 12 && cyPx <= h-12
+		inROI := inFrame && math.Abs(distPx) <= 150
 		obs := FrameObservation{
 			Index:                idx,
 			SensorTimestampNs:    tStartNs,
@@ -160,7 +161,7 @@ func (s *SimCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]Frame
 			FrameWidth:           w,
 			FrameHeight:          h,
 		}
-		if visible {
+		if inROI {
 			obs.HasBlob = true
 			obs.BlobCX = round4(cxPx / w)
 			obs.BlobCY = round4(cyPx / h)
@@ -173,8 +174,8 @@ func (s *SimCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]Frame
 			obs.FlowVX = round2(stepPx * nx)
 			obs.FlowVY = round2(stepPx * ny)
 		}
-		obs.JPEG = renderSimGateScene(w, h, req.Gate, cxPx, cyPx, visible)
-		obs.MaskJPEG = renderSimMaskScene(w, h, cxPx, cyPx, visible)
+		obs.JPEG = renderSimGateScene(w, h, req.Gate, cxPx, cyPx, inFrame)
+		obs.MaskJPEG = renderSimMaskScene(w, h, cxPx, cyPx, inROI)
 		out = append(out, obs)
 		idx++
 	}

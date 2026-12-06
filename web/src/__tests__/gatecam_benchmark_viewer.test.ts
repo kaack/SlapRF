@@ -241,7 +241,15 @@ describe("GateCamBenchmarkViewer", () => {
       expect(host.textContent || "").toContain("SIMULATED WALKTHROUGH");
       expect(host.textContent || "").toContain("SHA-256 verified (3 files)");
       expect(host.textContent || "").toContain("-0.60 ms");
-      expect(host.textContent || "").toContain("FAERRY");
+
+      // Verify DVR player controls (Play/Pause, speed selector, cue buttons)
+      const playBtn = host.querySelector<HTMLButtonElement>(".doc-gc-play-btn");
+      expect(playBtn !== null).toBe(true);
+      expect(playBtn!.textContent || "").toContain("Play");
+      const speedBtns = Array.from(host.querySelectorAll<HTMLButtonElement>(".doc-gc-speed-group .doc-gc-seg-btn"));
+      expect(speedBtns.map((b) => b.textContent)).toEqual(["0.05x", "0.1x", "0.25x", "0.5x", "1x"]);
+      speedBtns[4].click(); // Select 1x
+      expect(speedBtns[4].classList.contains("is-active")).toBe(true);
     } finally {
       host.remove();
     }
