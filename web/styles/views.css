@@ -23992,6 +23992,7 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   }
 
   .practice-mobile-review-wrap .practice-review-table thead th {

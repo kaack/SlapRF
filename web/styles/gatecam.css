@@ -33,21 +33,6 @@ html.is-gatecam-underlay .view-gatecam {
   width: 100%;
 }
 
-@media (max-width: 900px) {
-  .gatecam-page-topbar {
-    display: flex !important;
-    width: calc(100% + 28px);
-    margin: -4px -14px 8px;
-    justify-content: stretch;
-  }
-
-  .gatecam-page-topbar .rc-topleft-bar {
-    width: 100%;
-    margin: 0;
-    justify-content: stretch;
-  }
-}
-
 .gc-insp-strip-title {
   display: inline-flex;
   align-items: center;
@@ -70,9 +55,125 @@ html.is-gatecam-underlay .view-gatecam {
 }
 
 @media (max-width: 900px) {
+  html:has(.app.is-mobile-subpage .view-gatecam:not([hidden])),
+  body:has(.app.is-mobile-subpage .view-gatecam:not([hidden])) {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .app.is-mobile-subpage:has(.view-gatecam:not([hidden])),
+  .app.is-mobile-subpage:has(.view-gatecam:not([hidden])) > .main {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app.is-mobile-subpage:has(.view-gatecam:not([hidden])) .outlet {
+    flex: 1 1 0;
+    min-height: 0;
+    padding-top: 0;
+    padding-left: 0;
+    padding-right: 0;
+    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app.is-mobile-subpage .view-gatecam:not([hidden]) {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gatecam-page {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gatecam-page-topbar {
+    display: flex !important;
+    flex: 0 0 auto;
+    width: 100%;
+    margin: 4px 0 2px;
+    justify-content: stretch;
+  }
+
+  .gatecam-page-topbar .rc-topleft-bar {
+    width: 100%;
+    margin: 0;
+    justify-content: stretch;
+  }
+
   .gatecam-stack {
-    padding: 2px 0 calc(40px + env(safe-area-inset-bottom, 0px));
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 6px 14px 4px;
     gap: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gatecam-page[data-gc-subtab="live"] .gc-live-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .gatecam-page[data-gc-subtab="live"] .gc-vf-card {
+    flex: 0 0 auto;
+  }
+
+  .gatecam-page[data-gc-subtab="live"] .gc-side-card,
+  .gatecam-page[data-gc-subtab="passes"] .gc-side-card {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gatecam-page[data-gc-subtab="live"] .gc-card-head,
+  .gatecam-page[data-gc-subtab="passes"] .gc-card-head {
+    flex: 0 0 auto;
+  }
+
+  .gatecam-page[data-gc-subtab="live"] .gc-pass-list,
+  .gatecam-page[data-gc-subtab="passes"] .gc-pass-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    padding-bottom: 4px;
+  }
+
+  .gatecam-page[data-gc-subtab="review"] .gatecam-stack,
+  .gatecam-page[data-gc-subtab="stats"] .gatecam-stack,
+  .gatecam-page[data-gc-subtab="settings"] .gatecam-stack {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -419,6 +520,8 @@ html.is-gatecam-underlay #gc-live-stage {
   gap: 7px;
   max-height: 460px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .gc-pass-card {

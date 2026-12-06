@@ -1412,7 +1412,7 @@ export class GateCamView extends Component {
 
   private render(): void {
     if (!this.state) {
-      this.el.innerHTML = `<div class="gatecam-page"><div class="gatecam-stack"><div class="gc-empty">Loading GateCam…</div></div></div>`;
+      this.el.innerHTML = `<div class="gatecam-page" data-gc-subtab="${this.subTab}"><div class="gatecam-stack"><div class="gc-empty">Loading GateCam…</div></div></div>`;
       return;
     }
     const st = this.state;
@@ -1508,7 +1508,7 @@ export class GateCamView extends Component {
 
           <div class="gc-side-card">
             <div class="gc-card-head">
-              <h3>Recent Passes</h3>
+              <h3>Recent Passes${st.passes.length > 0 ? ` (${st.passes.length})` : ""}</h3>
               ${
                 st.passes.length > 0
                   ? `<button type="button" class="btn btn-sm" data-gc-act="clear-passes">Clear All</button>`
@@ -1518,7 +1518,7 @@ export class GateCamView extends Component {
             ${
               st.passes.length === 0
                 ? `<div class="gc-empty">Drag the yellow gate line over your start gate and fly a pass — GateCam captures high-speed video + 50 Hz RF automatically.</div>`
-                : `<div class="gc-pass-list">${st.passes.slice(0, 8).map((p) => this.renderPassCard(p)).join("")}</div>`
+                : `<div class="gc-pass-list">${st.passes.map((p) => this.renderPassCard(p)).join("")}</div>`
             }
           </div>
         </div>
@@ -1606,7 +1606,16 @@ export class GateCamView extends Component {
       `;
     }
 
-    this.el.innerHTML = `<div class="gatecam-page">${topBarHtml}<div class="gatecam-stack">${bodyHtml}</div></div>`;
+    const prevSubTab = this.el.querySelector<HTMLElement>(".gatecam-page")?.dataset.gcSubtab;
+    const prevPassScroll =
+      prevSubTab === this.subTab
+        ? this.el.querySelector<HTMLElement>(".gc-pass-list")?.scrollTop ?? 0
+        : 0;
+    this.el.innerHTML = `<div class="gatecam-page" data-gc-subtab="${this.subTab}">${topBarHtml}<div class="gatecam-stack">${bodyHtml}</div></div>`;
+    if (prevPassScroll > 0) {
+      const nextList = this.el.querySelector<HTMLElement>(".gc-pass-list");
+      if (nextList) nextList.scrollTop = prevPassScroll;
+    }
     this.syncPreviewPollingAndUnderlay();
   }
 

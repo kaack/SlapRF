@@ -165,7 +165,11 @@ export class TopBar extends Component {
   private handleGlobalScroll = (e: Event): void => {
     const target = e.target;
     if (!target) return;
-    if (this.router.route === "races" && getRacesTopBarContext().tab !== "directory") {
+    if (
+      this.router.route === "gatecam" ||
+      (this.router.route === "races" && getRacesTopBarContext().tab !== "directory") ||
+      (this.router.route === "practice" && getPracticeTopBarContext().tab === "session")
+    ) {
       if (this.mobileCollapsed) {
         this.setMobileCollapsed(false);
       }
@@ -184,7 +188,7 @@ export class TopBar extends Component {
     } else if (target instanceof HTMLElement) {
       if (
         target.closest(
-          ".sidebar, .topbar, .custom-select-popover, .mgp-page-backdrop, .lap-editor-backdrop, .lap-ed-table-wrap, .table-scroll, .rc-panel-body, .rc-mobile-laps-scroll, [data-mre-carousel], [data-mre-stepper], [data-rc-topleft-track], .races-page:not(.is-configure-page) .races-page-stack, .practice-mobile-analytics-wrap, .practice-mobile-review-wrap, .practice-mobile-ai-wrap"
+          ".sidebar, .topbar, .custom-select-popover, .mgp-page-backdrop, .lap-editor-backdrop, .lap-ed-table-wrap, .table-scroll, .rc-panel-body, .rc-mobile-laps-scroll, .gc-pass-list, .gatecam-stack, [data-mre-carousel], [data-mre-stepper], [data-rc-topleft-track], .races-page:not(.is-configure-page) .races-page-stack, .practice-mobile-analytics-wrap, .practice-mobile-review-wrap, .practice-mobile-ai-wrap"
         )
       ) {
         return;
@@ -451,6 +455,9 @@ export class TopBar extends Component {
     const aScope = rawAnalyticsScope ? this.store.resolveAnalyticsScope(rawAnalyticsScope) : null;
     const inAnalyticsScope = inAnalytics && (aTopCtx.mode === "scope" || Boolean(aScope));
     const isSubPage = inRaceWorkspace || inPracticeWorkspace || inAnalyticsScope || inTutorialWatch || inGateCam;
+    if (isSubPage && this.mobileCollapsed) {
+      this.setMobileCollapsed(false);
+    }
     const scopePopoverCounts =
       inAnalytics && this.scopeMenuOpen
         ? `${this.store.practiceSessions.map((s) => `${s.sessionId}:${s.name}:${s.active ? 1 : 0}:${s.laps.length}`).join("|")}::${this.store.races.map((r) => `${r.raceId ?? ""}:${r.config.eventName}:${r.lifecycle ?? ""}`).join("|")}`
