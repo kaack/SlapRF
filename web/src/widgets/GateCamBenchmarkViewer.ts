@@ -538,6 +538,10 @@ export class GateCamBenchmarkViewer {
 
   private cardEl!: HTMLDivElement;
   private titleEl!: HTMLSpanElement;
+  private crumbPickerEl!: HTMLDivElement;
+  private crumbTriggerEl!: HTMLButtonElement;
+  private crumbMenuEl!: HTMLDivElement;
+  private datasetMenuBtns: HTMLButtonElement[] = [];
   private bodyEl!: HTMLDivElement;
   private dlLinkEl!: HTMLAnchorElement;
 
@@ -558,36 +562,19 @@ export class GateCamBenchmarkViewer {
       cfg.datasets && cfg.datasets.length > 0 ? cfg.datasets[initialIdx].src : cfg.bundleUrl;
     const initialLabel =
       cfg.datasets && cfg.datasets.length > 0 ? cfg.datasets[initialIdx].label : cfg.title;
-    this.buildShell(initialLabel);
+    this.buildShell(initialLabel, initialIdx);
     if (this.activeUrl) {
       void this.loadUrl(this.activeUrl);
     }
   }
 
-  private buildShell(datasetTitle: string): void {
+  private buildShell(datasetTitle: string, initialIdx = 0): void {
     this.host.classList.add("doc-gatecam-viewer", "not-prose");
 
     this.cardEl = document.createElement("div");
     this.cardEl.className = "doc-gc-card";
 
-    // Header bar
-    const header = document.createElement("div");
-    header.className = "doc-gc-header";
-
-    const titleWrap = document.createElement("div");
-    titleWrap.className = "doc-gc-title-wrap";
-    const icon = document.createElement("span");
-    icon.className = "doc-gc-icon";
-    icon.innerHTML = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="10" r="2.8" cy="10"/><path d="M10 4.5v-1.5M6 15.5l-1 2M14 15.5l1 2"/></svg>`;
-    const titleEl = document.createElement("span");
-    titleEl.className = "doc-gc-title";
-    titleEl.textContent = datasetTitle;
-    this.titleEl = titleEl;
-    titleWrap.append(icon, titleEl);
-
-    const actions = document.createElement("div");
-    actions.className = "doc-gc-actions";
-
+    // File input + top-level actions (mounted into the page breadcrumb bar)
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.accept = ".zip,application/zip";
@@ -612,8 +599,138 @@ export class GateCamBenchmarkViewer {
     this.dlLinkEl.setAttribute("download", "");
     this.dlLinkEl.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg><span>Download .zip</span>`;
 
+    const actions = document.createElement("div");
+    actions.className = "doc-gc-actions";
     actions.append(fileInput, openBtn, this.dlLinkEl);
-    header.append(titleWrap, actions);
+
+    // Dataset selector dropdown segment for the breadcrumb: `... > GateCam Inspector > [ Dataset ▾ ]`
+    const pickerWrap = document.createElement("div");
+    pickerWrap.className = "doc-gc-crumb-picker";
+    this.crumbPickerEl = pickerWrap;
+
+    const triggerBtn = document.createElement("button");
+    triggerBtn.type = "button";
+    triggerBtn.className = "doc-gc-crumb-trigger";
+    triggerBtn.setAttribute("aria-haspopup", "listbox");
+    triggerBtn.setAttribute("aria-expanded", "false");
+    triggerBtn.title = "Switch verification dataset";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "doc-gc-crumb-label";
+    titleEl.textContent = datasetTitle;
+    this.titleEl = titleEl;
+
+    const chevronSpan = document.createElement("span");
+    chevronSpan.className = "doc-gc-crumb-caret";
+    chevronSpan.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>`;
+    triggerBtn.append(titleEl, chevronSpan);
+    this.crumbTriggerEl = triggerBtn;
+
+    const crumbMenu = document.createElement("div");
+    crumbMenu.className = "doc-gc-crumb-menu";
+    crumbMenu.setAttribute("role", "listbox");
+    crumbMenu.hidden = true;
+    this.crumbMenuEl = crumbMenu;
+
+    const closeCrumbMenu = () => {
+      crumbMenu.hidden = true;
+      triggerBtn.setAttribute("aria-expanded", "false");
+    };
+
+    this.datasetMenuBtns = [];
+    const datasets = this.cfg.datasets || [];
+    datasets.forEach((ds, idx) => {
+      const opt = document.createElement("button");
+      opt.type = "button";
+      opt.setAttribute("role", "option");
+      opt.className = "doc-gc-crumb-opt" + (idx === initialIdx ? " is-active" : "");
+      opt.innerHTML = `<span class="doc-gc-crumb-opt-name">${escapeHtml(ds.label)}</span><svg class="doc-gc-crumb-check" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>`;
+      opt.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeCrumbMenu();
+        this.stopPlayback();
+        this.clearLocalBlob();
+        this.titleEl.textContent = ds.label;
+        this.datasetMenuBtns.forEach((b, j) => b.classList.toggle("is-active", j === idx));
+        if (typeof window !== "undefined" && window.history?.replaceState) {
+          const fname = ds.src.split("/").pop() || "";
+          const nextUrl = new URL(window.location.href);
+          if (idx === 0) {
+            nextUrl.searchParams.delete("bundle");
+          } else if (fname) {
+            nextUrl.searchParams.set("bundle", fname);
+          }
+          window.history.replaceState(null, "", nextUrl.toString());
+        }
+        void this.loadUrl(ds.src);
+      });
+      this.datasetMenuBtns.push(opt);
+      crumbMenu.appendChild(opt);
+    });
+
+    if (datasets.length > 0) {
+      const sep = document.createElement("div");
+      sep.className = "doc-gc-crumb-sep";
+      crumbMenu.appendChild(sep);
+    }
+    const localOpt = document.createElement("button");
+    localOpt.type = "button";
+    localOpt.className = "doc-gc-crumb-opt is-local";
+    localOpt.innerHTML = `<span class="doc-gc-crumb-opt-name">Inspect Local .zip…</span>`;
+    localOpt.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeCrumbMenu();
+      fileInput.click();
+    });
+    crumbMenu.appendChild(localOpt);
+
+    triggerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const nextOpen = crumbMenu.hidden;
+      crumbMenu.hidden = !nextOpen;
+      triggerBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    });
+
+    pickerWrap.append(triggerBtn, crumbMenu);
+
+    const sepSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    sepSvg.setAttribute("class", "doc-gc-crumb-arrow");
+    sepSvg.setAttribute("viewBox", "0 0 24 24");
+    sepSvg.setAttribute("fill", "none");
+    sepSvg.setAttribute("stroke", "currentColor");
+    sepSvg.setAttribute("stroke-width", "2");
+    sepSvg.setAttribute("aria-hidden", "true");
+    sepSvg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>`;
+
+    // Attach directly into Hextra's page breadcrumb row if present; otherwise render standalone bar
+    const mainEl = this.host.closest("main#content");
+    const pageCrumbRow = mainEl?.querySelector<HTMLElement>(":scope > div:first-child") ?? null;
+    let standaloneTopBar: HTMLDivElement | null = null;
+
+    if (pageCrumbRow && !pageCrumbRow.classList.contains("content")) {
+      pageCrumbRow.classList.add("doc-gc-breadcrumb-bar", "not-prose");
+      const trail = document.createElement("div");
+      trail.className = "doc-gc-crumb-trail";
+      while (pageCrumbRow.firstChild) {
+        const node = pageCrumbRow.firstChild;
+        if (node instanceof HTMLElement) {
+          node.classList.remove("hx:font-medium", "hx:text-gray-700", "hx:dark:text-gray-100");
+        }
+        trail.appendChild(node);
+      }
+      trail.append(sepSvg, pickerWrap);
+      pageCrumbRow.append(trail, actions);
+    } else {
+      standaloneTopBar = document.createElement("div");
+      standaloneTopBar.className = "doc-gc-breadcrumb-bar is-standalone not-prose";
+      const trail = document.createElement("div");
+      trail.className = "doc-gc-crumb-trail";
+      const rootSpan = document.createElement("span");
+      rootSpan.className = "doc-gc-crumb-ancestor";
+      rootSpan.textContent = this.cfg.title;
+      trail.append(rootSpan, sepSvg, pickerWrap);
+      standaloneTopBar.append(trail, actions);
+    }
 
     this.bodyEl = document.createElement("div");
     this.bodyEl.className = "doc-gc-body";
@@ -645,17 +762,25 @@ export class GateCamBenchmarkViewer {
     });
 
     document.addEventListener("click", (e) => {
+      const target = e.target as Node;
+      if (this.crumbMenuEl && !this.crumbMenuEl.hidden && !this.crumbPickerEl.contains(target)) {
+        closeCrumbMenu();
+      }
       const openMenus = this.cardEl.querySelectorAll<HTMLElement>(".doc-gc-speed-menu:not([hidden])");
       openMenus.forEach((menu) => {
-        if (!menu.parentElement?.contains(e.target as Node)) {
+        if (!menu.parentElement?.contains(target)) {
           menu.hidden = true;
           menu.parentElement?.querySelector(".doc-gc-speed-trigger")?.setAttribute("aria-expanded", "false");
         }
       });
     });
 
-    this.cardEl.append(header, this.bodyEl);
-    this.host.replaceChildren(this.cardEl);
+    this.cardEl.appendChild(this.bodyEl);
+    if (standaloneTopBar) {
+      this.host.replaceChildren(standaloneTopBar, this.cardEl);
+    } else {
+      this.host.replaceChildren(this.cardEl);
+    }
   }
 
   private clearLocalBlob(): void {
@@ -840,6 +965,7 @@ export class GateCamBenchmarkViewer {
     this.stopPlayback();
     this.clearLocalBlob();
     this.titleEl.textContent = file.name;
+    this.datasetMenuBtns.forEach((b) => b.classList.remove("is-active"));
     const setSub = this.showLoadingState(
       "Loading dataset",
       `Reading ${file.name} and verifying SHA-256 manifest…`,
