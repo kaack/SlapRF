@@ -958,27 +958,7 @@ export class AppStore {
     if (this.hasPracticeSessions) {
       const sess = this.selectedPracticeSession;
       if (!sess) return [];
-      return sess.pilots.map((sp) => {
-        const base = this._pilots.find((p) => p.slotIndex === sp.slotIndex);
-        return {
-          slotIndex: sp.slotIndex,
-          callsign: base?.callsign || sp.callsign,
-          phoneticName: base?.phoneticName ?? sp.phoneticName ?? "",
-          enabled: true,
-          band: sp.band || base?.band || 1,
-          channel: sp.channel,
-          frequencyMhz: sp.frequencyMhz || base?.frequencyMhz || 0,
-          enterThreshold: base?.enterThreshold ?? -58,
-          exitThreshold: base?.exitThreshold ?? -66,
-          laprfThreshold: base?.laprfThreshold ?? 800,
-          rhEnterThreshold: base?.rhEnterThreshold ?? 95,
-          rhExitThreshold: base?.rhExitThreshold ?? 70,
-          attenuationGain: base?.attenuationGain ?? 59,
-          color: base?.color || sp.color || "#38bdf8",
-          mgpPilotId: base?.mgpPilotId,
-          mgpUserName: base?.mgpUserName,
-        };
-      });
+      return this.sessionEffectiveEnabledPilots(sess);
     }
     return this._pilots.filter((p) => p.enabled);
   }
@@ -1623,6 +1603,101 @@ export class AppStore {
     this.emit("selection");
   }
 
+  public canonicalPracticeSessionPilots(
+    sess: PracticeSession | null | undefined
+  ): PracticeSession["pilots"] {
+    if (!sess) return [];
+    const base = Array.isArray(sess.pilots) ? sess.pilots.slice() : [];
+    const knownSlots = new Set<number>();
+    for (const sp of base) {
+      if (sp.slotIndex > 0) knownSlots.add(sp.slotIndex);
+    }
+    const nameBySlot = new Map<number, string>();
+    const freqBySlot = new Map<number, number>();
+    const orderedMissing: number[] = [];
+    const note = (slot: number, callsign?: string, freq?: number) => {
+      if (!(slot > 0) || knownSlots.has(slot)) return;
+      if (!nameBySlot.has(slot)) {
+        orderedMissing.push(slot);
+        nameBySlot.set(slot, (callsign || "").trim());
+      } else if (!nameBySlot.get(slot) && (callsign || "").trim()) {
+        nameBySlot.set(slot, (callsign || "").trim());
+      }
+      if (freq && freq > 0 && !freqBySlot.has(slot)) {
+        freqBySlot.set(slot, freq);
+      }
+    };
+    for (const l of sess.laps ?? []) {
+      note(l.slotIndex, l.callsign, 0);
+    }
+    for (const c of sess.crossings ?? []) {
+      note(c.slotIndex, c.callsign, c.frequencyMhz);
+    }
+    for (const slot of orderedMissing) {
+      base.push({
+        slotIndex: slot,
+        callsign: nameBySlot.get(slot) || `Pilot ${slot}`,
+        color: "#38bdf8",
+        band: 1,
+        channel: 0,
+        frequencyMhz: freqBySlot.get(slot) || 0,
+      });
+    }
+    return base;
+  }
+
+  private findMatchingGlobalPilot(
+    sp: PracticeSession["pilots"][number],
+    isSessionActive: boolean
+  ): PilotSlot | undefined {
+    const bySlot = this._pilots.find((p) => p.slotIndex === sp.slotIndex);
+    if (isSessionActive) {
+      return bySlot;
+    }
+    const spName = (sp.callsign || "").trim().toLowerCase();
+    if (bySlot && (!spName || bySlot.callsign.trim().toLowerCase() === spName)) {
+      return bySlot;
+    }
+    if (spName) {
+      return this._pilots.find((p) => p.callsign.trim().toLowerCase() === spName);
+    }
+    return undefined;
+  }
+
+  private toSessionPilotSlot(
+    sp: PracticeSession["pilots"][number],
+    isSessionActive: boolean
+  ): PilotSlot {
+    const base = this.findMatchingGlobalPilot(sp, isSessionActive);
+    const callsign = isSessionActive
+      ? base?.callsign || sp.callsign || `Pilot ${sp.slotIndex}`
+      : sp.callsign || base?.callsign || `Pilot ${sp.slotIndex}`;
+    return {
+      slotIndex: sp.slotIndex,
+      callsign,
+      phoneticName: (isSessionActive ? base?.phoneticName : sp.phoneticName) ?? sp.phoneticName ?? base?.phoneticName ?? "",
+      enabled: true,
+      band: sp.band || base?.band || 1,
+      channel: sp.channel,
+      frequencyMhz: sp.frequencyMhz || base?.frequencyMhz || 0,
+      enterThreshold: base?.enterThreshold ?? -58,
+      exitThreshold: base?.exitThreshold ?? -66,
+      laprfThreshold: base?.laprfThreshold ?? 800,
+      rhEnterThreshold: base?.rhEnterThreshold ?? 95,
+      rhExitThreshold: base?.rhExitThreshold ?? 70,
+      attenuationGain: base?.attenuationGain ?? 59,
+      color: (isSessionActive ? base?.color || sp.color : sp.color || base?.color) || "#38bdf8",
+      mgpPilotId: base?.mgpPilotId,
+      mgpUserName: base?.mgpUserName,
+    };
+  }
+
+  private sessionEffectiveEnabledPilots(sess: PracticeSession | null | undefined): PilotSlot[] {
+    if (!sess) return [];
+    const sessPilots = this.canonicalPracticeSessionPilots(sess);
+    return sessPilots.map((sp) => this.toSessionPilotSlot(sp, Boolean(sess.active)));
+  }
+
   private buildPracticeSessionPilotsResolver(
     getSession: () => PracticeSession | null | undefined
   ): () => PilotSlot[] {
@@ -1636,36 +1711,40 @@ export class AppStore {
       }
       cachedBaseRef = this._pilots;
       cachedSessRef = sess;
-      if (!sess || !Array.isArray(sess.pilots) || sess.pilots.length === 0) {
+      if (!sess) {
         cachedReviewPilots = this._pilots;
         return cachedReviewPilots;
       }
-      const existingSlots = new Set<number>();
+      const sessPilots = this.canonicalPracticeSessionPilots(sess);
+      if (sessPilots.length === 0) {
+        cachedReviewPilots = this._pilots;
+        return cachedReviewPilots;
+      }
+      const isAct = Boolean(sess.active);
+      const sessBySlot = new Map<number, PracticeSession["pilots"][number]>();
+      for (const sp of sessPilots) {
+        if (sp.slotIndex > 0) sessBySlot.set(sp.slotIndex, sp);
+      }
+      const out: PilotSlot[] = [];
+      const seenSlots = new Set<number>();
       for (let i = 0; i < this._pilots.length; i++) {
-        existingSlots.add(this._pilots[i].slotIndex);
+        const gp = this._pilots[i];
+        const sp = sessBySlot.get(gp.slotIndex);
+        if (!isAct && sp) {
+          // Historical session: preserve the session's recorded callsign/channel at this slot position
+          // even if `gp.slotIndex` was later renamed or reassigned in the global pilot list!
+          out.push(this.toSessionPilotSlot(sp, false));
+        } else {
+          out.push(gp);
+        }
+        seenSlots.add(gp.slotIndex);
       }
-      const missing: PilotSlot[] = [];
-      for (const sp of sess.pilots) {
-        if (existingSlots.has(sp.slotIndex)) continue;
-        existingSlots.add(sp.slotIndex);
-        missing.push({
-          slotIndex: sp.slotIndex,
-          callsign: sp.callsign || `Pilot ${sp.slotIndex}`,
-          phoneticName: sp.phoneticName ?? "",
-          enabled: true,
-          band: sp.band || 1,
-          channel: sp.channel,
-          frequencyMhz: sp.frequencyMhz || 0,
-          enterThreshold: -58,
-          exitThreshold: -66,
-          laprfThreshold: 800,
-          rhEnterThreshold: 95,
-          rhExitThreshold: 70,
-          attenuationGain: 59,
-          color: sp.color || "#38bdf8",
-        });
+      for (const sp of sessPilots) {
+        if (seenSlots.has(sp.slotIndex)) continue;
+        seenSlots.add(sp.slotIndex);
+        out.push(this.toSessionPilotSlot(sp, isAct));
       }
-      cachedReviewPilots = missing.length > 0 ? this._pilots.concat(missing) : this._pilots;
+      cachedReviewPilots = out;
       return cachedReviewPilots;
     };
   }
@@ -1728,29 +1807,7 @@ export class AppStore {
       summaries: () => getSession()?.summaries ?? [],
       pilots: () => resolveReviewPilots(),
       pilot: (slotIndex: number) => resolveReviewPilots().find((p) => p.slotIndex === slotIndex),
-      enabledPilots: () => {
-        const sess = getSession();
-        if (!sess) return [];
-        return sess.pilots.map((sp) => {
-          const base = this._pilots.find((p) => p.slotIndex === sp.slotIndex);
-          return {
-            slotIndex: sp.slotIndex,
-            callsign: base?.callsign || sp.callsign,
-            phoneticName: base?.phoneticName ?? sp.phoneticName ?? "",
-            enabled: true,
-            band: sp.band || base?.band || 1,
-            channel: sp.channel,
-            frequencyMhz: sp.frequencyMhz || base?.frequencyMhz || 0,
-            enterThreshold: base?.enterThreshold ?? -58,
-            exitThreshold: base?.exitThreshold ?? -66,
-            laprfThreshold: base?.laprfThreshold ?? 800,
-            rhEnterThreshold: base?.rhEnterThreshold ?? 95,
-            rhExitThreshold: base?.rhExitThreshold ?? 70,
-            attenuationGain: base?.attenuationGain ?? 59,
-            color: base?.color || sp.color || "#38bdf8",
-          };
-        });
-      },
+      enabledPilots: () => this.sessionEffectiveEnabledPilots(getSession()),
       historyFor: (gateId: number) => {
         const sess = getSession();
         if (!sess) return [];

@@ -24,19 +24,33 @@ const (
 	recSlotMap  uint8 = 0x01
 	recFullTs   uint8 = 0x02
 	recDeltaTs  uint8 = 0x03
+	recPilotMap uint8 = 0x04
 
 	maxActiveSlotsPerRecord = 16
+	maxCallsignRecordBytes  = 64
 	defaultMaxTotalBytes    = 256 << 20 // 256 MB (~28 hours of 4-timer telemetry)
 )
 
+// PilotDescriptor records the self-describing pilot callsign and RF channel alongside
+// `Sample.SlotIndices` inside `.rfbin` (`recPilotMap = 0x04`) so historical session traces remain
+// viewable by pilot name + channel regardless of later changes to the global pilot roster.
+type PilotDescriptor struct {
+	SlotIndex    uint8       `json:"slotIndex"`
+	Band         domain.Band `json:"band"`
+	Channel      uint8       `json:"channel"`
+	FrequencyMHz uint16      `json:"frequencyMhz"`
+	Callsign     string      `json:"callsign"`
+}
+
 // Sample is a compact multi-slot raw RSSI observation for one gate timer inside a session trace.
 type Sample struct {
-	GateID        uint8     `json:"gateId"`
-	SeqNum        uint32    `json:"seqNum"`
-	TimestampUs   uint64    `json:"timestampUs"`
-	NoiseFloorDbm float32   `json:"noiseFloorDbm"`
-	SlotIndices   []uint8   `json:"slotIndices"` // 1-based PilotSlot.SlotIndex values
-	RSSIDbm       []float32 `json:"rssiDbm"`     // raw RSSI corresponding to SlotIndices
+	GateID        uint8             `json:"gateId"`
+	SeqNum        uint32            `json:"seqNum"`
+	TimestampUs   uint64            `json:"timestampUs"`
+	NoiseFloorDbm float32           `json:"noiseFloorDbm"`
+	SlotIndices   []uint8           `json:"slotIndices"`      // 1-based PilotSlot.SlotIndex values
+	Pilots        []PilotDescriptor `json:"pilots,omitempty"` // optional self-describing pilot metadata parallel to SlotIndices
+	RSSIDbm       []float32         `json:"rssiDbm"`          // raw RSSI corresponding to SlotIndices
 }
 
 // Summary describes the stored size and duration of a session's `.rfbin` trace.
@@ -109,10 +123,35 @@ func slotsEqual(a, b []uint8) bool {
 	return true
 }
 
-// streamEncoder maintains stateful slot-map and delta-timestamp compression for one `.rfbin` stream.
+func pilotsEqual(a, b []PilotDescriptor) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && (s[cut]&0xC0) == 0x80 {
+		cut--
+	}
+	return s[:cut]
+}
+
+// streamEncoder maintains stateful slot-map, pilot-map, and delta-timestamp compression for one `.rfbin` stream.
 type streamEncoder struct {
 	wroteHeader bool
 	curSlots    []uint8
+	curPilots   []PilotDescriptor
 	hasPrevTs   bool
 	prevTsUs    uint64
 	sampleCount int
@@ -147,6 +186,40 @@ func (e *streamEncoder) encodeSample(w io.Writer, s Sample) error {
 			return err
 		}
 		e.curSlots = append(e.curSlots[:0], slots...)
+		if len(s.Pilots) < count {
+			e.curPilots = e.curPilots[:0]
+		}
+	}
+
+	if len(s.Pilots) >= count {
+		pilots := make([]PilotDescriptor, count)
+		for i := 0; i < count; i++ {
+			p := s.Pilots[i]
+			p.SlotIndex = slots[i]
+			p.Callsign = truncateUTF8Bytes(p.Callsign, maxCallsignRecordBytes)
+			if p.FrequencyMHz == 0 && p.Channel > 0 {
+				band := p.Band
+				if band == 0 {
+					band = domain.BandRaceband
+				}
+				p.FrequencyMHz = domain.FrequencyForBandChannel(band, p.Channel)
+			}
+			pilots[i] = p
+		}
+		if !pilotsEqual(e.curPilots, pilots) {
+			rec := make([]byte, 0, 2+count*20)
+			rec = append(rec, recPilotMap, uint8(count))
+			for _, p := range pilots {
+				var fq [2]byte
+				binary.LittleEndian.PutUint16(fq[:], p.FrequencyMHz)
+				rec = append(rec, p.SlotIndex, uint8(p.Band), p.Channel, fq[0], fq[1], uint8(len(p.Callsign)))
+				rec = append(rec, p.Callsign...)
+			}
+			if _, err := w.Write(rec); err != nil {
+				return err
+			}
+			e.curPilots = append(e.curPilots[:0], pilots...)
+		}
 	}
 
 	useDelta := false
@@ -235,6 +308,7 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 
 	r := bytes.NewReader(raw[len(magicHeader):])
 	var curSlots []uint8
+	var curPilots []PilotDescriptor
 	var prevTsUs uint64
 	var seqEpoch map[uint8]uint32
 	prevSeqLo := make(map[uint8]uint8)
@@ -269,6 +343,49 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 				return out, nil
 			}
 			curSlots = slots
+			if len(curPilots) != cnt {
+				curPilots = nil
+			}
+
+		case recPilotMap:
+			cntByte, err := r.ReadByte()
+			if err != nil {
+				return out, nil
+			}
+			cnt := int(cntByte)
+			if cnt == 0 || cnt > maxActiveSlotsPerRecord {
+				return out, fmt.Errorf("invalid pilot map count %d in .rfbin", cnt)
+			}
+			pilots := make([]PilotDescriptor, cnt)
+			for i := 0; i < cnt; i++ {
+				var fixed [6]byte
+				if _, err := io.ReadFull(r, fixed[:]); err != nil {
+					return out, nil
+				}
+				nameLen := int(fixed[5])
+				if nameLen > maxCallsignRecordBytes {
+					return out, fmt.Errorf("invalid pilot callsign length %d in .rfbin", nameLen)
+				}
+				var name string
+				if nameLen > 0 {
+					nb := hdr[:nameLen]
+					if nameLen > len(hdr) {
+						nb = make([]byte, nameLen)
+					}
+					if _, err := io.ReadFull(r, nb); err != nil {
+						return out, nil
+					}
+					name = string(nb)
+				}
+				pilots[i] = PilotDescriptor{
+					SlotIndex:    fixed[0],
+					Band:         domain.Band(fixed[1]),
+					Channel:      fixed[2],
+					FrequencyMHz: binary.LittleEndian.Uint16(fixed[3:5]),
+					Callsign:     name,
+				}
+			}
+			curPilots = pilots
 
 		case recFullTs:
 			if len(curSlots) == 0 {
@@ -302,12 +419,17 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 			seenGate[gateID] = true
 			prevSeqLo[gateID] = seqLo
 			slotsView := curSlots[:len(curSlots):len(curSlots)]
+			var pilotsView []PilotDescriptor
+			if len(curPilots) == len(curSlots) {
+				pilotsView = curPilots[:len(curPilots):len(curPilots)]
+			}
 			out = append(out, Sample{
 				GateID:        gateID,
 				SeqNum:        seqEpoch[gateID] + uint32(seqLo),
 				TimestampUs:   tsUs,
 				NoiseFloorDbm: nf,
 				SlotIndices:   slotsView,
+				Pilots:        pilotsView,
 				RSSIDbm:       rssis,
 			})
 
@@ -344,12 +466,17 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 			seenGate[gateID] = true
 			prevSeqLo[gateID] = seqLo
 			slotsView := curSlots[:len(curSlots):len(curSlots)]
+			var pilotsView []PilotDescriptor
+			if len(curPilots) == len(curSlots) {
+				pilotsView = curPilots[:len(curPilots):len(curPilots)]
+			}
 			out = append(out, Sample{
 				GateID:        gateID,
 				SeqNum:        seqEpoch[gateID] + uint32(seqLo),
 				TimestampUs:   tsUs,
 				NoiseFloorDbm: nf,
 				SlotIndices:   slotsView,
+				Pilots:        pilotsView,
 				RSSIDbm:       rssis,
 			})
 
@@ -360,6 +487,33 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 	return out, nil
 }
 
+// ExtractTracePilots returns the deduplicated `PilotDescriptor` entries recorded inside `samples`
+// in first-seen order.
+func ExtractTracePilots(samples []Sample) []PilotDescriptor {
+	var out []PilotDescriptor
+	seen := make(map[string]bool)
+	var lastSlice *PilotDescriptor
+	for i := range samples {
+		ps := samples[i].Pilots
+		if len(ps) == 0 {
+			continue
+		}
+		if &ps[0] == lastSlice {
+			continue
+		}
+		lastSlice = &ps[0]
+		for _, p := range ps {
+			key := fmt.Sprintf("%s|%d|%d|%d|%d", strings.ToLower(strings.TrimSpace(p.Callsign)), p.Band, p.Channel, p.FrequencyMHz, p.SlotIndex)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // ToTelemetryFrames expands compact `Sample` records back into full `domain.TimerTelemetryFrame`
 // items using default `slotIdx - 1` array positions.
 func ToTelemetryFrames(samples []Sample) []domain.TimerTelemetryFrame {
@@ -367,27 +521,44 @@ func ToTelemetryFrames(samples []Sample) []domain.TimerTelemetryFrame {
 }
 
 // ToTelemetryFramesWithSlotMap expands compact `Sample` records back into full
-// `domain.TimerTelemetryFrame` items, placing each pilot's RSSI at `slotToPos[slotIdx]` so saved
-// `.rfbin` traces match `Engine.IngestTelemetryFrame` and `PilotRssiChart` (`store.pilots.indexOf`)
-// even when earlier pilots were deleted and remaining pilots have `SlotIndex > pos + 1`.
+// `domain.TimerTelemetryFrame` items, placing each pilot's RSSI at `slotToPos[slotIdx]`.
 func ToTelemetryFramesWithSlotMap(samples []Sample, slotToPos map[uint8]int) []domain.TimerTelemetryFrame {
+	if slotToPos == nil {
+		return ToTelemetryFramesWithResolver(samples, nil)
+	}
+	return ToTelemetryFramesWithResolver(samples, func(slotIdx uint8, _ *PilotDescriptor) int {
+		if pos, ok := slotToPos[slotIdx]; ok {
+			return pos
+		}
+		return -1
+	})
+}
+
+// ToTelemetryFramesWithResolver expands compact `Sample` records back into full
+// `domain.TimerTelemetryFrame` items using `resolve(slotIdx, desc)` to map each recorded pilot
+// (by callsign + channel/frequency or slot index) onto a `0 .. MaxPilotPoolSize-1` `RSSI` slot.
+func ToTelemetryFramesWithResolver(
+	samples []Sample,
+	resolve func(slotIdx uint8, desc *PilotDescriptor) int,
+) []domain.TimerTelemetryFrame {
 	out := make([]domain.TimerTelemetryFrame, len(samples))
 	for i, s := range samples {
 		var rssi [domain.MaxPilotPoolSize]float32
 		for j := range rssi {
 			rssi[j] = -127.0
 		}
+		hasPilots := len(s.Pilots) >= len(s.SlotIndices)
 		for k, slotIdx := range s.SlotIndices {
 			if k >= len(s.RSSIDbm) || slotIdx < 1 {
 				continue
 			}
 			pos := int(slotIdx) - 1
-			if slotToPos != nil {
-				mapped, ok := slotToPos[slotIdx]
-				if !ok {
-					continue
+			if resolve != nil {
+				var desc *PilotDescriptor
+				if hasPilots {
+					desc = &s.Pilots[k]
 				}
-				pos = mapped
+				pos = resolve(slotIdx, desc)
 			}
 			if pos >= 0 && pos < domain.MaxPilotPoolSize {
 				rssi[pos] = s.RSSIDbm[k]

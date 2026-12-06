@@ -3,6 +3,8 @@ package tracestore
 import (
 	"math"
 	"testing"
+
+	"slaprf/internal/domain"
 )
 
 func TestFileAndMemoryStoreRoundTripAndTruncatedTailRecovery(t *testing.T) {
@@ -88,5 +90,68 @@ func TestFileAndMemoryStoreRoundTripAndTruncatedTailRecovery(t *testing.T) {
 				t.Fatalf("expected 300 intact samples before truncated tail, got %d", len(truncated))
 			}
 		})
+	}
+}
+
+func TestPilotDescriptorRecordRoundTripAndResolver(t *testing.T) {
+	ms := NewMemoryStore()
+	defer ms.Close()
+
+	sid := "session-pilot-meta"
+	pOneEye := PilotDescriptor{
+		SlotIndex:    9,
+		Band:         domain.BandRaceband,
+		Channel:      7,
+		FrequencyMHz: 5880,
+		Callsign:     "OneEye",
+	}
+	pWingman := PilotDescriptor{
+		SlotIndex:    12,
+		Band:         domain.BandRaceband,
+		Channel:      3,
+		FrequencyMHz: 5732,
+		Callsign:     "Wingman",
+	}
+
+	for i := 0; i < 50; i++ {
+		ms.Append(sid, Sample{
+			GateID:        1,
+			SeqNum:        uint32(i),
+			TimestampUs:   uint64(1_000_000 + i*20_000),
+			NoiseFloorDbm: -91.0,
+			SlotIndices:   []uint8{9, 12},
+			Pilots:        []PilotDescriptor{pOneEye, pWingman},
+			RSSIDbm:       []float32{-42.5, -61.0},
+		})
+	}
+	raw, err := ms.ReadRawBytes(sid)
+	if err != nil {
+		t.Fatalf("ReadRawBytes: %v", err)
+	}
+	// Self-describing pilot metadata is written once (not repeated on every 20 ms sample).
+	if len(raw) > 850 {
+		t.Fatalf("expected compact .rfbin without per-sample callsign bloat, got %d bytes", len(raw))
+	}
+
+	decoded, err := ms.ReadSession(sid)
+	if err != nil || len(decoded) != 50 {
+		t.Fatalf("ReadSession: len=%d err=%v", len(decoded), err)
+	}
+	pilots := ExtractTracePilots(decoded)
+	if len(pilots) != 2 || pilots[0].Callsign != "OneEye" || pilots[0].Channel != 7 || pilots[1].Callsign != "Wingman" {
+		t.Fatalf("unexpected ExtractTracePilots: %+v", pilots)
+	}
+
+	frames := ToTelemetryFramesWithResolver(decoded[:1], func(_ uint8, desc *PilotDescriptor) int {
+		if desc != nil && desc.Callsign == "OneEye" && desc.FrequencyMHz == 5880 {
+			return 0
+		}
+		if desc != nil && desc.Callsign == "Wingman" && desc.FrequencyMHz == 5732 {
+			return 1
+		}
+		return -1
+	})
+	if len(frames) != 1 || math.Abs(float64(frames[0].RSSI[0] - -42.5)) > 0.06 || math.Abs(float64(frames[0].RSSI[1] - -61.0)) > 0.06 {
+		t.Fatalf("unexpected resolved RSSI values: rssi[0]=%.2f rssi[1]=%.2f", frames[0].RSSI[0], frames[0].RSSI[1])
 	}
 }

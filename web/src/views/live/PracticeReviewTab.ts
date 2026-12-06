@@ -43,23 +43,25 @@ export class PracticeReviewTab extends Component {
   }
 
   private resolveActivePilotSlot(sess: PracticeSession): number {
+    const pilots = this.store.canonicalPracticeSessionPilots(sess);
     if (
       this.store.liveFocus !== null &&
-      sess.pilots.some((p) => p.slotIndex === this.store.liveFocus)
+      pilots.some((p) => p.slotIndex === this.store.liveFocus)
     ) {
       this.selectedSlot = this.store.liveFocus;
       return this.selectedSlot;
     }
-    if (sess.pilots.some((p) => p.slotIndex === this.selectedSlot)) {
+    if (pilots.some((p) => p.slotIndex === this.selectedSlot)) {
       return this.selectedSlot;
     }
-    this.selectedSlot = sess.pilots[0]?.slotIndex ?? 1;
+    this.selectedSlot = pilots[0]?.slotIndex ?? 1;
     return this.selectedSlot;
   }
 
   private computeSig(sess: PracticeSession | undefined): string {
     if (!sess) return "none";
     const slot = this.resolveActivePilotSlot(sess);
+    const pilots = this.store.canonicalPracticeSessionPilots(sess);
     const gateCount = this.store.practiceSessionNodes(sess).nodes.length;
     const lapsSig = (sess.laps ?? [])
       .filter((l) => l.slotIndex === slot)
@@ -68,7 +70,7 @@ export class PracticeReviewTab extends Component {
           `${l.lapId}:${l.lapNumber}:${l.lapTimeSec}:${(l.sectors ?? []).length}:${l.invalidated ? 1 : 0}:${l.isBestLap ? 1 : 0}`
       )
       .join(",");
-    const pilotsSig = (sess.pilots ?? [])
+    const pilotsSig = pilots
       .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}`)
       .join("|");
     const breaksSig = (sess.breaks ?? [])
@@ -89,8 +91,9 @@ export class PracticeReviewTab extends Component {
       return;
     }
 
+    const pilots = this.store.canonicalPracticeSessionPilots(sess);
     const slot = this.resolveActivePilotSlot(sess);
-    const pilot = sess.pilots.find((p) => p.slotIndex === slot);
+    const pilot = pilots.find((p) => p.slotIndex === slot);
     const callsign = pilot?.callsign || `Pilot ${slot}`;
     const pilotLaps: LapRecord[] = (sess.laps ?? [])
       .filter((l) => l.slotIndex === slot)

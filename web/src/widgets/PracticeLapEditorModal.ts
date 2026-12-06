@@ -71,11 +71,12 @@ export function openPracticeLapEditorModal(
       : rootApi;
 
   let selectedPilotSlot = initialPilotSlotIndex;
+  const initSessionPilots = rootStore.canonicalPracticeSessionPilots(initSess);
   if (
-    initSess.pilots.length > 0 &&
-    !initSess.pilots.some((p) => p.slotIndex === selectedPilotSlot)
+    initSessionPilots.length > 0 &&
+    !initSessionPilots.some((p) => p.slotIndex === selectedPilotSlot)
   ) {
-    selectedPilotSlot = initSess.pilots[0].slotIndex;
+    selectedPilotSlot = initSessionPilots[0].slotIndex;
   }
 
   const getPilotLaps = (sess: PracticeSession): LapRecord[] =>
@@ -308,8 +309,10 @@ export function openPracticeLapEditorModal(
     const sess = getSession();
     if (!sess) return;
     const bounds = computeLapBounds(sess);
-    const pilotInfo = sess.pilots.find((p) => p.slotIndex === selectedPilotSlot);
-    const rootPilot = rootStore.pilot(selectedPilotSlot);
+    const pilotInfo = rootStore
+      .canonicalPracticeSessionPilots(sess)
+      .find((p) => p.slotIndex === selectedPilotSlot);
+    const rootPilot = reviewStore.pilot(selectedPilotSlot);
     const callsign = pilotInfo?.callsign || rootPilot?.callsign || `Pilot ${selectedPilotSlot}`;
     const chLabel = pilotInfo
       ? formatBandChannelShort(pilotInfo.band, pilotInfo.channel)

@@ -39,8 +39,24 @@ func (s *Server) handleGetPracticeSessionTrace(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	uniqueEventSlots := make(map[int]struct{}, len(sess.Pilots)+4)
+	for _, sp := range sess.Pilots {
+		if sp.SlotIndex > 0 {
+			uniqueEventSlots[sp.SlotIndex] = struct{}{}
+		}
+	}
+	for _, l := range sess.Laps {
+		if l.SlotIndex > 0 {
+			uniqueEventSlots[l.SlotIndex] = struct{}{}
+		}
+	}
+	for _, c := range sess.Crossings {
+		if c.SlotIndex > 0 {
+			uniqueEventSlots[c.SlotIndex] = struct{}{}
+		}
+	}
 	rssiCount := domain.MaxPilotSlots
-	if needed := eng.PilotCount() + len(sess.Pilots); needed > rssiCount {
+	if needed := eng.PilotCount() + len(uniqueEventSlots) + 4; needed > rssiCount {
 		rssiCount = needed
 	}
 	if rssiCount > domain.MaxPilotPoolSize {

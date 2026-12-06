@@ -551,3 +551,159 @@ func TestFineTuneBaseModelCopiesAndUntrainedBaseSelection(t *testing.T) {
 		t.Fatalf("expected trained \"Indoor Whoop\" model, got %+v", whoopMod)
 	}
 }
+
+func TestPracticeSessionTraceSurvivesNonContiguousSlotAndRosterReplacement(t *testing.T) {
+	eng := NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeSlapRFBLE, false)
+	eng.SetTraceStore(tracestore.NewMemoryStore())
+	if _, err := eng.ProvisionGate(ProvisionRequest{Role: "hub", Label: "H1", Fingerprint: "AFD6BE61", FromHubHello: true}); err != nil {
+		t.Fatalf("ProvisionGate(H1): %v", err)
+	}
+
+	// 1. Add "OneEye" while defaults 1..8 exist (assigning SlotIndex=9), then remove 1..8 so OneEye sits at pilots[0]!
+	if err := eng.AddPilot("OneEye", ""); err != nil {
+		t.Fatalf("AddPilot(OneEye): %v", err)
+	}
+	for slot := 1; slot <= 8; slot++ {
+		if err := eng.RemovePilot(slot); err != nil {
+			t.Fatalf("RemovePilot(%d): %v", slot, err)
+		}
+	}
+	eng.mu.RLock()
+	pilots := append([]domain.PilotSlot(nil), eng.pilots...)
+	eng.mu.RUnlock()
+	if len(pilots) != 1 || pilots[0].SlotIndex != 9 {
+		t.Fatalf("expected single pilot OneEye at SlotIndex=9, got %+v", pilots)
+	}
+	oneEye := pilots[0]
+	oneEye.Enabled = true
+	oneEye.Band = domain.BandRaceband
+	oneEye.Channel = 7
+	oneEye.FrequencyMHz = 5880
+	if err := eng.UpdatePilotSlot(oneEye); err != nil {
+		t.Fatalf("UpdatePilotSlot(9): %v", err)
+	}
+
+	initSnap := eng.PracticeSnapshot()
+	if len(initSnap.Sessions) == 0 {
+		t.Fatalf("expected default Open Practice session")
+	}
+	sessID := initSnap.Sessions[0].SessionID
+	if _, err := eng.PracticeAction(PracticeActionPayload{
+		Action:    "add_session_pilot",
+		SessionID: sessID,
+		SlotIndex: 9,
+		Band:      domain.BandRaceband,
+		Channel:   7,
+	}); err != nil {
+		t.Fatalf("add_session_pilot: %v", err)
+	}
+	if _, err := eng.PracticeAction(PracticeActionPayload{Action: "start_session", SessionID: sessID}); err != nil {
+		t.Fatalf("start_session: %v", err)
+	}
+
+	tsUs := uint64(10_000_000)
+	seq := uint32(1)
+	feed := func(dbm float32, count int) {
+		for i := 0; i < count; i++ {
+			var rssi [domain.MaxPilotPoolSize]float32
+			for k := range rssi {
+				rssi[k] = -127
+			}
+			rssi[0] = dbm // OneEye is at pilots[0], even though SlotIndex == 9!
+			eng.IngestTelemetryFrame(domain.TimerTelemetryFrame{
+				TimerID:       1,
+				SeqNum:        seq,
+				TimestampUs:   tsUs,
+				RSSI:          rssi,
+				BatteryMv:     4100,
+				NoiseFloorDbm: -91,
+			})
+			seq++
+			tsUs += 20_000
+		}
+	}
+	flyGate := func() {
+		for s := 0; s < 35; s++ {
+			dt := (float64(s) - 17.0) * 0.02
+			v := float32(-82.0 + 41.0/(1.0+(dt/0.18)*(dt/0.18)))
+			feed(v, 1)
+		}
+	}
+
+	feed(-91, 20)
+	feed(-82, 25)
+	flyGate() // start lap
+	feed(-82, 320)
+	flyGate() // complete Lap 1
+	feed(-91, 30)
+
+	// Verify active session trace maps SlotIndex=9 onto rssi[0] (matching store.pilots[0])!
+	activeFrames, err := eng.SessionTraceFrames(sessID)
+	if err != nil || len(activeFrames) == 0 {
+		t.Fatalf("SessionTraceFrames(active): len=%d err=%v", len(activeFrames), err)
+	}
+	maxActiveR0 := float32(-127)
+	for _, fr := range activeFrames {
+		if fr.RSSI[0] > maxActiveR0 {
+			maxActiveR0 = fr.RSSI[0]
+		}
+	}
+	if maxActiveR0 < -46 {
+		t.Fatalf("expected OneEye active waveform peak > -46 dBm at rssi[0], got %.1f dBm", maxActiveR0)
+	}
+
+	// Verify .rfbin embedded OneEye's callsign + R7 channel metadata directly
+	rawSamples, err := eng.TraceStore().ReadSession(sessID)
+	if err != nil || len(rawSamples) == 0 {
+		t.Fatalf("ReadSession: len=%d err=%v", len(rawSamples), err)
+	}
+	tracePilots := tracestore.ExtractTracePilots(rawSamples)
+	if len(tracePilots) != 1 || tracePilots[0].Callsign != "OneEye" || tracePilots[0].Channel != 7 || tracePilots[0].FrequencyMHz != 5880 {
+		t.Fatalf("expected embedded PilotDescriptor for OneEye R7 5880, got %+v", tracePilots)
+	}
+
+	// 2. Stop session, wipe OneEye from the global pilot list, and add 3 totally different pilots!
+	if _, err := eng.PracticeAction(PracticeActionPayload{Action: "stop_session", SessionID: sessID}); err != nil {
+		t.Fatalf("stop_session: %v", err)
+	}
+	if err := eng.RemovePilot(9); err != nil {
+		t.Fatalf("RemovePilot(9): %v", err)
+	}
+	for _, name := range []string{"Alpha", "Bravo", "Charlie"} {
+		if err := eng.AddPilot(name, ""); err != nil {
+			t.Fatalf("AddPilot(%s): %v", name, err)
+		}
+	}
+
+	// Historical Practice session MUST still retain OneEye in sess.Pilots and replay OneEye's RSSI waveform!
+	snapAfter := eng.PracticeSnapshot()
+	var histSess *domain.PracticeSession
+	for i := range snapAfter.Sessions {
+		if snapAfter.Sessions[i].SessionID == sessID {
+			histSess = &snapAfter.Sessions[i]
+			break
+		}
+	}
+	if histSess == nil || len(histSess.Pilots) != 1 || histSess.Pilots[0].Callsign != "OneEye" || histSess.Pilots[0].Channel != 7 {
+		t.Fatalf("expected historical session to preserve OneEye (R7) after global RemovePilot, got %+v", histSess)
+	}
+	if len(histSess.Laps) != 1 {
+		t.Fatalf("expected 1 preserved lap in historical session, got %d", len(histSess.Laps))
+	}
+
+	// Global pilots are [Alpha(10), Bravo(11), Charlie(12)] (indices 0..2), so historical OneEye(9) appends at index 3!
+	histFrames, err := eng.SessionTraceFrames(sessID)
+	if err != nil || len(histFrames) == 0 {
+		t.Fatalf("SessionTraceFrames(historical): len=%d err=%v", len(histFrames), err)
+	}
+	maxHistR3 := float32(-127)
+	for _, fr := range histFrames {
+		if fr.RSSI[3] > maxHistR3 {
+			maxHistR3 = fr.RSSI[3]
+		}
+	}
+	if maxHistR3 < -46 {
+		t.Fatalf("expected historical OneEye waveform peak > -46 dBm at rssi[3] after roster replacement, got %.1f dBm", maxHistR3)
+	}
+}

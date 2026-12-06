@@ -102,8 +102,145 @@ func (e *Engine) BroadcastMLStatus() {
 	e.notifyMLUpdated(st, subs)
 }
 
+func canonicalPracticeSessionPilots(
+	sess domain.PracticeSession,
+	tracePilots []tracestore.PilotDescriptor,
+) []domain.PracticeSessionPilot {
+	cp := clonePracticeSession(sess)
+	healPracticeSessionPilotsFromEvents(&cp)
+	knownBySlot := make(map[int]bool, len(cp.Pilots))
+	knownByName := make(map[string]bool, len(cp.Pilots))
+	for _, sp := range cp.Pilots {
+		if sp.SlotIndex > 0 {
+			knownBySlot[sp.SlotIndex] = true
+		}
+		if nm := strings.ToLower(strings.TrimSpace(sp.Callsign)); nm != "" {
+			knownByName[nm] = true
+		}
+	}
+	for _, tp := range tracePilots {
+		slot := int(tp.SlotIndex)
+		nm := strings.ToLower(strings.TrimSpace(tp.Callsign))
+		if (slot > 0 && knownBySlot[slot]) || (nm != "" && knownByName[nm]) {
+			continue
+		}
+		if slot <= 0 {
+			continue
+		}
+		knownBySlot[slot] = true
+		if nm != "" {
+			knownByName[nm] = true
+		}
+		band := tp.Band
+		if band == 0 {
+			band = domain.BandRaceband
+		}
+		freq := tp.FrequencyMHz
+		if freq == 0 && tp.Channel > 0 {
+			freq = domain.FrequencyForBandChannel(band, tp.Channel)
+		}
+		callsign := strings.TrimSpace(tp.Callsign)
+		if callsign == "" {
+			callsign = fmt.Sprintf("Pilot %d", slot)
+		}
+		cp.Pilots = append(cp.Pilots, domain.PracticeSessionPilot{
+			SlotIndex:    slot,
+			Callsign:     callsign,
+			Color:        domain.PilotColorForSlot(slot),
+			Band:         band,
+			Channel:      tp.Channel,
+			FrequencyMHz: freq,
+		})
+	}
+	return cp.Pilots
+}
+
+func buildPracticeReplayPilotSlots(
+	globalPilots []domain.PilotSlot,
+	sessSnap *domain.PracticeSession,
+	tracePilots []tracestore.PilotDescriptor,
+) ([]domain.PracticeSessionPilot, map[int]bool) {
+	var sessPilots []domain.PracticeSessionPilot
+	sessBySlot := make(map[int]domain.PracticeSessionPilot)
+	inSession := make(map[int]bool)
+	if sessSnap != nil {
+		sessPilots = canonicalPracticeSessionPilots(*sessSnap, tracePilots)
+		for _, sp := range sessPilots {
+			if sp.SlotIndex > 0 {
+				sessBySlot[sp.SlotIndex] = sp
+			}
+		}
+	}
+
+	out := make([]domain.PracticeSessionPilot, 0, len(globalPilots)+len(sessPilots))
+	presentSlot := make(map[int]int, len(globalPilots)+len(sessPilots))
+	for _, gp := range globalPilots {
+		if len(out) >= domain.MaxPilotPoolSize {
+			break
+		}
+		entry := domain.PracticeSessionPilot{
+			SlotIndex:    gp.SlotIndex,
+			Callsign:     gp.Callsign,
+			PhoneticName: gp.PhoneticName,
+			Color:        gp.Color,
+			Band:         gp.Band,
+			Channel:      gp.Channel,
+			FrequencyMHz: gp.FrequencyMHz,
+		}
+		if sessSnap != nil && !sessSnap.Active {
+			if sp, ok := sessBySlot[gp.SlotIndex]; ok {
+				entry = sp
+				inSession[len(out)] = true
+			}
+		} else if _, ok := sessBySlot[gp.SlotIndex]; ok {
+			inSession[len(out)] = true
+		}
+		presentSlot[entry.SlotIndex] = len(out)
+		out = append(out, entry)
+	}
+	for _, sp := range sessPilots {
+		if len(out) >= domain.MaxPilotPoolSize {
+			break
+		}
+		if _, exists := presentSlot[sp.SlotIndex]; exists {
+			continue
+		}
+		inSession[len(out)] = true
+		presentSlot[sp.SlotIndex] = len(out)
+		out = append(out, sp)
+	}
+	return out, inSession
+}
+
+func samePilotRFChannel(desc *tracestore.PilotDescriptor, sp domain.PracticeSessionPilot) bool {
+	if desc == nil {
+		return false
+	}
+	df := desc.FrequencyMHz
+	if df == 0 && desc.Channel > 0 {
+		b := desc.Band
+		if b == 0 {
+			b = domain.BandRaceband
+		}
+		df = domain.FrequencyForBandChannel(b, desc.Channel)
+	}
+	sf := sp.FrequencyMHz
+	if sf == 0 && sp.Channel > 0 {
+		b := sp.Band
+		if b == 0 {
+			b = domain.BandRaceband
+		}
+		sf = domain.FrequencyForBandChannel(b, sp.Channel)
+	}
+	if df > 0 && sf > 0 {
+		return df == sf
+	}
+	return desc.Channel > 0 && sp.Channel > 0 && desc.Channel == sp.Channel &&
+		(desc.Band == 0 || sp.Band == 0 || desc.Band == sp.Band)
+}
+
 // SessionTraceFrames returns the saved raw telemetry frames for `sessionID` (decoded from `.rfbin`)
-// so past Practice sessions render interactive `Signals` curves even after app restarts.
+// so past Practice sessions render interactive `Signals` curves even after app restarts or roster changes.
 func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFrame, error) {
 	trimmedID := strings.TrimSpace(sessionID)
 	e.mu.RLock()
@@ -113,32 +250,7 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 		cp := clonePracticeSession(*found)
 		sessSnap = &cp
 	}
-	slotToPos := make(map[uint8]int, len(e.pilots)+8)
-	nextPos := 0
-	for idx, p := range e.pilots {
-		if idx >= domain.MaxPilotPoolSize {
-			break
-		}
-		nextPos = idx + 1
-		if p.SlotIndex >= 1 && p.SlotIndex <= 255 {
-			slotToPos[uint8(p.SlotIndex)] = idx
-		}
-	}
-	if sessSnap != nil {
-		for _, sp := range sessSnap.Pilots {
-			if nextPos >= domain.MaxPilotPoolSize {
-				break
-			}
-			if sp.SlotIndex < 1 || sp.SlotIndex > 255 {
-				continue
-			}
-			key := uint8(sp.SlotIndex)
-			if _, exists := slotToPos[key]; !exists {
-				slotToPos[key] = nextPos
-				nextPos++
-			}
-		}
-	}
+	globalPilots := append([]domain.PilotSlot(nil), e.pilots...)
 	e.mu.RUnlock()
 	if ts == nil {
 		return nil, nil
@@ -162,7 +274,73 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 	if len(samples) > 80_000 && sessSnap != nil {
 		samples = compactIdleBenchSamples(*sessSnap, samples)
 	}
-	return tracestore.ToTelemetryFramesWithSlotMap(samples, slotToPos), nil
+
+	tracePilots := tracestore.ExtractTracePilots(samples)
+	replayPilots, inSession := buildPracticeReplayPilotSlots(globalPilots, sessSnap, tracePilots)
+	bySlot := make(map[uint8]int, len(replayPilots))
+	for idx, rp := range replayPilots {
+		if rp.SlotIndex >= 1 && rp.SlotIndex <= 255 {
+			if _, exists := bySlot[uint8(rp.SlotIndex)]; !exists {
+				bySlot[uint8(rp.SlotIndex)] = idx
+			}
+		}
+	}
+
+	resolvePos := func(slotIdx uint8, desc *tracestore.PilotDescriptor) int {
+		if desc != nil {
+			name := strings.TrimSpace(desc.Callsign)
+			if name != "" {
+				// 1. Exact (Callsign + RF Channel/Frequency) match among session pilots, then all replay pilots
+				for pass := 0; pass < 2; pass++ {
+					for idx, rp := range replayPilots {
+						if pass == 0 && len(inSession) > 0 && !inSession[idx] {
+							continue
+						}
+						if strings.EqualFold(name, strings.TrimSpace(rp.Callsign)) && samePilotRFChannel(desc, rp) {
+							return idx
+						}
+					}
+				}
+				// 2. Callsign match among session pilots, then all replay pilots
+				for pass := 0; pass < 2; pass++ {
+					for idx, rp := range replayPilots {
+						if pass == 0 && len(inSession) > 0 && !inSession[idx] {
+							continue
+						}
+						if strings.EqualFold(name, strings.TrimSpace(rp.Callsign)) {
+							return idx
+						}
+					}
+				}
+			}
+		}
+		// 3. Recorded SlotIndex match
+		if pos, ok := bySlot[slotIdx]; ok {
+			return pos
+		}
+		// 4. Unique RF channel/frequency match inside session pilots
+		if desc != nil {
+			matched := -1
+			for idx, rp := range replayPilots {
+				if len(inSession) > 0 && !inSession[idx] {
+					continue
+				}
+				if samePilotRFChannel(desc, rp) {
+					if matched >= 0 {
+						matched = -2
+						break
+					}
+					matched = idx
+				}
+			}
+			if matched >= 0 {
+				return matched
+			}
+		}
+		return -1
+	}
+
+	return tracestore.ToTelemetryFramesWithResolver(samples, resolvePos), nil
 }
 
 func smoothPracticeTraceSamples(samples []tracestore.Sample) {
@@ -293,6 +471,9 @@ func compactIdleBenchSamples(sess domain.PracticeSession, samples []tracestore.S
 			flushBucket(s.GateID)
 			cp := s
 			cp.SlotIndices = append([]uint8(nil), s.SlotIndices...)
+			if len(s.Pilots) > 0 {
+				cp.Pilots = append([]tracestore.PilotDescriptor(nil), s.Pilots...)
+			}
 			cp.RSSIDbm = append([]float32(nil), s.RSSIDbm...)
 			*gb = gateBucket{valid: true, bucketID: bid, sample: cp}
 		} else {
@@ -751,8 +932,9 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 
 	ts := e.ensureTraceStoreLocked()
 
-	// Collect active session pilot slots (1..MaxPilotPoolSize)
+	// Collect active session pilot slots & self-describing pilot descriptors
 	var slots []uint8
+	var pilots []tracestore.PilotDescriptor
 	var rssis []float32
 	maxFrameExcess := float32(-999.0)
 	floor := frame.NoiseFloorDbm
@@ -769,7 +951,26 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 			continue
 		}
 		r := rawRSSI[pos]
+		band := sp.Band
+		if band == 0 {
+			band = domain.BandRaceband
+		}
+		freq := sp.FrequencyMHz
+		if freq == 0 {
+			freq = domain.FrequencyForBandChannel(band, sp.Channel)
+		}
+		callsign := strings.TrimSpace(sp.Callsign)
+		if callsign == "" && pos < len(e.pilots) {
+			callsign = strings.TrimSpace(e.pilots[pos].Callsign)
+		}
 		slots = append(slots, uint8(sp.SlotIndex))
+		pilots = append(pilots, tracestore.PilotDescriptor{
+			SlotIndex:    uint8(sp.SlotIndex),
+			Band:         band,
+			Channel:      sp.Channel,
+			FrequencyMHz: freq,
+			Callsign:     callsign,
+		})
 		rssis = append(rssis, r)
 		if r > -120.0 {
 			ex := r - floor
@@ -783,7 +984,22 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 			p := e.pilots[i]
 			if p.Enabled && p.Channel > 0 && p.SlotIndex >= 1 && p.SlotIndex <= 255 {
 				r := rawRSSI[i]
+				band := p.Band
+				if band == 0 {
+					band = domain.BandRaceband
+				}
+				freq := p.FrequencyMHz
+				if freq == 0 {
+					freq = domain.FrequencyForBandChannel(band, p.Channel)
+				}
 				slots = append(slots, uint8(p.SlotIndex))
+				pilots = append(pilots, tracestore.PilotDescriptor{
+					SlotIndex:    uint8(p.SlotIndex),
+					Band:         band,
+					Channel:      p.Channel,
+					FrequencyMHz: freq,
+					Callsign:     strings.TrimSpace(p.Callsign),
+				})
 				rssis = append(rssis, r)
 				if r > -120.0 {
 					ex := r - floor
@@ -823,6 +1039,7 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 				TimestampUs:   frame.TimestampUs,
 				NoiseFloorDbm: floor,
 				SlotIndices:   slots,
+				Pilots:        pilots,
 				RSSIDbm:       rssis,
 			})
 			sess.TraceSampleCount++

@@ -788,8 +788,66 @@ func (e *Engine) syncActivePracticePilotsFromEngineLocked() {
 	sess.Summaries = e.computePracticeSessionSummariesLocked(sess)
 }
 
-// syncGlobalPilotsToPracticeSessionsLocked refreshes pilot metadata across all sessions and removes
-// `removedSlot` (if > 0) from session pilot lineups while retaining recorded laps.
+func healPracticeSessionPilotsFromEvents(s *domain.PracticeSession) {
+	if s == nil {
+		return
+	}
+	knownSlots := make(map[int]bool, len(s.Pilots))
+	for _, sp := range s.Pilots {
+		if sp.SlotIndex > 0 {
+			knownSlots[sp.SlotIndex] = true
+		}
+	}
+	freqBySlot := make(map[int]uint16)
+	nameBySlot := make(map[int]string)
+	var orderedMissing []int
+	noteEvent := func(slot int, callsign string, freq uint16) {
+		if slot <= 0 || knownSlots[slot] {
+			return
+		}
+		if _, seen := nameBySlot[slot]; !seen {
+			orderedMissing = append(orderedMissing, slot)
+			nameBySlot[slot] = strings.TrimSpace(callsign)
+		} else if nameBySlot[slot] == "" && strings.TrimSpace(callsign) != "" {
+			nameBySlot[slot] = strings.TrimSpace(callsign)
+		}
+		if freq > 0 && freqBySlot[slot] == 0 {
+			freqBySlot[slot] = freq
+		}
+	}
+	for _, l := range s.Laps {
+		noteEvent(l.SlotIndex, l.Callsign, 0)
+	}
+	for _, c := range s.Crossings {
+		noteEvent(c.SlotIndex, c.Callsign, c.FrequencyMHz)
+	}
+	for _, slot := range orderedMissing {
+		name := nameBySlot[slot]
+		if name == "" {
+			name = fmt.Sprintf("Pilot %d", slot)
+		}
+		freq := freqBySlot[slot]
+		band := domain.BandRaceband
+		var ch uint8
+		if freq > 0 {
+			if b, c, ok := domain.LookupBandChannelByFreqMHz(freq); ok {
+				band, ch = b, c
+			}
+		}
+		s.Pilots = append(s.Pilots, domain.PracticeSessionPilot{
+			SlotIndex:    slot,
+			Callsign:     name,
+			Color:        domain.PilotColorForSlot(slot),
+			Band:         band,
+			Channel:      ch,
+			FrequencyMHz: freq,
+		})
+	}
+}
+
+// syncGlobalPilotsToPracticeSessionsLocked refreshes pilot metadata on unflown/active Practice
+// sessions while keeping completed historical Practice sessions (`!s.Active` with recorded laps,
+// crossings, or `.rfbin` samples) frozen to the exact pilots & channels that flew them.
 func (e *Engine) syncGlobalPilotsToPracticeSessionsLocked(removedSlot int) {
 	e.ensurePracticeStateInitializedLocked()
 	globalBySlot := make(map[int]domain.PilotSlot, len(e.pilots))
@@ -798,9 +856,29 @@ func (e *Engine) syncGlobalPilotsToPracticeSessionsLocked(removedSlot int) {
 	}
 	for i := range e.practiceState.Sessions {
 		s := &e.practiceState.Sessions[i]
+		healPracticeSessionPilotsFromEvents(s)
+		hasRecordedHistory := len(s.Laps) > 0 || len(s.Crossings) > 0 || s.TraceSampleCount > 0
+		if !s.Active && hasRecordedHistory {
+			// Freeze historical session pilot lineup so deleting/renaming/re-importing global pilots
+			// never strips or rewrites pilots from past Practice sessions.
+			s.Summaries = e.computePracticeSessionSummariesLocked(s)
+			continue
+		}
+		slotHasEvents := make(map[int]bool)
+		for _, l := range s.Laps {
+			slotHasEvents[l.SlotIndex] = true
+		}
+		for _, c := range s.Crossings {
+			slotHasEvents[c.SlotIndex] = true
+		}
 		filtered := make([]domain.PracticeSessionPilot, 0, len(s.Pilots))
 		for _, sp := range s.Pilots {
 			if removedSlot > 0 && sp.SlotIndex == removedSlot {
+				if slotHasEvents[sp.SlotIndex] {
+					sp.Channel = 0
+					sp.FrequencyMHz = 0
+					filtered = append(filtered, sp)
+				}
 				continue
 			}
 			if gp, ok := globalBySlot[sp.SlotIndex]; ok {

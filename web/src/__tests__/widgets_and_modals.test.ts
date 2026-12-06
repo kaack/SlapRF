@@ -43,6 +43,10 @@ import {
   suggestNewStageSpawnPosition,
 } from "../widgets/FormatDiagram";
 import { openHeatLapEditorModal } from "../widgets/HeatLapEditorModal";
+import {
+  closeActivePracticeLapEditorModal,
+  openPracticeLapEditorModal,
+} from "../widgets/PracticeLapEditorModal";
 import { PilotRssiChart } from "../widgets/PilotRssiChart";
 import {
   mountTagPillEditor,
@@ -2060,5 +2064,130 @@ describe("widgets/BracketDiagram & FormatDiagram", () => {
     const emptyFormatRoot = mountHtml(renderFormatMarkup(emptyCustomRace, { editable: true, editorUi: ui }));
     expect(emptyFormatRoot.textContent).toContain("Custom Stage 1");
     expect(emptyFormatRoot.textContent).toContain("Empty custom stage");
+  });
+
+  it("renders Practice RSSI Review waveforms for non-contiguous pilot slots and after global pilot roster replacement", async () => {
+    const store = makeStore();
+    const gate1 = makeGate(1, { name: "H1", timerLabel: "H1", role: "START_FINISH", trackOrder: 0 });
+    const lapStartUs = 10_000_000;
+    const lapEndUs = 25_000_000;
+
+    // Build 80 frames across [9s .. 26s] where OneEye (slotIndex=9) sits at rssi[3]
+    // while current global store.pilots only has 3 unrelated pilots [slot 10, 11, 12] at indices 0..2!
+    const frames = [];
+    for (let i = 0; i <= 85; i++) {
+      const tsUs = 9_000_000 + i * 200_000;
+      const distStart = Math.abs(tsUs - lapStartUs);
+      const distEnd = Math.abs(tsUs - lapEndUs);
+      const peak =
+        distStart <= 400_000 || distEnd <= 400_000 ? -42 : -91;
+      frames.push({
+        timerId: 1,
+        seqNum: i + 1,
+        timestampUs: tsUs,
+        rssi: [-127, -127, -127, peak, -127, -127, -127, -127],
+        batteryMv: 4100,
+        noiseFloorDbm: -91,
+      });
+    }
+
+    const histSession = {
+      sessionId: "session-hist-9",
+      name: "Field Session 1",
+      tags: [],
+      active: false,
+      paused: false,
+      createdAt: "2026-12-06T22:00:00Z",
+      updatedAt: "2026-12-06T22:05:00Z",
+      pilots: [
+        {
+          slotIndex: 9,
+          callsign: "OneEye",
+          color: "#ef4444",
+          band: 1,
+          channel: 7,
+          frequencyMhz: 5880,
+        },
+      ],
+      trackInitialized: true,
+      trackSnapshot: [gate1],
+      laps: [
+        {
+          lapId: 31,
+          slotIndex: 9,
+          callsign: "OneEye",
+          lapNumber: 1,
+          lapTimeSec: 15.0,
+          deltaToBest: 0,
+          sectors: [],
+          completedAtUs: lapEndUs,
+          isBestLap: true,
+        },
+      ],
+      crossings: [
+        makeCrossing(1, 9, 1, lapStartUs, { callsign: "OneEye", isStartFinish: true, startedLap: true, peakRssiDbm: -42 }),
+        makeCrossing(2, 9, 1, lapEndUs, { callsign: "OneEye", isStartFinish: true, peakRssiDbm: -42 }),
+      ],
+      filtered: [],
+      summaries: [],
+      traceSampleCount: frames.length,
+      traceDurationSec: 17,
+    };
+
+    store.hydrate(
+      makeFullState({
+        pilots: [
+          makePilot(10, { callsign: "Alpha" }),
+          makePilot(11, { callsign: "Bravo" }),
+          makePilot(12, { callsign: "Charlie" }),
+        ],
+        gates: [gate1],
+        practiceState: {
+          initialized: true,
+          activeSessionId: "",
+          selectedSessionId: histSession.sessionId,
+          sessions: [histSession],
+        },
+      })
+    );
+
+    const ensureCalls: Array<{ id: string; force: boolean }> = [];
+    const mockApi = {
+      ensurePracticeSessionTrace: async (sid: string, force = false) => {
+        ensureCalls.push({ id: sid, force });
+        store.setSessionTrace(sid, frames);
+      },
+      forScope: () => mockApi,
+    } as unknown as import("../services/api_client").ApiClient;
+
+    let strokeSegments = 0;
+    const origLineTo = CanvasRenderingContext2D.prototype.lineTo;
+    CanvasRenderingContext2D.prototype.lineTo = function (...args: [number, number]) {
+      strokeSegments++;
+      return origLineTo.apply(this, args);
+    };
+
+    try {
+      openPracticeLapEditorModal(store, mockApi, histSession.sessionId, 9, {
+        initialLapId: 31,
+        focusStartUs: lapStartUs,
+        focusEndUs: lapEndUs,
+      });
+      await flushMicrotasks();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      expect(ensureCalls.length).toBe(1);
+      const backdrop = document.querySelector<HTMLElement>(".is-practice-signals-backdrop");
+      expect(backdrop).not.toBeNull();
+      expect(backdrop!.textContent).toContain("OneEye");
+      expect(backdrop!.textContent).toContain("R7");
+      const canvas = backdrop!.querySelector<HTMLCanvasElement>("canvas.surface-canvas");
+      expect(canvas).not.toBeNull();
+      expect(canvas!.height).toBeGreaterThan(150);
+      expect(strokeSegments).toBeGreaterThan(20);
+    } finally {
+      CanvasRenderingContext2D.prototype.lineTo = origLineTo;
+      closeActivePracticeLapEditorModal();
+    }
   });
 });
