@@ -26,4 +26,12 @@ func TestBundleTypeScript(t *testing.T) {
 	if !strings.Contains(string(vtJS), "VoiceTester") {
 		t.Fatalf("compiled docs voice tester bundle missing VoiceTester")
 	}
+
+	gcJS, err := BundleDocsGateCamViewer(filepath.Join("..", "..", "web"))
+	if err != nil {
+		t.Fatalf("BundleDocsGateCamViewer: %v", err)
+	}
+	if !strings.Contains(string(gcJS), "GateCamBenchmarkViewer") {
+		t.Fatalf("compiled docs gatecam viewer bundle missing GateCamBenchmarkViewer")
+	}
 }

@@ -1,0 +1,1441 @@
+// Interactive zero-dependency GateCam Timing Verification Viewer for SlapRF documentation.
+// Extracts `gatecam-verification.zip` bundles directly in the browser, verifies `SHA256SUMS`
+// client-side via Web Crypto (`SHA-256`), and renders lap-time accuracy statistics, distributions,
+// speed-vs-bias scatter, synchronized 5.8 GHz RSSI traces, and 120 FPS optical crossing frames.
+
+export interface GateCamDatasetOption {
+  label: string;
+  src: string;
+}
+
+export interface GateCamViewerConfig {
+  title: string;
+  bundleUrl: string;
+  datasets?: GateCamDatasetOption[];
+}
+
+export interface GateCamGateLine {
+  p1x: number;
+  p1y: number;
+  p2x: number;
+  p2y: number;
+  dirSign: number;
+  bandHalfWidthNorm: number;
+  locked?: boolean;
+}
+
+export interface GateCamRSSISample {
+  timestampUs: number;
+  relMs: number;
+  rssiDbm: number;
+}
+
+export interface GateCamEvidenceFrame {
+  index: number;
+  sensorTimestampNs: number;
+  exposureTimeNs: number;
+  rollingShutterSkewNs: number;
+  frameWidth: number;
+  frameHeight: number;
+  sensorRotDeg?: number;
+  hasBlob: boolean;
+  onTrack: boolean;
+  blobCx: number;
+  blobCy: number;
+  blobBoxX: number;
+  blobBoxY: number;
+  blobBoxW: number;
+  blobBoxH: number;
+  blobAreaPx: number;
+  flowVx: number;
+  flowVy: number;
+  signedDistPx: number;
+  frameTimestampUs: number;
+  relToRfMs: number;
+  frameFile?: string;
+}
+
+export interface GateCamEvidencePass {
+  passId: number;
+  createdAt: string;
+  gateId: number;
+  gateName: string;
+  slotIndex: number;
+  callsign: string;
+  frequencyMhz: number;
+  peakRssiDbm: number;
+  holdMs: number;
+  estimatedSpeedMph: number;
+  status: string;
+  autoStatus?: string;
+  confidence: number;
+  rfTimestampUs: number;
+  camTimestampUs?: number;
+  crossingFrameIdx: number;
+  rfNearestFrameIdx?: number;
+  autoFractionalFrame?: number;
+  frameCount: number;
+  gateBiasMs?: number;
+  gateBiasFrames?: number;
+  spatialBiasCm?: number;
+  lapNumber?: number;
+  lapRfSec?: number;
+  lapCamSec?: number;
+  lapDeltaMs?: number;
+  gateSnapshot?: GateCamGateLine;
+  crossingThumbFile?: string;
+  rssiTrace?: GateCamRSSISample[];
+  frames?: GateCamEvidenceFrame[];
+}
+
+export interface GateCamHistogramBin {
+  label: string;
+  minMs: number;
+  maxMs: number;
+  count: number;
+}
+
+export interface GateCamSpeedBucket {
+  label: string;
+  count: number;
+  meanBiasMs: number;
+  stdBiasMs: number;
+}
+
+export interface GateCamSessionStats {
+  totalPasses: number;
+  validPasses: number;
+  manualPasses: number;
+  needsManualCount: number;
+  excludedCount: number;
+  meanBiasMs: number;
+  stdBiasMs: number;
+  p95AbsBiasMs: number;
+  maxAbsBiasMs: number;
+  meanBiasCm: number;
+  lapCount: number;
+  meanLapDeltaMs: number;
+  stdLapDeltaMs: number;
+  p95AbsLapDeltaMs: number;
+  maxAbsLapDeltaMs: number;
+  histogram: GateCamHistogramBin[];
+  lapHistogram?: GateCamHistogramBin[];
+  speedBuckets: GateCamSpeedBucket[];
+}
+
+export interface GateCamProvenance {
+  releaseTag?: string;
+  commitHash?: string;
+  timingHardwareMode?: string;
+  simulatorRunning?: boolean;
+  timerLabel?: string;
+  firmwareVersion?: string;
+  noiseFloorDbm?: number;
+  enterThresholdDbm?: number;
+  exitThresholdDbm?: number;
+  minCrossingSec?: number;
+  rfSensitivityPct?: number;
+}
+
+export interface GateCamReport {
+  schemaVersion?: number;
+  generatedAtUtc?: string;
+  version?: string;
+  gate: GateCamGateLine;
+  camera: {
+    targetFps: number;
+    shutterUs: number;
+    rollingShutterComp: boolean;
+    lookbackHalfMs: number;
+    motionModel: string;
+  };
+  camInfo: {
+    simulated?: boolean;
+    frameWidth: number;
+    frameHeight: number;
+    actualFps: number;
+    opencvVersion: string;
+  };
+  sync: {
+    connected: boolean;
+    clockLocked: boolean;
+    minRttUs: number;
+    syncErrorBoundMs: number;
+    provenance?: GateCamProvenance;
+  };
+  provenance?: GateCamProvenance;
+  stats: GateCamSessionStats;
+  passes?: GateCamEvidencePass[];
+  evidencePasses?: GateCamEvidencePass[];
+}
+
+export interface BundleIntegrityResult {
+  status: "verified" | "failed" | "unsigned";
+  checkedFiles: number;
+  detail: string;
+}
+
+export interface ParsedGateCamBundle {
+  report: GateCamReport;
+  passes: GateCamEvidencePass[];
+  framesByPath: Map<string, Uint8Array>;
+  integrity: BundleIntegrityResult;
+  byteSize: number;
+}
+
+const bundleCache = new Map<string, Promise<ParsedGateCamBundle>>();
+
+export async function extractGateCamBundle(buf: ArrayBuffer): Promise<ParsedGateCamBundle> {
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+
+  let eocd = -1;
+  const minOff = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minOff; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new Error("Invalid GateCam ZIP archive (missing central directory)");
+  }
+
+  const cdEntries = view.getUint16(eocd + 10, true);
+  let cdPos = view.getUint32(eocd + 16, true);
+  const decoder = new TextDecoder();
+  const rawFiles = new Map<string, Uint8Array>();
+
+  for (let e = 0; e < cdEntries; e++) {
+    if (cdPos + 46 > bytes.length || view.getUint32(cdPos, true) !== 0x02014b50) {
+      break;
+    }
+    const method = view.getUint16(cdPos + 10, true);
+    const compSize = view.getUint32(cdPos + 20, true);
+    const nameLen = view.getUint16(cdPos + 28, true);
+    const extraLen = view.getUint16(cdPos + 30, true);
+    const commentLen = view.getUint16(cdPos + 32, true);
+    const localOff = view.getUint32(cdPos + 42, true);
+    const name = decoder.decode(bytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
+    cdPos += 46 + nameLen + extraLen + commentLen;
+
+    if (name.endsWith("/")) continue;
+    if (localOff + 30 > bytes.length || view.getUint32(localOff, true) !== 0x04034b50) {
+      throw new Error(`Corrupt ZIP local header for ${name}`);
+    }
+    const lNameLen = view.getUint16(localOff + 26, true);
+    const lExtraLen = view.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const slice = bytes.subarray(dataStart, dataStart + compSize);
+
+    if (method === 0) {
+      rawFiles.set(name, slice);
+    } else if (method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Browser does not support DecompressionStream");
+      }
+      const ds = new DecompressionStream("deflate-raw");
+      const copy = new Uint8Array(slice.byteLength);
+      copy.set(slice);
+      const stream = new Blob([copy]).stream().pipeThrough(ds);
+      const ab = await new Response(stream).arrayBuffer();
+      rawFiles.set(name, new Uint8Array(ab));
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${method} on ${name}`);
+    }
+  }
+
+  const reportBytes = rawFiles.get("gatecam-report.json");
+  if (!reportBytes) {
+    throw new Error("Archive does not contain gatecam-report.json");
+  }
+  const report = JSON.parse(decoder.decode(reportBytes)) as GateCamReport;
+
+  const integrity = await verifySHA256Manifest(rawFiles, decoder);
+  const framesByPath = new Map<string, Uint8Array>();
+  for (const [k, v] of rawFiles.entries()) {
+    if (k.toLowerCase().endsWith(".jpg")) {
+      framesByPath.set(k, v);
+    }
+  }
+
+  let passes: GateCamEvidencePass[] = [];
+  if (Array.isArray(report.evidencePasses) && report.evidencePasses.length > 0) {
+    passes = report.evidencePasses.slice().sort((a, b) => a.passId - b.passId);
+  } else if (Array.isArray(report.passes)) {
+    // Fallback for legacy bundles exported before schemaVersion 1
+    passes = report.passes
+      .slice()
+      .sort((a, b) => a.passId - b.passId)
+      .map((p) => {
+        const frames: GateCamEvidenceFrame[] = [];
+        const prefix = `passes/pass_${String(p.passId).padStart(3, "0")}_frame_`;
+        for (const path of framesByPath.keys()) {
+          if (path.startsWith(prefix)) {
+            const idxStr = path.slice(prefix.length).replace(/\.jpg$/i, "");
+            const idx = parseInt(idxStr, 10);
+            if (!Number.isNaN(idx)) {
+              const fps = report.camInfo?.actualFps || report.camera?.targetFps || 120;
+              const relMs = (idx - p.crossingFrameIdx) * (1000 / fps) - (p.gateBiasMs ?? 0);
+              frames.push({
+                index: idx,
+                sensorTimestampNs: 0,
+                exposureTimeNs: 0,
+                rollingShutterSkewNs: 0,
+                frameWidth: report.camInfo?.frameWidth || 640,
+                frameHeight: report.camInfo?.frameHeight || 360,
+                hasBlob: false,
+                onTrack: idx === p.crossingFrameIdx,
+                blobCx: 0.5,
+                blobCy: 0.5,
+                blobBoxX: 0,
+                blobBoxY: 0,
+                blobBoxW: 0,
+                blobBoxH: 0,
+                blobAreaPx: 0,
+                flowVx: 0,
+                flowVy: 0,
+                signedDistPx: 0,
+                frameTimestampUs: 0,
+                relToRfMs: Number(relMs.toFixed(2)),
+                frameFile: path,
+              });
+            }
+          }
+        }
+        frames.sort((a, b) => a.index - b.index);
+        return { ...p, gateSnapshot: p.gateSnapshot || report.gate, frames };
+      });
+  }
+
+  if (!report.stats.lapHistogram || report.stats.lapHistogram.length === 0) {
+    const deltas: number[] = [];
+    for (const p of passes) {
+      if (typeof p.lapDeltaMs === "number") deltas.push(p.lapDeltaMs);
+    }
+    report.stats.lapHistogram = computeHistogramBins(deltas);
+  }
+
+  return {
+    report,
+    passes,
+    framesByPath,
+    integrity,
+    byteSize: bytes.byteLength,
+  };
+}
+
+export function computeHistogramBins(values: number[]): GateCamHistogramBin[] {
+  const edges: Array<[string, number, number]> = [
+    ["< -12 ms", -1e9, -12],
+    ["-12..-8 ms", -12, -8],
+    ["-8..-4 ms", -8, -4],
+    ["-4..0 ms", -4, 0],
+    ["0..+4 ms", 0, 4],
+    ["+4..+8 ms", 4, 8],
+    ["+8..+12 ms", 8, 12],
+    ["> +12 ms", 12, 1e9],
+  ];
+  const bins: GateCamHistogramBin[] = edges.map(([label, minMs, maxMs]) => ({
+    label,
+    minMs,
+    maxMs,
+    count: 0,
+  }));
+  for (const v of values) {
+    for (let i = 0; i < edges.length; i++) {
+      const [, minMs, maxMs] = edges[i];
+      if (v >= minMs && (v < maxMs || i === edges.length - 1)) {
+        bins[i].count++;
+        break;
+      }
+    }
+  }
+  return bins;
+}
+
+async function verifySHA256Manifest(
+  rawFiles: Map<string, Uint8Array>,
+  decoder: TextDecoder,
+): Promise<BundleIntegrityResult> {
+  const manifestBytes = rawFiles.get("SHA256SUMS");
+  if (!manifestBytes) {
+    return {
+      status: "unsigned",
+      checkedFiles: 0,
+      detail: "No SHA256SUMS manifest found in archive",
+    };
+  }
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    return {
+      status: "unsigned",
+      checkedFiles: 0,
+      detail: "Web Crypto unavailable in this context",
+    };
+  }
+
+  const lines = decoder
+    .decode(manifestBytes)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length === 0) {
+    return { status: "failed", checkedFiles: 0, detail: "Empty SHA256SUMS manifest" };
+  }
+
+  const listed = new Set<string>();
+  for (const line of lines) {
+    const sep = line.indexOf("  ");
+    if (sep !== 64) {
+      return { status: "failed", checkedFiles: 0, detail: `Malformed SHA256SUMS entry: ${line}` };
+    }
+    const expectedHex = line.slice(0, 64).toLowerCase();
+    const filePath = line.slice(66);
+    const content = rawFiles.get(filePath);
+    if (!content) {
+      return { status: "failed", checkedFiles: listed.size, detail: `Missing signed file: ${filePath}` };
+    }
+    const copy = new Uint8Array(content.byteLength);
+    copy.set(content);
+    const hashBuf = await crypto.subtle.digest("SHA-256", copy);
+    const actualHex = Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    if (actualHex !== expectedHex) {
+      return {
+        status: "failed",
+        checkedFiles: listed.size,
+        detail: `SHA-256 mismatch on ${filePath}`,
+      };
+    }
+    listed.add(filePath);
+  }
+
+  for (const existing of rawFiles.keys()) {
+    if (existing !== "SHA256SUMS" && !listed.has(existing)) {
+      return {
+        status: "failed",
+        checkedFiles: listed.size,
+        detail: `Unsigned extra file in archive: ${existing}`,
+      };
+    }
+  }
+
+  return {
+    status: "verified",
+    checkedFiles: listed.size,
+    detail: `SHA-256 verified (${listed.size} files)`,
+  };
+}
+
+function loadCachedBundle(url: string): Promise<ParsedGateCamBundle> {
+  const hit = bundleCache.get(url);
+  if (hit) return hit;
+  const p = (async () => {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} loading ${url}`);
+    }
+    const buf = await resp.arrayBuffer();
+    return extractGateCamBundle(buf);
+  })();
+  bundleCache.set(url, p);
+  p.catch(() => bundleCache.delete(url));
+  return p;
+}
+
+function fmtSignedMs(v: number | undefined): string {
+  if (typeof v !== "number" || Number.isNaN(v)) return "n/a";
+  return `${v >= 0 ? "+" : ""}${v.toFixed(2)} ms`;
+}
+
+export class GateCamBenchmarkViewer {
+  private readonly host: HTMLElement;
+  private readonly cfg: GateCamViewerConfig;
+
+  private activeUrl: string;
+  private localBlobUrl: string | null = null;
+  private localLabel: string | null = null;
+  private bundle: ParsedGateCamBundle | null = null;
+  private objectUrls = new Map<string, string>();
+
+  private histMode: "lap" | "gate" = "lap";
+  private filterMode: "all" | "laps" = "all";
+  private selectedPassId = 0;
+  private selectedFramePos = 0;
+  private showOverlay = true;
+  private playTimer: number | null = null;
+
+  private cardEl!: HTMLDivElement;
+  private bodyEl!: HTMLDivElement;
+  private dlLinkEl!: HTMLAnchorElement;
+  private datasetBtns: HTMLButtonElement[] = [];
+
+  constructor(host: HTMLElement, cfg: GateCamViewerConfig) {
+    this.host = host;
+    this.cfg = cfg;
+    this.activeUrl = cfg.datasets && cfg.datasets.length > 0 ? cfg.datasets[0].src : cfg.bundleUrl;
+    this.buildShell();
+    if (this.activeUrl) {
+      void this.loadUrl(this.activeUrl);
+    }
+  }
+
+  private buildShell(): void {
+    this.host.classList.add("doc-gatecam-viewer", "not-prose");
+
+    this.cardEl = document.createElement("div");
+    this.cardEl.className = "doc-gc-card";
+
+    // Header bar
+    const header = document.createElement("div");
+    header.className = "doc-gc-header";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "doc-gc-title-wrap";
+    const icon = document.createElement("span");
+    icon.className = "doc-gc-icon";
+    icon.innerHTML = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="10" cy="10" r="2.8"/><path d="M10 4.5v-1.5M6 15.5l-1 2M14 15.5l1 2"/></svg>`;
+    const titleEl = document.createElement("span");
+    titleEl.className = "doc-gc-title";
+    titleEl.textContent = this.cfg.title;
+    titleWrap.append(icon, titleEl);
+
+    const actions = document.createElement("div");
+    actions.className = "doc-gc-actions";
+
+    if (this.cfg.datasets && this.cfg.datasets.length > 1) {
+      const seg = document.createElement("div");
+      seg.className = "doc-gc-seg";
+      this.cfg.datasets.forEach((ds, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "doc-gc-seg-btn" + (idx === 0 ? " is-active" : "");
+        btn.textContent = ds.label;
+        btn.addEventListener("click", () => {
+          this.stopPlayback();
+          this.clearLocalBlob();
+          this.datasetBtns.forEach((b, j) => b.classList.toggle("is-active", j === idx));
+          void this.loadUrl(ds.src);
+        });
+        this.datasetBtns.push(btn);
+        seg.appendChild(btn);
+      });
+      actions.appendChild(seg);
+    }
+
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".zip,application/zip";
+    fileInput.hidden = true;
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files?.[0];
+      if (f) {
+        void this.loadLocalFile(f);
+      }
+      fileInput.value = "";
+    });
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "doc-gc-btn";
+    openBtn.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14.5v1.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1.5"/><polyline points="6.5 7.5 10 4 13.5 7.5"/><line x1="10" y1="4" x2="10" y2="13.5"/></svg><span>Inspect Local .zip</span>`;
+    openBtn.addEventListener("click", () => fileInput.click());
+
+    this.dlLinkEl = document.createElement("a");
+    this.dlLinkEl.className = "doc-gc-btn is-primary";
+    this.dlLinkEl.href = this.activeUrl;
+    this.dlLinkEl.setAttribute("download", "");
+    this.dlLinkEl.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg><span>Download .zip</span>`;
+
+    actions.append(fileInput, openBtn, this.dlLinkEl);
+    header.append(titleWrap, actions);
+
+    this.bodyEl = document.createElement("div");
+    this.bodyEl.className = "doc-gc-body";
+    this.bodyEl.innerHTML = `<div class="doc-gc-loading">Loading GateCam verification bundle...</div>`;
+
+    // Drag-and-drop local .zip anywhere onto the viewer card
+    this.cardEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      this.cardEl.classList.add("is-dragover");
+    });
+    this.cardEl.addEventListener("dragleave", (e) => {
+      if (e.target === this.cardEl) {
+        this.cardEl.classList.remove("is-dragover");
+      }
+    });
+    this.cardEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      this.cardEl.classList.remove("is-dragover");
+      const f = e.dataTransfer?.files?.[0];
+      if (f) {
+        void this.loadLocalFile(f);
+      }
+    });
+
+    this.cardEl.append(header, this.bodyEl);
+    this.host.replaceChildren(this.cardEl);
+  }
+
+  private clearLocalBlob(): void {
+    if (this.localBlobUrl) {
+      URL.revokeObjectURL(this.localBlobUrl);
+      this.localBlobUrl = null;
+    }
+    this.localLabel = null;
+  }
+
+  private revokeFrameUrls(): void {
+    for (const u of this.objectUrls.values()) {
+      URL.revokeObjectURL(u);
+    }
+    this.objectUrls.clear();
+  }
+
+  private stopPlayback(): void {
+    if (this.playTimer !== null) {
+      window.clearInterval(this.playTimer);
+      this.playTimer = null;
+    }
+  }
+
+  private async loadUrl(url: string): Promise<void> {
+    this.stopPlayback();
+    this.activeUrl = url;
+    this.dlLinkEl.href = url;
+    this.dlLinkEl.download = url.split("/").pop() || "gatecam-verification.zip";
+    this.bodyEl.innerHTML = `<div class="doc-gc-loading">Verifying GateCam bundle and SHA-256 manifest...</div>`;
+    try {
+      const parsed = await loadCachedBundle(url);
+      this.applyBundle(parsed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.bodyEl.innerHTML = `<div class="doc-gc-error">Failed to load verification bundle: ${escapeHtml(msg)}</div>`;
+    }
+  }
+
+  public async loadLocalFile(file: File): Promise<void> {
+    this.stopPlayback();
+    this.clearLocalBlob();
+    this.datasetBtns.forEach((b) => b.classList.remove("is-active"));
+    this.bodyEl.innerHTML = `<div class="doc-gc-loading">Verifying ${escapeHtml(file.name)}...</div>`;
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = await extractGateCamBundle(buf);
+      this.localBlobUrl = URL.createObjectURL(file);
+      this.localLabel = file.name;
+      this.dlLinkEl.href = this.localBlobUrl;
+      this.dlLinkEl.download = file.name;
+      this.applyBundle(parsed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.bodyEl.innerHTML = `<div class="doc-gc-error">Could not parse ${escapeHtml(file.name)}: ${escapeHtml(msg)}</div>`;
+    }
+  }
+
+  private applyBundle(parsed: ParsedGateCamBundle): void {
+    this.revokeFrameUrls();
+    this.bundle = parsed;
+    this.filterMode = "all";
+    // Default selection: first paired lap if present, else first pass
+    const firstLap = parsed.passes.find((p) => (p.lapNumber ?? 0) > 0);
+    const initial = firstLap || parsed.passes[0];
+    this.selectedPassId = initial ? initial.passId : 0;
+    this.selectCrossingFrameForPass(initial);
+    this.render();
+  }
+
+  private selectCrossingFrameForPass(pass: GateCamEvidencePass | undefined): void {
+    this.selectedFramePos = 0;
+    if (!pass || !pass.frames || pass.frames.length === 0) return;
+    const hit = pass.frames.findIndex((f) => f.index === pass.crossingFrameIdx);
+    this.selectedFramePos = hit >= 0 ? hit : Math.floor(pass.frames.length / 2);
+  }
+
+  private getFrameObjectUrl(path: string | undefined): string | null {
+    if (!path || !this.bundle) return null;
+    const cached = this.objectUrls.get(path);
+    if (cached) return cached;
+    const bytes = this.bundle.framesByPath.get(path);
+    if (!bytes) return null;
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const url = URL.createObjectURL(new Blob([copy], { type: "image/jpeg" }));
+    this.objectUrls.set(path, url);
+    return url;
+  }
+
+  private filteredPasses(): GateCamEvidencePass[] {
+    if (!this.bundle) return [];
+    if (this.filterMode === "laps") {
+      return this.bundle.passes.filter((p) => (p.lapNumber ?? 0) > 0);
+    }
+    return this.bundle.passes;
+  }
+
+  private currentPass(): GateCamEvidencePass | undefined {
+    if (!this.bundle) return undefined;
+    return (
+      this.bundle.passes.find((p) => p.passId === this.selectedPassId) ||
+      this.bundle.passes[0]
+    );
+  }
+
+  private render(): void {
+    if (!this.bundle) return;
+    const { report, integrity, passes, byteSize } = this.bundle;
+    const stats = report.stats;
+    const prov = report.provenance || report.sync?.provenance || {};
+    const isSimulated = Boolean(report.camInfo?.simulated || prov.simulatorRunning);
+    const fps = report.camInfo?.actualFps || report.camera?.targetFps || 120;
+    const framePeriodMs = 1000 / fps;
+
+    const root = document.createElement("div");
+    root.className = "doc-gc-content";
+
+    // 1. Provenance & Verification Strip
+    const strip = document.createElement("div");
+    strip.className = "doc-gc-provenance";
+
+    const sourceBadge = document.createElement("span");
+    if (isSimulated) {
+      sourceBadge.className = "doc-gc-pill is-simulated";
+      sourceBadge.textContent = "SIMULATED WALKTHROUGH";
+      sourceBadge.title = "Deterministic simulated dataset demonstrating the GateCam solver and inspector.";
+    } else {
+      sourceBadge.className = "doc-gc-pill is-verified-hw";
+      sourceBadge.textContent = `FIELD CAPTURE (${Math.round(fps)} FPS)`;
+      sourceBadge.title = "Captured on physical hardware with Android Camera2 and SlapRF.";
+    }
+    strip.appendChild(sourceBadge);
+
+    const shaBadge = document.createElement("span");
+    if (integrity.status === "verified") {
+      shaBadge.className = "doc-gc-pill is-sha-ok";
+      shaBadge.textContent = integrity.detail;
+    } else if (integrity.status === "failed") {
+      shaBadge.className = "doc-gc-pill is-sha-fail";
+      shaBadge.textContent = integrity.detail;
+    } else {
+      shaBadge.className = "doc-gc-pill is-neutral";
+      shaBadge.textContent = integrity.detail;
+    }
+    strip.appendChild(shaBadge);
+
+    const addMetaChip = (text: string) => {
+      const chip = document.createElement("span");
+      chip.className = "doc-gc-meta-chip";
+      chip.textContent = text;
+      strip.appendChild(chip);
+    };
+
+    if (this.localLabel) {
+      addMetaChip(`File: ${this.localLabel}`);
+    }
+    if (prov.releaseTag) {
+      const mode = prov.timingHardwareMode ? ` (${prov.timingHardwareMode})` : "";
+      addMetaChip(`Engine: ${prov.releaseTag}${mode}`);
+    }
+    if (report.sync?.clockLocked) {
+      addMetaChip(`Clock sync: +/-${report.sync.syncErrorBoundMs.toFixed(2)} ms`);
+    }
+    if (prov.enterThresholdDbm && prov.exitThresholdDbm) {
+      addMetaChip(`Thresholds: ${prov.enterThresholdDbm}/${prov.exitThresholdDbm} dBm`);
+    }
+    addMetaChip(
+      `Camera: ${Math.round(fps)} FPS${report.camera?.rollingShutterComp ? " · Rolling-shutter comp" : ""} · ${(byteSize / 1024).toFixed(0)} KB`,
+    );
+
+    root.appendChild(strip);
+
+    if (isSimulated) {
+      const simBanner = document.createElement("div");
+      simBanner.className = "doc-gc-sim-note";
+      simBanner.textContent =
+        "Walkthrough dataset: generated by GateCam's 120 FPS rolling-shutter simulator so you can test every chart and frame control below. Click Inspect Local .zip (or drag a gatecam-verification.zip file onto this card) to audit a physical field session.";
+      root.appendChild(simBanner);
+    }
+
+    // 2. 4-Card Lap-Time Accuracy Scorecard
+    const kpiGrid = document.createElement("div");
+    kpiGrid.className = "doc-gc-kpis";
+    const cards: Array<{ label: string; value: string; sub: string }> = [
+      {
+        label: "Paired Laps",
+        value: `${stats.lapCount}`,
+        sub: `${stats.validPasses}/${stats.totalPasses} valid gate passes`,
+      },
+      {
+        label: "Mean Lap Error (RF - Cam)",
+        value: fmtSignedMs(stats.meanLapDeltaMs),
+        sub: "Clock and line-offset invariant",
+      },
+      {
+        label: "Lap Jitter (1 SD)",
+        value: `+/-${stats.stdLapDeltaMs.toFixed(2)} ms`,
+        sub: `1 frame = ${framePeriodMs.toFixed(2)} ms @ ${Math.round(fps)} FPS`,
+      },
+      {
+        label: "95% Within (P95 |dLap|)",
+        value: `+/-${stats.p95AbsLapDeltaMs.toFixed(2)} ms`,
+        sub: `Max |dLap| ${stats.maxAbsLapDeltaMs.toFixed(2)} ms · Gate bias ${fmtSignedMs(stats.meanBiasMs)}`,
+      },
+    ];
+    for (const c of cards) {
+      const el = document.createElement("div");
+      el.className = "doc-gc-kpi";
+      el.innerHTML = `<div class="doc-gc-kpi-label">${escapeHtml(c.label)}</div><div class="doc-gc-kpi-val">${escapeHtml(c.value)}</div><div class="doc-gc-kpi-sub">${escapeHtml(c.sub)}</div>`;
+      kpiGrid.appendChild(el);
+    }
+    root.appendChild(kpiGrid);
+
+    // 3. Dual Visual Charts: Error Histogram + Speed vs Bias Scatter
+    const chartsRow = document.createElement("div");
+    chartsRow.className = "doc-gc-charts-row";
+    chartsRow.append(this.buildHistogramPanel(stats, fps), this.buildSpeedScatterPanel(passes, stats));
+    root.appendChild(chartsRow);
+
+    // 4. Interactive Pass & Frame-Strip Evidence Inspector
+    if (passes.length > 0) {
+      root.appendChild(this.buildInspectorPanel(passes, prov, fps));
+      root.appendChild(this.buildPassTable(passes));
+    }
+
+    this.bodyEl.replaceChildren(root);
+  }
+
+  private buildHistogramPanel(stats: GateCamSessionStats, fps: number): HTMLElement {
+    const panel = document.createElement("div");
+    panel.className = "doc-gc-panel";
+
+    const head = document.createElement("div");
+    head.className = "doc-gc-panel-head";
+    const title = document.createElement("span");
+    title.className = "doc-gc-panel-title";
+    title.textContent =
+      this.histMode === "lap"
+        ? "Lap Error Distribution (Lap_RF - Lap_Cam)"
+        : "Single-Pass Gate Bias (t_RF - t_Cam)";
+
+    const modeSeg = document.createElement("div");
+    modeSeg.className = "doc-gc-seg";
+    for (const m of [
+      { id: "lap" as const, label: "Lap Error" },
+      { id: "gate" as const, label: "Gate Bias" },
+    ]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "doc-gc-seg-btn" + (this.histMode === m.id ? " is-active" : "");
+      b.textContent = m.label;
+      b.addEventListener("click", () => {
+        this.histMode = m.id;
+        this.render();
+      });
+      modeSeg.appendChild(b);
+    }
+    head.append(title, modeSeg);
+    panel.appendChild(head);
+
+    const bins =
+      this.histMode === "lap" && stats.lapHistogram && stats.lapHistogram.length > 0
+        ? stats.lapHistogram
+        : stats.histogram || [];
+    const maxCount = Math.max(1, ...bins.map((b) => b.count));
+
+    const W = 440;
+    const H = 182;
+    const padL = 28;
+    const padR = 14;
+    const padT = 18;
+    const padB = 40;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const barSlot = bins.length > 0 ? plotW / bins.length : plotW;
+
+    let barsSvg = "";
+    // Highlight the central +/-8 ms (~ +/-1 frame at 120 FPS) bins [2..5]
+    if (bins.length === 8) {
+      const bandX = padL + 2 * barSlot;
+      const bandW = 4 * barSlot;
+      barsSvg += `<rect x="${bandX.toFixed(1)}" y="${padT}" width="${bandW.toFixed(1)}" height="${plotH}" rx="4" class="doc-gc-svg-band"/>`;
+      barsSvg += `<text x="${(bandX + bandW / 2).toFixed(1)}" y="${padT + 11}" text-anchor="middle" class="doc-gc-svg-note">+/-8 ms (~1 frame @ ${Math.round(fps)} FPS)</text>`;
+    }
+
+    bins.forEach((b, i) => {
+      const bh = (b.count / maxCount) * (plotH - 20);
+      const bx = padL + i * barSlot + barSlot * 0.14;
+      const bw = barSlot * 0.72;
+      const by = padT + plotH - bh;
+      const shortLbl = b.label.replace(" ms", "");
+      barsSvg += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(bh, b.count > 0 ? 3 : 0).toFixed(1)}" rx="3" class="doc-gc-svg-bar"/>`;
+      if (b.count > 0) {
+        barsSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${(by - 4).toFixed(1)}" text-anchor="middle" class="doc-gc-svg-val">${b.count}</text>`;
+      }
+      barsSvg += `<text x="${(bx + bw / 2).toFixed(1)}" y="${H - 14}" text-anchor="middle" class="doc-gc-svg-axis">${escapeHtml(shortLbl)}</text>`;
+    });
+
+    const svgWrap = document.createElement("div");
+    svgWrap.className = "doc-gc-svg-wrap";
+    svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Timing error histogram">
+      <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
+      <line x1="${padL + plotW / 2}" y1="${padT}" x2="${padL + plotW / 2}" y2="${padT + plotH}" class="doc-gc-svg-zero"/>
+      ${barsSvg}
+    </svg>`;
+    panel.appendChild(svgWrap);
+    return panel;
+  }
+
+  private buildSpeedScatterPanel(passes: GateCamEvidencePass[], stats: GateCamSessionStats): HTMLElement {
+    const panel = document.createElement("div");
+    panel.className = "doc-gc-panel";
+
+    const head = document.createElement("div");
+    head.className = "doc-gc-panel-head";
+    head.innerHTML = `<span class="doc-gc-panel-title">Gate Bias vs. Flight Speed</span><span class="doc-gc-panel-sub">Click any point to inspect pass</span>`;
+    panel.appendChild(head);
+
+    const pts = passes.filter(
+      (p) => typeof p.gateBiasMs === "number" && p.estimatedSpeedMph > 0,
+    );
+    const W = 440;
+    const H = 144;
+    const padL = 40;
+    const padR = 16;
+    const padT = 14;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const speeds = pts.map((p) => p.estimatedSpeedMph);
+    const biases = pts.map((p) => p.gateBiasMs as number);
+    const minS = Math.max(0, Math.floor((Math.min(20, ...speeds) - 5) / 10) * 10);
+    const maxS = Math.ceil((Math.max(65, ...speeds) + 5) / 10) * 10;
+    const maxAbsB = Math.max(8, Math.ceil(Math.max(0, ...biases.map((b) => Math.abs(b))) + 2));
+    const minB = -maxAbsB;
+    const maxB = maxAbsB;
+
+    const xOf = (s: number) => padL + ((s - minS) / Math.max(1, maxS - minS)) * plotW;
+    const yOf = (b: number) => padT + ((maxB - b) / Math.max(1, maxB - minB)) * plotH;
+    const yZero = yOf(0);
+    const yMean = yOf(stats.meanBiasMs);
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("class", "doc-gc-svg");
+
+    svg.innerHTML = `
+      <line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${W - padR}" y2="${yZero.toFixed(1)}" class="doc-gc-svg-zero"/>
+      <line x1="${padL}" y1="${yMean.toFixed(1)}" x2="${W - padR}" y2="${yMean.toFixed(1)}" class="doc-gc-svg-mean"/>
+      <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
+      <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">+${maxB} ms</text>
+      <text x="${padL - 5}" y="${yZero + 3}" text-anchor="end" class="doc-gc-svg-axis">0 ms</text>
+      <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minB} ms</text>
+      <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${minS} mph</text>
+      <text x="${(padL + W - padR) / 2}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">Estimated Pass Speed</text>
+      <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">${maxS} mph</text>
+    `;
+
+    for (const p of pts) {
+      const circle = document.createElementNS(svgNS, "circle");
+      circle.setAttribute("cx", xOf(p.estimatedSpeedMph).toFixed(1));
+      circle.setAttribute("cy", yOf(p.gateBiasMs as number).toFixed(1));
+      circle.setAttribute("r", p.passId === this.selectedPassId ? "6" : "4.2");
+      circle.setAttribute(
+        "class",
+        "doc-gc-svg-dot" + (p.passId === this.selectedPassId ? " is-selected" : ""),
+      );
+      const title = document.createElementNS(svgNS, "title");
+      title.textContent = `Pass #${p.passId} ${p.callsign}: ${p.estimatedSpeedMph.toFixed(1)} mph, bias ${fmtSignedMs(p.gateBiasMs)}`;
+      circle.appendChild(title);
+      circle.addEventListener("click", () => {
+        this.stopPlayback();
+        this.selectedPassId = p.passId;
+        this.selectCrossingFrameForPass(p);
+        this.render();
+      });
+      svg.appendChild(circle);
+    }
+
+    const svgWrap = document.createElement("div");
+    svgWrap.className = "doc-gc-svg-wrap";
+    svgWrap.appendChild(svg);
+    panel.appendChild(svgWrap);
+
+    if (Array.isArray(stats.speedBuckets) && stats.speedBuckets.length > 0) {
+      const bucketsEl = document.createElement("div");
+      bucketsEl.className = "doc-gc-buckets";
+      for (const b of stats.speedBuckets) {
+        const chip = document.createElement("div");
+        chip.className = "doc-gc-bucket-chip";
+        const shortName = b.label.split(" ")[0];
+        chip.innerHTML = `<span class="doc-gc-bucket-lbl">${escapeHtml(shortName)} (n=${b.count})</span><span class="doc-gc-bucket-val">${b.count > 0 ? fmtSignedMs(b.meanBiasMs) : "n/a"}</span>`;
+        bucketsEl.appendChild(chip);
+      }
+      panel.appendChild(bucketsEl);
+    }
+
+    return panel;
+  }
+
+  private buildInspectorPanel(
+    passes: GateCamEvidencePass[],
+    prov: GateCamProvenance,
+    fps: number,
+  ): HTMLElement {
+    const wrap = document.createElement("div");
+    wrap.className = "doc-gc-inspector";
+
+    // Filter / Jump bar
+    const bar = document.createElement("div");
+    bar.className = "doc-gc-inspector-bar";
+
+    const leftBtns = document.createElement("div");
+    leftBtns.className = "doc-gc-seg";
+    for (const f of [
+      { id: "all" as const, label: `All Passes (${passes.length})` },
+      { id: "laps" as const, label: "Paired Laps" },
+    ]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "doc-gc-seg-btn" + (this.filterMode === f.id ? " is-active" : "");
+      b.textContent = f.label;
+      b.addEventListener("click", () => {
+        this.filterMode = f.id;
+        const list = this.filteredPasses();
+        if (list.length > 0 && !list.some((p) => p.passId === this.selectedPassId)) {
+          this.selectedPassId = list[0].passId;
+          this.selectCrossingFrameForPass(list[0]);
+        }
+        this.render();
+      });
+      leftBtns.appendChild(b);
+    }
+
+    const jumpBtns = document.createElement("div");
+    jumpBtns.className = "doc-gc-jumps";
+
+    const worstLapPass = passes
+      .filter((p) => typeof p.lapDeltaMs === "number")
+      .sort((a, b) => Math.abs(b.lapDeltaMs as number) - Math.abs(a.lapDeltaMs as number))[0];
+    if (worstLapPass) {
+      const jb = document.createElement("button");
+      jb.type = "button";
+      jb.className = "doc-gc-jump-btn";
+      jb.textContent = `Worst |dLap|: #${worstLapPass.passId} (${fmtSignedMs(worstLapPass.lapDeltaMs)})`;
+      jb.addEventListener("click", () => {
+        this.stopPlayback();
+        this.selectedPassId = worstLapPass.passId;
+        this.selectCrossingFrameForPass(worstLapPass);
+        this.render();
+      });
+      jumpBtns.appendChild(jb);
+    }
+
+    const fastestPass = passes
+      .slice()
+      .sort((a, b) => b.estimatedSpeedMph - a.estimatedSpeedMph)[0];
+    if (fastestPass) {
+      const fb = document.createElement("button");
+      fb.type = "button";
+      fb.className = "doc-gc-jump-btn";
+      fb.textContent = `Fastest: #${fastestPass.passId} (${fastestPass.estimatedSpeedMph.toFixed(1)} mph)`;
+      fb.addEventListener("click", () => {
+        this.stopPlayback();
+        this.selectedPassId = fastestPass.passId;
+        this.selectCrossingFrameForPass(fastestPass);
+        this.render();
+      });
+      jumpBtns.appendChild(fb);
+    }
+
+    bar.append(leftBtns, jumpBtns);
+    wrap.appendChild(bar);
+
+    const pass = this.currentPass();
+    if (!pass) return wrap;
+
+    const frames = pass.frames || [];
+    const safePos = Math.max(0, Math.min(frames.length - 1, this.selectedFramePos));
+    const curFrame: GateCamEvidenceFrame | undefined = frames[safePos];
+
+    const grid = document.createElement("div");
+    grid.className = "doc-gc-inspector-grid";
+
+    // Left Column: 120 FPS Frame Stage + Scrubber
+    const frameCol = document.createElement("div");
+    frameCol.className = "doc-gc-frame-col";
+
+    const viewport = document.createElement("div");
+    viewport.className = "doc-gc-viewport";
+
+    const imgPath = curFrame?.frameFile || pass.crossingThumbFile;
+    const imgUrl = this.getFrameObjectUrl(imgPath);
+    if (imgUrl) {
+      const img = document.createElement("img");
+      img.className = "doc-gc-frame-img";
+      img.src = imgUrl;
+      img.alt = `Pass #${pass.passId} ${pass.callsign} optical verification frame`;
+      viewport.appendChild(img);
+    } else {
+      const empty = document.createElement("div");
+      empty.className = "doc-gc-frame-empty";
+      empty.textContent = "Frame JPEG not included in bundle";
+      viewport.appendChild(empty);
+    }
+
+    if (this.showOverlay) {
+      viewport.appendChild(this.buildGateOverlaySVG(pass, curFrame));
+    }
+
+    const hudTop = document.createElement("div");
+    hudTop.className = "doc-gc-hud-top";
+    const relTxt = curFrame ? `${curFrame.relToRfMs >= 0 ? "+" : ""}${curFrame.relToRfMs.toFixed(2)} ms vs RF` : "";
+    hudTop.textContent = `Pass #${pass.passId} · ${pass.callsign} (${pass.frequencyMhz} MHz)${curFrame ? ` · Frame #${curFrame.index} (${relTxt})` : ""}`;
+    viewport.appendChild(hudTop);
+
+    frameCol.appendChild(viewport);
+
+    // Scrubber Controls
+    if (frames.length > 0) {
+      const controls = document.createElement("div");
+      controls.className = "doc-gc-scrubber";
+
+      const camPos = frames.findIndex((f) => f.index === pass.crossingFrameIdx);
+      const rfPos =
+        typeof pass.rfNearestFrameIdx === "number"
+          ? frames.findIndex((f) => f.index === pass.rfNearestFrameIdx)
+          : -1;
+
+      const addCtrlBtn = (label: string, active: boolean, onClick: () => void) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "doc-gc-ctrl-btn" + (active ? " is-active" : "");
+        b.textContent = label;
+        b.addEventListener("click", onClick);
+        controls.appendChild(b);
+      };
+
+      if (camPos >= 0) {
+        addCtrlBtn("@Cam", safePos === camPos, () => {
+          this.stopPlayback();
+          this.selectedFramePos = camPos;
+          this.render();
+        });
+      }
+      addCtrlBtn("-1 Fr", false, () => {
+        this.stopPlayback();
+        this.selectedFramePos = Math.max(0, safePos - 1);
+        this.render();
+      });
+      addCtrlBtn(this.playTimer !== null ? "Pause" : "0.1x Loop", this.playTimer !== null, () => {
+        if (this.playTimer !== null) {
+          this.stopPlayback();
+          this.render();
+        } else {
+          this.playTimer = window.setInterval(() => {
+            const p = this.currentPass();
+            const len = p?.frames?.length || 0;
+            if (len === 0) {
+              this.stopPlayback();
+              return;
+            }
+            this.selectedFramePos = (this.selectedFramePos + 1) % len;
+            this.render();
+          }, 180);
+          this.render();
+        }
+      });
+      addCtrlBtn("+1 Fr", false, () => {
+        this.stopPlayback();
+        this.selectedFramePos = Math.min(frames.length - 1, safePos + 1);
+        this.render();
+      });
+      if (rfPos >= 0) {
+        addCtrlBtn("@RF", safePos === rfPos, () => {
+          this.stopPlayback();
+          this.selectedFramePos = rfPos;
+          this.render();
+        });
+      }
+      addCtrlBtn("HUD", this.showOverlay, () => {
+        this.showOverlay = !this.showOverlay;
+        this.render();
+      });
+      frameCol.appendChild(controls);
+
+      const strip = document.createElement("div");
+      strip.className = "doc-gc-frame-strip";
+      frames.forEach((fr, idx) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        const delta = fr.index - pass.crossingFrameIdx;
+        const isCam = fr.index === pass.crossingFrameIdx;
+        chip.className =
+          "doc-gc-frame-chip" +
+          (idx === safePos ? " is-active" : "") +
+          (isCam ? " is-cam" : "");
+        chip.textContent = isCam ? "0 (@Cam)" : `${delta > 0 ? "+" : ""}${delta}`;
+        chip.title = `Frame #${fr.index}: ${fr.relToRfMs >= 0 ? "+" : ""}${fr.relToRfMs.toFixed(2)} ms vs RF, d=${fr.signedDistPx.toFixed(1)} px`;
+        chip.addEventListener("click", () => {
+          this.stopPlayback();
+          this.selectedFramePos = idx;
+          this.render();
+        });
+        strip.appendChild(chip);
+      });
+      frameCol.appendChild(strip);
+    }
+
+    // Right Column: Synchronized RSSI Trace + Pass Metrics
+    const traceCol = document.createElement("div");
+    traceCol.className = "doc-gc-trace-col";
+    traceCol.append(
+      this.buildRSSITraceSVG(pass, curFrame, prov),
+      this.buildPassMetricsGrid(pass, curFrame, fps),
+    );
+
+    grid.append(frameCol, traceCol);
+    wrap.appendChild(grid);
+    return wrap;
+  }
+
+  private buildGateOverlaySVG(
+    pass: GateCamEvidencePass,
+    frame: GateCamEvidenceFrame | undefined,
+  ): SVGSVGElement {
+    const g = pass.gateSnapshot || this.bundle!.report.gate;
+    const W = frame?.frameWidth || this.bundle?.report.camInfo?.frameWidth || 640;
+    const H = frame?.frameHeight || this.bundle?.report.camInfo?.frameHeight || 360;
+
+    const p1x = g.p1x * W;
+    const p1y = g.p1y * H;
+    const p2x = g.p2x * W;
+    const p2y = g.p2y * H;
+    const dx = p2x - p1x;
+    const dy = p2y - p1y;
+    const segLen = Math.hypot(dx, dy) || 1;
+    const dir = g.dirSign < 0 ? -1 : 1;
+    const nx = (dir * dy) / segLen;
+    const ny = (-dir * dx) / segLen;
+    const bandPx = Math.max(40, (g.bandHalfWidthNorm || 0.18) * W);
+
+    const c1x = p1x - nx * bandPx;
+    const c1y = p1y - ny * bandPx;
+    const c2x = p1x + nx * bandPx;
+    const c2y = p1y + ny * bandPx;
+    const c3x = p2x + nx * bandPx;
+    const c3y = p2y + ny * bandPx;
+    const c4x = p2x - nx * bandPx;
+    const c4y = p2y - ny * bandPx;
+
+    const midX = (p1x + p2x) * 0.5;
+    const midY = (p1y + p2y) * 0.5;
+    const arrX = midX + nx * 28;
+    const arrY = midY + ny * 28;
+
+    let blobMarkup = "";
+    if (frame?.hasBlob) {
+      const bx = frame.blobBoxX * W;
+      const by = frame.blobBoxY * H;
+      const bw = Math.max(12, frame.blobBoxW * W);
+      const bh = Math.max(10, frame.blobBoxH * H);
+      const cx = frame.blobCx * W;
+      const cy = frame.blobCy * H;
+      blobMarkup = `
+        <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="2"/>
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="#facc15"/>
+        <text x="${(bx + bw + 6).toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="#f8fafc" font-size="11" font-family="JetBrains Mono, monospace" paint-order="stroke" stroke="#0f172a" stroke-width="3">d=${frame.signedDistPx >= 0 ? "+" : ""}${frame.signedDistPx.toFixed(1)} px</text>
+      `;
+    }
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("class", "doc-gc-overlay-svg");
+    svg.innerHTML = `
+      <polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${c3x.toFixed(1)},${c3y.toFixed(1)} ${c4x.toFixed(1)},${c4y.toFixed(1)}" fill="rgba(212, 255, 58, 0.06)" stroke="rgba(212, 255, 58, 0.28)" stroke-dasharray="5 4" stroke-width="1.2"/>
+      <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.4"/>
+      <line x1="${midX.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${arrX.toFixed(1)}" y2="${arrY.toFixed(1)}" stroke="#d4ff3a" stroke-width="2"/>
+      <circle cx="${arrX.toFixed(1)}" cy="${arrY.toFixed(1)}" r="3" fill="#d4ff3a"/>
+      ${blobMarkup}
+    `;
+    return svg;
+  }
+
+  private buildRSSITraceSVG(
+    pass: GateCamEvidencePass,
+    curFrame: GateCamEvidenceFrame | undefined,
+    prov: GateCamProvenance,
+  ): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "doc-gc-trace-card";
+
+    const head = document.createElement("div");
+    head.className = "doc-gc-trace-head";
+    head.innerHTML = `<span class="doc-gc-panel-title">5.8 GHz RSSI vs. Optical Crossing</span><span class="doc-gc-trace-legend"><i class="is-cam"></i>t_Cam <i class="is-rf"></i>t_RF <i class="is-frame"></i>Frame</span>`;
+    box.appendChild(head);
+
+    const trace = pass.rssiTrace || [];
+    const W = 440;
+    const H = 168;
+    const padL = 38;
+    const padR = 14;
+    const padT = 16;
+    const padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    let minRel = -320;
+    let maxRel = 320;
+    if (trace.length > 1) {
+      minRel = Math.min(-120, trace[0].relMs);
+      maxRel = Math.max(120, trace[trace.length - 1].relMs);
+    }
+    let minDbm = -102;
+    let maxDbm = -32;
+    if (trace.length > 0) {
+      const vals = trace.map((s) => s.rssiDbm);
+      minDbm = Math.min(-98, Math.floor(Math.min(...vals) - 4));
+      maxDbm = Math.max(-36, Math.ceil(Math.max(...vals) + 4));
+    }
+
+    const xOf = (ms: number) => padL + ((ms - minRel) / Math.max(1, maxRel - minRel)) * plotW;
+    const yOf = (dbm: number) => padT + ((maxDbm - dbm) / Math.max(1, maxDbm - minDbm)) * plotH;
+
+    let pathD = "";
+    trace.forEach((pt, idx) => {
+      const cmd = idx === 0 ? "M" : "L";
+      pathD += `${cmd}${xOf(pt.relMs).toFixed(1)},${yOf(pt.rssiDbm).toFixed(1)} `;
+    });
+
+    const xRF = xOf(0);
+    const camRelMs = typeof pass.gateBiasMs === "number" ? -pass.gateBiasMs : null;
+    const xCam = camRelMs !== null ? xOf(camRelMs) : null;
+    const xCur = curFrame ? xOf(curFrame.relToRfMs) : null;
+
+    let threshMarkup = "";
+    if (prov.enterThresholdDbm && prov.enterThresholdDbm >= minDbm && prov.enterThresholdDbm <= maxDbm) {
+      const yEnt = yOf(prov.enterThresholdDbm);
+      threshMarkup += `<line x1="${padL}" y1="${yEnt.toFixed(1)}" x2="${W - padR}" y2="${yEnt.toFixed(1)}" class="doc-gc-svg-thresh"/>`;
+    }
+
+    const svgWrap = document.createElement("div");
+    svgWrap.className = "doc-gc-svg-wrap";
+    svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Synchronized RSSI and camera crossing timeline">
+      <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
+      ${threshMarkup}
+      ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
+      ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cam-line"/>` : ""}
+      <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
+      ${xCur !== null ? `<line x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>` : ""}
+      <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
+      <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
+      <text x="${padL}" y="${H - 6}" text-anchor="start" class="doc-gc-svg-axis">${Math.round(minRel)} ms</text>
+      <text x="${xRF.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="doc-gc-svg-axis">0 ms (t_RF)</text>
+      <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="doc-gc-svg-axis">+${Math.round(maxRel)} ms</text>
+    </svg>`;
+    box.appendChild(svgWrap);
+    return box;
+  }
+
+  private buildPassMetricsGrid(
+    pass: GateCamEvidencePass,
+    curFrame: GateCamEvidenceFrame | undefined,
+    fps: number,
+  ): HTMLElement {
+    const grid = document.createElement("div");
+    grid.className = "doc-gc-metrics";
+    const items: Array<[string, string]> = [
+      [
+        "Lap RF / Cam",
+        pass.lapRfSec && pass.lapCamSec
+          ? `${pass.lapRfSec.toFixed(3)}s / ${pass.lapCamSec.toFixed(3)}s`
+          : "Start pass (Lap 0)",
+      ],
+      ["Lap Error (dLap)", typeof pass.lapDeltaMs === "number" ? fmtSignedMs(pass.lapDeltaMs) : "n/a"],
+      [
+        "Gate Bias (t_RF - t_Cam)",
+        typeof pass.gateBiasMs === "number"
+          ? `${fmtSignedMs(pass.gateBiasMs)} (${(pass.gateBiasMs / (1000 / fps)).toFixed(2)} fr)`
+          : "n/a",
+      ],
+      [
+        "Spatial Offset",
+        typeof pass.spatialBiasCm === "number"
+          ? `${pass.spatialBiasCm >= 0 ? "+" : ""}${pass.spatialBiasCm.toFixed(1)} cm`
+          : "n/a",
+      ],
+      ["Speed / Hold", `${pass.estimatedSpeedMph.toFixed(1)} mph · ${pass.holdMs.toFixed(0)} ms`],
+      [
+        "Peak RSSI / Track",
+        `${pass.peakRssiDbm.toFixed(1)} dBm · ${(pass.confidence * 100).toFixed(0)}%${curFrame ? ` · skew ${(curFrame.rollingShutterSkewNs / 1e6).toFixed(1)}ms` : ""}`,
+      ],
+    ];
+    for (const [k, v] of items) {
+      const cell = document.createElement("div");
+      cell.className = "doc-gc-metric-cell";
+      cell.innerHTML = `<span class="doc-gc-metric-k">${escapeHtml(k)}</span><span class="doc-gc-metric-v">${escapeHtml(v)}</span>`;
+      grid.appendChild(cell);
+    }
+    return grid;
+  }
+
+  private buildPassTable(passes: GateCamEvidencePass[]): HTMLElement {
+    const list = this.filteredPasses();
+    const wrap = document.createElement("div");
+    wrap.className = "doc-gc-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "doc-gc-table";
+    table.innerHTML = `<thead><tr>
+      <th>#</th>
+      <th>Pilot</th>
+      <th>Lap</th>
+      <th>Lap RF</th>
+      <th>Lap Cam</th>
+      <th>dLap (RF - Cam)</th>
+      <th>Gate Bias</th>
+      <th>Speed</th>
+      <th>Peak RSSI</th>
+    </tr></thead>`;
+
+    const tbody = document.createElement("tbody");
+    for (const p of list.length > 0 ? list : passes) {
+      const tr = document.createElement("tr");
+      if (p.passId === this.selectedPassId) {
+        tr.className = "is-selected";
+      }
+      tr.innerHTML = `
+        <td>#${p.passId}</td>
+        <td><strong>${escapeHtml(p.callsign)}</strong></td>
+        <td>${p.lapNumber ? `Lap ${p.lapNumber}` : "Start"}</td>
+        <td>${typeof p.lapRfSec === "number" ? `${p.lapRfSec.toFixed(3)} s` : "-"}</td>
+        <td>${typeof p.lapCamSec === "number" ? `${p.lapCamSec.toFixed(3)} s` : "-"}</td>
+        <td class="is-mono">${typeof p.lapDeltaMs === "number" ? fmtSignedMs(p.lapDeltaMs) : "-"}</td>
+        <td class="is-mono">${typeof p.gateBiasMs === "number" ? fmtSignedMs(p.gateBiasMs) : "-"}</td>
+        <td>${p.estimatedSpeedMph.toFixed(1)} mph</td>
+        <td>${p.peakRssiDbm.toFixed(1)} dBm</td>
+      `;
+      tr.addEventListener("click", () => {
+        this.stopPlayback();
+        this.selectedPassId = p.passId;
+        this.selectCrossingFrameForPass(p);
+        this.render();
+      });
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}

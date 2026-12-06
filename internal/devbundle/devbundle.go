@@ -139,6 +139,12 @@ func BundleDocsCaseViewer(webRootDir string) ([]byte, error) {
 	return bundleDocsEntry(webRootDir, "docs_case_viewer.ts")
 }
 
+// BundleDocsGateCamViewer compiles `src/docs_gatecam_viewer.ts` inside `webRootDir` into a standalone
+// IIFE JS bundle for the interactive GateCam timing accuracy inspector inside the documentation site.
+func BundleDocsGateCamViewer(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_gatecam_viewer.ts")
+}
+
 func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 	absRoot, err := filepath.Abs(webRootDir)
 	if err != nil {
