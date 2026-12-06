@@ -1431,13 +1431,13 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
 
   .app.is-mobile-subpage > .mobile-subpage-nav-pill {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
     position: fixed;
     left: 50%;
-    bottom: calc(2px + env(safe-area-inset-bottom, 0px));
-    width: 196px;
-    height: 22px;
+    bottom: 0;
+    width: 124px;
+    height: 24px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1455,31 +1455,40 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
   .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill {
     opacity: 0;
     pointer-events: none;
-    transform: translate3d(-50%, 12px, 0);
+    transform: translate3d(-50%, 16px, 0);
   }
 
-  .mobile-subpage-nav-pill-bar {
+  .mobile-subpage-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 15px;
+    border-radius: 9px 9px 0 0;
+    background: rgba(24, 28, 35, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-bottom: 0;
+    color: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.55);
+    transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .mobile-subpage-nav-tab > svg {
     display: block;
-    width: 108px;
-    height: 4.5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.84);
-    box-shadow:
-      0 1px 6px rgba(0, 0, 0, 0.72),
-      0 0 0 1px rgba(0, 0, 0, 0.32);
-    transition: transform 0.14s ease, background 0.14s ease;
+    transform: translateY(0.5px);
   }
 
-  .mobile-subpage-nav-pill:active .mobile-subpage-nav-pill-bar {
-    transform: scaleX(1.06);
-    background: #ffffff;
+  .mobile-subpage-nav-pill:active .mobile-subpage-nav-tab {
+    transform: translateY(-1px);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.45);
   }
 
-  html[data-theme="light"] .mobile-subpage-nav-pill-bar {
-    background: rgba(15, 23, 42, 0.62);
-    box-shadow:
-      0 1px 4px rgba(15, 23, 42, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.65);
+  html[data-theme="light"] .mobile-subpage-nav-tab {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(15, 23, 42, 0.22);
+    color: rgba(15, 23, 42, 0.82);
+    box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.12);
   }
   html[data-theme="light"] .app > .sidebar,
   html[data-theme="light"] .app.is-sidebar-collapsed > .sidebar {

@@ -1063,14 +1063,14 @@ export class GateCamView extends Component {
     if (svg) {
       svg.innerHTML = this.renderInspectorOverlaySVG(p, f);
     }
-    const lbl = this.el.querySelector<HTMLElement>("#gc-insp-frame-lbl");
-    if (lbl && f) {
-      lbl.textContent = `Fr ${this.inspectFrameIdx + 1}/${p.frames.length} · ${fmtSigned(f.relToRfMs, 2)}`;
+    const dvrLbl = this.el.querySelector<HTMLElement>("#gc-dvr-time-lbl");
+    if (dvrLbl && f) {
+      dvrLbl.textContent = `${fmtSigned(f.relToRfMs, 1)} · ${this.inspectFrameIdx + 1}/${p.frames.length}`;
     }
     const readout = this.el.querySelector<HTMLElement>("#gc-tl-readout");
     if (readout && f) {
       const rfDbm = this.interpRssiAtMs(p.rssiTrace, f.relToRfMs);
-      readout.textContent = `t ${fmtSigned(f.relToRfMs, 1)}${rfDbm !== null ? ` · RF ${rfDbm.toFixed(1)} dBm` : ""}`;
+      readout.textContent = rfDbm !== null ? `${rfDbm.toFixed(1)} dBm` : "-- dBm";
     }
     const pinBtn = this.el.querySelector<HTMLButtonElement>("#gc-btn-pin");
     if (pinBtn) {
@@ -1162,8 +1162,8 @@ export class GateCamView extends Component {
             <div class="gc-vf-bar is-top">
               <div class="gc-vf-status">
                 ${this.renderBadge(p.status, p.confidence)}
-                <span id="gc-insp-frame-lbl" class="gc-vf-status-txt mono">
-                  Fr ${this.inspectFrameIdx + 1}/${frames.length} · ${f ? fmtSigned(f.relToRfMs, 2) : "--"}
+                <span class="gc-vf-status-txt mono">
+                  ${p.gateBiasMs !== undefined ? `Bias ${fmtSigned(p.gateBiasMs, 2)}` : "Drag playhead to pin"}
                 </span>
               </div>
               <div class="gc-bar-seg" role="group" aria-label="Overlays">
@@ -1173,7 +1173,7 @@ export class GateCamView extends Component {
               </div>
             </div>
 
-            <div class="gc-vf-stage" data-gc-interactive="1" style="aspect-ratio:${fw} / ${fh}">
+            <div class="gc-vf-stage gc-review-stage" style="aspect-ratio:${fw} / ${fh}">
               ${
                 frames.length > 0
                   ? `<img id="gc-insp-img" class="gc-preview-img" src="${frameSrc}" alt="Frame ${this.inspectFrameIdx}" />
@@ -1185,21 +1185,20 @@ export class GateCamView extends Component {
             </div>
 
             <div class="gc-vf-bar is-bottom gc-dvr-bar">
-              <div class="gc-dvr-transport">
-                <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.crossingFrameIdx}" title="Jump to camera crossing">@Cam</button>
-                <button type="button" class="gc-bar-btn" data-gc-step="-1" title="Previous frame">-1</button>
+              <div class="gc-dvr-left">
                 <button type="button" class="gc-bar-btn gc-play-btn ${this.isPlaying ? "is-playing" : ""}" data-gc-act="toggle-play">
                   ${this.isPlaying ? icons.pause(13) : icons.play(13)}<span>${this.isPlaying ? "Pause" : "Play"}</span>
                 </button>
-                <button type="button" class="gc-bar-btn" data-gc-step="1" title="Next frame">+1</button>
-                <button type="button" class="gc-bar-btn mono" data-gc-jump="${p.rfNearestFrameIdx}" title="Jump to RF timestamp">@RF</button>
+                <span id="gc-dvr-time-lbl" class="gc-dvr-time mono">
+                  ${f ? fmtSigned(f.relToRfMs, 1) : "--"} · ${this.inspectFrameIdx + 1}/${frames.length}
+                </span>
               </div>
-              <div class="gc-bar-seg mono" role="group" aria-label="Playback speed">
-                <button type="button" class="${this.playSpeed === 0.1 ? "is-active" : ""}" data-gc-speed="0.1">0.1x</button>
-                <button type="button" class="${this.playSpeed === 0.25 ? "is-active" : ""}" data-gc-speed="0.25">0.25x</button>
-                <button type="button" class="${this.playSpeed === 0.5 ? "is-active" : ""}" data-gc-speed="0.5">0.5x</button>
-                <button type="button" class="${this.playSpeed === 1 ? "is-active" : ""}" data-gc-speed="1">1x</button>
-              </div>
+              <select class="gc-speed-select mono" data-gc-speed-select aria-label="Playback speed">
+                <option value="0.1" ${this.playSpeed === 0.1 ? "selected" : ""}>0.1x</option>
+                <option value="0.25" ${this.playSpeed === 0.25 ? "selected" : ""}>0.25x</option>
+                <option value="0.5" ${this.playSpeed === 0.5 ? "selected" : ""}>0.5x</option>
+                <option value="1" ${this.playSpeed === 1 ? "selected" : ""}>1.0x</option>
+              </select>
             </div>
           </div>
 
@@ -1208,11 +1207,10 @@ export class GateCamView extends Component {
               <div class="gc-tl-legend">
                 <span class="gc-tl-key"><i class="gc-tl-swatch is-rf"></i>RF</span>
                 <span class="gc-tl-key"><i class="gc-tl-swatch is-cam"></i>Cam</span>
-                <span class="gc-tl-key"><i class="gc-tl-swatch is-clip"></i>Clip</span>
               </div>
-              <div style="display:inline-flex;align-items:center;gap:8px;">
-                <span id="gc-tl-readout" class="mono" style="color:var(--text-2);">t ${fmtSigned(curMs, 1)}${rfDbm !== null ? ` · RF ${rfDbm.toFixed(1)} dBm` : ""}</span>
-                <button type="button" class="btn btn-sm mono" data-gc-toggle="range">${this.timelineFullRange ? "Fit Pass" : "Full 5s"}</button>
+              <div class="gc-tl-right">
+                <span id="gc-tl-readout" class="gc-tl-readout mono">${rfDbm !== null ? `${rfDbm.toFixed(1)} dBm` : "-- dBm"}</span>
+                <button type="button" class="btn btn-sm mono gc-tl-zoom-btn" data-gc-toggle="range">${this.timelineFullRange ? "Fit" : "5s"}</button>
               </div>
             </div>
             ${this.renderTimelineSVG(p, this.inspectFrameIdx)}
@@ -1616,9 +1614,18 @@ export class GateCamView extends Component {
   }
 
   private async handleChange(e: Event): Promise<void> {
-    if (!this.state) return;
     const t = e.target as HTMLInputElement | HTMLSelectElement | null;
-    if (!t || !t.dataset.gcCfg) return;
+    if (!t) return;
+    if (t instanceof HTMLSelectElement && t.hasAttribute("data-gc-speed-select")) {
+      const sp = Number(t.value) as PlaySpeed;
+      if (sp === 0.1 || sp === 0.25 || sp === 0.5 || sp === 1) {
+        this.playSpeed = sp;
+        this.playAccumFrames = 0;
+        this.playLastTickMs = performance.now();
+      }
+      return;
+    }
+    if (!this.state || !t.dataset.gcCfg) return;
     const next = { ...this.state.camera };
     if (t.dataset.gcCfg === "motionModel") {
       next.motionModel = t.value;

@@ -71,7 +71,7 @@ html.is-gatecam-underlay .view-gatecam {
 
 @media (max-width: 900px) {
   .gatecam-stack {
-    padding: 2px 0 18px;
+    padding: 2px 0 calc(40px + env(safe-area-inset-bottom, 0px));
     gap: 10px;
   }
 }
@@ -210,15 +210,49 @@ html.is-gatecam-underlay .gc-vf-card {
 }
 
 .gc-dvr-bar {
-  flex-wrap: wrap;
-  row-gap: 6px;
+  flex-wrap: nowrap;
+  height: 38px;
+  min-height: 38px;
 }
 
-.gc-dvr-transport {
+.gc-dvr-left {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: nowrap;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gc-dvr-time {
+  font-size: 11.5px;
+  color: #d7dde6;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gc-speed-select {
+  height: 26px;
+  padding: 0 22px 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background-color: rgba(255, 255, 255, 0.09);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e6eaf0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  color: #f3f5f8;
+  font-size: 11.5px;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gc-speed-select option {
+  background: #14171d;
+  color: #f3f5f8;
 }
 
 .gc-review-switcher {
@@ -283,6 +317,11 @@ html.is-gatecam-underlay .gc-vf-card {
   overflow: hidden;
   user-select: none;
   touch-action: none;
+}
+
+.gc-vf-stage.gc-review-stage,
+.gc-vf-stage.gc-review-stage .gc-overlay-svg {
+  touch-action: pan-y;
 }
 
 html.is-gatecam-underlay #gc-live-stage {
@@ -505,7 +544,8 @@ html.is-gatecam-underlay #gc-live-stage {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  height: 24px;
   margin-bottom: 6px;
   font-size: 11.5px;
 }
@@ -513,9 +553,31 @@ html.is-gatecam-underlay #gc-live-stage {
 .gc-tl-legend {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 9px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   color: var(--text-2);
+}
+
+.gc-tl-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.gc-tl-readout {
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gc-tl-zoom-btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 .gc-tl-key {

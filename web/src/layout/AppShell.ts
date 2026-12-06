@@ -1,6 +1,7 @@
 import { computeDirectionalPinch, PinchPoint, scrollOuterPageBy } from "../core/chart_pinch";
 import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
+import { icons } from "../core/icons";
 import {
   getAnalyticsTopBarContext,
   getPracticeTopBarContext,
@@ -99,7 +100,7 @@ export class AppShell extends Component {
       <aside class="sidebar" data-slot="sidebar"></aside>
       <div class="mobile-subpage-nav-backdrop" data-subpage-nav-backdrop hidden></div>
       <button type="button" class="mobile-subpage-nav-pill" data-subpage-nav-pill aria-label="Show main navigation" title="Show main navigation">
-        <span class="mobile-subpage-nav-pill-bar" aria-hidden="true"></span>
+        <span class="mobile-subpage-nav-tab" aria-hidden="true">${icons.chevronsUp(13)}</span>
       </button>
       <div class="main">
         <header class="topbar" data-slot="topbar"></header>
