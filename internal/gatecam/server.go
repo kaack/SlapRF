@@ -264,14 +264,14 @@ func (s *Server) SetEnabled(enabled bool) {
 	s.saveSettingsLocked()
 	s.mu.Unlock()
 
-	if s.cfg.OnEnabledChanged != nil {
-		s.cfg.OnEnabledChanged(enabled)
-	}
 	if enabled {
 		if s.cfg.SyncEngineNow != nil {
 			s.cfg.SyncEngineNow()
 		}
 		_, _ = s.cam.Configure(camCfg)
+	}
+	if s.cfg.OnEnabledChanged != nil {
+		s.cfg.OnEnabledChanged(enabled)
 	}
 	if changed {
 		s.broadcastWS("status", s.buildStateSnapshot())
