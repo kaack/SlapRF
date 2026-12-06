@@ -537,9 +537,9 @@ export class GateCamBenchmarkViewer {
   } | null = null;
 
   private cardEl!: HTMLDivElement;
+  private titleEl!: HTMLSpanElement;
   private bodyEl!: HTMLDivElement;
   private dlLinkEl!: HTMLAnchorElement;
-  private datasetBtns: HTMLButtonElement[] = [];
 
   constructor(host: HTMLElement, cfg: GateCamViewerConfig) {
     this.host = host;
@@ -556,13 +556,15 @@ export class GateCamBenchmarkViewer {
     }
     this.activeUrl =
       cfg.datasets && cfg.datasets.length > 0 ? cfg.datasets[initialIdx].src : cfg.bundleUrl;
-    this.buildShell(initialIdx);
+    const initialLabel =
+      cfg.datasets && cfg.datasets.length > 0 ? cfg.datasets[initialIdx].label : cfg.title;
+    this.buildShell(initialLabel);
     if (this.activeUrl) {
       void this.loadUrl(this.activeUrl);
     }
   }
 
-  private buildShell(initialIdx = 0): void {
+  private buildShell(datasetTitle: string): void {
     this.host.classList.add("doc-gatecam-viewer", "not-prose");
 
     this.cardEl = document.createElement("div");
@@ -576,34 +578,15 @@ export class GateCamBenchmarkViewer {
     titleWrap.className = "doc-gc-title-wrap";
     const icon = document.createElement("span");
     icon.className = "doc-gc-icon";
-    icon.innerHTML = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="10" cy="10" r="2.8"/><path d="M10 4.5v-1.5M6 15.5l-1 2M14 15.5l1 2"/></svg>`;
+    icon.innerHTML = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="10" r="2.8" cy="10"/><path d="M10 4.5v-1.5M6 15.5l-1 2M14 15.5l1 2"/></svg>`;
     const titleEl = document.createElement("span");
     titleEl.className = "doc-gc-title";
-    titleEl.textContent = this.cfg.title;
+    titleEl.textContent = datasetTitle;
+    this.titleEl = titleEl;
     titleWrap.append(icon, titleEl);
 
     const actions = document.createElement("div");
     actions.className = "doc-gc-actions";
-
-    if (this.cfg.datasets && this.cfg.datasets.length >= 1) {
-      const seg = document.createElement("div");
-      seg.className = "doc-gc-seg";
-      this.cfg.datasets.forEach((ds, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "doc-gc-seg-btn" + (idx === initialIdx ? " is-active" : "");
-        btn.textContent = ds.label;
-        btn.addEventListener("click", () => {
-          this.stopPlayback();
-          this.clearLocalBlob();
-          this.datasetBtns.forEach((b, j) => b.classList.toggle("is-active", j === idx));
-          void this.loadUrl(ds.src);
-        });
-        this.datasetBtns.push(btn);
-        seg.appendChild(btn);
-      });
-      actions.appendChild(seg);
-    }
 
     const fileInput = document.createElement("input");
     fileInput.type = "file";
@@ -856,7 +839,7 @@ export class GateCamBenchmarkViewer {
   public async loadLocalFile(file: File): Promise<void> {
     this.stopPlayback();
     this.clearLocalBlob();
-    this.datasetBtns.forEach((b) => b.classList.remove("is-active"));
+    this.titleEl.textContent = file.name;
     const setSub = this.showLoadingState(
       "Loading dataset",
       `Reading ${file.name} and verifying SHA-256 manifest…`,
