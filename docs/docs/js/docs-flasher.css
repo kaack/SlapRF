@@ -3285,6 +3285,11 @@ body:has(
 .mobile-nav-handle,
 .mobile-nav-scroll-cue,
 .mobile-dock-fab,
+.mobile-subpage-nav-pill,
+.mobile-subpage-nav-backdrop {
+  display: none;
+}
+
 .topbar .topbar-back-btn,
 .topbar .topbar-mobile-brand {
   display: none;
@@ -3466,8 +3471,8 @@ body:has(
       opacity 0.22s ease,
       visibility 0s linear 0s;
   }
-  .app.is-mobile-subpage > .sidebar,
-  .app.is-sidebar-collapsed.is-mobile-subpage > .sidebar {
+  .app.is-mobile-subpage:not(.is-subpage-nav-peek) > .sidebar,
+  .app.is-sidebar-collapsed.is-mobile-subpage:not(.is-subpage-nav-peek) > .sidebar {
     transform: translate3d(0, calc(100% + 28px), 0);
     opacity: 0;
     visibility: hidden;
@@ -3476,6 +3481,94 @@ body:has(
       transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.18s ease,
       visibility 0s linear 0.26s;
+  }
+
+  .mobile-subpage-nav-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 649;
+    background: transparent;
+    touch-action: manipulation;
+  }
+
+  .app.is-mobile-subpage > .mobile-subpage-nav-pill {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    position: fixed;
+    left: 50%;
+    bottom: env(safe-area-inset-bottom, 0px);
+    width: 112px;
+    height: 21px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    z-index: 648;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transform: translate3d(-50%, 0, 0);
+    opacity: 1;
+    transition:
+      opacity 0.16s ease,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app.is-mobile-subpage.is-subpage-nav-peek > .mobile-subpage-nav-pill,
+  body:has(
+    .scope-tune-drawer:not([hidden]):not(.is-mobile-closed),
+    .mobile-more-drawer-overlay:not([hidden]):not(.is-gpu-prewarm),
+    .pilot-dir-mobile-drawer-overlay:not([hidden]),
+    .practice-pilot-drawer-overlay:not([hidden]),
+    .device-conn-drawer-overlay:not([hidden]),
+    .mre-sheet-overlay:not([hidden]),
+    .slaprf-modal-backdrop:not([hidden]),
+    .confirm-modal-backdrop:not([hidden]),
+    .modal-backdrop:not([hidden]),
+    .lap-editor-backdrop:not([hidden]),
+    .mgp-page-backdrop:not([hidden]),
+    .voice-license-backdrop:not([hidden]),
+    .rc-setup-view-wizard-overlay:not([hidden]),
+    .rc-setup-tour-overlay:not([hidden]),
+    .practice-ws-fab-menu.is-open,
+    .rc-fab-menu.is-open
+  ) .app.is-mobile-subpage > .mobile-subpage-nav-pill {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: translate3d(-50%, 16px, 0);
+  }
+
+  .mobile-subpage-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(24, 28, 35, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .mobile-subpage-nav-tab > svg {
+    display: block;
+  }
+
+  .mobile-subpage-nav-pill:active .mobile-subpage-nav-tab {
+    transform: translateY(-1px);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.48);
+  }
+
+  .docs-flasher-theme-root[data-theme="light"] .mobile-subpage-nav-tab {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.24);
+    color: rgba(15, 23, 42, 0.85);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   }
   .docs-flasher-theme-root[data-theme="light"] .app > .sidebar,
   .docs-flasher-theme-root[data-theme="light"] .app.is-sidebar-collapsed > .sidebar {
@@ -26884,22 +26977,22 @@ tr.is-selected-row .sched-lineup-cue.is-right {
 }
 
 @media (max-width: 860px) {
-  html:has(.app.is-mobile-subpage .races-page:not(.is-configure-page)),
-  body:has(.app.is-mobile-subpage .races-page:not(.is-configure-page)) {
+  html:has(.app.is-mobile-subpage .view-races:not([hidden]) .races-page:not(.is-configure-page)),
+  body:has(.app.is-mobile-subpage .view-races:not([hidden]) .races-page:not(.is-configure-page)) {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
     overscroll-behavior: none;
   }
 
-  .app.is-mobile-subpage:has(.races-page:not(.is-configure-page)),
-  .app.is-mobile-subpage:has(.races-page:not(.is-configure-page)) > .main {
+  .app.is-mobile-subpage:has(.view-races:not([hidden]) .races-page:not(.is-configure-page)),
+  .app.is-mobile-subpage:has(.view-races:not([hidden]) .races-page:not(.is-configure-page)) > .main {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
   }
 
-  .app.is-mobile-subpage:has(.races-page:not(.is-configure-page)) .outlet {
+  .app.is-mobile-subpage:has(.view-races:not([hidden]) .races-page:not(.is-configure-page)) .outlet {
     flex: 1 1 0;
     min-height: 0;
     padding-left: 0;
@@ -26910,7 +27003,7 @@ tr.is-selected-row .sched-lineup-cue.is-right {
     flex-direction: column;
   }
 
-  .app.is-mobile-subpage .view-races:has(.races-page:not(.is-configure-page)) {
+  .app.is-mobile-subpage .view-races:not([hidden]):has(.races-page:not(.is-configure-page)) {
     flex: 1 1 0;
     min-height: 0;
     width: 100%;
@@ -26919,7 +27012,7 @@ tr.is-selected-row .sched-lineup-cue.is-right {
     flex-direction: column;
   }
 
-  .app.is-mobile-subpage:has(.races-page.is-configure-page) .outlet {
+  .app.is-mobile-subpage:has(.view-races:not([hidden]) .races-page.is-configure-page) .outlet {
     padding-left: 0;
     padding-right: 0;
     padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
@@ -27686,22 +27779,27 @@ tr.is-selected-row .sched-lineup-cue.is-right {
   }
 
   /* Mobile Practice Workspace (Overview | Laps | Trends | Sections | Signals) */
-  html:has(.app.is-mobile-subpage .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
-  body:has(.app.is-mobile-subpage .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) {
+  html:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
+  html:has(.app.is-mobile-subpage .view-live:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
+  body:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
+  body:has(.app.is-mobile-subpage .view-live:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
     overscroll-behavior: none;
   }
 
-  .app.is-mobile-subpage:has(.practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
-  .app.is-mobile-subpage:has(.practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) > .main {
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])),
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) > .main,
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) > .main {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
   }
 
-  .app.is-mobile-subpage:has(.practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) .outlet {
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) .outlet,
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page:not([style*="display: none"]):not([style*="display:none"])) .outlet {
     flex: 1 1 0;
     min-height: 0;
     padding-left: 0;
@@ -27952,6 +28050,7 @@ tr.is-selected-row .sched-lineup-cue.is-right {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   }
 
   .practice-mobile-review-wrap .practice-review-table thead th {
