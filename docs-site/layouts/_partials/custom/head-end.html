@@ -58,3 +58,11 @@
 {{- end -}}
 <script src="{{ "js/docs-case-viewer.js" | relURL }}?v={{ $cvVer }}" defer></script>
 {{- end -}}
+{{- if or (.HasShortcode "gatecam-viewer") (in .RawContent "gatecam-viewer") -}}
+{{- $gcVer := now.Unix -}}
+{{- if fileExists "static/js/docs-gatecam-viewer.js" -}}
+  {{- $gcStat := os.Stat "static/js/docs-gatecam-viewer.js" -}}
+  {{- $gcVer = $gcStat.ModTime.UnixNano -}}
+{{- end -}}
+<script src="{{ "js/docs-gatecam-viewer.js" | relURL }}?v={{ $gcVer }}" defer></script>
+{{- end -}}

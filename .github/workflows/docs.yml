@@ -9,8 +9,10 @@ on:
       - "cmd/build-docs/**"
       - "web/src/docs_*.ts"
       - "web/src/widgets/CaseViewer3D.ts"
+      - "web/src/widgets/GateCamBenchmarkViewer.ts"
       - "cases/*/*.3mf"
       - "cases/*/preview/*.3mf"
+      - "benchmarks/**"
   workflow_dispatch:
 
 permissions:

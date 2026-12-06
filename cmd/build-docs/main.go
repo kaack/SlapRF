@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"flag"
 	"fmt"
@@ -12,10 +13,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"slaprf/internal/devbundle"
 	"slaprf/internal/firmware"
+	"slaprf/internal/gatecam"
 	"slaprf/internal/tutorialspec"
 )
 
@@ -88,6 +91,18 @@ func main() {
 		log.Fatalf("[build-docs] write %s: %v", cvJSPath, err)
 	}
 	log.Printf("[build-docs] Bundled %s (%d bytes)", cvJSPath, len(caseViewerJS))
+
+	gatecamViewerJS, err := devbundle.BundleDocsGateCamViewer(*webDir)
+	if err != nil {
+		log.Fatalf("[build-docs] bundle docs_gatecam_viewer.ts failed: %v", err)
+	}
+	gcJSPath := filepath.Join(jsDir, "docs-gatecam-viewer.js")
+	if err := os.WriteFile(gcJSPath, gatecamViewerJS, 0o644); err != nil {
+		log.Fatalf("[build-docs] write %s: %v", gcJSPath, err)
+	}
+	log.Printf("[build-docs] Bundled %s (%d bytes)", gcJSPath, len(gatecamViewerJS))
+
+	stageGateCamBenchmarks(filepath.Dir(*webDir), *docsDir, dataDir)
 
 	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "*.3mf"))
 	previewModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "preview", "*.3mf"))
@@ -255,4 +270,93 @@ func mustCopy(src, dst string) {
 	if _, err := io.Copy(out, in); err != nil {
 		log.Fatalf("copy %s -> %s: %v", src, dst, err)
 	}
+}
+
+type benchmarkDatasetEntry struct {
+	Label     string `json:"label"`
+	Src       string `json:"src"`
+	Simulated bool   `json:"simulated"`
+}
+
+func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
+	benchOutDir := filepath.Join(docsDir, "static", "benchmarks")
+	_ = os.RemoveAll(benchOutDir)
+	if err := os.MkdirAll(benchOutDir, 0o755); err != nil {
+		log.Fatalf("[build-docs] mkdir %s: %v", benchOutDir, err)
+	}
+
+	customLabels := make(map[string]string)
+	manifestPath := filepath.Join(repoRoot, "benchmarks", "manifest.json")
+	if raw, err := os.ReadFile(manifestPath); err == nil {
+		_ = json.Unmarshal(raw, &customLabels)
+	}
+
+	var datasets []benchmarkDatasetEntry
+	fieldZips, _ := filepath.Glob(filepath.Join(repoRoot, "benchmarks", "*.zip"))
+	sort.Strings(fieldZips)
+	for _, srcZip := range fieldZips {
+		base := filepath.Base(srcZip)
+		mustCopy(srcZip, filepath.Join(benchOutDir, base))
+		label := customLabels[base]
+		if strings.TrimSpace(label) == "" {
+			label = humanizeBenchmarkName(base)
+		}
+		datasets = append(datasets, benchmarkDatasetEntry{
+			Label:     label,
+			Src:       "benchmarks/" + base,
+			Simulated: false,
+		})
+		log.Printf("[build-docs] Staged field benchmark %s (%q)", base, label)
+	}
+
+	simBytes, err := gatecam.GenerateSimulatedWalkthroughZIP()
+	if err != nil {
+		log.Fatalf("[build-docs] generate simulated GateCam walkthrough: %v", err)
+	}
+	const simName = "gatecam-simulated-walkthrough.zip"
+	if err := os.WriteFile(filepath.Join(benchOutDir, simName), simBytes, 0o644); err != nil {
+		log.Fatalf("[build-docs] write %s: %v", simName, err)
+	}
+	datasets = append(datasets, benchmarkDatasetEntry{
+		Label:     "Simulated Walkthrough (120 FPS)",
+		Src:       "benchmarks/" + simName,
+		Simulated: true,
+	})
+	log.Printf("[build-docs] Generated %s (%d bytes)", simName, len(simBytes))
+
+	manifestJSON, err := json.MarshalIndent(map[string]any{"datasets": datasets}, "", "  ")
+	if err != nil {
+		log.Fatalf("[build-docs] marshal benchmarks.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "benchmarks.json"), append(manifestJSON, '\n'), 0o644); err != nil {
+		log.Fatalf("[build-docs] write benchmarks.json: %v", err)
+	}
+}
+
+func humanizeBenchmarkName(filename string) string {
+	stem := strings.TrimSuffix(filename, filepath.Ext(filename))
+	parts := strings.FieldsFunc(stem, func(r rune) bool { return r == '-' || r == '_' })
+	for i, p := range parts {
+		low := strings.ToLower(p)
+		switch low {
+		case "fps":
+			parts[i] = "FPS"
+		case "poe":
+			parts[i] = "PoE"
+		case "ble":
+			parts[i] = "BLE"
+		case "usb":
+			parts[i] = "USB"
+		case "rf":
+			parts[i] = "RF"
+		default:
+			if len(p) > 0 {
+				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return filename
+	}
+	return strings.Join(parts, " ")
 }

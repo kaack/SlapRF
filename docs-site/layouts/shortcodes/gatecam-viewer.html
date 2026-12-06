@@ -1,0 +1,29 @@
+{{- $title := .Get "title" | default "GateCam 120 FPS Timing Verification" -}}
+{{- $bundle := .Get "bundle" | default "" -}}
+{{- $datasetsRaw := .Get "datasets" | default "" -}}
+{{- $resolvedDatasets := slice -}}
+{{- if $datasetsRaw -}}
+  {{- range (split $datasetsRaw "|") -}}
+    {{- $kv := split . "=" -}}
+    {{- if eq (len $kv) 2 -}}
+      {{- $dLabel := index $kv 0 -}}
+      {{- $dPath := index $kv 1 | relURL -}}
+      {{- $resolvedDatasets = $resolvedDatasets | append (printf "%s=%s" $dLabel $dPath) -}}
+    {{- end -}}
+  {{- end -}}
+{{- else if hugo.Data.benchmarks.datasets -}}
+  {{- range hugo.Data.benchmarks.datasets -}}
+    {{- $dPath := .src | relURL -}}
+    {{- if eq $bundle "" -}}
+      {{- $bundle = .src -}}
+    {{- end -}}
+    {{- $resolvedDatasets = $resolvedDatasets | append (printf "%s=%s" .label $dPath) -}}
+  {{- end -}}
+{{- end -}}
+<div
+  class="doc-gatecam-viewer not-prose"
+  data-slaprf-gatecam-viewer="1"
+  data-viewer-title="{{ $title }}"
+  {{- if $bundle }} data-bundle-url="{{ $bundle | relURL }}"{{- end }}
+  {{- if gt (len $resolvedDatasets) 0 }} data-datasets="{{ delimit $resolvedDatasets "|" }}"{{- end }}
+></div>
