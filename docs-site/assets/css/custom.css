@@ -4774,12 +4774,12 @@ html.dark .doc-case-viewer-btn.is-primary:hover {
    ========================================================= */
 
 .doc-gatecam-viewer {
-  margin: 1.4rem 0 1.8rem;
+  margin: 0.75rem 0 1.5rem;
 }
 
 .doc-gc-card {
   border: 1px solid var(--doc-border);
-  border-radius: 12px;
+  border-radius: 14px;
   background-color: var(--doc-surface);
   box-shadow: var(--doc-shadow-sm);
   overflow: hidden;
@@ -4796,7 +4796,7 @@ html.dark .doc-case-viewer-btn.is-primary:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.72rem 0.95rem;
+  padding: 1rem 1.2rem;
   border-bottom: 1px solid var(--doc-border);
   background-color: var(--doc-surface-2);
   flex-wrap: wrap;

@@ -354,8 +354,8 @@ func TestGenerateSimulatedWalkthroughZIP(t *testing.T) {
 	if !rep.CamInfo.Simulated {
 		t.Fatalf("walkthrough bundle must be explicitly marked camInfo.simulated=true")
 	}
-	if len(rep.EvidencePasses) != 12 || rep.Stats.LapCount != 10 {
-		t.Fatalf("expected 12 passes and 10 paired laps, got passes=%d laps=%d", len(rep.EvidencePasses), rep.Stats.LapCount)
+	if len(rep.EvidencePasses) != 11 || rep.Stats.LapCount != 10 {
+		t.Fatalf("expected 11 passes and 10 paired laps, got passes=%d laps=%d", len(rep.EvidencePasses), rep.Stats.LapCount)
 	}
 	if len(rep.EvidencePasses[0].RSSITrace) < 20 {
 		t.Fatalf("expected populated RSSITrace on walkthrough passes, got %d samples", len(rep.EvidencePasses[0].RSSITrace))

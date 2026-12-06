@@ -1,0 +1,43 @@
+{{- $runs := hugo.Data.benchmarks.fieldRuns -}}
+{{- $inspectorBase := "reference/gatecam-inspector/" | relURL -}}
+{{- if and $runs (gt (len $runs) 0) -}}
+<table>
+  <thead>
+    <tr>
+      <th>Session</th>
+      <th>Camera</th>
+      <th>Paired Laps</th>
+      <th>Mean Lap Error (<code>RF - Cam</code>)</th>
+      <th>Lap Jitter (<code>1 SD</code>)</th>
+      <th>95% Within (<code>P95 |dLap|</code>)</th>
+      <th>Mean Gate Bias</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{- range $runs -}}
+    <tr>
+      <td><strong>{{ .label }}</strong>{{- if .releaseTag }} <br/><small><code>{{ .releaseTag }}</code></small>{{- end -}}</td>
+      <td><code>{{ .fps }} FPS</code></td>
+      <td><code>{{ .lapCount }}</code> ({{ .validPasses }} passes)</td>
+      <td><code>{{ printf "%+.2f ms" .meanLapDeltaMs }}</code></td>
+      <td><code>+/-{{ printf "%.2f ms" .stdLapDeltaMs }}</code></td>
+      <td><code>+/-{{ printf "%.2f ms" .p95AbsLapDeltaMs }}</code></td>
+      <td><code>{{ printf "%+.2f ms" .meanBiasMs }}</code></td>
+      <td>
+        <a href="{{ $inspectorBase }}?bundle={{ .file }}">Inspect</a>
+        ·
+        <a href="{{ .src | relURL }}" download="{{ .file }}">Download .zip</a>
+      </td>
+    </tr>
+    {{- end -}}
+  </tbody>
+</table>
+{{- else -}}
+<div class="hx:overflow-x-auto hx:mt-4 hx:mb-6 hx:rounded-lg hx:border hx:border-gray-200 hx:dark:border-neutral-800 hx:p-4">
+  <p class="hx:m-0 hx:text-sm">
+    <strong>Sample Field Run Pending:</strong> Published single-pilot <code>120 FPS</code> GateCam benchmark runs appear automatically in this table once recorded and committed to <code>benchmarks/*.zip</code>.
+    Until the first field pack is uploaded, you can preview the frame scrubber, <code>50 Hz</code> RSSI timeline, and <code>SHA-256</code> verifier in <a href="{{ $inspectorBase }}"><strong>GateCam Inspector</strong></a> (or drag your own <code>gatecam-verification.zip</code> onto it).
+  </p>
+</div>
+{{- end -}}

@@ -7,7 +7,7 @@ import (
 )
 
 // GenerateSimulatedWalkthroughZIP builds a deterministic, clearly badged (`camInfo.simulated = true`)
-// GateCam verification `.zip` bundle for the interactive `/docs/hardware/timing-accuracy/` viewer.
+// single-pilot GateCam verification `.zip` bundle for previewing the GateCam Inspector application.
 // It exercises the real `SolveLookback`, `RecomputeLapsAndStats`, and `SHA256SUMS` pipeline without
 // claiming to be physical field hardware data.
 func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
@@ -25,7 +25,7 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 	_, _ = simCam.Configure(camCfg)
 
 	srv := &Server{
-		cfg:      Config{Version: "walkthrough-sim"},
+		cfg:      Config{Version: "demo-sim"},
 		cam:      simCam,
 		gate:     gate,
 		camCfg:   camCfg,
@@ -44,7 +44,7 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 			MinRTTUs:         640,
 			SyncErrorBoundMs: 0.32,
 			Provenance: SlapRFProvenance{
-				ReleaseTag:         "walkthrough-sim",
+				ReleaseTag:         "demo-sim",
 				CommitHash:         "simulated",
 				TimingHardwareMode: "slaprf",
 				SimulatorRunning:   true,
@@ -57,8 +57,7 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 				RfSensitivityPct:   50,
 			},
 			Pilots: []PilotChannelInfo{
-				{SlotIndex: 1, Callsign: "FAERRY", FrequencyMHz: 5658, Color: "#38bdf8"},
-				{SlotIndex: 2, Callsign: "MeWo", FrequencyMHz: 5732, Color: "#f472b6"},
+				{SlotIndex: 1, Callsign: "OneEye", FrequencyMHz: 5658, Color: "#d4ff3a"},
 			},
 			Gates: []GateInfo{
 				{GateID: 1, Name: "Start / Finish", Role: "START_FINISH"},
@@ -71,9 +70,6 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 	}
 
 	type passSpec struct {
-		slot     int
-		callsign string
-		freqMHz  uint16
 		rfUs     uint64
 		speedMph float64
 		holdMs   float64
@@ -81,20 +77,19 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 		biasNs   int64
 	}
 
-	// Deterministic 12-pass (2 pilots x 6 passes = 10 paired laps) sequence spanning slow, medium, and fast passes.
+	// Deterministic 11-pass solo pack (Start pass + 10 consecutive laps) spanning slow, medium, and fast gate entries.
 	specs := []passSpec{
-		{1, "FAERRY", 5658, 10_000_000, 34.0, 275.0, -45.2, -3_100_000},
-		{2, "MeWo", 5732, 11_400_000, 31.5, 290.0, -46.8, -2_800_000},
-		{1, "FAERRY", 5658, 19_620_000, 47.5, 190.0, -43.6, -3_400_000},
-		{2, "MeWo", 5732, 21_510_000, 44.0, 205.0, -44.9, -3_200_000},
-		{1, "FAERRY", 5658, 28_805_000, 56.0, 152.0, -42.8, -2_900_000},
-		{2, "MeWo", 5732, 31_180_000, 51.5, 170.0, -44.1, -3_600_000},
-		{1, "FAERRY", 5658, 37_740_000, 64.5, 115.0, -42.1, -3_300_000},
-		{2, "MeWo", 5732, 40_590_000, 59.0, 124.0, -43.4, -2_700_000},
-		{1, "FAERRY", 5658, 46_610_000, 67.0, 108.0, -41.9, -3_500_000},
-		{2, "MeWo", 5732, 49_880_000, 62.5, 118.0, -43.0, -3_100_000},
-		{1, "FAERRY", 5658, 55_595_000, 52.0, 165.0, -43.2, -3_000_000},
-		{2, "MeWo", 5732, 59_320_000, 36.5, 262.0, -45.5, -3_300_000},
+		{10_000_000, 33.0, 278.0, -45.4, -3_100_000},
+		{19_420_000, 44.5, 202.0, -44.2, -3_350_000},
+		{28_310_000, 51.0, 172.0, -43.5, -2_950_000},
+		{36_885_000, 57.5, 148.0, -42.9, -3_450_000},
+		{45_120_000, 63.0, 121.0, -42.3, -3_200_000},
+		{53_090_000, 66.5, 110.0, -41.9, -2_850_000},
+		{61_175_000, 64.0, 116.0, -42.1, -3_500_000},
+		{69_540_000, 54.5, 158.0, -43.1, -3_150_000},
+		{78_290_000, 46.0, 195.0, -44.0, -2_900_000},
+		{87_480_000, 36.5, 264.0, -45.1, -3_300_000},
+		{97_110_000, 31.5, 292.0, -45.8, -3_050_000},
 	}
 
 	const clockOffsetUs = int64(125_000)
@@ -123,9 +118,9 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 			EventID:           uint64(100 + i + 1),
 			GateID:            1,
 			GateName:          "Start / Finish",
-			SlotIndex:         sp.slot,
-			Callsign:          sp.callsign,
-			FrequencyMHz:      sp.freqMHz,
+			SlotIndex:         1,
+			Callsign:          "OneEye",
+			FrequencyMHz:      5658,
 			PeakRSSIDbm:       sp.peakDbm,
 			HoldMs:            sp.holdMs,
 			EstimatedSpeedMph: sp.speedMph,
@@ -140,7 +135,7 @@ func GenerateSimulatedWalkthroughZIP() ([]byte, error) {
 	}
 
 	srv.stats = RecomputeLapsAndStats(srv.passes)
-	return srv.buildVerificationZIPAt("2026-03-15T18:01:00Z")
+	return srv.buildVerificationZIPAt("2026-03-15T18:02:00Z")
 }
 
 func synthWalkthroughRSSI(rfUs uint64, peakDbm float32, holdMs float64, halfMs int) []RSSISample {

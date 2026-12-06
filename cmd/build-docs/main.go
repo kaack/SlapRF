@@ -4,12 +4,14 @@
 package main
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"encoding/xml"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -278,6 +280,23 @@ type benchmarkDatasetEntry struct {
 	Simulated bool   `json:"simulated"`
 }
 
+type publishedFieldRunSummary struct {
+	File             string  `json:"file"`
+	Label            string  `json:"label"`
+	Src              string  `json:"src"`
+	FPS              int     `json:"fps"`
+	ValidPasses      int     `json:"validPasses"`
+	LapCount         int     `json:"lapCount"`
+	MeanLapDeltaMs   float64 `json:"meanLapDeltaMs"`
+	StdLapDeltaMs    float64 `json:"stdLapDeltaMs"`
+	P95AbsLapDeltaMs float64 `json:"p95AbsLapDeltaMs"`
+	MaxAbsLapDeltaMs float64 `json:"maxAbsLapDeltaMs"`
+	MeanBiasMs       float64 `json:"meanBiasMs"`
+	StdBiasMs        float64 `json:"stdBiasMs"`
+	ReleaseTag       string  `json:"releaseTag,omitempty"`
+	TimerLabel       string  `json:"timerLabel,omitempty"`
+}
+
 func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 	benchOutDir := filepath.Join(docsDir, "static", "benchmarks")
 	_ = os.RemoveAll(benchOutDir)
@@ -292,6 +311,7 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 	}
 
 	var datasets []benchmarkDatasetEntry
+	var fieldRuns []publishedFieldRunSummary
 	fieldZips, _ := filepath.Glob(filepath.Join(repoRoot, "benchmarks", "*.zip"))
 	sort.Strings(fieldZips)
 	for _, srcZip := range fieldZips {
@@ -306,6 +326,9 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 			Src:       "benchmarks/" + base,
 			Simulated: false,
 		})
+		if summary, ok := parseFieldRunSummary(srcZip, base, label); ok {
+			fieldRuns = append(fieldRuns, summary)
+		}
 		log.Printf("[build-docs] Staged field benchmark %s (%q)", base, label)
 	}
 
@@ -318,19 +341,87 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 		log.Fatalf("[build-docs] write %s: %v", simName, err)
 	}
 	datasets = append(datasets, benchmarkDatasetEntry{
-		Label:     "Simulated Walkthrough (120 FPS)",
+		Label:     "Demo Pack (Simulated 120 FPS)",
 		Src:       "benchmarks/" + simName,
 		Simulated: true,
 	})
 	log.Printf("[build-docs] Generated %s (%d bytes)", simName, len(simBytes))
 
-	manifestJSON, err := json.MarshalIndent(map[string]any{"datasets": datasets}, "", "  ")
+	manifestJSON, err := json.MarshalIndent(map[string]any{
+		"fieldRuns": fieldRuns,
+		"datasets":  datasets,
+	}, "", "  ")
 	if err != nil {
 		log.Fatalf("[build-docs] marshal benchmarks.json: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dataDir, "benchmarks.json"), append(manifestJSON, '\n'), 0o644); err != nil {
 		log.Fatalf("[build-docs] write benchmarks.json: %v", err)
 	}
+}
+
+func parseFieldRunSummary(zipPath, baseName, label string) (publishedFieldRunSummary, bool) {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return publishedFieldRunSummary{}, false
+	}
+	defer zr.Close()
+
+	for _, f := range zr.File {
+		if f.Name != "gatecam-report.json" {
+			continue
+		}
+		rc, oErr := f.Open()
+		if oErr != nil {
+			return publishedFieldRunSummary{}, false
+		}
+		raw, _ := io.ReadAll(io.LimitReader(rc, 8<<20))
+		_ = rc.Close()
+
+		var rep struct {
+			Camera struct {
+				TargetFPS int `json:"targetFps"`
+			} `json:"camera"`
+			CamInfo struct {
+				ActualFPS float64 `json:"actualFps"`
+			} `json:"camInfo"`
+			Provenance gatecam.SlapRFProvenance `json:"provenance"`
+			Sync       struct {
+				Provenance gatecam.SlapRFProvenance `json:"provenance"`
+			} `json:"sync"`
+			Stats gatecam.SessionStats `json:"stats"`
+		}
+		if json.Unmarshal(raw, &rep) != nil {
+			return publishedFieldRunSummary{}, false
+		}
+		fps := int(math.Round(rep.CamInfo.ActualFPS))
+		if fps <= 0 {
+			fps = rep.Camera.TargetFPS
+		}
+		if fps <= 0 {
+			fps = 120
+		}
+		prov := rep.Provenance
+		if prov.ReleaseTag == "" {
+			prov = rep.Sync.Provenance
+		}
+		return publishedFieldRunSummary{
+			File:             baseName,
+			Label:            label,
+			Src:              "benchmarks/" + baseName,
+			FPS:              fps,
+			ValidPasses:      rep.Stats.ValidPasses,
+			LapCount:         rep.Stats.LapCount,
+			MeanLapDeltaMs:   rep.Stats.MeanLapDeltaMs,
+			StdLapDeltaMs:    rep.Stats.StdLapDeltaMs,
+			P95AbsLapDeltaMs: rep.Stats.P95AbsLapDeltaMs,
+			MaxAbsLapDeltaMs: rep.Stats.MaxAbsLapDeltaMs,
+			MeanBiasMs:       rep.Stats.MeanBiasMs,
+			StdBiasMs:        rep.Stats.StdBiasMs,
+			ReleaseTag:       prov.ReleaseTag,
+			TimerLabel:       prov.TimerLabel,
+		}, true
+	}
+	return publishedFieldRunSummary{}, false
 }
 
 func humanizeBenchmarkName(filename string) string {

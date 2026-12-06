@@ -1,4 +1,4 @@
-{{- $title := .Get "title" | default "GateCam 120 FPS Timing Verification" -}}
+{{- $title := .Get "title" | default "GateCam Inspector" -}}
 {{- $bundle := .Get "bundle" | default "" -}}
 {{- $datasetsRaw := .Get "datasets" | default "" -}}
 {{- $resolvedDatasets := slice -}}
@@ -21,7 +21,8 @@
   {{- end -}}
 {{- end -}}
 <div
-  class="doc-gatecam-viewer not-prose"
+  class="doc-api-standalone-page doc-gatecam-viewer not-prose"
+  data-api-standalone-page="1"
   data-slaprf-gatecam-viewer="1"
   data-viewer-title="{{ $title }}"
   {{- if $bundle }} data-bundle-url="{{ $bundle | relURL }}"{{- end }}
