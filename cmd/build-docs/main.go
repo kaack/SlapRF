@@ -340,12 +340,39 @@ func stageGateCamBenchmarks(repoRoot, docsDir, dataDir string) {
 	if err := os.WriteFile(filepath.Join(benchOutDir, simName), simBytes, 0o644); err != nil {
 		log.Fatalf("[build-docs] write %s: %v", simName, err)
 	}
-	datasets = append(datasets, benchmarkDatasetEntry{
-		Label:     "Demo Pack (Simulated 120 FPS)",
-		Src:       "benchmarks/" + simName,
-		Simulated: true,
-	})
+	// Keep the lightweight local simulated pack first so default GateCam Inspector page views do not
+	// auto-fetch multi-megabyte remote field archives unless selected via ?bundle= or the switcher.
+	datasets = append([]benchmarkDatasetEntry{
+		{
+			Label:     "Demo Pack (Simulated 120 FPS)",
+			Src:       "benchmarks/" + simName,
+			Simulated: true,
+		},
+	}, datasets...)
 	log.Printf("[build-docs] Generated %s (%d bytes)", simName, len(simBytes))
+
+	remotePath := filepath.Join(repoRoot, "benchmarks", "remote_runs.json")
+	if rawRemote, rErr := os.ReadFile(remotePath); rErr == nil {
+		var remoteRuns []publishedFieldRunSummary
+		if uErr := json.Unmarshal(rawRemote, &remoteRuns); uErr != nil {
+			log.Fatalf("[build-docs] parse %s: %v", remotePath, uErr)
+		}
+		for _, rr := range remoteRuns {
+			if strings.TrimSpace(rr.Src) == "" || strings.TrimSpace(rr.Label) == "" {
+				continue
+			}
+			if strings.TrimSpace(rr.File) == "" {
+				rr.File = filepath.Base(rr.Src)
+			}
+			fieldRuns = append(fieldRuns, rr)
+			datasets = append(datasets, benchmarkDatasetEntry{
+				Label:     rr.Label,
+				Src:       rr.Src,
+				Simulated: false,
+			})
+			log.Printf("[build-docs] Registered remote field benchmark %s -> %s", rr.Label, rr.Src)
+		}
+	}
 
 	manifestJSON, err := json.MarshalIndent(map[string]any{
 		"fieldRuns": fieldRuns,

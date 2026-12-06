@@ -1,0 +1,18 @@
+[
+  {
+    "file": "2026-12-06-indoor-tinywhoop-usb-240fps.zip",
+    "label": "Indoor Tiny Whoop · USB (240 FPS)",
+    "src": "https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks/resolve/main/runs/2026-12-06-indoor-tinywhoop-usb-240fps.zip",
+    "fps": 240,
+    "validPasses": 6,
+    "lapCount": 5,
+    "meanLapDeltaMs": 1.83,
+    "stdLapDeltaMs": 37.84,
+    "p95AbsLapDeltaMs": 53.26,
+    "maxAbsLapDeltaMs": 53.26,
+    "meanBiasMs": -54.34,
+    "stdBiasMs": 20.87,
+    "releaseTag": "v0.1.4",
+    "timerLabel": "XIAO ESP32-C5 (USB)"
+  }
+]

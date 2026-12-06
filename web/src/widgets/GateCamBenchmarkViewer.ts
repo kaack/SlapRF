@@ -486,7 +486,17 @@ export class GateCamBenchmarkViewer {
   private scrubberThumbEl: HTMLDivElement | null = null;
   private scrubberCenterLblEl: HTMLSpanElement | null = null;
   private rssiPlayheadLineEl: SVGLineElement | null = null;
-  private rssiRange: { minRel: number; maxRel: number; padL: number; plotW: number } | null = null;
+  private rssiPlayheadDotEl: SVGCircleElement | null = null;
+  private rssiRange: {
+    minRel: number;
+    maxRel: number;
+    padL: number;
+    plotW: number;
+    padT: number;
+    plotH: number;
+    minDbm: number;
+    maxDbm: number;
+  } | null = null;
 
   private cardEl!: HTMLDivElement;
   private bodyEl!: HTMLDivElement;
@@ -1605,13 +1615,47 @@ export class GateCamBenchmarkViewer {
     }
 
     if (this.rssiPlayheadLineEl && this.rssiRange && curFrame) {
-      const { minRel, maxRel, padL, plotW } = this.rssiRange;
+      const { minRel, maxRel, padL, plotW, padT, plotH, minDbm, maxDbm } = this.rssiRange;
       const x =
         padL + ((curFrame.relToRfMs - minRel) / Math.max(1, maxRel - minRel)) * plotW;
       const xClamped = Math.max(padL, Math.min(padL + plotW, x));
       this.rssiPlayheadLineEl.setAttribute("x1", xClamped.toFixed(1));
       this.rssiPlayheadLineEl.setAttribute("x2", xClamped.toFixed(1));
+      if (this.rssiPlayheadDotEl) {
+        const curDbm = this.interpRssiAtMs(pass.rssiTrace, curFrame.relToRfMs);
+        if (curDbm !== null) {
+          const yClamped =
+            padT +
+            ((maxDbm - Math.max(minDbm, Math.min(maxDbm, curDbm))) / Math.max(1, maxDbm - minDbm)) *
+              plotH;
+          this.rssiPlayheadDotEl.setAttribute("cx", xClamped.toFixed(1));
+          this.rssiPlayheadDotEl.setAttribute("cy", yClamped.toFixed(1));
+          this.rssiPlayheadDotEl.setAttribute("visibility", "visible");
+        } else {
+          this.rssiPlayheadDotEl.setAttribute("visibility", "hidden");
+        }
+      }
     }
+  }
+
+  private interpRssiAtMs(
+    trace: GateCamRSSISample[] | undefined,
+    relMs: number,
+  ): number | null {
+    if (!trace || trace.length === 0) return null;
+    if (relMs <= trace[0].relMs) return trace[0].rssiDbm;
+    const last = trace[trace.length - 1];
+    if (relMs >= last.relMs) return last.rssiDbm;
+    for (let i = 0; i < trace.length - 1; i++) {
+      const a = trace[i];
+      const b = trace[i + 1];
+      if (relMs >= a.relMs && relMs <= b.relMs) {
+        const dt = b.relMs - a.relMs;
+        if (dt <= 0.001) return a.rssiDbm;
+        return a.rssiDbm + ((relMs - a.relMs) / dt) * (b.rssiDbm - a.rssiDbm);
+      }
+    }
+    return last.rssiDbm;
   }
 
   private renderOverlayBlobMarkup(
@@ -1627,8 +1671,8 @@ export class GateCamBenchmarkViewer {
     const cx = frame.blobCx * W;
     const cy = frame.blobCy * H;
     return `
-      <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="2"/>
-      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="#facc15"/>
+      <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(52, 211, 153, 0.14)" stroke="#34d399" stroke-width="2"/>
+      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="#d4ff3a"/>
       <text x="${(bx + bw + 6).toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="#f8fafc" font-size="11" font-family="JetBrains Mono, monospace" paint-order="stroke" stroke="#0f172a" stroke-width="3">d=${frame.signedDistPx >= 0 ? "+" : ""}${frame.signedDistPx.toFixed(1)} px</text>
     `;
   }
@@ -1667,6 +1711,67 @@ export class GateCamBenchmarkViewer {
     const arrX = midX + nx * 28;
     const arrY = midY + ny * 28;
 
+    let trackMarkup = "";
+    const trackFrames: GateCamEvidenceFrame[] = [];
+    const pts: string[] = [];
+    if (pass.frames) {
+      for (const fr of pass.frames) {
+        if (fr.onTrack) {
+          trackFrames.push(fr);
+          pts.push(`${(fr.blobCx * W).toFixed(1)},${(fr.blobCy * H).toFixed(1)}`);
+        }
+      }
+    }
+    if (pts.length >= 2) {
+      trackMarkup += `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(52, 211, 153, 0.62)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const firstT = trackFrames[0];
+      const lastT = trackFrames[trackFrames.length - 1];
+      let rfX = 0;
+      let rfY = 0;
+      let anchorX: number | null = null;
+      let anchorY: number | null = null;
+
+      if (0 >= firstT.relToRfMs && 0 <= lastT.relToRfMs) {
+        for (let i = 0; i < trackFrames.length - 1; i++) {
+          const a = trackFrames[i];
+          const b = trackFrames[i + 1];
+          if (0 >= a.relToRfMs && 0 <= b.relToRfMs) {
+            const dt = b.relToRfMs - a.relToRfMs;
+            const u = dt > 0.01 ? (0 - a.relToRfMs) / dt : 0;
+            rfX = (a.blobCx + u * (b.blobCx - a.blobCx)) * W;
+            rfY = (a.blobCy + u * (b.blobCy - a.blobCy)) * H;
+            break;
+          }
+        }
+      } else {
+        const totalDt = Math.max(1, lastT.relToRfMs - firstT.relToRfMs);
+        const vxPerMs = ((lastT.blobCx - firstT.blobCx) * W) / totalDt;
+        const vyPerMs = ((lastT.blobCy - firstT.blobCy) * H) / totalDt;
+        if (0 < firstT.relToRfMs) {
+          anchorX = firstT.blobCx * W;
+          anchorY = firstT.blobCy * H;
+          rfX = anchorX + vxPerMs * (0 - firstT.relToRfMs);
+          rfY = anchorY + vyPerMs * (0 - firstT.relToRfMs);
+        } else {
+          anchorX = lastT.blobCx * W;
+          anchorY = lastT.blobCy * H;
+          rfX = anchorX + vxPerMs * (0 - lastT.relToRfMs);
+          rfY = anchorY + vyPerMs * (0 - lastT.relToRfMs);
+        }
+      }
+
+      const clampedX = Math.max(14, Math.min(W - 14, rfX));
+      const clampedY = Math.max(18, Math.min(H - 14, rfY));
+      if (anchorX !== null && anchorY !== null) {
+        trackMarkup += `<line x1="${anchorX.toFixed(1)}" y1="${anchorY.toFixed(1)}" x2="${clampedX.toFixed(1)}" y2="${clampedY.toFixed(1)}" stroke="rgba(251, 191, 36, 0.55)" stroke-width="1.6" stroke-dasharray="4 3"/>`;
+      }
+      const lblY = clampedY > 28 ? clampedY - 9 : clampedY + 17;
+      trackMarkup += `
+        <circle cx="${clampedX.toFixed(1)}" cy="${clampedY.toFixed(1)}" r="5.2" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.8"/>
+        <text x="${clampedX.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="#fbbf24" stroke="#0c0e12" stroke-width="2.6" paint-order="stroke" font-size="10.5" font-weight="800" font-family="JetBrains Mono, monospace">RF</text>
+      `;
+    }
+
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -1676,6 +1781,7 @@ export class GateCamBenchmarkViewer {
       <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#d4ff3a" stroke-width="2.4"/>
       <line x1="${midX.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${arrX.toFixed(1)}" y2="${arrY.toFixed(1)}" stroke="#d4ff3a" stroke-width="2"/>
       <circle cx="${arrX.toFixed(1)}" cy="${arrY.toFixed(1)}" r="3" fill="#d4ff3a"/>
+      ${trackMarkup}
       <g data-overlay-blob="1">${this.renderOverlayBlobMarkup(frame, W, H)}</g>
     `;
     this.overlayBlobGroupEl = svg.querySelector("g[data-overlay-blob]");
@@ -1709,13 +1815,11 @@ export class GateCamBenchmarkViewer {
     const clipMinMs = frames.length > 0 ? frames[0].relToRfMs : -250;
     const clipMaxMs = frames.length > 0 ? frames[frames.length - 1].relToRfMs : 250;
 
-    let minRel = Math.min(-250, clipMinMs);
-    let maxRel = Math.max(250, clipMaxMs);
-    if (trace.length > 1) {
-      minRel = Math.min(minRel, trace[0].relMs);
-      maxRel = Math.max(maxRel, trace[trace.length - 1].relMs);
-    }
-    this.rssiRange = { minRel, maxRel, padL, plotW };
+    const camRelMs = typeof pass.gateBiasMs === "number" ? -pass.gateBiasMs : null;
+    const absCamMs = camRelMs !== null ? Math.abs(camRelMs) : 0;
+    const halfSpanMs = absCamMs > 940 ? 2500 : absCamMs > 440 ? 1000 : 500;
+    const minRel = -halfSpanMs;
+    const maxRel = halfSpanMs;
 
     const dbmVals: number[] = [];
     for (const s of trace) {
@@ -1740,6 +1844,7 @@ export class GateCamBenchmarkViewer {
       maxDbm = Math.min(-10, maxDbm);
     }
     const midDbm = Math.round(0.5 * (minDbm + maxDbm));
+    this.rssiRange = { minRel, maxRel, padL, plotW, padT, plotH, minDbm, maxDbm };
 
     const xOf = (ms: number) => padL + ((ms - minRel) / Math.max(1, maxRel - minRel)) * plotW;
     const yOf = (dbm: number) =>
@@ -1760,9 +1865,16 @@ export class GateCamBenchmarkViewer {
         : `${ms > 0 ? "+" : ""}${Math.round(ms)} ms`;
 
     const xRF = xOf(0);
-    const camRelMs = typeof pass.gateBiasMs === "number" ? -pass.gateBiasMs : null;
+    const rfZeroDbm = this.interpRssiAtMs(trace, 0) ?? pass.peakRssiDbm;
+    const yRF = yOf(rfZeroDbm);
     const xCam = camRelMs !== null ? xOf(camRelMs) : null;
-    const xCur = curFrame ? xOf(curFrame.relToRfMs) : xRF;
+    const rfCamDbm = camRelMs !== null ? (this.interpRssiAtMs(trace, camRelMs) ?? rfZeroDbm) : null;
+    const yCam = rfCamDbm !== null ? yOf(rfCamDbm) : null;
+    const curRel = curFrame ? curFrame.relToRfMs : 0;
+    const xCur = Math.max(padL, Math.min(padL + plotW, xOf(curRel)));
+    const curDbm = this.interpRssiAtMs(trace, curRel);
+    const yCur = curDbm !== null ? yOf(curDbm) : padT + plotH * 0.5;
+    const clipId = `doc-gc-clip-${pass.passId}`;
 
     let threshMarkup = "";
     if (prov.enterThresholdDbm && prov.enterThresholdDbm >= minDbm && prov.enterThresholdDbm <= maxDbm) {
@@ -1774,14 +1886,24 @@ export class GateCamBenchmarkViewer {
     svgWrap.className = "doc-gc-svg-wrap doc-gc-rssi-interactive";
     svgWrap.title = "Click or drag along the RSSI curve to scrub video frames";
     svgWrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="doc-gc-svg" role="img" aria-label="Synchronized RSSI and camera crossing timeline">
+      <defs>
+        <clipPath id="${clipId}">
+          <rect x="${padL}" y="${padT - 6}" width="${plotW}" height="${plotH + 12}"/>
+        </clipPath>
+      </defs>
       <rect x="${xClip0.toFixed(1)}" y="${padT}" width="${clipW.toFixed(1)}" height="${plotH}" fill="rgba(52, 211, 153, 0.08)"/>
       <line x1="${padL}" y1="${(padT + plotH * 0.5).toFixed(1)}" x2="${W - padR}" y2="${(padT + plotH * 0.5).toFixed(1)}" class="doc-gc-svg-grid" stroke-dasharray="3 4"/>
       <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="doc-gc-svg-grid"/>
       ${threshMarkup}
-      ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
-      ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cam-line"/>` : ""}
-      <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
-      <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>
+      <g clip-path="url(#${clipId})">
+        ${pathD ? `<path d="${pathD.trim()}" fill="none" class="doc-gc-svg-rssi"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="doc-gc-svg-note">No 50 Hz RSSI samples recorded for this pass</text>`}
+        ${xCam !== null ? `<line x1="${xCam.toFixed(1)}" y1="${padT}" x2="${xCam.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cam-line"/>` : ""}
+        <line x1="${xRF.toFixed(1)}" y1="${padT}" x2="${xRF.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-rf-line"/>
+        <line data-rssi-playhead="1" x1="${xCur.toFixed(1)}" y1="${padT}" x2="${xCur.toFixed(1)}" y2="${padT + plotH}" class="doc-gc-svg-cur-line"/>
+        ${pathD ? `<circle cx="${xRF.toFixed(1)}" cy="${yRF.toFixed(1)}" r="4.6" fill="#fbbf24" stroke="#0c0e12" stroke-width="1.6"/>` : ""}
+        ${pathD && xCam !== null && yCam !== null ? `<circle cx="${xCam.toFixed(1)}" cy="${yCam.toFixed(1)}" r="4.6" fill="#34d399" stroke="#0c0e12" stroke-width="1.6"/>` : ""}
+        <circle data-rssi-playhead-dot="1" cx="${xCur.toFixed(1)}" cy="${yCur.toFixed(1)}" r="3.2" fill="#0c0e12" stroke="#ffffff" stroke-width="1.7" visibility="${curDbm !== null ? "visible" : "hidden"}"/>
+      </g>
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" class="doc-gc-svg-axis">${maxDbm}</text>
       <text x="${padL - 5}" y="${(padT + plotH * 0.5 + 3).toFixed(1)}" text-anchor="end" class="doc-gc-svg-axis">${midDbm}</text>
       <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" class="doc-gc-svg-axis">${minDbm}</text>
@@ -1792,6 +1914,7 @@ export class GateCamBenchmarkViewer {
 
     const svgEl = svgWrap.querySelector("svg")!;
     this.rssiPlayheadLineEl = svgEl.querySelector("line[data-rssi-playhead]");
+    this.rssiPlayheadDotEl = svgEl.querySelector("circle[data-rssi-playhead-dot]");
 
     let draggingChart = false;
     const scrubChart = (clientX: number) => {

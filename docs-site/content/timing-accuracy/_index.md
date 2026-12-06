@@ -5,9 +5,9 @@ sidebar:
   open: true
 ---
 
-Scientific `120 FPS` optical gate-camera lap benchmarks, error-cancellation methodology, and standalone `SHA-256` bundle verification.
+High-speed `240 FPS` optical gate-camera lap benchmarks, error-cancellation math, and standalone `SHA-256` bundle verification.
 
 {{< cards >}}
-  {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 120 FPS field verification runs, lap-error math, and reproducible solo testing steps." >}}
-  {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Standalone browser inspector for signed gatecam-verification.zip bundles, 120 FPS frames, and RSSI curves." >}}
+  {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification runs, lap-error math, and reproducible solo testing steps." >}}
+  {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Standalone browser inspector for signed GateCam verification .zip bundles, 240 FPS frames, and 50 Hz RSSI curves." >}}
 {{< /cards >}}

@@ -7,24 +7,26 @@
     {{- $kv := split . "=" -}}
     {{- if eq (len $kv) 2 -}}
       {{- $dLabel := index $kv 0 -}}
-      {{- $dPath := index $kv 1 | relURL -}}
+      {{- $rawSrc := index $kv 1 -}}
+      {{- $dPath := cond (or (hasPrefix $rawSrc "http://") (hasPrefix $rawSrc "https://")) $rawSrc ($rawSrc | relURL) -}}
       {{- $resolvedDatasets = $resolvedDatasets | append (printf "%s=%s" $dLabel $dPath) -}}
     {{- end -}}
   {{- end -}}
 {{- else if hugo.Data.benchmarks.datasets -}}
   {{- range hugo.Data.benchmarks.datasets -}}
-    {{- $dPath := .src | relURL -}}
+    {{- $dPath := cond (or (hasPrefix .src "http://") (hasPrefix .src "https://")) .src (.src | relURL) -}}
     {{- if eq $bundle "" -}}
       {{- $bundle = .src -}}
     {{- end -}}
     {{- $resolvedDatasets = $resolvedDatasets | append (printf "%s=%s" .label $dPath) -}}
   {{- end -}}
 {{- end -}}
+{{- $bundleUrl := cond (or (hasPrefix $bundle "http://") (hasPrefix $bundle "https://")) $bundle ($bundle | relURL) -}}
 <div
   class="doc-api-standalone-page doc-gatecam-viewer not-prose"
   data-api-standalone-page="1"
   data-slaprf-gatecam-viewer="1"
   data-viewer-title="{{ $title }}"
-  {{- if $bundle }} data-bundle-url="{{ $bundle | relURL }}"{{- end }}
+  {{- if $bundle }} data-bundle-url="{{ $bundleUrl }}"{{- end }}
   {{- if gt (len $resolvedDatasets) 0 }} data-datasets="{{ delimit $resolvedDatasets "|" }}"{{- end }}
 ></div>

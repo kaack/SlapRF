@@ -25,9 +25,10 @@
       <td><code>+/-{{ printf "%.2f ms" .p95AbsLapDeltaMs }}</code></td>
       <td><code>{{ printf "%+.2f ms" .meanBiasMs }}</code></td>
       <td>
+        {{- $dlUrl := cond (or (hasPrefix .src "http://") (hasPrefix .src "https://")) .src (.src | relURL) -}}
         <a href="{{ $inspectorBase }}?bundle={{ .file }}">Inspect</a>
         ·
-        <a href="{{ .src | relURL }}" download="{{ .file }}">Download .zip</a>
+        <a href="{{ $dlUrl }}" download="{{ .file }}">Download .zip</a>
       </td>
     </tr>
     {{- end -}}
