@@ -31,7 +31,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Bluetooth Hub, USB Hub, Spoke, and PoE Bridge boards from your browser." >}}
   {{< card link="hardware/poe-bridge" title="PoE Ethernet Bridge" icon="server" subtitle="Run power and 100 Hz gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
   {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
-  {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 120 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
+  {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 240 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
   {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}
   {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the track to measure S1, S2, and S3 section splits." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
@@ -40,11 +40,3 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="reference/troubleshooting" title="Troubleshooting" icon="support" subtitle="Fix USB flashing, Bluetooth pairing, calibration, and power issues." >}}
 {{< /cards >}}
 
-## Supported Hardware
-
-| Timing System | Bluetooth | USB | LAN | Notes |
-| :--- | :---: | :---: | :---: | :--- |
-| SlapRF Hardware | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended. DIY `ESP32-C5` Hub over Bluetooth LE, USB-C, or `802.3af` [PoE Ethernet](hardware/poe-bridge/) (`:5480`), with up to 6 wireless Spokes and browser flasher. |
-| FPVGate | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO) and [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) timers over Wi-Fi / Ethernet (`:80`), USB Net (`RNDIS`), or [C5MK Standalone](https://fpvgate.xyz/c5.html) USB Serial. |
-| RotorHazard | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to RotorHazard servers over Wi-Fi / Ethernet (`HTTP` / `Socket.IO` `:5000`) or standalone RotorHazard USB serial nodes (`115200` / `921600` baud). |
-| LapRF 8-Way | {{< no >}} | {{< yes >}} | {{< yes >}} | Connects to ImmersionRC / Orqa LapRF 8-Way timers over Ethernet LAN (`TCP :5403`) or USB CDC serial (`115200` baud). |
