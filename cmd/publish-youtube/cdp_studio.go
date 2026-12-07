@@ -743,7 +743,7 @@ func uploadSingleVideoDirectCDP(
 	}
 
 	// 8. Wait until file transfer finishes and `#done-button` (Publish / Save) is enabled, then click it!
-	waitDeadline := time.Now().Add(4 * time.Minute)
+	waitDeadline := time.Now().Add(10 * time.Minute)
 	for time.Now().Before(waitDeadline) {
 		ready := cdp.evalBool(ctx, `(() => {
 			const btn = document.querySelector('ytcp-uploads-dialog #done-button');
@@ -773,6 +773,12 @@ func uploadSingleVideoDirectCDP(
 	postDeadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(postDeadline) {
 		closedOrDone := cdp.evalBool(ctx, `(() => {
+			const warnDlg = document.querySelector('ytcp-prechecks-warning-dialog tp-yt-paper-dialog[opened], ytcp-prechecks-warning-dialog #dialog[opened]');
+			if (warnDlg && warnDlg.offsetParent !== null) {
+				const pubAnyway = warnDlg.querySelector('#secondary-action-button button, #secondary-action-button');
+				if (pubAnyway) pubAnyway.click();
+				return false;
+			}
 			const closeBtn = document.querySelector('ytcp-video-share-dialog #close-button, ytcp-uploads-still-processing-dialog #close-button');
 			if (closeBtn && closeBtn.offsetParent !== null) {
 				closeBtn.click();
@@ -838,25 +844,31 @@ func markVideoUnlistedDirectCDP(ctx context.Context, cdp *cdpPageClient, oldVide
 		time.Sleep(500 * time.Millisecond)
 	}
 	_, _ = cdp.evalValue(ctx, `(() => {
-		const trig = document.querySelector('ytcp-video-metadata-visibility #select-button, ytcp-video-metadata-visibility ytcp-text-dropdown-trigger');
+		const trig = document.querySelector('ytcp-video-metadata-visibility #container, ytcp-video-metadata-visibility #select-button, ytcp-video-metadata-visibility ytcp-text-dropdown-trigger');
 		if (trig) trig.click();
 	})()`)
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(700 * time.Millisecond)
 	_, _ = cdp.evalValue(ctx, `(() => {
+		const saveOrPub = document.querySelector("tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']");
+		if (saveOrPub && saveOrPub.getAttribute('aria-checked') !== 'true') saveOrPub.click();
 		const r = document.querySelector("tp-yt-paper-radio-button[name='UNLISTED']");
-		if (r) r.click();
+		if (r) {
+			r.click();
+			const rc = r.shadowRoot ? r.shadowRoot.querySelector('#radioContainer') : null;
+			if (rc && r.getAttribute('aria-checked') !== 'true') rc.click();
+		}
+		const visBtns = Array.from(document.querySelectorAll('tp-yt-paper-dialog button, ytcp-dialog button')).filter(b => b.offsetParent !== null);
+		const done = visBtns.find(b => /^done$/i.test((b.innerText || '').trim()));
+		if (done) done.click();
 	})()`)
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(800 * time.Millisecond)
 	_, _ = cdp.evalValue(ctx, `(() => {
-		const d = document.querySelector('ytcp-video-visibility-select #save-button, ytcp-dialog #save-button, ytcp-button#done-button');
-		if (d) d.click();
+		const s = document.querySelector('ytcp-button#save');
+		if (s && s.getAttribute('aria-disabled') !== 'true') {
+			(s.querySelector('button') || s).click();
+		}
 	})()`)
-	time.Sleep(500 * time.Millisecond)
-	_, _ = cdp.evalValue(ctx, `(() => {
-		const s = document.querySelector('#save button, #save');
-		if (s) s.click();
-	})()`)
-	time.Sleep(1800 * time.Millisecond)
+	time.Sleep(2200 * time.Millisecond)
 	return nil
 }
 
@@ -866,4 +878,200 @@ func truncateOneLine(s string, maxLen int) string {
 		return clean
 	}
 	return clean[:maxLen] + "..."
+}
+
+func sanitizeYouTubeMetadataText(s string) string {
+	s = strings.ReplaceAll(s, "\u2014", "-")
+	s = strings.ReplaceAll(s, "<", "")
+	s = strings.ReplaceAll(s, ">", "")
+	return strings.TrimSpace(s)
+}
+
+func executeStandaloneVideo(
+	cdpEndpoint, videoFile, videoTitle, descFile, thumbFile, playlistName, privacy, expectHandle string, dryRun bool,
+) error {
+	absVideo, err := filepath.Abs(strings.TrimSpace(videoFile))
+	if err != nil {
+		return err
+	}
+	fi, err := os.Stat(absVideo)
+	if err != nil {
+		return fmt.Errorf("missing -video file %s: %w", absVideo, err)
+	}
+	title := sanitizeYouTubeMetadataText(videoTitle)
+	if title == "" {
+		return errors.New("-video requires a non-empty -title")
+	}
+	if len(title) > 100 {
+		return fmt.Errorf("-title length %d exceeds YouTube's 100-character limit", len(title))
+	}
+	var desc string
+	if strings.TrimSpace(descFile) != "" {
+		b, err := os.ReadFile(strings.TrimSpace(descFile))
+		if err != nil {
+			return fmt.Errorf("read -description-file %s: %w", descFile, err)
+		}
+		desc = sanitizeYouTubeMetadataText(string(b))
+	}
+	if len(desc) > 4950 {
+		return fmt.Errorf("description length %d exceeds YouTube's 5000-character limit", len(desc))
+	}
+	var absThumb string
+	if strings.TrimSpace(thumbFile) != "" {
+		absThumb, err = filepath.Abs(strings.TrimSpace(thumbFile))
+		if err != nil {
+			return err
+		}
+		tfi, err := os.Stat(absThumb)
+		if err != nil {
+			return fmt.Errorf("missing -thumbnail file %s: %w", absThumb, err)
+		}
+		if tfi.Size() >= 2*1024*1024 {
+			return fmt.Errorf("-thumbnail %s is %d bytes (>= YouTube's 2 MB custom thumbnail limit)", absThumb, tfi.Size())
+		}
+	}
+	privacyUpper := strings.ToUpper(strings.TrimSpace(privacy))
+	if privacyUpper != "PUBLIC" && privacyUpper != "UNLISTED" && privacyUpper != "PRIVATE" {
+		return fmt.Errorf("invalid -privacy %q (expected public, unlisted, or private)", privacy)
+	}
+
+	if dryRun {
+		fmt.Printf("=== STANDALONE UPLOAD DRY RUN (privacy=%s) ===\nVideo: %s (%.1f MB)\nThumbnail: %s\nPlaylist: %q\nTitle (%d chars): %s\n\n%s\n",
+			privacyUpper, absVideo, float64(fi.Size())/(1024*1024), absThumb, strings.TrimSpace(playlistName), len(title), title, desc)
+		return nil
+	}
+
+	if strings.TrimSpace(cdpEndpoint) == "" {
+		return errors.New("standalone -video upload requires -cdp (e.g. -cdp http://127.0.0.1:9223)")
+	}
+
+	ctx := context.Background()
+	cdp, targetInfo, err := connectStudioCDPPage(ctx, strings.TrimSpace(cdpEndpoint))
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	if !strings.Contains(targetInfo.URL, "studio.youtube.com") {
+		_, _ = cdp.call(ctx, "Page.navigate", map[string]any{"url": "https://studio.youtube.com"})
+		time.Sleep(3500 * time.Millisecond)
+	}
+	curURL, _ := cdp.evalString(ctx, `location.href`)
+	if strings.Contains(curURL, "accounts.google.com") {
+		return errors.New("Chrome tab is on Google Sign-In — finish signing in to @SlapRF in that Chrome window and re-run")
+	}
+	if want := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(expectHandle)), "@"); want != "" {
+		bodyLower, _ := cdp.evalString(ctx, `(document.body ? document.body.innerText : '').toLowerCase()`)
+		if !strings.Contains(bodyLower, want) && !strings.Contains(curURL, "UCjarMkKGSPgd39sAWKGQvLw") {
+			return fmt.Errorf("active YouTube Studio tab (%s) does not appear to be channel %s — switch to %s in Chrome and re-run", curURL, expectHandle, expectHandle)
+		}
+	}
+
+	fmt.Printf("[publish-youtube/cdp] Uploading standalone video %s (%.1f MB) as %s...\n",
+		filepath.Base(absVideo), float64(fi.Size())/(1024*1024), privacyUpper)
+	videoID, thumbOK, err := uploadSingleVideoDirectCDP(ctx, cdp, absVideo, absThumb, title, desc, strings.TrimSpace(playlistName), privacyUpper)
+	if err != nil {
+		return fmt.Errorf("upload %s: %w", filepath.Base(absVideo), err)
+	}
+	fmt.Printf("[publish-youtube/cdp] Published standalone video -> https://youtu.be/%s (watch: https://www.youtube.com/watch?v=%s, thumbnail=%v)\n",
+		videoID, videoID, thumbOK)
+	return nil
+}
+
+// ExecuteUpdateThumbnailOverCDP replaces the custom thumbnail on an existing YouTube video via YouTube Studio CDP.
+func ExecuteUpdateThumbnailOverCDP(cdpEndpoint, videoID, thumbFile, expectHandle string) error {
+	absThumb, err := filepath.Abs(strings.TrimSpace(thumbFile))
+	if err != nil {
+		return err
+	}
+	tfi, err := os.Stat(absThumb)
+	if err != nil {
+		return fmt.Errorf("missing -thumbnail %s: %w", absThumb, err)
+	}
+	if tfi.Size() >= 2*1024*1024 {
+		return fmt.Errorf("-thumbnail %s is %d bytes (>= YouTube's 2 MB limit)", absThumb, tfi.Size())
+	}
+
+	ctx := context.Background()
+	cdp, _, err := connectStudioCDPPage(ctx, strings.TrimSpace(cdpEndpoint))
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	editURL := fmt.Sprintf("https://studio.youtube.com/video/%s/edit", strings.TrimSpace(videoID))
+	if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": editURL}); err != nil {
+		return err
+	}
+	for i := 0; i < 40; i++ {
+		if cdp.evalBool(ctx, `Boolean(document.querySelector('ytcp-video-thumbnail-editor'))`) {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if want := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(expectHandle)), "@"); want != "" {
+		curURL, _ := cdp.evalString(ctx, `location.href`)
+		bodyLower, _ := cdp.evalString(ctx, `(document.body ? document.body.innerText : '').toLowerCase()`)
+		if !strings.Contains(bodyLower, want) && !strings.Contains(curURL, "UCjarMkKGSPgd39sAWKGQvLw") {
+			return fmt.Errorf("active YouTube Studio tab (%s) does not appear to be channel %s", curURL, expectHandle)
+		}
+	}
+
+	// When an existing custom thumbnail is already set, click Options -> Change (intercepting OS file dialog)
+	// and dispatch a composed 'change' event on input#file-loader so Polymer's shadow-DOM listener updates the draft.
+	_, _ = cdp.call(ctx, "Page.setInterceptFileChooserDialog", map[string]any{"enabled": true})
+	_, _ = cdp.evalValue(ctx, `(() => {
+		const host = document.querySelector('ytcp-video-custom-still-editor') || document.querySelector('ytcp-video-thumbnail-editor');
+		if (!host) return;
+		const optBtn = host.querySelector('#options-button button, #options-button, button[aria-label*="Options"]');
+		if (optBtn) { optBtn.scrollIntoView({ block: 'center' }); optBtn.click(); }
+	})()`)
+	time.Sleep(600 * time.Millisecond)
+	_, _ = cdp.evalValue(ctx, `(() => {
+		const items = Array.from(document.querySelectorAll('tp-yt-paper-item, ytcp-text-menu-item, [role="menuitem"]')).filter(el => el.offsetParent !== null);
+		const chg = items.find(el => /^change$/i.test((el.innerText || '').trim()) || /change/i.test(el.innerText || ''));
+		if (chg) chg.click();
+	})()`)
+	time.Sleep(500 * time.Millisecond)
+
+	thumbSel := `ytcp-video-custom-still-editor input#file-loader, ytcp-video-thumbnail-editor input#file-loader, ytcp-thumbnail-uploader input#file-loader, input#file-loader`
+	if err := cdp.setFileInputBySelector(ctx, thumbSel, absThumb); err != nil {
+		_, _ = cdp.call(ctx, "Page.setInterceptFileChooserDialog", map[string]any{"enabled": false})
+		return fmt.Errorf("set thumbnail file input on %s: %w", videoID, err)
+	}
+	_, _ = cdp.evalValue(ctx, `(() => {
+		const inp = document.querySelector('ytcp-video-custom-still-editor input#file-loader, ytcp-video-thumbnail-editor input#file-loader, ytcp-thumbnail-uploader input#file-loader, input#file-loader');
+		if (inp) inp.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+	})()`)
+	_, _ = cdp.call(ctx, "Page.setInterceptFileChooserDialog", map[string]any{"enabled": false})
+
+	clickedSave := false
+	for i := 0; i < 20; i++ {
+		time.Sleep(500 * time.Millisecond)
+		clickedSave = cdp.evalBool(ctx, `(() => {
+			const ytcpSave = document.querySelector('ytcp-button#save');
+			if (!ytcpSave || ytcpSave.hasAttribute('disabled') || ytcpSave.getAttribute('aria-disabled') === 'true') return false;
+			const btn = ytcpSave.querySelector('button') || ytcpSave;
+			btn.click();
+			return true;
+		})()`)
+		if clickedSave {
+			break
+		}
+	}
+	if !clickedSave {
+		return errors.New("thumbnail selected, ytcp-button#save did not become enabled")
+	}
+	for i := 0; i < 30; i++ {
+		time.Sleep(500 * time.Millisecond)
+		saved := cdp.evalBool(ctx, `(() => {
+			const ytcpSave = document.querySelector('ytcp-button#save');
+			return Boolean(ytcpSave && (ytcpSave.hasAttribute('disabled') || ytcpSave.getAttribute('aria-disabled') === 'true'));
+		})()`)
+		if saved {
+			break
+		}
+	}
+	fmt.Printf("[publish-youtube/cdp] Updated custom thumbnail for https://youtu.be/%s (%s)\n", videoID, filepath.Base(absThumb))
+	return nil
 }

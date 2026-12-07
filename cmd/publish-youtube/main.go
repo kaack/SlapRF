@@ -128,15 +128,41 @@ func main() {
 		launchChrome  = flag.Bool("launch-chrome", false, "Launch a visible desktop Chrome window with CDP enabled on -cdp-port and exit so the user can sign in once")
 		cdpPort       = flag.Int("cdp-port", 9223, "Remote debugging port used by -launch-chrome")
 		chromeProfile = flag.String("chrome-profile", filepath.Join(cfgDir, "chrome-youtube-profile"), "Persistent Chrome user-data-dir for -launch-chrome")
-		cdpEndpoint   = flag.String("cdp", "", "Attach to a visible Chrome window over CDP (e.g. http://127.0.0.1:9223) and publish via YouTube Studio without API quota limits")
-		privacy       = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
-		dryRun        = flag.Bool("dry-run", false, "Print planned YouTube API operations and chapter descriptions without calling YouTube")
+		cdpEndpoint     = flag.String("cdp", "", "Attach to a visible Chrome window over CDP (e.g. http://127.0.0.1:9223) and publish via YouTube Studio without API quota limits")
+		videoFile       = flag.String("video", "", "Standalone video file (.mp4 or .mov) to upload outside tutorials/catalog.json")
+		videoTitle      = flag.String("title", "", "YouTube video title when using -video")
+		descFile        = flag.String("description-file", "", "Path to UTF-8 text file containing the YouTube description when using -video")
+		thumbFile       = flag.String("thumbnail", "", "Optional custom thumbnail image (.jpg or .png, < 2 MB) when using -video or -set-thumbnail-video")
+		playlistName    = flag.String("playlist", "", "Optional YouTube playlist title to add the standalone -video to")
+		setThumbVideoID = flag.String("set-thumbnail-video", "", "Update custom thumbnail (-thumbnail) on an existing 11-char YouTube videoId over -cdp")
+		privacy         = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
+		dryRun          = flag.Bool("dry-run", false, "Print planned YouTube API operations and chapter descriptions without calling YouTube")
 	)
 	flag.Parse()
 
 	if *launchChrome {
 		if err := LaunchVisibleChromeWithCDP(*cdpPort, *chromeProfile, "https://studio.youtube.com"); err != nil {
 			fatalf("launch chrome: %v", err)
+		}
+		return
+	}
+
+	if strings.TrimSpace(*setThumbVideoID) != "" {
+		if strings.TrimSpace(*cdpEndpoint) == "" {
+			fatalf("-set-thumbnail-video requires -cdp (e.g. -cdp http://127.0.0.1:9223)")
+		}
+		if strings.TrimSpace(*thumbFile) == "" {
+			fatalf("-set-thumbnail-video requires -thumbnail <path>")
+		}
+		if err := ExecuteUpdateThumbnailOverCDP(strings.TrimSpace(*cdpEndpoint), strings.TrimSpace(*setThumbVideoID), strings.TrimSpace(*thumbFile), *expectHandle); err != nil {
+			fatalf("%v", err)
+		}
+		return
+	}
+
+	if strings.TrimSpace(*videoFile) != "" {
+		if err := executeStandaloneVideo(*cdpEndpoint, *videoFile, *videoTitle, *descFile, *thumbFile, *playlistName, *privacy, *expectHandle, *dryRun); err != nil {
+			fatalf("%v", err)
 		}
 		return
 	}

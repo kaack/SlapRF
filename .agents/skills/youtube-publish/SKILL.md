@@ -51,6 +51,24 @@ go run ./cmd/build-tutorials -out ./_tutorials -id open-qualifier -update-timest
 go run ./cmd/publish-youtube -cdp http://127.0.0.1:9223 -media-dir ./_tutorials -replace open-qualifier
 ```
 
+### 4. Upload a Standalone Channel Video or Swap an Existing Thumbnail Over CDP
+```bash
+# Upload a standalone field demo or announcement video (.mp4 or .mov) outside tutorials/catalog.json:
+go run ./cmd/publish-youtube \
+  -cdp http://127.0.0.1:9223 \
+  -video /path/to/demo.mov \
+  -title "SlapRF Field Demo - Split Timing" \
+  -description-file /path/to/description.txt \
+  -thumbnail /path/to/thumbnail.jpg \
+  -privacy public
+
+# Update the custom thumbnail (< 2 MB .jpg or .png) on an already-published YouTube videoId:
+go run ./cmd/publish-youtube \
+  -cdp http://127.0.0.1:9223 \
+  -set-thumbnail-video <11-char-videoId> \
+  -thumbnail /path/to/thumbnail.jpg
+```
+
 ---
 
 ## Mode B: Headless YouTube Data API v3 (`OAuth 2.0 PKCE`)
