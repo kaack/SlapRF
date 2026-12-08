@@ -28,51 +28,55 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "16b47e07288876f3"
+    "rev": "a31745fd390b85de"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "1ce01245ff106ead"
+    "rev": "4b424e48de2bb696"
+  },
+  {
+    "url": "firmware/slaprf-s3-eth-poe-bridge.bin",
+    "rev": "297fce4e6b7fd8ce"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "82d0442bbd8da9c8"
+    "rev": "aec0b90e07708531"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "30fab1a91337dbcd"
+    "rev": "b67107d42fc178bb"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "0d4838d06a3daed0"
+    "rev": "03210410e89b7dbc"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "570225b1b8fe05fa"
+    "rev": "815a164919899ebe"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "fc1a7c83ff555778"
+    "rev": "ca4ee0372085353f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "1bac2a5e2d4726b2"
+    "rev": "8408229e7799211f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "b1497c44eb5782ee"
+    "rev": "250170bc952f7470"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "292d15b6351cb098"
+    "rev": "f90fe78d9dbcc3bb"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "3af8bedbab960fb9"
+    "rev": "4074c0e3d33f69cd"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "235db905ad3aacea"
+    "rev": "f346365125f59ec6"
   },
   {
     "url": "icons/icon.svg",
@@ -120,14 +124,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "dbae74a1495c69c9"
+    "rev": "07225cbd0e845433"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "d26e0578eb12a0a5";
+const VERSION = "b33f1afe1de2c38a";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
