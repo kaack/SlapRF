@@ -964,11 +964,20 @@ export class DebugView extends Component {
     return chosen;
   }
 
+  private currentSignalChanMask(): number {
+    let mask = 0;
+    for (let i = 0; i < 8; i++) {
+      if (this.signalEnabledCh[i]) mask |= 1 << i;
+    }
+    return mask;
+  }
+
   private async syncRhDebugStream(active: boolean, timerIdOverride?: number): Promise<void> {
     const tid = timerIdOverride !== undefined ? timerIdOverride : (this.activeRhSnapshot()?.timerId ?? 0);
+    const chanMask = active ? this.currentSignalChanMask() : undefined;
     if (this.isFPVGateFamilyMode()) {
       if (this.api?.setFPVGateDebugStream && (tid > 0 || !active)) {
-        await this.api.setFPVGateDebugStream(tid, active).catch(() => undefined);
+        await this.api.setFPVGateDebugStream(tid, active, chanMask).catch(() => undefined);
       }
       if (this.store?.simulatorRunning) {
         await this.api?.pollStatusNow().catch(() => undefined);
@@ -977,7 +986,7 @@ export class DebugView extends Component {
       }
     } else {
       if (this.api?.setRHDebugStream && (tid > 0 || !active)) {
-        await this.api.setRHDebugStream(tid, active).catch(() => undefined);
+        await this.api.setRHDebugStream(tid, active, chanMask).catch(() => undefined);
       }
       if (this.store?.simulatorRunning) {
         await this.api?.pollStatusNow().catch(() => undefined);
@@ -1697,15 +1706,24 @@ export class DebugView extends Component {
     this.renderStatus();
   }
 
-  /** Push the active 8-channel monitoring bitmask to the timer over USB so unchecked slots are skipped in hardware sweeps. */
+  /** Push the active 8-channel monitoring bitmask to the timer so unchecked slots are muted in hardware sweeps. */
   private syncChannelMaskToFirmware(): void {
-    let mask = 0;
-    for (let i = 0; i < 8; i++) {
-      if (this.signalEnabledCh[i]) mask |= 1 << i;
-    }
+    const mask = this.currentSignalChanMask();
     this.chanMaskToggledAt = Date.now();
     if (this.status) {
       this.status.chanMask = mask;
+    }
+    if (this.isRotorHazardMode()) {
+      if (this.rhLiveOn) {
+        void this.syncRhDebugStream(true).then(() => {
+          this.updateLive();
+          this.renderStatus();
+          this.renderSignalControls();
+          this.renderNoiseTable();
+          this.dirtySignal = true;
+        });
+      }
+      return;
     }
     if (this.console.connected && !this.status?.emergencyMode && !this.scanLive) {
       void this.console.send(`CHANNELS MASK ${mask}`).catch(() => undefined);
@@ -2734,6 +2752,12 @@ export class DebugView extends Component {
           if (idx >= 0 && idx < 8) {
             const isSolo = this.signalEnabledCh[idx] && this.signalEnabledCh.filter(Boolean).length === 1;
             this.signalEnabledCh = this.signalEnabledCh.map((_, i) => (isSolo ? true : i === idx));
+            const rhSnap = this.isRotorHazardMode() ? this.activeRhSnapshot() : null;
+            if (rhSnap?.connected && !this.rhLiveOn && !(this.isRotorHazardUSBMode() && this.scanLive)) {
+              this.rhLiveOn = true;
+              this.signalEndN = null;
+              this.renderLiveHead();
+            }
             this.syncChannelMaskToFirmware();
             this.updateLive();
             this.renderStatus();
@@ -3849,8 +3873,27 @@ export class DebugView extends Component {
         case "signal-ch": {
           const idx = Number(t.dataset.ch);
           if (idx >= 0 && idx < 8) {
-            this.signalEnabledCh[idx] = !this.signalEnabledCh[idx];
-            this.syncChannelMaskToFirmware();
+            if (this.isRotorHazardMode()) {
+              const rhSnap = this.activeRhSnapshot();
+              const canAutoStream = Boolean(rhSnap?.connected) && !this.rhLiveOn && !(this.isRotorHazardUSBMode() && this.scanLive);
+              const nodeUntuned = (rhSnap?.nodeFreqsMhz[idx] ?? 0) <= 0;
+              if (canAutoStream && nodeUntuned) {
+                this.signalEnabledCh[idx] = true;
+              } else {
+                this.signalEnabledCh[idx] = !this.signalEnabledCh[idx];
+              }
+              if (canAutoStream) {
+                this.rhLiveOn = true;
+                this.signalEndN = null;
+                await this.syncRhDebugStream(true);
+                this.renderLiveHead();
+              } else {
+                this.syncChannelMaskToFirmware();
+              }
+            } else {
+              this.signalEnabledCh[idx] = !this.signalEnabledCh[idx];
+              this.syncChannelMaskToFirmware();
+            }
             this.updateLive();
             this.renderStatus();
             this.renderSignalControls();
@@ -3860,9 +3903,29 @@ export class DebugView extends Component {
           break;
         }
         case "signal-ch-all": {
-          const allOn = this.signalEnabledCh.every(Boolean);
-          this.signalEnabledCh = this.signalEnabledCh.map(() => !allOn);
-          this.syncChannelMaskToFirmware();
+          if (this.isRotorHazardMode()) {
+            const rhSnap = this.activeRhSnapshot();
+            const nCount = this.rhNodeCount(rhSnap);
+            const canAutoStream = Boolean(rhSnap?.connected) && !this.rhLiveOn && !(this.isRotorHazardUSBMode() && this.scanLive);
+            const allVisuallyOn = Array.from(
+              { length: nCount },
+              (_, i) => Boolean(this.signalEnabledCh[i]) && (rhSnap?.nodeFreqsMhz[i] ?? 0) > 0
+            ).every(Boolean);
+            const allOn = canAutoStream ? allVisuallyOn : this.signalEnabledCh.slice(0, nCount).every(Boolean);
+            this.signalEnabledCh = this.signalEnabledCh.map(() => !allOn);
+            if (canAutoStream) {
+              this.rhLiveOn = true;
+              this.signalEndN = null;
+              await this.syncRhDebugStream(true);
+              this.renderLiveHead();
+            } else {
+              this.syncChannelMaskToFirmware();
+            }
+          } else {
+            const allOn = this.signalEnabledCh.every(Boolean);
+            this.signalEnabledCh = this.signalEnabledCh.map(() => !allOn);
+            this.syncChannelMaskToFirmware();
+          }
           this.updateLive();
           this.renderStatus();
           this.renderSignalControls();
@@ -4759,7 +4822,7 @@ export class DebugView extends Component {
       );
     }
 
-    const tempDebugEnabled = !this.rhLiveOn && snap0.nodeFreqsMhz.slice(0, nCount).every((f) => !f || f <= 0);
+    const tempDebugEnabled = !this.rhLiveOn && snap0.nodeFreqsMhz.slice(0, nCount).some((f) => !f || f <= 0);
     if (tempDebugEnabled) {
       await this.syncRhDebugStream(true, snap0.timerId);
     }
@@ -6200,7 +6263,7 @@ export class DebugView extends Component {
       }
       this.slot("live").innerHTML = `
         <div class="debug-subbar">
-          <span class="debug-chart-title">Node RSSI meter (${nCount} RX5808 receiver nodes)</span>
+          <span class="debug-chart-title">Node RSSI meter (${nCount} ${this.isFPVGateFamilyMode() && nCount === 8 ? "ESP32-C5" : "RX5808"} receiver node${nCount === 1 ? "" : "s"})</span>
           <span class="note debug-live-ch-hint" data-live-ch-note><span class="mono">${activeCount}/${nCount}</span> active · click row to toggle · double-click to solo</span>
         </div>
         <div class="debug-bars">

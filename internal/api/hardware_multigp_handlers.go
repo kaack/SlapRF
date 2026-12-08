@@ -59,16 +59,26 @@ func (s *Server) handlePutRHDebugStream(w http.ResponseWriter, r *http.Request) 
 	timerID := uint8(tidInt)
 
 	var body struct {
-		Active bool `json:"active"`
+		Active   bool `json:"active"`
+		ChanMask *int `json:"chanMask,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	var maskPtr *uint8
+	if body.ChanMask != nil {
+		if *body.ChanMask < 0 || *body.ChanMask > 255 {
+			writeErrorJSON(w, http.StatusBadRequest, "chanMask must be between 0 and 255")
+			return
+		}
+		m := uint8(*body.ChanMask)
+		maskPtr = &m
+	}
 	if body.Active && s.simulator.IsRunning() {
 		_ = s.simulator.SetRHUSBScanLive(timerID, false, 0, 0, 0)
 	}
-	s.activeEngine().SetRHDebugStream(timerID, body.Active)
+	s.activeEngine().SetRHDebugStreamWithMask(timerID, body.Active, maskPtr)
 	if s.simulator.IsRunning() {
 		s.simulator.SyncRHNodesNow()
 		s.simulator.SyncFPVGateNodesNow()
@@ -90,15 +100,25 @@ func (s *Server) handlePutFPVGateDebugStream(w http.ResponseWriter, r *http.Requ
 	timerID := uint8(tidInt)
 
 	var body struct {
-		Active bool `json:"active"`
+		Active   bool `json:"active"`
+		ChanMask *int `json:"chanMask,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 	} else {
+		var maskPtr *uint8
+		if body.ChanMask != nil {
+			if *body.ChanMask < 0 || *body.ChanMask > 255 {
+				writeErrorJSON(w, http.StatusBadRequest, "chanMask must be between 0 and 255")
+				return
+			}
+			m := uint8(*body.ChanMask)
+			maskPtr = &m
+		}
 		if body.Active && s.simulator.IsRunning() {
 			_ = s.simulator.SetFPVGateUSBScanLive(timerID, false, 0, 0, 0)
 		}
-		s.activeEngine().SetRHDebugStream(timerID, body.Active)
+		s.activeEngine().SetRHDebugStreamWithMask(timerID, body.Active, maskPtr)
 		if s.simulator.IsRunning() {
 			s.simulator.SyncFPVGateNodesNow()
 		}

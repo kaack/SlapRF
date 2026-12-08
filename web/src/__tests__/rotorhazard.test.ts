@@ -798,4 +798,88 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
       dbg.destroy();
     }
   });
+
+  it("wakes all 8 FPVGate nodes and syncs chanMask when clicking Monitored channels on DebugView", async () => {
+    window.localStorage.removeItem("slaprf.ui.debug_prefs.v1");
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "fpvgate",
+      pilots: [
+        makePilot(1, { callsign: "P1", channel: 1 }),
+        makePilot(2, { callsign: "P2", channel: 2 }),
+        makePilot(3, { callsign: "P3", channel: 3 }),
+        makePilot(4, { callsign: "P4", channel: 4 }),
+      ],
+      gates: [makeGate(1, { assignedTimerId: 2, role: "START_FINISH", trackOrder: 0 })],
+      timers: [
+        makeDetectedTimer(2, {
+          timerLabel: "FPVGate 1",
+          firmwareVersion: "FPVGate",
+          endpointAddr: "192.168.8.1:80",
+          online: true,
+        }),
+      ],
+      simState: {
+        running: true,
+        speedMultiplier: 5,
+        pilots: [],
+        fpvgateUnits: [
+          {
+            timerId: 2,
+            label: "FPVGate 1",
+            transport: "http",
+            host: "192.168.8.1",
+            port: 80,
+            nodeCount: 8,
+            radio: 2,
+            rawMax: 1023,
+            firmwareVersion: "FPVGate v1.9.0",
+            board: "WaveshareS3ETH",
+            poweredOn: true,
+            connected: true,
+            mirrorRace: false,
+            gateArmed: true,
+            clockDeltaMs: 0.4,
+            heartbeatsRx: 42,
+            passesRx: 0,
+            nodeFreqsMhz: [5658, 5695, 5732, 5769, 0, 0, 0, 0],
+            nodeEnterLevels: [96, 96, 96, 96, 96, 96, 96, 96],
+            nodeExitLevels: [80, 80, 80, 80, 80, 80, 80, 80],
+            slotRssi: [31, 29, 30, 28, 0, 0, 0, 0],
+            crossingFlag: [false, false, false, false, false, false, false, false],
+            assignedGateId: 1,
+            assignedGateName: "Start / Finish",
+          },
+        ],
+      },
+    });
+    const { api, calls } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="dbg-fpvgate"></div>`);
+    const dbg = new DebugView(root.querySelector("#dbg-fpvgate")!, api, store);
+    try {
+      const liveSlot = root.querySelector<HTMLElement>("[data-slot='live']")!;
+      expect(liveSlot.textContent).toContain("8 ESP32-C5 receiver nodes");
+
+      // Clicking un-tuned Node N5 (index 4, 0 MHz) auto-starts debug streaming with all 8 bits enabled (chanMask = 255)
+      liveSlot.querySelector<HTMLElement>("[data-bar][data-ch='4']")!.click();
+      await flushMicrotasks();
+      expect(
+        calls.some(
+          (c) => c.method === "setFPVGateDebugStream" && c.args[0] === 2 && c.args[1] === true && c.args[2] === 255
+        )
+      ).toBe(true);
+
+      // Clicking Node N5 again while streaming toggles bit 4 off (chanMask = 239)
+      liveSlot.querySelector<HTMLElement>("[data-bar][data-ch='4']")!.click();
+      await flushMicrotasks();
+      expect(
+        calls.some(
+          (c) => c.method === "setFPVGateDebugStream" && c.args[0] === 2 && c.args[1] === true && c.args[2] === 239
+        )
+      ).toBe(true);
+    } finally {
+      dbg.destroy();
+      window.localStorage.removeItem("slaprf.ui.debug_prefs.v1");
+    }
+  });
 });

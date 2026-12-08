@@ -929,3 +929,105 @@ func TestPausedRaceStartHeatAutoActivatesAndRHDebugStream(t *testing.T) {
 		t.Fatalf("expected HeartbeatsRx > 0 after enabling RH debug stream")
 	}
 }
+
+func TestFPVGateDebugStreamFillsAll8NodesInOpenPracticeAndHonorsChanMask(t *testing.T) {
+	simEng := tracker.NewEngine()
+	realEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(true)
+	defer sim.SetRunning(false)
+	lrf := laprf.NewServer(simEng)
+	srv := api.NewServer(simEng, sim, lrf, realEng)
+	h := srv.Handler()
+
+	getState := func() api.FullStateResponse {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/v1/state", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return decodeState(t, rec)
+	}
+
+	// Default Open Practice starts armed with only 4 enabled pilots (R1..R4).
+	st := decodeState(t, reqJSON(t, h, http.MethodPut, "/v1/hardware/mode", map[string]any{"mode": "fpvgate"}))
+	if st.SimState == nil || len(st.SimState.FPVGateUnits) == 0 {
+		t.Fatalf("expected simulated FPVGate units in sim mode")
+	}
+	// Configure unit #2 as an 8-node C5MK FPVGate and connect it.
+	_ = decodeState(t, reqJSON(t, h, http.MethodPatch, "/v1/sim/fpvgate/timers/2", map[string]any{
+		"action":    "update",
+		"timerId":   2,
+		"nodeCount": 8,
+	}))
+	st = decodeState(t, reqJSON(t, h, http.MethodPost, "/v1/sim/fpvgate/timers/2:action", map[string]any{"action": "connect"}))
+	wantPractice4 := [4]uint16{5658, 5732, 5806, 5917} // R1, R3, R5, R8 (default 4-pilot RF separation)
+	for ch := 0; ch < 4; ch++ {
+		if got, want := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch], wantPractice4[ch]; got != want {
+			t.Fatalf("before debug stream: expected node %d=%d MHz, got %d", ch+1, want, got)
+		}
+	}
+	for ch := 4; ch < 8; ch++ {
+		if got := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch]; got != 0 {
+			t.Fatalf("before debug stream: expected unoccupied practice node %d=0 MHz, got %d", ch+1, got)
+		}
+	}
+
+	// Enabling debug-stream populates all 8 nodes (filling Nodes 5..8 with remaining R2, R4, R6, R8)
+	// without modifying Open Practice's 4-pilot roster.
+	recOn := reqJSON(t, h, http.MethodPut, "/v1/fpvgate/connections/2/debug-stream", map[string]any{"active": true})
+	if recOn.Code != http.StatusOK {
+		t.Fatalf("expected 200 from PUT /v1/fpvgate/connections/2/debug-stream=true, got %d", recOn.Code)
+	}
+	st = getState()
+	enabledPracticePilots := 0
+	for _, p := range st.Pilots {
+		if p.Enabled {
+			enabledPracticePilots++
+		}
+	}
+	if enabledPracticePilots != 4 {
+		t.Fatalf("expected Open Practice pilot roster untouched at 4 enabled pilots, got %d", enabledPracticePilots)
+	}
+	wantDebug8 := [8]uint16{5658, 5732, 5806, 5917, 5695, 5843, 5880, 5769}
+	for ch := 0; ch < 8; ch++ {
+		if got, want := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch], wantDebug8[ch]; got != want {
+			t.Fatalf("during debug stream: expected node %d=%d MHz, got %d", ch+1, want, got)
+		}
+	}
+
+	// Toggling Node 5 off via chanMask (0xFF &^ (1<<4) == 239) mutes Node 5 to 0 MHz while keeping Nodes 1..4 and 6..8 tuned.
+	recMask := reqJSON(t, h, http.MethodPut, "/v1/fpvgate/connections/2/debug-stream", map[string]any{
+		"active":   true,
+		"chanMask": 239,
+	})
+	if recMask.Code != http.StatusOK {
+		t.Fatalf("expected 200 from PUT /v1/fpvgate/connections/2/debug-stream with chanMask=239, got %d", recMask.Code)
+	}
+	st = getState()
+	for ch := 0; ch < 8; ch++ {
+		want := wantDebug8[ch]
+		if ch == 4 {
+			want = 0
+		}
+		if got := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch]; got != want {
+			t.Fatalf("with chanMask=239: expected node %d=%d MHz, got %d", ch+1, want, got)
+		}
+	}
+
+	// Disabling debug-stream restores Open Practice's 4 active nodes (R1, R3, R5, R7) and mutes Nodes 5..8.
+	recOff := reqJSON(t, h, http.MethodPut, "/v1/fpvgate/connections/2/debug-stream", map[string]any{"active": false})
+	if recOff.Code != http.StatusOK {
+		t.Fatalf("expected 200 from PUT /v1/fpvgate/connections/2/debug-stream=false, got %d", recOff.Code)
+	}
+	st = getState()
+	for ch := 0; ch < 4; ch++ {
+		if got, want := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch], wantPractice4[ch]; got != want {
+			t.Fatalf("after debug stream off: expected practice node %d=%d MHz, got %d", ch+1, want, got)
+		}
+	}
+	for ch := 4; ch < 8; ch++ {
+		if got := st.SimState.FPVGateUnits[0].NodeFreqsMHz[ch]; got != 0 {
+			t.Fatalf("after debug stream off: expected unoccupied node %d=0 MHz, got %d", ch+1, got)
+		}
+	}
+}

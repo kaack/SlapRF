@@ -191,27 +191,56 @@ func defaultSimRHLayoutLocked(now time.Time) ([]domain.TrackGate, map[uint8]*dom
 	}
 }
 
-// SetRHDebugStream enables or disables idle RF debug streaming on a RotorHazard timer (`#/debug`)
-// when no active race heat or practice session is currently occupying the receiver nodes.
+// SetRHDebugStream enables or disables idle RF debug streaming on a RotorHazard / FPVGate timer (`#/debug`)
+// when no live race heat is actively running.
 func (e *Engine) SetRHDebugStream(timerID uint8, active bool) {
+	e.SetRHDebugStreamWithMask(timerID, active, nil)
+}
+
+// SetRHDebugStreamWithMask enables or disables `#/debug` RF streaming on a RotorHazard / FPVGate timer
+// with an optional 8-bit node enable mask (`0..255`, bit `i` = Node `i+1`).
+func (e *Engine) SetRHDebugStreamWithMask(timerID uint8, active bool, chanMask *uint8) {
 	e.mu.Lock()
 	if e.rhDebugStreamTimers == nil {
 		e.rhDebugStreamTimers = make(map[uint8]bool)
 	}
+	if e.rhDebugStreamMasks == nil {
+		e.rhDebugStreamMasks = make(map[uint8]uint8)
+	}
 	changed := false
 	if timerID == 0 {
-		if !active && len(e.rhDebugStreamTimers) > 0 {
+		if !active && (len(e.rhDebugStreamTimers) > 0 || len(e.rhDebugStreamMasks) > 0) {
 			clear(e.rhDebugStreamTimers)
+			clear(e.rhDebugStreamMasks)
 			changed = true
 		}
 	} else {
 		prev := e.rhDebugStreamTimers[timerID]
-		if active && !prev {
-			e.rhDebugStreamTimers[timerID] = true
-			changed = true
-		} else if !active && prev {
-			delete(e.rhDebugStreamTimers, timerID)
-			changed = true
+		prevMask, hadMask := e.rhDebugStreamMasks[timerID]
+		if active {
+			if !prev {
+				e.rhDebugStreamTimers[timerID] = true
+				changed = true
+			}
+			wantMask := uint8(0xFF)
+			if chanMask != nil {
+				wantMask = *chanMask
+			} else if hadMask {
+				wantMask = prevMask
+			}
+			if !hadMask || prevMask != wantMask {
+				e.rhDebugStreamMasks[timerID] = wantMask
+				changed = true
+			}
+		} else {
+			if prev {
+				delete(e.rhDebugStreamTimers, timerID)
+				changed = true
+			}
+			if hadMask {
+				delete(e.rhDebugStreamMasks, timerID)
+				changed = true
+			}
 		}
 	}
 	var pilotsCopy []domain.PilotSlot
@@ -231,8 +260,8 @@ func (e *Engine) SetRHDebugStream(timerID uint8, active bool) {
 	}
 }
 
-// ActiveRHNodeSpecs computes the 8-node RX5808 RF & dual-threshold configuration for a given
-// RotorHazard device ID (using per-gate `rhEnterThresholds` / `rhExitThresholds` if bound to a gate).
+// ActiveRHNodeSpecs computes the 8-node RX5808 / C5MK RF & dual-threshold configuration for a given
+// RotorHazard or FPVGate device ID (using per-gate `rhEnterThresholds` / `rhExitThresholds` if bound to a gate).
 func (e *Engine) ActiveRHNodeSpecs(timerID uint8) [domain.MaxPilotSlots]RHNodeHardwareSpec {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -249,39 +278,6 @@ func (e *Engine) activeRHNodeSpecsLocked(timerID uint8) [domain.MaxPilotSlots]RH
 			boundGate = &e.gates[i]
 			break
 		}
-	}
-
-	hasActiveSessionChannels := false
-	for ch := 0; ch < domain.MaxPilotSlots; ch++ {
-		if freqs[ch] > 0 {
-			hasActiveSessionChannels = true
-			break
-		}
-	}
-
-	// When no race heat or practice session is active, allow `#/debug` Stream to tune nodes
-	// across standard Raceband R1..R8 so the operator can monitor live node RSSI & channel noise.
-	if !hasActiveSessionChannels && e.rhDebugStreamTimers != nil && e.rhDebugStreamTimers[timerID] {
-		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
-			rbCh := uint8(ch + 1)
-			en := float32(domain.DefaultRHEnterThreshold)
-			ex := float32(domain.DefaultRHExitThreshold)
-			for pIdx, p := range e.pilots {
-				if p.Band == domain.BandRaceband && p.Channel == rbCh {
-					en, ex = rhThresholdsFor(boundGate, pIdx, p)
-					break
-				}
-			}
-			out[ch] = RHNodeHardwareSpec{
-				Enabled:      true,
-				Band:         domain.BandRaceband,
-				Channel:      rbCh,
-				FrequencyMHz: domain.RacebandFrequenciesMHz[ch],
-				EnterAtLevel: uint8(math.Round(float64(en))),
-				ExitAtLevel:  uint8(math.Round(float64(ex))),
-			}
-		}
-		return out
 	}
 
 	for ch := 0; ch < domain.MaxPilotSlots; ch++ {
@@ -308,6 +304,62 @@ func (e *Engine) activeRHNodeSpecsLocked(timerID uint8) [domain.MaxPilotSlots]RH
 			ExitAtLevel:  uint8(math.Round(float64(ex))),
 		}
 	}
+
+	// When `#/debug` Stream is active and no live race heat is running, populate any unoccupied
+	// nodes with the remaining Raceband R1..R8 frequencies and honor the `#/debug` channel mask
+	// so operators can inspect and toggle all 8 nodes directly on `#/debug` without editing Practice.
+	if e.rhDebugStreamTimers != nil && e.rhDebugStreamTimers[timerID] && e.findLiveRunningHeatLocked() == nil {
+		usedFreqs := make(map[uint16]bool, domain.MaxPilotSlots)
+		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
+			if out[ch].FrequencyMHz > 0 {
+				usedFreqs[out[ch].FrequencyMHz] = true
+			}
+		}
+		mask := uint8(0xFF)
+		if e.rhDebugStreamMasks != nil {
+			if m, ok := e.rhDebugStreamMasks[timerID]; ok {
+				mask = m
+			}
+		}
+		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
+			if out[ch].FrequencyMHz == 0 {
+				rbIdx := ch
+				if usedFreqs[domain.RacebandFrequenciesMHz[rbIdx]] {
+					for k := 0; k < domain.MaxPilotSlots; k++ {
+						if !usedFreqs[domain.RacebandFrequenciesMHz[k]] {
+							rbIdx = k
+							break
+						}
+					}
+				}
+				rbCh := uint8(rbIdx + 1)
+				rbFreq := domain.RacebandFrequenciesMHz[rbIdx]
+				usedFreqs[rbFreq] = true
+
+				en := float32(domain.DefaultRHEnterThreshold)
+				ex := float32(domain.DefaultRHExitThreshold)
+				for pIdx, p := range e.pilots {
+					if p.Band == domain.BandRaceband && p.Channel == rbCh {
+						en, ex = rhThresholdsFor(boundGate, pIdx, p)
+						break
+					}
+				}
+				out[ch] = RHNodeHardwareSpec{
+					Enabled:      true,
+					Band:         domain.BandRaceband,
+					Channel:      rbCh,
+					FrequencyMHz: rbFreq,
+					EnterAtLevel: uint8(math.Round(float64(en))),
+					ExitAtLevel:  uint8(math.Round(float64(ex))),
+				}
+			}
+			if (mask & (uint8(1) << ch)) == 0 {
+				out[ch].Enabled = false
+				out[ch].FrequencyMHz = 0
+			}
+		}
+	}
+
 	return out
 }
 

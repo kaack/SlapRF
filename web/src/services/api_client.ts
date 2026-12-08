@@ -2076,10 +2076,12 @@ export class ApiClient {
   }
 
   /** Enables or disables idle RF node streaming on a RotorHazard timer from `#/debug`. */
-  public async setRHDebugStream(timerId: number, active: boolean): Promise<void> {
-    await this.transport.request<{ ok: boolean }>("PUT", `/v1/rotorhazard/connections/${timerId}/debug-stream`, {
-      active,
-    });
+  public async setRHDebugStream(timerId: number, active: boolean, chanMask?: number): Promise<void> {
+    const body: { active: boolean; chanMask?: number } = { active };
+    if (chanMask !== undefined) {
+      body.chanMask = chanMask;
+    }
+    await this.transport.request<{ ok: boolean }>("PUT", `/v1/rotorhazard/connections/${timerId}/debug-stream`, body);
   }
 
   /** Triggers a single or continuous 0-255 RSSI spectrum sweep on a simulated RotorHazard USB timer. */
@@ -2179,10 +2181,12 @@ export class ApiClient {
   }
 
   /** Enables or disables idle RF node streaming on an FPVGate timer from `#/debug`. */
-  public async setFPVGateDebugStream(timerId: number, active: boolean): Promise<void> {
-    await this.transport.request<{ ok: boolean }>("PUT", `/v1/fpvgate/connections/${timerId}/debug-stream`, {
-      active,
-    });
+  public async setFPVGateDebugStream(timerId: number, active: boolean, chanMask?: number): Promise<void> {
+    const body: { active: boolean; chanMask?: number } = { active };
+    if (chanMask !== undefined) {
+      body.chanMask = chanMask;
+    }
+    await this.transport.request<{ ok: boolean }>("PUT", `/v1/fpvgate/connections/${timerId}/debug-stream`, body);
   }
 
   /** Triggers a single or continuous 0-255 RSSI spectrum sweep on a simulated FPVGate USB timer. */

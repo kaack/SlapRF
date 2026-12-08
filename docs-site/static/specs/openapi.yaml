@@ -5471,6 +5471,12 @@ paths:
                 active:
                   type: boolean
                   example: true
+                chanMask:
+                  type: integer
+                  minimum: 0
+                  maximum: 255
+                  description: Optional 8-bit channel monitoring bitmask (bit 0 = Node 1 .. bit 7 = Node 8). Unset bits mute that node to 0 MHz while debug streaming is active.
+                  example: 255
       responses:
         "200":
           description: Debug stream state updated
@@ -5727,6 +5733,12 @@ paths:
                 active:
                   type: boolean
                   example: true
+                chanMask:
+                  type: integer
+                  minimum: 0
+                  maximum: 255
+                  description: Optional 8-bit channel monitoring bitmask (bit 0 = Node 1 .. bit 7 = Node 8). Unset bits mute that node to 0 MHz while debug streaming is active.
+                  example: 255
       responses:
         "200":
           description: Debug stream state updated

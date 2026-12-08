@@ -121,6 +121,7 @@ type Engine struct {
 	savedFPVGateUSBTimers      []domain.DetectedTimer
 	hasSavedFPVGateUSBState    bool
 	rhDebugStreamTimers    map[uint8]bool
+	rhDebugStreamMasks     map[uint8]uint8
 	traceStore             tracestore.Store
 	activeTraceFirstTsUs   uint64
 	activeTraceLastPeakUs  uint64
