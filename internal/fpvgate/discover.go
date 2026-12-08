@@ -91,9 +91,16 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 		candidates = append(candidates, h)
 	}
 
-	// Priority well-known FPVGate S3 Wi-Fi/LAN endpoints first
+	// Priority well-known FPVGate S3 Wi-Fi AP, Ethernet DHCP-fallback, and mDNS endpoints first
 	addCandidate(DefaultGateAPAddress)
+	addCandidate(DefaultEthFallbackAddress)
 	addCandidate(DefaultMDNSHostname)
+
+	type subnetPrefix struct {
+		prefix    string
+		selfOctet int
+	}
+	var subnets []subnetPrefix
 
 	ifaces, _ := net.Interfaces()
 	for _, iface := range ifaces {
@@ -118,14 +125,20 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 			if bits != 32 || ones < 16 {
 				continue
 			}
-			prefix := fmt.Sprintf("%d.%d.%d.", ip4[0], ip4[1], ip4[2])
-			selfOctet := int(ip4[3])
-			for hostOctet := 1; hostOctet <= 254; hostOctet++ {
-				if hostOctet == selfOctet {
-					continue
-				}
-				addCandidate(fmt.Sprintf("%s%d", prefix, hostOctet))
+			subnets = append(subnets, subnetPrefix{
+				prefix:    fmt.Sprintf("%d.%d.%d.", ip4[0], ip4[1], ip4[2]),
+				selfOctet: int(ip4[3]),
+			})
+		}
+	}
+	// Interleave host octets round-robin across all active interfaces so a slow Wi-Fi `/24`
+	// never starves a secondary wired PoE Ethernet adapter before the discovery deadline expires.
+	for hostOctet := 1; hostOctet <= 254; hostOctet++ {
+		for _, sn := range subnets {
+			if hostOctet == sn.selfOctet {
+				continue
 			}
+			addCandidate(fmt.Sprintf("%s%d", sn.prefix, hostOctet))
 		}
 	}
 

@@ -34,9 +34,10 @@ const (
 	DefaultC5MinMHz       = 5180
 	DefaultC5MaxMHz       = 5917
 	FPVGateRadioC5        = 2
-	DefaultUSBNetAddress  = "192.168.7.1"
-	DefaultGateAPAddress  = "192.168.4.1"
-	DefaultMDNSHostname   = "fpvgate.local"
+	DefaultUSBNetAddress      = "192.168.7.1"
+	DefaultGateAPAddress      = "192.168.4.1"
+	DefaultEthFallbackAddress = "192.168.8.1"
+	DefaultMDNSHostname       = "fpvgate.local"
 )
 
 // NodeConfig represents the desired RF frequency and 0..255 dual-hysteresis thresholds for one FPVGate slot (0..7).
