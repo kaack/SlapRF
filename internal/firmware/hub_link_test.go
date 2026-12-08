@@ -43,7 +43,7 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor BLE = %q, want %q", got, BLEImageName)
 	}
 	names := ImageNames()
-	if len(names) != 11 ||
+	if len(names) != 12 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WaveshareC5ZeroUSBImageName ||
@@ -54,7 +54,8 @@ func TestImageNameFor(t *testing.T) {
 		names[7] != WaveshareC5MiniKitBLEImageName ||
 		names[8] != WaveshareC5PicoUSBImageName ||
 		names[9] != WaveshareC5PicoBLEImageName ||
-		names[10] != PoEBridgeImageName {
+		names[10] != PoEBridgeImageName ||
+		names[11] != S3PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }

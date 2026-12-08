@@ -5,6 +5,7 @@ import {
   FIRMWARE_BLE_IMAGE_NAME,
   FIRMWARE_IMAGE_NAME,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
+  FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME,
@@ -17,6 +18,8 @@ import {
   firmwareImageUrlFor,
   LATEST_FIRMWARE_VERSION,
   parseSlaprfConfigBlock,
+  poeBridgeImageNameForChip,
+  poeBridgeImageUrlForChip,
   probeBleFirmwareImage,
   resetBleFirmwareImageProbe,
   resetPoeBridgeFirmwareImageProbe,
@@ -176,6 +179,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(FIRMWARE_IMAGE_NAME).toBe("slaprf-xiao-c5.bin");
     expect(FIRMWARE_BLE_IMAGE_NAME).toBe("slaprf-xiao-c5-ble.bin");
     expect(FIRMWARE_POE_BRIDGE_IMAGE_NAME).toBe("slaprf-p4-poe-bridge.bin");
+    expect(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME).toBe("slaprf-s3-eth-poe-bridge.bin");
+    expect(poeBridgeImageNameForChip("esp32p4")).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
+    expect(poeBridgeImageNameForChip("esp32s3")).toBe(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
+    expect(poeBridgeImageUrlForChip("esp32s3")).toBe("./firmware/slaprf-s3-eth-poe-bridge.bin");
     expect(firmwareImageNameFor("hub")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "usb")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble")).toBe(FIRMWARE_BLE_IMAGE_NAME);

@@ -141,6 +141,15 @@ export const FIRMWARE_POE_BRIDGE_IMAGE_NAME = "slaprf-p4-poe-bridge.bin";
 /** Waveshare ESP32-P4 PoE Ethernet Bridge firmware image URL. */
 export const FIRMWARE_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_POE_BRIDGE_IMAGE_NAME}`;
 
+/** Waveshare ESP32-S3-ETH UART PoE Bridge firmware image file name (mirrors Go `firmware.S3PoEBridgeImageName`). */
+export const FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME = "slaprf-s3-eth-poe-bridge.bin";
+
+/** Waveshare ESP32-S3-ETH UART PoE Bridge firmware image URL. */
+export const FIRMWARE_S3_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME}`;
+
+/** Supported PoE Bridge target chips auto-detected over USB ROM bootloader. */
+export type PoeBridgeChip = "esp32p4" | "esp32s3";
+
 /** How a Hub talks to the host: the USB cable (default image) or Bluetooth LE (BLE image). */
 export type HubLink = "usb" | "ble";
 
@@ -269,7 +278,16 @@ export function setFirmwareBaseDir(dir: string): void {
   firmwareBaseDir = dir.replace(/\/+$/, "") || "./firmware";
   bleImageProbe = null;
   poeBridgeImageProbe = null;
+  s3PoeBridgeImageProbe = null;
   boardImageProbes.clear();
+}
+
+export function poeBridgeImageNameForChip(chip: PoeBridgeChip = "esp32p4"): string {
+  return chip === "esp32s3" ? FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME : FIRMWARE_POE_BRIDGE_IMAGE_NAME;
+}
+
+export function poeBridgeImageUrlForChip(chip: PoeBridgeChip = "esp32p4"): string {
+  return `${firmwareBaseDir}/${poeBridgeImageNameForChip(chip)}`;
 }
 
 /** Firmware image URL for a role, Hub link, and board. */
@@ -289,8 +307,13 @@ export const BLE_IMAGE_MISSING_MESSAGE =
 export const POE_BRIDGE_IMAGE_MISSING_MESSAGE =
   "The PoE Bridge firmware image (slaprf-p4-poe-bridge.bin) is not available in this build.";
 
+/** Error shown when the ESP32-S3-ETH PoE Bridge image is requested but has not been built. */
+export const S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE =
+  "The ESP32-S3-ETH PoE Bridge firmware image (slaprf-s3-eth-poe-bridge.bin) is not available in this build.";
+
 let bleImageProbe: Promise<boolean> | null = null;
 let poeBridgeImageProbe: Promise<boolean> | null = null;
+let s3PoeBridgeImageProbe: Promise<boolean> | null = null;
 const boardImageProbes = new Map<string, Promise<boolean>>();
 
 /**
@@ -345,13 +368,34 @@ export function probeBleFirmwareImage(refresh = false): Promise<boolean> {
   return bleImageProbe;
 }
 
-/** Resolves true when the ESP32-P4 PoE Bridge image (`slaprf-p4-poe-bridge.bin`) is served next to the app. */
+/** Resolves true when at least one PoE Bridge image (`slaprf-p4-poe-bridge.bin` or `slaprf-s3-eth-poe-bridge.bin`) is served next to the app. */
 export function probePoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
   if (poeBridgeImageProbe && !refresh) return poeBridgeImageProbe;
   poeBridgeImageProbe = (async () => {
+    const checkUrl = async (url: string): Promise<boolean> => {
+      try {
+        if (typeof fetch !== "function") return false;
+        const res = await fetch(url, { method: "HEAD", cache: "no-cache" });
+        if (!res.ok) return false;
+        const type = (res.headers.get("content-type") || "").toLowerCase();
+        return !type.includes("text/html");
+      } catch {
+        return false;
+      }
+    };
+    if (await checkUrl(poeBridgeImageUrlForChip("esp32p4"))) return true;
+    return checkUrl(poeBridgeImageUrlForChip("esp32s3"));
+  })();
+  return poeBridgeImageProbe;
+}
+
+/** Resolves true when the ESP32-S3-ETH PoE Bridge image (`slaprf-s3-eth-poe-bridge.bin`) is served next to the app. */
+export function probeS3PoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
+  if (s3PoeBridgeImageProbe && !refresh) return s3PoeBridgeImageProbe;
+  s3PoeBridgeImageProbe = (async () => {
     try {
       if (typeof fetch !== "function") return false;
-      const res = await fetch(firmwareImageUrlFor("poe_bridge"), { method: "HEAD", cache: "no-cache" });
+      const res = await fetch(poeBridgeImageUrlForChip("esp32s3"), { method: "HEAD", cache: "no-cache" });
       if (!res.ok) return false;
       const type = (res.headers.get("content-type") || "").toLowerCase();
       return !type.includes("text/html");
@@ -359,26 +403,29 @@ export function probePoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
       return false;
     }
   })();
-  return poeBridgeImageProbe;
+  return s3PoeBridgeImageProbe;
 }
 
-/** Fetches the unpatched merged ESP32-P4 PoE Bridge firmware image (`slaprf-p4-poe-bridge.bin`). */
-export async function fetchPoeBridgeFirmwareBin(): Promise<{ bytes: Uint8Array; filename: string }> {
+/** Fetches the unpatched merged PoE Bridge firmware image for the given chip (`esp32p4` or `esp32s3`). */
+export async function fetchPoeBridgeFirmwareBin(
+  chip: PoeBridgeChip = "esp32p4"
+): Promise<{ bytes: Uint8Array; filename: string }> {
+  const filename = poeBridgeImageNameForChip(chip);
   try {
-    const res = await fetch(firmwareImageUrlFor("poe_bridge"), { cache: "no-cache" });
+    const res = await fetch(poeBridgeImageUrlForChip(chip), { cache: "no-cache" });
     if (res.ok) {
       const type = (res.headers.get("content-type") || "").toLowerCase();
       if (!type.includes("text/html")) {
         const fetched = new Uint8Array(await res.arrayBuffer());
         if (fetched.length >= 4096) {
-          return { bytes: fetched, filename: FIRMWARE_POE_BRIDGE_IMAGE_NAME };
+          return { bytes: fetched, filename };
         }
       }
     }
   } catch {
     // handled below
   }
-  throw new Error(POE_BRIDGE_IMAGE_MISSING_MESSAGE);
+  throw new Error(chip === "esp32s3" ? S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE : POE_BRIDGE_IMAGE_MISSING_MESSAGE);
 }
 
 /** Test hook: forget the cached Bluetooth image probe. */
@@ -390,6 +437,7 @@ export function resetBleFirmwareImageProbe(): void {
 /** Test hook: forget the cached PoE Bridge image probe. */
 export function resetPoeBridgeFirmwareImageProbe(): void {
   poeBridgeImageProbe = null;
+  s3PoeBridgeImageProbe = null;
 }
 
 /** 5.8 GHz sweep rate compiled into the firmware (SWEEP_HZ in firmware/slaprf_xiao_c5_usb/main/main.c). */

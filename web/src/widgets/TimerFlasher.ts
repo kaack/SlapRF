@@ -1218,7 +1218,7 @@ export class TimerFlasher extends Component {
     this.progress = {
       stage: "connecting",
       percent: 1,
-      detail: "Select the Waveshare ESP32-P4 USB-C port (CH343) to flash…",
+      detail: "Select the PoE Bridge USB-C port to flash…",
     };
     this.render();
 
@@ -1231,17 +1231,22 @@ export class TimerFlasher extends Component {
     };
 
     try {
-      const { bytes } = await fetchPoeBridgeFirmwareBin();
       if (useEsptool && pendingPortPromise) {
         const port = await pendingPortPromise;
-        const verified = await flashPoeBridgeWithEsptool(port, bytes, onProgress);
+        const verified = await flashPoeBridgeWithEsptool(port, null, onProgress);
         this.flashedNodes.add("poe_bridge");
+        const isS3Bridge = Boolean(verified?.board && /S3/i.test(verified.board));
         const ipPart = verified?.ip && verified.ip !== "0.0.0.0" ? ` · IP ${verified.ip}:5480` : "";
-        const usbPart = verified?.usbConnected ? ` · USB-A attached (${verified.usbVid}:${verified.usbPid})` : "";
+        const usbPart = verified?.usbConnected
+          ? isS3Bridge
+            ? " · UART Hub attached"
+            : ` · USB-A attached (${verified.usbVid}:${verified.usbPid})`
+          : "";
         this.lastSuccessMsg = verified
           ? `PoE Bridge flashed (${verified.board} · ${verified.fw}${ipPart}${usbPart}). Connect over Ethernet on Network → SlapRF (Network).`
-          : "PoE Bridge flashed. Plug your Hub into USB-A and Ethernet into PoE, then connect on Network → SlapRF (Network).";
+          : "PoE Bridge flashed. Connect your Hub and PoE Ethernet cable, then connect on Network → SlapRF (Network).";
       } else {
+        await fetchPoeBridgeFirmwareBin();
         this.flashedNodes.add("poe_bridge");
         this.lastSuccessMsg = "Simulated PoE Bridge ready on 192.168.1.110:5480.";
       }

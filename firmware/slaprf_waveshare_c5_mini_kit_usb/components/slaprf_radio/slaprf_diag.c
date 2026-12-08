@@ -33,6 +33,7 @@
 #include <strings.h>
 
 #include "driver/gpio.h"
+#include "driver/uart.h"
 #include "driver/usb_serial_jtag.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "esp_attr.h"
@@ -72,13 +73,34 @@ static uint8_t s_sweep_hz = 50;
 static uint32_t s_sweep_budget_us;
 static uint32_t s_flash_bytes;
 static SemaphoreHandle_t s_tx_lock;
+static SemaphoreHandle_t s_cmd_lock;
+
+#define BRIDGE_UART_BAUD 921600
+typedef struct {
+    uart_port_t port;
+    int tx_gpio;
+    int rx_gpio;
+} bridge_uart_port_t;
+
+static const bridge_uart_port_t k_bridge_uarts[] = {
+    {UART_NUM_0, 11, 12}, // Waveshare ESP32-C5 silkscreen TX (GPIO11) / RX (GPIO12)
+    {UART_NUM_1, 5, 4},   // Waveshare ESP32-C5 GPIO5 (TX) / GPIO4 (RX)
+};
+#define NUM_BRIDGE_UARTS (sizeof(k_bridge_uarts) / sizeof(k_bridge_uarts[0]))
 
 static volatile uint8_t s_live; // 0 off, 1 ~10 lines/s with peaks, 2 every sweep
-// A USB host (the browser) is listening: set by any command, cleared when writes keep failing.
-// While set, status_push_task sends a status line every second so the host never has to poll.
-static volatile bool s_host_attached;
+// A USB or 921600-baud UART host is listening: set by any valid command, cleared independently per transport.
+// While any transport is attached, status_push_task sends a status line every second so the host never has to poll.
+static volatile bool s_usb_attached;
+static volatile uint8_t s_uart_attached;
+static uint8_t s_uart_tx_ready;
+static volatile bool s_uart0_claimed;
 static volatile bool s_log;
 static volatile bool s_hub_usb_stream;
+
+static inline bool any_host_attached(void) {
+    return s_usb_attached || (s_uart_attached != 0);
+}
 static uint8_t s_usb_hellos[7][36];
 static volatile bool s_rf_enabled = true;
 static volatile bool s_reboot_pending;
@@ -238,28 +260,44 @@ static void ring_append(const char *s, size_t n) {
 
 /* ---- Output ------------------------------------------------------------------------------- */
 
+static inline void stop_streams_if_detached(void) {
+    if (!any_host_attached()) {
+        s_live = 0;
+        s_scan_live = false;
+        s_log = false;
+        s_hub_usb_stream = false;
+    }
+}
+
 static void tx_raw(const void *data, size_t len) {
     if (s_tx_lock == NULL || xSemaphoreTake(s_tx_lock, pdMS_TO_TICKS(150)) != pdTRUE) {
         return;
     }
-    // Small 128-byte chunks ensure control replies (STATUS?, SLAPRF?) never stall waiting for a
-    // 512-byte contiguous slot in the FreeRTOS byte ringbuffer while LIVE is active.
-    const uint8_t *p = (const uint8_t *)data;
-    while (len > 0) {
-        const size_t chunk = len > 128 ? 128 : len;
-        if (usb_serial_jtag_write_bytes(p, chunk, pdMS_TO_TICKS(120)) <= 0) {
-            // Host not reading (port closed or browser refreshed): stop all background streams
-            // immediately so the TX ringbuffer stops filling and the main loop never stalls.
-            s_live = 0;
-            s_scan_live = false;
-            s_log = false;
-            s_hub_usb_stream = false;
-            s_host_attached = false;
-            s_tx_drops = 0;
-            break;
+    if (s_usb_attached) {
+        // Small 128-byte chunks ensure control replies (STATUS?, SLAPRF?) never stall waiting for a
+        // 512-byte contiguous slot in the FreeRTOS byte ringbuffer while LIVE is active.
+        const uint8_t *p = (const uint8_t *)data;
+        size_t rem = len;
+        while (rem > 0) {
+            const size_t chunk = rem > 128 ? 128 : rem;
+            if (usb_serial_jtag_write_bytes(p, chunk, pdMS_TO_TICKS(120)) <= 0) {
+                // USB host not reading (port closed or browser refreshed): detach USB without disturbing UART.
+                s_usb_attached = false;
+                s_tx_drops = 0;
+                stop_streams_if_detached();
+                break;
+            }
+            p += chunk;
+            rem -= chunk;
         }
-        p += chunk;
-        len -= chunk;
+    }
+    const uint8_t uart_mask = s_uart_attached;
+    if (uart_mask != 0) {
+        for (size_t k = 0; k < NUM_BRIDGE_UARTS; k++) {
+            if ((uart_mask & (1U << k)) != 0) {
+                uart_write_bytes(k_bridge_uarts[k].port, data, len);
+            }
+        }
     }
     xSemaphoreGive(s_tx_lock);
 }
@@ -275,20 +313,30 @@ static void tx_bytes_nowait(const void *data, size_t len) {
     if (s_tx_lock == NULL || xSemaphoreTake(s_tx_lock, pdMS_TO_TICKS(2)) != pdTRUE) {
         return;
     }
-    const int written = usb_serial_jtag_write_bytes(data, len, 0);
-    if (written < (int)len) {
-        // If the USB host closed the port or refreshed the browser tab, stop streaming after a few
-        // consecutive drops so the TX ring buffer stays clear for the next STATUS? on reconnect.
-        if (++s_tx_drops >= 4) {
-            s_live = 0;
-            s_scan_live = false;
-            s_log = false;
-            s_hub_usb_stream = false;
-            s_host_attached = false;
+    if (s_usb_attached) {
+        const int written = usb_serial_jtag_write_bytes(data, len, 0);
+        if (written < (int)len) {
+            // If the USB host closed the port or refreshed the browser tab, detach USB after a few
+            // consecutive drops so the USB TX ring buffer stays clear while any active UART link continues.
+            if (++s_tx_drops >= 4) {
+                s_usb_attached = false;
+                s_tx_drops = 0;
+                stop_streams_if_detached();
+            }
+        } else {
             s_tx_drops = 0;
         }
-    } else {
-        s_tx_drops = 0;
+    }
+    const uint8_t uart_mask = s_uart_attached;
+    if (uart_mask != 0) {
+        for (size_t k = 0; k < NUM_BRIDGE_UARTS; k++) {
+            if ((uart_mask & (1U << k)) != 0) {
+                size_t free_sz = 0;
+                if (uart_get_tx_buffer_free_size(k_bridge_uarts[k].port, &free_sz) == ESP_OK && free_sz >= len) {
+                    uart_write_bytes(k_bridge_uarts[k].port, data, len);
+                }
+            }
+        }
     }
     xSemaphoreGive(s_tx_lock);
 }
@@ -310,6 +358,9 @@ static int log_vprintf(const char *fmt, va_list args) {
             buf[n] = 0;
             tx_line_nowait(buf);
         }
+    }
+    if (s_uart0_claimed) {
+        return m;
     }
     return s_prev_vprintf ? s_prev_vprintf(fmt, args) : vprintf(fmt, args); // UART keeps logging
 }
@@ -978,20 +1029,63 @@ void slaprf_diag_forward_hub_frame(const void *frame, uint32_t len) {
     send_usb_pkt_line(f, len, false);
 }
 
-static void handle_command(char *line) {
+static bool is_valid_uart_command(const char *s) {
+    while (*s == ' ') s++;
+    return strcmp(s, "SLAPRF?") == 0 ||
+           strcmp(s, "STATUS?") == 0 ||
+           strcmp(s, "DETACH") == 0 ||
+           strcmp(s, "BOOTLOG?") == 0 ||
+           strcmp(s, "LASTLOG?") == 0 ||
+           strcmp(s, "PANIC?") == 0 ||
+           strcmp(s, "LINKRESET") == 0 ||
+           strcmp(s, "REBOOT") == 0 ||
+           strcmp(s, "BOOTLOADER") == 0 ||
+           strncmp(s, "NETCHANNELS", 11) == 0 ||
+           strncmp(s, "NETGAINS", 8) == 0 ||
+           (strncmp(s, "GAIN", 4) == 0 && (s[4] == '\0' || s[4] == ' ' || s[4] == '?')) ||
+           strncmp(s, "LIVE ", 5) == 0 ||
+           strncmp(s, "LOG ", 4) == 0 ||
+           strncmp(s, "LINKRATE ", 9) == 0 ||
+           strncmp(s, "TXPOWER ", 8) == 0 ||
+           strncmp(s, "CHANNELS", 8) == 0 ||
+           strncmp(s, "IDENTIFY", 8) == 0 ||
+           strncmp(s, "ANTENNA", 7) == 0 ||
+           strncmp(s, "RF ", 3) == 0 ||
+           strncmp(s, "SCAN", 4) == 0;
+}
+
+static void handle_command_from(char *line, bool from_usb, int uart_idx) {
     while (*line == ' ') line++;
     if (line[0] == '\0') return;
+    if (s_cmd_lock != NULL) {
+        xSemaphoreTake(s_cmd_lock, portMAX_DELAY);
+    }
     if (strcmp(line, "DETACH") == 0) {
-        s_live = 0;
-        s_scan_live = false;
-        s_log = false;
-        s_hub_usb_stream = false;
-        s_host_attached = false;
-        s_tx_drops = 0;
+        if (from_usb) {
+            s_usb_attached = false;
+            s_tx_drops = 0;
+        } else if (uart_idx >= 0 && uart_idx < (int)NUM_BRIDGE_UARTS) {
+            s_uart_attached &= (uint8_t)~(1U << uart_idx);
+        }
+        stop_streams_if_detached();
+        if (s_cmd_lock != NULL) {
+            xSemaphoreGive(s_cmd_lock);
+        }
         return;
     }
     s_last_cmd_us = esp_timer_get_time();
-    s_host_attached = true;
+    if (from_usb) {
+        s_usb_attached = true;
+    } else if (uart_idx >= 0 && uart_idx < (int)NUM_BRIDGE_UARTS) {
+        if ((s_uart_tx_ready & (1U << uart_idx)) == 0) {
+            const bridge_uart_port_t *u = &k_bridge_uarts[uart_idx];
+            gpio_set_level((gpio_num_t)u->tx_gpio, 1);
+            uart_set_pin(u->port, u->tx_gpio, u->rx_gpio, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+            gpio_set_pull_mode((gpio_num_t)u->rx_gpio, GPIO_PULLUP_ONLY);
+            s_uart_tx_ready |= (uint8_t)(1U << uart_idx);
+        }
+        s_uart_attached |= (uint8_t)(1U << uart_idx);
+    }
     if (s_cfg && s_cfg[CFG_OFF_ROLE] == 1) {
         s_hub_usb_stream = true;
     }
@@ -1087,11 +1181,11 @@ static void handle_command(char *line) {
         if (s < 1) s = 1;
         if (b < a || (b - a) / s + 1 > SCAN_MAX_POINTS) {
             tx_line("@{\"t\":\"err\",\"msg\":\"scan range too large (max 200 points, 5180-5917 MHz)\"}\n");
-            return;
+            goto out_unlock;
         }
         if (!s_rf_enabled) {
             tx_line("@{\"t\":\"err\",\"msg\":\"5.8 GHz receiver is off (RF 1 to enable)\"}\n");
-            return;
+            goto out_unlock;
         }
         if (live) {
             s_scan_live = false; // Sweep task sees a consistent setup when it flips back on
@@ -1103,7 +1197,7 @@ static void handle_command(char *line) {
             s_ls_pass_t0 = esp_timer_get_time();
             s_scan_live = true;
             tx_line("@{\"t\":\"ok\",\"cmd\":\"scan\",\"live\":true}\n");
-            return;
+            goto out_unlock;
         }
         s_scan_start = (uint16_t)a;
         s_scan_stop = (uint16_t)b;
@@ -1132,6 +1226,10 @@ static void handle_command(char *line) {
     } else if (line[0]) {
         tx_line("@{\"t\":\"err\",\"msg\":\"unknown command\"}\n");
     }
+out_unlock:
+    if (s_cmd_lock != NULL) {
+        xSemaphoreGive(s_cmd_lock);
+    }
 }
 
 static void console_task(void *arg) {
@@ -1151,12 +1249,92 @@ static void console_task(void *arg) {
             }
             if (ch == '\n') {
                 line[len] = 0;
-                handle_command(line);
+                handle_command_from(line, true, -1);
                 len = 0;
             } else if (len < sizeof(line) - 1) {
                 line[len++] = (char)ch;
             }
         }
+    }
+}
+
+static void uart_console_task(void *arg) {
+    (void)arg;
+    typedef struct {
+        char line[160];
+        size_t len;
+    } uart_line_state_t;
+    uart_line_state_t *states = (uart_line_state_t *)calloc(NUM_BRIDGE_UARTS, sizeof(uart_line_state_t));
+    if (!states) {
+        vTaskDelete(NULL);
+        return;
+    }
+    uint8_t rx[64];
+    const TickType_t wait_ticks = (NUM_BRIDGE_UARTS == 1) ? pdMS_TO_TICKS(20) : pdMS_TO_TICKS(4);
+    for (;;) {
+        bool any_rx = false;
+        for (size_t k = 0; k < NUM_BRIDGE_UARTS; k++) {
+            const int n = uart_read_bytes(k_bridge_uarts[k].port, rx, sizeof(rx), (k == 0) ? wait_ticks : 0);
+            if (n <= 0) {
+                continue;
+            }
+            any_rx = true;
+            for (int i = 0; i < n; i++) {
+                const uint8_t ch = rx[i];
+                if (ch == '\r' || ch == 0) {
+                    continue;
+                }
+                if (ch == '\n') {
+                    states[k].line[states[k].len] = 0;
+                    if (is_valid_uart_command(states[k].line)) {
+                        handle_command_from(states[k].line, false, (int)k);
+                    }
+                    states[k].len = 0;
+                } else if (ch >= 0x20 && ch <= 0x7E && states[k].len < sizeof(states[k].line) - 1) {
+                    states[k].line[states[k].len++] = (char)ch;
+                } else if (ch < 0x20 || ch > 0x7E) {
+                    states[k].len = 0; // Reset partial line on framing noise
+                }
+            }
+        }
+        if (!any_rx && NUM_BRIDGE_UARTS > 1) {
+            vTaskDelay(1);
+        }
+    }
+}
+
+static void start_bridge_uarts_if_hub(void) {
+    if (!s_cfg || s_cfg[CFG_OFF_ROLE] != 1) {
+        return;
+    }
+    const uart_config_t uart_cfg = {
+        .baud_rate = BRIDGE_UART_BAUD,
+        .data_bits = UART_DATA_8_BITS,
+        .parity = UART_PARITY_DISABLE,
+        .stop_bits = UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+    bool any_ok = false;
+    for (size_t k = 0; k < NUM_BRIDGE_UARTS; k++) {
+        const bridge_uart_port_t *u = &k_bridge_uarts[k];
+        if (u->port == UART_NUM_0) {
+            s_uart0_claimed = true;
+        }
+        // Detach ROM U0TXD / output drivers so unused or reversed TX/RX wires stay high-Z until handshake.
+        gpio_reset_pin((gpio_num_t)u->tx_gpio);
+        gpio_set_direction((gpio_num_t)u->tx_gpio, GPIO_MODE_INPUT);
+        gpio_set_pull_mode((gpio_num_t)u->tx_gpio, GPIO_PULLUP_ONLY);
+        if (uart_driver_install(u->port, 1024, 4096, 0, NULL, 0) == ESP_OK) {
+            uart_param_config(u->port, &uart_cfg);
+            // Keep TX pin passive until a valid SlapRF command arrives on the paired RX pin.
+            uart_set_pin(u->port, UART_PIN_NO_CHANGE, u->rx_gpio, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+            gpio_set_pull_mode((gpio_num_t)u->rx_gpio, GPIO_PULLUP_ONLY);
+            any_ok = true;
+        }
+    }
+    if (any_ok) {
+        xTaskCreate(uart_console_task, "slaprf_uart", 6144, NULL, 2, NULL);
     }
 }
 
@@ -1170,7 +1348,7 @@ static void status_push_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (s_host_attached && !s_scan_live) {
+        if (any_host_attached() && !s_scan_live) {
             send_status();
         }
     }
@@ -1192,6 +1370,7 @@ void slaprf_diag_start(const volatile void *cfg, size_t len, uint8_t sweep_hz) {
     s_cfg_len = len;
     s_sweep_hz = sweep_hz ? sweep_hz : 50;
     s_tx_lock = xSemaphoreCreateMutex();
+    s_cmd_lock = xSemaphoreCreateMutex();
     memset(s_peak, -127, sizeof(s_peak));
     for (int i = 0; i < 8; i++) s_floor_q4[i] = FLOOR_UNSET;
     if (esp_flash_get_physical_size(NULL, &s_flash_bytes) != ESP_OK) {
@@ -1211,6 +1390,7 @@ void slaprf_diag_start(const volatile void *cfg, size_t len, uint8_t sweep_hz) {
         xTaskCreate(console_task, "slaprf_diag", 4096, NULL, 2, NULL);
         xTaskCreate(status_push_task, "slaprf_status", 4096, NULL, 2, NULL);
     }
+    start_bridge_uarts_if_hub();
 }
 
 void slaprf_start_config_query_service(const volatile void *cfg, size_t len) {
@@ -1463,7 +1643,7 @@ bool slaprf_diag_scan_live_step(uint32_t budget_us) {
         return false;
     }
     const int64_t t0 = esp_timer_get_time();
-    const int64_t margin = 300; // Leave room for leave() and slot overhead
+    const int64_t margin = 850; // Leave room for leave() (~600 us) and slot overhead
     slaprf_rf58_enter();
     while (esp_timer_get_time() - t0 + (int64_t)s_ls_point_us + margin < (int64_t)budget_us) {
         const int64_t tp = esp_timer_get_time();

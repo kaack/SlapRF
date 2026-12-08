@@ -56,6 +56,10 @@ const (
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
 	PoEBridgeImageName = "slaprf-p4-poe-bridge.bin"
 
+	// S3PoEBridgeImageName is the merged ESP32-S3-ETH PoE Ethernet <-> 3.3V UART bridge image
+	// built from firmware/slaprf_s3_poe_bridge and served as web/firmware/<S3PoEBridgeImageName>.
+	S3PoEBridgeImageName = "slaprf-s3-eth-poe-bridge.bin"
+
 	// SweepHz is the 5.8 GHz sweep rate compiled into the USB/Spoke firmware (SWEEP_HZ in main.c).
 	SweepHz = 100
 
@@ -123,6 +127,7 @@ func ImageNames() []string {
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
 		PoEBridgeImageName,
+		S3PoEBridgeImageName,
 	}
 }
 
@@ -140,6 +145,7 @@ func OptionalImageNames() []string {
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
 		PoEBridgeImageName,
+		S3PoEBridgeImageName,
 	}
 }
 

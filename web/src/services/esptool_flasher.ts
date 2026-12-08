@@ -1570,13 +1570,26 @@ export async function readPoeBridgeStatusOverWebSerial(
           try {
             const parsed = JSON.parse(rawLine.slice(idx + 1)) as Record<string, unknown>;
             if (parsed.t === "bridge") {
+              const rawBridgeFw =
+                typeof parsed.fw === "string" && parsed.fw
+                  ? parsed.fw
+                  : typeof parsed.bridgeFw === "string" && parsed.bridgeFw
+                    ? parsed.bridgeFw.startsWith("v")
+                      ? parsed.bridgeFw
+                      : `v${parsed.bridgeFw}`
+                    : "v0.2.3";
               return {
-                fw: typeof parsed.fw === "string" ? parsed.fw : "v0.1.0",
+                fw: rawBridgeFw,
                 board: typeof parsed.board === "string" ? parsed.board : "ESP32-P4-POE-ETH",
-                ethLink: typeof parsed.ethLink === "boolean" ? parsed.ethLink : undefined,
+                ethLink:
+                  typeof parsed.ethLink === "boolean"
+                    ? parsed.ethLink
+                    : typeof parsed.linkUp === "boolean"
+                      ? parsed.linkUp
+                      : undefined,
                 ip: typeof parsed.ip === "string" ? parsed.ip : undefined,
                 mac: typeof parsed.mac === "string" ? parsed.mac : undefined,
-                tcpPort: typeof parsed.tcpPort === "number" ? parsed.tcpPort : 5480,
+                tcpPort: typeof parsed.tcpPort === "number" ? parsed.tcpPort : typeof parsed.port === "number" ? parsed.port : 5480,
                 usbConnected: typeof parsed.usbConnected === "boolean" ? parsed.usbConnected : undefined,
                 usbVid: typeof parsed.usbVid === "string" ? parsed.usbVid : undefined,
                 usbPid: typeof parsed.usbPid === "string" ? parsed.usbPid : undefined,
@@ -1605,10 +1618,13 @@ export async function readPoeBridgeStatusOverWebSerial(
   }
 }
 
-/** Flashes the merged ESP32-P4 PoE Bridge image (`slaprf-p4-poe-bridge.bin`) at offset 0x0 and verifies boot. */
+/**
+ * Flashes the merged PoE Bridge image at offset 0x0 and verifies boot, automatically selecting
+ * `slaprf-p4-poe-bridge.bin` for `ESP32-P4` or `slaprf-s3-eth-poe-bridge.bin` for `ESP32-S3`.
+ */
 export async function flashPoeBridgeWithEsptool(
   port: WebSerialPort,
-  imageBytes: Uint8Array,
+  imageBytes: Uint8Array | null | undefined,
   onProgress: ProgressCallback
 ): Promise<PoeBridgeReadout | null> {
   const emit = (stage: FlashProgress["stage"], percent: number, detail: string) =>
@@ -1625,7 +1641,7 @@ export async function flashPoeBridgeWithEsptool(
   });
 
   try {
-    emit("bootloader", 6, "Connecting to ESP32-P4 ROM bootloader…");
+    emit("bootloader", 6, "Connecting to PoE Bridge ROM bootloader…");
     session = await openSession(
       port,
       (line) => {
@@ -1634,7 +1650,7 @@ export async function flashPoeBridgeWithEsptool(
         } else if (/Chip is/i.test(line)) {
           emit("bootloader", 8, line.trim());
         } else if (/Uploading stub/i.test(line)) {
-          emit("bootloader", 10, "Uploading ESP32-P4 flasher stub…");
+          emit("bootloader", 10, "Uploading flasher stub…");
         } else if (/Stub running/i.test(line)) {
           emit("bootloader", 12, "Flasher stub running…");
         }
@@ -1643,13 +1659,13 @@ export async function flashPoeBridgeWithEsptool(
     );
     if (abort.signal.aborted) throw new Error("Cancelled.");
 
-    const rawP4Loader = session.loader as unknown as {
+    const rawLoader = session.loader as unknown as {
       chip?: { CHIP_NAME?: string };
       getSecurityInfo?: () => Promise<{ chipId: number | null } | null>;
     };
-    const p4Sec = await rawP4Loader.getSecurityInfo?.().catch(() => null);
-    const p4ChipName = rawP4Loader.chip?.CHIP_NAME ?? "";
-    if (p4Sec?.chipId === 23 || /C5/i.test(p4ChipName)) {
+    const sec = await rawLoader.getSecurityInfo?.().catch(() => null);
+    const chipName = rawLoader.chip?.CHIP_NAME ?? "";
+    if (sec?.chipId === 23 || /C5/i.test(chipName)) {
       await session.transport.disconnect().catch(() => undefined);
       session = null;
       await sleep(120);
@@ -1658,11 +1674,21 @@ export async function flashPoeBridgeWithEsptool(
         "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select Gate Timer instead of PoE Bridge."
       );
     }
-    if (p4Sec?.chipId != null && p4Sec.chipId !== 18 && p4ChipName && !/P4/i.test(p4ChipName)) {
-      throw new Error(`Connected board is ${p4ChipName}, not an ESP32-P4 PoE Bridge.`);
+    const isS3 = sec?.chipId === 9 || /S3/i.test(chipName);
+    const isP4 = sec?.chipId === 18 || /P4/i.test(chipName);
+    if (!isS3 && !isP4 && (sec?.chipId != null || chipName)) {
+      throw new Error(`Connected board is ${chipName || `chip ID ${sec?.chipId}`}, not a supported PoE Bridge.`);
     }
 
-    const region = { data: imageBytes, address: 0 };
+    const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
+    let resolvedBytes = imageBytes ?? null;
+    if (isS3 || !resolvedBytes) {
+      emit("reading", 13, `Loading ${targetLabel} firmware…`);
+      const fetched = await fetchPoeBridgeFirmwareBin(isS3 ? "esp32s3" : "esp32p4");
+      resolvedBytes = fetched.bytes;
+    }
+
+    const region = { data: resolvedBytes, address: 0 };
     const kbTotal = Math.round(region.data.length / 1024);
     emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
     let sawProgress = false;
@@ -1685,31 +1711,39 @@ export async function flashPoeBridgeWithEsptool(
           sawProgress = true;
           const frac = total > 0 ? Math.min(1, written / total) : 0;
           const pct = Math.min(94, Math.round(18 + frac * 76));
-          emit("writing", pct, `Writing PoE Bridge (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
+          emit("writing", pct, `Writing ${targetLabel} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
         },
       });
     } finally {
       window.clearInterval(eraseTicker);
     }
 
-    emit("rebooting", 95, "Rebooting ESP32-P4 PoE Bridge…");
-    await session.loader.after("hard_reset").catch(() => undefined);
-    await session.transport.disconnect().catch(() => undefined);
-    session = null;
-    await sleep(250);
-    // Ensure CH343P RTS/DTR lines are released cleanly to SPI flash boot (DTR=0, RTS=0)
-    try {
-      await port.open({ baudRate: 115200, bufferSize: 16384 });
-      await setLines(port, false, true);
-      await sleep(90);
-      await setLines(port, false, false);
-      await sleep(120);
-      await port.close().catch(() => undefined);
-    } catch {
-      // ignore if port already closed
+    emit("rebooting", 95, `Rebooting ${targetLabel}…`);
+    const isNativeUsbJtag = port.getInfo().usbVendorId === ESPRESSIF_USB_VID;
+    if (isS3 && isNativeUsbJtag) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(200);
+      await rebootIntoApp(port).catch(() => undefined);
+    } else {
+      await session.loader.after("hard_reset").catch(() => undefined);
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(250);
+      // Ensure CH343P RTS/DTR lines are released cleanly to SPI flash boot (DTR=0, RTS=0)
+      try {
+        await port.open({ baudRate: 115200, bufferSize: 16384 });
+        await setLines(port, false, true);
+        await sleep(90);
+        await setLines(port, false, false);
+        await sleep(120);
+        await port.close().catch(() => undefined);
+      } catch {
+        // ignore if port already closed
+      }
     }
 
-    emit("rebooting", 97, "Verifying ESP32-P4 PoE Bridge over UART0…");
+    emit("rebooting", 97, `Verifying ${targetLabel} over USB…`);
     await sleep(1400);
     const verified = await readPoeBridgeStatusOverWebSerial(port, 2000).catch(() => null);
     emit(
@@ -1717,7 +1751,7 @@ export async function flashPoeBridgeWithEsptool(
       100,
       verified
         ? `PoE Bridge (${verified.board} · ${verified.fw}) flashed and verified.`
-        : "PoE Bridge firmware flashed."
+        : `${targetLabel} firmware flashed.`
     );
     return verified;
   } catch (err) {
@@ -1919,7 +1953,7 @@ if (typeof window !== "undefined") {
         const keep = opts.fingerprint ? false : opts.keepFingerprint !== false;
         return flashXiaoC5WithEsptool(port, built.bytes, label, onProgress, keep);
       }),
-    /** Flashes `slaprf-p4-poe-bridge.bin` directly onto `portName` (e.g. `/dev/ttyACM0`) via Go USB-raw bridge. */
+    /** Flashes the matching PoE Bridge firmware (`ESP32-P4` or `ESP32-S3`) onto `portName` via Go USB-raw bridge. */
     flashPoeBridgePort: async (portName: string) => {
       const t0 = performance.now();
       const progress: string[] = [];
@@ -1930,13 +1964,12 @@ if (typeof window !== "undefined") {
       };
       const out: EsptoolAutomationResult = { ok: false, ms: 0, progress, log: [] };
       try {
-        const { bytes } = await fetchPoeBridgeFirmwareBin();
         const port = new BackendRawWebSerialPort({
           name: portName,
-          product: "ESP32-P4 PoE Bridge",
+          product: "PoE Bridge",
           isEspressif: false,
         });
-        out.result = await flashPoeBridgeWithEsptool(port, bytes, onProgress);
+        out.result = await flashPoeBridgeWithEsptool(port, null, onProgress);
         out.ok = true;
       } catch (err) {
         out.error = err instanceof Error ? err.message : String(err);

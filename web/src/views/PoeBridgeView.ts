@@ -51,8 +51,10 @@ function formatUptime(upMs: number): string {
   return `${secs}s`;
 }
 
-function describeUsbVidPid(connected: boolean, vid: string, pid: string): string {
-  if (!connected) return "No USB device attached";
+function describeUsbVidPid(connected: boolean, vid: string, pid: string, board = ""): string {
+  const isUart = /S3/i.test(board);
+  if (!connected) return isUart ? "No UART Hub responding" : "No USB device attached";
+  if (isUart) return "ESP32-C5 Hub (3.3V UART)";
   const v = (vid || "").toUpperCase();
   const p = (pid || "").toUpperCase();
   if (v === "303A" && p === "1001") return "Espressif XIAO ESP32-C5 (303A:1001)";
@@ -658,13 +660,13 @@ export class PoeBridgeView extends Component {
 
         <div class="debug-subbox">
           <div class="debug-subbox-head">
-            <span class="debug-subbox-title ${b?.usbConnected ? "is-active" : ""}">${icons.cpu(14)}<span>USB-A Host & TCP stream</span></span>
+            <span class="debug-subbox-title ${b?.usbConnected ? "is-active" : ""}">${icons.cpu(14)}<span>${b?.board && /S3/i.test(b.board) ? "UART Host & TCP stream" : "USB-A Host & TCP stream"}</span></span>
             ${usbBadge}
           </div>
           <dl class="debug-kv-list">
             <div class="debug-kv-row">
-              <dt>USB-A device</dt>
-              <dd>${b ? esc(describeUsbVidPid(b.usbConnected, b.usbVid, b.usbPid)) : "Not available"}</dd>
+              <dt>${b?.board && /S3/i.test(b.board) ? "UART device" : "USB-A device"}</dt>
+              <dd>${b ? esc(describeUsbVidPid(b.usbConnected, b.usbVid, b.usbPid, b.board)) : "Not available"}</dd>
             </div>
             <div class="debug-kv-row">
               <dt>Baud rate</dt>

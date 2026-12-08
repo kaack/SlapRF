@@ -116,6 +116,12 @@ jobs:
           name: firmware-poe-bridge
           path: web/firmware
 
+      - name: Download compiled ESP32-S3-ETH PoE Bridge firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-s3-poe-bridge
+          path: web/firmware
+
       - name: Resolve latest iOS IPA release metadata for altstore-source.json
         env:
           GH_TOKEN: ${{ github.token }}
