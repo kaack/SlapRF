@@ -18,18 +18,27 @@ export function computeBestConsecutiveCrossingIds(
   laps: HeatLap[],
   windowSize: 2 | 3 = 3
 ): { crossingIds: Set<number>; sumSec: number | null } {
-  const valid = laps.filter((l) => l.lapNumber >= 1 && !l.invalidated && l.splitTimeSec > 0);
-  if (valid.length < windowSize) {
+  // Keep numbered laps (`lapNumber >= 1`, including scratched laps with `invalidated == true`)
+  // in sequence while skipping holeshot (`0`) and ignored false-trigger crossings (`-1`),
+  // so any scratched lap strictly breaks consecutive-lap windows.
+  const numbered = laps.filter((l) => l.lapNumber >= 1);
+  if (numbered.length < windowSize) {
     return { crossingIds: new Set<number>(), sumSec: null };
   }
   let bestSum = Infinity;
   let bestStart = -1;
-  for (let i = 0; i <= valid.length - windowSize; i++) {
+  for (let i = 0; i <= numbered.length - windowSize; i++) {
     let sum = 0;
+    let windowValid = true;
     for (let k = 0; k < windowSize; k++) {
-      sum += valid[i + k].splitTimeSec;
+      const item = numbered[i + k];
+      if (item.invalidated || !(item.splitTimeSec > 0)) {
+        windowValid = false;
+        break;
+      }
+      sum += item.splitTimeSec;
     }
-    if (sum < bestSum - 1e-9) {
+    if (windowValid && sum < bestSum - 1e-9) {
       bestSum = sum;
       bestStart = i;
     }
@@ -39,7 +48,7 @@ export function computeBestConsecutiveCrossingIds(
   }
   const crossingIds = new Set<number>();
   for (let k = 0; k < windowSize; k++) {
-    crossingIds.add(valid[bestStart + k].crossingId);
+    crossingIds.add(numbered[bestStart + k].crossingId);
   }
   return { crossingIds, sumSec: bestSum };
 }

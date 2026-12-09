@@ -1939,7 +1939,7 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 			})
 		}
 
-	case "toggle_lap":
+	case "toggle_lap", "toggle_crossing":
 		if req.GateID > 0 && !e.isStartFinishGateForRaceLocked(req.GateID) {
 			for i := range seat.SplitCrossings {
 				if seat.SplitCrossings[i].CrossingID == req.CrossingID {
@@ -1948,13 +1948,26 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 				}
 			}
 		} else {
+			heatQualMetric := effectiveHeatQualifyingMetric(&e.raceState, h)
 			if len(seat.Crossings) == 0 && len(seat.Laps) > 0 {
-				race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
+				race.RecomputeHeat(h, heatQualMetric)
 			}
+			isBestLapQual := req.Action == "toggle_lap" &&
+				(h.StageFormat == domain.FormatQualifying || h.StageFormat == domain.FormatOpenQualifier) &&
+				heatQualMetric == domain.QualMetricBestLap
 			for i := range seat.Crossings {
 				if seat.Crossings[i].CrossingID == req.CrossingID {
 					if i > 0 {
-						seat.Crossings[i].Invalidated = !seat.Crossings[i].Invalidated
+						if isBestLapQual {
+							if seat.Crossings[i].Invalidated {
+								seat.Crossings[i].Invalidated = false
+							} else {
+								seat.Crossings[i].LapInvalidated = !seat.Crossings[i].LapInvalidated
+							}
+						} else {
+							seat.Crossings[i].LapInvalidated = false
+							seat.Crossings[i].Invalidated = !seat.Crossings[i].Invalidated
+						}
 					}
 					break
 				}
@@ -2146,11 +2159,12 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 		return snap, fmt.Errorf("unknown marshal action %q", req.Action)
 	}
 
-	race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
+	heatQualMetric := effectiveHeatQualifyingMetric(&e.raceState, h)
+	race.RecomputeHeat(h, heatQualMetric)
 	e.markHeatUnsyncedMGPLocked(h.ID)
 	if (h.State == domain.HeatFinished || h.State == domain.HeatConfirmed) &&
 		!seat.StatusOverridden &&
-		(req.Action == "toggle_lap" || req.Action == "add_lap" || req.Action == "add_crossing" || req.Action == "move_crossing" || req.Action == "delete_crossing") &&
+		(req.Action == "toggle_lap" || req.Action == "toggle_crossing" || req.Action == "add_lap" || req.Action == "add_crossing" || req.Action == "move_crossing" || req.Action == "delete_crossing") &&
 		(seat.Status == domain.PilotHeatFinished || seat.Status == domain.PilotHeatDNF || seat.Status == domain.PilotHeatRacing) {
 		if h.StageFormat == domain.FormatQualifying || h.StageFormat == domain.FormatOpenQualifier || h.TargetLaps == 0 {
 			if seat.LapsCompleted > 0 {
@@ -2163,7 +2177,7 @@ func (e *Engine) MarshalPilotAction(req RaceMarshalPayload) (domain.RaceTourname
 		} else {
 			seat.Status = domain.PilotHeatDNF
 		}
-		race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
+		race.RecomputeHeat(h, heatQualMetric)
 		e.markHeatUnsyncedMGPLocked(h.ID)
 	}
 
@@ -2284,6 +2298,55 @@ func (e *Engine) isStartFinishGateForRaceLocked(gateID uint8) bool {
 	return gateID == 1
 }
 
+func effectiveHeatQualifyingMetric(st *domain.RaceTournamentState, h *domain.RaceHeat) domain.QualifyingMetric {
+	if st == nil {
+		return domain.QualMetricConsecutive3
+	}
+	if h != nil {
+		if h.RoundID != "" {
+			for i := range st.Rounds {
+				if st.Rounds[i].ID == h.RoundID && st.Rounds[i].QualifyingMetric != "" {
+					return st.Rounds[i].QualifyingMetric
+				}
+			}
+		}
+		for i := range st.Stages {
+			if st.Stages[i].Index == h.StageIndex && st.Stages[i].Settings.QualifyingMetric != "" {
+				return st.Stages[i].Settings.QualifyingMetric
+			}
+		}
+	}
+	if st.Config.QualifyingMetric != "" {
+		return st.Config.QualifyingMetric
+	}
+	return domain.QualMetricConsecutive3
+}
+
+// removeSupersededRaceCrossingLocked strips a superseded weak Start/Finish or split-gate crossing
+// from the active running heat before the stronger replacement pass is appended.
+func (e *Engine) removeSupersededRaceCrossingLocked(supersededEventID uint64) {
+	if supersededEventID == 0 || !e.raceState.Generated {
+		return
+	}
+	h := e.findLiveRunningHeatLocked()
+	if h == nil || h.State != domain.HeatRunning {
+		return
+	}
+	for si := range h.Seats {
+		seat := &h.Seats[si]
+		for ci := len(seat.Crossings) - 1; ci >= 0; ci-- {
+			if seat.Crossings[ci].CrossingID == supersededEventID {
+				seat.Crossings = append(seat.Crossings[:ci], seat.Crossings[ci+1:]...)
+			}
+		}
+		for sci := len(seat.SplitCrossings) - 1; sci >= 0; sci-- {
+			if seat.SplitCrossings[sci].CrossingID == supersededEventID {
+				seat.SplitCrossings = append(seat.SplitCrossings[:sci], seat.SplitCrossings[sci+1:]...)
+			}
+		}
+	}
+}
+
 // recordRaceCrossingLocked is called from IngestTelemetryFrame when an accepted gate
 // crossing occurs during a `HeatRunning` heat.
 func (e *Engine) recordRaceCrossingLocked(
@@ -2337,7 +2400,7 @@ func (e *Engine) recordRaceCrossingLocked(
 	})
 
 	prevStatus := seat.Status
-	race.RecomputeHeat(h, e.raceState.Config.QualifyingMetric)
+	race.RecomputeHeat(h, effectiveHeatQualifyingMetric(&e.raceState, h))
 	e.markHeatUnsyncedMGPLocked(h.ID)
 	comp := isCompetitiveHeat(h)
 

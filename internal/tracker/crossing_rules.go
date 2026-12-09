@@ -107,10 +107,10 @@ func (e *Engine) applyCrossingLocked(pilot domain.PilotSlot, gate domain.TrackGa
 	// 3. Minimum lap time. At Start/Finish it is measured from the lap start; every timer also
 	// enforces MinLapSec independently against its own previous accepted crossing for that pilot.
 	// Safety net:
-	//   - At Start/Finish on an uncompleted initial takeoff (`StartedLap` with no sector gates crossed
-	//     yet), if powering on / hovering near the start gate triggered a weak bump and the pilot loops
-	//     through Start/Finish `< MinLapSec` later with a clearly stronger pass spike, supersede the
-	//     pre-start hover bump and re-anchor `lapStartUs` to the real pass.
+	//   - At Start/Finish (either on an uncompleted initial takeoff or right after an adjacent-lane
+	//     graze prematurely completed a lap), if a clearly stronger pass arrives `< MinLapSec` later
+	//     before any intermediate sector gate is crossed, supersede the weaker pass so `0/9(weak)/10(strong)/20`
+	//     resolves cleanly to `0/10/20`.
 	//   - On sector gates, if a weak approach ripple barely slipped through earlier and the real
 	//     much-stronger gate pass arrives `< MinLapSec` later, supersede the premature bump.
 	var supersededNote *domain.FilteredDetection
@@ -119,24 +119,25 @@ func (e *Engine) applyCrossingLocked(pilot domain.PilotSlot, gate domain.TrackGa
 		if lapSec := seconds(prog.lapStartUs, ev.TimestampUs); lapSec < r.MinLapSec {
 			if prog.lastGateID == gate.GateID && len(prog.currentSectors) == 0 {
 				if prevEv := e.findAcceptedCrossingLocked(gate.GateID, pilot.SlotIndex, prog.lapStartUs); prevEv != nil &&
-					prevEv.StartedLap &&
-					ev.PeakRSSIDbm < 0 && prevEv.PeakRSSIDbm < 0 &&
-					ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+5.0 &&
-					(ev.PassAreaDbSec >= 1.5*math.Max(0.5, prevEv.PassAreaDbSec) ||
-						ev.AboveEnterAreaDbSec >= 2.0*math.Max(0.2, prevEv.AboveEnterAreaDbSec)) {
+					isMuchStrongerStartFinishPass(ev, *prevEv) {
 					supersededID = prevEv.EventID
+					detailFmt := "Superseded pre-start takeoff bump %.1f dBm at %s by %.1f dBm pass"
+					if !prevEv.StartedLap {
+						detailFmt = "Superseded premature %.1f dBm pass at %s by %.1f dBm pass"
+					}
+					if prevEv.PeakRSSIDbm > 0 {
+						detailFmt = "Superseded premature %.0f RSSI pass at %s by %.0f RSSI pass"
+					}
 					supersededNote = &domain.FilteredDetection{
 						TimestampUs: prevEv.TimestampUs,
 						GateID:      gate.GateID,
 						SlotIndex:   pilot.SlotIndex,
 						Callsign:    pilot.Callsign,
 						Reason:      domain.FilterSpike,
-						Detail:      fmt.Sprintf("Superseded pre-start takeoff bump %.1f dBm at %s by %.1f dBm pass", prevEv.PeakRSSIDbm, e.gateLabelLocked(gate.GateID), ev.PeakRSSIDbm),
+						Detail:      fmt.Sprintf(detailFmt, prevEv.PeakRSSIDbm, e.gateLabelLocked(gate.GateID), ev.PeakRSSIDbm),
 						PeakRSSIDbm: prevEv.PeakRSSIDbm,
 					}
-					prog.lapStartUs = 0
-					prog.lastGateID = 0
-					prog.lastGateTimeUs = 0
+					e.rollbackStartFinishCrossingLocked(pilot.SlotIndex, gate.GateID, *prevEv, prog)
 				}
 			}
 			if supersededNote == nil {
@@ -149,9 +150,7 @@ func (e *Engine) applyCrossingLocked(pilot domain.PilotSlot, gate domain.TrackGa
 			return reject(domain.FilterMinLap, "Lap would be %.2fs (min lap %.1fs)", sinceSameGate, r.MinLapSec)
 		}
 		if prevEv := e.findAcceptedCrossingLocked(gate.GateID, pilot.SlotIndex, e.lastAcceptedUs[ckey]); prevEv != nil &&
-			ev.PeakRSSIDbm < 0 && prevEv.PeakRSSIDbm < 0 &&
-			(ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+6.5 ||
-				(ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+4.5 && ev.PassAreaDbSec >= 1.35*math.Max(0.5, prevEv.PassAreaDbSec))) {
+			isMuchStrongerSectorPass(ev, *prevEv) {
 			if prog.lapStartUs != 0 && prevEv.TimestampUs < prog.lapStartUs {
 				supersededID = prevEv.EventID
 				supersededNote = &domain.FilteredDetection{
@@ -282,6 +281,120 @@ type pilotPassProfile struct {
 	entries         [passProfileRingCap]passCurveEntry
 	head            int
 	count           int
+}
+
+func isMuchStrongerStartFinishPass(ev, prevEv domain.GateCrossingEvent) bool {
+	if ev.PeakRSSIDbm < 0 && prevEv.PeakRSSIDbm < 0 {
+		if ev.PeakRSSIDbm < prevEv.PeakRSSIDbm+5.0 {
+			return false
+		}
+		if ev.PassAreaDbSec > 0 || prevEv.PassAreaDbSec > 0 || ev.AboveEnterAreaDbSec > 0 || prevEv.AboveEnterAreaDbSec > 0 {
+			return ev.PassAreaDbSec >= 1.5*math.Max(0.5, prevEv.PassAreaDbSec) ||
+				ev.AboveEnterAreaDbSec >= 2.0*math.Max(0.2, prevEv.AboveEnterAreaDbSec)
+		}
+		if ev.LapRFPeakHeight > 0 && prevEv.LapRFPeakHeight > 0 {
+			return ev.LapRFPeakHeight >= prevEv.LapRFPeakHeight+220.0
+		}
+		return true
+	}
+	if ev.PeakRSSIDbm > 0 && prevEv.PeakRSSIDbm > 0 {
+		return ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+22.0
+	}
+	return false
+}
+
+func isMuchStrongerSectorPass(ev, prevEv domain.GateCrossingEvent) bool {
+	if ev.PeakRSSIDbm < 0 && prevEv.PeakRSSIDbm < 0 {
+		if ev.PassAreaDbSec > 0 || prevEv.PassAreaDbSec > 0 {
+			return ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+6.5 ||
+				(ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+4.5 && ev.PassAreaDbSec >= 1.35*math.Max(0.5, prevEv.PassAreaDbSec))
+		}
+		return ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+6.5
+	}
+	if ev.PeakRSSIDbm > 0 && prevEv.PeakRSSIDbm > 0 {
+		return ev.PeakRSSIDbm >= prevEv.PeakRSSIDbm+26.0
+	}
+	return false
+}
+
+// rollbackStartFinishCrossingLocked undoes a premature Start/Finish crossing `prevEv` (either an
+// initial start bump or a weak graze that prematurely completed a lap) so the stronger replacement
+// pass can take its place cleanly.
+func (e *Engine) rollbackStartFinishCrossingLocked(slotIndex int, sfGateID uint8, prevEv domain.GateCrossingEvent, prog *pilotProgress) {
+	lapIdx := -1
+	for i := len(e.laps) - 1; i >= 0; i-- {
+		if e.laps[i].SlotIndex == slotIndex && e.laps[i].CompletedAtUs == prevEv.TimestampUs {
+			lapIdx = i
+			break
+		}
+	}
+	if lapIdx < 0 {
+		// Pre-start bump (`StartedLap`): no lap was completed yet.
+		prog.lapStartUs = 0
+		prog.lastGateID = 0
+		prog.lastGateTimeUs = 0
+		prog.currentSectors = nil
+		prog.prevGateID = 0
+		prog.prevGateTimeUs = 0
+		return
+	}
+
+	prevLap := e.laps[lapIdx]
+	e.laps = append(e.laps[:lapIdx], e.laps[lapIdx+1:]...)
+
+	var priorStartUs uint64
+	for i := len(e.crossings) - 1; i >= 0; i-- {
+		c := &e.crossings[i]
+		if c.SlotIndex == slotIndex && c.GateID == sfGateID && c.TimestampUs < prevEv.TimestampUs && c.EventID != prevEv.EventID {
+			priorStartUs = c.TimestampUs
+			break
+		}
+	}
+	if priorStartUs == 0 {
+		durUs := uint64(math.Round(prevLap.LapTimeSec * 1e6))
+		if prevEv.TimestampUs > durUs {
+			priorStartUs = prevEv.TimestampUs - durUs
+		}
+	}
+
+	if nSec := len(prevLap.Sectors); nSec > 0 {
+		lastSplit := prevLap.Sectors[nSec-1]
+		sKey := sectorKey(slotIndex, pairKey(lastSplit.FromGateID, lastSplit.ToGateID))
+		if hist := e.sectorHistory[sKey]; len(hist) > 0 {
+			e.sectorHistory[sKey] = hist[:len(hist)-1]
+		}
+		if nSec > 1 {
+			prog.currentSectors = append([]domain.SectorSplit(nil), prevLap.Sectors[:nSec-1]...)
+			lastIntermGateID := lastSplit.FromGateID
+			var lastIntermUs uint64
+			for i := len(e.crossings) - 1; i >= 0; i-- {
+				c := &e.crossings[i]
+				if c.SlotIndex == slotIndex && c.GateID == lastIntermGateID && c.TimestampUs < prevEv.TimestampUs && c.TimestampUs >= priorStartUs {
+					lastIntermUs = c.TimestampUs
+					break
+				}
+			}
+			if lastIntermUs == 0 {
+				splitUs := uint64(math.Round(lastSplit.SplitSeconds * 1e6))
+				if prevEv.TimestampUs > splitUs {
+					lastIntermUs = prevEv.TimestampUs - splitUs
+				} else {
+					lastIntermUs = priorStartUs
+				}
+			}
+			prog.lapStartUs = priorStartUs
+			prog.lastGateID = lastIntermGateID
+			prog.lastGateTimeUs = lastIntermUs
+			return
+		}
+	}
+
+	prog.lapStartUs = priorStartUs
+	prog.currentSectors = nil
+	prog.lastGateID = sfGateID
+	prog.lastGateTimeUs = priorStartUs
+	prog.prevGateID = 0
+	prog.prevGateTimeUs = 0
 }
 
 func (e *Engine) findAcceptedCrossingLocked(gateID uint8, slotIndex int, tsUs uint64) *domain.GateCrossingEvent {

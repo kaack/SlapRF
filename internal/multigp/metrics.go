@@ -20,48 +20,55 @@ func ComputeSeatMetrics(seat domain.HeatSeat, scoringDisabled bool) AssignSlotDa
 		return AssignSlotData{}
 	}
 
-	valid := make([]float64, 0, len(seat.Laps))
+	orderedSplits := make([]float64, 0, len(seat.Laps))
+	validCount := 0
+	var totalSum float64
+	var best1 float64
 	hasInvalid := false
 	for _, lap := range seat.Laps {
 		if lap.LapNumber < 1 {
-			continue // Lap 0 is the holeshot pass
+			if lap.Invalidated {
+				hasInvalid = true
+			}
+			continue // Lap 0 is holeshot; Lap -1 is an ignored false-trigger crossing merged into next lap
 		}
-		if lap.Invalidated {
+		if lap.Invalidated || !(lap.SplitTimeSec > 0) {
 			hasInvalid = true
+			orderedSplits = append(orderedSplits, -1) // Scratched lap breaks consecutive windows
 			continue
 		}
-		if lap.SplitTimeSec > 0 {
-			valid = append(valid, lap.SplitTimeSec)
-		}
-	}
-
-	var totalSum float64
-	var best1 float64
-	for _, t := range valid {
-		totalSum += t
-		if best1 == 0 || t < best1 {
-			best1 = t
+		validCount++
+		orderedSplits = append(orderedSplits, lap.SplitTimeSec)
+		totalSum += lap.SplitTimeSec
+		if best1 == 0 || lap.SplitTimeSec < best1 {
+			best1 = lap.SplitTimeSec
 		}
 	}
 
 	var best2 float64
-	for i := 0; i+1 < len(valid); i++ {
-		s2 := valid[i] + valid[i+1]
+	for i := 0; i+1 < len(orderedSplits); i++ {
+		if orderedSplits[i] <= 0 || orderedSplits[i+1] <= 0 {
+			continue
+		}
+		s2 := orderedSplits[i] + orderedSplits[i+1]
 		if best2 == 0 || s2 < best2 {
 			best2 = s2
 		}
 	}
 
 	var best3 float64
-	for i := 0; i+2 < len(valid); i++ {
-		s3 := valid[i] + valid[i+1] + valid[i+2]
+	for i := 0; i+2 < len(orderedSplits); i++ {
+		if orderedSplits[i] <= 0 || orderedSplits[i+1] <= 0 || orderedSplits[i+2] <= 0 {
+			continue
+		}
+		s3 := orderedSplits[i] + orderedSplits[i+1] + orderedSplits[i+2]
 		if best3 == 0 || s3 < best3 {
 			best3 = s3
 		}
 	}
 
 	totalTime := totalSum
-	if !hasInvalid && seat.TotalTimeSec > totalSum && len(valid) > 0 {
+	if !hasInvalid && seat.TotalTimeSec > totalSum && validCount > 0 {
 		totalTime = seat.TotalTimeSec
 	}
 
@@ -84,7 +91,7 @@ func ComputeSeatMetrics(seat domain.HeatSeat, scoringDisabled bool) AssignSlotDa
 
 	return AssignSlotData{
 		Score:                       score,
-		TotalLaps:                   len(valid),
+		TotalLaps:                   validCount,
 		TotalTime:                   roundMillis(totalTime),
 		FastestLapTime:              roundMillis(best1),
 		Fastest2ConsecutiveLapsTime: roundMillis(best2),

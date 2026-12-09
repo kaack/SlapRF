@@ -12,6 +12,9 @@ import (
 )
 
 func TestComputeSeatMetricsHonorsInvalidatedLapsAndDQ(t *testing.T) {
+	// 1. Scratched numbered lap (`LapNumber: 3, Invalidated: true`) must break consecutive streaks:
+	//    L1 (13.5s) and L2 (12.1s) form a valid 2-lap streak (25.6s), while L3 breaks L1..L4 so
+	//    there is NO valid 3-consecutive window!
 	seat := domain.HeatSeat{
 		PilotSlotIndex: 1,
 		Status:         domain.PilotHeatFinished,
@@ -21,7 +24,7 @@ func TestComputeSeatMetricsHonorsInvalidatedLapsAndDQ(t *testing.T) {
 			{LapNumber: 0, SplitTimeSec: 1.420},
 			{LapNumber: 1, SplitTimeSec: 13.500},
 			{LapNumber: 2, SplitTimeSec: 12.100},
-			{LapNumber: 3, SplitTimeSec: 11.800, Invalidated: true}, // invalidated in RSSI editor!
+			{LapNumber: 3, SplitTimeSec: 11.800, Invalidated: true}, // scratched missed-gate lap!
 			{LapNumber: 4, SplitTimeSec: 12.400},
 		},
 	}
@@ -32,14 +35,34 @@ func TestComputeSeatMetricsHonorsInvalidatedLapsAndDQ(t *testing.T) {
 	if m.FastestLapTime != 12.1 {
 		t.Fatalf("expected fastest valid lap 12.100, got %.3f", m.FastestLapTime)
 	}
-	if m.Fastest2ConsecutiveLapsTime != 24.5 {
-		t.Fatalf("expected fastest 2 consecutive valid laps 24.500 (12.1+12.4), got %.3f", m.Fastest2ConsecutiveLapsTime)
+	if m.Fastest2ConsecutiveLapsTime != 25.6 {
+		t.Fatalf("expected fastest 2 consecutive valid laps 25.600 (L1 13.5 + L2 12.1), got %.3f", m.Fastest2ConsecutiveLapsTime)
 	}
-	if m.Fastest3ConsecutiveLapsTime != 38.0 {
-		t.Fatalf("expected fastest 3 consecutive valid laps 38.000, got %.3f", m.Fastest3ConsecutiveLapsTime)
+	if m.Fastest3ConsecutiveLapsTime != 0 {
+		t.Fatalf("expected fastest 3 consecutive valid laps 0 (broken by scratched L3), got %.3f", m.Fastest3ConsecutiveLapsTime)
 	}
 	if m.Score != 10 {
 		t.Fatalf("expected score 10, got %.1f", m.Score)
+	}
+
+	// 2. Ignored false-trigger crossing (`LapNumber: -1, Invalidated: true`) merged into healed L3
+	//    must NOT break the L1 + L2 + L3 consecutive streak!
+	seatMerged := domain.HeatSeat{
+		PilotSlotIndex: 1,
+		Status:         domain.PilotHeatFinished,
+		Position:       1,
+		Points:         10,
+		Laps: []domain.HeatLap{
+			{LapNumber: 0, SplitTimeSec: 1.420},
+			{LapNumber: 1, SplitTimeSec: 13.500},
+			{LapNumber: 2, SplitTimeSec: 12.100},
+			{LapNumber: -1, SplitTimeSec: 4.000, Invalidated: true}, // ignored mid-lap RF spike
+			{LapNumber: 3, SplitTimeSec: 12.400},                    // healed full lap
+		},
+	}
+	mMerged := multigp.ComputeSeatMetrics(seatMerged, false)
+	if mMerged.Fastest2ConsecutiveLapsTime != 24.5 || mMerged.Fastest3ConsecutiveLapsTime != 38.0 {
+		t.Fatalf("expected ignored crossing (-1) not to break consecutive streak (24.5 / 38.0), got %.3f / %.3f", mMerged.Fastest2ConsecutiveLapsTime, mMerged.Fastest3ConsecutiveLapsTime)
 	}
 
 	seat.Status = domain.PilotHeatDQ

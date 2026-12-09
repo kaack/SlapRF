@@ -4,6 +4,7 @@ import {
   closeActiveLapEditorModal,
   openHeatLapEditorModal,
 } from "../widgets/HeatLapEditorModal";
+import { computeBestConsecutiveCrossingIds } from "../widgets/HeatPilotLapsModal";
 import {
   closeActiveMultiGPModal,
   openMultiGPImportModal,
@@ -324,7 +325,7 @@ describe("widgets/HeatLapEditorModal — RSSI Trace, Crossing Pins & Marshal Act
       calls.some(
         (c) =>
           c.method === "raceMarshal" &&
-          (c.args[0] as { action: string; crossingId: number }).action === "toggle_lap" &&
+          (c.args[0] as { action: string; crossingId: number }).action === "toggle_crossing" &&
           (c.args[0] as { crossingId: number }).crossingId === 102
       )
     ).toBe(true);
@@ -480,5 +481,30 @@ describe("widgets/MultiGPRaceModals — Download & Results Sync Flows", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector(".slaprf-modal-backdrop")).toBeNull();
     closeActiveMultiGPModal();
+  });
+
+  it("computeBestConsecutiveCrossingIds breaks streaks on scratched laps while skipping ignored false-trigger crossings", () => {
+    const withScratchedLap = [
+      makeHeatLap(1, 0, 1.0),
+      makeHeatLap(2, 1, 12.0),
+      makeHeatLap(3, 2, 11.0, { invalidated: true }),
+      makeHeatLap(4, 3, 12.0),
+      makeHeatLap(5, 4, 12.0),
+    ];
+    expect(computeBestConsecutiveCrossingIds(withScratchedLap, 3).sumSec).toBeNull();
+    const c2 = computeBestConsecutiveCrossingIds(withScratchedLap, 2);
+    expect(c2.sumSec).toBe(24.0);
+    expect(c2.crossingIds.has(4)).toBe(true);
+    expect(c2.crossingIds.has(5)).toBe(true);
+
+    const withIgnoredSpike = [
+      makeHeatLap(1, 0, 1.0),
+      makeHeatLap(2, 1, 12.0),
+      makeHeatLap(3, -1, 4.0, { invalidated: true }),
+      makeHeatLap(4, 2, 14.0),
+      makeHeatLap(5, 3, 12.0),
+    ];
+    const c3 = computeBestConsecutiveCrossingIds(withIgnoredSpike, 3);
+    expect(c3.sumSec).toBe(38.0);
   });
 });

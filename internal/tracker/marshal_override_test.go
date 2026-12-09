@@ -569,6 +569,119 @@ func TestMarshalSetRacingRecoversPilotDuringActiveHeat(t *testing.T) {
 		t.Fatalf("set_racing mid-heat: %v", err)
 	}
 	if s := getSeat(st); s.Status != domain.PilotHeatRacing || s.StatusOverridden || s.LapsCompleted != 1 {
-		t.Fatalf("expected Racing (1 lap, overridden=false) after set_racing mid-heat, got status=%s overridden=%v laps=%d", s.Status, s.StatusOverridden, s.LapsCompleted)
+		t.Fatalf("expected Racing (1 lap, overridden=false) after set_racing mid-heat, got status=%s overridden=%v laps=%d", s.Status, s.StatusOverridden, lapsCompletedOf(s))
+	}
+}
+
+func lapsCompletedOf(s domain.HeatSeat) int { return s.LapsCompleted }
+
+func TestFormatAwareToggleLap_BestLapScratchVsConsecutiveMerge(t *testing.T) {
+	// 1. Best Single Lap qualifier (`best_lap`): toggling L2 (11.00s missed gate) scratches L2
+	//    while preserving L3 (12.00s) and L4 (12.00s), AND breaks 3-consecutive across L2!
+	eng := NewEngine()
+	cfg := domain.DefaultRaceSetupConfig()
+	cfg.MainFormat = domain.FormatQualifying
+	cfg.QualifyingMetric = domain.QualMetricBestLap
+	cfg.PilotsPerHeat = 4
+	st := eng.ConfigureAndGenerateRace(cfg, true)
+	heatID := st.Heats[0].ID
+	pilotSlot := st.Heats[0].Seats[0].PilotSlotIndex
+
+	eng.mu.Lock()
+	h := &eng.raceState.Heats[0]
+	h.State = domain.HeatFinished
+	h.StartToneUs = 1_000_000
+	h.Seats[0].Status = domain.PilotHeatFinished
+	h.Seats[0].Crossings = []domain.HeatCrossing{
+		{CrossingID: 1, TimestampUs: 1_000_000},  // 0.0s (Start)
+		{CrossingID: 2, TimestampUs: 13_000_000}, // 12.0s -> L1: 12.00s
+		{CrossingID: 3, TimestampUs: 24_000_000}, // 23.0s -> L2: 11.00s (missed gate!)
+		{CrossingID: 4, TimestampUs: 36_000_000}, // 35.0s -> L3: 12.00s
+		{CrossingID: 5, TimestampUs: 48_000_000}, // 47.0s -> L4: 12.00s
+	}
+	race.RecomputeHeat(h, domain.QualMetricBestLap)
+	eng.mu.Unlock()
+
+	st, err := eng.MarshalPilotAction(RaceMarshalPayload{
+		HeatID:         heatID,
+		PilotSlotIndex: pilotSlot,
+		Action:         "toggle_lap",
+		CrossingID:     3,
+	})
+	if err != nil {
+		t.Fatalf("toggle_lap in best_lap heat: %v", err)
+	}
+	s := st.Heats[0].Seats[0]
+	if s.BestLapSec != 12.0 {
+		t.Fatalf("expected BestLapSec=12.0 after scratching 11.0s missed-gate lap, got %.3f", s.BestLapSec)
+	}
+	if s.LapsCompleted != 3 {
+		t.Fatalf("expected 3 counted laps (L1, L3, L4), got %d", s.LapsCompleted)
+	}
+	if s.Laps[3].SplitTimeSec != 12.0 {
+		t.Fatalf("expected L3 to keep exact 12.0s split (not merged into 23.0s), got %.3f", s.Laps[3].SplitTimeSec)
+	}
+	if s.BestConsecutive3Sec != 0 {
+		t.Fatalf("expected BestConsecutive3Sec=0 because scratched L2 breaks L1..L4 streak, got %.3f", s.BestConsecutive3Sec)
+	}
+	if s.BestConsecutive2Sec != 24.0 {
+		t.Fatalf("expected BestConsecutive2Sec=24.0 (L3+L4), got %.3f", s.BestConsecutive2Sec)
+	}
+
+	// Explicit toggle_crossing in the RSSI waveform editor still ignores a false RF trigger and merges splits
+	st, err = eng.MarshalPilotAction(RaceMarshalPayload{
+		HeatID:         heatID,
+		PilotSlotIndex: pilotSlot,
+		Action:         "toggle_crossing",
+		CrossingID:     3,
+	})
+	if err != nil {
+		t.Fatalf("toggle_crossing in best_lap heat: %v", err)
+	}
+	s = st.Heats[0].Seats[0]
+	if !s.Crossings[2].Invalidated || s.Crossings[2].LapInvalidated {
+		t.Fatalf("expected toggle_crossing to set Invalidated=true and LapInvalidated=false, got %+v", s.Crossings[2])
+	}
+	if s.BestConsecutive3Sec != 47.0 {
+		t.Fatalf("expected merged L1(12)+L2(23)+L3(12)=47.0s after crossing merge, got %.3f", s.BestConsecutive3Sec)
+	}
+
+	// 2. Consecutive-3 GQ qualifier (`consecutive_3`): toggle_lap merges L2 + L3 into one 23.0s lap
+	engGQ := NewEngine()
+	cfgGQ := domain.DefaultRaceSetupConfig()
+	cfgGQ.MainFormat = domain.FormatQualifying
+	cfgGQ.QualifyingMetric = domain.QualMetricConsecutive3
+	cfgGQ.PilotsPerHeat = 4
+	stGQ := engGQ.ConfigureAndGenerateRace(cfgGQ, true)
+	heatGQ := stGQ.Heats[0].ID
+	slotGQ := stGQ.Heats[0].Seats[0].PilotSlotIndex
+
+	engGQ.mu.Lock()
+	hGQ := &engGQ.raceState.Heats[0]
+	hGQ.State = domain.HeatFinished
+	hGQ.StartToneUs = 1_000_000
+	hGQ.Seats[0].Status = domain.PilotHeatFinished
+	hGQ.Seats[0].Crossings = []domain.HeatCrossing{
+		{CrossingID: 1, TimestampUs: 1_000_000},
+		{CrossingID: 2, TimestampUs: 13_000_000},
+		{CrossingID: 3, TimestampUs: 24_000_000},
+		{CrossingID: 4, TimestampUs: 36_000_000},
+		{CrossingID: 5, TimestampUs: 48_000_000},
+	}
+	race.RecomputeHeat(hGQ, domain.QualMetricConsecutive3)
+	engGQ.mu.Unlock()
+
+	stGQ, err = engGQ.MarshalPilotAction(RaceMarshalPayload{
+		HeatID:         heatGQ,
+		PilotSlotIndex: slotGQ,
+		Action:         "toggle_lap",
+		CrossingID:     3,
+	})
+	if err != nil {
+		t.Fatalf("toggle_lap in consecutive_3 GQ heat: %v", err)
+	}
+	sGQ := stGQ.Heats[0].Seats[0]
+	if !sGQ.Crossings[2].Invalidated || sGQ.BestConsecutive3Sec != 47.0 {
+		t.Fatalf("expected GQ toggle_lap to merge L2+L3=23.0s (BestConsecutive3=47.0s), got crossing=%+v best3=%.3f", sGQ.Crossings[2], sGQ.BestConsecutive3Sec)
 	}
 }

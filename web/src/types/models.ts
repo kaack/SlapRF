@@ -526,6 +526,7 @@ export interface HeatCrossing {
   estimatedSpeedMph?: number;
   sectors?: SectorSplit[];
   invalidated?: boolean;
+  lapInvalidated?: boolean;
   manual?: boolean;
 }
 
@@ -1297,6 +1298,7 @@ export interface RaceMarshalPayload {
     | "set_racing"
     | "add_lap"
     | "toggle_lap"
+    | "toggle_crossing"
     | "add_crossing"
     | "move_crossing"
     | "delete_crossing"

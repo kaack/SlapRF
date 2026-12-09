@@ -465,3 +465,111 @@ func TestPowerOnNearStartGateFirstPassAndHoverSupersede(t *testing.T) {
 		t.Fatalf("expected Lap 1 anchored to 12.8s start pass (11.5s lap), got %+v", fin.lap)
 	}
 }
+
+func TestSupersedeCompletedStartFinishPassKeeps0_10_20(t *testing.T) {
+	r := newRig(t)
+	// Single-gate Start/Finish track (disable G2..G4 so 0s -> 9s -> 10s -> 20s tests pure SF laps)
+	r.e.mu.Lock()
+	r.e.gates = r.e.gates[:1]
+	r.e.rules.MinLapSec = 5.0
+	r.e.mu.Unlock()
+
+	// 0.0s: clean Start pass (-34 dBm)
+	out0 := r.passEvent(domain.GateCrossingEvent{
+		GateID:              1,
+		IsStartFinish:       true,
+		TimestampUs:         10_000_000,
+		PeakRSSIDbm:         -34.0,
+		HoldMs:              650.0,
+		AboveEnterMs:        520.0,
+		AboveEnterAreaDbSec: 6.2,
+		PassAreaDbSec:       18.5,
+		BeamwidthMs:         420.0,
+	})
+	r.expectAccepted(out0)
+
+	// 9.0s: weaker adjacent-lane graze (-55.0 dBm) >= MinLapSec after 0s -> completes premature 9.0s lap
+	out9 := r.passEvent(domain.GateCrossingEvent{
+		GateID:              1,
+		IsStartFinish:       true,
+		TimestampUs:         19_000_000,
+		PeakRSSIDbm:         -55.0,
+		HoldMs:              420.0,
+		AboveEnterMs:        240.0,
+		AboveEnterAreaDbSec: 0.75,
+		PassAreaDbSec:       3.6,
+		BeamwidthMs:         280.0,
+	})
+	r.expectAccepted(out9)
+	if out9.lap == nil || math.Abs(out9.lap.LapTimeSec-9.0) > 0.01 {
+		t.Fatalf("expected temporary 9.0s lap at 9s, got %+v", out9.lap)
+	}
+
+	// 10.0s: pilot's true Start/Finish pass (-32.0 dBm, +23 dB stronger) arrives 1.0s (< MinLapSec) later ->
+	// must supersede 9.0s and emit the true 10.0s Lap 1!
+	out10 := r.passEvent(domain.GateCrossingEvent{
+		GateID:              1,
+		IsStartFinish:       true,
+		TimestampUs:         20_000_000,
+		PeakRSSIDbm:         -32.0,
+		HoldMs:              680.0,
+		AboveEnterMs:        540.0,
+		AboveEnterAreaDbSec: 6.8,
+		PassAreaDbSec:       19.4,
+		BeamwidthMs:         430.0,
+	})
+	r.expectAccepted(out10)
+	if out10.supersededEventID == 0 || out10.note == nil || out10.note.Reason != domain.FilterSpike {
+		t.Fatalf("expected 10.0s pass to supersede 9.0s weak pass, got %+v", out10)
+	}
+	if out10.lap == nil || math.Abs(out10.lap.LapTimeSec-10.0) > 0.01 || out10.lap.LapNumber != 1 {
+		t.Fatalf("expected replacement Lap 1 = 10.0s, got %+v", out10.lap)
+	}
+
+	// 11.0s: an only-slightly-stronger reflection (-29.5 dBm, < +5 dB over -32.0 dBm) must NOT supersede 10.0s!
+	out11 := r.passEvent(domain.GateCrossingEvent{
+		GateID:              1,
+		IsStartFinish:       true,
+		TimestampUs:         21_000_000,
+		PeakRSSIDbm:         -29.5,
+		HoldMs:              680.0,
+		AboveEnterMs:        540.0,
+		AboveEnterAreaDbSec: 7.1,
+		PassAreaDbSec:       20.0,
+		BeamwidthMs:         430.0,
+	})
+	if out11.rejected == nil || out11.rejected.Reason != domain.FilterMinLap {
+		t.Fatalf("expected 11.0s reflection (< +5 dB diff) to be rejected by MinLap, got %+v", out11)
+	}
+
+	// 20.0s: next clean lap (-33.0 dBm) -> Lap 2 = 10.0s (20s - 10s, NOT 11.0s from 9s!)
+	out20 := r.passEvent(domain.GateCrossingEvent{
+		GateID:              1,
+		IsStartFinish:       true,
+		TimestampUs:         30_000_000,
+		PeakRSSIDbm:         -33.0,
+		HoldMs:              660.0,
+		AboveEnterMs:        530.0,
+		AboveEnterAreaDbSec: 6.4,
+		PassAreaDbSec:       18.9,
+		BeamwidthMs:         420.0,
+	})
+	r.expectAccepted(out20)
+	if out20.lap == nil || math.Abs(out20.lap.LapTimeSec-10.0) > 0.01 || out20.lap.LapNumber != 2 {
+		t.Fatalf("expected Lap 2 = 10.0s anchored to 10.0s pass, got %+v", out20.lap)
+	}
+
+	r.e.mu.RLock()
+	defer r.e.mu.RUnlock()
+	if len(r.e.crossings) != 3 ||
+		r.e.crossings[0].TimestampUs != 10_000_000 ||
+		r.e.crossings[1].TimestampUs != 20_000_000 ||
+		r.e.crossings[2].TimestampUs != 30_000_000 {
+		t.Fatalf("expected crossings kept at 0/10/20 (10s, 20s, 30s), got %+v", r.e.crossings)
+	}
+	if len(r.e.laps) != 2 ||
+		math.Abs(r.e.laps[0].LapTimeSec-10.0) > 0.01 ||
+		math.Abs(r.e.laps[1].LapTimeSec-10.0) > 0.01 {
+		t.Fatalf("expected two 10.0s laps, got %+v", r.e.laps)
+	}
+}

@@ -72,29 +72,36 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 				curUs += deltaUs
 			}
 			synthesized = append(synthesized, domain.HeatCrossing{
-				CrossingID:  cid,
-				TimestampUs: curUs,
-				Invalidated: l.Invalidated && l.LapNumber < 0,
-				Manual:      l.Manual,
-				Sectors:     append([]domain.SectorSplit(nil), l.Sectors...),
+				CrossingID:     cid,
+				TimestampUs:    curUs,
+				Invalidated:    l.Invalidated && l.LapNumber < 0,
+				LapInvalidated: l.Invalidated && l.LapNumber >= 1,
+				Manual:         l.Manual,
+				Sectors:        append([]domain.SectorSplit(nil), l.Sectors...),
 			})
 		}
 		seat.Crossings = synthesized
 	}
 
 	laps := make([]domain.HeatLap, 0, len(seat.Crossings))
-	var validLapSplits []float64
+	// lapStream records contiguous lap splits in race order; a scratched lap (`c.LapInvalidated`,
+	// where both boundary crossings remain active) pushes -1 so consecutive-2 / consecutive-3
+	// windows strictly break across any scratched lap.
+	var lapStream []float64
 	var firstValidUs uint64
 	var prevValidUs uint64
 	var prevAnyUs uint64
 	hasHoleshot := false
 	countedLaps := 0
+	displayLapNum := 0
 	var lastCountedElapsedSec float64
 
 	for i, c := range seat.Crossings {
-		if i == 0 && c.Invalidated {
+		if i == 0 && (c.Invalidated || c.LapInvalidated) {
 			seat.Crossings[0].Invalidated = false
+			seat.Crossings[0].LapInvalidated = false
 			c.Invalidated = false
+			c.LapInvalidated = false
 		}
 		if c.Invalidated {
 			var invSplitSec float64
@@ -160,14 +167,19 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 			elapsedSec = float64(c.TimestampUs-firstValidUs) / 1e6
 		}
 
-		countedLaps++
+		displayLapNum++
 		splitSec = roundMillis(splitSec)
 		elapsedSec = roundMillis(elapsedSec)
-		lastCountedElapsedSec = elapsedSec
-		validLapSplits = append(validLapSplits, splitSec)
-		seat.LastLapSec = splitSec
-		if seat.BestLapSec == 0 || (splitSec > 0 && splitSec < seat.BestLapSec) {
-			seat.BestLapSec = splitSec
+		if c.LapInvalidated {
+			lapStream = append(lapStream, -1)
+		} else {
+			countedLaps++
+			lastCountedElapsedSec = elapsedSec
+			lapStream = append(lapStream, splitSec)
+			seat.LastLapSec = splitSec
+			if seat.BestLapSec == 0 || (splitSec > 0 && splitSec < seat.BestLapSec) {
+				seat.BestLapSec = splitSec
+			}
 		}
 
 		rawSectors := c.Sectors
@@ -223,9 +235,10 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 		seat.Crossings[i].Sectors = sanitizedSectors
 		laps = append(laps, domain.HeatLap{
 			CrossingID:     c.CrossingID,
-			LapNumber:      countedLaps,
+			LapNumber:      displayLapNum,
 			SplitTimeSec:   splitSec,
 			RaceElapsedSec: elapsedSec,
+			Invalidated:    c.LapInvalidated,
 			Manual:         c.Manual,
 			Sectors:        sanitizedSectors,
 		})
@@ -260,10 +273,13 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 		seat.TotalTimeSec = roundMillis(seat.HoleshotSec + seat.PenaltySec)
 	}
 
-	if len(validLapSplits) >= 2 {
+	if len(lapStream) >= 2 {
 		best2 := math.MaxFloat64
-		for i := 0; i+1 < len(validLapSplits); i++ {
-			s2 := validLapSplits[i] + validLapSplits[i+1]
+		for i := 0; i+1 < len(lapStream); i++ {
+			if lapStream[i] <= 0 || lapStream[i+1] <= 0 {
+				continue
+			}
+			s2 := lapStream[i] + lapStream[i+1]
 			if s2 > 0 && s2 < best2 {
 				best2 = s2
 			}
@@ -273,10 +289,13 @@ func recomputeSeatLaps(seat *domain.HeatSeat, heat *domain.RaceHeat) {
 		}
 	}
 
-	if len(validLapSplits) >= 3 {
+	if len(lapStream) >= 3 {
 		best3 := math.MaxFloat64
-		for i := 0; i+2 < len(validLapSplits); i++ {
-			s3 := validLapSplits[i] + validLapSplits[i+1] + validLapSplits[i+2]
+		for i := 0; i+2 < len(lapStream); i++ {
+			if lapStream[i] <= 0 || lapStream[i+1] <= 0 || lapStream[i+2] <= 0 {
+				continue
+			}
+			s3 := lapStream[i] + lapStream[i+1] + lapStream[i+2]
 			if s3 > 0 && s3 < best3 {
 				best3 = s3
 			}

@@ -100,7 +100,8 @@ function extractRawCrossings(heat: RaceHeat, seat: HeatSeat): HeatCrossing[] {
     return {
       crossingId: l.crossingId,
       timestampUs: tsUs,
-      invalidated: l.invalidated,
+      invalidated: l.invalidated && l.lapNumber < 0,
+      lapInvalidated: l.invalidated && l.lapNumber >= 1,
       manual: l.manual,
     };
   });
@@ -149,6 +150,7 @@ function deriveCrossings(
   let hasHoleshot = false;
   let prevValidMs = 0;
   let countedLaps = 0;
+  let displayLapNum = 0;
   let bestSplit = Infinity;
   let holeshotSec: number | null = null;
   let runningLapSumSec = 0;
@@ -181,7 +183,7 @@ function deriveCrossings(
       const hsSec = heat.startMode === "heads_up" ? Math.max(0, offsetMs / 1000) : 0;
       holeshotSec = hsSec;
       rows.push({
-        crossing: c.invalidated ? { ...c, invalidated: false } : c,
+        crossing: c.invalidated || c.lapInvalidated ? { ...c, invalidated: false, lapInvalidated: false } : c,
         offsetMs,
         label: "HS",
         isHoleshot: true,
@@ -201,19 +203,22 @@ function deriveCrossings(
     const splitSec = Math.max(0, (offsetMs - prevValidMs) / 1000);
     if (!isExtra) {
       prevValidMs = offsetMs;
-      countedLaps++;
-      runningLapSumSec += splitSec;
-      if (splitSec > 0 && splitSec < bestSplit) {
-        bestSplit = splitSec;
+      displayLapNum++;
+      if (!c.lapInvalidated) {
+        countedLaps++;
+        runningLapSumSec += splitSec;
+        if (splitSec > 0 && splitSec < bestSplit) {
+          bestSplit = splitSec;
+        }
       }
       rows.push({
         crossing: c,
         offsetMs,
-        label: `L${countedLaps}`,
+        label: `L${displayLapNum}`,
         isHoleshot: false,
         isSplitGate: false,
         isExtra: false,
-        lapNumber: countedLaps,
+        lapNumber: displayLapNum,
         splitSec,
         isBestLap: false,
         isBestConsec: false,
@@ -223,11 +228,11 @@ function deriveCrossings(
       rows.push({
         crossing: c,
         offsetMs,
-        label: `+L${countedLaps + 1}`,
+        label: `+L${displayLapNum + 1}`,
         isHoleshot: false,
         isSplitGate: false,
         isExtra: true,
-        lapNumber: countedLaps + 1,
+        lapNumber: displayLapNum + 1,
         splitSec,
         isBestLap: false,
         isBestConsec: false,
@@ -241,7 +246,7 @@ function deriveCrossings(
 
   if (!seatRunOverridden && countedLaps > 1 && bestSplit < Infinity) {
     for (const r of rows) {
-      if (!r.isHoleshot && !r.isExtra && !r.crossing.invalidated && r.splitSec !== null) {
+      if (!r.isHoleshot && !r.isExtra && !r.crossing.invalidated && !r.crossing.lapInvalidated && r.splitSec !== null) {
         if (Math.abs(r.splitSec - bestSplit) < 0.0006) {
           r.isBestLap = true;
           break;
@@ -251,22 +256,28 @@ function deriveCrossings(
   }
 
   let bestConsecSec: number | null = null;
-  const validIndices: number[] = [];
+  const numberedIndices: number[] = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    if (!r.isHoleshot && !r.isExtra && !r.crossing.invalidated && r.splitSec !== null && r.splitSec > 0) {
-      validIndices.push(i);
+    if (!r.isHoleshot && !r.isExtra && !r.crossing.invalidated && r.lapNumber >= 1) {
+      numberedIndices.push(i);
     }
   }
-  if (validIndices.length >= consecWindow) {
+  if (numberedIndices.length >= consecWindow) {
     let bestWindowStart = -1;
     let bestWindowSum = Infinity;
-    for (let w = 0; w <= validIndices.length - consecWindow; w++) {
+    for (let w = 0; w <= numberedIndices.length - consecWindow; w++) {
       let sum = 0;
+      let windowValid = true;
       for (let k = 0; k < consecWindow; k++) {
-        sum += rows[validIndices[w + k]].splitSec ?? 0;
+        const cand = rows[numberedIndices[w + k]];
+        if (cand.crossing.lapInvalidated || cand.splitSec === null || !(cand.splitSec > 0)) {
+          windowValid = false;
+          break;
+        }
+        sum += cand.splitSec;
       }
-      if (sum < bestWindowSum - 1e-6) {
+      if (windowValid && sum < bestWindowSum - 1e-6) {
         bestWindowSum = sum;
         bestWindowStart = w;
       }
@@ -275,7 +286,7 @@ function deriveCrossings(
       bestConsecSec = bestWindowSum;
       if (!seatRunOverridden) {
         for (let k = 0; k < consecWindow; k++) {
-          rows[validIndices[bestWindowStart + k]].isBestConsec = true;
+          rows[numberedIndices[bestWindowStart + k]].isBestConsec = true;
         }
       }
     }
@@ -1636,7 +1647,7 @@ export function openHeatLapEditorModal(
               raceId: race?.raceId,
               heatId: heat.id,
               pilotSlotIndex: seat.pilotSlotIndex,
-              action: "toggle_lap",
+              action: "toggle_crossing",
               crossingId: orig.crossingId,
             });
           }
@@ -1670,7 +1681,7 @@ export function openHeatLapEditorModal(
                 raceId: race?.raceId,
                 heatId: heat.id,
                 pilotSlotIndex: seat.pilotSlotIndex,
-                action: "toggle_lap",
+                action: "toggle_crossing",
                 crossingId: matched.crossingId,
               });
             }

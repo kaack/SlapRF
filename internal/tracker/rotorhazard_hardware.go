@@ -743,6 +743,10 @@ func (e *Engine) InjectExternalRHCrossing(
 	if out.rejected != nil {
 		filtered = append(filtered, e.storeFilteredLocked(*out.rejected))
 	} else {
+		if out.supersededEventID != 0 {
+			e.removeCrossingByIDLocked(out.supersededEventID)
+			e.removeSupersededRaceCrossingLocked(out.supersededEventID)
+		}
 		e.nextEventID++
 		e.passingNumbers[gate.GateID]++
 		ev.EventID = e.nextEventID

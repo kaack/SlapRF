@@ -453,12 +453,13 @@ func (c RaceSetupConfig) Normalized() RaceSetupConfig {
 // HeatCrossing records an accepted or manual start/finish pass within a heat so invalidating/restoring
 // a pass cleanly recomputes all lap times and consecutive-lap windows (just like FPVTrackside).
 type HeatCrossing struct {
-	CrossingID  uint64        `json:"crossingId"`
-	TimestampUs uint64        `json:"timestampUs"`
-	Invalidated bool          `json:"invalidated"`
-	Manual      bool          `json:"manual"`
-	PeakRSSIDbm float32       `json:"peakRssiDbm,omitempty"`
-	Sectors     []SectorSplit `json:"sectors,omitempty"`
+	CrossingID     uint64        `json:"crossingId"`
+	TimestampUs    uint64        `json:"timestampUs"`
+	Invalidated    bool          `json:"invalidated"`
+	LapInvalidated bool          `json:"lapInvalidated,omitempty"`
+	Manual         bool          `json:"manual"`
+	PeakRSSIDbm    float32       `json:"peakRssiDbm,omitempty"`
+	Sectors        []SectorSplit `json:"sectors,omitempty"`
 }
 
 // HeatLap is a derived lap or holeshot entry displayed in Race Control.

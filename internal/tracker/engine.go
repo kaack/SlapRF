@@ -940,6 +940,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 
 		if out.supersededEventID != 0 {
 			e.removeCrossingByIDLocked(out.supersededEventID)
+			e.removeSupersededRaceCrossingLocked(out.supersededEventID)
 		}
 		e.nextEventID++
 		e.passingNumbers[gate.GateID]++
