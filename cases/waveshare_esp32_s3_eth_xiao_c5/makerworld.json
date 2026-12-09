@@ -1,0 +1,37 @@
+{
+  "title": "ESP32-S3-ETH PoE + XIAO ESP32-C5 FPV Timer Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-s3-eth",
+    "xiao-esp32-c5",
+    "esp32-c5",
+    "waveshare",
+    "seeed-xiao",
+    "poe",
+    "fpv",
+    "enclosure"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "custom-case-s3-poe-xiao-c5-fpc.3mf",
+    "custom-case-s3-poe-xiao-c5-scad.zip"
+  ],
+  "openSource": true,
+  "cover4x3": "photos/s3-poe-xiao-c5-closed-cover-4x3.jpg",
+  "cover3x4": "photos/s3-poe-xiao-c5-closed-cover-3x4.jpg",
+  "modelPictures": [
+    "images/custom-case-s3-poe-xiao-c5-fpc-assembled.png",
+    "images/custom-case-s3-poe-xiao-c5-fpc-open.png",
+    "images/custom-case-s3-poe-xiao-c5-fpc-plate.png",
+    "images/custom-case-s3-poe-xiao-c5-fpc-rear.png",
+    "images/custom-case-s3-poe-xiao-c5-fpc-symmetric-front.png",
+    "images/custom-case-s3-poe-xiao-c5-fpc-top.png"
+  ],
+  "realLifePhotos": [
+    "photos/s3-poe-xiao-c5-boards-open.jpg",
+    "photos/s3-poe-xiao-c5-cradle-macro.jpg",
+    "photos/s3-poe-xiao-c5-empty-base.jpg"
+  ],
+  "draftId": "11059955",
+  "modelUrl": "https://makerworld.com/en/models/3781330-esp32-s3-eth-poe-xiao-esp32-c5-fpv-timer-case"
+}

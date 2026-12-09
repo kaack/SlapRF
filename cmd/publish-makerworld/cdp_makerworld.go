@@ -636,7 +636,7 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 	}
 
 	curURL, _ := cdp.evalString(ctx, `window.location.href`)
-	if !strings.Contains(curURL, targetURL) {
+	if !isExistingDraft || !strings.Contains(curURL, targetURL) {
 		fmt.Printf("[publish-makerworld] Navigating to %s ...\n", targetURL)
 		if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": targetURL}); err != nil {
 			return spec, err
@@ -679,17 +679,31 @@ func ExecuteMakerWorldOverCDP(spec MakerWorldSpec, opts PublishOptions) (MakerWo
 		})()`)
 		time.Sleep(1500 * time.Millisecond)
 
-		if err := cdp.setFilesOnJSInput(ctx, `document.querySelector('input[type="file"]')`, rawAbs); err != nil {
-			return spec, fmt.Errorf("upload rawModelFiles: %w", err)
+		for i, singleRaw := range rawAbs {
+			inputExpr := `document.querySelector('input[type="file"]')`
+			if i > 0 {
+				inputExpr = `(() => { const ins = Array.from(document.querySelectorAll('input[type="file"][accept*="scad"]')); return ins[ins.length - 1] || document.querySelector('input[type="file"]'); })()`
+			}
+			if err := cdp.setFilesOnJSInput(ctx, inputExpr, []string{singleRaw}); err != nil {
+				return spec, fmt.Errorf("upload rawModelFile %s: %w", singleRaw, err)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			pumpCompositor()
 		}
 		fmt.Printf("[publish-makerworld] Uploaded %d raw model file(s); waiting for MakerWorld processing...\n", len(rawAbs))
-		time.Sleep(5 * time.Second)
 
-		_ = cdp.evalBool(ctx, `(() => {
-			const btn = Array.from(document.querySelectorAll('button')).find(b => /Next Step/i.test(b.textContent || '') && !b.disabled);
-			if (btn) { btn.click(); return true; }
-			return false;
-		})()`)
+		nextWait := time.Now().Add(35 * time.Second)
+		for time.Now().Before(nextWait) {
+			pumpCompositor()
+			if cdp.evalBool(ctx, `(() => {
+				const btn = Array.from(document.querySelectorAll('button')).find(b => /Next Step/i.test(b.textContent || '') && !b.disabled);
+				if (btn) { btn.click(); return true; }
+				return false;
+			})()`) {
+				break
+			}
+			time.Sleep(700 * time.Millisecond)
+		}
 		deadline := time.Now().Add(20 * time.Second)
 		for time.Now().Before(deadline) {
 			u, _ := cdp.evalString(ctx, `window.location.href`)

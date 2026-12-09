@@ -14,6 +14,12 @@ Browse real print photos and download published `.3mf` plates on MakerWorld in t
 | Waveshare ESP32-C5-MINI-KIT | `FPC-ANT` (`-fpc`, `-U` `OA-FW4810` 48 x 10 mm FPC sticker), `PCB-ANT` (`-pcb`, `5.75 mm` PCB-antenna overhang), `SMA-ANT` (`-sma`, `-U` pigtail via rear hex tunnel) | 24.6 x 52.6 x 9.4 mm (`FPC-ANT`), 24.6 x 39.1 x 7.75 mm (`PCB-ANT`), 24.6 x 54.5 x 11.35 mm (`SMA-ANT`) | [waveshare_esp32_c5_mini_kit/](./waveshare_esp32_c5_mini_kit/) | [MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case) |
 | Waveshare ESP32-C5-WIFI6-KIT | `FPC-ANT` (`-fpc`, under-board FPC sticker), `PCB-ANT` (`-pcb`, slim `WROOM-1` PCB-antenna fit), `SMA-ANT` (`-sma`, `U.FL -> RP-SMA/SMA` pigtail via rear hex tunnel) | 29.0 x 67.6 x 10.8 mm (`FPC-ANT`), 29.0 x 65.1 x 9.2 mm (`PCB-ANT`), 29.0 x 79.0 x 11.35 mm (`SMA-ANT`) | [waveshare_esp32_c5_wifi6_kit/](./waveshare_esp32_c5_wifi6_kit/) | [MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case) |
 
+### Standalone Custom Cases
+
+| Boards | Variants | Size (W x L x H) | Files | MakerWorld |
+|---|---|---|---|---|
+| Waveshare ESP32-S3-ETH + PoE HAT + Seeed XIAO ESP32-C5 | `FPC-ANT` (`-fpc`, dual symmetric side-wall FPC antenna pockets) | 31.48 x 78.09 x 25.75 mm | [waveshare_esp32_s3_eth_xiao_c5/](./waveshare_esp32_s3_eth_xiao_c5/) | [MakerWorld #3781330](https://makerworld.com/en/models/3781330-esp32-s3-eth-poe-xiao-esp32-c5-fpv-timer-case) |
+
 ## Print
 
 Open the `.3mf` in Bambu Studio (or OrcaSlicer / PrusaSlicer). Base and lid load as two separate
