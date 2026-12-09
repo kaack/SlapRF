@@ -55,3 +55,7 @@ Any timer with custom threshold or timing overrides displays a sky-blue indicato
 ## Audio Callouts
 
 Enable **Beep on crossing** in your session's **Track** tab (`Off | On` in **AI** mode, or `Off | Enter | Peak | Exit` in **DSP** mode) for an immediate confirmation tone when a gate pass registers. Open **Settings -> Announcer** to choose your offline voice, volume, and whether spoken callouts read pilot name plus lap time or lap time alone.
+
+## Review Laps & Pit-Stop Breaks
+
+Open **Review** inside your **Practice** session after or during a pack to scratch missed-gate laps, fix false triggers on the `dBm` RSSI trace, or split battery-swap pit stops with a **Break** (see [Managing Laps, Crossings & Breaks](../managing-laps)).

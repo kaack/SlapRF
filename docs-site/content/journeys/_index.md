@@ -5,12 +5,13 @@ sidebar:
   open: true
 ---
 
-Step-by-step guides for the five most common ways pilots and race directors use SlapRF.
+Step-by-step guides for the six most common ways pilots and race directors use SlapRF.
 
 {{< cards cols="2" >}}
   {{< card link="practice" title="Solo & Club Practice" icon="play" subtitle="Set up pilots, connect your timer, and fly with AI detection or calibrated DSP thresholds." >}}
   {{< card link="multi-gate-splits" title="Multi-Gate Section Splits" icon="chart-bar" subtitle="Add wireless Spoke timers around the track to measure S1, S2, and S3 split times." >}}
   {{< card link="ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly with the pre-trained SlapRF Base model, train custom models, or switch to DSP thresholds." >}}
   {{< card link="race-events" title="Running a Race Event" icon="flag" subtitle="Build brackets, run heats with automated horns, review waveforms, and sync MultiGP." >}}
+  {{< card link="managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
   {{< card link="third-party-timers" title="Third-Party Timers" icon="server" subtitle="Run the SlapRF Timing Application with existing FPVGate, RotorHazard, or LapRF hardware." >}}
 {{< /cards >}}

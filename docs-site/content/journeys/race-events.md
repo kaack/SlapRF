@@ -45,7 +45,7 @@ Switch to the **Race** tab when pilots step up to the flight line:
 
 ## Marshal Review
 
-When a pilot challenges a missed crossing or an early launch, open the completed heat's review panel in **Race Control** to inspect the recorded Start / Finish RSSI waveform alongside every crossing marker. Race directors can invalidate a false pass, insert a missed crossing at its exact waveform peak, or schedule a re-run, with standings updating immediately.
+When a pilot challenges a missed crossing or an early launch, open the completed heat's review panel in **Race Control** to inspect the recorded Start / Finish RSSI waveform alongside every crossing marker. Race directors can invalidate a false pass, insert a missed crossing at its exact waveform peak, or schedule a re-run, with standings updating immediately (see [Managing Laps, Crossings & Breaks](../managing-laps)).
 
 ## Results & MultiGP
 

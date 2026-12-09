@@ -36,6 +36,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the track to measure S1, S2, and S3 section splits." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
   {{< card link="journeys/race-events" title="Run a Race Event" icon="flag" subtitle="Manage brackets, heats, horns, Marshal Review waveforms, and MultiGP sync." >}}
+  {{< card link="journeys/managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
   {{< card link="journeys/third-party-timers" title="Third-Party Timers" icon="server" subtitle="Connect the SlapRF software to existing FPVGate, RotorHazard, or LapRF 8-Way timers." >}}
   {{< card link="reference/troubleshooting" title="Troubleshooting" icon="support" subtitle="Fix USB flashing, Bluetooth pairing, calibration, and power issues." >}}
 {{< /cards >}}

@@ -1,7 +1,7 @@
 ---
 title: Third-Party Timers (FPVGate, RotorHazard & LapRF)
 linkTitle: Third-Party Timers
-weight: 5
+weight: 6
 aliases:
   - /journeys/external-timers/
 ---

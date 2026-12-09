@@ -106,8 +106,8 @@ func main() {
 
 	stageGateCamBenchmarks(filepath.Dir(*webDir), *docsDir, dataDir)
 
-	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "*.3mf"))
-	previewModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "preview", "*.3mf"))
+	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "slaprf-case-*.3mf"))
+	previewModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "preview", "slaprf-case-*.3mf"))
 	for _, srcModel := range append(caseModels, previewModels...) {
 		name := filepath.Base(srcModel)
 		mustCopy(srcModel, filepath.Join(modelsDir, name))
