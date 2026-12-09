@@ -63,6 +63,7 @@ type HarnessOptions struct {
 	Viewport          *playwright.Size
 	FullBootAnimation bool
 	StaticDemoMode    bool // Serves static _site (with slaprf.wasm + IndexedDB, no /v1/* Go backend)
+	DefaultRealMode   bool // Keep Portable server's factory default (Simulation OFF) instead of pre-enabling Simulation for test fixtures
 }
 
 func TestMain(m *testing.M) {
@@ -290,6 +291,27 @@ func NewHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 		appHandler.ServeHTTP(w, r)
 	}))
 	baseURL := httpSrv.URL
+
+	if !opts.StaticDemoMode && !opts.DefaultRealMode {
+		req, reqErr := http.NewRequest(http.MethodPatch, baseURL+"/v1/sim", strings.NewReader(`{"running":true}`))
+		if reqErr != nil {
+			httpSrv.Close()
+			if pSrv != nil {
+				pSrv.Close()
+			}
+			t.Fatalf("build initial PATCH /v1/sim failed: %v", reqErr)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, simErr := http.DefaultClient.Do(req)
+		if simErr != nil {
+			httpSrv.Close()
+			if pSrv != nil {
+				pSrv.Close()
+			}
+			t.Fatalf("initial PATCH /v1/sim failed: %v", simErr)
+		}
+		_ = resp.Body.Close()
+	}
 
 	viewport := opts.Viewport
 	if viewport == nil {

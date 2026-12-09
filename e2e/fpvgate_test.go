@@ -104,14 +104,20 @@ func TestFPVGateSimulatedMultiDeviceAndRealHTTPSSEHandshake(t *testing.T) {
 		t.Fatalf("split host:port: %v", err)
 	}
 
-	simTopBtn := h.Page.Locator(`button[data-action="sim"]`).First()
-	if err := simTopBtn.Click(); err != nil {
-		t.Fatalf("toggle Simulation OFF: %v", err)
+	simTopBtn := h.Page.Locator(`button[data-action="sim"]`)
+	if err := simTopBtn.First().Click(); err != nil {
+		t.Fatalf("open Settings via TopBar simulation bolt badge: %v", err)
 	}
-	h.WaitUntil("TopBar shows Simulation off", 5*time.Second, func() (bool, error) {
-		txt, err := simTopBtn.InnerText()
-		return err == nil && strings.Contains(txt, "Simulation off"), nil
+	simSwitch := h.Page.Locator(`label.switch:has(input[name="simulator"])`).First()
+	h.MustBeVisible(simSwitch, "Settings Simulation active switch")
+	if err := simSwitch.Click(); err != nil {
+		t.Fatalf("toggle Simulation OFF in Settings: %v", err)
+	}
+	h.WaitUntil("TopBar hides Simulation bolt badge", 5*time.Second, func() (bool, error) {
+		cnt, err := simTopBtn.Count()
+		return err == nil && cnt == 0, nil
 	})
+	h.NavigateSidebar("network")
 
 	h.SelectCustomOption(`select[data-field="network-hardware-mode"]`, "FPVGate (Network)")
 	connCard := h.Page.Locator(`[data-slot="net-conn-card"]`).First()

@@ -957,6 +957,17 @@ func TestDiagnosticLogsSideBySideAndRuntimeLevels(t *testing.T) {
 		t.Fatalf("PUT /v1/logs/config status=%d", cfgResp.StatusCode)
 	}
 
+	// Fresh server defaults to Real Hardware workspace (simRunning=false) -> logs WITHOUT [SIM]
+	pracStartReal := doJSONReq(t, http.MethodPost, ts.URL+"/v1/practice/sessions/current:start", "", map[string]any{})
+	_, _ = io.Copy(io.Discard, pracStartReal.Body)
+	pracStartReal.Body.Close()
+	pracStopReal := doJSONReq(t, http.MethodPost, ts.URL+"/v1/practice/sessions/current:stop", "", map[string]any{})
+	_, _ = io.Copy(io.Discard, pracStopReal.Body)
+	pracStopReal.Body.Close()
+
+	// Enable simulator and trigger mutating requests -> must log WITH [SIM]
+	simOnResp := doJSONReq(t, http.MethodPatch, ts.URL+"/v1/sim", "", map[string]any{"running": true})
+	simOnResp.Body.Close()
 	armResp := doJSONReq(t, http.MethodPut, ts.URL+"/v1/timing/arm", "", map[string]any{"armed": true})
 	armResp.Body.Close()
 	pracStartSim := doJSONReq(t, http.MethodPost, ts.URL+"/v1/practice/sessions/current:start", "", map[string]any{})
@@ -966,15 +977,9 @@ func TestDiagnosticLogsSideBySideAndRuntimeLevels(t *testing.T) {
 	simDisc := doJSONReq(t, http.MethodPut, ts.URL+"/v1/sim/slaprf/hub-usb", "", map[string]any{"connected": false})
 	simDisc.Body.Close()
 
-	// Disable simulator and run real-workspace practice actions -> must log WITHOUT [SIM]
+	// Disable simulator back to Real Hardware workspace
 	simOffResp := doJSONReq(t, http.MethodPatch, ts.URL+"/v1/sim", "", map[string]any{"running": false})
 	simOffResp.Body.Close()
-	pracStartReal := doJSONReq(t, http.MethodPost, ts.URL+"/v1/practice/sessions/current:start", "", map[string]any{})
-	_, _ = io.Copy(io.Discard, pracStartReal.Body)
-	pracStartReal.Body.Close()
-	pracStopReal := doJSONReq(t, http.MethodPost, ts.URL+"/v1/practice/sessions/current:stop", "", map[string]any{})
-	_, _ = io.Copy(io.Discard, pracStopReal.Body)
-	pracStopReal.Body.Close()
 
 	txtResp, err := http.Get(ts.URL + "/v1/logs?format=text")
 	if err != nil || txtResp.StatusCode != http.StatusOK {
@@ -984,6 +989,8 @@ func TestDiagnosticLogsSideBySideAndRuntimeLevels(t *testing.T) {
 	txtResp.Body.Close()
 	rawStr := string(rawBytes)
 	for _, want := range []string{
+		"simRunning=false",
+		"[INFO] [SIM] Simulation mode ENABLED",
 		"[DEBUG] [SIM][HTTP] PUT /v1/timing/arm",
 		"[INFO] [SIM][Practice] Session",
 		"[INFO] [SIM][Network] Disconnected simulated Hub H1",

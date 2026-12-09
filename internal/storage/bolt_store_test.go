@@ -20,6 +20,11 @@ func TestBoltStoreRoundTripAndPersistenceWorker(t *testing.T) {
 	realEng := tracker.NewRealEngine()
 	sim := ingest.NewTrackSimulator(simEng)
 
+	worker := NewPersistenceWorker(store, simEng, realEng, sim, nil)
+	if initialSim := worker.Hydrate(); initialSim {
+		t.Fatalf("expected brand-new BoltStore Hydrate() to default simRunning = false, got true")
+	}
+
 	// Customize a real pilot callsign & hardware mode
 	pilots, _, _, _, _ := realEng.StateSnapshot()
 	p0 := pilots[0]
@@ -31,7 +36,6 @@ func TestBoltStoreRoundTripAndPersistenceWorker(t *testing.T) {
 	sim.SetRunning(false)
 	sim.SetSpeedMultiplier(20)
 
-	worker := NewPersistenceWorker(store, simEng, realEng, sim, nil)
 	worker.SaveMode(false)
 
 	// Append a real lap and crossing directly via store batching

@@ -16,6 +16,7 @@ import {
   getRememberedRouteHash,
   getTutorialsTopBarContext,
   isSidebarCollapsed,
+  navigateToRouteSection,
   onAnalyticsScopeChange,
   onAnalyticsTopBarContextChange,
   onPracticeTopBarContextChange,
@@ -380,12 +381,9 @@ export class TopBar extends Component {
         break;
       }
       case "sim":
-        if (!capabilitiesSnapshot().demoMode) {
-          void this.api.toggleSimulator();
-        }
-        break;
       case "go-datasource":
         openDatasourceSettings("inspect");
+        navigateToRouteSection("setup", "datasource");
         break;
       case "usb-toggle": {
         if (isServerDisconnectedLockout()) return;
@@ -473,16 +471,13 @@ export class TopBar extends Component {
     if (sig === this.lastSig) return;
     this.lastSig = sig;
 
-    const simBtn = caps.demoMode
-      ? ""
-      : `
-      <button class="btn ${sim ? "btn-armed" : "btn-ghost"}" data-action="sim" title="${
-        sim
-          ? "Switch to real-world hardware dataset"
-          : "Switch to simulated track dataset"
-      }" aria-label="${sim ? "Switch to real-world hardware dataset" : "Switch to simulated track dataset"}">
-        ${sim ? icons.zap(19) : icons.zapOff(19)}<span class="topbar-btn-label">${sim ? "Simulation on" : "Simulation off"}</span>
-      </button>`;
+    const showSimBtn = !lockedOut && (caps.demoMode || sim);
+    const simBtn = showSimBtn
+      ? `
+      <button class="btn btn-armed" data-action="sim" title="Simulation on - open Settings to turn off" aria-label="Simulation on - open Settings to turn off">
+        ${icons.zap(19)}<span class="topbar-btn-label">Simulation on</span>
+      </button>`
+      : "";
 
     const usbSupported = TimerConsole.supported() && !lockedOut;
     const usbBtnText = usbOn

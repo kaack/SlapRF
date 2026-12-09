@@ -108,16 +108,22 @@ func TestClientServer_NativeBackendZeroWasmBboltMultiTabAndServerRestart(t *test
 	h.MilestoneScreenshot("multi-tab-live-ws-sync")
 	_ = page2.Close()
 
-	// 4. Switch to Real Mode (Simulation OFF), add a real-hardware pilot ("TracksideReal"),
-	//    then restart a brand-new portable.Server on the same slaprf.db file to prove server-side persistence!
-	simBtn1 := h.Page.Locator(`button[data-action="sim"]`).First()
-	if err := simBtn1.Click(); err != nil {
-		t.Fatalf("toggle Simulation OFF in Tab 1: %v", err)
+	// 4. Click TopBar bolt badge -> navigates to Settings -> turn Simulation OFF (bolt badge disappears),
+	//    add a real-hardware pilot ("TracksideReal"), then restart a brand-new portable.Server on the same slaprf.db!
+	simBtn1 := h.Page.Locator(`button[data-action="sim"]`)
+	if err := simBtn1.First().Click(); err != nil {
+		t.Fatalf("click TopBar simulation bolt badge in Tab 1: %v", err)
 	}
-	h.WaitUntil("TopBar switches to Simulation off", 6*time.Second, func() (bool, error) {
-		txt, txtErr := simBtn1.InnerText()
-		return txtErr == nil && strings.Contains(txt, "Simulation off"), nil
+	simSwitch1 := h.Page.Locator(`label.switch:has(input[name="simulator"])`).First()
+	h.MustBeVisible(simSwitch1, "Settings Simulation active switch")
+	if err := simSwitch1.Click(); err != nil {
+		t.Fatalf("toggle Simulation OFF in Settings: %v", err)
+	}
+	h.WaitUntil("TopBar simulation bolt badge disappears when Simulation is off", 6*time.Second, func() (bool, error) {
+		cnt, cntErr := simBtn1.Count()
+		return cntErr == nil && cnt == 0, nil
 	})
+	h.NavigateSidebar("pilots")
 
 	if err := searchInput1.Fill("TracksideReal"); err != nil {
 		t.Fatalf("fill TracksideReal in Real Mode: %v", err)
@@ -170,10 +176,10 @@ func TestClientServer_NativeBackendZeroWasmBboltMultiTabAndServerRestart(t *test
 	h.WaitUntil("Restarted Go server restores Real Mode + TracksideReal from slaprf.db", 12*time.Second, func() (bool, error) {
 		res, evalErr := pageRestarted.Evaluate(`async () => {
 			const simBtn = document.querySelector('button[data-action="sim"]');
-			const simOff = Boolean(simBtn && (simBtn.textContent || "").includes("Simulation off"));
 			const r = await fetch("/v1/state");
 			if (!r.ok) return false;
 			const st = await r.json();
+			const simOff = simBtn === null && st.simulatorRunning === false;
 			const hasPilot = Array.isArray(st.pilots) && st.pilots.some((p) => p.callsign === "TracksideReal");
 			return simOff && hasPilot;
 		}`)
@@ -249,11 +255,13 @@ func TestClientServer_StandaloneDemoModeAndCrossOriginBackendConnect(t *testing.
 		return ok, nil
 	})
 
+	demoSimBtn := h.Page.Locator(`button[data-action="sim"]`).First()
+	h.MustBeVisible(demoSimBtn, "TopBar simulation bolt badge in Browser Demo Mode")
 	demoDisclaimer := h.Page.Locator(`button[data-demo-disclaimer="1"], button.sidebar-demo-disclaimer`).First()
 	h.MustBeVisible(demoDisclaimer, "Sidebar Demo disclaimer")
 	h.MustContainText(demoDisclaimer, "Browser Demo", "Sidebar Demo disclaimer title")
-	if err := demoDisclaimer.Click(); err != nil {
-		t.Fatalf("click Sidebar Demo disclaimer: %v", err)
+	if err := demoSimBtn.Click(); err != nil {
+		t.Fatalf("click TopBar simulation bolt badge in Demo Mode: %v", err)
 	}
 
 	dsSec := h.Page.Locator(`[data-section-anchor="datasource"]`).First()

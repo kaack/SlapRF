@@ -335,28 +335,41 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 		e.detected[cp.TimerID] = &cp
 	}
 
-	hasExplicitInventory := s.Timers != nil || s.Gates != nil || s.SavedAtUnixUs > 0
-	if markTimersOnline && len(e.detected) == 0 && !hasExplicitInventory {
+	hasExplicitTimers := s.Timers != nil || s.SavedAtUnixUs > 0
+	if markTimersOnline && len(e.detected) == 0 && !hasExplicitTimers {
+		preserveCustomGates := len(s.Gates) > 0
 		switch e.timingHardwareMode {
 		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
 			e.gates, e.detected = defaultSimSlapRFBLELayoutLocked(now)
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 			e.gates, e.detected = defaultSimLapRFLayoutLocked(now)
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		case domain.HardwareModeRotorHazard, domain.HardwareModeRotorHazardUSB:
 			e.gates, e.detected = defaultSimRHLayoutLocked(now)
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		case domain.HardwareModeFPVGateUSBNet:
 			e.gates, e.detected = defaultSimFPVGateUSBNetLayoutLocked(now)
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		case domain.HardwareModeFPVGate, domain.HardwareModeFPVGateUSB:
 			e.gates, e.detected = defaultSimFPVGateLayoutLocked(now)
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		default:
 			e.gates = domain.DefaultTrackGates()
 			e.seedSimTimersLocked()
-			s.Gates = nil
+			if !preserveCustomGates {
+				s.Gates = nil
+			}
 		}
 	}
 

@@ -107,7 +107,7 @@ export class ApiClient {
   private transport: ApiTransport;
   private backendMode: boolean;
   public readonly hubBridge: BrowserHubBridge;
-  private simMode = true;
+  private simMode = false;
   private readonly provisionedUsbKeys = new Set<string>();
   private hubRefreshTimer: number | null = null;
   private viewingRaceId = "";
@@ -153,6 +153,11 @@ export class ApiClient {
       };
       this.transport = bt;
       this.hubBridge = new BrowserHubBridge(null);
+      try {
+        this.simMode = window.localStorage.getItem(SIM_MODE_STORAGE_KEY) === "true";
+      } catch {
+        this.simMode = false;
+      }
     } else {
       const wt = new WasmSimTransport();
       this.transport = wt;

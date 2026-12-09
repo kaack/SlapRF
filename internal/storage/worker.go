@@ -96,9 +96,9 @@ func NewPersistenceWorker(
 }
 
 // Hydrate loads saved `real` and `sim` engine states from `BoltStore` into memory and returns
-// the persisted `simRunning` mode (defaulting to `true` on a brand-new database).
+// the persisted `simRunning` mode (defaulting to `false` on a brand-new database).
 func (w *PersistenceWorker) Hydrate() (simRunning bool) {
-	simRunning = true
+	simRunning = false
 	var savedSimRun bool
 	if ok, err := w.store.GetJSON(KeySimRunning, &savedSimRun); err == nil && ok {
 		simRunning = savedSimRun
@@ -223,7 +223,7 @@ func (w *PersistenceWorker) ReconcileAllNow() {
 
 // WipeAndReconcile clears `BoltStore` and writes fresh factory-default engine states.
 func (w *PersistenceWorker) WipeAndReconcile() {
-	keepSim := true
+	keepSim := false
 	if w.simulator != nil {
 		keepSim = w.simulator.IsRunning()
 	}

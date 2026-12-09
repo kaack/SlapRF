@@ -8,12 +8,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mxschmitt/playwright-go"
 )
 
 func TestBootCleanStateAndSidebarNavigation(t *testing.T) {
-	h := NewHarness(t)
+	h := NewHarnessWithOptions(t, HarnessOptions{DefaultRealMode: true})
 	h.BootClean("#/practice")
 
 	// 1. Verify Portable /v1/capabilities endpoint responds 200 OK with expected bridges enabled.
@@ -39,22 +40,23 @@ func TestBootCleanStateAndSidebarNavigation(t *testing.T) {
 		t.Fatalf("unexpected capabilities payload: %+v", caps)
 	}
 
-	// 2. Clean boot defaults to Simulation on with Practice directory visible.
-	simTopBtn := h.Page.Locator(`button[data-action="sim"]`).First()
-	h.MustBeVisible(simTopBtn, "TopBar simulation button")
-	if txt, _ := simTopBtn.InnerText(); !strings.Contains(txt, "Simulation on") {
-		t.Fatalf("expected clean boot TopBar to show 'Simulation on', got %q", txt)
+	// 2. Clean Portable boot defaults to Simulation OFF with no TopBar bolt button and Practice directory visible.
+	simTopBtn := h.Page.Locator(`button[data-action="sim"]`)
+	if cnt, _ := simTopBtn.Count(); cnt != 0 {
+		t.Fatalf("expected clean Portable boot TopBar to hide button[data-action='sim'], got count %d", cnt)
+	}
+	if st := h.APIState(); st.SimulatorRun {
+		t.Fatalf("expected clean Portable boot simulatorRunning=false")
 	}
 	h.MilestoneScreenshot("boot-practice-directory")
 
-	// 3. Navigate across every primary sidebar route and verify clean render + active nav state.
+	// 3. Navigate across every primary sidebar route in Real Mode and verify clean render + active nav state.
 	routes := []struct {
 		id       string
 		mustHave string
 	}{
 		{id: "races", mustHave: `[data-race-act="create-race-inline"]`},
 		{id: "pilots", mustHave: `[data-pilot-dir-search]`},
-		{id: "sim", mustHave: `[data-slot="course"]`},
 		{id: "network", mustHave: `main`},
 		{id: "setup", mustHave: `[data-section-anchor="datasource"]`},
 		{id: "about", mustHave: `main`},
@@ -65,6 +67,32 @@ func TestBootCleanStateAndSidebarNavigation(t *testing.T) {
 		h.NavigateSidebar(rt.id)
 		h.MustBeVisible(h.Page.Locator(rt.mustHave).First(), "primary content for route "+rt.id)
 	}
+
+	// 4. Enable Simulation manually in Settings -> TopBar bolt badge appears -> clicking bolt navigates to Settings -> turning off hides badge.
+	h.NavigateSidebar("setup")
+	simSwitch := h.Page.Locator(`label.switch:has(input[name="simulator"])`).First()
+	h.MustBeVisible(simSwitch, "Settings Simulation active switch")
+	if err := simSwitch.Click(); err != nil {
+		t.Fatalf("enable Simulation in Settings: %v", err)
+	}
+	h.MustBeVisible(simTopBtn.First(), "TopBar simulation bolt badge after enabling Simulation")
+	if txt, _ := simTopBtn.First().InnerText(); !strings.Contains(txt, "Simulation on") {
+		t.Fatalf("expected TopBar bolt badge to show 'Simulation on', got %q", txt)
+	}
+
+	h.NavigateSidebar("sim")
+	h.MustBeVisible(h.Page.Locator(`[data-slot="course"]`).First(), "Simulator Track view when Simulation is enabled")
+	if err := simTopBtn.First().Click(); err != nil {
+		t.Fatalf("click TopBar simulation bolt badge: %v", err)
+	}
+	h.MustBeVisible(h.Page.Locator(`[data-section-anchor="datasource"]`).First(), "Settings Datasource opened from TopBar bolt badge")
+	if err := simSwitch.Click(); err != nil {
+		t.Fatalf("disable Simulation in Settings: %v", err)
+	}
+	h.WaitUntil("TopBar simulation bolt badge disappears when Simulation is turned off", 5*time.Second, func() (bool, error) {
+		cnt, cntErr := simTopBtn.Count()
+		return cntErr == nil && cnt == 0, nil
+	})
 	h.MilestoneScreenshot("navigation-complete")
 }
 

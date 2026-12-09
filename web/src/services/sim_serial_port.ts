@@ -144,7 +144,7 @@ export function isSimulatedUsbMode(): boolean {
       // ignore storage errors
     }
   }
-  return Boolean(store?.simulatorRunning ?? true);
+  return Boolean(store?.simulatorRunning ?? false);
 }
 
 export function isSimulatedSerialPort(port: unknown): port is SimulatedSerialPort {

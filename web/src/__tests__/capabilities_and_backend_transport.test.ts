@@ -3,6 +3,7 @@ import {
   capabilitiesSnapshot,
   clearBackendConnectionLost,
   connectionLostSnapshot,
+  consumeDatasourceIntent,
   enterDisconnectedServerSettingsMode,
   isLoopbackHostname,
   isMixedContentRemoteBlocked,
@@ -19,6 +20,7 @@ import {
 } from "../services/capabilities";
 import { Router } from "../core/router";
 import { Sidebar } from "../layout/Sidebar";
+import { TopBar } from "../layout/TopBar";
 import { Announcer } from "../services/announcer";
 import { BackendHttpTransport } from "../services/backend_transport";
 import { decodeTelemetryBatch } from "../services/wasm_transport";
@@ -27,7 +29,7 @@ import { NetworkView } from "../views/NetworkView";
 import { SetupView } from "../views/SetupView";
 import { SimView } from "../views/SimView";
 import { DataSourceCard } from "../widgets/DataSourceCard";
-import { describe, expect, flushMicrotasks, it, makeMockApiClient, makeStore, mountHtml, spyOn } from "./harness";
+import { describe, expect, flushMicrotasks, it, makeFullState, makeMockApiClient, makeStore, mountHtml, spyOn } from "./harness";
 
 describe("services/capabilities — URL Normalization, Mixed-Content Guards & Backend Probing", () => {
   it("normalizes bare hostnames, Raspberry Pi LAN IPs, and loopback addresses to canonical HTTP/WS URLs", () => {
@@ -285,6 +287,87 @@ describe("services/backend_transport & BackendConnectModal — Wire Telemetry & 
       setDatasourceUiMode("demo");
       setup.destroy();
       sb.destroy();
+      router.clearListeners();
+      announcer.update({ enabled: false });
+    }
+  });
+
+  it("shows TopBar bolt indicator only when Simulation is active and routes clicks to Settings Datasource", async () => {
+    const prevSaved = window.localStorage.getItem(BACKEND_URL_STORAGE_KEY);
+    const fetchSpy = spyOn(window, "fetch");
+    const store = makeStore({ simulatorRunning: false });
+    const { api, calls } = makeMockApiClient(store);
+    const router = new Router();
+    const announcer = new Announcer(store);
+    const root = mountHtml(`<header id="tb"></header>`);
+    const tbEl = root.querySelector<HTMLElement>("#tb")!;
+    const topbar = new TopBar(tbEl, store, api, router, announcer);
+
+    try {
+      // 1. Portable mode (`portable: true, demoMode: false`): hidden when simulatorRunning is false
+      window.localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+        if (String(input) === "/v1/capabilities") {
+          return new Response(
+            JSON.stringify({
+              portable: true,
+              version: "v2.0.0",
+              hostname: "portable-host",
+              storageBackend: "bbolt",
+              nativeEngine: true,
+              nativeUsb: true,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response("not found", { status: 404 });
+      });
+      await probeCapabilities();
+      expect(capabilitiesSnapshot().portable).toBe(true);
+      expect(tbEl.querySelector('button[data-action="sim"]')).toBeNull();
+
+      // Turning simulation ON in Settings makes the bolt badge appear; clicking it opens Settings (never toggles)
+      router.navigate("practice");
+      store.hydrate(makeFullState({ simulatorRunning: true }));
+      const portableSimBtn = tbEl.querySelector<HTMLButtonElement>('button[data-action="sim"]');
+      expect(portableSimBtn).not.toBeNull();
+      expect(portableSimBtn!.classList.contains("btn-armed")).toBe(true);
+      expect(portableSimBtn!.textContent).toContain("Simulation on");
+
+      portableSimBtn!.click();
+      expect(calls.filter((c) => c.method === "toggleSimulator").length).toBe(0);
+      expect(window.location.hash).toBe("#/setup/datasource");
+
+      // Turning simulation OFF makes the bolt badge disappear again
+      store.hydrate(makeFullState({ simulatorRunning: false }));
+      expect(tbEl.querySelector('button[data-action="sim"]')).toBeNull();
+
+      // 2. Standalone Browser Demo mode (`portable: false, demoMode: true`): bolt badge is shown and routes to Settings
+      fetchSpy.mockImplementation(async () => new Response("static 404", { status: 404 }));
+      await probeCapabilities();
+      expect(capabilitiesSnapshot().demoMode).toBe(true);
+      router.navigate("races");
+      const demoSimBtn = tbEl.querySelector<HTMLButtonElement>('button[data-action="sim"]');
+      expect(demoSimBtn).not.toBeNull();
+      expect(demoSimBtn!.classList.contains("btn-armed")).toBe(true);
+      demoSimBtn!.click();
+      expect(calls.filter((c) => c.method === "toggleSimulator").length).toBe(0);
+      expect(window.location.hash).toBe("#/setup/datasource");
+
+      // Switching Demo Datasource to disconnected Server lockout hides the bolt badge
+      setDatasourceUiMode("server");
+      expect(tbEl.querySelector('button[data-action="sim"]')).toBeNull();
+    } finally {
+      consumeDatasourceIntent();
+      setDatasourceUiMode("demo");
+      fetchSpy.restore();
+      if (prevSaved === null) {
+        window.localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, prevSaved);
+      }
+      await probeCapabilities();
+      topbar.destroy();
       router.clearListeners();
       announcer.update({ enabled: false });
     }
