@@ -82,6 +82,11 @@ export function bindSimSerialStore(store: AppStore): void {
   }
 }
 
+export function resetSimulatedTimerFirmwareStates(): void {
+  fwStateByTimerId.clear();
+  activeIdentifyFp = null;
+}
+
 export interface SimBoardMutationPayload {
   action: "erase" | "flash";
   timerId: number;

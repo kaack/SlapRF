@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"encoding/json"
 	"math/rand"
 	"testing"
 	"time"
@@ -787,6 +788,97 @@ func TestSimulatorAICrossingDetectorMarksTrueGatePeaks(t *testing.T) {
 					ev.EventID, ev.GateID, ev.SlotIndex, float64(peakTimingDiffUs)/1000.0)
 			}
 		}
+	}
+}
+
+func TestSimDeleteTimersLeavingOneUnflashedSurvivesReloadAndRestoreDemo(t *testing.T) {
+	// 1. Start from showcase demo dataset (H1 + T1..T3 = 4 timers).
+	engine := tracker.NewEngine()
+	sim := NewTrackSimulator(engine)
+	sim.RestoreDemoData()
+	if got := len(engine.DetectedTimersSnapshot()); got != 4 {
+		t.Fatalf("expected 4 showcase demo timers, got %d", got)
+	}
+
+	// 2. Delete all 4 flashed timers and add 1 unflashed board (or erase 1 board to unflashed).
+	for _, d := range engine.DetectedTimersSnapshot() {
+		if err := sim.DeleteTimer(d.TimerID); err != nil {
+			t.Fatalf("DeleteTimer(%d): %v", d.TimerID, err)
+		}
+	}
+	blankID, err := sim.AddTimer("unflashed", "")
+	if err != nil {
+		t.Fatalf("AddTimer(unflashed): %v", err)
+	}
+	if got := len(engine.DetectedTimersSnapshot()); got != 0 {
+		t.Fatalf("expected 0 flashed timers in engine, got %d", got)
+	}
+	if snap := sim.Snapshot(); len(snap.Timers) != 1 || !snap.Timers[0].Unflashed || snap.Timers[0].TimerID != blankID {
+		t.Fatalf("expected strictly 1 unflashed timer #%d, got %+v", blankID, snap.Timers)
+	}
+
+	// 3. Simulate a full browser page refresh (JSON round-trip into a brand-new Engine + TrackSimulator).
+	type bundle struct {
+		Engine  tracker.PersistedEngineState `json:"engine"`
+		Options SimPersistedOptions          `json:"options"`
+	}
+	raw, err := json.Marshal(bundle{
+		Engine:  engine.ExportState(),
+		Options: sim.ExportOptions(),
+	})
+	if err != nil {
+		t.Fatalf("marshal persisted sim bundle: %v", err)
+	}
+
+	var loaded bundle
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatalf("unmarshal persisted sim bundle: %v", err)
+	}
+	reloadedEngine := tracker.NewEngine()
+	reloadedSim := NewTrackSimulator(reloadedEngine)
+	reloadedEngine.RestoreState(loaded.Engine, true)
+	reloadedSim.RestoreOptions(loaded.Options)
+
+	if got := len(reloadedEngine.DetectedTimersSnapshot()); got != 0 {
+		t.Fatalf("deleted flashed timers resurrected after reload: expected 0, got %d (%+v)", got, reloadedEngine.DetectedTimersSnapshot())
+	}
+	if _, gates, _, _, _ := reloadedEngine.StateSnapshot(); len(gates) != 0 {
+		t.Fatalf("expected 0 gates after reload when all flashed timers were deleted, got %+v", gates)
+	}
+	if snap := reloadedSim.Snapshot(); len(snap.Timers) != 1 || !snap.Timers[0].Unflashed || snap.Timers[0].TimerID != blankID {
+		t.Fatalf("expected strictly 1 unflashed timer #%d after reload, got %+v", blankID, snap.Timers)
+	}
+
+	// 4. Now feed a HubFrameDecoder with random-fingerprint timers (1..5), then run RestoreDemoData
+	//    + Reset() + BuildHubHelloStream() and verify strictly 4 demo timers exist (never 4 + 4 duplicates!).
+	otherEng := tracker.NewEngine()
+	otherSim := NewTrackSimulator(otherEng)
+	hubRx := NewHubFrameDecoder(otherEng)
+	feedStream := func(stream []byte, tsUs uint64) {
+		for pos := 0; pos+2 <= len(stream); {
+			if stream[pos] != 0x1E {
+				pos++
+				continue
+			}
+			n := int(stream[pos+1])
+			if pos+2+n > len(stream) {
+				break
+			}
+			hubRx.IngestPacket(stream[pos+2:pos+2+n], tsUs)
+			pos += 2 + n
+		}
+	}
+	feedStream(otherSim.BuildHubHelloStream(), 1_000_000)
+	if got := len(otherEng.DetectedTimersSnapshot()); got != 5 {
+		t.Fatalf("expected 5 initial default sim timers, got %d", got)
+	}
+
+	otherSim.RestoreDemoData()
+	hubRx.Reset()
+	feedStream(otherSim.BuildHubHelloStream(), 2_000_000)
+	if got := len(otherEng.DetectedTimersSnapshot()); got != 4 {
+		t.Fatalf("expected RestoreDemoData to replace timers cleanly with 4 demo timers (not add 4 extra), got %d: %+v",
+			got, otherEng.DetectedTimersSnapshot())
 	}
 }
 

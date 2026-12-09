@@ -335,7 +335,8 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 		e.detected[cp.TimerID] = &cp
 	}
 
-	if markTimersOnline && len(e.detected) == 0 {
+	hasExplicitInventory := s.Timers != nil || s.Gates != nil || s.SavedAtUnixUs > 0
+	if markTimersOnline && len(e.detected) == 0 && !hasExplicitInventory {
 		switch e.timingHardwareMode {
 		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
 			e.gates, e.detected = defaultSimSlapRFBLELayoutLocked(now)
@@ -427,8 +428,15 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 				}
 			}
 			if markTimersOnline && cp.AssignedTimerID > 0 {
-				cp.Online = true
-				cp.LastSeenAt = now
+				if _, ok := e.detected[cp.AssignedTimerID]; ok {
+					cp.Online = true
+					cp.LastSeenAt = now
+				} else {
+					cp.AssignedTimerID = 0
+					cp.TimerLabel = ""
+					cp.Online = false
+					cp.LastSeenAt = time.Time{}
+				}
 			} else {
 				cp.Online = false
 				cp.LastSeenAt = time.Time{}

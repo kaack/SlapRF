@@ -40,6 +40,7 @@ type SimPersistedOptions struct {
 	TrackWalkerTimerSec float64                  `json:"trackWalkerTimerSec,omitempty"`
 	PoweredOffTimers    []uint8                  `json:"poweredOffTimers,omitempty"`
 	UnflashedBoards     []SimBoardBlankState     `json:"unflashedBoards,omitempty"`
+	DismissedBoards     []domain.DetectedTimer   `json:"dismissedBoards,omitempty"`
 	PausedSlots         []int                      `json:"pausedSlots,omitempty"`
 	PilotStates         []SimPilotPersistedState   `json:"pilotStates,omitempty"`
 	LapRFUnits          []domain.SimLapRFUnit       `json:"laprfUnits,omitempty"`
@@ -66,6 +67,14 @@ func (s *TrackSimulator) ExportOptions() SimPersistedOptions {
 		blanks = append(blanks, b)
 	}
 	sort.Slice(blanks, func(i, j int) bool { return blanks[i].TimerID < blanks[j].TimerID })
+
+	var dismissed []domain.DetectedTimer
+	for _, d := range s.dismissedBoards {
+		cp := d
+		cp.Online = false
+		dismissed = append(dismissed, cp)
+	}
+	sort.Slice(dismissed, func(i, j int) bool { return dismissed[i].TimerID < dismissed[j].TimerID })
 
 	var paused []int
 	pStates := make([]SimPilotPersistedState, 0, len(s.pilotStates))
@@ -115,6 +124,7 @@ func (s *TrackSimulator) ExportOptions() SimPersistedOptions {
 		TrackWalkerTimerSec: s.trackWalkerTimerSec,
 		PoweredOffTimers:    offTimers,
 		UnflashedBoards:     blanks,
+		DismissedBoards:     dismissed,
 		PausedSlots:         paused,
 		PilotStates:         pStates,
 		LapRFUnits:          laprfUnits,
@@ -152,6 +162,19 @@ func (s *TrackSimulator) RestoreOptions(opts SimPersistedOptions) {
 				b.Color = domain.DefaultTimerColor(b.TimerID)
 			}
 			s.unflashedBoards[b.TimerID] = b
+		}
+	}
+	s.dismissedBoards = make(map[uint8]domain.DetectedTimer, len(opts.DismissedBoards))
+	for _, d := range opts.DismissedBoards {
+		if d.TimerID >= 1 && d.TimerID <= 7 {
+			if _, isBlank := s.unflashedBoards[d.TimerID]; !isBlank {
+				cp := d
+				cp.Online = false
+				if cp.Color == "" {
+					cp.Color = domain.DefaultTimerColor(d.TimerID)
+				}
+				s.dismissedBoards[d.TimerID] = cp
+			}
 		}
 	}
 	s.timerRuntimes = make(map[uint8]*simTimerRuntime)

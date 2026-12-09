@@ -15,6 +15,7 @@ import {
   listSimulatedTimers,
   SimulatedSerialPort,
 } from "../services/sim_serial_port";
+import { TimerConsole } from "../services/timer_console";
 import { AboutView } from "../views/AboutView";
 import { DebugView } from "../views/DebugView";
 import { FlasherView } from "../views/FlasherView";
@@ -1057,6 +1058,51 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       expect(Math.abs(rateUnit.getBoundingClientRect().left - rateLeftAtSingle) < 0.25).toBe(true);
     } finally {
       host.remove();
+    }
+  });
+
+  it("TimerConsole on SimulatedSerialPort does not synthesize 0xC5 0x5A HELLO frames from STATUS lines", async () => {
+    const store = makeStore({
+      simulatorRunning: true,
+      detectedTimers: [
+        makeDetectedTimer(1, { isHub: true, timerLabel: "H1", fingerprint: "DEAD0001", online: true }),
+        makeDetectedTimer(2, { isHub: false, timerLabel: "T1", fingerprint: "DEAD0002", online: true }),
+      ],
+    });
+    bindSimSerialStore(store);
+
+    const tc = new TimerConsole();
+    let syntheticHellos = 0;
+    const unsub = tc.subscribe({
+      onHubPackets: (packed) => {
+        for (let o = 0; o + 1 < packed.length; ) {
+          const len = packed[o];
+          if (len <= 0 || o + 1 + len > packed.length) break;
+          // Only check after initial open flush by inspecting fingerprints if any synthetic STATUS hello fired
+          if (len === 36 && packed[o + 1] === 0xc5 && packed[o + 2] === 0x5a) {
+            const fp =
+              (packed[o + 5] |
+                (packed[o + 6] << 8) |
+                (packed[o + 7] << 16) |
+                (packed[o + 8] << 24)) >>>
+              0;
+            if (fp === 0xdead0001 || fp === 0xdead0002) {
+              syntheticHellos++;
+            }
+          }
+          o += 1 + len;
+        }
+      },
+    });
+
+    const port = new SimulatedSerialPort(1);
+    try {
+      await tc.connectWithPort(port, true);
+      await new Promise((r) => window.setTimeout(r, 260));
+      expect(syntheticHellos).toBe(0);
+    } finally {
+      unsub();
+      await tc.disconnectCleanly();
     }
   });
 });

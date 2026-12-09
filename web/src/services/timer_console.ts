@@ -1763,7 +1763,7 @@ export class TimerConsole {
    * frames for WASM `HubFrameDecoder` when a direct WebSerial connection missed an earlier HELLO.
    */
   private syncHubHellosFromStatus(st: TimerStatus): void {
-    if (st.role !== 1 || isBackendSerialPort(this.port)) return;
+    if (st.role !== 1 || isBackendSerialPort(this.port) || isSimulatedSerialPort(this.port)) return;
     const emitSyntheticHello = (slot: number, role: number, fpHex: string, sweepHz: number, label: string): void => {
       const cleanFp = fpHex.trim().toUpperCase();
       if (!/^[0-9A-F]{8}$/.test(cleanFp) || cleanFp === "00000000" || cleanFp.startsWith("53504B")) {

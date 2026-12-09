@@ -63,7 +63,12 @@ import {
   LATEST_FIRMWARE_VERSION,
   TimerBoard,
 } from "./esp_flasher";
-import { bindSimSerialStore, bindSimTimerActionHandler, isSimulatedSerialPort } from "./sim_serial_port";
+import {
+  bindSimSerialStore,
+  bindSimTimerActionHandler,
+  isSimulatedSerialPort,
+  resetSimulatedTimerFirmwareStates,
+} from "./sim_serial_port";
 import { forgetKnownHardwareTimer, TimerConsole, TimerStatus, usbPool } from "./timer_console";
 import { ApiTransport } from "./transport";
 import { decodeTelemetryBatch, WasmSimTransport } from "./wasm_transport";
@@ -508,6 +513,7 @@ export class ApiClient {
     }
     this.store.hydrate(state);
     await usbPool.reconcileSimulatedPorts();
+    await this.persistBrowserEnginesIfDemo();
   }
 
   public async pollStatusNow(): Promise<void> {
@@ -522,12 +528,14 @@ export class ApiClient {
   public async resetPilotsToDefault(): Promise<void> {
     this.store.hydrate(await this.transport.request<FullStateResponse>("POST", "/v1/pilots:reset", {}));
     this.transport.pushHubChannels();
+    await this.persistBrowserEnginesIfDemo();
   }
 
   public async resetTrackToDefault(scope?: TrackScope | null): Promise<void> {
     this.store.hydrate(
       await this.transport.request<FullStateResponse>("POST", `${this.resolveTrackBaseUrl(scope)}:reset`, {})
     );
+    await this.persistBrowserEnginesIfDemo();
   }
 
   public async resetStoredData(): Promise<void> {
@@ -562,6 +570,8 @@ export class ApiClient {
       // Ignore storage access errors
     }
 
+    await usbPool.disconnectSimulatedPorts();
+    resetSimulatedTimerFirmwareStates();
     this.hubBridge.setActive(true);
 
     this.store.clearActiveHistory();
@@ -589,6 +599,10 @@ export class ApiClient {
    * track with Hub H1 + 3 Spoke timers, 3 practice sessions, and 4 tournaments).
    */
   public async restoreDemoData(): Promise<void> {
+    if (this.simMode) {
+      await usbPool.disconnectSimulatedPorts();
+      resetSimulatedTimerFirmwareStates();
+    }
     this.store.clearActiveHistory();
     const state = await this.transport
       .request<FullStateResponse>("POST", "/v1/storage:restoreDemo", {})
@@ -1636,6 +1650,7 @@ export class ApiClient {
     this.store.hydrate(
       await this.transport.request<FullStateResponse>("PATCH", `/v1/timers/${timerId}`, { color })
     );
+    await this.persistBrowserEnginesIfDemo();
   }
 
   public async deleteTimer(timerId: number, fingerprint?: string, timerLabel?: string): Promise<void> {
@@ -1665,6 +1680,7 @@ export class ApiClient {
         fingerprint,
       })
     );
+    await this.persistBrowserEnginesIfDemo();
   }
 
   /**
@@ -1834,6 +1850,7 @@ export class ApiClient {
         break;
     }
     this.store.hydrate(state);
+    await this.persistBrowserEnginesIfDemo();
   }
 
   /** Discovers SlapRF PoE Ethernet Bridges via UDP :5480 (or virtual LAN in Simulation Mode). */
@@ -2073,6 +2090,7 @@ export class ApiClient {
         break;
     }
     this.store.hydrate(state);
+    await this.persistBrowserEnginesIfDemo();
   }
 
   /** Enables or disables idle RF node streaming on a RotorHazard timer from `#/debug`. */
@@ -2178,6 +2196,7 @@ export class ApiClient {
         break;
     }
     this.store.hydrate(state);
+    await this.persistBrowserEnginesIfDemo();
   }
 
   /** Enables or disables idle RF node streaming on an FPVGate timer from `#/debug`. */

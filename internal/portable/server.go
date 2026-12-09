@@ -557,7 +557,7 @@ func NewServer(cfg Config) *Server {
 				s.persistWorker.WipeAndReconcile()
 			}
 			s.realHubRx.ClearSlotBindings()
-			s.simHubRx.ClearSlotBindings()
+			s.simHubRx.Reset()
 			reconcileRealHardwareLinks(sim.IsRunning(), false)
 			if !sim.IsRunning() && domain.IsSlapRFMode(realEngine.TimingHardwareMode()) {
 				s.activeSlapRFManager().RebindConnectedTimers()
@@ -568,7 +568,7 @@ func NewServer(cfg Config) *Server {
 				s.persistWorker.ReconcileAllNow()
 			}
 			s.realHubRx.ClearSlotBindings()
-			s.simHubRx.ClearSlotBindings()
+			s.simHubRx.Reset()
 			reconcileRealHardwareLinks(sim.IsRunning(), true)
 			if !sim.IsRunning() && domain.IsSlapRFMode(realEngine.TimingHardwareMode()) {
 				s.activeSlapRFManager().RebindConnectedTimers()
