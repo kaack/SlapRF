@@ -104,6 +104,16 @@ func main() {
 	}
 	log.Printf("[build-docs] Bundled %s (%d bytes)", gcJSPath, len(gatecamViewerJS))
 
+	dspChartJS, err := devbundle.BundleDocsDspChart(*webDir)
+	if err != nil {
+		log.Fatalf("[build-docs] bundle docs_dsp_chart.ts failed: %v", err)
+	}
+	dspJSPath := filepath.Join(jsDir, "docs-dsp-chart.js")
+	if err := os.WriteFile(dspJSPath, dspChartJS, 0o644); err != nil {
+		log.Fatalf("[build-docs] write %s: %v", dspJSPath, err)
+	}
+	log.Printf("[build-docs] Bundled %s (%d bytes)", dspJSPath, len(dspChartJS))
+
 	stageGateCamBenchmarks(filepath.Dir(*webDir), *docsDir, dataDir)
 
 	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "slaprf-case-*.3mf"))

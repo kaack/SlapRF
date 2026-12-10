@@ -1,7 +1,7 @@
 ---
 title: Run Your Own Verification
 description: "Step-by-step guide to setting up GateCam on an Android phone and tripod to benchmark SlapRF 5.8 GHz gate timing at 120 or 240 FPS."
-weight: 3
+weight: 4
 ---
 
 Use **GateCam** in the SlapRF Android app to benchmark your own gate setup with high-speed `120 FPS` or `240 FPS` video.

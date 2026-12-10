@@ -6711,3 +6711,326 @@ html.dark .doc-dl-primary-btn:hover {
 html.dark .doc-dl-sm-btn:hover {
   border-color: var(--doc-accent);
 }
+
+/* --- Interactive 5.8 GHz DSP Filter & Callout Explorer (`dsp-filter-chart`) --- */
+
+.doc-dsp-chart {
+  margin: 1.1rem 0 1.35rem;
+}
+
+.doc-dsp-chart.is-placeholder {
+  border: 1px dashed var(--doc-border);
+  border-radius: 12px;
+  background-color: var(--doc-surface-2);
+}
+
+.doc-dsp-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--doc-border);
+  border-radius: 12px;
+  background-color: var(--doc-surface);
+  box-shadow: var(--doc-shadow-sm);
+  overflow: hidden;
+}
+
+.doc-dsp-card.is-expanded {
+  width: min(95vw, 1380px);
+  height: min(91vh, 900px);
+  border-color: var(--doc-border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+}
+
+.doc-dsp-card.is-expanded .doc-dsp-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+@media (max-width: 640px) {
+  .doc-dsp-card.is-expanded {
+    width: 100%;
+    height: 94dvh;
+    border-radius: 11px;
+  }
+}
+
+.doc-dsp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.58rem 0.85rem;
+  border-bottom: 1px solid var(--doc-border);
+  background-color: var(--doc-surface-2);
+}
+
+.doc-dsp-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.doc-dsp-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 28px;
+  padding: 0 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--doc-border-strong);
+  background-color: var(--doc-surface);
+  color: var(--doc-text-strong);
+  font-family: "Inter", sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.doc-dsp-expand-btn:hover {
+  background-color: var(--doc-surface-hover);
+  border-color: #2563eb;
+}
+
+html.dark .doc-dsp-expand-btn:hover {
+  border-color: var(--doc-accent);
+  color: var(--doc-accent);
+}
+
+.doc-dsp-expand-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.doc-dsp-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  min-width: 0;
+}
+
+.doc-dsp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--doc-accent-soft);
+  color: var(--doc-accent);
+  flex-shrink: 0;
+}
+
+.doc-dsp-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--doc-text-strong);
+}
+
+.doc-dsp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.48rem 0.85rem;
+  border-bottom: 1px solid var(--doc-border);
+  background-color: var(--doc-surface);
+}
+
+.doc-dsp-series-list {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  flex-wrap: wrap;
+}
+
+.doc-dsp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  height: 25px;
+  padding: 0 0.56rem;
+  border-radius: 6px;
+  border: 1px solid var(--doc-border);
+  background-color: var(--doc-surface-2);
+  color: var(--doc-text-muted);
+  font-family: "Inter", sans-serif;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.doc-dsp-chip.is-active {
+  opacity: 1;
+  color: var(--doc-text-strong);
+  border-color: var(--doc-border-strong);
+}
+
+.doc-dsp-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.doc-dsp-swatch.is-raw {
+  background-color: #94a3b8;
+}
+
+.doc-dsp-swatch.is-med {
+  background-color: #0284c7;
+}
+
+html.dark .doc-dsp-swatch.is-med {
+  background-color: #38bdf8;
+}
+
+.doc-dsp-swatch.is-slap {
+  background-color: #d97706;
+}
+
+html.dark .doc-dsp-swatch.is-slap {
+  background-color: #f59e0b;
+}
+
+.doc-dsp-swatch.is-zp {
+  background-color: #059669;
+}
+
+html.dark .doc-dsp-swatch.is-zp {
+  background-color: #34d399;
+}
+
+.doc-dsp-readout {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  color: var(--doc-text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .doc-dsp-readout {
+    white-space: normal;
+  }
+}
+
+.doc-dsp-stage {
+  padding: 0.45rem 0.5rem 0.35rem;
+  background-color: var(--doc-surface);
+}
+
+.doc-dsp-canvas {
+  display: block;
+  width: 100%;
+  height: 385px;
+  touch-action: pan-y;
+}
+
+.doc-dsp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem 0.75rem;
+  border-top: 1px solid var(--doc-border);
+  background-color: var(--doc-surface-2);
+}
+
+@media (max-width: 720px) {
+  .doc-dsp-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.doc-dsp-stat-box {
+  padding: 0.52rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--doc-border);
+  background-color: var(--doc-surface);
+}
+
+.doc-dsp-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.22rem;
+}
+
+.doc-dsp-stat-label {
+  font-family: "Inter", sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.doc-dsp-stat-label.is-med {
+  color: #0284c7;
+}
+
+html.dark .doc-dsp-stat-label.is-med {
+  color: #38bdf8;
+}
+
+.doc-dsp-stat-label.is-slap {
+  color: #d97706;
+}
+
+html.dark .doc-dsp-stat-label.is-slap {
+  color: #f59e0b;
+}
+
+.doc-dsp-stat-label.is-zp {
+  color: #059669;
+}
+
+html.dark .doc-dsp-stat-label.is-zp {
+  color: #34d399;
+}
+
+.doc-dsp-stat-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--doc-text-strong);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.doc-dsp-stat-badge[data-tone="ok"] {
+  color: #059669;
+}
+
+html.dark .doc-dsp-stat-badge[data-tone="ok"] {
+  color: #34d399;
+}
+
+.doc-dsp-stat-badge[data-tone="med"] {
+  color: #0284c7;
+}
+
+html.dark .doc-dsp-stat-badge[data-tone="med"] {
+  color: #38bdf8;
+}
+
+.doc-dsp-stat-badge[data-tone="slap"] {
+  color: #d97706;
+}
+
+html.dark .doc-dsp-stat-badge[data-tone="slap"] {
+  color: #f59e0b;
+}
+
+.doc-dsp-stat-desc {
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--doc-text-muted);
+}

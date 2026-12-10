@@ -27,7 +27,7 @@ SlapRF ships with a built-in model named **`SlapRF Base (1P)`**, pre-trained on 
 
 ## Switch to Traditional DSP Thresholds
 
-If you prefer traditional threshold detection with explicit `Enter` and `Exit` dBm lines, switch the detector to **DSP**:
+If you prefer traditional threshold detection with explicit `Enter` and `Exit` dBm lines, switch the detector to **DSP** (see [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering) for an interactive view of how DSP cleans up noisy VTX signals):
 
 1. Open the **Track** tab in **Practice** or **Races** and select **`DSP`** in the **Crossing detector** card.
 2. Start your session and fly 2 to 3 passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed until you change them.

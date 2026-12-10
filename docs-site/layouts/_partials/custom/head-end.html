@@ -66,3 +66,11 @@
 {{- end -}}
 <script src="{{ "js/docs-gatecam-viewer.js" | relURL }}?v={{ $gcVer }}" defer></script>
 {{- end -}}
+{{- if or (.HasShortcode "dsp-filter-chart") (in .RawContent "dsp-filter-chart") -}}
+{{- $dspVer := now.Unix -}}
+{{- if fileExists "static/js/docs-dsp-chart.js" -}}
+  {{- $dspStat := os.Stat "static/js/docs-dsp-chart.js" -}}
+  {{- $dspVer = $dspStat.ModTime.UnixNano -}}
+{{- end -}}
+<script src="{{ "js/docs-dsp-chart.js" | relURL }}?v={{ $dspVer }}" defer></script>
+{{- end -}}

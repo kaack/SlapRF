@@ -34,4 +34,12 @@ func TestBundleTypeScript(t *testing.T) {
 	if !strings.Contains(string(gcJS), "GateCamBenchmarkViewer") {
 		t.Fatalf("compiled docs gatecam viewer bundle missing GateCamBenchmarkViewer")
 	}
+
+	dspJS, err := BundleDocsDspChart(filepath.Join("..", "..", "web"))
+	if err != nil {
+		t.Fatalf("BundleDocsDspChart: %v", err)
+	}
+	if !strings.Contains(string(dspJS), "DspFilterChart") {
+		t.Fatalf("compiled docs dsp chart bundle missing DspFilterChart")
+	}
 }

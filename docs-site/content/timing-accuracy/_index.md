@@ -10,5 +10,6 @@ How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings again
 {{< cards >}}
   {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}
   {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces." >}}
+  {{< card link="signal-filtering" title="Signal Filtering & Callouts" icon="lightning-bolt" subtitle="Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps." >}}
   {{< card link="gatecam-setup" title="Run Your Own Verification" icon="camera" subtitle="Step-by-step tripod, USB timer, and Android GateCam setup guide." >}}
 {{< /cards >}}

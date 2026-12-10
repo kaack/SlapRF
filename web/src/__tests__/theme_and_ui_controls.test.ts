@@ -23,6 +23,7 @@ import { gateColor, TIMER_COLORS, timerColor } from "../state/selectors";
 import { AppStore } from "../state/store";
 import { channelColor, dbmToRgb } from "../views/debug/charts";
 import { PilotRssiChart } from "../widgets/PilotRssiChart";
+import { DspFilterChart, runSlapRFDspPipeline } from "../widgets/DspFilterChart";
 import { describe, expect, it, makeMockApiClient, mountHtml } from "./harness";
 
 describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control styling", () => {
@@ -162,6 +163,49 @@ describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control
     const ev = new Event("beforeinstallprompt", { cancelable: true });
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("renders interactive DspFilterChart scenarios, series toggles, expand modal, and zero-phase peak refinement", () => {
+    const burstRes = runSlapRFDspPipeline("bursts");
+    expect(burstRes.envPeakVal).toBeGreaterThan(-42);
+    expect(Math.abs(burstRes.refinedT)).toBeLessThan(20);
+    expect(burstRes.confirmT).toBeLessThan(burstRes.exitT);
+
+    const mpRes = runSlapRFDspPipeline("multipath");
+    expect(Math.abs(mpRes.refinedT)).toBeLessThan(25);
+
+    const host = mountHtml(`<div style="width: 760px"></div>`);
+    const chart = new DspFilterChart(host, { title: "DSP Filter Test" });
+    try {
+      expect(host.querySelector(".doc-dsp-title")?.textContent).toBe("DSP Filter Test");
+      expect(host.querySelector("[data-dsp-env-badge]")?.textContent).toContain("Peak");
+
+      // Switch scenario to 90 mph Pass
+      host.querySelector<HTMLButtonElement>('[data-dsp-scenario="fast90"]')!.click();
+      expect(host.querySelector('[data-dsp-scenario="fast90"]')?.classList.contains("is-active")).toBe(true);
+
+      // Toggle Stage 1 series chip off and back on
+      const medChip = host.querySelector<HTMLButtonElement>('[data-dsp-series="med"]')!;
+      expect(medChip.getAttribute("aria-pressed")).toBe("true");
+      medChip.click();
+      expect(medChip.getAttribute("aria-pressed")).toBe("false");
+      medChip.click();
+      expect(medChip.getAttribute("aria-pressed")).toBe("true");
+
+      // Expand to fullscreen modal and collapse via Escape key
+      const expandBtn = host.querySelector<HTMLButtonElement>("[data-dsp-expand]")!;
+      expect(chart.isExpanded()).toBe(false);
+      expandBtn.click();
+      expect(chart.isExpanded()).toBe(true);
+      expect(document.body.querySelector(".doc-dsp-backdrop .doc-dsp-card.is-expanded")).not.toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(chart.isExpanded()).toBe(false);
+      expect(document.body.querySelector(".doc-dsp-backdrop")).toBeNull();
+      expect(host.querySelector(".doc-dsp-card")).not.toBeNull();
+    } finally {
+      chart.destroy();
+    }
   });
 
   it("updates only icons.chart for Analytics while preserving icons.pilot and adding moon/sun", () => {

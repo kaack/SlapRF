@@ -145,6 +145,12 @@ func BundleDocsGateCamViewer(webRootDir string) ([]byte, error) {
 	return bundleDocsEntry(webRootDir, "docs_gatecam_viewer.ts")
 }
 
+// BundleDocsDspChart compiles `src/docs_dsp_chart.ts` inside `webRootDir` into a standalone
+// IIFE JS bundle for the interactive RSSI filter and callout timeline explorer inside the documentation site.
+func BundleDocsDspChart(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_dsp_chart.ts")
+}
+
 func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 	absRoot, err := filepath.Abs(webRootDir)
 	if err != nil {
