@@ -5,7 +5,7 @@ Applies to the dedicated Bluetooth Hub firmware image `slaprf-xiao-c5-ble.bin` b
 
 ## Summary
 
-The BLE link carries **exactly the same byte stream as the Hub's USB serial port**:
+The BLE link carries **exactly the same byte stream as the Hub's USB serial port** (see [`usb-hub-protocol.md`](./usb-hub-protocol.md) for the complete command and `0xC5` binary frame reference):
 
 - host -> hub: newline-terminated console commands (`STATUS?\n`, `SLAPRF?\n`, `LIVE 1\n`,
   `NETCHANNELS ...\n`, `SCAN ...\n`, ...).

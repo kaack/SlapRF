@@ -11,7 +11,7 @@ The PoE Bridge separates **serial byte transport** from **bridge discovery and m
 1. **Data Plane (`TCP :5480`, Pure Unescaped Serial Stream)**:
    - Every byte written by the host to `TCP :5480` is forwarded verbatim to the USB serial device attached to the Type-A host port.
    - Every byte received from the attached USB serial device is pushed into a `64 KiB` ring buffer and sent verbatim over `TCP :5480` with `TCP_NODELAY = 1` (`< 0.5 ms` LAN latency).
-   - The bridge never parses, frames, or injects bytes into an active `TCP :5480` stream. Over `TCP :5480`, SlapRF exchanges the exact same newline-terminated commands (`STATUS?\n`, `NETCHANNELS ...\n`, `SCAN ...\n`) and binary Hub records (`0x1E <len> <0xC5 ...>`) as a local USB-C cable.
+   - The bridge never parses, frames, or injects bytes into an active `TCP :5480` stream. Over `TCP :5480`, SlapRF exchanges the exact same newline-terminated commands (`STATUS?\n`, `NETCHANNELS ...\n`, `SCAN ...\n`) and binary Hub records (`0x1E <len> <0xC5 ...>`) as a local USB-C cable (see [`usb-hub-protocol.md`](./usb-hub-protocol.md)).
    - Because the data plane is protocol-agnostic, the bridge also works with any standard `CDC-ACM` or `USB-Serial-JTAG` device.
 2. **Control & Discovery Plane (`UDP :5480` + USB-C `UART0`)**:
    - Out-of-band UDP datagrams on `:5480` handle LAN discovery, live link/USB telemetry, DHCP vs. static IPv4 setup, baud rate changes, `DTR`/`RTS` control lines, atomic `USB-Serial-JTAG` timer reboot (`RESET_USB`), byte counter resets, and remote bridge reboots without interrupting or polluting the TCP serial stream.
