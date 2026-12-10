@@ -5,7 +5,7 @@
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Timing Accuracy – SlapRF Docs</title>
   <meta name="description" content="How SlapRF timing accuracy is verified by comparing 5.8 GHz RF crossings against 240 FPS slow-motion phone camera crossings.
-Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide. " /><link rel="canonical" href="https://slaprf.app/docs/timing-accuracy/" itemprop="url" />
+Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Signal Filtering &amp; Callouts Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide. " /><link rel="canonical" href="https://slaprf.app/docs/timing-accuracy/" itemprop="url" />
 
 <meta property="og:title" content="Timing Accuracy">
 <meta
@@ -25,16 +25,16 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
 
 	<meta itemprop="name" content="Timing Accuracy">
 	<meta itemprop="description" content="How SlapRF timing accuracy is verified by comparing 5.8 GHz RF crossings against 240 FPS slow-motion phone camera crossings.
-Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide.">
-	<meta itemprop="dateModified" content="2026-12-06T03:25:54-08:00">
-	<meta itemprop="wordCount" content="60">
+Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Signal Filtering &amp; Callouts Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide.">
+	<meta itemprop="dateModified" content="2026-12-09T16:57:26-08:00">
+	<meta itemprop="wordCount" content="80">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Timing Accuracy">
 	<meta name="twitter:description" content="How SlapRF timing accuracy is verified by comparing 5.8 GHz RF crossings against 240 FPS slow-motion phone camera crossings.
-Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide.">
+Results &amp; Methodology Published 240 FPS optical verification results and physical test setup. GateCam Inspector Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces. Signal Filtering &amp; Callouts Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps. Run Your Own Verification Step-by-step tripod, USB timer, and Android GateCam setup guide.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.ebc8f48863dc8718837489c69692a4a096bb240f7ce2bbe6f707684d82a3ea65.css" as="style" integrity="sha256-68j0iGPchxiDdInGlpKkoJa7JA984rvm9wdoTYKj6mU=" />
-    <link href="/docs/css/compiled/main.min.ebc8f48863dc8718837489c69692a4a096bb240f7ce2bbe6f707684d82a3ea65.css" rel="stylesheet" integrity="sha256-68j0iGPchxiDdInGlpKkoJa7JA984rvm9wdoTYKj6mU=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.4424cbec9483048c530aa59e3a7691badaf6f5cab8c92e3c1f60ba6582f6b927.css" as="style" integrity="sha256-RCTL7JSDBIxTCqWeOnaRutr29cq4yS48H2C6ZYL2uSc=" />
+    <link href="/docs/css/compiled/main.min.4424cbec9483048c530aa59e3a7691badaf6f5cab8c92e3c1f60ba6582f6b927.css" rel="stylesheet" integrity="sha256-RCTL7JSDBIxTCqWeOnaRutr29cq4yS48H2C6ZYL2uSc=" />
 
   
 
@@ -309,6 +309,16 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/timing-accuracy/signal-filtering/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Signal Filtering &amp; Callouts</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
       href="/docs/timing-accuracy/gatecam-setup/"
       
     >
@@ -365,6 +375,16 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Running a Race Event</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/journeys/managing-laps/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Managing Laps &amp; Breaks</span>
     </a>
   </div>
               
@@ -645,6 +665,16 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/timing-accuracy/signal-filtering/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Signal Filtering &amp; Callouts</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
       href="/docs/timing-accuracy/gatecam-setup/"
       
     >
@@ -701,6 +731,16 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Running a Race Event</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/journeys/managing-laps/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Managing Laps &amp; Breaks</span>
     </a>
   </div>
               
@@ -857,6 +897,8 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
       <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>Results &amp; Methodology</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Published 240 FPS optical verification results and physical test setup.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="gatecam-inspector"><div class="hx:mt-auto">
       <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>GateCam Inspector</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces.</div></div></a>
+  <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="signal-filtering"><div class="hx:mt-auto">
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Signal Filtering &amp; Callouts</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="gatecam-setup"><div class="hx:mt-auto">
       <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Run Your Own Verification</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Step-by-step tripod, USB timer, and Android GateCam setup guide.</div></div></a>
 </div>
@@ -910,7 +952,7 @@ Results &amp; Methodology Published 240 FPS optical verification results and phy
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.cf3036a6afbb50c2c564bc58ecb14fb434ae3f36bfb153ca8d6b6a9c9a5849ff.js" integrity="sha256-zzA2pq&#43;7UMLFZLxY7LFPtDSuPza/sVPKjWtqnJpYSf8="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.b53fe4f326052fcc8af3c6c6c2b48142c3ecaae1965ce83fb63b2695dc907d3f.js" integrity="sha256-tT/k8yYFL8yK88bGwrSBQsPsquGWXOg/tjsmldyQfT8="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

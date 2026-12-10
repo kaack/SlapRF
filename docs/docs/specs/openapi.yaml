@@ -8334,6 +8334,7 @@ components:
             - toggle_dns
             - add_lap
             - toggle_lap
+            - toggle_crossing
             - add_crossing
             - move_crossing
             - delete_crossing
