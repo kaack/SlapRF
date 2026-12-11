@@ -7806,6 +7806,10 @@ components:
           type: boolean
           description: True when direct host USB-C serial and USB firmware flashing are available (desktop and Android); false on native iOS and iPadOS hosts.
           example: true
+        gatecamSupported:
+          type: boolean
+          description: True when GateCam high-speed optical verification is supported on this host OS (Linux, macOS, Windows, and Android); false on unsupported hosts such as iOS.
+          example: true
         laprfEmulator:
           type: boolean
           example: true
