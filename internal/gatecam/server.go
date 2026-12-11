@@ -703,7 +703,7 @@ func (s *Server) handleGetState(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleDiscoverCamBridges(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 380*time.Millisecond)
+	ctx, cancel := context.WithTimeout(r.Context(), 600*time.Millisecond)
 	defer cancel()
 	bridges := DiscoverCamBridges(ctx, DefaultCamBridgePort)
 	if bridges == nil {

@@ -1,6 +1,8 @@
 package gatecam
 
 import (
+	"bytes"
+	"image/jpeg"
 	"math"
 	"net/http/httptest"
 	"strings"
@@ -123,5 +125,40 @@ func TestCamBridgeServerAndClientRoundTrip(t *testing.T) {
 	}
 	if len(frames[0].JPEG) < 128 {
 		t.Fatalf("expected binary JPEG payload inside bridge burst frame")
+	}
+}
+
+func TestAppendMJPGWithHuffmanRestoresStrippedDHT(t *testing.T) {
+	full := renderSimGateScene(320, 180, DefaultGateLine(), 160, 90, true)
+
+	// Strip all 0xFFC4 (DHT) segments to mimic a UVC OpenDML ('dmb1') frame without embedded Huffman tables.
+	var stripped []byte
+	stripped = append(stripped, full[0], full[1])
+	pos := 2
+	removed := 0
+	for pos+4 <= len(full) {
+		if full[pos] != 0xFF {
+			break
+		}
+		marker := full[pos+1]
+		if marker == 0xDA {
+			stripped = append(stripped, full[pos:]...)
+			break
+		}
+		segLen := int(full[pos+2])<<8 | int(full[pos+3])
+		if marker == 0xC4 {
+			removed++
+		} else {
+			stripped = append(stripped, full[pos:pos+2+segLen]...)
+		}
+		pos += 2 + segLen
+	}
+	if removed == 0 {
+		t.Fatalf("expected standard Go JPEG to contain at least one DHT segment")
+	}
+
+	patched := appendMJPGWithHuffman(nil, stripped)
+	if _, err := jpeg.Decode(bytes.NewReader(patched)); err != nil {
+		t.Fatalf("expected patched MJPG with injected Annex K DHT to decode cleanly, got: %v", err)
 	}
 }

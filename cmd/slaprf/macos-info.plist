@@ -8,5 +8,7 @@
   <string>SlapRF</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>SlapRF connects to your Seeed XIAO ESP32-C5 Bluetooth Hub timer to stream gate crossings and configure channels.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>SlapRF GateCam captures high-speed start-gate video bursts to verify RF crossing accuracy.</string>
 </dict>
 </plist>

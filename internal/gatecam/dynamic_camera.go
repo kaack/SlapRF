@@ -64,15 +64,18 @@ func (d *DynamicCameraProvider) resolveDesiredKeyLocked() string {
 	case "network":
 		return "network"
 	default: // "auto" or ""
-		if HasLocalV4L2Camera() {
+		// 1. Prefer an external USB / high-speed (>= 100 FPS) camera plugged directly into this machine.
+		if HasPreferredAutoUSBCamera() {
 			return "usb"
 		}
+		// 2. Next prefer an active or discovered LAN camera bridge (:5485, e.g. Beelink 200 FPS SBC)
+		// so a laptop's built-in 30/60 FPS lid webcam never hijacks "auto" mode when a bridge is online.
 		if strings.TrimSpace(d.cfg.BridgeEndpoint) != "" || d.netCam.Status().Active {
 			return "network"
 		}
 		if d.streaming && time.Since(d.lastBridgeScan) > 3*time.Second {
 			d.lastBridgeScan = time.Now()
-			ctx, cancel := context.WithTimeout(context.Background(), 220*time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 550*time.Millisecond)
 			devs := DiscoverCamBridges(ctx, DefaultCamBridgePort)
 			cancel()
 			d.hasLANBridge = len(devs) > 0
@@ -80,8 +83,13 @@ func (d *DynamicCameraProvider) resolveDesiredKeyLocked() string {
 		if d.hasLANBridge {
 			return "network"
 		}
+		// 3. If Simulation Mode is ON and no dedicated gate camera/bridge is present, use SimCameraProvider.
 		if d.isSimRunning != nil && d.isSimRunning() {
 			return "sim"
+		}
+		// 4. Otherwise fall back to any local camera (such as a built-in MacBook/laptop webcam), else network search.
+		if HasLocalV4L2Camera() {
+			return "usb"
 		}
 		return "network"
 	}

@@ -33,6 +33,7 @@ const (
 	v4l2DQBuf             = 0xc0585611
 	v4l2StreamOn          = 0x40045612
 	v4l2StreamOff         = 0x40045613
+	v4l2QueryCtrl         = 0xc0445624 // sizeof(v4l2_queryctrl) = 68 (min@40, max@44, def@52)
 	v4l2GCtrl             = 0xc008561b // sizeof(v4l2_control) = 8
 	v4l2SCtrl             = 0xc008561c
 
@@ -64,12 +65,13 @@ type V4L2Mode struct {
 	FPS    int
 }
 
-// V4L2DeviceInfo summarizes a Linux V4L2 video capture device capable of MJPG streaming.
+// V4L2DeviceInfo summarizes a USB/local video capture device capable of streaming into GateCam.
 type V4L2DeviceInfo struct {
 	Path          string     `json:"path"`
 	Card          string     `json:"card"`
 	BusInfo       string     `json:"busInfo"`
 	GlobalShutter bool       `json:"globalShutter"`
+	External      bool       `json:"external"`
 	MaxFPS        int        `json:"maxFps"`
 	SupportedFPS  []int      `json:"supportedFps"`
 	Modes         []V4L2Mode `json:"-"`
@@ -109,6 +111,9 @@ func DiscoverV4L2Devices() []V4L2DeviceInfo {
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].GlobalShutter != out[j].GlobalShutter {
 			return out[i].GlobalShutter
+		}
+		if out[i].External != out[j].External {
+			return out[i].External
 		}
 		if out[i].MaxFPS != out[j].MaxFPS {
 			return out[i].MaxFPS > out[j].MaxFPS
@@ -233,12 +238,19 @@ func inspectV4L2Device(devPath string) (V4L2DeviceInfo, bool) {
 		supFPS = append(supFPS, maxFPS)
 	}
 
-	isGlobal := strings.Contains(strings.ToLower(card), "global shutter")
+	lowerCard := strings.ToLower(card)
+	isGlobal := strings.Contains(lowerCard, "global shutter")
+	isIntegrated := strings.Contains(lowerCard, "integrated") ||
+		strings.Contains(lowerCard, "facetime") ||
+		strings.Contains(lowerCard, "built-in") ||
+		strings.Contains(lowerCard, "front camera")
+	isExternal := !isIntegrated && (strings.Contains(strings.ToLower(busInfo), "usb") || maxFPS >= 100 || isGlobal)
 	return V4L2DeviceInfo{
 		Path:          devPath,
 		Card:          card,
 		BusInfo:       busInfo,
 		GlobalShutter: isGlobal,
+		External:      isExternal,
 		MaxFPS:        maxFPS,
 		SupportedFPS:  supFPS,
 		Modes:         modes,
@@ -338,9 +350,21 @@ func NewV4L2CameraProvider(initialCfg CameraConfig, startStreaming bool) *V4L2Ca
 	return p
 }
 
-// HasLocalV4L2Camera reports whether at least one MJPG V4L2 video capture device is currently attached.
+// HasLocalV4L2Camera reports whether at least one local video capture device is currently attached.
 func HasLocalV4L2Camera() bool {
 	return len(DiscoverV4L2Devices()) > 0
+}
+
+// HasPreferredAutoUSBCamera reports whether an external USB or high-speed (>= 100 FPS) camera
+// is plugged directly into this host (ignoring built-in 30/60 FPS laptop lid webcams so "auto"
+// mode does not hijack a laptop's selfie webcam when a 200 FPS LAN bridge is available).
+func HasPreferredAutoUSBCamera() bool {
+	for _, d := range DiscoverV4L2Devices() {
+		if d.GlobalShutter || d.External || d.MaxFPS >= 100 {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *V4L2CameraProvider) Close() {
@@ -567,19 +591,39 @@ func (p *V4L2CameraProvider) captureSupervisor() {
 	}
 }
 
-func applyV4L2ExposureControls(fd int, shutterUs int) int {
+func queryV4L2CtrlRange(fd int, id uint32) (minVal, maxVal, defVal int32, ok bool) {
+	var buf [68]byte
+	binary.LittleEndian.PutUint32(buf[0:4], id)
+	if err := v4l2Ioctl(fd, v4l2QueryCtrl, unsafe.Pointer(&buf[0])); err != nil {
+		return 0, 0, 0, false
+	}
+	minVal = int32(binary.LittleEndian.Uint32(buf[40:44]))
+	maxVal = int32(binary.LittleEndian.Uint32(buf[44:48]))
+	defVal = int32(binary.LittleEndian.Uint32(buf[52:56]))
+	return minVal, maxVal, defVal, maxVal > minVal
+}
+
+func applyV4L2ExposureControls(fd int, shutterUs int, isGlobalShutter bool) int {
 	// Always lock constant frame rate (`exposure_dynamic_framerate = 0`)
 	setV4L2Ctrl(fd, v4l2CIDExposureAutoPriority, 0)
+	_, maxGain, defGain, hasGain := queryV4L2CtrlRange(fd, v4l2CIDGain)
+
 	if shutterUs <= 0 {
-		// Aperture Priority / Auto Exposure
+		// Aperture Priority / Auto Exposure + default sensor gain
 		setV4L2Ctrl(fd, v4l2CIDExposureAuto, 3)
-		if v, err := getV4L2Ctrl(fd, v4l2CIDExposureAbsolute); err == nil && v > 0 {
-			return int(v) * 100
+		if hasGain {
+			setV4L2Ctrl(fd, v4l2CIDGain, defGain)
 		}
-		return 1000
+		return 0
 	}
-	// Manual shutter in 100 us UVC steps (min 1 = 100 us)
-	steps := int32((shutterUs + 50) / 100)
+
+	// AR0234 Global Shutter UVC cameras (`default=156`, `max=10000`) clock `exposure_time_absolute`
+	// in ~16 us row-integration steps (`312` = full 5.0 ms frame @ 200 FPS), whereas generic UVC uses 100 us steps.
+	unitUs := 100
+	if isGlobalShutter {
+		unitUs = 16
+	}
+	steps := int32((shutterUs + unitUs/2) / unitUs)
 	if steps < 1 {
 		steps = 1
 	}
@@ -588,7 +632,11 @@ func applyV4L2ExposureControls(fd int, shutterUs int) int {
 	}
 	setV4L2Ctrl(fd, v4l2CIDExposureAuto, 1)
 	setV4L2Ctrl(fd, v4l2CIDExposureAbsolute, steps)
-	return int(steps) * 100
+	// When auto_exposure switches to Manual (1), UVC disables auto-gain; boost analog gain so fast shutters stay visible.
+	if hasGain {
+		setV4L2Ctrl(fd, v4l2CIDGain, maxGain)
+	}
+	return int(steps) * unitUs
 }
 
 func setV4L2Ctrl(fd int, id uint32, val int32) {
@@ -664,7 +712,7 @@ func (p *V4L2CameraProvider) runV4L2Session(initialCfg CameraConfig) error {
 	}
 
 	appliedShutterUs := initialCfg.ShutterUs
-	expUs := applyV4L2ExposureControls(fd, appliedShutterUs)
+	expUs := applyV4L2ExposureControls(fd, appliedShutterUs, chosenDev.GlobalShutter)
 
 	// 3. Request & mmap kernel capture buffers (`v4l2_requestbuffers`, 20 bytes)
 	var reqBuf [20]byte
@@ -756,7 +804,7 @@ func (p *V4L2CameraProvider) runV4L2Session(initialCfg CameraConfig) error {
 			}
 			if nextCfg.ShutterUs != appliedShutterUs {
 				appliedShutterUs = nextCfg.ShutterUs
-				expUs = applyV4L2ExposureControls(fd, appliedShutterUs)
+				expUs = applyV4L2ExposureControls(fd, appliedShutterUs, chosenDev.GlobalShutter)
 				p.mu.Lock()
 				p.exposureUs = expUs
 				p.mu.Unlock()

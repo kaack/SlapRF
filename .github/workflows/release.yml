@@ -161,11 +161,13 @@ jobs:
           mkdir -p dist
           go run ./cmd/build-portable -skip-web -goos "${{ matrix.goos }}" -goarch "${{ matrix.goarch }}" -version "${GITHUB_REF_NAME}" -out "dist/${{ matrix.asset }}"
 
-      - name: Verify CoreBluetooth & embedded Info.plist on macOS
+      - name: Verify CoreBluetooth, AVFoundation & embedded Info.plist on macOS
         if: matrix.goos == 'darwin'
         run: |
           otool -L "dist/${{ matrix.asset }}" | grep -q "CoreBluetooth.framework"
+          otool -L "dist/${{ matrix.asset }}" | grep -q "AVFoundation.framework"
           otool -P "dist/${{ matrix.asset }}" | grep -q "NSBluetoothAlwaysUsageDescription"
+          otool -P "dist/${{ matrix.asset }}" | grep -q "NSCameraUsageDescription"
 
       - name: Upload Portable binary
         uses: actions/upload-artifact@v4

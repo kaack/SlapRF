@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -392,33 +394,49 @@ func DiscoverCamBridges(ctx context.Context, port int) []CamBridgeDevice {
 		}
 	}
 
-	deadline := time.Now().Add(220 * time.Millisecond)
-	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
-		deadline = dl
-	}
-	_ = conn.SetReadDeadline(deadline)
-
 	byEndpoint := make(map[string]CamBridgeDevice)
-	buf := make([]byte, 2048)
-	for {
-		n, src, rErr := conn.ReadFromUDP(buf)
-		if rErr != nil {
-			break
+	collectReplies := func(wait time.Duration) {
+		dl := time.Now().Add(wait)
+		if ctxDl, ok := ctx.Deadline(); ok && ctxDl.Before(dl) {
+			dl = ctxDl
 		}
-		var dev CamBridgeDevice
-		if json.Unmarshal(buf[:n], &dev) != nil || dev.Type != "cambridge" {
-			continue
+		_ = conn.SetReadDeadline(dl)
+		buf := make([]byte, 2048)
+		for {
+			n, src, rErr := conn.ReadFromUDP(buf)
+			if rErr != nil {
+				break
+			}
+			var dev CamBridgeDevice
+			if json.Unmarshal(buf[:n], &dev) != nil || dev.Type != "cambridge" {
+				continue
+			}
+			host := src.IP.String()
+			p := dev.Port
+			if p <= 0 {
+				p = port
+			}
+			ep := net.JoinHostPort(host, strconv.Itoa(p))
+			dev.Host = host
+			dev.Port = p
+			dev.Endpoint = ep
+			byEndpoint[ep] = dev
 		}
-		host := src.IP.String()
-		p := dev.Port
-		if p <= 0 {
-			p = port
+	}
+
+	// Wave 1: Fast broadcast + known ARP neighbors (~130 ms)
+	collectReplies(130 * time.Millisecond)
+
+	// Wave 2: Fallback paced /24 unicast sweep when Wi-Fi AP blocks broadcast or ARP cache is cold (e.g. macOS wake)
+	if len(byEndpoint) == 0 && ctx.Err() == nil {
+		unicast := collectSubnetUnicastTargets(port)
+		for i, dst := range unicast {
+			_, _ = conn.WriteToUDP(payload, &dst)
+			if (i+1)%32 == 0 {
+				time.Sleep(3 * time.Millisecond)
+			}
 		}
-		ep := net.JoinHostPort(host, strconv.Itoa(p))
-		dev.Host = host
-		dev.Port = p
-		dev.Endpoint = ep
-		byEndpoint[ep] = dev
+		collectReplies(180 * time.Millisecond)
 	}
 
 	out := make([]CamBridgeDevice, 0, len(byEndpoint))
@@ -476,8 +494,8 @@ func collectCamBridgeTargets(port int) []net.UDPAddr {
 		}
 	}
 
-	// Include known Linux /proc/net/arp unicast neighbors so Link-Local AutoIP (`169.254.x.x`)
-	// direct Ethernet cables and broadcast-isolated Wi-Fi APs still discover bridges immediately.
+	// Include known ARP unicast neighbors (Linux /proc/net/arp or macOS/Windows `arp -an`)
+	// so Link-Local AutoIP (`169.254.x.x`) direct Ethernet cables and broadcast-isolated Wi-Fi APs work immediately.
 	if arpData, err := os.ReadFile("/proc/net/arp"); err == nil {
 		for idx, line := range strings.Split(string(arpData), "\n") {
 			if idx == 0 {
@@ -490,8 +508,62 @@ func collectCamBridgeTargets(port int) []net.UDPAddr {
 				}
 			}
 		}
+	} else if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		arpCtx, cancel := context.WithTimeout(context.Background(), 90*time.Millisecond)
+		raw, aErr := exec.CommandContext(arpCtx, "arp", "-an").Output()
+		cancel()
+		if aErr == nil {
+			for _, line := range strings.Split(string(raw), "\n") {
+				if lIdx := strings.IndexByte(line, '('); lIdx >= 0 {
+					if rIdx := strings.IndexByte(line[lIdx+1:], ')'); rIdx > 0 {
+						if ip := net.ParseIP(line[lIdx+1 : lIdx+1+rIdx]); ip != nil {
+							add(ip)
+						}
+					}
+				}
+			}
+		}
 	}
 
+	return out
+}
+
+func collectSubnetUnicastTargets(port int) []net.UDPAddr {
+	var out []net.UDPAddr
+	seen := make(map[string]struct{})
+	ifaces, _ := net.Interfaces()
+	for _, ifi := range ifaces {
+		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := ifi.Addrs()
+		for _, a := range addrs {
+			ipNet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip4 := ipNet.IP.To4()
+			if ip4 == nil || ip4.IsLinkLocalUnicast() || ip4[0] == 100 {
+				continue
+			}
+			ones, bits := ipNet.Mask.Size()
+			if bits != 32 || ones < 22 {
+				continue
+			}
+			for host := 1; host <= 254; host++ {
+				if byte(host) == ip4[3] {
+					continue
+				}
+				cand := net.IPv4(ip4[0], ip4[1], ip4[2], byte(host))
+				s := cand.String()
+				if _, dup := seen[s]; dup {
+					continue
+				}
+				seen[s] = struct{}{}
+				out = append(out, net.UDPAddr{IP: cand, Port: port})
+			}
+		}
+	}
 	return out
 }
 
@@ -760,7 +832,7 @@ func (p *BridgeCameraProvider) sendRemoteActive(ep string, active bool) {
 }
 
 func (p *BridgeCameraProvider) discoverFirstEndpoint() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 550*time.Millisecond)
 	defer cancel()
 	devs := DiscoverCamBridges(ctx, DefaultCamBridgePort)
 	if len(devs) == 0 {

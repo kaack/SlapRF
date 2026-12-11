@@ -1591,10 +1591,10 @@ export class GateCamView extends Component {
                     ? `<span class="gc-vf-lbl">Shutter</span>
                        <div class="gc-bar-seg mono" role="group" aria-label="Shutter speed">
                          <button type="button" class="${!st.camera.shutterUs ? "is-active" : ""}" data-gc-shutter="0">Auto</button>
+                         <button type="button" class="${st.camera.shutterUs === 4000 ? "is-active" : ""}" data-gc-shutter="4000">1/250</button>
                          <button type="button" class="${st.camera.shutterUs === 2000 ? "is-active" : ""}" data-gc-shutter="2000">1/500</button>
                          <button type="button" class="${st.camera.shutterUs === 1000 ? "is-active" : ""}" data-gc-shutter="1000">1/1k</button>
                          <button type="button" class="${st.camera.shutterUs === 500 ? "is-active" : ""}" data-gc-shutter="500">1/2k</button>
-                         <button type="button" class="${st.camera.shutterUs === 250 ? "is-active" : ""}" data-gc-shutter="250">1/4k</button>
                        </div>`
                     : `<span class="gc-vf-lbl">Focus</span>
                        <div class="gc-bar-seg" role="group" aria-label="Focus">
@@ -1718,7 +1718,7 @@ export class GateCamView extends Component {
                     <span>Camera Input</span>
                     <select class="input" style="width:230px;" data-gc-cfg="sourceMode">
                       <option value="auto" ${srcMode === "auto" ? "selected" : ""}>Auto (USB / LAN Bridge)</option>
-                      <option value="usb" ${srcMode === "usb" ? "selected" : ""}>Local USB Camera (V4L2)</option>
+                      <option value="usb" ${srcMode === "usb" ? "selected" : ""}>Local USB Camera</option>
                       <option value="network" ${srcMode === "network" ? "selected" : ""}>Network Bridge (:5485)</option>
                       <option value="sim" ${srcMode === "sim" ? "selected" : ""}>Simulated Camera</option>
                     </select>
@@ -1761,7 +1761,7 @@ export class GateCamView extends Component {
                   ${
                     this.discoveredUsbCams.length > 0
                       ? `<div class="gc-kv-row" style="flex-direction:column;align-items:flex-start;gap:6px;">
-                          <span style="font-size:12px;color:var(--text-3);">Local USB V4L2 Cameras</span>
+                          <span style="font-size:12px;color:var(--text-3);">Local USB Cameras</span>
                           <div style="display:flex;flex-wrap:wrap;gap:6px;">
                             ${this.discoveredUsbCams
                               .map(
@@ -1786,6 +1786,7 @@ export class GateCamView extends Component {
               <span>Shutter Exposure</span>
               <select class="input mono" style="width:160px;" data-gc-cfg="shutterUs">
                 <option value="0" ${!st.camera.shutterUs ? "selected" : ""}>Auto Exposure</option>
+                <option value="4000" ${st.camera.shutterUs === 4000 ? "selected" : ""}>1/250 s (4.0 ms)</option>
                 <option value="2000" ${st.camera.shutterUs === 2000 ? "selected" : ""}>1/500 s (2.0 ms)</option>
                 <option value="1000" ${st.camera.shutterUs === 1000 ? "selected" : ""}>1/1000 s (1.0 ms)</option>
                 <option value="500" ${st.camera.shutterUs === 500 ? "selected" : ""}>1/2000 s (0.5 ms)</option>
