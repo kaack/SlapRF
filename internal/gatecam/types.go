@@ -15,17 +15,20 @@ type GateLine struct {
 	Locked            bool    `json:"locked"`
 }
 
-// CameraConfig controls Camera2 capture parameters and OpenCV motion model settings.
+// CameraConfig controls Camera2 / Linux V4L2 / Network Bridge capture parameters and motion model settings.
 type CameraConfig struct {
-	TargetFPS          int     `json:"targetFps"`                   // 60 or 120
-	ShutterUs          int     `json:"shutterUs"`                   // 0=Auto, 4000=1/250s, 2000=1/500s, 1000=1/1000s, 500=1/2000s, 250=1/4000s
-	ZoomRatio          float64 `json:"zoomRatio,omitempty"`         // 1.0 = Wide, <1.0 (e.g. 0.56) = Ultra-Wide
-	FocusMode          string  `json:"focusMode,omitempty"`         // "gate" (3m fixed), "near" (1m fixed), "inf" (0.0 fixed), "tap" (locked one-shot)
-	FocusLocked        bool    `json:"focusLocked"`                 // True when AF is locked (always true except briefly during one-shot tap)
-	MotionModel        string  `json:"motionModel"`                 // "mog2" | "knn"
-	Sensitivity        float64 `json:"sensitivity"`                 // MOG2 varThreshold (default 16)
-	LookbackHalfMs     int     `json:"lookbackHalfMs"`              // 300, 450, or 600 ms
-	RollingShutterComp bool    `json:"rollingShutterComp"`          // Compensate row readout skew at blob position
+	SourceMode         string  `json:"sourceMode,omitempty"`         // "auto" (default), "usb", "network", "sim"
+	USBDevice          string  `json:"usbDevice,omitempty"`          // Optional explicit "/dev/videoN" (empty = auto)
+	BridgeEndpoint     string  `json:"bridgeEndpoint,omitempty"`     // Optional "<host>:5485" (empty = auto-discover on LAN)
+	TargetFPS          int     `json:"targetFps"`                    // 60, 120, 200, or 240
+	ShutterUs          int     `json:"shutterUs"`                    // 0=Auto, 2000=1/500s, 1000=1/1000s, 500=1/2000s, 250=1/4000s
+	ZoomRatio          float64 `json:"zoomRatio,omitempty"`          // 1.0 = Wide, <1.0 (e.g. 0.56) = Ultra-Wide
+	FocusMode          string  `json:"focusMode,omitempty"`          // "gate" (3m fixed), "near" (1m fixed), "inf" (0.0 fixed), "tap" (locked one-shot)
+	FocusLocked        bool    `json:"focusLocked"`                  // True when AF is locked (always true except briefly during one-shot tap)
+	MotionModel        string  `json:"motionModel"`                  // "mog2" | "knn"
+	Sensitivity        float64 `json:"sensitivity"`                  // Foreground threshold sensitivity (default 16)
+	LookbackHalfMs     int     `json:"lookbackHalfMs"`               // 300, 450, or 600 ms
+	RollingShutterComp bool    `json:"rollingShutterComp"`           // Compensate row readout skew at blob position
 }
 
 // LinkConfig configures how GateCam connects to the SlapRF timing engine.
@@ -37,10 +40,18 @@ type LinkConfig struct {
 	ExposeLAN   bool   `json:"exposeLan"`   // Expose GateCam UI on 0.0.0.0:18095 for laptop tripod inspection
 }
 
-// CameraStatus reports live Camera2 + ring-buffer health from the hardware (or dev simulator) shim.
+// CameraStatus reports live Camera2 / V4L2 / Network Bridge + ring-buffer health.
 type CameraStatus struct {
 	Active            bool    `json:"active"`
 	Simulated         bool    `json:"simulated,omitempty"`
+	SourceMode        string  `json:"sourceMode,omitempty"`     // Active source: "usb", "network", "sim", "android"
+	DeviceName        string  `json:"deviceName,omitempty"`     // e.g. "Global Shutter Camera" or "miguel-beelink · Global Shutter Camera"
+	DevicePath        string  `json:"devicePath,omitempty"`     // e.g. "/dev/video0" or "10.0.0.63:5485"
+	GlobalShutter     bool    `json:"globalShutter,omitempty"`  // True when sensor has 0 ms rolling-shutter skew
+	FixedFocus        bool    `json:"fixedFocus,omitempty"`     // True on fixed-focus M12 USB lenses (shows Shutter bar instead of Focus bar)
+	CaptureWidth      int     `json:"captureWidth,omitempty"`   // Actual hardware MJPG pixel width (e.g. 1280)
+	CaptureHeight     int     `json:"captureHeight,omitempty"`  // Actual hardware MJPG pixel height (e.g. 720)
+	BridgeRTTMs       float64 `json:"bridgeRttMs,omitempty"`    // Min-RTT clock sync latency to network bridge (ms)
 	FrameWidth        int     `json:"frameWidth"`
 	FrameHeight       int     `json:"frameHeight"`
 	ActualFPS         float64 `json:"actualFps"`

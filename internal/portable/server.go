@@ -378,11 +378,15 @@ func NewServer(cfg Config) *Server {
 			gates,
 		)
 	}
+	gcCam := cfg.GateCamCamera
+	if gcCam == nil {
+		gcCam = gatecam.NewDynamicCameraProvider(sim.IsRunning)
+	}
 	gcSrv = gatecam.NewServer(gatecam.Config{
 		Version:          cfg.Version,
 		DataDir:          gatecamDir,
 		EmbeddedMode:     true,
-		Camera:           cfg.GateCamCamera,
+		Camera:           gcCam,
 		AppLog:           appLogger,
 		OnEnabledChanged: cfg.OnGateCamEnabled,
 		SyncEngineNow:    syncGateCamEngine,

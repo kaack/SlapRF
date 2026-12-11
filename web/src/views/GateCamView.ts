@@ -24,6 +24,9 @@ interface GateLine {
 }
 
 interface CameraConfig {
+  sourceMode?: string;
+  usbDevice?: string;
+  bridgeEndpoint?: string;
   targetFps: number;
   shutterUs: number;
   zoomRatio: number;
@@ -38,10 +41,19 @@ interface CameraConfig {
 interface CameraStatus {
   active: boolean;
   simulated?: boolean;
+  sourceMode?: string;
+  deviceName?: string;
+  devicePath?: string;
+  globalShutter?: boolean;
+  fixedFocus?: boolean;
+  captureWidth?: number;
+  captureHeight?: number;
+  bridgeRttMs?: number;
   frameWidth: number;
   frameHeight: number;
   actualFps: number;
   supportedFps: number[];
+  shutterUs?: number;
   exposureUs: number;
   iso: number;
   zoomRatio: number;
@@ -50,6 +62,23 @@ interface CameraStatus {
   focusMode?: string;
   ringSpanMs: number;
   lastError?: string;
+}
+
+interface DiscoveredCamBridge {
+  hostname: string;
+  endpoint: string;
+  deviceName: string;
+  globalShutter: boolean;
+  active: boolean;
+  actualFps: number;
+  supportedFps?: number[];
+}
+
+interface DiscoveredUsbCamera {
+  path: string;
+  card: string;
+  globalShutter: boolean;
+  maxFps: number;
 }
 
 interface SyncStatus {
@@ -198,6 +227,10 @@ export class GateCamView extends Component {
   private frameBlobUrls = new Map<string, string>();
   private frameDecodeBusy = false;
   private pendingStageFrameIdx: number | null = null;
+  private previewInFlight = false;
+  private discoveredBridges: DiscoveredCamBridge[] = [];
+  private discoveredUsbCams: DiscoveredUsbCamera[] = [];
+  private bridgeScanBusy = false;
 
   // Horizontal swipe across GateCam sub-tabs ("live" | "passes" | "review" | "stats" | "settings")
   private swipeId: number | null = null;
@@ -559,13 +592,21 @@ export class GateCamView extends Component {
         window.clearInterval(this.previewPollTimer);
         this.previewPollTimer = null;
       }
+      this.previewInFlight = false;
       if (wantLive) {
         this.previewPollTimer = window.setInterval(() => {
+          if (this.previewInFlight) return;
           const img = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
           if (img) {
+            this.previewInFlight = true;
+            const clearBusy = () => {
+              this.previewInFlight = false;
+            };
+            img.onload = clearBusy;
+            img.onerror = clearBusy;
             img.src = resolveBackendUrl(`/v1/gatecam/preview.jpg?t=${Date.now()}`);
           }
-        }, 180);
+        }, 85);
       }
     }
   }
@@ -609,15 +650,44 @@ export class GateCamView extends Component {
     }
     const parts: string[] = [];
     if (ci.actualFps > 0) parts.push(`${Math.round(ci.actualFps)} fps`);
+    if (ci.captureWidth && ci.captureHeight) {
+      parts.push(`${ci.captureWidth}×${ci.captureHeight}`);
+    }
     if (ci.ringSpanMs > 0) parts.push(`${(ci.ringSpanMs / 1000).toFixed(1)}s`);
+    if (st.camera.shutterUs > 0) {
+      parts.push(`1/${Math.round(1_000_000 / st.camera.shutterUs)}s`);
+    }
     const live = st.sync?.liveRssi ?? [];
     if (live.length > 0) {
       const top = live[0];
       parts.push(`${top.callsign} ${top.rssiDbm.toFixed(0)} dBm`);
+    } else if (ci.sourceMode === "network" && ci.bridgeRttMs !== undefined) {
+      parts.push(`LAN ${ci.bridgeRttMs.toFixed(1)}ms`);
     } else if (ci.iso) {
       parts.push(`ISO ${ci.iso}`);
     }
     return parts.join(" · ") || "Camera active";
+  }
+
+  private async scanHardwareSources(): Promise<void> {
+    if (this.bridgeScanBusy) return;
+    this.bridgeScanBusy = true;
+    if (this.subTab === "settings") this.render();
+    try {
+      const res = await this.apiJson<{
+        bridges?: DiscoveredCamBridge[];
+        usbDevices?: DiscoveredUsbCamera[];
+      }>("/v1/gatecam/bridges");
+      this.discoveredBridges = res.bridges ?? [];
+      this.discoveredUsbCams = res.usbDevices ?? [];
+    } catch {
+      // Ignore on pure WASM demo
+    } finally {
+      this.bridgeScanBusy = false;
+      if (this.isActive && this.subTab === "settings") {
+        this.render();
+      }
+    }
   }
 
   private setSubTab(next: SubTab): void {
@@ -632,6 +702,9 @@ export class GateCamView extends Component {
         void this.loadReviewPass(targetId, false);
         return;
       }
+    }
+    if (next === "settings" && !this.isNativeUnderlay) {
+      void this.scanHardwareSources();
     }
     this.render();
     this.scrollActiveTabIntoView();
@@ -1513,12 +1586,23 @@ export class GateCamView extends Component {
 
             <div class="gc-vf-bar is-bottom">
               <div class="gc-vf-group">
-                <span class="gc-vf-lbl">Focus</span>
-                <div class="gc-bar-seg" role="group" aria-label="Focus">
-                  <button type="button" class="${curFocus === "gate" ? "is-active" : ""}" data-gc-focus="gate">3m</button>
-                  <button type="button" class="${curFocus === "near" ? "is-active" : ""}" data-gc-focus="near">1m</button>
-                  <button type="button" class="${curFocus === "inf" ? "is-active" : ""}" data-gc-focus="inf">∞</button>
-                </div>
+                ${
+                  st.camInfo.fixedFocus
+                    ? `<span class="gc-vf-lbl">Shutter</span>
+                       <div class="gc-bar-seg mono" role="group" aria-label="Shutter speed">
+                         <button type="button" class="${!st.camera.shutterUs ? "is-active" : ""}" data-gc-shutter="0">Auto</button>
+                         <button type="button" class="${st.camera.shutterUs === 2000 ? "is-active" : ""}" data-gc-shutter="2000">1/500</button>
+                         <button type="button" class="${st.camera.shutterUs === 1000 ? "is-active" : ""}" data-gc-shutter="1000">1/1k</button>
+                         <button type="button" class="${st.camera.shutterUs === 500 ? "is-active" : ""}" data-gc-shutter="500">1/2k</button>
+                         <button type="button" class="${st.camera.shutterUs === 250 ? "is-active" : ""}" data-gc-shutter="250">1/4k</button>
+                       </div>`
+                    : `<span class="gc-vf-lbl">Focus</span>
+                       <div class="gc-bar-seg" role="group" aria-label="Focus">
+                         <button type="button" class="${curFocus === "gate" ? "is-active" : ""}" data-gc-focus="gate">3m</button>
+                         <button type="button" class="${curFocus === "near" ? "is-active" : ""}" data-gc-focus="near">1m</button>
+                         <button type="button" class="${curFocus === "inf" ? "is-active" : ""}" data-gc-focus="inf">∞</button>
+                       </div>`
+                }
               </div>
               <div class="gc-vf-group">
                 ${
@@ -1528,9 +1612,12 @@ export class GateCamView extends Component {
                 }
                 <span class="gc-vf-lbl">FPS</span>
                 <div class="gc-bar-seg mono" role="group" aria-label="FPS">
-                  <button type="button" class="${st.camera.targetFps === 60 ? "is-active" : ""}" data-gc-fps="60">60</button>
-                  ${supFps.includes(120) ? `<button type="button" class="${st.camera.targetFps === 120 ? "is-active" : ""}" data-gc-fps="120">120</button>` : ""}
-                  ${supFps.includes(240) ? `<button type="button" class="${st.camera.targetFps === 240 ? "is-active" : ""}" data-gc-fps="240">240</button>` : ""}
+                  ${supFps
+                    .map(
+                      (fps) =>
+                        `<button type="button" class="${st.camera.targetFps === fps ? "is-active" : ""}" data-gc-fps="${fps}">${fps}</button>`
+                    )
+                    .join("")}
                 </div>
               </div>
             </div>
@@ -1609,10 +1696,102 @@ export class GateCamView extends Component {
         </div>
       `;
     } else if (this.subTab === "settings") {
+      const srcMode = st.camera.sourceMode || "auto";
+      const activeDevTxt = st.camInfo.deviceName
+        ? `${st.camInfo.deviceName}${st.camInfo.devicePath ? ` (${st.camInfo.devicePath})` : ""}`
+        : st.camInfo.simulated
+          ? "Built-in Gate Simulator"
+          : st.camInfo.lastError || "Not connected";
+      const showDesktopSourceCard = !this.isNativeUnderlay;
       bodyHtml = `
+        ${
+          showDesktopSourceCard
+            ? `<div class="gc-side-card" style="max-width:640px;margin-bottom:12px;">
+                <div class="gc-card-head">
+                  <h3>Camera Source & LAN Bridge</h3>
+                  <button type="button" class="btn btn-sm" data-gc-act="scan-bridges" ${this.bridgeScanBusy ? "disabled" : ""}>
+                    ${this.bridgeScanBusy ? "Scanning…" : "Scan LAN / USB"}
+                  </button>
+                </div>
+                <div class="gc-kv-list">
+                  <div class="gc-kv-row">
+                    <span>Camera Input</span>
+                    <select class="input" style="width:230px;" data-gc-cfg="sourceMode">
+                      <option value="auto" ${srcMode === "auto" ? "selected" : ""}>Auto (USB / LAN Bridge)</option>
+                      <option value="usb" ${srcMode === "usb" ? "selected" : ""}>Local USB Camera (V4L2)</option>
+                      <option value="network" ${srcMode === "network" ? "selected" : ""}>Network Bridge (:5485)</option>
+                      <option value="sim" ${srcMode === "sim" ? "selected" : ""}>Simulated Camera</option>
+                    </select>
+                  </div>
+                  <div class="gc-kv-row">
+                    <span>Active Camera</span>
+                    <span class="mono" style="font-size:12px;color:var(--text-2);text-align:right;">
+                      ${esc(activeDevTxt)}${st.camInfo.globalShutter ? ` · Global Shutter` : ""}${st.camInfo.bridgeRttMs !== undefined ? ` · RTT ${st.camInfo.bridgeRttMs.toFixed(1)} ms` : ""}
+                    </span>
+                  </div>
+                  ${
+                    srcMode === "network" || srcMode === "auto"
+                      ? `<div class="gc-kv-row" style="gap:8px;flex-wrap:wrap;">
+                          <span>Bridge Host (:5485)</span>
+                          <div style="display:flex;gap:6px;align-items:center;">
+                            <input type="text" class="input mono" id="gc-bridge-ep-input" style="width:190px;"
+                                   placeholder="Auto (e.g. 10.0.0.63:5485)" value="${esc(st.camera.bridgeEndpoint || "")}" />
+                            <button type="button" class="btn btn-sm" data-gc-act="apply-bridge">Apply</button>
+                          </div>
+                        </div>`
+                      : ""
+                  }
+                  ${
+                    this.discoveredBridges.length > 0
+                      ? `<div class="gc-kv-row" style="flex-direction:column;align-items:flex-start;gap:6px;">
+                          <span style="font-size:12px;color:var(--text-3);">Discovered Network Camera Bridges</span>
+                          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                            ${this.discoveredBridges
+                              .map(
+                                (b) =>
+                                  `<button type="button" class="btn btn-sm mono" data-gc-pick-bridge="${esc(b.endpoint)}">
+                                    ${esc(b.hostname)} · ${esc(b.deviceName || "USB Camera")} (${esc(b.endpoint)})
+                                  </button>`
+                              )
+                              .join("")}
+                          </div>
+                        </div>`
+                      : ""
+                  }
+                  ${
+                    this.discoveredUsbCams.length > 0
+                      ? `<div class="gc-kv-row" style="flex-direction:column;align-items:flex-start;gap:6px;">
+                          <span style="font-size:12px;color:var(--text-3);">Local USB V4L2 Cameras</span>
+                          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                            ${this.discoveredUsbCams
+                              .map(
+                                (u) =>
+                                  `<button type="button" class="btn btn-sm mono" data-gc-pick-usb="${esc(u.path)}">
+                                    ${esc(u.card)} (${esc(u.path)}, ${u.maxFps} FPS)
+                                  </button>`
+                              )
+                              .join("")}
+                          </div>
+                        </div>`
+                      : ""
+                  }
+                </div>
+              </div>`
+            : ""
+        }
         <div class="gc-side-card" style="max-width:640px;">
           <div class="gc-card-head"><h3>Computer Vision Configuration</h3></div>
           <div class="gc-kv-list">
+            <div class="gc-kv-row">
+              <span>Shutter Exposure</span>
+              <select class="input mono" style="width:160px;" data-gc-cfg="shutterUs">
+                <option value="0" ${!st.camera.shutterUs ? "selected" : ""}>Auto Exposure</option>
+                <option value="2000" ${st.camera.shutterUs === 2000 ? "selected" : ""}>1/500 s (2.0 ms)</option>
+                <option value="1000" ${st.camera.shutterUs === 1000 ? "selected" : ""}>1/1000 s (1.0 ms)</option>
+                <option value="500" ${st.camera.shutterUs === 500 ? "selected" : ""}>1/2000 s (0.5 ms)</option>
+                <option value="250" ${st.camera.shutterUs === 250 ? "selected" : ""}>1/4000 s (0.25 ms)</option>
+              </select>
+            </div>
             <div class="gc-kv-row">
               <span>Background Subtractor</span>
               <select class="input" style="width:140px;" data-gc-cfg="motionModel">
@@ -1625,9 +1804,9 @@ export class GateCamView extends Component {
               <input type="range" min="8" max="36" step="2" value="${st.camera.sensitivity}" data-gc-cfg="sensitivity" />
             </div>
             <div class="gc-kv-row">
-              <span>Rolling-Shutter Row Compensation</span>
+              <span>${st.camInfo.globalShutter ? "Global Shutter Sensor (0.0 ms row skew)" : "Rolling-Shutter Row Compensation"}</span>
               <label class="switch">
-                <input type="checkbox" data-gc-cfg="rollingShutterComp" ${st.camera.rollingShutterComp ? "checked" : ""} />
+                <input type="checkbox" data-gc-cfg="rollingShutterComp" ${st.camera.rollingShutterComp && !st.camInfo.globalShutter ? "checked" : ""} ${st.camInfo.globalShutter ? "disabled" : ""} />
                 <span></span>
               </label>
             </div>
@@ -1701,6 +1880,38 @@ export class GateCamView extends Component {
       return;
     }
 
+    const shutterBtn = t.closest<HTMLElement>("[data-gc-shutter]");
+    if (shutterBtn && this.state) {
+      const next = { ...this.state.camera, shutterUs: Number(shutterBtn.dataset.gcShutter) };
+      this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/camera", "PUT", next);
+      this.render();
+      return;
+    }
+
+    const pickBridge = t.closest<HTMLElement>("[data-gc-pick-bridge]");
+    if (pickBridge && this.state) {
+      const next = {
+        ...this.state.camera,
+        sourceMode: "network",
+        bridgeEndpoint: pickBridge.dataset.gcPickBridge || "",
+      };
+      this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/camera", "PUT", next);
+      this.render();
+      return;
+    }
+
+    const pickUsb = t.closest<HTMLElement>("[data-gc-pick-usb]");
+    if (pickUsb && this.state) {
+      const next = {
+        ...this.state.camera,
+        sourceMode: "usb",
+        usbDevice: pickUsb.dataset.gcPickUsb || "",
+      };
+      this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/camera", "PUT", next);
+      this.render();
+      return;
+    }
+
     const focusBtn = t.closest<HTMLElement>("[data-gc-focus]");
     if (focusBtn && this.state) {
       const next = { ...this.state.camera, focusMode: focusBtn.dataset.gcFocus, focusLocked: true };
@@ -1758,6 +1969,18 @@ export class GateCamView extends Component {
     } else if (act === "clear-passes") {
       await this.apiJson("/v1/gatecam/passes:clear", "POST", {});
       await this.refreshState();
+    } else if (act === "scan-bridges") {
+      void this.scanHardwareSources();
+    } else if (act === "apply-bridge") {
+      const inp = this.el.querySelector<HTMLInputElement>("#gc-bridge-ep-input");
+      const ep = inp?.value.trim() || "";
+      const next = {
+        ...this.state.camera,
+        sourceMode: ep ? "network" : this.state.camera.sourceMode || "auto",
+        bridgeEndpoint: ep,
+      };
+      this.state = await this.apiJson<StateSnapshot>("/v1/gatecam/camera", "PUT", next);
+      this.render();
     } else if (act === "toggle-play" && this.inspectPass) {
       if (this.isPlaying) {
         this.stopPlayback(true);
@@ -1820,7 +2043,11 @@ export class GateCamView extends Component {
     }
     if (!this.state || !t.dataset.gcCfg) return;
     const next = { ...this.state.camera };
-    if (t.dataset.gcCfg === "motionModel") {
+    if (t.dataset.gcCfg === "sourceMode") {
+      next.sourceMode = t.value;
+    } else if (t.dataset.gcCfg === "shutterUs") {
+      next.shutterUs = Number(t.value);
+    } else if (t.dataset.gcCfg === "motionModel") {
       next.motionModel = t.value;
     } else if (t.dataset.gcCfg === "sensitivity") {
       next.sensitivity = Number(t.value);

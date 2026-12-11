@@ -127,6 +127,9 @@ func NewServer(cfg Config) *Server {
 		s.savePath = filepath.Join(cfg.DataDir, "gatecam-settings.json")
 		s.loadSettings()
 	}
+	if lc, ok := s.cam.(interface{ SetStreaming(bool) }); ok {
+		lc.SetStreaming(s.enabled)
+	}
 	if s.enabled {
 		_, _ = s.cam.Configure(s.camCfg)
 	}
@@ -169,6 +172,9 @@ func (s *Server) Close() {
 		close(s.stopCh)
 		if s.client != nil {
 			s.client.Close()
+		}
+		if cl, ok := s.cam.(interface{ Close() }); ok {
+			cl.Close()
 		}
 	})
 }
@@ -265,6 +271,9 @@ func (s *Server) SetEnabled(enabled bool) {
 	s.saveSettingsLocked()
 	s.mu.Unlock()
 
+	if lc, ok := s.cam.(interface{ SetStreaming(bool) }); ok {
+		lc.SetStreaming(enabled)
+	}
 	if enabled {
 		if s.cfg.SyncEngineNow != nil {
 			s.cfg.SyncEngineNow()
@@ -670,6 +679,7 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/gatecam/camera:focus", s.handlePostFocus)
 	mux.HandleFunc("PUT /v1/gatecam/link", s.handlePutLink)
 	mux.HandleFunc("POST /v1/gatecam/link:discover", s.handleDiscoverLink)
+	mux.HandleFunc("GET /v1/gatecam/bridges", s.handleDiscoverCamBridges)
 	mux.HandleFunc("GET /v1/gatecam/preview.jpg", s.handlePreviewJPEG)
 
 	mux.HandleFunc("GET /v1/gatecam/passes", s.handleListPasses)
@@ -690,6 +700,23 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 
 func (s *Server) handleGetState(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.buildStateSnapshot())
+}
+
+func (s *Server) handleDiscoverCamBridges(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 380*time.Millisecond)
+	defer cancel()
+	bridges := DiscoverCamBridges(ctx, DefaultCamBridgePort)
+	if bridges == nil {
+		bridges = []CamBridgeDevice{}
+	}
+	usbDevs := DiscoverV4L2Devices()
+	if usbDevs == nil {
+		usbDevs = []V4L2DeviceInfo{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"bridges":    bridges,
+		"usbDevices": usbDevs,
+	})
 }
 
 func (s *Server) handleGetEnabled(w http.ResponseWriter, _ *http.Request) {
