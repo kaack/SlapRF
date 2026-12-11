@@ -19,6 +19,7 @@ type DynamicCameraProvider struct {
 	cfg            CameraConfig
 	streaming      bool
 	lastBridgeScan time.Time
+	scanInFlight   bool
 	hasLANBridge   bool
 
 	simCam    *SimCameraProvider
@@ -68,20 +69,15 @@ func (d *DynamicCameraProvider) resolveDesiredKeyLocked() string {
 		if HasPreferredAutoUSBCamera() {
 			return "usb"
 		}
-		// 2. Next prefer an active or discovered LAN camera bridge (:5485, e.g. Beelink 200 FPS SBC)
-		// so a laptop's built-in 30/60 FPS lid webcam never hijacks "auto" mode when a bridge is online.
-		if strings.TrimSpace(d.cfg.BridgeEndpoint) != "" || d.netCam.Status().Active {
+		// 2. Next prefer a configured, active, or previously discovered LAN camera bridge (:5485)
+		// so a laptop's built-in 30/60 FPS lid webcam never hijacks "auto" mode on a transient Wi-Fi blip.
+		if strings.TrimSpace(d.cfg.BridgeEndpoint) != "" || d.netCam.HasEndpoint() || d.netCam.Status().Active || d.hasLANBridge {
 			return "network"
 		}
-		if d.streaming && time.Since(d.lastBridgeScan) > 3*time.Second {
+		if d.streaming && !d.scanInFlight && time.Since(d.lastBridgeScan) > 4*time.Second {
 			d.lastBridgeScan = time.Now()
-			ctx, cancel := context.WithTimeout(context.Background(), 550*time.Millisecond)
-			devs := DiscoverCamBridges(ctx, DefaultCamBridgePort)
-			cancel()
-			d.hasLANBridge = len(devs) > 0
-		}
-		if d.hasLANBridge {
-			return "network"
+			d.scanInFlight = true
+			go d.scanLANBridgeAsync()
 		}
 		// 3. If Simulation Mode is ON and no dedicated gate camera/bridge is present, use SimCameraProvider.
 		if d.isSimRunning != nil && d.isSimRunning() {
@@ -151,4 +147,18 @@ func (d *DynamicCameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 
 func (d *DynamicCameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]FrameObservation, error) {
 	return d.activeProvider().ExtractAndAnalyzeBurst(req)
+}
+
+func (d *DynamicCameraProvider) scanLANBridgeAsync() {
+	ctx, cancel := context.WithTimeout(context.Background(), 550*time.Millisecond)
+	devs := DiscoverCamBridges(ctx, DefaultCamBridgePort)
+	cancel()
+
+	d.mu.Lock()
+	d.scanInFlight = false
+	d.hasLANBridge = len(devs) > 0
+	if d.streaming {
+		_ = d.reconcileActiveLocked()
+	}
+	d.mu.Unlock()
 }

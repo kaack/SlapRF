@@ -593,6 +593,7 @@ type BridgeCameraProvider struct {
 	lastStatusPoll time.Time
 	lastPreview    []byte
 	lastPrevTs     int64
+	failCount      int
 
 	wakeCh   chan struct{}
 	stopCh   chan struct{}
@@ -604,7 +605,7 @@ func NewBridgeCameraProvider(initialCfg CameraConfig, startStreaming bool) *Brid
 	p := &BridgeCameraProvider{
 		bootTime: time.Now(),
 		httpClient: &http.Client{
-			Timeout: 1500 * time.Millisecond,
+			Timeout: 2500 * time.Millisecond,
 		},
 		extractCli: &http.Client{
 			Timeout: 12 * time.Second,
@@ -934,18 +935,21 @@ func (p *BridgeCameraProvider) syncLoop() {
 	}
 }
 
+func (p *BridgeCameraProvider) HasEndpoint() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.endpoint != ""
+}
+
 func (p *BridgeCameraProvider) probeClockAndStatus(ep string) {
-	// 1. Run 3 rapid Cristian min-RTT clock probes
+	// 1. Run up to 3 rapid Cristian min-RTT clock probes
+	okProbe := 0
 	for i := 0; i < 3; i++ {
 		t0 := p.localMonoNs()
 		resp, err := p.httpClient.Get("http://" + ep + "/v1/cambridge/clock")
 		t1 := p.localMonoNs()
 		if err != nil {
-			p.mu.Lock()
-			p.remoteStatus.Active = false
-			p.remoteStatus.LastError = fmt.Sprintf("bridge %s unreachable", ep)
-			p.mu.Unlock()
-			return
+			continue
 		}
 		var payload struct {
 			SensorClockNs int64 `json:"sensorClockNs"`
@@ -962,6 +966,17 @@ func (p *BridgeCameraProvider) probeClockAndStatus(ep string) {
 		midLocal := t0 + rtt/2
 		off := payload.SensorClockNs - midLocal
 		p.recordClockSample(rtt, off)
+		okProbe++
+	}
+	if okProbe == 0 {
+		p.mu.Lock()
+		p.failCount++
+		if p.failCount >= 3 {
+			p.remoteStatus.Active = false
+			p.remoteStatus.LastError = fmt.Sprintf("bridge %s unreachable", ep)
+		}
+		p.mu.Unlock()
+		return
 	}
 
 	// 2. Fetch remote CameraStatus
@@ -976,6 +991,7 @@ func (p *BridgeCameraProvider) probeClockAndStatus(ep string) {
 	}
 	if json.NewDecoder(resp.Body).Decode(&stResp) == nil {
 		p.mu.Lock()
+		p.failCount = 0
 		if stResp.Hostname != "" {
 			p.remoteHost = stResp.Hostname
 		}
