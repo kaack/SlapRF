@@ -723,7 +723,7 @@ func bleOpenPortContext(
 		if attempt == 0 {
 			report("Waiting for Bluetooth LE connection…")
 		} else {
-			if runtime.GOOS == "linux" && attempt%2 == 1 {
+			if (runtime.GOOS == "linux" || runtime.GOOS == "windows") && attempt%2 == 1 {
 				report(fmt.Sprintf("Retrying Bluetooth connection (attempt %d of %d) · scanning…", attempt+1, maxAttempts))
 				refreshSince := time.Now()
 				h.mu.Lock()
@@ -748,8 +748,12 @@ func bleOpenPortContext(
 					seen = refreshed
 				}
 				h.stopScan()
-				ensureBLEDiscoveryStopped(adapterID)
-				if !sleepWithContext(ctx, 750*time.Millisecond) {
+				settleWait := 250 * time.Millisecond
+				if runtime.GOOS == "linux" {
+					ensureBLEDiscoveryStopped(adapterID)
+					settleWait = 750 * time.Millisecond
+				}
+				if !sleepWithContext(ctx, settleWait) {
 					return nil, slaprf.ErrConnectCancelled
 				}
 			} else {
@@ -773,6 +777,7 @@ func bleOpenPortContext(
 		}
 		dev, err := h.adapter.Connect(seen.addr, bluetooth.ConnectionParams{
 			ConnectionTimeout: bluetooth.NewDuration(bleConnectTimeout),
+			Priority:          bluetooth.ConnectionPriorityThroughput,
 		})
 		close(attemptDone)
 		if ctx.Err() != nil {
