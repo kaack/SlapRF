@@ -177,10 +177,12 @@ type V4L2CameraProvider struct {
 	skewNs     int64
 	lastErr    string
 
-	ring       [avfRingCapacity]avfRingSlot
-	ringHead   int
-	ringFilled int
-	newestTsNs int64
+	ring        [avfRingCapacity]avfRingSlot
+	ringHead    int
+	ringFilled  int
+	newestTsNs  int64
+	lastPreview []byte
+	lastPrevTs  int64
 
 	wakeCh   chan struct{}
 	stopCh   chan struct{}
@@ -227,6 +229,10 @@ func (p *V4L2CameraProvider) SetStreaming(active bool) {
 	p.mu.Lock()
 	changed := p.streaming != active
 	p.streaming = active
+	if !active {
+		p.lastPreview = nil
+		p.lastPrevTs = 0
+	}
 	p.mu.Unlock()
 	if changed {
 		p.signalWake()
@@ -265,6 +271,8 @@ func (p *V4L2CameraProvider) ingestRawFrame(raw []byte, tsNs int64, width, heigh
 	slot := &p.ring[p.ringHead]
 	slot.jpeg = appendMJPGWithHuffman(slot.jpeg, raw)
 	slot.sensorTsNs = tsNs
+	p.lastPreview = append(p.lastPreview[:0], slot.jpeg...)
+	p.lastPrevTs = tsNs
 	expUs := p.exposureUs
 	if expUs <= 0 {
 		expUs = 1000
@@ -381,6 +389,11 @@ func (p *V4L2CameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.ringFilled == 0 {
+		if p.streaming && len(p.lastPreview) > 0 {
+			out := make([]byte, len(p.lastPreview))
+			copy(out, p.lastPreview)
+			return out, p.lastPrevTs, nil
+		}
 		errMsg := p.lastErr
 		if errMsg == "" {
 			errMsg = "waiting for first AVFoundation camera frame"
@@ -528,6 +541,17 @@ func (p *V4L2CameraProvider) runAVFSession(initialCfg CameraConfig) error {
 	cUID := C.CString(chosenDev.Path)
 	defer C.free(unsafe.Pointer(cUID))
 
+	skew := int64(6_000_000)
+	if chosenDev.GlobalShutter {
+		skew = 0
+	}
+	p.mu.Lock()
+	p.devInfo = chosenDev
+	p.skewNs = skew
+	p.ringHead = 0
+	p.ringFilled = 0
+	p.mu.Unlock()
+
 	var actualW, actualH, appliedExpUs C.int
 	var cErr *C.char
 	sess := C.slaprf_avf_start_session(
@@ -552,22 +576,15 @@ func (p *V4L2CameraProvider) runAVFSession(initialCfg CameraConfig) error {
 	}
 	defer C.slaprf_avf_stop_session(sess)
 
-	skew := int64(6_000_000)
-	if chosenDev.GlobalShutter {
-		skew = 0
-	}
-
 	p.mu.Lock()
-	p.devInfo = chosenDev
 	p.captureW = int(actualW)
 	p.captureH = int(actualH)
-	p.actualFPS = float64(mode.FPS)
+	if p.ringFilled < 4 {
+		p.actualFPS = float64(mode.FPS)
+	}
 	p.exposureUs = int(appliedExpUs)
-	p.skewNs = skew
 	p.active = true
 	p.lastErr = ""
-	p.ringHead = 0
-	p.ringFilled = 0
 	p.mu.Unlock()
 
 	appliedFPS := initialCfg.TargetFPS

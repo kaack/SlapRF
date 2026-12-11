@@ -591,6 +591,8 @@ type BridgeCameraProvider struct {
 	minRTTNs       int64
 	samples        []clockSyncSample
 	lastStatusPoll time.Time
+	lastPreview    []byte
+	lastPrevTs     int64
 
 	wakeCh   chan struct{}
 	stopCh   chan struct{}
@@ -645,6 +647,10 @@ func (p *BridgeCameraProvider) SetStreaming(active bool) {
 	p.mu.Lock()
 	changed := p.streaming != active
 	p.streaming = active
+	if !active {
+		p.lastPreview = nil
+		p.lastPrevTs = 0
+	}
 	ep := p.endpoint
 	p.mu.Unlock()
 
@@ -765,25 +771,46 @@ func (p *BridgeCameraProvider) TriggerFocusLock(_, _ float64) error {
 func (p *BridgeCameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 	p.mu.RLock()
 	ep := p.endpoint
+	streaming := p.streaming
+	cached := append([]byte(nil), p.lastPreview...)
+	cachedTs := p.lastPrevTs
 	p.mu.RUnlock()
 	if ep == "" {
+		if streaming && len(cached) > 0 {
+			return cached, cachedTs, nil
+		}
 		return nil, 0, errors.New("no network camera bridge connected")
 	}
 	resp, err := p.httpClient.Get("http://" + ep + "/v1/cambridge/preview.jpg")
 	if err != nil {
+		if streaming && len(cached) > 0 {
+			return cached, cachedTs, nil
+		}
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		if streaming && len(cached) > 0 {
+			return cached, cachedTs, nil
+		}
 		return nil, 0, fmt.Errorf("bridge preview HTTP %d", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
+		if streaming && len(cached) > 0 {
+			return cached, cachedTs, nil
+		}
 		return nil, 0, err
 	}
 	tsNs, _ := strconv.ParseInt(resp.Header.Get("X-Sensor-Timestamp-Ns"), 10, 64)
 	if tsNs <= 0 {
 		tsNs = p.CurrentSensorClockNs()
+	}
+	if len(b) > 64 {
+		p.mu.Lock()
+		p.lastPreview = append(p.lastPreview[:0], b...)
+		p.lastPrevTs = tsNs
+		p.mu.Unlock()
 	}
 	return b, tsNs, nil
 }

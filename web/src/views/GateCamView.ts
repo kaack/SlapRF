@@ -228,6 +228,7 @@ export class GateCamView extends Component {
   private frameDecodeBusy = false;
   private pendingStageFrameIdx: number | null = null;
   private previewInFlight = false;
+  private lastPreviewBlobUrl = "";
   private discoveredBridges: DiscoveredCamBridge[] = [];
   private discoveredUsbCams: DiscoveredUsbCamera[] = [];
   private bridgeScanBusy = false;
@@ -311,6 +312,7 @@ export class GateCamView extends Component {
       window.clearInterval(this.previewPollTimer);
       this.previewPollTimer = null;
     }
+    this.revokePreviewBlobUrl();
     this.resizeObs?.disconnect();
     this.resizeObs = null;
     this.lastBoundsSig = "";
@@ -594,20 +596,61 @@ export class GateCamView extends Component {
       }
       this.previewInFlight = false;
       if (wantLive) {
+        void this.pollLivePreviewFrame();
         this.previewPollTimer = window.setInterval(() => {
-          if (this.previewInFlight) return;
-          const img = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
-          if (img) {
-            this.previewInFlight = true;
-            const clearBusy = () => {
-              this.previewInFlight = false;
-            };
-            img.onload = clearBusy;
-            img.onerror = clearBusy;
-            img.src = resolveBackendUrl(`/v1/gatecam/preview.jpg?t=${Date.now()}`);
-          }
+          void this.pollLivePreviewFrame();
         }, 85);
       }
+    }
+  }
+
+  private revokePreviewBlobUrl(): void {
+    if (this.lastPreviewBlobUrl) {
+      try {
+        URL.revokeObjectURL(this.lastPreviewBlobUrl);
+      } catch {
+        // Ignore
+      }
+      this.lastPreviewBlobUrl = "";
+    }
+  }
+
+  private async pollLivePreviewFrame(): Promise<void> {
+    if (this.previewInFlight || !this.isActive || this.subTab !== "live") return;
+    const img = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
+    if (!img) return;
+    this.previewInFlight = true;
+    try {
+      const res = await fetch(resolveBackendUrl(`/v1/gatecam/preview.jpg?t=${Date.now()}`), {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      if (blob.size < 64 || !this.isActive || this.subTab !== "live") return;
+      const nextUrl = URL.createObjectURL(blob);
+      await this.decodeImageUrl(nextUrl);
+      if (!this.isActive || this.subTab !== "live") {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      const prevUrl = this.lastPreviewBlobUrl;
+      this.lastPreviewBlobUrl = nextUrl;
+      const curImg = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
+      if (curImg) {
+        curImg.src = nextUrl;
+        curImg.style.opacity = "";
+      }
+      if (prevUrl && prevUrl !== nextUrl) {
+        try {
+          URL.revokeObjectURL(prevUrl);
+        } catch {
+          // Ignore
+        }
+      }
+    } catch {
+      // Keep last valid preview frame displayed on transient switch or network hiccup
+    } finally {
+      this.previewInFlight = false;
     }
   }
 
@@ -1576,7 +1619,7 @@ export class GateCamView extends Component {
             <div class="gc-vf-stage" id="gc-live-stage" data-gc-interactive="1" style="aspect-ratio:${fw} / ${fh}">
               ${
                 !this.isNativeUnderlay
-                  ? `<img class="gc-preview-img" data-gc-remote-preview src="${resolveBackendUrl(`/v1/gatecam/preview.jpg?t=${Date.now()}`)}" alt="Gate preview" />`
+                  ? `<img class="gc-preview-img" data-gc-remote-preview ${this.lastPreviewBlobUrl ? `src="${this.lastPreviewBlobUrl}"` : `style="opacity:0;"`} alt="" />`
                   : ""
               }
               <svg class="gc-overlay-svg" id="gc-live-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
