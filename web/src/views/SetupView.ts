@@ -124,7 +124,7 @@ export class SetupView extends Component {
     }
     const gcSec = this.el.querySelector<HTMLElement>('[data-slot="gatecam-section"]');
     if (gcSec) {
-      gcSec.style.display = caps.portable ? "" : "none";
+      gcSec.style.display = caps.portable && (caps.gatecamSupported ?? true) ? "" : "none";
     }
 
     this.el.querySelectorAll<HTMLElement>(".settings-section").forEach((sec) => {

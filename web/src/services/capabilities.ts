@@ -75,6 +75,7 @@ export interface RuntimeCapabilities {
   storageBackend: "bbolt" | "indexeddb";
   nativeEngine: boolean;
   nativeUsb: boolean;
+  gatecamSupported?: boolean;
   lanIPs: string[];
   laprfEmulator: boolean;
   laprfClient: boolean;
@@ -426,6 +427,7 @@ function buildBackendCaps(
     storageBackend: data.storageBackend === "bbolt" ? "bbolt" : "bbolt",
     nativeEngine: Boolean(data.nativeEngine ?? true),
     nativeUsb: Boolean(data.nativeUsb ?? true),
+    gatecamSupported: Boolean(data.gatecamSupported ?? data.nativeUsb ?? true),
     lanIPs: Array.isArray(data.lanIPs) ? data.lanIPs.filter((x): x is string => typeof x === "string") : [],
     laprfEmulator: Boolean(data.laprfEmulator ?? true),
     laprfClient: Boolean(data.laprfClient ?? true),

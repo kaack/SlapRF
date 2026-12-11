@@ -61,6 +61,7 @@ type CapabilitiesResponse struct {
 	StorageBackend      string   `json:"storageBackend"` // "bbolt"
 	NativeEngine        bool     `json:"nativeEngine"`
 	NativeUSB           bool     `json:"nativeUsb"`
+	GateCamSupported    bool     `json:"gatecamSupported"`
 	LanIPs              []string `json:"lanIPs"`
 	LaprfEmulator       bool     `json:"laprfEmulator"`
 	LaprfClient         bool     `json:"laprfClient"`
@@ -978,6 +979,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		StorageBackend:      "bbolt",
 		NativeEngine:        true,
 		NativeUSB:           !s.cfg.DisableUSB,
+		GateCamSupported:    runtime.GOOS == "linux" || runtime.GOOS == "darwin" || runtime.GOOS == "windows" || runtime.GOOS == "android",
 		LanIPs:              LanIPs(),
 		LaprfEmulator:       true,
 		LaprfClient:         true,

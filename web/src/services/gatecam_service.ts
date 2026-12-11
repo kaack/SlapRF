@@ -30,7 +30,10 @@ export class GateCamService {
   public get isSupported(): boolean {
     const caps = capabilitiesSnapshot();
     const bridge = getAndroidBridge();
-    return Boolean(caps.portable || (bridge && typeof bridge.isGateCamSupported === "function"));
+    if (bridge && typeof bridge.isGateCamSupported === "function") {
+      return Boolean(bridge.isGateCamSupported());
+    }
+    return Boolean(caps.portable && (caps.gatecamSupported ?? true));
   }
 
   public get snapshot(): GateCamEnableSnapshot {

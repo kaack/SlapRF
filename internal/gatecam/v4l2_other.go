@@ -1,4 +1,4 @@
-//go:build !(linux && !android && (amd64 || arm64)) && !(darwin && !ios && cgo)
+//go:build !(linux && !android && (amd64 || arm64)) && !(darwin && !ios && cgo) && !(windows && (amd64 || arm64))
 
 package gatecam
 
