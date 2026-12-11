@@ -24,7 +24,7 @@ import (
 	"unsafe"
 )
 
-const avfRingCapacity = 900 // 4.5 s @ 200 FPS
+const avfRingCapacity = 640 // 3.2 s @ 200 FPS (~220 MB lazy-allocated 640x360 NV12 slots, zero 200 Hz JPEG encoding)
 
 type avfMode struct {
 	Width  int  `json:"w"`
@@ -50,8 +50,22 @@ var (
 	avfRegistry sync.Map // int -> *V4L2CameraProvider
 )
 
-//export slaprfAVFOnFrame
-func slaprfAVFOnFrame(cbID C.int, data unsafe.Pointer, length C.int, sensorTsNs C.int64_t, width C.int, height C.int) {
+//export slaprfAVFOnNV12Frame
+func slaprfAVFOnNV12Frame(cbID C.int, data unsafe.Pointer, length C.int, sensorTsNs C.int64_t, capW C.int, capH C.int, ringW C.int, ringH C.int) {
+	if data == nil || length <= 0 {
+		return
+	}
+	v, ok := avfRegistry.Load(int(cbID))
+	if !ok {
+		return
+	}
+	prov := v.(*V4L2CameraProvider)
+	raw := unsafe.Slice((*byte)(data), int(length))
+	prov.ingestNV12Frame(raw, int64(sensorTsNs), int(capW), int(capH), int(ringW), int(ringH))
+}
+
+//export slaprfAVFOnMJPGFrame
+func slaprfAVFOnMJPGFrame(cbID C.int, data unsafe.Pointer, length C.int, sensorTsNs C.int64_t, capW C.int, capH C.int) {
 	if data == nil || length <= 128 {
 		return
 	}
@@ -61,11 +75,24 @@ func slaprfAVFOnFrame(cbID C.int, data unsafe.Pointer, length C.int, sensorTsNs 
 	}
 	prov := v.(*V4L2CameraProvider)
 	raw := unsafe.Slice((*byte)(data), int(length))
-	prov.ingestRawFrame(raw, int64(sensorTsNs), int(width), int(height))
+	prov.ingestMJPGFrame(raw, int64(sensorTsNs), int(capW), int(capH))
 }
 
-// DiscoverV4L2Devices enumerates connected macOS video capture cameras via `AVFoundation`,
-// sorted with external / high-speed Global Shutter USB cameras first.
+func encodeNV12ToJPEG(nv12 []byte, w, h int) []byte {
+	if len(nv12) < w*h*3/2 || w <= 0 || h <= 0 {
+		return nil
+	}
+	var cPtr *C.uint8_t
+	n := C.slaprf_avf_encode_nv12_jpeg((*C.uint8_t)(unsafe.Pointer(&nv12[0])), C.int(w), C.int(h), C.int(78), &cPtr)
+	if n <= 0 || cPtr == nil {
+		return nil
+	}
+	defer C.free(unsafe.Pointer(cPtr))
+	return C.GoBytes(unsafe.Pointer(cPtr), n)
+}
+
+// DiscoverV4L2Devices enumerates connected macOS video capture cameras via `AVCaptureDeviceDiscoverySession`,
+// including external UVC USB cameras (sorted with Global Shutter / high-FPS external cameras first).
 func DiscoverV4L2Devices() []V4L2DeviceInfo {
 	cStr := C.slaprf_avf_discover_json()
 	if cStr == nil {
@@ -135,13 +162,10 @@ func DiscoverV4L2Devices() []V4L2DeviceInfo {
 	return out
 }
 
-// HasLocalV4L2Camera reports whether at least one macOS video capture device is available.
 func HasLocalV4L2Camera() bool {
 	return len(DiscoverV4L2Devices()) > 0
 }
 
-// HasPreferredAutoUSBCamera reports whether an external USB or high-speed (>= 100 FPS) camera
-// is plugged into this Mac (excluding the built-in 30/60 FPS FaceTime lid camera).
 func HasPreferredAutoUSBCamera() bool {
 	for _, d := range DiscoverV4L2Devices() {
 		if d.GlobalShutter || d.External || d.MaxFPS >= 100 {
@@ -152,6 +176,9 @@ func HasPreferredAutoUSBCamera() bool {
 }
 
 type avfRingSlot struct {
+	nv12       []byte
+	ringW      int
+	ringH      int
 	jpeg       []byte
 	sensorTsNs int64
 	exposureNs int64
@@ -160,22 +187,21 @@ type avfRingSlot struct {
 	height     int
 }
 
-// V4L2CameraProvider implements macOS `AVFoundation` + `IOKit` UVC high-speed USB capture
-// using the exact same exported Go type and constructor as Linux so callers remain OS-agnostic.
+// V4L2CameraProvider implements macOS `AVFoundation` + `IOKit` UVC high-speed USB capture.
 type V4L2CameraProvider struct {
 	cbID int
 
-	mu         sync.RWMutex
-	cfg        CameraConfig
-	streaming  bool
-	active     bool
-	devInfo    V4L2DeviceInfo
-	captureW   int
-	captureH   int
-	actualFPS  float64
-	exposureUs int
-	skewNs     int64
-	lastErr    string
+	mu          sync.RWMutex
+	cfg         CameraConfig
+	streaming   bool
+	active      bool
+	devInfo     V4L2DeviceInfo
+	captureW    int
+	captureH    int
+	actualFPS   float64
+	exposureUs  int
+	skewNs      int64
+	lastErr     string
 
 	ring        [avfRingCapacity]avfRingSlot
 	ringHead    int
@@ -254,22 +280,52 @@ func (p *V4L2CameraProvider) CurrentSensorClockNs() int64 {
 	return time.Now().UnixNano()
 }
 
-func (p *V4L2CameraProvider) ingestRawFrame(raw []byte, tsNs int64, width, height int) {
+func (p *V4L2CameraProvider) ingestNV12Frame(raw []byte, tsNs int64, capW, capH, ringW, ringH int) {
+	if len(raw) < ringW*ringH*3/2 {
+		return
+	}
+	if tsNs <= 0 {
+		tsNs = p.CurrentSensorClockNs()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if capW > 0 && capH > 0 {
+		p.captureW = capW
+		p.captureH = capH
+	}
+	slot := &p.ring[p.ringHead]
+	slot.nv12 = append(slot.nv12[:0], raw...)
+	slot.ringW = ringW
+	slot.ringH = ringH
+	slot.jpeg = slot.jpeg[:0]
+	slot.sensorTsNs = tsNs
+	expUs := p.exposureUs
+	if expUs <= 0 {
+		expUs = 1000
+	}
+	slot.exposureNs = int64(expUs) * 1000
+	slot.skewNs = p.skewNs
+	slot.width = p.captureW
+	slot.height = p.captureH
+	p.advanceRingLocked(tsNs)
+}
+
+func (p *V4L2CameraProvider) ingestMJPGFrame(raw []byte, tsNs int64, capW, capH int) {
 	if len(raw) < 128 || raw[0] != 0xFF || raw[1] != 0xD8 {
 		return
 	}
 	if tsNs <= 0 {
 		tsNs = p.CurrentSensorClockNs()
 	}
-
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if width > 0 && height > 0 {
-		p.captureW = width
-		p.captureH = height
+	if capW > 0 && capH > 0 {
+		p.captureW = capW
+		p.captureH = capH
 	}
 	slot := &p.ring[p.ringHead]
 	slot.jpeg = appendMJPGWithHuffman(slot.jpeg, raw)
+	slot.nv12 = slot.nv12[:0]
 	slot.sensorTsNs = tsNs
 	p.lastPreview = append(p.lastPreview[:0], slot.jpeg...)
 	p.lastPrevTs = tsNs
@@ -281,7 +337,10 @@ func (p *V4L2CameraProvider) ingestRawFrame(raw []byte, tsNs int64, width, heigh
 	slot.skewNs = p.skewNs
 	slot.width = p.captureW
 	slot.height = p.captureH
+	p.advanceRingLocked(tsNs)
+}
 
+func (p *V4L2CameraProvider) advanceRingLocked(tsNs int64) {
 	curIdx := p.ringHead
 	p.ringHead = (p.ringHead + 1) % avfRingCapacity
 	if p.ringFilled < avfRingCapacity {
@@ -370,10 +429,19 @@ func (p *V4L2CameraProvider) Configure(cfg CameraConfig) (CameraStatus, error) {
 	p.mu.Unlock()
 	p.signalWake()
 
-	deadline := time.Now().Add(260 * time.Millisecond)
+	deadline := time.Now().Add(900 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		st := p.Status()
-		if !streaming || (st.Active && math.Abs(st.ActualFPS-float64(cfg.TargetFPS)) < 25) {
+		wantDev := strings.TrimSpace(cfg.USBDevice)
+		devMatches := wantDev == "" || st.DevicePath == wantDev
+		expectFPS := float64(cfg.TargetFPS)
+		if len(st.SupportedFPS) > 0 {
+			maxSup := float64(st.SupportedFPS[len(st.SupportedFPS)-1])
+			if expectFPS > maxSup {
+				expectFPS = maxSup
+			}
+		}
+		if !streaming || (st.Active && devMatches && math.Abs(st.ActualFPS-expectFPS) < 35) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -387,24 +455,44 @@ func (p *V4L2CameraProvider) TriggerFocusLock(_, _ float64) error {
 
 func (p *V4L2CameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 	p.mu.RLock()
-	defer p.mu.RUnlock()
 	if p.ringFilled == 0 {
 		if p.streaming && len(p.lastPreview) > 0 {
 			out := make([]byte, len(p.lastPreview))
 			copy(out, p.lastPreview)
-			return out, p.lastPrevTs, nil
+			ts := p.lastPrevTs
+			p.mu.RUnlock()
+			return out, ts, nil
 		}
 		errMsg := p.lastErr
+		p.mu.RUnlock()
 		if errMsg == "" {
 			errMsg = "waiting for first AVFoundation camera frame"
 		}
 		return nil, 0, errors.New(errMsg)
 	}
 	latestIdx := (p.ringHead - 1 + avfRingCapacity) % avfRingCapacity
-	slot := p.ring[latestIdx]
-	out := make([]byte, len(slot.jpeg))
-	copy(out, slot.jpeg)
-	return out, slot.sensorTsNs, nil
+	slot := &p.ring[latestIdx]
+	ts := slot.sensorTsNs
+	if len(slot.jpeg) > 0 {
+		out := make([]byte, len(slot.jpeg))
+		copy(out, slot.jpeg)
+		p.mu.RUnlock()
+		return out, ts, nil
+	}
+	nv12 := make([]byte, len(slot.nv12))
+	copy(nv12, slot.nv12)
+	rw, rh := slot.ringW, slot.ringH
+	p.mu.RUnlock()
+
+	jpg := encodeNV12ToJPEG(nv12, rw, rh)
+	if len(jpg) == 0 {
+		return nil, 0, errors.New("failed to encode NV12 preview JPEG")
+	}
+	p.mu.Lock()
+	p.lastPreview = append(p.lastPreview[:0], jpg...)
+	p.lastPrevTs = ts
+	p.mu.Unlock()
+	return jpg, ts, nil
 }
 
 func (p *V4L2CameraProvider) ExtractAndAnalyzeBurst(req LookbackRequest) ([]FrameObservation, error) {
@@ -428,19 +516,29 @@ func (p *V4L2CameraProvider) sliceRingFrames(startNs, endNs int64) []CapturedMJP
 	for i := 0; i < filled; i++ {
 		idx := (startIdx + i) % avfRingCapacity
 		slot := &p.ring[idx]
-		if slot.sensorTsNs < startNs || slot.sensorTsNs > endNs || len(slot.jpeg) == 0 {
+		if slot.sensorTsNs < startNs || slot.sensorTsNs > endNs || (len(slot.jpeg) == 0 && len(slot.nv12) == 0) {
 			continue
 		}
-		cp := make([]byte, len(slot.jpeg))
-		copy(cp, slot.jpeg)
-		out = append(out, CapturedMJPGFrame{
-			JPEG:                 cp,
+		item := CapturedMJPGFrame{
 			SensorTimestampNs:    slot.sensorTsNs,
 			ExposureTimeNs:       slot.exposureNs,
 			RollingShutterSkewNs: slot.skewNs,
 			CaptureWidth:         slot.width,
 			CaptureHeight:        slot.height,
-		})
+		}
+		if len(slot.nv12) > 0 {
+			cp := make([]byte, len(slot.nv12))
+			copy(cp, slot.nv12)
+			item.NV12 = cp
+			item.NV12Width = slot.ringW
+			item.NV12Height = slot.ringH
+			item.EncodeNV12JPEG = encodeNV12ToJPEG
+		} else {
+			cp := make([]byte, len(slot.jpeg))
+			copy(cp, slot.jpeg)
+			item.JPEG = cp
+		}
+		out = append(out, item)
 	}
 	p.mu.RUnlock()
 
@@ -546,6 +644,10 @@ func (p *V4L2CameraProvider) runAVFSession(initialCfg CameraConfig) error {
 		skew = 0
 	}
 	p.mu.Lock()
+	if p.devInfo.Path != "" && p.devInfo.Path != chosenDev.Path {
+		p.lastPreview = nil
+		p.lastPrevTs = 0
+	}
 	p.devInfo = chosenDev
 	p.skewNs = skew
 	p.ringHead = 0
@@ -559,7 +661,7 @@ func (p *V4L2CameraProvider) runAVFSession(initialCfg CameraConfig) error {
 		cUID,
 		C.int(mode.Width),
 		C.int(mode.Height),
-		C.int(initialCfg.TargetFPS),
+		C.int(mode.FPS),
 		C.int(initialCfg.ShutterUs),
 		&actualW,
 		&actualH,
@@ -603,12 +705,21 @@ func (p *V4L2CameraProvider) runAVFSession(initialCfg CameraConfig) error {
 				return nil
 			}
 			wantDev := strings.TrimSpace(nextCfg.USBDevice)
-			if nextCfg.TargetFPS != appliedFPS || (wantDev != "" && wantDev != chosenDev.Path) {
+			// Re-evaluate if explicit device changed, or in auto-USB mode if a higher-priority USB camera was plugged in!
+			if wantDev != "" && wantDev != chosenDev.Path {
+				return nil
+			}
+			if wantDev == "" {
+				if freshDevs := DiscoverV4L2Devices(); len(freshDevs) > 0 && freshDevs[0].Path != chosenDev.Path {
+					return nil
+				}
+			}
+			if nextCfg.TargetFPS != appliedFPS {
 				return nil
 			}
 			if nextCfg.ShutterUs != appliedShutter {
 				appliedShutter = nextCfg.ShutterUs
-				exp := int(C.slaprf_avf_update_shutter(sess, C.int(appliedShutter), 0))
+				exp := int(C.slaprf_avf_update_shutter(sess, C.int(appliedShutter)))
 				p.mu.Lock()
 				p.exposureUs = exp
 				p.mu.Unlock()

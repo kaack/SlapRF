@@ -11,10 +11,14 @@ import (
 	"sync"
 )
 
-// CapturedMJPGFrame holds one raw MJPG frame and its kernel/hardware sensor capture metadata
-// sliced from a circular ring buffer for retrospective crossing analysis.
+// CapturedMJPGFrame holds one raw MJPG (or pre-decoded 640xH NV12) frame and its kernel/hardware
+// sensor capture metadata sliced from a circular ring buffer for retrospective crossing analysis.
 type CapturedMJPGFrame struct {
 	JPEG                 []byte
+	NV12                 []byte // Optional bi-planar Y + UV (macOS AVFoundation 420f zero-decode fast path)
+	NV12Width            int
+	NV12Height           int
+	EncodeNV12JPEG       func(nv12 []byte, w, h int) []byte
 	SensorTimestampNs    int64
 	ExposureTimeNs       int64
 	RollingShutterSkewNs int64
@@ -86,8 +90,15 @@ func AnalyzeMJPGBurst(rawFrames []CapturedMJPGFrame, req LookbackRequest) ([]Fra
 				if i >= n {
 					return
 				}
-				luma, err := decodeJPEGToLumaGrid(rawFrames[i].JPEG, gridW, gridH)
-				if err == nil {
+				var luma []uint8
+				var err error
+				rf := &rawFrames[i]
+				if len(rf.NV12) >= rf.NV12Width*rf.NV12Height && rf.NV12Width > 0 && rf.NV12Height > 0 {
+					luma = downsampleLumaPlane(rf.NV12[:rf.NV12Width*rf.NV12Height], rf.NV12Width, rf.NV12Height, gridW, gridH)
+				} else {
+					luma, err = decodeJPEGToLumaGrid(rf.JPEG, gridW, gridH)
+				}
+				if err == nil && len(luma) == pixels {
 					lumas[i] = luma
 				}
 			}
@@ -272,6 +283,10 @@ func AnalyzeMJPGBurst(rawFrames []CapturedMJPGFrame, req LookbackRequest) ([]Fra
 	for k := keepStart; k <= keepEnd; k++ {
 		outIdx := k - keepStart
 		src := validFrames[k]
+		jpgBytes := src.JPEG
+		if len(jpgBytes) == 0 && len(src.NV12) > 0 && src.EncodeNV12JPEG != nil {
+			jpgBytes = src.EncodeNV12JPEG(src.NV12, src.NV12Width, src.NV12Height)
+		}
 		obs := FrameObservation{
 			Index:                outIdx,
 			SensorTimestampNs:    src.SensorTimestampNs,
@@ -279,7 +294,7 @@ func AnalyzeMJPGBurst(rawFrames []CapturedMJPGFrame, req LookbackRequest) ([]Fra
 			RollingShutterSkewNs: src.RollingShutterSkewNs,
 			FrameWidth:           refW,
 			FrameHeight:          refH,
-			JPEG:                 src.JPEG,
+			JPEG:                 jpgBytes,
 		}
 		if len(fgMasks[k]) == pixels {
 			obs.MaskJPEG = encodeGrayMaskJPEG(fgMasks[k], gridW, gridH)
@@ -314,6 +329,42 @@ func AnalyzeMJPGBurst(rawFrames []CapturedMJPGFrame, req LookbackRequest) ([]Fra
 	}
 
 	return out, nil
+}
+
+func downsampleLumaPlane(yPlane []uint8, srcW, srcH, dstW, dstH int) []uint8 {
+	out := make([]uint8, dstW*dstH)
+	for dy := 0; dy < dstH; dy++ {
+		sy0 := dy * srcH / dstH
+		sy1 := (dy + 1) * srcH / dstH
+		if sy1 <= sy0 {
+			sy1 = sy0 + 1
+		}
+		if sy1-sy0 > 4 {
+			sy1 = sy0 + 4
+		}
+		rowOff := dy * dstW
+		for dx := 0; dx < dstW; dx++ {
+			sx0 := dx * srcW / dstW
+			sx1 := (dx + 1) * srcW / dstW
+			if sx1 <= sx0 {
+				sx1 = sx0 + 1
+			}
+			if sx1-sx0 > 4 {
+				sx1 = sx0 + 4
+			}
+			sum := 0
+			cnt := 0
+			for sy := sy0; sy < sy1; sy++ {
+				base := sy * srcW
+				for sx := sx0; sx < sx1; sx++ {
+					sum += int(yPlane[base+sx])
+					cnt++
+				}
+			}
+			out[rowOff+dx] = uint8((sum + cnt/2) / cnt)
+		}
+	}
+	return out
 }
 
 func decodeJPEGToLumaGrid(jpg []byte, dstW, dstH int) ([]uint8, error) {

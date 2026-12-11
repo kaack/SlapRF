@@ -78,7 +78,9 @@ interface DiscoveredUsbCamera {
   path: string;
   card: string;
   globalShutter: boolean;
+  external?: boolean;
   maxFps: number;
+  supportedFps?: number[];
 }
 
 interface SyncStatus {
@@ -232,6 +234,7 @@ export class GateCamView extends Component {
   private discoveredBridges: DiscoveredCamBridge[] = [];
   private discoveredUsbCams: DiscoveredUsbCamera[] = [];
   private bridgeScanBusy = false;
+  private showCustomBridgeInput = false;
 
   // Horizontal swipe across GateCam sub-tabs ("live" | "passes" | "review" | "stats" | "settings")
   private swipeId: number | null = null;
@@ -297,6 +300,9 @@ export class GateCamView extends Component {
     this.isActive = true;
     this.lastBoundsSig = "";
     void this.refreshState();
+    if (!this.isNativeUnderlay) {
+      void this.scanHardwareSources();
+    }
     this.connectWS();
     this.syncPreviewPollingAndUnderlay();
     this.scheduleNativeBoundsSettle();
@@ -1740,8 +1746,64 @@ export class GateCamView extends Component {
       `;
     } else if (this.subTab === "settings") {
       const srcMode = st.camera.sourceMode || "auto";
+      const curUsbPath = st.camera.usbDevice || st.camInfo.devicePath || "";
+      const curBridgeEp = st.camera.bridgeEndpoint || (srcMode === "network" ? st.camInfo.devicePath || "" : "");
+
+      let selectedChoice = "auto";
+      if (srcMode === "sim") {
+        selectedChoice = "sim";
+      } else if (srcMode === "usb") {
+        const matchUsb =
+          this.discoveredUsbCams.find((u) => u.path === curUsbPath) ?? this.discoveredUsbCams[0];
+        selectedChoice = matchUsb ? `usb:${matchUsb.path}` : curUsbPath ? `usb:${curUsbPath}` : "auto";
+      } else if (srcMode === "network") {
+        if (this.showCustomBridgeInput) {
+          selectedChoice = "network_custom";
+        } else {
+          const matchBridge = this.discoveredBridges.find((b) => b.endpoint === curBridgeEp);
+          if (matchBridge) {
+            selectedChoice = `network:${matchBridge.endpoint}`;
+          } else if (curBridgeEp) {
+            selectedChoice = `network:${curBridgeEp}`;
+          } else {
+            selectedChoice = "network_custom";
+          }
+        }
+      }
+
+      const usbOptionsHtml = this.discoveredUsbCams
+        .map((u) => {
+          const val = `usb:${u.path}`;
+          const prefix = u.external || u.globalShutter ? "USB" : "Built-in";
+          const label = `${prefix} · ${u.card} (${u.maxFps} FPS)`;
+          return `<option value="${esc(val)}" ${selectedChoice === val ? "selected" : ""}>${esc(label)}</option>`;
+        })
+        .join("");
+
+      const hasCurUsbInList = this.discoveredUsbCams.some((u) => `usb:${u.path}` === selectedChoice);
+      const fallbackUsbOptionHtml =
+        selectedChoice.startsWith("usb:") && !hasCurUsbInList
+          ? `<option value="${esc(selectedChoice)}" selected>${esc(st.camInfo.deviceName || curUsbPath)}</option>`
+          : "";
+
+      const bridgeOptionsHtml = this.discoveredBridges
+        .map((b) => {
+          const val = `network:${b.endpoint}`;
+          const label = `LAN · ${b.hostname} · ${b.deviceName || "Camera Bridge"} (${b.endpoint})`;
+          return `<option value="${esc(val)}" ${selectedChoice === val ? "selected" : ""}>${esc(label)}</option>`;
+        })
+        .join("");
+
+      const hasCurBridgeInList = this.discoveredBridges.some(
+        (b) => `network:${b.endpoint}` === selectedChoice
+      );
+      const fallbackBridgeOptionHtml =
+        selectedChoice.startsWith("network:") && !hasCurBridgeInList
+          ? `<option value="${esc(selectedChoice)}" selected>LAN · ${esc(curBridgeEp)}</option>`
+          : "";
+
       const activeDevTxt = st.camInfo.deviceName
-        ? `${st.camInfo.deviceName}${st.camInfo.devicePath ? ` (${st.camInfo.devicePath})` : ""}`
+        ? `${st.camInfo.deviceName}${st.camInfo.sourceMode === "network" && st.camInfo.devicePath ? ` (${st.camInfo.devicePath})` : ""}`
         : st.camInfo.simulated
           ? "Built-in Gate Simulator"
           : st.camInfo.lastError || "Not connected";
@@ -1751,69 +1813,38 @@ export class GateCamView extends Component {
           showDesktopSourceCard
             ? `<div class="gc-side-card" style="max-width:640px;margin-bottom:12px;">
                 <div class="gc-card-head">
-                  <h3>Camera Source & LAN Bridge</h3>
+                  <h3>Camera Selection</h3>
                   <button type="button" class="btn btn-sm" data-gc-act="scan-bridges" ${this.bridgeScanBusy ? "disabled" : ""}>
-                    ${this.bridgeScanBusy ? "Scanning…" : "Scan LAN / USB"}
+                    ${this.bridgeScanBusy ? "Refreshing…" : "Refresh"}
                   </button>
                 </div>
                 <div class="gc-kv-list">
-                  <div class="gc-kv-row">
-                    <span>Camera Input</span>
-                    <select class="input" style="width:230px;" data-gc-cfg="sourceMode">
-                      <option value="auto" ${srcMode === "auto" ? "selected" : ""}>Auto (USB / LAN Bridge)</option>
-                      <option value="usb" ${srcMode === "usb" ? "selected" : ""}>Local USB Camera</option>
-                      <option value="network" ${srcMode === "network" ? "selected" : ""}>Network Bridge (:5485)</option>
-                      <option value="sim" ${srcMode === "sim" ? "selected" : ""}>Simulated Camera</option>
+                  <div class="gc-kv-row" style="gap:10px;flex-wrap:wrap;">
+                    <span>Camera</span>
+                    <select class="input" style="min-width:260px;max-width:100%;flex:1;" data-gc-cfg="cameraChoice">
+                      <option value="auto" ${selectedChoice === "auto" ? "selected" : ""}>Auto (Best High-Speed Camera)</option>
+                      ${usbOptionsHtml}
+                      ${fallbackUsbOptionHtml}
+                      ${bridgeOptionsHtml}
+                      ${fallbackBridgeOptionHtml}
+                      <option value="network_custom" ${selectedChoice === "network_custom" ? "selected" : ""}>Network Bridge (Manual IP…)</option>
+                      <option value="sim" ${selectedChoice === "sim" ? "selected" : ""}>Simulated Camera</option>
                     </select>
                   </div>
                   <div class="gc-kv-row">
-                    <span>Active Camera</span>
+                    <span>Active Stream</span>
                     <span class="mono" style="font-size:12px;color:var(--text-2);text-align:right;">
                       ${esc(activeDevTxt)}${st.camInfo.globalShutter ? ` · Global Shutter` : ""}${st.camInfo.bridgeRttMs !== undefined ? ` · RTT ${st.camInfo.bridgeRttMs.toFixed(1)} ms` : ""}
                     </span>
                   </div>
                   ${
-                    srcMode === "network" || srcMode === "auto"
+                    selectedChoice === "network_custom"
                       ? `<div class="gc-kv-row" style="gap:8px;flex-wrap:wrap;">
                           <span>Bridge Host (:5485)</span>
                           <div style="display:flex;gap:6px;align-items:center;">
                             <input type="text" class="input mono" id="gc-bridge-ep-input" style="width:190px;"
-                                   placeholder="Auto (e.g. 10.0.0.63:5485)" value="${esc(st.camera.bridgeEndpoint || "")}" />
-                            <button type="button" class="btn btn-sm" data-gc-act="apply-bridge">Apply</button>
-                          </div>
-                        </div>`
-                      : ""
-                  }
-                  ${
-                    this.discoveredBridges.length > 0
-                      ? `<div class="gc-kv-row" style="flex-direction:column;align-items:flex-start;gap:6px;">
-                          <span style="font-size:12px;color:var(--text-3);">Discovered Network Camera Bridges</span>
-                          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                            ${this.discoveredBridges
-                              .map(
-                                (b) =>
-                                  `<button type="button" class="btn btn-sm mono" data-gc-pick-bridge="${esc(b.endpoint)}">
-                                    ${esc(b.hostname)} · ${esc(b.deviceName || "USB Camera")} (${esc(b.endpoint)})
-                                  </button>`
-                              )
-                              .join("")}
-                          </div>
-                        </div>`
-                      : ""
-                  }
-                  ${
-                    this.discoveredUsbCams.length > 0
-                      ? `<div class="gc-kv-row" style="flex-direction:column;align-items:flex-start;gap:6px;">
-                          <span style="font-size:12px;color:var(--text-3);">Local USB Cameras</span>
-                          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                            ${this.discoveredUsbCams
-                              .map(
-                                (u) =>
-                                  `<button type="button" class="btn btn-sm mono" data-gc-pick-usb="${esc(u.path)}">
-                                    ${esc(u.card)} (${esc(u.path)}, ${u.maxFps} FPS)
-                                  </button>`
-                              )
-                              .join("")}
+                                   placeholder="e.g. 10.0.0.63:5485" value="${esc(st.camera.bridgeEndpoint || "")}" />
+                            <button type="button" class="btn btn-sm" data-gc-act="apply-bridge">Connect</button>
                           </div>
                         </div>`
                       : ""
@@ -2087,7 +2118,37 @@ export class GateCamView extends Component {
     }
     if (!this.state || !t.dataset.gcCfg) return;
     const next = { ...this.state.camera };
-    if (t.dataset.gcCfg === "sourceMode") {
+    if (t.dataset.gcCfg === "cameraChoice") {
+      const choice = t.value;
+      this.showCustomBridgeInput = choice === "network_custom";
+      if (choice === "auto") {
+        next.sourceMode = "auto";
+        next.usbDevice = "";
+        next.bridgeEndpoint = "";
+      } else if (choice === "sim") {
+        next.sourceMode = "sim";
+      } else if (choice === "network_custom") {
+        next.sourceMode = "network";
+        this.render();
+        return;
+      } else if (choice.startsWith("usb:")) {
+        const usbPath = choice.slice(4);
+        next.sourceMode = "usb";
+        next.usbDevice = usbPath;
+        const dev = this.discoveredUsbCams.find((u) => u.path === usbPath);
+        if (dev && dev.maxFps > 0 && (!dev.supportedFps?.includes(next.targetFps) || next.targetFps <= 30)) {
+          next.targetFps = dev.maxFps;
+        }
+      } else if (choice.startsWith("network:")) {
+        const ep = choice.slice(8);
+        next.sourceMode = "network";
+        next.bridgeEndpoint = ep;
+        const br = this.discoveredBridges.find((b) => b.endpoint === ep);
+        if (br?.supportedFps?.length && !br.supportedFps.includes(next.targetFps)) {
+          next.targetFps = br.supportedFps[br.supportedFps.length - 1];
+        }
+      }
+    } else if (t.dataset.gcCfg === "sourceMode") {
       next.sourceMode = t.value;
     } else if (t.dataset.gcCfg === "shutterUs") {
       next.shutterUs = Number(t.value);
