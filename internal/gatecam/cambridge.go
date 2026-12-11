@@ -593,6 +593,7 @@ type BridgeCameraProvider struct {
 	lastStatusPoll time.Time
 	lastPreview    []byte
 	lastPrevTs     int64
+	lastPrevAt     time.Time
 	failCount      int
 
 	wakeCh   chan struct{}
@@ -651,6 +652,7 @@ func (p *BridgeCameraProvider) SetStreaming(active bool) {
 	if !active {
 		p.lastPreview = nil
 		p.lastPrevTs = 0
+		p.lastPrevAt = time.Time{}
 	}
 	ep := p.endpoint
 	p.mu.Unlock()
@@ -725,6 +727,9 @@ func (p *BridgeCameraProvider) Configure(cfg CameraConfig) (CameraStatus, error)
 		p.endpoint = ep
 		p.clockLocked = false
 		p.samples = nil
+		p.lastPreview = nil
+		p.lastPrevTs = 0
+		p.lastPrevAt = time.Time{}
 	} else if ep == "" && cfg.BridgeEndpoint == "" {
 		// Keep discovered endpoint if empty, or rediscover if none
 		ep = p.endpoint
@@ -773,32 +778,37 @@ func (p *BridgeCameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 	p.mu.RLock()
 	ep := p.endpoint
 	streaming := p.streaming
-	cached := append([]byte(nil), p.lastPreview...)
+	remoteActive := p.remoteStatus.Active
+	lastPrevAt := p.lastPrevAt
+	var cached []byte
+	if streaming && remoteActive && len(p.lastPreview) > 0 && !lastPrevAt.IsZero() && time.Since(lastPrevAt) <= 1800*time.Millisecond {
+		cached = append([]byte(nil), p.lastPreview...)
+	}
 	cachedTs := p.lastPrevTs
 	p.mu.RUnlock()
 	if ep == "" {
-		if streaming && len(cached) > 0 {
+		if len(cached) > 0 {
 			return cached, cachedTs, nil
 		}
 		return nil, 0, errors.New("no network camera bridge connected")
 	}
 	resp, err := p.httpClient.Get("http://" + ep + "/v1/cambridge/preview.jpg")
 	if err != nil {
-		if streaming && len(cached) > 0 {
+		if len(cached) > 0 {
 			return cached, cachedTs, nil
 		}
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		if streaming && len(cached) > 0 {
+		if len(cached) > 0 {
 			return cached, cachedTs, nil
 		}
 		return nil, 0, fmt.Errorf("bridge preview HTTP %d", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		if streaming && len(cached) > 0 {
+		if len(cached) > 0 {
 			return cached, cachedTs, nil
 		}
 		return nil, 0, err
@@ -811,6 +821,7 @@ func (p *BridgeCameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 		p.mu.Lock()
 		p.lastPreview = append(p.lastPreview[:0], b...)
 		p.lastPrevTs = tsNs
+		p.lastPrevAt = time.Now()
 		p.mu.Unlock()
 	}
 	return b, tsNs, nil
@@ -971,6 +982,11 @@ func (p *BridgeCameraProvider) probeClockAndStatus(ep string) {
 	if okProbe == 0 {
 		p.mu.Lock()
 		p.failCount++
+		if p.failCount >= 2 {
+			p.lastPreview = nil
+			p.lastPrevTs = 0
+			p.lastPrevAt = time.Time{}
+		}
 		if p.failCount >= 3 {
 			p.remoteStatus.Active = false
 			p.remoteStatus.LastError = fmt.Sprintf("bridge %s unreachable", ep)
@@ -994,6 +1010,11 @@ func (p *BridgeCameraProvider) probeClockAndStatus(ep string) {
 		p.failCount = 0
 		if stResp.Hostname != "" {
 			p.remoteHost = stResp.Hostname
+		}
+		if !stResp.Status.Active && stResp.Status.LastError != "" {
+			p.lastPreview = nil
+			p.lastPrevTs = 0
+			p.lastPrevAt = time.Time{}
 		}
 		p.remoteStatus = stResp.Status
 		p.lastStatusPoll = time.Now()

@@ -318,6 +318,7 @@ type V4L2CameraProvider struct {
 	newestTsNs  int64
 	lastPreview []byte
 	lastPrevTs  int64
+	lastPrevAt  time.Time
 
 	wakeCh      chan struct{}
 	stopCh      chan struct{}
@@ -499,7 +500,7 @@ func (p *V4L2CameraProvider) LatestPreviewJPEG() ([]byte, int64, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.ringFilled == 0 {
-		if p.streaming && len(p.lastPreview) > 0 {
+		if p.streaming && p.lastErr == "" && len(p.lastPreview) > 0 && !p.lastPrevAt.IsZero() && time.Since(p.lastPrevAt) <= 1800*time.Millisecond {
 			out := make([]byte, len(p.lastPreview))
 			copy(out, p.lastPreview)
 			return out, p.lastPrevTs, nil
@@ -591,6 +592,9 @@ func (p *V4L2CameraProvider) captureSupervisor() {
 			p.mu.Lock()
 			p.active = false
 			p.lastErr = err.Error()
+			p.lastPreview = nil
+			p.lastPrevTs = 0
+			p.lastPrevAt = time.Time{}
 			p.mu.Unlock()
 			select {
 			case <-p.stopCh:
@@ -778,6 +782,11 @@ func (p *V4L2CameraProvider) runV4L2Session(initialCfg CameraConfig) error {
 	}
 
 	p.mu.Lock()
+	if p.devInfo.Path != "" && p.devInfo.Path != chosenDev.Path {
+		p.lastPreview = nil
+		p.lastPrevTs = 0
+		p.lastPrevAt = time.Time{}
+	}
 	p.devInfo = chosenDev
 	p.captureW = actualW
 	p.captureH = actualH
@@ -881,6 +890,7 @@ func (p *V4L2CameraProvider) runV4L2Session(initialCfg CameraConfig) error {
 				slot.height = actualH
 				p.lastPreview = append(p.lastPreview[:0], raw...)
 				p.lastPrevTs = tsNs
+				p.lastPrevAt = time.Now()
 				curIdx := p.ringHead
 				p.ringHead = (p.ringHead + 1) % v4l2RingCapacity
 				if p.ringFilled < v4l2RingCapacity {

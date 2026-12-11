@@ -231,6 +231,8 @@ export class GateCamView extends Component {
   private pendingStageFrameIdx: number | null = null;
   private previewInFlight = false;
   private lastPreviewBlobUrl = "";
+  private lastPreviewOkAtMs = 0;
+  private lastPreviewSourceSig = "";
   private discoveredBridges: DiscoveredCamBridge[] = [];
   private discoveredUsbCams: DiscoveredUsbCamera[] = [];
   private bridgeScanBusy = false;
@@ -619,6 +621,24 @@ export class GateCamView extends Component {
       }
       this.lastPreviewBlobUrl = "";
     }
+    this.lastPreviewOkAtMs = 0;
+  }
+
+  private clearLivePreviewDisplay(): void {
+    this.revokePreviewBlobUrl();
+    const curImg = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
+    if (curImg) {
+      curImg.removeAttribute("src");
+      curImg.style.opacity = "0";
+    }
+    const emptyEl = this.el.querySelector<HTMLElement>("[data-gc-preview-empty]");
+    if (emptyEl) {
+      emptyEl.style.display = "flex";
+    }
+  }
+
+  private sourceSignatureFor(ci: CameraStatus): string {
+    return `${ci.sourceMode || ""}|${ci.devicePath || ""}|${ci.simulated ? "sim" : "hw"}`;
   }
 
   private async pollLivePreviewFrame(): Promise<void> {
@@ -626,13 +646,27 @@ export class GateCamView extends Component {
     const img = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
     if (!img) return;
     this.previewInFlight = true;
+    const handleNoFrame = () => {
+      if (!this.lastPreviewBlobUrl) return;
+      const camInactive = this.state ? !this.state.camInfo.active : false;
+      const staleMs = this.lastPreviewOkAtMs > 0 ? performance.now() - this.lastPreviewOkAtMs : 9999;
+      if (camInactive || staleMs > 1600) {
+        this.clearLivePreviewDisplay();
+      }
+    };
     try {
       const res = await fetch(resolveBackendUrl(`/v1/gatecam/preview.jpg?t=${Date.now()}`), {
         cache: "no-store",
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        handleNoFrame();
+        return;
+      }
       const blob = await res.blob();
-      if (blob.size < 64 || !this.isActive || this.subTab !== "live") return;
+      if (blob.size < 64 || !this.isActive || this.subTab !== "live") {
+        handleNoFrame();
+        return;
+      }
       const nextUrl = URL.createObjectURL(blob);
       await this.decodeImageUrl(nextUrl);
       if (!this.isActive || this.subTab !== "live") {
@@ -641,10 +675,18 @@ export class GateCamView extends Component {
       }
       const prevUrl = this.lastPreviewBlobUrl;
       this.lastPreviewBlobUrl = nextUrl;
+      this.lastPreviewOkAtMs = performance.now();
+      if (this.state) {
+        this.lastPreviewSourceSig = this.sourceSignatureFor(this.state.camInfo);
+      }
       const curImg = this.el.querySelector<HTMLImageElement>("[data-gc-remote-preview]");
       if (curImg) {
         curImg.src = nextUrl;
         curImg.style.opacity = "";
+      }
+      const emptyEl = this.el.querySelector<HTMLElement>("[data-gc-preview-empty]");
+      if (emptyEl) {
+        emptyEl.style.display = "none";
       }
       if (prevUrl && prevUrl !== nextUrl) {
         try {
@@ -654,7 +696,7 @@ export class GateCamView extends Component {
         }
       }
     } catch {
-      // Keep last valid preview frame displayed on transient switch or network hiccup
+      handleNoFrame();
     } finally {
       this.previewInFlight = false;
     }
@@ -679,9 +721,23 @@ export class GateCamView extends Component {
 
   private patchHudLive(): void {
     if (!this.state) return;
+    const nextSig = this.sourceSignatureFor(this.state.camInfo);
+    if (this.lastPreviewSourceSig && nextSig !== this.lastPreviewSourceSig) {
+      this.lastPreviewSourceSig = nextSig;
+      this.clearLivePreviewDisplay();
+    } else if (!this.state.camInfo.active && this.lastPreviewBlobUrl) {
+      const staleMs = this.lastPreviewOkAtMs > 0 ? performance.now() - this.lastPreviewOkAtMs : 9999;
+      if (staleMs > 1600) {
+        this.clearLivePreviewDisplay();
+      }
+    }
     const hudTxt = this.el.querySelector<HTMLElement>("[data-gc-hud-text]");
     if (hudTxt) {
       hudTxt.textContent = this.fmtLiveTopStatus(this.state);
+    }
+    const emptySub = this.el.querySelector<HTMLElement>("[data-gc-preview-empty-sub]");
+    if (emptySub) {
+      emptySub.textContent = this.state.camInfo.lastError || "Waiting for camera stream…";
     }
     const syncDot = this.el.querySelector<HTMLElement>("[data-gc-sync-dot]");
     if (syncDot) {
@@ -1597,6 +1653,16 @@ export class GateCamView extends Component {
 
     let bodyHtml = "";
     if (this.subTab === "live") {
+      const curSig = this.sourceSignatureFor(st.camInfo);
+      if (this.lastPreviewSourceSig && curSig !== this.lastPreviewSourceSig) {
+        this.lastPreviewSourceSig = curSig;
+        this.revokePreviewBlobUrl();
+      } else if (!st.camInfo.active && this.lastPreviewBlobUrl) {
+        const staleMs = this.lastPreviewOkAtMs > 0 ? performance.now() - this.lastPreviewOkAtMs : 9999;
+        if (staleMs > 1600) {
+          this.revokePreviewBlobUrl();
+        }
+      }
       if (st.camInfo.frameWidth > 0 && st.camInfo.frameHeight > 0) {
         this.lastLiveFrameW = st.camInfo.frameWidth;
         this.lastLiveFrameH = st.camInfo.frameHeight;
@@ -1625,7 +1691,11 @@ export class GateCamView extends Component {
             <div class="gc-vf-stage" id="gc-live-stage" data-gc-interactive="1" style="aspect-ratio:${fw} / ${fh}">
               ${
                 !this.isNativeUnderlay
-                  ? `<img class="gc-preview-img" data-gc-remote-preview ${this.lastPreviewBlobUrl ? `src="${this.lastPreviewBlobUrl}"` : `style="opacity:0;"`} alt="" />`
+                  ? `<img class="gc-preview-img" data-gc-remote-preview ${this.lastPreviewBlobUrl ? `src="${this.lastPreviewBlobUrl}"` : `style="opacity:0;"`} alt="" />
+                     <div data-gc-preview-empty style="position:absolute;inset:0;display:${this.lastPreviewBlobUrl ? "none" : "flex"};flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;color:var(--text-3);pointer-events:none;">
+                       <span style="font-size:13px;font-weight:600;color:var(--text-2);">${st.camInfo.active ? "Connecting camera stream…" : "No active camera feed"}</span>
+                       <span class="mono" data-gc-preview-empty-sub style="font-size:11px;opacity:0.85;">${esc(st.camInfo.lastError || "Waiting for camera stream…")}</span>
+                     </div>`
                   : ""
               }
               <svg class="gc-overlay-svg" id="gc-live-svg" viewBox="0 0 ${fw} ${fh}" preserveAspectRatio="none">
@@ -2049,6 +2119,8 @@ export class GateCamView extends Component {
     } else if (act === "apply-bridge") {
       const inp = this.el.querySelector<HTMLInputElement>("#gc-bridge-ep-input");
       const ep = inp?.value.trim() || "";
+      this.revokePreviewBlobUrl();
+      this.lastPreviewSourceSig = "";
       const next = {
         ...this.state.camera,
         sourceMode: ep ? "network" : this.state.camera.sourceMode || "auto",
@@ -2121,6 +2193,8 @@ export class GateCamView extends Component {
     if (t.dataset.gcCfg === "cameraChoice") {
       const choice = t.value;
       this.showCustomBridgeInput = choice === "network_custom";
+      this.revokePreviewBlobUrl();
+      this.lastPreviewSourceSig = "";
       if (choice === "auto") {
         next.sourceMode = "auto";
         next.usbDevice = "";
