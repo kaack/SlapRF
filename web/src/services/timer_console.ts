@@ -774,6 +774,9 @@ export class TimerConsole {
     if (isSimulatedSerialPort(this.port)) return;
     const prevConnected = this.connected;
     const prevStatusSig = this.lastStatus ? `${this.lastStatus.fp}:${this.lastStatus.label}:${this.lastStatus.role}` : "";
+    const configSigOf = (c: TimerReadout | null): string =>
+      c ? `${c.fingerprint}:${c.role}:${c.timerLabel}:${c.firmwareVersion}:${(c.frequenciesMHz ?? []).join(",")}` : "";
+    const prevConfigSig = configSigOf(this.lastConfig);
     if (snap.connected && snap.portName) {
       if (!isBackendSerialPort(this.port) || this.port.portName !== snap.portName) {
         this.port = createBackendPortHandle(snap.portName);
@@ -804,7 +807,8 @@ export class TimerConsole {
     } else if (prevConnected && !nextConnected) {
       this.subscribers.forEach((h) => h.onDisconnect?.());
     }
-    if (this.lastConfig) {
+    const nextConfigSig = configSigOf(this.lastConfig);
+    if (this.lastConfig && nextConfigSig !== prevConfigSig) {
       const cfg = this.lastConfig;
       this.subscribers.forEach((h) => h.onConfig?.(cfg));
     }
