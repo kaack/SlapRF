@@ -36,6 +36,7 @@ func main() {
 	logFlag := flag.String("log", "", "path to rolling diagnostic log file (default: slaprf.log in repo root)")
 	logLevelFlag := flag.String("log-level", "", "diagnostic log level: trace, debug, info, warn, error (default: info)")
 	portableMode := flag.Bool("portable", true, "enable SlapRF Portable /v1/* bridges (set -portable=false or -browser to mimic static GitHub Pages)")
+	mobileBYOK := flag.Bool("mobile-byok", false, "enable mobile Bring-Your-Own-API-Key AI assistant mode on desktop devserver")
 	flag.BoolVar(&pureBrowser, "browser", false, "start in Pure Browser Mode (disables Go /v1/* backend to mimic https://slaprf.app)")
 	flag.BoolVar(&pureBrowser, "pure-browser", false, "alias for -browser")
 	flag.BoolVar(&pureBrowser, "browser-only", false, "alias for -browser")
@@ -59,13 +60,14 @@ func main() {
 		})
 		defer appLogger.Close()
 		pSrv := portable.NewServer(portable.Config{
-			Version:    "dev",
-			DBPath:     strings.TrimSpace(*dbFlag),
-			TeacherDir: filepath.Join(repoRoot, ".cache", "teacher_models"),
-			LogPath:    logPath,
-			LogLevel:   *logLevelFlag,
-			AppLog:     appLogger,
-			Log:        appLogger.StdLogger(),
+			Version:          "dev",
+			DBPath:           strings.TrimSpace(*dbFlag),
+			TeacherDir:       filepath.Join(repoRoot, ".cache", "teacher_models"),
+			LogPath:          logPath,
+			LogLevel:         *logLevelFlag,
+			AppLog:           appLogger,
+			Log:              appLogger.StdLogger(),
+			EnableMobileBYOK: *mobileBYOK,
 		})
 		pSrv.RegisterAPIRoutes(mux)
 		if mcpSrv := pSrv.MCPServer(); mcpSrv != nil {

@@ -40,14 +40,20 @@ func TestMobileBYOK_AllThreeRemoteProvidersExecuteInProcessMCPTools(t *testing.T
 		callNum := geminiTurnCalls.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		if callNum == 1 {
-			// Round 1: emit a functionCall with a Gemini 2.5/3 `thoughtSignature`
+			// Round 1: emit a functionCall with a Gemini 2.5/3 `thoughtSignature` PLUS a trailing empty `{"text":""}` finish chunk
+			// (which must be filtered out so Round 2 does not send `{}` violating Gemini Protobuf `oneof data`).
 			_, _ = fmt.Fprint(w, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"thoughtSignature\":\"sig-gem-1\",\"functionCall\":{\"id\":\"fc_1\",\"name\":\"pilots_upsert\",\"args\":{\"slotIndex\":1,\"callsign\":\"GemPilot\",\"channelCode\":\"R1\",\"enabled\":true}}}]}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"\"}]},\"finishReason\":\"STOP\"}]}\n\n")
 			return
 		}
-		// Round 2: verify `thoughtSignature` and `functionResponse` object were echoed back in `contents`
+		// Round 2: verify `thoughtSignature` and `functionResponse` object were echoed back in `contents` AND no empty `{}` part exists
 		contentsRaw, _ := json.Marshal(payload["contents"])
 		if !bytes.Contains(contentsRaw, []byte(`"sig-gem-1"`)) || !bytes.Contains(contentsRaw, []byte(`"functionResponse"`)) {
 			http.Error(w, `{"error":{"message":"missing thoughtSignature or functionResponse"}}`, http.StatusBadRequest)
+			return
+		}
+		if bytes.Contains(contentsRaw, []byte(`{}`)) {
+			http.Error(w, `{"error":{"message":"empty part {} violates Gemini oneof data"}}`, http.StatusBadRequest)
 			return
 		}
 		_, _ = fmt.Fprint(w, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Added GemPilot \"}]}}]}\n\n")

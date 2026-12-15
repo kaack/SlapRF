@@ -3770,6 +3770,32 @@ html[data-theme="light"] .ai-chat-window {
 .ai-provider-pill.is-active .ai-provider-dot {
   background: #38bdf8;
 }
+@media (max-width: 520px) {
+  .ai-chat-head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 9px 12px;
+  }
+  .ai-chat-head-left {
+    display: contents;
+  }
+  .ai-chat-title {
+    order: 1;
+  }
+  .ai-chat-actions {
+    order: 2;
+    margin-left: auto;
+  }
+  .ai-drawer-providers {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+  }
+  .ai-drawer-providers .ai-provider-pill {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
 
 .ai-chat-feed {
   flex: 1 1 auto;

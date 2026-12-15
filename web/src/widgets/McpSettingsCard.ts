@@ -655,7 +655,7 @@ export class AiAssistantSettingsCard extends Component {
 
     const modelSubText = isApiKeyAuth
       ? prov.id === "antigravity"
-        ? "Select Gemini 2.5 Flash for fast voice control or Gemini 2.5 Pro for complex tournament brackets."
+        ? "Select Gemini Flash for fast voice control or Gemini Pro for complex tournament brackets."
         : prov.id === "codex"
           ? "Select which OpenAI model powers voice and chat commands on your API key."
           : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."

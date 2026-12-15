@@ -94,10 +94,12 @@ func maskAPIKey(raw string) string {
 
 func defaultGeminiAPIModels() []AIModelOption {
 	return []AIModelOption{
-		{ID: "", Label: "Automatic (Gemini 2.5 Flash)", Description: "Fast tool calling with 1M context window (free tier available on Google AI Studio)."},
-		{ID: "gemini-2.5-flash", Label: "Gemini 2.5 Flash", Description: "Balanced speed and reasoning for live voice & race control."},
-		{ID: "gemini-2.5-pro", Label: "Gemini 2.5 Pro", Description: "Deep multi-step tournament and bracket reasoning."},
-		{ID: "gemini-2.5-flash-lite", Label: "Gemini 2.5 Flash-Lite", Description: "Lowest latency for quick single-step voice commands."},
+		{ID: "", Label: "Automatic (Gemini Flash)", Description: "Fast tool calling with large context window (free tier available on Google AI Studio)."},
+		{ID: "gemini-flash-latest", Label: "Gemini Flash (Latest)", Description: "Always points to Google's latest recommended Gemini Flash model."},
+		{ID: "gemini-flash-lite-latest", Label: "Gemini Flash-Lite (Latest)", Description: "Lowest latency for quick single-step voice commands."},
+		{ID: "gemini-pro-latest", Label: "Gemini Pro (Latest)", Description: "Deep multi-step tournament and bracket reasoning."},
+		{ID: "gemini-3.5-flash", Label: "Gemini 3.5 Flash", Description: "Balanced speed and reasoning for live voice & race control."},
+		{ID: "gemini-3.5-flash-lite", Label: "Gemini 3.5 Flash-Lite", Description: "Fast, lightweight tool calling."},
 	}
 }
 
@@ -237,22 +239,21 @@ func probeRemoteAPIModels(ctx context.Context, pid AIProviderID, apiKey string, 
 		if json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&payload) != nil {
 			return nil
 		}
-		base := defaultGeminiAPIModels()
-		seen := make(map[string]bool, len(base))
-		for _, m := range base {
-			seen[m.ID] = true
-		}
+		discovered := make(map[string]string, len(payload.Models))
+		var discoveredOrder []string
 		for _, m := range payload.Models {
 			id := strings.TrimPrefix(strings.TrimSpace(m.Name), "models/")
 			lower := strings.ToLower(id)
-			if !strings.HasPrefix(lower, "gemini-") || seen[id] {
+			if !strings.HasPrefix(lower, "gemini-") {
 				continue
 			}
 			if strings.Contains(lower, "embedding") || strings.Contains(lower, "imagen") ||
-				strings.Contains(lower, "veo") || strings.Contains(lower, "tts") ||
-				strings.Contains(lower, "aqa") || strings.Contains(lower, "audio") ||
-				strings.Contains(lower, "live") || strings.Contains(lower, "vision") ||
-				strings.Contains(lower, "computer-use") || strings.Contains(lower, "robotics") {
+				strings.Contains(lower, "image") || strings.Contains(lower, "nano-banana") ||
+				strings.Contains(lower, "transcribe") || strings.Contains(lower, "veo") ||
+				strings.Contains(lower, "tts") || strings.Contains(lower, "aqa") ||
+				strings.Contains(lower, "audio") || strings.Contains(lower, "live") ||
+				strings.Contains(lower, "vision") || strings.Contains(lower, "computer-use") ||
+				strings.Contains(lower, "robotics") || strings.Contains(lower, "deep-research") {
 				continue
 			}
 			supportsGen := false
@@ -265,12 +266,36 @@ func probeRemoteAPIModels(ctx context.Context, pid AIProviderID, apiKey string, 
 			if !supportsGen {
 				continue
 			}
-			label := strings.TrimSpace(m.DisplayName)
-			if label == "" {
-				label = id
+			if _, exists := discovered[id]; !exists {
+				label := strings.TrimSpace(m.DisplayName)
+				if label == "" {
+					label = id
+				}
+				discovered[id] = label
+				discoveredOrder = append(discoveredOrder, id)
 			}
-			seen[id] = true
-			base = append(base, AIModelOption{ID: id, Label: label})
+		}
+		if len(discoveredOrder) == 0 {
+			return nil
+		}
+		base := []AIModelOption{
+			{ID: "", Label: "Automatic (Gemini Flash)", Description: "Fast tool calling with large context window (free tier available on Google AI Studio)."},
+		}
+		seen := map[string]bool{"": true}
+		for _, pref := range defaultGeminiAPIModels() {
+			if pref.ID == "" {
+				continue
+			}
+			if _, ok := discovered[pref.ID]; ok && !seen[pref.ID] {
+				seen[pref.ID] = true
+				base = append(base, pref)
+			}
+		}
+		for _, id := range discoveredOrder {
+			if !seen[id] {
+				seen[id] = true
+				base = append(base, AIModelOption{ID: id, Label: discovered[id]})
+			}
 		}
 		return base
 
@@ -425,7 +450,16 @@ func resolveEffectiveRemoteModel(pid AIProviderID, configured string, known []AI
 		}
 		return "gpt-4.1-mini"
 	default:
-		for _, candidate := range []string{"gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"} {
+		for _, candidate := range []string{
+			"gemini-flash-latest",
+			"gemini-3.5-flash",
+			"gemini-3.5-flash-lite",
+			"gemini-flash-lite-latest",
+			"gemini-3-flash-preview",
+			"gemini-pro-latest",
+			"gemini-2.5-flash",
+			"gemini-2.5-pro",
+		} {
 			if hasKnown(candidate) {
 				return candidate
 			}
@@ -435,7 +469,7 @@ func resolveEffectiveRemoteModel(pid AIProviderID, configured string, known []AI
 				return opt.ID
 			}
 		}
-		return "gemini-2.5-flash"
+		return "gemini-flash-latest"
 	}
 }
 
@@ -963,6 +997,11 @@ func (e *remoteAgentEngine) streamSingleGeminiRequest(
 			continue
 		}
 		for _, p := range chunk.Candidates[0].Content.Parts {
+			// Skip empty parts (e.g. finishReason chunks with `{"text":""}` or bare signatures)
+			// because `omitempty` serializes them as `{}` which Gemini's Protobuf `oneof data` rejects.
+			if p.Text == "" && p.FunctionCall == nil && p.FunctionResponse == nil {
+				continue
+			}
 			if !p.Thought && p.FunctionCall == nil && p.Text != "" {
 				textAccum.WriteString(p.Text)
 				onTextDelta(p.Text)
