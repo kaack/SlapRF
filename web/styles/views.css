@@ -4032,7 +4032,7 @@ html[data-theme="light"] .ai-chat-send-btn {
   color: var(--text);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px) {
   .ai-orb-dock:not(.has-mobile-ai) {
     display: none !important;
   }
@@ -32514,25 +32514,9 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     flex-shrink: 0;
     gap: 6px;
   }
-  .practice-workspace-page .practice-tiles-host {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
-    touch-action: pan-y;
-    padding-bottom: 20px;
-  }
   .practice-tiles-stage {
     flex: 0 0 auto;
     gap: 10px;
-  }
-  .practice-pilot-tiles-grid,
-  .practice-pilot-tiles-grid[data-pilot-count="1"] {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    flex: 0 0 auto;
   }
   .practice-tile-lbl-full {
     display: none;
@@ -32608,5 +32592,80 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
   }
   .practice-tile-stat-val {
     font-size: 14.5px;
+  }
+}
+
+/* Portrait mobile: stacked 1-column tiles scrolling inside the 100dvh mobile workspace shell */
+@media (max-width: 860px) and (min-height: 541px) {
+  .practice-workspace-page .practice-tiles-host {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    padding-bottom: 20px;
+  }
+  .practice-pilot-tiles-grid,
+  .practice-pilot-tiles-grid[data-pilot-count="1"] {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 900px) and (min-height: 541px) {
+  .practice-pilot-tiles-grid,
+  .practice-pilot-tiles-grid[data-pilot-count="1"] {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Landscape mobile: short viewport (<=540px tall) cannot stack topbars + KPIs inside a locked 100dvh box
+   without crushing the Run panel to ~20px; let the document scroll naturally and display 2 tile columns. */
+@media (max-height: 540px) and (orientation: landscape) and (max-width: 1024px) {
+  html:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  html:has(.app.is-mobile-subpage .view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  body:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  body:has(.app.is-mobile-subpage .view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) {
+    height: auto !important;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: auto !important;
+  }
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) > .main,
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) > .main,
+  .app.is-mobile-subpage:has(.view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) .outlet,
+  .app.is-mobile-subpage:has(.view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) .outlet,
+  .app.is-mobile-subpage .view-practice:has(.practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
+  .app.is-mobile-subpage .view-live:has(.practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+  }
+  .practice-workspace-page[data-mobile-practice-view="overview"],
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-workspace-stack,
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-panel-stack,
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-tiles-host,
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-standings-card {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+  }
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-standings-card .table-scroll {
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
+  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-pilot-tiles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-bottom: 24px;
   }
 }
