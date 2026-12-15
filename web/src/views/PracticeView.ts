@@ -3290,7 +3290,7 @@ export class PracticeView extends Component {
             );
 
       const allSummaryStripMarkup = `
-        <div class="card practice-mobile-laps-strip" role="region" aria-label="Session lap summary">
+        <div class="card practice-mobile-laps-strip is-all-pilots" role="region" aria-label="Session lap summary">
           <div class="practice-mobile-laps-pillars">
             <div class="practice-mobile-laps-pillar">
               <span class="practice-mobile-pillar-label">Last lap</span>
@@ -3323,7 +3323,7 @@ export class PracticeView extends Component {
 
       host.innerHTML = `
         ${allSummaryStripMarkup}
-        <section class="card card-flush practice-sectors-table-card">
+        <section class="card card-flush practice-sectors-table-card is-all-pilots">
           ${allTableMarkup}
         </section>`;
 

@@ -160,11 +160,11 @@ export class PilotLaps extends Component {
     }
 
     // Columns follow the course: each gate to the next, wrapping back to start / finish.
-    // In "All" pilots mode, omit section split columns so the chronological multi-pilot lap feed stays compact.
     const gates = this.store.nodes;
-    const cols: Column[] = isAllMode
-      ? []
-      : gates.map((p, i) => ({ from: p.gateId, to: gates[(i + 1) % gates.length].gateId }));
+    const cols: Column[] = gates.map((p, i) => ({
+      from: p.gateId,
+      to: gates[(i + 1) % gates.length].gateId,
+    }));
     const head = cols
       .map((c) => `<th class="num col-sector" title="${esc(sectionLabel(this.store, c.from, c.to))}"><span class="th-pilot"><span class="dot" style="--c:${gateColor(this.store, c.from)}"></span>${sectionShort(this.store, c.from)}</span></th>`)
       .join("");
@@ -223,9 +223,7 @@ export class PilotLaps extends Component {
 
     const existingTable = this.el.querySelector<HTMLElement>("table.table-compact");
     const existingShell = this.el.querySelector<HTMLElement>(".laps-inner-scroll-shell");
-    const legendHtml = isAllMode
-      ? `<span><i class="split-best"></i>Personal best</span>`
-      : `<span><i class="split-best"></i>Fastest</span>
+    const legendHtml = `<span><i class="split-best"></i>Fastest</span>
         <span><i class="split-bad"></i>&gt;10% off best</span>`;
     if (existingTable && existingShell) {
       const existingVp = existingShell.querySelector<HTMLElement>(".laps-inner-scroll-viewport");

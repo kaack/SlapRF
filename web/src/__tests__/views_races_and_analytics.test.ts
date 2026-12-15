@@ -4612,7 +4612,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     }
   });
 
-  it("shows an 'All' pill on Practice -> Laps that displays an interleaved reverse-chronological lap feed across all pilots without section split columns", async () => {
+  it("shows an 'All' pill on Practice -> Laps with desktop section split columns and compact full-height mobile rows without section splits", async () => {
     replaceAppHash("#/practice/group-pack");
     const pilots = [
       makePilot(1, { callsign: "FAERRY", channel: 1, color: "#ef4444", enabled: true }),
@@ -4699,11 +4699,11 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       expect(allChip.getAttribute("aria-selected")).toBe("true");
 
-      // 1. Desktop PilotLaps table (.practice-laps-table.is-all-pilots): Pilot column present, section splits omitted, strictly chronological newest-first
+      // 1. Desktop PilotLaps table (.practice-laps-table.is-all-pilots): Pilot column + S1..Sn split columns present, strictly chronological newest-first
       const desktopTable = host.querySelector<HTMLElement>(".practice-laps-table.is-all-pilots")!;
       expect(desktopTable).not.toBeNull();
       expect(desktopTable.querySelector("th.col-pilot")?.textContent).toBe("Pilot");
-      expect(desktopTable.querySelectorAll("th.col-sector").length).toBe(0);
+      expect(desktopTable.querySelectorAll("th.col-sector").length).toBe(3);
       const desktopRowIds = Array.from(
         desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row]")
       ).map((tr) => Number(tr.dataset.lapRow));
@@ -4713,8 +4713,12 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
         desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row] td.col-pilot")
       ).map((td) => td.textContent?.trim());
       expect(desktopPilots).toEqual(["MaxDax", "FAERRY", "MeWo", "MeWo", "FAERRY"]);
+      expect(desktopTable.querySelector('tbody tr[data-lap-row="204"] td.col-sector')?.textContent).toContain("4.200");
+      expect(desktopTable.querySelector('tbody tr[data-lap-row="201"] td.col-sector')?.textContent).toContain("4.500");
 
-      // 2. Mobile Laps table (.practice-sectors-table.is-all-pilots): Pilot column present, section splits & section picker omitted, strictly chronological newest-first
+      // 2. Mobile Laps table (.practice-sectors-table.is-all-pilots): full-height card (.is-all-pilots), Pilot column present, section splits & section picker omitted, strictly chronological newest-first
+      const mobileCard = host.querySelector<HTMLElement>(".practice-sectors-table-card.is-all-pilots")!;
+      expect(mobileCard).not.toBeNull();
       const mobileTable = host.querySelector<HTMLElement>(".practice-sectors-table.is-all-pilots")!;
       expect(mobileTable).not.toBeNull();
       expect(mobileTable.querySelector("th.col-mobile-pilot")?.textContent).toBe("Pilot");

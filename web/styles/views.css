@@ -2217,8 +2217,8 @@ html[data-theme="light"] .practice-sector-checkbox.is-checked::after {
   left: 0;
 }
 
-.practice-laps-table.is-all-pilots th.col-pilot,
-.practice-laps-table.is-all-pilots td.col-pilot {
+.practice-laps-table.is-all-pilots[style*="--sector-cols:0"] th.col-pilot,
+.practice-laps-table.is-all-pilots[style*="--sector-cols:0"] td.col-pilot {
   width: auto;
   min-width: 136px;
 }
@@ -2300,18 +2300,45 @@ html[data-theme="light"] .practice-sector-checkbox.is-checked::after {
 .practice-sectors-table.is-all-pilots th.col-mobile-pilot,
 .practice-sectors-table.is-all-pilots td.col-mobile-pilot {
   width: auto;
-  min-width: 96px;
+  min-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.practice-sectors-table.is-all-pilots th.col-mobile-lap-num,
+.practice-sectors-table.is-all-pilots td.col-mobile-lap-num {
+  width: 46px;
+  left: auto;
+}
+
+.practice-sectors-table.is-all-pilots th.col-lap-time,
+.practice-sectors-table.is-all-pilots td.col-lap-time {
+  width: 72px;
+  right: 62px;
+}
+
+.practice-sectors-table.is-all-pilots th.col-vs-best,
+.practice-sectors-table.is-all-pilots td.col-vs-best {
+  width: 62px;
+  right: 0;
+}
+
 .practice-sectors-table.is-all-pilots .pilot-cell {
   min-width: 0;
+  gap: 6px;
+}
+
+.practice-sectors-table.is-all-pilots .pilot-swatch {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
 }
 
 .practice-sectors-table.is-all-pilots .pilot-name {
   min-width: 0;
+  font-size: 12px;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -18390,6 +18417,12 @@ button.bkt-wire-endpoint.is-reconnecting,
   flex-direction: column;
   overflow: hidden;
 }
+.practice-sectors-table-card.is-all-pilots {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
 .practice-sectors-table-card .laps-inner-scroll-shell {
   flex: 1 1 auto;
   min-height: 0;
@@ -25247,6 +25280,44 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     height: 37px !important;
   }
 
+  .practice-workspace-page .practice-sectors-table.is-all-pilots thead th {
+    height: 26px !important;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    font-size: 10.5px;
+  }
+
+  .practice-workspace-page .practice-sectors-table.is-all-pilots tbody td {
+    height: 28px !important;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+
+  .practice-workspace-page .practice-sectors-table.is-all-pilots .split {
+    min-width: 42px;
+    padding: 1px 4px;
+    font-size: 11.5px;
+    line-height: 1.15;
+  }
+
+  .practice-workspace-page .practice-sectors-table.is-all-pilots .badge {
+    padding: 1px 5px;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .practice-workspace-page .practice-sectors-table.is-all-pilots th:first-child,
+  .practice-workspace-page .practice-sectors-table.is-all-pilots td:first-child {
+    padding-left: 10px;
+  }
+
+  .practice-workspace-page .practice-sectors-table.is-all-pilots th:last-child,
+  .practice-workspace-page .practice-sectors-table.is-all-pilots td:last-child {
+    padding-right: 10px;
+  }
+
   .practice-workspace-page .practice-sectors-table .split {
     min-width: 46px;
     padding: 2px 4px;
@@ -25386,6 +25457,22 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .practice-workspace-page .practice-sectors-table-card.is-all-pilots {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .practice-workspace-page .practice-mobile-laps-strip.is-all-pilots .practice-mobile-laps-pillar {
+    padding: 4px 5px;
+  }
+
+  .practice-workspace-page .practice-mobile-laps-strip.is-all-pilots .practice-mobile-pillar-val {
+    font-size: 12.5px;
+    line-height: 1.2;
   }
 
   .practice-workspace-page .practice-sectors-table-card > .empty {
