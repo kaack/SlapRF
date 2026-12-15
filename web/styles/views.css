@@ -3407,6 +3407,10 @@ html[data-theme="light"] .bar-time {
   user-select: all;
   white-space: nowrap;
 }
+.is-masked-key {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
 .ds-server-meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

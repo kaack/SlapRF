@@ -1742,6 +1742,22 @@ func (s *Server) handleAIProviderLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleAIProviderKey(w http.ResponseWriter, r *http.Request) {
+	if !s.isAllowedOrigin(r) {
+		http.Error(w, "forbidden origin", http.StatusForbidden)
+		return
+	}
+	if s.aiMgr == nil || !s.aiMgr.mobileBYOK {
+		http.NotFound(w, r)
+		return
+	}
+	providerID := normalizeAIProvider(AIProviderID(strings.TrimSpace(r.PathValue("provider"))))
+	s.aiMgr.mu.Lock()
+	key := strings.TrimSpace(s.aiMgr.apiKeys[providerID])
+	s.aiMgr.mu.Unlock()
+	writeJSONNoStore(w, http.StatusOK, map[string]string{"apiKey": key})
+}
+
 func (s *Server) handleAIProviderLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.isAllowedOrigin(r) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)

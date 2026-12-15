@@ -172,6 +172,7 @@ export class AiAssistantSettingsCard extends Component {
   private readonly aiSvc: AiAssistantService;
   private aiSnap: AIAssistantSnapshot;
   private readonly apiKeyDrafts: Partial<Record<AIProviderID, string>> = {};
+  private revealedApiKeys: Partial<Record<AIProviderID, string>> = {};
   private revealApiKey = false;
   private providerCardMobileExpanded = false;
   private apiKeyAutoSaveTimer: number | null = null;
@@ -330,6 +331,25 @@ export class AiAssistantSettingsCard extends Component {
       const toggleRevealBtn = target.closest<HTMLButtonElement>("button[data-ai-toggle-key-reveal]");
       if (toggleRevealBtn) {
         this.revealApiKey = !this.revealApiKey;
+        const prov = toggleRevealBtn.dataset.aiToggleKeyReveal;
+        if (!this.revealApiKey) {
+          this.revealedApiKeys = {};
+          this.render();
+          return;
+        }
+        if (isKnownProviderId(prov) && !this.apiKeyDrafts[prov]) {
+          const provInfo = this.aiSnap.providers.find((p) => p.id === prov);
+          if (provInfo?.loggedIn) {
+            this.render();
+            void this.aiSvc.fetchProviderApiKey(prov).then((raw) => {
+              if (this.revealApiKey && raw) {
+                this.revealedApiKeys[prov] = raw;
+                this.render();
+              }
+            });
+            return;
+          }
+        }
         this.render();
         return;
       }
@@ -353,6 +373,8 @@ export class AiAssistantSettingsCard extends Component {
       if (logoutBtn) {
         const prov = logoutBtn.dataset.aiProviderLogout;
         if (isKnownProviderId(prov)) {
+          delete this.apiKeyDrafts[prov];
+          delete this.revealedApiKeys[prov];
           void this.aiSvc.logoutProvider(prov);
         }
         return;
@@ -392,9 +414,20 @@ export class AiAssistantSettingsCard extends Component {
   }
 
   private async submitApiKey(prov: AIProviderID, rawValue: string): Promise<void> {
-    const ok = await this.aiSvc.saveProviderApiKey(prov, rawValue);
+    const trimmed = rawValue.trim();
+    const revealed = (this.revealedApiKeys[prov] ?? "").trim();
+    if (!trimmed || (revealed && trimmed === revealed)) {
+      delete this.apiKeyDrafts[prov];
+      return;
+    }
+    const ok = await this.aiSvc.saveProviderApiKey(prov, trimmed);
     if (ok) {
       delete this.apiKeyDrafts[prov];
+      if (this.revealApiKey) {
+        this.revealedApiKeys[prov] = trimmed;
+      } else {
+        delete this.revealedApiKeys[prov];
+      }
       this.render();
     }
   }
@@ -554,7 +587,12 @@ export class AiAssistantSettingsCard extends Component {
     const isAppleOnDevice = prov.id === "apple";
     const isApiKeyAuth = prov.authMode === "api_key";
     const isSavingKey = snap.savingApiKeyProvider === prov.id;
-    const draftKey = this.apiKeyDrafts[prov.id] ?? "";
+    const keyValue =
+      this.apiKeyDrafts[prov.id] !== undefined
+        ? this.apiKeyDrafts[prov.id]!
+        : this.revealApiKey
+          ? (this.revealedApiKeys[prov.id] ?? "")
+          : "";
 
     const statusMetaParts: string[] = [];
     if (isAppleOnDevice) {
@@ -637,27 +675,28 @@ export class AiAssistantSettingsCard extends Component {
             <div class="option-actions mgp-key-actions">
               <div class="flasher-pass-wrap ai-key-pass-wrap${prov.loggedIn ? " has-clear" : ""}">
                 <input
-                  type="${this.revealApiKey ? "text" : "password"}"
-                  class="input flasher-pass-input mono"
+                  type="text"
+                  class="input flasher-pass-input mono${!this.revealApiKey ? " is-masked-key" : ""}"
                   data-ai-provider-apikey-input="${esc(prov.id)}"
                   data-testid="ai-provider-apikey-input-${esc(prov.id)}"
                   aria-label="${esc(title)} API key"
                   autocomplete="off"
                   autocapitalize="off"
+                  autocorrect="off"
                   spellcheck="false"
                   data-lpignore="true"
                   data-1p-ignore="true"
                   data-bwignore="true"
                   data-form-type="other"
                   placeholder="${esc(keyPlaceholder)}"
-                  value="${esc(draftKey)}"
+                  value="${esc(keyValue)}"
                   ${isSavingKey ? "disabled" : ""}
                 />
                 <div class="ai-key-inline-actions">
                   <button
                     type="button"
                     class="ai-key-inline-btn"
-                    data-ai-toggle-key-reveal="1"
+                    data-ai-toggle-key-reveal="${esc(prov.id)}"
                     title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
                     aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
                   >${this.revealApiKey ? icons.eyeOff(14) : icons.eye(14)}</button>

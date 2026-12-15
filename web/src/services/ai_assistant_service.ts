@@ -694,6 +694,21 @@ export class AiAssistantService {
     }
   }
 
+  public async fetchProviderApiKey(provider: AIProviderID): Promise<string> {
+    if (!this.isRuntimeEligible()) return "";
+    try {
+      const res = await fetch(
+        resolveBackendUrl(`/v1/ai/providers/${encodeURIComponent(provider)}/key`),
+        { cache: "no-store" }
+      );
+      if (!res.ok) return "";
+      const data = (await res.json()) as { apiKey?: string };
+      return typeof data.apiKey === "string" ? data.apiKey : "";
+    } catch {
+      return "";
+    }
+  }
+
   public async saveProviderApiKey(provider: AIProviderID, apiKey: string): Promise<boolean> {
     if (!this.isRuntimeEligible() || this.savingApiKeyProvider) return false;
     const clean = apiKey.trim();
