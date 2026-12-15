@@ -28,7 +28,7 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 - **160-Byte `SLAPRF02` Flash Config Block**:
   Every merged `ESP32-C5` `.bin` must contain the `SLAPRF02` magic block so `internal/firmware.PatchImageForBoard` and `web/src/services/esp_flasher.ts` can stamp board role, 32-bit fingerprint, channel frequencies, label, and `GPIO26` antenna byte (`[131]`) at flash time and recompute the ESP-IDF segment XOR checksum + trailing SHA-256 digest.
 - **Wire Protocol Compatibility**:
-  Keep Hub and Spokes on matching `WIRE_PROTO_VER` (`2`, verified during Spoke `JOIN`). Mixed XIAO and Waveshare `ESP32-C5` Hubs and Spokes interoperate 100% over `2.4 GHz` ESP-NOW.
+  Keep Hub and Spokes on matching `WIRE_PROTO_VER` (`4`, verified during Spoke `JOIN`). Spokes run one universal Spoke firmware (`*-usb.bin` / `slaprf-xiao-c5.bin`) across USB, PoE Bridge, Bluetooth, and Wi-Fi Hubs, and mixed XIAO and Waveshare `ESP32-C5` Hubs and Spokes interoperate 100% over `2.4 GHz` ESP-NOW.
 
 ---
 

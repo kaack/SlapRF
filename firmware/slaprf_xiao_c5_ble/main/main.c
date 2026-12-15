@@ -11,9 +11,9 @@
  * budget so t_sf = beacon - 7000 us aligns both schedules to the microsecond):
  *
  *   |<------------------------------- 20.0 ms superframe ------------------------------->|
- *   [0..5.4ms Hub 5.8G][7.0ms Beacon][7.3..9.8ms S1..S3][10.0..17.0ms Quiet BLE][17.3..19.8ms S4..S6]
+ *   [0..5.4ms Hub 5.8G][7.0ms Beacon][7.3..9.7ms S1..S6 x 400us][10.0..18.5ms Quiet BLE][18.6ms ID][19.0..19.5ms JOIN]
  *
- * Keep wire structs in sync with firmware/slaprf/main/main.c and internal/ingest/hub_frames.go.
+ * Keep wire structs in sync with firmware/slaprf_xiao_c5_usb/main/main.c and internal/ingest/hub_frames.go.
  */
 
 #include <stdbool.h>
@@ -26,14 +26,16 @@
 #include "slaprf_ble_link.h"
 #include "slaprf_radio.h"
 
-/* ---- Tuning ------------------------------------------------------------------------------ */
+/* ---- Tuning (protocol v4 Spoke compatibility) --------------------------------------------- */
 #define SWEEP_HZ                 50      // Hub 8-channel 5.8 GHz sweeps/s (20 ms superframe)
-#define SPOKE_SWEEP_HZ           100     // Unchanged Spoke firmware sweep rate (10 ms spacing)
-#define WINDOW_SAMPLES           4       // 4x sliding-window redundancy: every sweep sent 4 times
+#define SPOKE_SWEEP_HZ           100     // Universal protocol v4 Spoke sweep rate (10 ms spacing)
+#define WINDOW_SAMPLES           4       // Hub Slot 1 local ring depth
+#define SPOKE_WINDOW_SAMPLES     6       // Protocol v4 Spokes send 6-sample sliding windows (62 B)
 #define TX_EVERY_SWEEPS          1       // 50 Hub frames/s (one frame every 20 ms)
 #define SWEEP_BUDGET_US          6000    // ~5.4 ms Hub 5.8 GHz sweep; leaves ~14.6 ms on 2.4 GHz
 #define SPOKE_BEACON_OFFSET_US   7000    // Spokes compute t_sf = beacon - 7000 us (their sweep budget)
-#define BLE_EVENT_END_US         13500   // Center of the [10.0..17.0 ms] Spoke-silent 2.4 GHz window
+#define BLE_EVENT_END_US         13500   // Center of the [10.0..18.5 ms] Spoke-silent 2.4 GHz window
+#define IDENTIFY_SF_OFFSET_US    18600   // Gap 1 + 1.6 ms (18.6 ms), clear of Gap 0 Spokes & 19.0 ms JOINs
 #define SPOKE_MAX_POS_SHIFT_US   180     // Stay below Spoke BEACON_GRACE_US (+250 us) when Spokes are active
 #define SPOKE_MAX_NEG_SHIFT_US  -350     // Stay after Spoke 6.3 ms 5.8 GHz sweep completion when Spokes are active
 
@@ -52,13 +54,13 @@ _Static_assert(BLE_EVENT_END_US > SPOKE_BEACON_OFFSET_US && BLE_EVENT_END_US < S
 #define MAX_PILOT_SLOTS          8
 #define FRAME_MAGIC_0            0xC5
 #define FRAME_MAGIC_HELLO        0x5A    // Hub -> host: slot <-> fingerprint announcement (36 bytes)
-#define FRAME_MAGIC_JOIN         0x5B    // Spoke -> Hub: request a TDMA slot (35 bytes)
-#define FRAME_MAGIC_ASSIGN       0x5C    // Hub -> Spoke: TDMA slot assignment (8 bytes)
-#define FRAME_MAGIC_IDENTIFY     0x5F    // Hub -> Spoke: LED identify strobe on/off (8 bytes)
+#define FRAME_MAGIC_JOIN         0x5B    // Spoke -> Hub: request a TDMA slot (38 bytes)
+#define FRAME_MAGIC_ASSIGN       0x5C    // Hub -> Spoke: TDMA slot assignment (9 bytes)
+#define FRAME_MAGIC_IDENTIFY     0x5F    // Hub -> Spoke: LED identify strobe on/off (9 bytes)
 #define FRAME_MAGIC_WINDOW       0x60    // 0.5 dB sliding-window recorder frame (7 + n*9 + 1 bytes)
 #define FRAME_MAGIC_SINGLE       0x61    // 0.5 dB single-sample frame (16 bytes)
 
-#define WIRE_PROTO_VER           3U      // Hub and all Spokes must run matching firmware protocol version
+#define WIRE_PROTO_VER           4U      // Universal protocol v4 across USB, PoE, Bluetooth, and Wi-Fi Hubs
 #define ROLE_HUB_TIMER           1
 #define ROLE_SPOKE_TIMER         2
 #define HUB_SLOT                 1
@@ -118,12 +120,13 @@ typedef struct {
     uint8_t  magic0, magic1;                  // 0xC5 0x5B
     uint32_t fingerprint;
     uint8_t  role;                            // ROLE_SPOKE_TIMER
-    uint8_t  proto_ver;                       // WIRE_PROTO_VER (3)
+    uint8_t  proto_ver;                       // WIRE_PROTO_VER (4)
     uint8_t  hub_group;                       // Target Hub group: 1 = H1, 2 = H2, 3 = H3
     uint8_t  sweep_hz;                        // Spoke's SWEEP_HZ (100)
     char     timer_label[24];
+    uint8_t  fw_version[3];
     uint8_t  crc8;
-} spoke_join_frame_t;                         // 35 bytes
+} spoke_join_frame_t;                         // 38 bytes
 
 typedef struct {
     uint8_t  magic0, magic1;                  // 0xC5 0x5C
@@ -157,7 +160,7 @@ typedef struct {
 _Static_assert(sizeof(slaprf_flash_config_t) == 160, "SLAPRF02 config block must be 160 bytes");
 _Static_assert(sizeof(timer_window_frame_t) == 44, "4-sample window frame must be 44 bytes");
 _Static_assert(sizeof(timer_single_frame_t) == 16, "single-sample frame must be 16 bytes");
-_Static_assert(sizeof(spoke_join_frame_t) == 35, "spoke_join_frame_t must match 35-byte Spoke wire layout");
+_Static_assert(sizeof(spoke_join_frame_t) == 38, "spoke_join_frame_t must match 38-byte protocol v4 Spoke wire layout");
 _Static_assert(sizeof(hub_assign_frame_t) == 9, "hub_assign_frame_t must match 9-byte Spoke wire layout");
 _Static_assert(sizeof(hub_identify_frame_t) == 9, "hub_identify_frame_t must match 9-byte Spoke wire layout");
 _Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must match 36-byte host wire layout");
@@ -259,11 +262,11 @@ static hub_hello_frame_t s_hello[1 + MAX_SPOKES];
 
 /**
  * Per-Spoke deduplication + 20 ms superframe coalescer for BLE / host forwarding.
- * Unchanged 100 Hz Spokes transmit 4-sample sliding windows (`44 B`) over unacknowledged 2.4 GHz
- * ESP-NOW so missed air packets are recovered by the next window. Before forwarding over BLE (which
- * already provides reliable link-layer ACKs), the Hub strips already-forwarded overlap samples and
- * coalesces Gap 0 + Gap 1 sweeps once per 20 ms superframe (1,400 B/s per Spoke instead of 4,600 B/s,
- * while preserving 100% of 100 Hz samples and full 4-sample ESP-NOW gap recovery).
+ * Universal protocol v4 100 Hz Spokes transmit 6-sample sliding windows (`62 B`) in Gap 0 over
+ * unacknowledged 2.4 GHz ESP-NOW so missed air packets are recovered across 3 superframes. Before
+ * forwarding over BLE (which already provides reliable link-layer ACKs), the Hub strips already-
+ * forwarded overlap samples and coalesces new sweeps once per 20 ms superframe while preserving
+ * 100% of 100 Hz samples and full 6-sample ESP-NOW gap recovery.
  */
 typedef struct {
     bool              has_seq;
@@ -271,8 +274,11 @@ typedef struct {
     uint16_t          battery_mv;
     int8_t            noise_floor_dbm;
     uint8_t           pending_count;
-    raw_rssi_sample_t pending[WINDOW_SAMPLES];
+    raw_rssi_sample_t pending[SPOKE_WINDOW_SAMPLES];
 } spoke_host_stage_t;
+
+_Static_assert(7U + SPOKE_WINDOW_SAMPLES * sizeof(raw_rssi_sample_t) + 1U <= 63U,
+               "protocol v4 Spoke window frame must fit in ESPNOW_MAX_SPOKE_RX (63 B)");
 
 static spoke_host_stage_t s_spoke_stage[MAX_SPOKES];
 
@@ -297,15 +303,15 @@ static void hub_flush_spoke_stage(uint8_t slot, spoke_host_stage_t *st) {
         sf.crc8 = compute_crc8((const uint8_t *)&sf, sizeof(sf) - 1U);
         slaprf_forward_to_laptop(&sf, sizeof(sf));
     } else {
-        uint8_t pkt[sizeof(timer_window_frame_t)];
-        timer_window_frame_t *w = (timer_window_frame_t *)pkt;
-        w->magic0 = FRAME_MAGIC_0;
-        w->magic1 = FRAME_MAGIC_WINDOW;
-        w->slot = slot;
-        w->sample_count = st->pending_count;
-        w->battery_mv = st->battery_mv;
-        w->noise_floor_dbm = st->noise_floor_dbm;
-        memcpy(w->samples, st->pending, sizeof(raw_rssi_sample_t) * st->pending_count);
+        uint8_t pkt[7U + SPOKE_WINDOW_SAMPLES * sizeof(raw_rssi_sample_t) + 1U];
+        pkt[0] = FRAME_MAGIC_0;
+        pkt[1] = FRAME_MAGIC_WINDOW;
+        pkt[2] = slot;
+        pkt[3] = st->pending_count;
+        pkt[4] = (uint8_t)(st->battery_mv & 0xFFU);
+        pkt[5] = (uint8_t)((st->battery_mv >> 8) & 0xFFU);
+        pkt[6] = (uint8_t)st->noise_floor_dbm;
+        memcpy(pkt + 7U, st->pending, sizeof(raw_rssi_sample_t) * st->pending_count);
         const uint32_t len = 7U + (uint32_t)st->pending_count * (uint32_t)sizeof(raw_rssi_sample_t);
         pkt[len] = compute_crc8(pkt, len);
         slaprf_forward_to_laptop(pkt, len + 1U);
@@ -330,7 +336,7 @@ static void hub_stage_spoke_frame(uint8_t slot, const uint8_t *clean_buf, int n,
     }
     if (clean_buf[1] == FRAME_MAGIC_WINDOW) {
         const uint8_t sc = clean_buf[3];
-        if (sc == 0 || sc > WINDOW_SAMPLES || n < (int)(7U + (uint32_t)sc * 9U + 1U)) {
+        if (sc == 0 || sc > SPOKE_WINDOW_SAMPLES || n < (int)(7U + (uint32_t)sc * 9U + 1U)) {
             return;
         }
         st->battery_mv = (uint16_t)clean_buf[4] | ((uint16_t)clean_buf[5] << 8);
@@ -343,7 +349,7 @@ static void hub_stage_spoke_frame(uint8_t slot, const uint8_t *clean_buf, int n,
             }
             st->last_seq = smp.seq_num;
             st->has_seq = true;
-            if (st->pending_count >= WINDOW_SAMPLES) {
+            if (st->pending_count >= SPOKE_WINDOW_SAMPLES) {
                 hub_flush_spoke_stage(slot, st);
             }
             st->pending[st->pending_count++] = smp;
@@ -357,7 +363,7 @@ static void hub_stage_spoke_frame(uint8_t slot, const uint8_t *clean_buf, int n,
         st->noise_floor_dbm = (int8_t)clean_buf[6];
         st->last_seq = seq;
         st->has_seq = true;
-        if (st->pending_count >= WINDOW_SAMPLES) {
+        if (st->pending_count >= SPOKE_WINDOW_SAMPLES) {
             hub_flush_spoke_stage(slot, st);
         }
         st->pending[st->pending_count].seq_num = seq;
@@ -563,8 +569,9 @@ static void hub_ble_run(void) {
         uint32_t id_fp;
         bool id_on;
         if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
-            // Send after Gap 0 Spoke TDMA slots (7.3..9.3 ms) and before Quiet BLE window (10.0 ms).
-            const int64_t t_id = t_beacon + 2450;
+            // Receive Gap 0 Spokes (7.3..9.7 ms) and Quiet BLE window (10.0..18.5 ms), then send
+            // IDENTIFY at 18.6 ms before the 19.0..19.5 ms Spoke JOIN refresh slots.
+            const int64_t t_id = t_sf + IDENTIFY_SF_OFFSET_US;
             hub_listen_until(t_id);
             slaprf_sleep_until_us(t_id);
             hub_drain_rx();
@@ -573,8 +580,8 @@ static void hub_ble_run(void) {
             espnow_send(&f, sizeof(f));
         }
 
-        // Receive Gap 0 Spokes (7.3..9.8 ms), yield cleanly during Quiet BLE window (10.0..17.0 ms),
-        // and receive Gap 1 Spokes (17.3..19.8 ms), then flush coalesced Spoke sweeps once per 20 ms.
+        // Receive all Gap 0 Spokes (7.3..9.7 ms), yield cleanly during Quiet BLE window (10.0..18.5 ms),
+        // and catch end-of-Gap-1 Spoke JOIN refreshes (19.0..19.5 ms), then flush coalesced sweeps.
         hub_listen_until(t_sf + SUPERFRAME_US - 400);
         hub_flush_all_spoke_stages();
 

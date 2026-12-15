@@ -123,14 +123,9 @@ void slaprf_link_stats(int8_t *rssi, uint8_t *rate, uint8_t *format, uint32_t *b
 
 /** Set the PHY mode/rate used for every ESP-NOW frame this board transmits (broadcast peer). */
 static bool apply_link_rate(const char *mode) {
+    // Protocol v4 packs all 6 Spoke slots into Gap 0 at 400 us/slot, which only fits OFDM rates.
     esp_now_rate_config_t cfg = {0};
-    if (strcmp(mode, "lr250") == 0) {
-        cfg.phymode = WIFI_PHY_MODE_LR; cfg.rate = WIFI_PHY_RATE_LORA_250K;
-    } else if (strcmp(mode, "lr500") == 0) {
-        cfg.phymode = WIFI_PHY_MODE_LR; cfg.rate = WIFI_PHY_RATE_LORA_500K;
-    } else if (strcmp(mode, "1m") == 0) {
-        cfg.phymode = WIFI_PHY_MODE_11B; cfg.rate = WIFI_PHY_RATE_1M_L;
-    } else if (strcmp(mode, "6m") == 0) {
+    if (strcmp(mode, "6m") == 0) {
         cfg.phymode = WIFI_PHY_MODE_11G; cfg.rate = WIFI_PHY_RATE_6M;
     } else if (strcmp(mode, "mcs0") == 0) {
         cfg.phymode = WIFI_PHY_MODE_HT20; cfg.rate = WIFI_PHY_RATE_MCS0_LGI;
@@ -140,7 +135,7 @@ static bool apply_link_rate(const char *mode) {
     if (esp_now_set_peer_rate_config(BROADCAST_MAC, &cfg) != ESP_OK) {
         return false;
     }
-    static const char *const names[] = {"lr250", "lr500", "1m", "6m", "mcs0"};
+    static const char *const names[] = {"6m", "mcs0"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         if (strcmp(mode, names[i]) == 0) s_tx_mode = names[i];
     }

@@ -11,17 +11,17 @@ description: >-
 
 SlapRF's simulator runs its simulated Hub and Spoke timers through the **exact same binary `HubFrameDecoder` (`internal/ingest/hub_frames.go`) and serial JSON console parser (`web/src/services/timer_console.ts`)** as physical hardware. Any protocol change must keep firmware, host decoders, mobile shims, and simulators aligned byte-for-byte.
 
-## 1. SlapRF Binary Wire Protocol (`WIRE_PROTO_VER = 3`)
+## 1. SlapRF Binary Wire Protocol (`WIRE_PROTO_VER = 4`)
 
 ### Frame Types (`0xC5` Magic Byte 0, XOR CRC8 in Final Byte)
-Defined across C (`firmware/slaprf_*_usb/components/slaprf_radio/` & `firmware/slaprf_*_ble/components/slaprf_ble_link/`) and Go (`internal/ingest/hub_frames.go`, `internal/firmware/`):
+Defined across C (`firmware/slaprf_*_{usb,wifi}/components/slaprf_radio/` & `firmware/slaprf_*_ble/components/slaprf_ble_link/`) and Go (`internal/ingest/hub_frames.go`, `internal/firmware/`):
 
 - `0xC5 0x5A` **HELLO (`36` bytes)**: `[magic0, magic1, slot, role, fp_u32_le, rsv, sweep_hz, label[24], rsv, crc8]`
-- `0xC5 0x5B` **JOIN (`35` bytes, `spoke_join_frame_t`)**: Spoke join request over 2.4 GHz ESP-NOW (includes `proto_ver = 3` and `hub_group = 1..3`)
+- `0xC5 0x5B` **JOIN (`38` bytes, `spoke_join_frame_t`)**: Spoke join request over 2.4 GHz ESP-NOW (includes `proto_ver = 4`, `hub_group = 1..3`, and `fw_version[3]`; universal across USB, PoE, BLE, and Wi-Fi Hubs)
 - `0xC5 0x5C` **ASSIGN (`9` bytes)**: Hub TDMA slot assignment to Spoke (includes `hub_group = 1..3`)
 - `0xC5 0x5D` **SYNC BEACON (`5` or `21` bytes)**: Hub 2.4 GHz TDMA timing + channel-table beacon (`[0xC5, 0x5D, seq, hub_group, ..., crc8]`; `H1/H2/H3` default to 2.4 GHz channels `1/6/11`)
 - `0xC5 0x5E` **CHANNELS (`19` bytes)**: `[0xC5, 0x5E, 8 x uint16_le MHz (0 = disabled), crc8]`
-- `0xC5 0x5F` **IDENTIFY (`9` bytes)**: Hub -> Spoke LED strobe frame (`[0xC5, 0x5F, fp_u32_le, hub_group, on, crc8]`, sent at `t_gap + 2450 us` after Spoke TDMA slots)
+- `0xC5 0x5F` **IDENTIFY (`9` bytes)**: Hub -> Spoke LED strobe frame (`[0xC5, 0x5F, fp_u32_le, hub_group, on, crc8]`, sent in Gap 1 at `18.6 ms` clear of Gap 0 Spoke TDMA slots `7.3..9.7 ms`)
 - `0xC5 0x60` **WINDOW (`7 + 9*N + 1` bytes)**: Sliding-window `0.5 dB` sweep recorder frame (`slot` carries `(hub_group << 4) | slot` on ESP-NOW and is stripped to `1..7` by Hub before USB/BLE forwarding)
 - `0xC5 0x61` **SINGLE (`16` bytes)**: Single-sweep `0.5 dB` frame
 - **USB Stream Framing**: Binary Hub packets multiplexed on USB CDC alongside ASCII console lines are prefixed with `0x1E <pkt_len_u8>`.

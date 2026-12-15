@@ -1144,7 +1144,7 @@ static void handle_command(char *line) {
         if (slaprf_set_link_rate(line + 9, true)) {
             tx_line("@{\"t\":\"ok\",\"cmd\":\"linkrate\",\"saved\":true}\n");
         } else {
-            tx_line("@{\"t\":\"err\",\"msg\":\"LINKRATE needs lr250|lr500|1m|6m|mcs0\"}\n");
+            tx_line("@{\"t\":\"err\",\"msg\":\"LINKRATE needs 6m|mcs0 (protocol v4 slots are OFDM only)\"}\n");
         }
     } else if (strncmp(line, "TXPOWER ", 8) == 0) {
         // Serial-console tuning: max TX power in dBm (2..20), saved to flash.
