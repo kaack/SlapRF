@@ -55,13 +55,15 @@ function formatLapWallClock(store: AppStore, lap: LapRecord): string {
 }
 
 export interface PilotLapsCallbacks {
+  allPilots?: boolean;
   onToggleLap?: (lapId: number) => void;
   onDeleteLap?: (lapId: number) => void;
 }
 
-/** The selected pilot's completed laps, newest first, with every section split. */
+/** The selected pilot's completed laps, newest first, with every section split (or all pilots chronologically when allPilots is true). */
 export class PilotLaps extends Component {
   private readonly store: AppStore;
+  private readonly allPilots: boolean;
   private readonly onToggleLap?: (lapId: number) => void;
   private readonly onDeleteLap?: (lapId: number) => void;
   private savedScrollLeft = 0;
@@ -75,10 +77,14 @@ export class PilotLaps extends Component {
     super(el);
     this.store = store;
     if (typeof callbacks === "function") {
+      this.allPilots = false;
       this.onToggleLap = callbacks;
     } else if (callbacks) {
+      this.allPilots = Boolean(callbacks.allPilots);
       this.onToggleLap = callbacks.onToggleLap;
       this.onDeleteLap = callbacks.onDeleteLap;
+    } else {
+      this.allPilots = false;
     }
     this.listen(el, "click", (e) => {
       const target = e.target as HTMLElement;
@@ -125,8 +131,11 @@ export class PilotLaps extends Component {
   }
 
   private render(): void {
-    const pilot =
-      this.store.selectedPilot !== null ? this.store.pilot(this.store.selectedPilot) : undefined;
+    const pilot = this.allPilots
+      ? undefined
+      : this.store.selectedPilot !== null
+        ? this.store.pilot(this.store.selectedPilot)
+        : undefined;
     const isAllMode = !pilot;
     const laps = pilot ? allLapsFor(this.store, pilot.slotIndex) : this.store.laps;
     const rawLive = !isAllMode && pilot ? currentLap(this.store, pilot.slotIndex) : null;
@@ -151,8 +160,11 @@ export class PilotLaps extends Component {
     }
 
     // Columns follow the course: each gate to the next, wrapping back to start / finish.
+    // In "All" pilots mode, omit section split columns so the chronological multi-pilot lap feed stays compact.
     const gates = this.store.nodes;
-    const cols: Column[] = gates.map((p, i) => ({ from: p.gateId, to: gates[(i + 1) % gates.length].gateId }));
+    const cols: Column[] = isAllMode
+      ? []
+      : gates.map((p, i) => ({ from: p.gateId, to: gates[(i + 1) % gates.length].gateId }));
     const head = cols
       .map((c) => `<th class="num col-sector" title="${esc(sectionLabel(this.store, c.from, c.to))}"><span class="th-pilot"><span class="dot" style="--c:${gateColor(this.store, c.from)}"></span>${sectionShort(this.store, c.from)}</span></th>`)
       .join("");
@@ -163,7 +175,14 @@ export class PilotLaps extends Component {
     const totalColSpan = (isAllMode ? 1 : 0) + cols.length + 4;
     const singlePilotTimeline =
       !isAllMode || new Set(historyLaps.map((l) => l.slotIndex)).size <= 1;
-    const reversedHistory = [...historyLaps].reverse();
+    const reversedHistory = isAllMode
+      ? [...historyLaps].sort(
+          (a, b) =>
+            b.completedAtUs - a.completedAtUs ||
+            (b.completedAtMs ?? 0) - (a.completedAtMs ?? 0) ||
+            b.lapId - a.lapId
+        )
+      : [...historyLaps].reverse();
     let liveBreakRow = "";
     if (
       singlePilotTimeline &&
@@ -204,12 +223,21 @@ export class PilotLaps extends Component {
 
     const existingTable = this.el.querySelector<HTMLElement>("table.table-compact");
     const existingShell = this.el.querySelector<HTMLElement>(".laps-inner-scroll-shell");
+    const legendHtml = isAllMode
+      ? `<span><i class="split-best"></i>Personal best</span>`
+      : `<span><i class="split-best"></i>Fastest</span>
+        <span><i class="split-bad"></i>&gt;10% off best</span>`;
     if (existingTable && existingShell) {
       const existingVp = existingShell.querySelector<HTMLElement>(".laps-inner-scroll-viewport");
       const prevScrollTop = existingVp?.scrollTop ?? 0;
+      existingTable.classList.toggle("is-all-pilots", isAllMode);
       existingTable.style.setProperty("--sector-cols", String(cols.length));
       existingTable.style.setProperty("--pilot-col-extra", isAllMode ? "136px" : "0px");
       existingTable.innerHTML = tableInnerHtml;
+      const existingLegend = this.el.querySelector<HTMLElement>(".legend-row");
+      if (existingLegend) {
+        existingLegend.innerHTML = legendHtml;
+      }
       bindLapsInnerScroll(existingShell, {
         fixedLeftPx,
         fixedRightPx,
@@ -229,15 +257,14 @@ export class PilotLaps extends Component {
 
     this.el.innerHTML = `
       ${renderLapsInnerScrollShell(
-        `<table class="table table-compact practice-laps-table" style="--sector-cols:${cols.length};--pilot-col-extra:${isAllMode ? "136px" : "0px"}">${tableInnerHtml}
+        `<table class="table table-compact practice-laps-table${isAllMode ? " is-all-pilots" : ""}" style="--sector-cols:${cols.length};--pilot-col-extra:${isAllMode ? "136px" : "0px"}">${tableInnerHtml}
         </table>`,
         fixedLeftPx,
         fixedRightPx,
         "table-scroll-y"
       )}
       <div class="legend-row">
-        <span><i class="split-best"></i>Fastest</span>
-        <span><i class="split-bad"></i>&gt;10% off best</span>
+        ${legendHtml}
       </div>`;
 
     const shell = this.el.querySelector<HTMLElement>(".laps-inner-scroll-shell");
@@ -341,8 +368,9 @@ export class PilotLaps extends Component {
           : "best";
     const pObj = showPilot ? this.store.pilot(lap.slotIndex) : undefined;
     const pColor = pObj?.color || "#38bdf8";
+    const pName = pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`;
     const pilotTd = showPilot
-      ? `<td class="col-pilot is-sticky-col"><span class="lap-sticky-inner"><div class="pilot-cell"><span class="pilot-swatch" style="--c:${esc(pColor)}"></span><div class="pilot-name"><span>${esc(lap.callsign)}</span></div></div></span></td>`
+      ? `<td class="col-pilot is-sticky-col"><span class="lap-sticky-inner"><div class="pilot-cell"><span class="pilot-swatch" style="--c:${esc(pColor)}"></span><div class="pilot-name"><span>${esc(pName)}</span></div></div></span></td>`
       : "";
     const clockText = formatLapWallClock(this.store, lap);
     const toggleTitle = isInvalid

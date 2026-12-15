@@ -220,6 +220,7 @@ export class PracticeView extends Component {
   private lastSyncedLiveFocus: number | null = null;
   private lastFocusedPracticePilotSlot: number | null = null;
   private trendsExplicitAll = false;
+  private lapsExplicitAll = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
   private practiceSignalsChartEl: HTMLElement | null = null;
   private practiceTrackView: ScopedTrackWorkspace | null = null;
@@ -353,11 +354,13 @@ export class PracticeView extends Component {
           this.practiceSignalsSelectedSlots.clear();
           if (slot !== null) {
             this.trendsExplicitAll = false;
+            this.lapsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = slot;
             this.practiceSignalsSelectedSlots.add(slot);
             this.practiceSignalsChart?.setPilotSlotOverride(slot);
           } else {
             this.trendsExplicitAll = true;
+            this.lapsExplicitAll = true;
             this.practiceSignalsChart?.setMultiPilotSlots(
               this.getPracticeSignalsCandidates().map((c) => c.slotIndex),
               true
@@ -475,6 +478,7 @@ export class PracticeView extends Component {
           this.lastSyncedLiveFocus = this.store.liveFocus;
           if (this.store.liveFocus !== null) {
             this.trendsExplicitAll = false;
+            this.lapsExplicitAll = false;
             this.lastFocusedPracticePilotSlot = this.store.liveFocus;
             if (this.getPracticeSignalsCandidates().some((c) => c.slotIndex === this.store.liveFocus)) {
               this.practiceSignalsInitialized = true;
@@ -817,7 +821,7 @@ export class PracticeView extends Component {
     if (enabled.length === 0) return;
     const cur = this.store.liveFocus;
     if (cur === null || !enabled.some((p) => p.slotIndex === cur)) {
-      if (tab === "trends" && this.trendsExplicitAll) {
+      if ((tab === "trends" && this.trendsExplicitAll) || (tab === "laps" && this.lapsExplicitAll)) {
         return;
       }
       if (
@@ -989,6 +993,29 @@ export class PracticeView extends Component {
         this.lastMobileSectorsSig = "";
         this.renderMobileSectorsPanel();
       }
+      return;
+    }
+
+    const clearSessionLapsBtn = target.closest<HTMLButtonElement>("[data-practice-clear-session-laps]");
+    if (clearSessionLapsBtn && !clearSessionLapsBtn.disabled) {
+      const sess = this.store.selectedPracticeSession;
+      const sessLabel = sess ? `<strong>${esc(sess.name)}</strong>` : "this practice session";
+      openConfirmModal({
+        title: "Clear Session Laps?",
+        messageHtml: `<p>Clear all recorded laps for ${sessLabel}?</p>`,
+        confirmLabel: "Clear Laps",
+        danger: true,
+        onConfirm: async () => {
+          const curSess = this.store.selectedPracticeSession;
+          if (curSess) {
+            await this.api
+              .practiceAction({ action: "clear_session_laps", sessionId: curSess.sessionId })
+              .catch(this.reportErr);
+          } else {
+            await this.api.resetSession().catch(this.reportErr);
+          }
+        },
+      });
       return;
     }
 
@@ -3135,6 +3162,178 @@ export class PracticeView extends Component {
 
     const checkedCols = cols.filter((c) => this.selectedMobileSectorKeys.has(c.key));
     const enabled = this.workspaceStore.enabledPilots;
+    const isAllPilots = this.store.liveFocus === null && this.lapsExplicitAll;
+
+    if (isAllPilots) {
+      this.scheduleMobileLiveHoldRelease(0);
+      const allLaps = [...this.workspaceStore.laps].sort(
+        (a, b) =>
+          b.completedAtUs - a.completedAtUs ||
+          (b.completedAtMs ?? 0) - (a.completedAtMs ?? 0) ||
+          b.lapId - a.lapId
+      );
+      const bestMetrics = computePilotBestMetrics(allLaps);
+      const validLaps = allLaps.filter((l) => !l.invalidated && l.lapTimeSec > 0);
+      const fastestSec = validLaps.reduce(
+        (b, l) => (b === 0 || l.lapTimeSec < b ? l.lapTimeSec : b),
+        0
+      );
+      const lastCompletedSec = validLaps[0]?.lapTimeSec ?? 0;
+      const pilotsWithLapsCount = new Set(validLaps.map((l) => l.slotIndex)).size;
+      const canClearSession =
+        allLaps.length > 0 || this.workspaceStore.crossings.length > 0;
+
+      const pilotsMetaSig = this.workspaceStore.pilots
+        .map((p) => `${p.slotIndex}:${p.callsign}:${p.color}`)
+        .join(",");
+      const allLapsSig = allLaps
+        .map(
+          (l) =>
+            `${l.lapId}:${l.slotIndex}:${l.lapNumber}:${l.completedAtUs}:${l.lapTimeSec}:${l.invalidated ? 1 : 0}`
+        )
+        .join("|");
+      const fullAllSig = `all:${sess.sessionId}:${canClearSession ? 1 : 0}:${pilotsMetaSig}:${allLapsSig}`;
+      if (fullAllSig === this.lastMobileSectorsSig && host.children.length > 0) {
+        return;
+      }
+      this.lastMobileSectorsSig = fullAllSig;
+
+      const prevViewport = host.querySelector<HTMLElement>(".laps-inner-scroll-viewport");
+      const prevTableScroll = prevViewport?.scrollTop ?? 0;
+
+      const allTableMarkup =
+        allLaps.length === 0
+          ? renderEmpty(
+              "No laps yet",
+              "Completed laps across all pilots appear here as they cross the finish gate."
+            )
+          : renderLapsInnerScrollShell(
+              `<table class="table table-compact practice-sectors-table is-all-pilots" style="--mobile-sector-cols:0">
+                <thead>
+                  <tr>
+                    <th class="col-mobile-pilot">Pilot</th>
+                    <th class="col-mobile-lap-num">Lap</th>
+                    <th class="num col-lap-time">Lap time</th>
+                    <th class="num col-vs-best">vs best</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${allLaps
+                    .map((lap) => {
+                      const isInvalid = Boolean(lap.invalidated);
+                      const bestLapSec = bestMetrics.bestLapBySlot.get(lap.slotIndex) ?? 0;
+                      const isBestLap =
+                        !isInvalid &&
+                        bestLapSec > 0 &&
+                        Math.abs(lap.lapTimeSec - bestLapSec) <= 0.0005;
+                      const deltaToBest =
+                        !isInvalid && bestLapSec > 0 && !isBestLap
+                          ? lap.lapTimeSec - bestLapSec
+                          : 0;
+                      const vs = isInvalid
+                        ? "—"
+                        : isBestLap && lap.lapNumber > 1
+                          ? `<span class="badge badge-accent">PB</span>`
+                          : deltaToBest > 0.0005
+                            ? fmtDelta(deltaToBest)
+                            : "best";
+                      const pObj = this.workspaceStore.pilot(lap.slotIndex);
+                      const pColor = pObj?.color || "#38bdf8";
+                      const pName = pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`;
+                      const toggleTitle = isInvalid
+                        ? `Restore ${pName} Lap ${lap.lapNumber}`
+                        : `Scratch ${pName} Lap ${lap.lapNumber} (click again to restore or delete)`;
+                      const lapNumContent = isInvalid
+                        ? `<span class="lap-num-cell"><button
+                            type="button"
+                            role="checkbox"
+                            aria-checked="false"
+                            class="lap-num-toggle"
+                            data-practice-toggle-lap="${lap.lapId}"
+                            title="${esc(toggleTitle)}"
+                            aria-label="${esc(toggleTitle)}"
+                          >${lap.lapNumber}</button><button
+                            type="button"
+                            class="lap-delete-btn"
+                            data-practice-delete-lap="${lap.lapId}"
+                            title="Delete Lap ${lap.lapNumber}"
+                            aria-label="Delete Lap ${lap.lapNumber}"
+                          >${icons.trash(13)}</button></span>`
+                        : `<button
+                            type="button"
+                            role="checkbox"
+                            aria-checked="true"
+                            class="lap-num-toggle"
+                            data-practice-toggle-lap="${lap.lapId}"
+                            title="${esc(toggleTitle)}"
+                            aria-label="${esc(toggleTitle)}"
+                          >${lap.lapNumber}</button>`;
+                      const lapTimeSplitCls = isInvalid
+                        ? ""
+                        : isBestLap
+                          ? "split-best"
+                          : "split-neutral";
+                      return `<tr class="${isInvalid ? "is-invalidated" : ""}" data-lap-row="${lap.lapId}" data-practice-toggle-lap="${lap.lapId}" title="${esc(toggleTitle)}">
+                        <td class="col-mobile-pilot">
+                          <div class="pilot-cell"><span class="pilot-swatch" style="--c:${esc(pColor)}"></span><div class="pilot-name"><span>${esc(pName)}</span></div></div>
+                        </td>
+                        <td class="mono col-mobile-lap-num">${lapNumContent}</td>
+                        <td class="num mono strong col-lap-time"><span class="split ${lapTimeSplitCls}">${fmtTime(lap.lapTimeSec)}</span></td>
+                        <td class="num mono muted col-vs-best">${vs}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table>`,
+              154,
+              146
+            );
+
+      const allSummaryStripMarkup = `
+        <div class="card practice-mobile-laps-strip" role="region" aria-label="Session lap summary">
+          <div class="practice-mobile-laps-pillars">
+            <div class="practice-mobile-laps-pillar">
+              <span class="practice-mobile-pillar-label">Last lap</span>
+              <span class="practice-mobile-pillar-val mono">${lastCompletedSec > 0 ? fmtTime(lastCompletedSec) : "—"}</span>
+            </div>
+            <div class="practice-mobile-laps-pillar">
+              <span class="practice-mobile-pillar-label">Fastest</span>
+              <span class="practice-mobile-pillar-val mono ${fastestSec > 0 ? "tone-accent" : ""}">${fastestSec > 0 ? fmtTime(fastestSec) : "—"}</span>
+            </div>
+            <div class="practice-mobile-laps-pillar">
+              <span class="practice-mobile-pillar-label">Laps</span>
+              <span class="practice-mobile-pillar-val mono">${validLaps.length}</span>
+            </div>
+            <div class="practice-mobile-laps-pillar">
+              <span class="practice-mobile-pillar-label">Pilots</span>
+              <span class="practice-mobile-pillar-val mono">${pilotsWithLapsCount}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm btn-icon btn-ghost practice-mobile-clear-laps-btn"
+            data-practice-clear-session-laps="1"
+            ${canClearSession ? "" : "disabled"}
+            title="Clear session laps"
+            aria-label="Clear session laps"
+          >
+            ${icons.trash(15)}
+          </button>
+        </div>`;
+
+      host.innerHTML = `
+        ${allSummaryStripMarkup}
+        <section class="card card-flush practice-sectors-table-card">
+          ${allTableMarkup}
+        </section>`;
+
+      const nextTableScroll = host.querySelector<HTMLElement>(".laps-inner-scroll-viewport");
+      if (nextTableScroll && prevTableScroll > 0) {
+        nextTableScroll.scrollTop = prevTableScroll;
+      }
+      return;
+    }
+
     const focusSlot =
       this.store.liveFocus !== null && enabled.some((p) => p.slotIndex === this.store.liveFocus)
         ? this.store.liveFocus
@@ -3496,6 +3695,7 @@ export class PracticeView extends Component {
     const valEl = pillarEl.querySelector<HTMLElement>("[data-mobile-lap-clock-val]");
     if (!labelEl || !valEl) return;
 
+    if (this.store.liveFocus === null && this.lapsExplicitAll) return;
     const enabled = this.workspaceStore.enabledPilots;
     const focusSlot =
       this.store.liveFocus !== null && enabled.some((p) => p.slotIndex === this.store.liveFocus)
@@ -4136,6 +4336,8 @@ export class PracticeView extends Component {
     this.panel?.destroy();
     const host = this.slot("panel");
     const onSelectPilot = (slot: number) => {
+      this.lapsExplicitAll = false;
+      this.trendsExplicitAll = false;
       if (this.mobilePracticeTab === "overview") {
         this.mobilePracticeTab = "laps";
         this.slot("workspace").dataset.mobilePracticeView = "laps";

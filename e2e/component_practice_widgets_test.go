@@ -243,12 +243,12 @@ func TestComponent_PracticePilotAssignmentPopover(t *testing.T) {
 			}
 		}
 	}
-	// Switch to Laps tab and verify Red5 chip is in PilotPicker while All chip is hidden on Laps!
+	// Switch to Laps tab and verify Red5 chip and All chip are visible in PilotPicker on Laps tab!
 	if err := h.Page.Locator(`button[data-practice-mobile-tab="laps"]`).First().Click(); err != nil {
 		t.Fatalf("click Laps tab: %v", err)
 	}
 	h.MustBeVisible(h.Page.Locator(`.pilot-picker button[data-pilot="5"]`).First(), "Red5 chip added to PilotPicker on Laps tab")
-	h.MustBeHidden(h.Page.Locator(`.pilot-picker button[data-pilot="all"]`).First(), "All chip hidden on Laps tab")
+	h.MustBeVisible(h.Page.Locator(`.pilot-picker button[data-pilot="all"]`).First(), "All chip visible on Laps tab")
 	h.MilestoneScreenshot("practice-pilot-popover-updated")
 }
 

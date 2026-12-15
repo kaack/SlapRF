@@ -9,6 +9,7 @@ import { LapTimesCard } from "../../widgets/LapTimesCard";
 import { LiveStandings } from "../../widgets/LiveStandings";
 import { openConfirmModal } from "../../widgets/ConfirmModal";
 import { renderStatTiles } from "../../widgets/markup";
+import { PilotLaps } from "../../widgets/PilotLaps";
 import { SectionRecords } from "../../widgets/SectionRecords";
 
 /**
@@ -40,6 +41,15 @@ export class AllPilotsPanel extends Component {
       <section class="card card-flush practice-sections-card practice-desktop-sections-card" data-practice-mobile-pane="trends">
         <header class="card-head"><div class="settings-intro"><h2>Section records</h2><p>Fastest time for each pilot in every section.</p></div></header>
         <div data-slot="records"></div>
+      </section>
+      <section class="card card-flush practice-laps-card practice-desktop-laps-card">
+        <header class="card-head">
+          <div class="settings-intro"><h2>Laps</h2><p>Completed laps across all pilots, newest first. Click a lap to scratch or delete it.</p></div>
+          <button type="button" class="btn btn-sm btn-icon btn-ghost" data-action="reset-laps" title="Clear session laps" aria-label="Clear session laps">
+            ${icons.trash(17)}
+          </button>
+        </header>
+        <div data-slot="laps"></div>
       </section>`;
 
     this.listen(el, "click", (e) => {
@@ -76,6 +86,23 @@ export class AllPilotsPanel extends Component {
     this.adopt(new LiveStandings(this.slot("standings"), store, follow));
     this.adopt(new LapTimesCard(this.slot("laptimes"), store));
     this.adopt(new SectionRecords(this.slot("records"), store));
+    this.adopt(
+      new PilotLaps(this.slot("laps"), store, {
+        allPilots: true,
+        onToggleLap: (lapId) => {
+          const sid = store.selectedPracticeSession?.sessionId;
+          void api.practiceAction({ action: "toggle_session_lap", sessionId: sid, lapId }).catch(() => {
+            // Ignore if no backend connected in standalone test
+          });
+        },
+        onDeleteLap: (lapId) => {
+          const sid = store.selectedPracticeSession?.sessionId;
+          void api.practiceAction({ action: "delete_session_lap", sessionId: sid, lapId }).catch(() => {
+            // Ignore if no backend connected in standalone test
+          });
+        },
+      })
+    );
 
     this.onDispose(() => {
       if (this.resetFlashTimer !== null) {
@@ -89,10 +116,10 @@ export class AllPilotsPanel extends Component {
 
   private renderStats(): void {
     const s = this.store;
-    const resetBtn = this.el.querySelector<HTMLButtonElement>('[data-action="reset-laps"]');
-    if (resetBtn) {
-      resetBtn.disabled = s.laps.length === 0 && s.crossings.length === 0;
-    }
+    const noLaps = s.laps.length === 0 && s.crossings.length === 0;
+    this.el.querySelectorAll<HTMLButtonElement>('[data-action="reset-laps"]').forEach((resetBtn) => {
+      resetBtn.disabled = noLaps;
+    });
 
     const pilotStats = s.enabledPilots.map((p) => practiceStats(s, p));
     const fastest = fastestLap(s);

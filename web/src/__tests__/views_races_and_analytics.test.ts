@@ -2790,6 +2790,32 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(addCrossBtn.disabled).toBe(false);
       addCrossBtn.click();
       await flushMicrotasks();
+      const modalChartHost = editorModal.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      expect(modalChartHost.classList.contains("is-placing-crossing")).toBe(true);
+      const mcRect = modalChartHost.getBoundingClientRect();
+      const mcX = mcRect.left + mcRect.width * 0.5;
+      const mcY = mcRect.top + mcRect.height * 0.4;
+      modalChartHost.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: mcX,
+          clientY: mcY,
+          pointerId: 31,
+          pointerType: "mouse",
+        })
+      );
+      modalChartHost.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          button: 0,
+          clientX: mcX,
+          clientY: mcY,
+          pointerId: 31,
+          pointerType: "mouse",
+        })
+      );
+      await flushMicrotasks();
       expect(mock.calls.some((c) => c.method === "addCrossing")).toBe(true);
 
       // Break button in modal header inserts a manual break inside the visible window
@@ -4581,6 +4607,123 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(
         sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="1"]')?.classList.contains("is-active")
       ).toBe(true);
+    } finally {
+      view.destroy();
+    }
+  });
+
+  it("shows an 'All' pill on Practice -> Laps that displays an interleaved reverse-chronological lap feed across all pilots without section split columns", async () => {
+    replaceAppHash("#/practice/group-pack");
+    const pilots = [
+      makePilot(1, { callsign: "FAERRY", channel: 1, color: "#ef4444", enabled: true }),
+      makePilot(2, { callsign: "MeWo", channel: 3, color: "#38bdf8", enabled: true }),
+      makePilot(3, { callsign: "MaxDax", channel: 6, color: "#22c55e", enabled: true }),
+    ];
+    const gates = [
+      makeGate(1, { role: "START_FINISH", name: "H1", timerLabel: "H1", trackOrder: 0 }),
+      makeGate(2, { role: "SECTOR_GATE", name: "T1", timerLabel: "T1", trackOrder: 1 }),
+      makeGate(3, { role: "SECTOR_GATE", name: "T2", timerLabel: "T2", trackOrder: 2 }),
+    ];
+    // Store laps intentionally grouped by pilot (as after manual crossing replay) rather than chronological array order
+    const sessionLaps = [
+      makeLap(201, 1, 1, 14.1, {
+        callsign: "FAERRY",
+        completedAtUs: 15_000_000,
+        sectors: [makeSectorSplit(0, 1, 2, 4.5, { label: "S1", badge: "NORMAL" })],
+      }),
+      makeLap(204, 1, 2, 13.4, {
+        callsign: "FAERRY",
+        completedAtUs: 42_000_000,
+        isBestLap: true,
+        sectors: [makeSectorSplit(0, 1, 2, 4.2, { label: "S1", badge: "BEST" })],
+      }),
+      makeLap(202, 2, 1, 13.8, {
+        callsign: "MeWo",
+        completedAtUs: 24_000_000,
+        isBestLap: true,
+      }),
+      makeLap(205, 3, 1, 12.9, {
+        callsign: "MaxDax",
+        completedAtUs: 51_000_000,
+        isBestLap: true,
+      }),
+      makeLap(203, 2, 2, 14.2, {
+        callsign: "MeWo",
+        completedAtUs: 38_000_000,
+      }),
+    ];
+    const sess = makePracticeSession("sess-all-laps", {
+      name: "Group Pack",
+      createdAt: "2026-12-12T18:00:00Z",
+      updatedAt: "2026-12-12T18:05:00Z",
+      active: true,
+      trackInitialized: true,
+      trackSnapshot: gates,
+      pilots: pilots.map((p) => ({
+        slotIndex: p.slotIndex,
+        callsign: p.callsign,
+        band: p.band,
+        channel: p.channel,
+        frequencyMhz: p.frequencyMhz,
+        color: p.color,
+      })),
+      laps: sessionLaps,
+      crossings: [],
+      summaries: [],
+    });
+    const store = makeStore({
+      pilots,
+      gates,
+      laps: sessionLaps,
+      practiceState: {
+        initialized: true,
+        activeSessionId: sess.sessionId,
+        selectedSessionId: sess.sessionId,
+        sessions: [sess],
+      },
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml('<div id="prac-all-laps-root" style="width:1360px;height:820px"></div>');
+    const host = root.querySelector<HTMLElement>("#prac-all-laps-root")!;
+    const view = new PracticeView(host, store, api);
+    await flushMicrotasks();
+
+    try {
+      host.querySelector<HTMLButtonElement>("[data-practice-mobile-tab='laps']")!.click();
+      await flushMicrotasks();
+
+      // Click the 'All' pill in PilotPicker on Practice -> Laps
+      const allChip = host.querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="all"]')!;
+      expect(allChip).not.toBeNull();
+      allChip.click();
+      await flushMicrotasks();
+      expect(allChip.getAttribute("aria-selected")).toBe("true");
+
+      // 1. Desktop PilotLaps table (.practice-laps-table.is-all-pilots): Pilot column present, section splits omitted, strictly chronological newest-first
+      const desktopTable = host.querySelector<HTMLElement>(".practice-laps-table.is-all-pilots")!;
+      expect(desktopTable).not.toBeNull();
+      expect(desktopTable.querySelector("th.col-pilot")?.textContent).toBe("Pilot");
+      expect(desktopTable.querySelectorAll("th.col-sector").length).toBe(0);
+      const desktopRowIds = Array.from(
+        desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row]")
+      ).map((tr) => Number(tr.dataset.lapRow));
+      // Chronological newest-first: 51s (205 MaxDax), 42s (204 FAERRY), 38s (203 MeWo), 24s (202 MeWo), 15s (201 FAERRY)
+      expect(desktopRowIds).toEqual([205, 204, 203, 202, 201]);
+      const desktopPilots = Array.from(
+        desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row] td.col-pilot")
+      ).map((td) => td.textContent?.trim());
+      expect(desktopPilots).toEqual(["MaxDax", "FAERRY", "MeWo", "MeWo", "FAERRY"]);
+
+      // 2. Mobile Laps table (.practice-sectors-table.is-all-pilots): Pilot column present, section splits & section picker omitted, strictly chronological newest-first
+      const mobileTable = host.querySelector<HTMLElement>(".practice-sectors-table.is-all-pilots")!;
+      expect(mobileTable).not.toBeNull();
+      expect(mobileTable.querySelector("th.col-mobile-pilot")?.textContent).toBe("Pilot");
+      expect(mobileTable.querySelectorAll("th.col-mobile-sector").length).toBe(0);
+      expect(host.querySelector(".practice-sectors-picker-list")).toBeNull();
+      const mobileRowIds = Array.from(
+        mobileTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row]")
+      ).map((tr) => Number(tr.dataset.lapRow));
+      expect(mobileRowIds).toEqual([205, 204, 203, 202, 201]);
     } finally {
       view.destroy();
     }
