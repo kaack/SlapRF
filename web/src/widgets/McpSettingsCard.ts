@@ -10,6 +10,7 @@ import {
   AIProviderInfo,
   AiAssistantService,
   isDesktopMcpSupported,
+  isMobileClientRuntime,
   sharedAiAssistantService,
 } from "../services/ai_assistant_service";
 import {
@@ -171,6 +172,7 @@ export class AiAssistantSettingsCard extends Component {
   private readonly aiSvc: AiAssistantService;
   private aiSnap: AIAssistantSnapshot;
   private readonly apiKeyDrafts: Partial<Record<AIProviderID, string>> = {};
+  private revealApiKey = false;
 
   constructor(el: HTMLElement, aiSvc: AiAssistantService = sharedAiAssistantService) {
     super(el);
@@ -281,6 +283,13 @@ export class AiAssistantSettingsCard extends Component {
         if (isKnownProviderId(prov)) {
           void this.aiSvc.startProviderLogin(prov);
         }
+        return;
+      }
+
+      const toggleRevealBtn = target.closest<HTMLButtonElement>("button[data-ai-toggle-key-reveal]");
+      if (toggleRevealBtn) {
+        this.revealApiKey = !this.revealApiKey;
+        this.render();
         return;
       }
 
@@ -570,24 +579,36 @@ export class AiAssistantSettingsCard extends Component {
     const apiKeyRowHtml = isApiKeyAuth
       ? `
           <div class="option-row" data-testid="ai-provider-apikey-row-${esc(prov.id)}">
-            <div>
+            <div class="mgp-key-info">
               <div class="option-title">API key</div>
               <div class="option-sub">${esc(apiKeyHelpNote(prov.id))}</div>
             </div>
-            <div class="option-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <input
-                type="password"
-                class="input input-sm mcp-ai-apikey-input mono"
-                style="min-width:210px"
-                data-ai-provider-apikey-input="${esc(prov.id)}"
-                data-testid="ai-provider-apikey-input-${esc(prov.id)}"
-                aria-label="${esc(title)} API key"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                placeholder="${esc(keyPlaceholder)}"
-                value="${esc(draftKey)}"
-              />
+            <div class="option-actions mgp-key-actions">
+              <div class="flasher-pass-wrap">
+                <input
+                  type="${this.revealApiKey ? "text" : "password"}"
+                  class="input flasher-pass-input mono"
+                  data-ai-provider-apikey-input="${esc(prov.id)}"
+                  data-testid="ai-provider-apikey-input-${esc(prov.id)}"
+                  aria-label="${esc(title)} API key"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  placeholder="${esc(keyPlaceholder)}"
+                  value="${esc(draftKey)}"
+                />
+                <button
+                  type="button"
+                  class="flasher-pass-toggle"
+                  data-ai-toggle-key-reveal="1"
+                  title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
+                  aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
+                >${this.revealApiKey ? icons.eyeOff(15) : icons.eye(15)}</button>
+              </div>
               <button
                 type="button"
                 class="btn btn-sm btn-primary"
@@ -719,7 +740,7 @@ export class AiAssistantSettingsCard extends Component {
 
   private renderAiAudioSinkRow(snap: AIAssistantSnapshot): string {
     const out = snap.audioOutput;
-    if (!snap.config.speakReplies || !out.sinkSelectionSupported) {
+    if (!snap.config.speakReplies || !out.sinkSelectionSupported || isMobileClientRuntime()) {
       return "";
     }
     const hasMultiple = out.devices.length > 1;
