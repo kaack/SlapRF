@@ -121,21 +121,19 @@ export class DiagnosticsSettings extends Component {
     }
     if (!host) return;
     const isServer = capabilitiesSnapshot().portable;
-    if (!lg) {
-      host.innerHTML = isServer
-        ? `Level: <strong>INFO</strong> · file: <strong>slaprf.log</strong> · loading…`
-        : `Level: <strong>INFO</strong> · in-memory buffer · loading…`;
-      return;
-    }
-    const locationPart = lg.logPath
-      ? `file: <span class="mono">${esc(lg.logPath)}</span>`
-      : `in-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
-    const parts = [
-      `Level: <strong>${esc((lg.level || "info").toUpperCase())}</strong>`,
-      locationPart,
-      `size: ${formatBytes(lg.sizeBytes || 0)}`,
-    ].filter(Boolean);
-    host.innerHTML = parts.join(" · ");
+    const locationVal = !lg
+      ? isServer
+        ? "slaprf.log"
+        : "In-memory buffer"
+      : lg.logPath
+        ? lg.logPath
+        : `In-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
+    const sizeVal = lg ? formatBytes(lg.sizeBytes || 0) : "…";
+    host.innerHTML = `
+      <dl class="ds-server-meta">
+        <div class="ds-server-meta-row"><dt>Location</dt><dd class="mono">${esc(locationVal)}</dd></div>
+        <div class="ds-server-meta-row"><dt>Size</dt><dd class="mono">${esc(sizeVal)}</dd></div>
+      </dl>`;
   }
 
   private handleChange = (e: Event): void => {

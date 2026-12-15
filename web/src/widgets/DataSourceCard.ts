@@ -991,44 +991,19 @@ export class PersistenceSettings extends Component {
   private renderStatus(): void {
     const host = this.el.querySelector<HTMLElement>("[data-storage-status]");
     if (!host) return;
-
     if (capabilitiesSnapshot().portable) {
-      const bs = this.backendStorage;
-      if (!bs) {
-        host.innerHTML = `Storage: <strong>bbolt (slaprf.db)</strong> · loading…`;
-        return;
-      }
-      const backupAt = bs.lastBackupAtMs || getLastBackupAt();
-      const parts = [
-        `Storage: <strong>bbolt (slaprf.db)</strong> · saving`,
-        bs.dbPath ? `file: <span class="mono">${esc(bs.dbPath)}</span>` : "",
-        `size: ${formatBytes(bs.sizeBytes)}`,
-        `laps: ${bs.realLapsCount} real / ${bs.simLapsCount} sim`,
-        `last saved: ${fmtWhen(bs.savedAtMs)}`,
-        `last backup: ${fmtWhen(backupAt)}`,
-      ].filter(Boolean);
-      host.innerHTML = parts.join(" · ");
+      host.innerHTML = "";
+      host.hidden = true;
       return;
     }
-
     const st = enginePersistence.getStatus();
-    const s = this.storage;
-    const modeLabel: Record<string, string> = {
-      booting: "starting…",
-      active: "saving",
-      "read-only": "read-only (open in another tab)",
-      unavailable: "not saving",
-    };
-    const parts = [
-      `Storage: <strong>${st.backend}</strong> · ${modeLabel[st.mode] ?? st.mode}`,
-      `persisted: ${s ? (s.persisted ? "yes" : "no") : "…"}`,
-      `used: ${s ? `${formatBytes(s.usage)} / ${formatBytes(s.quota)}` : "…"}`,
-      `last saved: ${fmtWhen(st.lastSavedAt)}`,
-      `last backup: ${fmtWhen(getLastBackupAt())}`,
-    ];
-    host.innerHTML =
-      parts.join(" · ") +
-      (st.lastError ? `<div class="storage-status-error">${esc(st.lastError)}</div>` : "");
+    if (st.lastError) {
+      host.hidden = false;
+      host.innerHTML = `<div class="storage-status-error">${esc(st.lastError)}</div>`;
+    } else {
+      host.innerHTML = "";
+      host.hidden = true;
+    }
   }
 
   private handleChange = (e: Event): void => {
