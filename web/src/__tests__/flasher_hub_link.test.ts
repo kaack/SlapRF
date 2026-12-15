@@ -242,9 +242,9 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(firmwareImageNameFor("hub", "ble")).toBe(FIRMWARE_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "wifi")).toBe(FIRMWARE_WIFI_IMAGE_NAME);
-    expect(firmwareImageNameFor("spoke", "wifi")).toBe(FIRMWARE_WIFI_IMAGE_NAME);
+    expect(firmwareImageNameFor("spoke", "wifi")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageUrlFor("hub", "wifi")).toBe("./firmware/slaprf-xiao-c5-wifi.bin");
-    expect(firmwareImageUrlFor("spoke", "wifi")).toBe("./firmware/slaprf-xiao-c5-wifi.bin");
+    expect(firmwareImageUrlFor("spoke", "wifi")).toBe("./firmware/slaprf-xiao-c5.bin");
     expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
@@ -1084,7 +1084,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     }
   });
 
-  it("supports Wi-Fi 2.4 GHz AP for both Hub and paired Spokes, probes HEAD, and disables Wi-Fi on unsupported boards", async () => {
+  it("supports Wi-Fi for Hub, uses universal Spoke firmware with no paired-hub selector, and probes HEAD per board", async () => {
     const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
     const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
     window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
@@ -1106,8 +1106,8 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       }
     }
 
-    // 2. Patching Wi-Fi image preserves role="hub" for H1 and role="spoke" for T3 across XIAO and Waveshare, and throws when missing
-    const patchStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base, waveshareWifi: base });
+    // 2. Patching Wi-Fi image uses Wi-Fi Hub image for H1, while Spokes always use universal USB/Spoke image regardless of hubLink
+    const patchStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base, waveshareUsb: base, waveshareWifi: base });
     try {
       const wifiHub = await buildOrPatchFirmwareBin({
         role: "hub",
@@ -1121,19 +1121,19 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(parsedHub.timerLabel).toBe("H1");
       expect(parsedHub.fingerprint).toBe("B0153F45");
 
-      const wifiSpoke = await buildOrPatchFirmwareBin({
+      const universalSpoke = await buildOrPatchFirmwareBin({
         role: "spoke",
         timerLabel: "T3",
         fingerprint: "EE112233",
         hubLink: "wifi",
       });
-      expect(wifiSpoke.filename).toBe(`slaprf-xiao-c5-wifi-T3-${LATEST_FIRMWARE_VERSION}.bin`);
-      const parsedSpoke = parseSlaprfConfigBlock(wifiSpoke.bytes)!;
+      expect(universalSpoke.filename).toBe(`slaprf-xiao-c5-T3-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedSpoke = parseSlaprfConfigBlock(universalSpoke.bytes)!;
       expect(parsedSpoke.role).toBe("spoke");
       expect(parsedSpoke.timerLabel).toBe("T3");
       expect(parsedSpoke.fingerprint).toBe("EE112233");
 
-      const wsZeroWifiSpoke = await buildOrPatchFirmwareBin({
+      const wsZeroSpoke = await buildOrPatchFirmwareBin({
         role: "spoke",
         timerLabel: "T4",
         fingerprint: "CC778899",
@@ -1141,8 +1141,8 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         board: "waveshare_c5_zero",
         antennaMode: "external",
       });
-      expect(wsZeroWifiSpoke.filename).toBe(`slaprf-waveshare-c5-zero-wifi-T4-${LATEST_FIRMWARE_VERSION}.bin`);
-      const parsedWsZero = parseSlaprfConfigBlock(wsZeroWifiSpoke.bytes)!;
+      expect(wsZeroSpoke.filename).toBe(`slaprf-waveshare-c5-zero-T4-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedWsZero = parseSlaprfConfigBlock(wsZeroSpoke.bytes)!;
       expect(parsedWsZero.role).toBe("spoke");
       expect(parsedWsZero.antennaMode).toBe("external");
     } finally {
@@ -1154,14 +1154,14 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       await expect(
         buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi" })
       ).rejects.toThrow(WIFI_IMAGE_MISSING_MESSAGE);
-      await expect(
-        buildOrPatchFirmwareBin({ role: "spoke", timerLabel: "T3", hubLink: "wifi" })
-      ).rejects.toThrow(WIFI_IMAGE_MISSING_MESSAGE);
+      // Spoke succeeds even when Wi-Fi Hub image is missing because Spokes always use the universal USB/Spoke image!
+      const okSpoke = await buildOrPatchFirmwareBin({ role: "spoke", timerLabel: "T3", hubLink: "wifi" });
+      expect(okSpoke.filename).toBe(`slaprf-xiao-c5-T3-${LATEST_FIRMWARE_VERSION}.bin`);
     } finally {
       missingWifiStub.restore();
     }
 
-    // 3. Wizard UI: selecting Wi-Fi 2.4 GHz AP on Hub persists across Spoke & Waveshare boards, and disables when a board's Wi-Fi image is missing
+    // 3. Wizard UI: Hub shows "Wi-Fi" (no "2.4 GHz AP"), while Spoke has zero paired-hub selector and always uses universal Spoke firmware
     const uiStub = stubFirmwareFetch({
       usb: base,
       ble: base,
@@ -1189,20 +1189,22 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       await settle();
       // Step 1 -> Step 2 -> Step 3 (Configure Hub)
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Wi-Fi 2.4 GHz AP");
+      expect(root.textContent || "").toContain("Wi-Fi");
+      expect(root.textContent || "").not.toContain("Wi-Fi 2.4 GHz AP");
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
 
       const wifiBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!;
       expect(wifiBtn).not.toBeNull();
+      expect(wifiBtn.textContent?.trim()).toBe("Wi-Fi");
       expect(wifiBtn.disabled).toBe(false);
       wifiBtn.click();
       expect(window.localStorage.getItem(HUB_LINK_STORAGE_KEY)).toBe("wifi");
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-wifi.bin");
       expect(root.textContent || "").not.toContain("\u2014");
 
-      // Step 4 (Flash Hub): summary shows Wi-Fi 2.4 GHz AP -> App and Download .bin passes "wifi"
+      // Step 4 (Flash Hub): summary shows Wi-Fi -> App and Download .bin passes "wifi"
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Wi-Fi 2.4 GHz AP → App");
+      expect(root.textContent || "").toContain("Wi-Fi → App");
       root.querySelector<HTMLElement>("#tf-wifi [data-download-bin]")!.click();
       await settle();
       expect(fetchArgs.length).toBe(1);
@@ -1210,35 +1212,35 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(fetchArgs[0][1]).toBe("H1");
       expect(fetchArgs[0][3]).toBe("wifi");
 
-      // Switch to Spoke role -> Step 3 (Configure Spoke): Wi-Fi 2.4 GHz AP is automatically pre-selected!
+      // Switch to Spoke role -> Step 3 (Configure Spoke): NO hub/spoke link choice, universal Spoke image selected!
       root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('#tf-wifi [data-pick-role="spoke"]')!.click();
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
-      const spokeChoice = root.querySelector("#tf-wifi [data-spoke-link-choice]");
-      expect(spokeChoice).not.toBeNull();
-      expect(root.querySelector('#tf-wifi [data-hub-link="wifi"]')!.classList.contains("is-active")).toBe(true);
-      expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-wifi.bin");
+      expect(root.querySelector("#tf-wifi [data-hub-link-choice]")).toBeNull();
+      expect(root.querySelector("#tf-wifi [data-spoke-link-choice]")).toBeNull();
+      expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
       expect(root.textContent || "").not.toContain("\u2014");
 
-      // Step 4 (Flash Spoke): summary shows 2.4 GHz ESP-NOW -> Wi-Fi Hub and Download .bin passes ("spoke", ..., "wifi")
+      // Step 4 (Flash Spoke): summary shows 2.4 GHz ESP-NOW -> Hub and Download .bin passes ("spoke", "T1", ..., "usb")
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("2.4 GHz ESP-NOW → Wi-Fi Hub");
+      expect(root.textContent || "").toContain("2.4 GHz ESP-NOW → Hub");
       root.querySelector<HTMLElement>("#tf-wifi [data-download-bin]")!.click();
       await settle();
       expect(fetchArgs.length).toBe(2);
       expect(fetchArgs[1][0]).toBe("spoke");
       expect(fetchArgs[1][1]).toBe("T1");
-      expect(fetchArgs[1][3]).toBe("wifi");
+      expect(fetchArgs[1][3]).toBe("usb");
 
-      // Back to Step 3 and select Waveshare ESP32-C5-Zero -> Wi-Fi stays active and resolves waveshare-c5-zero-wifi.bin
-      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-prev]")!.click();
+      // Switch back to Hub role -> Step 3: Wi-Fi is still remembered, Waveshare Zero resolves zero-wifi.bin, and Pico (null wifi) disables Wi-Fi & falls back to usb
+      root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="network"]')!.click();
+      root.querySelector<HTMLElement>('#tf-wifi [data-pick-role="hub"]')!.click();
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
       const boardSel = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
       boardSel.value = "waveshare_c5_zero";
       boardSel.dispatchEvent(new Event("change", { bubbles: true }));
       expect(root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!.disabled).toBe(false);
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-wifi.bin");
 
-      // Select Waveshare ESP32-C5-Pico (where wavesharePicoWifi is null) -> Wi-Fi button disables & falls back to USB image
       const boardSelAfterZero = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
       boardSelAfterZero.value = "waveshare_c5_pico";
       boardSelAfterZero.dispatchEvent(new Event("change", { bubbles: true }));

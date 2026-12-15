@@ -18,31 +18,31 @@ func TestImageNameFor(t *testing.T) {
 		{BoardXiaoC5, RoleHubTimer, HubLinkWiFi, WiFiImageName},
 		{BoardXiaoC5, RoleSpokeTimer, HubLinkUSB, ImageName},
 		{BoardXiaoC5, RoleSpokeTimer, HubLinkBLE, ImageName},
-		{BoardXiaoC5, RoleSpokeTimer, HubLinkWiFi, WiFiImageName},
+		{BoardXiaoC5, RoleSpokeTimer, HubLinkWiFi, ImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkBLE, WaveshareC5ZeroBLEImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkWiFi, WaveshareC5ZeroWiFiImageName},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkBLE, WaveshareC5ZeroUSBImageName},
-		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkWiFi, WaveshareC5ZeroWiFiImageName},
+		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkWiFi, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkBLE, WaveshareC5Wifi6KitBLEImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkWiFi, WaveshareC5Wifi6KitWiFiImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkBLE, WaveshareC5Wifi6KitUSBImageName},
-		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5Wifi6KitWiFiImageName},
+		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkBLE, WaveshareC5MiniKitBLEImageName},
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkWiFi, WaveshareC5MiniKitWiFiImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkBLE, WaveshareC5MiniKitUSBImageName},
-		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5MiniKitWiFiImageName},
+		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkBLE, WaveshareC5PicoBLEImageName},
 		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkWiFi, WaveshareC5PicoWiFiImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkBLE, WaveshareC5PicoUSBImageName},
-		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkWiFi, WaveshareC5PicoWiFiImageName},
+		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkWiFi, WaveshareC5PicoUSBImageName},
 	}
 	for _, c := range cases {
 		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {
@@ -55,8 +55,8 @@ func TestImageNameFor(t *testing.T) {
 	if got := ImageNameFor(RoleHubTimer, HubLinkWiFi); got != WiFiImageName {
 		t.Fatalf("ImageNameFor WiFi Hub = %q, want %q", got, WiFiImageName)
 	}
-	if got := ImageNameFor(RoleSpokeTimer, HubLinkWiFi); got != WiFiImageName {
-		t.Fatalf("ImageNameFor WiFi Spoke = %q, want %q", got, WiFiImageName)
+	if got := ImageNameFor(RoleSpokeTimer, HubLinkWiFi); got != ImageName {
+		t.Fatalf("ImageNameFor WiFi Spoke = %q, want universal Spoke %q", got, ImageName)
 	}
 	names := ImageNames()
 	if len(names) != 17 ||
@@ -155,8 +155,8 @@ func TestPatchImageForBoardAndAntennaMode(t *testing.T) {
 	if p, _ := InspectConfig(wifiSpoke.Bytes); p.Role != RoleSpokeTimer {
 		t.Fatalf("WiFi spoke image role=%d, want Spoke (%d)", p.Role, RoleSpokeTimer)
 	}
-	if want := "slaprf-xiao-c5-wifi-spoke-" + domain.LatestFirmwareVersion + ".bin"; wifiSpoke.Filename != want {
-		t.Fatalf("WiFi spoke filename = %q, want %q", wifiSpoke.Filename, want)
+	if want := "slaprf-xiao-c5-spoke-" + domain.LatestFirmwareVersion + ".bin"; wifiSpoke.Filename != want {
+		t.Fatalf("universal spoke filename = %q, want %q", wifiSpoke.Filename, want)
 	}
 
 	wifiHub, err := PatchImageForLink(SyntheticBase(), TimerConfig{Role: RoleHubTimer, TimerLabel: "H1"}, HubLinkWiFi)

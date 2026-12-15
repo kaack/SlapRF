@@ -7,7 +7,7 @@ Set up a single-gate practice session, fly immediately with the pre-trained `Sla
 
 ## Prerequisites
 
-Install the [SlapRF Timing Application](../../getting-started/installation) on your Android phone, iOS device, or computer and prepare one flashed Hub timer (`H1`: [Bluetooth, Wi-Fi 2.4 GHz AP, or USB](../../hardware/flashing)).
+Install the [SlapRF Timing Application](../../getting-started/installation) on your Android phone, iOS device, or computer and prepare one flashed Hub timer (`H1`: [Bluetooth, Wi-Fi, or USB](../../hardware/flashing)).
 
 ## Practice Setup
 
@@ -17,7 +17,7 @@ Install the [SlapRF Timing Application](../../getting-started/installation) on y
 
 Open **Network** and choose your mode in the **Timing system** dropdown:
 - **SlapRF (Bluetooth)**: Power `H1` at the Start / Finish gate, click **Pair Device** (or **Connect** for a previously paired Hub), and select your Hub.
-- **SlapRF (Wi-Fi 2.4 GHz)**: Power `H1` at the Start / Finish gate, join the `SlapRF-H1-xxxx` Wi-Fi network in your operating system settings, and click **Connect** (`192.168.4.1:5480`).
+- **SlapRF (Wi-Fi)**: Power `H1` at the Start / Finish gate, join the `SlapRF-H1-xxxx` Wi-Fi network in your operating system settings, and click **Connect** (`192.168.4.1:5480`).
 - **SlapRF (USB)**: Plug `H1` into your phone or computer over USB-C (with `T1` powered at Start / Finish, or `H1` placed directly at the gate) and click **Connect USB**.
 
 Confirm the connected timer chip shows a green live indicator.

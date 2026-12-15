@@ -123,7 +123,7 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
       expect(opts.map((o) => o.textContent?.trim())).toEqual([
         "SlapRF (USB)",
         "SlapRF (Bluetooth)",
-        "SlapRF (Wi-Fi 2.4 GHz)",
+        "SlapRF (Wi-Fi)",
         "SlapRF (Network)",
         "LapRF 8-Way (Network)",
         "LapRF 8-Way (USB)",

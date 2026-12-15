@@ -26,9 +26,9 @@ flowchart LR
     H1 <-->|"2.4 GHz<br/>ESP-NOW"| T2
 ```
 
-## Bluetooth, Wi-Fi 2.4 GHz AP, USB, and PoE Modes
+## Bluetooth, Wi-Fi, USB, and PoE Modes
 
-A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1` through `T6`). All four Hub transport modes support single-gate lap timing and multi-gate section split timing.
+A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1` through `T6`). All four Hub transport modes support single-gate lap timing and multi-gate section split timing, and all Spokes run one universal Spoke firmware regardless of how `H1` connects to the host.
 
 {{< tabs >}}
   {{< tab name="Bluetooth Mode" >}}
@@ -38,10 +38,10 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 
   {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="SlapRF Bluetooth Mode" >}}
   {{< /tab >}}
-  {{< tab name="Wi-Fi 2.4 GHz AP Mode" >}}
-  Wi-Fi 2.4 GHz AP Mode runs `H1` wirelessly at the Start / Finish gate at the full `100 Hz` sweep rate with no external router.
+  {{< tab name="Wi-Fi Mode" >}}
+  Wi-Fi Mode runs `H1` wirelessly at the Start / Finish gate at the full `100 Hz` sweep rate with no external router.
 
-  Power any supported `ESP32-C5` Hub (`H1`) at the Start / Finish gate (`10 to 15 m` from the bench, external `2.4 / 5 GHz` whip antenna recommended). `H1` broadcasts an open `2.4 GHz` access point named `SlapRF-H1-xxxx` and streams `3x` redundant `UDP` frames on `192.168.4.1:5480`. Join `SlapRF-H1-xxxx` in your operating system Wi-Fi settings, open **Network**, select **`SlapRF (Wi-Fi 2.4 GHz)`**, and click **Connect**. When adding wireless Spokes (`T1` to `T6`), flash both `H1` and every Spoke with **Wi-Fi 2.4 GHz AP** selected in the [Firmware Flasher](../../hardware/flashing/).
+  Power any supported `ESP32-C5` Hub (`H1`, flashed with **Wi-Fi** in the [Firmware Flasher](../../hardware/flashing/)) at the Start / Finish gate (`10 to 15 m` from the bench, external `2.4 / 5 GHz` whip antenna recommended). `H1` broadcasts an open `2.4 GHz` access point named `SlapRF-H1-xxxx` and streams `3x` redundant `UDP` frames on `192.168.4.1:5480`. Join `SlapRF-H1-xxxx` in your operating system Wi-Fi settings, open **Network**, select **`SlapRF (Wi-Fi)`**, and click **Connect**. Optional wireless Spokes (`T1` to `T6`) pair automatically with `H1` using the standard Spoke firmware.
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
   USB Mode connects the Hub directly to your laptop or Android phone over a USB-C data cable for minimum transport latency.
@@ -61,12 +61,12 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 
 ### Mode Comparison
 
-| Aspect | Bluetooth Hub | Wi-Fi 2.4 GHz AP Hub | USB Hub | PoE Bridge + USB Hub |
+| Aspect | Bluetooth Hub | Wi-Fi Hub | USB Hub | PoE Bridge + USB Hub |
 | :--- | :--- | :--- | :--- | :--- |
-| Flasher Selection | `Hub -> Bluetooth` (`Spokes -> USB / Bluetooth / PoE`) | `Hub -> Wi-Fi 2.4 GHz AP` (`Spokes -> Wi-Fi 2.4 GHz AP`) | `Hub -> USB cable` (`Spokes -> USB / Bluetooth / PoE`) | `PoE Bridge` + `Hub -> USB cable` |
+| Flasher Selection | `Hub -> Bluetooth` | `Hub -> Wi-Fi` | `Hub -> USB cable` | `PoE Bridge` + `Hub -> USB cable` |
 | Host Connection | Wireless Bluetooth LE | `2.4 GHz` SoftAP (`SlapRF-H1-xxxx`, `UDP :5480`) | USB-C data cable | `100 Mbps` PoE Ethernet (`TCP/UDP :5480`) |
 | Hub `5.8 GHz` Sweep Rate | `50 Hz` (`20 ms` period, `3-4` sub-passes) | `100 Hz` (`10 ms` period, `5-6` sub-passes) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) |
-| Spoke `5.8 GHz` Sweep Rate | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period, `5-6` sub-passes) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) |
+| Spoke `5.8 GHz` Sweep Rate | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) |
 | Supported Boards | All 5 supported `ESP32-C5` boards | All 5 supported `ESP32-C5` boards | All 5 supported `ESP32-C5` boards | All 5 `ESP32-C5` boards + PoE Bridge |
 | Hub Power Source | LiPo + `5 V` BEC (or power bank) | LiPo + `5 V` BEC (or power bank) | Host phone or computer USB port | `802.3af` PoE switch or injector |
 | Typical Placement | Start / Finish gate | Start / Finish gate (`10-15 m`, whip antenna) | Pilot bench (or Start / Finish via cable) | Up to `100 m` away at Start / Finish |
@@ -74,19 +74,18 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 | Host Internet Access | Stays connected over Wi-Fi or cellular | Uses host Wi-Fi adapter (keep internet via Ethernet or cellular) | Stays connected over Wi-Fi or Ethernet | Stays connected over Wi-Fi or LAN |
 | Transport Latency | `15-20 ms` BLE interval | `8-20 ms` Wi-Fi UDP (`100-200 ms` if OS Wi-Fi power-save is active) | `< 0.2 ms` USB | `< 0.5 ms` wired LAN |
 
-### Bluetooth vs. Wi-Fi 2.4 GHz AP: Sensing and Radio Differences
+### Bluetooth vs. Wi-Fi: Sensing and Radio Differences
 
 Every `ESP32-C5` board shares a single RF synthesizer between `5.8 GHz` VTX sensing and `2.4 GHz` wireless communication. While the timer measures `5.8 GHz` channels, it cannot transmit or receive on `2.4 GHz`. That hardware constraint produces the key tradeoff between the two wireless Hub modes:
 
-- **Radio Clock Ownership (`100 Hz` on Wi-Fi AP vs. `50 Hz` on Bluetooth)**:
-  - In **Wi-Fi 2.4 GHz AP** mode, Hub `H1` owns the `802.11` access-point schedule. `H1` packs all 6 Spoke `ESP-NOW` slots into a single `2.4 ms` window (`7.3 to 9.7 ms`), sweeps `5.8 GHz` during both halves of every `20 ms` superframe (`0 to 7.0 ms` and `10.0 to 17.0 ms` = **`100 Hz`**), and transmits `UDP` telemetry in a `1.9 ms` window (`17.0 to 18.9 ms`). Inside each `7.0 ms` sweep, `H1` and its protocol-v4 Spokes sort active channels by frequency in ping-pong order to complete `5 to 6` sub-passes (`500 to 600 Hz` inner RF hop rate).
-  - In **Bluetooth** mode, the phone or computer acts as the BLE Central master clock. Because Apple CoreBluetooth (`iOS` and `macOS`) enforces `15 ms` BLE connection intervals that drift across a `10 ms` grid, `H1` holds a `7.0 ms` quiet `2.4 GHz` window (`10.0 to 17.0 ms`) every `20 ms` superframe so it never drops BLE polls. As a result, `H1` sweeps its own gate at **`50 Hz`** while paired wireless Spokes still sweep split gates at **`100 Hz`**.
+- **Radio Clock Ownership (`100 Hz` on Wi-Fi vs. `50 Hz` on Bluetooth)**:
+  - In **Wi-Fi** mode, Hub `H1` owns the `802.11` access-point schedule. `H1` packs all 6 Spoke `ESP-NOW` slots into a single `2.4 ms` window (`7.3 to 9.7 ms`), sweeps `5.8 GHz` during both halves of every `20 ms` superframe (`0 to 7.0 ms` and `10.0 to 17.0 ms` = **`100 Hz`**), and transmits `UDP` telemetry in a `1.9 ms` window (`17.0 to 18.9 ms`). Inside each `7.0 ms` sweep, `H1` sorts active channels by frequency in ping-pong order to complete `5 to 6` sub-passes (`500 to 600 Hz` inner RF hop rate).
+  - In **Bluetooth** mode, the phone or computer acts as the BLE Central master clock. Because Apple CoreBluetooth (`iOS` and `macOS`) enforces `15 ms` BLE connection intervals that drift across a `10 ms` grid, `H1` holds a quiet `2.4 GHz` window (`10.0 to 18.5 ms`) every `20 ms` superframe so it never drops BLE polls. As a result, `H1` sweeps its own gate at **`50 Hz`** while paired wireless Spokes still sweep split gates at **`100 Hz`**.
 - **Throughput and Range**:
-  - **Wi-Fi 2.4 GHz AP** carries `3x` sliding-window replay frames (`6` sweeps per Spoke frame) over `802.11` `UDP` with high airtime headroom at `10 to 15 m` when paired with a dual-band whip antenna (`SMA-ANT`).
+  - **Wi-Fi** carries `3x` sliding-window replay frames (`6` sweeps per Spoke frame) over `802.11` `UDP` with high airtime headroom at `10 to 15 m` when paired with a dual-band whip antenna (`SMA-ANT`).
   - **Bluetooth** uses link-layer-acknowledged GATT notifications (`15 to 20 ms` intervals) with zero OS network switching, keeping your phone or single-Wi-Fi laptop online for MultiGP sync or cloud tools.
-- **Same-Variant Fleet Requirement on Wi-Fi 2.4 GHz AP**:
-  - **USB** and **Bluetooth** Hubs share protocol-v3 Spoke firmware (`Spokes -> USB / Bluetooth / PoE`).
-  - **Wi-Fi 2.4 GHz AP** uses protocol-v4 `ESP-NOW` slot timing (`Spokes -> Wi-Fi 2.4 GHz AP`), so `H1` and all Spokes on a Wi-Fi track must be flashed with **Wi-Fi 2.4 GHz AP** selected.
+- **Universal Spoke Firmware**:
+  - All Spokes (`T1` through `T6`) run the same protocol-v4 Spoke firmware and pair with **USB**, **PoE Bridge**, **Bluetooth**, and **Wi-Fi** Hubs without reflashing when you switch Hub transport modes.
 
 > [!TIP]
-> Use **Bluetooth Mode** on phones, tablets, and single-Wi-Fi laptops when you want 1-click pairing while keeping Wi-Fi internet active. Use **Wi-Fi 2.4 GHz AP Mode** with an external whip antenna when you want wireless **`100 Hz`** sensing directly at a high-speed Start / Finish gate. For fixed race setups where wired power and lowest latency matter most, use a **USB Hub** or a **PoE Bridge**.
+> Use **Bluetooth Mode** on phones, tablets, and single-Wi-Fi laptops when you want 1-click pairing while keeping Wi-Fi internet active. Use **Wi-Fi Mode** with an external whip antenna when you want wireless **`100 Hz`** sensing directly at a high-speed Start / Finish gate. For fixed race setups where wired power and lowest latency matter most, use a **USB Hub** or a **PoE Bridge**.

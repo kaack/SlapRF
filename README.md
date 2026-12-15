@@ -187,7 +187,7 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 - **[Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/)**: Compare `ESP32-C5` board sizes and choose ceramic, PCB, internal FPC, or external SMA whip antennas for indoor and outdoor tracks.
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, 3D-printable cases, and track placement.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
-- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, Wi-Fi `2.4 GHz` AP Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
+- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, Wi-Fi Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
 
 ---

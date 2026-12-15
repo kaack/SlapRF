@@ -24,11 +24,11 @@ Every Spoke streams its 5.8 GHz RSSI sweeps to `H1` over 2.4 GHz ESP-NOW while `
 
 ### Flash Spokes
 
-Use the [Firmware Flasher](../../hardware/flashing) (or the built-in **Flasher** in the SlapRF Android or desktop app over USB-C) to assign each Spoke board a unique slot (`T1` through `T6`) on the same firmware version and **Paired Hub** mode (`USB / Bluetooth / PoE` vs. `Wi-Fi 2.4 GHz AP`) as `H1`.
+Use the [Firmware Flasher](../../hardware/flashing) (or the built-in **Flasher** in the SlapRF Android or desktop app over USB-C) to assign each Spoke board a unique slot (`T1` through `T6`) on the same firmware version as `H1`. Spokes run one universal Spoke firmware across USB, Bluetooth, Wi-Fi, and PoE Bridge Hubs.
 
 ### Place Timers
 
-In Bluetooth Hub or Wi-Fi 2.4 GHz AP Hub mode, place `H1` at Start / Finish and place Spokes (`T1`, `T2`, ...) at split gates around the track. In USB Hub mode, keep `H1` plugged into your computer or phone at the bench, place `T1` at Start / Finish, and place `T2`, `T3`, ... at split gates. Raising a bench Hub onto a table or crate off damp grass improves long-range 2.4 GHz reception.
+In Bluetooth Hub or Wi-Fi Hub mode, place `H1` at Start / Finish and place Spokes (`T1`, `T2`, ...) at split gates around the track. In USB Hub mode, keep `H1` plugged into your computer or phone at the bench, place `T1` at Start / Finish, and place `T2`, `T3`, ... at split gates. Raising a bench Hub onto a table or crate off damp grass improves long-range 2.4 GHz reception.
 
 ### Set Gate Order
 

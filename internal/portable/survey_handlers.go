@@ -48,7 +48,7 @@ func (s *Server) serveHubSurvey(w http.ResponseWriter, r *http.Request, wantMode
 			if wantMode == domain.HardwareModeSlapRFBLE {
 				msg = "the Bluetooth band survey requires SlapRF (Bluetooth) mode"
 			} else if wantMode == domain.HardwareModeSlapRFNet {
-				msg = "the network band survey requires SlapRF (Wi-Fi 2.4 GHz) or SlapRF (Network) mode"
+				msg = "the network band survey requires SlapRF (Wi-Fi) or SlapRF (Network) mode"
 			}
 			writeJSONNoStore(w, http.StatusConflict, map[string]any{"error": msg})
 			return

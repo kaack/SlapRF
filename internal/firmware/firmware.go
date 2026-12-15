@@ -131,8 +131,8 @@ func BoardDisplayName(board TimerBoard) string {
 }
 
 // HubLink is how a Hub timer talks to the host: over the USB cable (default image), over
-// Bluetooth LE (dedicated BLE Hub image), or as a 2.4 GHz Wi-Fi SoftAP (`HubLinkWiFi`, where
-// both Hub and its paired protocol-v4 Spokes use the Wi-Fi image).
+// Bluetooth LE (dedicated BLE Hub image), or over Wi-Fi (dedicated SoftAP Hub image).
+// All Spokes use the board's universal USB/Spoke protocol-v4 image regardless of HubLink.
 type HubLink string
 
 const (
@@ -211,10 +211,10 @@ func OptionalImageNames() []string {
 }
 
 // ImageNameForBoard returns the firmware image file for a specific ESP32-C5 board, role, and Hub link.
-// For USB and Bluetooth fleets, Spokes get the board's USB image and only a Hub with HubLinkBLE gets
-// the Bluetooth image. For a Wi-Fi 2.4 GHz AP fleet (HubLinkWiFi), both Hub and Spokes get the Wi-Fi image.
+// Spokes always use the board's universal protocol-v4 USB/Spoke image across USB, Bluetooth, Wi-Fi,
+// and PoE Bridge Hubs; only a Hub selects the dedicated Bluetooth or Wi-Fi Hub image.
 func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
-	isWiFi := link == HubLinkWiFi
+	isWiFi := role == RoleHubTimer && link == HubLinkWiFi
 	isBLE := role == RoleHubTimer && link == HubLinkBLE
 	switch ParseTimerBoard(string(board)) {
 	case BoardWaveshareC5Zero:
@@ -296,8 +296,8 @@ func PatchImageForBoard(base []byte, cfg TimerConfig, board TimerBoard, link Hub
 	}
 	if link == HubLinkBLE {
 		built.Filename = fmt.Sprintf("%s-ble-hub-%s.bin", prefix, built.Config.FirmwareVersion)
-	} else if link == HubLinkWiFi {
-		built.Filename = fmt.Sprintf("%s-wifi-%s-%s.bin", prefix, roleSlug, built.Config.FirmwareVersion)
+	} else if link == HubLinkWiFi && built.Config.Role == RoleHubTimer {
+		built.Filename = fmt.Sprintf("%s-wifi-hub-%s.bin", prefix, built.Config.FirmwareVersion)
 	} else {
 		built.Filename = fmt.Sprintf("%s-%s-%s.bin", prefix, roleSlug, built.Config.FirmwareVersion)
 	}

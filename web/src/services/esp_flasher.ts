@@ -292,7 +292,7 @@ export function firmwareImageNameFor(
 ): string {
   if (role === "poe_bridge") return FIRMWARE_POE_BRIDGE_IMAGE_NAME;
   const spec = getTimerBoardSpec(board);
-  if (hubLink === "wifi") {
+  if (role === "hub" && hubLink === "wifi") {
     return spec.wifiImageName ?? `${spec.downloadPrefix}-wifi.bin`;
   }
   return role === "hub" && hubLink === "ble" ? spec.bleImageName : spec.usbImageName;
@@ -331,9 +331,9 @@ export function firmwareImageUrlFor(
 export const BLE_IMAGE_MISSING_MESSAGE =
   "The Bluetooth hub firmware image (slaprf-xiao-c5-ble.bin) is not available in this build.";
 
-/** Error shown when the 2.4 GHz Wi-Fi AP firmware image is requested but has not been built. */
+/** Error shown when the Wi-Fi Hub firmware image is requested but has not been built. */
 export const WIFI_IMAGE_MISSING_MESSAGE =
-  "The Wi-Fi 2.4 GHz AP firmware image (slaprf-xiao-c5-wifi.bin) is not available in this build.";
+  "The Wi-Fi hub firmware image (slaprf-xiao-c5-wifi.bin) is not available in this build.";
 
 /** Error shown when the ESP32-P4 PoE Bridge image is requested but has not been built. */
 export const POE_BRIDGE_IMAGE_MISSING_MESSAGE =
@@ -350,7 +350,7 @@ let s3PoeBridgeImageProbe: Promise<boolean> | null = null;
 const boardImageProbes = new Map<string, Promise<boolean>>();
 
 /**
- * Resolves true when a board's USB, Bluetooth Hub, or Wi-Fi 2.4 GHz AP image is served next to the app.
+ * Resolves true when a board's USB/Spoke, Bluetooth Hub, or Wi-Fi Hub image is served next to the app.
  * Uses a HEAD request (no 1 MB download) and treats a 404, an HTML fallback page, or a network error as missing.
  */
 export function probeBoardFirmwareImage(
@@ -370,7 +370,7 @@ export function probeBoardFirmwareImage(
   const key = `${board}:${hubLink}`;
   const cached = boardImageProbes.get(key);
   if (cached && !refresh) return cached;
-  const url = firmwareImageUrlFor(hubLink === "ble" ? "hub" : "spoke", hubLink, board);
+  const url = firmwareImageUrlFor(hubLink === "ble" || hubLink === "wifi" ? "hub" : "spoke", hubLink, board);
   const probe = (async () => {
     try {
       if (typeof fetch !== "function") return false;
@@ -632,8 +632,8 @@ export async function buildOrPatchFirmwareBin(opts: {
   const board: TimerBoard = opts.board ?? "xiao_c5";
   const spec = getTimerBoardSpec(board);
   const ble = opts.role === "hub" && opts.hubLink === "ble";
-  const wifi = opts.hubLink === "wifi";
-  const roleCode = opts.role === "hub" || ble ? 1 : 2;
+  const wifi = opts.role === "hub" && opts.hubLink === "wifi";
+  const roleCode = opts.role === "hub" || ble || wifi ? 1 : 2;
   const fingerprint = opts.fingerprint || generateFingerprint();
   const cleanLabel = opts.timerLabel.trim().slice(0, 24);
   const defaultFreqs = [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917];
@@ -656,8 +656,8 @@ export async function buildOrPatchFirmwareBin(opts: {
     if (ble && board === "xiao_c5") throw new Error(BLE_IMAGE_MISSING_MESSAGE);
     if (wifi && board === "xiao_c5") throw new Error(WIFI_IMAGE_MISSING_MESSAGE);
     if (wifi) {
-      const wantName = firmwareImageNameFor(opts.role, "wifi", board);
-      throw new Error(`The ${spec.name} Wi-Fi 2.4 GHz AP firmware image (${wantName}) is not available in this build.`);
+      const wantName = firmwareImageNameFor("hub", "wifi", board);
+      throw new Error(`The ${spec.name} Wi-Fi hub firmware image (${wantName}) is not available in this build.`);
     }
     if (board !== "xiao_c5" && !isSimulatedUsbMode()) {
       const wantName = firmwareImageNameFor(opts.role, opts.hubLink, board);

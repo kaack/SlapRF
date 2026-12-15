@@ -67,7 +67,7 @@ func NormalizeTimingHardwareMode(m TimingHardwareMode) TimingHardwareMode {
 	}
 }
 
-// IsSlapRFMode returns true for SlapRF (USB), SlapRF (Bluetooth), SlapRF (Wi-Fi 2.4 GHz), or SlapRF (Network / PoE) mode.
+// IsSlapRFMode returns true for SlapRF (USB), SlapRF (Bluetooth), SlapRF (Wi-Fi), or SlapRF (Network / PoE) mode.
 func IsSlapRFMode(m TimingHardwareMode) bool {
 	norm := NormalizeTimingHardwareMode(m)
 	return norm == HardwareModeSlapRF || norm == HardwareModeSlapRFBLE || norm == HardwareModeSlapRFWiFi || norm == HardwareModeSlapRFNet

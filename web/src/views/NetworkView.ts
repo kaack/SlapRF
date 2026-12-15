@@ -2615,7 +2615,7 @@ export class NetworkView extends Component {
           >
             ${omitDirectUsb ? "" : `<option value="slaprf" ${effectiveMode === "slaprf" ? "selected" : ""}>SlapRF (USB)</option>`}
             <option value="slaprf_ble" ${effectiveMode === "slaprf_ble" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Bluetooth)"'}>SlapRF (Bluetooth)</option>
-            <option value="slaprf_wifi" ${effectiveMode === "slaprf_wifi" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Wi-Fi 2.4 GHz)"'}>SlapRF (Wi-Fi 2.4 GHz)</option>
+            <option value="slaprf_wifi" ${effectiveMode === "slaprf_wifi" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Wi-Fi)"'}>SlapRF (Wi-Fi)</option>
             <option value="slaprf_net" ${effectiveMode === "slaprf_net" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Network)"'}>SlapRF (Network)</option>
             <option value="laprf" ${effectiveMode === "laprf" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select LapRF 8-Way (Network)"'}>LapRF 8-Way (Network)</option>
             ${omitDirectUsb ? "" : `<option value="laprf_usb" ${effectiveMode === "laprf_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select LapRF 8-Way (USB)"'}>LapRF 8-Way (USB)</option>`}
