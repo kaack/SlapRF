@@ -2191,11 +2191,13 @@ export class AppStore {
     const baseLookbackUs =
       this._timingHardwareMode === "slaprf_ble"
         ? 450_000
-        : this._timingHardwareMode === "laprf" ||
-            this._timingHardwareMode === "laprf_usb" ||
-            isNode255Mode(this._timingHardwareMode)
-          ? 230_000
-          : 195_000;
+        : this._timingHardwareMode === "slaprf_wifi"
+          ? 270_000
+          : this._timingHardwareMode === "laprf" ||
+              this._timingHardwareMode === "laprf_usb" ||
+              isNode255Mode(this._timingHardwareMode)
+            ? 230_000
+            : 195_000;
     const targetUs = Math.max(0, streamClockUs - baseLookbackUs * speedMult);
     const clockRestarted = latest < this._playheadUs - 5_000_000 * speedMult;
     if (

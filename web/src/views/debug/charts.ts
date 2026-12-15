@@ -207,6 +207,9 @@ export class SignalRingBuffer {
   private playheadN = 0;
   private lastPlayheadPerfMs = 0;
   private lastPushPerfMs = 0;
+  private anchorBaseN = 0;
+  private anchorPerfMs = 0;
+  private jitterEnvMs = 25;
 
   public clear(): void {
     this.points = [];
@@ -215,10 +218,21 @@ export class SignalRingBuffer {
     this.playheadN = 0;
     this.lastPlayheadPerfMs = 0;
     this.lastPushPerfMs = 0;
+    this.anchorBaseN = 0;
+    this.anchorPerfMs = 0;
+    this.jitterEnvMs = 25;
   }
 
   public push(sample: LiveSample, sweepHz = 50, liveMode: 1 | 2 = 2): void {
     const now = performance.now();
+    const batchGapMs = this.lastPushPerfMs > 0 ? now - this.lastPushPerfMs : 0;
+    if (batchGapMs > 2.5 && batchGapMs < 500) {
+      if (batchGapMs > this.jitterEnvMs) {
+        this.jitterEnvMs = Math.min(350, batchGapMs);
+      } else {
+        this.jitterEnvMs = Math.max(20, this.jitterEnvMs * 0.992 + batchGapMs * 0.008);
+      }
+    }
     this.lastPushPerfMs = now;
     const prev = this.points.length ? this.points[this.points.length - 1] : null;
     const expectedStep = liveMode === 2 ? 1 : Math.max(1, Math.round(sweepHz / 10));
@@ -237,11 +251,30 @@ export class SignalRingBuffer {
         this.points = [];
         this.droppedLines = 0;
         this.playheadN = 0;
+        this.anchorBaseN = 0;
+        this.anchorPerfMs = 0;
       }
       this.synthN = n;
     } else {
       this.synthN += expectedStep;
       n = this.synthN;
+    }
+
+    // Minimum-latency stream clock anchor (matching store.ts `_streamAnchorBaseUs`): tracks the
+    // upper envelope of `n` so `streamClockN` advances at smooth 1.0x VSync rate without stair-stepping
+    // when Wi-Fi SoftAP 802.11 PSM or BLE delivers 5–20 buffered sweeps in one burst.
+    if (this.anchorPerfMs === 0) {
+      this.anchorBaseN = n;
+      this.anchorPerfMs = now;
+    } else {
+      const projectedN = this.anchorBaseN + ((now - this.anchorPerfMs) / 1000) * sweepHz;
+      if (n >= projectedN || projectedN - n > sweepHz * 1.5) {
+        this.anchorBaseN = n;
+        this.anchorPerfMs = now;
+      } else {
+        // Gently track crystal drift without stepping on delayed burst packets
+        this.anchorBaseN += (n - projectedN) * 0.004;
+      }
     }
 
     const dbm = sample.dbm.slice(0, 8);
@@ -267,8 +300,10 @@ export class SignalRingBuffer {
 
   /**
    * Smooth 60/120 FPS floating-point sweep playhead.
-   * Advances continuously using `performance.now()` between 20 ms serial lines so the
-   * Signal-over-time chart glides at the display refresh rate instead of stepping by 1 sweep every 20 ms.
+   * Follows the minimum-latency stream clock anchor with an adaptive jitter lookback cushion
+   * (~55 ms on wired USB, automatically expanding to ~150–240 ms across 102/205 ms Wi-Fi 802.11 PSM
+   * beacon bursts or BLE intervals) and a gentle monotonic PLL trim so the waveform glides at
+   * constant display VSync velocity without freezing or snapping.
    */
   public smoothLatestN(sweepHz = 50): number {
     const latest = this.latestN();
@@ -277,26 +312,39 @@ export class SignalRingBuffer {
     if (this.playheadN > 0 && Math.abs(nowMs - this.lastPlayheadPerfMs) < 0.5) {
       return this.playheadN;
     }
-    if (this.lastPushPerfMs === 0 || nowMs - this.lastPushPerfMs > 350) {
-      this.playheadN = latest;
+    if (this.lastPushPerfMs === 0 || nowMs - this.lastPushPerfMs > 500) {
+      if (this.lastPushPerfMs === 0 || this.playheadN === 0 || latest < this.playheadN - sweepHz * 2) {
+        this.playheadN = latest;
+      } else if (latest > this.playheadN) {
+        this.playheadN = latest;
+      }
       this.lastPlayheadPerfMs = nowMs;
-      return latest;
+      return this.playheadN;
     }
     const dtSec = Math.max(0, Math.min(0.1, (nowMs - this.lastPlayheadPerfMs) / 1000));
     this.lastPlayheadPerfMs = nowMs;
     const dtSweeps = dtSec * sweepHz;
-    // Keep a ~60 ms playhead cushion (3 sweeps at 50 Hz, 4.5 sweeps at 100 Hz) so 15-20 ms
-    // Bluetooth / serial frames glide smoothly at 60/120 FPS without ever outrunning `latest`.
-    const lagSweeps = sweepHz >= 100 ? 4.5 : 3.0;
-    const targetN = Math.max(this.earliestN(), latest - lagSweeps);
-    if (this.playheadN === 0 || Math.abs(targetN - this.playheadN) > sweepHz * 0.4) {
-      this.playheadN = targetN;
+    const streamClockN =
+      this.anchorPerfMs > 0
+        ? this.anchorBaseN + Math.max(0, (nowMs - this.anchorPerfMs) / 1000) * sweepHz
+        : latest;
+    const minLagSweeps = sweepHz >= 100 ? 5.0 : 3.0;
+    const adaptiveLagSweeps = ((this.jitterEnvMs + 45) / 1000) * sweepHz;
+    const lagSweeps = Math.max(minLagSweeps, adaptiveLagSweeps);
+    const targetN = Math.max(this.earliestN(), streamClockN - lagSweeps);
+    const restarted = latest < this.playheadN - sweepHz * 2;
+    if (this.playheadN === 0 || restarted || Math.abs(targetN - this.playheadN) > sweepHz * 2.5) {
+      const snapped = Math.min(latest, targetN);
+      this.playheadN = this.playheadN === 0 || restarted ? snapped : Math.max(this.playheadN, snapped);
       return this.playheadN;
     }
     const errorN = targetN - (this.playheadN + dtSweeps);
-    const maxCorrectionN = dtSweeps * 0.35;
-    const correctionN = Math.max(-maxCorrectionN, Math.min(maxCorrectionN, errorN * 0.06));
-    this.playheadN += dtSweeps + correctionN;
+    const maxRate = Math.abs(errorN) > sweepHz * 0.25 ? 0.12 : 0.03;
+    const gain = Math.abs(errorN) > sweepHz * 0.25 ? 0.06 : 0.02;
+    const maxCorrectionN = dtSweeps * maxRate;
+    const correctionN = Math.max(-maxCorrectionN, Math.min(maxCorrectionN, errorN * gain));
+    const nextN = this.playheadN + Math.max(dtSweeps * 0.85, dtSweeps + correctionN);
+    this.playheadN = Math.max(this.playheadN, Math.min(latest + 2, nextN));
     return this.playheadN;
   }
 
@@ -671,7 +719,7 @@ export function drawSignalOverTimeCanvas(
   }
 
   const capN = opts.endN !== null && opts.endN !== undefined ? refN : null;
-  const pts = ring.windowPoints(opts.windowSec, opts.sweepHz, opts.endN ?? null, 3, capN);
+  const pts = ring.windowPoints(opts.windowSec, opts.sweepHz, isLiveView ? viewEndN : opts.endN!, 3, capN);
   const readoutEl = canvas.parentElement?.parentElement?.querySelector<HTMLElement>("[data-signal-readout]") ?? null;
   const setSignalReadout = (html: string) => {
     if (readoutEl && readoutEl.innerHTML !== html) readoutEl.innerHTML = html;
