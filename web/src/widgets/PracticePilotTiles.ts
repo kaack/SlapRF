@@ -7,6 +7,7 @@ import {
   LAP_BREAK_GAP_THRESHOLD_SEC,
   lapBreakGapSec,
 } from "../core/format";
+import { icons } from "../core/icons";
 import { adaptColorForTheme } from "../core/theme";
 import { formatBandChannelShort, formatBandChannelWithFreq } from "../core/vtx_channels";
 import { currentLap, practiceStats } from "../state/analysis";
@@ -99,6 +100,7 @@ export class PracticePilotTiles extends Component {
   private readonly opts: PracticePilotTilesOptions;
   private lastBodyHtmlBySlot = new Map<number, string>();
   private lastRenderedSlotOrder = "";
+  private fsColsMenuOpen = false;
 
   constructor(el: HTMLElement, store: AppStore, opts: PracticePilotTilesOptions) {
     super(el);
@@ -108,17 +110,33 @@ export class PracticePilotTiles extends Component {
     this.listen(el, "click", (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+      if (target.closest("[data-tiles-fs-dd-toggle]")) {
+        e.stopPropagation();
+        this.fsColsMenuOpen = !this.fsColsMenuOpen;
+        this.lastRenderedSlotOrder = "";
+        this.render();
+        return;
+      }
       const fsColBtn = target.closest<HTMLButtonElement>("[data-tiles-fs-cols]");
       if (fsColBtn && !fsColBtn.disabled) {
         e.stopPropagation();
+        this.fsColsMenuOpen = false;
         const c = Number(fsColBtn.dataset.tilesFsCols);
         if (c === 2 || c === 3 || c === 4) {
           this.opts.onChangeColumns?.(c);
         }
+        this.lastRenderedSlotOrder = "";
+        this.render();
         return;
+      }
+      if (this.fsColsMenuOpen && !target.closest("[data-tiles-fs-dd-wrap]")) {
+        this.fsColsMenuOpen = false;
+        this.lastRenderedSlotOrder = "";
+        this.render();
       }
       if (target.closest("[data-tiles-exit-fullscreen]")) {
         e.stopPropagation();
+        this.fsColsMenuOpen = false;
         this.opts.onExitFullscreen?.();
         return;
       }
@@ -308,19 +326,41 @@ export class PracticePilotTiles extends Component {
 
     const chosenCols: 2 | 3 | 4 = this.opts.getColumns?.() ?? 2;
     const gridCols = pilots.length <= 1 ? 1 : chosenCols;
-    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}:${gridCols}`;
+    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}:${gridCols}:${this.fsColsMenuOpen ? 1 : 0}`;
     let gridEl = this.el.querySelector<HTMLElement>(".practice-pilot-tiles-grid");
     const rebuiltGrid = !gridEl || this.lastRenderedSlotOrder !== slotOrderSig;
     if (rebuiltGrid) {
       this.lastRenderedSlotOrder = slotOrderSig;
       this.lastBodyHtmlBySlot.clear();
       const info = this.resolveSessionClockInfo();
-      const fsColsSegHtml =
+      const fsColsDdHtml =
         pilots.length > 1
-          ? `<div class="segmented practice-tiles-cols-seg" role="group" aria-label="Tile columns">
-              <button type="button" class="${chosenCols === 2 ? "is-active" : ""}" data-tiles-fs-cols="2" aria-pressed="${chosenCols === 2}" title="2 columns">2 col</button>
-              <button type="button" class="${chosenCols === 3 ? "is-active" : ""}" data-tiles-fs-cols="3" aria-pressed="${chosenCols === 3}" title="3 columns">3 col</button>
-              <button type="button" class="${chosenCols === 4 ? "is-active" : ""}" data-tiles-fs-cols="4" aria-pressed="${chosenCols === 4}" title="4 columns">4 col</button>
+          ? `<div class="dir-row-more-wrap practice-tiles-dd-wrap" data-tiles-fs-dd-wrap>
+              <button
+                type="button"
+                class="btn btn-sm practice-tiles-fs-cols-btn${this.fsColsMenuOpen ? " is-menu-open" : ""}"
+                data-tiles-fs-dd-toggle="1"
+                aria-haspopup="menu"
+                aria-expanded="${this.fsColsMenuOpen ? "true" : "false"}"
+                title="Choose tile columns"
+              ><span>${chosenCols} columns</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
+              ${
+                this.fsColsMenuOpen
+                  ? `<div class="dir-row-more-menu practice-tiles-cols-menu" role="menu" aria-label="Tile columns">
+                      ${([2, 3, 4] as const)
+                        .map(
+                          (c) => `<button
+                            type="button"
+                            class="dir-row-more-item practice-tiles-cols-item${chosenCols === c ? " is-selected" : ""}"
+                            role="menuitemradio"
+                            aria-checked="${chosenCols === c ? "true" : "false"}"
+                            data-tiles-fs-cols="${c}"
+                          ><span>${c} columns</span><span class="practice-tiles-cols-check" aria-hidden="true">${chosenCols === c ? icons.check(14) : ""}</span></button>`
+                        )
+                        .join("")}
+                    </div>`
+                  : ""
+              }
             </div>`
           : "";
       this.el.innerHTML = `
@@ -332,7 +372,7 @@ export class PracticePilotTiles extends Component {
               <span class="practice-tiles-fs-status${info.isRunning ? " is-live" : ""}" data-tiles-fs-status>${esc(info.statusText)}</span>
             </div>
             <div class="practice-tiles-fs-right">
-              ${fsColsSegHtml}
+              ${fsColsDdHtml}
               <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
                 <span>Exit fullscreen</span><kbd>F</kbd>
               </button>

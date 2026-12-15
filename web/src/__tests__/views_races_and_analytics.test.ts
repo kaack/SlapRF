@@ -4941,16 +4941,23 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       ).map((el) => el.textContent?.trim());
       expect(stats2).toEqual(["27.380", "1:23.000", "6"]);
 
-      // Desktop column selector (2 col | 3 col | 4 col) updates data-grid-cols & persists in localStorage
+      // Clicking Tiles again opens the column dropdown (2 columns | 3 columns | 4 columns) and persists choice in localStorage
       expect(
         host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
       ).toBe("2");
+      expect(host.querySelector(".practice-tiles-cols-menu")).toBeNull();
+      host.querySelector<HTMLButtonElement>('[data-practice-run-view="tiles"]')!.click();
+      await flushMicrotasks();
+      expect(host.querySelector(".practice-tiles-cols-menu")).not.toBeNull();
       host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="3"]')!.click();
       await flushMicrotasks();
+      expect(host.querySelector(".practice-tiles-cols-menu")).toBeNull();
       expect(
         host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
       ).toBe("3");
       expect(window.localStorage.getItem("slaprf.practice.runTileCols")).toBe("3");
+      host.querySelector<HTMLButtonElement>('[data-practice-run-view="tiles"]')!.click();
+      await flushMicrotasks();
       host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="4"]')!.click();
       await flushMicrotasks();
       expect(
@@ -4970,6 +4977,8 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(true);
       let stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
       expect(Number(stageEl.style.zoom)).toBeGreaterThan(0.6);
+      host.querySelector<HTMLButtonElement>("[data-tiles-fs-dd-toggle]")!.click();
+      await flushMicrotasks();
       host.querySelector<HTMLButtonElement>('[data-tiles-fs-cols="2"]')!.click();
       await flushMicrotasks();
       stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;

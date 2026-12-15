@@ -224,6 +224,7 @@ export class PracticeView extends Component {
   private lapsExplicitAll = false;
   private runViewMode: "table" | "tiles" = "table";
   private runTileCols: 2 | 3 | 4 = 2;
+  private runTilesColsMenuOpen = false;
   private runTilesFullscreen = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
   private practiceSignalsChartEl: HTMLElement | null = null;
@@ -423,6 +424,14 @@ export class PracticeView extends Component {
         this.wsFabOpen = false;
         this.syncWsFabDom();
       }
+      if (
+        this.runTilesColsMenuOpen &&
+        (!target || !(target instanceof Element && target.closest("[data-practice-tiles-dd-wrap]")))
+      ) {
+        this.runTilesColsMenuOpen = false;
+        this.lastWorkspaceControlsSig = "";
+        this.renderWorkspaceChrome();
+      }
       if (!this.pilotPopoverOpen) return;
       const wrap = this.slot("pilot-add");
       if (
@@ -437,6 +446,13 @@ export class PracticeView extends Component {
     };
     const onDocKeyDown = (e: KeyboardEvent): void => {
       if (e.key === "Escape" && !e.defaultPrevented) {
+        if (this.runTilesColsMenuOpen) {
+          e.preventDefault();
+          this.runTilesColsMenuOpen = false;
+          this.lastWorkspaceControlsSig = "";
+          this.renderWorkspaceChrome();
+          return;
+        }
         if (this.pilotPopoverOpen) {
           this.dismissPilotPopoverOrDrawer();
           return;
@@ -729,7 +745,19 @@ export class PracticeView extends Component {
     return null;
   }
 
+  private isMobileTileViewport(): boolean {
+    return (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(
+        "(max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px)"
+      ).matches
+    );
+  }
+
   private setRunViewMode(mode: "table" | "tiles", persist = true): void {
+    if (mode !== "tiles") {
+      this.runTilesColsMenuOpen = false;
+    }
     if (this.runViewMode === mode) return;
     this.runViewMode = mode;
     if (mode !== "tiles") {
@@ -748,7 +776,12 @@ export class PracticeView extends Component {
   }
 
   private setRunTileCols(cols: 2 | 3 | 4, persist = true): void {
-    if (this.runTileCols === cols) return;
+    this.runTilesColsMenuOpen = false;
+    if (this.runTileCols === cols) {
+      this.lastWorkspaceControlsSig = "";
+      this.renderWorkspaceChrome();
+      return;
+    }
     this.runTileCols = cols;
     if (persist) {
       try {
@@ -1226,7 +1259,19 @@ export class PracticeView extends Component {
     const runModeBtn = target.closest<HTMLButtonElement>("[data-practice-run-view]");
     if (runModeBtn && !runModeBtn.disabled) {
       const nextMode = runModeBtn.dataset.practiceRunView === "tiles" ? "tiles" : "table";
-      this.setRunViewMode(nextMode, true);
+      if (nextMode === "tiles") {
+        const clickedCaret = Boolean(target.closest(".practice-tiles-dd-caret"));
+        const alreadyTiles = this.runViewMode === "tiles";
+        this.setRunViewMode("tiles", true);
+        if ((alreadyTiles || clickedCaret) && !this.isMobileTileViewport()) {
+          this.runTilesColsMenuOpen = !this.runTilesColsMenuOpen;
+          this.lastWorkspaceControlsSig = "";
+          this.renderWorkspaceChrome();
+        }
+        this.syncUrlAndTopBar(true);
+        return;
+      }
+      this.setRunViewMode("table", true);
       this.syncUrlAndTopBar(true);
       return;
     }
@@ -2979,6 +3024,7 @@ export class PracticeView extends Component {
       ongoingRace?.config.eventName ?? "",
       this.runViewMode,
       this.runTileCols,
+      this.runTilesColsMenuOpen ? 1 : 0,
       this.runTilesFullscreen ? 1 : 0,
       sess?.crossings.length ?? 0,
       this.errorMsg,
@@ -3055,47 +3101,45 @@ export class PracticeView extends Component {
         const canClearRunLaps = sess.laps.length > 0 || sess.crossings.length > 0;
         const isTilesMode = this.runViewMode === "tiles";
         const runViewSegHtml = `
-          <div class="segmented practice-run-view-seg" role="group" aria-label="Run view mode">
-            <button
-              type="button"
-              class="${!isTilesMode ? "is-active" : ""}"
-              data-practice-run-view="table"
-              aria-pressed="${!isTilesMode}"
-              title="Table standings view"
-            >Table</button>
-            <button
-              type="button"
-              class="${isTilesMode ? "is-active" : ""}"
-              data-practice-run-view="tiles"
-              aria-pressed="${isTilesMode}"
-              title="Pilot tiles board view"
-            >Tiles</button>
+          <div class="dir-row-more-wrap practice-tiles-dd-wrap" data-practice-tiles-dd-wrap>
+            <div class="segmented practice-run-view-seg" role="group" aria-label="Run view mode">
+              <button
+                type="button"
+                class="${!isTilesMode ? "is-active" : ""}"
+                data-practice-run-view="table"
+                aria-pressed="${!isTilesMode}"
+                title="Table standings view"
+              >Table</button>
+              <button
+                type="button"
+                class="${isTilesMode ? "is-active" : ""}${this.runTilesColsMenuOpen ? " is-menu-open" : ""}"
+                data-practice-run-view="tiles"
+                aria-pressed="${isTilesMode}"
+                aria-haspopup="menu"
+                aria-expanded="${isTilesMode && this.runTilesColsMenuOpen ? "true" : "false"}"
+                title="Pilot tiles board view (click to choose columns)"
+              ><span>Tiles</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
+            </div>
+            ${
+              isTilesMode && this.runTilesColsMenuOpen
+                ? `<div class="dir-row-more-menu practice-tiles-cols-menu" role="menu" aria-label="Tile columns">
+                    ${([2, 3, 4] as const)
+                      .map(
+                        (c) => `<button
+                          type="button"
+                          class="dir-row-more-item practice-tiles-cols-item${this.runTileCols === c ? " is-selected" : ""}"
+                          role="menuitemradio"
+                          aria-checked="${this.runTileCols === c ? "true" : "false"}"
+                          data-practice-tiles-cols="${c}"
+                        ><span>${c} columns</span><span class="practice-tiles-cols-check" aria-hidden="true">${this.runTileCols === c ? icons.check(14) : ""}</span></button>`
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
           </div>`;
         const tilesExtraActionsHtml = isTilesMode
-          ? `<div class="segmented practice-tiles-cols-seg" role="group" aria-label="Tile columns">
-              <button
-                type="button"
-                class="${this.runTileCols === 2 ? "is-active" : ""}"
-                data-practice-tiles-cols="2"
-                aria-pressed="${this.runTileCols === 2}"
-                title="2 tile columns"
-              >2 col</button>
-              <button
-                type="button"
-                class="${this.runTileCols === 3 ? "is-active" : ""}"
-                data-practice-tiles-cols="3"
-                aria-pressed="${this.runTileCols === 3}"
-                title="3 tile columns"
-              >3 col</button>
-              <button
-                type="button"
-                class="${this.runTileCols === 4 ? "is-active" : ""}"
-                data-practice-tiles-cols="4"
-                aria-pressed="${this.runTileCols === 4}"
-                title="4 tile columns"
-              >4 col</button>
-            </div>
-            <button
+          ? `<button
               type="button"
               class="btn btn-sm btn-icon btn-ghost practice-tiles-fs-btn"
               data-practice-act="toggle-tiles-fullscreen"

@@ -32122,21 +32122,55 @@ html[data-theme="light"] .practice-review-missed-icon {
 .practice-tile-lbl-short {
   display: none;
 }
-.practice-run-view-seg,
-.practice-tiles-cols-seg {
+.practice-run-view-seg {
   padding: 2px;
   background: var(--surface-2);
 }
-.practice-run-view-seg button,
-.practice-tiles-cols-seg button {
+.practice-run-view-seg button {
   height: 26px;
   padding: 0 11px;
   font-size: 12.5px;
   font-weight: 600;
+  gap: 5px;
 }
-.practice-tiles-cols-seg button {
-  padding: 0 9px;
-  font-size: 12px;
+.practice-tiles-dd-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.practice-tiles-dd-caret {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.72;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+.is-menu-open .practice-tiles-dd-caret {
+  opacity: 1;
+  transform: rotate(180deg);
+}
+.practice-tiles-cols-menu {
+  min-width: 138px;
+  right: 0;
+}
+.practice-tiles-cols-item {
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+.practice-tiles-cols-item.is-selected {
+  color: var(--text);
+  font-weight: 600;
+}
+.practice-tiles-cols-check {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+}
+.practice-tiles-fs-cols-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .practice-tiles-fs-right {
   display: inline-flex;
@@ -32669,7 +32703,8 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     display: inline;
   }
   .practice-tiles-fs-btn,
-  .practice-tiles-cols-seg {
+  .practice-tiles-dd-caret,
+  .practice-tiles-cols-menu {
     display: none !important;
   }
   .practice-run-view-seg button {
