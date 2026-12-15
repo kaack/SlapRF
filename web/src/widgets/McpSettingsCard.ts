@@ -467,14 +467,14 @@ export class AiAssistantSettingsCard extends Component {
         ? `
         <div class="option-row">
           <div>
-            <div class="option-title">Active AI backend</div>
+            <div class="option-title">AI Provider</div>
             <div class="option-sub">${
               isApiKeyMode
                 ? "Choose which cloud AI provider powers the floating AI Assistant."
                 : "Choose which detected local AI provider powers the floating AI Assistant."
             }</div>
           </div>
-          <div class="segmented" role="group" aria-label="Active AI provider">
+          <div class="segmented" role="group" aria-label="AI Provider">
             ${chooserProviders
               .map((p) => {
                 const isSelected = selectedProv.id === p.id;
@@ -495,23 +495,25 @@ export class AiAssistantSettingsCard extends Component {
 
     const enabledSubRowsHtml = isEnabled
       ? `
-          ${multiProviderRow}
           <div class="option-row mcp-ai-voice-row">
             <div>
               <div class="option-title">Speak replies aloud</div>
               <div class="option-sub">Stream natural conversational replies on an isolated audio channel separate from the PA Race Announcer.</div>
             </div>
-            <label class="switch">
-              <input
-                type="checkbox"
-                data-ai-settings-toggle="speakReplies"
-                data-testid="inapp-ai-speak-toggle"
-                ${snap.config.speakReplies ? "checked" : ""}
-              />
-              <span></span>
-            </label>
+            <div class="option-actions">
+              <label class="switch switch-lg">
+                <input
+                  type="checkbox"
+                  data-ai-settings-toggle="speakReplies"
+                  data-testid="inapp-ai-speak-toggle"
+                  ${snap.config.speakReplies ? "checked" : ""}
+                />
+                <span></span>
+              </label>
+            </div>
           </div>
-          ${this.renderAiAudioSinkRow(snap)}`
+          ${this.renderAiAudioSinkRow(snap)}
+          ${multiProviderRow}`
       : "";
 
     const buttonSubHint = isApiKeyMode
