@@ -343,7 +343,7 @@ export class PracticePilotTiles extends Component {
                 aria-haspopup="menu"
                 aria-expanded="${this.fsColsMenuOpen ? "true" : "false"}"
                 title="Choose tile columns"
-              ><span>${chosenCols} columns</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
+              ><span>Tiles <span class="practice-tiles-dd-count">${chosenCols}</span></span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
               ${
                 this.fsColsMenuOpen
                   ? `<div class="dir-row-more-menu practice-tiles-cols-menu" role="menu" aria-label="Tile columns">

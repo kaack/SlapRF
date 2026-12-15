@@ -4941,7 +4941,10 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       ).map((el) => el.textContent?.trim());
       expect(stats2).toEqual(["27.380", "1:23.000", "6"]);
 
-      // Clicking Tiles again opens the column dropdown (2 columns | 3 columns | 4 columns) and persists choice in localStorage
+      // Clicking Tiles again opens the column dropdown (2 columns | 3 columns | 4 columns), updates button label (Tiles 2 / Tiles 3 / Tiles 4), and persists choice in localStorage
+      expect(
+        host.querySelector<HTMLElement>('[data-practice-run-view="tiles"]')?.textContent?.trim()
+      ).toBe("Tiles 2");
       expect(
         host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
       ).toBe("2");
@@ -4953,6 +4956,9 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       expect(host.querySelector(".practice-tiles-cols-menu")).toBeNull();
       expect(
+        host.querySelector<HTMLElement>('[data-practice-run-view="tiles"]')?.textContent?.trim()
+      ).toBe("Tiles 3");
+      expect(
         host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
       ).toBe("3");
       expect(window.localStorage.getItem("slaprf.practice.runTileCols")).toBe("3");
@@ -4960,6 +4966,9 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="4"]')!.click();
       await flushMicrotasks();
+      expect(
+        host.querySelector<HTMLElement>('[data-practice-run-view="tiles"]')?.textContent?.trim()
+      ).toBe("Tiles 4");
       expect(
         host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
       ).toBe("4");
@@ -4977,16 +4986,25 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(true);
       let stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
       expect(Number(stageEl.style.zoom)).toBeGreaterThan(0.6);
+      expect(
+        host.querySelector<HTMLElement>("[data-tiles-fs-dd-toggle]")?.textContent?.trim()
+      ).toBe("Tiles 4");
       host.querySelector<HTMLButtonElement>("[data-tiles-fs-dd-toggle]")!.click();
       await flushMicrotasks();
       host.querySelector<HTMLButtonElement>('[data-tiles-fs-cols="2"]')!.click();
       await flushMicrotasks();
+      expect(
+        host.querySelector<HTMLElement>("[data-tiles-fs-dd-toggle]")?.textContent?.trim()
+      ).toBe("Tiles 2");
       stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
       expect(stageEl.getAttribute("data-grid-cols")).toBe("2");
       host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(false);
       expect(stageEl.style.zoom).toBe("");
+      expect(
+        host.querySelector<HTMLElement>('[data-practice-run-view="tiles"]')?.textContent?.trim()
+      ).toBe("Tiles 2");
 
       // Clicking a tile jumps to that pilot's Laps tab (re-query tile2 after grid rebuild)
       host.querySelector<HTMLElement>('[data-pilot-tile="2"]')!.click();

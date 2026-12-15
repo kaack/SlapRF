@@ -3118,7 +3118,7 @@ export class PracticeView extends Component {
                 aria-haspopup="menu"
                 aria-expanded="${isTilesMode && this.runTilesColsMenuOpen ? "true" : "false"}"
                 title="Pilot tiles board view (click to choose columns)"
-              ><span>Tiles</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
+              ><span>Tiles${isTilesMode ? `<span class="practice-tiles-dd-count"> ${this.runTileCols}</span>` : ""}</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
             </div>
             ${
               isTilesMode && this.runTilesColsMenuOpen

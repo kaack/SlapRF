@@ -32138,6 +32138,9 @@ html[data-theme="light"] .practice-review-missed-icon {
   display: inline-flex;
   align-items: center;
 }
+.practice-tiles-dd-count {
+  font-variant-numeric: tabular-nums;
+}
 .practice-tiles-dd-caret {
   display: inline-flex;
   align-items: center;
@@ -32703,7 +32706,8 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     display: inline;
   }
   .practice-tiles-fs-btn,
-  .practice-tiles-dd-caret,
+  .practice-run-view-seg .practice-tiles-dd-count,
+  .practice-run-view-seg .practice-tiles-dd-caret,
   .practice-tiles-cols-menu {
     display: none !important;
   }
