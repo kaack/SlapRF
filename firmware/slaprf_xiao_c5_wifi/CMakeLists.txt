@@ -9,4 +9,9 @@ cmake_minimum_required(VERSION 3.16)
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/components")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+# Bench A/B: force the Hub's 2.4 GHz channel (Spokes scan 1..13 and follow it), e.g.
+#   SLAPRF_HUB_CHANNEL=11 idf.py -B build-ch11 build
+if(DEFINED ENV{SLAPRF_HUB_CHANNEL})
+    idf_build_set_property(COMPILE_OPTIONS "-DSLAPRF_HUB_CHANNEL_OVERRIDE=$ENV{SLAPRF_HUB_CHANNEL}" APPEND)
+endif()
 project(slaprf_wifi)

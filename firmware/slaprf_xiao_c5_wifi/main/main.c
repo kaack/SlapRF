@@ -582,7 +582,12 @@ void app_main(void) {
 
     xiao_c5_select_ufl_antenna();
     const uint8_t hub_grp = configured_hub_group();
-    const uint8_t channel = slaprf_hub_group_channel(hub_grp);
+    uint8_t channel = slaprf_hub_group_channel(hub_grp);
+#ifdef SLAPRF_HUB_CHANNEL_OVERRIDE
+    if (g_flash_cfg.role == ROLE_HUB_TIMER) {
+        channel = SLAPRF_HUB_CHANNEL_OVERRIDE; // Bench A/B build only; Spokes find it by scanning
+    }
+#endif
     slaprf_set_hub_group(hub_grp);
 
     if (g_flash_cfg.role != ROLE_HUB_TIMER) {
