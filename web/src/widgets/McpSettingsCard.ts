@@ -147,14 +147,14 @@ function providerSubtitle(prov: Pick<AIProviderInfo, "id" | "authMode">): string
   return "Local Claude models via Claude Desktop / Claude Code (Sonnet, Opus, Haiku, and Fable).";
 }
 
-function apiKeyHelpNote(id: AIProviderID): string {
+function apiKeyHelpHtml(id: AIProviderID): string {
   if (id === "antigravity") {
-    return "Stored locally on this device. Create a Gemini API key at aistudio.google.com/apikey.";
+    return `Stored locally on this device. Create a Gemini API key at <code class="ai-key-url">aistudio.google.com/apikey</code>.`;
   }
   if (id === "codex") {
-    return "Stored locally on this device. Create an OpenAI API key at platform.openai.com/api-keys.";
+    return `Stored locally on this device. Create an OpenAI API key at <code class="ai-key-url">platform.openai.com/api-keys</code>.`;
   }
-  return "Stored locally on this device. Create an Anthropic API key at console.anthropic.com.";
+  return `Stored locally on this device. Create an Anthropic API key at <code class="ai-key-url">console.anthropic.com</code>.`;
 }
 
 function apiKeyPlaceholder(id: AIProviderID): string {
@@ -173,11 +173,18 @@ export class AiAssistantSettingsCard extends Component {
   private aiSnap: AIAssistantSnapshot;
   private readonly apiKeyDrafts: Partial<Record<AIProviderID, string>> = {};
   private revealApiKey = false;
+  private apiKeyAutoSaveTimer: number | null = null;
 
   constructor(el: HTMLElement, aiSvc: AiAssistantService = sharedAiAssistantService) {
     super(el);
     this.aiSvc = aiSvc;
     this.aiSnap = aiSvc.snapshot;
+    this.onDispose(() => {
+      if (this.apiKeyAutoSaveTimer !== null) {
+        window.clearTimeout(this.apiKeyAutoSaveTimer);
+        this.apiKeyAutoSaveTimer = null;
+      }
+    });
 
     this.listen(el, "input", (e) => {
       const target = e.target as HTMLElement;
@@ -185,13 +192,19 @@ export class AiAssistantSettingsCard extends Component {
       if (keyIn) {
         const prov = keyIn.dataset.aiProviderApikeyInput;
         if (isKnownProviderId(prov)) {
-          this.apiKeyDrafts[prov] = keyIn.value;
-          const saveBtn = el.querySelector<HTMLButtonElement>(
-            `button[data-ai-provider-save-key="${prov}"]`
-          );
-          if (saveBtn) {
-            saveBtn.disabled =
-              this.aiSnap.savingApiKeyProvider === prov || keyIn.value.trim().length === 0;
+          const val = keyIn.value;
+          this.apiKeyDrafts[prov] = val;
+          if (this.apiKeyAutoSaveTimer !== null) {
+            window.clearTimeout(this.apiKeyAutoSaveTimer);
+            this.apiKeyAutoSaveTimer = null;
+          }
+          if (val.trim().length >= 8) {
+            this.apiKeyAutoSaveTimer = window.setTimeout(() => {
+              this.apiKeyAutoSaveTimer = null;
+              if ((this.apiKeyDrafts[prov] ?? "").trim() === val.trim()) {
+                void this.submitApiKey(prov, val);
+              }
+            }, 650);
           }
         }
       }
@@ -205,6 +218,10 @@ export class AiAssistantSettingsCard extends Component {
         const prov = keyIn.dataset.aiProviderApikeyInput;
         if (isKnownProviderId(prov) && keyIn.value.trim().length > 0) {
           e.preventDefault();
+          if (this.apiKeyAutoSaveTimer !== null) {
+            window.clearTimeout(this.apiKeyAutoSaveTimer);
+            this.apiKeyAutoSaveTimer = null;
+          }
           void this.submitApiKey(prov, keyIn.value);
         }
       }
@@ -212,6 +229,19 @@ export class AiAssistantSettingsCard extends Component {
 
     this.listen(el, "change", (e) => {
       const target = e.target as HTMLElement;
+
+      const keyIn = target.closest<HTMLInputElement>("input[data-ai-provider-apikey-input]");
+      if (keyIn) {
+        const prov = keyIn.dataset.aiProviderApikeyInput;
+        if (isKnownProviderId(prov) && keyIn.value.trim().length > 0) {
+          if (this.apiKeyAutoSaveTimer !== null) {
+            window.clearTimeout(this.apiKeyAutoSaveTimer);
+            this.apiKeyAutoSaveTimer = null;
+          }
+          void this.submitApiKey(prov, keyIn.value);
+        }
+        return;
+      }
 
       const sinkSel = target.closest<HTMLSelectElement>("select[data-ai-settings-sink]");
       if (sinkSel) {
@@ -518,31 +548,22 @@ export class AiAssistantSettingsCard extends Component {
     const statusMetaParts: string[] = [];
     if (isAppleOnDevice) {
       statusMetaParts.push("Ready on device — no sign-in or API key required");
-    } else if (isApiKeyAuth) {
+    } else if (!isApiKeyAuth) {
       if (prov.loggedIn) {
-        statusMetaParts.push(prov.account ? `API key saved (${prov.account})` : "API key saved");
+        statusMetaParts.push(prov.account ? `Signed in as ${prov.account}` : "Signed in");
       } else {
-        statusMetaParts.push("No API key saved yet — paste your key below");
+        statusMetaParts.push("Detected on this machine — sign in once to use with AI Assistant");
       }
-    } else if (prov.loggedIn) {
-      statusMetaParts.push(prov.account ? `Signed in as ${prov.account}` : "Signed in");
-    } else {
-      statusMetaParts.push("Detected on this machine — sign in once to use with AI Assistant");
     }
     if (prov.version) {
       statusMetaParts.push(prov.version);
     }
 
-    const signOutLabel = isApiKeyAuth
-      ? isLoggingOut
-        ? "Clearing…"
-        : "Clear key"
-      : isLoggingOut
-        ? "Signing out…"
-        : "Sign out";
-    const signOutBtnHtml = isAppleOnDevice
-      ? ""
-      : `
+    const signOutLabel = isLoggingOut ? "Signing out…" : "Sign out";
+    const signOutBtnHtml =
+      isAppleOnDevice || isApiKeyAuth
+        ? ""
+        : `
       <button
         type="button"
         class="btn btn-sm"
@@ -582,17 +603,28 @@ export class AiAssistantSettingsCard extends Component {
 
     const keyPlaceholder =
       prov.loggedIn && prov.account
-        ? `Saved (${prov.account}) — paste to replace`
+        ? prov.account
         : apiKeyPlaceholder(prov.id);
+    const inlineClearKeyHtml = prov.loggedIn
+      ? `<button
+            type="button"
+            class="ai-key-inline-btn ai-key-clear-btn"
+            data-ai-provider-logout="${esc(prov.id)}"
+            data-testid="ai-provider-logout-${esc(prov.id)}"
+            title="Clear saved API key"
+            aria-label="Clear key"
+            ${isLoggingOut ? "disabled" : ""}
+          >${icons.close(14)}</button>`
+      : "";
     const apiKeyRowHtml = isApiKeyAuth
       ? `
           <div class="option-row" data-testid="ai-provider-apikey-row-${esc(prov.id)}">
             <div class="mgp-key-info">
               <div class="option-title">API key</div>
-              <div class="option-sub">${esc(apiKeyHelpNote(prov.id))}</div>
+              <div class="option-sub">${apiKeyHelpHtml(prov.id)}</div>
             </div>
             <div class="option-actions mgp-key-actions">
-              <div class="flasher-pass-wrap">
+              <div class="flasher-pass-wrap ai-key-pass-wrap${prov.loggedIn ? " has-clear" : ""}">
                 <input
                   type="${this.revealApiKey ? "text" : "password"}"
                   class="input flasher-pass-input mono"
@@ -608,22 +640,19 @@ export class AiAssistantSettingsCard extends Component {
                   data-form-type="other"
                   placeholder="${esc(keyPlaceholder)}"
                   value="${esc(draftKey)}"
+                  ${isSavingKey ? "disabled" : ""}
                 />
-                <button
-                  type="button"
-                  class="flasher-pass-toggle"
-                  data-ai-toggle-key-reveal="1"
-                  title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
-                  aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
-                >${this.revealApiKey ? icons.eyeOff(15) : icons.eye(15)}</button>
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn"
+                    data-ai-toggle-key-reveal="1"
+                    title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
+                    aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
+                  >${this.revealApiKey ? icons.eyeOff(14) : icons.eye(14)}</button>
+                  ${inlineClearKeyHtml}
+                </div>
               </div>
-              <button
-                type="button"
-                class="btn btn-sm btn-primary"
-                data-ai-provider-save-key="${esc(prov.id)}"
-                data-testid="ai-provider-save-key-${esc(prov.id)}"
-                ${isSavingKey || draftKey.trim().length === 0 ? "disabled" : ""}
-              >${esc(isSavingKey ? "Saving…" : prov.loggedIn ? "Update key" : "Save key")}</button>
             </div>
           </div>`
       : "";
@@ -690,7 +719,7 @@ export class AiAssistantSettingsCard extends Component {
             ${rightActionsHtml ? `<div class="mcp-provider-box-actions">${rightActionsHtml}</div>` : ""}
           </div>
           <div class="note">${esc(providerSubtitle(prov))}</div>
-          <div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>
+          ${statusMetaParts.length > 0 ? `<div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>` : ""}
         </div>
 
         <div class="mcp-setup-divider"></div>

@@ -2854,27 +2854,25 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       const keyInput = host.querySelector<HTMLInputElement>(
         '[data-testid="ai-provider-apikey-input-antigravity"]'
       )!;
-      const saveKeyBtn = host.querySelector<HTMLButtonElement>(
-        '[data-testid="ai-provider-save-key-antigravity"]'
-      )!;
       expect(keyInput).not.toBeNull();
-      expect(saveKeyBtn.disabled).toBe(true);
+      expect(host.querySelector('[data-testid="ai-provider-save-key-antigravity"]')).toBeNull();
 
-      // Paste Gemini API key and click Save key -> sends PUT /v1/ai/config with apiKeys, shows masked account + Clear key, and reveals floating orb!
+      // Paste Gemini API key -> auto-saves on change, shows masked placeholder + inline Clear key button, and reveals floating orb!
       keyInput.value = "AIzaSyMobileTestKey12349988";
       keyInput.dispatchEvent(new Event("input", { bubbles: true }));
-      expect(saveKeyBtn.disabled).toBe(false);
-      saveKeyBtn.click();
+      keyInput.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise<void>((r) => window.setTimeout(r, 20));
 
       expect(
         (lastSavedPatch?.apiKeys as Record<string, string> | undefined)?.antigravity
       ).toBe("AIzaSyMobileTestKey12349988");
       expect(
-        host.querySelector('[data-testid="ai-provider-account-antigravity"]')?.textContent
-      ).toContain("AIza••••9988");
+        host
+          .querySelector<HTMLInputElement>('[data-testid="ai-provider-apikey-input-antigravity"]')
+          ?.getAttribute("placeholder")
+      ).toBe("AIza••••9988");
       expect(
-        host.querySelector('[data-testid="ai-provider-logout-antigravity"]')?.textContent?.trim()
+        host.querySelector('[data-testid="ai-provider-logout-antigravity"]')?.getAttribute("aria-label")
       ).toBe("Clear key");
       expect(drawerEl.hidden).toBe(false);
 
