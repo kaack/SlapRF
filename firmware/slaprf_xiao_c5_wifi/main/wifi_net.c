@@ -23,7 +23,7 @@ static const char *TAG = "wifi_net";
 #define DGRAM_MAX         1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
 #define HEADER_LEN        16
 #define CMD_REPLY_MAX     3584  // Fits BOOTLOG? (~2.4 KB) or STATUS? + SLAPRF? (~1.4 KB)
-#define ASYNC_BUF_MAX     1536  // 1 Hz pushed STATUS? / SCAN / LIVE lines
+#define ASYNC_BUF_MAX     2560  // SCAN LIVE / LOG 1 async console lines
 #define CMD_FRAG_MAX      1152  // HEADER_LEN + CMD_FRAG_MAX <= DGRAM_MAX
 #define RX_DGRAM_MAX      512
 #define LEASE_US          5000000LL

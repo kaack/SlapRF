@@ -724,7 +724,9 @@ func (m *Manager) SendCommand(slotIndex int, cmd string) error {
 				slot.synthHits = [8]int{}
 				slot.mu.Unlock()
 				liveAckMode = mode
-				outLines = append(outLines, "LIVE 0")
+				if mode == 0 {
+					outLines = append(outLines, "LIVE 0")
+				}
 				continue
 			}
 			if strings.HasPrefix(upper, "SCAN ") && !strings.HasPrefix(upper, "SCAN STOP") {

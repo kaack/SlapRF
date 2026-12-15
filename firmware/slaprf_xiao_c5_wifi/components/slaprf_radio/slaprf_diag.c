@@ -1441,12 +1441,12 @@ static void start_bridge_uarts_if_hub(void) {
 static void start_led_timer(void); // Health LED renderer, defined below
 static void send_status(void);
 
-/** Pushes a status line every second while a host is attached. */
+/** Pushes a status line every second while a USB or UART host is attached (Wi-Fi UDP polls via reliable CMD). */
 static void status_push_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (any_host_attached() && !s_scan_live) {
+        if ((s_usb_attached || (s_uart_attached != 0)) && !s_scan_live) {
             send_status();
         }
     }

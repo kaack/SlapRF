@@ -326,6 +326,12 @@ func (p *udpSerialPort) appendAsyncConsoleBytes(data []byte) {
 			if restart := bytes.LastIndex(line, []byte(`@{"t":`)); restart > 0 {
 				line = line[restart:]
 			}
+			trimmed := bytes.TrimSpace(line)
+			if len(trimmed) > 0 && !bytes.HasPrefix(trimmed, []byte(`@{`)) && bytes.HasSuffix(trimmed, []byte(`}`)) && bytes.Contains(trimmed, []byte(`":`)) {
+				// Drop truncated tail of an oversized unnumbered async @JSON line so it never pollutes Live log.
+				start += nl + 1
+				continue
+			}
 			_, _ = p.streamBuf.Write(line)
 			start += nl + 1
 		}
