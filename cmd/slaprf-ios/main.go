@@ -174,6 +174,13 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 		return C.CString("")
 	}
 
+	var nativeAI portable.NativeAIProvider
+	// On-device Apple FoundationModels (8,192-token context window) is parked and hidden by default.
+	// Set SLAPRF_ENABLE_APPLE_FM=1 to re-enable during local experimentation.
+	if strings.TrimSpace(os.Getenv("SLAPRF_ENABLE_APPLE_FM")) == "1" {
+		nativeAI = newIOSNativeAIProvider()
+	}
+
 	pSrv := portable.NewServer(portable.Config{
 		Version:          ver,
 		StaticFS:         siteFS,
@@ -184,7 +191,7 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 		AllowLANOrigins:  true,
 		BLEListPorts:     iosListBLEPorts,
 		BLEOpenPort:      iosOpenBLEPort,
-		NativeAIProvider: newIOSNativeAIProvider(),
+		NativeAIProvider: nativeAI,
 	})
 	log.SetFlags(0)
 	log.SetOutput(pSrv.AppLog().StdLogger().Writer())
