@@ -84,6 +84,8 @@ export interface PracticePilotTilesOptions {
   onExitFullscreen?: () => void;
   isFullscreen?: () => boolean;
   isSessionActive?: () => boolean;
+  getColumns?: () => 2 | 3 | 4;
+  onChangeColumns?: (cols: 2 | 3 | 4) => void;
 }
 
 /**
@@ -106,6 +108,15 @@ export class PracticePilotTiles extends Component {
     this.listen(el, "click", (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+      const fsColBtn = target.closest<HTMLButtonElement>("[data-tiles-fs-cols]");
+      if (fsColBtn && !fsColBtn.disabled) {
+        e.stopPropagation();
+        const c = Number(fsColBtn.dataset.tilesFsCols);
+        if (c === 2 || c === 3 || c === 4) {
+          this.opts.onChangeColumns?.(c);
+        }
+        return;
+      }
       if (target.closest("[data-tiles-exit-fullscreen]")) {
         e.stopPropagation();
         this.opts.onExitFullscreen?.();
@@ -163,7 +174,11 @@ export class PracticePilotTiles extends Component {
     const padY = Math.round(Math.min(44, Math.max(18, vh * 0.025)));
     const availW = Math.max(280, vw - padX * 2);
     const availH = Math.max(200, vh - padY * 2);
-    const scale = Math.max(0.85, Math.min(3.5, Math.min(availW / natW, availH / natH)));
+    const fitW = availW / natW;
+    // Allow 1..3 rows (up to 12 pilots in 4-col mode) to fit 100% on one screen; for 4+ rows (13+ pilots), floor height shrink so cards stay readable and scroll vertically.
+    const pilotCount = Number(stageEl.dataset.pilotCount) || 0;
+    const fitH = pilotCount > 12 ? Math.max(fitW * 0.82, availH / natH) : availH / natH;
+    const scale = Math.max(0.65, Math.min(3.5, Math.min(fitW, fitH)));
     stageEl.style.zoom = scale.toFixed(4);
   }
 
@@ -291,26 +306,39 @@ export class PracticePilotTiles extends Component {
       return;
     }
 
-    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}`;
+    const chosenCols: 2 | 3 | 4 = this.opts.getColumns?.() ?? 2;
+    const gridCols = pilots.length <= 1 ? 1 : chosenCols;
+    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}:${gridCols}`;
     let gridEl = this.el.querySelector<HTMLElement>(".practice-pilot-tiles-grid");
     const rebuiltGrid = !gridEl || this.lastRenderedSlotOrder !== slotOrderSig;
     if (rebuiltGrid) {
       this.lastRenderedSlotOrder = slotOrderSig;
       this.lastBodyHtmlBySlot.clear();
       const info = this.resolveSessionClockInfo();
+      const fsColsSegHtml =
+        pilots.length > 1
+          ? `<div class="segmented practice-tiles-cols-seg" role="group" aria-label="Tile columns">
+              <button type="button" class="${chosenCols === 2 ? "is-active" : ""}" data-tiles-fs-cols="2" aria-pressed="${chosenCols === 2}" title="2 columns">2 col</button>
+              <button type="button" class="${chosenCols === 3 ? "is-active" : ""}" data-tiles-fs-cols="3" aria-pressed="${chosenCols === 3}" title="3 columns">3 col</button>
+              <button type="button" class="${chosenCols === 4 ? "is-active" : ""}" data-tiles-fs-cols="4" aria-pressed="${chosenCols === 4}" title="4 columns">4 col</button>
+            </div>`
+          : "";
       this.el.innerHTML = `
-        <div class="practice-tiles-stage" data-tiles-stage data-pilot-count="${pilots.length}">
+        <div class="practice-tiles-stage" data-tiles-stage data-pilot-count="${pilots.length}" data-grid-cols="${gridCols}">
           <div class="practice-tiles-fs-bar" data-tiles-fs-bar>
             <div class="practice-tiles-fs-left">
               <span class="status-dot${info.isRunning ? " is-up" : ""}" data-tiles-fs-dot></span>
               <span class="practice-tiles-fs-clock mono" data-tiles-fs-clock>${esc(info.clockText)}</span>
               <span class="practice-tiles-fs-status${info.isRunning ? " is-live" : ""}" data-tiles-fs-status>${esc(info.statusText)}</span>
             </div>
-            <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
-              <span>Exit fullscreen</span><kbd>F</kbd>
-            </button>
+            <div class="practice-tiles-fs-right">
+              ${fsColsSegHtml}
+              <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
+                <span>Exit fullscreen</span><kbd>F</kbd>
+              </button>
+            </div>
           </div>
-          <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}">
+          <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}" data-grid-cols="${gridCols}">
             ${pilots
               .map(
                 (p) =>

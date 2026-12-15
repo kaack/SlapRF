@@ -15,6 +15,8 @@ import { SectionRecords } from "../../widgets/SectionRecords";
 export interface AllPilotsPanelOptions {
   onExitTilesFullscreen?: () => void;
   isTilesFullscreen?: () => boolean;
+  getTileColumns?: () => 2 | 3 | 4;
+  onChangeTileColumns?: (cols: 2 | 3 | 4) => void;
 }
 
 /**
@@ -102,6 +104,8 @@ export class AllPilotsPanel extends Component {
         onSelectPilot: follow,
         onExitFullscreen: opts?.onExitTilesFullscreen,
         isFullscreen: opts?.isTilesFullscreen,
+        getColumns: opts?.getTileColumns,
+        onChangeColumns: opts?.onChangeTileColumns,
       })
     );
     this.adopt(new LapTimesCard(this.slot("laptimes"), store));

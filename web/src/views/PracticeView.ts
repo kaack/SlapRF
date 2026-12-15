@@ -223,6 +223,7 @@ export class PracticeView extends Component {
   private trendsExplicitAll = false;
   private lapsExplicitAll = false;
   private runViewMode: "table" | "tiles" = "table";
+  private runTileCols: 2 | 3 | 4 = 2;
   private runTilesFullscreen = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
   private practiceSignalsChartEl: HTMLElement | null = null;
@@ -268,6 +269,10 @@ export class PracticeView extends Component {
         window.sessionStorage.getItem("slaprf.practice.dismissedOngoingRaceId") ?? "";
       if (window.localStorage.getItem("slaprf.practice.runViewMode") === "tiles") {
         this.runViewMode = "tiles";
+      }
+      const savedCols = Number(window.localStorage.getItem("slaprf.practice.runTileCols"));
+      if (savedCols === 2 || savedCols === 3 || savedCols === 4) {
+        this.runTileCols = savedCols;
       }
     } catch {
       this.dismissedOngoingRaceId = "";
@@ -742,6 +747,23 @@ export class PracticeView extends Component {
     this.renderWorkspaceChrome();
   }
 
+  private setRunTileCols(cols: 2 | 3 | 4, persist = true): void {
+    if (this.runTileCols === cols) return;
+    this.runTileCols = cols;
+    if (persist) {
+      try {
+        window.localStorage.setItem("slaprf.practice.runTileCols", String(cols));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    this.lastWorkspaceControlsSig = "";
+    this.renderWorkspaceChrome();
+    if (this.panel instanceof AllPilotsPanel) {
+      this.panel.tiles.refresh();
+    }
+  }
+
   private setRunTilesFullscreen(on: boolean): void {
     if (this.runTilesFullscreen === on) return;
     this.runTilesFullscreen = on;
@@ -1206,6 +1228,15 @@ export class PracticeView extends Component {
       const nextMode = runModeBtn.dataset.practiceRunView === "tiles" ? "tiles" : "table";
       this.setRunViewMode(nextMode, true);
       this.syncUrlAndTopBar(true);
+      return;
+    }
+
+    const tileColsBtn = target.closest<HTMLButtonElement>("[data-practice-tiles-cols]");
+    if (tileColsBtn && !tileColsBtn.disabled) {
+      const cols = Number(tileColsBtn.dataset.practiceTilesCols);
+      if (cols === 2 || cols === 3 || cols === 4) {
+        this.setRunTileCols(cols, true);
+      }
       return;
     }
 
@@ -2947,6 +2978,7 @@ export class PracticeView extends Component {
       ongoingRace?.raceId ?? "",
       ongoingRace?.config.eventName ?? "",
       this.runViewMode,
+      this.runTileCols,
       this.runTilesFullscreen ? 1 : 0,
       sess?.crossings.length ?? 0,
       this.errorMsg,
@@ -3040,7 +3072,30 @@ export class PracticeView extends Component {
             >Tiles</button>
           </div>`;
         const tilesExtraActionsHtml = isTilesMode
-          ? `<button
+          ? `<div class="segmented practice-tiles-cols-seg" role="group" aria-label="Tile columns">
+              <button
+                type="button"
+                class="${this.runTileCols === 2 ? "is-active" : ""}"
+                data-practice-tiles-cols="2"
+                aria-pressed="${this.runTileCols === 2}"
+                title="2 tile columns"
+              >2 col</button>
+              <button
+                type="button"
+                class="${this.runTileCols === 3 ? "is-active" : ""}"
+                data-practice-tiles-cols="3"
+                aria-pressed="${this.runTileCols === 3}"
+                title="3 tile columns"
+              >3 col</button>
+              <button
+                type="button"
+                class="${this.runTileCols === 4 ? "is-active" : ""}"
+                data-practice-tiles-cols="4"
+                aria-pressed="${this.runTileCols === 4}"
+                title="4 tile columns"
+              >4 col</button>
+            </div>
+            <button
               type="button"
               class="btn btn-sm btn-icon btn-ghost practice-tiles-fs-btn"
               data-practice-act="toggle-tiles-fullscreen"
@@ -4686,6 +4741,8 @@ export class PracticeView extends Component {
         ? new AllPilotsPanel(host, this.workspaceStore, this.api, onSelectPilot, {
             onExitTilesFullscreen: () => this.setRunTilesFullscreen(false),
             isTilesFullscreen: () => this.runTilesFullscreen,
+            getTileColumns: () => this.runTileCols,
+            onChangeTileColumns: (cols) => this.setRunTileCols(cols, true),
           })
         : new PilotPanel(host, this.workspaceStore, this.api);
   }

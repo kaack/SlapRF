@@ -4941,6 +4941,23 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       ).map((el) => el.textContent?.trim());
       expect(stats2).toEqual(["27.380", "1:23.000", "6"]);
 
+      // Desktop column selector (2 col | 3 col | 4 col) updates data-grid-cols & persists in localStorage
+      expect(
+        host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
+      ).toBe("2");
+      host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="3"]')!.click();
+      await flushMicrotasks();
+      expect(
+        host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
+      ).toBe("3");
+      expect(window.localStorage.getItem("slaprf.practice.runTileCols")).toBe("3");
+      host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="4"]')!.click();
+      await flushMicrotasks();
+      expect(
+        host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
+      ).toBe("4");
+      expect(window.localStorage.getItem("slaprf.practice.runTileCols")).toBe("4");
+
       // Toggle fullscreen scoreboard mode (with proportional auto-zoom) and close via [data-tiles-exit-fullscreen]
       expect(tile1.querySelector(".practice-tile-lbl-full")?.textContent).toBe("Best 3 consecutive");
       expect(tile1.querySelector(".practice-tile-lbl-short")?.textContent).toBe("Best 3C");
@@ -4951,15 +4968,19 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       fsBtn.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(true);
-      const stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
-      expect(Number(stageEl.style.zoom)).toBeGreaterThan(0.8);
+      let stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
+      expect(Number(stageEl.style.zoom)).toBeGreaterThan(0.6);
+      host.querySelector<HTMLButtonElement>('[data-tiles-fs-cols="2"]')!.click();
+      await flushMicrotasks();
+      stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
+      expect(stageEl.getAttribute("data-grid-cols")).toBe("2");
       host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(false);
       expect(stageEl.style.zoom).toBe("");
 
-      // Clicking a tile jumps to that pilot's Laps tab
-      tile2.click();
+      // Clicking a tile jumps to that pilot's Laps tab (re-query tile2 after grid rebuild)
+      host.querySelector<HTMLElement>('[data-pilot-tile="2"]')!.click();
       await flushMicrotasks();
       expect(location.hash).toBe("#/practice/tile-pack/laps#faerry");
       expect(store.liveFocus).toBe(2);
@@ -4986,6 +5007,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     } finally {
       reloadView.destroy();
       window.localStorage.removeItem("slaprf.practice.runViewMode");
+      window.localStorage.removeItem("slaprf.practice.runTileCols");
     }
   });
 });
