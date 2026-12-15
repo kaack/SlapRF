@@ -9540,7 +9540,7 @@ paths:
                   enum: [hub, spoke]
                 hubLink:
                   type: string
-                  enum: [usb, ble]
+                  enum: [usb, ble, wifi]
                 timerLabel:
                   type: string
                 keepFingerprint:

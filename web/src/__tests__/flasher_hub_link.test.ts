@@ -14,6 +14,7 @@ import {
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
+  FIRMWARE_WIFI_IMAGE_NAME,
   firmwareImageNameFor,
   firmwareImageUrlFor,
   LATEST_FIRMWARE_VERSION,
@@ -21,8 +22,10 @@ import {
   poeBridgeImageNameForChip,
   poeBridgeImageUrlForChip,
   probeBleFirmwareImage,
+  probeWifiFirmwareImage,
   resetBleFirmwareImageProbe,
   resetPoeBridgeFirmwareImageProbe,
+  WIFI_IMAGE_MISSING_MESSAGE,
 } from "../services/esp_flasher";
 import { classifyEspBoardFromHardwareProbe, isUnknownEspBoardError } from "../services/esptool_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
@@ -47,6 +50,8 @@ function stubFirmwareFetch(opts: {
   usb?: Uint8Array | null;
   ble?: Uint8Array | null;
   bleContentType?: string;
+  wifi?: Uint8Array | null;
+  wifiContentType?: string;
   waveshareUsb?: Uint8Array | null;
   waveshareBle?: Uint8Array | null;
   waveshareKitUsb?: Uint8Array | null;
@@ -137,6 +142,14 @@ function stubFirmwareFetch(opts: {
         headers: { "Content-Type": "application/octet-stream" },
       });
     }
+    if (url.includes(FIRMWARE_WIFI_IMAGE_NAME)) {
+      if (opts.wifi !== undefined) log.push({ url, method });
+      if (!opts.wifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.wifi, {
+        status: 200,
+        headers: { "Content-Type": opts.wifiContentType || "application/octet-stream" },
+      });
+    }
     const isBle = url.includes(FIRMWARE_BLE_IMAGE_NAME);
     const isUsb = !isBle && url.includes(FIRMWARE_IMAGE_NAME);
     if (!isBle && !isUsb) return original(input, init);
@@ -178,6 +191,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
   it("resolves image names and URLs: only a Hub on Bluetooth gets slaprf-xiao-c5-ble.bin", () => {
     expect(FIRMWARE_IMAGE_NAME).toBe("slaprf-xiao-c5.bin");
     expect(FIRMWARE_BLE_IMAGE_NAME).toBe("slaprf-xiao-c5-ble.bin");
+    expect(FIRMWARE_WIFI_IMAGE_NAME).toBe("slaprf-xiao-c5-wifi.bin");
     expect(FIRMWARE_POE_BRIDGE_IMAGE_NAME).toBe("slaprf-p4-poe-bridge.bin");
     expect(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME).toBe("slaprf-s3-eth-poe-bridge.bin");
     expect(poeBridgeImageNameForChip("esp32p4")).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
@@ -187,6 +201,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     expect(firmwareImageNameFor("hub", "usb")).toBe(FIRMWARE_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble")).toBe(FIRMWARE_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble")).toBe(FIRMWARE_IMAGE_NAME);
+    expect(firmwareImageNameFor("hub", "wifi")).toBe(FIRMWARE_WIFI_IMAGE_NAME);
+    expect(firmwareImageNameFor("spoke", "wifi")).toBe(FIRMWARE_WIFI_IMAGE_NAME);
+    expect(firmwareImageUrlFor("hub", "wifi")).toBe("./firmware/slaprf-xiao-c5-wifi.bin");
+    expect(firmwareImageUrlFor("spoke", "wifi")).toBe("./firmware/slaprf-xiao-c5-wifi.bin");
     expect(firmwareImageNameFor("hub", "usb", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
     expect(firmwareImageNameFor("hub", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME);
     expect(firmwareImageNameFor("spoke", "ble", "waveshare_c5_zero")).toBe(FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME);
@@ -511,7 +529,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     const prev = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
     window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
     const base = await placeholderBase();
-    const stub = stubFirmwareFetch({ usb: base, ble: base });
+    const stub = stubFirmwareFetch({ usb: base, ble: base, wifi: base });
     resetBleFirmwareImageProbe();
     const prevBound = boundSimStore();
     const store = makeStore({ simulatorRunning: true, timingSource: "slaprf_sim", timers: [] });
@@ -577,6 +595,18 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(Math.abs(boxBle.height - boxUsb.height)).toBeLessThanOrEqual(1);
       expect(Math.abs((boxBle.right - segBle.right) - (boxUsb.right - segUsb.right))).toBeLessThanOrEqual(1);
       expect(segBle.left).toBeGreaterThanOrEqual(textAfter.getBoundingClientRect().right - 2);
+      expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
+      expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
+
+      root.querySelector<HTMLElement>('#tf-layout [data-hub-link="wifi"]')!.click();
+      const boxWifiEl = root.querySelector<HTMLElement>("#tf-layout [data-hub-link-choice]")!;
+      const segWifiEl = boxWifiEl.querySelector<HTMLElement>(".segmented")!;
+      const textWifiEl = boxWifiEl.querySelector<HTMLElement>(".flasher-hub-link-text")!;
+      const boxWifi = boxWifiEl.getBoundingClientRect();
+      const segWifi = segWifiEl.getBoundingClientRect();
+      expect(Math.abs(boxWifi.height - boxUsb.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs((boxWifi.right - segWifi.right) - (boxUsb.right - segUsb.right))).toBeLessThanOrEqual(1);
+      expect(segWifi.left).toBeGreaterThanOrEqual(textWifiEl.getBoundingClientRect().right - 2);
       expect(Math.abs(vpHeight() - hStep1)).toBeLessThanOrEqual(1);
       expect(Math.abs(navBottomY() - yStep1)).toBeLessThanOrEqual(1);
 
@@ -1011,6 +1041,148 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     } finally {
       closeCustomSelect();
       flasher.destroy();
+    }
+  });
+
+  it("supports Wi-Fi 2.4 GHz AP for both Hub and paired Spokes, probes HEAD, and disables Wi-Fi on unsupported boards", async () => {
+    const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
+    const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+    window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    const base = await placeholderBase();
+
+    // 1. HEAD probe checks 200 vs 404 vs HTML fallback
+    for (const c of [
+      { wifi: base, want: true },
+      { wifi: null, want: false },
+      { wifi: base, type: "text/html; charset=utf-8", want: false },
+    ]) {
+      const probeStub = stubFirmwareFetch({ wifi: c.wifi, wifiContentType: c.type });
+      try {
+        resetBleFirmwareImageProbe();
+        expect(await probeWifiFirmwareImage()).toBe(c.want);
+      } finally {
+        probeStub.restore();
+      }
+    }
+
+    // 2. Patching Wi-Fi image preserves role="hub" for H1 and role="spoke" for T3, and throws when missing
+    const patchStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base });
+    try {
+      const wifiHub = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        fingerprint: "B0153F45",
+        hubLink: "wifi",
+      });
+      expect(wifiHub.filename).toBe(`slaprf-xiao-c5-wifi-H1-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedHub = parseSlaprfConfigBlock(wifiHub.bytes)!;
+      expect(parsedHub.role).toBe("hub");
+      expect(parsedHub.timerLabel).toBe("H1");
+      expect(parsedHub.fingerprint).toBe("B0153F45");
+
+      const wifiSpoke = await buildOrPatchFirmwareBin({
+        role: "spoke",
+        timerLabel: "T3",
+        fingerprint: "EE112233",
+        hubLink: "wifi",
+      });
+      expect(wifiSpoke.filename).toBe(`slaprf-xiao-c5-wifi-T3-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedSpoke = parseSlaprfConfigBlock(wifiSpoke.bytes)!;
+      expect(parsedSpoke.role).toBe("spoke");
+      expect(parsedSpoke.timerLabel).toBe("T3");
+      expect(parsedSpoke.fingerprint).toBe("EE112233");
+    } finally {
+      patchStub.restore();
+    }
+
+    const missingWifiStub = stubFirmwareFetch({ usb: base, wifi: null });
+    try {
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi" })
+      ).rejects.toThrow(WIFI_IMAGE_MISSING_MESSAGE);
+      await expect(
+        buildOrPatchFirmwareBin({ role: "spoke", timerLabel: "T3", hubLink: "wifi" })
+      ).rejects.toThrow(WIFI_IMAGE_MISSING_MESSAGE);
+    } finally {
+      missingWifiStub.restore();
+    }
+
+    // 3. Wizard UI: selecting Wi-Fi 2.4 GHz AP on Hub persists across Spoke configuration, and disables on Waveshare boards
+    const uiStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base, waveshareUsb: base, waveshareBle: base });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const fetchArgs: unknown[][] = [];
+    (api as unknown as { fetchFirmwareImage: (...a: unknown[]) => Promise<never> }).fetchFirmwareImage = (...a: unknown[]) => {
+      fetchArgs.push(a);
+      return Promise.reject(new Error("stop before download"));
+    };
+    const root = mountHtml(`<div id="tf-wifi"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-wifi")!, store, api);
+    try {
+      await settle();
+      // Step 1 -> Step 2 -> Step 3 (Configure Hub)
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Wi-Fi 2.4 GHz AP");
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+
+      const wifiBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!;
+      expect(wifiBtn).not.toBeNull();
+      expect(wifiBtn.disabled).toBe(false);
+      wifiBtn.click();
+      expect(window.localStorage.getItem(HUB_LINK_STORAGE_KEY)).toBe("wifi");
+      expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-wifi.bin");
+      expect(root.textContent || "").not.toContain("\u2014");
+
+      // Step 4 (Flash Hub): summary shows Wi-Fi 2.4 GHz AP -> App and Download .bin passes "wifi"
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Wi-Fi 2.4 GHz AP → App");
+      root.querySelector<HTMLElement>("#tf-wifi [data-download-bin]")!.click();
+      await settle();
+      expect(fetchArgs.length).toBe(1);
+      expect(fetchArgs[0][0]).toBe("hub");
+      expect(fetchArgs[0][1]).toBe("H1");
+      expect(fetchArgs[0][3]).toBe("wifi");
+
+      // Switch to Spoke role -> Step 3 (Configure Spoke): Wi-Fi 2.4 GHz AP is automatically pre-selected!
+      root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="network"]')!.click();
+      root.querySelector<HTMLElement>('#tf-wifi [data-pick-role="spoke"]')!.click();
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      const spokeChoice = root.querySelector("#tf-wifi [data-spoke-link-choice]");
+      expect(spokeChoice).not.toBeNull();
+      expect(root.querySelector('#tf-wifi [data-hub-link="wifi"]')!.classList.contains("is-active")).toBe(true);
+      expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-wifi.bin");
+      expect(root.textContent || "").not.toContain("\u2014");
+
+      // Step 4 (Flash Spoke): summary shows 2.4 GHz ESP-NOW -> Wi-Fi Hub and Download .bin passes ("spoke", ..., "wifi")
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("2.4 GHz ESP-NOW → Wi-Fi Hub");
+      root.querySelector<HTMLElement>("#tf-wifi [data-download-bin]")!.click();
+      await settle();
+      expect(fetchArgs.length).toBe(2);
+      expect(fetchArgs[1][0]).toBe("spoke");
+      expect(fetchArgs[1][1]).toBe("T1");
+      expect(fetchArgs[1][3]).toBe("wifi");
+
+      // Back to Step 3 and select Waveshare ESP32-C5-Zero -> Wi-Fi button disables & falls back to USB image
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-prev]")!.click();
+      const boardSel = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
+      boardSel.value = "waveshare_c5_zero";
+      boardSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!.disabled).toBe(true);
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      uiStub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+      else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
+      if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
+      else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
     }
   });
 });

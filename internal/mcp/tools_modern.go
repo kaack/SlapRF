@@ -206,7 +206,7 @@ func (s *Server) registerModernTools() {
 			"portName":        propString("USB serial port name (e.g. '/dev/ttyACM0', 'COM5', or 'auto' to pick the single connected Espressif USB board)"),
 			"board":           propEnum("Timer board model when action='flash_timer' ('auto' probes chip/flash/eFuse/GPIO hardware automatically)", "auto", "xiao_c5", "waveshare_c5_zero", "waveshare_c5_wifi6_kit", "waveshare_c5_mini_kit", "waveshare_c5_pico"),
 			"role":            propEnum("Timer role when action='flash_timer'", "hub", "spoke"),
-			"hubLink":         propEnum("Hub host link when role='hub' ('usb' or 'ble')", "usb", "ble"),
+			"hubLink":         propEnum("Host / fleet link mode ('usb', 'ble' for Bluetooth Hub, or 'wifi' for 2.4 GHz Wi-Fi SoftAP Hub and its paired protocol-v4 Spokes)", "usb", "ble", "wifi"),
 			"timerLabel":      propString("Timer label stamped into SLAPRF02 config (e.g. 'H1', 'T1', 'T2')"),
 			"keepFingerprint": propBool("Preserve the board's existing 32-bit hardware fingerprint if already flashed (default true)"),
 			"fingerprint":     propString("Optional explicit 8-hex-digit fingerprint override"),

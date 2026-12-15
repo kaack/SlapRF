@@ -111,6 +111,12 @@ export const FIRMWARE_BLE_IMAGE_NAME = "slaprf-xiao-c5-ble.bin";
 /** Bluetooth Hub firmware image URL. Optional: only present when firmware/slaprf_xiao_c5_ble was built. */
 export const FIRMWARE_BLE_IMAGE_URL = `./firmware/${FIRMWARE_BLE_IMAGE_NAME}`;
 
+/** 2.4 GHz Wi-Fi SoftAP Hub & protocol-v4 Spoke firmware image file name (mirrors Go `firmware.WiFiImageName`, built from firmware/slaprf_xiao_c5_wifi). */
+export const FIRMWARE_WIFI_IMAGE_NAME = "slaprf-xiao-c5-wifi.bin";
+
+/** 2.4 GHz Wi-Fi SoftAP firmware image URL. Optional: only present when firmware/slaprf_xiao_c5_wifi was built. */
+export const FIRMWARE_WIFI_IMAGE_URL = `./firmware/${FIRMWARE_WIFI_IMAGE_NAME}`;
+
 /** Waveshare ESP32-C5-Zero USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5ZeroUSBImageName`). */
 export const FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME = "slaprf-waveshare-c5-zero-usb.bin";
 
@@ -150,8 +156,8 @@ export const FIRMWARE_S3_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_S3_POE_BR
 /** Supported PoE Bridge target chips auto-detected over USB ROM bootloader. */
 export type PoeBridgeChip = "esp32p4" | "esp32s3";
 
-/** How a Hub talks to the host: the USB cable (default image) or Bluetooth LE (BLE image). */
-export type HubLink = "usb" | "ble";
+/** How a Hub talks to the host: the USB cable (default image), Bluetooth LE (BLE Hub image), or 2.4 GHz Wi-Fi SoftAP (Wi-Fi Hub + protocol-v4 Spoke image). */
+export type HubLink = "usb" | "ble" | "wifi";
 
 /** Supported ESP32-C5 gate timer board variants (mirrors Go `firmware.TimerBoard`). */
 export type TimerBoard =
@@ -203,6 +209,7 @@ export interface TimerBoardSpec {
   shortName: string;
   usbImageName: string;
   bleImageName: string;
+  wifiImageName?: string;
   downloadPrefix: string;
   /** True when the board has a GPIO-switched RF switch between onboard ceramic and external U.FL / IPEX-1. */
   hasAntennaSwitch: boolean;
@@ -215,6 +222,7 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     shortName: "XIAO ESP32-C5",
     usbImageName: FIRMWARE_IMAGE_NAME,
     bleImageName: FIRMWARE_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-xiao-c5",
     hasAntennaSwitch: false,
   },
@@ -260,7 +268,7 @@ export function getTimerBoardSpec(board: TimerBoard = "xiao_c5"): TimerBoardSpec
   return TIMER_BOARDS.find((b) => b.id === board) ?? TIMER_BOARDS[0];
 }
 
-/** Firmware image file name for a role, Hub link, and board (mirrors Go `firmware.ImageNameForBoard`). Spokes always get the USB image. */
+/** Firmware image file name for a role, Hub link, and board (mirrors Go `firmware.ImageNameForBoard`). */
 export function firmwareImageNameFor(
   role: "hub" | "spoke" | "poe_bridge",
   hubLink: HubLink = "usb",
@@ -268,6 +276,9 @@ export function firmwareImageNameFor(
 ): string {
   if (role === "poe_bridge") return FIRMWARE_POE_BRIDGE_IMAGE_NAME;
   const spec = getTimerBoardSpec(board);
+  if (hubLink === "wifi") {
+    return spec.wifiImageName ?? `${spec.downloadPrefix}-wifi.bin`;
+  }
   return role === "hub" && hubLink === "ble" ? spec.bleImageName : spec.usbImageName;
 }
 
@@ -277,6 +288,7 @@ let firmwareBaseDir = "./firmware";
 export function setFirmwareBaseDir(dir: string): void {
   firmwareBaseDir = dir.replace(/\/+$/, "") || "./firmware";
   bleImageProbe = null;
+  wifiImageProbe = null;
   poeBridgeImageProbe = null;
   s3PoeBridgeImageProbe = null;
   boardImageProbes.clear();
@@ -303,6 +315,10 @@ export function firmwareImageUrlFor(
 export const BLE_IMAGE_MISSING_MESSAGE =
   "The Bluetooth hub firmware image (slaprf-xiao-c5-ble.bin) is not available in this build.";
 
+/** Error shown when the 2.4 GHz Wi-Fi AP firmware image is requested but has not been built. */
+export const WIFI_IMAGE_MISSING_MESSAGE =
+  "The Wi-Fi 2.4 GHz AP firmware image (slaprf-xiao-c5-wifi.bin) is not available in this build.";
+
 /** Error shown when the ESP32-P4 PoE Bridge image is requested but has not been built. */
 export const POE_BRIDGE_IMAGE_MISSING_MESSAGE =
   "The PoE Bridge firmware image (slaprf-p4-poe-bridge.bin) is not available in this build.";
@@ -312,12 +328,13 @@ export const S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE =
   "The ESP32-S3-ETH PoE Bridge firmware image (slaprf-s3-eth-poe-bridge.bin) is not available in this build.";
 
 let bleImageProbe: Promise<boolean> | null = null;
+let wifiImageProbe: Promise<boolean> | null = null;
 let poeBridgeImageProbe: Promise<boolean> | null = null;
 let s3PoeBridgeImageProbe: Promise<boolean> | null = null;
 const boardImageProbes = new Map<string, Promise<boolean>>();
 
 /**
- * Resolves true when a board's USB or Bluetooth Hub image is served next to the app.
+ * Resolves true when a board's USB, Bluetooth Hub, or Wi-Fi 2.4 GHz AP image is served next to the app.
  * Uses a HEAD request (no 1 MB download) and treats a 404, an HTML fallback page, or a network error as missing.
  */
 export function probeBoardFirmwareImage(
@@ -327,6 +344,12 @@ export function probeBoardFirmwareImage(
 ): Promise<boolean> {
   if (board === "xiao_c5" && hubLink === "ble") {
     return probeBleFirmwareImage(refresh);
+  }
+  if (board === "xiao_c5" && hubLink === "wifi") {
+    return probeWifiFirmwareImage(refresh);
+  }
+  if (hubLink === "wifi" && !getTimerBoardSpec(board).wifiImageName) {
+    return Promise.resolve(false);
   }
   const key = `${board}:${hubLink}`;
   const cached = boardImageProbes.get(key);
@@ -366,6 +389,25 @@ export function probeBleFirmwareImage(refresh = false): Promise<boolean> {
     }
   })();
   return bleImageProbe;
+}
+
+/**
+ * Resolves true when the 2.4 GHz Wi-Fi SoftAP Hub & Spoke image (`slaprf-xiao-c5-wifi.bin`) is served next to the app.
+ */
+export function probeWifiFirmwareImage(refresh = false): Promise<boolean> {
+  if (wifiImageProbe && !refresh) return wifiImageProbe;
+  wifiImageProbe = (async () => {
+    try {
+      if (typeof fetch !== "function") return false;
+      const res = await fetch(firmwareImageUrlFor("hub", "wifi", "xiao_c5"), { method: "HEAD", cache: "no-cache" });
+      if (!res.ok) return false;
+      const type = (res.headers.get("content-type") || "").toLowerCase();
+      return !type.includes("text/html");
+    } catch {
+      return false;
+    }
+  })();
+  return wifiImageProbe;
 }
 
 /** Resolves true when at least one PoE Bridge image (`slaprf-p4-poe-bridge.bin` or `slaprf-s3-eth-poe-bridge.bin`) is served next to the app. */
@@ -428,9 +470,16 @@ export async function fetchPoeBridgeFirmwareBin(
   throw new Error(chip === "esp32s3" ? S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE : POE_BRIDGE_IMAGE_MISSING_MESSAGE);
 }
 
-/** Test hook: forget the cached Bluetooth image probe. */
+/** Test hook: forget the cached Bluetooth / Wi-Fi / per-board image probes. */
 export function resetBleFirmwareImageProbe(): void {
   bleImageProbe = null;
+  wifiImageProbe = null;
+  boardImageProbes.clear();
+}
+
+/** Test hook: forget the cached Wi-Fi image probe. */
+export function resetWifiFirmwareImageProbe(): void {
+  wifiImageProbe = null;
   boardImageProbes.clear();
 }
 
@@ -567,6 +616,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   const board: TimerBoard = opts.board ?? "xiao_c5";
   const spec = getTimerBoardSpec(board);
   const ble = opts.role === "hub" && opts.hubLink === "ble";
+  const wifi = opts.hubLink === "wifi";
   const roleCode = opts.role === "hub" || ble ? 1 : 2;
   const fingerprint = opts.fingerprint || generateFingerprint();
   const cleanLabel = opts.timerLabel.trim().slice(0, 24);
@@ -588,6 +638,11 @@ export async function buildOrPatchFirmwareBin(opts: {
   }
   if (!img) {
     if (ble && board === "xiao_c5") throw new Error(BLE_IMAGE_MISSING_MESSAGE);
+    if (wifi && board === "xiao_c5") throw new Error(WIFI_IMAGE_MISSING_MESSAGE);
+    if (wifi) {
+      const wantName = firmwareImageNameFor(opts.role, "wifi", board);
+      throw new Error(`The ${spec.name} Wi-Fi 2.4 GHz AP firmware image (${wantName}) is not available in this build.`);
+    }
     if (board !== "xiao_c5" && !isSimulatedUsbMode()) {
       const wantName = firmwareImageNameFor(opts.role, opts.hubLink, board);
       throw new Error(`The ${spec.name} firmware image (${wantName}) is not available in this build.`);
@@ -610,7 +665,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   block[OFF_VERSION + 2] = pat;
   block[OFF_ROLE] = roleCode;
   block[OFF_RESERVED] = 0;
-  block[OFF_WIFI_MODE] = 0; // Reserved: the Hub is a USB dongle; no Wi-Fi (SSID/pass stay zeroed)
+  block[OFF_WIFI_MODE] = 0; // Default SoftAP SSID `SlapRF-H1-<FP>` when wifi_ssid stays zeroed
   bv.setUint32(OFF_FINGERPRINT, parseInt(fingerprint, 16) >>> 0, true);
   for (let i = 0; i < 8; i++) bv.setUint16(OFF_FREQS + i * 2, freqs[i], true);
   block.set(enc.encode(cleanLabel).subarray(0, 24), OFF_LABEL);
@@ -622,9 +677,10 @@ export async function buildOrPatchFirmwareBin(opts: {
   await repairAppImage(img, off);
 
   const slug = cleanLabel ? cleanLabel.replace(/[^a-zA-Z0-9_-]+/g, "-") : opts.role;
+  const variantPrefix = wifi ? "wifi-" : ble ? "ble-" : "";
   return {
     bytes: img,
-    filename: `${spec.downloadPrefix}-${ble ? "ble-" : ""}${slug}-${LATEST_FIRMWARE_VERSION}.bin`,
+    filename: `${spec.downloadPrefix}-${variantPrefix}${slug}-${LATEST_FIRMWARE_VERSION}.bin`,
   };
 }
 /** True when the Flasher page can work: Simulation/Demo mode, a native Go/Android USB server, or WebSerial. */

@@ -20,7 +20,7 @@ type firmwareImageCatalogEntry struct {
 	Target    string `json:"target"`          // "timer" | "p4_poe_bridge" | "s3_eth_poe_bridge"
 	Board     string `json:"board,omitempty"` // TimerBoard when Target == "timer"
 	BoardName string `json:"boardName"`
-	HubLink   string `json:"hubLink,omitempty"` // "usb" | "ble"
+	HubLink   string `json:"hubLink,omitempty"` // "usb" | "ble" | "wifi"
 	Available bool   `json:"available"`
 	SizeBytes int    `json:"sizeBytes,omitempty"`
 }
@@ -75,9 +75,13 @@ func (s *Server) handleFirmwareImages(w http.ResponseWriter, r *http.Request) {
 		firmware.BoardWaveshareC5MiniKit,
 		firmware.BoardWaveshareC5Pico,
 	}
-	entries := make([]firmwareImageCatalogEntry, 0, len(boards)*2+2)
+	entries := make([]firmwareImageCatalogEntry, 0, len(boards)*3+2)
 	for _, b := range boards {
-		for _, link := range []firmware.HubLink{firmware.HubLinkUSB, firmware.HubLinkBLE} {
+		links := []firmware.HubLink{firmware.HubLinkUSB, firmware.HubLinkBLE}
+		if firmware.BoardSupportsWiFi(b) {
+			links = append(links, firmware.HubLinkWiFi)
+		}
+		for _, link := range links {
 			fn := firmware.ImageNameForBoard(b, firmware.RoleHubTimer, link)
 			raw, _ := s.loadStagedFirmwareBytes(fn)
 			entries = append(entries, firmwareImageCatalogEntry{
@@ -156,7 +160,7 @@ type firmwareFlashRequest struct {
 	Target          string   `json:"target,omitempty"`      // "auto" | "timer" | "p4_poe_bridge" | "s3_eth_poe_bridge"
 	Board           string   `json:"board,omitempty"`       // "auto" | "xiao_c5" | "waveshare_c5_zero" | "waveshare_c5_wifi6_kit" | "waveshare_c5_mini_kit" | "waveshare_c5_pico"
 	Role            string   `json:"role,omitempty"`        // "hub" | "spoke"
-	HubLink         string   `json:"hubLink,omitempty"`     // "usb" | "ble"
+	HubLink         string   `json:"hubLink,omitempty"`     // "usb" | "ble" | "wifi"
 	TimerLabel      string   `json:"timerLabel,omitempty"`  // e.g. "H1", "T1"
 	KeepFingerprint *bool    `json:"keepFingerprint,omitempty"`
 	Fingerprint     string   `json:"fingerprint,omitempty"`

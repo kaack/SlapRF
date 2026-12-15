@@ -15,12 +15,16 @@ func TestImageNameFor(t *testing.T) {
 	}{
 		{BoardXiaoC5, RoleHubTimer, HubLinkUSB, ImageName},
 		{BoardXiaoC5, RoleHubTimer, HubLinkBLE, BLEImageName},
+		{BoardXiaoC5, RoleHubTimer, HubLinkWiFi, WiFiImageName},
 		{BoardXiaoC5, RoleSpokeTimer, HubLinkUSB, ImageName},
 		{BoardXiaoC5, RoleSpokeTimer, HubLinkBLE, ImageName},
+		{BoardXiaoC5, RoleSpokeTimer, HubLinkWiFi, WiFiImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkBLE, WaveshareC5ZeroBLEImageName},
+		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkWiFi, "slaprf-waveshare-c5-zero-wifi.bin"},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkBLE, WaveshareC5ZeroUSBImageName},
+		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkWiFi, "slaprf-waveshare-c5-zero-wifi.bin"},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkBLE, WaveshareC5Wifi6KitBLEImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
@@ -42,20 +46,27 @@ func TestImageNameFor(t *testing.T) {
 	if got := ImageNameFor(RoleHubTimer, HubLinkBLE); got != BLEImageName {
 		t.Fatalf("ImageNameFor BLE = %q, want %q", got, BLEImageName)
 	}
+	if got := ImageNameFor(RoleHubTimer, HubLinkWiFi); got != WiFiImageName {
+		t.Fatalf("ImageNameFor WiFi Hub = %q, want %q", got, WiFiImageName)
+	}
+	if got := ImageNameFor(RoleSpokeTimer, HubLinkWiFi); got != WiFiImageName {
+		t.Fatalf("ImageNameFor WiFi Spoke = %q, want %q", got, WiFiImageName)
+	}
 	names := ImageNames()
-	if len(names) != 12 ||
+	if len(names) != 13 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
-		names[2] != WaveshareC5ZeroUSBImageName ||
-		names[3] != WaveshareC5ZeroBLEImageName ||
-		names[4] != WaveshareC5Wifi6KitUSBImageName ||
-		names[5] != WaveshareC5Wifi6KitBLEImageName ||
-		names[6] != WaveshareC5MiniKitUSBImageName ||
-		names[7] != WaveshareC5MiniKitBLEImageName ||
-		names[8] != WaveshareC5PicoUSBImageName ||
-		names[9] != WaveshareC5PicoBLEImageName ||
-		names[10] != PoEBridgeImageName ||
-		names[11] != S3PoEBridgeImageName {
+		names[2] != WiFiImageName ||
+		names[3] != WaveshareC5ZeroUSBImageName ||
+		names[4] != WaveshareC5ZeroBLEImageName ||
+		names[5] != WaveshareC5Wifi6KitUSBImageName ||
+		names[6] != WaveshareC5Wifi6KitBLEImageName ||
+		names[7] != WaveshareC5MiniKitUSBImageName ||
+		names[8] != WaveshareC5MiniKitBLEImageName ||
+		names[9] != WaveshareC5PicoUSBImageName ||
+		names[10] != WaveshareC5PicoBLEImageName ||
+		names[11] != PoEBridgeImageName ||
+		names[12] != S3PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }
@@ -63,7 +74,8 @@ func TestImageNameFor(t *testing.T) {
 func TestParseHubLinkAndBoard(t *testing.T) {
 	for in, want := range map[string]HubLink{
 		"ble": HubLinkBLE, "BLE": HubLinkBLE, " bluetooth ": HubLinkBLE,
-		"usb": HubLinkUSB, "": HubLinkUSB, "wifi": HubLinkUSB,
+		"wifi": HubLinkWiFi, "WIFI": HubLinkWiFi, "wi-fi": HubLinkWiFi, "wifi_ap": HubLinkWiFi, "slaprf_wifi": HubLinkWiFi,
+		"usb": HubLinkUSB, "": HubLinkUSB, "unknown": HubLinkUSB,
 	} {
 		if got := ParseHubLink(in); got != want {
 			t.Errorf("ParseHubLink(%q) = %q, want %q", in, got, want)
@@ -124,6 +136,28 @@ func TestPatchImageForBoardAndAntennaMode(t *testing.T) {
 	}
 	if want := "slaprf-xiao-c5-spoke-" + domain.LatestFirmwareVersion + ".bin"; usb.Filename != want {
 		t.Fatalf("USB filename = %q, want %q", usb.Filename, want)
+	}
+
+	wifiSpoke, err := PatchImageForLink(SyntheticBase(), cfg, HubLinkWiFi)
+	if err != nil {
+		t.Fatalf("PatchImageForLink WiFi Spoke: %v", err)
+	}
+	if p, _ := InspectConfig(wifiSpoke.Bytes); p.Role != RoleSpokeTimer {
+		t.Fatalf("WiFi spoke image role=%d, want Spoke (%d)", p.Role, RoleSpokeTimer)
+	}
+	if want := "slaprf-xiao-c5-wifi-spoke-" + domain.LatestFirmwareVersion + ".bin"; wifiSpoke.Filename != want {
+		t.Fatalf("WiFi spoke filename = %q, want %q", wifiSpoke.Filename, want)
+	}
+
+	wifiHub, err := PatchImageForLink(SyntheticBase(), TimerConfig{Role: RoleHubTimer, TimerLabel: "H1"}, HubLinkWiFi)
+	if err != nil {
+		t.Fatalf("PatchImageForLink WiFi Hub: %v", err)
+	}
+	if p, _ := InspectConfig(wifiHub.Bytes); p.Role != RoleHubTimer {
+		t.Fatalf("WiFi hub image role=%d, want Hub (%d)", p.Role, RoleHubTimer)
+	}
+	if want := "slaprf-xiao-c5-wifi-hub-" + domain.LatestFirmwareVersion + ".bin"; wifiHub.Filename != want {
+		t.Fatalf("WiFi hub filename = %q, want %q", wifiHub.Filename, want)
 	}
 }
 
