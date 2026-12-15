@@ -80,6 +80,11 @@ export function preloadSettingsStatuses(): void {
       .then(async (resp) => {
         if (!resp.ok) return;
         cachedBackendStorageStatus = (await resp.json()) as BackendStorageStatus;
+        if (cachedBackendStorageStatus?.dbPath) {
+          document.querySelectorAll<HTMLElement>("[data-ds-db-path]").forEach((el) => {
+            el.textContent = cachedBackendStorageStatus!.dbPath;
+          });
+        }
       })
       .catch(() => undefined);
     preloadDiagnosticsStatus();
@@ -609,6 +614,7 @@ export class DataSourceCard extends Component {
       </div>`
         : "";
 
+    const dbPathLabel = cachedBackendStorageStatus?.dbPath || "slaprf.db";
     const directServerCardHtml = isDirectServerOrigin
       ? `
       <div class="card" data-backend-server-card="connected">
@@ -620,9 +626,7 @@ export class DataSourceCard extends Component {
             </div>
           </div>
           <dl class="ds-server-meta">
-            ${caps.hostname ? `<div class="ds-server-meta-row"><dt>Host</dt><dd class="mono">${esc(caps.hostname)}</dd></div>` : ""}
-            <div class="ds-server-meta-row"><dt>URL</dt><dd class="mono">${esc(caps.backendBaseUrl || window.location.origin)}</dd></div>
-            <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono">slaprf.db</dd></div>
+            <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono" data-ds-db-path>${esc(dbPathLabel)}</dd></div>
             <div class="ds-server-meta-row"><dt>Version</dt><dd class="mono">${esc(versionLabel)}</dd></div>
           </dl>
         </div>
