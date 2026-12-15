@@ -41,7 +41,7 @@ Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP
 | :--- | :--- |
 | Supported Host | Built-in **Flasher** in the SlapRF Android or desktop app (over USB-C / OTG), or desktop Chrome, Edge, or Opera for the browser flasher above. |
 | USB-C Data Cable | Plug directly into a `5 V / 500 mA` computer or phone port (avoid charge-only cables and unpowered hubs). |
-| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. Mixed XIAO and Waveshare boards work together on the same track. |
+| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. On a **Wi-Fi 2.4 GHz AP** track, select **Wi-Fi 2.4 GHz AP** for both `H1` and every paired Spoke (`T1`-`T6`). Mixed XIAO and Waveshare boards work together on USB, Bluetooth, and PoE tracks. |
 
 ## Flashing Steps
 
@@ -56,7 +56,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**), then pick **USB cable** or **Bluetooth** for a Hub, or timer label `T1` through `T6` for a Spoke.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**). For a Hub, choose **USB cable**, **Bluetooth**, or **Wi-Fi 2.4 GHz AP**. For a Spoke, pick timer label `T1` through `T6` and set **Paired Hub** to **USB / Bluetooth / PoE** or **Wi-Fi 2.4 GHz AP** to match `H1`.
 
 ### Flash via USB
 

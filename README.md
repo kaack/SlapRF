@@ -50,14 +50,14 @@
 
 SlapRF combines native race control software with low-cost wireless field timers:
 
-1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, USB-C, or Power over Ethernet (PoE).
+1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi AP, USB-C, or Power over Ethernet (PoE).
 2. **SlapRF DIY Timers (~$25 per field timer, recommended)**: Wireless `5.8 GHz` timers built on **[supported ESP32-C5 boards](https://slaprf.app/docs/getting-started/supported-hardware/)** with no soldering. Place one Hub (`H1`) at the Start/Finish gate to time laps. Add up to 6 battery-powered Spokes (`T1`-`T6`) on the track to record `S1`, `S2`, and `S3` section splits over `2.4 GHz` ESP-NOW.
 
 ## Slap It Together
 
 The name **SlapRF** is literal: you slap a field timer together from one single **ESP32-C5 board** and a 3D-printed snap case. Order the board directly from Amazon, AliExpress, Seeed Studio, or Waveshare, flash it in your browser, and fly with zero soldering, no custom PCBs, no Raspberry Pi SD cards, and no specialty boards from hobby shops.
 
-Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet** (or USB), with no field Wi-Fi router needed. SlapRF is also the only FPV lap timer that uses a **neural network for crossing detection** instead of traditional enter-and-exit RSSI thresholding. For a full comparison with other lap timing systems, read the **[Competitive Analysis](docs/COMPETITIVE_ANALYSIS.md)**.
+Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi-Fi SoftAP** (`100 Hz` Hub + Spokes), **PoE Ethernet**, or **USB-C**, with no external field Wi-Fi router needed. SlapRF is also the only FPV lap timer that uses a **neural network for crossing detection** instead of traditional enter-and-exit RSSI thresholding. For a full comparison with other lap timing systems, read the **[Competitive Analysis](docs/COMPETITIVE_ANALYSIS.md)**.
 
 ## Quick Start
 
@@ -66,7 +66,7 @@ Your phone or laptop connects to the timers over **Bluetooth** or **PoE Ethernet
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
 | **Build a ~$25 field timer** | Pick a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a matching **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
-| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
+| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi AP (`SlapRF-H1-xxxx`), USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
 
@@ -187,7 +187,7 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 - **[Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/)**: Compare `ESP32-C5` board sizes and choose ceramic, PCB, internal FPC, or external SMA whip antennas for indoor and outdoor tracks.
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo and USB-C power bank bills of materials, 3D-printable cases, and track placement.
 - **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**: Bill of materials, browser flashing, and setup for wired `802.3af` PoE gates.
-- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
+- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Bluetooth Hub, Wi-Fi `2.4 GHz` AP Hub, USB Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
 
 ---
