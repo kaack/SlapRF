@@ -9696,6 +9696,11 @@ paths:
                         enum: [low, medium, high, xhigh, max]
                       fallbackModel:
                         type: string
+                apiKeys:
+                  type: object
+                  description: Optional per-provider Bring-Your-Own-API-Key secrets on mobile (iOS & Android); pass an empty string to clear a saved key.
+                  additionalProperties:
+                    type: string
       responses:
         "200":
           description: Updated In-App AI Assistant status snapshot

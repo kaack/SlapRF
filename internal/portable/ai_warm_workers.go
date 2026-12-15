@@ -441,10 +441,19 @@ func (m *aiAssistantManager) prewarmActiveProvider(mcpURL, authHeader string) {
 	prevConvID := m.convByProvider[providerID]
 	speakReplies := m.cfg.SpeakReplies
 	nativeProv := m.nativeProvider
+	isBYOK := m.mobileBYOK
+	byokKey := m.apiKeys[providerID]
+	remoteEng := m.remoteEngine
 	m.mu.Unlock()
 
 	if speakReplies {
 		prewarmEdgeTTSSocketAsync()
+	}
+	if isBYOK {
+		if byokKey != "" && remoteEng != nil && !m.disableHostProbes {
+			go remoteEng.refreshModels(context.Background(), providerID, byokKey)
+		}
+		return
 	}
 	if providerID == AIProviderApple && nativeProv != nil {
 		if ok && provInfo.Installed && provInfo.LoggedIn {

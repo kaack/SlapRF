@@ -120,13 +120,15 @@ type AIAssistantConfig struct {
 	ExplicitSave     bool                              `json:"explicitSave,omitempty"`
 }
 
-// AIProviderInfo describes an installed or supported AI CLI provider on the host machine.
+// AIProviderInfo describes an installed local CLI provider (desktop) or remote BYOK API provider (mobile).
 type AIProviderInfo struct {
 	ID             AIProviderID    `json:"id"`
 	Name           string          `json:"name"`
 	BinaryName     string          `json:"binaryName"`
+	AuthMode       string          `json:"authMode,omitempty"` // "cli" | "api_key" | "on_device"
 	Installed      bool            `json:"installed"`
 	LoggedIn       bool            `json:"loggedIn"`
+	HasAPIKey      bool            `json:"hasApiKey,omitempty"`
 	Account        string          `json:"account,omitempty"`
 	BinaryPath     string          `json:"binaryPath,omitempty"`
 	Version        string          `json:"version,omitempty"`
@@ -201,10 +203,13 @@ type aiAssistantManager struct {
 	appLog            *applog.Logger
 	cmdBuilder        aiCommandBuilder
 	disableHostProbes bool
+	mobileBYOK        bool
 	nativeProvider    NativeAIProvider
+	remoteEngine      *remoteAgentEngine
 
 	mu                   sync.Mutex
 	cfg                  AIAssistantConfig
+	apiKeys              map[AIProviderID]string
 	providers            []AIProviderInfo
 	lastLoginProbeAt     time.Time
 	convByProvider       map[AIProviderID]string
@@ -219,6 +224,15 @@ type aiAssistantManager struct {
 	warmCodex      *warmCodexServer
 }
 
+type aiManagerInitConfig struct {
+	Store             *storage.BoltStore
+	AppLog            *applog.Logger
+	DisableHostProbes bool
+	NativeProvider    NativeAIProvider
+	EnableMobileBYOK  bool
+	RemoteEndpoints   RemoteAIEndpoints
+}
+
 func newAIAssistantManager(store *storage.BoltStore, appLog *applog.Logger) *aiAssistantManager {
 	return newAIAssistantManagerWithOptions(store, appLog, false, nil)
 }
@@ -228,30 +242,69 @@ func newAIAssistantManagerWithOptions(store *storage.BoltStore, appLog *applog.L
 	if len(nativeProvider) > 0 {
 		native = nativeProvider[0]
 	}
+	return newAIAssistantManagerWithConfig(aiManagerInitConfig{
+		Store:             store,
+		AppLog:            appLog,
+		DisableHostProbes: disableHostProbes,
+		NativeProvider:    native,
+	})
+}
+
+func newAIAssistantManagerWithConfig(initCfg aiManagerInitConfig) *aiAssistantManager {
+	mobileBYOK := isMobileBYOKSupported(initCfg.EnableMobileBYOK)
+	savedKeys := make(map[AIProviderID]string)
+	if initCfg.Store != nil && mobileBYOK {
+		var loaded map[AIProviderID]string
+		if ok, err := initCfg.Store.GetJSON(storageKeyAIAssistantSecrets, &loaded); err == nil && ok {
+			for k, v := range loaded {
+				if trimmed := strings.TrimSpace(v); trimmed != "" {
+					savedKeys[normalizeAIProvider(k)] = trimmed
+				}
+			}
+		}
+	}
+
+	remoteEng := newRemoteAgentEngine(initCfg.RemoteEndpoints)
 	m := &aiAssistantManager{
-		store:             store,
-		appLog:            appLog,
+		store:             initCfg.Store,
+		appLog:            initCfg.AppLog,
 		cmdBuilder:        defaultAICommandBuilder,
-		disableHostProbes: disableHostProbes,
-		nativeProvider:    native,
+		disableHostProbes: initCfg.DisableHostProbes,
+		mobileBYOK:        mobileBYOK,
+		nativeProvider:    initCfg.NativeProvider,
+		remoteEngine:      remoteEng,
+		apiKeys:           savedKeys,
 		convByProvider:    make(map[AIProviderID]string),
 		lastLoginProbeAt:  time.Now(),
-		useWarmWorkers:    !disableHostProbes,
+		useWarmWorkers:    !initCfg.DisableHostProbes && !mobileBYOK,
 		warmStreams:       make(map[AIProviderID]*warmStreamWorker),
 	}
-	if disableHostProbes && native == nil {
+	if mobileBYOK {
+		var provs []AIProviderInfo
+		for _, pid := range []AIProviderID{AIProviderAntigravity, AIProviderClaude, AIProviderCodex} {
+			key := savedKeys[pid]
+			provs = append(provs, buildMobileBYOKProviderInfo(pid, key, nil))
+			if key != "" && !initCfg.DisableHostProbes {
+				go remoteEng.refreshModels(context.Background(), pid, key)
+			}
+		}
+		if initCfg.NativeProvider != nil {
+			provs = append(provs, buildNativeAppleProviderInfo(initCfg.NativeProvider.Status()))
+		}
+		m.providers = provs
+	} else if initCfg.DisableHostProbes && initCfg.NativeProvider == nil {
 		m.providers = []AIProviderInfo{
-			{ID: AIProviderAntigravity, Name: "Antigravity", BinaryName: "agy", Installed: false, Detail: "Disabled in hermetic test mode."},
-			{ID: AIProviderClaude, Name: "Claude Code", BinaryName: "claude", Installed: false, Detail: "Disabled in hermetic test mode."},
-			{ID: AIProviderCodex, Name: "OpenAI Codex", BinaryName: "codex", Installed: false, Detail: "Disabled in hermetic test mode."},
+			{ID: AIProviderAntigravity, Name: "Antigravity", BinaryName: "agy", AuthMode: "cli", Installed: false, Detail: "Disabled in hermetic test mode."},
+			{ID: AIProviderClaude, Name: "Claude Code", BinaryName: "claude", AuthMode: "cli", Installed: false, Detail: "Disabled in hermetic test mode."},
+			{ID: AIProviderCodex, Name: "OpenAI Codex", BinaryName: "codex", AuthMode: "cli", Installed: false, Detail: "Disabled in hermetic test mode."},
 		}
 	} else {
 		var provs []AIProviderInfo
-		if !disableHostProbes && isDesktopAIAssistantSupported() {
+		if !initCfg.DisableHostProbes && isDesktopAIAssistantSupported() {
 			provs = discoverHostAIProviders()
 		}
-		if native != nil {
-			provs = append(provs, buildNativeAppleProviderInfo(native.Status()))
+		if initCfg.NativeProvider != nil {
+			provs = append(provs, buildNativeAppleProviderInfo(initCfg.NativeProvider.Status()))
 		}
 		m.providers = provs
 	}
@@ -1178,7 +1231,7 @@ func refreshInstalledProviderLogins(existing []AIProviderInfo) []AIProviderInfo 
 }
 
 func (m *aiAssistantManager) isSupported() bool {
-	if m != nil && m.nativeProvider != nil {
+	if m != nil && (m.mobileBYOK || m.nativeProvider != nil) {
 		return true
 	}
 	return isDesktopAIAssistantSupported()
@@ -1194,7 +1247,29 @@ func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
 		}
 	}
 	var refreshed []AIProviderInfo
-	if !m.disableHostProbes && isDesktopAIAssistantSupported() {
+	if m.mobileBYOK {
+		m.mu.Lock()
+		keysCopy := make(map[AIProviderID]string, len(m.apiKeys))
+		for k, v := range m.apiKeys {
+			keysCopy[k] = v
+		}
+		m.mu.Unlock()
+		for _, pid := range []AIProviderID{AIProviderAntigravity, AIProviderClaude, AIProviderCodex} {
+			key := keysCopy[pid]
+			var models []AIModelOption
+			if key != "" && m.remoteEngine != nil {
+				if refreshBinaries && !m.disableHostProbes {
+					models = m.remoteEngine.refreshModels(context.Background(), pid, key)
+				} else {
+					models = m.remoteEngine.cachedModels(pid, key)
+				}
+			}
+			refreshed = append(refreshed, buildMobileBYOKProviderInfo(pid, key, models))
+		}
+		if m.nativeProvider != nil {
+			refreshed = append(refreshed, buildNativeAppleProviderInfo(m.nativeProvider.Status()))
+		}
+	} else if !m.disableHostProbes && isDesktopAIAssistantSupported() {
 		if refreshBinaries {
 			refreshed = discoverHostAIProviders()
 			if m.nativeProvider != nil {
@@ -1294,11 +1369,73 @@ type aiConfigPatch struct {
 	FallbackModel    *string                             `json:"fallbackModel,omitempty"`
 	SpeakReplies     *bool                               `json:"speakReplies,omitempty"`
 	ProviderSettings map[string]aiProviderSettingsPatch  `json:"providerSettings,omitempty"`
+	APIKeys          map[string]*string                  `json:"apiKeys,omitempty"`
 }
 
 func (m *aiAssistantManager) updateConfig(patch aiConfigPatch) AIAssistantStatus {
+	var newlySavedKeys map[AIProviderID]string
+	var secretsToPersist map[AIProviderID]string
+
 	m.mu.Lock()
 	ensureProviderSettingsMap(&m.cfg)
+	wasAnyLoggedIn := m.anyLoggedInLocked()
+
+	if m.mobileBYOK && len(patch.APIKeys) > 0 {
+		if m.apiKeys == nil {
+			m.apiKeys = make(map[AIProviderID]string)
+		}
+		newlySavedKeys = make(map[AIProviderID]string)
+		var firstNewKeyProv AIProviderID
+		for rawProv, keyPtr := range patch.APIKeys {
+			if keyPtr == nil {
+				continue
+			}
+			pid := normalizeAIProvider(AIProviderID(rawProv))
+			cleanKey := strings.TrimSpace(*keyPtr)
+			if prevConv := m.convByProvider[pid]; prevConv != "" && m.remoteEngine != nil {
+				m.remoteEngine.resetProvider(prevConv)
+			}
+			delete(m.convByProvider, pid)
+			if cleanKey == "" {
+				delete(m.apiKeys, pid)
+			} else {
+				m.apiKeys[pid] = cleanKey
+				newlySavedKeys[pid] = cleanKey
+				if firstNewKeyProv == "" {
+					firstNewKeyProv = pid
+				}
+			}
+		}
+		// Refresh `m.providers` loggedIn state immediately under lock so auto-enable & default-provider checks below see the new keys
+		var updatedProvs []AIProviderInfo
+		for _, pid := range []AIProviderID{AIProviderAntigravity, AIProviderClaude, AIProviderCodex} {
+			key := m.apiKeys[pid]
+			var cached []AIModelOption
+			if key != "" && m.remoteEngine != nil {
+				cached = m.remoteEngine.cachedModels(pid, key)
+			}
+			updatedProvs = append(updatedProvs, buildMobileBYOKProviderInfo(pid, key, cached))
+		}
+		if m.nativeProvider != nil {
+			updatedProvs = append(updatedProvs, buildNativeAppleProviderInfo(m.nativeProvider.Status()))
+		}
+		m.providers = updatedProvs
+
+		if firstNewKeyProv != "" {
+			if patch.Provider == nil && (!wasAnyLoggedIn || !m.isProviderLoggedInLocked(m.cfg.Provider)) {
+				m.cfg.Provider = firstNewKeyProv
+			}
+			if patch.Enabled == nil && !wasAnyLoggedIn {
+				m.cfg.Enabled = true
+			}
+		}
+
+		secretsToPersist = make(map[AIProviderID]string, len(m.apiKeys))
+		for k, v := range m.apiKeys {
+			secretsToPersist[k] = v
+		}
+	}
+
 	if patch.Enabled != nil {
 		m.cfg.Enabled = *patch.Enabled
 	}
@@ -1341,6 +1478,14 @@ func (m *aiAssistantManager) updateConfig(patch aiConfigPatch) AIAssistantStatus
 
 	if m.store != nil {
 		_ = m.store.PutJSON(storageKeyAIAssistantConfig, saved)
+		if secretsToPersist != nil {
+			_ = m.store.PutJSON(storageKeyAIAssistantSecrets, secretsToPersist)
+		}
+	}
+	if m.remoteEngine != nil && len(newlySavedKeys) > 0 {
+		for pid, key := range newlySavedKeys {
+			m.remoteEngine.refreshModels(context.Background(), pid, key)
+		}
 	}
 	return m.snapshot(false)
 }
@@ -1351,12 +1496,16 @@ func (m *aiAssistantManager) resetConversation() {
 	m.activeCancel = nil
 	m.convByProvider = make(map[AIProviderID]string)
 	native := m.nativeProvider
+	remote := m.remoteEngine
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 	if native != nil {
 		native.ResetConversation()
+	}
+	if remote != nil {
+		remote.resetAll()
 	}
 	m.closeAllWarmWorkers()
 }
@@ -1602,6 +1751,16 @@ func (s *Server) handleAIProviderLogout(w http.ResponseWriter, r *http.Request) 
 	rawProv = strings.TrimSuffix(rawProv, ":logout")
 	providerID := normalizeAIProvider(AIProviderID(rawProv))
 
+	if s.aiMgr.mobileBYOK && providerID != AIProviderApple {
+		empty := ""
+		snap := s.aiMgr.updateConfig(aiConfigPatch{
+			APIKeys: map[string]*string{string(providerID): &empty},
+		})
+		s.appLog.Infof("[AI] Cleared saved BYOK API key for %s", providerID)
+		writeJSONNoStore(w, http.StatusOK, snap)
+		return
+	}
+
 	s.aiMgr.mu.Lock()
 	prov, found := s.aiMgr.providerInfoLocked(providerID)
 	s.aiMgr.mu.Unlock()
@@ -1750,6 +1909,17 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	isNativeApple := providerID == AIProviderApple && s.aiMgr.nativeProvider != nil
+	isRemoteBYOK := s.aiMgr.mobileBYOK && !isNativeApple
+	var byokAPIKey string
+	if isRemoteBYOK {
+		byokAPIKey = strings.TrimSpace(s.aiMgr.apiKeys[providerID])
+		var cached []AIModelOption
+		if byokAPIKey != "" && s.aiMgr.remoteEngine != nil {
+			cached = s.aiMgr.remoteEngine.cachedModels(providerID, byokAPIKey)
+		}
+		provInfo = buildMobileBYOKProviderInfo(providerID, byokAPIKey, cached)
+		ok = true
+	}
 	if isNativeApple && ok && (!provInfo.Installed || !provInfo.LoggedIn) {
 		fresh := buildNativeAppleProviderInfo(s.aiMgr.nativeProvider.Status())
 		for i := range s.aiMgr.providers {
@@ -1759,10 +1929,12 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		}
 		provInfo = fresh
 	}
-	if !ok || !provInfo.Installed || !provInfo.LoggedIn || (!isNativeApple && provInfo.BinaryPath == "") {
+	if !ok || !provInfo.Installed || !provInfo.LoggedIn || (!isNativeApple && !isRemoteBYOK && provInfo.BinaryPath == "") {
 		s.aiMgr.mu.Unlock()
 		msg := fmt.Sprintf("%s CLI (%s) is not installed or not signed in on this machine", provInfo.Name, provInfo.BinaryName)
-		if isNativeApple {
+		if isRemoteBYOK {
+			msg = fmt.Sprintf("No API key saved for %s yet. Open Settings -> AI Assistant to add an API key.", provInfo.Name)
+		} else if isNativeApple {
 			msg = provInfo.Detail
 			if msg == "" {
 				msg = "Apple Intelligence (FoundationModels) is not available on this device"
@@ -1781,6 +1953,7 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	speakReplies := s.aiMgr.cfg.SpeakReplies
 	prevConvID := s.aiMgr.convByProvider[providerID]
 	nativeProv := s.aiMgr.nativeProvider
+	remoteEng := s.aiMgr.remoteEngine
 	runCtx, runCancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	s.aiMgr.activeCancel = runCancel
 	s.aiMgr.busy = true
@@ -1812,7 +1985,7 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var workDir string
-	if !isNativeApple {
+	if !isNativeApple && !isRemoteBYOK {
 		var wdErr error
 		workDir, wdErr = s.aiMgr.ensureIsolatedWorkDir()
 		if wdErr != nil {
@@ -1848,8 +2021,25 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		writeMu.Unlock()
 	}
 
-	s.appLog.Infof("[AI] Running prompt via %s (%s): %q (resume=%q)", provInfo.Name, provInfo.BinaryPath, prompt, prevConvID)
+	s.appLog.Infof("[AI] Running prompt via %s (%s): %q (resume=%q)", provInfo.Name, provInfo.BinaryName, prompt, prevConvID)
 	t0 := time.Now()
+
+	if isRemoteBYOK && remoteEng != nil {
+		remoteEng.RunTurn(
+			runCtx,
+			providerID,
+			byokAPIKey,
+			model,
+			effort,
+			provInfo.Models,
+			prevConvID,
+			effectivePrompt,
+			s.mcpSrv,
+			t0,
+			emitSSE,
+		)
+		return
+	}
 
 	if isNativeApple && nativeProv != nil {
 		nativeProv.StreamChat(runCtx, NativeAIChatRequest{
