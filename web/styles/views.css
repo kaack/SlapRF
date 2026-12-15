@@ -2822,6 +2822,11 @@ html[data-theme="light"] .bar-time {
   padding: 0 12px;
   font-size: 12.5px;
 }
+.announcer-test-row {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 14px;
+}
 .announcer-test-row .btn {
   margin-left: 0;
 }
