@@ -4192,6 +4192,10 @@ html[data-theme="light"] .ai-chat-send-btn {
 .mgp-key-actions .flasher-pass-wrap {
   width: 240px;
 }
+.option-sub-snippet,
+.option-sub-less {
+  display: none;
+}
 @media (max-width: 680px) {
   .option-row {
     flex-direction: column;
@@ -4200,23 +4204,51 @@ html[data-theme="light"] .ai-chat-send-btn {
   }
   .option-row:has(> .switch),
   .option-row:has(> .option-actions > .switch:only-child),
-  .option-row:has(> .option-actions > .btn:only-child) {
+  .option-row:has(> .option-actions > .btn:only-child),
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) {
     flex-direction: row;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 14px;
   }
   .option-row:has(> .switch) > :first-child,
   .option-row:has(> .option-actions > .switch:only-child) > :first-child,
-  .option-row:has(> .option-actions > .btn:only-child) > :first-child {
+  .option-row:has(> .option-actions > .btn:only-child) > :first-child,
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child {
     min-width: 0;
     flex: 1 1 auto;
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions,
-  .option-row:has(> .option-actions > .btn:only-child) > .option-actions {
+  .option-row:has(> .option-actions > .btn:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions {
     flex: 0 0 auto;
     width: auto;
     justify-content: flex-end;
+    padding-top: 1px;
+  }
+  .option-sub.has-sub-collapse:not(.is-expanded) .option-sub-full {
+    display: none;
+  }
+  .option-sub.has-sub-collapse:not(.is-expanded) .option-sub-snippet {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+  }
+  .option-sub-snippet-text {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .option-sub.has-sub-collapse.is-expanded .option-sub-snippet {
+    display: none;
+  }
+  .option-sub.has-sub-collapse.is-expanded .option-sub-less {
+    display: inline;
   }
   .mgp-key-info {
     flex: 0 0 auto;
@@ -4239,7 +4271,8 @@ html[data-theme="light"] .ai-chat-send-btn {
   }
   .option-row > .switch {
     flex: 0 0 auto;
-    align-self: center;
+    align-self: flex-start;
+    margin-top: 2px;
   }
   .settings .card {
     padding: 14px 16px;

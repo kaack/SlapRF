@@ -16,6 +16,7 @@ interface IntroState {
 
 const INTROS_EXPANDED_STORAGE_KEY = "slaprf.ui.intros_expanded.v1";
 const managedIntros = new WeakMap<HTMLElement, IntroState>();
+const managedOptionSubs = new WeakSet<HTMLElement>();
 const expandedKeys = new Set<string>();
 
 try {
@@ -177,6 +178,61 @@ function ensureIntroResizeObserver(): ResizeObserver {
   return sharedIntroRo;
 }
 
+const OPTION_SUB_COLLAPSE_MIN_CHARS = 72;
+
+function enhanceOptionSub(sub: HTMLElement): void {
+  if (managedOptionSubs.has(sub) || sub.classList.contains("has-sub-collapse")) return;
+  if (!sub.closest(".settings")) return;
+  if (sub.querySelector("button, input, select, textarea, a, code.ai-key-url")) return;
+  const fullText = (sub.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (fullText.length < OPTION_SUB_COLLAPSE_MIN_CHARS) return;
+
+  managedOptionSubs.add(sub);
+
+  const fullWrap = document.createElement("span");
+  fullWrap.className = "option-sub-full";
+  while (sub.firstChild) {
+    fullWrap.appendChild(sub.firstChild);
+  }
+
+  const lessBtn = document.createElement("button");
+  lessBtn.type = "button";
+  lessBtn.className = "settings-intro-toggle option-sub-less";
+  lessBtn.textContent = "(see less)";
+  lessBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    sub.classList.remove("is-expanded");
+  });
+  fullWrap.appendChild(document.createTextNode(" "));
+  fullWrap.appendChild(lessBtn);
+
+  const snippetEl = document.createElement("span");
+  snippetEl.className = "option-sub-snippet";
+
+  const snippetTextEl = document.createElement("span");
+  snippetTextEl.className = "option-sub-snippet-text";
+  snippetTextEl.textContent = fullText;
+
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.className = "settings-intro-toggle option-sub-more";
+  moreBtn.textContent = "(see more)";
+
+  const expand = (e: Event) => {
+    e.stopPropagation();
+    sub.classList.add("is-expanded");
+  };
+  moreBtn.addEventListener("click", expand);
+  snippetEl.addEventListener("click", expand);
+
+  snippetEl.appendChild(snippetTextEl);
+  snippetEl.appendChild(moreBtn);
+
+  sub.appendChild(snippetEl);
+  sub.appendChild(fullWrap);
+  sub.classList.add("has-sub-collapse");
+}
+
 export function scanSettingsIntroCollapse(root: ParentNode = document): void {
   const ro = ensureIntroResizeObserver();
   if (root instanceof HTMLElement && root.matches(".settings-intro")) {
@@ -184,6 +240,12 @@ export function scanSettingsIntroCollapse(root: ParentNode = document): void {
   }
   root.querySelectorAll<HTMLElement>(".settings-intro").forEach((el) => {
     enhanceIntro(el, ro);
+  });
+  if (root instanceof HTMLElement && root.matches(".option-sub")) {
+    enhanceOptionSub(root);
+  }
+  root.querySelectorAll<HTMLElement>(".settings .option-sub").forEach((el) => {
+    enhanceOptionSub(el);
   });
 }
 
