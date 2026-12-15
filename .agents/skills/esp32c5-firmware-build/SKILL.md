@@ -14,11 +14,11 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 
 | Board | Project Directory | Output (`web/firmware/`) | Hardware Peripherals |
 | --- | --- | --- | --- |
-| Seeed Studio XIAO ESP32-C5 (**default**) | `firmware/slaprf_xiao_c5_usb/`<br>`firmware/slaprf_xiao_c5_ble/` | `slaprf-xiao-c5.bin` *(force-tracked)*<br>`slaprf-xiao-c5-ble.bin` | Yellow active-low `0603` LED on `GPIO27`; fixed `U.FL` RF trace; `BOOT` on `GPIO28`. |
-| Waveshare ESP32-C5-Zero | `firmware/slaprf_waveshare_c5_zero_usb/`<br>`firmware/slaprf_waveshare_c5_zero_ble/` | `slaprf-waveshare-c5-zero-usb.bin`<br>`slaprf-waveshare-c5-zero-ble.bin` | `WS2812` RGB LED on `GPIO27` (RMT TX: solid green Hub, solid cyan Spoke, 2 Hz blue BLE pairing, 1 Hz amber waiting, 5 Hz white identify, 2 Hz purple diag, 5 Hz red fault); `GPIO26` SPDT RF switch (`0` = ceramic default, `1` = external `IPEX-1`, `SLAPRF02` byte `[131]` + `ANTENNA 0\|1\|RESET`); `BOOT` on `GPIO28`. |
-| Waveshare ESP32-C5-MINI-KIT | `firmware/slaprf_waveshare_c5_mini_kit_usb/`<br>`firmware/slaprf_waveshare_c5_mini_kit_ble/` | `slaprf-waveshare-c5-mini-kit-usb.bin`<br>`slaprf-waveshare-c5-mini-kit-ble.bin` | `WS2812` RGB LED (`GPIO27` left side above `RESET`, separate `CHG` LED on right); fixed `ESP32-C5-MINI-1U` `IPEX-4` (`MHF4`) / `MINI-1` PCB RF path (no `GPIO26` RF switch); `BOOT` on `GPIO28`; single native `USB-C` (`303A:1001`). |
-| Waveshare ESP32-C5-Pico | `firmware/slaprf_waveshare_c5_pico_usb/`<br>`firmware/slaprf_waveshare_c5_pico_ble/` | `slaprf-waveshare-c5-pico-usb.bin`<br>`slaprf-waveshare-c5-pico-ble.bin` | RGB LED on `GPIO27` with **`RGB` byte order** (not `GRB`); fixed `IPEX-4` (`MHF4`) / PCB RF path (no `GPIO26` RF switch); `TCA9554` I2C expander at `0x20`; `BOOT` on `GPIO28`; single native `USB-C` (`303A:1001`). |
-| Waveshare ESP32-C5-WIFI6-KIT | `firmware/slaprf_waveshare_c5_wifi6_kit_usb/`<br>`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` | `slaprf-waveshare-c5-wifi6-kit-usb.bin`<br>`slaprf-waveshare-c5-wifi6-kit-ble.bin` | `WS2812B-0807` RGB LED (`IO27`, between `USB` and `UART` Type-C ports); fixed module RF path (`WROOM-1` PCB antenna or `-U`/`-UM` `WROOM-1U` `U.FL`, no `GPIO26` RF switch); `BOOT` on `GPIO28`; flash & stream via **`USB`** port next to `RST` (`303A:1001`). |
+| Seeed Studio XIAO ESP32-C5 (**default**) | `firmware/slaprf_xiao_c5_usb/`<br>`firmware/slaprf_xiao_c5_ble/`<br>`firmware/slaprf_xiao_c5_wifi/` | `slaprf-xiao-c5.bin` *(force-tracked)*<br>`slaprf-xiao-c5-ble.bin`<br>`slaprf-xiao-c5-wifi.bin` | Yellow active-low `0603` LED on `GPIO27`; fixed `U.FL` RF trace; `BOOT` on `GPIO28`. |
+| Waveshare ESP32-C5-Zero | `firmware/slaprf_waveshare_c5_zero_usb/`<br>`firmware/slaprf_waveshare_c5_zero_ble/`<br>`firmware/slaprf_waveshare_c5_zero_wifi/` | `slaprf-waveshare-c5-zero-usb.bin`<br>`slaprf-waveshare-c5-zero-ble.bin`<br>`slaprf-waveshare-c5-zero-wifi.bin` | `WS2812` RGB LED on `GPIO27` (RMT TX: solid green Hub, solid cyan Spoke, 2 Hz blue BLE pairing, 1 Hz amber waiting, 5 Hz white identify, 2 Hz purple diag, 5 Hz red fault); `GPIO26` SPDT RF switch (`0` = ceramic default, `1` = external `IPEX-1`, `SLAPRF02` byte `[131]` + `ANTENNA 0\|1\|RESET`); `BOOT` on `GPIO28`. |
+| Waveshare ESP32-C5-MINI-KIT | `firmware/slaprf_waveshare_c5_mini_kit_usb/`<br>`firmware/slaprf_waveshare_c5_mini_kit_ble/`<br>`firmware/slaprf_waveshare_c5_mini_kit_wifi/` | `slaprf-waveshare-c5-mini-kit-usb.bin`<br>`slaprf-waveshare-c5-mini-kit-ble.bin`<br>`slaprf-waveshare-c5-mini-kit-wifi.bin` | `WS2812` RGB LED (`GPIO27` left side above `RESET`, separate `CHG` LED on right); fixed `ESP32-C5-MINI-1U` `IPEX-4` (`MHF4`) / `MINI-1` PCB RF path (no `GPIO26` RF switch); `BOOT` on `GPIO28`; single native `USB-C` (`303A:1001`). |
+| Waveshare ESP32-C5-Pico | `firmware/slaprf_waveshare_c5_pico_usb/`<br>`firmware/slaprf_waveshare_c5_pico_ble/`<br>`firmware/slaprf_waveshare_c5_pico_wifi/` | `slaprf-waveshare-c5-pico-usb.bin`<br>`slaprf-waveshare-c5-pico-ble.bin`<br>`slaprf-waveshare-c5-pico-wifi.bin` | RGB LED on `GPIO27` with **`RGB` byte order** (not `GRB`); fixed `IPEX-4` (`MHF4`) / PCB RF path (no `GPIO26` RF switch); `TCA9554` I2C expander at `0x20`; `BOOT` on `GPIO28`; single native `USB-C` (`303A:1001`). |
+| Waveshare ESP32-C5-WIFI6-KIT | `firmware/slaprf_waveshare_c5_wifi6_kit_usb/`<br>`firmware/slaprf_waveshare_c5_wifi6_kit_ble/`<br>`firmware/slaprf_waveshare_c5_wifi6_kit_wifi/` | `slaprf-waveshare-c5-wifi6-kit-usb.bin`<br>`slaprf-waveshare-c5-wifi6-kit-ble.bin`<br>`slaprf-waveshare-c5-wifi6-kit-wifi.bin` | `WS2812B-0807` RGB LED (`IO27`, between `USB` and `UART` Type-C ports); fixed module RF path (`WROOM-1` PCB antenna or `-U`/`-UM` `WROOM-1U` `U.FL`, no `GPIO26` RF switch); `BOOT` on `GPIO28`; flash & stream via **`USB`** port next to `RST` (`303A:1001`). |
 | Waveshare ESP32-P4-POE-ETH | `firmware/slaprf_p4_poe_bridge/` | `slaprf-p4-poe-bridge.bin` | `ESP32-P4` PoE Ethernet serial bridge (`USB-Serial/JTAG Host` -> `TCP/UDP :5480`). Flashed raw at `0x0` (no `SLAPRF02` block). |
 
 ## Critical Hardware & Linker Constraints
@@ -35,19 +35,24 @@ SlapRF maintains isolated per-board, per-link ESP-IDF projects under `firmware/`
 ## 1. Local Build on Linux / macOS (`~/esp/esp-idf-v5.5.1` + `~/esp/esp-idf`)
 
 ```bash
-# 1. Waveshare ESP32-C5-Zero, ESP32-C5-MINI-KIT & ESP32-C5-WIFI6-KIT (USB + Bluetooth Hub)
+# 1. Waveshare ESP32-C5-Zero, C5-MINI-KIT, C5-Pico & C5-WIFI6-KIT (USB, Bluetooth Hub & Wi-Fi 2.4 GHz AP)
 bash firmware/tools/build_local_waveshare_c5_zero_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_zero_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_zero_wifi.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_mini_kit_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_mini_kit_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_mini_kit_wifi.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_pico_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_pico_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_pico_wifi.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_waveshare_c5_wifi6_kit_wifi.sh [/dev/ttyACM0]
 
-# 2. Seeed Studio XIAO ESP32-C5 (USB + Bluetooth Hub)
+# 2. Seeed Studio XIAO ESP32-C5 (USB, Bluetooth Hub & Wi-Fi 2.4 GHz AP)
 bash firmware/tools/build_local_xiao_c5_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_xiao_c5_ble.sh [/dev/ttyACM0]
+bash firmware/tools/build_local_xiao_c5_wifi.sh [/dev/ttyACM0]
 
 # 3. Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4 via ~/esp/esp-idf v5.5.6)
 bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]

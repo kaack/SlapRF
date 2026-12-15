@@ -144,18 +144,26 @@ export class TimerFlasher extends Component {
   private waveshareUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-Zero Bluetooth Hub image is served (null while the probe is running). */
   private waveshareBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Zero Wi-Fi 2.4 GHz AP image is served (null while the probe is running). */
+  private waveshareWifiImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-WIFI6-KIT USB image is served (null while the probe is running). */
   private waveshareKitUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-WIFI6-KIT Bluetooth Hub image is served (null while the probe is running). */
   private waveshareKitBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-WIFI6-KIT Wi-Fi 2.4 GHz AP image is served (null while the probe is running). */
+  private waveshareKitWifiImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-MINI-KIT USB image is served (null while the probe is running). */
   private waveshareMiniKitUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-MINI-KIT Bluetooth Hub image is served (null while the probe is running). */
   private waveshareMiniKitBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-MINI-KIT Wi-Fi 2.4 GHz AP image is served (null while the probe is running). */
+  private waveshareMiniKitWifiImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-Pico USB image is served (null while the probe is running). */
   private wavesharePicoUsbImageAvailable: boolean | null = null;
   /** Whether the Waveshare C5-Pico Bluetooth Hub image is served (null while the probe is running). */
   private wavesharePicoBleImageAvailable: boolean | null = null;
+  /** Whether the Waveshare C5-Pico Wi-Fi 2.4 GHz AP image is served (null while the probe is running). */
+  private wavesharePicoWifiImageAvailable: boolean | null = null;
   /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
   private detectingBoard = false;
@@ -402,6 +410,14 @@ export class TimerFlasher extends Component {
         this.render();
       }
     });
+    void probeBoardFirmwareImage("waveshare_c5_zero", "wifi").then((ok) => {
+      if (disposed) return;
+      this.waveshareWifiImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
     void probeBoardFirmwareImage("waveshare_c5_wifi6_kit", "usb").then((ok) => {
       if (disposed) return;
       this.waveshareKitUsbImageAvailable = ok;
@@ -413,6 +429,14 @@ export class TimerFlasher extends Component {
     void probeBoardFirmwareImage("waveshare_c5_wifi6_kit", "ble").then((ok) => {
       if (disposed) return;
       this.waveshareKitBleImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_wifi6_kit", "wifi").then((ok) => {
+      if (disposed) return;
+      this.waveshareKitWifiImageAvailable = ok;
       if (!this.busy) {
         this.slideDir = "none";
         this.render();
@@ -434,6 +458,14 @@ export class TimerFlasher extends Component {
         this.render();
       }
     });
+    void probeBoardFirmwareImage("waveshare_c5_mini_kit", "wifi").then((ok) => {
+      if (disposed) return;
+      this.waveshareMiniKitWifiImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
     void probeBoardFirmwareImage("waveshare_c5_pico", "usb").then((ok) => {
       if (disposed) return;
       this.wavesharePicoUsbImageAvailable = ok;
@@ -445,6 +477,14 @@ export class TimerFlasher extends Component {
     void probeBoardFirmwareImage("waveshare_c5_pico", "ble").then((ok) => {
       if (disposed) return;
       this.wavesharePicoBleImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeBoardFirmwareImage("waveshare_c5_pico", "wifi").then((ok) => {
+      if (disposed) return;
+      this.wavesharePicoWifiImageAvailable = ok;
       if (!this.busy) {
         this.slideDir = "none";
         this.render();
@@ -593,7 +633,10 @@ export class TimerFlasher extends Component {
   }
 
   private wifiImageAvailableForBoard(board: TimerBoard): boolean | null {
-    if (!getTimerBoardSpec(board).wifiImageName) return false;
+    if (board === "waveshare_c5_zero") return this.waveshareWifiImageAvailable;
+    if (board === "waveshare_c5_wifi6_kit") return this.waveshareKitWifiImageAvailable;
+    if (board === "waveshare_c5_mini_kit") return this.waveshareMiniKitWifiImageAvailable;
+    if (board === "waveshare_c5_pico") return this.wavesharePicoWifiImageAvailable;
     return this.wifiImageAvailable;
   }
 
@@ -1933,32 +1976,27 @@ export class TimerFlasher extends Component {
     const wifiAvail = this.currentWifiImageAvailable;
     const bleMissing = bleAvail === false;
     const wifiMissing = wifiAvail === false;
-    const boardSupportsWifi = Boolean(this.selectedBoardSpec.wifiImageName);
     const checking = (this.hubLink === "ble" && bleAvail === null) || (this.hubLink === "wifi" && wifiAvail === null);
     const bleImgName = firmwareImageNameFor("hub", "ble", this.resolvedBoard);
     const wifiImgName = firmwareImageNameFor("hub", "wifi", this.resolvedBoard);
     const link = this.effectiveHubLink;
     const helper =
-      this.hubLink === "wifi" && !boardSupportsWifi
-        ? "Wi-Fi 2.4 GHz AP firmware is currently available on XIAO ESP32-C5. Using USB cable for this board."
-        : this.hubLink === "wifi" && wifiMissing
-          ? "Wi-Fi 2.4 GHz AP firmware is not included in this build yet. Use the USB cable for now."
-          : bleMissing && (this.hubLink === "ble" || wifiAvail !== true)
-            ? "Bluetooth hub firmware is not included in this build yet. Use the USB cable for now."
-            : checking
-              ? "Checking for wireless hub firmware images."
-              : link === "wifi"
-                ? "Wireless 2.4 GHz SoftAP hub (SlapRF-H1-xxxx, 100 Hz). Flash every Spoke on this track with Wi-Fi 2.4 GHz AP too."
-                : link === "ble"
-                  ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
-                  : "Wired hub: plug the Hub into this device with a USB-C cable.";
+      this.hubLink === "wifi" && wifiMissing
+        ? "Wi-Fi 2.4 GHz AP firmware is not included in this build yet. Use the USB cable for now."
+        : bleMissing && (this.hubLink === "ble" || wifiAvail !== true)
+          ? "Bluetooth hub firmware is not included in this build yet. Use the USB cable for now."
+          : checking
+            ? "Checking for wireless hub firmware images."
+            : link === "wifi"
+              ? "Wireless 2.4 GHz SoftAP hub (SlapRF-H1-xxxx, 100 Hz). Flash every Spoke on this track with Wi-Fi 2.4 GHz AP too."
+              : link === "ble"
+                ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
+                : "Wired hub: plug the Hub into this device with a USB-C cable.";
     const bleDisabled = this.busy || bleAvail !== true;
     const wifiDisabled = this.busy || wifiAvail !== true;
-    const wifiTitle = !boardSupportsWifi
-      ? "Wi-Fi 2.4 GHz AP firmware is currently available on Seeed Studio XIAO ESP32-C5"
-      : wifiMissing
-        ? `Wi-Fi 2.4 GHz AP firmware (${esc(wifiImgName)}) is not available in this build`
-        : "";
+    const wifiTitle = wifiMissing
+      ? `Wi-Fi 2.4 GHz AP firmware (${esc(wifiImgName)}) is not available in this build`
+      : "";
     return `
         <div class="flasher-hub-link" data-hub-link-choice="1">
           <div class="flasher-hub-link-text">
@@ -2003,23 +2041,18 @@ export class TimerFlasher extends Component {
   private renderSpokeLinkChoice(): string {
     const wifiAvail = this.currentWifiImageAvailable;
     const wifiMissing = wifiAvail === false;
-    const boardSupportsWifi = Boolean(this.selectedBoardSpec.wifiImageName);
     const wifiImgName = firmwareImageNameFor("spoke", "wifi", this.resolvedBoard);
     const link = this.effectiveHubLink;
     const helper =
-      this.hubLink === "wifi" && !boardSupportsWifi
-        ? "Wi-Fi 2.4 GHz AP Spokes are currently available on XIAO ESP32-C5. Using USB / Bluetooth / PoE mode."
-        : this.hubLink === "wifi" && wifiMissing
-          ? "Wi-Fi 2.4 GHz AP firmware is not included in this build yet."
-          : link === "wifi"
-            ? "Pairs with a Wi-Fi 2.4 GHz AP Hub (100 Hz Wi-Fi-synced ESP-NOW schedule)."
-            : "Pairs with a Hub connected over USB-C, Bluetooth, or a PoE Bridge.";
+      this.hubLink === "wifi" && wifiMissing
+        ? "Wi-Fi 2.4 GHz AP firmware is not included in this build yet."
+        : link === "wifi"
+          ? "Pairs with a Wi-Fi 2.4 GHz AP Hub (100 Hz Wi-Fi-synced ESP-NOW schedule)."
+          : "Pairs with a Hub connected over USB-C, Bluetooth, or a PoE Bridge.";
     const wifiDisabled = this.busy || wifiAvail !== true;
-    const wifiTitle = !boardSupportsWifi
-      ? "Wi-Fi 2.4 GHz AP Spoke firmware is currently available on Seeed Studio XIAO ESP32-C5"
-      : wifiMissing
-        ? `Wi-Fi 2.4 GHz AP firmware (${esc(wifiImgName)}) is not available in this build`
-        : "";
+    const wifiTitle = wifiMissing
+      ? `Wi-Fi 2.4 GHz AP firmware (${esc(wifiImgName)}) is not available in this build`
+      : "";
     return `
         <div class="flasher-hub-link" data-spoke-link-choice="1">
           <div class="flasher-hub-link-text">

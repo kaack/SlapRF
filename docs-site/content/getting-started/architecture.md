@@ -41,7 +41,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   {{< tab name="Wi-Fi 2.4 GHz AP Mode" >}}
   Wi-Fi 2.4 GHz AP Mode runs `H1` wirelessly at the Start / Finish gate at the full `100 Hz` sweep rate with no external router.
 
-  Power a Seeed Studio XIAO ESP32-C5 Hub (`H1`) at the Start / Finish gate (`10 to 15 m` from the bench, external `2.4 / 5 GHz` whip antenna recommended). `H1` broadcasts an open `2.4 GHz` access point named `SlapRF-H1-xxxx` and streams `3x` redundant `UDP` frames on `192.168.4.1:5480`. Join `SlapRF-H1-xxxx` in your operating system Wi-Fi settings, open **Network**, select **`SlapRF (Wi-Fi 2.4 GHz)`**, and click **Connect**. When adding wireless Spokes (`T1` to `T6`), flash both `H1` and every Spoke with **Wi-Fi 2.4 GHz AP** selected in the [Firmware Flasher](../../hardware/flashing/).
+  Power any supported `ESP32-C5` Hub (`H1`) at the Start / Finish gate (`10 to 15 m` from the bench, external `2.4 / 5 GHz` whip antenna recommended). `H1` broadcasts an open `2.4 GHz` access point named `SlapRF-H1-xxxx` and streams `3x` redundant `UDP` frames on `192.168.4.1:5480`. Join `SlapRF-H1-xxxx` in your operating system Wi-Fi settings, open **Network**, select **`SlapRF (Wi-Fi 2.4 GHz)`**, and click **Connect**. When adding wireless Spokes (`T1` to `T6`), flash both `H1` and every Spoke with **Wi-Fi 2.4 GHz AP** selected in the [Firmware Flasher](../../hardware/flashing/).
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
   USB Mode connects the Hub directly to your laptop or Android phone over a USB-C data cable for minimum transport latency.
@@ -67,7 +67,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 | Host Connection | Wireless Bluetooth LE | `2.4 GHz` SoftAP (`SlapRF-H1-xxxx`, `UDP :5480`) | USB-C data cable | `100 Mbps` PoE Ethernet (`TCP/UDP :5480`) |
 | Hub `5.8 GHz` Sweep Rate | `50 Hz` (`20 ms` period, `3-4` sub-passes) | `100 Hz` (`10 ms` period, `5-6` sub-passes) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) |
 | Spoke `5.8 GHz` Sweep Rate | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period, `5-6` sub-passes) | `100 Hz` (`10 ms` period) | `100 Hz` (`10 ms` period) |
-| Supported Boards | All 5 supported `ESP32-C5` boards | Seeed Studio XIAO ESP32-C5 | All 5 supported `ESP32-C5` boards | All 5 `ESP32-C5` boards + PoE Bridge |
+| Supported Boards | All 5 supported `ESP32-C5` boards | All 5 supported `ESP32-C5` boards | All 5 supported `ESP32-C5` boards | All 5 `ESP32-C5` boards + PoE Bridge |
 | Hub Power Source | LiPo + `5 V` BEC (or power bank) | LiPo + `5 V` BEC (or power bank) | Host phone or computer USB port | `802.3af` PoE switch or injector |
 | Typical Placement | Start / Finish gate | Start / Finish gate (`10-15 m`, whip antenna) | Pilot bench (or Start / Finish via cable) | Up to `100 m` away at Start / Finish |
 | Wireless Spokes | Up to 5 Spokes + Hub (6 gates) | Up to 6 Spokes + Hub (7 gates) | Up to 6 Spokes + Hub (7 gates) | Up to 6 Spokes + Hub (7 gates) |
@@ -89,4 +89,4 @@ Every `ESP32-C5` board shares a single RF synthesizer between `5.8 GHz` VTX sens
   - **Wi-Fi 2.4 GHz AP** uses protocol-v4 `ESP-NOW` slot timing (`Spokes -> Wi-Fi 2.4 GHz AP`), so `H1` and all Spokes on a Wi-Fi track must be flashed with **Wi-Fi 2.4 GHz AP** selected.
 
 > [!TIP]
-> Use **Bluetooth Mode** on phones, tablets, and single-Wi-Fi laptops when you want 1-click pairing while keeping Wi-Fi internet active. Use **Wi-Fi 2.4 GHz AP Mode** on a XIAO `ESP32-C5` with an external whip antenna when you want wireless **`100 Hz`** sensing directly at a high-speed Start / Finish gate. For fixed race setups where wired power and lowest latency matter most, use a **USB Hub** or a **PoE Bridge**.
+> Use **Bluetooth Mode** on phones, tablets, and single-Wi-Fi laptops when you want 1-click pairing while keeping Wi-Fi internet active. Use **Wi-Fi 2.4 GHz AP Mode** with an external whip antenna when you want wireless **`100 Hz`** sensing directly at a high-speed Start / Finish gate. For fixed race setups where wired power and lowest latency matter most, use a **USB Hub** or a **PoE Bridge**.

@@ -4,14 +4,19 @@ name: Build Firmware
 # PoE Ethernet Bridge project (ESP-IDF v5.5.6):
 #   - firmware/slaprf_xiao_c5_usb              -> slaprf-xiao-c5.bin              (artifact: firmware)
 #   - firmware/slaprf_xiao_c5_ble              -> slaprf-xiao-c5-ble.bin          (artifact: firmware-ble)
+#   - firmware/slaprf_xiao_c5_wifi             -> slaprf-xiao-c5-wifi.bin         (artifact: firmware-wifi)
 #   - firmware/slaprf_waveshare_c5_zero_usb    -> slaprf-waveshare-c5-zero-usb.bin (artifact: firmware-waveshare-c5-zero-usb)
 #   - firmware/slaprf_waveshare_c5_zero_ble    -> slaprf-waveshare-c5-zero-ble.bin (artifact: firmware-waveshare-c5-zero-ble)
+#   - firmware/slaprf_waveshare_c5_zero_wifi   -> slaprf-waveshare-c5-zero-wifi.bin (artifact: firmware-waveshare-c5-zero-wifi)
 #   - firmware/slaprf_waveshare_c5_wifi6_kit_usb -> slaprf-waveshare-c5-wifi6-kit-usb.bin (artifact: firmware-waveshare-c5-wifi6-kit-usb)
 #   - firmware/slaprf_waveshare_c5_wifi6_kit_ble -> slaprf-waveshare-c5-wifi6-kit-ble.bin (artifact: firmware-waveshare-c5-wifi6-kit-ble)
+#   - firmware/slaprf_waveshare_c5_wifi6_kit_wifi -> slaprf-waveshare-c5-wifi6-kit-wifi.bin (artifact: firmware-waveshare-c5-wifi6-kit-wifi)
 #   - firmware/slaprf_waveshare_c5_mini_kit_usb  -> slaprf-waveshare-c5-mini-kit-usb.bin  (artifact: firmware-waveshare-c5-mini-kit-usb)
 #   - firmware/slaprf_waveshare_c5_mini_kit_ble  -> slaprf-waveshare-c5-mini-kit-ble.bin  (artifact: firmware-waveshare-c5-mini-kit-ble)
+#   - firmware/slaprf_waveshare_c5_mini_kit_wifi -> slaprf-waveshare-c5-mini-kit-wifi.bin (artifact: firmware-waveshare-c5-mini-kit-wifi)
 #   - firmware/slaprf_waveshare_c5_pico_usb      -> slaprf-waveshare-c5-pico-usb.bin      (artifact: firmware-waveshare-c5-pico-usb)
 #   - firmware/slaprf_waveshare_c5_pico_ble      -> slaprf-waveshare-c5-pico-ble.bin      (artifact: firmware-waveshare-c5-pico-ble)
+#   - firmware/slaprf_waveshare_c5_pico_wifi     -> slaprf-waveshare-c5-pico-wifi.bin     (artifact: firmware-waveshare-c5-pico-wifi)
 #   - firmware/slaprf_p4_poe_bridge            -> slaprf-p4-poe-bridge.bin        (artifact: firmware-poe-bridge)
 #   - firmware/slaprf_s3_poe_bridge            -> slaprf-s3-eth-poe-bridge.bin    (artifact: firmware-s3-poe-bridge)
 # Called by the Pages and Release workflows so the web flasher and release ship real firmware;
@@ -288,6 +293,136 @@ jobs:
         with:
           name: firmware-waveshare-c5-pico-ble
           path: firmware/slaprf_waveshare_c5_pico_ble/build/slaprf-waveshare-c5-pico-ble.bin
+          if-no-files-found: error
+
+  build-wifi:
+    name: Build XIAO ESP32-C5 Wi-Fi 2.4 GHz AP firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_xiao_c5_wifi
+          command: bash ../tools/ci_build.sh slaprf-xiao-c5-wifi.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_xiao_c5_wifi/build/slaprf-xiao-c5-wifi.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-wifi
+          path: firmware/slaprf_xiao_c5_wifi/build/slaprf-xiao-c5-wifi.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-zero-wifi:
+    name: Build Waveshare ESP32-C5-Zero Wi-Fi 2.4 GHz AP firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_zero_wifi
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-zero-wifi.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_zero_wifi/build/slaprf-waveshare-c5-zero-wifi.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-wifi
+          path: firmware/slaprf_waveshare_c5_zero_wifi/build/slaprf-waveshare-c5-zero-wifi.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-wifi6-kit-wifi:
+    name: Build Waveshare ESP32-C5-WIFI6-KIT Wi-Fi 2.4 GHz AP firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_wifi
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-wifi6-kit-wifi.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_wifi6_kit_wifi/build/slaprf-waveshare-c5-wifi6-kit-wifi.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-wifi
+          path: firmware/slaprf_waveshare_c5_wifi6_kit_wifi/build/slaprf-waveshare-c5-wifi6-kit-wifi.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-mini-kit-wifi:
+    name: Build Waveshare ESP32-C5-MINI-KIT Wi-Fi 2.4 GHz AP firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_mini_kit_wifi
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-mini-kit-wifi.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_mini_kit_wifi/build/slaprf-waveshare-c5-mini-kit-wifi.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-mini-kit-wifi
+          path: firmware/slaprf_waveshare_c5_mini_kit_wifi/build/slaprf-waveshare-c5-mini-kit-wifi.bin
+          if-no-files-found: error
+
+  build-waveshare-c5-pico-wifi:
+    name: Build Waveshare ESP32-C5-Pico Wi-Fi 2.4 GHz AP firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_c5_pico_wifi
+          command: bash ../tools/ci_build.sh slaprf-waveshare-c5-pico-wifi.bin
+
+      - name: Check config block is present
+        run: |
+          bin="firmware/slaprf_waveshare_c5_pico_wifi/build/slaprf-waveshare-c5-pico-wifi.bin"
+          grep -qa SLAPRF02 "$bin" || { echo "SLAPRF02 config block missing from $bin"; exit 1; }
+          ls -l "$bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-c5-pico-wifi
+          path: firmware/slaprf_waveshare_c5_pico_wifi/build/slaprf-waveshare-c5-pico-wifi.bin
           if-no-files-found: error
 
   # PoE Ethernet Bridge image: firmware/slaprf_p4_poe_bridge for Waveshare ESP32-P4-(WIFI6-)POE-ETH,

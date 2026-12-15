@@ -110,6 +110,36 @@ jobs:
           name: firmware-waveshare-c5-pico-ble
           path: web/firmware
 
+      - name: Download compiled XIAO ESP32-C5 Wi-Fi 2.4 GHz AP firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-wifi
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Zero Wi-Fi 2.4 GHz AP firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-zero-wifi
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-WIFI6-KIT Wi-Fi 2.4 GHz AP firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-wifi6-kit-wifi
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-MINI-KIT Wi-Fi 2.4 GHz AP firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-mini-kit-wifi
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-C5-Pico Wi-Fi 2.4 GHz AP firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-c5-pico-wifi
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:

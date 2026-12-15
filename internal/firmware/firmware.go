@@ -32,6 +32,10 @@ const (
 	// firmware/slaprf_waveshare_c5_zero_ble.
 	WaveshareC5ZeroBLEImageName = "slaprf-waveshare-c5-zero-ble.bin"
 
+	// WaveshareC5ZeroWiFiImageName is the merged 2.4 GHz Wi-Fi SoftAP Hub & protocol-v4 Spoke
+	// flash image built from firmware/slaprf_waveshare_c5_zero_wifi.
+	WaveshareC5ZeroWiFiImageName = "slaprf-waveshare-c5-zero-wifi.bin"
+
 	// WaveshareC5Wifi6KitUSBImageName is the merged USB Hub & Spoke flash image built from
 	// firmware/slaprf_waveshare_c5_wifi6_kit_usb.
 	WaveshareC5Wifi6KitUSBImageName = "slaprf-waveshare-c5-wifi6-kit-usb.bin"
@@ -39,6 +43,10 @@ const (
 	// WaveshareC5Wifi6KitBLEImageName is the merged Bluetooth Hub flash image built from
 	// firmware/slaprf_waveshare_c5_wifi6_kit_ble.
 	WaveshareC5Wifi6KitBLEImageName = "slaprf-waveshare-c5-wifi6-kit-ble.bin"
+
+	// WaveshareC5Wifi6KitWiFiImageName is the merged 2.4 GHz Wi-Fi SoftAP Hub & protocol-v4 Spoke
+	// flash image built from firmware/slaprf_waveshare_c5_wifi6_kit_wifi.
+	WaveshareC5Wifi6KitWiFiImageName = "slaprf-waveshare-c5-wifi6-kit-wifi.bin"
 
 	// WaveshareC5MiniKitUSBImageName is the merged USB Hub & Spoke flash image built from
 	// firmware/slaprf_waveshare_c5_mini_kit_usb.
@@ -48,6 +56,10 @@ const (
 	// firmware/slaprf_waveshare_c5_mini_kit_ble.
 	WaveshareC5MiniKitBLEImageName = "slaprf-waveshare-c5-mini-kit-ble.bin"
 
+	// WaveshareC5MiniKitWiFiImageName is the merged 2.4 GHz Wi-Fi SoftAP Hub & protocol-v4 Spoke
+	// flash image built from firmware/slaprf_waveshare_c5_mini_kit_wifi.
+	WaveshareC5MiniKitWiFiImageName = "slaprf-waveshare-c5-mini-kit-wifi.bin"
+
 	// WaveshareC5PicoUSBImageName is the merged USB Hub & Spoke flash image built from
 	// firmware/slaprf_waveshare_c5_pico_usb.
 	WaveshareC5PicoUSBImageName = "slaprf-waveshare-c5-pico-usb.bin"
@@ -55,6 +67,10 @@ const (
 	// WaveshareC5PicoBLEImageName is the merged Bluetooth Hub flash image built from
 	// firmware/slaprf_waveshare_c5_pico_ble.
 	WaveshareC5PicoBLEImageName = "slaprf-waveshare-c5-pico-ble.bin"
+
+	// WaveshareC5PicoWiFiImageName is the merged 2.4 GHz Wi-Fi SoftAP Hub & protocol-v4 Spoke
+	// flash image built from firmware/slaprf_waveshare_c5_pico_wifi.
+	WaveshareC5PicoWiFiImageName = "slaprf-waveshare-c5-pico-wifi.bin"
 
 	// PoEBridgeImageName is the merged ESP32-P4 PoE Ethernet <-> USB Host bridge image built
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
@@ -140,7 +156,12 @@ func ParseHubLink(s string) HubLink {
 // BoardSupportsWiFi reports whether a dedicated 2.4 GHz Wi-Fi SoftAP / protocol-v4 Spoke
 // firmware image exists for the given ESP32-C5 board variant.
 func BoardSupportsWiFi(board TimerBoard) bool {
-	return ParseTimerBoard(string(board)) == BoardXiaoC5
+	switch ParseTimerBoard(string(board)) {
+	case BoardXiaoC5, BoardWaveshareC5Zero, BoardWaveshareC5Wifi6Kit, BoardWaveshareC5MiniKit, BoardWaveshareC5Pico:
+		return true
+	default:
+		return false
+	}
 }
 
 // ImageNames lists every firmware image file the web flasher may serve, primary XIAO USB image first.
@@ -151,12 +172,16 @@ func ImageNames() []string {
 		WiFiImageName,
 		WaveshareC5ZeroUSBImageName,
 		WaveshareC5ZeroBLEImageName,
+		WaveshareC5ZeroWiFiImageName,
 		WaveshareC5Wifi6KitUSBImageName,
 		WaveshareC5Wifi6KitBLEImageName,
+		WaveshareC5Wifi6KitWiFiImageName,
 		WaveshareC5MiniKitUSBImageName,
 		WaveshareC5MiniKitBLEImageName,
+		WaveshareC5MiniKitWiFiImageName,
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
+		WaveshareC5PicoWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 	}
@@ -170,12 +195,16 @@ func OptionalImageNames() []string {
 		WiFiImageName,
 		WaveshareC5ZeroUSBImageName,
 		WaveshareC5ZeroBLEImageName,
+		WaveshareC5ZeroWiFiImageName,
 		WaveshareC5Wifi6KitUSBImageName,
 		WaveshareC5Wifi6KitBLEImageName,
+		WaveshareC5Wifi6KitWiFiImageName,
 		WaveshareC5MiniKitUSBImageName,
 		WaveshareC5MiniKitBLEImageName,
+		WaveshareC5MiniKitWiFiImageName,
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
+		WaveshareC5PicoWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 	}
@@ -185,36 +214,45 @@ func OptionalImageNames() []string {
 // For USB and Bluetooth fleets, Spokes get the board's USB image and only a Hub with HubLinkBLE gets
 // the Bluetooth image. For a Wi-Fi 2.4 GHz AP fleet (HubLinkWiFi), both Hub and Spokes get the Wi-Fi image.
 func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
-	normBoard := ParseTimerBoard(string(board))
-	if link == HubLinkWiFi {
-		if normBoard == BoardXiaoC5 {
-			return WiFiImageName
-		}
-		return boardDownloadPrefix(normBoard) + "-wifi.bin"
-	}
+	isWiFi := link == HubLinkWiFi
 	isBLE := role == RoleHubTimer && link == HubLinkBLE
-	switch normBoard {
+	switch ParseTimerBoard(string(board)) {
 	case BoardWaveshareC5Zero:
+		if isWiFi {
+			return WaveshareC5ZeroWiFiImageName
+		}
 		if isBLE {
 			return WaveshareC5ZeroBLEImageName
 		}
 		return WaveshareC5ZeroUSBImageName
 	case BoardWaveshareC5Wifi6Kit:
+		if isWiFi {
+			return WaveshareC5Wifi6KitWiFiImageName
+		}
 		if isBLE {
 			return WaveshareC5Wifi6KitBLEImageName
 		}
 		return WaveshareC5Wifi6KitUSBImageName
 	case BoardWaveshareC5MiniKit:
+		if isWiFi {
+			return WaveshareC5MiniKitWiFiImageName
+		}
 		if isBLE {
 			return WaveshareC5MiniKitBLEImageName
 		}
 		return WaveshareC5MiniKitUSBImageName
 	case BoardWaveshareC5Pico:
+		if isWiFi {
+			return WaveshareC5PicoWiFiImageName
+		}
 		if isBLE {
 			return WaveshareC5PicoBLEImageName
 		}
 		return WaveshareC5PicoUSBImageName
 	default:
+		if isWiFi {
+			return WiFiImageName
+		}
 		if isBLE {
 			return BLEImageName
 		}

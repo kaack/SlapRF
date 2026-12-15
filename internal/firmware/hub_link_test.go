@@ -21,22 +21,28 @@ func TestImageNameFor(t *testing.T) {
 		{BoardXiaoC5, RoleSpokeTimer, HubLinkWiFi, WiFiImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkBLE, WaveshareC5ZeroBLEImageName},
-		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkWiFi, "slaprf-waveshare-c5-zero-wifi.bin"},
+		{BoardWaveshareC5Zero, RoleHubTimer, HubLinkWiFi, WaveshareC5ZeroWiFiImageName},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkUSB, WaveshareC5ZeroUSBImageName},
 		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkBLE, WaveshareC5ZeroUSBImageName},
-		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkWiFi, "slaprf-waveshare-c5-zero-wifi.bin"},
+		{BoardWaveshareC5Zero, RoleSpokeTimer, HubLinkWiFi, WaveshareC5ZeroWiFiImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkBLE, WaveshareC5Wifi6KitBLEImageName},
+		{BoardWaveshareC5Wifi6Kit, RoleHubTimer, HubLinkWiFi, WaveshareC5Wifi6KitWiFiImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkUSB, WaveshareC5Wifi6KitUSBImageName},
 		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkBLE, WaveshareC5Wifi6KitUSBImageName},
+		{BoardWaveshareC5Wifi6Kit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5Wifi6KitWiFiImageName},
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkBLE, WaveshareC5MiniKitBLEImageName},
+		{BoardWaveshareC5MiniKit, RoleHubTimer, HubLinkWiFi, WaveshareC5MiniKitWiFiImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkUSB, WaveshareC5MiniKitUSBImageName},
 		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkBLE, WaveshareC5MiniKitUSBImageName},
+		{BoardWaveshareC5MiniKit, RoleSpokeTimer, HubLinkWiFi, WaveshareC5MiniKitWiFiImageName},
 		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkBLE, WaveshareC5PicoBLEImageName},
+		{BoardWaveshareC5Pico, RoleHubTimer, HubLinkWiFi, WaveshareC5PicoWiFiImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkBLE, WaveshareC5PicoUSBImageName},
+		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkWiFi, WaveshareC5PicoWiFiImageName},
 	}
 	for _, c := range cases {
 		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {
@@ -53,20 +59,24 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor WiFi Spoke = %q, want %q", got, WiFiImageName)
 	}
 	names := ImageNames()
-	if len(names) != 13 ||
+	if len(names) != 17 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WiFiImageName ||
 		names[3] != WaveshareC5ZeroUSBImageName ||
 		names[4] != WaveshareC5ZeroBLEImageName ||
-		names[5] != WaveshareC5Wifi6KitUSBImageName ||
-		names[6] != WaveshareC5Wifi6KitBLEImageName ||
-		names[7] != WaveshareC5MiniKitUSBImageName ||
-		names[8] != WaveshareC5MiniKitBLEImageName ||
-		names[9] != WaveshareC5PicoUSBImageName ||
-		names[10] != WaveshareC5PicoBLEImageName ||
-		names[11] != PoEBridgeImageName ||
-		names[12] != S3PoEBridgeImageName {
+		names[5] != WaveshareC5ZeroWiFiImageName ||
+		names[6] != WaveshareC5Wifi6KitUSBImageName ||
+		names[7] != WaveshareC5Wifi6KitBLEImageName ||
+		names[8] != WaveshareC5Wifi6KitWiFiImageName ||
+		names[9] != WaveshareC5MiniKitUSBImageName ||
+		names[10] != WaveshareC5MiniKitBLEImageName ||
+		names[11] != WaveshareC5MiniKitWiFiImageName ||
+		names[12] != WaveshareC5PicoUSBImageName ||
+		names[13] != WaveshareC5PicoBLEImageName ||
+		names[14] != WaveshareC5PicoWiFiImageName ||
+		names[15] != PoEBridgeImageName ||
+		names[16] != S3PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }

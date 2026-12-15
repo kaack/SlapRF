@@ -123,11 +123,17 @@ export const FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME = "slaprf-waveshare-c5-ze
 /** Waveshare ESP32-C5-Zero Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5ZeroBLEImageName`). */
 export const FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME = "slaprf-waveshare-c5-zero-ble.bin";
 
+/** Waveshare ESP32-C5-Zero 2.4 GHz Wi-Fi SoftAP Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5ZeroWiFiImageName`). */
+export const FIRMWARE_WAVESHARE_C5_ZERO_WIFI_IMAGE_NAME = "slaprf-waveshare-c5-zero-wifi.bin";
+
 /** Waveshare ESP32-C5-WIFI6-KIT USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5Wifi6KitUSBImageName`). */
 export const FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME = "slaprf-waveshare-c5-wifi6-kit-usb.bin";
 
 /** Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5Wifi6KitBLEImageName`). */
 export const FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME = "slaprf-waveshare-c5-wifi6-kit-ble.bin";
+
+/** Waveshare ESP32-C5-WIFI6-KIT 2.4 GHz Wi-Fi SoftAP Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5Wifi6KitWiFiImageName`). */
+export const FIRMWARE_WAVESHARE_C5_WIFI6_KIT_WIFI_IMAGE_NAME = "slaprf-waveshare-c5-wifi6-kit-wifi.bin";
 
 /** Waveshare ESP32-C5-MINI-KIT USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5MiniKitUSBImageName`). */
 export const FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME = "slaprf-waveshare-c5-mini-kit-usb.bin";
@@ -135,11 +141,17 @@ export const FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME = "slaprf-waveshare-c
 /** Waveshare ESP32-C5-MINI-KIT Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5MiniKitBLEImageName`). */
 export const FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME = "slaprf-waveshare-c5-mini-kit-ble.bin";
 
+/** Waveshare ESP32-C5-MINI-KIT 2.4 GHz Wi-Fi SoftAP Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5MiniKitWiFiImageName`). */
+export const FIRMWARE_WAVESHARE_C5_MINI_KIT_WIFI_IMAGE_NAME = "slaprf-waveshare-c5-mini-kit-wifi.bin";
+
 /** Waveshare ESP32-C5-Pico USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5PicoUSBImageName`). */
 export const FIRMWARE_WAVESHARE_C5_PICO_USB_IMAGE_NAME = "slaprf-waveshare-c5-pico-usb.bin";
 
 /** Waveshare ESP32-C5-Pico Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareC5PicoBLEImageName`). */
 export const FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME = "slaprf-waveshare-c5-pico-ble.bin";
+
+/** Waveshare ESP32-C5-Pico 2.4 GHz Wi-Fi SoftAP Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5PicoWiFiImageName`). */
+export const FIRMWARE_WAVESHARE_C5_PICO_WIFI_IMAGE_NAME = "slaprf-waveshare-c5-pico-wifi.bin";
 
 /** Waveshare ESP32-P4 PoE Ethernet Bridge firmware image file name (mirrors Go `firmware.PoEBridgeImageName`). */
 export const FIRMWARE_POE_BRIDGE_IMAGE_NAME = "slaprf-p4-poe-bridge.bin";
@@ -209,7 +221,7 @@ export interface TimerBoardSpec {
   shortName: string;
   usbImageName: string;
   bleImageName: string;
-  wifiImageName?: string;
+  wifiImageName: string;
   downloadPrefix: string;
   /** True when the board has a GPIO-switched RF switch between onboard ceramic and external U.FL / IPEX-1. */
   hasAntennaSwitch: boolean;
@@ -232,6 +244,7 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     shortName: "ESP32-C5-Zero",
     usbImageName: FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
     bleImageName: FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WAVESHARE_C5_ZERO_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-waveshare-c5-zero",
     hasAntennaSwitch: true,
   },
@@ -241,6 +254,7 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     shortName: "ESP32-C5-WIFI6-KIT",
     usbImageName: FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
     bleImageName: FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WAVESHARE_C5_WIFI6_KIT_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-waveshare-c5-wifi6-kit",
     hasAntennaSwitch: false,
   },
@@ -250,6 +264,7 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     shortName: "ESP32-C5-MINI-KIT",
     usbImageName: FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
     bleImageName: FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WAVESHARE_C5_MINI_KIT_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-waveshare-c5-mini-kit",
     hasAntennaSwitch: false,
   },
@@ -259,6 +274,7 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     shortName: "ESP32-C5-Pico",
     usbImageName: FIRMWARE_WAVESHARE_C5_PICO_USB_IMAGE_NAME,
     bleImageName: FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WAVESHARE_C5_PICO_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-waveshare-c5-pico",
     hasAntennaSwitch: false,
   },

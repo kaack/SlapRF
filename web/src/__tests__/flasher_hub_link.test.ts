@@ -8,12 +8,16 @@ import {
   FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_MINI_KIT_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_MINI_KIT_WIFI_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_PICO_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_PICO_WIFI_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_WIFI6_KIT_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_WIFI6_KIT_WIFI_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_C5_ZERO_WIFI_IMAGE_NAME,
   FIRMWARE_WIFI_IMAGE_NAME,
   firmwareImageNameFor,
   firmwareImageUrlFor,
@@ -54,12 +58,16 @@ function stubFirmwareFetch(opts: {
   wifiContentType?: string;
   waveshareUsb?: Uint8Array | null;
   waveshareBle?: Uint8Array | null;
+  waveshareWifi?: Uint8Array | null;
   waveshareKitUsb?: Uint8Array | null;
   waveshareKitBle?: Uint8Array | null;
+  waveshareKitWifi?: Uint8Array | null;
   waveshareMiniUsb?: Uint8Array | null;
   waveshareMiniBle?: Uint8Array | null;
+  waveshareMiniWifi?: Uint8Array | null;
   wavesharePicoUsb?: Uint8Array | null;
   wavesharePicoBle?: Uint8Array | null;
+  wavesharePicoWifi?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -74,6 +82,14 @@ function stubFirmwareFetch(opts: {
       if (opts.poeBridge !== undefined) log.push({ url, method });
       if (!opts.poeBridge) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.poeBridge, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_MINI_KIT_WIFI_IMAGE_NAME)) {
+      if (opts.waveshareMiniWifi !== undefined) log.push({ url, method });
+      if (!opts.waveshareMiniWifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareMiniWifi, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -94,6 +110,14 @@ function stubFirmwareFetch(opts: {
         headers: { "Content-Type": "application/octet-stream" },
       });
     }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_PICO_WIFI_IMAGE_NAME)) {
+      if (opts.wavesharePicoWifi !== undefined) log.push({ url, method });
+      if (!opts.wavesharePicoWifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.wavesharePicoWifi, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
     if (url.includes(FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME)) {
       if (opts.wavesharePicoBle !== undefined) log.push({ url, method });
       if (!opts.wavesharePicoBle) return new Response("not found", { status: 404 });
@@ -110,6 +134,14 @@ function stubFirmwareFetch(opts: {
         headers: { "Content-Type": "application/octet-stream" },
       });
     }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_ZERO_WIFI_IMAGE_NAME)) {
+      if (opts.waveshareWifi !== undefined) log.push({ url, method });
+      if (!opts.waveshareWifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareWifi, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
     if (url.includes(FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME)) {
       if (opts.waveshareBle !== undefined) log.push({ url, method });
       if (!opts.waveshareBle) return new Response("not found", { status: 404 });
@@ -122,6 +154,14 @@ function stubFirmwareFetch(opts: {
       if (opts.waveshareUsb !== undefined) log.push({ url, method });
       if (!opts.waveshareUsb) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.waveshareUsb, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_C5_WIFI6_KIT_WIFI_IMAGE_NAME)) {
+      if (opts.waveshareKitWifi !== undefined) log.push({ url, method });
+      if (!opts.waveshareKitWifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.waveshareKitWifi, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -1066,8 +1106,8 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       }
     }
 
-    // 2. Patching Wi-Fi image preserves role="hub" for H1 and role="spoke" for T3, and throws when missing
-    const patchStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base });
+    // 2. Patching Wi-Fi image preserves role="hub" for H1 and role="spoke" for T3 across XIAO and Waveshare, and throws when missing
+    const patchStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base, waveshareWifi: base });
     try {
       const wifiHub = await buildOrPatchFirmwareBin({
         role: "hub",
@@ -1092,6 +1132,19 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(parsedSpoke.role).toBe("spoke");
       expect(parsedSpoke.timerLabel).toBe("T3");
       expect(parsedSpoke.fingerprint).toBe("EE112233");
+
+      const wsZeroWifiSpoke = await buildOrPatchFirmwareBin({
+        role: "spoke",
+        timerLabel: "T4",
+        fingerprint: "CC778899",
+        hubLink: "wifi",
+        board: "waveshare_c5_zero",
+        antennaMode: "external",
+      });
+      expect(wsZeroWifiSpoke.filename).toBe(`slaprf-waveshare-c5-zero-wifi-T4-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsedWsZero = parseSlaprfConfigBlock(wsZeroWifiSpoke.bytes)!;
+      expect(parsedWsZero.role).toBe("spoke");
+      expect(parsedWsZero.antennaMode).toBe("external");
     } finally {
       patchStub.restore();
     }
@@ -1108,8 +1161,18 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       missingWifiStub.restore();
     }
 
-    // 3. Wizard UI: selecting Wi-Fi 2.4 GHz AP on Hub persists across Spoke configuration, and disables on Waveshare boards
-    const uiStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base, waveshareUsb: base, waveshareBle: base });
+    // 3. Wizard UI: selecting Wi-Fi 2.4 GHz AP on Hub persists across Spoke & Waveshare boards, and disables when a board's Wi-Fi image is missing
+    const uiStub = stubFirmwareFetch({
+      usb: base,
+      ble: base,
+      wifi: base,
+      waveshareUsb: base,
+      waveshareBle: base,
+      waveshareWifi: base,
+      wavesharePicoUsb: base,
+      wavesharePicoBle: base,
+      wavesharePicoWifi: null,
+    });
     resetBleFirmwareImageProbe();
     const prevBound = boundSimStore();
     const store = makeStore({ simulatorRunning: false, timers: [] });
@@ -1167,13 +1230,20 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(fetchArgs[1][1]).toBe("T1");
       expect(fetchArgs[1][3]).toBe("wifi");
 
-      // Back to Step 3 and select Waveshare ESP32-C5-Zero -> Wi-Fi button disables & falls back to USB image
+      // Back to Step 3 and select Waveshare ESP32-C5-Zero -> Wi-Fi stays active and resolves waveshare-c5-zero-wifi.bin
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-prev]")!.click();
       const boardSel = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
       boardSel.value = "waveshare_c5_zero";
       boardSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!.disabled).toBe(false);
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-wifi.bin");
+
+      // Select Waveshare ESP32-C5-Pico (where wavesharePicoWifi is null) -> Wi-Fi button disables & falls back to USB image
+      const boardSelAfterZero = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
+      boardSelAfterZero.value = "waveshare_c5_pico";
+      boardSelAfterZero.dispatchEvent(new Event("change", { bubbles: true }));
       expect(root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!.disabled).toBe(true);
-      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-zero-usb.bin");
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-c5-pico-usb.bin");
     } finally {
       flasher.destroy();
       if (prevBound) bindSimSerialStore(prevBound);

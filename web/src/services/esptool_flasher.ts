@@ -1108,7 +1108,8 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
       hdr.includes("xiao") ||
       hdr.includes("seeed") ||
       hdr.includes("slaprf\0") ||
-      hdr.includes("slaprf_ble\0")
+      hdr.includes("slaprf_ble\0") ||
+      hdr.includes("slaprf_wifi\0")
     ) {
       matchedFromFlash = "xiao_c5";
     }
