@@ -78,8 +78,10 @@ import {
   makeFullState,
   makeGate,
   makeHeat,
+  makeLap,
   makeMockApiClient,
   makePilot,
+  makePracticeSession,
   makeRaceState,
   makeRound,
   makeSeat,
@@ -1268,13 +1270,36 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(adjCall!.args[2]).toBe(-52);
       expect(root.querySelector('[data-slot="calib"]')!.textContent).toContain("Adjusted T1 · L1");
 
-      // Click `+` add-crossing button -> adds a crossing for focused timer T1 (gateId=2, slotIndex=1)
+      // Click `+` add-crossing button while T1 is focused -> arms click-to-place pointer mode for T1 (gateId=2)
       addBtn.click();
+      expect(hostEl.classList.contains("is-placing-crossing")).toBe(true);
+      const focusedClickX = rect.left + 46 + plotW * 0.5;
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: focusedClickX,
+          clientY: rect.top + midY,
+          pointerId: 9,
+          pointerType: "mouse",
+        })
+      );
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          button: 0,
+          clientX: focusedClickX,
+          clientY: rect.top + midY,
+          pointerId: 9,
+          pointerType: "mouse",
+        })
+      );
       await flushMicrotasks();
       const addCall = calls.find((c) => c.method === "addCrossing");
       expect(addCall).toBeDefined();
       expect(addCall!.args[0]).toBe(2);
       expect(addCall!.args[1]).toBe(1);
+      expect(hostEl.classList.contains("is-placing-crossing")).toBe(false);
 
       // Delete crossing 11 via the `×` button on the right end of its top pill handle
       const boxes = (chart as unknown as { crossingBoxes: Array<{ eventId: number; delX: number; delW: number; pillY: number }> }).crossingBoxes;
@@ -2187,6 +2212,150 @@ describe("widgets/BracketDiagram & FormatDiagram", () => {
       expect(strokeSegments).toBeGreaterThan(20);
     } finally {
       CanvasRenderingContext2D.prototype.lineTo = origLineTo;
+      closeActivePracticeLapEditorModal();
+    }
+  });
+
+  it("arms click-to-place pointer mode on a 1-timer PracticeLapEditorModal and inserts a crossing between earlier laps instead of at current live time", async () => {
+    const store = makeStore();
+    const liveNowUs = 320_000_000; // Live session is 5+ minutes in, far past the 3-min live ring buffer
+    const frames: import("../models/domain").TimerTelemetryFrame[] = [];
+    for (let ts = 18_000_000; ts <= 52_000_000; ts += 100_000) {
+      const dist = Math.abs(ts - 33_000_000) / 1_000_000;
+      const rssi = dist < 1.2 ? -48 + dist * -25 : -88;
+      frames.push({
+        gateId: 1,
+        timestampUs: ts,
+        seqNum: (frames.length + 1) & 0xff,
+        rssi: [Math.round(rssi)],
+      });
+    }
+
+    const g1 = makeGate(1, { role: "START_FINISH", name: "H1", timerLabel: "H1", trackOrder: 0 });
+    const activeSess = makePracticeSession("ps_single_timer_insert", {
+      name: "Saturday Pack",
+      createdAt: "2026-12-12T10:00:00Z",
+      updatedAt: "2026-12-12T10:06:00Z",
+      active: true,
+      trackInitialized: true,
+      trackSnapshot: [g1],
+      pilots: [
+        {
+          slotIndex: 1,
+          callsign: "MaxDax",
+          band: 1,
+          channel: 1,
+          frequencyMhz: 5658,
+          color: "#22d3ee",
+        },
+      ],
+      laps: [
+        makeLap(1, 1, 1, 10.0, { completedAtUs: 20_000_000, callsign: "MaxDax" }),
+        // Merged 26s lap (missed pass at 33s) between L1 (20s) and L3 (59s)
+        makeLap(2, 1, 2, 26.0, { completedAtUs: 46_000_000, callsign: "MaxDax" }),
+        makeLap(3, 1, 3, 13.0, { completedAtUs: 59_000_000, callsign: "MaxDax" }),
+      ],
+      crossings: [
+        makeCrossing(1, 1, 1, 10_000_000),
+        makeCrossing(2, 1, 1, 20_000_000),
+        makeCrossing(3, 1, 1, 46_000_000),
+        makeCrossing(4, 1, 1, 59_000_000),
+      ],
+      summaries: [],
+    });
+
+    store.hydrate(
+      makeFullState({
+        serverTimestampUs: liveNowUs,
+        pilots: [makePilot(1, { callsign: "MaxDax", channel: 1 })],
+        gates: [g1],
+        practiceState: {
+          initialized: true,
+          activeSessionId: activeSess.sessionId,
+          selectedSessionId: activeSess.sessionId,
+          sessions: [activeSess],
+        },
+      })
+    );
+    // Ingest a live frame at 320s so store.latestTimestampUs === 320_000_000
+    store.ingestTelemetry([
+      { gateId: 1, timestampUs: liveNowUs, seqNum: 1, rssi: [-90] },
+    ]);
+
+    const addCalls: Array<{ gateId: number; slotIndex: number; timestampUs: number }> = [];
+    const mockApi = {
+      ensurePracticeSessionTrace: async (sid: string) => {
+        store.setSessionTrace(sid, frames);
+      },
+      addCrossing: async (gateId: number, slotIndex: number, timestampUs: number) => {
+        addCalls.push({ gateId, slotIndex, timestampUs });
+      },
+      forScope: () => mockApi,
+    } as unknown as import("../services/api_client").ApiClient;
+
+    try {
+      // Open on L3 (46s..59s), then step back with the `<` arrow to L2 (20s..46s)
+      openPracticeLapEditorModal(store, mockApi, activeSess.sessionId, 1, {
+        initialLapId: 3,
+        focusStartUs: 46_000_000,
+        focusEndUs: 59_000_000,
+      });
+      await flushMicrotasks();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const backdrop = document.querySelector<HTMLElement>(".is-practice-signals-backdrop")!;
+      expect(backdrop).not.toBeNull();
+      const prevBtn = backdrop.querySelector<HTMLButtonElement>('[data-act="prev-lap"]')!;
+      prevBtn.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(backdrop.textContent).toContain("L2");
+
+      // Unlock crossing lines via lock icon at the top, then click `+`
+      const lockBtn = backdrop.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]')!;
+      const addBtn = backdrop.querySelector<HTMLButtonElement>('[data-act="add-crossing"]')!;
+      lockBtn.click();
+      expect(addBtn.disabled).toBe(false);
+
+      addBtn.click();
+      // Clicking `+` on a 1-timer track MUST arm pointer placement instead of auto-inserting
+      expect(addCalls.length).toBe(0);
+      const chartHost = backdrop.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      expect(chartHost.classList.contains("is-placing-crossing")).toBe(true);
+
+      // Click with the pointer at the ~33s RSSI spike inside L2 (20s..46s, padded [18s..48s])
+      const rect = chartHost.getBoundingClientRect();
+      const clickX = rect.left + rect.width * 0.5;
+      const clickY = rect.top + rect.height * 0.4;
+      chartHost.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: clickX,
+          clientY: clickY,
+          pointerId: 11,
+          pointerType: "mouse",
+        })
+      );
+      chartHost.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          button: 0,
+          clientX: clickX,
+          clientY: clickY,
+          pointerId: 11,
+          pointerType: "mouse",
+        })
+      );
+      await flushMicrotasks();
+
+      expect(addCalls.length).toBe(1);
+      expect(addCalls[0].gateId).toBe(1);
+      expect(addCalls[0].slotIndex).toBe(1);
+      // Must insert around ~33s inside L2 (20s..46s), NEVER at live current time (320s)!
+      expect(addCalls[0].timestampUs).toBeGreaterThan(20_000_000);
+      expect(addCalls[0].timestampUs).toBeLessThan(46_000_000);
+      expect(chartHost.classList.contains("is-placing-crossing")).toBe(false);
+    } finally {
       closeActivePracticeLapEditorModal();
     }
   });

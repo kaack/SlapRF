@@ -1890,6 +1890,24 @@ export class PilotRssiChart extends Component {
       const first = this.store.historyFor(nodes[i].gateId)[0];
       if (first && first.timestampUs < e) e = first.timestampUs;
     }
+    const crossings = this.store.crossings;
+    for (let i = 0; i < crossings.length; i++) {
+      const ts = crossings[i].timestampUs;
+      if (ts > 0 && ts < e) e = ts;
+    }
+    const laps = this.store.laps;
+    for (let i = 0; i < laps.length; i++) {
+      const lap = laps[i];
+      if (lap.completedAtUs > 0) {
+        const startUs = Math.max(1, Math.round(lap.completedAtUs - lap.lapTimeSec * 1_000_000));
+        if (startUs < e) e = startUs;
+      }
+    }
+    const breaks = this.store.breaks;
+    for (let i = 0; i < breaks.length; i++) {
+      const ts = breaks[i].timestampUs;
+      if (ts > 0 && ts < e) e = ts;
+    }
     return Number.isFinite(e) ? e : this.latest;
   }
 
@@ -2650,25 +2668,20 @@ export class PilotRssiChart extends Component {
       return;
     }
     if (this.endUs === null) {
+      const viewRight = this.viewEnd();
       const anchor =
-        this.latest > 0
-          ? this.latest
-          : this.store.crossings.length > 0
-            ? this.store.crossings[this.store.crossings.length - 1].timestampUs
-            : 15_000_000;
+        viewRight > 0
+          ? viewRight
+          : this.latest > 0
+            ? this.latest
+            : this.store.crossings.length > 0
+              ? this.store.crossings[this.store.crossings.length - 1].timestampUs
+              : 15_000_000;
       this.pauseAt(anchor);
-      this.renderControls();
     }
-    if (this.focus === null) {
-      this.addCrossingArmed = !this.addCrossingArmed;
-      this.pendingPlaceCrossing = null;
-      this.renderControls();
-      return;
-    }
-    const end = this.viewEnd();
-    const start = end - this.windowUs;
-    const centerTsUs = Math.max(1, Math.round(start + this.windowUs * 0.5));
-    await this.addManualCrossingForGate(this.focus, centerTsUs);
+    this.addCrossingArmed = !this.addCrossingArmed;
+    this.pendingPlaceCrossing = null;
+    this.renderControls();
   }
 
   private async addManualCrossingForGate(gateId: number, initialTsUs: number): Promise<void> {
@@ -4914,16 +4927,19 @@ export class PilotRssiChart extends Component {
         if (showOverlay) {
           const addBtn = overlayEl.querySelector<HTMLButtonElement>('[data-act="add-crossing"]');
           const lockBtn = overlayEl.querySelector<HTMLButtonElement>('[data-act="toggle-chart-lock"]');
+          const armed = !this.chartLinesLocked && this.addCrossingArmed;
           if (this.focus !== null) {
             const gName = gateLabel(this.store, this.focus);
             if (addBtn) {
               addBtn.hidden = false;
               addBtn.disabled = this.chartLinesLocked;
-              addBtn.className = "scope-chart-action-btn";
-              addBtn.removeAttribute("aria-pressed");
+              addBtn.className = `scope-chart-action-btn${armed ? " is-unlocked" : ""}`;
+              addBtn.setAttribute("aria-pressed", String(armed));
               const addTitle = this.chartLinesLocked
                 ? `Unlock crossing lines to add ${gName} crossings`
-                : `Add ${gName} crossing`;
+                : armed
+                  ? `Click on the ${gName} curve to add crossing (click + or Esc to cancel)`
+                  : `Click + then click on the ${gName} curve to add crossing`;
               addBtn.title = addTitle;
               addBtn.setAttribute("aria-label", addTitle);
             }
@@ -4938,7 +4954,6 @@ export class PilotRssiChart extends Component {
               lockBtn.innerHTML = this.chartLinesLocked ? icons.lock(14) : icons.unlock(14);
             }
           } else {
-            const armed = !this.chartLinesLocked && this.addCrossingArmed;
             if (addBtn) {
               addBtn.hidden = false;
               addBtn.disabled = this.chartLinesLocked;
@@ -4971,7 +4986,7 @@ export class PilotRssiChart extends Component {
     if (chartHostEl) {
       chartHostEl.classList.toggle(
         "is-placing-crossing",
-        Boolean(this.addCrossingArmed && this.canEditCrossings && this.focus === null)
+        Boolean(this.addCrossingArmed && this.canEditCrossings)
       );
     }
 
@@ -5076,11 +5091,13 @@ export class PilotRssiChart extends Component {
     const nextHint = live
       ? "Live · drag chart to pan · Shift+drag box to zoom · drag axes to stretch"
       : this.canEditCrossings
-        ? this.addCrossingArmed && this.focus === null
-          ? "Click on any timer curve to place a crossing · Esc or + to cancel"
+        ? this.addCrossingArmed
+          ? this.focus !== null
+            ? `Click on the ${gateLabel(this.store, this.focus)} curve to place a crossing · Esc or + to cancel`
+            : "Click on any timer curve to place a crossing · Esc or + to cancel"
           : this.focus === null
             ? "Paused · drag crossing lines or click × to remove · click + then a curve to add"
-            : "Paused · drag crossing lines or thresholds to adjust · drag chart to pan"
+            : "Paused · drag crossing lines or thresholds to adjust · click + then curve to add"
         : this.canEditLines && this.isMultiPilotMode
           ? "Paused · drag Enter / Exit threshold lines to apply to all pilots · drag chart to pan"
           : "Paused · drag chart to pan · Shift+drag box to zoom · drag axes to stretch";

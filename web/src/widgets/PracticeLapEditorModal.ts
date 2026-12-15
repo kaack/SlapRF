@@ -140,7 +140,7 @@ export function openPracticeLapEditorModal(
     if (
       fallbackStartUs !== undefined &&
       fallbackEndUs !== undefined &&
-      fallbackEndUs - fallbackStartUs >= 4_000_000
+      fallbackEndUs - fallbackStartUs >= 1_000_000
     ) {
       const firstSplitIdx = pLaps.findIndex((l, idx) => {
         if (idx + 1 >= pLaps.length) return false;
@@ -148,7 +148,7 @@ export function openPracticeLapEditorModal(
         const nextEndUs = pLaps[idx + 1].completedAtUs;
         return (
           Math.abs(sUs - fallbackStartUs!) <= 500_000 &&
-          l.completedAtUs < fallbackEndUs! - 1_000_000 &&
+          l.completedAtUs < fallbackEndUs! - 250_000 &&
           Math.abs(nextEndUs - fallbackEndUs!) <= 1_500_000
         );
       });
