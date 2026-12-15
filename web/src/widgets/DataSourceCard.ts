@@ -905,7 +905,7 @@ export class MultiGPSettingsCard extends Component {
                 ${this.revealKey ? icons.eyeOff(15) : icons.eye(15)}
               </button>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
+            <button type="button" class="btn btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
               ${this.busy ? "Verifying…" : "Verify"}
             </button>
           </form>
