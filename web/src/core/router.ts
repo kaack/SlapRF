@@ -1164,7 +1164,12 @@ export class Router {
       const pracTarget = currentParsedHashState.practice ?? currentParsedHashState.live;
       const initialHash =
         this.current === "practice" && pracTarget?.tab === "session"
-          ? buildPracticeHash("session", pracTarget.sessionId)
+          ? buildPracticeHash(
+              "session",
+              pracTarget.sessionId,
+              pracTarget.pane,
+              currentParsedHashState.sectionAnchor
+            )
           : `#/${this.current}`;
       try {
         window.history.replaceState(

@@ -4691,6 +4691,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
     try {
       host.querySelector<HTMLButtonElement>("[data-practice-mobile-tab='laps']")!.click();
       await flushMicrotasks();
+      expect(location.hash).toBe("#/practice/group-pack/laps#faerry");
 
       // Click the 'All' pill in PilotPicker on Practice -> Laps
       const allChip = host.querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="all"]')!;
@@ -4698,6 +4699,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       allChip.click();
       await flushMicrotasks();
       expect(allChip.getAttribute("aria-selected")).toBe("true");
+      expect(location.hash).toBe("#/practice/group-pack/laps#all");
 
       // 1. Desktop PilotLaps table (.practice-laps-table.is-all-pilots): Pilot column + S1..Sn split columns present, strictly chronological newest-first
       const desktopTable = host.querySelector<HTMLElement>(".practice-laps-table.is-all-pilots")!;
@@ -4756,8 +4758,62 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
         mobileAllStrip.querySelectorAll<HTMLElement>(".practice-mobile-pillar-sub")
       ).map((el) => el.textContent?.trim());
       expect(allPillarSubs).toEqual(["±0.20s", "2 of 5", "12.900s", "13.75s/lap"]);
+
+      // 4. Switching to Run clears the anchor (#/practice/group-pack), and switching back to Laps remembers #all
+      host.querySelector<HTMLButtonElement>("[data-practice-mobile-tab='overview']")!.click();
+      await flushMicrotasks();
+      expect(location.hash).toBe("#/practice/group-pack");
+      host.querySelector<HTMLButtonElement>("[data-practice-mobile-tab='laps']")!.click();
+      await flushMicrotasks();
+      expect(location.hash).toBe("#/practice/group-pack/laps#all");
+      expect(
+        host
+          .querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="all"]')
+          ?.getAttribute("aria-selected")
+      ).toBe("true");
+
+      // 5. Selecting pilot MeWo updates route anchor to #mewo, and reloading PracticeView at #/practice/group-pack/laps#mewo or #all restores that exact selection
+      host.querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="2"]')!.click();
+      await flushMicrotasks();
+      expect(location.hash).toBe("#/practice/group-pack/laps#mewo");
     } finally {
       view.destroy();
+    }
+
+    // Fresh mount at #/practice/group-pack/laps#all restores 'All'
+    replaceAppHash("#/practice/group-pack/laps#all");
+    store.setLiveFocus(1);
+    const reloadAllHost = mountHtml('<div id="prac-reload-all" style="width:1360px;height:820px"></div>').querySelector<HTMLElement>("#prac-reload-all")!;
+    const reloadAllView = new PracticeView(reloadAllHost, store, api);
+    await flushMicrotasks();
+    try {
+      expect(location.hash).toBe("#/practice/group-pack/laps#all");
+      expect(store.liveFocus).toBeNull();
+      expect(
+        reloadAllHost
+          .querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="all"]')
+          ?.getAttribute("aria-selected")
+      ).toBe("true");
+    } finally {
+      reloadAllView.destroy();
+    }
+
+    // Fresh mount at #/practice/group-pack/laps#mewo restores pilot slot 2 (MeWo)
+    replaceAppHash("#/practice/group-pack/laps#mewo");
+    store.setLiveFocus(null);
+    const reloadPilotHost = mountHtml('<div id="prac-reload-mewo" style="width:1360px;height:820px"></div>').querySelector<HTMLElement>("#prac-reload-mewo")!;
+    const reloadPilotView = new PracticeView(reloadPilotHost, store, api);
+    await flushMicrotasks();
+    try {
+      expect(location.hash).toBe("#/practice/group-pack/laps#mewo");
+      expect(store.liveFocus).toBe(2);
+      expect(
+        reloadPilotHost
+          .querySelector<HTMLButtonElement>('.pilot-picker button[data-pilot="2"]')
+          ?.getAttribute("aria-selected")
+      ).toBe("true");
+    } finally {
+      reloadPilotView.destroy();
     }
   });
 });

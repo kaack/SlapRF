@@ -234,7 +234,11 @@ export class PracticeView extends Component {
   private practiceAIEl: HTMLElement | null = null;
   private dirOpenMenuSessionId = "";
   private pendingRouteTarget: PracticeRouteTarget | null = null;
+  private pendingRouteAnchor: string | undefined = undefined;
+  private pendingTrackAnchor: string | undefined = undefined;
   private resolvingSessionId = "";
+  private resolvingRouteState = false;
+  private suppressSelfRouteSync = false;
   private autoBindingSingleTimerInFlight = false;
   private lastAutoBoundTimerKey = "";
 
@@ -254,6 +258,7 @@ export class PracticeView extends Component {
 
     const curHash = getCurrentParsedHash();
     this.pendingRouteTarget = curHash.practice ?? curHash.live ?? { tab: "directory" };
+    this.pendingRouteAnchor = curHash.sectionAnchor;
     this.activeTab = "directory";
     try {
       this.dismissedOngoingRaceId =
@@ -368,6 +373,7 @@ export class PracticeView extends Component {
           }
           store.setLiveFocus(slot);
           this.pilotPicker?.refresh();
+          this.syncUrlAndTopBar(true);
         },
       })
     );
@@ -454,7 +460,9 @@ export class PracticeView extends Component {
 
     this.onDispose(
       onPracticeRouteTargetChange((target) => {
+        if (this.suppressSelfRouteSync) return;
         this.pendingRouteTarget = target;
+        this.pendingRouteAnchor = getCurrentParsedHash().sectionAnchor;
         this.resolvePendingRouteIfReady();
       })
     );
@@ -463,10 +471,12 @@ export class PracticeView extends Component {
       onPracticeTopBarCommand((cmd) => {
         if (cmd.type === "set-tab") {
           this.pendingRouteTarget = null;
+          this.pendingRouteAnchor = undefined;
           this.setTab(cmd.tab, true);
         } else if (cmd.type === "go-run") {
           if (this.activeTab === "session") {
             this.setMobilePracticeTab("overview", null, false);
+            this.syncUrlAndTopBar(true);
           }
         }
       })
@@ -508,6 +518,7 @@ export class PracticeView extends Component {
 
     if (target.tab === "directory") {
       this.pendingRouteTarget = null;
+      this.pendingRouteAnchor = undefined;
       this.resolvingSessionId = "";
       this.setTab("directory", false);
       return;
@@ -520,6 +531,7 @@ export class PracticeView extends Component {
     const sessions = this.store.practiceSessions;
     if (sessions.length === 0) {
       this.pendingRouteTarget = null;
+      this.pendingRouteAnchor = undefined;
       this.resolvingSessionId = "";
       this.activeTab = "directory";
       this.syncAll();
@@ -543,6 +555,7 @@ export class PracticeView extends Component {
 
     if (!desiredId) {
       this.pendingRouteTarget = null;
+      this.pendingRouteAnchor = undefined;
       this.activeTab = "directory";
       this.syncAll();
       return;
@@ -562,6 +575,7 @@ export class PracticeView extends Component {
         .catch((err) => {
           this.resolvingSessionId = "";
           this.pendingRouteTarget = null;
+          this.pendingRouteAnchor = undefined;
           this.reportErr(err);
         });
       return;
@@ -576,23 +590,140 @@ export class PracticeView extends Component {
           ? "ai"
           : effectivePane
     ) as MobilePracticeTab;
-    this.pendingRouteTarget = null;
-    this.resolvingSessionId = "";
-    this.setTab("session", false);
+    const pendingAnchor = this.pendingRouteAnchor;
     if (
-      requestedPane === "pilots" ||
-      requestedPane === "track" ||
-      requestedPane === "overview" ||
-      requestedPane === "laps" ||
-      requestedPane === "review" ||
-      requestedPane === "trends" ||
-      requestedPane === "signals" ||
-      requestedPane === "analytics" ||
-      requestedPane === "ai"
+      pendingAnchor &&
+      pendingAnchor.trim().toLowerCase() !== "all" &&
+      (requestedPane === "laps" || requestedPane === "trends" || requestedPane === "review") &&
+      !this.store.hasHydrated &&
+      this.workspaceStore.pilots.length === 0
     ) {
-      this.setMobilePracticeTab(requestedPane, null, false);
+      return;
+    }
+    this.pendingRouteTarget = null;
+    this.pendingRouteAnchor = undefined;
+    this.resolvingSessionId = "";
+    this.pendingTrackAnchor = requestedPane === "track" ? pendingAnchor : undefined;
+    this.resolvingRouteState = true;
+    try {
+      this.setTab("session", false);
+      if (
+        requestedPane === "pilots" ||
+        requestedPane === "track" ||
+        requestedPane === "overview" ||
+        requestedPane === "laps" ||
+        requestedPane === "review" ||
+        requestedPane === "trends" ||
+        requestedPane === "signals" ||
+        requestedPane === "analytics" ||
+        requestedPane === "ai"
+      ) {
+        this.applyPracticePilotAnchor(requestedPane, pendingAnchor);
+        this.setMobilePracticeTab(requestedPane, null, false);
+      }
+    } finally {
+      this.resolvingRouteState = false;
     }
     this.syncUrlAndTopBar(false);
+  }
+
+  private slugifyPilotCallsign(raw: string): string {
+    return (raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  }
+
+  private formatPracticePilotAnchor(slotIndex: number | null): string | undefined {
+    if (slotIndex === null) return "all";
+    const pool = this.workspaceStore.pilots.length > 0 ? this.workspaceStore.pilots : this.store.pilots;
+    const pilot = pool.find((p) => p.slotIndex === slotIndex) ?? this.workspaceStore.pilot(slotIndex);
+    const base = this.slugifyPilotCallsign(pilot?.callsign ?? "");
+    if (!base || base === "all") {
+      return `pilot-${slotIndex}`;
+    }
+    const duplicate = pool.some(
+      (p) => p.slotIndex !== slotIndex && this.slugifyPilotCallsign(p.callsign) === base
+    );
+    return duplicate ? `${base}-${slotIndex}` : base;
+  }
+
+  private resolvePracticePilotAnchor(
+    rawAnchor: string | undefined,
+    pane: MobilePracticeTab
+  ): { kind: "all" } | { kind: "pilot"; slotIndex: number } | null {
+    const slug = (rawAnchor || "").trim().toLowerCase();
+    if (!slug) return null;
+    if ((pane === "laps" || pane === "trends") && slug === "all") {
+      return { kind: "all" };
+    }
+    const enabled = this.workspaceStore.enabledPilots;
+    const allPilots = this.workspaceStore.pilots.length > 0 ? this.workspaceStore.pilots : this.store.pilots;
+    const candidates = enabled.length > 0 ? [...enabled, ...allPilots.filter((p) => !enabled.some((e) => e.slotIndex === p.slotIndex))] : allPilots;
+    const exactFormatted = candidates.find((p) => this.formatPracticePilotAnchor(p.slotIndex) === slug);
+    if (exactFormatted) {
+      return { kind: "pilot", slotIndex: exactFormatted.slotIndex };
+    }
+    const baseMatch = candidates.find((p) => this.slugifyPilotCallsign(p.callsign) === slug);
+    if (baseMatch) {
+      return { kind: "pilot", slotIndex: baseMatch.slotIndex };
+    }
+    const slotMatch = /^(?:pilot-|slot-)?(\d+)$/.exec(slug);
+    if (slotMatch) {
+      const slotNum = Number(slotMatch[1]);
+      const bySlot = candidates.find((p) => p.slotIndex === slotNum);
+      if (bySlot) {
+        return { kind: "pilot", slotIndex: bySlot.slotIndex };
+      }
+    }
+    return null;
+  }
+
+  private applyPracticePilotAnchor(pane: MobilePracticeTab, rawAnchor: string | undefined): void {
+    if (pane !== "laps" && pane !== "trends" && pane !== "review") return;
+    const resolved = this.resolvePracticePilotAnchor(rawAnchor, pane);
+    if (!resolved) return;
+    if (resolved.kind === "all") {
+      if (pane === "laps") this.lapsExplicitAll = true;
+      if (pane === "trends") this.trendsExplicitAll = true;
+      this.lastSyncedLiveFocus = null;
+      this.store.setLiveFocus(null);
+      return;
+    }
+    if (pane === "laps") this.lapsExplicitAll = false;
+    if (pane === "trends") this.trendsExplicitAll = false;
+    this.lastFocusedPracticePilotSlot = resolved.slotIndex;
+    this.lastSyncedLiveFocus = resolved.slotIndex;
+    this.store.setLiveFocus(resolved.slotIndex);
+  }
+
+  private resolveDesiredPracticeAnchor(): string | undefined {
+    const tab = this.mobilePracticeTab;
+    if (tab === "laps" || tab === "trends") {
+      const explicitAll = tab === "laps" ? this.lapsExplicitAll : this.trendsExplicitAll;
+      if (this.store.liveFocus === null && explicitAll) {
+        return "all";
+      }
+      if (this.store.liveFocus !== null) {
+        return this.formatPracticePilotAnchor(this.store.liveFocus);
+      }
+      return undefined;
+    }
+    if (tab === "review") {
+      if (this.store.liveFocus !== null) {
+        return this.formatPracticePilotAnchor(this.store.liveFocus);
+      }
+      return undefined;
+    }
+    if (tab === "track") {
+      const trackFrag = this.pendingTrackAnchor ?? getCurrentParsedHash().sectionAnchor;
+      this.pendingTrackAnchor = undefined;
+      return trackFrag;
+    }
+    this.pendingTrackAnchor = undefined;
+    return undefined;
   }
 
   private setTab(next: PracticeViewTab, pushHistory = false): void {
@@ -649,20 +780,25 @@ export class PracticeView extends Component {
     }
 
     if (getCurrentParsedHash().route !== "practice") return;
-    if (!this.store.hasHydrated && this.pendingRouteTarget) return;
+    if (this.resolvingRouteState || this.pendingRouteTarget !== null) return;
     const sessSlug = sess
       ? slugifyPracticeName(sess.name || "Practice Session")
       : undefined;
-    const curFrag = getCurrentParsedHash().sectionAnchor;
+    const desiredFrag = this.activeTab === "session" ? this.resolveDesiredPracticeAnchor() : undefined;
     const desiredHash =
       this.activeTab === "session"
-        ? buildPracticeHash("session", sessSlug, this.mobilePracticeTab, curFrag)
+        ? buildPracticeHash("session", sessSlug, this.mobilePracticeTab, desiredFrag)
         : buildPracticeHash("directory");
     if (location.hash !== desiredHash) {
-      if (pushHistory) {
-        pushAppHash(desiredHash);
-      } else {
-        replaceAppHash(desiredHash);
+      this.suppressSelfRouteSync = true;
+      try {
+        if (pushHistory) {
+          pushAppHash(desiredHash);
+        } else {
+          replaceAppHash(desiredHash);
+        }
+      } finally {
+        this.suppressSelfRouteSync = false;
       }
     }
   }
@@ -4382,6 +4518,8 @@ export class PracticeView extends Component {
     const onSelectPilot = (slot: number) => {
       this.lapsExplicitAll = false;
       this.trendsExplicitAll = false;
+      this.lastFocusedPracticePilotSlot = slot;
+      this.lastSyncedLiveFocus = slot;
       if (this.mobilePracticeTab === "overview") {
         this.mobilePracticeTab = "laps";
         this.slot("workspace").dataset.mobilePracticeView = "laps";
@@ -4390,6 +4528,7 @@ export class PracticeView extends Component {
       } else {
         this.store.setLiveFocus(slot);
       }
+      this.syncUrlAndTopBar(true);
     };
     this.panel =
       focus === null

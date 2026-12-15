@@ -93,7 +93,16 @@ const SECTION_ANCHOR_ALIASES: Readonly<Record<string, readonly string[]>> = {
 };
 
 function isSubTabOnlyAnchor(route: RouteId, anchor: string): boolean {
-  return route === "gatecam" && GATECAM_SUBTAB_SLUGS.has(anchor.trim().toLowerCase());
+  if (route === "gatecam" && GATECAM_SUBTAB_SLUGS.has(anchor.trim().toLowerCase())) {
+    return true;
+  }
+  if (route === "practice") {
+    const pane = (getCurrentParsedHash().practice?.pane || "").trim().toLowerCase();
+    if (pane === "laps" || pane === "trends" || pane === "review") {
+      return true;
+    }
+  }
+  return false;
 }
 
 function routeSafeId(route: RouteId, anchor: string): string {
