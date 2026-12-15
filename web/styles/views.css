@@ -2315,12 +2315,12 @@ html[data-theme="light"] .practice-sector-checkbox.is-checked::after {
 .practice-sectors-table.is-all-pilots th.col-lap-time,
 .practice-sectors-table.is-all-pilots td.col-lap-time {
   width: 72px;
-  right: 62px;
+  right: 72px;
 }
 
 .practice-sectors-table.is-all-pilots th.col-vs-best,
 .practice-sectors-table.is-all-pilots td.col-vs-best {
-  width: 62px;
+  width: 72px;
   right: 0;
 }
 
@@ -25471,8 +25471,23 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
   }
 
   .practice-workspace-page .practice-mobile-laps-strip.is-all-pilots .practice-mobile-pillar-val {
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.2;
+  }
+
+  .practice-workspace-page .practice-mobile-pillar-sub {
+    display: block;
+    width: 100%;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-3);
+    line-height: 1.15;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .practice-workspace-page .practice-sectors-table-card > .empty {

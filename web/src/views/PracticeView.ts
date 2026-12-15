@@ -3174,12 +3174,59 @@ export class PracticeView extends Component {
       );
       const bestMetrics = computePilotBestMetrics(allLaps);
       const validLaps = allLaps.filter((l) => !l.invalidated && l.lapTimeSec > 0);
-      const fastestSec = validLaps.reduce(
-        (b, l) => (b === 0 || l.lapTimeSec < b ? l.lapTimeSec : b),
-        0
-      );
-      const lastCompletedSec = validLaps[0]?.lapTimeSec ?? 0;
-      const pilotsWithLapsCount = new Set(validLaps.map((l) => l.slotIndex)).size;
+      const lapsBySlot = new Map<number, { callsign: string; times: number[] }>();
+      let fastestLapRec: { callsign: string; lapTimeSec: number; lapNumber: number } | null = null;
+      for (const lap of validLaps) {
+        const pObj = this.workspaceStore.pilot(lap.slotIndex);
+        const callsign = pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`;
+        let entry = lapsBySlot.get(lap.slotIndex);
+        if (!entry) {
+          entry = { callsign, times: [] };
+          lapsBySlot.set(lap.slotIndex, entry);
+        }
+        entry.times.push(lap.lapTimeSec);
+        if (!fastestLapRec || lap.lapTimeSec < fastestLapRec.lapTimeSec) {
+          fastestLapRec = { callsign, lapTimeSec: lap.lapTimeSec, lapNumber: lap.lapNumber };
+        }
+      }
+      let mostConsistent: { callsign: string; stdDevSec: number; lapCount: number } | null = null;
+      let mostLaps: { callsign: string; lapCount: number } | null = null;
+      let overallFastest: { callsign: string; avgSec: number; lapCount: number } | null = null;
+      const hasMultiLapPilot = Array.from(lapsBySlot.values()).some((e) => e.times.length >= 2);
+      const minLapsForOverall = hasMultiLapPilot ? 2 : 1;
+      for (const { callsign, times } of lapsBySlot.values()) {
+        const count = times.length;
+        if (count > 0 && (!mostLaps || count > mostLaps.lapCount)) {
+          mostLaps = { callsign, lapCount: count };
+        }
+        if (count >= 2) {
+          const meanSec = times.reduce((acc, t) => acc + t, 0) / count;
+          const variance = times.reduce((acc, t) => acc + (t - meanSec) ** 2, 0) / count;
+          const stdDevSec = Math.sqrt(variance);
+          if (
+            !mostConsistent ||
+            stdDevSec < mostConsistent.stdDevSec - 1e-6 ||
+            (Math.abs(stdDevSec - mostConsistent.stdDevSec) <= 1e-6 &&
+              count > mostConsistent.lapCount)
+          ) {
+            mostConsistent = { callsign, stdDevSec, lapCount: count };
+          }
+        }
+        if (count >= minLapsForOverall) {
+          const totalSec = times.reduce((acc, t) => acc + t, 0);
+          if (totalSec > 0) {
+            const avgSec = totalSec / count;
+            if (
+              !overallFastest ||
+              avgSec < overallFastest.avgSec - 1e-6 ||
+              (Math.abs(avgSec - overallFastest.avgSec) <= 1e-6 &&
+                count > overallFastest.lapCount)
+            ) {
+              overallFastest = { callsign, avgSec, lapCount: count };
+            }
+          }
+        }
+      }
       const canClearSession =
         allLaps.length > 0 || this.workspaceStore.crossings.length > 0;
 
@@ -3214,7 +3261,7 @@ export class PracticeView extends Component {
                     <th class="col-mobile-pilot">Pilot</th>
                     <th class="col-mobile-lap-num">Lap</th>
                     <th class="num col-lap-time">Lap time</th>
-                    <th class="num col-vs-best">vs best</th>
+                    <th class="num col-vs-best">Best time</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3226,17 +3273,10 @@ export class PracticeView extends Component {
                         !isInvalid &&
                         bestLapSec > 0 &&
                         Math.abs(lap.lapTimeSec - bestLapSec) <= 0.0005;
-                      const deltaToBest =
-                        !isInvalid && bestLapSec > 0 && !isBestLap
-                          ? lap.lapTimeSec - bestLapSec
-                          : 0;
-                      const vs = isInvalid
-                        ? "—"
-                        : isBestLap && lap.lapNumber > 1
-                          ? `<span class="badge badge-accent">PB</span>`
-                          : deltaToBest > 0.0005
-                            ? fmtDelta(deltaToBest)
-                            : "best";
+                      const bestTimeText =
+                        isInvalid || !(bestLapSec > 0) ? "—" : fmtTime(bestLapSec);
+                      const bestTimeToneCls =
+                        !isInvalid && isBestLap ? "tone-accent strong" : "muted";
                       const pObj = this.workspaceStore.pilot(lap.slotIndex);
                       const pColor = pObj?.color || "#38bdf8";
                       const pName = pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`;
@@ -3279,34 +3319,38 @@ export class PracticeView extends Component {
                         </td>
                         <td class="mono col-mobile-lap-num">${lapNumContent}</td>
                         <td class="num mono strong col-lap-time"><span class="split ${lapTimeSplitCls}">${fmtTime(lap.lapTimeSec)}</span></td>
-                        <td class="num mono muted col-vs-best">${vs}</td>
+                        <td class="num mono ${bestTimeToneCls} col-vs-best">${bestTimeText}</td>
                       </tr>`;
                     })
                     .join("")}
                 </tbody>
               </table>`,
               154,
-              146
+              144
             );
 
       const allSummaryStripMarkup = `
         <div class="card practice-mobile-laps-strip is-all-pilots" role="region" aria-label="Session lap summary">
           <div class="practice-mobile-laps-pillars">
             <div class="practice-mobile-laps-pillar">
-              <span class="practice-mobile-pillar-label">Last lap</span>
-              <span class="practice-mobile-pillar-val mono">${lastCompletedSec > 0 ? fmtTime(lastCompletedSec) : "—"}</span>
+              <span class="practice-mobile-pillar-label">Consistent</span>
+              <span class="practice-mobile-pillar-val">${mostConsistent ? esc(mostConsistent.callsign) : "—"}</span>
+              <span class="practice-mobile-pillar-sub mono">${mostConsistent ? `±${mostConsistent.stdDevSec.toFixed(2)}s` : "2+ laps"}</span>
+            </div>
+            <div class="practice-mobile-laps-pillar">
+              <span class="practice-mobile-pillar-label">Most laps</span>
+              <span class="practice-mobile-pillar-val">${mostLaps ? esc(mostLaps.callsign) : "—"}</span>
+              <span class="practice-mobile-pillar-sub mono">${mostLaps ? `${mostLaps.lapCount} of ${validLaps.length}` : "0 laps"}</span>
             </div>
             <div class="practice-mobile-laps-pillar">
               <span class="practice-mobile-pillar-label">Fastest</span>
-              <span class="practice-mobile-pillar-val mono ${fastestSec > 0 ? "tone-accent" : ""}">${fastestSec > 0 ? fmtTime(fastestSec) : "—"}</span>
+              <span class="practice-mobile-pillar-val ${fastestLapRec ? "tone-accent" : ""}">${fastestLapRec ? esc(fastestLapRec.callsign) : "—"}</span>
+              <span class="practice-mobile-pillar-sub mono">${fastestLapRec ? `${fmtTime(fastestLapRec.lapTimeSec)}s` : "No laps"}</span>
             </div>
             <div class="practice-mobile-laps-pillar">
-              <span class="practice-mobile-pillar-label">Laps</span>
-              <span class="practice-mobile-pillar-val mono">${validLaps.length}</span>
-            </div>
-            <div class="practice-mobile-laps-pillar">
-              <span class="practice-mobile-pillar-label">Pilots</span>
-              <span class="practice-mobile-pillar-val mono">${pilotsWithLapsCount}</span>
+              <span class="practice-mobile-pillar-label">Overall</span>
+              <span class="practice-mobile-pillar-val">${overallFastest ? esc(overallFastest.callsign) : "—"}</span>
+              <span class="practice-mobile-pillar-sub mono">${overallFastest ? `${overallFastest.avgSec.toFixed(2)}s/lap` : "No laps"}</span>
             </div>
           </div>
           <button

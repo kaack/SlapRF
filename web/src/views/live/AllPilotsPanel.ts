@@ -1,8 +1,7 @@
 import { Component } from "../../core/component";
-import { esc, fmtDelta, fmtTime } from "../../core/format";
+import { esc, fmtTime } from "../../core/format";
 import { icons } from "../../core/icons";
 import { ApiClient } from "../../services/api_client";
-import { practiceStats } from "../../state/analysis";
 import { fastestLap } from "../../state/selectors";
 import { AppStore } from "../../state/store";
 import { LapTimesCard } from "../../widgets/LapTimesCard";
@@ -121,113 +120,83 @@ export class AllPilotsPanel extends Component {
       resetBtn.disabled = noLaps;
     });
 
-    const pilotStats = s.enabledPilots.map((p) => practiceStats(s, p));
+    const validSessionLaps = s.laps.filter((l) => !l.invalidated && l.lapTimeSec > 0);
+    const lapsBySlot = new Map<number, { callsign: string; times: number[] }>();
+    for (const lap of validSessionLaps) {
+      let entry = lapsBySlot.get(lap.slotIndex);
+      if (!entry) {
+        const pObj = s.pilot(lap.slotIndex);
+        entry = {
+          callsign: pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`,
+          times: [],
+        };
+        lapsBySlot.set(lap.slotIndex, entry);
+      }
+      entry.times.push(lap.lapTimeSec);
+    }
     const fastest = fastestLap(s);
 
-    // 1. Most consistent: pilot with >= 2 laps who has the lowest lap-time standard deviation.
+    // 1. Most consistent: pilot with >= 2 valid laps who has the lowest lap-time standard deviation.
     let mostConsistent: { callsign: string; stdDevSec: number; lapCount: number } | null = null;
-    for (const ps of pilotStats) {
-      const validTimes = ps.laps.map((l) => l.lapTimeSec).filter((t) => t > 0);
-      if (validTimes.length < 2) continue;
-      const meanSec = validTimes.reduce((acc, t) => acc + t, 0) / validTimes.length;
-      const variance =
-        validTimes.reduce((acc, t) => acc + (t - meanSec) ** 2, 0) / validTimes.length;
+    for (const { callsign, times } of lapsBySlot.values()) {
+      if (times.length < 2) continue;
+      const meanSec = times.reduce((acc, t) => acc + t, 0) / times.length;
+      const variance = times.reduce((acc, t) => acc + (t - meanSec) ** 2, 0) / times.length;
       const stdDevSec = Math.sqrt(variance);
       if (
         !mostConsistent ||
         stdDevSec < mostConsistent.stdDevSec - 1e-6 ||
         (Math.abs(stdDevSec - mostConsistent.stdDevSec) <= 1e-6 &&
-          validTimes.length > mostConsistent.lapCount)
+          times.length > mostConsistent.lapCount)
       ) {
         mostConsistent = {
-          callsign: ps.pilot.callsign,
+          callsign,
           stdDevSec,
-          lapCount: validTimes.length,
+          lapCount: times.length,
         };
       }
     }
 
-    // 2. Most laps: pilot with the highest completed lap count in this session.
+    // 2. Most laps: pilot with the highest completed valid lap count in this session.
     let mostLaps: { callsign: string; lapCount: number } | null = null;
-    for (const ps of pilotStats) {
-      const count = ps.laps.length;
+    for (const { callsign, times } of lapsBySlot.values()) {
+      const count = times.length;
       if (count <= 0) continue;
       if (!mostLaps || count > mostLaps.lapCount) {
         mostLaps = {
-          callsign: ps.pilot.callsign,
+          callsign,
           lapCount: count,
         };
       }
     }
 
-    // 4. Overall fastest: best ratio of total laps to total track time (lowest mean track time per lap).
+    // 3. Overall fastest: best ratio of total laps to total track time (lowest mean track time per lap).
     let overallFastest: {
       callsign: string;
       lapCount: number;
       totalSec: number;
       avgSec: number;
     } | null = null;
-    const hasMultiLapPilot = pilotStats.some(
-      (ps) => ps.laps.filter((l) => l.lapTimeSec > 0).length >= 2
-    );
+    const hasMultiLapPilot = Array.from(lapsBySlot.values()).some((e) => e.times.length >= 2);
     const minLapsForOverall = hasMultiLapPilot ? 2 : 1;
-    for (const ps of pilotStats) {
-      const validTimes = ps.laps.map((l) => l.lapTimeSec).filter((t) => t > 0);
-      if (validTimes.length < minLapsForOverall) continue;
-      const totalSec = validTimes.reduce((acc, t) => acc + t, 0);
+    for (const { callsign, times } of lapsBySlot.values()) {
+      if (times.length < minLapsForOverall) continue;
+      const totalSec = times.reduce((acc, t) => acc + t, 0);
       if (totalSec <= 0) continue;
-      const avgSec = totalSec / validTimes.length;
+      const avgSec = totalSec / times.length;
       if (
         !overallFastest ||
         avgSec < overallFastest.avgSec - 1e-6 ||
         (Math.abs(avgSec - overallFastest.avgSec) <= 1e-6 &&
-          validTimes.length > overallFastest.lapCount)
+          times.length > overallFastest.lapCount)
       ) {
         overallFastest = {
-          callsign: ps.pilot.callsign,
-          lapCount: validTimes.length,
+          callsign,
+          lapCount: times.length,
           totalSec,
           avgSec,
         };
       }
-    }
-
-    if (pilotStats.length === 1) {
-      const ps = pilotStats[0];
-      this.slot("stats").innerHTML = renderStatTiles([
-        {
-          label: "Last lap",
-          value: fmtTime(ps.lastLap),
-          sub:
-            ps.lastLap > 0 && ps.bestLap > 0
-              ? ps.lastLap === ps.bestLap
-                ? "Personal best"
-                : `${fmtDelta(ps.lastLap - ps.bestLap)} vs best`
-              : "No laps yet",
-        },
-        {
-          label: "Fastest lap",
-          value: fmtTime(ps.bestLap),
-          sub: `${ps.laps.length} lap${ps.laps.length === 1 ? "" : "s"} this session`,
-          tone: ps.bestLap > 0 ? "accent" : undefined,
-        },
-        {
-          label: "Average, last 5",
-          value: fmtTime(ps.rollingAvg),
-          sub: Number.isFinite(ps.trend)
-            ? `${fmtDelta(ps.trend)} vs the 5 before`
-            : "Trend after 10 laps",
-          tone: Number.isFinite(ps.trend) ? (ps.trend < 0 ? "good" : "bad") : undefined,
-        },
-        {
-          label: "Consistency",
-          value: mostConsistent ? `±${mostConsistent.stdDevSec.toFixed(2)}s` : "—",
-          sub: mostConsistent
-            ? `Spread across ${mostConsistent.lapCount} laps`
-            : "Need 2+ laps",
-        },
-      ]);
-      return;
     }
 
     this.slot("stats").innerHTML = renderStatTiles([
@@ -242,7 +211,7 @@ export class AllPilotsPanel extends Component {
         label: "Most laps",
         value: mostLaps ? mostLaps.callsign : "—",
         sub: mostLaps
-          ? `${mostLaps.lapCount} lap${mostLaps.lapCount === 1 ? "" : "s"} · ${s.laps.length} total`
+          ? `${mostLaps.lapCount} lap${mostLaps.lapCount === 1 ? "" : "s"} · ${validSessionLaps.length} total`
           : "No laps yet",
       },
       {

@@ -4703,6 +4703,7 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       const desktopTable = host.querySelector<HTMLElement>(".practice-laps-table.is-all-pilots")!;
       expect(desktopTable).not.toBeNull();
       expect(desktopTable.querySelector("th.col-pilot")?.textContent).toBe("Pilot");
+      expect(desktopTable.querySelector("th.col-vs-best")?.textContent).toBe("Best time");
       expect(desktopTable.querySelectorAll("th.col-sector").length).toBe(3);
       const desktopRowIds = Array.from(
         desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row]")
@@ -4715,19 +4716,46 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(desktopPilots).toEqual(["MaxDax", "FAERRY", "MeWo", "MeWo", "FAERRY"]);
       expect(desktopTable.querySelector('tbody tr[data-lap-row="204"] td.col-sector')?.textContent).toContain("4.200");
       expect(desktopTable.querySelector('tbody tr[data-lap-row="201"] td.col-sector')?.textContent).toContain("4.500");
+      const desktopBestTimes = Array.from(
+        desktopTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row] td.col-vs-best")
+      ).map((td) => td.textContent?.trim());
+      expect(desktopBestTimes).toEqual(["12.900", "13.400", "13.800", "13.800", "13.400"]);
 
-      // 2. Mobile Laps table (.practice-sectors-table.is-all-pilots): full-height card (.is-all-pilots), Pilot column present, section splits & section picker omitted, strictly chronological newest-first
+      // 2. Mobile Laps table (.practice-sectors-table.is-all-pilots): full-height card (.is-all-pilots), Pilot + Best time columns present, section splits & section picker omitted, strictly chronological newest-first
       const mobileCard = host.querySelector<HTMLElement>(".practice-sectors-table-card.is-all-pilots")!;
       expect(mobileCard).not.toBeNull();
       const mobileTable = host.querySelector<HTMLElement>(".practice-sectors-table.is-all-pilots")!;
       expect(mobileTable).not.toBeNull();
       expect(mobileTable.querySelector("th.col-mobile-pilot")?.textContent).toBe("Pilot");
+      expect(mobileTable.querySelector("th.col-vs-best")?.textContent).toBe("Best time");
       expect(mobileTable.querySelectorAll("th.col-mobile-sector").length).toBe(0);
       expect(host.querySelector(".practice-sectors-picker-list")).toBeNull();
       const mobileRowIds = Array.from(
         mobileTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row]")
       ).map((tr) => Number(tr.dataset.lapRow));
       expect(mobileRowIds).toEqual([205, 204, 203, 202, 201]);
+      const mobileBestTimes = Array.from(
+        mobileTable.querySelectorAll<HTMLElement>("tbody tr[data-lap-row] td.col-vs-best")
+      ).map((td) => td.textContent?.trim());
+      expect(mobileBestTimes).toEqual(["12.900", "13.400", "13.800", "13.800", "13.400"]);
+
+      // 3. All-pilots KPIs attribute every metric to a pilot (matching Run Overview KPIs) on both mobile & desktop
+      const mobileAllStrip = host.querySelector<HTMLElement>(
+        ".practice-mobile-laps-strip.is-all-pilots"
+      )!;
+      expect(mobileAllStrip).not.toBeNull();
+      const allPillarLabels = Array.from(
+        mobileAllStrip.querySelectorAll<HTMLElement>(".practice-mobile-pillar-label")
+      ).map((el) => el.textContent?.trim());
+      expect(allPillarLabels).toEqual(["Consistent", "Most laps", "Fastest", "Overall"]);
+      const allPillarVals = Array.from(
+        mobileAllStrip.querySelectorAll<HTMLElement>(".practice-mobile-pillar-val")
+      ).map((el) => el.textContent?.trim());
+      expect(allPillarVals).toEqual(["MeWo", "FAERRY", "MaxDax", "FAERRY"]);
+      const allPillarSubs = Array.from(
+        mobileAllStrip.querySelectorAll<HTMLElement>(".practice-mobile-pillar-sub")
+      ).map((el) => el.textContent?.trim());
+      expect(allPillarSubs).toEqual(["±0.20s", "2 of 5", "12.900s", "13.75s/lap"]);
     } finally {
       view.destroy();
     }

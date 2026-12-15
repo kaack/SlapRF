@@ -215,10 +215,11 @@ export class PilotLaps extends Component {
         .join("");
 
     const pilotTh = isAllMode ? `<th class="col-pilot is-sticky-col">Pilot</th>` : "";
+    const rightMetricTh = isAllMode ? "Best time" : "vs best";
     const fixedLeftPx = isAllMode ? 306 : 170;
     const fixedRightPx = 174;
     const tableInnerHtml = `
-          <thead><tr>${pilotTh}<th class="col-lap-num is-sticky-col">Lap</th><th class="col-lap-clock is-sticky-col">Time</th>${head}<th class="num col-lap-time is-sticky-col">Lap time</th><th class="num col-vs-best is-sticky-col">vs best</th></tr></thead>
+          <thead><tr>${pilotTh}<th class="col-lap-num is-sticky-col">Lap</th><th class="col-lap-clock is-sticky-col">Time</th>${head}<th class="num col-lap-time is-sticky-col">Lap time</th><th class="num col-vs-best is-sticky-col">${rightMetricTh}</th></tr></thead>
           <tbody>${rows}</tbody>`;
 
     const existingTable = this.el.querySelector<HTMLElement>("table.table-compact");
@@ -357,13 +358,19 @@ export class PilotLaps extends Component {
         return `<td class="num col-sector"><span class="split ${splitCls}">${s.splitSeconds.toFixed(3)}</span></td>`;
       })
       .join("");
-    const vs = isInvalid
+    const rightMetricHtml = isInvalid
       ? "—"
-      : isBestLap && lap.lapNumber > 1
-        ? `<span class="badge badge-accent">PB</span>`
-        : deltaToBest > 0.0005
-          ? fmtDelta(deltaToBest)
-          : "best";
+      : showPilot
+        ? bestLapSec > 0
+          ? fmtTime(bestLapSec)
+          : "—"
+        : isBestLap && lap.lapNumber > 1
+          ? `<span class="badge badge-accent">PB</span>`
+          : deltaToBest > 0.0005
+            ? fmtDelta(deltaToBest)
+            : "best";
+    const rightMetricToneCls =
+      showPilot && !isInvalid && isBestLap ? "tone-accent strong" : "muted";
     const pObj = showPilot ? this.store.pilot(lap.slotIndex) : undefined;
     const pColor = pObj?.color || "#38bdf8";
     const pName = pObj?.callsign || lap.callsign || `Pilot ${lap.slotIndex}`;
@@ -409,7 +416,7 @@ export class PilotLaps extends Component {
         <td class="mono muted col-lap-clock is-sticky-col"><span class="lap-sticky-inner">${esc(clockText)}</span></td>
         ${cells}
         <td class="num mono strong col-lap-time is-sticky-col"><span class="lap-sticky-inner"><span class="split ${lapTimeSplitCls}">${fmtTime(lap.lapTimeSec)}</span></span></td>
-        <td class="num mono muted col-vs-best is-sticky-col"><span class="lap-sticky-inner">${vs}</span></td>
+        <td class="num mono ${rightMetricToneCls} col-vs-best is-sticky-col"><span class="lap-sticky-inner">${rightMetricHtml}</span></td>
       </tr>`;
   }
 }
