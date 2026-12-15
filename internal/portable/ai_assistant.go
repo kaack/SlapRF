@@ -1148,8 +1148,8 @@ func (m *aiAssistantManager) loadConfig() {
 			if !saved.ExplicitSave && m.anyLoggedInLocked() {
 				saved.Enabled = true
 			}
-			// Fall back to a signed-in provider automatically only if the saved provider is uninstalled (or never explicitly chosen)
-			if (!m.isProviderInstalledLocked(saved.Provider) || (!saved.ExplicitSave && !m.isProviderLoggedInLocked(saved.Provider))) && m.anyLoggedInLocked() {
+			// Fall back to a valid/signed-in provider automatically if the saved provider is uninstalled (e.g. parked `apple`) or never explicitly chosen
+			if !m.isProviderInstalledLocked(saved.Provider) || (!saved.ExplicitSave && !m.isProviderLoggedInLocked(saved.Provider) && m.anyLoggedInLocked()) {
 				saved.Provider = m.defaultProviderLocked()
 				ensureProviderSettingsMap(&saved)
 			}
@@ -1318,7 +1318,7 @@ func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
 		if !m.cfg.ExplicitSave && m.anyLoggedInLocked() {
 			m.cfg.Enabled = true
 		}
-		if (!m.isProviderInstalledLocked(m.cfg.Provider) || (!m.cfg.ExplicitSave && !m.isProviderLoggedInLocked(m.cfg.Provider))) && m.anyLoggedInLocked() {
+		if !m.isProviderInstalledLocked(m.cfg.Provider) || (!m.cfg.ExplicitSave && !m.isProviderLoggedInLocked(m.cfg.Provider) && m.anyLoggedInLocked()) {
 			m.cfg.Provider = m.defaultProviderLocked()
 		}
 	}
