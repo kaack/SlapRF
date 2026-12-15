@@ -173,6 +173,7 @@ export class AiAssistantSettingsCard extends Component {
   private aiSnap: AIAssistantSnapshot;
   private readonly apiKeyDrafts: Partial<Record<AIProviderID, string>> = {};
   private revealApiKey = false;
+  private providerCardMobileExpanded = false;
   private apiKeyAutoSaveTimer: number | null = null;
 
   constructor(el: HTMLElement, aiSvc: AiAssistantService = sharedAiAssistantService) {
@@ -313,6 +314,16 @@ export class AiAssistantSettingsCard extends Component {
         if (isKnownProviderId(prov)) {
           void this.aiSvc.startProviderLogin(prov);
         }
+        return;
+      }
+
+      const toggleProvMobile = target.closest<HTMLElement>("[data-ai-toggle-provider-mobile]");
+      if (toggleProvMobile && !target.closest("button:not([data-ai-toggle-provider-mobile])")) {
+        this.providerCardMobileExpanded = !this.providerCardMobileExpanded;
+        const card = el.querySelector<HTMLElement>(".mcp-provider-settings-box");
+        const chev = el.querySelector<HTMLButtonElement>("button[data-ai-toggle-provider-mobile]");
+        if (card) card.classList.toggle("is-mobile-expanded", this.providerCardMobileExpanded);
+        if (chev) chev.setAttribute("aria-expanded", String(this.providerCardMobileExpanded));
         return;
       }
 
@@ -706,25 +717,32 @@ export class AiAssistantSettingsCard extends Component {
 
     return `
       <div
-        class="card mcp-settings-card mcp-provider-settings-box ${isActive ? "is-active-provider" : ""}"
+        class="card mcp-settings-card mcp-provider-settings-box mobile-collapsible-card ${isActive ? "is-active-provider" : ""}${this.providerCardMobileExpanded ? " is-mobile-expanded" : ""}"
         data-testid="ai-provider-card-${esc(prov.id)}"
       >
-        <div class="mcp-provider-box-head">
-          <div class="mcp-provider-box-top">
-            <div class="mcp-provider-box-heading">
-              <span class="option-title">${esc(title)}</span>
-              ${activeBadgeHtml}
-              ${binTagHtml}
+        <div class="mcp-provider-box-head mobile-card-head" data-ai-toggle-provider-mobile="1">
+          <div class="mcp-provider-box-head-main">
+            <div class="mcp-provider-box-top">
+              <div class="mcp-provider-box-heading">
+                <span class="option-title">${esc(title)}</span>
+                ${activeBadgeHtml}
+                ${binTagHtml}
+              </div>
+              ${rightActionsHtml ? `<div class="mcp-provider-box-actions">${rightActionsHtml}</div>` : ""}
             </div>
-            ${rightActionsHtml ? `<div class="mcp-provider-box-actions">${rightActionsHtml}</div>` : ""}
+            <div class="option-sub">${esc(providerSubtitle(prov))}</div>
+            ${statusMetaParts.length > 0 ? `<div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>` : ""}
           </div>
-          <div class="note">${esc(providerSubtitle(prov))}</div>
-          ${statusMetaParts.length > 0 ? `<div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>` : ""}
+          <button
+            type="button"
+            class="mobile-card-chevron"
+            data-ai-toggle-provider-mobile="1"
+            aria-expanded="${this.providerCardMobileExpanded ? "true" : "false"}"
+            aria-label="Toggle ${esc(title)} settings"
+          >${icons.chevronDown(16)}</button>
         </div>
 
-        <div class="mcp-setup-divider"></div>
-
-        <div class="mcp-inapp-ai-section">
+        <div class="mcp-inapp-ai-section mobile-card-body">
           ${apiKeyRowHtml}
           <div class="option-row">
             <div>
