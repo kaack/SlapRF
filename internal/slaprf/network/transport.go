@@ -225,8 +225,12 @@ func (t *Transport) Traits() slaprf.Traits {
 			if prev != nil {
 				if tr, _ := prev["transport"].(string); tr == "wifi" {
 					out := map[string]any{"transport": "wifi"}
-					if wf, ok := prev["wifi"]; ok {
-						out["wifi"] = wf
+					if wf, ok := prev["wifi"].(map[string]any); ok && wf != nil {
+						cp := make(map[string]any, len(wf))
+						for k, v := range wf {
+							cp[k] = v
+						}
+						out["wifi"] = cp
 					}
 					return out
 				}

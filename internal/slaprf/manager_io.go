@@ -1777,7 +1777,9 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 				m.failWaiters(slot, errors.New(errMsg))
 				return
 			}
-			m.resolveWaiters(slot, tStr, msg)
+			if tStr != "status" {
+				m.resolveWaiters(slot, tStr, msg)
+			}
 			switch tStr {
 			case "bridge":
 				const noUsbMsg = "PoE Bridge online · Plug a XIAO ESP32-C5 Hub into the USB-A port"
@@ -1793,14 +1795,15 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 					slot.lastError = ""
 				}
 				if slot.lastStatus != nil {
-					slot.lastStatus["transport"] = "eth"
-					if ethMap, ok := msg["eth"]; ok {
-						slot.lastStatus["eth"] = ethMap
-					}
-					emitSt = make(map[string]any, len(slot.lastStatus))
+					emitSt = make(map[string]any, len(slot.lastStatus)+2)
 					for k, v := range slot.lastStatus {
 						emitSt[k] = v
 					}
+					emitSt["transport"] = "eth"
+					if ethMap, ok := msg["eth"]; ok {
+						emitSt["eth"] = ethMap
+					}
+					slot.lastStatus = emitSt
 				}
 				slot.mu.Unlock()
 				m.emit(Event{Type: "bridge", SlotIndex: slot.index, Payload: msg})
@@ -1857,6 +1860,7 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 				}
 				m.recordKnownStatusMap(msg)
 				m.healHubChannelsIfDrifted(slot, msg, nowMs)
+				m.resolveWaiters(slot, tStr, msg)
 				m.emit(Event{Type: "status", SlotIndex: slot.index, Status: msg})
 				m.broadcastPoolState()
 				return

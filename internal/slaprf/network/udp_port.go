@@ -554,15 +554,16 @@ func (p *udpSerialPort) ApplyStatusExtras(st map[string]any) {
 		lossPct = math.Round((float64(lost)*100.0/float64(rx+lost))*100) / 100
 	}
 
-	wifiMap, _ := st["wifi"].(map[string]any)
-	if wifiMap == nil {
-		wifiMap = make(map[string]any)
-		st["wifi"] = wifiMap
+	oldWifi, _ := st["wifi"].(map[string]any)
+	wifiMap := make(map[string]any, len(oldWifi)+4)
+	for k, v := range oldWifi {
+		wifiMap[k] = v
 	}
 	wifiMap["rxDgrams"] = rx
 	wifiMap["lostDgrams"] = lost
 	wifiMap["lossPct"] = lossPct
 	wifiMap["maxBurst"] = maxBurst
+	st["wifi"] = wifiMap
 }
 
 func (p *udpSerialPort) Read(b []byte) (int, error) {

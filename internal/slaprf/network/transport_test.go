@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -341,6 +342,7 @@ func TestWiFiHubUDPDiscoveryBurstyLossAndFragmentedCommands(t *testing.T) {
 	defer udpConn.Close()
 	udpPort := udpConn.LocalAddr().(*net.UDPAddr).Port
 
+	var cmdMu sync.Mutex
 	cmdExecCount := make(map[uint32]int)
 	dropFirstCmdReply := true
 
@@ -416,7 +418,9 @@ func TestWiFiHubUDPDiscoveryBurstyLossAndFragmentedCommands(t *testing.T) {
 				_, _ = fmt.Sscanf(txt[4:nl], "%d", &seq)
 				body := txt[nl+1:]
 				if seq != lastSeq {
+					cmdMu.Lock()
 					cmdExecCount[seq]++
+					cmdMu.Unlock()
 					lastSeq = seq
 					cachedFrags = nil
 					switch {
@@ -491,11 +495,14 @@ func TestWiFiHubUDPDiscoveryBurstyLossAndFragmentedCommands(t *testing.T) {
 	}
 
 	// Verify exact-once command execution despite dropped reply + retry
+	cmdMu.Lock()
 	for seq, cnt := range cmdExecCount {
 		if cnt != 1 {
+			cmdMu.Unlock()
 			t.Fatalf("expected CMD seq %d to execute exactly once, ran %d times", seq, cnt)
 		}
 	}
+	cmdMu.Unlock()
 
 	// Verify all 16 RSSI samples arrived with ZERO sample loss despite 3 consecutive dropped datagrams!
 	deadline := time.Now().Add(1500 * time.Millisecond)
