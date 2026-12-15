@@ -124,13 +124,6 @@ void slaprf_link_stats(int8_t *rssi, uint8_t *rate, uint8_t *format, uint32_t *b
 /** Set the PHY mode/rate used for every ESP-NOW frame this board transmits (broadcast peer). */
 static bool apply_link_rate(const char *mode) {
     esp_now_rate_config_t cfg = {0};
-#ifdef SLAPRF_PROTO_V4
-    // Protocol v4 packs all 6 Spokes into 400 us TDMA slots in Gap 0, which only fits OFDM frames
-    // (~0.14 ms at 6 Mbps). Long-range and 1 Mbps DSSS frames (0.7..2.8 ms) would overrun the slots.
-    if (strcmp(mode, "lr250") == 0 || strcmp(mode, "lr500") == 0 || strcmp(mode, "1m") == 0) {
-        return false;
-    }
-#endif
     if (strcmp(mode, "lr250") == 0) {
         cfg.phymode = WIFI_PHY_MODE_LR; cfg.rate = WIFI_PHY_RATE_LORA_250K;
     } else if (strcmp(mode, "lr500") == 0) {
@@ -341,124 +334,9 @@ void slaprf_init_2g4_radio(uint8_t channel, uint8_t long_range, uint8_t tx_power
              tx_power_qdbm);
 }
 
-#ifdef SLAPRF_WIFI_HUB
-#include "lwip/ip4_addr.h"
-
-static esp_netif_t *s_ap_netif;
-
-/**
- * Wi-Fi Hub: host a 2.4 GHz SoftAP for the bench on the Hub group's fixed channel and run ESP-NOW
- * on the same AP interface.
- *
- * - Pure WIFI_MODE_AP (no idle STA interface), HT20, 2.4 GHz only, no modem sleep.
- * - 11b rates disabled: beacons and management frames go out as ~0.1 ms 6 Mbps OFDM frames, and
- *   clients can never fall back to 1..11 Mbps DSSS (long frames that would overrun TDMA gaps).
- * - No Long Range on the AP interface: LR-only APs refuse normal phones and laptops.
- * - DHCP server offers no router and no DNS, so the bench keeps its own internet route.
- */
-void slaprf_init_2g4_radio_ap(uint8_t channel, uint8_t tx_power_qdbm, const char *ssid, const char *pass,
-                              uint8_t subnet_octet) {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(err);
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    s_rx_queue = xQueueCreate(RX_QUEUE_DEPTH, sizeof(rx_item_t));
-    s_ap_netif = esp_netif_create_default_wifi_ap();
-
-    // Static 192.168.<subnet_octet>.1/24 with a DHCP server that offers no router / DNS.
-    esp_netif_dhcps_stop(s_ap_netif);
-    esp_netif_ip_info_t ip = {0};
-    IP4_ADDR(&ip.ip, 192, 168, subnet_octet, 1);
-    IP4_ADDR(&ip.gw, 0, 0, 0, 0);
-    IP4_ADDR(&ip.netmask, 255, 255, 255, 0);
-    ESP_ERROR_CHECK(esp_netif_set_ip_info(s_ap_netif, &ip));
-    uint8_t no_offer = 0; // dhcps_offer_t: clear OFFER_ROUTER / OFFER_DNS
-    esp_netif_dhcps_option(s_ap_netif, ESP_NETIF_OP_SET, ESP_NETIF_ROUTER_SOLICITATION_ADDRESS, &no_offer,
-                           sizeof(no_offer));
-    esp_netif_dhcps_option(s_ap_netif, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &no_offer,
-                           sizeof(no_offer));
-    ESP_ERROR_CHECK(esp_netif_dhcps_start(s_ap_netif));
-
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-
-    wifi_config_t ap = {0};
-    const size_t ssid_len = strnlen(ssid, sizeof(ap.ap.ssid));
-    memcpy(ap.ap.ssid, ssid, ssid_len);
-    ap.ap.ssid_len = (uint8_t)ssid_len;
-    ap.ap.channel = channel;
-    ap.ap.max_connection = 2;
-    ap.ap.beacon_interval = 100; // 100 TU: phase steps 2.4 ms per beacon vs the 20 ms superframe (<= 3 in a row lost to sweeps)
-    ap.ap.pmf_cfg.required = false;
-    const size_t pass_len = pass ? strnlen(pass, sizeof(ap.ap.password)) : 0;
-    if (pass_len >= 8) {
-        memcpy(ap.ap.password, pass, pass_len);
-        ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
-    } else {
-        ap.ap.authmode = WIFI_AUTH_OPEN;
-    }
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
-    ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-#if SOC_WIFI_SUPPORT_5G
-    ESP_ERROR_CHECK(esp_wifi_set_band_mode(WIFI_BAND_MODE_2G_ONLY));
-#endif
-    esp_err_t e = esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
-    if (e != ESP_OK) ESP_LOGW(TAG, "AP protocol 11g/n: %s", esp_err_to_name(e));
-    e = esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
-    if (e != ESP_OK) ESP_LOGW(TAG, "AP bandwidth HT20: %s", esp_err_to_name(e));
-    e = esp_wifi_config_11b_rate(WIFI_IF_AP, true);
-    if (e != ESP_OK) ESP_LOGW(TAG, "could not disable 11b rates on the AP: %s", esp_err_to_name(e));
-    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power((int8_t)tx_power_qdbm));
-
-    ESP_ERROR_CHECK(esp_now_init());
-    ESP_ERROR_CHECK(esp_now_register_recv_cb(espnow_recv_cb));
-    esp_now_peer_info_t peer = {0};
-    memcpy(peer.peer_addr, BROADCAST_MAC, ESP_NOW_ETH_ALEN);
-    peer.channel = 0;
-    peer.ifidx = WIFI_IF_AP;
-    peer.encrypt = false;
-    ESP_ERROR_CHECK(esp_now_add_peer(&peer));
-
-    ESP_LOGW(TAG, "Wi-Fi Hub AP \"%s\" up: ch %u, 192.168.%u.1, %s, %d qdBm", ssid, channel, subnet_octet,
-             pass_len >= 8 ? "WPA2" : "open", tx_power_qdbm);
-}
-
-int slaprf_ap_station_count(void) {
-    wifi_sta_list_t list = {0};
-    if (esp_wifi_ap_get_sta_list(&list) != ESP_OK) {
-        return 0;
-    }
-    return list.num;
-}
-
-int slaprf_ap_station_rssi(void) {
-    wifi_sta_list_t list = {0};
-    if (esp_wifi_ap_get_sta_list(&list) != ESP_OK || list.num == 0) {
-        return 0;
-    }
-    return list.sta[0].rssi;
-}
-#endif
-
-static slaprf_frame_tap_fn s_frame_tap;
-
-void slaprf_set_laptop_frame_tap(slaprf_frame_tap_fn fn) {
-    s_frame_tap = fn;
-}
-
-/** Hub: relay a frame (Spoke window, HELLO) to the laptop over USB (and the Wi-Fi tap, if any). */
+/** Hub: relay a frame (Spoke window, HELLO) to the laptop over USB. */
 void slaprf_forward_to_laptop(const void *frame, uint32_t len) {
     slaprf_diag_forward_hub_frame(frame, len);
-    if (s_frame_tap) {
-        s_frame_tap(frame, len);
-    }
 }
 
 void slaprf_broadcast_hub_sync_beacon(uint8_t seq) {

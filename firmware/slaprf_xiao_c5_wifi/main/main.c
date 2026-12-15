@@ -10,8 +10,9 @@
  *   0.0        ~6.3  7.0                 ~9.7 10.0       ~16.3 17.0          19.0   19.5  20.0
  *   [all timers 5.8G][Beacon][S1..S6 x 400us][all timers 5.8G][UDP + IDENTIFY][JOIN]
  *
- * Wire structs must stay identical to firmware/slaprf_xiao_c5_usb/main/main.c built with
- * SLAPRF_PROTO_V4 (the Spokes run that image).
+ * Wire structs and the Spoke role below implement protocol v4. This variant is self-contained:
+ * flash it with Role = Hub (Wi-Fi Hub) or Role = Spoke (matching v4 Spoke). It never shares code
+ * with the USB or Bluetooth images.
  */
 
 #include <stdint.h>
@@ -24,21 +25,22 @@
 #include "slaprf_radio.h"
 #include "wifi_net.h"
 
-#ifndef SLAPRF_PROTO_V4
-#error "The Wi-Fi Hub requires protocol v4 (set in CMakeLists.txt)"
-#endif
-
-/* ---- Tuning (identical to the v4 USB image) ---------------------------------------------- */
+/* ---- Tuning (protocol v4) ----------------------------------------------------------------- */
 #define SWEEP_HZ                 100
 #define WINDOW_SAMPLES           4
 #define TX_EVERY_SWEEPS          2
+#define LINK_LONG_RANGE          1    // Spoke role: also receive Espressif LR frames
 #define LINK_TX_RATE             "6m"
 #define TX_POWER_QDBM            80   // +20 dBm
 #define TDMA_SLOT_US             400
 #define SWEEP_BUDGET_US          7000
 #define IDENTIFY_GAP1_OFFSET_US  1600 // After the UDP burst at Gap 1 + 0.05 ms
+#define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.4 ms)
+#define JOIN_REFRESH_STEP_US     80
 #define WIFI_TX_WINDOW_US        1900 // Net task must not start a send after Gap 1 + 1.9 ms (19.0 ms)
 #define SUPERFRAME_TASK_PRIO     22   // Below the Wi-Fi driver (23), above lwIP (18) and wifi_net (10)
+#define BEACON_WAIT_US           3000
+#define BEACON_GRACE_US          250
 
 #define MAX_SPOKES               6
 #define SWEEP_INTERVAL_US        (1000000UL / SWEEP_HZ)
@@ -397,6 +399,172 @@ static void hub_run(void) {
     }
 }
 
+/* ---- Spoke -------------------------------------------------------------------------------- */
+
+static void spoke_fill_join(spoke_join_frame_t *j) {
+    memset(j, 0, sizeof(*j));
+    j->magic0 = FRAME_MAGIC_0;
+    j->magic1 = FRAME_MAGIC_JOIN;
+    j->fingerprint = g_flash_cfg.fingerprint;
+    j->role = ROLE_SPOKE_TIMER;
+    j->proto_ver = WIRE_PROTO_VER;
+    j->hub_group = configured_hub_group();
+    j->sweep_hz = SWEEP_HZ;
+    memcpy(j->timer_label, (const void *)g_flash_cfg.timer_label, sizeof(j->timer_label));
+    j->fw_version[0] = g_flash_cfg.version[0];
+    j->fw_version[1] = g_flash_cfg.version[1];
+    j->fw_version[2] = g_flash_cfg.version[2];
+    j->crc8 = compute_crc8((const uint8_t *)j, sizeof(*j) - 1);
+}
+
+static uint8_t spoke_join_hub(void) {
+    spoke_join_frame_t j;
+    spoke_fill_join(&j);
+    const uint8_t my_grp = configured_hub_group();
+
+    // The receive queue also fills with every other Spoke's window frames (each Spoke broadcasts).
+    // Drop the backlog from the channel scan, then empty the whole queue on every check: reading
+    // one frame per check fell behind once 3 Spokes were streaming, the queue stayed full, and the
+    // Hub's ASSIGN reply was dropped, so a 4th Spoke could never join.
+    uint8_t buf[250];
+    while (espnow_poll(buf, sizeof(buf)) > 0) {
+    }
+    for (int attempt = 0; attempt < 12; attempt++) {
+        espnow_send(&j, sizeof(j)); // Lands in one of the Hub's 2.4 GHz gaps sooner or later
+        for (int wait = 0; wait < 50; wait++) { // ~250 ms per attempt
+            slaprf_sleep_until_us(slaprf_now_us() + 5000);
+            slaprf_diag_service();
+            for (int n = espnow_poll(buf, sizeof(buf)); n > 0; n = espnow_poll(buf, sizeof(buf))) {
+                if (n == (int)sizeof(hub_assign_frame_t) && buf[0] == FRAME_MAGIC_0 && buf[1] == FRAME_MAGIC_ASSIGN &&
+                    compute_crc8(buf, (uint32_t)n - 1) == buf[n - 1]) {
+                    const hub_assign_frame_t *a = (const hub_assign_frame_t *)buf;
+                    if (a->fingerprint == g_flash_cfg.fingerprint && a->hub_group == my_grp &&
+                        a->slot >= 2 && a->slot < 2 + MAX_SPOKES) {
+                        return a->slot;
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/** Wait for a Hub beacon newer than `after_us` until `deadline_us`; returns its time or 0. */
+static int64_t spoke_wait_beacon(int64_t after_us, int64_t deadline_us) {
+    for (;;) {
+        int64_t b = slaprf_last_hub_beacon_us();
+        if (b > after_us) {
+            return b;
+        }
+        if (slaprf_now_us() >= deadline_us) {
+            return 0;
+        }
+        slaprf_sleep_until_us(slaprf_now_us() + 200);
+    }
+}
+
+static void spoke_run(void) {
+    uint8_t pkt[sizeof(timer_window_frame_t)];
+    spoke_join_frame_t join_pkt;
+    spoke_fill_join(&join_pkt);
+    const uint8_t my_grp = configured_hub_group();
+    for (;;) {
+        slaprf_diag_set_slot(0);
+        slaprf_diag_apply_spoke_beacon_gain(SLAPRF_RF58_DEFAULT_GAIN);
+        slaprf_spoke_sync_to_hub_channel();
+        uint8_t slot = spoke_join_hub();
+        if (slot < 2) {
+            continue;
+        }
+        slaprf_diag_set_slot(slot);
+        uint8_t idx = (uint8_t)(slot - 2);
+        int my_gap = idx / SLOTS_PER_GAP;
+        int64_t my_offset = SLOT_GUARD_US + (int64_t)(idx % SLOTS_PER_GAP) * TDMA_SLOT_US;
+        ESP_LOGI(TAG, "joined H%u as slot %u (gap %d, +%lld us)", (unsigned)my_grp, slot, my_gap, (long long)my_offset);
+
+        int64_t beacon = spoke_wait_beacon(slaprf_now_us(), slaprf_now_us() + 2500000LL);
+        if (!beacon) {
+            continue;
+        }
+        int64_t next_join_refresh = beacon + HELLO_REPEAT_US;
+        while (slaprf_ms_since_hub_beacon() <= 2500) {
+            const int64_t t_sf = beacon - SWEEP_BUDGET_US; // Superframe start implied by the beacon
+            for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
+                const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
+                if (k > 0) {
+                    slaprf_sleep_until_us(t_sweep);
+                    slaprf_diag_note_schedule(slaprf_now_us() - t_sweep, false);
+                    slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
+                    sweep_once();
+                }
+                if (k == my_gap) {
+                    slaprf_sleep_until_us(t_sweep + SWEEP_BUDGET_US + my_offset);
+                    espnow_send(pkt, pack_window(pkt, (uint8_t)((my_grp << 4) | slot)));
+                }
+                // v4: the 400 us data slot carries only the window frame; the periodic JOIN refresh
+                // goes in its own staggered contention slot at the end of Gap 1 (19.0..19.4 ms).
+                if (k == TX_EVERY_SWEEPS - 1 && slaprf_now_us() >= next_join_refresh) {
+                    slaprf_sleep_until_us(t_sweep + SWEEP_BUDGET_US + JOIN_REFRESH_OFFSET_US +
+                                          (int64_t)idx * JOIN_REFRESH_STEP_US);
+                    espnow_send(&join_pkt, sizeof(join_pkt));
+                    next_join_refresh = slaprf_now_us() + HELLO_REPEAT_US;
+                }
+            }
+            // Sweep 0 of the next superframe, then expect its beacon right after.
+            const int64_t next_sf = t_sf + SUPERFRAME_US;
+            slaprf_sleep_until_us(next_sf);
+            slaprf_diag_note_schedule(slaprf_now_us() - next_sf, false);
+            slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
+            sweep_once();
+            // Predicted beacon = last beacon + one superframe. Wait just past it (never into our TX
+            // slot); if it's missed, free-run on the prediction so the schedule never slips.
+            const int64_t predicted = beacon + SUPERFRAME_US;
+            int64_t b = spoke_wait_beacon(next_sf, predicted + BEACON_GRACE_US);
+            beacon = b ? b : predicted;
+            slaprf_diag_service(); // Debug-page spectrum scan, if one was requested
+            if (slaprf_now_us() > beacon + SWEEP_INTERVAL_US || slaprf_ms_since_hub_beacon() > 200) {
+                // Fell behind (e.g. spectrum scan) or missed >5 beacons (phase shift / Hub reset):
+                // pause 5.8 GHz sweeps and listen continuously on 2.4 GHz to re-lock phase immediately.
+                const int64_t wait_start = slaprf_now_us();
+                int64_t relock = spoke_wait_beacon(wait_start, wait_start + 600000LL);
+                if (relock) {
+                    beacon = relock;
+                    espnow_send(&join_pkt, sizeof(join_pkt));
+                    next_join_refresh = relock + HELLO_REPEAT_US;
+                } else {
+                    beacon = slaprf_now_us() + SWEEP_BUDGET_US;
+                }
+            }
+            uint8_t rx_buf[250];
+            int rx_n;
+            while ((rx_n = espnow_poll(rx_buf, sizeof(rx_buf))) > 0) {
+                if (rx_n == (int)sizeof(hub_identify_frame_t) && rx_buf[0] == FRAME_MAGIC_0 &&
+                    rx_buf[1] == FRAME_MAGIC_IDENTIFY && compute_crc8(rx_buf, (uint32_t)rx_n - 1) == rx_buf[rx_n - 1]) {
+                    const hub_identify_frame_t *f = (const hub_identify_frame_t *)rx_buf;
+                    if (f->fingerprint == g_flash_cfg.fingerprint && f->hub_group == my_grp) {
+                        slaprf_diag_identify_rx(f->on != 0);
+                    }
+                    continue;
+                }
+                if (rx_n == (int)sizeof(hub_assign_frame_t) && rx_buf[0] == FRAME_MAGIC_0 &&
+                    rx_buf[1] == FRAME_MAGIC_ASSIGN && compute_crc8(rx_buf, (uint32_t)rx_n - 1) == rx_buf[rx_n - 1]) {
+                    const hub_assign_frame_t *a = (const hub_assign_frame_t *)rx_buf;
+                    if (a->fingerprint == g_flash_cfg.fingerprint && a->hub_group == my_grp &&
+                        a->slot >= 2 && a->slot < 2 + MAX_SPOKES && a->slot != slot) {
+                        slot = a->slot;
+                        slaprf_diag_set_slot(slot);
+                        idx = (uint8_t)(slot - 2);
+                        my_gap = idx / SLOTS_PER_GAP;
+                        my_offset = SLOT_GUARD_US + (int64_t)(idx % SLOTS_PER_GAP) * TDMA_SLOT_US;
+                    }
+                }
+            }
+
+        }
+        ESP_LOGW(TAG, "Hub beacon lost for >2.5 s; re-syncing and re-joining Hub");
+    }
+}
+
 /* ---- Entry -------------------------------------------------------------------------------- */
 
 void app_main(void) {
@@ -406,6 +574,21 @@ void app_main(void) {
     xiao_c5_select_ufl_antenna();
     const uint8_t hub_grp = configured_hub_group();
     const uint8_t channel = slaprf_hub_group_channel(hub_grp);
+    slaprf_set_hub_group(hub_grp);
+
+    if (g_flash_cfg.role != ROLE_HUB_TIMER) {
+        // Spoke role: identical radio setup to the USB Spoke (STA interface, ESP-NOW, no AP),
+        // running the protocol v4 schedule so it pairs with this Wi-Fi Hub.
+        slaprf_set_is_hub(false);
+        slaprf_init_2g4_radio(channel, LINK_LONG_RANGE, TX_POWER_QDBM);
+        slaprf_apply_link_settings(LINK_TX_RATE, TX_POWER_QDBM);
+        if (!slaprf_rf58_init()) {
+            ESP_LOGE(TAG, "5.8 GHz capture engine failed its boot check; readings will be the noise floor");
+        }
+        spoke_run();
+        return;
+    }
+
     const uint8_t subnet = (uint8_t)(3U + hub_grp); // H1 -> 192.168.4.1, H2 -> .5.1, H3 -> .6.1
 
     char ssid[33] = {0};
@@ -418,7 +601,6 @@ void app_main(void) {
     char pass[40] = {0};
     for (int i = 0; i < 39 && g_flash_cfg.wifi_pass[i]; i++) pass[i] = g_flash_cfg.wifi_pass[i];
 
-    slaprf_set_hub_group(hub_grp);
     slaprf_set_is_hub(true);
     slaprf_init_2g4_radio_ap(channel, TX_POWER_QDBM, ssid, pass, subnet);
     slaprf_apply_link_settings(LINK_TX_RATE, TX_POWER_QDBM);

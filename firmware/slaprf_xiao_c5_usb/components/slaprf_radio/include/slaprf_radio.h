@@ -66,24 +66,6 @@ void slaprf_link_stats(int8_t *rssi, uint8_t *rate, uint8_t *format, uint32_t *b
 /** Hub only: relay a frame (Spoke window, HELLO) to the laptop over USB. */
 void slaprf_forward_to_laptop(const void *frame, uint32_t len);
 
-/** Optional extra sink for every frame passed to slaprf_forward_to_laptop() (Wi-Fi Hub UDP stream). */
-typedef void (*slaprf_frame_tap_fn)(const void *frame, uint32_t len);
-void slaprf_set_laptop_frame_tap(slaprf_frame_tap_fn fn);
-
-#ifdef SLAPRF_WIFI_HUB
-/**
- * Wi-Fi Hub: bring up a 2.4 GHz SoftAP (HT20, 11g/n, no 11b, no LR) on `channel` at
- * 192.168.<subnet_octet>.1/24 (DHCP offers no router/DNS) and ESP-NOW on the AP interface.
- * `pass` shorter than 8 bytes means an open network.
- */
-void slaprf_init_2g4_radio_ap(uint8_t channel, uint8_t tx_power_qdbm, const char *ssid, const char *pass,
-                              uint8_t subnet_octet);
-
-/** Wi-Fi Hub: number of associated stations, and the first station's RSSI (0 if none). */
-int slaprf_ap_station_count(void);
-int slaprf_ap_station_rssi(void);
-#endif
-
 /** Hub only: broadcast the sync beacon Spokes align their TDMA slots to. */
 void slaprf_broadcast_hub_sync_beacon(uint8_t seq);
 
@@ -250,16 +232,6 @@ bool slaprf_diag_scan_live_step(uint32_t budget_us);
 
 /** 5.8 GHz boot-check results for STATUS?. */
 void slaprf_rf58_info(bool *ok, int *gain, int *gain_max, float *floor_db);
-
-/**
- * Superframe scheduler health for STATUS? ("sched"): call once per sweep with how late the sweep
- * started versus its schedule (us), and with restarted=true when the loop fell behind and re-anchored.
- */
-void slaprf_diag_note_schedule(int64_t late_us, bool restarted);
-
-/** Optional extra JSON members appended to the STATUS? line (must start with ','; returns bytes written). */
-typedef int (*slaprf_status_extra_fn)(char *out, size_t cap);
-void slaprf_diag_set_status_extra(slaprf_status_extra_fn fn);
 #ifdef __cplusplus
 }
 #endif
