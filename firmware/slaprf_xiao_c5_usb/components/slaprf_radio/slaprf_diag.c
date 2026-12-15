@@ -498,6 +498,26 @@ bool slaprf_diag_rf_enabled(void) {
     return s_rf_enabled;
 }
 
+/* ---- Superframe scheduler health (STATUS? "sched") ------------------------------------------ */
+static volatile int64_t s_sched_late_us_max;
+static volatile uint32_t s_sched_restarts;
+static volatile int32_t s_sub_passes_min = INT32_MAX;
+static slaprf_status_extra_fn s_status_extra;
+
+void slaprf_diag_note_schedule(int64_t late_us, bool restarted) {
+    if (restarted) {
+        s_sched_restarts++;
+        return; // The re-anchored sweep is not a jitter sample
+    }
+    if (late_us > s_sched_late_us_max) {
+        s_sched_late_us_max = late_us;
+    }
+}
+
+void slaprf_diag_set_status_extra(slaprf_status_extra_fn fn) {
+    s_status_extra = fn;
+}
+
 static void send_status(void) {
     char label[25] = {0};
     for (int i = 0; i < 24 && s_cfg[CFG_OFF_LABEL + i]; i++) {
@@ -624,6 +644,15 @@ static void send_status(void) {
                   (unsigned)slaprf_hub_group(), identifying ? "true" : "false");
     if (s_identify_target_fp != 0) {
         n += snprintf(out + n, sizeof(out) - n, ",\"identifyFp\":\"%08lX\"", (unsigned long)s_identify_target_fp);
+    }
+    if (n < (int)sizeof(out) - 128) {
+        n += snprintf(out + n, sizeof(out) - n,
+                      ",\"sched\":{\"jitterUsMax\":%lld,\"restarts\":%lu,\"subPassesMin\":%d}",
+                      (long long)s_sched_late_us_max, (unsigned long)s_sched_restarts,
+                      s_sub_passes_min == INT32_MAX ? 0 : (int)s_sub_passes_min);
+    }
+    if (s_status_extra && n < (int)sizeof(out) - 256) {
+        n += s_status_extra(out + n, sizeof(out) - n - 4);
     }
     snprintf(out + n, sizeof(out) - n, "}\n");
     tx_line(out);
@@ -1035,6 +1064,7 @@ static bool is_valid_uart_command(const char *s) {
            strcmp(s, "LASTLOG?") == 0 ||
            strcmp(s, "PANIC?") == 0 ||
            strcmp(s, "LINKRESET") == 0 ||
+           strcmp(s, "STATSRESET") == 0 ||
            strcmp(s, "REBOOT") == 0 ||
            strcmp(s, "BOOTLOADER") == 0 ||
            strncmp(s, "NETCHANNELS", 11) == 0 ||
@@ -1130,7 +1160,11 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         if (slaprf_set_link_rate(line + 9, true)) {
             tx_line("@{\"t\":\"ok\",\"cmd\":\"linkrate\",\"saved\":true}\n");
         } else {
+#ifdef SLAPRF_PROTO_V4
+            tx_line("@{\"t\":\"err\",\"msg\":\"LINKRATE needs 6m|mcs0 (protocol v4 slots are OFDM only)\"}\n");
+#else
             tx_line("@{\"t\":\"err\",\"msg\":\"LINKRATE needs lr250|lr500|1m|6m|mcs0\"}\n");
+#endif
         }
     } else if (strncmp(line, "TXPOWER ", 8) == 0) {
         // Serial-console tuning: max TX power in dBm (2..20), saved to flash.
@@ -1143,6 +1177,13 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         // Forget saved LINKRATE / TXPOWER and return to the firmware defaults.
         slaprf_reset_link_settings();
         tx_line("@{\"t\":\"ok\",\"cmd\":\"linkreset\"}\n");
+    } else if (strcmp(line, "STATSRESET") == 0) {
+        // Bench soak tests: clear sweep / scheduler maxima so boot transients don't count.
+        s_sweep_us_max = 0;
+        s_sched_late_us_max = 0;
+        s_sched_restarts = 0;
+        s_sub_passes_min = INT32_MAX;
+        tx_line("@{\"t\":\"ok\",\"cmd\":\"statsreset\"}\n");
     } else if (strcmp(line, "PANIC?") == 0) {
         char msg[220];
         if (s_panic_rec.magic == PANIC_REC_MAGIC) {
@@ -1548,6 +1589,10 @@ void slaprf_diag_sweep(const int8_t *dbm, uint32_t took_us) {
     s_sweeps++;
     s_sweep_us_last = took_us;
     if (took_us > s_sweep_us_max) s_sweep_us_max = took_us;
+    if (s_rf_enabled && !s_scan_live) {
+        const int passes = slaprf_rf58_last_sub_passes();
+        if (passes > 0 && passes < s_sub_passes_min) s_sub_passes_min = passes;
+    }
     memcpy(s_last_dbm, dbm, sizeof(s_last_dbm));
     s_has_dbm = true;
     update_health_led();

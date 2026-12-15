@@ -42,7 +42,16 @@
 #define LINK_LONG_RANGE          1    // Also receive Espressif LR frames (TX rate is set by LINK_TX_RATE)
 #define LINK_TX_RATE             "6m" // ESP-NOW transmit PHY: 6 Mbps OFDM (~0.15 ms per frame; measured best at 100 Hz)
 #define TX_POWER_QDBM            80   // +20 dBm
+#ifdef SLAPRF_PROTO_V4
+// Protocol v4: 6 Mbps OFDM frames take ~0.14 ms, so 400 us slots pack all 6 Spokes into Gap 0
+// (300 + 6 x 400 = 2700 us) and leave Gap 1 to the Hub (Wi-Fi uplink, IDENTIFY, JOIN refresh).
+#define TDMA_SLOT_US             400
+#define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.4 ms)
+#define JOIN_REFRESH_STEP_US     80
+#define IDENTIFY_GAP1_OFFSET_US  1600 // Hub IDENTIFY: Gap 1 + 1.6 ms (after a Wi-Fi Hub's UDP burst)
+#else
 #define TDMA_SLOT_US             900  // 1 Mbps frame (~0.5 ms) + guard
+#endif
 #define SWEEP_BUDGET_US          7000 // Radio away from 2.4 GHz per sweep (measured ~6.3 ms on chip v1.0)
 
 /* ---- Schedule (derived) ------------------------------------------------------------------- */
@@ -72,7 +81,11 @@ _Static_assert(WINDOW_SAMPLES >= TX_EVERY_SWEEPS, "window must cover every sweep
 #define FRAME_MAGIC_WINDOW       0x60 // 0.5 dB sliding-window recorder frame (7 + n*9 + 1 bytes)
 #define FRAME_MAGIC_SINGLE       0x61 // 0.5 dB single-sample frame (16 bytes)
 
+#ifdef SLAPRF_PROTO_V4
+#define WIRE_PROTO_VER           4U   // Hub and all Spokes must run the same firmware (v4: compact Gap 0 slots + version check)
+#else
 #define WIRE_PROTO_VER           3U   // Hub and all Spokes must run matching firmware protocol version
+#endif
 
 #define ROLE_HUB_TIMER           1
 #define ROLE_SPOKE_TIMER         2
@@ -126,6 +139,9 @@ typedef struct {
     uint8_t  hub_group;                       // Target Hub group: 1 = H1, 2 = H2, 3 = H3
     uint8_t  sweep_hz;
     char     timer_label[24];
+#ifdef SLAPRF_PROTO_V4
+    uint8_t  fw_version[3];                   // SLAPRF02 major/minor/patch: Hub refuses any other build
+#endif
     uint8_t  crc8;
 } spoke_join_frame_t;
 
@@ -159,7 +175,11 @@ typedef struct {
 #pragma pack(pop)
 
 _Static_assert(sizeof(timer_window_frame_t) == 44, "4-sample window frame must be 44 bytes");
+#ifdef SLAPRF_PROTO_V4
+_Static_assert(sizeof(spoke_join_frame_t) == 38, "v4 spoke_join_frame_t must match 38-byte Spoke wire layout");
+#else
 _Static_assert(sizeof(spoke_join_frame_t) == 35, "spoke_join_frame_t must match 35-byte Spoke wire layout");
+#endif
 _Static_assert(sizeof(hub_assign_frame_t) == 9, "hub_assign_frame_t must match 9-byte Spoke wire layout");
 _Static_assert(sizeof(hub_identify_frame_t) == 9, "hub_identify_frame_t must match 9-byte Spoke wire layout");
 _Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must match 36-byte host wire layout");
@@ -308,6 +328,15 @@ static void hub_handle_join(const spoke_join_frame_t *j) {
                  (unsigned long)j->fingerprint, j->timer_label, (unsigned)j->proto_ver, (unsigned)WIRE_PROTO_VER);
         return;
     }
+#ifdef SLAPRF_PROTO_V4
+    if (j->fw_version[0] != g_flash_cfg.version[0] || j->fw_version[1] != g_flash_cfg.version[1] ||
+        j->fw_version[2] != g_flash_cfg.version[2]) {
+        ESP_LOGW(TAG, "Spoke %08lX (%s) runs v%u.%u.%u, Hub runs v%u.%u.%u; flash all timers with the same build",
+                 (unsigned long)j->fingerprint, j->timer_label, j->fw_version[0], j->fw_version[1], j->fw_version[2],
+                 g_flash_cfg.version[0], g_flash_cfg.version[1], g_flash_cfg.version[2]);
+        return;
+    }
+#endif
     const uint8_t my_grp = configured_hub_group();
     if (j->hub_group != my_grp) {
         return; // Spoke is assigned to a different Hub group (H1/H2/H3)
@@ -411,6 +440,7 @@ static void hub_run(void) {
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
             const int64_t t_gap = t_sweep + SWEEP_BUDGET_US;
             slaprf_sleep_until_us(t_sweep);
+            slaprf_diag_note_schedule(slaprf_now_us() - t_sweep, false);
             hub_drain_rx(); // Forward any Spoke frame that arrived during the final spin before sweeping
             // The Hub always sweeps 5.8 GHz in the shared sweep interval, identically to a Spoke.
             // All Spokes are also on 5.8 GHz during this window, so no 2.4 GHz frames are missed.
@@ -419,6 +449,24 @@ static void hub_run(void) {
             if (k == 0) {
                 slaprf_broadcast_hub_sync_beacon(beacon_seq++); // Anchors every Spoke's schedule
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT)); // Hub's own Slot 1 0.5 dB window frame
+            }
+#ifdef SLAPRF_PROTO_V4
+            // v4: Gap 0 is full of Spoke slots, so IDENTIFY goes out in Gap 1 (Spokes are on 2.4 GHz, idle).
+            if (k == 1) {
+                uint32_t id_fp;
+                bool id_on;
+                if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+                    const int64_t t_id = t_gap + IDENTIFY_GAP1_OFFSET_US;
+                    hub_listen_until(t_id);
+                    slaprf_sleep_until_us(t_id);
+                    hub_drain_rx();
+                    hub_identify_frame_t f = { FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, configured_hub_group(), id_on ? 1 : 0, 0 };
+                    f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
+                    espnow_send(&f, sizeof(f));
+                }
+            }
+#else
+            if (k == 0) {
                 uint32_t id_fp;
                 bool id_on;
                 if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
@@ -433,6 +481,7 @@ static void hub_run(void) {
                     espnow_send(&f, sizeof(f));
                 }
             }
+#endif
             if (k == TX_EVERY_SWEEPS - 1 && slaprf_now_us() >= next_hello) {
                 hub_repeat_hellos();
                 next_hello += HELLO_REPEAT_US;
@@ -444,6 +493,7 @@ static void hub_run(void) {
         t_sf += SUPERFRAME_US;
         if (slaprf_now_us() > t_sf + SWEEP_INTERVAL_US) {
             t_sf = slaprf_now_us() + 1000; // Fell behind (e.g. a slow Wi-Fi call): restart cleanly
+            slaprf_diag_note_schedule(0, true);
         }
     }
 }
@@ -460,6 +510,11 @@ static void spoke_fill_join(spoke_join_frame_t *j) {
     j->hub_group = configured_hub_group();
     j->sweep_hz = SWEEP_HZ;
     memcpy(j->timer_label, (const void *)g_flash_cfg.timer_label, sizeof(j->timer_label));
+#ifdef SLAPRF_PROTO_V4
+    j->fw_version[0] = g_flash_cfg.version[0];
+    j->fw_version[1] = g_flash_cfg.version[1];
+    j->fw_version[2] = g_flash_cfg.version[2];
+#endif
     j->crc8 = compute_crc8((const uint8_t *)j, sizeof(*j) - 1);
 }
 
@@ -539,21 +594,35 @@ static void spoke_run(void) {
                 const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
                 if (k > 0) {
                     slaprf_sleep_until_us(t_sweep);
+                    slaprf_diag_note_schedule(slaprf_now_us() - t_sweep, false);
                     slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
                     sweep_once();
                 }
                 if (k == my_gap) {
                     slaprf_sleep_until_us(t_sweep + SWEEP_BUDGET_US + my_offset);
                     espnow_send(pkt, pack_window(pkt, (uint8_t)((my_grp << 4) | slot)));
+#ifndef SLAPRF_PROTO_V4
                     if (slaprf_now_us() >= next_join_refresh) {
                         espnow_send(&join_pkt, sizeof(join_pkt));
                         next_join_refresh = slaprf_now_us() + HELLO_REPEAT_US;
                     }
+#endif
                 }
+#ifdef SLAPRF_PROTO_V4
+                // v4: the 400 us data slot carries only the window frame; the periodic JOIN refresh
+                // goes in its own staggered contention slot at the end of Gap 1 (19.0..19.4 ms).
+                if (k == TX_EVERY_SWEEPS - 1 && slaprf_now_us() >= next_join_refresh) {
+                    slaprf_sleep_until_us(t_sweep + SWEEP_BUDGET_US + JOIN_REFRESH_OFFSET_US +
+                                          (int64_t)idx * JOIN_REFRESH_STEP_US);
+                    espnow_send(&join_pkt, sizeof(join_pkt));
+                    next_join_refresh = slaprf_now_us() + HELLO_REPEAT_US;
+                }
+#endif
             }
             // Sweep 0 of the next superframe, then expect its beacon right after.
             const int64_t next_sf = t_sf + SUPERFRAME_US;
             slaprf_sleep_until_us(next_sf);
+            slaprf_diag_note_schedule(slaprf_now_us() - next_sf, false);
             slaprf_diag_apply_spoke_beacon_gain(slaprf_spoke_beacon_gain(slot));
             sweep_once();
             // Predicted beacon = last beacon + one superframe. Wait just past it (never into our TX
