@@ -4256,6 +4256,7 @@ html[data-theme="light"] .ai-chat-send-btn {
 @media (max-width: 680px) {
   .mobile-collapsible-card .mobile-card-head {
     display: flex;
+    flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;

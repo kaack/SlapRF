@@ -759,8 +759,8 @@ export class AiAssistantSettingsCard extends Component {
         class="card mcp-settings-card mcp-provider-settings-box mobile-collapsible-card ${isActive ? "is-active-provider" : ""}${this.providerCardMobileExpanded ? " is-mobile-expanded" : ""}"
         data-testid="ai-provider-card-${esc(prov.id)}"
       >
-        <div class="mcp-provider-box-head mobile-card-head" data-ai-toggle-provider-mobile="1">
-          <div class="mcp-provider-box-head-main">
+        <div class="mobile-card-head" data-ai-toggle-provider-mobile="1">
+          <div class="mcp-provider-box-head">
             <div class="mcp-provider-box-top">
               <div class="mcp-provider-box-heading">
                 <span class="option-title">${esc(title)}</span>
