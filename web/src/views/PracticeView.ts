@@ -479,6 +479,7 @@ export class PracticeView extends Component {
         this.pilotDrawerCloseTimer = null;
       }
       this.stopMobileLapClock();
+      document.body.classList.remove("has-practice-tiles-fullscreen");
       closeActivePracticeLapEditorModal();
       this.disposePracticeSignalsChart();
       this.disposePracticeTrackView();

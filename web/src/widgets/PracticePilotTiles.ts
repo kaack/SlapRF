@@ -8,23 +8,24 @@ import {
   lapBreakGapSec,
 } from "../core/format";
 import { adaptColorForTheme } from "../core/theme";
-import { formatBandChannelShort } from "../core/vtx_channels";
+import { formatBandChannelShort, formatBandChannelWithFreq } from "../core/vtx_channels";
 import { currentLap, practiceStats } from "../state/analysis";
-import { allLapsFor } from "../state/selectors";
+import { allLapsFor, currentSectorIndex, gateColor } from "../state/selectors";
 import { AppStore } from "../state/store";
 import { LapRecord, Pilot } from "../types/models";
-import { renderEmpty } from "./markup";
+import { renderEmpty, renderSparkline } from "./markup";
 
 const LIVE_CLOCK_TICK_MS = 100;
+const SPARK_LAPS = 12;
 
 function formatConsecutiveWindowSec(sec: number): string {
   if (!(sec > 0) || !Number.isFinite(sec)) return "—";
   if (sec >= 60) {
     const mins = Math.floor(sec / 60);
     const rem = sec - mins * 60;
-    return `${mins}:${rem.toFixed(2).padStart(5, "0")}`;
+    return `${mins}:${rem.toFixed(3).padStart(6, "0")}`;
   }
-  return sec.toFixed(2);
+  return fmtTime(sec);
 }
 
 function formatSessionClockSec(sec: number): string {
@@ -86,10 +87,10 @@ export interface PracticePilotTilesOptions {
 }
 
 /**
- * High-visibility at-a-glance Practice Tile Dashboard (`Practice -> Run -> Tiles`):
- * displays one card per enabled session pilot in fixed slot order with live in-progress
- * lap clock, hero Last Lap + Personal Best / To-Best callout, 5 previous laps (newest first),
- * Best lap, Best 3 in a row, and total Laps.
+ * Practice -> Run -> Tiles:
+ * Native SlapRF pilot tile board displaying each enabled session pilot in fixed slot order
+ * using SlapRF's matte card surfaces, 3px live pilot swatch, cubic pace sparkline,
+ * 1px hairline recent-laps & stat-row grids, and .split-best / .tone-accent highlights.
  */
 export class PracticePilotTiles extends Component {
   private readonly store: AppStore;
@@ -137,7 +138,7 @@ export class PracticePilotTiles extends Component {
     const live = currentLap(this.store, pilot.slotIndex);
     if (live) {
       return {
-        text: `Lap ${live.lapNumber} · ${Math.max(0, live.elapsedSec).toFixed(1)}`,
+        text: `Lap ${live.lapNumber} · ${Math.max(0, live.elapsedSec).toFixed(1)}s`,
         isLive: true,
       };
     }
@@ -199,7 +200,7 @@ export class PracticePilotTiles extends Component {
     };
   }
 
-  /** Updates only running clock text nodes in place so tile DOM / :hover / clicks never churn at 10 Hz. */
+  /** Updates running clock text nodes in place so tile DOM / :hover / clicks never churn at 10 Hz. */
   private tickLiveClocks(): void {
     if (!this.el.isConnected || this.el.offsetParent === null) return;
     const pilots = this.store.enabledPilots;
@@ -214,9 +215,22 @@ export class PracticePilotTiles extends Component {
         clockEl.textContent = text;
       }
       clockEl.classList.toggle("is-live", isLive);
+      const dotEl = this.el.querySelector<HTMLElement>(
+        `[data-tile-live-dot="${p.slotIndex}"]`
+      );
+      if (dotEl) {
+        dotEl.classList.toggle("is-live", isLive);
+      }
+      const swatchEl = this.el.querySelector<HTMLElement>(
+        `[data-tile-swatch="${p.slotIndex}"]`
+      );
+      if (swatchEl) {
+        swatchEl.classList.toggle("is-live", isLive);
+      }
     }
     const fsClockEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-clock]");
     const fsStatusEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-status]");
+    const fsDotEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-dot]");
     if (fsClockEl && fsStatusEl) {
       const info = this.resolveSessionClockInfo();
       if (fsClockEl.textContent !== info.clockText) {
@@ -226,6 +240,9 @@ export class PracticePilotTiles extends Component {
         fsStatusEl.textContent = info.statusText;
       }
       fsStatusEl.classList.toggle("is-live", info.isRunning);
+      if (fsDotEl) {
+        fsDotEl.classList.toggle("is-up", info.isRunning);
+      }
     }
   }
 
@@ -250,18 +267,19 @@ export class PracticePilotTiles extends Component {
       this.el.innerHTML = `
         <div class="practice-tiles-fs-bar" data-tiles-fs-bar>
           <div class="practice-tiles-fs-left">
+            <span class="status-dot${info.isRunning ? " is-up" : ""}" data-tiles-fs-dot></span>
             <span class="practice-tiles-fs-clock mono" data-tiles-fs-clock>${esc(info.clockText)}</span>
             <span class="practice-tiles-fs-status${info.isRunning ? " is-live" : ""}" data-tiles-fs-status>${esc(info.statusText)}</span>
           </div>
-          <button type="button" class="btn btn-sm btn-ghost practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
-            <span>Close</span><kbd>F</kbd>
+          <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
+            <span>Exit fullscreen</span><kbd>F</kbd>
           </button>
         </div>
         <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}">
           ${pilots
             .map(
               (p) =>
-                `<article class="practice-pilot-tile" data-pilot-tile="${p.slotIndex}" tabindex="0" role="button" aria-label="${esc(p.callsign)} practice tile"></article>`
+                `<article class="card card-flush practice-pilot-tile" data-pilot-tile="${p.slotIndex}" tabindex="0" role="button" aria-label="${esc(p.callsign)} practice tile"></article>`
             )
             .join("")}
         </div>`;
@@ -270,11 +288,45 @@ export class PracticePilotTiles extends Component {
       const info = this.resolveSessionClockInfo();
       const fsClockEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-clock]");
       const fsStatusEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-status]");
+      const fsDotEl = this.el.querySelector<HTMLElement>("[data-tiles-fs-dot]");
       if (fsClockEl) fsClockEl.textContent = info.clockText;
       if (fsStatusEl) {
         fsStatusEl.textContent = info.statusText;
         fsStatusEl.classList.toggle("is-live", info.isRunning);
       }
+      if (fsDotEl) {
+        fsDotEl.classList.toggle("is-up", info.isRunning);
+      }
+    }
+
+    // Compute best-lap rank across pilots while keeping DOM cards in fixed slot order
+    const bestBySlot = new Map<number, number>();
+    let sessionBestSec = 0;
+    for (const p of pilots) {
+      const valid = allLapsFor(this.store, p.slotIndex).filter(
+        (l) => !l.invalidated && l.lapTimeSec > 0
+      );
+      let b = 0;
+      for (let i = 0; i < valid.length; i++) {
+        if (b === 0 || valid[i].lapTimeSec < b) b = valid[i].lapTimeSec;
+      }
+      bestBySlot.set(p.slotIndex, b);
+      if (b > 0 && (sessionBestSec === 0 || b < sessionBestSec)) {
+        sessionBestSec = b;
+      }
+    }
+    const rankedSlots = [...pilots]
+      .sort((a, b) => {
+        const ba = bestBySlot.get(a.slotIndex) ?? 0;
+        const bb = bestBySlot.get(b.slotIndex) ?? 0;
+        if (ba > 0 && bb > 0) return ba - bb;
+        if (ba > 0 !== bb > 0) return ba > 0 ? -1 : 1;
+        return a.slotIndex - b.slotIndex;
+      })
+      .map((p) => p.slotIndex);
+    const rankBySlot = new Map<number, number>();
+    for (let i = 0; i < rankedSlots.length; i++) {
+      rankBySlot.set(rankedSlots[i], i + 1);
     }
 
     const breaksBySlot = new Map<number, number[]>();
@@ -300,6 +352,9 @@ export class PracticePilotTiles extends Component {
       const liveClock = this.resolveLiveClockLabel(pilot);
       const innerHtml = this.buildTileInnerHtml(
         pilot,
+        pColor,
+        rankBySlot.get(pilot.slotIndex) ?? i + 1,
+        sessionBestSec,
         breaksBySlot.get(pilot.slotIndex) ?? [],
         liveClock
       );
@@ -322,6 +377,9 @@ export class PracticePilotTiles extends Component {
 
   private buildTileInnerHtml(
     pilot: Pilot,
+    pColor: string,
+    rank: number,
+    sessionBestSec: number,
     manualBreaksUs: number[],
     liveClock: { text: string; isLive: boolean }
   ): string {
@@ -352,24 +410,19 @@ export class PracticePilotTiles extends Component {
       bestLapSec > 0 &&
       Math.abs(lastLapSec - bestLapSec) <= 0.0005 &&
       (prevBestSec === 0 || lastLapSec < prevBestSec - 0.0005);
+    const isSessionFastest =
+      bestLapSec > 0 && sessionBestSec > 0 && Math.abs(bestLapSec - sessionBestSec) <= 0.0005;
 
-    let deltaBoxHtml = "";
+    let deltaHtml = `<span class="practice-tile-delta is-muted">—</span>`;
     if (lastLap !== null && bestLapSec > 0) {
       if (isLastLapPb) {
-        const pbTop = prevBestSec > 0 ? fmtDelta(lastLapSec - prevBestSec, 2) : "NEW PB";
-        deltaBoxHtml = `
-          <div class="practice-tile-delta-box is-pb">
-            <span class="practice-tile-delta-val mono">${pbTop}</span>
-            <span class="practice-tile-delta-lbl">PERSONAL BEST</span>
-          </div>`;
+        const gainText = prevBestSec > 0 ? `${fmtDelta(lastLapSec - prevBestSec)}s · ` : "";
+        deltaHtml = `<span class="split split-best practice-tile-delta is-pb" data-tile-delta="pb">${esc(gainText)}Personal best</span>`;
       } else {
         const diff = Math.max(0, lastLapSec - bestLapSec);
-        const diffText = diff < 0.005 ? "±0.00" : fmtDelta(diff, 2);
-        deltaBoxHtml = `
-          <div class="practice-tile-delta-box is-off-best">
-            <span class="practice-tile-delta-val mono">${diffText}</span>
-            <span class="practice-tile-delta-lbl">TO BEST</span>
-          </div>`;
+        const diffText = diff < 0.0005 ? "±0.000s" : `${fmtDelta(diff)}s`;
+        const offPace = bestLapSec > 0 && lastLapSec > bestLapSec * 1.08;
+        deltaHtml = `<span class="practice-tile-delta mono${offPace ? " tone-bad" : ""}" data-tile-delta="off">${esc(diffText)} vs best</span>`;
       }
     }
 
@@ -377,19 +430,19 @@ export class PracticePilotTiles extends Component {
       lapCount > 1
         ? validLaps.slice(Math.max(0, lapCount - 6), lapCount - 1).reverse()
         : [];
-    const prevChipsHtml: string[] = [];
+    const prevCellsHtml: string[] = [];
     for (let i = 0; i < 5; i++) {
       const pl = prevFive[i];
       if (pl) {
-        const isChipPb = bestLapSec > 0 && Math.abs(pl.lapTimeSec - bestLapSec) <= 0.0005;
-        prevChipsHtml.push(`
-          <div class="practice-tile-prev-chip${isChipPb ? " is-pb" : ""}">
-            <span class="practice-tile-prev-lbl">LAP ${pl.lapNumber}</span>
-            <span class="practice-tile-prev-val mono">${fmtTime(pl.lapTimeSec, 2)}</span>
+        const isCellPb = bestLapSec > 0 && Math.abs(pl.lapTimeSec - bestLapSec) <= 0.0005;
+        prevCellsHtml.push(`
+          <div class="practice-tile-prev-cell${isCellPb ? " is-pb" : ""}">
+            <span class="practice-tile-prev-lbl">Lap ${pl.lapNumber}</span>
+            <span class="practice-tile-prev-val mono${isCellPb ? " tone-accent" : ""}">${fmtTime(pl.lapTimeSec)}</span>
           </div>`);
       } else {
-        prevChipsHtml.push(`
-          <div class="practice-tile-prev-chip is-empty">
+        prevCellsHtml.push(`
+          <div class="practice-tile-prev-cell is-empty">
             <span class="practice-tile-prev-lbl">—</span>
             <span class="practice-tile-prev-val mono">—</span>
           </div>`);
@@ -397,44 +450,91 @@ export class PracticePilotTiles extends Component {
     }
 
     const best3Sec = computeBestThreeConsecutiveSec(allPilotLaps, manualBreaksUs);
-    const chShort =
-      pilot.channel > 0 ? formatBandChannelShort(pilot.band, pilot.channel) : "OFF";
+    const fullCh =
+      pilot.channel > 0
+        ? esc(formatBandChannelWithFreq(pilot.band, pilot.channel, pilot.frequencyMhz))
+        : `<span class="tone-warn">No channel</span>`;
+    const shortCh =
+      pilot.channel > 0
+        ? esc(formatBandChannelShort(pilot.band, pilot.channel))
+        : `<span class="tone-warn">OFF</span>`;
+
+    const gates = this.store.nodes;
+    const sector = liveClock.isLive ? currentSectorIndex(this.store, pilot.slotIndex) : -1;
+    const segmentsHtml =
+      gates.length > 1
+        ? `<div class="segments practice-tile-segments">${gates
+            .map((g, gi) => {
+              const nextGate = gates[(gi + 1) % gates.length];
+              const c1 = gateColor(this.store, g.gateId);
+              const c2 = nextGate ? gateColor(this.store, nextGate.gateId) : c1;
+              return `<span class="seg ${gi < sector ? "is-done" : gi === sector ? "is-live" : ""}" style="--c1:${c1};--c2:${c2}"></span>`;
+            })
+            .join("")}</div>`
+        : "";
+
+    const sparkHtml =
+      validLaps.length >= 2
+        ? `<div class="practice-tile-spark" style="color:${pColor}" title="Recent lap pace">${renderSparkline(
+            validLaps.slice(-SPARK_LAPS).map((l) => l.lapTimeSec),
+            116,
+            34
+          )}</div>`
+        : "";
 
     return `
       <header class="practice-tile-head">
-        <span class="practice-tile-callsign">${esc(pilot.callsign)}</span>
-        <div class="practice-tile-head-right">
-          <span class="practice-tile-live-clock mono${liveClock.isLive ? " is-live" : ""}" data-tile-live-clock="${pilot.slotIndex}">${esc(liveClock.text)}</span>
-          <span class="practice-tile-ch-pill mono">${esc(chShort)}</span>
+        <div class="pilot-cell practice-tile-identity">
+          <span class="pilot-swatch${liveClock.isLive ? " is-live" : ""}" data-tile-swatch="${pilot.slotIndex}" style="--c:${pColor}"></span>
+          <div class="practice-tile-id-text">
+            <div class="practice-tile-name-row">
+              <span class="pilot-name practice-tile-callsign">${esc(pilot.callsign)}</span>
+              <span class="pos${rank === 1 && bestLapSec > 0 ? " is-leader" : ""}" title="Session rank #${rank}">${rank}</span>
+            </div>
+            <div class="pilot-meta">
+              <span class="pilot-meta-full">${fullCh}</span>
+              <span class="pilot-meta-short">${shortCh}</span>
+            </div>
+          </div>
+        </div>
+        <div class="practice-tile-status-col">
+          <div class="practice-tile-live-row">
+            <span class="pilot-live-dot${liveClock.isLive ? " is-live" : ""}" data-tile-live-dot="${pilot.slotIndex}"></span>
+            <span class="practice-tile-live-clock mono${liveClock.isLive ? " is-live" : ""}" data-tile-live-clock="${pilot.slotIndex}">${esc(liveClock.text)}</span>
+          </div>
+          ${segmentsHtml}
         </div>
       </header>
       <div class="practice-tile-hero">
-        <div class="practice-tile-hero-left">
-          <span class="practice-tile-section-lbl">LAST LAP</span>
-          <span class="practice-tile-last-val mono${lastLap ? "" : " is-empty"}">${lastLap ? fmtTime(lastLapSec, 2) : "—"}</span>
+        <div class="practice-tile-hero-main">
+          <div class="stat-label">Last lap</div>
+          <div class="practice-tile-last-row">
+            <span class="practice-tile-last-val mono${lastLap ? "" : " is-empty"}">${lastLap ? fmtTime(lastLapSec) : "—"}</span>
+            ${deltaHtml}
+          </div>
         </div>
-        ${deltaBoxHtml}
+        ${sparkHtml}
       </div>
-      <div class="practice-tile-prev-wrap">
-        <div class="practice-tile-prev-head">
-          <span class="practice-tile-section-lbl">PREVIOUS LAPS</span>
-          <span class="practice-tile-prev-sub">newest first</span>
+      <div class="practice-tile-recent-section">
+        <div class="practice-tile-recent-head">
+          <span class="stat-label">Recent laps</span>
+          <span class="practice-tile-recent-sub">newest first</span>
         </div>
-        <div class="practice-tile-prev-grid">
-          ${prevChipsHtml.join("")}
+        <div class="practice-tile-prev-strip">
+          ${prevCellsHtml.join("")}
         </div>
       </div>
       <footer class="practice-tile-footer">
         <div class="practice-tile-stat">
-          <span class="practice-tile-section-lbl">BEST</span>
-          <span class="practice-tile-stat-val mono">${bestLapSec > 0 ? fmtTime(bestLapSec, 2) : "—"}</span>
+          <span class="stat-label">Best lap</span>
+          <span class="practice-tile-stat-val mono${isSessionFastest ? " tone-accent" : ""}">${bestLapSec > 0 ? fmtTime(bestLapSec) : "—"}</span>
         </div>
         <div class="practice-tile-stat">
-          <span class="practice-tile-section-lbl">BEST 3 IN A ROW</span>
+          <span class="stat-label">Best 3 consecutive</span>
           <span class="practice-tile-stat-val mono">${formatConsecutiveWindowSec(best3Sec)}</span>
         </div>
         <div class="practice-tile-stat">
-          <span class="practice-tile-section-lbl">LAPS</span>
+          <span class="stat-label">Laps</span>
           <span class="practice-tile-stat-val mono">${lapCount}</span>
         </div>
       </footer>`;

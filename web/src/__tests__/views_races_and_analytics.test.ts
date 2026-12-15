@@ -4906,37 +4906,40 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
 
       const tile1 = tileEls[0]!;
       expect(tile1.querySelector(".practice-tile-callsign")?.textContent).toBe("MaxDax");
-      expect(tile1.querySelector(".practice-tile-ch-pill")?.textContent).toBe("R1");
-      expect(tile1.querySelector(".practice-tile-last-val")?.textContent).toBe("27.64");
-      const delta1 = tile1.querySelector<HTMLElement>(".practice-tile-delta-box")!;
-      expect(delta1.classList.contains("is-pb")).toBe(true);
-      expect(delta1.querySelector(".practice-tile-delta-val")?.textContent).toBe("−0.39");
-      expect(delta1.querySelector(".practice-tile-delta-lbl")?.textContent).toBe("PERSONAL BEST");
+      expect(tile1.querySelector(".pilot-meta-short")?.textContent).toBe("R1");
+      expect(tile1.querySelector(".pos")?.textContent).toBe("2");
+      expect(tile1.querySelector(".pos")?.classList.contains("is-leader")).toBe(false);
+      expect(tile1.querySelector(".practice-tile-last-val")?.textContent).toBe("27.640");
+      const delta1 = tile1.querySelector<HTMLElement>("[data-tile-delta]")!;
+      expect(delta1.getAttribute("data-tile-delta")).toBe("pb");
+      expect(delta1.classList.contains("split-best")).toBe(true);
+      expect(delta1.textContent?.trim()).toBe("−0.390s · Personal best");
       const prev1Labels = Array.from(
         tile1.querySelectorAll<HTMLElement>(".practice-tile-prev-lbl")
       ).map((el) => el.textContent?.trim());
-      expect(prev1Labels).toEqual(["LAP 5", "LAP 4", "LAP 3", "LAP 2", "LAP 1"]);
+      expect(prev1Labels).toEqual(["Lap 5", "Lap 4", "Lap 3", "Lap 2", "Lap 1"]);
       const stats1 = Array.from(
         tile1.querySelectorAll<HTMLElement>(".practice-tile-stat-val")
       ).map((el) => el.textContent?.trim());
-      expect(stats1).toEqual(["27.64", "1:24.14", "6"]);
+      expect(stats1).toEqual(["27.640", "1:24.140", "6"]);
 
       const tile2 = tileEls[1]!;
       expect(tile2.querySelector(".practice-tile-callsign")?.textContent).toBe("FAERRY");
-      expect(tile2.querySelector(".practice-tile-ch-pill")?.textContent).toBe("R3");
-      expect(tile2.querySelector(".practice-tile-last-val")?.textContent).toBe("27.81");
-      const delta2 = tile2.querySelector<HTMLElement>(".practice-tile-delta-box")!;
-      expect(delta2.classList.contains("is-off-best")).toBe(true);
-      expect(delta2.querySelector(".practice-tile-delta-val")?.textContent).toBe("+0.43");
-      expect(delta2.querySelector(".practice-tile-delta-lbl")?.textContent).toBe("TO BEST");
+      expect(tile2.querySelector(".pilot-meta-short")?.textContent).toBe("R3");
+      expect(tile2.querySelector(".pos")?.textContent).toBe("1");
+      expect(tile2.querySelector(".pos")?.classList.contains("is-leader")).toBe(true);
+      expect(tile2.querySelector(".practice-tile-last-val")?.textContent).toBe("27.810");
+      const delta2 = tile2.querySelector<HTMLElement>("[data-tile-delta]")!;
+      expect(delta2.getAttribute("data-tile-delta")).toBe("off");
+      expect(delta2.textContent?.trim()).toBe("+0.430s vs best");
       const pbChips2 = Array.from(
-        tile2.querySelectorAll<HTMLElement>(".practice-tile-prev-chip.is-pb .practice-tile-prev-lbl")
+        tile2.querySelectorAll<HTMLElement>(".practice-tile-prev-cell.is-pb .practice-tile-prev-lbl")
       ).map((el) => el.textContent?.trim());
-      expect(pbChips2).toEqual(["LAP 4"]);
+      expect(pbChips2).toEqual(["Lap 4"]);
       const stats2 = Array.from(
         tile2.querySelectorAll<HTMLElement>(".practice-tile-stat-val")
       ).map((el) => el.textContent?.trim());
-      expect(stats2).toEqual(["27.38", "1:23.00", "6"]);
+      expect(stats2).toEqual(["27.380", "1:23.000", "6"]);
 
       // Toggle fullscreen scoreboard mode and close via [data-tiles-exit-fullscreen]
       const fsBtn = host.querySelector<HTMLButtonElement>(

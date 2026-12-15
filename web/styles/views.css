@@ -32153,29 +32153,28 @@ html[data-theme="light"] .practice-review-missed-icon {
 }
 .practice-tiles-fs-left {
   display: inline-flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
 }
 .practice-tiles-fs-clock {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .practice-tiles-fs-status {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .practice-tiles-fs-status.is-live {
-  color: var(--text);
+  color: var(--text-2);
 }
 .practice-tiles-fs-close {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
 }
 .practice-tiles-fs-close kbd {
   display: inline-flex;
@@ -32186,10 +32185,10 @@ html[data-theme="light"] .practice-review-missed-icon {
   padding: 0 5px;
   border-radius: 4px;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--surface-3);
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
 }
 
@@ -32202,7 +32201,7 @@ html[data-theme="light"] .practice-review-missed-icon {
   overflow-y: auto;
   display: flex !important;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   box-sizing: border-box;
 }
 .practice-workspace-page.is-run-tiles-fullscreen .practice-tiles-fs-bar {
@@ -32211,11 +32210,14 @@ html[data-theme="light"] .practice-review-missed-icon {
 .practice-workspace-page.is-run-tiles-fullscreen .practice-pilot-tile {
   cursor: default;
 }
+body.has-practice-tiles-fullscreen .ai-orb-dock {
+  display: none !important;
+}
 
 .practice-pilot-tiles-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
   width: 100%;
 }
 
@@ -32223,26 +32225,12 @@ html[data-theme="light"] .practice-review-missed-icon {
   position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-.practice-pilot-tile::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  background: var(--c, #38bdf8);
-  z-index: 2;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 .practice-pilot-tile:hover,
 .practice-pilot-tile:focus-visible {
-  border-color: color-mix(in srgb, var(--c, #38bdf8) 45%, var(--border));
+  border-color: var(--border-strong);
   outline: none;
 }
 
@@ -32250,239 +32238,217 @@ html[data-theme="light"] .practice-review-missed-icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 16px 11px 21px;
-  background: color-mix(in srgb, var(--c, #38bdf8) 14%, var(--surface-2));
+  gap: 12px;
+  padding: 14px 20px 13px;
   border-bottom: 1px solid var(--border);
 }
+.practice-tile-identity {
+  min-width: 0;
+}
+.practice-tile-id-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.practice-tile-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .practice-tile-callsign {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--text);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.practice-tile-head-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+.practice-tile-name-row .pos {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  border-radius: 5px;
   flex-shrink: 0;
 }
+.practice-pilot-tile .pilot-meta-short {
+  display: none;
+}
+
+.practice-tile-status-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.practice-tile-live-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
 .practice-tile-live-clock {
-  font-size: 13px;
-  color: var(--text-2);
+  font-size: 12.5px;
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .practice-tile-live-clock.is-live {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
-.practice-tile-ch-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1.5px solid var(--c, #38bdf8);
-  background: color-mix(in srgb, var(--c, #38bdf8) 12%, transparent);
-  color: var(--c, #38bdf8);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.25;
+.practice-tile-segments {
+  width: 96px;
 }
-
-.practice-tile-section-lbl {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  line-height: 1.2;
+.practice-tile-segments .seg {
+  height: 5px;
 }
 
 .practice-tile-hero {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 14px;
-  padding: 15px 18px 14px 23px;
+  gap: 16px;
+  padding: 16px 20px 15px;
 }
-.practice-tile-hero-left {
+.practice-tile-hero-main {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
+.practice-tile-last-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
 .practice-tile-last-val {
-  font-size: clamp(34px, 3.6vw, 48px);
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .practice-tile-last-val.is-empty {
   color: var(--text-3);
+  font-weight: 500;
+}
+.practice-tile-delta {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.practice-tile-delta.tone-bad {
+  color: var(--bad);
+}
+.practice-tile-delta.split-best {
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
   font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-align: left;
+  min-width: 0;
 }
-
-.practice-tile-delta-box {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 118px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  text-align: center;
+.practice-tile-spark {
   flex-shrink: 0;
+  padding-bottom: 2px;
 }
-.practice-tile-delta-val {
-  font-size: 18.5px;
-  font-weight: 800;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.practice-tile-delta-lbl {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1.15;
-}
-.practice-tile-delta-box.is-pb {
-  background: #eab308;
-  border: 1px solid #facc15;
-  color: #0b0c0f;
-  box-shadow: 0 4px 16px rgba(234, 179, 8, 0.2);
-}
-.practice-tile-delta-box.is-pb .practice-tile-delta-val,
-.practice-tile-delta-box.is-pb .practice-tile-delta-lbl {
-  color: #0b0c0f;
-}
-.practice-tile-delta-box.is-off-best {
-  background: rgba(239, 68, 68, 0.11);
-  border: 1px solid rgba(239, 68, 68, 0.36);
-  color: #f87171;
+.practice-tile-spark .spark {
+  display: block;
+  opacity: 0.92;
 }
 
-.practice-tile-prev-wrap {
+.practice-tile-recent-section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 0 18px 15px 23px;
+  border-top: 1px solid var(--border);
 }
-.practice-tile-prev-head {
+.practice-tile-recent-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  padding: 9px 20px 8px;
 }
-.practice-tile-prev-sub {
-  font-size: 11px;
+.practice-tile-recent-sub {
+  font-size: 11.5px;
   color: var(--text-3);
 }
-.practice-tile-prev-grid {
+.practice-tile-prev-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
+  gap: 1px;
+  background: var(--border);
+  border-top: 1px solid var(--border);
 }
-.practice-tile-prev-chip {
+.practice-tile-prev-cell {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 4px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  text-align: center;
+  gap: 3px;
+  padding: 8px 10px 9px;
+  background: var(--surface);
   min-width: 0;
 }
+.practice-tile-prev-cell.is-pb {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
 .practice-tile-prev-lbl {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--text-3);
   line-height: 1.15;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .practice-tile-prev-val {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
-.practice-tile-prev-chip.is-empty {
-  opacity: 0.52;
+.practice-tile-prev-cell.is-pb .practice-tile-prev-val {
+  color: var(--accent);
+  font-weight: 600;
 }
-.practice-tile-prev-chip.is-pb {
-  border-color: #eab308;
-  background: rgba(234, 179, 8, 0.13);
-}
-.practice-tile-prev-chip.is-pb .practice-tile-prev-lbl {
-  color: #facc15;
-}
-.practice-tile-prev-chip.is-pb .practice-tile-prev-val {
-  color: #fde047;
+.practice-tile-prev-cell.is-empty {
+  opacity: 0.5;
 }
 
 .practice-tile-footer {
   margin-top: auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 }
 .practice-tile-stat {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 10px 8px 11px;
-  text-align: center;
-  border-right: 1px solid var(--border);
+  gap: 4px;
+  padding: 12px 20px 13px;
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
   min-width: 0;
 }
-.practice-tile-stat:last-child {
-  border-right: 0;
-}
 .practice-tile-stat-val {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
-
-html[data-theme="light"] .practice-tile-delta-box.is-pb {
-  background: #facc15;
-  border-color: #eab308;
-  color: #111827;
-}
-html[data-theme="light"] .practice-tile-delta-box.is-off-best {
-  background: rgba(220, 38, 38, 0.08);
-  border-color: rgba(220, 38, 38, 0.3);
-  color: #dc2626;
-}
-html[data-theme="light"] .practice-tile-prev-chip.is-pb {
-  border-color: #d97706;
-  background: rgba(245, 158, 11, 0.14);
-}
-html[data-theme="light"] .practice-tile-prev-chip.is-pb .practice-tile-prev-lbl {
-  color: #b45309;
-}
-html[data-theme="light"] .practice-tile-prev-chip.is-pb .practice-tile-prev-val {
-  color: #92400e;
+.practice-tile-stat-val.tone-accent {
+  color: var(--accent);
 }
 
 @media (max-width: 900px) {
@@ -32494,37 +32460,33 @@ html[data-theme="light"] .practice-tile-prev-chip.is-pb .practice-tile-prev-val 
     display: none;
   }
   .practice-tile-head {
-    padding: 9px 12px 9px 17px;
+    padding: 11px 14px 10px;
   }
-  .practice-tile-callsign {
-    font-size: 16px;
+  .practice-pilot-tile .pilot-meta-full {
+    display: none;
+  }
+  .practice-pilot-tile .pilot-meta-short {
+    display: inline;
   }
   .practice-tile-hero {
-    padding: 12px 14px 11px 19px;
+    padding: 13px 14px 12px;
   }
   .practice-tile-last-val {
-    font-size: 32px;
+    font-size: 27px;
   }
-  .practice-tile-delta-box {
-    min-width: 104px;
-    padding: 7px 11px;
+  .practice-tile-recent-head {
+    padding: 8px 14px 7px;
   }
-  .practice-tile-delta-val {
-    font-size: 16px;
-  }
-  .practice-tile-prev-wrap {
-    padding: 0 14px 12px 19px;
-  }
-  .practice-tile-prev-grid {
-    gap: 5px;
+  .practice-tile-prev-cell {
+    padding: 7px 8px 8px;
   }
   .practice-tile-prev-val {
     font-size: 12px;
   }
   .practice-tile-stat {
-    padding: 8px 6px 9px;
+    padding: 10px 14px 11px;
   }
   .practice-tile-stat-val {
-    font-size: 16px;
+    font-size: 15px;
   }
 }
