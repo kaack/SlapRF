@@ -3333,6 +3333,48 @@ html[data-theme="light"] .bar-time {
 .mcp-provider-settings-box.is-active-provider {
   border-color: var(--border-strong);
 }
+.mcp-provider-box-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mcp-provider-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mcp-provider-box-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.mcp-provider-settings-box .mcp-inapp-ai-section {
+  gap: 18px;
+}
+.mcp-provider-settings-box .option-row {
+  gap: 10px;
+}
+@media (max-width: 680px) {
+  .mcp-provider-settings-box .option-actions {
+    border-top: 0;
+    padding-top: 0;
+    justify-content: flex-end;
+  }
+  .mcp-provider-settings-box .mgp-key-actions {
+    justify-content: space-between;
+  }
+  .mcp-provider-settings-box .segmented {
+    width: 100%;
+  }
+  .mcp-provider-settings-box .segmented button {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
 .mcp-provider-box-heading {
   display: flex;
   align-items: center;

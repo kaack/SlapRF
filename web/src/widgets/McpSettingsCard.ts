@@ -554,7 +554,7 @@ export class AiAssistantSettingsCard extends Component {
     let rightActionsHtml = "";
     if (prov.loggedIn) {
       rightActionsHtml = isActive
-        ? `<span class="badge badge-good" data-testid="ai-provider-badge-${esc(prov.id)}">Active</span>${signOutBtnHtml}`
+        ? signOutBtnHtml
         : `<button
              type="button"
              class="btn btn-sm"
@@ -571,6 +571,14 @@ export class AiAssistantSettingsCard extends Component {
           ${isLoggingIn ? "disabled" : ""}
         >${esc(isLoggingIn ? `Waiting for ${title} browser sign-in…` : `Sign in with ${title}`)}</button>`;
     }
+
+    const activeBadgeHtml =
+      prov.loggedIn && isActive
+        ? `<span class="badge badge-good" data-testid="ai-provider-badge-${esc(prov.id)}">Active</span>`
+        : "";
+    const binTagHtml = !isApiKeyAuth
+      ? `<span class="mcp-ai-bin-tag mono">${esc(providerBadgeTag(prov))}</span>`
+      : "";
 
     const keyPlaceholder =
       prov.loggedIn && prov.account
@@ -672,18 +680,17 @@ export class AiAssistantSettingsCard extends Component {
         class="card mcp-settings-card mcp-provider-settings-box ${isActive ? "is-active-provider" : ""}"
         data-testid="ai-provider-card-${esc(prov.id)}"
       >
-        <div class="mcp-status-row">
-          <div class="mcp-status-meta">
+        <div class="mcp-provider-box-head">
+          <div class="mcp-provider-box-top">
             <div class="mcp-provider-box-heading">
               <span class="option-title">${esc(title)}</span>
-              <span class="mcp-ai-bin-tag mono">${esc(providerBadgeTag(prov))}</span>
+              ${activeBadgeHtml}
+              ${binTagHtml}
             </div>
-            <div class="note">${esc(providerSubtitle(prov))}</div>
-            <div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>
+            ${rightActionsHtml ? `<div class="mcp-provider-box-actions">${rightActionsHtml}</div>` : ""}
           </div>
-          <div class="mcp-status-right option-actions">
-            ${rightActionsHtml}
-          </div>
+          <div class="note">${esc(providerSubtitle(prov))}</div>
+          <div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>
         </div>
 
         <div class="mcp-setup-divider"></div>
