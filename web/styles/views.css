@@ -4196,7 +4196,27 @@ html[data-theme="light"] .ai-chat-send-btn {
   .option-row {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
+    gap: 10px;
+  }
+  .option-row:has(> .switch),
+  .option-row:has(> .option-actions > .switch:only-child),
+  .option-row:has(> .option-actions > .btn:only-child) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .option-row:has(> .switch) > :first-child,
+  .option-row:has(> .option-actions > .switch:only-child) > :first-child,
+  .option-row:has(> .option-actions > .btn:only-child) > :first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .option-row:has(> .option-actions > .switch:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .btn:only-child) > .option-actions {
+    flex: 0 0 auto;
+    width: auto;
+    justify-content: flex-end;
   }
   .mgp-key-info {
     flex: 0 0 auto;
@@ -4211,16 +4231,24 @@ html[data-theme="light"] .ai-chat-send-btn {
     min-width: 0;
   }
   .option-actions {
-    justify-content: space-between;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    justify-content: flex-end;
   }
   .diag-log-actions {
     justify-content: flex-start;
     flex-wrap: wrap;
   }
   .option-row > .switch {
-    align-self: flex-start;
+    flex: 0 0 auto;
+    align-self: center;
+  }
+  .settings .card {
+    padding: 14px 16px;
+  }
+  .settings .card.card-flush {
+    padding: 0;
+  }
+  .settings .card-flush > .card-body {
+    padding: 14px 16px;
   }
 }
 

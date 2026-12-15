@@ -773,12 +773,6 @@ export class MultiGPSettingsCard extends Component {
       void this.verifyNow(inp?.value);
       return;
     }
-    if (act === "restore-mgp-defaults") {
-      this.statusMsg = "";
-      this.errorMsg = "";
-      this.lastSig = "";
-      sharedMultiGPService.resetDefaults(this.store.simulatorRunning, this.store);
-    }
   };
 
   private async verifyNow(explicitKey?: string): Promise<void> {
@@ -880,7 +874,6 @@ export class MultiGPSettingsCard extends Component {
         </div>
         <div class="rules-foot">
           <p class="note">Used to list chapter races, import pilot rosters, pull ZippyQ rounds, and upload race results.</p>
-          <button class="btn btn-ghost btn-sm" type="button" data-action="restore-mgp-defaults">Restore defaults</button>
         </div>
       </div>
       <div class="card">
