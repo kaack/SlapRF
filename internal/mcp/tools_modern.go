@@ -102,11 +102,32 @@ func (s *Server) registerModernTools() {
 				_, val, err := s.callAPIJSON(ctx, "POST", "/v1/ui:interact", body)
 				return val, err
 			}
+			view := strings.ToLower(strings.TrimSpace(argStr(args, "view")))
+			tab := strings.ToLower(strings.TrimSpace(argStr(args, "tab")))
+			if view == "setup" {
+				view = "settings"
+			}
+			if act == "navigate" && view == "" && tab != "" {
+				switch tab {
+				case "settings", "setup":
+					view = "settings"
+					tab = ""
+				case "pilots", "pilot", "network", "debug", "sim", "simulator", "flasher", "poe", "tutorials", "about", "gatecam", "races", "race", "practice":
+					if tab == "simulator" {
+						view = "sim"
+					} else if tab == "race" {
+						view = "races"
+					} else {
+						view = tab
+					}
+					tab = ""
+				}
+			}
 			body := map[string]any{
 				"action":    act,
-				"view":      argStr(args, "view"),
+				"view":      view,
 				"sessionId": argStr(args, "sessionId"),
-				"tab":       argStr(args, "tab"),
+				"tab":       tab,
 				"section":   argStr(args, "section"),
 				"focusNode": argStr(args, "focusNode"),
 				"setupView": argStr(args, "setupView"),

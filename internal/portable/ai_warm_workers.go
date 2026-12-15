@@ -423,7 +423,7 @@ func (m *aiAssistantManager) getOrStartWarmCodexServer(codexBin, workDir, mcpURL
 }
 
 func (m *aiAssistantManager) prewarmActiveProvider(mcpURL, authHeader string) {
-	if m == nil || !m.useWarmWorkers || !isDesktopAIAssistantSupported() {
+	if m == nil || !m.useWarmWorkers || !m.isSupported() {
 		return
 	}
 	m.mu.Lock()
@@ -440,12 +440,19 @@ func (m *aiAssistantManager) prewarmActiveProvider(mcpURL, authHeader string) {
 	fallbackModel := strings.TrimSpace(ps.FallbackModel)
 	prevConvID := m.convByProvider[providerID]
 	speakReplies := m.cfg.SpeakReplies
+	nativeProv := m.nativeProvider
 	m.mu.Unlock()
 
 	if speakReplies {
 		prewarmEdgeTTSSocketAsync()
 	}
-	if !ok || !provInfo.Installed || !provInfo.LoggedIn || !m.canUseRealWarmWorker(provInfo.BinaryPath) {
+	if providerID == AIProviderApple && nativeProv != nil {
+		if ok && provInfo.Installed && provInfo.LoggedIn {
+			nativeProv.Prewarm()
+		}
+		return
+	}
+	if !isDesktopAIAssistantSupported() || !ok || !provInfo.Installed || !provInfo.LoggedIn || !m.canUseRealWarmWorker(provInfo.BinaryPath) {
 		return
 	}
 	workDir, err := m.ensureIsolatedWorkDir()

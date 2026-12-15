@@ -32,6 +32,27 @@ int slaprf_ios_ble_read_port(int handle, void *out_ptr, int max_len, int timeout
 int slaprf_ios_ble_write_port(int handle, const void *data_ptr, int len);
 void slaprf_ios_ble_close_port(int handle);
 
+// --- Native Apple FoundationModels + MCP Bridge (iOS / iPadOS 26+) ---
+typedef char* (*slaprf_ios_ai_status_json_fn)(void);
+typedef void (*slaprf_ios_ai_prewarm_fn)(void);
+typedef void (*slaprf_ios_ai_reset_fn)(void);
+typedef void (*slaprf_ios_ai_cancel_fn)(int64_t req_id);
+typedef void (*slaprf_ios_ai_start_chat_fn)(int64_t req_id, const char *req_json);
+
+void slaprf_ios_register_ai_callbacks(
+    slaprf_ios_ai_status_json_fn status_fn,
+    slaprf_ios_ai_prewarm_fn prewarm_fn,
+    slaprf_ios_ai_reset_fn reset_fn,
+    slaprf_ios_ai_cancel_fn cancel_fn,
+    slaprf_ios_ai_start_chat_fn start_chat_fn
+);
+
+char* slaprf_ios_ai_status_json(void);
+void slaprf_ios_ai_prewarm(void);
+void slaprf_ios_ai_reset(void);
+void slaprf_ios_ai_cancel(int64_t req_id);
+int slaprf_ios_ai_start_chat(int64_t req_id, const char *req_json);
+
 #ifdef __cplusplus
 }
 #endif

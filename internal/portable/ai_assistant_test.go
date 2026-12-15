@@ -762,3 +762,169 @@ done
 		t.Fatalf("expected exactly 1 warm worker process spawn across prewarm + 2 turns, got %d (%v)", len(pids), pids)
 	}
 }
+
+type mockNativeAppleProvider struct {
+	mu       sync.Mutex
+	status   NativeAIStatus
+	prewarms int
+	resets   int
+	onStream func(ctx context.Context, req NativeAIChatRequest, emit func(evType, convID, tool string, args any, text, errMsg string, durMs int64))
+}
+
+func (m *mockNativeAppleProvider) Status() NativeAIStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.status
+}
+
+func (m *mockNativeAppleProvider) Prewarm() {
+	m.mu.Lock()
+	m.prewarms++
+	m.mu.Unlock()
+}
+
+func (m *mockNativeAppleProvider) ResetConversation() {
+	m.mu.Lock()
+	m.resets++
+	m.mu.Unlock()
+}
+
+func (m *mockNativeAppleProvider) StreamChat(
+	ctx context.Context,
+	req NativeAIChatRequest,
+	emit func(evType, convID, tool string, args any, text, errMsg string, durMs int64),
+) {
+	if m.onStream != nil {
+		m.onStream(ctx, req, emit)
+	}
+}
+
+func TestNativeAppleFoundationModelsProviderAndInProcessMCP(t *testing.T) {
+	var srv *Server
+	mockApple := &mockNativeAppleProvider{
+		status: NativeAIStatus{
+			Installed: true,
+			Available: true,
+			Variant:   "AFM 3 Core Advanced (8K)",
+			Detail:    "Ready on device — runs privately via Apple FoundationModels.",
+			Efforts:   []string{"low", "medium", "high"},
+		},
+	}
+	mockApple.onStream = func(ctx context.Context, req NativeAIChatRequest, emit func(evType, convID, tool string, args any, text, errMsg string, durMs int64)) {
+		emit("start", "apple-conv-1", "", nil, "", "", 0)
+		emit("tool_start", "apple-conv-1", "pilots_upsert", map[string]any{"callsign": "OneEye", "channelCode": "R1"}, "", "", 0)
+		resJSON, isErr, err := srv.MCPServer().ExecuteTool(ctx, "pilots_upsert", map[string]any{
+			"callsign":    "OneEye",
+			"channelCode": "R1",
+		})
+		if err != nil || isErr {
+			emit("error", "apple-conv-1", "", nil, "", "tool failed: "+resJSON, 0)
+			return
+		}
+		emit("tool_done", "apple-conv-1", "pilots_upsert", nil, "", "", 3)
+		emit("delta", "apple-conv-1", "", nil, "Added OneEye ", "", 0)
+		emit("delta", "apple-conv-1", "", nil, "on R1.", "", 0)
+		emit("done", "apple-conv-1", "", nil, "Added OneEye on R1.", "", 12)
+	}
+
+	srv = NewServer(Config{
+		Version:             "v0.1.12-test",
+		DisableTeacher:      true,
+		DisableUSB:          true,
+		DisableHostAIProbes: true,
+		NativeAIProvider:    mockApple,
+	})
+	defer srv.Close()
+
+	if gotTools := len(srv.MCPServer().Tools()); gotTools < 35 {
+		t.Fatalf("expected >= 35 in-process MCP tools, got %d", gotTools)
+	}
+
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// 1. GET /v1/ai/status reports Apple Intelligence available & auto-enabled with zero login required
+	stRes, err := http.Get(ts.URL + "/v1/ai/status")
+	if err != nil {
+		t.Fatalf("GET /v1/ai/status: %v", err)
+	}
+	var st AIAssistantStatus
+	if err := json.NewDecoder(stRes.Body).Decode(&st); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	_ = stRes.Body.Close()
+
+	if !st.Supported || !st.Available || !st.Config.Enabled || st.Config.Provider != AIProviderApple {
+		t.Fatalf("unexpected Apple AI status: supported=%v available=%v enabled=%v provider=%s",
+			st.Supported, st.Available, st.Config.Enabled, st.Config.Provider)
+	}
+
+	// 2. POST /v1/ai/chat streams tool calls + deltas and mutates actual SlapRF pilot roster via in-process MCP
+	chatRes, err := http.Post(ts.URL+"/v1/ai/chat", "application/json", bytes.NewBufferString(`{"prompt":"Add pilot OneEye on R1"}`))
+	if err != nil {
+		t.Fatalf("POST /v1/ai/chat: %v", err)
+	}
+	evs := collectSSEEvents(t, chatRes.Body)
+	_ = chatRes.Body.Close()
+
+	var sawToolStart, sawToolDone bool
+	var doneText, convID string
+	for _, ev := range evs {
+		switch ev.Type {
+		case "tool_start":
+			if ev.Tool == "pilots_upsert" {
+				sawToolStart = true
+			}
+		case "tool_done":
+			if ev.Tool == "pilots_upsert" {
+				sawToolDone = true
+			}
+		case "done":
+			doneText = ev.Text
+			convID = ev.ConversationID
+		}
+	}
+	if !sawToolStart || !sawToolDone || doneText != "Added OneEye on R1." || convID != "apple-conv-1" {
+		t.Fatalf("unexpected SSE stream events: toolStart=%v toolDone=%v done=%q conv=%q",
+			sawToolStart, sawToolDone, doneText, convID)
+	}
+
+	pilotsListJSON, isErr, err := srv.MCPServer().ExecuteTool(context.Background(), "pilots_list", nil)
+	if err != nil || isErr || !strings.Contains(pilotsListJSON, "OneEye") {
+		t.Fatalf("expected OneEye in pilot directory after FoundationModels MCP tool call, got err=%v isErr=%v json=%s", err, isErr, pilotsListJSON)
+	}
+
+	// 3. POST /v1/ai:reset clears active conversation and invokes NativeAIProvider.ResetConversation()
+	rstRes, err := http.Post(ts.URL+"/v1/ai:reset", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST /v1/ai:reset: %v", err)
+	}
+	_ = rstRes.Body.Close()
+	mockApple.mu.Lock()
+	resets := mockApple.resets
+	mockApple.mu.Unlock()
+	if resets != 1 {
+		t.Fatalf("expected 1 native ResetConversation call, got %d", resets)
+	}
+
+	// 4. Non-eligible device (e.g. iPad A16 returning Installed=false, Available=false) reports Available=false cleanly
+	ineligibleSrv := NewServer(Config{
+		Version:             "v0.1.12-test",
+		DisableTeacher:      true,
+		DisableUSB:          true,
+		DisableHostAIProbes: true,
+		NativeAIProvider: &mockNativeAppleProvider{
+			status: NativeAIStatus{
+				Installed: false,
+				Available: false,
+				Detail:    "This device does not support Apple Intelligence.",
+			},
+		},
+	})
+	defer ineligibleSrv.Close()
+	snapIneligible := ineligibleSrv.aiMgr.snapshot(false)
+	if snapIneligible.Available || snapIneligible.Config.Enabled {
+		t.Fatalf("expected Available=false and Enabled=false on non-Apple-Intelligence iPad, got available=%v enabled=%v",
+			snapIneligible.Available, snapIneligible.Config.Enabled)
+	}
+}

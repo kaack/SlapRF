@@ -112,6 +112,7 @@ type Config struct {
 	DisableUSB          bool                   // When true (e.g. native iOS/iPadOS host), reports nativeUsb=false and omits direct USB serial links
 	DisableAuth         bool                   // When true (-no-auth), clears persisted Basic Auth on startup
 	DisableHostAIProbes bool                   // When true (e.g. hermetic E2E tests), skips probing host AI CLIs and user MCP config files
+	NativeAIProvider    NativeAIProvider       // Optional in-process on-device AI engine (e.g. Apple FoundationModels on iOS/iPadOS 26+)
 }
 
 // Server owns the complete native Go timing engines (`realEngine` + `simEngine`), `TrackSimulator`,
@@ -402,7 +403,7 @@ func NewServer(cfg Config) *Server {
 	s.gatecamSrv = gcSrv
 
 	s.stream = newStreamHub(simEngine, realEngine, sim.IsRunning, appLogger, gcSrv)
-	s.aiMgr = newAIAssistantManagerWithOptions(store, appLogger, cfg.DisableHostAIProbes)
+	s.aiMgr = newAIAssistantManagerWithOptions(store, appLogger, cfg.DisableHostAIProbes, cfg.NativeAIProvider)
 
 	sharedTimers := slaprf.NewKnownTimerRegistry(store)
 	s.usbTransport = slaprfusb.NewTransport(slaprfusb.Config{

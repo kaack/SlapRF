@@ -438,7 +438,10 @@ export class AiAssistantDrawer extends Component {
   }
 
   private selectedProviderDisplayName(id: AIProviderID): string {
-    return id === "antigravity" ? "Gemini" : id === "codex" ? "Codex" : "Claude";
+    if (id === "antigravity") return "Gemini";
+    if (id === "codex") return "Codex";
+    if (id === "apple") return "Apple Intelligence";
+    return "Claude";
   }
 
   private activateOrbClick(): void {
@@ -467,16 +470,21 @@ export class AiAssistantDrawer extends Component {
     return typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth <= 860;
   }
 
+  private supportsCompactMobileAi(snap: AIAssistantSnapshot): boolean {
+    return snap.providers.some((p) => p.id === "apple" && p.installed && p.loggedIn);
+  }
+
   private handleWindowResize = (): void => {
-    if (this.isMobileViewport()) {
-      if (this.svc.snapshot.drawerOpen) {
+    const snap = this.svc.snapshot;
+    if (this.isMobileViewport() && !this.supportsCompactMobileAi(snap)) {
+      if (snap.drawerOpen) {
         this.svc.closeDrawer();
       }
       this.el.hidden = true;
       this.orbRenderer?.setRunning(false);
       return;
     }
-    this.sync(this.svc.snapshot);
+    this.sync(snap);
   };
 
   private computeDefaultThemeUnderneathPos(): { left: number; top: number } | null {
@@ -502,13 +510,15 @@ export class AiAssistantDrawer extends Component {
     const vw = typeof window !== "undefined" && window.innerWidth > 0 ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" && window.innerHeight > 0 ? window.innerHeight : 800;
 
+    const compactMobile = this.isMobileViewport();
     if (chatMode) {
       if (this.customChatPos) {
         const rect = this.chatWinEl.getBoundingClientRect();
         const w = rect.width || Math.min(480, vw - 24);
         const h = rect.height || Math.min(560, vh - 32);
+        const maxBottomPad = compactMobile ? 76 : 10;
         const clampedLeft = Math.round(clamp(this.customChatPos.left, 10, vw - w - 10));
-        const clampedTop = Math.round(clamp(this.customChatPos.top, 10, vh - h - 10));
+        const clampedTop = Math.round(clamp(this.customChatPos.top, 10, vh - h - maxBottomPad));
         this.el.classList.add("has-custom-pos");
         this.el.style.left = `${clampedLeft}px`;
         this.el.style.top = `${clampedTop}px`;
@@ -517,10 +527,12 @@ export class AiAssistantDrawer extends Component {
         this.el.style.transform = "none";
         return;
       }
-      // Default chat window anchor: bottom-left (right over the sidebar/theme corner, cleanly inside viewport)
+      // Default chat window anchor: bottom-left (sitting cleanly above the bottom tab bar on compact mobile/iPad portrait)
       this.el.classList.remove("has-custom-pos");
-      this.el.style.left = "14px";
-      this.el.style.bottom = "16px";
+      this.el.style.left = compactMobile ? "12px" : "14px";
+      this.el.style.bottom = compactMobile
+        ? "calc(74px + env(safe-area-inset-bottom, 0px) + var(--kb-offset, 0px))"
+        : "16px";
       this.el.style.top = "auto";
       this.el.style.right = "auto";
       this.el.style.transform = "none";
@@ -528,8 +540,9 @@ export class AiAssistantDrawer extends Component {
     }
 
     if (this.customOrbPos) {
+      const maxBottomPad = compactMobile ? 142 : 76;
       const clampedLeft = Math.round(clamp(this.customOrbPos.left, 8, vw - 76));
-      const clampedTop = Math.round(clamp(this.customOrbPos.top, 8, vh - 76));
+      const clampedTop = Math.round(clamp(this.customOrbPos.top, 8, vh - maxBottomPad));
       this.el.classList.add("has-custom-pos");
       this.el.style.left = `${clampedLeft}px`;
       this.el.style.top = `${clampedTop}px`;
@@ -552,8 +565,17 @@ export class AiAssistantDrawer extends Component {
       return;
     }
 
-    // Mobile / fallback when desktop sidebar theme row is hidden
+    // Compact mobile / iPad portrait fallback when desktop sidebar theme row is hidden: float cleanly above bottom tab bar
     this.el.classList.remove("has-custom-pos");
+    if (compactMobile) {
+      this.el.style.left = "auto";
+      this.el.style.top = "auto";
+      this.el.style.right = "16px";
+      this.el.style.bottom = "calc(74px + env(safe-area-inset-bottom, 0px))";
+      this.el.style.transform = "none";
+      this.syncOrbOverlayEdgeClamps(Math.max(14, vw - 84), vw);
+      return;
+    }
     this.el.style.left = "";
     this.el.style.top = "";
     this.el.style.right = "";
@@ -762,7 +784,7 @@ export class AiAssistantDrawer extends Component {
     if (provBtn) {
       e.preventDefault();
       const next = provBtn.dataset.aiProvider as AIProviderID;
-      if (next === "antigravity" || next === "claude" || next === "codex") {
+      if (next === "antigravity" || next === "claude" || next === "codex" || next === "apple") {
         void this.svc.updateConfig({ provider: next });
       }
     }
@@ -822,7 +844,11 @@ export class AiAssistantDrawer extends Component {
   }
 
   private sync(snap: AIAssistantSnapshot): void {
-    const visible = Boolean(snap.available && snap.config.enabled && !this.isMobileViewport());
+    const mobileAiAllowed = this.supportsCompactMobileAi(snap);
+    this.el.classList.toggle("has-mobile-ai", mobileAiAllowed);
+    const visible = Boolean(
+      snap.available && snap.config.enabled && (!this.isMobileViewport() || mobileAiAllowed)
+    );
     this.el.hidden = !visible;
 
     if (!visible) {
@@ -984,7 +1010,13 @@ export class AiAssistantDrawer extends Component {
       .map((p) => {
         const isActive = snap.config.provider === p.id;
         const shortName =
-          p.id === "antigravity" ? "Gemini" : p.id === "codex" ? "Codex" : "Claude";
+          p.id === "antigravity"
+            ? "Gemini"
+            : p.id === "codex"
+              ? "Codex"
+              : p.id === "apple"
+                ? "Apple"
+                : "Claude";
         return `
           <button
             type="button"

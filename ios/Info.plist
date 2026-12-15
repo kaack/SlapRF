@@ -113,6 +113,10 @@
 	<string>SlapRF uses Bluetooth LE to communicate with your SlapRF Hub gate timer.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SlapRF uses your local network to connect to SlapRF PoE Bridges, LapRF 8-Way, and RotorHazard timers, and to share live race results over Wi-Fi.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SlapRF uses the microphone when you tap the AI Assistant button to speak voice commands.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SlapRF uses on-device speech recognition to transcribe your voice commands for the AI Assistant.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

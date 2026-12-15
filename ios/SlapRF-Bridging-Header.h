@@ -15,6 +15,11 @@ extern char* SlapRFSetLanEnabled(int cEnabled);
 extern char* SlapRFGetLanStatusJson(void);
 extern void SlapRFFreeString(char* p);
 
+// Exported from cmd/slaprf-ios/ai_cbridge.go (libslaprf.a) for Apple FoundationModels + MCP.
+extern char* SlapRFAIListMCPToolsJson(void);
+extern char* SlapRFAICallMCPToolJson(char* cToolName, char* cArgsJson);
+extern void SlapRFAIEmitStreamEvent(int64_t reqID, char* cEventJson);
+
 #ifdef __cplusplus
 }
 #endif

@@ -3980,9 +3980,12 @@ html[data-theme="light"] .ai-chat-send-btn {
 }
 
 @media (max-width: 860px) {
-  .ai-orb-dock,
-  [data-testid="inapp-ai-settings-section"] {
+  .ai-orb-dock:not(.has-mobile-ai) {
     display: none !important;
+  }
+  .ai-orb-dock.has-mobile-ai .ai-chat-window {
+    width: calc(100vw - 24px);
+    height: min(460px, calc(100dvh - 156px - var(--kb-offset, 0px)));
   }
 }
 .poe-netcfg-field {

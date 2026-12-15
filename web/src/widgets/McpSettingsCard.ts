@@ -82,8 +82,12 @@ const DEFAULT_CLAUDE_FALLBACKS: AIModelOption[] = [
 
 const DEFAULT_CODEX_MODELS: AIModelOption[] = [{ id: "", label: "Automatic (Default)" }];
 
+const DEFAULT_APPLE_MODELS: AIModelOption[] = [
+  { id: "", label: "Apple Intelligence (On-Device)" },
+];
+
 function isKnownProviderId(raw: unknown): raw is AIProviderID {
-  return raw === "antigravity" || raw === "claude" || raw === "codex";
+  return raw === "antigravity" || raw === "claude" || raw === "codex" || raw === "apple";
 }
 
 function effortDisplayLabel(lvl: AIEffortLevel): string {
@@ -104,12 +108,14 @@ function effortDisplayLabel(lvl: AIEffortLevel): string {
 function providerDisplayTitle(id: AIProviderID): string {
   if (id === "antigravity") return "Gemini";
   if (id === "codex") return "Codex";
+  if (id === "apple") return "Apple Intelligence";
   return "Claude";
 }
 
 function providerBadgeTag(id: AIProviderID): string {
   if (id === "antigravity") return "Antigravity";
   if (id === "codex") return "OpenAI Codex";
+  if (id === "apple") return "FoundationModels";
   return "Claude Code";
 }
 
@@ -119,6 +125,9 @@ function providerSubtitle(id: AIProviderID): string {
   }
   if (id === "codex") {
     return "Local OpenAI models via ChatGPT / Codex Desktop (exec --json & multi-turn session resume).";
+  }
+  if (id === "apple") {
+    return "Built-in on-device Apple Intelligence model running privately via FoundationModels + SlapRF MCP.";
   }
   return "Local Claude models via Claude Desktop / Claude Code (Sonnet, Opus, Haiku, and Fable).";
 }
@@ -268,9 +277,12 @@ export class AiAssistantSettingsCard extends Component {
       loggedInProviders[0] ??
       installedProviders[0];
     const selectedLabel = providerDisplayTitle(selectedProv.id);
-    const connectionStatusLine = selectedProv.loggedIn
-      ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
-      : `${selectedLabel} is selected, not signed in yet.`;
+    const connectionStatusLine =
+      selectedProv.id === "apple"
+        ? `Powered by ${selectedLabel} (On-Device).`
+        : selectedProv.loggedIn
+          ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
+          : `${selectedLabel} is selected, not signed in yet.`;
 
     const isEnabled = Boolean(snap.config.enabled);
 
@@ -368,7 +380,9 @@ export class AiAssistantSettingsCard extends Component {
           ? DEFAULT_CLAUDE_MODELS
           : prov.id === "codex"
             ? DEFAULT_CODEX_MODELS
-            : DEFAULT_GEMINI_MODELS;
+            : prov.id === "apple"
+              ? DEFAULT_APPLE_MODELS
+              : DEFAULT_GEMINI_MODELS;
 
     const selectedModel = ps.model ?? "";
     const modelListHasCurrent = models.some((m) => m.id === selectedModel);
@@ -379,15 +393,20 @@ export class AiAssistantSettingsCard extends Component {
     const efforts: AIEffortLevel[] =
       prov.efforts && prov.efforts.length > 0
         ? prov.efforts
-        : prov.id === "claude" || prov.id === "codex"
-          ? ["low", "medium", "high", "xhigh", "max"]
-          : ["low", "medium", "high", "xhigh"];
+        : prov.id === "apple"
+          ? ["low", "medium", "high"]
+          : prov.id === "claude" || prov.id === "codex"
+            ? ["low", "medium", "high", "xhigh", "max"]
+            : ["low", "medium", "high", "xhigh"];
     const selectedEffort: AIEffortLevel = efforts.includes(ps.effort ?? "low")
       ? (ps.effort ?? "low")
       : "low";
 
+    const isAppleOnDevice = prov.id === "apple";
     const statusMetaParts: string[] = [];
-    if (prov.loggedIn) {
+    if (isAppleOnDevice) {
+      statusMetaParts.push("Ready on device — no sign-in or API key required");
+    } else if (prov.loggedIn) {
       statusMetaParts.push(prov.account ? `Signed in as ${prov.account}` : "Signed in");
     } else {
       statusMetaParts.push("Detected on this machine — sign in once to use with AI Assistant");
@@ -396,7 +415,9 @@ export class AiAssistantSettingsCard extends Component {
       statusMetaParts.push(prov.version);
     }
 
-    const signOutBtnHtml = `
+    const signOutBtnHtml = isAppleOnDevice
+      ? ""
+      : `
       <button
         type="button"
         class="btn btn-sm"
@@ -415,7 +436,7 @@ export class AiAssistantSettingsCard extends Component {
              data-ai-select-provider="${esc(prov.id)}"
              data-testid="ai-provider-use-${esc(prov.id)}"
            >Use ${esc(title)}</button>${signOutBtnHtml}`;
-    } else {
+    } else if (!isAppleOnDevice) {
       rightActionsHtml = `
         <button
           type="button"
@@ -489,7 +510,9 @@ export class AiAssistantSettingsCard extends Component {
                   ? "Select Hydrogen for fastest voice control, Carbon for balanced tasks, or Neon / Orchestrator for deep planning."
                   : prov.id === "codex"
                     ? "Select which OpenAI model powers Codex commands, or leave Automatic to follow your Codex default."
-                    : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."
+                    : prov.id === "apple"
+                      ? "Runs Apple's on-device Neural Engine language model privately with direct SlapRF MCP tool execution."
+                      : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."
               }</div>
             </div>
             <div class="option-actions">

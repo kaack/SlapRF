@@ -305,6 +305,47 @@ func (s *Server) ToolCount() int {
 	return len(s.tools)
 }
 
+// Tools returns a shallow copy of all registered MCP tools for in-process native AI bridges (e.g. Apple FoundationModels).
+func (s *Server) Tools() []Tool {
+	out := make([]Tool, len(s.tools))
+	copy(out, s.tools)
+	return out
+}
+
+// ExecuteTool invokes a registered MCP tool directly in-process and returns a compact text/JSON payload.
+func (s *Server) ExecuteTool(ctx context.Context, name string, args map[string]any) (string, bool, error) {
+	clean := strings.TrimSpace(name)
+	tool, ok := s.toolByName[clean]
+	if !ok {
+		return "", true, fmt.Errorf("unknown tool %q", name)
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	s.logMCP("Tool call: %s (session=in-process-native)", tool.Name)
+	val, err := tool.Handler(ctx, args)
+	if err != nil {
+		return "Error: " + err.Error(), true, nil
+	}
+	if prebuilt, ok := val.(CallToolResult); ok {
+		var parts []string
+		for _, cb := range prebuilt.Content {
+			if strings.TrimSpace(cb.Text) != "" {
+				parts = append(parts, cb.Text)
+			}
+		}
+		return strings.Join(parts, "\n"), prebuilt.IsError, nil
+	}
+	if strVal, ok := val.(string); ok {
+		return strVal, false, nil
+	}
+	compact, mErr := json.Marshal(val)
+	if mErr != nil {
+		return fmt.Sprintf("%v", val), false, nil
+	}
+	return string(compact), false, nil
+}
+
 // DropAllSessions closes any active Streamable HTTP / SSE client sessions when the server is stopped in Settings.
 func (s *Server) DropAllSessions() {
 	s.sessMu.Lock()

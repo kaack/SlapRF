@@ -55,7 +55,7 @@ export class SetupView extends Component {
         <section class="settings-section" data-section-anchor="ai-assistant" data-slot="ai-assistant-section">
           <div class="settings-intro">
             <h2>AI Assistant</h2>
-            <p>Control pilots, channels, practice sessions, race brackets, and hardware links by voice or chat with a local Gemini, Claude, or Codex account.</p>
+            <p>Control pilots, channels, practice sessions, race brackets, and hardware links by voice or chat.</p>
           </div>
           <div class="settings-cards" data-slot="ai-assistant"></div>
         </section>

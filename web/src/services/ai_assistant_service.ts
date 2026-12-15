@@ -38,7 +38,7 @@ export function isDesktopMcpSupported(): boolean {
   return Boolean(caps.portable && caps.mcpEndpoint !== false);
 }
 
-export type AIProviderID = "antigravity" | "claude" | "codex";
+export type AIProviderID = "antigravity" | "claude" | "codex" | "apple";
 export type AIEffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface AIModelOption {
@@ -217,6 +217,7 @@ const DEFAULT_CONFIG: AIAssistantConfig = {
     antigravity: { effort: "low" },
     claude: { effort: "low" },
     codex: { effort: "low" },
+    apple: { effort: "low" },
   },
 };
 
@@ -278,7 +279,7 @@ export class AiAssistantService {
   }
 
   public isRuntimeEligible(): boolean {
-    if (isMobileClientRuntime()) {
+    if (!isIosHostApp() && isMobileClientRuntime()) {
       return false;
     }
     const caps = capabilitiesSnapshot();
@@ -311,6 +312,14 @@ export class AiAssistantService {
       }
       const rms = Math.sqrt(sumSq / this.micTimeBuf.length);
       level = Math.min(1, Math.pow(rms * 5.2, 0.78));
+    }
+
+    if (typeof window !== "undefined") {
+      const nativeLvl = (window as unknown as { __slaprfNativeMicLevel?: number })
+        .__slaprfNativeMicLevel;
+      if (typeof nativeLvl === "number" && nativeLvl > level) {
+        level = Math.min(1, nativeLvl);
+      }
     }
 
     const sinceWordMs = now - this.lastTranscriptPulseAt;
@@ -677,6 +686,9 @@ export class AiAssistantService {
 
   private startMicAnalyser(): void {
     this.stopMicAnalyser();
+    // On native iOS/iPadOS host app, AVAudioEngine in SlapRFViewController owns microphone capture
+    // exclusively and streams RMS energy via window.__slaprfNativeMicLevel (avoiding WebKit MockAudioCapture contention).
+    if (isIosHostApp()) return;
     if (typeof window === "undefined" || typeof navigator === "undefined") return;
     if (!navigator.mediaDevices?.getUserMedia) return;
     const AudioCtx =
@@ -923,19 +935,31 @@ export class AiAssistantService {
       this.emit();
     };
 
+    let lastRecStartAt = Date.now();
+    let rapidEndCount = 0;
+
     rec.onend = () => {
       const wasActive = this.recognition === rec;
       if (wasActive && this.listening && !this.userRequestedVoiceStop) {
-        // Browser auto-ended after a pause while user has not clicked stop yet: carry over final words and resume!
-        if (sessionFinal) {
-          accumulatedFinal = `${accumulatedFinal} ${sessionFinal}`.replace(/\s+/g, " ").trim();
-          sessionFinal = "";
+        const elapsedMs = Date.now() - lastRecStartAt;
+        if (elapsedMs < 300) {
+          rapidEndCount++;
+        } else {
+          rapidEndCount = 0;
         }
-        try {
-          rec.start();
-          return;
-        } catch {
-          // Fall through and finalize if restart is disallowed
+        // Guard against runaway tight restart loops (e.g. mock/broken SpeechRecognition firing onend immediately)
+        if (rapidEndCount <= 2) {
+          if (sessionFinal) {
+            accumulatedFinal = `${accumulatedFinal} ${sessionFinal}`.replace(/\s+/g, " ").trim();
+            sessionFinal = "";
+          }
+          try {
+            lastRecStartAt = Date.now();
+            rec.start();
+            return;
+          } catch {
+            // Fall through and finalize if restart is disallowed
+          }
         }
       }
       finalizeVoiceSession();
@@ -1296,7 +1320,9 @@ export class AiAssistantService {
           ? "claude"
           : data.config.provider === "codex"
             ? "codex"
-            : "antigravity";
+            : data.config.provider === "apple"
+              ? "apple"
+              : "antigravity";
       const rawPS = data.config.providerSettings ?? {};
       const providerSettings: Partial<Record<AIProviderID, AIProviderSettings>> = {
         antigravity: {
@@ -1319,6 +1345,13 @@ export class AiAssistantService {
             rawPS.codex?.effort ?? (activeProv === "codex" ? data.config.effort : "low")
           ),
           fallbackModel: rawPS.codex?.fallbackModel ?? "",
+        },
+        apple: {
+          model: rawPS.apple?.model ?? (activeProv === "apple" ? data.config.model : ""),
+          effort: normalizeEffortLevel(
+            rawPS.apple?.effort ?? (activeProv === "apple" ? data.config.effort : "low")
+          ),
+          fallbackModel: "",
         },
       };
       this.config = {

@@ -10,6 +10,7 @@
 		A10000010000000000000001 /* SlapRFApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* SlapRFApp.swift */; };
 		A10000020000000000000002 /* SlapRFViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* SlapRFViewController.swift */; };
 		A10000030000000000000003 /* SlapRFBleShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000003 /* SlapRFBleShim.swift */; };
+		A10000050000000000000005 /* SlapRFFoundationModelsShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000008 /* SlapRFFoundationModelsShim.swift */; };
 		A10000040000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -17,6 +18,7 @@
 		A20000010000000000000001 /* SlapRFApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlapRFApp.swift; sourceTree = "<group>"; };
 		A20000020000000000000002 /* SlapRFViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlapRFViewController.swift; sourceTree = "<group>"; };
 		A20000030000000000000003 /* SlapRFBleShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlapRFBleShim.swift; sourceTree = "<group>"; };
+		A20000080000000000000008 /* SlapRFFoundationModelsShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlapRFFoundationModelsShim.swift; sourceTree = "<group>"; };
 		A20000040000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000050000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000060000000000000006 /* SlapRF-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "SlapRF-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -40,6 +42,7 @@
 				A20000010000000000000001 /* SlapRFApp.swift */,
 				A20000020000000000000002 /* SlapRFViewController.swift */,
 				A20000030000000000000003 /* SlapRFBleShim.swift */,
+				A20000080000000000000008 /* SlapRFFoundationModelsShim.swift */,
 				A20000060000000000000006 /* SlapRF-Bridging-Header.h */,
 				A20000040000000000000004 /* Assets.xcassets */,
 				A20000050000000000000005 /* Info.plist */,
@@ -146,6 +149,7 @@
 				A10000010000000000000001 /* SlapRFApp.swift in Sources */,
 				A10000020000000000000002 /* SlapRFViewController.swift in Sources */,
 				A10000030000000000000003 /* SlapRFBleShim.swift in Sources */,
+				A10000050000000000000005 /* SlapRFFoundationModelsShim.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -206,6 +210,8 @@
 					"-framework",
 					AudioToolbox,
 					"-framework",
+					Speech,
+					"-framework",
 					UniformTypeIdentifiers,
 					"-framework",
 					Security,
@@ -243,6 +249,8 @@
 					AVFoundation,
 					"-framework",
 					AudioToolbox,
+					"-framework",
+					Speech,
 					"-framework",
 					UniformTypeIdentifiers,
 					"-framework",

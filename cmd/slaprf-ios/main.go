@@ -175,15 +175,16 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 	}
 
 	pSrv := portable.NewServer(portable.Config{
-		Version:         ver,
-		StaticFS:        siteFS,
-		DBPath:          dbPath,
-		DisableTeacher:  true,
-		DisableUSB:      true,
-		LogPath:         logPath,
-		AllowLANOrigins: true,
-		BLEListPorts:    iosListBLEPorts,
-		BLEOpenPort:     iosOpenBLEPort,
+		Version:          ver,
+		StaticFS:         siteFS,
+		DBPath:           dbPath,
+		DisableTeacher:   true,
+		DisableUSB:       true,
+		LogPath:          logPath,
+		AllowLANOrigins:  true,
+		BLEListPorts:     iosListBLEPorts,
+		BLEOpenPort:      iosOpenBLEPort,
+		NativeAIProvider: newIOSNativeAIProvider(),
 	})
 	log.SetFlags(0)
 	log.SetOutput(pSrv.AppLog().StdLogger().Writer())

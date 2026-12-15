@@ -55,14 +55,45 @@ The user is speaking or typing to you from inside the open application window an
 10. Keep your spoken/written confirmation natural and concise (1 to 2 short conversational sentences) because the user hears your reply aloud and sees the live UI right in front of them.
 `
 
-// AIProviderID identifies a supported local CLI AI provider.
+// AIProviderID identifies a supported local CLI or built-in on-device AI provider.
 type AIProviderID string
 
 const (
 	AIProviderAntigravity AIProviderID = "antigravity"
 	AIProviderClaude      AIProviderID = "claude"
 	AIProviderCodex       AIProviderID = "codex"
+	AIProviderApple       AIProviderID = "apple"
 )
+
+// NativeAIStatus describes the runtime availability of an in-process on-device AI provider (such as Apple FoundationModels).
+type NativeAIStatus struct {
+	Installed bool            `json:"installed"`
+	Available bool            `json:"available"`
+	Variant   string          `json:"variant,omitempty"`
+	Detail    string          `json:"detail,omitempty"`
+	Models    []AIModelOption `json:"models,omitempty"`
+	Efforts   []string        `json:"efforts,omitempty"`
+}
+
+// NativeAIChatRequest carries a single user turn to an in-process NativeAIProvider.
+type NativeAIChatRequest struct {
+	Prompt            string             `json:"prompt"`
+	RawUserPrompt     string             `json:"rawUserPrompt"`
+	SystemGuide       string             `json:"systemGuide"`
+	UIContext         *api.UIViewContext `json:"uiContext,omitempty"`
+	Model             string             `json:"model,omitempty"`
+	Effort            string             `json:"effort,omitempty"`
+	ConversationID    string             `json:"conversationId,omitempty"`
+	ResetConversation bool               `json:"resetConversation,omitempty"`
+}
+
+// NativeAIProvider plugs an in-process OS language model (e.g. iOS/iPadOS 26+ FoundationModels) into SlapRF's AI Assistant.
+type NativeAIProvider interface {
+	Status() NativeAIStatus
+	Prewarm()
+	ResetConversation()
+	StreamChat(ctx context.Context, req NativeAIChatRequest, emit func(evType, convID, tool string, args any, text, errMsg string, durMs int64))
+}
 
 // AIModelOption describes a selectable LLM model for a detected provider.
 type AIModelOption struct {
@@ -170,6 +201,7 @@ type aiAssistantManager struct {
 	appLog            *applog.Logger
 	cmdBuilder        aiCommandBuilder
 	disableHostProbes bool
+	nativeProvider    NativeAIProvider
 
 	mu                   sync.Mutex
 	cfg                  AIAssistantConfig
@@ -188,28 +220,40 @@ type aiAssistantManager struct {
 }
 
 func newAIAssistantManager(store *storage.BoltStore, appLog *applog.Logger) *aiAssistantManager {
-	return newAIAssistantManagerWithOptions(store, appLog, false)
+	return newAIAssistantManagerWithOptions(store, appLog, false, nil)
 }
 
-func newAIAssistantManagerWithOptions(store *storage.BoltStore, appLog *applog.Logger, disableHostProbes bool) *aiAssistantManager {
+func newAIAssistantManagerWithOptions(store *storage.BoltStore, appLog *applog.Logger, disableHostProbes bool, nativeProvider ...NativeAIProvider) *aiAssistantManager {
+	var native NativeAIProvider
+	if len(nativeProvider) > 0 {
+		native = nativeProvider[0]
+	}
 	m := &aiAssistantManager{
 		store:             store,
 		appLog:            appLog,
 		cmdBuilder:        defaultAICommandBuilder,
 		disableHostProbes: disableHostProbes,
+		nativeProvider:    native,
 		convByProvider:    make(map[AIProviderID]string),
 		lastLoginProbeAt:  time.Now(),
 		useWarmWorkers:    !disableHostProbes,
 		warmStreams:       make(map[AIProviderID]*warmStreamWorker),
 	}
-	if disableHostProbes {
+	if disableHostProbes && native == nil {
 		m.providers = []AIProviderInfo{
 			{ID: AIProviderAntigravity, Name: "Antigravity", BinaryName: "agy", Installed: false, Detail: "Disabled in hermetic test mode."},
 			{ID: AIProviderClaude, Name: "Claude Code", BinaryName: "claude", Installed: false, Detail: "Disabled in hermetic test mode."},
 			{ID: AIProviderCodex, Name: "OpenAI Codex", BinaryName: "codex", Installed: false, Detail: "Disabled in hermetic test mode."},
 		}
 	} else {
-		m.providers = discoverHostAIProviders()
+		var provs []AIProviderInfo
+		if !disableHostProbes && isDesktopAIAssistantSupported() {
+			provs = discoverHostAIProviders()
+		}
+		if native != nil {
+			provs = append(provs, buildNativeAppleProviderInfo(native.Status()))
+		}
+		m.providers = provs
 	}
 	m.loadConfig()
 	return m
@@ -689,6 +733,45 @@ func defaultClaudeFallbackModels() []AIModelOption {
 	}
 }
 
+func defaultAppleModels() []AIModelOption {
+	return []AIModelOption{
+		{ID: "", Label: "Apple Intelligence (On-Device)", Description: "Runs Apple's on-device FoundationModels Neural Engine LLM privately with zero account login or API key."},
+	}
+}
+
+func buildNativeAppleProviderInfo(st NativeAIStatus) AIProviderInfo {
+	models := st.Models
+	if len(models) == 0 {
+		models = defaultAppleModels()
+	}
+	efforts := st.Efforts
+	if len(efforts) == 0 {
+		efforts = []string{"low", "medium", "high"}
+	}
+	detail := strings.TrimSpace(st.Detail)
+	if detail == "" {
+		if st.Installed && st.Available {
+			detail = "Ready on device — runs privately via Apple FoundationModels with no sign-in required."
+		} else if st.Installed {
+			detail = "Apple Intelligence is not enabled yet in system Settings."
+		} else {
+			detail = "Apple Intelligence (FoundationModels) is not available on this device."
+		}
+	}
+	return AIProviderInfo{
+		ID:         AIProviderApple,
+		Name:       "Apple Intelligence",
+		BinaryName: "FoundationModels",
+		Installed:  st.Installed,
+		LoggedIn:   st.Installed && st.Available,
+		Account:    "On-Device",
+		Version:    strings.TrimSpace(st.Variant),
+		Detail:     detail,
+		Models:     models,
+		Efforts:    efforts,
+	}
+}
+
 func stripEffortSuffix(modelID, label string) (string, string) {
 	for _, suf := range []struct {
 		idSuf    string
@@ -919,6 +1002,8 @@ func normalizeAIProvider(raw AIProviderID) AIProviderID {
 		return AIProviderClaude
 	case "codex", "codex-cli", "chatgpt", "openai":
 		return AIProviderCodex
+	case "apple", "apple-intelligence", "apple_intelligence", "foundation-models", "foundationmodels":
+		return AIProviderApple
 	default:
 		return AIProviderAntigravity
 	}
@@ -931,8 +1016,14 @@ func normalizeAIEffortForProvider(provider AIProviderID, raw string) string {
 	case "high":
 		return "high"
 	case "xhigh":
+		if provider == AIProviderApple {
+			return "high"
+		}
 		return "xhigh"
 	case "max":
+		if provider == AIProviderApple {
+			return "high"
+		}
 		if provider == AIProviderClaude || provider == AIProviderCodex {
 			return "max"
 		}
@@ -950,7 +1041,7 @@ func ensureProviderSettingsMap(cfg *AIAssistantConfig) {
 	if cfg.ProviderSettings == nil {
 		cfg.ProviderSettings = make(map[AIProviderID]AIProviderSettings)
 	}
-	for _, pid := range []AIProviderID{AIProviderAntigravity, AIProviderClaude, AIProviderCodex} {
+	for _, pid := range []AIProviderID{AIProviderAntigravity, AIProviderClaude, AIProviderCodex, AIProviderApple} {
 		ps, ok := cfg.ProviderSettings[pid]
 		if !ok {
 			if pid == cfg.Provider && (cfg.Model != "" || cfg.Effort != "") {
@@ -1086,9 +1177,15 @@ func refreshInstalledProviderLogins(existing []AIProviderInfo) []AIProviderInfo 
 	return out
 }
 
+func (m *aiAssistantManager) isSupported() bool {
+	if m != nil && m.nativeProvider != nil {
+		return true
+	}
+	return isDesktopAIAssistantSupported()
+}
+
 func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
-	supported := isDesktopAIAssistantSupported()
-	if !supported {
+	if !m.isSupported() {
 		return AIAssistantStatus{
 			Supported: false,
 			Available: false,
@@ -1097,21 +1194,45 @@ func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
 		}
 	}
 	var refreshed []AIProviderInfo
-	if !m.disableHostProbes {
+	if !m.disableHostProbes && isDesktopAIAssistantSupported() {
 		if refreshBinaries {
 			refreshed = discoverHostAIProviders()
+			if m.nativeProvider != nil {
+				refreshed = append(refreshed, buildNativeAppleProviderInfo(m.nativeProvider.Status()))
+			}
 		} else {
 			m.mu.Lock()
 			needLoginProbe := time.Since(m.lastLoginProbeAt) >= 2500*time.Millisecond
 			var existing []AIProviderInfo
 			if needLoginProbe {
-				existing = make([]AIProviderInfo, len(m.providers))
-				copy(existing, m.providers)
+				for _, p := range m.providers {
+					if p.ID != AIProviderApple {
+						existing = append(existing, p)
+					}
+				}
 			}
 			m.mu.Unlock()
 			if needLoginProbe {
 				refreshed = refreshInstalledProviderLogins(existing)
+				if m.nativeProvider != nil {
+					refreshed = append(refreshed, buildNativeAppleProviderInfo(m.nativeProvider.Status()))
+				}
 			}
+		}
+	} else if m.nativeProvider != nil {
+		m.mu.Lock()
+		needNativeProbe := refreshBinaries || time.Since(m.lastLoginProbeAt) >= 2500*time.Millisecond
+		var nonApple []AIProviderInfo
+		if needNativeProbe {
+			for _, p := range m.providers {
+				if p.ID != AIProviderApple {
+					nonApple = append(nonApple, p)
+				}
+			}
+		}
+		m.mu.Unlock()
+		if needNativeProbe {
+			refreshed = append(nonApple, buildNativeAppleProviderInfo(m.nativeProvider.Status()))
 		}
 	}
 	m.mu.Lock()
@@ -1139,6 +1260,9 @@ func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
 			case AIProviderCodex:
 				cp.Models = defaultCodexModels()
 				cp.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+			case AIProviderApple:
+				cp.Models = defaultAppleModels()
+				cp.Efforts = []string{"low", "medium", "high"}
 			default:
 				cp.Models = defaultGeminiModels()
 				cp.Efforts = []string{"low", "medium", "high", "xhigh"}
@@ -1226,9 +1350,13 @@ func (m *aiAssistantManager) resetConversation() {
 	cancel := m.activeCancel
 	m.activeCancel = nil
 	m.convByProvider = make(map[AIProviderID]string)
+	native := m.nativeProvider
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if native != nil {
+		native.ResetConversation()
 	}
 	m.closeAllWarmWorkers()
 }
@@ -1621,9 +1749,25 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if !ok || !provInfo.Installed || !provInfo.LoggedIn || provInfo.BinaryPath == "" {
+	isNativeApple := providerID == AIProviderApple && s.aiMgr.nativeProvider != nil
+	if isNativeApple && ok && (!provInfo.Installed || !provInfo.LoggedIn) {
+		fresh := buildNativeAppleProviderInfo(s.aiMgr.nativeProvider.Status())
+		for i := range s.aiMgr.providers {
+			if s.aiMgr.providers[i].ID == AIProviderApple {
+				s.aiMgr.providers[i] = fresh
+			}
+		}
+		provInfo = fresh
+	}
+	if !ok || !provInfo.Installed || !provInfo.LoggedIn || (!isNativeApple && provInfo.BinaryPath == "") {
 		s.aiMgr.mu.Unlock()
 		msg := fmt.Sprintf("%s CLI (%s) is not installed or not signed in on this machine", provInfo.Name, provInfo.BinaryName)
+		if isNativeApple {
+			msg = provInfo.Detail
+			if msg == "" {
+				msg = "Apple Intelligence (FoundationModels) is not available on this device"
+			}
+		}
 		writeJSONNoStore(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": msg,
 		})
@@ -1636,6 +1780,7 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	fallbackModel := strings.TrimSpace(ps.FallbackModel)
 	speakReplies := s.aiMgr.cfg.SpeakReplies
 	prevConvID := s.aiMgr.convByProvider[providerID]
+	nativeProv := s.aiMgr.nativeProvider
 	runCtx, runCancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	s.aiMgr.activeCancel = runCancel
 	s.aiMgr.busy = true
@@ -1646,9 +1791,12 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		prewarmEdgeTTSSocketAsync()
 	}
 
+	var uiCtxPtr *api.UIViewContext
 	effectivePrompt := prompt
 	if s.apiSrv != nil {
 		if uiCtx, hasCtx := s.apiSrv.UIViewContextSnapshot(); hasCtx {
+			cp := uiCtx
+			uiCtxPtr = &cp
 			if ctxHeader := formatUIContextPromptHeader(uiCtx); ctxHeader != "" {
 				effectivePrompt = ctxHeader + "\n\nUser request: " + prompt
 			}
@@ -1663,10 +1811,14 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		s.aiMgr.mu.Unlock()
 	}()
 
-	workDir, wdErr := s.aiMgr.ensureIsolatedWorkDir()
-	if wdErr != nil {
-		writeJSONNoStore(w, http.StatusInternalServerError, map[string]any{"error": wdErr.Error()})
-		return
+	var workDir string
+	if !isNativeApple {
+		var wdErr error
+		workDir, wdErr = s.aiMgr.ensureIsolatedWorkDir()
+		if wdErr != nil {
+			writeJSONNoStore(w, http.StatusInternalServerError, map[string]any{"error": wdErr.Error()})
+			return
+		}
 	}
 
 	mcpURL := resolveLocalLoopbackMCPURL(r)
@@ -1681,6 +1833,9 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	flusher, _ := w.(http.Flusher)
 	var writeMu sync.Mutex
 	emitSSE := func(ev aiChatSSEEvent) {
+		if ev.ConversationID != "" {
+			s.aiMgr.saveConversationID(providerID, ev.ConversationID)
+		}
 		b, err := json.Marshal(ev)
 		if err != nil {
 			return
@@ -1695,6 +1850,35 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 
 	s.appLog.Infof("[AI] Running prompt via %s (%s): %q (resume=%q)", provInfo.Name, provInfo.BinaryPath, prompt, prevConvID)
 	t0 := time.Now()
+
+	if isNativeApple && nativeProv != nil {
+		nativeProv.StreamChat(runCtx, NativeAIChatRequest{
+			Prompt:            effectivePrompt,
+			RawUserPrompt:     prompt,
+			SystemGuide:       slaprfEmbeddedAgentGuide,
+			UIContext:         uiCtxPtr,
+			Model:             model,
+			Effort:            effort,
+			ConversationID:    prevConvID,
+			ResetConversation: req.ResetConversation,
+		}, func(evType, convID, tool string, args any, text, errMsg string, durMs int64) {
+			ev := aiChatSSEEvent{
+				Type:           evType,
+				Provider:       string(AIProviderApple),
+				ConversationID: convID,
+				Tool:           tool,
+				Args:           args,
+				Text:           text,
+				Error:          errMsg,
+				DurationMs:     durMs,
+			}
+			if ev.Type == "done" && ev.DurationMs <= 0 {
+				ev.DurationMs = time.Since(t0).Milliseconds()
+			}
+			emitSSE(ev)
+		})
+		return
+	}
 
 	effectivePrompt = sanitizePromptForBinary(provInfo.BinaryPath, effectivePrompt)
 	switch providerID {

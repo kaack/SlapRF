@@ -47,6 +47,7 @@ final class SlapRFAppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         SlapRFBleShim.registerWithGoBridge()
+        SlapRFFoundationModelsShim.registerWithGoBridge()
         SlapRFAudioController.shared.ensureStarted()
         _ = Self.startEmbeddedGoServer()
         return true
@@ -81,6 +82,7 @@ final class SlapRFSceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         SlapRFBleShim.registerWithGoBridge()
+        SlapRFFoundationModelsShim.registerWithGoBridge()
         SlapRFAudioController.shared.ensureStarted()
 
         let serverURL = SlapRFAppDelegate.startEmbeddedGoServer()

@@ -160,10 +160,8 @@ func main() {
 	}
 
 	appBinary := filepath.Join(appDir, "SlapRF")
-	log.Printf("[build-ios] Compiling Swift host shell (SlapRFApp, SlapRFViewController, SlapRFBleShim)...")
-	runCmd(
-		nil,
-		swiftcPath,
+	log.Printf("[build-ios] Compiling Swift host shell (SlapRFApp, SlapRFViewController, SlapRFBleShim, SlapRFFoundationModelsShim)...")
+	swiftArgs := []string{
 		"-swift-version", "5",
 		"-module-name", "SlapRF",
 		"-parse-as-library",
@@ -174,19 +172,24 @@ func main() {
 		filepath.FromSlash("ios/SlapRFApp.swift"),
 		filepath.FromSlash("ios/SlapRFViewController.swift"),
 		filepath.FromSlash("ios/SlapRFBleShim.swift"),
+		filepath.FromSlash("ios/SlapRFFoundationModelsShim.swift"),
 		archiveOut,
 		"-framework", "UIKit",
 		"-framework", "WebKit",
 		"-framework", "CoreBluetooth",
 		"-framework", "AVFoundation",
 		"-framework", "AudioToolbox",
+		"-framework", "Speech",
 		"-framework", "UniformTypeIdentifiers",
 		"-framework", "Foundation",
 		"-framework", "Security",
 		"-framework", "CoreFoundation",
-		"-lresolv",
-		"-o", appBinary,
-	)
+	}
+	if _, fmErr := os.Stat(filepath.Join(sdkPath, "System", "Library", "Frameworks", "FoundationModels.framework")); fmErr == nil {
+		swiftArgs = append(swiftArgs, "-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels")
+	}
+	swiftArgs = append(swiftArgs, "-lresolv", "-o", appBinary)
+	runCmd(nil, swiftcPath, swiftArgs...)
 	_ = os.Chmod(appBinary, 0o755)
 
 	// 4. Render opaque AppIcons & Info.plist

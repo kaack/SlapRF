@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Speech
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -387,6 +388,11 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
     private var webView: WKWebView!
     private var isDarkTheme = true
     private var lastPushedKbCssPx: CGFloat = -1.0
+    private let speechRecEngine = AVAudioEngine()
+    private var speechRecRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var speechRecTask: SFSpeechRecognitionTask?
+    private var speechRecSessionID: Int = 0
+    private var speechSilenceTimer: Timer?
 
     init(serverURL: String) {
         self.serverURL = serverURL
@@ -625,6 +631,20 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             let base64 = (body["base64Data"] as? String) ?? ""
             exportBase64File(filename: filename, base64Data: base64)
 
+        case "startSpeechRec":
+            let sid = (body["sid"] as? NSNumber)?.intValue ?? 0
+            let lang = (body["lang"] as? String) ?? "en-US"
+            let continuous = (body["continuous"] as? Bool) ?? false
+            startNativeSpeechRecognition(sid: sid, lang: lang, continuous: continuous)
+
+        case "stopSpeechRec":
+            let sid = (body["sid"] as? NSNumber)?.intValue ?? 0
+            stopNativeSpeechRecognition(sid: sid, abort: false)
+
+        case "abortSpeechRec":
+            let sid = (body["sid"] as? NSNumber)?.intValue ?? 0
+            stopNativeSpeechRecognition(sid: sid, abort: true)
+
         default:
             break
         }
@@ -653,6 +673,239 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             pop.permittedArrowDirections = []
         }
         present(picker, animated: true)
+    }
+
+    // MARK: - Native SFSpeechRecognizer Polyfill for WKWebView Voice Orb
+
+    private func emitSpeechRecJSEvent(sid: Int, payload: [String: Any]) {
+        guard sid > 0,
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let jsonStr = String(data: data, encoding: .utf8) else {
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(
+                "if(window.__slaprfOnNativeSpeechEvent)window.__slaprfOnNativeSpeechEvent(\(sid),\(jsonStr));",
+                completionHandler: nil
+            )
+        }
+    }
+
+    private func startNativeSpeechRecognition(sid: Int, lang: String, continuous: Bool) {
+        guard sid > 0 else { return }
+        teardownNativeSpeechRecognition(restorePlaybackCategory: false)
+        speechRecSessionID = sid
+
+        SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
+            DispatchQueue.main.async {
+                guard let self = self, self.speechRecSessionID == sid else { return }
+                guard authStatus == .authorized else {
+                    self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "not-allowed"])
+                    self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+                    self.speechRecSessionID = 0
+                    return
+                }
+                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+                    DispatchQueue.main.async {
+                        guard let self = self, self.speechRecSessionID == sid else { return }
+                        guard granted else {
+                            self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+                            self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+                            self.speechRecSessionID = 0
+                            return
+                        }
+                        self.beginAuthorizedSpeechRecognition(sid: sid, lang: lang, continuous: continuous)
+                    }
+                }
+            }
+        }
+    }
+
+    private func beginAuthorizedSpeechRecognition(sid: Int, lang: String, continuous: Bool) {
+        let locale = Locale(identifier: lang.isEmpty ? "en-US" : lang)
+        guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+              recognizer.isAvailable else {
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "service-not-allowed"])
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+            speechRecSessionID = 0
+            return
+        }
+
+        let audioSession = AVAudioSession.sharedInstance()
+        do {
+            try audioSession.setCategory(
+                .playAndRecord,
+                mode: .measurement,
+                options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP, .mixWithOthers]
+            )
+            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+            speechRecSessionID = 0
+            restorePlaybackAudioCategory()
+            return
+        }
+
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition {
+            req.requiresOnDeviceRecognition = true
+        }
+        self.speechRecRequest = req
+
+        let inputNode = speechRecEngine.inputNode
+        inputNode.removeTap(onBus: 0)
+        let format = inputNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0 && format.channelCount > 0 else {
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+            teardownNativeSpeechRecognition(restorePlaybackCategory: true)
+            return
+        }
+
+        var lastLevelPushTime: CFAbsoluteTime = 0
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak req] buffer, _ in
+            req?.append(buffer)
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastLevelPushTime >= 0.05,
+               let chData = buffer.floatChannelData?[0] {
+                let n = Int(buffer.frameLength)
+                if n > 0 {
+                    var sumSq: Float = 0
+                    let step = max(1, n / 128)
+                    var count = 0
+                    var i = 0
+                    while i < n {
+                        let s = chData[i]
+                        sumSq += s * s
+                        count += 1
+                        i += step
+                    }
+                    let rms = sqrt(sumSq / Float(max(1, count)))
+                    let level = min(1.0, pow(Double(rms) * 5.2, 0.78))
+                    lastLevelPushTime = now
+                    DispatchQueue.main.async { [weak self] in
+                        self?.webView?.evaluateJavaScript(
+                            String(format: "window.__slaprfNativeMicLevel=%.3f;", level),
+                            completionHandler: nil
+                        )
+                    }
+                }
+            }
+        }
+
+        var latestTranscript = ""
+        self.speechRecTask = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.speechRecSessionID == sid else { return }
+                if let result = result {
+                    let text = result.bestTranscription.formattedString
+                    latestTranscript = text
+                    let isFinal = result.isFinal
+                    self.emitSpeechRecJSEvent(sid: sid, payload: [
+                        "type": "result",
+                        "transcript": text,
+                        "isFinal": isFinal,
+                    ])
+                    if isFinal {
+                        self.finishNativeSpeechSession(sid: sid)
+                        return
+                    }
+                    if !continuous && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        self.speechSilenceTimer?.invalidate()
+                        self.speechSilenceTimer = Timer.scheduledTimer(withTimeInterval: 1.35, repeats: false) { [weak self] _ in
+                            guard let self = self, self.speechRecSessionID == sid else { return }
+                            if !latestTranscript.isEmpty {
+                                self.emitSpeechRecJSEvent(sid: sid, payload: [
+                                    "type": "result",
+                                    "transcript": latestTranscript,
+                                    "isFinal": true,
+                                ])
+                            }
+                            self.finishNativeSpeechSession(sid: sid)
+                        }
+                    }
+                }
+                if error != nil {
+                    if latestTranscript.isEmpty {
+                        self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "no-speech"])
+                    } else {
+                        self.emitSpeechRecJSEvent(sid: sid, payload: [
+                            "type": "result",
+                            "transcript": latestTranscript,
+                            "isFinal": true,
+                        ])
+                    }
+                    self.finishNativeSpeechSession(sid: sid)
+                }
+            }
+        }
+
+        do {
+            speechRecEngine.prepare()
+            try speechRecEngine.start()
+        } catch {
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+            finishNativeSpeechSession(sid: sid)
+        }
+    }
+
+    private func stopNativeSpeechRecognition(sid: Int, abort: Bool) {
+        guard speechRecSessionID == sid || sid == 0 else { return }
+        let activeSid = speechRecSessionID
+        if abort {
+            teardownNativeSpeechRecognition(restorePlaybackCategory: true)
+            if activeSid > 0 {
+                emitSpeechRecJSEvent(sid: activeSid, payload: ["type": "end"])
+            }
+            return
+        }
+        speechSilenceTimer?.invalidate()
+        speechSilenceTimer = nil
+        if speechRecEngine.isRunning {
+            speechRecEngine.stop()
+            speechRecEngine.inputNode.removeTap(onBus: 0)
+        }
+        speechRecRequest?.endAudio()
+        // Safety fallback if recognitionTask doesn't emit isFinal within 450ms after endAudio()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self = self, self.speechRecSessionID == activeSid, activeSid > 0 else { return }
+            self.finishNativeSpeechSession(sid: activeSid)
+        }
+    }
+
+    private func finishNativeSpeechSession(sid: Int) {
+        guard speechRecSessionID == sid else { return }
+        teardownNativeSpeechRecognition(restorePlaybackCategory: true)
+        emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+    }
+
+    private func teardownNativeSpeechRecognition(restorePlaybackCategory: Bool) {
+        speechSilenceTimer?.invalidate()
+        speechSilenceTimer = nil
+        speechRecSessionID = 0
+        if speechRecEngine.isRunning {
+            speechRecEngine.stop()
+        }
+        speechRecEngine.inputNode.removeTap(onBus: 0)
+        speechRecRequest?.endAudio()
+        speechRecRequest = nil
+        speechRecTask?.cancel()
+        speechRecTask = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript("window.__slaprfNativeMicLevel=0;", completionHandler: nil)
+        }
+        if restorePlaybackCategory {
+            restorePlaybackAudioCategory()
+        }
+    }
+
+    private func restorePlaybackAudioCategory() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
+        SlapRFAudioController.shared.ensureStarted()
     }
 
     // MARK: - WKUIDelegate (Sync Prompt Bridge + Standard Dialogs + target="_blank")
@@ -723,6 +976,21 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
         present(alert, animated: true)
+    }
+
+    func webView(
+        _: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame _: WKFrameInfo,
+        type _: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        let host = origin.host.lowercased()
+        if host == "127.0.0.1" || host == "localhost" {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
     }
 
     func webView(
@@ -852,6 +1120,69 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
       };
       window.SlapRFNative = bridge;
       window.SlapRFAndroid = bridge;
+
+      // Always override WKWebView's built-in SpeechRecognition / webkitSpeechRecognition with native
+      // SFSpeechRecognizer + AVAudioEngine: in iOS Simulator, WebKit's MockAudioCapture SpeechRecognition
+      // immediately emits a synthetic "Test" transcript and fires onend in a tight loop, and on physical
+      // iOS devices WKWebView's sandboxed WebSpeech lacks full on-device SFSpeechRecognizer control.
+      (function installNativeSpeechRecognition() {
+        var nextSpeechSid = 1;
+        var activeSpeechMap = {};
+        window.__slaprfNativeMicLevel = 0;
+        window.__slaprfOnNativeSpeechEvent = function(sid, ev) {
+          var inst = activeSpeechMap[sid];
+          if (!inst || !ev) return;
+          if (ev.type === "result") {
+            if (typeof inst.onresult === "function") {
+              var alt = { transcript: String(ev.transcript || ""), confidence: 0.95 };
+              var resItem = { 0: alt, length: 1, isFinal: Boolean(ev.isFinal) };
+              inst.onresult({ resultIndex: 0, results: { 0: resItem, length: 1 } });
+            }
+          } else if (ev.type === "error") {
+            if (typeof inst.onerror === "function") {
+              inst.onerror({ error: String(ev.error || "aborted") });
+            }
+          } else if (ev.type === "end") {
+            delete activeSpeechMap[sid];
+            if (inst._sid === sid) {
+              inst._sid = 0;
+            }
+            if (typeof inst.onend === "function") {
+              inst.onend();
+            }
+          }
+        };
+        function NativeSpeechRecognition() {
+          this.lang = "en-US";
+          this.continuous = false;
+          this.interimResults = true;
+          this.maxAlternatives = 1;
+          this.onresult = null;
+          this.onerror = null;
+          this.onend = null;
+          this._sid = 0;
+        }
+        NativeSpeechRecognition.prototype.start = function() {
+          if (this._sid) return;
+          var sid = nextSpeechSid++;
+          this._sid = sid;
+          activeSpeechMap[sid] = this;
+          post({ op: "startSpeechRec", sid: sid, lang: String(this.lang || "en-US"), continuous: Boolean(this.continuous) });
+        };
+        NativeSpeechRecognition.prototype.stop = function() {
+          if (!this._sid) return;
+          post({ op: "stopSpeechRec", sid: this._sid });
+        };
+        NativeSpeechRecognition.prototype.abort = function() {
+          if (!this._sid) return;
+          var sid = this._sid;
+          this._sid = 0;
+          delete activeSpeechMap[sid];
+          post({ op: "abortSpeechRec", sid: sid });
+        };
+        window.SpeechRecognition = NativeSpeechRecognition;
+        window.webkitSpeechRecognition = NativeSpeechRecognition;
+      })();
     })();
     """
 
