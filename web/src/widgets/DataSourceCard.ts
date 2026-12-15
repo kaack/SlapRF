@@ -122,6 +122,8 @@ export class DataSourceCard extends Component {
   private connectError = "";
   private mixedContentDirectUrl = "";
   private noticeReason: "none" | "real-hardware" = "none";
+  private serverCardMobileExpanded = false;
+  private remoteDisplaysMobileExpanded = false;
   private lastSig = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
@@ -336,6 +338,28 @@ export class DataSourceCard extends Component {
       case "disconnect-remote-backend":
         disconnectFromBackend();
         break;
+      case "toggle-server-card-mobile": {
+        if (target?.closest(".settings-intro-more, .settings-intro-less")) return;
+        this.serverCardMobileExpanded = !this.serverCardMobileExpanded;
+        const card = this.el.querySelector<HTMLElement>('[data-backend-server-card="connected"]');
+        const chev = this.el.querySelector<HTMLButtonElement>(
+          'button[data-action="toggle-server-card-mobile"]'
+        );
+        if (card) card.classList.toggle("is-mobile-expanded", this.serverCardMobileExpanded);
+        if (chev) chev.setAttribute("aria-expanded", String(this.serverCardMobileExpanded));
+        break;
+      }
+      case "toggle-remote-displays-mobile": {
+        if (target?.closest(".settings-intro-more, .settings-intro-less")) return;
+        this.remoteDisplaysMobileExpanded = !this.remoteDisplaysMobileExpanded;
+        const card = this.el.querySelector<HTMLElement>("[data-remote-displays-card]");
+        const chev = this.el.querySelector<HTMLButtonElement>(
+          'button[data-action="toggle-remote-displays-mobile"]'
+        );
+        if (card) card.classList.toggle("is-mobile-expanded", this.remoteDisplaysMobileExpanded);
+        if (chev) chev.setAttribute("aria-expanded", String(this.remoteDisplaysMobileExpanded));
+        break;
+      }
     }
   };
 
@@ -605,11 +629,24 @@ export class DataSourceCard extends Component {
     const remoteDisplaysCardHtml =
       isDirectServerOrigin && lanUrls.length > 0
         ? `
-      <div class="card" data-remote-displays-card>
-        <div class="option-title">Remote displays</div>
-        <div class="option-sub">Open this address on another phone, tablet, or TV on the same Wi-Fi network to view live laps and standings.</div>
-        <div class="ds-lan-urls">
-          ${lanUrls.map((u) => `<code class="ai-key-url">${esc(u)}</code>`).join("")}
+      <div class="card mobile-collapsible-card${this.remoteDisplaysMobileExpanded ? " is-mobile-expanded" : ""}" data-remote-displays-card>
+        <div class="mobile-card-head" data-action="toggle-remote-displays-mobile">
+          <div>
+            <div class="option-title">Remote displays</div>
+            <div class="option-sub">Open this address on another phone, tablet, or TV on the same Wi-Fi network to view live laps and standings.</div>
+          </div>
+          <button
+            type="button"
+            class="mobile-card-chevron"
+            data-action="toggle-remote-displays-mobile"
+            aria-expanded="${this.remoteDisplaysMobileExpanded ? "true" : "false"}"
+            aria-label="Toggle Remote displays URLs"
+          >${icons.chevronDown(16)}</button>
+        </div>
+        <div class="mobile-card-body">
+          <div class="ds-lan-urls">
+            ${lanUrls.map((u) => `<code class="ai-key-url">${esc(u)}</code>`).join("")}
+          </div>
         </div>
       </div>`
         : "";
@@ -617,14 +654,21 @@ export class DataSourceCard extends Component {
     const dbPathLabel = cachedBackendStorageStatus?.dbPath || "slaprf.db";
     const directServerCardHtml = isDirectServerOrigin
       ? `
-      <div class="card" data-backend-server-card="connected">
-        <div class="mcp-provider-box-head">
-          <div class="mcp-provider-box-top">
-            <div class="mcp-provider-box-heading">
-              <span class="option-title">SlapRF Server</span>
-              <span class="badge badge-good">Connected</span>
-            </div>
+      <div class="card mobile-collapsible-card${this.serverCardMobileExpanded ? " is-mobile-expanded" : ""}" data-backend-server-card="connected">
+        <div class="mobile-card-head" data-action="toggle-server-card-mobile">
+          <div class="mcp-provider-box-heading">
+            <span class="option-title">SlapRF Server</span>
+            <span class="badge badge-good">Connected</span>
           </div>
+          <button
+            type="button"
+            class="mobile-card-chevron"
+            data-action="toggle-server-card-mobile"
+            aria-expanded="${this.serverCardMobileExpanded ? "true" : "false"}"
+            aria-label="Toggle SlapRF Server details"
+          >${icons.chevronDown(16)}</button>
+        </div>
+        <div class="mobile-card-body">
           <dl class="ds-server-meta">
             <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono" data-ds-db-path>${esc(dbPathLabel)}</dd></div>
             <div class="ds-server-meta-row"><dt>Version</dt><dd class="mono">${esc(versionLabel)}</dd></div>
