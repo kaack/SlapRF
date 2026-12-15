@@ -4205,7 +4205,8 @@ html[data-theme="light"] .ai-chat-send-btn {
   .option-row:has(> .switch),
   .option-row:has(> .option-actions > .switch:only-child),
   .option-row:has(> .option-actions > .btn:only-child),
-  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) {
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]),
+  .option-row:has(> .option-actions > .segmented:only-child) {
     flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
@@ -4214,13 +4215,15 @@ html[data-theme="light"] .ai-chat-send-btn {
   .option-row:has(> .switch) > :first-child,
   .option-row:has(> .option-actions > .switch:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:only-child) > :first-child,
-  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child {
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child,
+  .option-row:has(> .option-actions > .segmented:only-child) > :first-child {
     min-width: 0;
     flex: 1 1 auto;
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:only-child) > .option-actions,
-  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions {
+  .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions,
+  .option-row:has(> .option-actions > .segmented:only-child) > .option-actions {
     flex: 0 0 auto;
     width: auto;
     justify-content: flex-end;
@@ -4229,6 +4232,9 @@ html[data-theme="light"] .ai-chat-send-btn {
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions {
     margin-top: 9px;
+  }
+  .option-row:has(> .option-actions > .segmented:only-child) > .option-actions {
+    margin-top: 3px;
   }
   .option-sub.has-sub-collapse:not(.is-expanded) .option-sub-full {
     display: none;
