@@ -592,7 +592,37 @@ export class DataSourceCard extends Component {
         </div>`;
     }
 
-    const serverCardHtml = `
+    const directServerCardHtml = isDirectServerOrigin
+      ? `
+      <div class="card" data-backend-server-card="connected">
+        <div class="mcp-provider-box-head">
+          <div class="mcp-provider-box-top">
+            <div class="mcp-provider-box-heading">
+              <span class="option-title">SlapRF Server${caps.hostname ? ` · ${esc(caps.hostname)}` : ""}</span>
+              <span class="badge badge-good">Connected</span>
+            </div>
+          </div>
+          <div class="option-sub mono">
+            ${esc(caps.backendBaseUrl || window.location.origin)} · ${esc(versionLabel)} · bbolt (slaprf.db)
+          </div>
+          ${
+            !androidApp && caps.lanIPs.length > 0
+              ? `<div class="option-sub">LAN multi-display URLs: ${caps.lanIPs
+                  .map((ip) => `<span class="mono">http://${esc(ip)}:8090</span>`)
+                  .join(", ")}</div>`
+              : androidApp && androidLan?.enabled && androidLan.urls.length > 0
+                ? `<div class="option-sub">LAN multi-display URLs: ${androidLan.urls
+                    .map((u) => `<span class="mono">${esc(u)}</span>`)
+                    .join(", ")}</div>`
+                : ""
+          }
+        </div>
+      </div>`
+      : "";
+
+    const serverCardHtml = isDirectServerOrigin
+      ? directServerCardHtml
+      : `
       <div class="card" data-backend-server-card="${caps.portable ? "connected" : effectiveMode}">
         <div class="option-row">
           <div>
@@ -605,11 +635,7 @@ export class DataSourceCard extends Component {
                 type="button"
                 class="${effectiveMode === "demo" ? "is-active" : ""}"
                 data-backend-mode="demo"
-                ${
-                  isDirectServerOrigin
-                    ? 'disabled title="Hosted directly by the local SlapRF Server — use Simulation active below to run simulated races"'
-                    : 'title="Run standalone in the browser with no backend server"'
-                }
+                title="Run standalone in the browser with no backend server"
               >Demo</button>
               <button
                 type="button"
@@ -831,49 +857,44 @@ export class MultiGPSettingsCard extends Component {
     const eyeLabel = this.revealKey ? "Hide API key" : "Reveal API key";
 
     this.el.innerHTML = `
-      <div class="card card-flush">
-        <div class="card-body">
-          <div class="option-row mgp-key-row">
-            <div class="mgp-key-info">
-              <div class="option-title">Chapter API key</div>
-              <div class="option-sub">${badgeText}</div>
-              ${this.statusMsg ? `<div class="option-sub" style="margin-top:6px;color:var(--text)">${esc(this.statusMsg)}</div>` : ""}
-              ${this.errorMsg ? `<div class="storage-status-error" style="margin-top:6px">${esc(this.errorMsg)}</div>` : ""}
-            </div>
-            <form class="option-actions mgp-key-actions" data-non-credential-form autocomplete="off">
-              <div class="flasher-pass-wrap">
-                <input
-                  type="${this.revealKey ? "text" : "password"}"
-                  name="mgp-api-key"
-                  class="input flasher-pass-input mono"
-                  placeholder="Paste Chapter API Key"
-                  value="${esc(prefs.apiKey)}"
-                  autocomplete="off"
-                  spellcheck="false"
-                  data-lpignore="true"
-                  data-1p-ignore="true"
-                  data-bwignore="true"
-                  data-form-type="other"
-                  aria-label="MultiGP Chapter API Key"
-                />
-                <button
-                  type="button"
-                  class="flasher-pass-toggle"
-                  data-action="toggle-reveal"
-                  aria-label="${eyeLabel}"
-                  title="${eyeLabel}"
-                >
-                  ${this.revealKey ? icons.eyeOff(15) : icons.eye(15)}
-                </button>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
-                ${this.busy ? "Verifying…" : "Verify"}
-              </button>
-            </form>
+      <div class="card">
+        <div class="option-row mgp-key-row">
+          <div class="mgp-key-info">
+            <div class="option-title">Chapter API key</div>
+            <div class="option-sub">${badgeText}</div>
+            ${this.statusMsg ? `<div class="option-sub" style="margin-top:6px;color:var(--text)">${esc(this.statusMsg)}</div>` : ""}
+            ${this.errorMsg ? `<div class="storage-status-error" style="margin-top:6px">${esc(this.errorMsg)}</div>` : ""}
           </div>
-        </div>
-        <div class="rules-foot">
-          <p class="note">Used to list chapter races, import pilot rosters, pull ZippyQ rounds, and upload race results.</p>
+          <form class="option-actions mgp-key-actions" data-non-credential-form autocomplete="off">
+            <div class="flasher-pass-wrap">
+              <input
+                type="${this.revealKey ? "text" : "password"}"
+                name="mgp-api-key"
+                class="input flasher-pass-input mono"
+                placeholder="Paste Chapter API Key"
+                value="${esc(prefs.apiKey)}"
+                autocomplete="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                aria-label="MultiGP Chapter API Key"
+              />
+              <button
+                type="button"
+                class="flasher-pass-toggle"
+                data-action="toggle-reveal"
+                aria-label="${eyeLabel}"
+                title="${eyeLabel}"
+              >
+                ${this.revealKey ? icons.eyeOff(15) : icons.eye(15)}
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
+              ${this.busy ? "Verifying…" : "Verify"}
+            </button>
+          </form>
         </div>
       </div>
       <div class="card">

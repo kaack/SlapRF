@@ -183,7 +183,7 @@ const OPTION_SUB_COLLAPSE_MIN_CHARS = 72;
 function enhanceOptionSub(sub: HTMLElement): void {
   if (managedOptionSubs.has(sub) || sub.classList.contains("has-sub-collapse")) return;
   if (!sub.closest(".settings")) return;
-  if (sub.querySelector("button, input, select, textarea, a, code.ai-key-url")) return;
+  if (sub.querySelector("button, input, select, textarea, code.ai-key-url")) return;
   const fullText = (sub.textContent ?? "").replace(/\s+/g, " ").trim();
   if (fullText.length < OPTION_SUB_COLLAPSE_MIN_CHARS) return;
 
