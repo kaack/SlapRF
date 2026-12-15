@@ -112,39 +112,101 @@ function providerDisplayTitle(id: AIProviderID): string {
   return "Claude";
 }
 
-function providerBadgeTag(id: AIProviderID): string {
-  if (id === "antigravity") return "Antigravity";
-  if (id === "codex") return "OpenAI Codex";
-  if (id === "apple") return "FoundationModels";
+function providerBadgeTag(prov: Pick<AIProviderInfo, "id" | "authMode">): string {
+  if (prov.authMode === "api_key") {
+    if (prov.id === "antigravity") return "Gemini API";
+    if (prov.id === "codex") return "OpenAI API";
+    return "Claude API";
+  }
+  if (prov.id === "antigravity") return "Antigravity";
+  if (prov.id === "codex") return "OpenAI Codex";
+  if (prov.id === "apple") return "FoundationModels";
   return "Claude Code";
 }
 
-function providerSubtitle(id: AIProviderID): string {
-  if (id === "antigravity") {
+function providerSubtitle(prov: Pick<AIProviderInfo, "id" | "authMode">): string {
+  if (prov.authMode === "api_key") {
+    if (prov.id === "antigravity") {
+      return "Google Gemini API with direct SlapRF MCP tool execution (free tier available via Google AI Studio).";
+    }
+    if (prov.id === "codex") {
+      return "OpenAI API with direct SlapRF MCP tool execution.";
+    }
+    return "Anthropic Messages API with direct SlapRF MCP tool execution.";
+  }
+  if (prov.id === "antigravity") {
     return "Local Gemini models via Antigravity (Hydrogen, Carbon, Neon, and Orchestrator).";
   }
-  if (id === "codex") {
+  if (prov.id === "codex") {
     return "Local OpenAI models via ChatGPT / Codex Desktop (exec --json & multi-turn session resume).";
   }
-  if (id === "apple") {
+  if (prov.id === "apple") {
     return "Built-in on-device Apple Intelligence model running privately via FoundationModels + SlapRF MCP.";
   }
   return "Local Claude models via Claude Desktop / Claude Code (Sonnet, Opus, Haiku, and Fable).";
 }
 
+function apiKeyHelpNote(id: AIProviderID): string {
+  if (id === "antigravity") {
+    return "Stored locally on this device. Create a Gemini API key at aistudio.google.com/apikey.";
+  }
+  if (id === "codex") {
+    return "Stored locally on this device. Create an OpenAI API key at platform.openai.com/api-keys.";
+  }
+  return "Stored locally on this device. Create an Anthropic API key at console.anthropic.com.";
+}
+
+function apiKeyPlaceholder(id: AIProviderID): string {
+  if (id === "antigravity") return "AIza...";
+  if (id === "codex") return "sk-...";
+  return "sk-ant-...";
+}
+
 /**
  * Settings cards for the top-level `Settings -> AI Assistant` section:
- * - Box 1: `AI Assistant` (master enable, active AI chooser when >1 local AI provider is detected, voice replies, and headset output)
- * - Box 2: Selected AI provider box (`Gemini`, `Claude`, or `Codex`) with account status, `Sign in` / `Sign out`, model selector, and reasoning effort.
+ * - Box 1: `AI Assistant` (master enable, active AI chooser when >1 AI provider is available, voice replies, and headset output)
+ * - Box 2: Selected AI provider box (`Gemini`, `Claude`, or `Codex`) with account/API-key status, model selector, and reasoning effort.
  */
 export class AiAssistantSettingsCard extends Component {
   private readonly aiSvc: AiAssistantService;
   private aiSnap: AIAssistantSnapshot;
+  private readonly apiKeyDrafts: Partial<Record<AIProviderID, string>> = {};
 
   constructor(el: HTMLElement, aiSvc: AiAssistantService = sharedAiAssistantService) {
     super(el);
     this.aiSvc = aiSvc;
     this.aiSnap = aiSvc.snapshot;
+
+    this.listen(el, "input", (e) => {
+      const target = e.target as HTMLElement;
+      const keyIn = target.closest<HTMLInputElement>("input[data-ai-provider-apikey-input]");
+      if (keyIn) {
+        const prov = keyIn.dataset.aiProviderApikeyInput;
+        if (isKnownProviderId(prov)) {
+          this.apiKeyDrafts[prov] = keyIn.value;
+          const saveBtn = el.querySelector<HTMLButtonElement>(
+            `button[data-ai-provider-save-key="${prov}"]`
+          );
+          if (saveBtn) {
+            saveBtn.disabled =
+              this.aiSnap.savingApiKeyProvider === prov || keyIn.value.trim().length === 0;
+          }
+        }
+      }
+    });
+
+    this.listen(el, "keydown", (e) => {
+      if ((e as KeyboardEvent).key !== "Enter") return;
+      const target = e.target as HTMLElement;
+      const keyIn = target.closest<HTMLInputElement>("input[data-ai-provider-apikey-input]");
+      if (keyIn) {
+        const prov = keyIn.dataset.aiProviderApikeyInput;
+        if (isKnownProviderId(prov) && keyIn.value.trim().length > 0) {
+          e.preventDefault();
+          void this.submitApiKey(prov, keyIn.value);
+        }
+      }
+    });
 
     this.listen(el, "change", (e) => {
       const target = e.target as HTMLElement;
@@ -222,6 +284,21 @@ export class AiAssistantSettingsCard extends Component {
         return;
       }
 
+      const saveKeyBtn = target.closest<HTMLButtonElement>("button[data-ai-provider-save-key]");
+      if (saveKeyBtn) {
+        const prov = saveKeyBtn.dataset.aiProviderSaveKey;
+        if (isKnownProviderId(prov)) {
+          const inputEl = el.querySelector<HTMLInputElement>(
+            `input[data-ai-provider-apikey-input="${prov}"]`
+          );
+          const rawVal = inputEl?.value ?? this.apiKeyDrafts[prov] ?? "";
+          if (rawVal.trim().length > 0) {
+            void this.submitApiKey(prov, rawVal);
+          }
+        }
+        return;
+      }
+
       const logoutBtn = target.closest<HTMLButtonElement>("button[data-ai-provider-logout]");
       if (logoutBtn) {
         const prov = logoutBtn.dataset.aiProviderLogout;
@@ -264,6 +341,14 @@ export class AiAssistantSettingsCard extends Component {
     this.render();
   }
 
+  private async submitApiKey(prov: AIProviderID, rawValue: string): Promise<void> {
+    const ok = await this.aiSvc.saveProviderApiKey(prov, rawValue);
+    if (ok) {
+      delete this.apiKeyDrafts[prov];
+      this.render();
+    }
+  }
+
   private renderInAppAiCard(): string {
     const snap = this.aiSnap;
     const installedProviders = snap.providers.filter((p) => p.installed);
@@ -272,6 +357,8 @@ export class AiAssistantSettingsCard extends Component {
       return "";
     }
 
+    const isApiKeyMode = installedProviders.some((p) => p.authMode === "api_key");
+    const isEnabled = Boolean(snap.config.enabled);
     const selectedProv =
       installedProviders.find((p) => p.id === snap.config.provider) ??
       loggedInProviders[0] ??
@@ -280,13 +367,17 @@ export class AiAssistantSettingsCard extends Component {
     const connectionStatusLine =
       selectedProv.id === "apple"
         ? `Powered by ${selectedLabel} (On-Device).`
-        : selectedProv.loggedIn
-          ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
-          : `${selectedLabel} is selected, not signed in yet.`;
+        : isApiKeyMode
+          ? selectedProv.loggedIn
+            ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
+            : isEnabled
+              ? `${selectedLabel} is selected — enter an API key below.`
+              : "Toggle on and enter a Gemini, Claude, or OpenAI API key for mobile voice & chat control."
+          : selectedProv.loggedIn
+            ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
+            : `${selectedLabel} is selected, not signed in yet.`;
 
-    const isEnabled = Boolean(snap.config.enabled);
-
-    // Show the backend chooser whenever AI Assistant is enabled and >1 local AI provider is detected
+    // Show the backend chooser whenever AI Assistant is enabled and >1 AI provider is available
     const chooserProviders = installedProviders.length > 1 ? installedProviders : loggedInProviders;
     const multiProviderRow =
       isEnabled && chooserProviders.length > 1
@@ -294,7 +385,11 @@ export class AiAssistantSettingsCard extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Active AI backend</div>
-            <div class="option-sub">Choose which detected local AI provider powers the floating AI Assistant.</div>
+            <div class="option-sub">${
+              isApiKeyMode
+                ? "Choose which cloud AI provider powers the floating AI Assistant."
+                : "Choose which detected local AI provider powers the floating AI Assistant."
+            }</div>
           </div>
           <div class="segmented" role="group" aria-label="Active AI provider">
             ${chooserProviders
@@ -336,13 +431,17 @@ export class AiAssistantSettingsCard extends Component {
           ${this.renderAiAudioSinkRow(snap)}`
       : "";
 
+    const buttonSubHint = isApiKeyMode
+      ? "Show the floating voice-first AI Assistant button."
+      : 'Show the floating voice-first AI Assistant button below Theme (<code class="mono">Ctrl+K</code> to talk).';
+
     return `
       <div class="card mcp-settings-card" data-testid="inapp-ai-settings-section">
         <div class="mcp-inapp-ai-section">
           <div class="option-row">
             <div>
               <div class="option-title">AI Assistant</div>
-              <div class="option-sub">${esc(connectionStatusLine)} Show the floating voice-first AI Assistant button below Theme (<code class="mono">Ctrl+K</code> to talk).</div>
+              <div class="option-sub">${esc(connectionStatusLine)} ${buttonSubHint}</div>
             </div>
             <div class="option-actions mcp-inapp-ai-actions">
               <label class="switch switch-lg">
@@ -403,9 +502,19 @@ export class AiAssistantSettingsCard extends Component {
       : "low";
 
     const isAppleOnDevice = prov.id === "apple";
+    const isApiKeyAuth = prov.authMode === "api_key";
+    const isSavingKey = snap.savingApiKeyProvider === prov.id;
+    const draftKey = this.apiKeyDrafts[prov.id] ?? "";
+
     const statusMetaParts: string[] = [];
     if (isAppleOnDevice) {
       statusMetaParts.push("Ready on device — no sign-in or API key required");
+    } else if (isApiKeyAuth) {
+      if (prov.loggedIn) {
+        statusMetaParts.push(prov.account ? `API key saved (${prov.account})` : "API key saved");
+      } else {
+        statusMetaParts.push("No API key saved yet — paste your key below");
+      }
     } else if (prov.loggedIn) {
       statusMetaParts.push(prov.account ? `Signed in as ${prov.account}` : "Signed in");
     } else {
@@ -415,6 +524,13 @@ export class AiAssistantSettingsCard extends Component {
       statusMetaParts.push(prov.version);
     }
 
+    const signOutLabel = isApiKeyAuth
+      ? isLoggingOut
+        ? "Clearing…"
+        : "Clear key"
+      : isLoggingOut
+        ? "Signing out…"
+        : "Sign out";
     const signOutBtnHtml = isAppleOnDevice
       ? ""
       : `
@@ -424,7 +540,7 @@ export class AiAssistantSettingsCard extends Component {
         data-ai-provider-logout="${esc(prov.id)}"
         data-testid="ai-provider-logout-${esc(prov.id)}"
         ${isLoggingOut ? "disabled" : ""}
-      >${esc(isLoggingOut ? "Signing out…" : "Sign out")}</button>`;
+      >${esc(signOutLabel)}</button>`;
 
     let rightActionsHtml = "";
     if (prov.loggedIn) {
@@ -436,7 +552,7 @@ export class AiAssistantSettingsCard extends Component {
              data-ai-select-provider="${esc(prov.id)}"
              data-testid="ai-provider-use-${esc(prov.id)}"
            >Use ${esc(title)}</button>${signOutBtnHtml}`;
-    } else if (!isAppleOnDevice) {
+    } else if (!isAppleOnDevice && !isApiKeyAuth) {
       rightActionsHtml = `
         <button
           type="button"
@@ -447,15 +563,51 @@ export class AiAssistantSettingsCard extends Component {
         >${esc(isLoggingIn ? `Waiting for ${title} browser sign-in…` : `Sign in with ${title}`)}</button>`;
     }
 
+    const keyPlaceholder =
+      prov.loggedIn && prov.account
+        ? `Saved (${prov.account}) — paste to replace`
+        : apiKeyPlaceholder(prov.id);
+    const apiKeyRowHtml = isApiKeyAuth
+      ? `
+          <div class="option-row" data-testid="ai-provider-apikey-row-${esc(prov.id)}">
+            <div>
+              <div class="option-title">API key</div>
+              <div class="option-sub">${esc(apiKeyHelpNote(prov.id))}</div>
+            </div>
+            <div class="option-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input
+                type="password"
+                class="input input-sm mcp-ai-apikey-input mono"
+                style="min-width:210px"
+                data-ai-provider-apikey-input="${esc(prov.id)}"
+                data-testid="ai-provider-apikey-input-${esc(prov.id)}"
+                aria-label="${esc(title)} API key"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="${esc(keyPlaceholder)}"
+                value="${esc(draftKey)}"
+              />
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                data-ai-provider-save-key="${esc(prov.id)}"
+                data-testid="ai-provider-save-key-${esc(prov.id)}"
+                ${isSavingKey || draftKey.trim().length === 0 ? "disabled" : ""}
+              >${esc(isSavingKey ? "Saving…" : prov.loggedIn ? "Update key" : "Save key")}</button>
+            </div>
+          </div>`
+      : "";
+
     const fallbackOptions =
-      prov.id === "claude"
+      prov.id === "claude" && !isApiKeyAuth
         ? prov.fallbackModels && prov.fallbackModels.length > 0
           ? prov.fallbackModels
           : DEFAULT_CLAUDE_FALLBACKS
         : [];
     const selectedFallback = ps.fallbackModel ?? "";
     const fallbackRowHtml =
-      prov.id === "claude"
+      prov.id === "claude" && !isApiKeyAuth
         ? `
         <div class="option-row">
           <div>
@@ -480,6 +632,20 @@ export class AiAssistantSettingsCard extends Component {
         </div>`
         : "";
 
+    const modelSubText = isApiKeyAuth
+      ? prov.id === "antigravity"
+        ? "Select Gemini 2.5 Flash for fast voice control or Gemini 2.5 Pro for complex tournament brackets."
+        : prov.id === "codex"
+          ? "Select which OpenAI model powers voice and chat commands on your API key."
+          : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."
+      : prov.id === "antigravity"
+        ? "Select Hydrogen for fastest voice control, Carbon for balanced tasks, or Neon / Orchestrator for deep planning."
+        : prov.id === "codex"
+          ? "Select which OpenAI model powers Codex commands, or leave Automatic to follow your Codex default."
+          : prov.id === "apple"
+            ? "Runs Apple's on-device Neural Engine language model privately with direct SlapRF MCP tool execution."
+            : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies.";
+
     return `
       <div
         class="card mcp-settings-card mcp-provider-settings-box ${isActive ? "is-active-provider" : ""}"
@@ -489,9 +655,9 @@ export class AiAssistantSettingsCard extends Component {
           <div class="mcp-status-meta">
             <div class="mcp-provider-box-heading">
               <span class="option-title">${esc(title)}</span>
-              <span class="mcp-ai-bin-tag mono">${esc(providerBadgeTag(prov.id))}</span>
+              <span class="mcp-ai-bin-tag mono">${esc(providerBadgeTag(prov))}</span>
             </div>
-            <div class="note">${esc(providerSubtitle(prov.id))}</div>
+            <div class="note">${esc(providerSubtitle(prov))}</div>
             <div class="mcp-provider-account-line" data-testid="ai-provider-account-${esc(prov.id)}">${esc(statusMetaParts.join(" · "))}</div>
           </div>
           <div class="mcp-status-right option-actions">
@@ -502,18 +668,11 @@ export class AiAssistantSettingsCard extends Component {
         <div class="mcp-setup-divider"></div>
 
         <div class="mcp-inapp-ai-section">
+          ${apiKeyRowHtml}
           <div class="option-row">
             <div>
               <div class="option-title">Model</div>
-              <div class="option-sub">${
-                prov.id === "antigravity"
-                  ? "Select Hydrogen for fastest voice control, Carbon for balanced tasks, or Neon / Orchestrator for deep planning."
-                  : prov.id === "codex"
-                    ? "Select which OpenAI model powers Codex commands, or leave Automatic to follow your Codex default."
-                    : prov.id === "apple"
-                      ? "Runs Apple's on-device Neural Engine language model privately with direct SlapRF MCP tool execution."
-                      : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."
-              }</div>
+              <div class="option-sub">${modelSubText}</div>
             </div>
             <div class="option-actions">
               <select

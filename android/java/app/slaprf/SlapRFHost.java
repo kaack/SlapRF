@@ -30,6 +30,9 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.util.TypedValue;
@@ -44,6 +47,7 @@ import android.view.WindowInsetsAnimation;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -132,6 +136,7 @@ public final class SlapRFHost extends Activity {
     private static final int REQ_POST_NOTIF = 4103;
     private static final int REQ_BLE_PERMS = 4104;
     private static final int REQ_GATECAM_CAMERA = 4105;
+    private static final int REQ_RECORD_AUDIO = 4106;
 
     private static final int DARK_BG = 0xFF0B0C0F;
     private static final int LIGHT_BG = 0xFFF3F5F8;
@@ -152,6 +157,11 @@ public final class SlapRFHost extends Activity {
     private WebChromeClient.CustomViewCallback customVideoCallback;
     private ValueCallback<Uri[]> pendingFileChooser;
     private byte[] pendingSaveBytes;
+    private SpeechRecognizer speechRecognizer;
+    private int activeSpeechSid = 0;
+    private String pendingSpeechLang = "en-US";
+    private boolean pendingSpeechContinuous = true;
+    private PermissionRequest pendingWebAudioPermReq;
     private OnBackInvokedCallback backCallback;
     private volatile long lastMultiTouchMs = 0L;
     private float lastPushedKbCssPx = -1f;
@@ -931,6 +941,34 @@ public final class SlapRFHost extends Activity {
                 }
 
                 @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    if (request == null) {
+                        return;
+                    }
+                    String[] res = request.getResources();
+                    boolean wantsAudio = false;
+                    if (res != null) {
+                        for (String r : res) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                                wantsAudio = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!wantsAudio) {
+                        request.deny();
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        pendingWebAudioPermReq = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                        return;
+                    }
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                }
+
+                @Override
                 public boolean onShowFileChooser(
                         WebView view,
                         ValueCallback<Uri[]> filePathCallback,
@@ -1185,6 +1223,28 @@ public final class SlapRFHost extends Activity {
             if (gateCamDesiredEnabled) {
                 GateCamShim.startCameraIfReady();
             }
+        } else if (requestCode == REQ_RECORD_AUDIO) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            PermissionRequest webReq = pendingWebAudioPermReq;
+            pendingWebAudioPermReq = null;
+            if (webReq != null) {
+                if (granted) {
+                    webReq.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    webReq.deny();
+                }
+            }
+            if (activeSpeechSid != 0) {
+                if (granted) {
+                    startNativeSpeechRecognizerOnUiThread(activeSpeechSid, pendingSpeechLang, pendingSpeechContinuous);
+                } else {
+                    int sid = activeSpeechSid;
+                    activeSpeechSid = 0;
+                    dispatchNativeSpeechEvent(sid, "error", "", false, "not-allowed");
+                    dispatchNativeSpeechEvent(sid, "end", "", false, "");
+                }
+            }
         }
     }
 
@@ -1423,8 +1483,185 @@ public final class SlapRFHost extends Activity {
         }
     }
 
+    private void destroySpeechRecognizerOnUiThread() {
+        activeSpeechSid = 0;
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.cancel();
+            } catch (Exception ignored) {
+            }
+            try {
+                speechRecognizer.destroy();
+            } catch (Exception ignored) {
+            }
+            speechRecognizer = null;
+        }
+        if (webView != null) {
+            webView.evaluateJavascript("window.__slaprfNativeMicLevel=0;", null);
+        }
+    }
+
+    private void dispatchNativeSpeechEvent(int sid, String type, String transcript, boolean isFinal, String errCode) {
+        if (webView == null || sid <= 0) {
+            return;
+        }
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", type);
+            if (transcript != null && !transcript.isEmpty()) {
+                ev.put("transcript", transcript);
+            }
+            if (isFinal) {
+                ev.put("isFinal", true);
+            }
+            if (errCode != null && !errCode.isEmpty()) {
+                ev.put("error", errCode);
+            }
+            final String js = "if(window.__slaprfOnNativeSpeechEvent)window.__slaprfOnNativeSpeechEvent("
+                    + sid + "," + ev.toString() + ");";
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(js, null);
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void startNativeSpeechRecognizerOnUiThread(final int sid, final String lang, final boolean continuous) {
+        destroySpeechRecognizerOnUiThread();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            dispatchNativeSpeechEvent(sid, "error", "", false, "service-not-allowed");
+            dispatchNativeSpeechEvent(sid, "end", "", false, "");
+            return;
+        }
+        activeSpeechSid = sid;
+        try {
+            SpeechRecognizer sr = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer = sr;
+            sr.setRecognitionListener(new RecognitionListener() {
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                }
+
+                @Override
+                public void onBeginningOfSpeech() {
+                }
+
+                @Override
+                public void onRmsChanged(float rmsdB) {
+                    if (activeSpeechSid != sid || webView == null) {
+                        return;
+                    }
+                    float norm = Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f));
+                    webView.evaluateJavascript("window.__slaprfNativeMicLevel=" + norm + ";", null);
+                }
+
+                @Override
+                public void onBufferReceived(byte[] buffer) {
+                }
+
+                @Override
+                public void onEndOfSpeech() {
+                }
+
+                @Override
+                public void onError(int error) {
+                    if (activeSpeechSid != sid) {
+                        return;
+                    }
+                    // When continuous click-to-talk is active and user pauses briefly (NO_MATCH / SPEECH_TIMEOUT), keep listening until stopped
+                    if (continuous && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                        try {
+                            sr.startListening(buildRecognizerIntent(lang));
+                            return;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    String code = "audio-capture";
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        code = "not-allowed";
+                    } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
+                        code = "network";
+                    } else if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        code = "no-speech";
+                    }
+                    activeSpeechSid = 0;
+                    destroySpeechRecognizerOnUiThread();
+                    dispatchNativeSpeechEvent(sid, "error", "", false, code);
+                    dispatchNativeSpeechEvent(sid, "end", "", false, "");
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    if (activeSpeechSid != sid) {
+                        return;
+                    }
+                    String text = extractBestTranscript(results);
+                    if (!text.isEmpty()) {
+                        dispatchNativeSpeechEvent(sid, "result", text, true, "");
+                    }
+                    if (continuous && activeSpeechSid == sid && speechRecognizer == sr) {
+                        try {
+                            sr.startListening(buildRecognizerIntent(lang));
+                            return;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    activeSpeechSid = 0;
+                    destroySpeechRecognizerOnUiThread();
+                    dispatchNativeSpeechEvent(sid, "end", "", false, "");
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    if (activeSpeechSid != sid) {
+                        return;
+                    }
+                    String text = extractBestTranscript(partialResults);
+                    if (!text.isEmpty()) {
+                        dispatchNativeSpeechEvent(sid, "result", text, false, "");
+                    }
+                }
+
+                @Override
+                public void onEvent(int eventType, Bundle params) {
+                }
+            });
+            sr.startListening(buildRecognizerIntent(lang));
+        } catch (Exception e) {
+            activeSpeechSid = 0;
+            destroySpeechRecognizerOnUiThread();
+            dispatchNativeSpeechEvent(sid, "error", "", false, "audio-capture");
+            dispatchNativeSpeechEvent(sid, "end", "", false, "");
+        }
+    }
+
+    private Intent buildRecognizerIntent(String lang) {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        if (lang != null && !lang.trim().isEmpty()) {
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.trim());
+        }
+        return intent;
+    }
+
+    private static String extractBestTranscript(Bundle bundle) {
+        if (bundle == null) {
+            return "";
+        }
+        java.util.ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (matches == null || matches.isEmpty() || matches.get(0) == null) {
+            return "";
+        }
+        return matches.get(0).trim();
+    }
+
     @Override
     protected void onDestroy() {
+        destroySpeechRecognizerOnUiThread();
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             try {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
@@ -1647,6 +1884,46 @@ public final class SlapRFHost extends Activity {
                     create.putExtra(Intent.EXTRA_TITLE, safeName);
                     startActivityForResult(create, REQ_CREATE_DOCUMENT);
                 } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void startSpeechRecognition(final int sid, final String lang, final boolean continuous) {
+            final String safeLang = (lang == null || lang.trim().isEmpty()) ? "en-US" : lang.trim();
+            runOnUiThread(() -> {
+                pendingSpeechLang = safeLang;
+                pendingSpeechContinuous = continuous;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    activeSpeechSid = sid;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                    return;
+                }
+                startNativeSpeechRecognizerOnUiThread(sid, safeLang, continuous);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopSpeechRecognition(final int sid) {
+            runOnUiThread(() -> {
+                if (activeSpeechSid == sid && speechRecognizer != null) {
+                    activeSpeechSid = 0;
+                    try {
+                        speechRecognizer.stopListening();
+                    } catch (Exception ignored) {
+                    }
+                    destroySpeechRecognizerOnUiThread();
+                    dispatchNativeSpeechEvent(sid, "end", "", false, "");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void abortSpeechRecognition(final int sid) {
+            runOnUiThread(() -> {
+                if (activeSpeechSid == sid) {
+                    destroySpeechRecognizerOnUiThread();
                 }
             });
         }

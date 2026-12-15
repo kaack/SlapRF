@@ -45,6 +45,9 @@ export interface SlapRFAndroidBridge {
   saveBase64File(filename: string, mimeType: string, base64Data: string): void;
   getStringPref?(key: string): string;
   setStringPref?(key: string, value: string): void;
+  startSpeechRecognition?(sid: number, lang: string, continuous: boolean): void;
+  stopSpeechRecognition?(sid: number): void;
+  abortSpeechRecognition?(sid: number): void;
 }
 
 interface WebKitMessageHandler {

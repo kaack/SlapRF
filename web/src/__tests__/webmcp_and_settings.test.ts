@@ -2679,4 +2679,225 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       await probeCapabilities();
     }
   });
+
+  it("exposes Bring-Your-Own-API-Key (Gemini, Claude, OpenAI) AI Assistant on mobile hosts while keeping MCP server hidden", async () => {
+    const prevSaved = window.localStorage.getItem("slaprf.backend.url");
+    const winAny = window as unknown as { SlapRFAndroid?: Record<string, unknown> };
+    const prevBridge = winAny.SlapRFAndroid;
+
+    let enabled = false;
+    let activeProvider: "antigravity" | "claude" | "codex" = "antigravity";
+    const savedKeys: Record<string, string> = {};
+    let lastSavedPatch: Record<string, unknown> | null = null;
+
+    const mask = (raw: string) =>
+      raw && raw.length > 8 ? `${raw.slice(0, 4)}••••${raw.slice(-4)}` : "";
+
+    const buildByokStatus = () => ({
+      supported: true,
+      available: Object.values(savedKeys).some((k) => Boolean(k)),
+      config: {
+        enabled,
+        provider: activeProvider,
+        effort: "low",
+        speakReplies: true,
+        providerSettings: {
+          antigravity: { model: "", effort: "low" },
+          claude: { model: "", effort: "low" },
+          codex: { model: "", effort: "low" },
+        },
+      },
+      providers: (["antigravity", "claude", "codex"] as const).map((id) => ({
+        id,
+        name: id === "antigravity" ? "Gemini" : id === "codex" ? "OpenAI Codex" : "Claude",
+        binaryName: id === "antigravity" ? "Gemini API" : id === "codex" ? "OpenAI API" : "Claude API",
+        authMode: "api_key",
+        installed: true,
+        loggedIn: Boolean(savedKeys[id]),
+        hasApiKey: Boolean(savedKeys[id]),
+        account: mask(savedKeys[id] ?? ""),
+        detail: "Direct remote API with in-process SlapRF MCP tools.",
+        models: [
+          { id: "", label: "Automatic (Default)" },
+          {
+            id:
+              id === "antigravity"
+                ? "gemini-2.5-flash"
+                : id === "codex"
+                  ? "gpt-5-mini"
+                  : "claude-sonnet-4-6",
+            label:
+              id === "antigravity"
+                ? "Gemini 2.5 Flash"
+                : id === "codex"
+                  ? "GPT-5 Mini"
+                  : "Claude Sonnet 4.6",
+          },
+        ],
+        efforts: ["low", "medium", "high"],
+      })),
+      busy: false,
+    });
+
+    const fetchSpy = spyOn(window, "fetch");
+    fetchSpy.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/v1/capabilities")) {
+        return new Response(
+          JSON.stringify({
+            portable: true,
+            version: "v2.5.0",
+            hostname: "ios-host",
+            storageBackend: "bbolt",
+            nativeEngine: true,
+            nativeUsb: false,
+            mcpEndpoint: false,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/v1/ai/status")) {
+        return new Response(JSON.stringify(buildByokStatus()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/v1/ai/config") && method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          enabled?: boolean;
+          provider?: "antigravity" | "claude" | "codex";
+          apiKeys?: Record<string, string>;
+        };
+        lastSavedPatch = body as unknown as Record<string, unknown>;
+        const hadAny = Object.values(savedKeys).some((k) => Boolean(k));
+        if (body.apiKeys) {
+          for (const [k, v] of Object.entries(body.apiKeys)) {
+            const clean = String(v ?? "").trim();
+            if (!clean) {
+              delete savedKeys[k];
+            } else {
+              savedKeys[k] = clean;
+              if (!hadAny && body.enabled === undefined) {
+                enabled = true;
+              }
+            }
+          }
+        }
+        if (typeof body.enabled === "boolean") enabled = body.enabled;
+        if (body.provider) activeProvider = body.provider;
+        return new Response(JSON.stringify(buildByokStatus()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/v1/ai/providers/antigravity:logout") && method === "POST") {
+        delete savedKeys.antigravity;
+        return new Response(JSON.stringify(buildByokStatus()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof window.fetch);
+
+    try {
+      winAny.SlapRFAndroid = {
+        isAndroidApp: () => true,
+        speak: () => undefined,
+        stopSpeech: () => undefined,
+        isSpeaking: () => false,
+        setKeepScreenOn: () => undefined,
+        setThemeMode: () => undefined,
+        getLanStatusJson: () => JSON.stringify({ enabled: false, port: 0, urls: [] }),
+        setLanEnabled: () => JSON.stringify({ enabled: false, port: 0, urls: [] }),
+        saveBase64File: () => undefined,
+      };
+      window.localStorage.removeItem("slaprf.backend.url");
+      await probeCapabilities();
+
+      const aiSvc = new AiAssistantService();
+      await aiSvc.refreshNow(true);
+
+      const store = makeStore();
+      const api = makeMockApiClient() as unknown as ApiClient;
+      const announcer = new Announcer(store);
+      const host = mountHtml(`<div data-setup></div><div data-drawer></div>`);
+      const setupView = new SetupView(
+        host.querySelector<HTMLElement>("[data-setup]")!,
+        store,
+        api,
+        announcer,
+        aiSvc
+      );
+      const drawerEl = host.querySelector<HTMLElement>("[data-drawer]")!;
+      const drawer = new AiAssistantDrawer(drawerEl, aiSvc);
+
+      const aiSection = host.querySelector<HTMLElement>('[data-section-anchor="ai-assistant"]')!;
+      const mcpSection = host.querySelector<HTMLElement>('[data-section-anchor="mcp"]')!;
+      // On mobile BYOK: AI Assistant section IS visible (even before any key is saved), while MCP server stays hidden, and floating orb stays hidden until a key is saved!
+      expect(aiSection.style.display).toBe("");
+      expect(mcpSection.style.display).toBe("none");
+      expect(drawerEl.hidden).toBe(true);
+
+      // Toggle AI Assistant ON -> reveals Gemini | Claude | Codex chooser and Gemini API key input
+      const enableToggle = host.querySelector<HTMLInputElement>(
+        '[data-testid="inapp-ai-enable-toggle"]'
+      )!;
+      enableToggle.checked = true;
+      enableToggle.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise<void>((r) => window.setTimeout(r, 15));
+
+      expect(host.querySelector('[data-testid="ai-provider-option-antigravity"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="ai-provider-option-claude"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="ai-provider-option-codex"]')).not.toBeNull();
+      const keyInput = host.querySelector<HTMLInputElement>(
+        '[data-testid="ai-provider-apikey-input-antigravity"]'
+      )!;
+      const saveKeyBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-provider-save-key-antigravity"]'
+      )!;
+      expect(keyInput).not.toBeNull();
+      expect(saveKeyBtn.disabled).toBe(true);
+
+      // Paste Gemini API key and click Save key -> sends PUT /v1/ai/config with apiKeys, shows masked account + Clear key, and reveals floating orb!
+      keyInput.value = "AIzaSyMobileTestKey12349988";
+      keyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(saveKeyBtn.disabled).toBe(false);
+      saveKeyBtn.click();
+      await new Promise<void>((r) => window.setTimeout(r, 20));
+
+      expect(
+        (lastSavedPatch?.apiKeys as Record<string, string> | undefined)?.antigravity
+      ).toBe("AIzaSyMobileTestKey12349988");
+      expect(
+        host.querySelector('[data-testid="ai-provider-account-antigravity"]')?.textContent
+      ).toContain("AIza••••9988");
+      expect(
+        host.querySelector('[data-testid="ai-provider-logout-antigravity"]')?.textContent?.trim()
+      ).toBe("Clear key");
+      expect(drawerEl.hidden).toBe(false);
+
+      // Click Clear key -> removes saved key and hides floating orb again
+      host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-logout-antigravity"]')!.click();
+      await new Promise<void>((r) => window.setTimeout(r, 20));
+      expect(drawerEl.hidden).toBe(true);
+
+      drawer.destroy();
+      setupView.destroy();
+    } finally {
+      if (prevBridge === undefined) {
+        delete winAny.SlapRFAndroid;
+      } else {
+        winAny.SlapRFAndroid = prevBridge;
+      }
+      fetchSpy.restore();
+      if (prevSaved === null) {
+        window.localStorage.removeItem("slaprf.backend.url");
+      } else {
+        window.localStorage.setItem("slaprf.backend.url", prevSaved);
+      }
+      await probeCapabilities();
+    }
+  });
 });

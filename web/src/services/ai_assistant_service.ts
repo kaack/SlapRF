@@ -57,8 +57,10 @@ export interface AIProviderInfo {
   id: AIProviderID;
   name: string;
   binaryName: string;
+  authMode?: "cli" | "api_key" | "on_device";
   installed: boolean;
   loggedIn: boolean;
+  hasApiKey?: boolean;
   account?: string;
   binaryPath?: string;
   version?: string;
@@ -75,6 +77,7 @@ export interface AIAssistantConfig {
   effort?: AIEffortLevel;
   speakReplies: boolean;
   providerSettings?: Partial<Record<AIProviderID, AIProviderSettings>>;
+  apiKeys?: Partial<Record<AIProviderID, string>>;
 }
 
 export interface AIAssistantStatusResponse {
@@ -126,6 +129,7 @@ export interface AIAssistantSnapshot {
   audioOutput: AIAudioOutputSnapshot;
   loggingInProvider: AIProviderID | null;
   loggingOutProvider: AIProviderID | null;
+  savingApiKeyProvider: AIProviderID | null;
 }
 
 export interface VoiceSessionFinishPolicy {
@@ -174,8 +178,99 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+function installAndroidSpeechRecognitionIfNeeded(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.startSpeechRecognition !== "function") {
+    return null;
+  }
+  const w = window as unknown as {
+    __slaprfAndroidSpeechCtor?: SpeechRecognitionCtor;
+    __slaprfNativeMicLevel?: number;
+    __slaprfOnNativeSpeechEvent?: (
+      sid: number,
+      ev: { type?: string; transcript?: string; isFinal?: boolean; error?: string }
+    ) => void;
+  };
+  if (w.__slaprfAndroidSpeechCtor) {
+    return w.__slaprfAndroidSpeechCtor;
+  }
+
+  let nextSid = 1;
+  const activeMap = new Map<number, SpeechRecognitionLike & { _sid: number }>();
+  w.__slaprfNativeMicLevel = 0;
+  w.__slaprfOnNativeSpeechEvent = (sid, ev) => {
+    const inst = activeMap.get(sid);
+    if (!inst || !ev) return;
+    if (ev.type === "result") {
+      if (typeof inst.onresult === "function") {
+        const alt = { transcript: String(ev.transcript ?? "") };
+        const resItem: SpeechRecognitionResultLike = {
+          0: alt,
+          length: 1,
+          isFinal: Boolean(ev.isFinal),
+        };
+        inst.onresult({ resultIndex: 0, results: { 0: resItem, length: 1 } });
+      }
+    } else if (ev.type === "error") {
+      if (typeof inst.onerror === "function") {
+        inst.onerror({ error: String(ev.error || "aborted") });
+      }
+    } else if (ev.type === "end") {
+      activeMap.delete(sid);
+      if (inst._sid === sid) {
+        inst._sid = 0;
+      }
+      if (typeof inst.onend === "function") {
+        inst.onend();
+      }
+    }
+  };
+
+  class AndroidNativeSpeechRecognition implements SpeechRecognitionLike {
+    public lang = "en-US";
+    public continuous = false;
+    public interimResults = true;
+    public maxAlternatives = 1;
+    public onresult: ((ev: SpeechRecognitionEventLike) => void) | null = null;
+    public onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null = null;
+    public onend: (() => void) | null = null;
+    public _sid = 0;
+
+    public start(): void {
+      if (this._sid) return;
+      const b = getAndroidBridge();
+      if (!b || typeof b.startSpeechRecognition !== "function") return;
+      const sid = nextSid++;
+      this._sid = sid;
+      activeMap.set(sid, this);
+      b.startSpeechRecognition(sid, String(this.lang || "en-US"), Boolean(this.continuous));
+    }
+
+    public stop(): void {
+      if (!this._sid) return;
+      getAndroidBridge()?.stopSpeechRecognition?.(this._sid);
+    }
+
+    public abort(): void {
+      if (!this._sid) return;
+      const sid = this._sid;
+      this._sid = 0;
+      activeMap.delete(sid);
+      getAndroidBridge()?.abortSpeechRecognition?.(sid);
+    }
+  }
+
+  w.__slaprfAndroidSpeechCtor = AndroidNativeSpeechRecognition;
+  return AndroidNativeSpeechRecognition;
+}
+
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === "undefined") return null;
+  const androidNative = installAndroidSpeechRecognitionIfNeeded();
+  if (androidNative) {
+    return androidNative;
+  }
   const w = window as unknown as {
     SpeechRecognition?: SpeechRecognitionCtor;
     webkitSpeechRecognition?: SpeechRecognitionCtor;
@@ -240,6 +335,7 @@ export class AiAssistantService {
   private voiceError = "";
   private loggingInProvider: AIProviderID | null = null;
   private loggingOutProvider: AIProviderID | null = null;
+  private savingApiKeyProvider: AIProviderID | null = null;
   private signedOutInSession = false;
   private loginPollTimer: number | null = null;
 
@@ -279,7 +375,7 @@ export class AiAssistantService {
   }
 
   public isRuntimeEligible(): boolean {
-    if (!isIosHostApp() && isMobileClientRuntime()) {
+    if (isMobileClientRuntime() && !isIosHostApp() && !getAndroidBridge()) {
       return false;
     }
     const caps = capabilitiesSnapshot();
@@ -381,9 +477,12 @@ export class AiAssistantService {
     const eligible = this.isRuntimeEligible();
     const supported = eligible && this.serverSupported;
     const anyInstalled = this.providers.some((p) => p.installed);
+    const hasApiKeyProviders = this.providers.some((p) => p.authMode === "api_key");
     const available = supported && this.providers.some((p) => p.installed && p.loggedIn);
     const settingsAvailable =
-      available || (supported && this.signedOutInSession && anyInstalled);
+      available ||
+      (supported && hasApiKeyProviders) ||
+      (supported && this.signedOutInSession && anyInstalled);
     return {
       supported,
       available,
@@ -403,6 +502,7 @@ export class AiAssistantService {
       audioOutput: this.audioOutput.snapshot,
       loggingInProvider: this.loggingInProvider,
       loggingOutProvider: this.loggingOutProvider,
+      savingApiKeyProvider: this.savingApiKeyProvider,
     };
   }
 
@@ -590,6 +690,35 @@ export class AiAssistantService {
       // Ignore transient network error
     } finally {
       this.loggingOutProvider = null;
+      this.emit();
+    }
+  }
+
+  public async saveProviderApiKey(provider: AIProviderID, apiKey: string): Promise<boolean> {
+    if (!this.isRuntimeEligible() || this.savingApiKeyProvider) return false;
+    const clean = apiKey.trim();
+    if (!clean) return false;
+    this.savingApiKeyProvider = provider;
+    this.emit();
+    try {
+      const res = await fetch(resolveBackendUrl("/v1/ai/config"), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          apiKeys: { [provider]: clean },
+        }),
+      });
+      if (!res.ok) {
+        return false;
+      }
+      const data = (await res.json()) as AIAssistantStatusResponse;
+      this.applyServerStatus(data);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.savingApiKeyProvider = null;
       this.emit();
     }
   }

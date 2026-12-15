@@ -471,7 +471,9 @@ export class AiAssistantDrawer extends Component {
   }
 
   private supportsCompactMobileAi(snap: AIAssistantSnapshot): boolean {
-    return snap.providers.some((p) => p.id === "apple" && p.installed && p.loggedIn);
+    return snap.providers.some(
+      (p) => (p.authMode === "api_key" || p.id === "apple") && p.installed && p.loggedIn
+    );
   }
 
   private handleWindowResize = (): void => {
@@ -935,16 +937,21 @@ export class AiAssistantDrawer extends Component {
     this.chatMicBtnEl.disabled = providerCutOff && !snap.listening;
     this.chatMicBtnEl.innerHTML = providerCutOff ? icons.micOff(15) : icons.mic(15);
     this.chatMicBtnEl.classList.toggle("is-listening", snap.listening);
+    const selectedProvObj = snap.providers.find((p) => p.id === snap.config.provider);
+    const isApiKeyAuth = selectedProvObj?.authMode === "api_key";
     const provLabel = this.selectedProviderDisplayName(snap.config.provider);
+    const cutOffShortMsg = isApiKeyAuth
+      ? `${provLabel} API key is not set`
+      : `${provLabel} is not signed in`;
     this.chatMicBtnEl.title = providerCutOff
-      ? `${provLabel} is not signed in`
+      ? cutOffShortMsg
       : snap.listening
         ? "Listening — click to stop recording into text box"
         : "Dictate into message box";
     this.chatMicBtnEl.setAttribute(
       "aria-label",
       providerCutOff
-        ? `${provLabel} is not signed in`
+        ? cutOffShortMsg
         : snap.listening
           ? "Stop voice dictation"
           : "Toggle voice input"
@@ -955,7 +962,9 @@ export class AiAssistantDrawer extends Component {
     this.chatInputEl.disabled = providerCutOff;
     this.chatInputEl.classList.toggle("is-dictating", snap.listening);
     this.chatInputEl.placeholder = providerCutOff
-      ? `Sign in to ${provLabel} in Settings to chat…`
+      ? isApiKeyAuth
+        ? `Add a ${provLabel} API key in Settings to chat…`
+        : `Sign in to ${provLabel} in Settings to chat…`
       : snap.listening
         ? "Listening…"
         : "Message AI Assistant...";
