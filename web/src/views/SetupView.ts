@@ -47,7 +47,7 @@ export class SetupView extends Component {
         <section class="settings-section" data-section-anchor="datasource">
           <div class="settings-intro">
             <h2>Datasource</h2>
-            <p>Choose between standalone Demo mode and a SlapRF Server backend, or toggle track simulation.</p>
+            <p data-datasource-intro-copy>Choose between standalone Demo mode and a SlapRF Server backend, or toggle track simulation.</p>
           </div>
           <div class="settings-cards" data-slot="source"></div>
         </section>
@@ -153,6 +153,26 @@ export class SetupView extends Component {
     const sim = lockedOut ? false : this.store.simulatorRunning;
     const isLapRF = isLapRFMode(this.store.timingHardwareMode);
     const aiVisible = caps.portable && this.aiSvc.snapshot.settingsAvailable;
+
+    const dsIntroP = this.el.querySelector<HTMLElement>("[data-datasource-intro-copy]");
+    if (dsIntroP) {
+      const nextText =
+        caps.portable && !caps.remoteBackend
+          ? "Inspect your local SlapRF Server connection or toggle track simulation."
+          : "Choose between standalone Demo mode and a SlapRF Server backend, or toggle track simulation.";
+      const firstTextNode = Array.from(dsIntroP.childNodes).find(
+        (n) => n.nodeType === Node.TEXT_NODE
+      );
+      if (firstTextNode) {
+        if (firstTextNode.textContent !== nextText + " " && firstTextNode.textContent !== nextText) {
+          firstTextNode.textContent = dsIntroP.querySelector(".settings-intro-less")
+            ? nextText + " "
+            : nextText;
+        }
+      } else if (dsIntroP.textContent !== nextText) {
+        dsIntroP.textContent = nextText;
+      }
+    }
 
     const mgpSec = this.el.querySelector<HTMLElement>('[data-slot="multigp-section"]');
     if (mgpSec) {

@@ -4192,11 +4192,60 @@ html[data-theme="light"] .ai-chat-send-btn {
 .mgp-key-actions .flasher-pass-wrap {
   width: 240px;
 }
+.mobile-card-chevron {
+  display: none;
+}
+.mobile-diag-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+.mobile-diag-row .mobile-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .option-sub-snippet,
 .option-sub-less {
   display: none;
 }
 @media (max-width: 680px) {
+  .mobile-collapsible-card .mobile-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+  }
+  .mobile-collapsible-card .mobile-card-head > :first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .mobile-card-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    margin-top: 7px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+    cursor: pointer;
+    transition: transform 0.16s ease, color 0.12s ease, background-color 0.12s ease;
+  }
+  .mobile-collapsible-card.is-mobile-expanded .mobile-card-chevron {
+    transform: rotate(180deg);
+    color: var(--text);
+  }
+  .mobile-collapsible-card:not(.is-mobile-expanded) .mobile-card-body {
+    display: none;
+  }
+  .mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
+    margin-top: 12px;
+  }
   .option-row {
     flex-direction: column;
     align-items: stretch;

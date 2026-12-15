@@ -20,6 +20,7 @@ export class AnnouncerSettings extends Component {
   private readonly announcer: Announcer;
   private renderedDownloadingURI: string | null = null;
   private renderedSettingsKey = "";
+  private ttsMobileExpanded = false;
 
   constructor(el: HTMLElement, announcer: Announcer) {
     super(el);
@@ -193,6 +194,14 @@ export class AnnouncerSettings extends Component {
 
   private handleClick = (e: Event): void => {
     const target = e.target as HTMLElement;
+    if (target.closest("[data-action=toggle-tts-mobile]")) {
+      this.ttsMobileExpanded = !this.ttsMobileExpanded;
+      const card = this.el.querySelector<HTMLElement>("[data-tts-mobile-card]");
+      const btn = this.el.querySelector<HTMLButtonElement>("[data-action=toggle-tts-mobile]");
+      if (card) card.classList.toggle("is-mobile-expanded", this.ttsMobileExpanded);
+      if (btn) btn.setAttribute("aria-expanded", String(this.ttsMobileExpanded));
+      return;
+    }
     if (target.closest("[data-action=test]")) {
       if (this.isDownloadingActiveVoice()) return;
       const phraseInput = this.el.querySelector<HTMLInputElement>('input[name="testPhrase"]');
@@ -350,13 +359,23 @@ export class AnnouncerSettings extends Component {
         </div>
       </div>
 
-      <div class="card card-flush">
+      <div class="card card-flush mobile-collapsible-card${this.ttsMobileExpanded ? " is-mobile-expanded" : ""}" data-tts-mobile-card>
         <div class="card-body">
-          <div>
-            <div class="option-title">Text to speech</div>
-            <div class="option-sub">Choose an offline studio or system voice, adjust speaking speed and volume, and test a sample callout.</div>
+          <div class="mobile-card-head" data-action="toggle-tts-mobile">
+            <div>
+              <div class="option-title">Text to speech</div>
+              <div class="option-sub">Choose an offline studio or system voice, adjust speaking speed and volume, and test a sample callout.</div>
+            </div>
+            <button
+              type="button"
+              class="mobile-card-chevron"
+              data-action="toggle-tts-mobile"
+              aria-expanded="${this.ttsMobileExpanded ? "true" : "false"}"
+              aria-label="Toggle Text to speech settings"
+            >${icons.chevronDown(16)}</button>
           </div>
-          <div class="form-grid">
+          <div class="mobile-card-body">
+            <div class="form-grid">
             <label class="field">
               <span>Voice</span>
               <select class="input" name="voice">${piperGroup}${browserGroup}</select>
@@ -398,6 +417,7 @@ export class AnnouncerSettings extends Component {
               this.isDownloadingActiveVoice() ? " disabled" : ""
             }>Test voice</button>
             ${neuralStatusHtml}
+          </div>
           </div>
         </div>
       </div>`;
