@@ -592,32 +592,42 @@ export class DataSourceCard extends Component {
         </div>`;
     }
 
+    const lanUrls: string[] = !androidApp
+      ? caps.lanIPs.map((ip) => `http://${ip}:8090`)
+      : androidLan?.enabled
+        ? androidLan.urls
+        : [];
+    const remoteDisplaysCardHtml =
+      isDirectServerOrigin && lanUrls.length > 0
+        ? `
+      <div class="card" data-remote-displays-card>
+        <div class="option-title">Remote displays</div>
+        <div class="option-sub">Open this address on another phone, tablet, or TV on the same Wi-Fi network to view live laps and standings.</div>
+        <div class="ds-lan-urls">
+          ${lanUrls.map((u) => `<code class="ai-key-url">${esc(u)}</code>`).join("")}
+        </div>
+      </div>`
+        : "";
+
     const directServerCardHtml = isDirectServerOrigin
       ? `
       <div class="card" data-backend-server-card="connected">
         <div class="mcp-provider-box-head">
           <div class="mcp-provider-box-top">
             <div class="mcp-provider-box-heading">
-              <span class="option-title">SlapRF Server${caps.hostname ? ` · ${esc(caps.hostname)}` : ""}</span>
+              <span class="option-title">SlapRF Server</span>
               <span class="badge badge-good">Connected</span>
             </div>
           </div>
-          <div class="option-sub mono">
-            ${esc(caps.backendBaseUrl || window.location.origin)} · ${esc(versionLabel)} · bbolt (slaprf.db)
-          </div>
-          ${
-            !androidApp && caps.lanIPs.length > 0
-              ? `<div class="option-sub">LAN multi-display URLs: ${caps.lanIPs
-                  .map((ip) => `<span class="mono">http://${esc(ip)}:8090</span>`)
-                  .join(", ")}</div>`
-              : androidApp && androidLan?.enabled && androidLan.urls.length > 0
-                ? `<div class="option-sub">LAN multi-display URLs: ${androidLan.urls
-                    .map((u) => `<span class="mono">${esc(u)}</span>`)
-                    .join(", ")}</div>`
-                : ""
-          }
+          <dl class="ds-server-meta">
+            ${caps.hostname ? `<div class="ds-server-meta-row"><dt>Host</dt><dd class="mono">${esc(caps.hostname)}</dd></div>` : ""}
+            <div class="ds-server-meta-row"><dt>URL</dt><dd class="mono">${esc(caps.backendBaseUrl || window.location.origin)}</dd></div>
+            <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono">slaprf.db</dd></div>
+            <div class="ds-server-meta-row"><dt>Version</dt><dd class="mono">${esc(versionLabel)}</dd></div>
+          </dl>
         </div>
-      </div>`
+      </div>
+      ${remoteDisplaysCardHtml}`
       : "";
 
     const serverCardHtml = isDirectServerOrigin
