@@ -71,6 +71,7 @@ export class AnnouncerSettings extends Component {
       p.enabled,
       p.qualifierLapCallouts,
       p.raceLapCallouts,
+      p.idleEasterEggs,
       p.keepScreenAwake,
       p.voiceURI,
       p.rate,
@@ -109,6 +110,9 @@ export class AnnouncerSettings extends Component {
         break;
       case "raceLapCallouts":
         this.announcer.update({ raceLapCallouts: (input as HTMLInputElement).checked });
+        break;
+      case "idleEasterEggs":
+        this.announcer.update({ idleEasterEggs: (input as HTMLInputElement).checked });
         break;
       case "keepScreenAwake":
         this.announcer.update({ keepScreenAwake: (input as HTMLInputElement).checked });
@@ -323,6 +327,16 @@ export class AnnouncerSettings extends Component {
             <div class="option-sub">Speak pilot name and lap time during head-to-head bracket &amp; mains heats. When off, Start/Finish crossings play an instant gate-pass beep only while start horns, holeshot, and finish callouts stay active.</div>
           </div>
           <label class="switch switch-lg"><input type="checkbox" name="raceLapCallouts" ${p.raceLapCallouts ? "checked" : ""} /><span></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="option-row">
+          <div>
+            <div class="option-title">Idle track easter eggs</div>
+            <div class="option-sub">Speak at most one quiet-track joke line per day after a long pause in gate passes. Turn off to announce only timing and race events.</div>
+          </div>
+          <label class="switch switch-lg"><input type="checkbox" name="idleEasterEggs" ${p.idleEasterEggs !== false ? "checked" : ""} /><span></span></label>
         </div>
       </div>
 

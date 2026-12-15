@@ -138,6 +138,7 @@ type UIAnnouncerUpdate struct {
 	Enabled              *bool    `json:"enabled,omitempty"`
 	QualifierLapCallouts *bool    `json:"qualifierLapCallouts,omitempty"`
 	RaceLapCallouts      *bool    `json:"raceLapCallouts,omitempty"`
+	IdleEasterEggs       *bool    `json:"idleEasterEggs,omitempty"`
 	KeepScreenAwake      *bool    `json:"keepScreenAwake,omitempty"`
 	VoiceURI             *string  `json:"voiceURI,omitempty"`
 	Rate                 *float64 `json:"rate,omitempty"`

@@ -41,6 +41,7 @@ export interface AnnouncerPrefs {
   enabled: boolean;
   qualifierLapCallouts: boolean;
   raceLapCallouts: boolean;
+  idleEasterEggs: boolean;
   keepScreenAwake: boolean;
   voiceURI: string;
   voiceExplicit?: boolean;
@@ -67,6 +68,7 @@ export function resolveHeatStageFormat(
 }
 
 const STORAGE_KEY = "gate-timer.announcer";
+export const EASTER_EGG_DAY_STORAGE_KEY = "gate-timer.announcer-easter-egg-day";
 const LEADER_STORAGE_KEY = "gate-timer.announcer-leader";
 const LEADER_CHANNEL_NAME = "slaprf.announcer.leader";
 const LEADER_HEARTBEAT_MS = 2500;
@@ -99,6 +101,7 @@ const DEFAULT_PREFS: AnnouncerPrefs = {
   enabled: false,
   qualifierLapCallouts: true,
   raceLapCallouts: false,
+  idleEasterEggs: true,
   keepScreenAwake: true,
   voiceURI: PREFERRED_DEFAULT_VOICE,
   rate: 1.0,
@@ -133,12 +136,49 @@ const IDLE_EASTER_EGG_QUIPS = [
 ];
 
 /**
- * Rare quiet-track easter egg window: 3 to 7 minutes (180–420 s) of zero gate activity
- * while Timing and Announcer are on. Fires at most once per lull (requires real gate
- * activity before arming again) so it stays a genuine "wait, what did it just say?!" moment.
+ * Rare quiet-track easter egg window: 10 to 20 minutes (600–1200 s) of zero gate activity
+ * while Timing and Announcer are on, capped strictly to at most once per local calendar day.
  */
-const IDLE_MIN_MS = 3 * 60_000;
-const IDLE_MAX_MS = 7 * 60_000;
+const IDLE_MIN_MS = 10 * 60_000;
+const IDLE_MAX_MS = 20 * 60_000;
+
+export function formatLocalCalendarDay(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function hasSpokenEasterEggToday(nowMs = Date.now()): boolean {
+  const today = formatLocalCalendarDay(new Date(nowMs));
+  try {
+    const local = localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY);
+    if (local === today) return true;
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    const nativeVal = getAndroidBridge()?.getStringPref?.(EASTER_EGG_DAY_STORAGE_KEY);
+    if (nativeVal === today) return true;
+  } catch {
+    // ignore bridge errors
+  }
+  return false;
+}
+
+function markEasterEggSpokenToday(nowMs = Date.now()): void {
+  const today = formatLocalCalendarDay(new Date(nowMs));
+  try {
+    localStorage.setItem(EASTER_EGG_DAY_STORAGE_KEY, today);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    getAndroidBridge()?.setStringPref?.(EASTER_EGG_DAY_STORAGE_KEY, today);
+  } catch {
+    // ignore bridge errors
+  }
+}
 
 /** "VANOVER" → "Vanover": stops some voices from spelling all-caps callsigns letter by letter. */
 export function spokenName(callsign: string, phoneticName?: string): string {
@@ -1941,9 +1981,11 @@ export class Announcer {
     this.idleTimer = 0;
     if (
       !this.prefs.enabled ||
+      this.prefs.idleEasterEggs === false ||
       !this.store.raceArmed ||
       !this.supported ||
-      this.quipSpokenInCurrentLull
+      this.quipSpokenInCurrentLull ||
+      hasSpokenEasterEggToday()
     ) {
       return;
     }
@@ -1955,14 +1997,17 @@ export class Announcer {
     this.idleTimer = 0;
     if (
       !this.prefs.enabled ||
+      this.prefs.idleEasterEggs === false ||
       !this.isPassiveAudioLeader() ||
       !this.store.raceArmed ||
       !this.supported ||
-      this.quipSpokenInCurrentLull
+      this.quipSpokenInCurrentLull ||
+      hasSpokenEasterEggToday()
     ) {
       return;
     }
     this.quipSpokenInCurrentLull = true;
+    markEasterEggSpokenToday();
     let idx = Math.floor(Math.random() * IDLE_EASTER_EGG_QUIPS.length);
     if (IDLE_EASTER_EGG_QUIPS.length > 1 && idx === this.lastQuipIdx) {
       idx = (idx + 1) % IDLE_EASTER_EGG_QUIPS.length;
@@ -2605,6 +2650,7 @@ export class Announcer {
           this.clear();
           this.sleepAudio();
         }
+        this.resetIdleTimer();
         this.notify();
       }
     };
@@ -2704,6 +2750,10 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
       typeof obj.raceLapCallouts === "boolean"
         ? obj.raceLapCallouts
         : DEFAULT_PREFS.raceLapCallouts,
+    idleEasterEggs:
+      typeof obj.idleEasterEggs === "boolean"
+        ? obj.idleEasterEggs
+        : DEFAULT_PREFS.idleEasterEggs,
     keepScreenAwake:
       typeof obj.keepScreenAwake === "boolean"
         ? obj.keepScreenAwake

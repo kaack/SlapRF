@@ -26,6 +26,7 @@ export interface UIAnnouncerCommandUpdate {
   enabled?: boolean;
   qualifierLapCallouts?: boolean;
   raceLapCallouts?: boolean;
+  idleEasterEggs?: boolean;
   keepScreenAwake?: boolean;
   voiceURI?: string;
   rate?: number;
@@ -401,6 +402,7 @@ export function applyRemoteUICommand(
       if (typeof a.enabled === "boolean") patch.enabled = a.enabled;
       if (typeof a.qualifierLapCallouts === "boolean") patch.qualifierLapCallouts = a.qualifierLapCallouts;
       if (typeof a.raceLapCallouts === "boolean") patch.raceLapCallouts = a.raceLapCallouts;
+      if (typeof a.idleEasterEggs === "boolean") patch.idleEasterEggs = a.idleEasterEggs;
       if (typeof a.keepScreenAwake === "boolean") patch.keepScreenAwake = a.keepScreenAwake;
       if (typeof a.voiceURI === "string" && a.voiceURI.trim()) {
         patch.voiceURI = a.voiceURI.trim();

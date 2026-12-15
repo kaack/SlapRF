@@ -36,7 +36,7 @@ func (s *Server) registerModernTools() {
 			"setupView":      propEnum("Optional Race Setup layout override: 'graph' (DAG canvas) or 'table' (horizontal round columns)", "graph", "table"),
 			"zoom":           propNumber("Optional explicit DAG zoom level (0.35..1.75) when focusing a node; omit to automatically compute a prominent hero zoom filling the viewport"),
 			"videoId":        propString("Optional tutorial video ID when navigating to 'tutorials'"),
-			"announcer":      propObject("Race Announcer preferences when action='configure_announcer': { enabled?: bool, qualifierLapCallouts?: bool, raceLapCallouts?: bool, keepScreenAwake?: bool, voiceURI?: string, rate?: number (0.5..2.0), volume?: number (0.0..1.0) }"),
+			"announcer":      propObject("Race Announcer preferences when action='configure_announcer': { enabled?: bool, qualifierLapCallouts?: bool, raceLapCallouts?: bool, idleEasterEggs?: bool, keepScreenAwake?: bool, voiceURI?: string, rate?: number (0.5..2.0), volume?: number (0.0..1.0) }"),
 			"text":           propString("Phrase to speak aloud over the Race Announcer PA when action='speak'"),
 			"theme":          propEnum("UI color theme when action='set_theme'", "dark", "light", "auto"),
 		}, "action"),

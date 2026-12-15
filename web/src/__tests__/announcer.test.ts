@@ -4,6 +4,8 @@ import { Sidebar } from "../layout/Sidebar";
 import {
   ANDROID_SYSTEM_VOICE_URI,
   Announcer,
+  EASTER_EGG_DAY_STORAGE_KEY,
+  formatLocalCalendarDay,
   formatSpokenHeatLabel,
   lapCallout,
   spokenName,
@@ -2015,6 +2017,57 @@ You must not use this voice model inside SlapRF at any commercial event without 
 
     expect(synthesizedClauses).toEqual(["1.67."]);
     expect(startedSources.length).toBe(2);
+  });
+
+  it("caps idle easter egg quips to at most once per local calendar day and respects the idleEasterEggs toggle", () => {
+    const rig = installFakeSpeechAndAudio();
+    localStorage.removeItem(EASTER_EGG_DAY_STORAGE_KEY);
+    const store = makeStore({
+      raceArmed: true,
+      pilots: [makePilot(1, { callsign: "MEWO" })],
+    });
+    const ann = new Announcer(store);
+
+    try {
+      expect(ann.settings.idleEasterEggs).toBe(true);
+      ann.claimAudioLeadership(true);
+      ann.update({
+        enabled: true,
+        voiceURI: "Google US English",
+        voiceExplicit: true,
+        idleEasterEggs: false,
+      });
+      rig.spokenTexts.length = 0;
+
+      // With idleEasterEggs disabled, speakIdleQuip must never speak or mark the daily stamp.
+      (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
+      expect(rig.spokenTexts).toEqual([]);
+      expect(localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY)).toBeNull();
+
+      // Re-enable idleEasterEggs: first quiet-track quip of the day speaks and stamps today's YYYY-MM-DD.
+      ann.update({ idleEasterEggs: true });
+      (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
+      expect(rig.spokenTexts.length).toBe(1);
+      expect(localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY)).toBe(formatLocalCalendarDay());
+      (ann as unknown as { clear(): void }).clear();
+      (ann as unknown as { holdUntil: number }).holdUntil = 0;
+
+      // Even after new gate crossings reset quipSpokenInCurrentLull, a second idle lull on the SAME day is suppressed!
+      rig.spokenTexts.length = 0;
+      (ann as unknown as { quipSpokenInCurrentLull: boolean }).quipSpokenInCurrentLull = false;
+      (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
+      expect(rig.spokenTexts).toEqual([]);
+
+      // On the next calendar day (yesterday stamped in storage), one quip is allowed again.
+      localStorage.setItem(EASTER_EGG_DAY_STORAGE_KEY, "2020-01-01");
+      (ann as unknown as { quipSpokenInCurrentLull: boolean }).quipSpokenInCurrentLull = false;
+      (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
+      expect(rig.spokenTexts.length).toBe(1);
+      expect(localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY)).toBe(formatLocalCalendarDay());
+    } finally {
+      localStorage.removeItem(EASTER_EGG_DAY_STORAGE_KEY);
+      ann.stop();
+    }
   });
 });
 
