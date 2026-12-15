@@ -35,6 +35,13 @@ type PacketTimestampProvider interface {
 	PacketTimestampUs(hostNowUs uint64) uint64
 }
 
+// LiveSynthesisProvider is an optional interface implemented by wireless transport streams (such as Wi-Fi UDP Hubs)
+// so `LIVE 1` / `LIVE 2` debug streams are synthesized on the host from gapless binary `0x1E` window frames
+// instead of flooding the wireless link with 100 Hz ASCII JSON.
+type LiveSynthesisProvider interface {
+	SynthesizeLiveFromBinary() bool
+}
+
 // Traits declares transport-specific link behavior so `Manager` speaks the identical SlapRF wire and
 // console protocol across USB-C serial, Bluetooth LE, and future network transports without transport conditionals.
 type Traits struct {

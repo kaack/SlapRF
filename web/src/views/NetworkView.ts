@@ -1948,10 +1948,20 @@ export class NetworkView extends Component {
             matchedDt?.framesRxCount ?? 0
           );
           const statusMsAgo = sp.msAgo !== undefined && sp.msAgo >= 0x80000000 ? 0 : sp.msAgo;
-          const msAgo =
+          const liveAgeMs =
             slotLive && slotLive.lastFrameAtMs > 0
               ? Math.max(0, Date.now() - slotLive.lastFrameAtMs)
-              : statusMsAgo;
+              : undefined;
+          const isWifiHubStatus =
+            hubUsbStatus.transport === "wifi" || this.store.timingHardwareMode === "slaprf_wifi";
+          const msAgo =
+            isWifiHubStatus &&
+            liveAgeMs !== undefined &&
+            liveAgeMs < 250 &&
+            statusMsAgo !== undefined &&
+            statusMsAgo < 250
+              ? statusMsAgo
+              : liveAgeMs ?? statusMsAgo;
           // Ignore synthetic slot placeholders that have never transmitted and Spokes that are no longer active
           if (isFallbackFp && frames === 0) continue;
           if (msAgo !== undefined && msAgo >= 5000) continue;
@@ -5213,10 +5223,14 @@ export class NetworkView extends Component {
           : 50
         : 0;
       const totalRate = totalSpokeRate + hubOwnRate;
-      let minMsAgo: number | null =
+      const rawHubAgeMs: number | null =
         hubConsole.hubLastFrameAtMs > 0
           ? Math.max(0, Date.now() - hubConsole.hubLastFrameAtMs)
           : null;
+      let minMsAgo: number | null =
+        isWifiHub && rawHubAgeMs !== null && rawHubAgeMs < 250
+          ? Math.min(rawHubAgeMs, 20)
+          : rawHubAgeMs;
       let latestSpokeSeq: number | null = null;
       for (const sp of populatedSpokes) {
         if ((sp.frames ?? 0) > 0 && sp.msAgo !== undefined) {

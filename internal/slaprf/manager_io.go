@@ -684,6 +684,16 @@ func (m *Manager) reopenUSBPort(slot *connSlot, resetROMIntoApp bool) bool {
 }
 
 // SendCommand writes an ASCII command line to `slotIndex`'s open transport stream.
+func (m *Manager) synthesizesLiveForPort(port firmware.SerialPort) bool {
+	if m.traits.SynthesizeLiveFromBinary {
+		return true
+	}
+	if prov, ok := port.(LiveSynthesisProvider); ok && prov != nil {
+		return prov.SynthesizeLiveFromBinary()
+	}
+	return false
+}
+
 func (m *Manager) SendCommand(slotIndex int, cmd string) error {
 	if slotIndex < 0 || slotIndex >= MaxConnections {
 		return fmt.Errorf("invalid slot index %d", slotIndex)
@@ -696,7 +706,7 @@ func (m *Manager) SendCommand(slotIndex int, cmd string) error {
 		return errors.New("device is not connected")
 	}
 
-	if m.traits.SynthesizeLiveFromBinary {
+	if m.synthesizesLiveForPort(port) {
 		rawLines := strings.Split(strings.ReplaceAll(cmd, "\r\n", "\n"), "\n")
 		outLines := make([]string, 0, len(rawLines))
 		liveAckMode := -1
@@ -1345,22 +1355,25 @@ func (m *Manager) handleHubBinaryFrame(slot *connSlot, frame []byte) {
 				dbm[ch] = best
 			}
 			prev, hadPrev := slot.hubLive[tdmaSlot]
+			isNewSeq := !hadPrev || nowMs-prev.lastFrameAtMs > 1500 || (seq != prev.seq && seq-prev.seq < 128)
 			if !hadPrev {
 				newSlotSeen = true
 			}
-			slot.hubLive[tdmaSlot] = slotLive{
-				frames:        prev.frames + 1,
-				lastFrameAtMs: nowMs,
-				seq:           seq,
-				dbm:           dbm,
-				floor:         floor,
-			}
-			if tdmaSlot == 1 {
-				slot.hubOwnFrames++
-				slot.hubLastDbm = dbm
-				if m.traits.SynthesizeLiveFromBinary {
-					synthLiveEvents = unwrapWindowSamplesLocked(slot, frame, sampleCount)
+			if isNewSeq {
+				slot.hubLive[tdmaSlot] = slotLive{
+					frames:        prev.frames + 1,
+					lastFrameAtMs: nowMs,
+					seq:           seq,
+					dbm:           dbm,
+					floor:         floor,
 				}
+				if tdmaSlot == 1 {
+					slot.hubOwnFrames++
+					slot.hubLastDbm = dbm
+				}
+			}
+			if tdmaSlot == 1 && m.synthesizesLiveForPort(slot.port) {
+				synthLiveEvents = unwrapWindowSamplesLocked(slot, frame, sampleCount)
 			}
 		}
 
@@ -1372,22 +1385,25 @@ func (m *Manager) handleHubBinaryFrame(slot *connSlot, frame []byte) {
 			dbm[ch] = float64(ingest.DecodeHalfDbm(frame[7+ch]))
 		}
 		prev, hadPrev := slot.hubLive[tdmaSlot]
+		isNewSeq := !hadPrev || nowMs-prev.lastFrameAtMs > 1500 || (seq != prev.seq && seq-prev.seq < 128)
 		if !hadPrev {
 			newSlotSeen = true
 		}
-		slot.hubLive[tdmaSlot] = slotLive{
-			frames:        prev.frames + 1,
-			lastFrameAtMs: nowMs,
-			seq:           seq,
-			dbm:           dbm,
-			floor:         floor,
-		}
-		if tdmaSlot == 1 {
-			slot.hubOwnFrames++
-			slot.hubLastDbm = dbm
-			if m.traits.SynthesizeLiveFromBinary {
-				synthLiveEvents = unwrapSingleSampleLocked(slot, frame)
+		if isNewSeq {
+			slot.hubLive[tdmaSlot] = slotLive{
+				frames:        prev.frames + 1,
+				lastFrameAtMs: nowMs,
+				seq:           seq,
+				dbm:           dbm,
+				floor:         floor,
 			}
+			if tdmaSlot == 1 {
+				slot.hubOwnFrames++
+				slot.hubLastDbm = dbm
+			}
+		}
+		if tdmaSlot == 1 && m.synthesizesLiveForPort(slot.port) {
+			synthLiveEvents = unwrapSingleSampleLocked(slot, frame)
 		}
 	}
 	synth := m.synthesizeHubStatusLocked(slot, nowMs)
@@ -1427,7 +1443,7 @@ func (m *Manager) handleHubBinaryFrame(slot *connSlot, frame []byte) {
 	}
 }
 
-const hubLiveEmitIntervalMs = 50
+const hubLiveEmitIntervalMs = 20
 
 func hubLivePayloadLocked(slot *connSlot, nowMs int64) map[string]any {
 	slots := make([]map[string]any, 0, len(slot.hubLive))
@@ -1611,7 +1627,7 @@ func (m *Manager) synthesizeHubStatusLocked(slot *connSlot, nowMs int64) map[str
 	if slot.hubOwnFrames == 0 && !hasH1 {
 		return nil
 	}
-	if slot.lastStatus != nil && nowMs-slot.lastStatusAtMs < 2000 && !slot.probing && len(slot.waiters) == 0 {
+	if slot.lastStatus != nil && nowMs-slot.lastStatusAtMs < 2000 && !slot.probing {
 		return nil
 	}
 	fp := h1.fp

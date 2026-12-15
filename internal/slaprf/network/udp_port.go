@@ -20,7 +20,9 @@ import (
 const (
 	srw1HeaderLen        = 16
 	srwcHeaderLen        = 16
-	udpKeepaliveInterval = 1000 * time.Millisecond
+	// Uplink keepalive at 25 Hz (40 ms, ~300 B/s) refreshes the Hub's 5 s subscriber lease and keeps
+	// client OS Wi-Fi drivers (802.11 PSM) in Continuous Active Mode (PM=0) without 102–205 ms DTIM naps.
+	udpKeepaliveInterval = 40 * time.Millisecond
 	udpSilenceTimeout    = 4500 * time.Millisecond
 	udpCmdRetryInterval  = 75 * time.Millisecond
 	udpCmdMaxAttempts    = 6
@@ -74,6 +76,7 @@ type udpSerialPort struct {
 
 	// Reliable CMD sequence & fragment reassembly
 	nextSeq       uint32
+	scanLive      atomic.Bool
 	cmdMu         sync.Mutex
 	assemblies    map[uint32]*srwcAssembly
 	deliveredRing [32]uint32
@@ -206,12 +209,29 @@ func (p *udpSerialPort) keepaliveLoop() {
 	ticker := time.NewTicker(udpKeepaliveInterval)
 	defer ticker.Stop()
 	msg := []byte("SUB " + p.nonce + "\n")
+	var tick uint32
 	for {
 		select {
 		case <-p.closedCh:
 			return
 		case <-ticker.C:
+			tick++
 			_ = p.conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
+			// Every 25 keepalive ticks (1.0 s), poll STATUS? via the reliable fragmented SRWC CMD channel
+			// (3.5 KB capacity, multi-fragment reassembled) so >1.5 KB multi-Spoke status lines never truncate.
+			if tick%25 == 0 && !p.scanLive.Load() {
+				p.cmdMu.Lock()
+				busy := len(p.cmdWaiters) > 0
+				p.cmdMu.Unlock()
+				if !busy {
+					seq := atomic.AddUint32(&p.nextSeq, 1)
+					if seq == 0 {
+						seq = atomic.AddUint32(&p.nextSeq, 1)
+					}
+					_, _ = p.conn.Write([]byte(fmt.Sprintf("CMD %d\nSTATUS?\n", seq)))
+					continue
+				}
+			}
 			_, _ = p.conn.Write(msg)
 		}
 	}
@@ -282,14 +302,33 @@ func (p *udpSerialPort) appendStreamBytes(data []byte) {
 
 // appendAsyncConsoleBytes buffers unsolicited SRWC (cmdSeq == 0) chunks until a newline arrives so
 // 50 Hz SRW1 binary 0x1E records never interleave into the middle of a multi-packet @JSON status line.
+// If a prior unnumbered UDP fragment was dropped before its trailing '\n', resynchronize cleanly at
+// the start of the next `@{"t":` JSON record so the fresh line still parses.
 func (p *udpSerialPort) appendAsyncConsoleBytes(data []byte) {
 	if len(data) == 0 {
 		return
 	}
 	p.mu.Lock()
+	if len(p.asyncLineBuf) > 0 && bytes.HasPrefix(data, []byte(`@{"t":`)) && !bytes.Contains(p.asyncLineBuf, []byte{'\n'}) {
+		p.asyncLineBuf = p.asyncLineBuf[:0]
+	}
 	p.asyncLineBuf = append(p.asyncLineBuf, data...)
 	if lastNL := bytes.LastIndexByte(p.asyncLineBuf, '\n'); lastNL >= 0 {
-		_, _ = p.streamBuf.Write(p.asyncLineBuf[:lastNL+1])
+		chunk := p.asyncLineBuf[:lastNL+1]
+		// Strip any truncated half-JSON prefix glued ahead of a fresh `@{"t":` record.
+		var start int
+		for start < len(chunk) {
+			nl := bytes.IndexByte(chunk[start:], '\n')
+			if nl < 0 {
+				break
+			}
+			line := chunk[start : start+nl+1]
+			if restart := bytes.LastIndex(line, []byte(`@{"t":`)); restart > 0 {
+				line = line[restart:]
+			}
+			_, _ = p.streamBuf.Write(line)
+			start += nl + 1
+		}
 		rem := len(p.asyncLineBuf) - (lastNL + 1)
 		if rem > 0 {
 			copy(p.asyncLineBuf, p.asyncLineBuf[lastNL+1:])
@@ -536,6 +575,9 @@ func (p *udpSerialPort) PacketTimestampUs(hostNowUs uint64) uint64 {
 	return uint64(anchored)
 }
 
+// SynthesizeLiveFromBinary implements slaprf.LiveSynthesisProvider.
+func (p *udpSerialPort) SynthesizeLiveFromBinary() bool { return true }
+
 // ApplyStatusExtras implements slaprf.StatusExtrasProvider.
 func (p *udpSerialPort) ApplyStatusExtras(st map[string]any) {
 	if st == nil {
@@ -622,6 +664,12 @@ func (p *udpSerialPort) Write(b []byte) (int, error) {
 	clean := strings.TrimSpace(strings.ReplaceAll(string(b), "\r\n", "\n"))
 	if clean == "" {
 		return len(b), nil
+	}
+	upper := strings.ToUpper(clean)
+	if strings.Contains(upper, "SCAN LIVE") {
+		p.scanLive.Store(true)
+	} else if strings.Contains(upper, "SCAN STOP") {
+		p.scanLive.Store(false)
 	}
 
 	seq := atomic.AddUint32(&p.nextSeq, 1)
