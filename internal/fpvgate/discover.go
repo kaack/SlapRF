@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"slaprf/internal/netarp"
 )
 
 const (
@@ -336,6 +338,7 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 		selfOctet int
 	}
 	var subnets []subnetPrefix
+	var linkLocalSrcIPs []string
 	udpTargets := []string{
 		fmt.Sprintf("255.255.255.255:%d", DiscoveryUDPPort),
 		fmt.Sprintf("192.168.4.255:%d", DiscoveryUDPPort),
@@ -345,6 +348,23 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 		udpTargets[0]: true,
 		udpTargets[1]: true,
 		udpTargets[2]: true,
+	}
+	addUDPTarget := func(tgt string) {
+		if !seenUDPTarget[tgt] {
+			seenUDPTarget[tgt] = true
+			udpTargets = append(udpTargets, tgt)
+		}
+	}
+
+	// Probe known ARP neighbors (including 169.254.x.x Link-Local Auto-IP Ethernet neighbors) directly.
+	for _, neighborIPs := range netarp.ReadARPNeighborsByInterface() {
+		for _, nip := range neighborIPs {
+			if strings.HasPrefix(nip, "192.168.7.") {
+				continue
+			}
+			addCandidate(nip)
+			addUDPTarget(fmt.Sprintf("%s:%d", nip, DiscoveryUDPPort))
+		}
 	}
 
 	ifaces, _ := net.Interfaces()
@@ -359,7 +379,16 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 				continue
 			}
 			ip4 := ipNet.IP.To4()
-			if ip4 == nil || !ip4.IsPrivate() {
+			if ip4 == nil {
+				continue
+			}
+			if ip4.IsLinkLocalUnicast() {
+				// Direct Ethernet / unmanaged PoE switch without a DHCP server assigns 169.254.x.x/16.
+				linkLocalSrcIPs = append(linkLocalSrcIPs, ip4.String())
+				addUDPTarget(fmt.Sprintf("169.254.255.255:%d", DiscoveryUDPPort))
+				continue
+			}
+			if !ip4.IsPrivate() {
 				continue
 			}
 			// Skip S3 USB-C RNDIS/NCM private subnet (`192.168.7.0/24`), which has its own `FPVGate (USB Net)` mode.
@@ -377,11 +406,7 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 					ip4[2]|^ipNet.Mask[2],
 					ip4[3]|^ipNet.Mask[3],
 				)
-				tgt := fmt.Sprintf("%s:%d", bcast.String(), DiscoveryUDPPort)
-				if !seenUDPTarget[tgt] {
-					seenUDPTarget[tgt] = true
-					udpTargets = append(udpTargets, tgt)
-				}
+				addUDPTarget(fmt.Sprintf("%s:%d", bcast.String(), DiscoveryUDPPort))
 			}
 			subnets = append(subnets, subnetPrefix{
 				prefix:    fmt.Sprintf("%d.%d.%d.", ip4[0], ip4[1], ip4[2]),
@@ -426,13 +451,49 @@ func DiscoverLAN(ctx context.Context, port int) []DiscoveredDevice {
 		mu.Unlock()
 	}
 
-	// Fast-path (when `SLAPRF_FPVGATE_V1=1` is enabled): send UDP `FPVGATE_DISCOVER_V1` broadcast (`260 ms`).
+	// Fast-path (when `SLAPRF_FPVGATE_V1=1` is enabled or a `169.254.x.x` Link-Local Ethernet interface is active):
+	// send UDP `FPVGATE_DISCOVER_V1` broadcast (`260 ms`), including source-bound `169.254.x.x` sockets so packets
+	// egress out secondary Ethernet dongles even when Wi-Fi owns the default route.
 	var udpWG sync.WaitGroup
-	if ExperimentalV1Enabled() {
+	if ExperimentalV1Enabled() || len(linkLocalSrcIPs) > 0 {
 		udpWG.Add(1)
 		go func() {
 			defer udpWG.Done()
 			udpDevs := DiscoverUDP(ctx, udpTargets, 260*time.Millisecond)
+			for _, srcIP := range linkLocalSrcIPs {
+				if llConn, err := net.ListenPacket("udp4", srcIP+":0"); err == nil {
+					if bcastAddr, rErr := net.ResolveUDPAddr("udp4", fmt.Sprintf("169.254.255.255:%d", DiscoveryUDPPort)); rErr == nil {
+						_, _ = llConn.WriteTo([]byte(DiscoveryUDPPayload), bcastAddr)
+						_ = llConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+						buf := make([]byte, 2048)
+						for {
+							n, raddr, readErr := llConn.ReadFrom(buf)
+							if readErr != nil {
+								break
+							}
+							if uAddr, ok := raddr.(*net.UDPAddr); ok && uAddr.IP != nil {
+								var rep udpDiscoverReply
+								if json.Unmarshal(buf[:n], &rep) == nil {
+									hp := rep.HTTPPort
+									if hp <= 0 {
+										hp = DefaultPort
+									}
+									udpDevs = append(udpDevs, DiscoveredDevice{
+										Host:            uAddr.IP.String(),
+										Port:            hp,
+										FirmwareVersion: strings.TrimSpace(rep.Version),
+										Board:           strings.TrimSpace(rep.Board),
+										NodeCount:       rep.NodesMax,
+										RawMax:          rep.RawMax,
+										UID:             strings.TrimSpace(rep.UID),
+									})
+								}
+							}
+						}
+					}
+					_ = llConn.Close()
+				}
+			}
 			for _, uDev := range udpDevs {
 				if ctx.Err() != nil {
 					return

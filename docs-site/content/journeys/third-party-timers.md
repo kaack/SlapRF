@@ -36,9 +36,9 @@ Open **Network** in the native SlapRF desktop, Android, or iOS app and select yo
   1. Connect your host device to the timer network using one of three options:
      - **Timer Wi-Fi AP**: Join the timer's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The timer listens at `192.168.4.1`. You can power the timer from a USB power bank or battery while timing over Wi-Fi.
      - **Field Wi-Fi LAN**: Join your FPVGate timer(s) to a shared field Wi-Fi router in Station mode so you can connect multiple timers at once for section splits (`192.168.1.x`).
-     - **Ethernet (`S3-ETH`)**: Connect a `Waveshare S3-ETH` timer to your LAN switch.
+     - **Ethernet (`S3-ETH`)**: Connect a `Waveshare ESP32-S3-ETH` timer to your LAN switch or computer Ethernet port. With a router, the timer receives a DHCP address (`192.168.x.x`). On a direct Ethernet cable or unmanaged PoE switch with no DHCP server, the timer self-assigns a **`169.254.x.x`** Link-Local Auto-IP address (or `192.168.8.1` fallback) and answers `fpvgate.local` mDNS.
   2. Open **Network** and select **FPVGate (Network)** in **Timing system**.
-  3. Click **Discover** to scan `192.168.4.1`, `fpvgate.local`, and your local LAN subnet automatically, or enter the timer IP address and click **Connect**.
+  3. Click **Discover** to scan `192.168.4.1`, `192.168.8.1`, `fpvgate.local`, `169.254.x.x` link-local Ethernet, and your local LAN subnet automatically, or enter the timer IP address and click **Connect**.
   4. Verify the timer card displays `10-bit C5 · 8 nodes` (for [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO)) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
   5. Optional: Toggle **Timer LED/Audio** on the timer card to mirror SlapRF race starts and stops to the timer's built-in WS2812 LEDs, speaker, and LCD.
   {{< /tab >}}

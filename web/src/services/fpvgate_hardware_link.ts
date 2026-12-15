@@ -493,7 +493,7 @@ class FPVGateHardwareLinkService {
     const cleanHost = opts.host.trim();
     const cleanPort = opts.port && opts.port > 0 ? Math.round(opts.port) : DEFAULT_FPVGATE_PORT;
     if (!cleanHost) {
-      this.lastError = "Enter an FPVGate IP address or hostname (for example 192.168.4.1 or fpvgate.local).";
+      this.lastError = "Enter an FPVGate IP address or hostname (for example 192.168.4.1, fpvgate.local, or 169.254.x.x on direct Ethernet).";
       this.notify();
       throw new Error(this.lastError);
     }

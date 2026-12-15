@@ -49,8 +49,18 @@ Connect your laptop, tablet, or phone to the same network (wired Ethernet or Wi-
 
 {{% /steps %}}
 
+## IP Addresses & Direct Ethernet (`169.254.x.x`)
+
+Both the Waveshare `ESP32-P4-WIFI6-POE-ETH` (USB-A bridge) and Waveshare `ESP32-S3-ETH` (UART bridge) use DHCP by default and fall back to RFC 3927 Link-Local Auto-IP (`169.254.x.x/16`) when no DHCP router is present on the Ethernet cable:
+
+| Network Topology | Assigned Bridge IPv4 | How to Connect |
+| :--- | :--- | :--- |
+| **Router or Managed LAN (DHCP)** | Router subnet (for example `192.168.1.x` or `10.0.0.x`) | Click **Discover** in **Network** (`UDP :5480`), or enter `<ip>:5480` manually. |
+| **Direct Cable or Unmanaged PoE Switch (No Router)** | **`169.254.x.x`** (`255.255.0.0` link-local Auto-IP) | Click **Discover** in **Network**. Your computer or USB-C Ethernet adapter self-assigns a matching `169.254.x.x` address after 5 to 15 seconds. |
+| **Fixed Static IPv4** | Custom IPv4 (for example `192.168.10.50`) | Connect once via **Discover**, open the **PoE Bridge** tab, switch **IPv4 mode** to **Static**, and click **Save & Apply**. |
+
 > [!TIP]
-> Connecting to a bridge in **`SlapRF (Network)`** adds a **PoE Bridge** tab to the main navigation so you can inspect Ethernet link speed, switch between DHCP and a static IPv4 address, change USB-A baud rate, restart the attached USB timer, or reboot the bridge remotely with no serial commands.
+> Connecting to a bridge in **`SlapRF (Network)`** adds a **PoE Bridge** tab to the main navigation so you can inspect the active IPv4 address and Ethernet link speed, switch between Automatic (`DHCP` / `169.254.x.x`) and a persistent Static IPv4 address, change serial baud rate, restart the attached Hub timer, or reboot the bridge remotely.
 
 ## Recommended Case
 

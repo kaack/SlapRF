@@ -114,13 +114,14 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 
 Because a XIAO ESP32-C5 draws under `100 mA`, some phone power banks assume nothing is connected and shut off after 30 to 60 seconds. Power gate timers from a 3S-6S LiPo pack with an XT60-to-USB-C `5 V` BEC (which never auto-sleeps), or enable trickle-charge mode on your power bank.
 
-### PoE Bridge Not Discovered
+### PoE Bridge or Ethernet Timer Not Discovered
 
-If **Discover** in **Network -> `SlapRF (Network)`** does not list your `ESP32-P4-WIFI6-POE-ETH` bridge:
+If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `ESP32-P4-WIFI6-POE-ETH` or `Waveshare ESP32-S3-ETH` board:
 
-1. Confirm your laptop or phone is on the same local network as the PoE switch or router (or enter the bridge IP address and port `5480` directly and click **Connect**).
-2. Verify the RJ45 link LEDs on the `ESP32-P4-WIFI6-POE-ETH` are lit and that Hub `H1` is plugged into the **USB-A** port with a USB data cable (flashed with the `USB cable` Hub image, not Bluetooth).
-3. If needed, re-flash the bridge from [PoE Ethernet Bridge](../../hardware/poe-bridge/).
+1. If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign **`169.254.x.x`** Link-Local Auto-IP addresses, then click **Discover** again. Confirm your computer's Ethernet adapter is set to **Automatic (DHCP)** rather than a mismatched static subnet.
+2. Once connected to a SlapRF PoE Bridge, open the **PoE Bridge** tab if you prefer to assign a fixed Static IPv4 address (for example `192.168.10.50`) instead of `169.254.x.x`.
+3. Verify the RJ45 link LEDs on the board are lit. On the `ESP32-P4-WIFI6-POE-ETH`, confirm Hub `H1` is plugged into the **USB-A** port with a USB data cable and flashed with the `USB cable` Hub image (not Bluetooth).
+4. If needed, re-flash the bridge from [PoE Ethernet Bridge](../../hardware/poe-bridge/).
 
 ## Gate Detection
 

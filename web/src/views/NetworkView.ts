@@ -3985,7 +3985,7 @@ export class NetworkView extends Component {
               data-field="fpvgate-host"
               placeholder="192.168.4.1"
               aria-label="FPVGate Host IP"
-              title="FPVGate S3 IP or hostname (192.168.4.1 Timer Wi-Fi AP, fpvgate.local, or router LAN IP)"
+              title="FPVGate S3 IP or hostname (192.168.4.1 Timer Wi-Fi AP, fpvgate.local, router LAN IP, or 169.254.x.x on direct Ethernet)"
               ${disAttr}
             />
           </div>
