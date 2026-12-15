@@ -375,9 +375,6 @@ export class AiAssistantService {
   }
 
   public isRuntimeEligible(): boolean {
-    if (isMobileClientRuntime() && !isIosHostApp() && !getAndroidBridge()) {
-      return false;
-    }
     const caps = capabilitiesSnapshot();
     return Boolean(caps.portable && !isServerDisconnectedLockout());
   }
@@ -475,9 +472,12 @@ export class AiAssistantService {
 
   public get snapshot(): AIAssistantSnapshot {
     const eligible = this.isRuntimeEligible();
-    const supported = eligible && this.serverSupported;
-    const anyInstalled = this.providers.some((p) => p.installed);
+    const isMobileWebBrowser =
+      isMobileClientRuntime() && !isIosHostApp() && !getAndroidBridge();
     const hasApiKeyProviders = this.providers.some((p) => p.authMode === "api_key");
+    const supported =
+      eligible && this.serverSupported && (!isMobileWebBrowser || hasApiKeyProviders);
+    const anyInstalled = this.providers.some((p) => p.installed);
     const available = supported && this.providers.some((p) => p.installed && p.loggedIn);
     const settingsAvailable =
       available ||
