@@ -484,14 +484,14 @@ func NewServer(cfg Config) *Server {
 
 		wantUSB := wantMode == domain.HardwareModeSlapRF && !cfg.DisableUSB
 		wantBLE := wantMode == domain.HardwareModeSlapRFBLE
-		wantNet := wantMode == domain.HardwareModeSlapRFNet
+		wantNet := wantMode == domain.HardwareModeSlapRFNet || wantMode == domain.HardwareModeSlapRFWiFi
 		if !wantUSB {
 			s.usbMgr.SetActiveWithRestore(false, simRunning, false)
 		}
 		if !wantBLE {
 			s.bleMgr.SetActiveWithRestore(false, simRunning, false)
 		}
-		if !wantNet {
+		if !wantNet || (modeChanged && (wantMode == domain.HardwareModeSlapRFNet || wantMode == domain.HardwareModeSlapRFWiFi)) {
 			s.netMgr.SetActiveWithRestore(false, simRunning, false)
 		}
 		if modeChanged && wantMode != "" {
@@ -804,7 +804,7 @@ func (s *Server) activeSlapRFManager() *slaprf.Manager {
 		switch s.realEngine.TimingHardwareMode() {
 		case domain.HardwareModeSlapRFBLE:
 			return s.bleMgr
-		case domain.HardwareModeSlapRFNet:
+		case domain.HardwareModeSlapRFNet, domain.HardwareModeSlapRFWiFi:
 			return s.netMgr
 		}
 	}

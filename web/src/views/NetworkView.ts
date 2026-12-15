@@ -846,7 +846,7 @@ export class NetworkView extends Component {
     return resolveBackendUrl(
       mode === "slaprf_ble"
         ? "/v1/slaprf/bluetooth/survey"
-        : mode === "slaprf_net"
+        : mode === "slaprf_net" || mode === "slaprf_wifi"
           ? "/v1/slaprf/network/survey"
           : "/v1/slaprf/usb/survey"
     );
@@ -1201,6 +1201,7 @@ export class NetworkView extends Component {
         try {
           const isWirelessOrNet =
             this.store.timingHardwareMode === "slaprf_ble" ||
+            this.store.timingHardwareMode === "slaprf_wifi" ||
             this.store.timingHardwareMode === "slaprf_net";
           const c = await usbPool.connectMain(isWirelessOrNet ? false : this.showAllPorts);
           const s = c.status;
@@ -1241,22 +1242,36 @@ export class NetworkView extends Component {
         bindSimSerialStore(this.store);
         try {
           const chosen = await pickDiscoveredNetworkDevice<SlapRFNetworkDiscoveredDevice>({
-            title: "Select a SlapRF PoE Bridge",
-            listAriaLabel: "Discovered SlapRF PoE Bridges",
-            scanningText: `Scanning LAN for SlapRF PoE Bridges on UDP :${this.slaprfNetPort || 5480}…`,
-            emptyText: `No SlapRF PoE Bridges discovered on UDP :${this.slaprfNetPort || 5480}`,
+            title: "Select a SlapRF Network Hub",
+            listAriaLabel: "Discovered SlapRF Wi-Fi Hubs and PoE Bridges",
+            scanningText: `Scanning for SlapRF Wi-Fi Hubs & PoE Bridges on UDP :${this.slaprfNetPort || 5480}…`,
+            emptyText: `No SlapRF Wi-Fi Hubs or PoE Bridges discovered on UDP :${this.slaprfNetPort || 5480}`,
             loadChoices: async () => {
               const res = await this.api.discoverSlapRFNetwork();
               return (res.devices ?? [])
                 .filter((d) => !d.connected)
                 .map((d, idx) => {
                   const ep = `${d.host}:${d.port || 5480}`;
+                  const fp = d.fp || d.fingerprint || "";
+                  if (d.transport === "wifi") {
+                    const hubLbl = d.label ? ` · ${d.label}${fp ? ` (${fp})` : ""}` : fp ? ` · ${fp}` : "";
+                    const ssidLbl = d.ssid ? ` · ${d.ssid}` : "";
+                    const busySuffix = d.tcpConnected
+                      ? ` · In use${d.tcpPeer ? ` by ${d.tcpPeer}` : ""}`
+                      : "";
+                    return {
+                      id: `slaprf-net-${ep}-${idx}`,
+                      label: `${ep} · Wi-Fi Hub${hubLbl}${ssidLbl}${busySuffix}`,
+                      value: d,
+                      simTimerId: d.timerId,
+                    };
+                  }
                   const boardName = d.board || "ESP32-P4 PoE Bridge";
                   const attached =
                     d.usbConnected === false
                       ? " · USB-A empty"
                       : d.label
-                        ? ` · ${d.label}${d.fingerprint ? ` (${d.fingerprint})` : ""}`
+                        ? ` · ${d.label}${fp ? ` (${fp})` : ""}`
                         : d.usbProduct
                           ? ` · ${d.usbProduct}`
                           : d.usbVid && d.usbPid
@@ -1276,8 +1291,9 @@ export class NetworkView extends Component {
           });
           if (chosen.tcpConnected) {
             const ep = `${chosen.host}:${chosen.port || 5480}`;
+            const kind = chosen.transport === "wifi" ? "Wi-Fi Hub" : "PoE Bridge";
             throw new Error(
-              `PoE Bridge ${ep} is already in use${chosen.tcpPeer ? ` by ${chosen.tcpPeer}` : ""}. Disconnect the active client first.`
+              `${kind} ${ep} is already in use${chosen.tcpPeer ? ` by ${chosen.tcpPeer}` : ""}. Disconnect the active client first.`
             );
           }
           this.slaprfNetHost = chosen.host;
@@ -2280,6 +2296,7 @@ export class NetworkView extends Component {
 
   private renderSlapRFNetworkActions(
     bleMode: boolean,
+    wifiMode = false,
     netMode = false
   ): { actionsHtml: string; subbarHtml: string } {
     const supported = TimerConsole.supported();
@@ -2299,9 +2316,11 @@ export class NetworkView extends Component {
           : "Reconnecting…"
         : bleMode
           ? "Waiting for Bluetooth LE connection…"
-          : netMode
-            ? `Connecting to ${this.slaprfNetHost}:${this.slaprfNetPort || 5480}…`
-            : "Waiting for connection…");
+          : wifiMode
+            ? "Probing 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)…"
+            : netMode
+              ? `Connecting to ${this.slaprfNetHost}:${this.slaprfNetPort || 5480}…`
+              : "Waiting for connection…");
 
     let actionsHtml = "";
     if (main.connected) {
@@ -2315,7 +2334,8 @@ export class NetworkView extends Component {
       const fp = s?.fp || cfg?.fingerprint || "";
       const fpNote = fp ? ` (${fp})` : "";
       const viaBluetooth = bleMode || main.transportLabel === "Bluetooth";
-      const viaEthernet = netMode || main.transportLabel === "Ethernet";
+      const viaWifi = !viaBluetooth && (wifiMode || main.transportLabel === "Wi-Fi");
+      const viaEthernet = !viaBluetooth && !viaWifi && (netMode || main.transportLabel === "Ethernet");
       if (viaBluetooth) {
         actionsHtml = `
           <button
@@ -2339,6 +2359,19 @@ export class NetworkView extends Component {
           >
             ${icons.trash(14)}
             <span>Forget Device</span>
+          </button>`;
+      } else if (viaWifi) {
+        actionsHtml = `
+          <button
+            type="button"
+            class="btn net-conn-btn"
+            data-action="disconnect-usb-slot"
+            data-usb-slot="${main.slotIndex}"
+            ${isWriting ? "disabled" : ""}
+            title="${esc(`Disconnect ${label}${fpNote}`)}"
+          >
+            ${icons.plugOff(14)}
+            <span>Disconnect</span>
           </button>`;
       } else if (viaEthernet) {
         actionsHtml = `
@@ -2413,12 +2446,20 @@ export class NetworkView extends Component {
         }`;
     } else {
       const pairedBleHub = bleMode ? getPairedBluetoothHub() : null;
-      const connectText = bleMode ? (pairedBleHub ? "Connect" : "Pair Device") : "Connect USB";
+      const connectText = bleMode
+        ? pairedBleHub
+          ? "Connect"
+          : "Pair Device"
+        : wifiMode
+          ? "Connect"
+          : "Connect USB";
       const connectTitle = bleMode
         ? pairedBleHub
           ? `Connect to paired Bluetooth Hub ${pairedBleHub.label} (${pairedBleHub.fp})`
           : "Pair a SlapRF Bluetooth Hub"
-        : "Connect a USB device";
+        : wifiMode
+          ? "Connect to SlapRF 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)"
+          : "Connect a USB device";
       actionsHtml = `
         <button
           type="button"
@@ -2427,7 +2468,7 @@ export class NetworkView extends Component {
           ${supported && !busy ? "" : "disabled"}
           title="${esc(connectTitle)}"
         >
-          ${bleMode ? icons.wifi(14) : icons.plug(14)}
+          ${bleMode || wifiMode ? icons.wifi(14) : icons.plug(14)}
           <span>${busy ? `${esc(busyText)}…` : connectText}</span>
         </button>
         ${
@@ -2459,9 +2500,11 @@ export class NetworkView extends Component {
       subbarParts.push(
         bleMode
           ? `<div class="sim-error-note">Connect a SlapRF Server or open the mobile app to connect a Bluetooth Hub.</div>`
-          : netMode
-            ? `<div class="sim-error-note">Connect a SlapRF Server to connect to a PoE Ethernet Bridge on your network.</div>`
-            : `<div class="sim-error-note">Connect a SlapRF Server to open physical USB serial ports.</div>`
+          : wifiMode
+            ? `<div class="sim-error-note">Connect a SlapRF Server to connect to a 2.4 GHz Wi-Fi Hub.</div>`
+            : netMode
+              ? `<div class="sim-error-note">Connect a SlapRF Server to connect to a PoE Ethernet Bridge on your network.</div>`
+              : `<div class="sim-error-note">Connect a SlapRF Server to open physical USB serial ports.</div>`
       );
     }
     if (this.connError && !isConnectingFlow) {
@@ -2500,6 +2543,7 @@ export class NetworkView extends Component {
     }
 
     const isBleMode = effectiveMode === "slaprf_ble";
+    const isWifiMode = effectiveMode === "slaprf_wifi";
     const isNetMode = effectiveMode === "slaprf_net";
     const isLapRFNet = effectiveMode === "laprf";
     const isLapRFUSB = effectiveMode === "laprf_usb";
@@ -2532,9 +2576,11 @@ export class NetworkView extends Component {
                     ? "Select your timing device and connect to a LapRF 8-Way timer over Ethernet IP (TCP :5403)."
                     : isBleMode
                       ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                      : isNetMode
-                        ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
-                        : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
+                      : isWifiMode
+                        ? "Select your timing device, join the Hub's 2.4 GHz Wi-Fi access point (<strong>SlapRF-H1-xxxx</strong>) in your OS Wi-Fi settings, and click <strong>Connect</strong> to inspect 2.4 GHz ESP-NOW Spokes and live 5.8 GHz readings."
+                        : isNetMode
+                          ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
+                          : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
       connIntro.innerHTML = `<h2>Connection</h2><p>${introText}</p>`;
       scanSettingsIntroCollapse(connIntro);
     }
@@ -2559,6 +2605,7 @@ export class NetworkView extends Component {
           >
             ${omitDirectUsb ? "" : `<option value="slaprf" ${effectiveMode === "slaprf" ? "selected" : ""}>SlapRF (USB)</option>`}
             <option value="slaprf_ble" ${effectiveMode === "slaprf_ble" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Bluetooth)"'}>SlapRF (Bluetooth)</option>
+            <option value="slaprf_wifi" ${effectiveMode === "slaprf_wifi" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Wi-Fi 2.4 GHz)"'}>SlapRF (Wi-Fi 2.4 GHz)</option>
             <option value="slaprf_net" ${effectiveMode === "slaprf_net" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select SlapRF (Network)"'}>SlapRF (Network)</option>
             <option value="laprf" ${effectiveMode === "laprf" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select LapRF 8-Way (Network)"'}>LapRF 8-Way (Network)</option>
             ${omitDirectUsb ? "" : `<option value="laprf_usb" ${effectiveMode === "laprf_usb" ? "selected" : ""} ${canUseExternal ? "" : 'disabled title="Connect a SlapRF Server or enable Simulation active to select LapRF 8-Way (USB)"'}>LapRF 8-Way (USB)</option>`}
@@ -2600,9 +2647,9 @@ export class NetworkView extends Component {
               type="text"
               value="${esc(this.slaprfNetHost)}"
               data-field="slaprf-net-host"
-              placeholder="192.168.1.110"
-              aria-label="SlapRF PoE Bridge IP"
-              title="SlapRF PoE Bridge IP or hostname"
+              placeholder="192.168.4.1"
+              aria-label="SlapRF Wi-Fi Hub or PoE Bridge IP"
+              title="SlapRF Wi-Fi Hub (192.168.4.1) or PoE Bridge IP / hostname"
               ${disAttr}
             />
           </div>
@@ -2612,8 +2659,8 @@ export class NetworkView extends Component {
               type="number"
               value="${this.slaprfNetPort}"
               data-field="slaprf-net-port"
-              aria-label="SlapRF PoE Bridge TCP port"
-              title="SlapRF PoE Bridge TCP/UDP port (default 5480)"
+              aria-label="SlapRF Network Hub port"
+              title="SlapRF Wi-Fi Hub / PoE Bridge port (default 5480)"
               ${disAttr}
             />
           </div>`;
@@ -2621,7 +2668,7 @@ export class NetworkView extends Component {
     }
 
     if (isSlapRF && slaprfConnHost) {
-      const { actionsHtml, subbarHtml } = this.renderSlapRFNetworkActions(isBleMode, isNetMode);
+      const { actionsHtml, subbarHtml } = this.renderSlapRFNetworkActions(isBleMode, isWifiMode, isNetMode);
       if (actionsHtml !== this.lastSlaprfConnSig) {
         this.lastSlaprfConnSig = actionsHtml;
         slaprfConnHost.innerHTML = actionsHtml;
@@ -4661,21 +4708,26 @@ export class NetworkView extends Component {
       })
       .join("");
 
+    const activeHubTransport = (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel;
     const isBleHub =
       this.store.timingHardwareMode === "slaprf_ble" ||
-      (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel === "Bluetooth";
+      activeHubTransport === "Bluetooth";
+    const isWifiHub =
+      this.store.timingHardwareMode === "slaprf_wifi" || activeHubTransport === "Wi-Fi";
     const isEthHub =
-      this.store.timingHardwareMode === "slaprf_net" ||
-      (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel === "Ethernet";
+      !isWifiHub &&
+      (this.store.timingHardwareMode === "slaprf_net" || activeHubTransport === "Ethernet");
     const hubSelected = selectedSlot === 1;
     const hubDotClass = hub.emergencyMode ? "is-emergency" : hub.online ? "is-up" : hub.populated ? "is-warn" : "";
     const hubBadgeClass = hub.online ? "badge-good" : hub.populated ? "badge-warn" : "";
     const hubBadgeText = hub.viaUsb
       ? isBleHub
         ? "Bluetooth · Active"
-        : isEthHub
-          ? "Ethernet · Active"
-          : "USB-C · Active"
+        : isWifiHub
+          ? "Wi-Fi · Active"
+          : isEthHub
+            ? "Ethernet · Active"
+            : "USB-C · Active"
       : hub.online
         ? "Online"
         : hub.populated
@@ -4881,12 +4933,15 @@ export class NetworkView extends Component {
       })
       .join("");
 
+    const mobileHubTransport = (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel;
     const isBleHub =
       this.store.timingHardwareMode === "slaprf_ble" ||
-      (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel === "Bluetooth";
+      mobileHubTransport === "Bluetooth";
+    const isWifiHub =
+      this.store.timingHardwareMode === "slaprf_wifi" || mobileHubTransport === "Wi-Fi";
     const isEthHub =
-      this.store.timingHardwareMode === "slaprf_net" ||
-      (usbPool.hubConsole() ?? sharedTimerConsole).transportLabel === "Ethernet";
+      !isWifiHub &&
+      (this.store.timingHardwareMode === "slaprf_net" || mobileHubTransport === "Ethernet");
     const hubSelected = selectedSlot === 1;
     const hubDotClass = hub.emergencyMode ? "is-emergency" : hub.online ? "is-up" : hub.populated ? "is-warn" : "";
     const hubTitle = hub.populated && hub.label ? hub.label : "Hub";
@@ -4895,9 +4950,11 @@ export class NetworkView extends Component {
       : hub.viaUsb
         ? isBleHub
           ? `BLE · Ch ${hub.ch}`
-          : isEthHub
-            ? `PoE · Ch ${hub.ch}`
-            : `USB · Ch ${hub.ch}`
+          : isWifiHub
+            ? `Wi-Fi · Ch ${hub.ch}`
+            : isEthHub
+              ? `PoE · Ch ${hub.ch}`
+              : `USB · Ch ${hub.ch}`
         : hub.online
           ? `Ch ${hub.ch} · Sync`
           : hub.populated
@@ -5104,27 +5161,30 @@ export class NetworkView extends Component {
     if (selectedSlot === 1) {
       if (!hub.populated) {
         const isBleEmpty = this.store.timingHardwareMode === "slaprf_ble";
+        const isWifiEmpty = this.store.timingHardwareMode === "slaprf_wifi";
         const isNetEmpty = this.store.timingHardwareMode === "slaprf_net";
         const emptyHubHtml = `
           <div class="debug-status-topbar">
             <span class="debug-led-status">
               <span class="status-dot"></span>
-              <span class="debug-head-note"><strong>${isBleEmpty ? "Bluetooth Hub" : isNetEmpty ? "PoE Ethernet Bridge" : "TDMA Slot 1"}</strong> · ${isBleEmpty ? "No Bluetooth Hub connected" : isNetEmpty ? "No PoE Bridge connected" : "Empty parent Hub slot"}</span>
+              <span class="debug-head-note"><strong>${isBleEmpty ? "Bluetooth Hub" : isWifiEmpty ? "Wi-Fi Hub (2.4 GHz)" : isNetEmpty ? "PoE Ethernet Bridge" : "TDMA Slot 1"}</strong> · ${isBleEmpty ? "No Bluetooth Hub connected" : isWifiEmpty ? "No Wi-Fi Hub connected" : isNetEmpty ? "No PoE Bridge connected" : "Empty parent Hub slot"}</span>
             </span>
             <div class="debug-connect-actions">
-              <span class="badge">${isBleEmpty ? "Bluetooth · Idle" : isNetEmpty ? "Ethernet · Idle" : "Slot 1 · Empty"}</span>
+              <span class="badge">${isBleEmpty ? "Bluetooth · Idle" : isWifiEmpty ? "Wi-Fi · Idle" : isNetEmpty ? "Ethernet · Idle" : "Slot 1 · Empty"}</span>
             </div>
           </div>
           <div class="debug-subbox">
             <p class="note">${
               isBleEmpty
                 ? "No SlapRF Bluetooth Hub is currently connected. Click Pair Device (or Connect) above to link wirelessly. Use Forget Device when connected, or hold BOOT on the Hub for 3 s, to pair with a new device."
-                : isNetEmpty
-                  ? "No SlapRF PoE Ethernet Bridge is currently connected. Enter its IP address (or click Discover) above to connect to your USB Hub over Ethernet."
-                  : "No Hub timer is currently connected on TDMA Slot 1. Connect your Hub over USB-C to coordinate the 2.4 GHz network."
+                : isWifiEmpty
+                  ? "No SlapRF 2.4 GHz Wi-Fi Hub is currently connected. Join your Hub's Wi-Fi access point (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Connect above."
+                  : isNetEmpty
+                    ? "No SlapRF PoE Ethernet Bridge is currently connected. Enter its IP address (or click Discover) above to connect to your USB Hub over Ethernet."
+                    : "No Hub timer is currently connected on TDMA Slot 1. Connect your Hub over USB-C to coordinate the 2.4 GHz network."
             }</p>
           </div>`;
-        this.lastTimerStructKey = isBleEmpty ? "empty-1-ble" : isNetEmpty ? "empty-1-net" : "empty-1";
+        this.lastTimerStructKey = isBleEmpty ? "empty-1-ble" : isWifiEmpty ? "empty-1-wifi" : isNetEmpty ? "empty-1-net" : "empty-1";
         if (emptyHubHtml !== this.lastTimerHtml) {
           this.lastTimerHtml = emptyHubHtml;
           detailHost.innerHTML = emptyHubHtml;
@@ -5134,7 +5194,11 @@ export class NetworkView extends Component {
 
       const hubConsole = usbPool.hubConsole() ?? sharedTimerConsole;
       const isBleHub = this.store.timingHardwareMode === "slaprf_ble" || hubConsole.transportLabel === "Bluetooth";
-      const isEthHub = this.store.timingHardwareMode === "slaprf_net" || hubConsole.transportLabel === "Ethernet";
+      const isWifiHub =
+        this.store.timingHardwareMode === "slaprf_wifi" ||
+        hubConsole.transportLabel === "Wi-Fi" ||
+        Boolean(s?.wifi);
+      const isEthHub = !isWifiHub && (this.store.timingHardwareMode === "slaprf_net" || hubConsole.transportLabel === "Ethernet");
       const populatedSpokes = [...spokes.values()].filter((sp) => sp.populated);
       const activeSpokes = populatedSpokes.filter((sp) => sp.espNowActive);
       const totalSpokeFrames = populatedSpokes.reduce((acc, sp) => acc + (sp.frames ?? 0), 0);
@@ -5186,7 +5250,11 @@ export class NetworkView extends Component {
         ? hub.viaUsb
           ? isBleHub
             ? "Direct via Bluetooth"
-            : "Direct via USB-C"
+            : isWifiHub
+              ? "Direct via Wi-Fi"
+              : isEthHub
+                ? "Direct via PoE Ethernet"
+                : "Direct via USB-C"
           : "Engine telemetry"
         : "Waiting for 5.8 GHz sweep data";
       const idBtnHtml = this.renderIdentifyButton(hub.fp, hub.online, hub.label);
@@ -5195,10 +5263,14 @@ export class NetworkView extends Component {
           ? `${activeSpokes.length}/${populatedSpokes.length} active (${populatedSpokes.map((c) => esc(c.label)).join(", ")})`
           : "None tied yet";
       const hubEngineRxHtml = fmtEngineReceivedHtml(hub.engineFrames ?? 0);
+      const wifiSummaryKey = s?.wifi
+        ? `${s.wifi.ssid}:${s.wifi.staRssi}:${(s.wifi.lossPct ?? 0).toFixed(2)}:${s.wifi.maxBurst ?? 0}`
+        : "";
       const structKey = [
         "slot1",
         getAppTheme(),
-        isBleHub ? "ble" : "usb",
+        isBleHub ? "ble" : isWifiHub ? "wifi" : isEthHub ? "eth" : "usb",
+        wifiSummaryKey,
         ledClass,
         hub.label,
         hub.statusNote,
@@ -5278,12 +5350,12 @@ export class NetworkView extends Component {
         <div class="debug-timer-detail-grid">
           <div class="debug-subbox">
             <div class="debug-subbox-head">
-              <span class="debug-subbox-title is-active">${icons.wifi(14)}<span>${isBleHub ? "Identity &amp; Bluetooth link" : "Identity &amp; 2.4 GHz coordination"}</span></span>
-              <span class="badge ${hub.online ? "badge-good" : ""}">${hub.viaUsb ? (isBleHub ? "Bluetooth Connected" : "USB-C Connected") : hub.online ? "Online" : "Offline"}</span>
+              <span class="debug-subbox-title is-active">${icons.wifi(14)}<span>${isBleHub ? "Identity &amp; Bluetooth link" : isWifiHub ? "Identity &amp; Wi-Fi AP link" : "Identity &amp; 2.4 GHz coordination"}</span></span>
+              <span class="badge ${hub.online ? "badge-good" : ""}">${hub.viaUsb ? (isBleHub ? "Bluetooth Connected" : isWifiHub ? "Wi-Fi Connected" : isEthHub ? "Ethernet Connected" : "USB-C Connected") : hub.online ? "Online" : "Offline"}</span>
             </div>
             <div class="debug-net-node-banner is-hub">
               <div class="debug-net-node-main">
-                <span class="debug-net-role-tag is-hub">${isBleHub ? "HUB · BLUETOOTH" : "HUB · PARENT"}</span>
+                <span class="debug-net-role-tag is-hub">${isBleHub ? "HUB · BLUETOOTH" : isWifiHub ? "HUB · WI-FI AP" : "HUB · PARENT"}</span>
                 <strong class="debug-net-node-name">${esc(hub.label)}</strong>
               </div>
               <span class="badge mono">${esc(hub.fp)}</span>
@@ -5307,18 +5379,35 @@ export class NetworkView extends Component {
                        <dt>Child Spokes</dt>
                        <dd>${childSummaryHtml}</dd>
                      </div>`
-                  : `<div class="debug-kv-row">
-                       <dt>TDMA slot</dt>
-                       <dd>Slot 1 <span class="note">· ${isEthHub ? "Beacon master &amp; PoE Ethernet collector" : "Beacon master &amp; USB collector"}</span></dd>
-                     </div>
-                     <div class="debug-kv-row">
-                       <dt>2.4 GHz link</dt>
-                       <dd>ESP-NOW (6 Mbps OFDM) <span class="note">· Ch ${hub.ch}</span></dd>
-                     </div>
-                     <div class="debug-kv-row">
-                       <dt>Child Spokes</dt>
-                       <dd>${childSummaryHtml}</dd>
-                     </div>`
+                  : isWifiHub
+                    ? `<div class="debug-kv-row">
+                         <dt>Wi-Fi AP</dt>
+                         <dd><span class="mono">${esc(s?.wifi?.ssid || "SlapRF-H1")}</span> <span class="note">· ${esc(s?.wifi?.ip || this.slaprfNetHost)}:5480${s?.wifi?.staRssi ? ` · ${s.wifi.staRssi} dBm` : ""}</span></dd>
+                       </div>
+                       <div class="debug-kv-row">
+                         <dt>UDP link health</dt>
+                         <dd><span class="mono">${(s?.wifi?.lossPct ?? 0).toFixed(2)}%</span> loss <span class="note">· max burst ${s?.wifi?.maxBurst ?? 0} dgrams (3× replay)</span></dd>
+                       </div>
+                       <div class="debug-kv-row">
+                         <dt>2.4 GHz link</dt>
+                         <dd>ESP-NOW (6 Mbps OFDM) <span class="note">· Ch ${hub.ch} · 100 Hz</span></dd>
+                       </div>
+                       <div class="debug-kv-row">
+                         <dt>Child Spokes</dt>
+                         <dd>${childSummaryHtml}</dd>
+                       </div>`
+                    : `<div class="debug-kv-row">
+                         <dt>TDMA slot</dt>
+                         <dd>Slot 1 <span class="note">· ${isEthHub ? "Beacon master &amp; PoE Ethernet collector" : "Beacon master &amp; USB collector"}</span></dd>
+                       </div>
+                       <div class="debug-kv-row">
+                         <dt>2.4 GHz link</dt>
+                         <dd>ESP-NOW (6 Mbps OFDM) <span class="note">· Ch ${hub.ch}</span></dd>
+                       </div>
+                       <div class="debug-kv-row">
+                         <dt>Child Spokes</dt>
+                         <dd>${childSummaryHtml}</dd>
+                       </div>`
               }
               <div class="debug-kv-row">
                 <dt>Firmware &amp; MAC</dt>

@@ -16,6 +16,7 @@ const (
 
 // TimingHardwareMode selects which timing hardware backend drives an engine:
 // "slaprf" (XIAO ESP32-C5 Hub + ESP-NOW Gates over USB), "slaprf_ble" (XIAO ESP32-C5 Bluetooth Hub),
+// "slaprf_wifi" (XIAO ESP32-C5 2.4 GHz Wi-Fi AP Hub over UDP :5480),
 // "slaprf_net" (PoE Ethernet Bridge + XIAO ESP32-C5 Hub over LAN TCP/UDP :5480),
 // "laprf" (LapRF 8-Way timers over Ethernet), "laprf_usb" (LapRF 8-Way timers over USB serial),
 // "rotorhazard" (RotorHazard network devices), "rotorhazard_usb" (RotorHazard USB serial nodes),
@@ -27,6 +28,7 @@ type TimingHardwareMode string
 const (
 	HardwareModeSlapRF         TimingHardwareMode = "slaprf"
 	HardwareModeSlapRFBLE      TimingHardwareMode = "slaprf_ble"
+	HardwareModeSlapRFWiFi     TimingHardwareMode = "slaprf_wifi"
 	HardwareModeSlapRFNet      TimingHardwareMode = "slaprf_net"
 	HardwareModeLapRF          TimingHardwareMode = "laprf"
 	HardwareModeLapRFUSB       TimingHardwareMode = "laprf_usb"
@@ -42,6 +44,8 @@ func NormalizeTimingHardwareMode(m TimingHardwareMode) TimingHardwareMode {
 	switch m {
 	case HardwareModeSlapRFBLE:
 		return HardwareModeSlapRFBLE
+	case HardwareModeSlapRFWiFi:
+		return HardwareModeSlapRFWiFi
 	case HardwareModeSlapRFNet:
 		return HardwareModeSlapRFNet
 	case HardwareModeLapRF:
@@ -63,17 +67,17 @@ func NormalizeTimingHardwareMode(m TimingHardwareMode) TimingHardwareMode {
 	}
 }
 
-// IsSlapRFMode returns true for SlapRF (USB), SlapRF (Bluetooth), or SlapRF (Network / PoE) mode.
+// IsSlapRFMode returns true for SlapRF (USB), SlapRF (Bluetooth), SlapRF (Wi-Fi 2.4 GHz), or SlapRF (Network / PoE) mode.
 func IsSlapRFMode(m TimingHardwareMode) bool {
 	norm := NormalizeTimingHardwareMode(m)
-	return norm == HardwareModeSlapRF || norm == HardwareModeSlapRFBLE || norm == HardwareModeSlapRFNet
+	return norm == HardwareModeSlapRF || norm == HardwareModeSlapRFBLE || norm == HardwareModeSlapRFWiFi || norm == HardwareModeSlapRFNet
 }
 
 // IsSlapRFPrimaryGateHubMode returns true when the SlapRF Hub (`H1`) itself sits at the
-// Start/Finish gate by default (`slaprf_ble` Bluetooth Hub or `slaprf_net` PoE Ethernet Hub).
+// Start/Finish gate by default (`slaprf_ble` Bluetooth Hub, `slaprf_wifi` Wi-Fi Hub, or `slaprf_net` PoE Ethernet Hub).
 func IsSlapRFPrimaryGateHubMode(m TimingHardwareMode) bool {
 	norm := NormalizeTimingHardwareMode(m)
-	return norm == HardwareModeSlapRFBLE || norm == HardwareModeSlapRFNet
+	return norm == HardwareModeSlapRFBLE || norm == HardwareModeSlapRFWiFi || norm == HardwareModeSlapRFNet
 }
 
 // IsLapRFMode returns true for either LapRF 8-Way (Network) or LapRF 8-Way (USB) mode.

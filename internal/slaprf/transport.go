@@ -23,6 +23,18 @@ type FingerprintObserver interface {
 	NoteConnectedFingerprint(fp string)
 }
 
+// StatusExtrasProvider is an optional interface implemented by transport streams (such as Wi-Fi UDP Hubs)
+// that attach live transport metadata and bench-side link metrics (e.g. packet loss %, max burst) to STATUS?.
+type StatusExtrasProvider interface {
+	ApplyStatusExtras(status map[string]any)
+}
+
+// PacketTimestampProvider is an optional interface implemented by transport streams (such as Wi-Fi UDP Hubs)
+// that anchor incoming telemetry bursts to the Hub's hardware microsecond clock (`hub_us`).
+type PacketTimestampProvider interface {
+	PacketTimestampUs(hostNowUs uint64) uint64
+}
+
 // Traits declares transport-specific link behavior so `Manager` speaks the identical SlapRF wire and
 // console protocol across USB-C serial, Bluetooth LE, and future network transports without transport conditionals.
 type Traits struct {

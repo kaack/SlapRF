@@ -606,7 +606,8 @@ export class Sidebar extends Component {
     });
     const poeConnected =
       this.store.timingHardwareMode === "slaprf_net" &&
-      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting);
+      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
+      usbPool.mainConsole.transportLabel !== "Wi-Fi";
     const poeOn = !lockedOut && poeConnected;
     this.el.querySelectorAll<HTMLElement>("[data-poe-only]").forEach((a) => {
       a.style.display = poeOn ? "" : "none";

@@ -24,11 +24,16 @@ const (
 	discoverProbePayload = "DISCOVER?\n"
 )
 
-// DiscoveredDevice describes a USB-Serial <-> Ethernet PoE Bridge responding to UDP discovery on the LAN.
+// DiscoveredDevice describes a SlapRF Wi-Fi Hub or PoE Ethernet Bridge responding to UDP discovery.
 type DiscoveredDevice struct {
 	Host          string `json:"host"`
 	Port          int    `json:"port"`
 	Endpoint      string `json:"endpoint"`
+	Transport     string `json:"transport,omitempty"` // "wifi" (ESP32-C5 Wi-Fi AP Hub) or "eth" (ESP32-P4 PoE Bridge)
+	SSID          string `json:"ssid,omitempty"`
+	Channel       int    `json:"channel,omitempty"`
+	Stations      int    `json:"stations,omitempty"`
+	Subs          int    `json:"subs,omitempty"`
 	Board         string `json:"board,omitempty"`
 	FP            string `json:"fp,omitempty"`
 	Label         string `json:"label,omitempty"`
@@ -125,7 +130,7 @@ type Config struct {
 	ProbeTargets    []string // Optional explicit UDP probe endpoints ("host:port") for deterministic tests
 }
 
-// Transport implements `slaprf.Transport` over TCP/UDP `:5480` to a SlapRF PoE Ethernet Bridge.
+// Transport implements `slaprf.Transport` over UDP `:5480` (SlapRF Wi-Fi AP Hub) and TCP/UDP `:5480` (PoE Ethernet Bridge).
 type Transport struct {
 	discPort     int
 	discWindow   time.Duration
@@ -134,9 +139,10 @@ type Transport struct {
 
 	ifaceMu   sync.RWMutex
 	hostIface map[string]int
+	epProto   map[string]string
 }
 
-// NewTransport constructs a SlapRF PoE Ethernet / LAN transport.
+// NewTransport constructs a SlapRF Wi-Fi Hub / PoE Ethernet network transport.
 func NewTransport(cfg Config) *Transport {
 	port := cfg.DiscoveryPort
 	if port <= 0 || port > 65535 {
@@ -156,7 +162,27 @@ func NewTransport(cfg Config) *Transport {
 		dialTimeout:  dialTmo,
 		probeTargets: append([]string(nil), cfg.ProbeTargets...),
 		hostIface:    make(map[string]int),
+		epProto:      make(map[string]string),
 	}
+}
+
+func (t *Transport) rememberEndpointProto(endpoint, proto string) {
+	if endpoint == "" || proto == "" {
+		return
+	}
+	t.ifaceMu.Lock()
+	t.epProto[endpoint] = proto
+	t.ifaceMu.Unlock()
+}
+
+func (t *Transport) lookupEndpointProto(endpoint string) string {
+	if endpoint == "" {
+		return ""
+	}
+	t.ifaceMu.RLock()
+	p := t.epProto[endpoint]
+	t.ifaceMu.RUnlock()
+	return p
 }
 
 func (t *Transport) rememberHostInterface(host string, ifIndex int) {
@@ -183,11 +209,11 @@ func (t *Transport) Name() string { return "net" }
 func (t *Transport) Traits() slaprf.Traits {
 	return slaprf.Traits{
 		PersistTargetsKey:          "hw.net_targets",
-		DisplayName:                "PoE serial bridge",
-		InitialConnectStatus:       "Connecting to PoE serial bridge…",
-		ProbeStatus:                "Reading timer status over Ethernet…",
-		DisconnectedError:          "Ethernet connection lost",
-		LostAfterRetriesError:      "Lost PoE bridge connection after 5 reconnect attempts.",
+		DisplayName:                "SlapRF Network Hub",
+		InitialConnectStatus:       "Connecting to SlapRF Network Hub…",
+		ProbeStatus:                "Reading timer status over network…",
+		DisconnectedError:          "Network connection lost",
+		LostAfterRetriesError:      "Lost network Hub connection after 5 reconnect attempts.",
 		ProbeTimeout:               1800 * time.Millisecond,
 		ProbeReplyTimeout:          650 * time.Millisecond,
 		SupportsROMBootloaderReset: true,
@@ -196,6 +222,15 @@ func (t *Transport) Traits() slaprf.Traits {
 		DefaultSweepUsMax:          6650,
 		DefaultSweepBudgetUs:       7000,
 		SynthesizedStatusExtras: func(prev map[string]any) map[string]any {
+			if prev != nil {
+				if tr, _ := prev["transport"].(string); tr == "wifi" {
+					out := map[string]any{"transport": "wifi"}
+					if wf, ok := prev["wifi"]; ok {
+						out["wifi"] = wf
+					}
+					return out
+				}
+			}
 			out := map[string]any{"transport": "eth"}
 			if prev != nil {
 				if eth, ok := prev["eth"]; ok {
@@ -220,7 +255,7 @@ func (t *Transport) ValidateTarget(raw string) (string, error) {
 	if strings.HasPrefix(s, "/dev/") || (len(lower) >= 4 && strings.HasPrefix(lower, "com") && lower[3] >= '0' && lower[3] <= '9') {
 		return "", errors.New("USB serial ports must use /v1/slaprf/usb/connections")
 	}
-	for _, prefix := range []string{"tcp://", "http://", "ws://"} {
+	for _, prefix := range []string{"udp://", "tcp://", "http://", "ws://"} {
 		if strings.HasPrefix(lower, prefix) {
 			s = strings.TrimSpace(s[len(prefix):])
 			break
@@ -272,6 +307,26 @@ func (t *Transport) Discover(ctx context.Context, _ bool) ([]slaprf.PortInfo, er
 	}
 	out := make([]slaprf.PortInfo, 0, len(devs))
 	for _, d := range devs {
+		if d.Transport == "wifi" {
+			prod := "Wi-Fi Hub"
+			if d.Label != "" {
+				prod = fmt.Sprintf("Wi-Fi Hub · %s", d.Label)
+			}
+			if d.SSID != "" {
+				prod = fmt.Sprintf("%s (%s)", prod, d.SSID)
+			}
+			out = append(out, slaprf.PortInfo{
+				Name:         d.Endpoint,
+				IsUSB:        false,
+				VID:          "303A",
+				PID:          "1001",
+				IsEspressif:  true,
+				SerialNumber: d.FP,
+				Product:      prod,
+				Transport:    "wifi",
+			})
+			continue
+		}
 		prod := "PoE USB-Serial Bridge"
 		if d.USBVID == "303A" {
 			prod = "PoE Bridge · ESP32-C5 USB"
@@ -298,6 +353,11 @@ func (t *Transport) Discover(ctx context.Context, _ bool) ([]slaprf.PortInfo, er
 type udpDiscoveryReply struct {
 	Proto         string `json:"proto"`
 	Ver           int    `json:"ver"`
+	Transport     string `json:"transport"`
+	SSID          string `json:"ssid"`
+	Channel       int    `json:"channel"`
+	Stations      int    `json:"stations"`
+	Subs          int    `json:"subs"`
 	Board         string `json:"board"`
 	FP            string `json:"fp"`
 	Label         string `json:"label"`
@@ -430,7 +490,8 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 		if err := json.Unmarshal([]byte(raw), &rep); err != nil {
 			return
 		}
-		if rep.Proto != "usb-serial-eth" && rep.Proto != "slaprf-eth" {
+		isWiFiHub := rep.Proto == "slaprf_wifi_udp"
+		if !isWiFiHub && rep.Proto != "usb-serial-eth" && rep.Proto != "slaprf-eth" {
 			return
 		}
 		host := strings.TrimSpace(rep.IP)
@@ -448,6 +509,7 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 			port = t.discPort
 		}
 		ep := net.JoinHostPort(host, strconv.Itoa(port))
+		t.rememberEndpointProto(ep, rep.Proto)
 		label := strings.TrimSpace(rep.Label)
 		dtr := true
 		if rep.DTR != nil {
@@ -466,28 +528,45 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 			dhcp = *rep.DHCP
 		}
 		board := strings.TrimSpace(rep.Board)
-		if board == "" || board == "ESP32-P4-POE-ETH" {
+		if isWiFiHub {
+			if board == "" || board == "xiao_c5" {
+				board = "XIAO-ESP32-C5"
+			}
+		} else if board == "" || board == "ESP32-P4-POE-ETH" {
 			board = "ESP32-P4-WIFI6-POE-ETH"
 		}
 		tcpClients := rep.TCPClients
-		if tcpClients == 0 && rep.TCPConnected {
+		if isWiFiHub && tcpClients == 0 && rep.Subs > 0 {
+			tcpClients = rep.Subs
+		} else if tcpClients == 0 && rep.TCPConnected {
 			tcpClients = 1
 		}
 		maxClients := rep.MaxClients
 		if maxClients <= 0 {
 			maxClients = 1
 		}
+		usbConnected := rep.USBConnected
+		transportKind := "eth"
+		if isWiFiHub {
+			usbConnected = true
+			transportKind = "wifi"
+		}
 		byEndpoint[ep] = DiscoveredDevice{
 			Host:          host,
 			Port:          port,
 			Endpoint:      ep,
+			Transport:     transportKind,
+			SSID:          strings.TrimSpace(rep.SSID),
+			Channel:       rep.Channel,
+			Stations:      rep.Stations,
+			Subs:          rep.Subs,
 			Board:         board,
 			FP:            strings.ToUpper(strings.TrimSpace(rep.FP)),
 			Label:         label,
 			FW:            strings.TrimSpace(rep.FW),
 			BridgeFW:      strings.TrimSpace(rep.BridgeFW),
 			UpMs:          rep.UpMs,
-			USBConnected:  rep.USBConnected,
+			USBConnected:  usbConnected,
 			USBVID:        strings.ToUpper(strings.TrimSpace(rep.USBVID)),
 			USBPID:        strings.ToUpper(strings.TrimSpace(rep.USBPID)),
 			Baud:          rep.Baud,
@@ -622,6 +701,7 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, if
 	}
 
 	addFast("255.255.255.255", t.discPort)
+	addFast("192.168.4.1", t.discPort)
 
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -669,6 +749,17 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, if
 			}
 			if bcastStr != "255.255.255.255" {
 				ifaceTargets = append(ifaceTargets, net.JoinHostPort(bcastStr, strconv.Itoa(t.discPort)))
+			}
+			// Always probe the `.1` SoftAP Hub address directly on private /24 subnets (e.g. 192.168.4.1,
+			// 192.168.5.1, 192.168.6.1) so discovery succeeds in < 20 ms even when broadcast is filtered.
+			if ones >= 24 && ip4.IsPrivate() {
+				var gwIP [4]byte
+				binary.BigEndian.PutUint32(gwIP[:], (ipNum&0xFFFFFF00)|1)
+				gwStr := net.IP(gwIP[:]).String()
+				if gwStr != ip4.String() {
+					addFast(gwStr, t.discPort)
+					ifaceTargets = append(ifaceTargets, net.JoinHostPort(gwStr, strconv.Itoa(t.discPort)))
+				}
 			}
 			for _, neighIP := range arpNeighbors[iface.Name] {
 				if neighIP != ip4.String() {
@@ -721,6 +812,24 @@ func (t *Transport) candidateInterfacesForHost(host string) []int {
 
 	ip := net.ParseIP(host)
 	ip4 := ip.To4()
+	if ip4 != nil {
+		if ifaces, err := net.Interfaces(); err == nil {
+			for _, iface := range ifaces {
+				if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+					continue
+				}
+				addrs, aErr := iface.Addrs()
+				if aErr != nil {
+					continue
+				}
+				for _, a := range addrs {
+					if ipNet, ok := a.(*net.IPNet); ok && ipNet.IP != nil && ipNet.IP.To4() != nil && ipNet.Contains(ip4) {
+						add(iface.Index)
+					}
+				}
+			}
+		}
+	}
 	if ip4 != nil && ip4.IsLinkLocalUnicast() {
 		_, _, specs, _ := t.collectDiscoveryTargets()
 		// Prefer secondary/USB Ethernet adapters (`en1`..`en99`, `eth*`) before `en0` Wi-Fi on multi-NIC hosts.
@@ -743,7 +852,24 @@ func (t *Transport) candidateInterfacesForHost(host string) []int {
 	return out
 }
 
+func (t *Transport) probeWiFiHubEndpoint(ctx context.Context, normEndpoint string, candIfaces []int) bool {
+	if p := t.lookupEndpointProto(normEndpoint); p != "" {
+		return p == "slaprf_wifi_udp"
+	}
+	raw, err := t.udpRoundTrip(ctx, normEndpoint, "DISCOVER?", 140*time.Millisecond)
+	if err != nil || len(raw) == 0 {
+		return false
+	}
+	var rep udpDiscoveryReply
+	if err := json.Unmarshal(raw, &rep); err != nil || rep.Proto == "" {
+		return false
+	}
+	t.rememberEndpointProto(normEndpoint, rep.Proto)
+	return rep.Proto == "slaprf_wifi_udp"
+}
+
 func (t *Transport) Open(ctx context.Context, target string, onProgress func(string)) (firmware.SerialPort, error) {
+	forceUDP := strings.HasPrefix(strings.ToLower(strings.TrimSpace(target)), "udp://")
 	norm, err := t.ValidateTarget(target)
 	if err != nil {
 		return nil, err
@@ -753,6 +879,24 @@ func (t *Transport) Open(ctx context.Context, target string, onProgress func(str
 	}
 	host, _, _ := net.SplitHostPort(norm)
 	candIfaces := t.candidateInterfacesForHost(host)
+
+	if forceUDP || t.probeWiFiHubEndpoint(ctx, norm, candIfaces) {
+		if onProgress != nil {
+			onProgress(fmt.Sprintf("Subscribing to Wi-Fi Hub at %s…", norm))
+		}
+		udpPort, usedIf, uErr := openUDPSerialPort(ctx, norm, candIfaces)
+		if uErr != nil {
+			if ctx.Err() != nil {
+				return nil, slaprf.ErrConnectCancelled
+			}
+			return nil, uErr
+		}
+		if usedIf > 0 {
+			t.rememberHostInterface(host, usedIf)
+		}
+		t.rememberEndpointProto(norm, "slaprf_wifi_udp")
+		return udpPort, nil
+	}
 
 	var conn net.Conn
 	var usedIfIndex int

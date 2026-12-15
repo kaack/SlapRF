@@ -722,6 +722,7 @@ export class DebugView extends Component {
   private healthStreamTitle(): string {
     const mode = this.hwMode();
     if (mode === "slaprf_ble") return "BLE live stream";
+    if (mode === "slaprf_wifi") return "2.4 GHz Wi-Fi live stream";
     if (mode === "slaprf_net") return "Ethernet live stream";
     return "USB live stream";
   }
@@ -3501,7 +3502,10 @@ export class DebugView extends Component {
       switch (t.dataset.action) {
         case "connect":
         case "connect-add": {
-          const isWirelessOrNet = this.hwMode() === "slaprf_ble" || this.hwMode() === "slaprf_net";
+          const isWirelessOrNet =
+            this.hwMode() === "slaprf_ble" ||
+            this.hwMode() === "slaprf_wifi" ||
+            this.hwMode() === "slaprf_net";
           await usbPool.connectOrSwapDebug(isWirelessOrNet ? false : this.showAllPorts);
           break;
         }
@@ -3524,7 +3528,7 @@ export class DebugView extends Component {
           const slot = Number(t.dataset.usbSlot);
           const targetConsole = usbPool.slots[slot] ?? usbPool.mainConsole;
           const isBle = this.hwMode() === "slaprf_ble";
-          const isNet = this.hwMode() === "slaprf_net";
+          const isNet = this.hwMode() === "slaprf_net" || this.hwMode() === "slaprf_wifi";
           const isHub = targetConsole.lastStatus
             ? targetConsole.lastStatus.role === 1
             : targetConsole.lastConfig?.role === "hub";
@@ -3550,7 +3554,13 @@ export class DebugView extends Component {
           const isHub = targetConsole?.lastStatus
             ? targetConsole.lastStatus.role === 1
             : targetConsole?.lastConfig?.role === "hub";
-          if (targetConsole && (!isHub || this.hwMode() === "slaprf_ble" || this.hwMode() === "slaprf_net")) {
+          if (
+            targetConsole &&
+            (!isHub ||
+              this.hwMode() === "slaprf_ble" ||
+              this.hwMode() === "slaprf_wifi" ||
+              this.hwMode() === "slaprf_net")
+          ) {
             if (slot === 1) {
               await usbPool.revertDebugToMain();
             } else {
@@ -5110,7 +5120,7 @@ export class DebugView extends Component {
     }
 
     const isBleMode = this.hwMode() === "slaprf_ble";
-    const isNetMode = this.hwMode() === "slaprf_net";
+    const isNetMode = this.hwMode() === "slaprf_net" || this.hwMode() === "slaprf_wifi";
     patchUsbConnectionBar(host, {
       activeConsole: this.console,
       showAllPorts: isBleMode || isNetMode ? false : this.showAllPorts,
@@ -5255,9 +5265,11 @@ export class DebugView extends Component {
                 ? "# Click \"Run self-test\" to verify console, identity, 5.8 GHz receiver, sweep timing, memory, and course link."
                 : this.hwMode() === "slaprf_ble"
                   ? "# Connect a SlapRF Bluetooth Hub above or in the top bar to run the hardware self-test."
-                  : this.hwMode() === "slaprf_net"
-                    ? "# Connect a SlapRF PoE Ethernet Bridge above or on the Network page to run the hardware self-test."
-                    : "# Connect a timer over USB-C in the top bar to run the hardware self-test."
+                  : this.hwMode() === "slaprf_wifi"
+                    ? "# Connect a SlapRF 2.4 GHz Wi-Fi Hub above or in the top bar to run the hardware self-test."
+                    : this.hwMode() === "slaprf_net"
+                      ? "# Connect a SlapRF PoE Ethernet Bridge above or on the Network page to run the hardware self-test."
+                      : "# Connect a timer over USB-C in the top bar to run the hardware self-test."
         );
     this.slot("selftest").innerHTML = `
       <div class="debug-card-head debug-log-head">

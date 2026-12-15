@@ -40,12 +40,15 @@ func (s *Server) serveHubSurvey(w http.ResponseWriter, r *http.Request, wantMode
 			writeJSONNoStore(w, http.StatusOK, s.hubSurveyState())
 			return
 		}
-		if req.On && (s.sim.IsRunning() || s.realEngine.TimingHardwareMode() != wantMode) {
+		curMode := s.realEngine.TimingHardwareMode()
+		modeMatches := curMode == wantMode ||
+			(wantMode == domain.HardwareModeSlapRFNet && curMode == domain.HardwareModeSlapRFWiFi)
+		if req.On && (s.sim.IsRunning() || !modeMatches) {
 			msg := "the USB band survey requires SlapRF (USB) mode"
 			if wantMode == domain.HardwareModeSlapRFBLE {
 				msg = "the Bluetooth band survey requires SlapRF (Bluetooth) mode"
 			} else if wantMode == domain.HardwareModeSlapRFNet {
-				msg = "the PoE network band survey requires SlapRF (Network) mode"
+				msg = "the network band survey requires SlapRF (Wi-Fi 2.4 GHz) or SlapRF (Network) mode"
 			}
 			writeJSONNoStore(w, http.StatusConflict, map[string]any{"error": msg})
 			return

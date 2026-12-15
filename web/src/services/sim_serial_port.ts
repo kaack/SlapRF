@@ -1597,15 +1597,20 @@ export function isBleHardwareMode(): boolean {
   return getBoundStore()?.timingHardwareMode === "slaprf_ble";
 }
 
+export function isWifiHardwareMode(): boolean {
+  return getBoundStore()?.timingHardwareMode === "slaprf_wifi";
+}
+
 export function isNetHardwareMode(): boolean {
-  return getBoundStore()?.timingHardwareMode === "slaprf_net";
+  const m = getBoundStore()?.timingHardwareMode;
+  return m === "slaprf_net" || m === "slaprf_wifi";
 }
 
 export interface PickUsbPortOptions {
   showAllPorts?: boolean;
   excludePorts?: SerialPortLike[];
   excludeTimerIds?: number[];
-  transport?: "usb" | "ble" | "net";
+  transport?: "usb" | "ble" | "wifi" | "net";
   vendor?: "slaprf" | "laprf" | "rotorhazard" | "fpvgate";
   alreadyPaired?: boolean;
   preferredPortName?: string;
@@ -1615,6 +1620,7 @@ interface BackendPortEntry {
   name: string;
   product?: string;
   description?: string;
+  transport?: string;
   isUsb?: boolean;
   isUSB?: boolean;
   vid?: string;
@@ -1652,10 +1658,13 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
   const isBleMode = opts.transport
     ? opts.transport === "ble"
     : boundStore?.timingHardwareMode === "slaprf_ble";
+  const isWifiMode = opts.transport
+    ? opts.transport === "wifi"
+    : boundStore?.timingHardwareMode === "slaprf_wifi";
   const isNetMode = opts.transport
     ? opts.transport === "net"
     : boundStore?.timingHardwareMode === "slaprf_net";
-  const showAllRealPorts = isBleMode || isNetMode ? false : Boolean(opts.showAllPorts);
+  const showAllRealPorts = isBleMode || isWifiMode || isNetMode ? false : Boolean(opts.showAllPorts);
   const excludeTimerIds = new Set<number>(opts.excludeTimerIds ?? []);
   const excludePortNames = new Set<string>();
   for (const p of opts.excludePorts ?? []) {
@@ -1852,7 +1861,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
               ? `/v1/fpvgate/usb/ports?all=${showAllRealPorts ? "1" : "0"}`
               : isBleMode
               ? "/v1/slaprf/bluetooth/ports"
-              : isNetMode
+              : isWifiMode || isNetMode
                 ? "/v1/slaprf/network/ports"
                 : `/v1/slaprf/usb/ports?all=${showAllRealPorts ? "1" : "0"}`;
       const res = await fetch(resolveBackendUrl(endpoint), { cache: "no-store" });
@@ -1861,7 +1870,12 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
       const ports = Array.isArray(data.ports) ? data.ports : [];
       const poolSlots = Array.isArray(data.pool?.slots) ? data.pool!.slots! : [];
       return ports
-        .filter((p) => p.name && !excludePortNames.has(p.name.toUpperCase()))
+        .filter((p) => {
+          if (!p.name || excludePortNames.has(p.name.toUpperCase())) return false;
+          if (isWifiMode) return p.transport === "wifi";
+          if (isNetMode) return p.transport !== "wifi";
+          return true;
+        })
         .map((p) => {
           const activeSlot = poolSlots.find(
             (s) => s.connected && s.portName && s.portName.toUpperCase() === p.name.toUpperCase()
@@ -1919,7 +1933,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
     const renderRowsHtml = (): string => {
       if (scanning && choices.length === 0) {
         return `<div class="sim-usb-port-empty sim-usb-port-scanning">
-          <span>${isBleMode ? "Scanning for Bluetooth Hubs…" : isNetMode ? "Scanning local network for PoE Bridges…" : "Scanning serial ports…"}</span>
+          <span>${isBleMode ? "Scanning for Bluetooth Hubs…" : isWifiMode ? "Probing 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)…" : isNetMode ? "Scanning local network for PoE Bridges…" : "Scanning serial ports…"}</span>
           <div class="slaprf-indeterminate-track" role="progressbar" aria-label="Scanning">
             <div class="slaprf-indeterminate-bar"></div>
           </div>
@@ -1931,11 +1945,13 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
             ? "No powered simulated timers available"
             : isBleMode
               ? "No SlapRF Bluetooth Hub found nearby. Make sure the Hub is powered on and not connected to another device (hold BOOT on the Hub for 3 s to enter pairing mode)."
-              : isNetMode
-                ? "No ESP32-P4 PoE Bridges discovered via UDP :5480 on the local network. Enter its IP address directly on the Network page or check the Ethernet cable."
-                : showAllRealPorts
-                  ? "No USB serial ports detected on the SlapRF server"
-                  : "No Seeed Studio XIAO ESP32-C5 USB ports detected - plug in USB-C and click Refresh"
+              : isWifiMode
+                ? "No SlapRF Wi-Fi Hub found on 192.168.4.1:5480. Join the Hub's 2.4 GHz Wi-Fi network (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Scan again."
+                : isNetMode
+                  ? "No ESP32-P4 PoE Bridges discovered via UDP :5480 on the local network. Enter its IP address directly on the Network page or check the Ethernet cable."
+                  : showAllRealPorts
+                    ? "No USB serial ports detected on the SlapRF server"
+                    : "No Seeed Studio XIAO ESP32-C5 USB ports detected - plug in USB-C and click Refresh"
         }</div>`;
       }
       return choices
@@ -1975,26 +1991,30 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
     };
 
     const moreBtnLabel = () =>
-      simMode ? "More devices…" : scanning ? "Scanning…" : isBleMode || isNetMode ? "Scan again" : "Refresh";
+      simMode ? "More devices…" : scanning ? "Scanning…" : isBleMode || isWifiMode || isNetMode ? "Scan again" : "Refresh";
     const modalTitle = isBleMode
       ? opts.alreadyPaired
         ? "Connect Bluetooth Device"
         : "Pair Bluetooth Device"
-      : isNetMode
-        ? "Select a PoE Bridge"
-        : "Select a serial port";
+      : isWifiMode
+        ? "Select a SlapRF Wi-Fi Hub (2.4 GHz)"
+        : isNetMode
+          ? "Select a PoE Bridge"
+          : "Select a serial port";
     const confirmBtnText = isBleMode && !opts.alreadyPaired ? "Pair" : "Connect";
     const listAriaLabel = isBleMode
       ? "Available Bluetooth Hubs"
-      : isNetMode
-        ? "Discovered PoE Bridges"
-        : "Available serial ports";
+      : isWifiMode
+        ? "Discovered SlapRF 2.4 GHz Wi-Fi Hubs"
+        : isNetMode
+          ? "Discovered PoE Bridges"
+          : "Available serial ports";
 
     backdrop.innerHTML = `
       <div class="slaprf-modal card sim-usb-dialog" role="dialog" aria-modal="true" aria-labelledby="sim-usb-picker-title">
         <div class="slaprf-modal-head">
           <div class="slaprf-modal-title-row">
-            <span class="slaprf-modal-icon">${isBleMode || isNetMode ? icons.wifi(17) : icons.plug(17)}</span>
+            <span class="slaprf-modal-icon">${isBleMode || isWifiMode || isNetMode ? icons.wifi(17) : icons.plug(17)}</span>
             <h3 id="sim-usb-picker-title">${esc(modalTitle)}</h3>
           </div>
           <button type="button" class="btn btn-ghost btn-xs" data-modal="cancel" aria-label="Close">

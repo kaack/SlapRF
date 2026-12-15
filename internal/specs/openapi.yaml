@@ -5605,7 +5605,7 @@ paths:
 
     put:
       tags: [Timing Singletons]
-      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, `fpvgate_usb`)
+      summary: Switch active timing hardware backend (`slaprf`, `slaprf_ble`, `slaprf_wifi`, `slaprf_net`, `laprf`, `laprf_usb`, `rotorhazard`, `rotorhazard_usb`, `fpvgate`, `fpvgate_usbnet`, `fpvgate_usb`)
       operationId: putHardwareMode
       requestBody:
         required: true
@@ -6169,11 +6169,11 @@ paths:
   /v1/slaprf/network/devices:
     get:
       tags: [SlapRF Hardware (Network)]
-      summary: Discover PoE USB-Serial bridges on the local network over UDP `:5480`
+      summary: Discover SlapRF Wi-Fi Hubs and PoE USB-Serial bridges on the local network over UDP `:5480`
       operationId: discoverSlapRFNetworkDevices
       responses:
         "200":
-          description: Discovered PoE Ethernet serial bridges
+          description: Discovered SlapRF Wi-Fi AP Hubs and PoE Ethernet serial bridges
           content:
             application/json:
               schema:
@@ -10132,7 +10132,7 @@ components:
 
     TimingHardwareMode:
       type: string
-      enum: [slaprf, slaprf_ble, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb, fpvgate, fpvgate_usbnet, fpvgate_usb]
+      enum: [slaprf, slaprf_ble, slaprf_wifi, slaprf_net, laprf, laprf_usb, rotorhazard, rotorhazard_usb, fpvgate, fpvgate_usbnet, fpvgate_usb]
       example: slaprf
 
     TimerRole:

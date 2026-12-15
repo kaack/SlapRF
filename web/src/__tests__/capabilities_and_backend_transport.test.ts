@@ -578,7 +578,7 @@ describe("services/backend_transport & BackendConnectModal — Wire Telemetry & 
 
       const modeSelect = uiRoot.querySelector<HTMLSelectElement>('[data-field="network-hardware-mode"]')!;
       const optionValues = Array.from(modeSelect.options).map((o) => o.value);
-      expect(optionValues).toEqual(["slaprf_ble", "slaprf_net", "laprf", "rotorhazard", "fpvgate"]);
+      expect(optionValues).toEqual(["slaprf_ble", "slaprf_wifi", "slaprf_net", "laprf", "rotorhazard", "fpvgate"]);
       expect(modeSelect.value).toBe("slaprf_ble");
     } finally {
       netView.destroy();

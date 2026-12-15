@@ -2,6 +2,7 @@ export type TimerRole = "START_FINISH" | "SECTOR_GATE";
 export type TimingHardwareMode =
   | "slaprf"
   | "slaprf_ble"
+  | "slaprf_wifi"
   | "slaprf_net"
   | "laprf"
   | "laprf_usb"
@@ -12,7 +13,7 @@ export type TimingHardwareMode =
   | "fpvgate_usb";
 
 export function isSlapRFMode(mode?: TimingHardwareMode | string | null): boolean {
-  return !mode || mode === "slaprf" || mode === "slaprf_ble" || mode === "slaprf_net";
+  return !mode || mode === "slaprf" || mode === "slaprf_ble" || mode === "slaprf_wifi" || mode === "slaprf_net";
 }
 
 export function isLapRFMode(mode?: TimingHardwareMode | string | null): boolean {
@@ -34,6 +35,7 @@ export function isNode255Mode(mode?: TimingHardwareMode | string | null): boolea
 
 export function normalizeTimingHardwareMode(mode?: string | null): TimingHardwareMode {
   if (mode === "slaprf_ble") return "slaprf_ble";
+  if (mode === "slaprf_wifi") return "slaprf_wifi";
   if (mode === "slaprf_net") return "slaprf_net";
   if (mode === "laprf") return "laprf";
   if (mode === "laprf_usb") return "laprf_usb";

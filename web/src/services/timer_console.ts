@@ -19,6 +19,7 @@ import {
   isNetworkPortName,
   isSimulatedSerialPort,
   isSimulatedUsbMode,
+  isWifiHardwareMode,
   listSimulatedTimers,
   notifySimHubUsbConnected,
   pickUsbPort,
@@ -31,6 +32,12 @@ import {
 export interface SlapRFNetworkDiscoveredDevice {
   host: string;
   port: number;
+  transport?: "wifi" | "eth" | string;
+  ssid?: string;
+  channel?: number;
+  stations?: number;
+  subs?: number;
+  fp?: string;
   label?: string;
   fingerprint?: string;
   fw?: string;
@@ -412,6 +419,23 @@ export interface TimerBleStatus {
   pairingMode?: boolean;
 }
 
+export interface TimerWifiStatus {
+  ssid: string;
+  ip: string;
+  ch: number;
+  stations: number;
+  staRssi: number;
+  subs: number;
+  dgrams: number;
+  dgramSeq: number;
+  rxDgrams?: number;
+  lostDgrams?: number;
+  lossPct?: number;
+  maxBurst?: number;
+  sendErr?: number;
+  lateSkip?: number;
+}
+
 export interface TimerStatus {
   fw: string;
   role: number;
@@ -449,6 +473,7 @@ export interface TimerStatus {
   image?: string;
   transport?: string;
   ble?: TimerBleStatus;
+  wifi?: TimerWifiStatus;
   board?: string;
   ant?: "ceramic" | "external";
   antSaved?: boolean;
@@ -720,8 +745,11 @@ export class TimerConsole {
     return this.port;
   }
 
-  /** "Bluetooth" for `ble:<FP>`, "Ethernet" for PoE bridge `host:port`, otherwise "USB-C". */
-  public get transportLabel(): "Bluetooth" | "Ethernet" | "USB-C" {
+  /** "Bluetooth" for `ble:<FP>`, "Wi-Fi" for Wi-Fi AP Hub, "Ethernet" for PoE bridge `host:port`, otherwise "USB-C". */
+  public get transportLabel(): "Bluetooth" | "Wi-Fi" | "Ethernet" | "USB-C" {
+    if (this.lastStatus?.transport === "wifi" || this.lastStatus?.wifi) {
+      return "Wi-Fi";
+    }
     return portTransportLabel(this.port);
   }
 
@@ -2604,13 +2632,17 @@ export class UsbConnectionPool {
     return this.slots.find((c) => c.ownsPort(candidate)) ?? null;
   }
 
-  /** Connects the main USB/BLE connection (Slot 0), always presenting the device selection dialog. */
+  /** Connects the main USB/BLE/Wi-Fi connection (Slot 0). */
   public async connectMain(
     showAllPorts = false
   ): Promise<{ console: TimerConsole; status: TimerStatus | null; alreadyConnected: boolean }> {
     const main = this.slots[0];
     if (main.busyLabel) {
       return { console: main, status: main.lastStatus, alreadyConnected: main.connected };
+    }
+    if (isWifiHardwareMode()) {
+      const status = await this.connectWifiHub();
+      return { console: main, status, alreadyConnected: false };
     }
     const bleMode = isBleHardwareMode();
     const paired = bleMode ? getPairedBluetoothHub() : null;
@@ -2685,11 +2717,15 @@ export class UsbConnectionPool {
     return status;
   }
 
-  /** Connects Slot 0 to a SlapRF PoE Bridge endpoint (`host:port`) in Real or Simulation mode. */
-  public async connectNetworkEndpoint(host: string, port = 5480): Promise<TimerStatus | null> {
-    const cleanHost = host.trim().replace(/^tcp:\/\//i, "");
+  /** Connects Slot 0 to a SlapRF Network Hub or PoE Bridge endpoint (`host:port`) in Real or Simulation mode. */
+  public async connectNetworkEndpoint(
+    host: string,
+    port = 5480,
+    description = "ESP32-P4 PoE Bridge"
+  ): Promise<TimerStatus | null> {
+    const cleanHost = host.trim().replace(/^(?:tcp|udp):\/\//i, "");
     if (!cleanHost) {
-      throw new Error("Enter a PoE Bridge IP address or hostname.");
+      throw new Error("Enter a network Hub IP address or hostname.");
     }
     const cleanPort = Number.isFinite(port) && port >= 1 && port <= 65535 ? Math.round(port) : 5480;
     const endpoint = cleanHost.includes(":") && !cleanHost.startsWith("[") ? cleanHost : `${cleanHost}:${cleanPort}`;
@@ -2706,8 +2742,53 @@ export class UsbConnectionPool {
     if (main.connected || main.reconnecting) {
       await main.disconnectCleanly();
     }
-    const handle = createBackendPortHandle(endpoint, "ESP32-P4 PoE Bridge");
+    const handle = createBackendPortHandle(endpoint, description);
     return await main.connectWithPort(handle, false, 2500);
+  }
+
+  /**
+   * Auto-discovers and connects the SlapRF 2.4 GHz Wi-Fi AP Hub (`192.168.{4,5,6}.1:5480`).
+   * Connects directly in one click when a single Wi-Fi Hub is joined, opens the picker if multiple
+   * Wi-Fi Hubs respond, or explains how to join `SlapRF-H1-xxxx` in OS Wi-Fi settings first.
+   */
+  public async connectWifiHub(): Promise<TimerStatus | null> {
+    if (isSimulatedUsbMode()) {
+      return await this.connectNetworkEndpoint("192.168.4.1", 5480, "SlapRF 2.4 GHz Wi-Fi Hub");
+    }
+    if (!capabilitiesSnapshot().portable) {
+      throw new Error("Connect a SlapRF Server to connect to a 2.4 GHz Wi-Fi Hub.");
+    }
+    const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/devices"), { cache: "no-store" });
+    if (!resp.ok) {
+      throw new Error(`Wi-Fi Hub discovery failed (HTTP ${resp.status})`);
+    }
+    const data = (await resp.json()) as { devices?: SlapRFNetworkDiscoveredDevice[] };
+    const wifiDevs = (data.devices ?? []).filter((d) => d.transport === "wifi");
+    if (wifiDevs.length === 0) {
+      throw new Error(
+        "No SlapRF Wi-Fi Hub found on 192.168.4.1:5480. Join the Hub's 2.4 GHz Wi-Fi network (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Connect."
+      );
+    }
+    if (wifiDevs.length === 1) {
+      const chosen = wifiDevs[0];
+      if (chosen.tcpConnected && !chosen.connected) {
+        const ep = `${chosen.host}:${chosen.port || 5480}`;
+        throw new Error(
+          `Wi-Fi Hub ${ep} is already in use${chosen.tcpPeer ? ` by ${chosen.tcpPeer}` : ""}. Disconnect the active client first.`
+        );
+      }
+      return await this.connectNetworkEndpoint(
+        chosen.host,
+        chosen.port || 5480,
+        chosen.ssid ? `Wi-Fi Hub (${chosen.ssid})` : "SlapRF 2.4 GHz Wi-Fi Hub"
+      );
+    }
+    const main = this.slots[0];
+    const port = await pickUsbPort({ showAllPorts: false, transport: "wifi" });
+    if (main.connected || main.reconnecting) {
+      await main.disconnectCleanly();
+    }
+    return await main.connectWithPort(port, false, 2500);
   }
 
   /** Connects Slot 0 to the default powered simulated Hub (`H1`) when in simulated USB mode. */

@@ -184,7 +184,8 @@ export class AppShell extends Component {
     );
     const isPoeNavActive = () =>
       this.store.timingHardwareMode === "slaprf_net" &&
-      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting);
+      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
+      usbPool.mainConsole.transportLabel !== "Wi-Fi";
 
     this.onDispose(
       store.subscribe(["status", "config", "race"], () => {
@@ -268,7 +269,8 @@ export class AppShell extends Component {
       if (r.id === "flasher" && caps.portable && !caps.nativeUsb) continue;
       const poeOn =
         this.store.timingHardwareMode === "slaprf_net" &&
-        (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting);
+        (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
+        usbPool.mainConsole.transportLabel !== "Wi-Fi";
       if (r.poeBridgeOnly && !poeOn) continue;
       visibleSet.add(r.id);
       if (!primarySet.has(r.id)) {
@@ -1106,7 +1108,8 @@ export class AppShell extends Component {
     }
     const poeActive =
       this.store.timingHardwareMode === "slaprf_net" &&
-      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting);
+      (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
+      usbPool.mainConsole.transportLabel !== "Wi-Fi";
     if (route === "poe" && this.store.hasHydrated && !poeActive) {
       this.router.navigateSection("network");
       return;

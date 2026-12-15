@@ -174,11 +174,12 @@ export class BrowserHubBridge {
 
     const main = usbPool.mainConsole;
     const isBleMode = hwMode === "slaprf_ble";
+    const isWifiMode = hwMode === "slaprf_wifi";
     const isNetMode = hwMode === "slaprf_net";
 
     if ((main.reconnecting || main.busyLabel) && !main.connected) {
       const label = main.reconnecting
-        ? `Reconnecting ${isBleMode ? "Bluetooth" : isNetMode ? "Ethernet" : "USB"} (${main.reconnectAttempt}/${main.maxReconnectAttempts})…`
+        ? `Reconnecting ${isBleMode ? "Bluetooth" : isWifiMode ? "Wi-Fi" : isNetMode ? "Ethernet" : "USB"} (${main.reconnectAttempt}/${main.maxReconnectAttempts})…`
         : `${main.busyLabel}…`;
       return {
         color: "yellow",
@@ -192,9 +193,11 @@ export class BrowserHubBridge {
       const via =
         main.transportLabel === "Bluetooth" || isBleMode
           ? "Bluetooth"
-          : main.transportLabel === "Ethernet" || isNetMode
-            ? "Ethernet"
-            : main.transportLabel;
+          : main.transportLabel === "Wi-Fi" || isWifiMode
+            ? "2.4 GHz Wi-Fi"
+            : main.transportLabel === "Ethernet" || isNetMode
+              ? "Ethernet"
+              : main.transportLabel;
       if (s?.emergencyMode) {
         return {
           color: "red",

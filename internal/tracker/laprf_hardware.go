@@ -178,6 +178,9 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 		e.savedSlapRFBLEGates = nil
 		e.savedSlapRFBLETimers = nil
 		e.hasSavedSlapRFBLEState = false
+		e.savedSlapRFWiFiGates = nil
+		e.savedSlapRFWiFiTimers = nil
+		e.hasSavedSlapRFWiFiState = false
 		e.savedSlapRFNetGates = nil
 		e.savedSlapRFNetTimers = nil
 		e.hasSavedSlapRFNetState = false
@@ -209,6 +212,10 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 			e.savedSlapRFBLEGates = append([]domain.TrackGate(nil), e.gates...)
 			e.savedSlapRFBLETimers = cloneTimersMapToSlice(e.detected)
 			e.hasSavedSlapRFBLEState = true
+		case domain.HardwareModeSlapRFWiFi:
+			e.savedSlapRFWiFiGates = append([]domain.TrackGate(nil), e.gates...)
+			e.savedSlapRFWiFiTimers = cloneTimersMapToSlice(e.detected)
+			e.hasSavedSlapRFWiFiState = true
 		case domain.HardwareModeSlapRFNet:
 			e.savedSlapRFNetGates = append([]domain.TrackGate(nil), e.gates...)
 			e.savedSlapRFNetTimers = cloneTimersMapToSlice(e.detected)
@@ -251,7 +258,7 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 	now := time.Now()
 	if isSim {
 		switch next {
-		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
+		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFWiFi, domain.HardwareModeSlapRFNet:
 			e.gates, e.detected = defaultSimSlapRFBLELayoutLocked(now)
 		case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 			e.gates, e.detected = defaultSimLapRFLayoutLocked(now)
@@ -271,6 +278,14 @@ func (e *Engine) SetTimingHardwareMode(mode domain.TimingHardwareMode, isSim boo
 			if e.hasSavedSlapRFBLEState {
 				e.gates = append([]domain.TrackGate(nil), e.savedSlapRFBLEGates...)
 				e.detected = restoreTimersSliceToMap(e.savedSlapRFBLETimers)
+			} else {
+				e.gates = []domain.TrackGate{}
+				e.detected = make(map[uint8]*domain.DetectedTimer)
+			}
+		case domain.HardwareModeSlapRFWiFi:
+			if e.hasSavedSlapRFWiFiState {
+				e.gates = append([]domain.TrackGate(nil), e.savedSlapRFWiFiGates...)
+				e.detected = restoreTimersSliceToMap(e.savedSlapRFWiFiTimers)
 			} else {
 				e.gates = []domain.TrackGate{}
 				e.detected = make(map[uint8]*domain.DetectedTimer)

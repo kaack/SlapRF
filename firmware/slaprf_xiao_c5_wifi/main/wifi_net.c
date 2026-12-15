@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
@@ -16,15 +17,18 @@
 
 static const char *TAG = "wifi_net";
 
-#define REPLAY_DEPTH     3
-#define SF_TELEM_BYTES   512   // Hub + 6 Spokes 6-sample window frames (7 x 64 B = 448 B) per superframe
-#define SF_FRESH_BYTES   320   // HELLO records (7 x 38 B = 266 B), sent once, never replayed
-#define DGRAM_MAX        1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
-#define HEADER_LEN       16
-#define MAX_SUBS         2
-#define LEASE_US         5000000LL
-#define NET_TASK_PRIO    10
-#define NET_TASK_STACK   4096
+#define REPLAY_DEPTH      3
+#define SF_TELEM_BYTES    512   // Hub + 6 Spokes 6-sample window frames (7 x 64 B = 448 B) per superframe
+#define SF_FRESH_BYTES    320   // HELLO records (7 x 38 B = 266 B), sent once, never replayed
+#define DGRAM_MAX         1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
+#define HEADER_LEN        16
+#define CMD_REPLY_MAX     3584  // Fits BOOTLOG? (~2.4 KB) or STATUS? + SLAPRF? (~1.4 KB)
+#define ASYNC_BUF_MAX     1536  // 1 Hz pushed STATUS? / SCAN / LIVE lines
+#define CMD_FRAG_MAX      1152  // HEADER_LEN + CMD_FRAG_MAX <= DGRAM_MAX
+#define RX_DGRAM_MAX      512
+#define LEASE_US          5000000LL
+#define NET_TASK_PRIO     10
+#define NET_TASK_STACK    4096
 #define FRAME_MAGIC_HELLO 0x5A
 
 typedef struct {
@@ -35,9 +39,9 @@ typedef struct {
 
 // ---- Superframe task side ----
 // Large buffers live on the heap: static .bss must stay below the 0x40820000 IQ capture bank.
-static uint8_t *s_cur_telem;   // [SF_TELEM_BYTES]
+static uint8_t *s_cur_telem;              // [SF_TELEM_BYTES]
 static uint16_t s_cur_telem_len;
-static uint8_t *s_cur_fresh;   // [SF_FRESH_BYTES]
+static uint8_t *s_cur_fresh;              // [SF_FRESH_BYTES]
 static uint16_t s_cur_fresh_len;
 static uint8_t (*s_ring)[SF_TELEM_BYTES]; // [REPLAY_DEPTH]
 static uint16_t s_ring_len[REPLAY_DEPTH];
@@ -47,23 +51,43 @@ static uint8_t (*s_dgram)[DGRAM_MAX];     // [2]
 static uint16_t s_dgram_len[2];
 static uint8_t s_dgram_w;
 
-// ---- Net task side ----
+// ---- Net task & console buffers (heap) ----
+static uint8_t *s_cmd_reply;              // [CMD_REPLY_MAX]
+static uint16_t s_cmd_reply_len;
+static uint32_t s_last_cmd_seq;
+static uint32_t s_cmd_send_seq;
+static uint16_t s_cmd_frag_idx;
+static uint16_t s_cmd_frag_cnt;
+static bool s_cmd_send_pending;
+
+static SemaphoreHandle_t s_async_lock;
+static uint8_t *s_async_buf;              // [ASYNC_BUF_MAX]
+static uint16_t s_async_len;
+static uint8_t *s_srwc_pkt;               // [HEADER_LEN + CMD_FRAG_MAX]
+static char *s_rx_buf;                    // [RX_DGRAM_MAX]
+
 static TaskHandle_t s_task;
 static int s_sock = -1;
-static sub_t s_subs[MAX_SUBS];
+static sub_t s_sub;
 static volatile int s_sub_count;
 static volatile bool s_hello_req;
 static volatile int64_t s_tx_deadline_us;
+
 static char s_ssid[33];
+static char s_label[25];
+static uint32_t s_fp;
+static uint8_t s_fw_ver[3];
 static uint8_t s_channel;
 static uint8_t s_subnet;
 
 // ---- Stats ----
 static volatile uint32_t s_stat_dgrams;
+static volatile uint32_t s_stat_srwc_dgrams;
 static volatile uint32_t s_stat_send_err;
 static volatile uint32_t s_stat_late_skip;
 static volatile uint32_t s_stat_sf_overflow;
 static volatile uint32_t s_stat_rx;
+static volatile uint32_t s_stat_cmds;
 static volatile uint32_t s_stat_tx_us_max;
 
 static void append_record(uint8_t *buf, uint16_t *len, uint16_t cap, const uint8_t *frame, uint32_t flen) {
@@ -87,6 +111,11 @@ void wifi_net_tap(const void *frame, uint32_t len) {
     }
 }
 
+static void put_u16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
 static void put_u32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
@@ -94,9 +123,47 @@ static void put_u32(uint8_t *p, uint32_t v) {
     p[3] = (uint8_t)(v >> 24);
 }
 
+static bool wifi_net_has_sub(void) {
+    return s_sub_count > 0;
+}
+
+static void wifi_net_async_tx(const void *data, size_t len) {
+    if (data == NULL || len == 0 || s_async_buf == NULL || s_async_lock == NULL || s_sub_count <= 0) {
+        return;
+    }
+    if (xSemaphoreTake(s_async_lock, pdMS_TO_TICKS(2)) != pdTRUE) {
+        return;
+    }
+    if (len > ASYNC_BUF_MAX) {
+        data = (const uint8_t *)data + (len - ASYNC_BUF_MAX);
+        len = ASYNC_BUF_MAX;
+    }
+    if ((size_t)s_async_len + len > ASYNC_BUF_MAX) {
+        const size_t drop = ((size_t)s_async_len + len) - ASYNC_BUF_MAX;
+        if (drop >= s_async_len) {
+            s_async_len = 0;
+        } else {
+            memmove(s_async_buf, s_async_buf + drop, s_async_len - drop);
+            s_async_len = (uint16_t)(s_async_len - drop);
+        }
+    }
+    memcpy(s_async_buf + s_async_len, data, len);
+    s_async_len = (uint16_t)(s_async_len + len);
+    xSemaphoreGive(s_async_lock);
+}
+
+static void capture_cmd_bytes(const void *data, size_t len) {
+    if (data == NULL || len == 0 || s_cmd_reply == NULL) return;
+    const size_t room = CMD_REPLY_MAX - s_cmd_reply_len;
+    const size_t copy_len = len < room ? len : room;
+    if (copy_len > 0) {
+        memcpy(s_cmd_reply + s_cmd_reply_len, data, copy_len);
+        s_cmd_reply_len = (uint16_t)(s_cmd_reply_len + copy_len);
+    }
+}
+
 void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
     if (s_cur_telem == NULL) return;
-    // Close this superframe into the replay ring (free-running head, independent of sf_seq wrap).
     static uint8_t head = REPLAY_DEPTH - 1;
     head = (uint8_t)((head + 1) % REPLAY_DEPTH);
     memcpy(s_ring[head], s_cur_telem, s_cur_telem_len);
@@ -109,10 +176,9 @@ void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
         uint8_t *d = s_dgram[s_dgram_w];
         uint16_t n = HEADER_LEN;
         uint8_t replay = 0;
-        // Oldest first so every timer's sequence numbers stay increasing inside the datagram.
         for (int age = s_ring_filled - 1; age >= 0; age--) {
             const uint8_t r = (uint8_t)((head + REPLAY_DEPTH - age) % REPLAY_DEPTH);
-            if (n + s_ring_len[r] + s_cur_fresh_len > DGRAM_MAX) continue; // Drop oldest replay if too big
+            if (n + s_ring_len[r] + s_cur_fresh_len > DGRAM_MAX) continue;
             memcpy(d + n, s_ring[r], s_ring_len[r]);
             n += s_ring_len[r];
             replay++;
@@ -135,8 +201,6 @@ void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
     s_cur_telem_len = 0;
     s_cur_fresh_len = 0;
 
-    // Wake the net task every superframe (even with no subscriber) so bench RX is only ever
-    // serviced in Gap 1.
     s_tx_deadline_us = tx_deadline_us;
     if (s_task) {
         xTaskNotify(s_task, (uint32_t)(idx + 1), eSetValueWithOverwrite);
@@ -149,7 +213,16 @@ bool wifi_net_take_hello_request(void) {
     return true;
 }
 
-static void reply(const struct sockaddr_in *to, const char *msg) {
+static void expire_stale_sub(int64_t now) {
+    if (s_sub.used && now - s_sub.last_us > LEASE_US) {
+        s_sub.used = false;
+        s_sub_count = 0;
+        s_cmd_send_pending = false;
+        ESP_LOGW(TAG, "bench subscriber lease expired");
+    }
+}
+
+static void reply_text(const struct sockaddr_in *to, const char *msg) {
     if (esp_timer_get_time() > s_tx_deadline_us) {
         s_stat_late_skip++;
         return;
@@ -157,91 +230,167 @@ static void reply(const struct sockaddr_in *to, const char *msg) {
     sendto(s_sock, msg, strlen(msg), 0, (const struct sockaddr *)to, sizeof(*to));
 }
 
-static int find_sub(const struct sockaddr_in *a) {
-    for (int i = 0; i < MAX_SUBS; i++) {
-        if (s_subs[i].used && s_subs[i].addr.sin_addr.s_addr == a->sin_addr.s_addr &&
-            s_subs[i].addr.sin_port == a->sin_port) {
-            return i;
-        }
+static void reply_busy(const struct sockaddr_in *to) {
+    char peer_ip[16] = {0};
+    inet_ntoa_r(s_sub.addr.sin_addr, peer_ip, sizeof(peer_ip));
+    char msg[80];
+    snprintf(msg, sizeof(msg), "@{\"t\":\"err\",\"code\":\"BUSY\",\"peer\":\"%s\"}\n", peer_ip);
+    reply_text(to, msg);
+}
+
+static bool claim_or_refresh_sub(const struct sockaddr_in *from, int64_t now, bool *newly_claimed) {
+    expire_stale_sub(now);
+    if (s_sub.used && s_sub.addr.sin_addr.s_addr != from->sin_addr.s_addr) {
+        reply_busy(from);
+        return false;
     }
-    return -1;
+    const bool changed = !s_sub.used || s_sub.addr.sin_port != from->sin_port;
+    s_sub.used = true;
+    s_sub.addr = *from;
+    s_sub.last_us = now;
+    s_sub_count = 1;
+    if (changed) {
+        s_last_cmd_seq = 0;
+        s_cmd_send_pending = false;
+        s_hello_req = true;
+        if (s_async_lock && xSemaphoreTake(s_async_lock, pdMS_TO_TICKS(2)) == pdTRUE) {
+            s_async_len = 0;
+            xSemaphoreGive(s_async_lock);
+        }
+        char ip[16];
+        inet_ntoa_r(from->sin_addr, ip, sizeof(ip));
+        ESP_LOGW(TAG, "bench subscriber %s:%u claimed lease", ip, (unsigned)ntohs(from->sin_port));
+    }
+    if (newly_claimed) *newly_claimed = changed;
+    return true;
 }
 
-static void recount_subs(void) {
-    int n = 0;
-    for (int i = 0; i < MAX_SUBS; i++) n += s_subs[i].used ? 1 : 0;
-    s_sub_count = n;
+static void send_srwc_chunk(const struct sockaddr_in *to, uint32_t cmd_seq, uint16_t frag_idx,
+                            uint16_t frag_cnt, const uint8_t *payload, uint16_t plen) {
+    if (s_srwc_pkt == NULL) return;
+    if (esp_timer_get_time() > s_tx_deadline_us) {
+        s_stat_late_skip++;
+        return;
+    }
+    s_srwc_pkt[0] = 'S'; s_srwc_pkt[1] = 'R'; s_srwc_pkt[2] = 'W'; s_srwc_pkt[3] = 'C';
+    put_u32(s_srwc_pkt + 4, cmd_seq);
+    put_u16(s_srwc_pkt + 8, frag_idx);
+    put_u16(s_srwc_pkt + 10, frag_cnt);
+    put_u32(s_srwc_pkt + 12, (uint32_t)esp_timer_get_time());
+    if (plen > 0 && payload != NULL) {
+        memcpy(s_srwc_pkt + HEADER_LEN, payload, plen);
+    }
+    const int r = sendto(s_sock, s_srwc_pkt, (size_t)HEADER_LEN + plen, 0,
+                         (const struct sockaddr *)to, sizeof(*to));
+    if (r < 0) {
+        s_stat_send_err++;
+    } else {
+        s_stat_srwc_dgrams++;
+    }
 }
 
-static void handle_rx(const char *msg, int len, const struct sockaddr_in *from) {
+static void exec_and_queue_cmd(uint32_t seq, const char *body) {
+    if (seq == 0 || seq != s_last_cmd_seq) {
+        s_stat_cmds++;
+        s_cmd_reply_len = 0;
+        slaprf_diag_exec_net_commands(body, capture_cmd_bytes);
+        if (strstr(body, "STATUS?") != NULL) {
+            s_hello_req = true;
+        }
+        s_last_cmd_seq = seq;
+    }
+    s_cmd_send_seq = seq;
+    s_cmd_frag_idx = 0;
+    s_cmd_frag_cnt = s_cmd_reply_len == 0
+                         ? 1
+                         : (uint16_t)((s_cmd_reply_len + CMD_FRAG_MAX - 1) / CMD_FRAG_MAX);
+    s_cmd_send_pending = true;
+}
+
+static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
     s_stat_rx++;
-    char line[64];
-    const int n = len < (int)sizeof(line) - 1 ? len : (int)sizeof(line) - 1;
-    memcpy(line, msg, n);
-    line[n] = 0;
-    char *nl = strpbrk(line, "\r\n");
-    if (nl) *nl = 0;
+    msg[len] = '\0';
+    const int64_t now = esp_timer_get_time();
 
-    if (strcmp(line, "DISCOVER?") == 0 || strcmp(line, "SLAPRF_DISCOVER?") == 0) {
-        char buf[256];
+    if (strncmp(msg, "DISCOVER?", 9) == 0 || strncmp(msg, "SLAPRF_DISCOVER?", 16) == 0) {
+        expire_stale_sub(now);
+        char sub_peer[24] = {0};
+        if (s_sub.used) {
+            char ip[16] = {0};
+            inet_ntoa_r(s_sub.addr.sin_addr, ip, sizeof(ip));
+            snprintf(sub_peer, sizeof(sub_peer), "%s:%u", ip, (unsigned)ntohs(s_sub.addr.sin_port));
+        }
+        char buf[340];
         snprintf(buf, sizeof(buf),
                  "{\"proto\":\"slaprf_wifi_udp\",\"ver\":1,\"transport\":\"wifi\",\"board\":\"xiao_c5\","
-                 "\"ip\":\"192.168.%u.1\",\"port\":%d,\"ssid\":\"%s\",\"channel\":%u,\"stations\":%d,\"subs\":%d}\n",
-                 s_subnet, WIFI_NET_PORT, s_ssid, s_channel, slaprf_ap_station_count(), s_sub_count);
-        reply(from, buf);
+                 "\"fp\":\"%08lX\",\"label\":\"%s\",\"fw\":\"v%u.%u.%u\","
+                 "\"ip\":\"192.168.%u.1\",\"port\":%d,\"ssid\":\"%s\",\"channel\":%u,"
+                 "\"stations\":%d,\"subs\":%d,\"maxClients\":1,\"tcpPeer\":\"%s\"}\n",
+                 (unsigned long)s_fp, s_label,
+                 (unsigned)s_fw_ver[0], (unsigned)s_fw_ver[1], (unsigned)s_fw_ver[2],
+                 (unsigned)s_subnet, WIFI_NET_PORT, s_ssid, (unsigned)s_channel,
+                 slaprf_ap_station_count(), s_sub_count, sub_peer);
+        reply_text(from, buf);
         return;
     }
-    if (strncmp(line, "SUB", 3) == 0) {
-        const int64_t now = esp_timer_get_time();
-        int i = find_sub(from);
-        if (i < 0) {
-            for (int k = 0; k < MAX_SUBS; k++) {
-                if (!s_subs[k].used) { i = k; break; }
-            }
-            if (i < 0) {
-                reply(from, "@{\"t\":\"err\",\"code\":\"BUSY\"}\n");
-                return;
-            }
-            s_subs[i].used = true;
-            s_subs[i].addr = *from;
-            s_hello_req = true; // Replay cached HELLOs so every slot maps at once
-            char ip[16];
-            inet_ntoa_r(from->sin_addr, ip, sizeof(ip));
-            ESP_LOGW(TAG, "bench subscriber %s:%u joined", ip, (unsigned)ntohs(from->sin_port));
-            reply(from, "@{\"t\":\"sub\",\"ok\":true}\n");
+
+    if (strncmp(msg, "SUB", 3) == 0 && (msg[3] == '\0' || msg[3] == ' ' || msg[3] == '\r' || msg[3] == '\n')) {
+        bool newly = false;
+        if (claim_or_refresh_sub(from, now, &newly)) {
+            reply_text(from, "@{\"t\":\"sub\",\"ok\":true}\n");
         }
-        s_subs[i].last_us = now;
-        recount_subs();
         return;
     }
-    if (strcmp(line, "UNSUB") == 0) {
-        const int i = find_sub(from);
-        if (i >= 0) s_subs[i].used = false;
-        recount_subs();
+
+    if (strncmp(msg, "UNSUB", 5) == 0 && (msg[5] == '\0' || msg[5] == ' ' || msg[5] == '\r' || msg[5] == '\n')) {
+        if (s_sub.used && s_sub.addr.sin_addr.s_addr == from->sin_addr.s_addr) {
+            s_sub.used = false;
+            s_sub_count = 0;
+            s_cmd_send_pending = false;
+            ESP_LOGW(TAG, "bench subscriber unsubscribed");
+        }
         return;
     }
-    reply(from, "@{\"t\":\"err\",\"code\":\"UNKNOWN\"}\n");
+
+    if (strncmp(msg, "CMD ", 4) == 0) {
+        if (!claim_or_refresh_sub(from, now, NULL)) {
+            return;
+        }
+        char *endp = NULL;
+        const uint32_t seq = (uint32_t)strtoul(msg + 4, &endp, 10);
+        if (endp == msg + 4) {
+            reply_text(from, "@{\"t\":\"err\",\"code\":\"BAD_CMD\"}\n");
+            return;
+        }
+        while (*endp == ' ') endp++;
+        if (*endp == '\r') endp++;
+        if (*endp == '\n') endp++;
+        exec_and_queue_cmd(seq, endp);
+        return;
+    }
+
+    // Raw console fallback for manual UDP tools (nc -u 192.168.4.1 5480)
+    if (!claim_or_refresh_sub(from, now, NULL)) {
+        return;
+    }
+    exec_and_queue_cmd(0, msg);
 }
 
 static void net_task(void *arg) {
     (void)arg;
-    uint8_t rxbuf[128];
     for (;;) {
         uint32_t note = 0;
         xTaskNotifyWait(0, UINT32_MAX, &note, portMAX_DELAY);
         const int64_t t0 = esp_timer_get_time();
         const int idx = (int)note - 1;
 
-        // 1. Telemetry datagram to every live subscriber.
-        if (idx >= 0 && idx < 2) {
-            for (int i = 0; i < MAX_SUBS; i++) {
-                if (!s_subs[i].used) continue;
-                if (esp_timer_get_time() > s_tx_deadline_us) {
-                    s_stat_late_skip++;
-                    continue;
-                }
+        // 1. Telemetry datagram to the active bench subscriber (highest priority).
+        if (idx >= 0 && idx < 2 && s_sub.used) {
+            if (esp_timer_get_time() > s_tx_deadline_us) {
+                s_stat_late_skip++;
+            } else {
                 const int r = sendto(s_sock, s_dgram[idx], s_dgram_len[idx], 0,
-                                     (const struct sockaddr *)&s_subs[i].addr, sizeof(s_subs[i].addr));
+                                     (const struct sockaddr *)&s_sub.addr, sizeof(s_sub.addr));
                 if (r < 0) {
                     s_stat_send_err++;
                 } else {
@@ -250,47 +399,101 @@ static void net_task(void *arg) {
             }
         }
 
-        // 2. Bench RX (keepalives, discovery), Gap 1 only.
+        // 2. Bench RX (discovery, keepalives, CMD) in Gap 1 before sending SRWC replies so newly
+        //    received commands answer inside the same superframe (< 20 ms RTT).
         for (int guard = 0; guard < 8; guard++) {
             struct sockaddr_in from;
             socklen_t flen = sizeof(from);
-            const int n = recvfrom(s_sock, rxbuf, sizeof(rxbuf), MSG_DONTWAIT, (struct sockaddr *)&from, &flen);
+            const int n = recvfrom(s_sock, s_rx_buf, RX_DGRAM_MAX - 1, MSG_DONTWAIT,
+                                   (struct sockaddr *)&from, &flen);
             if (n <= 0) break;
-            handle_rx((const char *)rxbuf, n, &from);
+            handle_rx(s_rx_buf, n, &from);
         }
 
-        // 3. Expire silent subscribers.
-        const int64_t now = esp_timer_get_time();
-        bool changed = false;
-        for (int i = 0; i < MAX_SUBS; i++) {
-            if (s_subs[i].used && now - s_subs[i].last_us > LEASE_US) {
-                s_subs[i].used = false;
-                changed = true;
-                ESP_LOGW(TAG, "bench subscriber %d lease expired", i);
+        // 3. Pending CMD reply fragments (up to 2 fragments per Gap 1 window).
+        if (s_cmd_send_pending && s_sub.used) {
+            for (int sent = 0; sent < 2 && s_cmd_send_pending; sent++) {
+                if (esp_timer_get_time() > s_tx_deadline_us) {
+                    break;
+                }
+                const uint32_t off = (uint32_t)s_cmd_frag_idx * CMD_FRAG_MAX;
+                uint16_t plen = 0;
+                if (off < s_cmd_reply_len) {
+                    const uint32_t rem = (uint32_t)s_cmd_reply_len - off;
+                    plen = rem > CMD_FRAG_MAX ? CMD_FRAG_MAX : (uint16_t)rem;
+                }
+                send_srwc_chunk(&s_sub.addr, s_cmd_send_seq, s_cmd_frag_idx, s_cmd_frag_cnt,
+                                s_cmd_reply + off, plen);
+                s_cmd_frag_idx++;
+                if (s_cmd_frag_idx >= s_cmd_frag_cnt) {
+                    s_cmd_send_pending = false;
+                }
+            }
+        } else if (s_sub.used && s_async_len > 0 && esp_timer_get_time() <= s_tx_deadline_us) {
+            // 4. Async console stream (1 Hz pushed STATUS?, SCAN, LIVE) when no CMD reply is queued.
+            if (xSemaphoreTake(s_async_lock, 0) == pdTRUE) {
+                if (s_async_len > 0) {
+                    const uint16_t plen = s_async_len > CMD_FRAG_MAX ? CMD_FRAG_MAX : s_async_len;
+                    send_srwc_chunk(&s_sub.addr, 0, 0, 1, s_async_buf, plen);
+                    if (plen >= s_async_len) {
+                        s_async_len = 0;
+                    } else {
+                        memmove(s_async_buf, s_async_buf + plen, s_async_len - plen);
+                        s_async_len = (uint16_t)(s_async_len - plen);
+                    }
+                }
+                xSemaphoreGive(s_async_lock);
             }
         }
-        if (changed) recount_subs();
+
+        // 5. Expire silent subscriber lease.
+        expire_stale_sub(esp_timer_get_time());
 
         const uint32_t took = (uint32_t)(esp_timer_get_time() - t0);
         if (took > s_stat_tx_us_max) s_stat_tx_us_max = took;
     }
 }
 
-void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet) {
-    strncpy(s_ssid, ssid, sizeof(s_ssid) - 1);
+void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uint32_t fp,
+                    const char *label, const uint8_t fw_ver[3]) {
+    strncpy(s_ssid, ssid ? ssid : "", sizeof(s_ssid) - 1);
     s_channel = channel;
     s_subnet = subnet_octet;
+    s_fp = fp;
+    memset(s_label, 0, sizeof(s_label));
+    if (label) {
+        for (int i = 0; i < 24 && label[i]; i++) {
+            const char c = label[i];
+            s_label[i] = (c == '"' || c == '\\' || c < 0x20) ? '?' : c;
+        }
+    }
+    if (s_label[0] == '\0') {
+        strcpy(s_label, "H1");
+    }
+    if (fw_ver) {
+        memcpy(s_fw_ver, fw_ver, 3);
+    }
 
+    s_async_lock = xSemaphoreCreateMutex();
     s_cur_telem = malloc(SF_TELEM_BYTES);
     s_cur_fresh = malloc(SF_FRESH_BYTES);
     s_ring = malloc(sizeof(*s_ring) * REPLAY_DEPTH);
     s_dgram = malloc(sizeof(*s_dgram) * 2);
-    if (!s_cur_telem || !s_cur_fresh || !s_ring || !s_dgram) {
+    s_cmd_reply = malloc(CMD_REPLY_MAX);
+    s_async_buf = malloc(ASYNC_BUF_MAX);
+    s_srwc_pkt = malloc(HEADER_LEN + CMD_FRAG_MAX);
+    s_rx_buf = malloc(RX_DGRAM_MAX);
+    if (!s_async_lock || !s_cur_telem || !s_cur_fresh || !s_ring || !s_dgram ||
+        !s_cmd_reply || !s_async_buf || !s_srwc_pkt || !s_rx_buf) {
         ESP_LOGE(TAG, "out of memory for UDP buffers");
         free(s_cur_telem);
         free(s_cur_fresh);
         free(s_ring);
         free(s_dgram);
+        free(s_cmd_reply);
+        free(s_async_buf);
+        free(s_srwc_pkt);
+        free(s_rx_buf);
         s_cur_telem = NULL;
         return;
     }
@@ -312,16 +515,20 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet) {
     }
     const int flags = fcntl(s_sock, F_GETFL, 0);
     fcntl(s_sock, F_SETFL, flags | O_NONBLOCK);
+    slaprf_diag_set_net_console(wifi_net_async_tx, wifi_net_has_sub);
     xTaskCreate(net_task, "wifi_net", NET_TASK_STACK, NULL, NET_TASK_PRIO, &s_task);
 }
 
 int wifi_net_status_json(char *out, size_t cap) {
     return snprintf(out, cap,
-                    ",\"wifi\":{\"ssid\":\"%s\",\"ip\":\"192.168.%u.1\",\"ch\":%u,\"stations\":%d,\"staRssi\":%d,"
-                    "\"subs\":%d,\"dgrams\":%lu,\"dgramSeq\":%lu,\"sendErr\":%lu,\"lateSkip\":%lu,\"sfOverflow\":%lu,"
+                    ",\"transport\":\"wifi\",\"wifi\":{\"ssid\":\"%s\",\"ip\":\"192.168.%u.1\",\"ch\":%u,"
+                    "\"stations\":%d,\"staRssi\":%d,\"subs\":%d,\"dgrams\":%lu,\"dgramSeq\":%lu,"
+                    "\"srwcDgrams\":%lu,\"cmds\":%lu,\"sendErr\":%lu,\"lateSkip\":%lu,\"sfOverflow\":%lu,"
                     "\"rx\":%lu,\"netUsMax\":%lu}",
-                    s_ssid, s_subnet, s_channel, slaprf_ap_station_count(), slaprf_ap_station_rssi(), s_sub_count,
-                    (unsigned long)s_stat_dgrams, (unsigned long)s_dgram_seq, (unsigned long)s_stat_send_err,
-                    (unsigned long)s_stat_late_skip, (unsigned long)s_stat_sf_overflow, (unsigned long)s_stat_rx,
-                    (unsigned long)s_stat_tx_us_max);
+                    s_ssid, (unsigned)s_subnet, (unsigned)s_channel, slaprf_ap_station_count(),
+                    slaprf_ap_station_rssi(), s_sub_count, (unsigned long)s_stat_dgrams,
+                    (unsigned long)s_dgram_seq, (unsigned long)s_stat_srwc_dgrams,
+                    (unsigned long)s_stat_cmds, (unsigned long)s_stat_send_err,
+                    (unsigned long)s_stat_late_skip, (unsigned long)s_stat_sf_overflow,
+                    (unsigned long)s_stat_rx, (unsigned long)s_stat_tx_us_max);
 }

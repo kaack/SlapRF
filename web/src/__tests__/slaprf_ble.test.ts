@@ -892,6 +892,7 @@ describe("SlapRF (Bluetooth) mode & BLE Hub diagnostics", () => {
       expect(Array.from(sel.options).map((o) => o.value)).toEqual([
         "slaprf",
         "slaprf_ble",
+        "slaprf_wifi",
         "slaprf_net",
         "laprf",
         "laprf_usb",

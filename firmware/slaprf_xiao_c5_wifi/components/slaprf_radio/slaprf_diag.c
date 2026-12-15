@@ -95,9 +95,13 @@ static uint8_t s_uart_tx_ready;
 static volatile bool s_uart0_claimed;
 static volatile bool s_log;
 static volatile bool s_hub_usb_stream;
+static slaprf_net_tx_fn s_net_async_tx;
+static slaprf_net_attached_fn s_net_attached;
+static TaskHandle_t s_net_capture_task;
+static slaprf_net_tx_fn s_net_capture_tx;
 
 static inline bool any_host_attached(void) {
-    return s_usb_attached || (s_uart_attached != 0);
+    return s_usb_attached || (s_uart_attached != 0) || (s_net_attached != NULL && s_net_attached());
 }
 static uint8_t s_usb_hellos[7][36];
 static volatile bool s_rf_enabled = true;
@@ -267,7 +271,20 @@ static inline void stop_streams_if_detached(void) {
     }
 }
 
-static void tx_raw(const void *data, size_t len) {
+static inline void dispatch_net_tx(const void *data, size_t len) {
+    if (s_net_capture_tx != NULL && xTaskGetCurrentTaskHandle() == s_net_capture_task) {
+        s_net_capture_tx(data, len);
+        return;
+    }
+    if (s_net_async_tx != NULL && s_net_attached != NULL && s_net_attached()) {
+        s_net_async_tx(data, len);
+    }
+}
+
+static void tx_raw_ex(const void *data, size_t len, bool to_net) {
+    if (to_net) {
+        dispatch_net_tx(data, len);
+    }
     if (s_tx_lock == NULL || xSemaphoreTake(s_tx_lock, pdMS_TO_TICKS(150)) != pdTRUE) {
         return;
     }
@@ -300,12 +317,19 @@ static void tx_raw(const void *data, size_t len) {
     xSemaphoreGive(s_tx_lock);
 }
 
+static void tx_raw(const void *data, size_t len) {
+    tx_raw_ex(data, len, true);
+}
+
 static void tx_line(const char *s) {
     tx_raw(s, strlen(s));
 }
 
 /** Best-effort write for streamed data: drops the line if the port is busy or the buffer full. */
-static void tx_bytes_nowait(const void *data, size_t len) {
+static void tx_bytes_nowait_ex(const void *data, size_t len, bool to_net) {
+    if (to_net) {
+        dispatch_net_tx(data, len);
+    }
     // Wait up to 2 ms: if the low-priority console task holds the lock mid-reply, the mutex's
     // priority inheritance lets it finish quickly instead of this streamed frame being dropped.
     if (s_tx_lock == NULL || xSemaphoreTake(s_tx_lock, pdMS_TO_TICKS(2)) != pdTRUE) {
@@ -337,6 +361,10 @@ static void tx_bytes_nowait(const void *data, size_t len) {
         }
     }
     xSemaphoreGive(s_tx_lock);
+}
+
+static void tx_bytes_nowait(const void *data, size_t len) {
+    tx_bytes_nowait_ex(data, len, true);
 }
 
 static void tx_line_nowait(const char *s) {
@@ -516,6 +544,40 @@ void slaprf_diag_note_schedule(int64_t late_us, bool restarted) {
 
 void slaprf_diag_set_status_extra(slaprf_status_extra_fn fn) {
     s_status_extra = fn;
+}
+
+static void handle_command_from(char *line, bool from_usb, int uart_idx);
+
+void slaprf_diag_set_net_console(slaprf_net_tx_fn tx_fn, slaprf_net_attached_fn attached_fn) {
+    s_net_async_tx = tx_fn;
+    s_net_attached = attached_fn;
+}
+
+void slaprf_diag_exec_net_commands(const char *cmds, slaprf_net_tx_fn capture_fn) {
+    if (cmds == NULL) return;
+    s_net_capture_tx = capture_fn;
+    s_net_capture_task = xTaskGetCurrentTaskHandle();
+
+    char line[192];
+    const char *p = cmds;
+    while (*p != '\0') {
+        while (*p == '\r' || *p == '\n') p++;
+        if (*p == '\0') break;
+        size_t len = 0;
+        while (*p != '\0' && *p != '\r' && *p != '\n') {
+            if (len < sizeof(line) - 1) {
+                line[len++] = *p;
+            }
+            p++;
+        }
+        line[len] = '\0';
+        if (len > 0) {
+            handle_command_from(line, false, -1);
+        }
+    }
+
+    s_net_capture_task = NULL;
+    s_net_capture_tx = NULL;
 }
 
 static void send_status(void) {
@@ -1038,9 +1100,9 @@ static void send_usb_pkt_line(const uint8_t *raw, uint32_t len, bool blocking) {
     rec[1] = (uint8_t)len;
     memcpy(rec + 2, raw, len);
     if (blocking) {
-        tx_raw(rec, (size_t)len + 2);
+        tx_raw_ex(rec, (size_t)len + 2, false);
     } else {
-        tx_bytes_nowait(rec, (size_t)len + 2);
+        tx_bytes_nowait_ex(rec, (size_t)len + 2, false);
     }
 }
 
@@ -1113,7 +1175,7 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         }
         s_uart_attached |= (uint8_t)(1U << uart_idx);
     }
-    if (s_cfg && s_cfg[CFG_OFF_ROLE] == 1) {
+    if ((from_usb || uart_idx >= 0) && s_cfg && s_cfg[CFG_OFF_ROLE] == 1) {
         s_hub_usb_stream = true;
     }
     if (strcmp(line, "SLAPRF?") == 0) {
@@ -1244,8 +1306,10 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         s_ring.crash_streak = 0;
         tx_line("@{\"t\":\"ok\",\"cmd\":\"reboot\"}\n");
         s_reboot_pending = true;
-        vTaskDelay(pdMS_TO_TICKS(50));
-        esp_restart();
+        if (from_usb || uart_idx >= 0) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            esp_restart();
+        }
     } else if (strcmp(line, "BOOTLOADER") == 0) {
         s_live = 0;
         s_scan_live = false;

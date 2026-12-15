@@ -262,6 +262,14 @@ void slaprf_diag_note_schedule(int64_t late_us, bool restarted);
 /** Optional extra JSON members appended to the STATUS? line (must start with ','; returns bytes written). */
 typedef int (*slaprf_status_extra_fn)(char *out, size_t cap);
 void slaprf_diag_set_status_extra(slaprf_status_extra_fn fn);
+
+/** Optional network console output sink & attachment query (Wi-Fi Hub UDP :5480 command/status channel). */
+typedef void (*slaprf_net_tx_fn)(const void *data, size_t len);
+typedef bool (*slaprf_net_attached_fn)(void);
+void slaprf_diag_set_net_console(slaprf_net_tx_fn tx_fn, slaprf_net_attached_fn attached_fn);
+
+/** Execute one or more '\n'-separated console commands on behalf of the network transport, capturing replies via `capture_fn`. */
+void slaprf_diag_exec_net_commands(const char *cmds, slaprf_net_tx_fn capture_fn);
 #ifdef __cplusplus
 }
 #endif

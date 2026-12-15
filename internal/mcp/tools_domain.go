@@ -646,11 +646,11 @@ func (s *Server) registerDomainTools() {
 	// 2. timing_configure
 	s.registerTool(Tool{
 		Name:        "timing_configure",
-		Description: "Read or update global timing singletons: lap-detection arm state ('armed'), operating mode ('practice' or 'race'), and timing hardware backend ('slaprf', 'slaprf_ble', 'slaprf_net', 'laprf', 'laprf_usb', 'rotorhazard', 'rotorhazard_usb', 'fpvgate', 'fpvgate_usb', 'fpvgate_usbnet').",
+		Description: "Read or update global timing singletons: lap-detection arm state ('armed'), operating mode ('practice' or 'race'), and timing hardware backend ('slaprf', 'slaprf_ble', 'slaprf_wifi', 'slaprf_net', 'laprf', 'laprf_usb', 'rotorhazard', 'rotorhazard_usb', 'fpvgate', 'fpvgate_usb', 'fpvgate_usbnet').",
 		InputSchema: objSchema(map[string]any{
 			"armed":         propBool("Arm (true) or disarm (false) live gate/lap detection (/v1/timing/arm)"),
 			"operatingMode": propEnum("Switch active operating mode (/v1/timing/mode)", "practice", "race"),
-			"hardwareMode":  propEnum("Switch active timing hardware backend (/v1/hardware/mode)", "slaprf", "slaprf_ble", "slaprf_net", "laprf", "laprf_usb", "rotorhazard", "rotorhazard_usb", "fpvgate", "fpvgate_usb", "fpvgate_usbnet"),
+			"hardwareMode":  propEnum("Switch active timing hardware backend (/v1/hardware/mode)", "slaprf", "slaprf_ble", "slaprf_wifi", "slaprf_net", "laprf", "laprf_usb", "rotorhazard", "rotorhazard_usb", "fpvgate", "fpvgate_usb", "fpvgate_usbnet"),
 		}),
 		Annotations: mutAnnotations("Configure Timing & Hardware Mode", false),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {

@@ -187,13 +187,17 @@ static void sweep_once(void) {
     cur->seq_num = s_seq++;
 
     const int64_t t0 = slaprf_now_us();
-    const bool scanning = slaprf_diag_scan_live_step(SWEEP_BUDGET_US);
+    const uint32_t budget_us =
+        (g_flash_cfg.role == ROLE_HUB_TIMER && slaprf_ap_station_count() == 0)
+            ? 2800U // Fast 1-pass sweep (~2.3 ms) while unassociated so AP discovery/Auth/Assoc succeeds immediately
+            : SWEEP_BUDGET_US;
+    const bool scanning = slaprf_diag_scan_live_step(budget_us);
     const bool rf_on = !scanning && slaprf_diag_rf_enabled();
     uint16_t ch_mhz[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) {
         ch_mhz[i] = rf_on ? slaprf_diag_channel_mhz(i, g_flash_cfg.slot_freqs_mhz[i]) : 0;
     }
-    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, SWEEP_BUDGET_US);
+    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, budget_us);
     int8_t diag_dbm[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) diag_dbm[i] = half_code_to_dbm_i8(cur->rssi_half_dbm[i]);
     const int64_t took = slaprf_now_us() - t0;
@@ -622,7 +626,9 @@ void app_main(void) {
         ESP_LOGE(TAG, "5.8 GHz capture engine failed its boot check; readings will be the noise floor");
     }
 
-    wifi_net_start(ssid, channel, subnet);
+    const uint8_t fw_ver[3] = { g_flash_cfg.version[0], g_flash_cfg.version[1], g_flash_cfg.version[2] };
+    wifi_net_start(ssid, channel, subnet, g_flash_cfg.fingerprint,
+                   (const char *)g_flash_cfg.timer_label, fw_ver);
     slaprf_set_laptop_frame_tap(wifi_net_tap);
     slaprf_diag_set_status_extra(hub_status_extra);
 

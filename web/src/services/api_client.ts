@@ -2060,12 +2060,18 @@ export class ApiClient {
     await this.persistBrowserEnginesIfDemo();
   }
 
-  /** Discovers SlapRF PoE Ethernet Bridges via UDP :5480 (or virtual LAN in Simulation Mode). */
+  /** Discovers SlapRF Wi-Fi Hubs and PoE Ethernet Bridges via UDP :5480 (or virtual LAN in Simulation Mode). */
   public async discoverSlapRFNetwork(): Promise<{
     subnet: string;
     devices: Array<{
       host: string;
       port: number;
+      transport?: string;
+      ssid?: string;
+      channel?: number;
+      stations?: number;
+      subs?: number;
+      fp?: string;
       label?: string;
       fingerprint?: string;
       fw?: string;

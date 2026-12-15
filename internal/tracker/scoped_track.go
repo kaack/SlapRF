@@ -188,7 +188,7 @@ func (e *Engine) defaultNewTrackGatesLocked() []domain.TrackGate {
 func (e *Engine) defaultTrackSliceForModeLocked(isSim bool) []domain.TrackGate {
 	if isSim {
 		switch domain.NormalizeTimingHardwareMode(e.timingHardwareMode) {
-		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
+		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFWiFi, domain.HardwareModeSlapRFNet:
 			gates, _ := defaultSimSlapRFBLELayoutLocked(time.Now())
 			return e.enrichTrackGatesLocked(gates)
 		case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:

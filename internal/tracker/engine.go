@@ -93,10 +93,13 @@ type Engine struct {
 	timingHardwareMode     domain.TimingHardwareMode
 	savedSlapRFGates       []domain.TrackGate
 	savedSlapRFTimers      []domain.DetectedTimer
-	savedSlapRFBLEGates    []domain.TrackGate
-	savedSlapRFBLETimers   []domain.DetectedTimer
-	hasSavedSlapRFBLEState bool
-	savedSlapRFNetGates    []domain.TrackGate
+	savedSlapRFBLEGates     []domain.TrackGate
+	savedSlapRFBLETimers    []domain.DetectedTimer
+	hasSavedSlapRFBLEState  bool
+	savedSlapRFWiFiGates    []domain.TrackGate
+	savedSlapRFWiFiTimers   []domain.DetectedTimer
+	hasSavedSlapRFWiFiState bool
+	savedSlapRFNetGates     []domain.TrackGate
 	savedSlapRFNetTimers   []domain.DetectedTimer
 	hasSavedSlapRFNetState bool
 	savedLapRFGates       []domain.TrackGate

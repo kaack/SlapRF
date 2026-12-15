@@ -25,6 +25,6 @@ bash ../tools/check_image.sh
 echo "-> $OUT"
 
 if [ "${1:-}" != "" ]; then
-  python -m esptool --chip esp32c5 -p "$1" -b 460800 --no-stub --before default_reset --after watchdog_reset \
+  python -m esptool --chip esp32c5 -p "$1" -b 460800 --before default_reset --after hard_reset \
     write_flash 0x0 "$OUT"
 fi

@@ -278,3 +278,247 @@ func TestPoEBridgeSilentROMDownloadAutoRecoveryOnConnect(t *testing.T) {
 		t.Fatalf("expected recovered Waveshare C5-Pico status after RESET_USB, got %+v", snap)
 	}
 }
+
+func buildSRW1Packet(dgramSeq uint32, hubUs uint32, sfSeq uint16, replay uint8, records ...[]byte) []byte {
+	total := 16
+	for _, r := range records {
+		total += len(r)
+	}
+	pkt := make([]byte, 16, total)
+	copy(pkt[0:4], "SRW1")
+	binary.LittleEndian.PutUint32(pkt[4:8], dgramSeq)
+	binary.LittleEndian.PutUint32(pkt[8:12], hubUs)
+	binary.LittleEndian.PutUint16(pkt[12:14], sfSeq)
+	pkt[14] = 0
+	pkt[15] = replay
+	for _, r := range records {
+		pkt = append(pkt, r...)
+	}
+	return pkt
+}
+
+func buildSRWCPacket(cmdSeq uint32, fragIdx uint16, fragCnt uint16, hubUs uint32, payload []byte) []byte {
+	pkt := make([]byte, 16+len(payload))
+	copy(pkt[0:4], "SRWC")
+	binary.LittleEndian.PutUint32(pkt[4:8], cmdSeq)
+	binary.LittleEndian.PutUint16(pkt[8:10], fragIdx)
+	binary.LittleEndian.PutUint16(pkt[10:12], fragCnt)
+	binary.LittleEndian.PutUint32(pkt[12:16], hubUs)
+	copy(pkt[16:], payload)
+	return pkt
+}
+
+func buildMultiWindowFrame(tdmaSlot uint8, firstSeq uint8, count int, rssiDbm float32) []byte {
+	pkt := make([]byte, 7+count*9+1)
+	pkt[0] = 0xC5
+	pkt[1] = ingest.FrameMagicWindow
+	pkt[2] = tdmaSlot
+	pkt[3] = uint8(count)
+	binary.LittleEndian.PutUint16(pkt[4:6], 5010)
+	floor := int8(-90)
+	pkt[6] = byte(floor)
+	code := byte(int((rssiDbm+128.0)*2.0 + 0.5))
+	for s := 0; s < count; s++ {
+		off := 7 + s*9
+		pkt[off] = firstSeq + uint8(s)
+		for ch := 0; ch < 8; ch++ {
+			pkt[off+1+ch] = code
+		}
+	}
+	var crc byte
+	for i := 0; i < len(pkt)-1; i++ {
+		crc ^= pkt[i]
+	}
+	pkt[len(pkt)-1] = crc
+	return pkt
+}
+
+func TestWiFiHubUDPDiscoveryBurstyLossAndFragmentedCommands(t *testing.T) {
+	udpConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("ListenPacket: %v", err)
+	}
+	defer udpConn.Close()
+	udpPort := udpConn.LocalAddr().(*net.UDPAddr).Port
+
+	cmdExecCount := make(map[uint32]int)
+	dropFirstCmdReply := true
+
+	go func() {
+		buf := make([]byte, 1024)
+		var lastSeq uint32
+		var cachedFrags [][]byte
+		for {
+			n, addr, rErr := udpConn.ReadFrom(buf)
+			if rErr != nil {
+				return
+			}
+			txt := string(buf[:n])
+			switch {
+			case strings.HasPrefix(txt, "DISCOVER?"):
+				reply := fmt.Sprintf(
+					`{"proto":"slaprf_wifi_udp","ver":1,"transport":"wifi","board":"xiao_c5","fp":"B0153F45","label":"H1","fw":"v0.4.0","ip":"127.0.0.1","port":%d,"ssid":"SlapRF-H1-3F45","channel":1,"stations":1,"subs":0}`,
+					udpPort,
+				)
+				_, _ = udpConn.WriteTo([]byte(reply), addr)
+
+			case strings.HasPrefix(txt, "SUB"):
+				_, _ = udpConn.WriteTo([]byte("@{\"t\":\"sub\",\"ok\":true}\n"), addr)
+				// Stream 8 superframes (16 samples at 2 new samples/superframe, 6-sample window + 3-superframe replay)
+				// while dropping 3 consecutive UDP datagrams (sf 3, 4, 5) to prove 0 sample loss!
+				hello := wrapRecord0x1E(buildHelloFrame(1, 1, 0xB0153F45, "H1"))
+				sfRecs := make([][]byte, 9)
+				for sf := 1; sf <= 8; sf++ {
+					endSample := sf * 2
+					cnt := 6
+					if endSample < cnt {
+						cnt = endSample
+					}
+					firstSeq := uint8(endSample - cnt + 1)
+					sfRecs[sf] = wrapRecord0x1E(buildMultiWindowFrame(1, firstSeq, cnt, -52.5))
+				}
+				for sf := 1; sf <= 8; sf++ {
+					if sf >= 3 && sf <= 5 {
+						continue // 3 consecutive lost UDP datagrams (60 ms Wi-Fi interference burst)
+					}
+					var recs [][]byte
+					replay := uint8(0)
+					for age := 2; age >= 0; age-- {
+						idx := sf - age
+						if idx >= 1 {
+							recs = append(recs, sfRecs[idx])
+							replay++
+						}
+					}
+					if sf == 1 {
+						recs = append(recs, hello)
+					}
+					pkt := buildSRW1Packet(uint32(sf), uint32(100_000+sf*20_000), uint16(sf), replay, recs...)
+					_, _ = udpConn.WriteTo(pkt, addr)
+					if sf == 6 {
+						// Split a >1.1 KB unsolicited 1 Hz async STATUS? (cmdSeq == 0) across superframes 6 and 7
+						// so sf == 7's SRW1 binary 0x1E datagram interleaves right between the two halves!
+						asyncStatus := `@{"t":"status","fw":"v0.1.8","role":1,"fp":"B0153F45","label":"H1","uptimeMs":77777,"sweepHz":100,"slot":1,"pad":"` + strings.Repeat("x", 1200) + `"}` + "\n"
+						_, _ = udpConn.WriteTo(buildSRWCPacket(0, 0, 1, 220_000, []byte(asyncStatus[:1000])), addr)
+						sf7Tail := []byte(asyncStatus[1000:])
+						sf8Pkt := buildSRW1Packet(9, 280_000, 9, 1, sfRecs[8])
+						_, _ = udpConn.WriteTo(sf8Pkt, addr)
+						_, _ = udpConn.WriteTo(buildSRWCPacket(0, 0, 1, 240_000, sf7Tail), addr)
+					}
+				}
+
+			case strings.HasPrefix(txt, "CMD "):
+				nl := strings.IndexByte(txt, '\n')
+				if nl < 0 {
+					continue
+				}
+				var seq uint32
+				_, _ = fmt.Sscanf(txt[4:nl], "%d", &seq)
+				body := txt[nl+1:]
+				if seq != lastSeq {
+					cmdExecCount[seq]++
+					lastSeq = seq
+					cachedFrags = nil
+					switch {
+					case strings.Contains(body, "BOOTLOG?"):
+						bootJson := `@{"t":"bootlog","which":"current","text":"` + strings.Repeat("boot-line-", 180) + `"}` + "\n"
+						mid := len(bootJson) / 2
+						// Send fragments out of order (1 then 0) to exercise SRWC reassembly
+						cachedFrags = [][]byte{
+							buildSRWCPacket(seq, 1, 2, 300_000, []byte(bootJson[mid:])),
+							buildSRWCPacket(seq, 0, 2, 300_000, []byte(bootJson[:mid])),
+						}
+					case strings.Contains(body, "STATUS?"):
+						st := "@{\"t\":\"status\",\"fw\":\"v0.4.0\",\"role\":1,\"fp\":\"B0153F45\",\"label\":\"H1\",\"sweepHz\":100,\"slot\":1,\"transport\":\"wifi\",\"wifi\":{\"ssid\":\"SlapRF-H1-3F45\",\"ip\":\"192.168.4.1\",\"ch\":1,\"staRssi\":-41},\"rf\":{\"ok\":true,\"enabled\":true,\"floorDb\":-90.5}}\n"
+						cachedFrags = [][]byte{buildSRWCPacket(seq, 0, 1, 260_000, []byte(st))}
+					default:
+						ok := "@{\"t\":\"ok\",\"cmd\":\"netchannels\"}\n"
+						cachedFrags = [][]byte{buildSRWCPacket(seq, 0, 1, 280_000, []byte(ok))}
+					}
+				}
+				if dropFirstCmdReply {
+					dropFirstCmdReply = false
+					continue // Drop first reply packet to exercise CMD retry + exact-once cache
+				}
+				for _, f := range cachedFrags {
+					_, _ = udpConn.WriteTo(f, addr)
+				}
+			}
+		}
+	}()
+
+	tr := slaprfnet.NewTransport(slaprfnet.Config{
+		DiscoveryPort:   udpPort,
+		DiscoveryWindow: 120 * time.Millisecond,
+		ProbeTargets:    []string{fmt.Sprintf("127.0.0.1:%d", udpPort)},
+	})
+
+	devs, _, err := tr.DiscoverDevices(context.Background())
+	if err != nil {
+		t.Fatalf("DiscoverDevices: %v", err)
+	}
+	if len(devs) != 1 || devs[0].Transport != "wifi" || devs[0].SSID != "SlapRF-H1-3F45" || devs[0].FP != "B0153F45" {
+		t.Fatalf("unexpected Wi-Fi Hub discovery result: %+v", devs)
+	}
+
+	eng := tracker.NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeSlapRFWiFi, false)
+	hubRx := ingest.NewHubFrameDecoder(eng)
+	mgr := slaprf.NewManager(slaprf.Config{
+		Transport: tr,
+		Timers:    slaprf.NewKnownTimerRegistry(nil),
+		Engine:    eng,
+		HubRx:     hubRx,
+	})
+	defer mgr.Close()
+
+	snap, err := mgr.Connect(0, devs[0].Endpoint)
+	if err != nil {
+		t.Fatalf("mgr.Connect(%s): %v", devs[0].Endpoint, err)
+	}
+	if !snap.Connected || snap.LastStatus == nil || snap.LastStatus["transport"] != "wifi" {
+		t.Fatalf("expected Wi-Fi Hub transport == 'wifi', got %+v", snap)
+	}
+
+	// Verify multi-fragment BOOTLOG? reassembly
+	res, err := mgr.RequestReply(0, "BOOTLOG?", "bootlog", 1200*time.Millisecond)
+	if err != nil {
+		t.Fatalf("RequestReply BOOTLOG?: %v", err)
+	}
+	bootMap, _ := res.(map[string]any)
+	if txt, _ := bootMap["text"].(string); len(txt) < 1500 {
+		t.Fatalf("expected reassembled BOOTLOG? text, got len=%d", len(txt))
+	}
+
+	// Verify exact-once command execution despite dropped reply + retry
+	for seq, cnt := range cmdExecCount {
+		if cnt != 1 {
+			t.Fatalf("expected CMD seq %d to execute exactly once, ran %d times", seq, cnt)
+		}
+	}
+
+	// Verify all 16 RSSI samples arrived with ZERO sample loss despite 3 consecutive dropped datagrams!
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		timers := eng.DetectedTimersSnapshot()
+		if len(timers) == 1 && timers[0].FramesRxCount >= 16 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	timers := eng.DetectedTimersSnapshot()
+	if len(timers) != 1 || timers[0].FramesRxCount != 16 {
+		t.Fatalf("expected 16 gapless samples after 3-datagram burst loss, got %+v", timers)
+	}
+
+	// Verify link loss stats attached to status.wifi
+	stRes, err := mgr.RequestReply(0, "STATUS?", "status", 800*time.Millisecond)
+	if err != nil {
+		t.Fatalf("STATUS?: %v", err)
+	}
+	stMap := stRes.(map[string]any)
+	wifiMap, _ := stMap["wifi"].(map[string]any)
+	if wifiMap == nil || wifiMap["maxBurst"] != uint32(3) {
+		t.Fatalf("expected status.wifi.maxBurst == 3, got %+v", wifiMap)
+	}
+}

@@ -60,6 +60,9 @@ export interface PersistedEngineStateJson {
   savedSlapRFBLEGates?: unknown[] | null;
   savedSlapRFBLETimers?: unknown[] | null;
   hasSavedSlapRFBLEState?: boolean;
+  savedSlapRFWiFiGates?: unknown[] | null;
+  savedSlapRFWiFiTimers?: unknown[] | null;
+  hasSavedSlapRFWiFiState?: boolean;
   savedSlapRFNetGates?: unknown[] | null;
   savedSlapRFNetTimers?: unknown[] | null;
   hasSavedSlapRFNetState?: boolean;
@@ -113,6 +116,9 @@ export interface RealConfigDoc {
   savedSlapRFBLEGates?: unknown[] | null;
   savedSlapRFBLETimers?: unknown[] | null;
   hasSavedSlapRFBLEState?: boolean;
+  savedSlapRFWiFiGates?: unknown[] | null;
+  savedSlapRFWiFiTimers?: unknown[] | null;
+  hasSavedSlapRFWiFiState?: boolean;
   savedSlapRFNetGates?: unknown[] | null;
   savedSlapRFNetTimers?: unknown[] | null;
   hasSavedSlapRFNetState?: boolean;
@@ -207,6 +213,9 @@ export function splitRealState(state: PersistedEngineStateJson): {
       ...(state.savedSlapRFBLEGates !== undefined ? { savedSlapRFBLEGates: state.savedSlapRFBLEGates } : {}),
       ...(state.savedSlapRFBLETimers !== undefined ? { savedSlapRFBLETimers: state.savedSlapRFBLETimers } : {}),
       ...(state.hasSavedSlapRFBLEState !== undefined ? { hasSavedSlapRFBLEState: state.hasSavedSlapRFBLEState } : {}),
+      ...(state.savedSlapRFWiFiGates !== undefined ? { savedSlapRFWiFiGates: state.savedSlapRFWiFiGates } : {}),
+      ...(state.savedSlapRFWiFiTimers !== undefined ? { savedSlapRFWiFiTimers: state.savedSlapRFWiFiTimers } : {}),
+      ...(state.hasSavedSlapRFWiFiState !== undefined ? { hasSavedSlapRFWiFiState: state.hasSavedSlapRFWiFiState } : {}),
       ...(state.savedSlapRFNetGates !== undefined ? { savedSlapRFNetGates: state.savedSlapRFNetGates } : {}),
       ...(state.savedSlapRFNetTimers !== undefined ? { savedSlapRFNetTimers: state.savedSlapRFNetTimers } : {}),
       ...(state.hasSavedSlapRFNetState !== undefined ? { hasSavedSlapRFNetState: state.hasSavedSlapRFNetState } : {}),
@@ -280,6 +289,9 @@ export function assembleRealState(
     ...(config?.savedSlapRFBLEGates !== undefined ? { savedSlapRFBLEGates: config.savedSlapRFBLEGates } : {}),
     ...(config?.savedSlapRFBLETimers !== undefined ? { savedSlapRFBLETimers: config.savedSlapRFBLETimers } : {}),
     ...(config?.hasSavedSlapRFBLEState !== undefined ? { hasSavedSlapRFBLEState: config.hasSavedSlapRFBLEState } : {}),
+    ...(config?.savedSlapRFWiFiGates !== undefined ? { savedSlapRFWiFiGates: config.savedSlapRFWiFiGates } : {}),
+    ...(config?.savedSlapRFWiFiTimers !== undefined ? { savedSlapRFWiFiTimers: config.savedSlapRFWiFiTimers } : {}),
+    ...(config?.hasSavedSlapRFWiFiState !== undefined ? { hasSavedSlapRFWiFiState: config.hasSavedSlapRFWiFiState } : {}),
     ...(config?.savedSlapRFNetGates !== undefined ? { savedSlapRFNetGates: config.savedSlapRFNetGates } : {}),
     ...(config?.savedSlapRFNetTimers !== undefined ? { savedSlapRFNetTimers: config.savedSlapRFNetTimers } : {}),
     ...(config?.hasSavedSlapRFNetState !== undefined ? { hasSavedSlapRFNetState: config.hasSavedSlapRFNetState } : {}),

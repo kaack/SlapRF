@@ -576,6 +576,41 @@ func (s *Server) snapshotSimPoeBridge() map[string]any {
 
 func (s *Server) handleSimSlapRFNetDiscover(w http.ResponseWriter, _ *http.Request) {
 	dev := s.snapshotSimPoeBridge()
+	if s.activeEngine().TimingHardwareMode() == domain.HardwareModeSlapRFWiFi {
+		fp, _ := dev["fp"].(string)
+		lbl, _ := dev["label"].(string)
+		if lbl == "" {
+			lbl = "H1"
+		}
+		suffix := "SIM1"
+		if len(fp) >= 4 {
+			suffix = fp[len(fp)-4:]
+		}
+		wifiDev := map[string]any{
+			"host":         "192.168.4.1",
+			"port":         5480,
+			"endpoint":     "192.168.4.1:5480",
+			"transport":    "wifi",
+			"ssid":         fmt.Sprintf("SlapRF-%s-%s", lbl, suffix),
+			"channel":      1,
+			"stations":     1,
+			"subs":         0,
+			"board":        "XIAO-ESP32-C5",
+			"fp":           fp,
+			"label":        lbl,
+			"fw":           domain.LatestFirmwareVersion,
+			"usbConnected": true,
+			"maxClients":   1,
+			"tcpConnected": false,
+			"connected":    false,
+			"verified":     true,
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"subnet":  "192.168.4.0/24 (Simulated Wi-Fi Hub AP)",
+			"devices": []map[string]any{wifiDev},
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"subnet":  "192.168.1.0/24 (Simulated LAN)",
 		"devices": []map[string]any{dev},

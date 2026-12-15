@@ -1279,7 +1279,14 @@ func (m *Manager) handleHubBinaryFrame(slot *connSlot, frame []byte) {
 	simRunning := m.simMode
 	m.mu.RUnlock()
 	if !simRunning && m.cfg.HubRx != nil && m.cfg.Engine != nil {
-		m.cfg.HubRx.IngestPacket(frame, m.cfg.Engine.NowUs())
+		nowUs := m.cfg.Engine.NowUs()
+		slot.mu.Lock()
+		curPort := slot.port
+		slot.mu.Unlock()
+		if tsProv, ok := curPort.(PacketTimestampProvider); ok {
+			nowUs = tsProv.PacketTimestampUs(nowUs)
+		}
+		m.cfg.HubRx.IngestPacket(frame, nowUs)
 	}
 
 	if len(frame) < 16 || frame[0] != 0xC5 || frame[2] < 1 || frame[2] > 7 {
@@ -1705,6 +1712,9 @@ func (m *Manager) synthesizeHubStatusLocked(slot *connSlot, nowMs int64) map[str
 			st[k] = v
 		}
 	}
+	if extProv, ok := slot.port.(StatusExtrasProvider); ok {
+		extProv.ApplyStatusExtras(st)
+	}
 	if slot.lastBridge != nil {
 		st["transport"] = "eth"
 		if ethMap, ok := slot.lastBridge["eth"]; ok {
@@ -1822,6 +1832,9 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 							msg[k] = v
 						}
 					}
+				}
+				if extProv, ok := slot.port.(StatusExtrasProvider); ok {
+					extProv.ApplyStatusExtras(msg)
 				}
 				slot.lastStatus = msg
 				slot.lastStatusAtMs = nowMs

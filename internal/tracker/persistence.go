@@ -25,10 +25,13 @@ type PersistedEngineState struct {
 	Timers             []domain.DetectedTimer      `json:"timers"`
 	SavedSlapRFGates       []domain.TrackGate          `json:"savedSlapRFGates,omitempty"`
 	SavedSlapRFTimers      []domain.DetectedTimer      `json:"savedSlapRFTimers,omitempty"`
-	SavedSlapRFBLEGates    []domain.TrackGate          `json:"savedSlapRFBLEGates,omitempty"`
-	SavedSlapRFBLETimers   []domain.DetectedTimer      `json:"savedSlapRFBLETimers,omitempty"`
-	HasSavedSlapRFBLEState bool                        `json:"hasSavedSlapRFBLEState,omitempty"`
-	SavedSlapRFNetGates    []domain.TrackGate          `json:"savedSlapRFNetGates,omitempty"`
+	SavedSlapRFBLEGates     []domain.TrackGate          `json:"savedSlapRFBLEGates,omitempty"`
+	SavedSlapRFBLETimers    []domain.DetectedTimer      `json:"savedSlapRFBLETimers,omitempty"`
+	HasSavedSlapRFBLEState  bool                        `json:"hasSavedSlapRFBLEState,omitempty"`
+	SavedSlapRFWiFiGates    []domain.TrackGate          `json:"savedSlapRFWiFiGates,omitempty"`
+	SavedSlapRFWiFiTimers   []domain.DetectedTimer      `json:"savedSlapRFWiFiTimers,omitempty"`
+	HasSavedSlapRFWiFiState bool                        `json:"hasSavedSlapRFWiFiState,omitempty"`
+	SavedSlapRFNetGates     []domain.TrackGate          `json:"savedSlapRFNetGates,omitempty"`
 	SavedSlapRFNetTimers   []domain.DetectedTimer      `json:"savedSlapRFNetTimers,omitempty"`
 	HasSavedSlapRFNetState bool                        `json:"hasSavedSlapRFNetState,omitempty"`
 	SavedLapRFGates       []domain.TrackGate          `json:"savedLapRFGates,omitempty"`
@@ -170,10 +173,13 @@ func (e *Engine) ExportState() PersistedEngineState {
 		Timers:             timers,
 		SavedSlapRFGates:       append([]domain.TrackGate(nil), e.savedSlapRFGates...),
 		SavedSlapRFTimers:      append([]domain.DetectedTimer(nil), e.savedSlapRFTimers...),
-		SavedSlapRFBLEGates:    append([]domain.TrackGate(nil), e.savedSlapRFBLEGates...),
-		SavedSlapRFBLETimers:   append([]domain.DetectedTimer(nil), e.savedSlapRFBLETimers...),
-		HasSavedSlapRFBLEState: e.hasSavedSlapRFBLEState,
-		SavedSlapRFNetGates:    append([]domain.TrackGate(nil), e.savedSlapRFNetGates...),
+		SavedSlapRFBLEGates:     append([]domain.TrackGate(nil), e.savedSlapRFBLEGates...),
+		SavedSlapRFBLETimers:    append([]domain.DetectedTimer(nil), e.savedSlapRFBLETimers...),
+		HasSavedSlapRFBLEState:  e.hasSavedSlapRFBLEState,
+		SavedSlapRFWiFiGates:    append([]domain.TrackGate(nil), e.savedSlapRFWiFiGates...),
+		SavedSlapRFWiFiTimers:   append([]domain.DetectedTimer(nil), e.savedSlapRFWiFiTimers...),
+		HasSavedSlapRFWiFiState: e.hasSavedSlapRFWiFiState,
+		SavedSlapRFNetGates:     append([]domain.TrackGate(nil), e.savedSlapRFNetGates...),
 		SavedSlapRFNetTimers:   append([]domain.DetectedTimer(nil), e.savedSlapRFNetTimers...),
 		HasSavedSlapRFNetState: e.hasSavedSlapRFNetState,
 		SavedLapRFGates:        append([]domain.TrackGate(nil), e.savedLapRFGates...),
@@ -247,6 +253,9 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 	e.savedSlapRFBLEGates = append([]domain.TrackGate(nil), s.SavedSlapRFBLEGates...)
 	e.savedSlapRFBLETimers = append([]domain.DetectedTimer(nil), s.SavedSlapRFBLETimers...)
 	e.hasSavedSlapRFBLEState = s.HasSavedSlapRFBLEState
+	e.savedSlapRFWiFiGates = append([]domain.TrackGate(nil), s.SavedSlapRFWiFiGates...)
+	e.savedSlapRFWiFiTimers = append([]domain.DetectedTimer(nil), s.SavedSlapRFWiFiTimers...)
+	e.hasSavedSlapRFWiFiState = s.HasSavedSlapRFWiFiState
 	e.savedSlapRFNetGates = append([]domain.TrackGate(nil), s.SavedSlapRFNetGates...)
 	e.savedSlapRFNetTimers = append([]domain.DetectedTimer(nil), s.SavedSlapRFNetTimers...)
 	e.hasSavedSlapRFNetState = s.HasSavedSlapRFNetState
@@ -339,7 +348,7 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 	if markTimersOnline && len(e.detected) == 0 && !hasExplicitTimers {
 		preserveCustomGates := len(s.Gates) > 0
 		switch e.timingHardwareMode {
-		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
+		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFWiFi, domain.HardwareModeSlapRFNet:
 			e.gates, e.detected = defaultSimSlapRFBLELayoutLocked(now)
 			if !preserveCustomGates {
 				s.Gates = nil
@@ -872,7 +881,7 @@ func (e *Engine) ResetTrackToDefault(isSim bool) {
 	e.mu.Lock()
 	if isSim {
 		switch domain.NormalizeTimingHardwareMode(e.timingHardwareMode) {
-		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFNet:
+		case domain.HardwareModeSlapRFBLE, domain.HardwareModeSlapRFWiFi, domain.HardwareModeSlapRFNet:
 			e.gates, e.detected = defaultSimSlapRFBLELayoutLocked(time.Now())
 		case domain.HardwareModeLapRF, domain.HardwareModeLapRFUSB:
 			e.gates, e.detected = defaultSimLapRFLayoutLocked(time.Now())

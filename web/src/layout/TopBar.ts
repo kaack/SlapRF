@@ -481,6 +481,7 @@ export class TopBar extends Component {
       caps.portable && !lockedOut && aiSnap.available && aiSnap.config.enabled && !aiSnap.drawerOpen
     );
     const isBleMode = hwMode === "slaprf_ble";
+    const isWifiMode = hwMode === "slaprf_wifi";
     const isNetMode = hwMode === "slaprf_net";
     const pairedBleHub = isBleMode ? getPairedBluetoothHub() : null;
     const sig = `${meta.id}:${appTheme}:${hwMode}:${sim ? 1 : 0}:${caps.demoMode ? 1 : 0}:${caps.portable ? 1 : 0}:${lockedOut ? 1 : 0}:${caps.remoteBackend ? 1 : 0}:${caps.backendBaseUrl}:${caps.localDetectedUrl ?? ""}:${emulEnabled ? 1 : 0}:${voiceOn ? 1 : 0}:${emulConnected ? 1 : 0}:${showPopoverAi ? 1 : 0}:${aiSnap.busy ? 1 : 0}:${aiSnap.listening ? 1 : 0}:${aiSnap.voiceSupported ? 1 : 0}:${this.scopeMenuOpen ? 1 : 0}:${this.crumbMenuOpen ? 1 : 0}:${usbOn ? 1 : 0}:${activeLabel}:${usbFp}:${usbBusy}:${pairedBleHub?.fp ?? ""}:${led.color}:${led.shortLabel}:${led.detail}:${sbCollapsed ? 1 : 0}:${rCtx.tab}:${rCtx.raceId ?? ""}:${rCtx.raceName}:${rCtx.activeStage}:${rCtx.totalStages}:${rCtx.stageTitle}:${rCtx.live ? 1 : 0}:${rCtx.inRun ? 1 : 0}:${rCtx.liveHeatLabel ?? ""}:${pCtx.tab}:${pCtx.sessionId ?? ""}:${pCtx.sessionName}:${pCtx.active ? 1 : 0}:${pCtx.pane ?? ""}:${tCtx.watching ? 1 : 0}:${tCtx.videoId}:${tCtx.videoTitle}:${aTopCtx.mode}:${aScope ? `${aScope.kind}:${aScope.id}:${aScope.name}:${aScope.live ? 1 : 0}` : ""}:${scopePopoverCounts}`;
@@ -512,18 +513,22 @@ export class TopBar extends Component {
     const usbTitle = !usbSupported
       ? isBleMode
         ? "Connect a SlapRF Server or open the mobile app to connect a Bluetooth Hub"
-        : isNetMode
-          ? "Connect a SlapRF Server to connect to a PoE Ethernet Bridge"
-          : "Connect a SlapRF Server to open USB serial ports"
+        : isWifiMode
+          ? "Connect a SlapRF Server to connect to a 2.4 GHz Wi-Fi Hub"
+          : isNetMode
+            ? "Connect a SlapRF Server to connect to a PoE Ethernet Bridge"
+            : "Connect a SlapRF Server to open USB serial ports"
       : usbOn
-        ? `Connected over ${main.transportLabel === "Bluetooth" || isBleMode ? "Bluetooth" : main.transportLabel === "Ethernet" || isNetMode ? "Ethernet" : "USB"}${activeLabel ? ` (${activeLabel}${usbFp ? ` · ${usbFp}` : ""})` : ""} · click for connection options`
+        ? `Connected over ${main.transportLabel === "Bluetooth" || isBleMode ? "Bluetooth" : main.transportLabel === "Wi-Fi" || isWifiMode ? "2.4 GHz Wi-Fi" : main.transportLabel === "Ethernet" || isNetMode ? "Ethernet" : "USB"}${activeLabel ? ` (${activeLabel}${usbFp ? ` · ${usbFp}` : ""})` : ""} · click for connection options`
         : isBleMode
           ? pairedBleHub
             ? `Connect to paired Bluetooth Hub ${pairedBleHub.label} (${pairedBleHub.fp})`
             : "Pair a SlapRF Bluetooth Hub"
-          : isNetMode
-            ? "Connect to a SlapRF PoE Ethernet Bridge (:5480)"
-            : "Connect a timer over USB-C";
+          : isWifiMode
+            ? "Connect to a SlapRF 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)"
+            : isNetMode
+              ? "Connect to a SlapRF PoE Ethernet Bridge (:5480)"
+              : "Connect a timer over USB-C";
 
     const usbBtn =
       isSlapRFMode(hwMode)
@@ -719,8 +724,10 @@ export class TopBar extends Component {
                     ? "LapRF 8-Way diagnostics: Ethernet TCP :5403 link status, 8-slot RSSI telemetry, clock sync, and supply voltage"
                     : meta.id === "debug" && hwMode === "slaprf_ble"
                       ? "SlapRF Bluetooth Hub diagnostics: BLE link sync, pairing state, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
-                      : meta.id === "debug" && hwMode === "slaprf_net"
-                        ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 serial bridge, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
+                      : meta.id === "debug" && hwMode === "slaprf_wifi"
+                        ? "SlapRF 2.4 GHz Wi-Fi Hub diagnostics: UDP :5480 link health, 3x superframe replay, 5.8 GHz receiver health & spectrum scan"
+                        : meta.id === "debug" && hwMode === "slaprf_net"
+                          ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 serial bridge, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
                         : meta.id === "network" && hwMode === "fpvgate_usb"
                           ? "FPVGate C5MK USB serial nodes, multi-pilot RF tuning, and live 0-255 node RSSI"
                           : meta.id === "network" && hwMode === "fpvgate_usbnet"
@@ -737,8 +744,10 @@ export class TopBar extends Component {
                           ? "LapRF 8-Way pucks over Ethernet (:5403), LAN discovery, clock sync, and live 8-slot RSSI"
                           : meta.id === "network" && hwMode === "slaprf_ble"
                             ? "SlapRF Bluetooth Hub wireless connection, pairing status, and live 8-channel 5.8 GHz RSSI"
-                            : meta.id === "network" && hwMode === "slaprf_net"
-                              ? "SlapRF PoE Ethernet Bridge (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
+                            : meta.id === "network" && hwMode === "slaprf_wifi"
+                              ? "SlapRF 2.4 GHz Wi-Fi AP Hub (192.168.4.1:5480), 2.4 GHz ESP-NOW Spokes, and live 100 Hz 5.8 GHz RSSI"
+                              : meta.id === "network" && hwMode === "slaprf_net"
+                                ? "SlapRF PoE Ethernet Bridge (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
                               : meta.subtitle;
 
     const hideTopLevelSubtitle = meta.id === "races" || meta.id === "practice" || meta.id === "gatecam";
