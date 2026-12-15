@@ -80,9 +80,13 @@ __attribute__((weak)) int cmd_parse(void *arg) {
 #define BLOCK               8           // window length = one ~10 MHz bin at 80 MS/s
 #define MAX_BLOCKS          (CAPTURE_SAMPLES / BLOCK)
 #define POLL_CYCLES_1MS     (240U * 1000U)
-#define SUB_SWEEPS_PER_TICK 5           // 5 passes per 10 ms sweep = 500 Hz RF hop rate
-#define MIN_PASS_SPACING_US 800         // Spread sub-passes across ~3.5..4.2 ms (~55+ NTSC video lines)
-#define LEAVE_RESERVE_US    2200        // Margin reserved before budget_us for final pass + slaprf_rf58_leave()
+#define SUB_SWEEPS_PER_TICK 6           // Up to 6 passes per 10 ms sweep (as many as fit the budget)
+#define MIN_PASS_SPACING_US 800         // Spread sub-passes across the sweep (~55+ NTSC video lines)
+#define LEAVE_EST_US        950         // slaprf_rf58_leave() estimate (measured avg ~830 us, max ~1090 us)
+#define BUDGET_MARGIN_US    250         // Safety margin before budget_us for the pass-admission check (max sweep stays < 7 ms)
+#ifndef SLAPRF_OVERLAP_DFT
+#define SLAPRF_OVERLAP_DFT  0           // 1 = DFT while the PLL locks: boot-loops the C5 (libphy wait), keep 0
+#endif
 #define SENTINEL            0xA5A5A5A5U // impossible sample word (bits 27..31 set)
 #define GUARD_WORD          0x5A5A5A5AU
 
@@ -154,27 +158,58 @@ static void build_coefficients(void) {
     s_unit_sq_inv = 1.0f / ((float)wsum * (float)wsum);
 }
 
+/* Sweep profiler accumulators (CPU cycles at 240 MHz), reported by slaprf_rf58_profile_json(). */
+typedef struct {
+    uint32_t n;
+    uint64_t sum;
+    uint32_t max;
+} prof_stat_t;
+
+static prof_stat_t s_p_enter, s_p_leave, s_p_pass, s_p_hop, s_p_ckgen, s_p_cap, s_p_dft, s_p_wait, s_p_total;
+static prof_stat_t s_p_pllset, s_p_pllwait;
+static uint32_t s_pass_est_cyc = 1400U * 240U; // Decaying-max pass duration estimate (cycles)
+static volatile uint32_t s_p_fallback_caps;
+
+static inline void prof_add(prof_stat_t *p, uint32_t cyc) {
+    p->n++;
+    p->sum += cyc;
+    if (cyc > p->max) p->max = cyc;
+}
+
 /**
- * Fast in-band 5.8 GHz PLL hop: programs the RF PLL SDM, waits for hardware VCO cap-bank lock
- * (including automatic tm7 sub-band flip if railed near the top of Raceband), and recalibrates
- * the 5 GHz LO clock divider whenever crossing a ckgen sub-band boundary (5755 / 5835 MHz, so
- * R7 5880 MHz and R8 5917 MHz use ckgen index 6 instead of BAND_SETUP_MHZ's index 5).
+ * Fast in-band 5.8 GHz PLL hop, split in two so the CPU can do useful work (the previous channel's
+ * band-power DFT) while the hardware VCO cap-bank calibration runs:
+ *   hop_start():  program the RF PLL SDM and start the lock (returns at once)
+ *   hop_finish(): wait for lock (including automatic tm7 sub-band flip near the top of Raceband)
+ *                 and recalibrate the 5 GHz LO clock divider when crossing a ckgen sub-band
+ *                 boundary (5755 / 5835 MHz).
+ * hop_start() returns false when the LO is already there (nothing to wait for).
  */
-static void hop_no_wait(uint32_t lo_mhz) {
+static bool hop_start(uint32_t lo_mhz) {
     if (s_cur_lo_mhz == lo_mhz) {
-        return;
+        return false;
     }
+    const uint32_t c0 = esp_cpu_get_cycle_count();
     uint32_t sdm[4] = {0};
     const uint16_t m16 = (uint16_t)lo_mhz;
     memcpy(&phy_param[PARAM_CUR_MHZ], &m16, sizeof(m16));
     phy_rfpll_set_freq(lo_mhz, xtal_sel(), freq_trim(), sdm);
     phy_write_rfpll_sdm(sdm);
     phy_set_freq_i2c(lo_mhz);
+    prof_add(&s_p_pllset, esp_cpu_get_cycle_count() - c0);
+    return true;
+}
+
+static void hop_finish(uint32_t lo_mhz) {
+    const uint32_t c0 = esp_cpu_get_cycle_count();
     phy_wait_rfpll_cal_end(lo_mhz);
     phy_i2c_sdm_en(phy_param[PARAM_IS_5G]);
+    prof_add(&s_p_pllwait, esp_cpu_get_cycle_count() - c0);
     const int ck_idx = phy_freq_to_index(lo_mhz);
     if (ck_idx != s_cur_ckgen_idx) {
+        const uint32_t c1 = esp_cpu_get_cycle_count();
         phy_ckgen_5g_cal(lo_mhz);
+        prof_add(&s_p_ckgen, esp_cpu_get_cycle_count() - c1);
         s_cur_ckgen_idx = ck_idx;
     }
     s_cur_lo_mhz = lo_mhz;
@@ -434,49 +469,101 @@ int slaprf_rf58_sweep_channels_half_dbm(const uint16_t ch_mhz[8], uint8_t out_ha
     // Scale per-visit capture length to active channel count so 500 Hz (5 passes / 10 ms) always
     // fits comfortably inside budget_us while maximizing total integrated RF energy per channel.
     const int n_samples = (active_ch == 1) ? 1024 : ((active_ch <= 4) ? 512 : 256);
-    const int64_t cutoff_us = (budget_us > LEAVE_RESERVE_US) ? (int64_t)(budget_us - LEAVE_RESERVE_US) : 0;
+
+    // Visit channels in frequency order (ping-pong across passes): shortest PLL jumps, fewest ckgen
+    // sub-band recalibrations, and duplicate frequencies become free 0-us "hops".
+    uint8_t order[8];
+    int n_order = 0;
+    for (int i = 0; i < 8; i++) {
+        if (ch_mhz[i] < 5180 || ch_mhz[i] > 5945) continue;
+        int j = n_order++;
+        while (j > 0 && ch_mhz[order[j - 1]] > ch_mhz[i]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = (uint8_t)i;
+    }
 
     float pass_pwr[8][SUB_SWEEPS_PER_TICK];
     int passes_done = 0;
 
+    const uint32_t t_total0 = esp_cpu_get_cycle_count();
     slaprf_rf58_enter();
+    prof_add(&s_p_enter, esp_cpu_get_cycle_count() - t_total0);
     const int64_t pass0_us = esp_timer_get_time();
 
     for (int p = 0; p < SUB_SWEEPS_PER_TICK; p++) {
         if (p > 0) {
+            // Start another pass only if it (with margin) plus the return to 2.4 GHz still ends
+            // inside the sweep budget, using the measured pass time instead of a fixed reserve.
             const int64_t target_us = pass0_us + (int64_t)p * MIN_PASS_SPACING_US;
             int64_t now = esp_timer_get_time();
-            if (now - sweep_start_us > cutoff_us || target_us - sweep_start_us > cutoff_us) {
+            const int64_t start_rel = (now > target_us ? now : target_us) - sweep_start_us;
+            const int64_t pass_est_us = (int64_t)(s_pass_est_cyc / 240U); // decaying max of recent passes
+            if (start_rel + pass_est_us + LEAVE_EST_US + BUDGET_MARGIN_US > (int64_t)budget_us) {
                 break;
             }
             if (now < target_us) {
+                const uint32_t w0 = esp_cpu_get_cycle_count();
                 __real_ets_delay_us((uint32_t)(target_us - now));
+                prof_add(&s_p_wait, esp_cpu_get_cycle_count() - w0);
             }
         }
 
+        const uint32_t t_pass0 = esp_cpu_get_cycle_count();
         _lock_t lock = phy_get_lock();
         _lock_acquire(&lock);
-        // Ping-pong channel order (0..7 on even passes, 7..0 on odd passes): avoids the 259 MHz
-        // R8->R1 wraparound jump and turns every pass turnaround into a 0-us no-op hop.
-        for (int step = 0; step < 8; step++) {
-            const int i = (p & 1) ? (7 - step) : step;
-            const uint16_t mhz = ch_mhz[i];
-            if (mhz < 5180 || mhz > 5945) {
-                continue;
+        int pending = -1; // channel whose capture sits in the IQ buffer waiting for its DFT
+        for (int step = 0; step < n_order; step++) {
+            const int i = order[(p & 1) ? (n_order - 1 - step) : step];
+            const uint32_t lo = (uint32_t)(ch_mhz[i] - LO_OFFSET_MHZ);
+            uint32_t c0 = esp_cpu_get_cycle_count();
+            const bool hopping = hop_start(lo);
+#if !SLAPRF_OVERLAP_DFT
+            if (hopping) {
+                hop_finish(lo);
             }
-            hop_no_wait((uint32_t)(mhz - LO_OFFSET_MHZ));
+#endif
+            uint32_t c1 = esp_cpu_get_cycle_count();
+            if (pending >= 0) {
+                // Overlap: the previous channel's DFT runs while the PLL locks onto this one.
+                pass_pwr[pending][p] = band_power_periodic_n(n_samples);
+                pending = -1;
+            }
+            uint32_t c2 = esp_cpu_get_cycle_count();
+            prof_add(&s_p_dft, c2 - c1);
+#if SLAPRF_OVERLAP_DFT
+            if (hopping) {
+                hop_finish(lo);
+            }
+#endif
             hold_gain();
+            uint32_t c3 = esp_cpu_get_cycle_count();
+            prof_add(&s_p_hop, (c1 - c0) + (c3 - c2));
             if (!direct_capture_n(n_samples)) {
+                s_p_fallback_caps++;
                 stock_capture_n(n_samples);
                 hold_gain();
             }
-            pass_pwr[i][p] = band_power_periodic_n(n_samples);
+            prof_add(&s_p_cap, esp_cpu_get_cycle_count() - c3);
+            pending = i;
+        }
+        if (pending >= 0) {
+            pass_pwr[pending][p] = band_power_periodic_n(n_samples);
         }
         _lock_release(&lock);
+        const uint32_t pass_cyc = esp_cpu_get_cycle_count() - t_pass0;
+        prof_add(&s_p_pass, pass_cyc);
+        // Slow-rise / fast-fall would under-estimate; track a decaying max instead (safe side).
+        s_pass_est_cyc = pass_cyc > s_pass_est_cyc ? pass_cyc : s_pass_est_cyc - (s_pass_est_cyc - pass_cyc) / 64;
         passes_done++;
     }
 
+    const uint32_t t_leave0 = esp_cpu_get_cycle_count();
     slaprf_rf58_leave();
+    const uint32_t t_end = esp_cpu_get_cycle_count();
+    prof_add(&s_p_leave, t_end - t_leave0);
+    prof_add(&s_p_total, t_end - t_total0);
 
     for (int i = 0; i < 8; i++) {
         if (ch_mhz[i] < 5180 || ch_mhz[i] > 5945) {
@@ -493,6 +580,46 @@ int slaprf_rf58_sweep_channels_half_dbm(const uint16_t ch_mhz[8], uint8_t out_ha
 
 int slaprf_rf58_last_sub_passes(void) {
     return s_last_sub_passes;
+}
+
+/* ---- Sweep profiler (STATUS? "prof"): where each sweep's ~6 ms goes ------------------------- */
+
+void slaprf_rf58_profile_reset(void) {
+    memset(&s_p_enter, 0, sizeof(s_p_enter));
+    memset(&s_p_leave, 0, sizeof(s_p_leave));
+    memset(&s_p_pass, 0, sizeof(s_p_pass));
+    memset(&s_p_hop, 0, sizeof(s_p_hop));
+    memset(&s_p_ckgen, 0, sizeof(s_p_ckgen));
+    memset(&s_p_cap, 0, sizeof(s_p_cap));
+    memset(&s_p_dft, 0, sizeof(s_p_dft));
+    memset(&s_p_wait, 0, sizeof(s_p_wait));
+    memset(&s_p_total, 0, sizeof(s_p_total));
+    memset(&s_p_pllset, 0, sizeof(s_p_pllset));
+    memset(&s_p_pllwait, 0, sizeof(s_p_pllwait));
+    s_p_fallback_caps = 0;
+}
+
+static int prof_fmt(char *out, size_t cap, const char *name, const prof_stat_t *p) {
+    const uint32_t mhz = 240U;
+    const uint32_t avg = p->n ? (uint32_t)(p->sum / p->n / mhz) : 0;
+    return snprintf(out, cap, "\"%s\":[%lu,%lu,%lu]", name, (unsigned long)avg, (unsigned long)(p->max / mhz),
+                    (unsigned long)p->n);
+}
+
+int slaprf_rf58_profile_json(char *out, size_t cap) {
+    int n = snprintf(out, cap, ",\"prof\":{\"unit\":\"[avgUs,maxUs,count]\",");
+    const struct { const char *name; const prof_stat_t *p; } rows[] = {
+        {"total", &s_p_total}, {"enter", &s_p_enter}, {"pass", &s_p_pass}, {"wait", &s_p_wait},
+        {"hop", &s_p_hop},     {"ckgen", &s_p_ckgen}, {"cap", &s_p_cap},   {"dft", &s_p_dft},
+        {"pllset", &s_p_pllset}, {"pllwait", &s_p_pllwait}, {"leave", &s_p_leave},
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]) && n < (int)cap - 48; i++) {
+        n += prof_fmt(out + n, cap - n, rows[i].name, rows[i].p);
+        n += snprintf(out + n, cap - n, ",");
+    }
+    n += snprintf(out + n, cap - n, "\"passEstUs\":%lu,\"fallbackCaps\":%lu}", (unsigned long)(s_pass_est_cyc / 240U),
+                  (unsigned long)s_p_fallback_caps);
+    return n;
 }
 
 static float measure_channel_dbm_float(uint16_t center_freq_mhz, int avg_captures) {

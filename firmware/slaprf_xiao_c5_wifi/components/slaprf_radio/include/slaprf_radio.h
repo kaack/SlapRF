@@ -154,6 +154,10 @@ int slaprf_rf58_sweep_channels_half_dbm(const uint16_t ch_mhz[8], uint8_t out_ha
 /** Number of 5.8 GHz sub-passes completed in the most recent slaprf_rf58_sweep_channels_half_dbm() call. */
 int slaprf_rf58_last_sub_passes(void);
 
+/** Sweep profiler: ",\"prof\":{...}" STATUS? member ([avgUs,maxUs,count] per stage), and reset. */
+int slaprf_rf58_profile_json(char *out, size_t cap);
+void slaprf_rf58_profile_reset(void);
+
 /** Return to the 2.4 GHz link channel and re-enable the transmitter. */
 void slaprf_rf58_leave(void);
 

@@ -560,7 +560,7 @@ static void send_status(void) {
     int8_t lk_qdbm = 0;
     bool lk_saved = false;
     slaprf_link_settings(&lk_qdbm, &lk_saved);
-    char (*out_buf)[2048] = malloc(sizeof(*out_buf));
+    char (*out_buf)[3072] = malloc(sizeof(*out_buf));
     if (!out_buf) return;
     #define out (*out_buf)
     int n = snprintf(out, sizeof(out),
@@ -651,7 +651,7 @@ static void send_status(void) {
                       (long long)s_sched_late_us_max, (unsigned long)s_sched_restarts,
                       s_sub_passes_min == INT32_MAX ? 0 : (int)s_sub_passes_min);
     }
-    if (s_status_extra && n < (int)sizeof(out) - 256) {
+    if (s_status_extra && n < (int)sizeof(out) - 900) {
         n += s_status_extra(out + n, sizeof(out) - n - 4);
     }
     snprintf(out + n, sizeof(out) - n, "}\n");
@@ -1179,6 +1179,7 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         s_sched_late_us_max = 0;
         s_sched_restarts = 0;
         s_sub_passes_min = INT32_MAX;
+        slaprf_rf58_profile_reset();
         tx_line("@{\"t\":\"ok\",\"cmd\":\"statsreset\"}\n");
     } else if (strcmp(line, "PANIC?") == 0) {
         char msg[220];

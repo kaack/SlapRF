@@ -27,7 +27,7 @@
 
 /* ---- Tuning (protocol v4) ----------------------------------------------------------------- */
 #define SWEEP_HZ                 100
-#define WINDOW_SAMPLES           4
+#define WINDOW_SAMPLES           6    // 6 sweeps sent every 2: each sample rides in 3 ESP-NOW frames (Go accepts up to 6)
 #define TX_EVERY_SWEEPS          2
 #define LINK_LONG_RANGE          1    // Spoke role: also receive Espressif LR frames
 #define LINK_TX_RATE             "6m"
@@ -140,7 +140,7 @@ typedef struct {
 } hub_hello_frame_t;
 #pragma pack(pop)
 
-_Static_assert(sizeof(timer_window_frame_t) == 44, "4-sample window frame must be 44 bytes");
+_Static_assert(sizeof(timer_window_frame_t) == 7 + WINDOW_SAMPLES * 9 + 1, "window frame = 7 B header + 9 B per sample + crc");
 _Static_assert(sizeof(spoke_join_frame_t) == 38, "v4 spoke_join_frame_t must be 38 bytes");
 _Static_assert(sizeof(hub_assign_frame_t) == 9, "hub_assign_frame_t must be 9 bytes");
 _Static_assert(sizeof(hub_identify_frame_t) == 9, "hub_identify_frame_t must be 9 bytes");
@@ -567,6 +567,15 @@ static void spoke_run(void) {
 
 /* ---- Entry -------------------------------------------------------------------------------- */
 
+/** STATUS? extras: Wi-Fi link counters plus the 5.8 GHz sweep profile. */
+static int hub_status_extra(char *out, size_t cap) {
+    int n = wifi_net_status_json(out, cap);
+    if (n > 0 && (size_t)n < cap) {
+        n += slaprf_rf58_profile_json(out + n, cap - (size_t)n);
+    }
+    return n;
+}
+
 void app_main(void) {
     slaprf_diag_start(&g_flash_cfg, sizeof(g_flash_cfg), SWEEP_HZ);
     slaprf_diag_set_sweep_budget(SWEEP_BUDGET_US);
@@ -610,7 +619,7 @@ void app_main(void) {
 
     wifi_net_start(ssid, channel, subnet);
     slaprf_set_laptop_frame_tap(wifi_net_tap);
-    slaprf_diag_set_status_extra(wifi_net_status_json);
+    slaprf_diag_set_status_extra(hub_status_extra);
 
     // The superframe loop outranks lwIP and the UDP task so Wi-Fi work can never delay a sweep.
     vTaskPrioritySet(NULL, SUPERFRAME_TASK_PRIO);

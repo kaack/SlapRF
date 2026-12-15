@@ -17,9 +17,9 @@
 static const char *TAG = "wifi_net";
 
 #define REPLAY_DEPTH     3
-#define SF_TELEM_BYTES   384   // Hub + 6 Spokes window frames (7 x 46 B = 322 B) per superframe
+#define SF_TELEM_BYTES   512   // Hub + 6 Spokes 6-sample window frames (7 x 64 B = 448 B) per superframe
 #define SF_FRESH_BYTES   320   // HELLO records (7 x 38 B = 266 B), sent once, never replayed
-#define DGRAM_MAX        1400  // Stay below one 1472 B UDP MTU: never IP-fragmented
+#define DGRAM_MAX        1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
 #define HEADER_LEN       16
 #define MAX_SUBS         2
 #define LEASE_US         5000000LL
