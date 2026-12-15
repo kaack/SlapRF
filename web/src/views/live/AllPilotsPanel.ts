@@ -9,7 +9,13 @@ import { LiveStandings } from "../../widgets/LiveStandings";
 import { openConfirmModal } from "../../widgets/ConfirmModal";
 import { renderStatTiles } from "../../widgets/markup";
 import { PilotLaps } from "../../widgets/PilotLaps";
+import { PracticePilotTiles } from "../../widgets/PracticePilotTiles";
 import { SectionRecords } from "../../widgets/SectionRecords";
+
+export interface AllPilotsPanelOptions {
+  onExitTilesFullscreen?: () => void;
+  isTilesFullscreen?: () => boolean;
+}
 
 /**
  * Live view, "All" selected: who is flying right now, how everyone's laps are trending
@@ -19,8 +25,15 @@ export class AllPilotsPanel extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
   private resetFlashTimer: number | null = null;
+  public readonly tiles: PracticePilotTiles;
 
-  constructor(el: HTMLElement, store: AppStore, api: ApiClient, follow: (slotIndex: number) => void) {
+  constructor(
+    el: HTMLElement,
+    store: AppStore,
+    api: ApiClient,
+    follow: (slotIndex: number) => void,
+    opts?: AllPilotsPanelOptions
+  ) {
     super(el);
     this.store = store;
     this.api = api;
@@ -36,6 +49,7 @@ export class AllPilotsPanel extends Component {
         </header>
         <div data-slot="standings"></div>
       </section>
+      <div class="practice-tiles-host" data-slot="tiles" data-practice-mobile-pane="overview"></div>
       <section class="card card-flush practice-trends-card" data-slot="laptimes" data-practice-mobile-pane="trends"></section>
       <section class="card card-flush practice-sections-card practice-desktop-sections-card" data-practice-mobile-pane="trends">
         <header class="card-head"><div class="settings-intro"><h2>Section records</h2><p>Fastest time for each pilot in every section.</p></div></header>
@@ -83,6 +97,13 @@ export class AllPilotsPanel extends Component {
     });
 
     this.adopt(new LiveStandings(this.slot("standings"), store, follow));
+    this.tiles = this.adopt(
+      new PracticePilotTiles(this.slot("tiles"), store, {
+        onSelectPilot: follow,
+        onExitFullscreen: opts?.onExitTilesFullscreen,
+        isFullscreen: opts?.isTilesFullscreen,
+      })
+    );
     this.adopt(new LapTimesCard(this.slot("laptimes"), store));
     this.adopt(new SectionRecords(this.slot("records"), store));
     this.adopt(

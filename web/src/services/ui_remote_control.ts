@@ -216,7 +216,11 @@ function resolveRacesTarget(
   }
 }
 
-function resolvePracticePane(raw: string | undefined): { tab: PracticeViewTab; pane?: string } {
+function resolvePracticePane(raw: string | undefined): {
+  tab: PracticeViewTab;
+  pane?: string;
+  defaultSection?: string;
+} {
   switch ((raw || "").trim().toLowerCase()) {
     case "directory":
       return { tab: "directory" };
@@ -229,6 +233,11 @@ function resolvePracticePane(raw: string | undefined): { tab: PracticeViewTab; p
     case "session":
     case "live":
       return { tab: "session", pane: "run" };
+    case "tiles":
+    case "tile":
+      return { tab: "session", pane: "run", defaultSection: "tiles" };
+    case "table":
+      return { tab: "session", pane: "run", defaultSection: "table" };
     case "laps":
       return { tab: "session", pane: "laps" };
     case "review":
@@ -355,8 +364,9 @@ export function applyRemoteUICommand(
             deps.store.practiceSessions?.[0]?.sessionId ||
             "";
         }
+        const targetSection = section || resolved.defaultSection;
         pushAppHash(
-          buildPracticeHash(resolved.tab, sid || undefined, resolved.pane, section || undefined)
+          buildPracticeHash(resolved.tab, sid || undefined, resolved.pane, targetSection || undefined)
         );
         return;
       }

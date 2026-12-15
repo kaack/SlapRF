@@ -184,6 +184,7 @@ export class PracticeView extends Component {
     this.pilotDrawerAnimatedOpen = false;
     this.pilotDrawerClosing = false;
     this.wsFabOpen = false;
+    this.setRunTilesFullscreen(false);
   }
 
   public override onActivate(): void {
@@ -221,6 +222,8 @@ export class PracticeView extends Component {
   private lastFocusedPracticePilotSlot: number | null = null;
   private trendsExplicitAll = false;
   private lapsExplicitAll = false;
+  private runViewMode: "table" | "tiles" = "table";
+  private runTilesFullscreen = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
   private practiceSignalsChartEl: HTMLElement | null = null;
   private practiceTrackView: ScopedTrackWorkspace | null = null;
@@ -263,13 +266,16 @@ export class PracticeView extends Component {
     try {
       this.dismissedOngoingRaceId =
         window.sessionStorage.getItem("slaprf.practice.dismissedOngoingRaceId") ?? "";
+      if (window.localStorage.getItem("slaprf.practice.runViewMode") === "tiles") {
+        this.runViewMode = "tiles";
+      }
     } catch {
       this.dismissedOngoingRaceId = "";
     }
 
     el.innerHTML = `
       <div class="settings" data-slot="directory"></div>
-      <div class="view-stack practice-workspace-page" data-slot="workspace" data-mobile-practice-view="overview" style="display:none">
+      <div class="view-stack practice-workspace-page" data-slot="workspace" data-mobile-practice-view="overview" data-practice-run-mode="${this.runViewMode}" style="display:none">
         <div class="races-page-topbar practice-page-topbar" data-slot="mobile-topbar">
           <div class="rc-topbar-side is-left" aria-hidden="true"></div>
           <div class="rc-topleft-bar" data-practice-topleft-bar>
@@ -425,8 +431,38 @@ export class PracticeView extends Component {
       }
     };
     const onDocKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === "Escape" && !e.defaultPrevented && this.pilotPopoverOpen) {
-        this.dismissPilotPopoverOrDrawer();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        if (this.pilotPopoverOpen) {
+          this.dismissPilotPopoverOrDrawer();
+          return;
+        }
+        if (this.runTilesFullscreen) {
+          e.preventDefault();
+          this.setRunTilesFullscreen(false);
+          return;
+        }
+      }
+      if (
+        (e.key === "f" || e.key === "F") &&
+        !e.defaultPrevented &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        this.isViewActive &&
+        this.activeTab === "session" &&
+        this.mobilePracticeTab === "overview" &&
+        this.runViewMode === "tiles"
+      ) {
+        const ae = document.activeElement;
+        const inField =
+          ae instanceof HTMLInputElement ||
+          ae instanceof HTMLTextAreaElement ||
+          ae instanceof HTMLSelectElement ||
+          (ae instanceof HTMLElement && ae.isContentEditable);
+        if (!inField && !document.querySelector(".slaprf-modal-backdrop")) {
+          e.preventDefault();
+          this.setRunTilesFullscreen(!this.runTilesFullscreen);
+        }
       }
     };
     document.addEventListener("pointerdown", onDocPointerDown, true);
@@ -582,7 +618,12 @@ export class PracticeView extends Component {
     }
 
     const rawPane = (target.pane || "").trim().toLowerCase();
-    const effectivePane = rawPane || (this.activeTab === "session" ? "overview" : "");
+    const pendingAnchor = this.pendingRouteAnchor;
+    const cleanAnchor = (pendingAnchor || "").trim().toLowerCase();
+    const isRunModeAnchor =
+      cleanAnchor === "tiles" || cleanAnchor === "tile" || cleanAnchor === "table";
+    const effectivePane =
+      rawPane || (this.activeTab === "session" || isRunModeAnchor ? "overview" : "");
     const requestedPane = (
       effectivePane === "run" || effectivePane === "session"
         ? "overview"
@@ -590,10 +631,9 @@ export class PracticeView extends Component {
           ? "ai"
           : effectivePane
     ) as MobilePracticeTab;
-    const pendingAnchor = this.pendingRouteAnchor;
     if (
       pendingAnchor &&
-      pendingAnchor.trim().toLowerCase() !== "all" &&
+      cleanAnchor !== "all" &&
       (requestedPane === "laps" || requestedPane === "trends" || requestedPane === "review") &&
       !this.store.hasHydrated &&
       this.workspaceStore.pilots.length === 0
@@ -620,6 +660,8 @@ export class PracticeView extends Component {
       ) {
         this.applyPracticePilotAnchor(requestedPane, pendingAnchor);
         this.setMobilePracticeTab(requestedPane, null, false);
+      } else if (pendingAnchor) {
+        this.applyPracticePilotAnchor(this.mobilePracticeTab, pendingAnchor);
       }
     } finally {
       this.resolvingRouteState = false;
@@ -681,7 +723,43 @@ export class PracticeView extends Component {
     return null;
   }
 
+  private setRunViewMode(mode: "table" | "tiles", persist = true): void {
+    if (this.runViewMode === mode) return;
+    this.runViewMode = mode;
+    if (mode !== "tiles") {
+      this.setRunTilesFullscreen(false);
+    }
+    this.slot("workspace").dataset.practiceRunMode = mode;
+    if (persist) {
+      try {
+        window.localStorage.setItem("slaprf.practice.runViewMode", mode);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    this.lastWorkspaceControlsSig = "";
+    this.renderWorkspaceChrome();
+  }
+
+  private setRunTilesFullscreen(on: boolean): void {
+    if (this.runTilesFullscreen === on) return;
+    this.runTilesFullscreen = on;
+    this.slot("workspace").classList.toggle("is-run-tiles-fullscreen", on);
+    document.body.classList.toggle("has-practice-tiles-fullscreen", on);
+    this.lastWorkspaceControlsSig = "";
+    this.renderWorkspaceChrome();
+  }
+
   private applyPracticePilotAnchor(pane: MobilePracticeTab, rawAnchor: string | undefined): void {
+    if (pane === "overview") {
+      const clean = (rawAnchor || "").trim().toLowerCase();
+      if (clean === "tiles" || clean === "tile") {
+        this.setRunViewMode("tiles", true);
+      } else if (clean === "table") {
+        this.setRunViewMode("table", true);
+      }
+      return;
+    }
     if (pane !== "laps" && pane !== "trends" && pane !== "review") return;
     const resolved = this.resolvePracticePilotAnchor(rawAnchor, pane);
     if (!resolved) return;
@@ -701,6 +779,9 @@ export class PracticeView extends Component {
 
   private resolveDesiredPracticeAnchor(): string | undefined {
     const tab = this.mobilePracticeTab;
+    if (tab === "overview") {
+      return this.runViewMode === "tiles" ? "tiles" : undefined;
+    }
     if (tab === "laps" || tab === "trends") {
       const explicitAll = tab === "laps" ? this.lapsExplicitAll : this.trendsExplicitAll;
       if (this.store.liveFocus === null && explicitAll) {
@@ -832,6 +913,10 @@ export class PracticeView extends Component {
           .catch(() => undefined);
       }
       wsEl.dataset.mobilePracticeView = this.mobilePracticeTab;
+      wsEl.dataset.practiceRunMode = this.runViewMode;
+      if (this.mobilePracticeTab !== "overview" && this.runTilesFullscreen) {
+        this.setRunTilesFullscreen(false);
+      }
       this.ensureSinglePilotFocusForMobileTab(this.mobilePracticeTab);
       this.renderWorkspaceChrome();
       const tab = this.mobilePracticeTab;
@@ -1107,10 +1192,26 @@ export class PracticeView extends Component {
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
+    const runModeBtn = target.closest<HTMLButtonElement>("[data-practice-run-view]");
+    if (runModeBtn && !runModeBtn.disabled) {
+      const nextMode = runModeBtn.dataset.practiceRunView === "tiles" ? "tiles" : "table";
+      this.setRunViewMode(nextMode, true);
+      this.syncUrlAndTopBar(true);
+      return;
+    }
+
+    if (target.closest("[data-practice-act='toggle-tiles-fullscreen']")) {
+      this.setRunTilesFullscreen(!this.runTilesFullscreen);
+      return;
+    }
+
     const mobileTabBtn = target.closest<HTMLButtonElement>("[data-practice-mobile-tab]");
     if (mobileTabBtn && !mobileTabBtn.disabled) {
       const nextTab = mobileTabBtn.dataset.practiceMobileTab as MobilePracticeTab | undefined;
       if (nextTab) {
+        if (nextTab !== "overview" && this.runTilesFullscreen) {
+          this.setRunTilesFullscreen(false);
+        }
         this.setMobilePracticeTab(nextTab, mobileTabBtn);
         this.syncUrlAndTopBar(true);
       }
@@ -2836,6 +2937,9 @@ export class PracticeView extends Component {
       trackSig,
       ongoingRace?.raceId ?? "",
       ongoingRace?.config.eventName ?? "",
+      this.runViewMode,
+      this.runTilesFullscreen ? 1 : 0,
+      sess?.crossings.length ?? 0,
       this.errorMsg,
     ].join(":");
 
@@ -2907,6 +3011,42 @@ export class PracticeView extends Component {
             </button>`;
 
         const gateCount = trackInfo.nodes.length;
+        const canClearRunLaps = sess.laps.length > 0 || sess.crossings.length > 0;
+        const isTilesMode = this.runViewMode === "tiles";
+        const runViewSegHtml = `
+          <div class="segmented practice-run-view-seg" role="group" aria-label="Run view mode">
+            <button
+              type="button"
+              class="${!isTilesMode ? "is-active" : ""}"
+              data-practice-run-view="table"
+              aria-pressed="${!isTilesMode}"
+              title="Table standings view"
+            >Table</button>
+            <button
+              type="button"
+              class="${isTilesMode ? "is-active" : ""}"
+              data-practice-run-view="tiles"
+              aria-pressed="${isTilesMode}"
+              title="Pilot tiles board view"
+            >Tiles</button>
+          </div>`;
+        const tilesExtraActionsHtml = isTilesMode
+          ? `<button
+              type="button"
+              class="btn btn-sm btn-icon btn-ghost practice-tiles-fs-btn"
+              data-practice-act="toggle-tiles-fullscreen"
+              title="Fullscreen tile board (F)"
+              aria-label="Fullscreen tile board"
+            >${icons.maximize(15)}</button>
+            <button
+              type="button"
+              class="btn btn-sm btn-icon btn-ghost"
+              data-practice-clear-session-laps="1"
+              ${canClearRunLaps ? "" : "disabled"}
+              title="Clear session laps"
+              aria-label="Clear session laps"
+            >${icons.trash(15)}</button>`
+          : "";
         ctrlEl.innerHTML = `
           <div class="practice-strip-info">
             <span
@@ -2917,6 +3057,8 @@ export class PracticeView extends Component {
             <span class="practice-strip-meta">${sess.pilots.length} pilot${sess.pilots.length === 1 ? "" : "s"} · ${sess.laps.length} lap${sess.laps.length === 1 ? "" : "s"} · ${gateCount} gate${gateCount === 1 ? "" : "s"}</span>
           </div>
           <div class="practice-strip-actions">
+            ${runViewSegHtml}
+            ${tilesExtraActionsHtml}
             ${toggleButtonHtml}
           </div>`;
       } else {
@@ -4532,7 +4674,10 @@ export class PracticeView extends Component {
     };
     this.panel =
       focus === null
-        ? new AllPilotsPanel(host, this.workspaceStore, this.api, onSelectPilot)
+        ? new AllPilotsPanel(host, this.workspaceStore, this.api, onSelectPilot, {
+            onExitTilesFullscreen: () => this.setRunTilesFullscreen(false),
+            isTilesFullscreen: () => this.runTilesFullscreen,
+          })
         : new PilotPanel(host, this.workspaceStore, this.api);
   }
 }

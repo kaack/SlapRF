@@ -101,6 +101,10 @@ function isSubTabOnlyAnchor(route: RouteId, anchor: string): boolean {
     if (pane === "laps" || pane === "trends" || pane === "review") {
       return true;
     }
+    const clean = anchor.trim().toLowerCase();
+    if ((!pane || pane === "overview" || pane === "run") && (clean === "tiles" || clean === "tile" || clean === "table")) {
+      return true;
+    }
   }
   return false;
 }

@@ -4816,4 +4816,168 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       reloadPilotView.destroy();
     }
   });
+
+  it("supports Table and Tiles view modes on Practice -> Run with PB/To-Best badges, 5 previous laps, Best 3 in a row, #tiles anchor persistence, and fullscreen", async () => {
+    window.localStorage.removeItem("slaprf.practice.runViewMode");
+    replaceAppHash("#/practice/tile-pack");
+    const pilots = [
+      makePilot(1, { callsign: "MaxDax", band: "R", channel: 1, color: "#22c55e", enabled: true }),
+      makePilot(2, { callsign: "FAERRY", band: "R", channel: 3, color: "#ef4444", enabled: true }),
+    ];
+    const gates = [
+      makeGate(1, { role: "START_FINISH", name: "H1", timerLabel: "H1", trackOrder: 0 }),
+    ];
+    // Pilot 1 (MaxDax): 6 valid laps ending in a new Personal Best (27.64 vs prior best 28.03 -> -0.39)
+    // Contiguous timestamps: 30s, 59s, 87.5s, 115.53s, 144.0s, 171.64s
+    // Best 3 in a row for Pilot 1: laps 4+5+6 = 28.03 + 28.47 + 27.64 = 84.14s -> 1:24.14
+    // Pilot 2 (FAERRY): 6 valid laps where lap 4 is PB (27.38) and lap 6 is 27.81 (+0.43 TO BEST)
+    // Best 3 in a row for Pilot 2: laps 4+5+6 = 27.38 + 27.81 + 27.81 = 83.00s -> 1:23.00
+    const sessionLaps = [
+      makeLap(301, 1, 1, 29.1, { callsign: "MaxDax", completedAtUs: 30_000_000 }),
+      makeLap(302, 1, 2, 28.9, { callsign: "MaxDax", completedAtUs: 58_900_000 }),
+      makeLap(303, 1, 3, 28.5, { callsign: "MaxDax", completedAtUs: 87_400_000 }),
+      makeLap(304, 1, 4, 28.03, { callsign: "MaxDax", completedAtUs: 115_430_000 }),
+      makeLap(305, 1, 5, 28.47, { callsign: "MaxDax", completedAtUs: 143_900_000 }),
+      makeLap(306, 1, 6, 27.64, { callsign: "MaxDax", completedAtUs: 171_540_000, isBestLap: true }),
+
+      makeLap(311, 2, 1, 29.4, { callsign: "FAERRY", completedAtUs: 31_000_000 }),
+      makeLap(312, 2, 2, 28.6, { callsign: "FAERRY", completedAtUs: 59_600_000 }),
+      makeLap(313, 2, 3, 28.12, { callsign: "FAERRY", completedAtUs: 87_720_000 }),
+      makeLap(314, 2, 4, 27.38, { callsign: "FAERRY", completedAtUs: 115_100_000, isBestLap: true }),
+      makeLap(315, 2, 5, 27.81, { callsign: "FAERRY", completedAtUs: 142_910_000 }),
+      makeLap(316, 2, 6, 27.81, { callsign: "FAERRY", completedAtUs: 170_720_000 }),
+    ];
+    const sess = makePracticeSession("sess-tile-pack", {
+      name: "Tile Pack",
+      createdAt: "2026-12-15T18:00:00Z",
+      updatedAt: "2026-12-15T18:10:00Z",
+      active: true,
+      trackInitialized: true,
+      trackSnapshot: gates,
+      pilots: pilots.map((p) => ({
+        slotIndex: p.slotIndex,
+        callsign: p.callsign,
+        band: p.band,
+        channel: p.channel,
+        frequencyMhz: p.frequencyMhz,
+        color: p.color,
+      })),
+      laps: sessionLaps,
+      crossings: [],
+      summaries: [],
+    });
+    const store = makeStore({
+      pilots,
+      gates,
+      laps: sessionLaps,
+      practiceState: {
+        initialized: true,
+        activeSessionId: sess.sessionId,
+        selectedSessionId: sess.sessionId,
+        sessions: [sess],
+      },
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml('<div id="prac-tiles-root" style="width:1360px;height:820px"></div>');
+    const host = root.querySelector<HTMLElement>("#prac-tiles-root")!;
+    const view = new PracticeView(host, store, api);
+    await flushMicrotasks();
+
+    try {
+      const wsPage = host.querySelector<HTMLElement>(".practice-workspace-page")!;
+      expect(wsPage.getAttribute("data-practice-run-mode")).toBe("table");
+      expect(location.hash).toBe("#/practice/tile-pack");
+
+      const tableBtn = host.querySelector<HTMLButtonElement>('[data-practice-run-view="table"]')!;
+      const tilesBtn = host.querySelector<HTMLButtonElement>('[data-practice-run-view="tiles"]')!;
+      expect(tableBtn.classList.contains("is-active")).toBe(true);
+      expect(tilesBtn.classList.contains("is-active")).toBe(false);
+
+      // Switch to Tiles mode
+      tilesBtn.click();
+      await flushMicrotasks();
+      expect(wsPage.getAttribute("data-practice-run-mode")).toBe("tiles");
+      expect(location.hash).toBe("#/practice/tile-pack#tiles");
+      expect(window.localStorage.getItem("slaprf.practice.runViewMode")).toBe("tiles");
+
+      // Tiles remain in fixed slot order (1: MaxDax, 2: FAERRY) even though FAERRY has the faster overall lap (27.38 vs 27.64)
+      const tileEls = Array.from(host.querySelectorAll<HTMLElement>("[data-pilot-tile]"));
+      expect(tileEls.map((el) => Number(el.dataset.pilotTile))).toEqual([1, 2]);
+
+      const tile1 = tileEls[0]!;
+      expect(tile1.querySelector(".practice-tile-callsign")?.textContent).toBe("MaxDax");
+      expect(tile1.querySelector(".practice-tile-ch-pill")?.textContent).toBe("R1");
+      expect(tile1.querySelector(".practice-tile-last-val")?.textContent).toBe("27.64");
+      const delta1 = tile1.querySelector<HTMLElement>(".practice-tile-delta-box")!;
+      expect(delta1.classList.contains("is-pb")).toBe(true);
+      expect(delta1.querySelector(".practice-tile-delta-val")?.textContent).toBe("−0.39");
+      expect(delta1.querySelector(".practice-tile-delta-lbl")?.textContent).toBe("PERSONAL BEST");
+      const prev1Labels = Array.from(
+        tile1.querySelectorAll<HTMLElement>(".practice-tile-prev-lbl")
+      ).map((el) => el.textContent?.trim());
+      expect(prev1Labels).toEqual(["LAP 5", "LAP 4", "LAP 3", "LAP 2", "LAP 1"]);
+      const stats1 = Array.from(
+        tile1.querySelectorAll<HTMLElement>(".practice-tile-stat-val")
+      ).map((el) => el.textContent?.trim());
+      expect(stats1).toEqual(["27.64", "1:24.14", "6"]);
+
+      const tile2 = tileEls[1]!;
+      expect(tile2.querySelector(".practice-tile-callsign")?.textContent).toBe("FAERRY");
+      expect(tile2.querySelector(".practice-tile-ch-pill")?.textContent).toBe("R3");
+      expect(tile2.querySelector(".practice-tile-last-val")?.textContent).toBe("27.81");
+      const delta2 = tile2.querySelector<HTMLElement>(".practice-tile-delta-box")!;
+      expect(delta2.classList.contains("is-off-best")).toBe(true);
+      expect(delta2.querySelector(".practice-tile-delta-val")?.textContent).toBe("+0.43");
+      expect(delta2.querySelector(".practice-tile-delta-lbl")?.textContent).toBe("TO BEST");
+      const pbChips2 = Array.from(
+        tile2.querySelectorAll<HTMLElement>(".practice-tile-prev-chip.is-pb .practice-tile-prev-lbl")
+      ).map((el) => el.textContent?.trim());
+      expect(pbChips2).toEqual(["LAP 4"]);
+      const stats2 = Array.from(
+        tile2.querySelectorAll<HTMLElement>(".practice-tile-stat-val")
+      ).map((el) => el.textContent?.trim());
+      expect(stats2).toEqual(["27.38", "1:23.00", "6"]);
+
+      // Toggle fullscreen scoreboard mode and close via [data-tiles-exit-fullscreen]
+      const fsBtn = host.querySelector<HTMLButtonElement>(
+        '[data-practice-act="toggle-tiles-fullscreen"]'
+      )!;
+      expect(fsBtn).not.toBeNull();
+      fsBtn.click();
+      await flushMicrotasks();
+      expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(true);
+      host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!.click();
+      await flushMicrotasks();
+      expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(false);
+
+      // Clicking a tile jumps to that pilot's Laps tab
+      tile2.click();
+      await flushMicrotasks();
+      expect(location.hash).toBe("#/practice/tile-pack/laps#faerry");
+      expect(store.liveFocus).toBe(2);
+    } finally {
+      view.destroy();
+    }
+
+    // Fresh mount at #/practice/tile-pack#tiles restores Tiles mode directly from URL anchor even if localStorage was cleared
+    window.localStorage.removeItem("slaprf.practice.runViewMode");
+    replaceAppHash("#/practice/tile-pack#tiles");
+    const reloadHost = mountHtml('<div id="prac-tiles-reload" style="width:1360px;height:820px"></div>').querySelector<HTMLElement>("#prac-tiles-reload")!;
+    const reloadView = new PracticeView(reloadHost, store, api);
+    await flushMicrotasks();
+    try {
+      const wsPage = reloadHost.querySelector<HTMLElement>(".practice-workspace-page")!;
+      expect(wsPage.getAttribute("data-practice-run-mode")).toBe("tiles");
+      expect(location.hash).toBe("#/practice/tile-pack#tiles");
+
+      // Switching back to Table clears #tiles from the URL hash
+      reloadHost.querySelector<HTMLButtonElement>('[data-practice-run-view="table"]')!.click();
+      await flushMicrotasks();
+      expect(wsPage.getAttribute("data-practice-run-mode")).toBe("table");
+      expect(location.hash).toBe("#/practice/tile-pack");
+    } finally {
+      reloadView.destroy();
+      window.localStorage.removeItem("slaprf.practice.runViewMode");
+    }
+  });
 });
