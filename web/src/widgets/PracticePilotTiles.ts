@@ -155,12 +155,15 @@ export class PracticePilotTiles extends Component {
       store.subscribe(["laps", "crossings", "config", "practice", "status"], () => this.render())
     );
     const onResize = (): void => {
-      if (this.opts.isFullscreen?.()) {
-        this.syncFullscreenScale();
-      }
+      this.syncFullscreenScale();
     };
     window.addEventListener("resize", onResize);
     this.onDispose(() => window.removeEventListener("resize", onResize));
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => this.syncFullscreenScale());
+      ro.observe(this.el);
+      this.onDispose(() => ro.disconnect());
+    }
     const clockTimer = window.setInterval(() => this.tickLiveClocks(), LIVE_CLOCK_TICK_MS);
     this.onDispose(() => window.clearInterval(clockTimer));
     this.render();
@@ -171,15 +174,32 @@ export class PracticePilotTiles extends Component {
   }
 
   /**
-   * Proportionally scales the fixed-aspect fullscreen stage (via native layout zoom so vector
-   * fonts, 1px borders, and SVG sparklines rasterize razor-sharp like browser Ctrl+Wheel zoom)
-   * to fill ~95% of the viewport without stretching card proportions.
+   * Preserves exact canonical 472px tile proportions across 2, 3, and 4 columns:
+   * - In Fullscreen: scales the stage up or down to fill ~95% of the viewport without stretching.
+   * - In normal desktop view: keeps tiles at 1:1 (472px max-width) when space permits, and scales
+   *   down proportionally via layout zoom when 3 or 4 columns exceed the content pane width.
    */
   public syncFullscreenScale(): void {
     const stageEl = this.el.querySelector<HTMLElement>("[data-tiles-stage]");
     if (!stageEl) return;
     if (!this.opts.isFullscreen?.()) {
+      const isMobile =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia(
+          "(max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px)"
+        ).matches;
+      if (isMobile) {
+        stageEl.style.removeProperty("zoom");
+        return;
+      }
       stageEl.style.removeProperty("zoom");
+      const hostW = this.el.clientWidth;
+      const gridEl = stageEl.querySelector<HTMLElement>(".practice-pilot-tiles-grid");
+      const natW = gridEl ? gridEl.offsetWidth : stageEl.offsetWidth;
+      if (hostW > 0 && natW > 0 && hostW < natW - 0.5) {
+        const scale = Math.max(0.5, hostW / natW);
+        stageEl.style.zoom = scale.toFixed(4);
+      }
       return;
     }
     stageEl.style.zoom = "1";
@@ -374,7 +394,7 @@ export class PracticePilotTiles extends Component {
             <div class="practice-tiles-fs-right">
               ${fsColsDdHtml}
               <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
-                <span>Exit fullscreen</span><kbd>F</kbd>
+                <span>Exit fullscreen</span><kbd><span>F</span></kbd>
               </button>
             </div>
           </div>
@@ -477,7 +497,7 @@ export class PracticePilotTiles extends Component {
         }
       }
     }
-    if (rebuiltGrid && this.opts.isFullscreen?.()) {
+    if (rebuiltGrid) {
       this.syncFullscreenScale();
     }
   }

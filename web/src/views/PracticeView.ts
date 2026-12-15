@@ -764,6 +764,14 @@ export class PracticeView extends Component {
       this.setRunTilesFullscreen(false);
     }
     this.slot("workspace").dataset.practiceRunMode = mode;
+    if (mode === "tiles" && this.panel instanceof AllPilotsPanel) {
+      this.panel.tiles.syncFullscreenScale();
+      window.requestAnimationFrame(() => {
+        if (!this.disposed && this.panel instanceof AllPilotsPanel) {
+          this.panel.tiles.syncFullscreenScale();
+        }
+      });
+    }
     if (persist) {
       try {
         window.localStorage.setItem("slaprf.practice.runViewMode", mode);
@@ -3109,7 +3117,7 @@ export class PracticeView extends Component {
                 data-practice-run-view="table"
                 aria-pressed="${!isTilesMode}"
                 title="Table standings view"
-              >Table</button>
+              ><span>Table</span></button>
               <button
                 type="button"
                 class="${isTilesMode ? "is-active" : ""}${this.runTilesColsMenuOpen ? " is-menu-open" : ""}"
