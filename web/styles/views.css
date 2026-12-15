@@ -4360,8 +4360,19 @@ html[data-theme="light"] .ai-chat-send-btn {
     justify-content: flex-end;
   }
   .diag-log-actions {
+    width: 100%;
     justify-content: flex-start;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .diag-log-actions .diag-log-select,
+  .diag-log-actions .custom-select-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+  .diag-log-actions .btn {
+    flex: 0 0 auto;
   }
   .option-row > .switch {
     flex: 0 0 auto;
