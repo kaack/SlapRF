@@ -1,10 +1,204 @@
 import AVFoundation
 import Foundation
+#if targetEnvironment(simulator)
+import Network
+#endif
 import Speech
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
 import os.lock
+
+#if targetEnvironment(simulator)
+/// Streams Simulator `AVAudioEngine` microphone buffers (`16 kHz Int16` mono PCM) over loopback
+/// `127.0.0.1:18099` to `slaprf-sim-speech-helper` (`SpeechAnalyzer` + `SpeechTranscriber` on macOS),
+/// bypassing CoreSimulator's unmounted Siri ASR Cryptex (`kLSRErrorDomain Code=300`).
+private final class SimulatorLoopbackSpeechClient: @unchecked Sendable {
+    private let conn: NWConnection
+    private let lang: String
+    private let onResult: (String, Bool) -> Void
+    private let onUnavailable: () -> Void
+    private let queue = DispatchQueue(label: "app.slaprf.simspeech.client")
+
+    private let targetFormat = AVAudioFormat(
+        commonFormat: .pcmFormatInt16,
+        sampleRate: 16_000,
+        channels: 1,
+        interleaved: true
+    )!
+
+    private var converter: AVAudioConverter?
+    private var converterSourceRate: Double = 0
+    private var converterSourceChannels: AVAudioChannelCount = 0
+    private var ready = false
+    private var closed = false
+    private var endedAudio = false
+    private var pendingPayloads: [Data] = []
+    private var recvBuffer = Data()
+
+    init(
+        lang: String,
+        port: UInt16 = 18099,
+        onResult: @escaping (String, Bool) -> Void,
+        onUnavailable: @escaping () -> Void
+    ) {
+        self.lang = lang.isEmpty ? "en-US" : lang
+        self.onResult = onResult
+        self.onUnavailable = onUnavailable
+        self.conn = NWConnection(
+            host: .ipv4(.loopback),
+            port: NWEndpoint.Port(rawValue: port)!,
+            using: .tcp
+        )
+    }
+
+    func start() {
+        conn.stateUpdateHandler = { [weak self] state in
+            guard let self = self, !self.closed else { return }
+            switch state {
+            case .ready:
+                self.ready = true
+                self.sendRawFrame(type: 1, payload: Data(self.lang.utf8))
+                for chunk in self.pendingPayloads {
+                    self.sendRawFrame(type: 2, payload: chunk)
+                }
+                self.pendingPayloads.removeAll()
+                if self.endedAudio {
+                    self.sendRawFrame(type: 3, payload: Data())
+                }
+                self.receiveLoop()
+            case .failed, .waiting:
+                let wasReady = self.ready
+                self.cancel()
+                if !wasReady {
+                    DispatchQueue.main.async { [ onUnavailable = self.onUnavailable ] in
+                        onUnavailable()
+                    }
+                }
+            default:
+                break
+            }
+        }
+        conn.start(queue: queue)
+    }
+
+    func appendBuffer(_ buffer: AVAudioPCMBuffer) {
+        let inFmt = buffer.format
+        guard buffer.frameLength > 0, inFmt.sampleRate > 0, inFmt.channelCount > 0 else { return }
+
+        if converter == nil || converterSourceRate != inFmt.sampleRate || converterSourceChannels != inFmt.channelCount {
+            converter = AVAudioConverter(from: inFmt, to: targetFormat)
+            converterSourceRate = inFmt.sampleRate
+            converterSourceChannels = inFmt.channelCount
+        }
+        guard let conv = converter else { return }
+
+        let outCap = AVAudioFrameCount(Double(buffer.frameLength) * 16_000.0 / inFmt.sampleRate) + 64
+        guard let outBuf = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCap) else { return }
+
+        var err: NSError?
+        var fed = false
+        conv.convert(to: outBuf, error: &err) { _, outStatus in
+            if fed {
+                outStatus.pointee = .noDataNow
+                return nil
+            }
+            fed = true
+            outStatus.pointee = .haveData
+            return buffer
+        }
+        let frames = Int(outBuf.frameLength)
+        guard frames > 0, let src = outBuf.int16ChannelData?[0] else { return }
+        let pcmData = Data(bytes: src, count: frames * 2)
+
+        queue.async { [weak self] in
+            guard let self = self, !self.closed, !self.endedAudio else { return }
+            if self.ready {
+                self.sendRawFrame(type: 2, payload: pcmData)
+            } else if self.pendingPayloads.count < 64 {
+                self.pendingPayloads.append(pcmData)
+            }
+        }
+    }
+
+    func endAudio() {
+        queue.async { [weak self] in
+            guard let self = self, !self.closed, !self.endedAudio else { return }
+            self.endedAudio = true
+            if self.ready {
+                self.sendRawFrame(type: 3, payload: Data())
+            }
+        }
+    }
+
+    func cancel() {
+        queue.async { [weak self] in
+            guard let self = self, !self.closed else { return }
+            self.closed = true
+            self.pendingPayloads.removeAll()
+            self.conn.cancel()
+        }
+    }
+
+    private func sendRawFrame(type: UInt8, payload: Data) {
+        var packet = Data(capacity: 5 + payload.count)
+        packet.append(type)
+        let len = UInt32(payload.count)
+        packet.append(UInt8((len >> 24) & 0xFF))
+        packet.append(UInt8((len >> 16) & 0xFF))
+        packet.append(UInt8((len >> 8) & 0xFF))
+        packet.append(UInt8(len & 0xFF))
+        packet.append(payload)
+        conn.send(content: packet, completion: .contentProcessed { _ in })
+    }
+
+    private func receiveLoop() {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, err in
+            guard let self = self, !self.closed else { return }
+            if let data = data, !data.isEmpty {
+                self.recvBuffer.append(data)
+                self.drainFrames()
+            }
+            if isComplete || err != nil {
+                return
+            }
+            self.receiveLoop()
+        }
+    }
+
+    private func drainFrames() {
+        while recvBuffer.count >= 5 {
+            let s = recvBuffer.startIndex
+            let fType = recvBuffer[s]
+            let b0 = UInt32(recvBuffer[s + 1])
+            let b1 = UInt32(recvBuffer[s + 2])
+            let b2 = UInt32(recvBuffer[s + 3])
+            let b3 = UInt32(recvBuffer[s + 4])
+            let len = Int((b0 << 24) | (b1 << 16) | (b2 << 8) | b3)
+            if len < 0 || len > 1_048_576 {
+                cancel()
+                return
+            }
+            guard recvBuffer.count >= 5 + len else { return }
+            let payload = Data(recvBuffer[(s + 5)..<(s + 5 + len)])
+            recvBuffer.removeSubrange(s..<(s + 5 + len))
+
+            if fType == 10,
+               let obj = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] {
+                let text = (obj["transcript"] as? String) ?? ""
+                let isFinal = (obj["isFinal"] as? Bool) ?? false
+                let cb = self.onResult
+                DispatchQueue.main.async {
+                    cb(text, isFinal)
+                }
+            } else if fType == 11 {
+                let errMsg = String(data: payload, encoding: .utf8) ?? "unknown"
+                NSLog("[SlapRFSpeech] SimulatorLoopbackSpeechClient helper error: %@", errMsg)
+            }
+        }
+    }
+}
+#endif
 
 private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
@@ -55,6 +249,7 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     private let synthesizer = AVSpeechSynthesizer()
     private var audioConfigured = false
     private var sessionActive = false
+    private var recordingActive = false
     private let stateFlagsLock = NSLock()
     private var utteranceSeqByID: [ObjectIdentifier: Int] = [:]
     var onSpeechSeqFinished: ((Int) -> Void)?
@@ -79,13 +274,16 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
 
     private func isReadyFast() -> Bool {
         stateFlagsLock.lock()
-        let ready = audioConfigured && sessionActive && engine.isRunning
+        let ready = !recordingActive && audioConfigured && sessionActive && engine.isRunning
         stateFlagsLock.unlock()
         return ready
     }
 
     func ensureStarted() {
-        if isReadyFast() {
+        stateFlagsLock.lock()
+        let isRecording = recordingActive
+        stateFlagsLock.unlock()
+        if isRecording || isReadyFast() {
             return
         }
         audioQueue.async { [weak self] in
@@ -93,8 +291,76 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
         }
     }
 
+    /// Pauses the `.playback` keep-alive `AVAudioEngine` on `audioQueue` and switches `AVAudioSession`
+    /// to `.playAndRecord` before instantiating `SFSpeechRecognizer`'s `AVAudioEngine` input tap.
+    func beginSpeechRecordingSession(completion: @escaping (Error?) -> Void) {
+        audioQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.stateFlagsLock.lock()
+            self.recordingActive = true
+            self.stateFlagsLock.unlock()
+
+            if self.engine.isRunning {
+                self.engine.stop()
+            }
+
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .default,
+                    options: [.defaultToSpeaker, .allowBluetoothHFP, .mixWithOthers]
+                )
+                try session.setActive(true)
+                DispatchQueue.main.async {
+                    completion(nil)
+                }
+            } catch {
+                NSLog("[SlapRFSpeech] playAndRecord setCategory failed: %@, retrying .record", "\(error)")
+                do {
+                    try session.setCategory(.record, mode: .default, options: [])
+                    try session.setActive(true)
+                    DispatchQueue.main.async {
+                        completion(nil)
+                    }
+                } catch let fallbackErr {
+                    NSLog("[SlapRFSpeech] fallback .record setCategory failed: %@", "\(fallbackErr)")
+                    self.stateFlagsLock.lock()
+                    self.recordingActive = false
+                    self.sessionActive = false
+                    self.stateFlagsLock.unlock()
+                    self.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+                    DispatchQueue.main.async {
+                        completion(fallbackErr)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Restores the `.playback` `AVAudioSession` and restarts the background keep-alive `AVAudioEngine`.
+    func endSpeechRecordingSession() {
+        audioQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.stateFlagsLock.lock()
+            let wasRecording = self.recordingActive
+            self.recordingActive = false
+            if wasRecording {
+                self.sessionActive = false
+            }
+            self.stateFlagsLock.unlock()
+            if wasRecording {
+                self.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+            }
+        }
+    }
+
     private func ensureSessionActiveOnAudioQueue(forceRefresh: Bool) {
         stateFlagsLock.lock()
+        if recordingActive {
+            stateFlagsLock.unlock()
+            return
+        }
         let needSession = forceRefresh || !sessionActive
         stateFlagsLock.unlock()
         guard needSession else { return }
@@ -112,6 +378,13 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     }
 
     private func ensureStartedOnAudioQueue(forceSessionRefresh: Bool) {
+        stateFlagsLock.lock()
+        let isRecording = recordingActive
+        stateFlagsLock.unlock()
+        if isRecording {
+            return
+        }
+
         ensureSessionActiveOnAudioQueue(forceRefresh: forceSessionRefresh)
 
         stateFlagsLock.lock()
@@ -160,7 +433,13 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
             stateFlagsLock.unlock()
         } else if type == .ended {
             audioQueue.async { [weak self] in
-                self?.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+                guard let self = self else { return }
+                self.stateFlagsLock.lock()
+                let isRecording = self.recordingActive
+                self.stateFlagsLock.unlock()
+                if !isRecording {
+                    self.ensureStartedOnAudioQueue(forceSessionRefresh: true)
+                }
             }
         }
     }
@@ -168,7 +447,10 @@ final class SlapRFAudioController: NSObject, AVSpeechSynthesizerDelegate, @unche
     @objc private func handleRouteChange(_: Notification) {
         audioQueue.async { [weak self] in
             guard let self = self else { return }
-            if !self.engine.isRunning {
+            self.stateFlagsLock.lock()
+            let isRecording = self.recordingActive
+            self.stateFlagsLock.unlock()
+            if !isRecording && !self.engine.isRunning {
                 self.ensureStartedOnAudioQueue(forceSessionRefresh: false)
             }
         }
@@ -388,10 +670,14 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
     private var webView: WKWebView!
     private var isDarkTheme = true
     private var lastPushedKbCssPx: CGFloat = -1.0
-    private let speechRecEngine = AVAudioEngine()
+    private var speechRecEngine: AVAudioEngine?
     private var speechRecRequest: SFSpeechAudioBufferRecognitionRequest?
     private var speechRecTask: SFSpeechRecognitionTask?
+    #if targetEnvironment(simulator)
+    private var simSpeechClient: SimulatorLoopbackSpeechClient?
+    #endif
     private var speechRecSessionID: Int = 0
+    private var speechLatestTranscript: String = ""
     private var speechSilenceTimer: Timer?
 
     init(serverURL: String) {
@@ -695,27 +981,35 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         guard sid > 0 else { return }
         teardownNativeSpeechRecognition(restorePlaybackCategory: false)
         speechRecSessionID = sid
+        speechLatestTranscript = ""
 
         SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
             DispatchQueue.main.async {
                 guard let self = self, self.speechRecSessionID == sid else { return }
                 guard authStatus == .authorized else {
+                    NSLog("[SlapRFSpeech] speech authorization denied status=%d", authStatus.rawValue)
                     self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "not-allowed"])
                     self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
                     self.speechRecSessionID = 0
                     return
                 }
-                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+                let onMicPermission: (Bool) -> Void = { [weak self] granted in
                     DispatchQueue.main.async {
                         guard let self = self, self.speechRecSessionID == sid else { return }
                         guard granted else {
-                            self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+                            NSLog("[SlapRFSpeech] record permission denied")
+                            self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "not-allowed"])
                             self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
                             self.speechRecSessionID = 0
                             return
                         }
                         self.beginAuthorizedSpeechRecognition(sid: sid, lang: lang, continuous: continuous)
                     }
+                }
+                if #available(iOS 17.0, *) {
+                    AVAudioApplication.requestRecordPermission(completionHandler: onMicPermission)
+                } else {
+                    AVAudioSession.sharedInstance().requestRecordPermission(onMicPermission)
                 }
             }
         }
@@ -725,48 +1019,123 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         let locale = Locale(identifier: lang.isEmpty ? "en-US" : lang)
         guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
               recognizer.isAvailable else {
+            NSLog("[SlapRFSpeech] SFSpeechRecognizer unavailable for lang=%@", lang)
             emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "service-not-allowed"])
             emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
             speechRecSessionID = 0
             return
         }
 
-        let audioSession = AVAudioSession.sharedInstance()
-        do {
-            try audioSession.setCategory(
-                .playAndRecord,
-                mode: .measurement,
-                options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP, .mixWithOthers]
-            )
-            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
-        } catch {
-            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
-            emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
-            speechRecSessionID = 0
-            restorePlaybackAudioCategory()
-            return
+        SlapRFAudioController.shared.beginSpeechRecordingSession { [weak self] sessionErr in
+            guard let self = self, self.speechRecSessionID == sid else {
+                if sessionErr == nil {
+                    SlapRFAudioController.shared.endSpeechRecordingSession()
+                }
+                return
+            }
+            if let sessionErr = sessionErr {
+                NSLog("[SlapRFSpeech] beginSpeechRecordingSession failed: %@", "\(sessionErr)")
+                self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+                self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
+                self.speechRecSessionID = 0
+                return
+            }
+            self.startActivatedSpeechEngine(sid: sid, lang: lang, recognizer: recognizer, continuous: continuous)
         }
+    }
 
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition {
-            req.requiresOnDeviceRecognition = true
-        }
-        self.speechRecRequest = req
+    private func startActivatedSpeechEngine(sid: Int, lang: String, recognizer: SFSpeechRecognizer, continuous: Bool) {
+        // Instantiate a fresh AVAudioEngine ONLY AFTER AVAudioSession is active in .playAndRecord/.record.
+        // Accessing .inputNode while AVAudioSession is still .playback binds AURemoteIO to a 0 Hz disabled
+        // input layout (-10879 / -10851) and causes engine.start() to fail with audio-capture.
+        let engine = AVAudioEngine()
+        self.speechRecEngine = engine
 
-        let inputNode = speechRecEngine.inputNode
-        inputNode.removeTap(onBus: 0)
-        let format = inputNode.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 && format.channelCount > 0 else {
+        let inputNode = engine.inputNode
+        let outFormat = inputNode.outputFormat(forBus: 0)
+        let hwFormat = inputNode.inputFormat(forBus: 0)
+        guard (outFormat.sampleRate > 0 && outFormat.channelCount > 0) ||
+              (hwFormat.sampleRate > 0 && hwFormat.channelCount > 0) else {
+            NSLog("[SlapRFSpeech] invalid inputNode format out=%@ hw=%@", "\(outFormat)", "\(hwFormat)")
             emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
             emitSpeechRecJSEvent(sid: sid, payload: ["type": "end"])
             teardownNativeSpeechRecognition(restorePlaybackCategory: true)
             return
         }
+        let tapFormat: AVAudioFormat? = (outFormat.sampleRate > 0 && outFormat.channelCount > 0) ? outFormat : nil
+
+        #if targetEnvironment(simulator)
+        let client = SimulatorLoopbackSpeechClient(
+            lang: lang,
+            onResult: { [weak self] text, isFinal in
+                guard let self = self, self.speechRecSessionID == sid else { return }
+                self.speechLatestTranscript = text
+                if !text.isEmpty || isFinal {
+                    self.emitSpeechRecJSEvent(sid: sid, payload: [
+                        "type": "result",
+                        "transcript": text,
+                        "isFinal": isFinal,
+                    ])
+                }
+                if isFinal {
+                    self.finishNativeSpeechSession(sid: sid)
+                    return
+                }
+                if !continuous && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.speechSilenceTimer?.invalidate()
+                    self.speechSilenceTimer = Timer.scheduledTimer(withTimeInterval: 1.35, repeats: false) { [weak self] _ in
+                        guard let self = self, self.speechRecSessionID == sid else { return }
+                        if !self.speechLatestTranscript.isEmpty {
+                            self.emitSpeechRecJSEvent(sid: sid, payload: [
+                                "type": "result",
+                                "transcript": self.speechLatestTranscript,
+                                "isFinal": true,
+                            ])
+                        }
+                        self.finishNativeSpeechSession(sid: sid)
+                    }
+                }
+            },
+            onUnavailable: { [weak self] in
+                guard let self = self, self.speechRecSessionID == sid else { return }
+                NSLog("[SlapRFSpeech] loopback helper 127.0.0.1:18099 unavailable, falling back to SFSpeechRecognizer")
+                self.simSpeechClient = nil
+                self.attachSpeechRecognitionTask(
+                    sid: sid,
+                    recognizer: recognizer,
+                    continuous: continuous,
+                    preferOnDevice: recognizer.supportsOnDeviceRecognition
+                )
+            }
+        )
+        self.simSpeechClient = client
+        client.start()
+        #else
+        self.attachSpeechRecognitionTask(
+            sid: sid,
+            recognizer: recognizer,
+            continuous: continuous,
+            preferOnDevice: recognizer.supportsOnDeviceRecognition
+        )
+        #endif
 
         var lastLevelPushTime: CFAbsoluteTime = 0
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak req] buffer, _ in
-            req?.append(buffer)
+        var loggedFirstBuffer = false
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
+            guard let self = self else { return }
+            if !loggedFirstBuffer {
+                loggedFirstBuffer = true
+                NSLog("[SlapRFSpeech] receiving live mic audio frames=%u sr=%.0f", buffer.frameLength, buffer.format.sampleRate)
+            }
+            #if targetEnvironment(simulator)
+            if let simClient = self.simSpeechClient {
+                simClient.appendBuffer(buffer)
+            } else {
+                self.speechRecRequest?.append(buffer)
+            }
+            #else
+            self.speechRecRequest?.append(buffer)
+            #endif
             let now = CFAbsoluteTimeGetCurrent()
             if now - lastLevelPushTime >= 0.05,
                let chData = buffer.floatChannelData?[0] {
@@ -795,13 +1164,37 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
             }
         }
 
-        var latestTranscript = ""
+        do {
+            engine.prepare()
+            try engine.start()
+            NSLog("[SlapRFSpeech] started AVAudioEngine sid=%d format=%@", sid, "\(outFormat)")
+        } catch {
+            NSLog("[SlapRFSpeech] engine.start() failed: %@", "\(error)")
+            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
+            finishNativeSpeechSession(sid: sid)
+        }
+    }
+
+    private func attachSpeechRecognitionTask(
+        sid: Int,
+        recognizer: SFSpeechRecognizer,
+        continuous: Bool,
+        preferOnDevice: Bool
+    ) {
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        if preferOnDevice && recognizer.supportsOnDeviceRecognition {
+            req.requiresOnDeviceRecognition = true
+        }
+        self.speechRecRequest = req
+        let taskStartedAt = CFAbsoluteTimeGetCurrent()
+
         self.speechRecTask = recognizer.recognitionTask(with: req) { [weak self] result, error in
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.speechRecSessionID == sid else { return }
                 if let result = result {
                     let text = result.bestTranscription.formattedString
-                    latestTranscript = text
+                    self.speechLatestTranscript = text
                     let isFinal = result.isFinal
                     self.emitSpeechRecJSEvent(sid: sid, payload: [
                         "type": "result",
@@ -816,10 +1209,10 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
                         self.speechSilenceTimer?.invalidate()
                         self.speechSilenceTimer = Timer.scheduledTimer(withTimeInterval: 1.35, repeats: false) { [weak self] _ in
                             guard let self = self, self.speechRecSessionID == sid else { return }
-                            if !latestTranscript.isEmpty {
+                            if !self.speechLatestTranscript.isEmpty {
                                 self.emitSpeechRecJSEvent(sid: sid, payload: [
                                     "type": "result",
-                                    "transcript": latestTranscript,
+                                    "transcript": self.speechLatestTranscript,
                                     "isFinal": true,
                                 ])
                             }
@@ -827,27 +1220,37 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
                         }
                     }
                 }
-                if error != nil {
-                    if latestTranscript.isEmpty {
+                if let error = error {
+                    // If strict on-device recognition failed immediately (e.g. Simulator missing offline Siri asset),
+                    // transparently fall back to standard hybrid recognition on the same live audio tap.
+                    if preferOnDevice &&
+                       self.speechLatestTranscript.isEmpty &&
+                       (CFAbsoluteTimeGetCurrent() - taskStartedAt) < 1.0,
+                       let engine = self.speechRecEngine,
+                       engine.isRunning {
+                        NSLog("[SlapRFSpeech] on-device task errored early (%@), retrying with hybrid mode", "\(error)")
+                        self.speechRecTask?.cancel()
+                        self.attachSpeechRecognitionTask(
+                            sid: sid,
+                            recognizer: recognizer,
+                            continuous: continuous,
+                            preferOnDevice: false
+                        )
+                        return
+                    }
+                    NSLog("[SlapRFSpeech] recognitionTask finished with error: %@", "\(error)")
+                    if self.speechLatestTranscript.isEmpty {
                         self.emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "no-speech"])
                     } else {
                         self.emitSpeechRecJSEvent(sid: sid, payload: [
                             "type": "result",
-                            "transcript": latestTranscript,
+                            "transcript": self.speechLatestTranscript,
                             "isFinal": true,
                         ])
                     }
                     self.finishNativeSpeechSession(sid: sid)
                 }
             }
-        }
-
-        do {
-            speechRecEngine.prepare()
-            try speechRecEngine.start()
-        } catch {
-            emitSpeechRecJSEvent(sid: sid, payload: ["type": "error", "error": "audio-capture"])
-            finishNativeSpeechSession(sid: sid)
         }
     }
 
@@ -863,14 +1266,26 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         }
         speechSilenceTimer?.invalidate()
         speechSilenceTimer = nil
-        if speechRecEngine.isRunning {
-            speechRecEngine.stop()
-            speechRecEngine.inputNode.removeTap(onBus: 0)
+        if let engine = speechRecEngine {
+            if engine.isRunning {
+                engine.stop()
+            }
+            engine.inputNode.removeTap(onBus: 0)
         }
+        #if targetEnvironment(simulator)
+        simSpeechClient?.endAudio()
+        #endif
         speechRecRequest?.endAudio()
-        // Safety fallback if recognitionTask doesn't emit isFinal within 450ms after endAudio()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+        // Safety fallback if recognizer doesn't emit isFinal within 700ms after endAudio()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) { [weak self] in
             guard let self = self, self.speechRecSessionID == activeSid, activeSid > 0 else { return }
+            if !self.speechLatestTranscript.isEmpty {
+                self.emitSpeechRecJSEvent(sid: activeSid, payload: [
+                    "type": "result",
+                    "transcript": self.speechLatestTranscript,
+                    "isFinal": true,
+                ])
+            }
             self.finishNativeSpeechSession(sid: activeSid)
         }
     }
@@ -885,10 +1300,18 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
         speechSilenceTimer?.invalidate()
         speechSilenceTimer = nil
         speechRecSessionID = 0
-        if speechRecEngine.isRunning {
-            speechRecEngine.stop()
+        speechLatestTranscript = ""
+        if let engine = speechRecEngine {
+            if engine.isRunning {
+                engine.stop()
+            }
+            engine.inputNode.removeTap(onBus: 0)
+            speechRecEngine = nil
         }
-        speechRecEngine.inputNode.removeTap(onBus: 0)
+        #if targetEnvironment(simulator)
+        simSpeechClient?.cancel()
+        simSpeechClient = nil
+        #endif
         speechRecRequest?.endAudio()
         speechRecRequest = nil
         speechRecTask?.cancel()
@@ -902,10 +1325,7 @@ final class SlapRFViewController: UIViewController, WKScriptMessageHandler, WKNa
     }
 
     private func restorePlaybackAudioCategory() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
-        SlapRFAudioController.shared.ensureStarted()
+        SlapRFAudioController.shared.endSpeechRecordingSession()
     }
 
     // MARK: - WKUIDelegate (Sync Prompt Bridge + Standard Dialogs + target="_blank")

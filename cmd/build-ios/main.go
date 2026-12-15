@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const defaultBundleID = "app.slaprf.timer"
@@ -180,6 +182,7 @@ func main() {
 		"-framework", "AVFoundation",
 		"-framework", "AudioToolbox",
 		"-framework", "Speech",
+		"-framework", "Network",
 		"-framework", "UniformTypeIdentifiers",
 		"-framework", "Foundation",
 		"-framework", "Security",
@@ -238,6 +241,7 @@ func main() {
 		}
 		runCmd(nil, "codesign", "--force", "--sign", "-", "--timestamp=none", simOut)
 		log.Printf("[build-ios] Built Simulator app bundle: %s", simOut)
+		buildAndStartSimulatorSpeechHelper()
 		if *runApp {
 			bootAndRunSimulator(simOut, bundleID, strings.TrimSpace(*simDevice))
 		}
@@ -649,4 +653,78 @@ func copyDirRecursive(srcDir, dstDir string) error {
 		}
 		return copyFile(p, target)
 	})
+}
+
+func buildAndStartSimulatorSpeechHelper() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	helperSrc := filepath.FromSlash("ios/SimulatorSpeechHelper.swift")
+	if _, err := os.Stat(helperSrc); err != nil {
+		return
+	}
+	macSDKOut, err := exec.Command("xcrun", "--sdk", "macosx", "--show-sdk-path").Output()
+	if err != nil {
+		return
+	}
+	macSDK := strings.TrimSpace(string(macSDKOut))
+	macSwiftcOut, err := exec.Command("xcrun", "--sdk", "macosx", "--find", "swiftc").Output()
+	if err != nil {
+		return
+	}
+	macSwiftc := strings.TrimSpace(string(macSwiftcOut))
+
+	helperOut := filepath.Join("dist", "slaprf-sim-speech-helper")
+	_ = os.MkdirAll(filepath.Dir(helperOut), 0o755)
+	buildCmd := exec.Command(
+		macSwiftc,
+		"-parse-as-library",
+		"-O",
+		"-sdk", macSDK,
+		helperSrc,
+		"-framework", "Foundation",
+		"-framework", "Speech",
+		"-framework", "AVFoundation",
+		"-framework", "CoreMedia",
+		"-framework", "Network",
+		"-o", helperOut,
+	)
+	if out, compErr := buildCmd.CombinedOutput(); compErr != nil {
+		log.Printf("[build-ios] Note: skipped Simulator speech helper build (macOS 26+ SDK required): %s", strings.TrimSpace(string(out)))
+		return
+	}
+	_ = os.Chmod(helperOut, 0o755)
+
+	// Restart any existing slaprf-sim-speech-helper so it always runs the freshly compiled binary.
+	_ = exec.Command("pkill", "-f", "slaprf-sim-speech-helper").Run()
+	time.Sleep(80 * time.Millisecond)
+
+	logPath := filepath.Join(os.TempDir(), "slaprf-sim-speech-helper.log")
+	logFile, _ := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	bg := exec.Command(mustAbs(helperOut), "-port", "18099")
+	if logFile != nil {
+		bg.Stdout = logFile
+		bg.Stderr = logFile
+	}
+	if startErr := bg.Start(); startErr != nil {
+		if logFile != nil {
+			_ = logFile.Close()
+		}
+		log.Printf("[build-ios] Warning: could not start %s: %v", helperOut, startErr)
+		return
+	}
+	_ = bg.Process.Release()
+	if logFile != nil {
+		_ = logFile.Close()
+	}
+
+	for i := 0; i < 20; i++ {
+		c, dialErr := net.DialTimeout("tcp", "127.0.0.1:18099", 100*time.Millisecond)
+		if dialErr == nil {
+			_ = c.Close()
+			log.Printf("[build-ios] Simulator SpeechTranscriber helper active on 127.0.0.1:18099")
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
