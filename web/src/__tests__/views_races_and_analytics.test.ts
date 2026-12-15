@@ -4941,7 +4941,9 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       ).map((el) => el.textContent?.trim());
       expect(stats2).toEqual(["27.380", "1:23.000", "6"]);
 
-      // Toggle fullscreen scoreboard mode and close via [data-tiles-exit-fullscreen]
+      // Toggle fullscreen scoreboard mode (with proportional auto-zoom) and close via [data-tiles-exit-fullscreen]
+      expect(tile1.querySelector(".practice-tile-lbl-full")?.textContent).toBe("Best 3 consecutive");
+      expect(tile1.querySelector(".practice-tile-lbl-short")?.textContent).toBe("Best 3C");
       const fsBtn = host.querySelector<HTMLButtonElement>(
         '[data-practice-act="toggle-tiles-fullscreen"]'
       )!;
@@ -4949,9 +4951,12 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       fsBtn.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(true);
+      const stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
+      expect(Number(stageEl.style.zoom)).toBeGreaterThan(0.8);
       host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(false);
+      expect(stageEl.style.zoom).toBe("");
 
       // Clicking a tile jumps to that pilot's Laps tab
       tile2.click();

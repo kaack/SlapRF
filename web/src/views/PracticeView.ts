@@ -747,6 +747,14 @@ export class PracticeView extends Component {
     this.runTilesFullscreen = on;
     this.slot("workspace").classList.toggle("is-run-tiles-fullscreen", on);
     document.body.classList.toggle("has-practice-tiles-fullscreen", on);
+    if (this.panel instanceof AllPilotsPanel) {
+      this.panel.tiles.syncFullscreenScale();
+      window.requestAnimationFrame(() => {
+        if (!this.disposed && this.panel instanceof AllPilotsPanel) {
+          this.panel.tiles.syncFullscreenScale();
+        }
+      });
+    }
     this.lastWorkspaceControlsSig = "";
     this.renderWorkspaceChrome();
   }
@@ -3055,7 +3063,7 @@ export class PracticeView extends Component {
               data-practice-status="${statusKey}"
               title="${esc(statusTitle)}"
             ></span>
-            <span class="practice-strip-meta">${sess.pilots.length} pilot${sess.pilots.length === 1 ? "" : "s"} · ${sess.laps.length} lap${sess.laps.length === 1 ? "" : "s"} · ${gateCount} gate${gateCount === 1 ? "" : "s"}</span>
+            <span class="practice-strip-meta"><span class="practice-strip-meta-full">${sess.pilots.length} pilot${sess.pilots.length === 1 ? "" : "s"} · ${sess.laps.length} lap${sess.laps.length === 1 ? "" : "s"} · ${gateCount} gate${gateCount === 1 ? "" : "s"}</span><span class="practice-strip-meta-short">${sess.pilots.length}p · ${sess.laps.length}L</span></span>
           </div>
           <div class="practice-strip-actions">
             ${runViewSegHtml}

@@ -125,6 +125,13 @@ export class PracticePilotTiles extends Component {
     this.onDispose(
       store.subscribe(["laps", "crossings", "config", "practice", "status"], () => this.render())
     );
+    const onResize = (): void => {
+      if (this.opts.isFullscreen?.()) {
+        this.syncFullscreenScale();
+      }
+    };
+    window.addEventListener("resize", onResize);
+    this.onDispose(() => window.removeEventListener("resize", onResize));
     const clockTimer = window.setInterval(() => this.tickLiveClocks(), LIVE_CLOCK_TICK_MS);
     this.onDispose(() => window.clearInterval(clockTimer));
     this.render();
@@ -132,6 +139,32 @@ export class PracticePilotTiles extends Component {
 
   public refresh(): void {
     this.render();
+  }
+
+  /**
+   * Proportionally scales the fixed-aspect fullscreen stage (via native layout zoom so vector
+   * fonts, 1px borders, and SVG sparklines rasterize razor-sharp like browser Ctrl+Wheel zoom)
+   * to fill ~95% of the viewport without stretching card proportions.
+   */
+  public syncFullscreenScale(): void {
+    const stageEl = this.el.querySelector<HTMLElement>("[data-tiles-stage]");
+    if (!stageEl) return;
+    if (!this.opts.isFullscreen?.()) {
+      stageEl.style.removeProperty("zoom");
+      return;
+    }
+    stageEl.style.zoom = "1";
+    const natW = stageEl.offsetWidth;
+    const natH = stageEl.offsetHeight;
+    if (!(natW > 0 && natH > 0)) return;
+    const vw = Math.max(320, window.innerWidth || document.documentElement.clientWidth || natW);
+    const vh = Math.max(240, window.innerHeight || document.documentElement.clientHeight || natH);
+    const padX = Math.round(Math.min(56, Math.max(20, vw * 0.025)));
+    const padY = Math.round(Math.min(44, Math.max(18, vh * 0.025)));
+    const availW = Math.max(280, vw - padX * 2);
+    const availH = Math.max(200, vh - padY * 2);
+    const scale = Math.max(0.85, Math.min(3.5, Math.min(availW / natW, availH / natH)));
+    stageEl.style.zoom = scale.toFixed(4);
   }
 
   private resolveLiveClockLabel(pilot: Pilot): { text: string; isLive: boolean } {
@@ -260,28 +293,31 @@ export class PracticePilotTiles extends Component {
 
     const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}`;
     let gridEl = this.el.querySelector<HTMLElement>(".practice-pilot-tiles-grid");
-    if (!gridEl || this.lastRenderedSlotOrder !== slotOrderSig) {
+    const rebuiltGrid = !gridEl || this.lastRenderedSlotOrder !== slotOrderSig;
+    if (rebuiltGrid) {
       this.lastRenderedSlotOrder = slotOrderSig;
       this.lastBodyHtmlBySlot.clear();
       const info = this.resolveSessionClockInfo();
       this.el.innerHTML = `
-        <div class="practice-tiles-fs-bar" data-tiles-fs-bar>
-          <div class="practice-tiles-fs-left">
-            <span class="status-dot${info.isRunning ? " is-up" : ""}" data-tiles-fs-dot></span>
-            <span class="practice-tiles-fs-clock mono" data-tiles-fs-clock>${esc(info.clockText)}</span>
-            <span class="practice-tiles-fs-status${info.isRunning ? " is-live" : ""}" data-tiles-fs-status>${esc(info.statusText)}</span>
+        <div class="practice-tiles-stage" data-tiles-stage data-pilot-count="${pilots.length}">
+          <div class="practice-tiles-fs-bar" data-tiles-fs-bar>
+            <div class="practice-tiles-fs-left">
+              <span class="status-dot${info.isRunning ? " is-up" : ""}" data-tiles-fs-dot></span>
+              <span class="practice-tiles-fs-clock mono" data-tiles-fs-clock>${esc(info.clockText)}</span>
+              <span class="practice-tiles-fs-status${info.isRunning ? " is-live" : ""}" data-tiles-fs-status>${esc(info.statusText)}</span>
+            </div>
+            <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
+              <span>Exit fullscreen</span><kbd>F</kbd>
+            </button>
           </div>
-          <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
-            <span>Exit fullscreen</span><kbd>F</kbd>
-          </button>
-        </div>
-        <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}">
-          ${pilots
-            .map(
-              (p) =>
-                `<article class="card card-flush practice-pilot-tile" data-pilot-tile="${p.slotIndex}" tabindex="0" role="button" aria-label="${esc(p.callsign)} practice tile"></article>`
-            )
-            .join("")}
+          <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}">
+            ${pilots
+              .map(
+                (p) =>
+                  `<article class="card card-flush practice-pilot-tile" data-pilot-tile="${p.slotIndex}" tabindex="0" role="button" aria-label="${esc(p.callsign)} practice tile"></article>`
+              )
+              .join("")}
+          </div>
         </div>`;
       gridEl = this.el.querySelector<HTMLElement>(".practice-pilot-tiles-grid")!;
     } else {
@@ -372,6 +408,9 @@ export class PracticePilotTiles extends Component {
           clockEl.classList.toggle("is-live", liveClock.isLive);
         }
       }
+    }
+    if (rebuiltGrid && this.opts.isFullscreen?.()) {
+      this.syncFullscreenScale();
     }
   }
 
@@ -530,7 +569,7 @@ export class PracticePilotTiles extends Component {
           <span class="practice-tile-stat-val mono${isSessionFastest ? " tone-accent" : ""}">${bestLapSec > 0 ? fmtTime(bestLapSec) : "—"}</span>
         </div>
         <div class="practice-tile-stat">
-          <span class="stat-label">Best 3 consecutive</span>
+          <span class="stat-label"><span class="practice-tile-lbl-full">Best 3 consecutive</span><span class="practice-tile-lbl-short">Best 3C</span></span>
           <span class="practice-tile-stat-val mono">${formatConsecutiveWindowSec(best3Sec)}</span>
         </div>
         <div class="practice-tile-stat">
