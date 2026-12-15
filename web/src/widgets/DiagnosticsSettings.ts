@@ -128,12 +128,15 @@ export class DiagnosticsSettings extends Component {
       : lg.logPath
         ? lg.logPath
         : `In-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
-    const sizeVal = lg ? formatBytes(lg.sizeBytes || 0) : "…";
     host.innerHTML = `
-      <dl class="ds-server-meta">
-        <div class="ds-server-meta-row"><dt>Location</dt><dd class="mono">${esc(locationVal)}</dd></div>
-        <div class="ds-server-meta-row"><dt>Size</dt><dd class="mono">${esc(sizeVal)}</dd></div>
+      <dl class="ds-server-meta diag-log-meta">
+        <div class="ds-server-meta-row"><dt>Log file</dt><dd class="mono">${esc(locationVal)}</dd></div>
       </dl>`;
+    const clearBtn = this.el.querySelector<HTMLButtonElement>('[data-action="clear-log"]');
+    if (clearBtn) {
+      clearBtn.textContent =
+        lg && lg.sizeBytes > 0 ? `Clear (${formatBytes(lg.sizeBytes)})` : "Clear";
+    }
   }
 
   private handleChange = (e: Event): void => {

@@ -4239,6 +4239,12 @@ html[data-theme="light"] .ai-chat-send-btn {
   flex-direction: column;
   gap: 10px;
 }
+.mobile-diag-row .diag-log-meta {
+  margin-top: 0;
+}
+.mobile-diag-row .storage-status {
+  margin-top: 0;
+}
 .option-sub-snippet,
 .option-sub-less {
   display: none;
@@ -4279,7 +4285,10 @@ html[data-theme="light"] .ai-chat-send-btn {
     display: none;
   }
   .mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
-    margin-top: 12px;
+    margin-top: 10px;
+  }
+  .mobile-diag-row.option-row {
+    gap: 0;
   }
   .option-row {
     flex-direction: column;
