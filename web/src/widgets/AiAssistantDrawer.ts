@@ -1028,7 +1028,6 @@ export class AiAssistantDrawer extends Component {
       return `
         <div class="ai-msg ai-msg-user">
           <div class="ai-msg-bubble">
-            ${msg.viaVoice ? `<span class="ai-msg-voice-tag" title="Spoken via microphone">${icons.mic(12)}</span>` : ""}
             <span>${esc(msg.text)}</span>
           </div>
         </div>`;
