@@ -1,4 +1,5 @@
 export type RadioPhaseKind = "sense" | "spokes" | "app" | "guard";
+export type RadioLaneFilter = "both" | "wifi" | "ble";
 
 export interface RadioSegment {
   startMs: number;
@@ -16,40 +17,32 @@ export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
     startMs: 0,
     endMs: 7.0,
     kind: "sense",
-    shortLabel: "Sense 5.8 GHz Drones",
+    shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing (#1)",
-    detail: "Measures active pilot video channels on 5.8 GHz to catch gate crossings (0.0 to 7.0 ms).",
+    detail: "Measures active pilot video channels on 5.8 GHz to detect gate crossings (0.0 to 7.0 ms).",
   },
   {
     startMs: 7.0,
-    endMs: 9.7,
+    endMs: 10.0,
     kind: "spokes",
     shortLabel: "Spokes",
-    bandLabel: "2.4 GHz Spokes (T1-T6)",
-    detail: "Switches to 2.4 GHz to sync clocks and receive split-gate readings from Spokes T1-T6 (7.0 to 9.7 ms).",
-  },
-  {
-    startMs: 9.7,
-    endMs: 10.0,
-    kind: "guard",
-    shortLabel: "",
-    bandLabel: "Radio Switch",
-    detail: "Brief 0.3 ms radio tune back to 5.8 GHz.",
+    bandLabel: "2.4 GHz Spokes (3 ms)",
+    detail: "Switches to 2.4 GHz to sync clocks and receive split-gate readings from wireless Spokes (7.0 to 10.0 ms).",
   },
   {
     startMs: 10.0,
     endMs: 17.0,
     kind: "sense",
-    shortLabel: "Sense 5.8 GHz Drones",
+    shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing (#2)",
-    detail: "Second 5.8 GHz measurement pass in the same 20 ms cycle, giving Wi-Fi Hubs 100 Hz gate sensing (10.0 to 17.0 ms).",
+    detail: "Runs a second 5.8 GHz measurement pass in the same 20 ms cycle, giving Wi-Fi 100 Hz gate sensing (10.0 to 17.0 ms).",
   },
   {
     startMs: 17.0,
     endMs: 19.0,
     kind: "app",
     shortLabel: "Wi-Fi",
-    bandLabel: "2.4 GHz Wi-Fi to App",
+    bandLabel: "2.4 GHz Wi-Fi (2 ms)",
     detail: "Sends a quick 2.0 ms Wi-Fi burst to the SlapRF app on your phone, tablet, or computer (17.0 to 19.0 ms).",
   },
   {
@@ -57,8 +50,8 @@ export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
     endMs: 20.0,
     kind: "guard",
     shortLabel: "",
-    bandLabel: "Radio Switch",
-    detail: "1.0 ms guard gap before the next 20 ms cycle begins.",
+    bandLabel: "Guard & Tune (1 ms)",
+    detail: "1.0 ms Spoke join and radio tune margin before the next 20 ms cycle begins (19.0 to 20.0 ms).",
   },
 ];
 
@@ -67,33 +60,33 @@ export const BLE_HUB_SEGMENTS: RadioSegment[] = [
     startMs: 0,
     endMs: 7.0,
     kind: "sense",
-    shortLabel: "Sense 5.8 GHz Drones",
+    shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing",
-    detail: "Measures active pilot video channels on 5.8 GHz to catch gate crossings (0.0 to 7.0 ms).",
+    detail: "Measures active pilot video channels on 5.8 GHz to detect gate crossings (0.0 to 7.0 ms).",
   },
   {
     startMs: 7.0,
     endMs: 10.0,
     kind: "spokes",
     shortLabel: "Spokes",
-    bandLabel: "2.4 GHz Spokes (T1-T5)",
+    bandLabel: "2.4 GHz Spokes (3 ms)",
     detail: "Switches to 2.4 GHz to sync clocks and receive split-gate readings from wireless Spokes (7.0 to 10.0 ms).",
   },
   {
     startMs: 10.0,
     endMs: 18.5,
     kind: "app",
-    shortLabel: "Listen & Send over Bluetooth",
-    bandLabel: "2.4 GHz Bluetooth Window",
-    detail: "Stays on 2.4 GHz waiting for your phone or computer to poll over Bluetooth, leaving room for one 5.8 GHz check per 20 ms (50 Hz).",
+    shortLabel: "Bluetooth",
+    bandLabel: "2.4 GHz Bluetooth (8.5 ms)",
+    detail: "Listens on 2.4 GHz for your phone or computer to poll over Bluetooth, leaving one 5.8 GHz check per 20 ms (50 Hz).",
   },
   {
     startMs: 18.5,
     endMs: 20.0,
     kind: "guard",
     shortLabel: "",
-    bandLabel: "Radio Switch",
-    detail: "1.5 ms guard gap before tuning back to 5.8 GHz for the next cycle.",
+    bandLabel: "Guard & Tune (1.5 ms)",
+    detail: "1.5 ms Spoke join and radio tune margin before returning to 5.8 GHz for the next cycle (18.5 to 20.0 ms).",
   },
 ];
 
@@ -107,6 +100,13 @@ function segmentAt(segments: RadioSegment[], tMs: number): RadioSegment {
   return segments[segments.length - 1];
 }
 
+function badgeToneForKind(kind: RadioPhaseKind): string {
+  if (kind === "sense") return "ok";
+  if (kind === "spokes") return "med";
+  if (kind === "app") return "slap";
+  return "";
+}
+
 export interface RadioScheduleChartOptions {
   title?: string;
 }
@@ -116,17 +116,20 @@ export class RadioScheduleChart {
   private readonly readoutEl: HTMLElement;
   private readonly stageInnerEl: HTMLElement;
   private readonly cursorEl: HTMLElement;
+  private readonly statsWrapEl: HTMLElement;
+  private readonly wifiStatEl: HTMLElement;
   private readonly wifiBadgeEl: HTMLElement;
   private readonly wifiDescEl: HTMLElement;
+  private readonly bleStatEl: HTMLElement;
   private readonly bleBadgeEl: HTMLElement;
   private readonly bleDescEl: HTMLElement;
-  private activeFilter: RadioPhaseKind | null = null;
+  private laneFilter: RadioLaneFilter = "both";
   private hoverMs: number | null = null;
 
   constructor(host: HTMLElement, opts: RadioScheduleChartOptions = {}) {
     this.host = host;
     this.host.classList.add("doc-dsp-chart", "doc-radio-chart", "not-prose");
-    const title = opts.title || "One Radio Taking Turns: 20 ms Hub Cycle";
+    const title = opts.title || "One Radio Taking Turns: 20 ms Cycle";
 
     this.host.innerHTML = `
       <div class="doc-dsp-card">
@@ -140,24 +143,23 @@ export class RadioScheduleChart {
             </span>
             <span class="doc-dsp-title"></span>
           </div>
-          <div class="doc-dsp-readout" data-radio-readout>Hover over any block to see when the radio senses drones vs. sends data</div>
+          <div class="doc-dsp-readout doc-radio-readout" data-radio-readout>Hover timeline to inspect</div>
         </div>
-        <div class="doc-dsp-toolbar">
-          <div class="doc-dsp-series-list" role="group" aria-label="Highlight radio activity">
-            <button type="button" class="doc-dsp-chip is-active" data-radio-filter="sense" aria-pressed="false">
-              <span class="doc-dsp-swatch is-zp"></span><span>5.8 GHz Drone Sensing</span>
-            </button>
-            <button type="button" class="doc-dsp-chip is-active" data-radio-filter="spokes" aria-pressed="false">
-              <span class="doc-dsp-swatch is-med"></span><span>2.4 GHz Spoke Splits</span>
-            </button>
-            <button type="button" class="doc-dsp-chip is-active" data-radio-filter="app" aria-pressed="false">
-              <span class="doc-dsp-swatch is-slap"></span><span>2.4 GHz Send to App</span>
-            </button>
+        <div class="doc-dsp-toolbar doc-radio-toolbar">
+          <div class="doc-radio-mode-tabs" role="group" aria-label="Connection mode view">
+            <button type="button" class="doc-radio-mode-tab is-active" data-radio-mode="both" aria-pressed="true">Both</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="wifi" aria-pressed="false">Wi-Fi</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="ble" aria-pressed="false">Bluetooth</button>
+          </div>
+          <div class="doc-radio-legend" aria-label="Radio activity legend">
+            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-zp"></span><span>5.8 GHz Sensing</span></span>
+            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-med"></span><span>2.4 GHz Spokes</span></span>
+            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>2.4 GHz App</span></span>
           </div>
         </div>
         <div class="doc-radio-stage">
           <div class="doc-radio-grid">
-            <div class="doc-radio-row-head is-Axis"></div>
+            <div class="doc-radio-axis-spacer"></div>
             <div class="doc-radio-axis">
               <span>0 ms</span>
               <span>5 ms</span>
@@ -166,10 +168,17 @@ export class RadioScheduleChart {
               <span>20 ms</span>
             </div>
 
-            <div class="doc-radio-row-head">
-              <div class="doc-radio-mode-name">Wi-Fi Hub</div>
-              <div class="doc-radio-mode-rate is-fast">100 Hz · 2 checks</div>
+            <div class="doc-radio-heads">
+              <div class="doc-radio-row-head" data-radio-head="wifi">
+                <div class="doc-radio-mode-name">Wi-Fi</div>
+                <div class="doc-radio-mode-rate">100 Hz · 2 checks</div>
+              </div>
+              <div class="doc-radio-row-head" data-radio-head="ble">
+                <div class="doc-radio-mode-name">Bluetooth</div>
+                <div class="doc-radio-mode-rate">50 Hz · 1 check</div>
+              </div>
             </div>
+
             <div class="doc-radio-track-host" data-radio-tracks>
               <div class="doc-radio-track" data-radio-lane="wifi">
                 ${this.renderSegments("wifi", WIFI_HUB_SEGMENTS)}
@@ -179,23 +188,19 @@ export class RadioScheduleChart {
               </div>
               <div class="doc-radio-cursor" data-radio-cursor hidden></div>
             </div>
-            <div class="doc-radio-row-head is-second">
-              <div class="doc-radio-mode-name">Bluetooth Hub</div>
-              <div class="doc-radio-mode-rate">50 Hz · 1 check</div>
-            </div>
           </div>
         </div>
-        <div class="doc-dsp-stats doc-radio-stats">
-          <div class="doc-dsp-stat-box">
+        <div class="doc-dsp-stats doc-radio-stats" data-radio-stats>
+          <div class="doc-dsp-stat-box" data-radio-stat="wifi">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label is-zp">Wi-Fi Hub (100 Hz)</span>
+              <span class="doc-dsp-stat-label">Wi-Fi (100 Hz)</span>
               <span class="doc-dsp-stat-badge" data-radio-wifi-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-radio-wifi-desc></div>
           </div>
-          <div class="doc-dsp-stat-box">
+          <div class="doc-dsp-stat-box" data-radio-stat="ble">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label is-slap">Bluetooth Hub (50 Hz)</span>
+              <span class="doc-dsp-stat-label">Bluetooth (50 Hz)</span>
               <span class="doc-dsp-stat-badge" data-radio-ble-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-radio-ble-desc></div>
@@ -208,8 +213,11 @@ export class RadioScheduleChart {
     this.readoutEl = this.host.querySelector<HTMLElement>("[data-radio-readout]")!;
     this.stageInnerEl = this.host.querySelector<HTMLElement>("[data-radio-tracks]")!;
     this.cursorEl = this.host.querySelector<HTMLElement>("[data-radio-cursor]")!;
+    this.statsWrapEl = this.host.querySelector<HTMLElement>("[data-radio-stats]")!;
+    this.wifiStatEl = this.host.querySelector<HTMLElement>('[data-radio-stat="wifi"]')!;
     this.wifiBadgeEl = this.host.querySelector<HTMLElement>("[data-radio-wifi-badge]")!;
     this.wifiDescEl = this.host.querySelector<HTMLElement>("[data-radio-wifi-desc]")!;
+    this.bleStatEl = this.host.querySelector<HTMLElement>('[data-radio-stat="ble"]')!;
     this.bleBadgeEl = this.host.querySelector<HTMLElement>("[data-radio-ble-badge]")!;
     this.bleDescEl = this.host.querySelector<HTMLElement>("[data-radio-ble-desc]")!;
 
@@ -226,11 +234,11 @@ export class RadioScheduleChart {
           ? `<span class="doc-radio-seg-title">${s.shortLabel}</span><span class="doc-radio-seg-dur">${dur} ms</span>`
           : "";
         return `<div
-          class="doc-radio-seg is-${s.kind}"
+          class="doc-radio-seg"
           style="width:${widthPct.toFixed(3)}%"
           data-radio-seg="${lane}:${idx}"
           data-radio-kind="${s.kind}"
-        >${labelHtml}</div>`;
+        ><div class="doc-radio-seg-pill is-${s.kind}">${labelHtml}</div></div>`;
       })
       .join("");
   }
@@ -255,22 +263,35 @@ export class RadioScheduleChart {
       this.syncView();
     });
 
-    this.host.querySelectorAll<HTMLButtonElement>("[data-radio-filter]").forEach((btn) => {
+    this.host.querySelectorAll<HTMLButtonElement>("[data-radio-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const kind = btn.dataset.radioFilter as RadioPhaseKind;
-        this.activeFilter = this.activeFilter === kind ? null : kind;
+        const mode = (btn.dataset.radioMode as RadioLaneFilter) || "both";
+        if (this.laneFilter === mode) return;
+        this.laneFilter = mode;
         this.syncView();
       });
     });
   }
 
   private syncView(): void {
-    this.host.querySelectorAll<HTMLButtonElement>("[data-radio-filter]").forEach((btn) => {
-      const kind = btn.dataset.radioFilter as RadioPhaseKind;
-      const active = this.activeFilter === null || this.activeFilter === kind;
+    const showWifi = this.laneFilter === "both" || this.laneFilter === "wifi";
+    const showBle = this.laneFilter === "both" || this.laneFilter === "ble";
+
+    this.host.querySelectorAll<HTMLButtonElement>("[data-radio-mode]").forEach((btn) => {
+      const active = btn.dataset.radioMode === this.laneFilter;
       btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", this.activeFilter === kind ? "true" : "false");
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
+
+    this.host.querySelectorAll<HTMLElement>('[data-radio-head="wifi"], [data-radio-lane="wifi"]').forEach((el) => {
+      el.hidden = !showWifi;
+    });
+    this.host.querySelectorAll<HTMLElement>('[data-radio-head="ble"], [data-radio-lane="ble"]').forEach((el) => {
+      el.hidden = !showBle;
+    });
+    this.wifiStatEl.hidden = !showWifi;
+    this.bleStatEl.hidden = !showBle;
+    this.statsWrapEl.classList.toggle("is-single", !showWifi || !showBle);
 
     const wifiSeg = this.hoverMs !== null ? segmentAt(WIFI_HUB_SEGMENTS, this.hoverMs) : null;
     const bleSeg = this.hoverMs !== null ? segmentAt(BLE_HUB_SEGMENTS, this.hoverMs) : null;
@@ -279,24 +300,23 @@ export class RadioScheduleChart {
       const [lane, rawIdx] = (el.dataset.radioSeg || "").split(":");
       const idx = Number(rawIdx);
       const seg = lane === "wifi" ? WIFI_HUB_SEGMENTS[idx] : BLE_HUB_SEGMENTS[idx];
-      const isHovered = (lane === "wifi" && seg === wifiSeg) || (lane === "ble" && seg === bleSeg);
-      const isDimmed = this.activeFilter !== null && seg.kind !== this.activeFilter;
+      const isHovered =
+        (lane === "wifi" && showWifi && seg === wifiSeg) ||
+        (lane === "ble" && showBle && seg === bleSeg);
       el.classList.toggle("is-hovered", Boolean(isHovered));
-      el.classList.toggle("is-dimmed", isDimmed);
     });
 
     if (this.hoverMs === null || !wifiSeg || !bleSeg) {
       this.cursorEl.hidden = true;
-      this.readoutEl.textContent =
-        "Hover over any block to see when the radio senses drones vs. sends data";
+      this.readoutEl.textContent = "Hover timeline to inspect";
       this.wifiBadgeEl.textContent = "14.0 ms / 20 ms sensing";
       this.wifiBadgeEl.dataset.tone = "ok";
       this.wifiDescEl.textContent =
-        "Checks 5.8 GHz drones twice every 20 ms (100 Hz) and sends a quick 2 ms Wi-Fi burst to the app.";
+        "Checks 5.8 GHz drones twice every 20 ms (100 Hz), shares the 3 ms Spoke window, and sends a 2 ms Wi-Fi burst.";
       this.bleBadgeEl.textContent = "7.0 ms / 20 ms sensing";
       this.bleBadgeEl.dataset.tone = "";
       this.bleDescEl.textContent =
-        "Checks 5.8 GHz drones once every 20 ms (50 Hz), then listens on 2.4 GHz for 8.5 ms to catch phone Bluetooth polls.";
+        "Checks 5.8 GHz drones once every 20 ms (50 Hz), shares the 3 ms Spoke window, and listens 8.5 ms for Bluetooth.";
       return;
     }
 
@@ -304,15 +324,14 @@ export class RadioScheduleChart {
     this.cursorEl.hidden = false;
     this.cursorEl.style.left = `${pct.toFixed(2)}%`;
 
-    const tLabel = `${this.hoverMs.toFixed(1)} ms`;
-    this.readoutEl.textContent = `At ${tLabel} · Wi-Fi: ${wifiSeg.bandLabel} · Bluetooth: ${bleSeg.bandLabel}`;
+    this.readoutEl.textContent = `${this.hoverMs.toFixed(1)} ms / 20.0 ms`;
 
     this.wifiBadgeEl.textContent = wifiSeg.bandLabel;
-    this.wifiBadgeEl.dataset.tone = wifiSeg.kind === "sense" ? "ok" : "";
+    this.wifiBadgeEl.dataset.tone = badgeToneForKind(wifiSeg.kind);
     this.wifiDescEl.textContent = wifiSeg.detail;
 
     this.bleBadgeEl.textContent = bleSeg.bandLabel;
-    this.bleBadgeEl.dataset.tone = bleSeg.kind === "sense" ? "ok" : "";
+    this.bleBadgeEl.dataset.tone = badgeToneForKind(bleSeg.kind);
     this.bleDescEl.textContent = bleSeg.detail;
   }
 }

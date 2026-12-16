@@ -16,7 +16,7 @@ function mountDocsDspCharts(): void {
     if (host.dataset.mounted === "1") return;
     host.dataset.mounted = "1";
     new RadioScheduleChart(host, {
-      title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Hub Cycle",
+      title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Cycle",
     });
   });
 }

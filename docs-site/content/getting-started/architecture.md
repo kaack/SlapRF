@@ -87,10 +87,10 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 
 Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot listen to `5.8 GHz` and talk on `2.4 GHz` at the exact same instant, it splits every `20 ms` into short turns:
 
-{{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Hub Cycle" >}}
+{{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
 
-- **Wi-Fi Hub (`100 Hz`)**: The Hub sends its Wi-Fi data in one short `2 ms` burst, leaving time to check `5.8 GHz` drones **twice** every `20 ms` (`100` times per second).
-- **Bluetooth Hub (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the Hub listens on `2.4 GHz` longer to catch them. That leaves time to check `5.8 GHz` drones **once** every `20 ms` (`50` times per second), while wireless Spokes at split gates still sample at `100 Hz`.
+- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst, leaving time to check `5.8 GHz` drones **twice** every `20 ms` (`100` times per second).
+- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time to check `5.8 GHz` drones **once** every `20 ms` (`50` times per second), while wireless Spokes at split gates still sample at `100 Hz`.
 - **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
 
 > [!TIP]
