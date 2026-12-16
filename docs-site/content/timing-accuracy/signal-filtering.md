@@ -24,11 +24,11 @@ During each `7 ms` `5.8 GHz` sensing window, the `ESP32-C5` timer captures thous
 2. **`80 MS/s` I/Q capture and DFT band-power filter**: Each visit captures `256` to `1,024` raw `80 MS/s` I/Q samples directly into SRAM and runs a Hann-windowed `~10 MHz` DFT to measure in-band video power while rejecting adjacent channels.
 3. **Outlier trim and `1-byte` (`0.5 dB`) packing**: The timer sorts the `5 to 6` sub-pass readings on-chip, drops the highest and lowest outliers (filtering out PLL hop spikes or video sync dips), averages the middle readings, and encodes each pilot's power in **`1 byte` (`0.5 dB` steps)**. Up to `6` sweeps ride together in one `62-byte` `20 ms` wireless packet so link airtime stays low without losing timing resolution.
 
-| Active Pilots on Track | Raw `80 MS/s` Samples / Visit | Visits per `7 ms` Sweep | Raw RF Samples / Pilot / Sweep | Packed Size Sent to App |
-| :--- | :--- | :--- | :--- | :--- |
-| `1` pilot | `1,024` I/Q samples | `5-6` passes | `5,120-6,144` raw samples | `1 byte` (`0.5 dB` step) |
-| `2-4` pilots (standard heat) | `512` I/Q samples | `5` passes | `2,560` raw samples | `1 byte` (`0.5 dB` step) |
-| `5-8` pilots | `256` I/Q samples | `5` passes | `1,280` raw samples | `1 byte` (`0.5 dB` step) |
+| Pilots | Samples / Visit | Visits / `7 ms` | Total Samples / Pilot |
+| :---: | :---: | :---: | :---: |
+| `1` | `1,024` | `5 to 6` | `5,120 to 6,144` |
+| `2 to 4` | `512` | `5` | `2,560` |
+| `5 to 8` | `256` | `5` | `1,280` |
 
 ## How the App Finds the Exact Crossing Time
 
