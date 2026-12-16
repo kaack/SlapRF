@@ -16,13 +16,13 @@ Switch between those three flight conditions below, turn individual steps on or 
 
 ## On-Chip Oversampling (Inside Each `7 ms` Sweep)
 
-`100 Hz` (every `10 ms` on USB, Wi-Fi, PoE, and Spokes) and `50 Hz` (every `20 ms` on a Bluetooth Hub) are the **report rates** streamed to the SlapRF app, not single-point measurements.
+Every timer sends one compact packet to the SlapRF app every `20 ms`. Inside each `20 ms` cycle, USB, Wi-Fi, PoE, and Spoke timers run **two** `7 ms` sweeps (`100 Hz`, or `100` measurements per second) and send both sweeps together in that `20 ms` packet, while a Bluetooth Hub runs **one** `7 ms` sweep (`50 Hz`, or `50` measurements per second).
 
-During each `7 ms` `5.8 GHz` sensing window, the `ESP32-C5` timer captures thousands of raw radio samples on-chip and packs them before transmission:
+Even a single `7 ms` sweep is far more than one instant reading. During each `7 ms` `5.8 GHz` window, the `ESP32-C5` hops across active channels as fast as its analog tuner allows and filters each visit on-chip:
 
-1. **`5 to 6` ping-pong visits per channel**: The radio hops across active pilot frequencies in `~68 us` steps, visiting every active channel `5 to 6` times across the `7 ms` window (`~500 Hz` sub-pass rate) so brief digital VTX bursts and analog video lines are sampled repeatedly.
-2. **`80 MS/s` I/Q capture and DFT band-power filter**: Each visit captures `256` to `1,024` raw `80 MS/s` I/Q samples directly into SRAM and runs a Hann-windowed `~10 MHz` DFT to measure in-band video power while rejecting adjacent channels.
-3. **Outlier trim and `1-byte` (`0.5 dB`) packing**: The timer sorts the `5 to 6` sub-pass readings on-chip, drops the highest and lowest outliers (filtering out PLL hop spikes or video sync dips), averages the middle readings, and encodes each pilot's power in **`1 byte` (`0.5 dB` steps)**. Up to `6` sweeps ride together in one `62-byte` `20 ms` wireless packet so link airtime stays low without losing timing resolution.
+1. **`5 to 6` visits spread across the `7 ms` window**: Retuning the analog `5.8 GHz` synthesizer from one pilot's frequency to the next takes `~68 us`. Across an active heat, the radio sweeps back and forth `5 to 6` times per `7 ms` window (spaced at least `0.8 ms` apart) so brief digital VTX packet bursts are caught across the whole window.
+2. **Short `3.2 to 12.8 us` waveform burst per visit**: A single `12.5 ns` ADC sample cannot distinguish your pilot from another quad transmitting on an adjacent Raceband channel `37 MHz` away. Once tuned, each visit captures a contiguous `256` to `1,024`-sample (`3.2` to `12.8 us`) `80 MS/s` waveform slice and runs an on-chip frequency filter (DFT) that isolates only that pilot's `~10 MHz` video signal.
+3. **Outlier trim and `1-byte` (`0.5 dB`) packing**: The timer sorts the `5 to 6` visit readings on-chip, drops the highest and lowest outliers (removing hop transients or video sync dips), averages the middle visits, and packs each pilot's power into **`1 byte` (`0.5 dB` steps)**. Up to `6` sweeps ride together in one `62-byte` `20 ms` wireless packet so link airtime stays low without losing timing accuracy.
 
 | Pilots | Samples / Visit | Visits / `7 ms` | Total Samples / Pilot |
 | :---: | :---: | :---: | :---: |

@@ -89,15 +89,15 @@ Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and
 
 {{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
 
-- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst, leaving time to check `5.8 GHz` drones **twice** every `20 ms` (`100` reports per second).
-- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time to check `5.8 GHz` drones **once** every `20 ms` (`50` reports per second), while wireless Spokes at split gates still report at `100 Hz`.
+- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst every `20 ms`, leaving time to run **two** `7 ms` `5.8 GHz` sweeps in each `20 ms` cycle (`100` sweeps per second, both packed into that single `20 ms` packet).
+- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time for **one** `7 ms` `5.8 GHz` sweep in each `20 ms` cycle (`50` sweeps per second), while wireless Spokes at split gates still run two sweeps per `20 ms` (`100 Hz`).
 - **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
 
-#### What Happens Inside Each `7 ms` Sensing Block
+#### What Happens Inside Each `7 ms` Sweep
 
-`50 Hz` and `100 Hz` describe how often finished readings are sent back to the SlapRF app, **not** single instant snapshots:
+Each `7 ms` sweep produces one `0.5 dB` reading per pilot, but on-chip it combines thousands of raw RF samples rather than a single instant snapshot:
 
-1. **Multi-pass RF oversampling (`1,280` to `6,144` raw samples per pilot)**: Inside a single `7 ms` sensing block, the `ESP32-C5` sweeps back and forth across active pilot channels **`5 to 6` times**. Each visit captures `256` to `1,024` raw `80 MS/s` I/Q radio samples and measures in-band video power with an on-chip DFT filter, catching brief digital VTX packet bursts.
+1. **Multi-pass RF oversampling (`5 to 6` visits per `7 ms`)**: Retuning between pilot channels takes `~68 us`, allowing `5 to 6` ping-pong visits across the `7 ms` block. On each visit, the `ESP32-C5` captures a `3.2 to 12.8 us` (`256` to `1,024`-sample) `80 MS/s` waveform burst so its on-chip frequency filter can isolate that pilot's VTX from neighboring channels.
 2. **On-chip outlier trimming and `1-byte` packing**: Before sending anything over the air, the timer discards the highest and lowest sub-pass readings on-chip, averages the clean middle readings into **`1 byte` (`0.5 dB` resolution)** per pilot, and packs them into one compact `20 ms` frame. That keeps wireless traffic tiny while preserving gate-crossing precision (see [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering/)).
 
 > [!TIP]
