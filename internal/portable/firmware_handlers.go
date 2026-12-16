@@ -166,8 +166,9 @@ type firmwareFlashRequest struct {
 	Fingerprint     string   `json:"fingerprint,omitempty"`
 	AntennaMode     string   `json:"antennaMode,omitempty"` // "onboard" | "ceramic" | "external"
 	HubGroup        int      `json:"hubGroup,omitempty"`    // 1..3
-	WifiSsid        string   `json:"wifiSsid,omitempty"`    // optional custom SoftAP SSID (1..32 chars) for Wi-Fi Hub AP
-	WifiPass        string   `json:"wifiPass,omitempty"`    // optional WPA2-PSK password (8..39 chars) for Wi-Fi Hub AP
+	WifiMode        string   `json:"wifiMode,omitempty"`    // "ap" (Create Hotspot, default) or "sta" (Join Wi-Fi Network)
+	WifiSsid        string   `json:"wifiSsid,omitempty"`    // optional SoftAP SSID or required STA SSID (1..32 chars)
+	WifiPass        string   `json:"wifiPass,omitempty"`    // optional WPA2-PSK password (8..39 chars) for Wi-Fi Hub
 	FrequenciesMHz  []uint16 `json:"frequenciesMHz,omitempty"`
 }
 

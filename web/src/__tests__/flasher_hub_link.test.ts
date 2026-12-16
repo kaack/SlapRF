@@ -1277,8 +1277,26 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       });
       const parsedSec = parseSlaprfConfigBlock(secured.bytes)!;
       expect(parsedSec.role).toBe("hub");
+      expect(parsedSec.wifiMode).toBe("ap");
       expect(parsedSec.wifiSsid).toBe("ClubTrack-H1");
       expect(parsedSec.wifiPass).toBe("raceband58");
+
+      const sta = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        hubLink: "wifi",
+        wifiMode: "sta",
+        wifiSsid: "ClubRouter-2G",
+        wifiPass: "trackpass99",
+      });
+      const parsedSta = parseSlaprfConfigBlock(sta.bytes)!;
+      expect(parsedSta.wifiMode).toBe("sta");
+      expect(parsedSta.wifiSsid).toBe("ClubRouter-2G");
+      expect(parsedSta.wifiPass).toBe("trackpass99");
+
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi", wifiMode: "sta", wifiSsid: "" })
+      ).rejects.toThrow(/Network ID/);
 
       const openAp = await buildOrPatchFirmwareBin({
         role: "hub",

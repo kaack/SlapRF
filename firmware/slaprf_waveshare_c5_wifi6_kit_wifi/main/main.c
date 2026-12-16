@@ -619,7 +619,16 @@ void app_main(void) {
     for (int i = 0; i < 39 && g_flash_cfg.wifi_pass[i]; i++) pass[i] = g_flash_cfg.wifi_pass[i];
 
     slaprf_set_is_hub(true);
-    slaprf_init_2g4_radio_ap(channel, TX_POWER_QDBM, ssid, pass, subnet);
+    const bool sta_mode = (g_flash_cfg.wifi_mode == 1 && g_flash_cfg.wifi_ssid[0] != 0);
+    if (sta_mode) {
+        slaprf_init_2g4_radio_sta(TX_POWER_QDBM, ssid, pass, 6000);
+        const uint8_t active_ch = slaprf_wifi_current_channel();
+        if (active_ch > 0) {
+            channel = active_ch;
+        }
+    } else {
+        slaprf_init_2g4_radio_ap(channel, TX_POWER_QDBM, ssid, pass, subnet);
+    }
     slaprf_apply_link_settings(LINK_TX_RATE, TX_POWER_QDBM);
     if (!slaprf_rf58_init()) {
         ESP_LOGE(TAG, "5.8 GHz capture engine failed its boot check; readings will be the noise floor");

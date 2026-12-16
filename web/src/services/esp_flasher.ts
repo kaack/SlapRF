@@ -58,6 +58,8 @@ export interface TimerReadout {
   antennaMode?: AntennaMode;
   /** Parent Hub group stamped in SLAPRF02 byte [132] (1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11). */
   hubGroup?: HubGroup;
+  /** Wi-Fi Hub operating mode stamped in SLAPRF02 byte [13] ("ap" = 0 Create Hotspot, "sta" = 1 Join Wi-Fi Network). */
+  wifiMode?: "ap" | "sta";
   /** Optional SoftAP SSID stamped in SLAPRF02 bytes [34..66] (Wi-Fi Hub only; blank uses `SlapRF-H1-<FP>`). */
   wifiSsid?: string;
   /** Optional WPA2-PSK SoftAP password stamped in SLAPRF02 bytes [67..106] (Wi-Fi Hub only). */
@@ -636,6 +638,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   board?: TimerBoard;
   antennaMode?: AntennaMode;
   hubGroup?: HubGroup;
+  wifiMode?: "ap" | "sta";
   wifiSsid?: string;
   wifiPass?: string;
 }): Promise<{ bytes: Uint8Array; filename: string }> {
@@ -691,11 +694,15 @@ export async function buildOrPatchFirmwareBin(opts: {
   block[OFF_VERSION + 2] = pat;
   block[OFF_ROLE] = roleCode;
   block[OFF_RESERVED] = 0;
-  block[OFF_WIFI_MODE] = 0; // SoftAP uses custom wifi_ssid when non-empty, else auto `SlapRF-H1-<FP>`
+  const wifiSta = wifi && opts.wifiMode === "sta";
+  block[OFF_WIFI_MODE] = wifiSta ? 1 : 0; // 0 = SoftAP hotspot, 1 = Join existing 2.4 GHz Wi-Fi network (STA)
   bv.setUint32(OFF_FINGERPRINT, parseInt(fingerprint, 16) >>> 0, true);
   for (let i = 0; i < 8; i++) bv.setUint16(OFF_FREQS + i * 2, freqs[i], true);
-  if (wifi && opts.wifiSsid) {
-    const cleanSsid = opts.wifiSsid.trim();
+  if (wifi) {
+    const cleanSsid = (opts.wifiSsid ?? "").trim();
+    if (wifiSta && !cleanSsid) {
+      throw new Error("Enter the 2.4 GHz Wi-Fi Network ID to join.");
+    }
     if (cleanSsid) {
       const ssidBytes = enc.encode(cleanSsid);
       if (ssidBytes.length > MAX_WIFI_SSID_BYTES) {
@@ -766,6 +773,7 @@ export function parseSlaprfConfigBlock(bytes: Uint8Array): TimerReadout | null {
     fingerprint: view.getUint32(OFF_FINGERPRINT, true).toString(16).toUpperCase().padStart(8, "0"),
     antennaMode: block[OFF_ANTENNA] === 1 ? "external" : "ceramic",
     hubGroup: normalizeHubGroup(block[OFF_HUB_GROUP], role, timerLabel),
+    wifiMode: block[OFF_WIFI_MODE] === 1 ? "sta" : "ap",
     ...(wifiSsid ? { wifiSsid } : {}),
     ...(wifiPass ? { wifiPass } : {}),
   };

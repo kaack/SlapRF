@@ -4,6 +4,7 @@
  */
 #include "slaprf_radio.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "driver/usb_serial_jtag.h"
@@ -435,7 +436,147 @@ void slaprf_init_2g4_radio_ap(uint8_t channel, uint8_t tx_power_qdbm, const char
              pass_len >= 8 ? "WPA2" : "open", tx_power_qdbm);
 }
 
+static bool s_sta_mode;
+static volatile bool s_sta_connected;
+static volatile bool s_sta_got_ip;
+static volatile uint8_t s_sta_channel;
+static char s_sta_ip[16];
+static esp_netif_t *s_sta_netif;
+
+static void sta_wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data) {
+    (void)arg;
+    if (base == WIFI_EVENT) {
+        if (id == WIFI_EVENT_STA_START) {
+            esp_wifi_connect();
+        } else if (id == WIFI_EVENT_STA_CONNECTED) {
+            const wifi_event_sta_connected_t *ev = (const wifi_event_sta_connected_t *)data;
+            s_sta_connected = true;
+            if (ev) {
+                s_sta_channel = ev->channel;
+            }
+            ESP_LOGW(TAG, "Wi-Fi Hub STA connected (ch %u)", (unsigned)s_sta_channel);
+        } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
+            const wifi_event_sta_disconnected_t *ev = (const wifi_event_sta_disconnected_t *)data;
+            s_sta_connected = false;
+            s_sta_got_ip = false;
+            s_sta_ip[0] = '\0';
+            s_sta_channel = 0;
+            ESP_LOGW(TAG, "Wi-Fi Hub STA disconnected (reason %u); reconnecting",
+                     ev ? (unsigned)ev->reason : 0U);
+            esp_wifi_connect();
+        }
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        const ip_event_got_ip_t *ev = (const ip_event_got_ip_t *)data;
+        if (ev) {
+            snprintf(s_sta_ip, sizeof(s_sta_ip), IPSTR, IP2STR(&ev->ip_info.ip));
+        }
+        s_sta_got_ip = true;
+        ESP_LOGW(TAG, "Wi-Fi Hub STA got IP %s (ch %u)", s_sta_ip, (unsigned)slaprf_wifi_current_channel());
+    }
+}
+
+void slaprf_init_2g4_radio_sta(uint8_t tx_power_qdbm, const char *ssid, const char *pass, uint32_t wait_ms) {
+    s_sta_mode = true;
+    s_sta_connected = false;
+    s_sta_got_ip = false;
+    s_sta_channel = 0;
+    s_sta_ip[0] = '\0';
+
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    s_rx_queue = xQueueCreate(RX_QUEUE_DEPTH, sizeof(rx_item_t));
+    s_sta_netif = esp_netif_create_default_wifi_sta();
+
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &sta_wifi_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &sta_wifi_event_handler, NULL));
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+
+    wifi_config_t sta = {0};
+    const size_t ssid_len = ssid ? strnlen(ssid, sizeof(sta.sta.ssid) - 1) : 0;
+    memcpy(sta.sta.ssid, ssid, ssid_len);
+    const size_t pass_len = pass ? strnlen(pass, sizeof(sta.sta.password) - 1) : 0;
+    if (pass_len >= 8) {
+        memcpy(sta.sta.password, pass, pass_len);
+        sta.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+    } else {
+        sta.sta.threshold.authmode = WIFI_AUTH_OPEN;
+    }
+    sta.sta.pmf_cfg.capable = true;
+    sta.sta.pmf_cfg.required = false;
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
+
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+#if SOC_WIFI_SUPPORT_5G
+    // Force 2.4 GHz only so dual-band SSIDs never roam onto 5 GHz (avoids Raceband self-interference
+    // and keeps 2.4 GHz ESP-NOW Spokes compatible).
+    ESP_ERROR_CHECK(esp_wifi_set_band_mode(WIFI_BAND_MODE_2G_ONLY));
+#endif
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power((int8_t)tx_power_qdbm));
+
+    // Give the initial 4-way WPA2 handshake + DHCP a clean window before 5.8 GHz sweeps begin.
+    const int64_t deadline_us = esp_timer_get_time() + (int64_t)wait_ms * 1000LL;
+    while (!s_sta_got_ip && esp_timer_get_time() < deadline_us) {
+        slaprf_diag_service();
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    ESP_ERROR_CHECK(esp_now_init());
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(espnow_recv_cb));
+    esp_now_peer_info_t peer = {0};
+    memcpy(peer.peer_addr, BROADCAST_MAC, ESP_NOW_ETH_ALEN);
+    peer.channel = 0; // Track the STA's active 2.4 GHz router channel automatically
+    peer.ifidx = WIFI_IF_STA;
+    peer.encrypt = false;
+    ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+
+    ESP_LOGW(TAG, "Wi-Fi Hub STA \"%s\" %s: ip=%s, ch=%u, %s, %d qdBm",
+             ssid ? ssid : "", s_sta_got_ip ? "ready" : "connecting",
+             s_sta_ip[0] ? s_sta_ip : "0.0.0.0", (unsigned)slaprf_wifi_current_channel(),
+             pass_len >= 8 ? "WPA2" : "open", tx_power_qdbm);
+}
+
+bool slaprf_wifi_is_sta_mode(void) {
+    return s_sta_mode;
+}
+
+bool slaprf_wifi_get_ip_str(char *out, size_t cap) {
+    if (!out || cap == 0) return false;
+    if (!s_sta_mode) {
+        out[0] = '\0';
+        return false;
+    }
+    if (s_sta_ip[0] == '\0') {
+        snprintf(out, cap, "0.0.0.0");
+        return false;
+    }
+    snprintf(out, cap, "%s", s_sta_ip);
+    return true;
+}
+
+uint8_t slaprf_wifi_current_channel(void) {
+    uint8_t primary = 0;
+    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
+    if (esp_wifi_get_channel(&primary, &second) == ESP_OK && primary > 0) {
+        return primary;
+    }
+    return s_sta_channel;
+}
+
 int slaprf_ap_station_count(void) {
+    if (s_sta_mode) {
+        return s_sta_connected ? 1 : 0;
+    }
     wifi_sta_list_t list = {0};
     if (esp_wifi_ap_get_sta_list(&list) != ESP_OK) {
         return 0;
@@ -444,6 +585,14 @@ int slaprf_ap_station_count(void) {
 }
 
 int slaprf_ap_station_rssi(void) {
+    if (s_sta_mode) {
+        if (!s_sta_connected) return 0;
+        wifi_ap_record_t ap_info = {0};
+        if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+            return ap_info.rssi;
+        }
+        return 0;
+    }
     wifi_sta_list_t list = {0};
     if (esp_wifi_ap_get_sta_list(&list) != ESP_OK || list.num == 0) {
         return 0;

@@ -1903,7 +1903,8 @@ export class ApiClient {
     board: TimerBoard = "xiao_c5",
     antennaMode: AntennaMode = "ceramic",
     wifiPass?: string,
-    wifiSsid?: string
+    wifiSsid?: string,
+    wifiMode?: "ap" | "sta"
   ): Promise<{ bytes: Uint8Array; sha256: string; filename: string }> {
     const enabledFreqs = this.store.enabledPilots.map((p) => p.frequencyMhz).filter((f) => f > 0);
     const freqs =
@@ -1918,6 +1919,7 @@ export class ApiClient {
       hubLink,
       board,
       antennaMode,
+      wifiMode,
       wifiSsid,
       wifiPass,
     });

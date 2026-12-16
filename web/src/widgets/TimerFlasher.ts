@@ -136,7 +136,9 @@ export class TimerFlasher extends Component {
   private antennaMode: AntennaMode = loadStoredAntenna();
   /** Hub connection choice (persisted). Spokes always flash universal Spoke firmware. */
   private hubLink: HubLink = loadStoredHubLink();
-  /** Pre-filled editable SoftAP Wi-Fi Network ID for Wi-Fi Hubs (max 32 UTF-8 bytes; blank = auto `SlapRF-H1-<FP>`). */
+  /** Wi-Fi Hub mode: "ap" (Create Hotspot, default) or "sta" (Join existing 2.4 GHz Wi-Fi Network). */
+  private wifiMode: "ap" | "sta" = "ap";
+  /** Pre-filled editable Wi-Fi Network ID (AP default "SlapRF-H1"; STA requires the 2.4 GHz router SSID). */
   private wifiSsid = "SlapRF-H1";
   /** Optional WPA2-PSK SoftAP password for Wi-Fi Hubs (8–39 UTF-8 bytes; empty = Open AP). */
   private wifiPass = "";
@@ -289,6 +291,25 @@ export class TimerFlasher extends Component {
         if (nextAnt !== this.antennaMode) {
           this.antennaMode = nextAnt;
           storeAntennaMode(nextAnt);
+          this.errorMsg = null;
+          this.lastSuccessMsg = null;
+          this.slideDir = "none";
+          this.render();
+        }
+        return;
+      }
+
+      const pickWifiMode = t.closest<HTMLButtonElement>("[data-wifi-mode]");
+      if (pickWifiMode) {
+        if (pickWifiMode.disabled) return;
+        const nextMode: "ap" | "sta" = pickWifiMode.dataset.wifiMode === "sta" ? "sta" : "ap";
+        if (nextMode !== this.wifiMode) {
+          this.wifiMode = nextMode;
+          if (nextMode === "sta" && this.wifiSsid.trim() === "SlapRF-H1") {
+            this.wifiSsid = "";
+          } else if (nextMode === "ap" && this.wifiSsid.trim() === "") {
+            this.wifiSsid = "SlapRF-H1";
+          }
           this.errorMsg = null;
           this.lastSuccessMsg = null;
           this.slideDir = "none";
@@ -606,9 +627,11 @@ export class TimerFlasher extends Component {
     return this.suggestSpokeLabel();
   }
 
-  private validateWifiSsid(ssid: string): string | null {
+  private validateWifiSsid(ssid: string, mode: "ap" | "sta" = this.wifiMode): string | null {
     const clean = ssid.trim();
-    if (!clean) return null;
+    if (!clean) {
+      return mode === "sta" ? "Enter the 2.4 GHz Wi-Fi Network ID to join." : null;
+    }
     if (new TextEncoder().encode(clean).length > 32) {
       return "Wi-Fi Network ID must be 32 characters or fewer.";
     }
@@ -1037,6 +1060,9 @@ export class TimerFlasher extends Component {
       this.antennaMode = readAnt;
       storeAntennaMode(readAnt);
     }
+    if (info.role === "hub" && (info.wifiMode === "ap" || info.wifiMode === "sta")) {
+      this.wifiMode = info.wifiMode;
+    }
     if (info.role === "hub" && typeof info.wifiSsid === "string" && info.wifiSsid.trim()) {
       this.wifiSsid = info.wifiSsid.trim();
     }
@@ -1131,6 +1157,7 @@ export class TimerFlasher extends Component {
     keepFingerprint?: boolean;
     fingerprint?: string;
     antennaMode?: string;
+    wifiMode?: string;
     wifiSsid?: string;
     wifiPass?: string;
   }): Promise<Record<string, unknown>> {
@@ -1233,10 +1260,16 @@ export class TimerFlasher extends Component {
       this.antennaMode = explicitAnt;
       storeAntennaMode(explicitAnt);
     }
+    const rawWifiMode = (params.wifiMode || "").trim().toLowerCase();
+    const remoteWifiMode: "ap" | "sta" =
+      rawWifiMode === "sta" || rawWifiMode === "station" || rawWifiMode === "join" ? "sta" : "ap";
     const remoteWifiSsid = nextRole === "hub" && nextLink === "wifi" ? (params.wifiSsid ?? "").trim() : "";
-    const ssidErr = this.validateWifiSsid(remoteWifiSsid);
+    const ssidErr = nextRole === "hub" && nextLink === "wifi" ? this.validateWifiSsid(remoteWifiSsid, remoteWifiMode) : null;
     if (ssidErr) {
       throw new Error(ssidErr);
+    }
+    if (params.wifiMode !== undefined) {
+      this.wifiMode = remoteWifiMode;
     }
     if (params.wifiSsid !== undefined) {
       this.wifiSsid = remoteWifiSsid;
@@ -1331,7 +1364,8 @@ export class TimerFlasher extends Component {
                   targetBoard,
                   targetAnt,
                   targetLink === "wifi" ? remoteWifiPass || undefined : undefined,
-                  targetLink === "wifi" ? remoteWifiSsid || undefined : undefined
+                  targetLink === "wifi" ? remoteWifiSsid || undefined : undefined,
+                  targetLink === "wifi" ? remoteWifiMode : undefined
                 );
                 return { bytes, boardName: detected.boardName };
               },
@@ -1371,7 +1405,8 @@ export class TimerFlasher extends Component {
                   explicitBoard,
                   explicitAnt ?? this.effectiveAntennaMode,
                   targetLink === "wifi" ? remoteWifiPass || undefined : undefined,
-                  targetLink === "wifi" ? remoteWifiSsid || undefined : undefined
+                  targetLink === "wifi" ? remoteWifiSsid || undefined : undefined,
+                  targetLink === "wifi" ? remoteWifiMode : undefined
                 );
                 return { bytes, boardName: explicitSpec.name };
               },
@@ -1551,7 +1586,8 @@ export class TimerFlasher extends Component {
                 targetBoard,
                 targetAnt,
                 targetLink === "wifi" ? this.wifiPass || undefined : undefined,
-                targetLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined
+                targetLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+                targetLink === "wifi" ? this.wifiMode : undefined
               );
               return { bytes, boardName: detected.boardName };
             },
@@ -1579,7 +1615,8 @@ export class TimerFlasher extends Component {
                 explicitBoard,
                 this.effectiveAntennaMode,
                 resolvedLink === "wifi" ? this.wifiPass || undefined : undefined,
-                resolvedLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined
+                resolvedLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+                resolvedLink === "wifi" ? this.wifiMode : undefined
               );
               return { bytes, boardName: getTimerBoardSpec(explicitBoard).name };
             },
@@ -1645,7 +1682,8 @@ export class TimerFlasher extends Component {
           simBoard,
           simAnt,
           simLink === "wifi" ? this.wifiPass || undefined : undefined,
-          simLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined
+          simLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+          simLink === "wifi" ? this.wifiMode : undefined
         );
         const existingSlot = usbPool.findOwnerOfPort(simPort);
         const portOwner =
@@ -1871,7 +1909,8 @@ export class TimerFlasher extends Component {
         this.resolvedBoard,
         this.effectiveAntennaMode,
         this.effectiveHubLink === "wifi" ? this.wifiPass || undefined : undefined,
-        this.effectiveHubLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined
+        this.effectiveHubLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+        this.effectiveHubLink === "wifi" ? this.wifiMode : undefined
       );
       downloadBinaryFile(filename, "application/octet-stream", bytes);
     } catch (err) {
@@ -2144,11 +2183,40 @@ export class TimerFlasher extends Component {
   }
 
   /**
-   * Wi-Fi SoftAP settings (Wi-Fi Network ID + optional WPA2-PSK Wi-Fi Network Password),
-   * shown only when flashing a Wi-Fi Hub.
+   * Wi-Fi Hub settings: mode toggle (Create Hotspot vs Join Wi-Fi Network) plus
+   * Wi-Fi Network ID and optional WPA2-PSK Wi-Fi Network Password.
    */
   private renderWifiSettingsSection(): string {
+    const isSta = this.wifiMode === "sta";
+    const modeHelper = isSta
+      ? "Hub joins an existing 2.4 GHz router (keeps your device online for AI Assistant and MultiGP)."
+      : "Hub creates its own 2.4 GHz Wi-Fi hotspot (no router needed; works anywhere in the field).";
     return `
+        <div class="flasher-hub-link" data-wifi-mode-choice="1">
+          <div class="flasher-hub-link-text">
+            <strong id="flasher-wifi-mode-label">Wi-Fi mode</strong>
+            <span>${esc(modeHelper)}</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-labelledby="flasher-wifi-mode-label">
+            <button
+              type="button"
+              role="radio"
+              aria-checked="${!isSta}"
+              class="${!isSta ? "is-active" : ""}"
+              data-wifi-mode="ap"
+              ${this.busy ? "disabled" : ""}
+            >Create Hotspot</button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="${isSta}"
+              class="${isSta ? "is-active" : ""}"
+              data-wifi-mode="sta"
+              ${this.busy ? "disabled" : ""}
+            >Join Wi-Fi Network</button>
+          </div>
+        </div>
+
         <div class="flasher-wifi-inputs flasher-two-col" data-wifi-settings-section="1">
           <div class="flasher-field">
             <label class="flasher-field-label" for="flasher-wifi-ssid-input">Wi-Fi Network ID</label>
@@ -2163,11 +2231,15 @@ export class TimerFlasher extends Component {
               autocorrect="off"
               spellcheck="false"
               maxlength="32"
-              placeholder="SlapRF-H1-xxxx (auto)"
+              placeholder="${isSta ? "Your 2.4 GHz Wi-Fi name" : "SlapRF-H1-xxxx (auto)"}"
               value="${esc(this.wifiSsid)}"
               ${this.busy ? "disabled" : ""}
             />
-            <span class="flasher-field-help">Network name broadcast by this Hub (max 32 characters). Leave blank for auto <code class="mono">SlapRF-H1-xxxx</code>.</span>
+            <span class="flasher-field-help">${
+              isSta
+                ? "2.4 GHz Wi-Fi network name to join (required, max 32 characters)."
+                : 'Network name broadcast by this Hub (max 32 characters). Leave blank for auto <code class="mono">SlapRF-H1-xxxx</code>.'
+            }</span>
           </div>
 
           <div class="flasher-field">
@@ -2188,7 +2260,7 @@ export class TimerFlasher extends Component {
                 data-bwignore="true"
                 data-form-type="other"
                 maxlength="39"
-                placeholder="Open network (optional)"
+                placeholder="${isSta ? "Network password (if protected)" : "Open network (optional)"}"
                 value="${esc(this.wifiPass)}"
                 ${this.busy ? "disabled" : ""}
               />
@@ -2201,7 +2273,11 @@ export class TimerFlasher extends Component {
                 ${this.busy ? "disabled" : ""}
               >${this.revealWifiPass ? icons.eyeOff(14) : icons.eye(14)}</button>
             </div>
-            <span class="flasher-field-help">Optional WPA2 password (8–39 characters). Leave blank for an open network.</span>
+            <span class="flasher-field-help">${
+              isSta
+                ? "WPA2 password (8–39 characters). Leave blank if the network is open."
+                : "Optional WPA2 password (8–39 characters). Leave blank for an open network."
+            }</span>
           </div>
         </div>`;
   }
@@ -2503,7 +2579,9 @@ export class TimerFlasher extends Component {
       ? "USB-A ↔ PoE Ethernet (:5480)"
       : isHub
         ? wifiHub
-          ? `${isAndroid ? "Wi-Fi → Phone" : "Wi-Fi → App"} · ${this.wifiPass ? "WPA2" : "Open"}`
+          ? this.wifiMode === "sta"
+            ? `Wi-Fi Network · ${this.wifiSsid.trim() || "2.4 GHz"}`
+            : `${isAndroid ? "Wi-Fi → Phone" : "Wi-Fi → App"} · ${this.wifiPass ? "WPA2" : "Open"}`
           : bleHub
             ? isAndroid ? "Bluetooth → Phone" : "Bluetooth → App"
             : isAndroid ? "USB-C → Phone" : "USB-C → Computer"

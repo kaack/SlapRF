@@ -78,7 +78,23 @@ void slaprf_set_laptop_frame_tap(slaprf_frame_tap_fn fn);
 void slaprf_init_2g4_radio_ap(uint8_t channel, uint8_t tx_power_qdbm, const char *ssid, const char *pass,
                               uint8_t subnet_octet);
 
-/** Wi-Fi Hub: number of associated stations, and the first station's RSSI (0 if none). */
+/**
+ * Wi-Fi Hub (Station mode): join an existing 2.4 GHz Wi-Fi network (WIFI_BAND_MODE_2G_ONLY,
+ * WIFI_PS_NONE, DHCP) and run ESP-NOW on the STA interface. Waits up to `wait_ms` for initial
+ * DHCP lease before returning so the 4-way handshake completes cleanly before 5.8 GHz sweeps start.
+ */
+void slaprf_init_2g4_radio_sta(uint8_t tx_power_qdbm, const char *ssid, const char *pass, uint32_t wait_ms);
+
+/** Wi-Fi Hub: true when running in Station (Join Wi-Fi Network) mode rather than SoftAP mode. */
+bool slaprf_wifi_is_sta_mode(void);
+
+/** Wi-Fi Hub (Station mode): copy current IPv4 address string into `out`; returns true if assigned. */
+bool slaprf_wifi_get_ip_str(char *out, size_t cap);
+
+/** Wi-Fi Hub: active primary 2.4 GHz channel (1..13, or 0 if not yet associated). */
+uint8_t slaprf_wifi_current_channel(void);
+
+/** Wi-Fi Hub: number of associated stations (or 1/0 for AP link in STA mode), and RSSI (0 if none). */
 int slaprf_ap_station_count(void);
 int slaprf_ap_station_rssi(void);
 

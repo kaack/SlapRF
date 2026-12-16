@@ -212,7 +212,8 @@ func (s *Server) registerModernTools() {
 			"fingerprint":     propString("Optional explicit 8-hex-digit fingerprint override"),
 			"antennaMode":     propEnum("RF antenna path on boards with an RF switch ('onboard' or 'external')", "onboard", "external"),
 			"hubGroup":        propInt("Optional multi-Hub ESP-NOW channel group (1 = H1 ch1, 2 = H2 ch6, 3 = H3 ch11)"),
-			"wifiSsid":        propString("Optional custom SoftAP Wi-Fi Network ID (1..32 chars) when flashing a Wi-Fi Hub (leave empty for auto SlapRF-H1-<FP>)"),
+			"wifiMode":        propEnum("Wi-Fi Hub mode when hubLink='wifi': 'ap' (Create Hotspot, default) or 'sta' (Join existing 2.4 GHz Wi-Fi Network)", "ap", "sta"),
+			"wifiSsid":        propString("Wi-Fi Network ID (1..32 chars): optional custom SSID for Hotspot, required 2.4 GHz SSID for Join Wi-Fi Network"),
 			"wifiPass":        propString("Optional WPA2-PSK SoftAP password (8..39 chars) when flashing a Wi-Fi Hub (leave empty for an open AP)"),
 			"bridgeTarget":    propEnum("PoE bridge chip target when action='flash_poe_bridge'", "auto", "p4_poe_bridge", "s3_eth_poe_bridge"),
 			"simTimerId":      propInt("Optional simulated timerId (1..255) when flashing or erasing a simulated SlapRF board in Simulation mode"),
@@ -290,6 +291,9 @@ func (s *Server) registerModernTools() {
 				}
 				if hg := argInt(args, "hubGroup", 0); hg >= 1 && hg <= 3 {
 					body["hubGroup"] = hg
+				}
+				if wm := argStr(args, "wifiMode"); wm != "" {
+					body["wifiMode"] = wm
 				}
 				if ws := argStr(args, "wifiSsid"); ws != "" {
 					body["wifiSsid"] = ws

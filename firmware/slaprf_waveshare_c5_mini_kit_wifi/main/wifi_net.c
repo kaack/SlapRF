@@ -307,6 +307,19 @@ static void exec_and_queue_cmd(uint32_t seq, const char *body) {
     s_cmd_send_pending = true;
 }
 
+static void format_wifi_ip(char *out, size_t cap) {
+    if (slaprf_wifi_is_sta_mode()) {
+        slaprf_wifi_get_ip_str(out, cap);
+    } else {
+        snprintf(out, cap, "192.168.%u.1", (unsigned)s_subnet);
+    }
+}
+
+static uint8_t current_wifi_channel(void) {
+    const uint8_t ch = slaprf_wifi_current_channel();
+    return ch ? ch : s_channel;
+}
+
 static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
     s_stat_rx++;
     msg[len] = '\0';
@@ -320,15 +333,18 @@ static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
             inet_ntoa_r(s_sub.addr.sin_addr, ip, sizeof(ip));
             snprintf(sub_peer, sizeof(sub_peer), "%s:%u", ip, (unsigned)ntohs(s_sub.addr.sin_port));
         }
-        char buf[340];
+        char my_ip[16] = {0};
+        format_wifi_ip(my_ip, sizeof(my_ip));
+        char buf[360];
         snprintf(buf, sizeof(buf),
-                 "{\"proto\":\"slaprf_wifi_udp\",\"ver\":1,\"transport\":\"wifi\",\"board\":\"xiao_c5\","
+                 "{\"proto\":\"slaprf_wifi_udp\",\"ver\":1,\"transport\":\"wifi\",\"wifiMode\":\"%s\",\"board\":\"xiao_c5\","
                  "\"fp\":\"%08lX\",\"label\":\"%s\",\"fw\":\"v%u.%u.%u\","
-                 "\"ip\":\"192.168.%u.1\",\"port\":%d,\"ssid\":\"%s\",\"channel\":%u,"
+                 "\"ip\":\"%s\",\"port\":%d,\"ssid\":\"%s\",\"channel\":%u,"
                  "\"stations\":%d,\"subs\":%d,\"maxClients\":1,\"tcpPeer\":\"%s\"}\n",
+                 slaprf_wifi_is_sta_mode() ? "sta" : "ap",
                  (unsigned long)s_fp, s_label,
                  (unsigned)s_fw_ver[0], (unsigned)s_fw_ver[1], (unsigned)s_fw_ver[2],
-                 (unsigned)s_subnet, WIFI_NET_PORT, s_ssid, (unsigned)s_channel,
+                 my_ip, WIFI_NET_PORT, s_ssid, (unsigned)current_wifi_channel(),
                  slaprf_ap_station_count(), s_sub_count, sub_peer);
         reply_text(from, buf);
         return;
@@ -520,12 +536,15 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uin
 }
 
 int wifi_net_status_json(char *out, size_t cap) {
+    char my_ip[16] = {0};
+    format_wifi_ip(my_ip, sizeof(my_ip));
     return snprintf(out, cap,
-                    ",\"transport\":\"wifi\",\"wifi\":{\"ssid\":\"%s\",\"ip\":\"192.168.%u.1\",\"ch\":%u,"
+                    ",\"transport\":\"wifi\",\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\",\"ch\":%u,"
                     "\"stations\":%d,\"staRssi\":%d,\"subs\":%d,\"dgrams\":%lu,\"dgramSeq\":%lu,"
                     "\"srwcDgrams\":%lu,\"cmds\":%lu,\"sendErr\":%lu,\"lateSkip\":%lu,\"sfOverflow\":%lu,"
                     "\"rx\":%lu,\"netUsMax\":%lu}",
-                    s_ssid, (unsigned)s_subnet, (unsigned)s_channel, slaprf_ap_station_count(),
+                    slaprf_wifi_is_sta_mode() ? "sta" : "ap",
+                    s_ssid, my_ip, (unsigned)current_wifi_channel(), slaprf_ap_station_count(),
                     slaprf_ap_station_rssi(), s_sub_count, (unsigned long)s_stat_dgrams,
                     (unsigned long)s_dgram_seq, (unsigned long)s_stat_srwc_dgrams,
                     (unsigned long)s_stat_cmds, (unsigned long)s_stat_send_err,
