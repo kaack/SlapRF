@@ -308,6 +308,7 @@ export class PracticePilotTiles extends Component {
     const latestUs = Math.max(
       this.store.smoothLatestTimestampUs,
       this.store.latestTimestampUs,
+      isRunning ? this.store.liveServerTimestampUs || 0 : 0,
       allLaps.reduce((m, l) => (l.completedAtUs > m ? l.completedAtUs : m), 0)
     );
     if (firstUs > 0 && latestUs >= firstUs) {
@@ -322,7 +323,8 @@ export class PracticePilotTiles extends Component {
 
   /** Updates running clock text nodes in place so tile DOM / :hover / clicks never churn at 10 Hz. */
   private tickLiveClocks(): void {
-    if (!this.el.isConnected || this.el.offsetParent === null) return;
+    const isFullscreen = Boolean(this.opts.isFullscreen?.());
+    if (!this.el.isConnected || (!isFullscreen && this.el.offsetParent === null)) return;
     const pilots = this.store.enabledPilots;
     for (let i = 0; i < pilots.length; i++) {
       const p = pilots[i];
@@ -431,9 +433,13 @@ export class PracticePilotTiles extends Component {
             </div>
             <div class="practice-tiles-fs-right">
               ${fsColsDdHtml}
-              <button type="button" class="btn btn-sm practice-tiles-fs-close" data-tiles-exit-fullscreen="1" title="Exit fullscreen (F or Esc)">
-                <span>Exit fullscreen</span><kbd><span>F</span></kbd>
-              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-icon practice-tiles-fs-close"
+                data-tiles-exit-fullscreen="1"
+                title="Exit fullscreen (F or Esc)"
+                aria-label="Exit fullscreen"
+              >${icons.close(15)}</button>
             </div>
           </div>
           <div class="practice-pilot-tiles-grid" data-pilot-count="${pilots.length}" data-grid-cols="${gridCols}">

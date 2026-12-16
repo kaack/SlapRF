@@ -17533,6 +17533,18 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
+.rc-pilot-row-mid .custom-select-trigger-label {
+  display: block;
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+@supports not (text-box: trim-both cap alphabetic) {
+  .rc-pilot-row-mid .custom-select-trigger-label {
+    padding-top: 1.5px;
+  }
+}
 @media (max-width: 640px) {
   .rc-pilot-row.has-pref-ch {
     display: flex;
@@ -19219,6 +19231,18 @@ button.bkt-wire-endpoint.is-reconnecting,
   padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 11.5px;
+}
+.practice-pop-row-actions .custom-select-trigger-label {
+  display: block;
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+@supports not (text-box: trim-both cap alphabetic) {
+  .practice-pop-row-actions .custom-select-trigger-label {
+    padding-top: 1.5px;
+  }
 }
 .practice-saved-laps-pill {
   display: inline-flex;
@@ -32800,11 +32824,15 @@ html[data-theme="light"] .practice-review-missed-icon {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12.5px;
 }
 .practice-tiles-fs-right {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .practice-workspace-page:not([data-mobile-practice-view="overview"]) .practice-tiles-host,
 .practice-workspace-page:not([data-practice-run-mode="tiles"]) .practice-tiles-host {
@@ -32855,9 +32883,7 @@ html[data-theme="light"] .practice-review-missed-icon {
   line-height: 1;
 }
 .practice-run-view-seg button > span:first-child,
-.practice-tiles-fs-cols-btn > span:first-child,
-.practice-tiles-fs-close > span:first-child,
-.practice-tiles-fs-close kbd > span {
+.practice-tiles-fs-cols-btn > span:first-child {
   display: inline-block;
   line-height: 1;
   text-box: trim-both cap alphabetic;
@@ -32865,29 +32891,20 @@ html[data-theme="light"] .practice-review-missed-icon {
 .practice-tiles-fs-close {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-}
-.practice-tiles-fs-close kbd {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text-2);
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+.practice-tiles-fs-close svg {
+  width: 15px;
+  height: 15px;
 }
 @supports not (text-box: trim-both cap alphabetic) {
   .practice-run-view-seg button > span:first-child,
-  .practice-tiles-fs-cols-btn > span:first-child,
-  .practice-tiles-fs-close > span:first-child,
-  .practice-tiles-fs-close kbd > span {
+  .practice-tiles-fs-cols-btn > span:first-child {
     padding-top: 1px;
   }
 }
@@ -32973,11 +32990,6 @@ body.has-practice-tiles-fullscreen .outlet,
 body.has-practice-tiles-fullscreen .outlet > .view {
   transform: none !important;
   animation: none !important;
-}
-@media (hover: none) and (pointer: coarse) {
-  .practice-tiles-fs-close kbd {
-    display: none;
-  }
 }
 
 .practice-pilot-tiles-grid {

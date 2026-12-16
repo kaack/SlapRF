@@ -5010,7 +5010,45 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       ).toBe("Tiles 2");
       stageEl = host.querySelector<HTMLElement>("[data-tiles-stage]")!;
       expect(stageEl.getAttribute("data-grid-cols")).toBe("2");
-      host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!.click();
+      const fsToggleBtn = host.querySelector<HTMLButtonElement>("[data-tiles-fs-dd-toggle]")!;
+      const fsExitBtn = host.querySelector<HTMLButtonElement>("[data-tiles-exit-fullscreen]")!;
+      expect(fsExitBtn.querySelector("svg")).not.toBeNull();
+      expect(fsExitBtn.textContent?.trim()).toBe("");
+      expect(
+        Math.abs(fsExitBtn.getBoundingClientRect().height - fsToggleBtn.getBoundingClientRect().height)
+      ).toBeLessThanOrEqual(0.5);
+
+      // In fullscreen (`position: fixed`, where `tilesHost.offsetParent === null`), the 100 ms ticker
+      // continues updating both the session clock and per-pilot live lap clock smoothly without store notifications.
+      const tilesHost = host.querySelector<HTMLElement>(".practice-tiles-host")!;
+      expect(tilesHost.offsetParent).toBeNull();
+      store.ingestCrossing({
+        eventId: 9001,
+        gateId: 1,
+        slotIndex: 1,
+        timestampUs: 171_540_000,
+        peakRssiDbm: -46,
+        startedLap: true,
+      });
+      store.applyStatus({
+        raceArmed: true,
+        operatingMode: "practice",
+        timingHardwareMode: "slaprf",
+        activeTimers: 1,
+        totalTimers: 1,
+        serverTimestampUs: 174_750_000,
+      });
+      await flushMicrotasks();
+      const fsClockBefore = host.querySelector<HTMLElement>("[data-tiles-fs-clock]")?.textContent;
+      const liveClockBefore = host.querySelector<HTMLElement>('[data-tile-live-clock="1"]')?.textContent;
+      expect(liveClockBefore).toContain("Lap 7");
+      await new Promise((resolve) => window.setTimeout(resolve, 350));
+      const fsClockAfter = host.querySelector<HTMLElement>("[data-tiles-fs-clock]")?.textContent;
+      const liveClockAfter = host.querySelector<HTMLElement>('[data-tile-live-clock="1"]')?.textContent;
+      expect(liveClockAfter).not.toBe(liveClockBefore);
+      expect(fsClockAfter).not.toBe(fsClockBefore);
+
+      fsExitBtn.click();
       await flushMicrotasks();
       expect(wsPage.classList.contains("is-run-tiles-fullscreen")).toBe(false);
       expect(stageEl.style.zoom).toBe("");
