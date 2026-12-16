@@ -86,7 +86,7 @@ Once enabled, SlapRF shows a floating circular microphone button. Drag it anywhe
 
 ---
 
-## 4. Control SlapRF from External AI Apps (MCP Server)
+## 4. Control SlapRF from External AI Apps
 
 If you already work inside **Antigravity**, **Claude Desktop**, **Claude Code**, or **Codex**, you can control SlapRF directly from those apps on desktop without opening the in-app assistant.
 
