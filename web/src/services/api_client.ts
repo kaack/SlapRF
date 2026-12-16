@@ -1901,7 +1901,8 @@ export class ApiClient {
     fingerprint = generateFingerprint(),
     hubLink: HubLink = "usb",
     board: TimerBoard = "xiao_c5",
-    antennaMode: AntennaMode = "ceramic"
+    antennaMode: AntennaMode = "ceramic",
+    wifiPass?: string
   ): Promise<{ bytes: Uint8Array; sha256: string; filename: string }> {
     const enabledFreqs = this.store.enabledPilots.map((p) => p.frequencyMhz).filter((f) => f > 0);
     const freqs =
@@ -1916,6 +1917,7 @@ export class ApiClient {
       hubLink,
       board,
       antennaMode,
+      wifiPass,
     });
     return { bytes: built.bytes, sha256: "", filename: built.filename };
   }

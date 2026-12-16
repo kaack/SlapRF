@@ -166,6 +166,7 @@ type firmwareFlashRequest struct {
 	Fingerprint     string   `json:"fingerprint,omitempty"`
 	AntennaMode     string   `json:"antennaMode,omitempty"` // "onboard" | "ceramic" | "external"
 	HubGroup        int      `json:"hubGroup,omitempty"`    // 1..3
+	WifiPass        string   `json:"wifiPass,omitempty"`    // optional WPA2-PSK password (8..39 chars) for Wi-Fi Hub AP
 	FrequenciesMHz  []uint16 `json:"frequenciesMHz,omitempty"`
 }
 

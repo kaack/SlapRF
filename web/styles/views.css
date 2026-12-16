@@ -7113,6 +7113,10 @@ html[data-theme="light"] .scope-tune-custom-icon {
   border-radius: 8px;
   background: var(--surface-2);
 }
+.flasher-hub-link .flasher-wifi-pass-control {
+  flex: 0 0 240px;
+  width: 240px;
+}
 .flasher-hub-link .segmented button {
   height: 26px;
   padding: 0 11px;
@@ -7135,6 +7139,10 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   }
   .flasher-hub-link .segmented {
     display: flex;
+    width: 100%;
+  }
+  .flasher-hub-link .flasher-wifi-pass-control {
+    flex: 1 1 auto;
     width: 100%;
   }
   .flasher-hub-link .segmented button {

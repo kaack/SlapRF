@@ -1257,4 +1257,111 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
     }
   });
+
+  it("Wi-Fi Hub exposes optional WPA2-PSK password (no custom SSID) and stamps SLAPRF02 bytes [67..106]", async () => {
+    const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
+    const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+    window.localStorage.removeItem(BOARD_STORAGE_KEY);
+    const base = await placeholderBase();
+
+    // 1. Binary stamping & validation
+    const binStub = stubFirmwareFetch({ usb: base, wifi: base });
+    try {
+      const secured = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        hubLink: "wifi",
+        wifiPass: "raceband58",
+      });
+      const parsedSec = parseSlaprfConfigBlock(secured.bytes)!;
+      expect(parsedSec.role).toBe("hub");
+      expect(parsedSec.wifiPass).toBe("raceband58");
+
+      const openAp = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        hubLink: "wifi",
+        wifiPass: "",
+      });
+      expect(parseSlaprfConfigBlock(openAp.bytes)!.wifiPass).toBeUndefined();
+
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi", wifiPass: "short" })
+      ).rejects.toThrow(/8–39/);
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi", wifiPass: "a".repeat(40) })
+      ).rejects.toThrow(/8–39/);
+    } finally {
+      binStub.restore();
+    }
+
+    // 2. Wizard UI: password field appears ONLY for Hub + Wi-Fi (no SSID input), validates 8..39 chars, and passes wifiPass
+    const uiStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const fetchArgs: unknown[][] = [];
+    (api as unknown as { fetchFirmwareImage: (...a: unknown[]) => Promise<never> }).fetchFirmwareImage = (...a: unknown[]) => {
+      fetchArgs.push(a);
+      return Promise.reject(new Error("stop before download"));
+    };
+    const root = mountHtml(`<div id="tf-wifi-pass"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-wifi-pass")!, store, api);
+    try {
+      await settle();
+      // Step 1 -> Step 2 -> Step 3 (Hub, default USB)
+      root.querySelector<HTMLElement>("#tf-wifi-pass [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-wifi-pass [data-wizard-next]")!.click();
+      expect(root.querySelector("#tf-wifi-pass [data-wifi-pass]")).toBeNull();
+      expect(root.querySelector("#tf-wifi-pass [data-wifi-ssid]")).toBeNull();
+
+      // Switch to Wi-Fi -> password field appears (masked via CSS, type="text"), still no SSID input
+      root.querySelector<HTMLButtonElement>('#tf-wifi-pass [data-hub-link="wifi"]')!.click();
+      const passInput = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-pass]")!;
+      expect(passInput).not.toBeNull();
+      expect(passInput.type).toBe("text");
+      expect(passInput.classList.contains("is-masked-key")).toBe(true);
+      expect(root.querySelector("#tf-wifi-pass [data-wifi-ssid]")).toBeNull();
+
+      // Reveal toggle flips masking in place
+      root.querySelector<HTMLButtonElement>("#tf-wifi-pass [data-toggle-wifi-pass]")!.click();
+      expect(passInput.classList.contains("is-masked-key")).toBe(false);
+
+      // Too-short password blocks advancing to Step 4 with an inline error
+      passInput.value = "1234567";
+      passInput.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLElement>("#tf-wifi-pass [data-wizard-next]")!.click();
+      expect(root.querySelector("#tf-wifi-pass .flasher-banner.is-err")?.textContent || "").toContain("8–39");
+
+      // Valid 8+ char password advances to Step 4, shows WPA2, and passes wifiPass to fetchFirmwareImage
+      const passInput2 = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-pass]")!;
+      passInput2.value = "slaprf2026";
+      passInput2.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLElement>("#tf-wifi-pass [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Wi-Fi → App · WPA2");
+
+      root.querySelector<HTMLElement>("#tf-wifi-pass [data-download-bin]")!.click();
+      await settle();
+      expect(fetchArgs.length).toBe(1);
+      expect(fetchArgs[0][3]).toBe("wifi");
+      expect(fetchArgs[0][6]).toBe("slaprf2026");
+
+      // Switching to BLE hides the Wi-Fi password field
+      root.querySelector<HTMLElement>('#tf-wifi-pass [data-goto-step="identity"]')!.click();
+      root.querySelector<HTMLButtonElement>('#tf-wifi-pass [data-hub-link="ble"]')!.click();
+      expect(root.querySelector("#tf-wifi-pass [data-wifi-pass]")).toBeNull();
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      uiStub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+      else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
+      if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
+      else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
+    }
+  });
 });
