@@ -6199,18 +6199,22 @@ export class RacesView extends Component {
 
     if (t instanceof HTMLSelectElement) {
       if (t.hasAttribute("data-race-pilot-pref-channel")) {
+        const race = this.currentRace;
         const slotIndex = Number(t.dataset.racePilotPrefChannel);
         const rawVal = Number(t.value);
-        if (!slotIndex || !Number.isFinite(rawVal)) return;
-        const gp = this.store.pilots.find((p) => p.slotIndex === slotIndex);
-        if (!gp) return;
+        if (!race || !slotIndex || !Number.isFinite(rawVal)) return;
         const dec = decodeBandChannel(rawVal);
-        const band = dec ? dec.band : BAND_RACEBAND;
-        const channel = dec ? dec.channel : 0;
-        const frequencyMhz = dec ? dec.frequencyMhz : 0;
+        const preferredBand = dec ? dec.band : BAND_RACEBAND;
+        const preferredChannel = dec ? dec.channel : 0;
         this.errorMsg = "";
         void this.api
-          .updatePilotSlot({ ...gp, band, channel, frequencyMhz })
+          .eventAction({
+            action: "update_attendance",
+            raceId: race.raceId,
+            slotIndex,
+            preferredBand,
+            preferredChannel,
+          })
           .catch((err) => this.reportErr(err));
         return;
       }
@@ -9445,19 +9449,26 @@ export class RacesView extends Component {
                   : `<span class="race-state-pill ${isActive ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!pilot.checkedIn ? "Free" : isActive ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
 
                 const gp = globalPilotBySlot.get(pilot.slotIndex);
+                const hasExplicitPref = (pilot.preferredBand ?? 0) > 0 || (pilot.preferredChannel ?? 0) > 0;
+                const prefBand = hasExplicitPref
+                  ? pilot.preferredBand || BAND_RACEBAND
+                  : gp?.band ?? BAND_RACEBAND;
+                const prefChannel = hasExplicitPref
+                  ? pilot.preferredChannel ?? 0
+                  : gp?.channel ?? 0;
                 const prefChHtml =
                   mode === "pilots"
                     ? `<div class="rc-pilot-row-mid">
                         <select
-                          class="input mono rc-pilot-pref-ch-select"
+                          class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
                           data-race-pilot-pref-channel="${pilot.slotIndex}"
                           aria-label="Preferred channel for ${esc(pilot.callsign)}"
-                          title="Preferred VTX channel for ${esc(pilot.callsign)} (respected when seeding heats)"
+                          title="Preferred VTX channel for ${esc(pilot.callsign)} (multiple pilots can share a preferred channel)"
                           ${!canModifyRoster ? "disabled" : ""}
                         >
                           ${renderMultiBandSelectOptionsHtml({
-                            selectedBand: gp?.band ?? BAND_RACEBAND,
-                            selectedChannel: gp?.channel ?? 0,
+                            selectedBand: prefBand,
+                            selectedChannel: prefChannel,
                             includeUnassigned: true,
                             unassignedLabel: "No ch",
                             compact: true,

@@ -48,14 +48,16 @@ func (a PilotAttendance) IsAbsent() bool {
 // Callsign, PhoneticName, and Color are snapshotted on the Race so completed historical races
 // retain their exact pilot names even if the global Pilot Directory changes months later.
 type EventPilot struct {
-	SlotIndex      int             `json:"slotIndex"`
-	Callsign       string          `json:"callsign"`
-	PhoneticName   string          `json:"phoneticName,omitempty"`
-	Color          string          `json:"color"`
-	CheckedIn      bool            `json:"checkedIn"`
-	Attendance     PilotAttendance `json:"attendance"`
-	Note           string          `json:"note,omitempty"`
-	MultiGPPilotID int             `json:"mgpPilotId,omitempty"`
+	SlotIndex        int             `json:"slotIndex"`
+	Callsign         string          `json:"callsign"`
+	PhoneticName     string          `json:"phoneticName,omitempty"`
+	Color            string          `json:"color"`
+	CheckedIn        bool            `json:"checkedIn"`
+	Attendance       PilotAttendance `json:"attendance"`
+	Note             string          `json:"note,omitempty"`
+	MultiGPPilotID   int             `json:"mgpPilotId,omitempty"`
+	PreferredBand    Band            `json:"preferredBand,omitempty"`
+	PreferredChannel uint8           `json:"preferredChannel,omitempty"`
 }
 
 // IsAvailableToRace returns true when the pilot is checked into the Race and actively racing.

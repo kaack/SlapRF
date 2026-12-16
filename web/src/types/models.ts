@@ -879,6 +879,8 @@ export interface EventPilot {
   attendance: PilotAttendance;
   note?: string;
   mgpPilotId?: number;
+  preferredBand?: number;
+  preferredChannel?: number;
 }
 
 export interface PracticeSessionPilot {
@@ -1144,6 +1146,8 @@ export interface EventActionPayload {
   checkedIn?: boolean;
   attendance?: PilotAttendance;
   pilotNote?: string;
+  preferredBand?: number;
+  preferredChannel?: number;
   callsign?: string;
   phoneticName?: string;
   raceId?: string;

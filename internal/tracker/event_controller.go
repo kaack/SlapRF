@@ -17,10 +17,12 @@ type EventActionPayload struct {
 	Action          string                 `json:"action"`
 	Name            string                 `json:"name,omitempty"`
 	Tags            []string               `json:"tags,omitempty"`
-	SlotIndex       int                    `json:"slotIndex,omitempty"`
-	CheckedIn       *bool                  `json:"checkedIn,omitempty"`
-	Attendance      domain.PilotAttendance `json:"attendance,omitempty"`
-	PilotNote       string                 `json:"pilotNote,omitempty"`
+	SlotIndex        int                    `json:"slotIndex,omitempty"`
+	CheckedIn        *bool                  `json:"checkedIn,omitempty"`
+	Attendance       domain.PilotAttendance `json:"attendance,omitempty"`
+	PilotNote        string                 `json:"pilotNote,omitempty"`
+	PreferredBand    *domain.Band           `json:"preferredBand,omitempty"`
+	PreferredChannel *uint8                 `json:"preferredChannel,omitempty"`
 	Callsign        string                 `json:"callsign,omitempty"`
 	PhoneticName    string                 `json:"phoneticName,omitempty"`
 	RaceID          string                 `json:"raceId,omitempty"`
@@ -712,14 +714,33 @@ func (e *Engine) activeEventPilotsForGenerationLocked() []domain.PilotSlot {
 			if ep.Color != "" {
 				gp.Color = ep.Color
 			}
+			if ep.PreferredChannel > 0 {
+				band := ep.PreferredBand
+				if band == 0 {
+					band = domain.BandRaceband
+				}
+				gp.Band = band
+				gp.Channel = ep.PreferredChannel
+				gp.FrequencyMHz = domain.FrequencyForBandChannel(band, ep.PreferredChannel)
+			} else if ep.PreferredBand > 0 && ep.PreferredChannel == 0 {
+				gp.Band = ep.PreferredBand
+				gp.Channel = 0
+				gp.FrequencyMHz = 0
+			}
 			out = append(out, gp)
 		} else {
+			band := ep.PreferredBand
+			if band == 0 {
+				band = domain.BandRaceband
+			}
 			out = append(out, domain.PilotSlot{
 				SlotIndex:    ep.SlotIndex,
 				Callsign:     ep.Callsign,
 				PhoneticName: ep.PhoneticName,
 				Color:        ep.Color,
-				Band:         domain.BandRaceband,
+				Band:         band,
+				Channel:      ep.PreferredChannel,
+				FrequencyMHz: domain.FrequencyForBandChannel(band, ep.PreferredChannel),
 			})
 		}
 	}
@@ -1518,7 +1539,30 @@ func (e *Engine) eventActionBodyLocked(
 		if req.Attendance != "" {
 			ep.Attendance = domain.NormalizeAttendance(req.Attendance)
 		}
-		if req.PilotNote != "" || req.CheckedIn == nil {
+		prefChanged := false
+		if req.PreferredBand != nil || req.PreferredChannel != nil {
+			band := ep.PreferredBand
+			if req.PreferredBand != nil {
+				band = *req.PreferredBand
+			}
+			ch := ep.PreferredChannel
+			if req.PreferredChannel != nil {
+				ch = *req.PreferredChannel
+			}
+			if band == 0 {
+				band = domain.BandRaceband
+			}
+			if ch == 0 {
+				// Store BandRaceband + Channel 0 to distinguish explicit "No ch" from unset.
+				ep.PreferredBand = band
+				ep.PreferredChannel = 0
+			} else {
+				ep.PreferredBand = band
+				ep.PreferredChannel = ch
+			}
+			prefChanged = true
+		}
+		if req.PilotNote != "" || (req.CheckedIn == nil && !prefChanged) {
 			ep.Note = strings.TrimSpace(req.PilotNote)
 		}
 

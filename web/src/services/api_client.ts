@@ -1037,6 +1037,8 @@ export class ApiClient {
             checkedIn: payload.checkedIn,
             attendance: payload.attendance,
             pilotNote: payload.pilotNote,
+            preferredBand: payload.preferredBand,
+            preferredChannel: payload.preferredChannel,
           }
         );
         break;

@@ -1485,20 +1485,24 @@ func (s *Server) handlePatchRaceSessionPilot(w http.ResponseWriter, r *http.Requ
 	}
 	var body struct {
 		CheckedIn  *bool                  `json:"checkedIn,omitempty"`
-		Attendance domain.PilotAttendance `json:"attendance,omitempty"`
-		PilotNote  string                 `json:"pilotNote,omitempty"`
+		Attendance       domain.PilotAttendance `json:"attendance,omitempty"`
+		PilotNote        string                 `json:"pilotNote,omitempty"`
+		PreferredBand    *domain.Band           `json:"preferredBand,omitempty"`
+		PreferredChannel *uint8                 `json:"preferredChannel,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if _, err := eng.EventAction(tracker.EventActionPayload{
-		Action:     "update_attendance",
-		RaceID:     targetRaceID,
-		SlotIndex:  slotIndex,
-		CheckedIn:  body.CheckedIn,
-		Attendance: body.Attendance,
-		PilotNote:  body.PilotNote,
+		Action:           "update_attendance",
+		RaceID:           targetRaceID,
+		SlotIndex:        slotIndex,
+		CheckedIn:        body.CheckedIn,
+		Attendance:       body.Attendance,
+		PilotNote:        body.PilotNote,
+		PreferredBand:    body.PreferredBand,
+		PreferredChannel: body.PreferredChannel,
 	}); err != nil {
 		writeEngineError(w, err)
 		return

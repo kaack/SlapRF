@@ -17478,7 +17478,7 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
 }
 .rc-pilot-row.has-pref-ch {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 210px) auto minmax(0, 1fr);
   align-items: center;
   gap: 10px;
 }
@@ -17488,28 +17488,16 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
 .rc-pilot-row-mid {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 112px;
-  min-width: 112px;
+  justify-content: flex-start;
 }
-select.input.rc-pilot-pref-ch-select,
 .rc-pilot-row-mid .custom-select-wrap {
-  width: 112px;
   min-width: 112px;
-  max-width: 112px;
-}
-select.input.rc-pilot-pref-ch-select {
-  height: 27px;
-  min-height: 27px;
-  padding: 0 24px 0 8px;
-  font-size: 11.5px;
-  line-height: 25px;
-  background-position: calc(100% - 12px) 11px, calc(100% - 8px) 11px;
+  width: auto;
 }
 .rc-pilot-row-mid .custom-select-trigger {
   height: 27px;
   min-height: 27px;
-  padding: 0 24px 0 8px;
+  padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
