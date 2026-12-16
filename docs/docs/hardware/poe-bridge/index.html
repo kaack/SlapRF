@@ -26,22 +26,22 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
 
 <meta
   property="article:modified_time"
-  content="2026-12-06T03:51:01-08:00">
+  content="2026-12-15T11:40:00-08:00">
 
 
 
 	<meta itemprop="name" content="PoE Ethernet Bridge">
 	<meta itemprop="description" content="In organized FPV racing, race directors typically run Power over Ethernet (PoE) to the Start / Finish gate so the primary timer has continuous wired power and a wired network link with no risk of dead gate batteries or 2.4 GHz wireless interference. This is the recommended setup for official events such as MultiGP qualifiers and championships.
 Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pairs Hub H1 with a Waveshare ESP32-P4-WIFI6-POE-ETH bridge at the Start / Finish gate up to 100 m (328 ft) away. One Ethernet cable delivers both power and timing data (H1 plugs into the bridge’s USB-A port with no battery needed at the gate), while optional Spoke timers (T1 through T6) link wirelessly to H1 as usual.">
-	<meta itemprop="dateModified" content="2026-12-06T03:51:01-08:00">
-	<meta itemprop="wordCount" content="615">
+	<meta itemprop="dateModified" content="2026-12-15T11:40:00-08:00">
+	<meta itemprop="wordCount" content="746">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="PoE Ethernet Bridge">
 	<meta name="twitter:description" content="In organized FPV racing, race directors typically run Power over Ethernet (PoE) to the Start / Finish gate so the primary timer has continuous wired power and a wired network link with no risk of dead gate batteries or 2.4 GHz wireless interference. This is the recommended setup for official events such as MultiGP qualifiers and championships.
 Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pairs Hub H1 with a Waveshare ESP32-P4-WIFI6-POE-ETH bridge at the Start / Finish gate up to 100 m (328 ft) away. One Ethernet cable delivers both power and timing data (H1 plugs into the bridge’s USB-A port with no battery needed at the gate), while optional Spoke timers (T1 through T6) link wirelessly to H1 as usual.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d24242a07a51c5890392b12cacbf3fa1adc770ba1910f9411dccc9f9db6f0eee.css" as="style" integrity="sha256-0kJCoHpRxYkDkrEsrL8/oa3HcLoZEPlBHczJ&#43;dtvDu4=" />
-    <link href="/docs/css/compiled/main.min.d24242a07a51c5890392b12cacbf3fa1adc770ba1910f9411dccc9f9db6f0eee.css" rel="stylesheet" integrity="sha256-0kJCoHpRxYkDkrEsrL8/oa3HcLoZEPlBHczJ&#43;dtvDu4=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.5162a5db59711abee16058b715d64ab8944d03425c3f0ba1c1b9c417bd700895.css" as="style" integrity="sha256-UWKl21lxGr7hYFi3FdZKuJRNA0JcPwuhwbnEF71wCJU=" />
+    <link href="/docs/css/compiled/main.min.5162a5db59711abee16058b715d64ab8944d03425c3f0ba1c1b9c417bd700895.css" rel="stylesheet" integrity="sha256-UWKl21lxGr7hYFi3FdZKuJRNA0JcPwuhwbnEF71wCJU=" />
 
   
 
@@ -79,7 +79,7 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
   <script defer src="/docs/js/theme-switch.3e0dc06ea019da72c3400ee3bc5abca7daa23ed53e75266593cf0fa453924717.js" integrity="sha256-Pg3AbqAZ2nLDQA7jvFq8p9qiPtU&#43;dSZlk88PpFOSRxc="></script><meta
   data-slaprf-flasher-config="1"
   data-firmware-base="/firmware"
-  data-css-url="/docs/js/docs-flasher.css?v=1797253211775322181"
+  data-css-url="/docs/js/docs-flasher.css?v=1797419862318508655"
 />
 <template id="slaprf-docs-flasher-template">
   <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="SlapRF Firmware Flasher">
@@ -104,7 +104,7 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
   </div>
 </template>
 
-<script src="/docs/js/docs-flasher.js?v=1797253211775322181" defer></script></head>
+<script src="/docs/js/docs-flasher.js?v=1797419862318508655" defer></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -324,6 +324,12 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
             </li>
           <li>
               <a
+                href="#ip-addresses--direct-ethernet-169254xx"
+                class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
+              >IP Addresses &amp; Direct Ethernet (169.254.x.x)</a>
+            </li>
+          <li>
+              <a
                 href="#recommended-case"
                 class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
               >Recommended Case</a>
@@ -360,6 +366,16 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">GateCam Inspector</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/timing-accuracy/radio-sweeps/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Radio Sweeps &amp; TDMA</span>
     </a>
   </div>
               
@@ -732,6 +748,16 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/timing-accuracy/radio-sweeps/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Radio Sweeps &amp; TDMA</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
       href="/docs/timing-accuracy/signal-filtering/"
       
     >
@@ -976,6 +1002,10 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
+        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#ip-addresses--direct-ethernet-169254xx">IP Addresses &amp; Direct Ethernet (169.254.x.x)
+        </a>
+      </li>
+      <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
         <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#recommended-case">Recommended Case
         </a>
       </li></ul></div>
@@ -1086,13 +1116,41 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
 <li>Confirm Hub <code>H1</code> appears as <strong>Active</strong> with live RSSI bars.</li>
 </ol>
 </div>
+<h2 data-hextra-search-id="ip-addresses--direct-ethernet-169254xx">IP Addresses &amp; Direct Ethernet (<code>169.254.x.x</code>)<span class="hx:absolute hx:-mt-20" id="ip-addresses--direct-ethernet-169254xx"></span>
+    <a href="#ip-addresses--direct-ethernet-169254xx" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Both the Waveshare <code>ESP32-P4-WIFI6-POE-ETH</code> (USB-A bridge) and Waveshare <code>ESP32-S3-ETH</code> (UART bridge) use DHCP by default and fall back to RFC 3927 Link-Local Auto-IP (<code>169.254.x.x/16</code>) when no DHCP router is present on the Ethernet cable:</p>
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Setup</th>
+					<th style="text-align: left">Assigned Bridge IPv4</th>
+					<th style="text-align: left">How to Connect</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left"><strong>DHCP Router</strong></td>
+					<td style="text-align: left">Router subnet (for example <code>192.168.1.x</code> or <code>10.0.0.x</code>)</td>
+					<td style="text-align: left">Click <strong>Discover</strong> in <strong>Network</strong> (<code>UDP :5480</code>), or enter <code>&lt;ip&gt;:5480</code> manually.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>Direct Cable</strong></td>
+					<td style="text-align: left"><strong><code>169.254.x.x</code></strong> (<code>255.255.0.0</code> link-local Auto-IP with no router or an unmanaged PoE switch)</td>
+					<td style="text-align: left">Click <strong>Discover</strong> in <strong>Network</strong>. Your computer or USB-C Ethernet adapter self-assigns a matching <code>169.254.x.x</code> address after 5 to 15 seconds.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>Static IP</strong></td>
+					<td style="text-align: left">Custom IPv4 (for example <code>192.168.10.50</code>)</td>
+					<td style="text-align: left">Connect once via <strong>Discover</strong>, open the <strong>PoE Bridge</strong> tab, switch <strong>IPv4 mode</strong> to <strong>Static</strong>, and click <strong>Save &amp; Apply</strong>.</td>
+			</tr>
+	</tbody>
+</table>
 <div
   data-alert="tip" class="hextra-alert"
 >
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
   </p>
 
-  <div class="hextra-alert-content"><p>Connecting to a bridge in <strong><code>SlapRF (Network)</code></strong> adds a <strong>PoE Bridge</strong> tab to the main navigation so you can inspect Ethernet link speed, switch between DHCP and a static IPv4 address, change USB-A baud rate, restart the attached USB timer, or reboot the bridge remotely with no serial commands.</p></div>
+  <div class="hextra-alert-content"><p>Connecting to a bridge in <strong><code>SlapRF (Network)</code></strong> adds a <strong>PoE Bridge</strong> tab to the main navigation so you can inspect the active IPv4 address and Ethernet link speed, switch between Automatic (<code>DHCP</code> / <code>169.254.x.x</code>) and a persistent Static IPv4 address, change serial baud rate, restart the attached Hub timer, or reboot the bridge remotely.</p></div>
 </div>
 <h2 data-hextra-search-id="recommended-case">Recommended Case<span class="hx:absolute hx:-mt-20" id="recommended-case"></span>
     <a href="#recommended-case" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Print a protective enclosure in PETG, ASA, or TPU to shield the <code>ESP32-P4-WIFI6-POE-ETH</code> board and its onboard PoE module from prop strikes, grass, and dirt at the base of the Start / Finish gate:</p>
@@ -1171,7 +1229,7 @@ Because ESP32-C5 timer boards do not include an onboard Ethernet port, SlapRF pa
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.986e5288b39645be49bb0c6bda3f38fbdd6e8eb6a69593dc8123447217952f88.js" integrity="sha256-mG5SiLOWRb5Juwxr2j84&#43;91ujramlZPcgSNEcheVL4g="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>
