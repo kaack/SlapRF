@@ -30,12 +30,12 @@ On desktop, SlapRF uses local AI apps installed on your computer. You do not nee
 | Backend | App to Install | Free Tier | In-App Assistant | External MCP | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Gemini** | **Antigravity** (`agy`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
-| **Codex** | **ChatGPT** or **Codex** (`codex`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with an OpenAI account. |
 | **Claude Desktop** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
-| **Claude** | **Claude Code** (`claude`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan. |
+| **Codex** | **Codex** (`codex`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
+| **Claude** | **Claude Code** (`claude`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
 
 > [!TIP]
-> For a free desktop **In-App AI Assistant** (`Ctrl+K`), install **Antigravity** (Gemini) or **Codex**. If you use a free **Claude** account, connect **Claude Desktop** under **Settings -> MCP server**.
+> To use the desktop **In-App AI Assistant** for free, install **Antigravity** and sign in with your Google account.
 
 ### Steps
 
@@ -98,8 +98,8 @@ Open **Settings -> MCP server** (`#/setup/mcp`):
 | Desktop App | Free Tier | Transport | What `Connect` Configures |
 | :--- | :---: | :--- | :--- |
 | **Antigravity** | {{< yes >}} | `HTTP · /mcp` | Registers `slaprf` in `~/.gemini/config/mcp_config.json`. |
-| **OpenAI Codex** | {{< yes >}} | `HTTP · /mcp` | Registers `slaprf` in `~/.codex/config.toml`. |
 | **Claude Desktop** | {{< yes >}} | `stdio · slaprf mcp` | Registers `slaprf mcp` in `claude_desktop_config.json`. Restart Claude Desktop once, then set tool permissions to **Always allow** under **Settings -> Connectors -> slaprf**. |
+| **OpenAI Codex** | {{< no >}} | `HTTP · /mcp` | Registers `slaprf` in `~/.codex/config.toml` (paid ChatGPT Plus/Pro or API billing required). |
 | **Claude Code** | {{< no >}} | `HTTP · /mcp` | Registers `slaprf` in `~/.claude.json` (paid Claude plan required). |
 
 ### Manual CLI Setup
