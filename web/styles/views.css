@@ -3413,6 +3413,14 @@ html[data-theme="light"] .bar-time {
   -webkit-text-security: disc;
   text-security: disc;
 }
+.ai-key-pass-wrap input::placeholder {
+  color: var(--text-3);
+  opacity: 0.72;
+  font-family: var(--font-sans);
+}
+.ai-key-pass-wrap input:focus::placeholder {
+  opacity: 0;
+}
 .ds-server-meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

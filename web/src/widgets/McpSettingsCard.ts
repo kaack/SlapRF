@@ -157,10 +157,8 @@ function apiKeyHelpHtml(id: AIProviderID): string {
   return `Stored locally on this device. Create an Anthropic API key at <code class="ai-key-url">console.anthropic.com</code>.`;
 }
 
-function apiKeyPlaceholder(id: AIProviderID): string {
-  if (id === "antigravity") return "AIza...";
-  if (id === "codex") return "sk-...";
-  return "sk-ant-...";
+function apiKeyPlaceholder(): string {
+  return "Paste API key here";
 }
 
 /**
@@ -667,7 +665,7 @@ export class AiAssistantSettingsCard extends Component {
     const keyPlaceholder =
       prov.loggedIn && prov.account
         ? prov.account
-        : apiKeyPlaceholder(prov.id);
+        : apiKeyPlaceholder();
     const inlineClearKeyHtml = prov.loggedIn
       ? `<button
             type="button"
