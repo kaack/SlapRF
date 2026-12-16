@@ -1193,8 +1193,8 @@ export class SweepPingPongChart {
     const entryY = yAtMs(PASS_STARTS_MS[0]);
 
     interface SplineSegment {
-      yMax: number;
       draw: () => void;
+      drawTraversed: (tMs: number, curTx: number | null) => void;
     }
     const splineSegments: SplineSegment[] = [];
 
@@ -1203,19 +1203,47 @@ export class SweepPingPongChart {
       const firstCx = xAtMhz(SWEEP_PILOTS[firstV.pilotIndex].freqMhz);
       const firstCy = yAtMs((firstV.sampleStartMs + firstV.endMs) * 0.5);
       const firstTopY = firstCy - 12;
+      const drawEntryStem = (yEnd: number) => {
+        ctx.moveTo(entryX, yAtMs(0));
+        ctx.lineTo(entryX, yEnd);
+      };
+      const drawEntryCurve = () => {
+        ctx.moveTo(entryX, entryY);
+        ctx.bezierCurveTo(
+          entryX,
+          entryY + Math.max(8, (firstTopY - entryY) * 0.8),
+          firstCx,
+          firstTopY - Math.max(8, (firstTopY - entryY) * 0.6),
+          firstCx,
+          firstTopY
+        );
+      };
       splineSegments.push({
-        yMax: firstCy,
         draw: () => {
-          ctx.moveTo(entryX, yAtMs(0));
-          ctx.lineTo(entryX, entryY);
-          ctx.bezierCurveTo(
-            entryX,
-            entryY + Math.max(8, (firstTopY - entryY) * 0.8),
-            firstCx,
-            firstTopY - Math.max(8, (firstTopY - entryY) * 0.6),
-            firstCx,
-            firstTopY
-          );
+          drawEntryStem(entryY);
+          drawEntryCurve();
+        },
+        drawTraversed: (tMs, curTx) => {
+          if (tMs <= 0) return;
+          ctx.beginPath();
+          drawEntryStem(Math.min(revealedY, entryY));
+          ctx.stroke();
+
+          if (tMs <= firstV.hopStartMs) return;
+          if (tMs >= firstV.sampleStartMs || curTx === null) {
+            ctx.beginPath();
+            drawEntryCurve();
+            ctx.stroke();
+          } else {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(curTx, wfTop, Math.max(0, padL + plotW - curTx), wfH);
+            ctx.clip();
+            ctx.beginPath();
+            drawEntryCurve();
+            ctx.stroke();
+            ctx.restore();
+          }
         },
       });
 
@@ -1232,24 +1260,67 @@ export class SweepPingPongChart {
           const turnRight = va.pilotIndex === SWEEP_PILOTS.length - 1;
           const sideX = turnRight ? ax + boxHalfW : ax - boxHalfW;
           const ctrlX = turnRight ? sideX + uTurnBow : sideX - uTurnBow;
+          const drawUTurn = () => {
+            ctx.moveTo(sideX, ay);
+            ctx.bezierCurveTo(ctrlX, ay, ctrlX, by, sideX, by);
+          };
           splineSegments.push({
-            yMax: by,
-            draw: () => {
-              ctx.moveTo(sideX, ay);
-              ctx.bezierCurveTo(ctrlX, ay, ctrlX, by, sideX, by);
+            draw: drawUTurn,
+            drawTraversed: (tMs) => {
+              if (tMs <= va.endMs) return;
+              if (tMs >= vb.sampleStartMs) {
+                ctx.beginPath();
+                drawUTurn();
+                ctx.stroke();
+              } else {
+                const prog = (tMs - va.endMs) / Math.max(0.001, vb.sampleStartMs - va.endMs);
+                const clipBottom = ay + prog * (by - ay);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padL, ay - 2, plotW, Math.max(0, clipBottom - (ay - 2)));
+                ctx.clip();
+                ctx.beginPath();
+                drawUTurn();
+                ctx.stroke();
+                ctx.restore();
+              }
             },
           });
         } else {
-          // Smooth horizontal-tangent cubic S-spline from outgoing box side to incoming box side
+          // Smooth horizontal-tangent cubic S-spline whose yellow tip tracks curTx (the vertical dashed tuning line)
           const goingRight = bx > ax;
           const x0 = goingRight ? ax + boxHalfW : ax - boxHalfW;
           const x1 = goingRight ? bx - boxHalfW : bx + boxHalfW;
           const spanX = (x1 - x0) * 0.55;
+          const drawHopSpline = (extendToTargetCenter: boolean) => {
+            ctx.moveTo(x0, ay);
+            ctx.bezierCurveTo(x0 + spanX, ay, x1 - spanX, by, x1, by);
+            if (extendToTargetCenter) {
+              ctx.lineTo(bx, by);
+            }
+          };
           splineSegments.push({
-            yMax: by,
-            draw: () => {
-              ctx.moveTo(x0, ay);
-              ctx.bezierCurveTo(x0 + spanX, ay, x1 - spanX, by, x1, by);
+            draw: () => drawHopSpline(false),
+            drawTraversed: (tMs, curTx) => {
+              if (tMs <= vb.hopStartMs) return;
+              if (tMs >= vb.sampleStartMs || curTx === null) {
+                ctx.beginPath();
+                drawHopSpline(false);
+                ctx.stroke();
+              } else {
+                ctx.save();
+                ctx.beginPath();
+                if (goingRight) {
+                  ctx.rect(padL, wfTop, Math.max(0, curTx - padL), wfH);
+                } else {
+                  ctx.rect(curTx, wfTop, Math.max(0, padL + plotW - curTx), wfH);
+                }
+                ctx.clip();
+                ctx.beginPath();
+                drawHopSpline(true);
+                ctx.stroke();
+                ctx.restore();
+              }
             },
           });
         }
@@ -1271,18 +1342,16 @@ export class SweepPingPongChart {
     ctx.stroke();
     ctx.restore();
 
-    const traceLimitY = Math.min(revealedY, trimY);
-    if (traceLimitY > wfTop) {
+    if (state.tMs > 0) {
+      const curTx = state.tunedFreqMhz !== null ? xAtMhz(state.tunedFreqMhz) : null;
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(padL, wfTop, plotW, traceLimitY - wfTop);
-      ctx.clip();
       ctx.strokeStyle = isLight ? "rgba(217, 119, 6, 0.78)" : "rgba(251, 191, 36, 0.72)";
       ctx.lineWidth = 1.75;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      traceAllSpline();
-      ctx.stroke();
+      for (const seg of splineSegments) {
+        seg.drawTraversed(state.tMs, curTx);
+      }
       ctx.restore();
     }
 
