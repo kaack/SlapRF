@@ -10,14 +10,14 @@ Download the latest native SlapRF build for your operating system on the [Downlo
 
 ## Verified Platforms
 
-| Platform | BLE | USB | Flasher | LAN | Verified Notes |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (`arm64-v8a` APK). Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
-| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified on iPadOS `16.0+` (`slaprf-ios-arm64.ipa` free sideload via Sideloadly, SideStore, or Xcode). |
-| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Windows 11 (`slaprf-windows-amd64.exe`, `WinRT` Bluetooth LE and `COM` serial). |
-| macOS (`Apple Silicon`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Apple Silicon (`slaprf-macos-arm64`, `CoreBluetooth` and `/dev/cu.usbmodem*`); Intel (`amd64`) also built. |
-| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Ubuntu `x86_64` (`slaprf-linux-amd64`, `BlueZ` and `/dev/ttyACM*`). |
-| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Raspberry Pi 4 Model B (`64-bit` OS); use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
+| Platform | BLE | Wi-Fi | USB | Flasher | LAN | Verified Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (`arm64-v8a` APK). Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
+| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified on iPadOS `16.0+` (`slaprf-ios-arm64.ipa` free sideload via Sideloadly, SideStore, or Xcode). |
+| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Windows 11 (`slaprf-windows-amd64.exe`, `WinRT` Bluetooth LE, Wi-Fi Hub, and `COM` serial). |
+| macOS (`Apple Silicon`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Apple Silicon (`slaprf-macos-arm64`, `CoreBluetooth`, Wi-Fi Hub, and `/dev/cu.usbmodem*`); Intel (`amd64`) also built. |
+| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Ubuntu `x86_64` (`slaprf-linux-amd64`, `BlueZ`, Wi-Fi Hub, and `/dev/ttyACM*`). |
+| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Raspberry Pi 4 Model B (`64-bit` OS); use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
 
 <div class="doc-status-legend not-prose" aria-label="Platform support legend">
   <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
@@ -56,8 +56,9 @@ Download the latest native SlapRF build for your operating system on the [Downlo
 
   #### Supported Hardware on iPhone and iPad
   - **SlapRF Bluetooth Hub**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
+  - **SlapRF Wi-Fi Hub (`:5480`)**: Join the Hub's `2.4 GHz` hotspot (`SlapRF-H1-xxxx`) or connect to the same `2.4 GHz` Wi-Fi router (**Join Wi-Fi Network** mode), open **Network**, select **SlapRF (Wi-Fi)**, and tap **Connect** or **Discover**.
   - **SlapRF PoE Ethernet Bridge (`:5480`)**: Connect your iPhone or iPad to the same Wi-Fi LAN (or plug in a USB-C Ethernet adapter), select **SlapRF (Network)**, and tap **Connect**.
-  - **Direct USB-C Serial**: iOS omits generic `CDC-ACM` serial drivers, so direct USB Hub links and USB firmware flashing are hidden in the iOS app. Flash boards once from Chrome, Edge, Opera, or Android before pairing on iOS.
+  - **Direct USB-C Serial**: iOS omits generic `CDC-ACM` serial drivers, so direct USB Hub links and USB firmware flashing are hidden in the iOS app. Flash boards once from Chrome, Edge, Opera, or Android before connecting on iOS.
   {{< /tab >}}
   {{< tab name="Windows" >}}
   ### Windows

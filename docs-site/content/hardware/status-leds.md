@@ -53,13 +53,13 @@ The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right 
 {{< led-pattern
   id="hub-active"
   title="Hub Ready & Active"
-  roles="USB Hub · Connected Bluetooth Hub"
+  roles="USB Hub · Wi-Fi Hub · Connected Bluetooth Hub"
   summary="Single 70 ms blip every 2.0 seconds"
   timing="70 ms ON · 1930 ms OFF (2000 ms cycle)"
   window="2000"
   pulses="0-70"
 >}}
-The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.
+The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub or Wi-Fi Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.
 {{< /led-pattern >}}
 
 {{< led-pattern
@@ -80,13 +80,13 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
   id="rgb-solid"
   color="green"
   title="Hub Ready & Active (Solid Green)"
-  roles="USB Hub · Connected Bluetooth Hub"
+  roles="USB Hub · Wi-Fi Hub · Connected Bluetooth Hub"
   summary="Steady green (continuous ON)"
   timing="Solid green while ready (zero RMT bus traffic during sweeps)"
   window="2000"
   pulses="solid"
 >}}
-The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub, solid green lights immediately after boot. On a Bluetooth Hub, solid green lights as soon as your paired phone or laptop connects and authenticates.
+The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub or Wi-Fi Hub, solid green lights immediately after boot. On a Bluetooth Hub, solid green lights as soon as your paired phone or laptop connects and authenticates.
 {{< /led-pattern >}}
 
 {{< led-pattern
@@ -226,7 +226,7 @@ Triggered when you click **Identify** on a timer in the SlapRF UI to locate whic
   window="2000"
   pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
 >}}
-Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the serial or BLE console.
+Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB, Wi-Fi, or Bluetooth console.
 {{< /led-pattern >}}
 
 {{< led-pattern
@@ -266,7 +266,7 @@ Triggered when you click **Identify** on a timer in the SlapRF UI to spot which 
   window="2000"
   pulses="0-250,500-750,1000-1250,1500-1750"
 >}}
-Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB or Bluetooth console.
+Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB, Wi-Fi, or Bluetooth console.
 {{< /led-pattern >}}
 
 {{< led-pattern

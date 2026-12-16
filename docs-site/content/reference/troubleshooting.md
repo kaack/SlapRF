@@ -46,9 +46,9 @@ If your `ESP32-C5` board does not appear in the browser serial port chooser:
 
 If flashing halts partway through or boards reset randomly on USB, unplug any extra XIAO boards so only one board is connected at a time. Multiple ESP32-C5 radios calibrating on 2.4 GHz simultaneously can droop a shared laptop `5 V` rail.
 
-## Bluetooth & Spokes
+## Wireless Hubs & Spokes
 
-### Hub Not Found
+### Bluetooth Hub Not Found
 
 If your phone or laptop does not discover the Bluetooth Hub in **Network**:
 
@@ -56,6 +56,15 @@ If your phone or laptop does not discover the Bluetooth Hub in **Network**:
 2. Open **Network** and confirm the **Timing system** dropdown is set to **SlapRF (Bluetooth)** (if another timer is active, click **Disconnect** first to unlock the dropdown).
 3. Disconnect any other phone or browser tab already linked to the Hub (BLE advertising pauses while an active host is connected). To switch the Hub to a new phone, computer, or Raspberry Pi, click **Forget Device** in **Network** while connected on the old device, or hold `BOOT` on the Hub for `3.0 s` until the rapid LED burst clears the previous bond.
 4. On Linux, SlapRF powers on the default BlueZ adapter automatically. If your host has more than one Bluetooth controller, run `bluetoothctl list` and set `SLAPRF_BLE_ADAPTER=hci1` (or your active adapter name) if needed.
+
+### Wi-Fi Hub Not Found
+
+If **Connect** or **Discover** in **Network** (`SlapRF (Wi-Fi)`) does not find your Wi-Fi Hub:
+
+1. Verify the Hub (`H1`) was flashed with **Create Hotspot** or **Join Wi-Fi Network** in **Flasher**, and that **Timing system** in **Network** is set to **`SlapRF (Wi-Fi)`**.
+2. In **Create Hotspot** mode, open your operating system Wi-Fi settings and join the Hub's `2.4 GHz` network (`SlapRF-H1-xxxx` or your custom **Wi-Fi Network ID**), then click **Connect**.
+3. In **Join Wi-Fi Network** mode, confirm the router broadcasts a `2.4 GHz` network (not `5 GHz`-only) with client isolation turned off, connect your phone, tablet, or computer to the same network, and click **Discover**.
+4. Disconnect any other phone, tablet, or laptop already connected to the Hub. A SlapRF Wi-Fi Hub allows only one active host connection at a time so nearby devices cannot take over race control.
 
 ### Raspberry Pi Bluetooth Fails to Connect or Drops
 

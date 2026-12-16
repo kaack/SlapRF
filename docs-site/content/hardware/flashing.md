@@ -56,7 +56,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**). For a Hub, choose **USB cable**, **Bluetooth**, or **Wi-Fi**. For a Spoke, pick timer label `T1` through `T6`.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**). For a Hub, choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 
 ### Flash via USB
 
@@ -76,7 +76,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, set **C5 Board** to **Auto-detect** (or **Waveshare ESP32-C5-Zero**), choose **USB cable**, **Bluetooth**, or **Wi-Fi** for a Hub (or pick timer label `T1` through `T6` for a Spoke), and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Board & Antenna Selection](../board-and-antenna-selection/)).
+3. In Step 3, set **C5 Board** to **Auto-detect** (or **Waveshare ESP32-C5-Zero**), choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub (or pick timer label `T1` through `T6` for a Spoke), and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Board & Antenna Selection](../board-and-antenna-selection/)).
 
 ### Flash via USB
 
@@ -96,7 +96,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**). Choose **USB cable**, **Bluetooth**, or **Wi-Fi** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
 
@@ -116,7 +116,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**). Choose **USB cable**, **Bluetooth**, or **Wi-Fi** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
 
@@ -136,7 +136,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, or **Wi-Fi** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
 
 ### Flash via USB
 
@@ -144,6 +144,15 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 
 {{% /steps %}}
 {{< /board-only >}}
+
+## Wi-Fi Hub Settings
+
+When you select **Create Hotspot** or **Join Wi-Fi Network** for a Hub (`H1`), Step 3 displays two Wi-Fi configuration fields stamped directly into the firmware image:
+
+| Option | Wi-Fi Network ID | Wi-Fi Network Password |
+| :--- | :--- | :--- |
+| **Create Hotspot** | Pre-filled hotspot name (`SlapRF-H1-xxxx`, up to `32` characters). Edit it if you want a custom hotspot name. | Optional WPA2 password (`8` to `39` characters), or leave blank for an open hotspot. Only one client can connect at a time. |
+| **Join Wi-Fi Network** | Required `2.4 GHz` router network name (`32` characters max). In the desktop app, click the dropdown arrow to pick from nearby `2.4 GHz` Wi-Fi networks, or type the name directly. | WPA2 password (`8` to `39` characters) for the `2.4 GHz` router, or leave blank if the network is open. |
 
 ## LED Reference
 

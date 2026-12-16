@@ -9,9 +9,9 @@ SlapRF runs with DIY `ESP32-C5` gate timers, an optional `ESP32-P4` PoE Ethernet
 
 All supported `ESP32-C5` gate timers share the same timing engine and wireless link, so you can mix and match any of the boards below as a Hub or wireless Spoke on the same track.
 
-| Timer Board | BLE Hub | Wi-Fi AP | USB Hub | Spoke | Verified Hardware & Notes |
+| Timer Board | Bluetooth Hub | Wi-Fi Hub | USB Hub | Spoke | Verified Hardware & Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna (whip `SMA` recommended for `10-15 m` Wi-Fi AP Hub), yellow status LED, and `< 100 mA` draw. |
+| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended default (\$6.90). Includes snap-on `2.4 / 5 GHz` `U.FL` antenna (whip `SMA` recommended for `10-15 m` Wi-Fi Hub), yellow status LED, and `< 100 mA` draw. |
 | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< yes >}} | Verified (\$6.99). Mini `18 x 28 mm` stamp with onboard ceramic antenna, software-switched `IPEX-1` (`U.FL`) socket, and RGB status LED. |
 | [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< yes >}} | Verified (\$7.99 - \$13.79). Compact `21 x 28.5 mm` board available with a built-in PCB antenna or `-U` `IPEX-4` external antenna; RGB status LED. |
 | [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< yes >}} | Verified (\$9.99 - \$14.99). `21 x 51 mm` board available with a built-in PCB antenna or `-U` `IPEX-4` external antenna; RGB status LED. |

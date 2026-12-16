@@ -50,14 +50,14 @@
 
 SlapRF combines native race control software with low-cost wireless field timers:
 
-1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi AP, USB-C, or Power over Ethernet (PoE).
+1. **SlapRF App**: Timing and race control software for Android, iOS, iPadOS, Windows, macOS, and Linux. It runs as a single file with no external runtime or database, and connects to your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi (Hotspot or local Wi-Fi network), USB-C, or Power over Ethernet (PoE).
 2. **SlapRF DIY Timers (~$25 per field timer, recommended)**: Wireless `5.8 GHz` timers built on **[supported ESP32-C5 boards](https://slaprf.app/docs/getting-started/supported-hardware/)** with no soldering. Place one Hub (`H1`) at the Start/Finish gate to time laps. Add up to 6 battery-powered Spokes (`T1`-`T6`) on the track to record `S1`, `S2`, and `S3` section splits over `2.4 GHz` ESP-NOW.
 
 ## Slap It Together
 
 The name **SlapRF** is literal: you slap a field timer together from one single **ESP32-C5 board** and a 3D-printed snap case. Order the board directly from Amazon, AliExpress, Seeed Studio, or Waveshare, flash it in your browser, and fly with zero soldering, no custom PCBs, no Raspberry Pi SD cards, and no specialty boards from hobby shops.
 
-Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi-Fi SoftAP** (`100 Hz` Hub + Spokes), **PoE Ethernet**, or **USB-C**, with no external field Wi-Fi router needed. SlapRF is also the only FPV lap timer that uses a **neural network for crossing detection** instead of traditional enter-and-exit RSSI thresholding. For a full comparison with other lap timing systems, read the **[Competitive Analysis](docs/COMPETITIVE_ANALYSIS.md)**.
+Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi-Fi** (Hub Hotspot with no field router, or an existing `2.4 GHz` Wi-Fi network, `100 Hz` Hub + Spokes), **PoE Ethernet**, or **USB-C**. SlapRF is also the only FPV lap timer that uses a **neural network for crossing detection** instead of traditional enter-and-exit RSSI thresholding. For a full comparison with other lap timing systems, read the **[Competitive Analysis](docs/COMPETITIVE_ANALYSIS.md)**.
 
 ## Quick Start
 
@@ -66,7 +66,7 @@ Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
 | **Build a ~$25 field timer** | Pick a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a matching **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
-| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi AP (`SlapRF-H1-xxxx`), USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
+| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi (Hotspot or local Wi-Fi), USB-C, or a **[PoE Ethernet Bridge](https://slaprf.app/docs/hardware/poe-bridge/)**. |
 
 ---
 
@@ -91,7 +91,7 @@ Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi
 - **Tournament Formats**: Run Controlled Qualifying, Double-Elimination brackets, Chase-the-Ace finals, and Open Qualifier (ZippyQ) queues, each with its own race track and timing rules.
 - **Waveform Review**: Inspect recorded `5.8 GHz` RSSI pass curves after a heat. Add missed crossings, remove false triggers, or apply time penalties.
 - **MultiGP RaceSync**: Import chapters, pilot rosters, and schedules from MultiGP. Send heat results and event standings back to MultiGP.
-- **AI Assistant (Desktop & Mobile) and MCP Server**: Talk to the floating voice or chat **AI Assistant** (`Ctrl+K` on desktop, tap on mobile). Desktop builds use your installed local coding harness (**Antigravity**, **Codex**, or **Claude Code**) with separate **Output device** routing and 1-click **[Model Context Protocol (`/mcp` and `slaprf mcp`)](https://slaprf.app/docs/journeys/ai-and-mcp/)** setup. Mobile builds (`Android`, `iOS`, `iPadOS`) use your own API key (**Gemini** free tier, **Claude**, or **OpenAI**).
+- **AI Assistant (Desktop & Mobile) and MCP Server**: Talk to the floating voice or chat **AI Assistant** (`Ctrl+K` on desktop, tap on mobile). Desktop builds use your installed local coding harness (**Antigravity**, **Codex**, or **Claude Code**) with separate **Output device** routing and 1-click **[Model Context Protocol (`/mcp` and `slaprf mcp`)](https://slaprf.app/docs/journeys/ai-and-mcp/)** setup. Mobile builds (`Android`, `iOS`, `iPadOS`) use your own API key (**Gemini** free tier, **Claude**, or **ChatGPT**).
 - **External Software and APIs**: Stream crossings over the LapRF 8-Way TCP (`:5403`) server, the **[REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/)**, and the **[WebSocket Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/)**.
 
 ### Post-Heat RSSI Crossing Editor
@@ -132,10 +132,10 @@ The Android app includes an optional **GateCam** mode that uses your phone's `24
 
 Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C5 development board](https://slaprf.app/docs/getting-started/supported-hardware/)** to scan `5.8 GHz` Raceband channels with no custom PCB or soldering. Power each timer over `5 V` USB-C from a spare `3S-6S` flight LiPo with a BEC, or a `10,000 mAh` power bank (`50 to 60 hours` per charge).
 
-| Bluetooth Hub Mode | USB Hub Mode |
+| Wireless Hub Mode (Bluetooth or Wi-Fi) | USB Hub Mode |
 | :---: | :---: |
-| <a href="docs-site/static/images/slaprf-setup-ble-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-ble-dark.jpg#gh-dark-mode-only" alt="SlapRF Bluetooth Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup-ble.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup-ble.jpg#gh-light-mode-only" alt="SlapRF Bluetooth Mode Setup" /></a> | <a href="docs-site/static/images/slaprf-setup-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-dark.jpg#gh-dark-mode-only" alt="SlapRF USB Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup.jpg#gh-light-mode-only" alt="SlapRF USB Mode Setup" /></a> |
-| Power `H1` from a spare LiPo + BEC or USB-C power bank at the Start/Finish gate and connect over Bluetooth LE. | Connect `H1` over USB-C at the flight line while wireless Spokes (`T1`-`T6`) stay on the track. |
+| <a href="docs-site/static/images/slaprf-setup-ble-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-ble-dark.jpg#gh-dark-mode-only" alt="SlapRF Wireless Hub Setup" /></a><a href="docs-site/static/images/slaprf-setup-ble.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup-ble.jpg#gh-light-mode-only" alt="SlapRF Wireless Hub Setup" /></a> | <a href="docs-site/static/images/slaprf-setup-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-dark.jpg#gh-dark-mode-only" alt="SlapRF USB Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup.jpg#gh-light-mode-only" alt="SlapRF USB Mode Setup" /></a> |
+| Power `H1` from a spare LiPo + BEC or USB-C power bank at the Start/Finish gate and connect over Bluetooth LE or `2.4 GHz` Wi-Fi. | Connect `H1` over USB-C at the flight line while wireless Spokes (`T1`-`T6`) stay on the track. |
 
 ### Power over Ethernet (PoE Bridge)
 
@@ -198,9 +198,9 @@ Download the latest build for your operating system from **[SlapRF Downloads](ht
 
 | Platform | Release File | Notes |
 | :--- | :--- | :--- |
-| **Android** (`ARM64`) | `slaprf-android-arm64.apk` | USB-C serial, Bluetooth LE Hub, PoE Bridge over LAN, `240 FPS` GateCam, voice callouts, and `-lan` Wi-Fi server |
-| **iOS and iPadOS** (`ARM64`) | `slaprf-ios-arm64.ipa` | Free sideload via Sideloadly or SideStore; Bluetooth LE Hub, PoE Bridge over LAN, voice callouts, and Wi-Fi server |
-| **Windows** (`x86_64`) | `slaprf-windows-amd64.exe` | Portable executable with USB serial, Bluetooth LE, and PoE Bridge support |
+| **Android** (`ARM64`) | `slaprf-android-arm64.apk` | USB-C serial, Bluetooth LE Hub, Wi-Fi Hub, PoE Bridge over LAN, `240 FPS` GateCam, voice callouts, and `-lan` Wi-Fi server |
+| **iOS and iPadOS** (`ARM64`) | `slaprf-ios-arm64.ipa` | Free sideload via Sideloadly or SideStore; Bluetooth LE Hub, Wi-Fi Hub, PoE Bridge over LAN, voice callouts, and Wi-Fi server |
+| **Windows** (`x86_64`) | `slaprf-windows-amd64.exe` | Portable executable with USB serial, Bluetooth LE, Wi-Fi Hub, and PoE Bridge support |
 | **macOS** (`Apple Silicon` / `Intel`) | `slaprf-macos-arm64` / `slaprf-macos-amd64` | Single binary for Apple Silicon and Intel Macs |
 | **Linux and Raspberry Pi** (`x86_64` / `ARM64`) | `slaprf-linux-amd64` / `slaprf-linux-arm64` | Desktop app or headless LAN server (`./slaprf -lan -addr 0.0.0.0:8090`) |
 

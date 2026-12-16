@@ -14,8 +14,8 @@ Reference guide to the screens, live signal scope controls, and crossing detecti
 | Pilots | Pilot directory with callsigns, phonetic TTS spellings, and default 5.8 GHz channels (`Raceband`, `Fatshark`, `Boscam`, `IMD6`). |
 | Network | Timing system selector (`SlapRF (USB)`, `SlapRF (Bluetooth)`, `SlapRF (Wi-Fi)`, `SlapRF (Network)`, `LapRF 8-Way (Network)`, `LapRF 8-Way (USB)`, `RotorHazard (Network)`, `RotorHazard (USB)`), connection manager, topology graph, and live RSSI monitor. |
 | PoE Bridge | Shown while connected to a bridge in `SlapRF (Network)`. Displays live Ethernet link speed, IPv4/MAC details, attached USB-A device status, DHCP vs. static IPv4 settings, USB-A baud rate, attached USB device restart, and remote bridge reboot. |
-| Flasher | Built-in wizard (on Android and desktop) for flashing Hub, Spoke, and ESP32-P4 PoE Bridge firmware, inspecting board configuration, or factory-erasing boards over USB-C. |
-| Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw USB/Bluetooth timer console, and RF health checks. |
+| Flasher | Built-in wizard (on Android and desktop) for flashing Hub (`USB cable`, `Bluetooth`, `Create Hotspot`, or `Join Wi-Fi Network`), Spoke, and ESP32-P4 PoE Bridge firmware, inspecting board configuration, or factory-erasing boards over USB-C. |
+| Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw USB, Wi-Fi, Bluetooth, or PoE Bridge timer console, and RF health checks. |
 | Simulator | Multi-pilot 5.8 GHz physics track simulator for testing track layouts, threshold behavior, and race brackets without hardware. |
 | Settings | Datasource (Demo vs. SlapRF Server, Remote displays, and Simulator toggle), **AI Assistant** (desktop local harnesses with separate **Output device** routing, or mobile BYOK API keys), desktop **MCP server** (Start/Stop switch and 1-click app connection), MultiGP API key, Announcer voice, output device, and horn levels, LapRF 8-Way emulator, Authentication, `.json` database backup/restore, and `slaprf.log` diagnostic log controls. |
 
