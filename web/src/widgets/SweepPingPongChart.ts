@@ -144,7 +144,7 @@ export interface SweepInstantState {
   capturedSamples: number; // 0..512 inside active window
   liveRunningDbm: number | null; // running averaged dBm converging to v.readingDbm as N -> 512
   badgeText: string;
-  badgeTone: "ok" | "slap" | "med" | "";
+  badgeTone: "ok" | "slap" | "tune" | "med" | "";
   detailText: string;
 }
 
@@ -205,10 +205,14 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
     const dirLabel = (v.passIndex & 1) === 0 ? "Left -> Right" : "Right -> Left";
 
     if (!v.isTurnaround && tMs >= v.hopStartMs && tMs < v.sampleStartMs) {
-      const u = (tMs - v.hopStartMs) / Math.max(0.001, v.sampleStartMs - v.hopStartMs);
+      const u = Math.max(
+        0,
+        Math.min(1, (tMs - v.hopStartMs) / Math.max(0.001, v.sampleStartMs - v.hopStartMs))
+      );
+      const ease = u * u * (3 - 2 * u);
       const fromMhz =
         v.fromPilotIndex !== null ? SWEEP_PILOTS[v.fromPilotIndex].freqMhz : 5785;
-      const interpMhz = fromMhz + (pilot.freqMhz - fromMhz) * u;
+      const interpMhz = fromMhz + (pilot.freqMhz - fromMhz) * ease;
       const fromLabel =
         v.fromPilotIndex !== null
           ? `${SWEEP_PILOTS[v.fromPilotIndex].code} (${fromMhz} MHz)`
@@ -223,7 +227,7 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
         capturedSamples: 0,
         liveRunningDbm: null,
         badgeText: `PLL Tune -> ${pilot.code} ${pilot.freqMhz} MHz (~68 us)`,
-        badgeTone: "slap",
+        badgeTone: "tune",
         detailText: `Pass ${v.passIndex + 1}/5 (${dirLabel}): retunes the 5.8 GHz analog synthesizer ${deltaMhz} MHz from ${fromLabel} to ${pilot.code} and waits for VCO lock.`,
       };
     }
@@ -561,7 +565,7 @@ export class SweepPingPongChart {
             <button type="button" class="doc-sweep-step-btn" data-sweep-next title="Next tune or sample step" aria-label="Next tune or sample step">Next &rsaquo;</button>
           </div>
           <div class="doc-radio-legend" aria-label="Sweep activity legend">
-            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>PLL Tune (~68 us)</span></span>
+            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-tune"></span><span>PLL Tune (~68 us)</span></span>
             <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-zp"></span><span>512-Sample Measurement</span></span>
           </div>
         </div>
@@ -950,7 +954,8 @@ export class SweepPingPongChart {
 
     const textStrong = isDark ? "#f1f5f9" : "#0f172a";
     const textMuted = isDark ? "#94a3b8" : "#64748b";
-    const amberSolid = isDark ? "#fbbf24" : "#d97706";
+    const dialRed = isDark ? "#f87171" : "#dc2626";
+    const dialRedLine = isLight ? "rgba(220, 38, 38, 0.85)" : "rgba(248, 113, 113, 0.88)";
     const emeraldSolid = isDark ? "#34d399" : "#059669";
     const chartBg = isLight ? "#eef2f7" : "#0b0c0f";
     const chartBorder = isLight ? "rgba(148, 163, 184, 0.35)" : "rgba(148, 163, 184, 0.24)";
@@ -969,7 +974,7 @@ export class SweepPingPongChart {
       const isHopTarget = p.index === hopTargetIdx;
       ctx.textAlign = "center";
       ctx.font = `700 ${compact ? 11.5 : 13}px "Plus Jakarta Sans", "Inter", sans-serif`;
-      ctx.fillStyle = isSample ? emeraldSolid : isHopTarget ? amberSolid : textStrong;
+      ctx.fillStyle = isSample ? emeraldSolid : isHopTarget ? dialRed : textStrong;
       ctx.fillText(p.code, cx, headerTop + 12);
 
       ctx.font = `500 ${compact ? 9.5 : 10.5}px "JetBrains Mono", monospace`;
@@ -1023,20 +1028,15 @@ export class SweepPingPongChart {
     ctx.stroke();
 
     const boxW = compact ? 48 : 58;
+    const dialNeedleStartY = specTop + 7;
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
-      const isHop = state.phase === "hop";
-      const tuneStroke = isHop
+      const isRetuning = state.phase === "hop" || state.phase === "enter";
+      const tuneStroke = isRetuning ? dialRed : emeraldSolid;
+      const tuneFill = isRetuning
         ? isLight
-          ? "#d97706"
-          : "#fbbf24"
-        : isLight
-          ? "#059669"
-          : "#34d399";
-      const tuneFill = isHop
-        ? isLight
-          ? "rgba(245, 158, 11, 0.16)"
-          : "rgba(251, 191, 36, 0.2)"
+          ? "rgba(220, 38, 38, 0.09)"
+          : "rgba(248, 113, 113, 0.13)"
         : isLight
           ? "rgba(16, 185, 129, 0.16)"
           : "rgba(52, 211, 153, 0.2)";
@@ -1046,12 +1046,31 @@ export class SweepPingPongChart {
       ctx.lineWidth = 1.8;
       ctx.strokeRect(tx - boxW * 0.5, specTop + 1, boxW, specH - 2);
 
+      // Classic analog-radio red dial pointer triangle + vertical dashed center needle inside top box
+      ctx.fillStyle = dialRed;
+      ctx.beginPath();
+      ctx.moveTo(tx - 4.5, specTop + 1.5);
+      ctx.lineTo(tx + 4.5, specTop + 1.5);
+      ctx.lineTo(tx, dialNeedleStartY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = dialRedLine;
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.moveTo(tx, dialNeedleStartY);
+      ctx.lineTo(tx, specBottom);
+      ctx.stroke();
+      ctx.restore();
+
       if (state.activeVisit) {
         const goingRight = (state.activeVisit.passIndex & 1) === 0;
         this.drawDirectionArrow(
           ctx,
           tx,
-          specTop + 11,
+          specTop + 15,
           compact ? 16 : 20,
           goingRight ? "right" : "left",
           tuneStroke,
@@ -1068,6 +1087,23 @@ export class SweepPingPongChart {
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Bridge the vertical dashed red tuner needle seamlessly from the bottom of the top-bar box into the waterfall
+    if (state.tunedFreqMhz !== null) {
+      const tx = xAtMhz(state.tunedFreqMhz);
+      if (tx >= padL && tx <= padL + plotW) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = -((specBottom - dialNeedleStartY) % 10);
+        ctx.strokeStyle = dialRedLine;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.moveTo(tx, specBottom);
+        ctx.lineTo(tx, wfTop);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     ctx.textAlign = "right";
@@ -1158,60 +1194,117 @@ export class SweepPingPongChart {
     ctx.lineTo(padL + plotW, trimY);
     ctx.stroke();
 
-    // 4. Horizontal Ping-Pong Zig-Zag Trajectory
-    const pathPts: Array<{ t: number; mhz: number }> = [
-      { t: 0, mhz: 5785 },
-      { t: PASS_STARTS_MS[0], mhz: 5785 },
-    ];
-    for (const v of SWEEP_VISITS) {
-      const targetMhz = SWEEP_PILOTS[v.pilotIndex].freqMhz;
-      if (!v.isTurnaround) {
-        const prevMhz =
-          v.fromPilotIndex !== null ? SWEEP_PILOTS[v.fromPilotIndex].freqMhz : 5785;
-        pathPts.push({ t: v.hopStartMs, mhz: prevMhz });
-      }
-      pathPts.push({ t: v.sampleStartMs, mhz: targetMhz });
-      pathPts.push({ t: v.endMs, mhz: targetMhz });
+    // 4. Subtle Smooth Cubic S-Spline Trajectory Connecting All 20 Measurement Hubs (with rounded ping-pong U-turns)
+    const boxHalfW = (compact ? 48 : 58) * 0.5;
+    const uTurnBow = compact ? 13 : 18;
+    const entryX = xAtMhz(5785);
+    const entryY = yAtMs(PASS_STARTS_MS[0]);
+
+    interface SplineSegment {
+      yMax: number;
+      draw: () => void;
     }
-    pathPts.push({ t: TRIM_START_MS, mhz: SWEEP_PILOTS[3].freqMhz });
+    const splineSegments: SplineSegment[] = [];
+
+    if (SWEEP_VISITS.length > 0) {
+      const firstV = SWEEP_VISITS[0];
+      const firstCx = xAtMhz(SWEEP_PILOTS[firstV.pilotIndex].freqMhz);
+      const firstCy = yAtMs((firstV.sampleStartMs + firstV.endMs) * 0.5);
+      const firstRightEdge = firstCx + boxHalfW;
+      splineSegments.push({
+        yMax: firstCy,
+        draw: () => {
+          ctx.moveTo(entryX, yAtMs(0));
+          ctx.lineTo(entryX, entryY);
+          ctx.bezierCurveTo(
+            entryX,
+            entryY + (firstCy - entryY) * 0.72,
+            firstRightEdge + (entryX - firstRightEdge) * 0.45,
+            firstCy,
+            firstRightEdge,
+            firstCy
+          );
+        },
+      });
+
+      for (let i = 0; i < SWEEP_VISITS.length - 1; i++) {
+        const va = SWEEP_VISITS[i];
+        const vb = SWEEP_VISITS[i + 1];
+        const ax = xAtMhz(SWEEP_PILOTS[va.pilotIndex].freqMhz);
+        const ay = yAtMs((va.sampleStartMs + va.endMs) * 0.5);
+        const bx = xAtMhz(SWEEP_PILOTS[vb.pilotIndex].freqMhz);
+        const by = yAtMs((vb.sampleStartMs + vb.endMs) * 0.5);
+
+        if (vb.isTurnaround) {
+          // Smooth rounded ping-pong U-turn around the outer side of R8 (right) or R1 (left)
+          const turnRight = va.pilotIndex === SWEEP_PILOTS.length - 1;
+          const sideX = turnRight ? ax + boxHalfW : ax - boxHalfW;
+          const ctrlX = turnRight ? sideX + uTurnBow : sideX - uTurnBow;
+          splineSegments.push({
+            yMax: by,
+            draw: () => {
+              ctx.moveTo(sideX, ay);
+              ctx.bezierCurveTo(ctrlX, ay, ctrlX, by, sideX, by);
+            },
+          });
+        } else {
+          // Smooth horizontal-tangent cubic S-spline from outgoing box side to incoming box side
+          const goingRight = bx > ax;
+          const x0 = goingRight ? ax + boxHalfW : ax - boxHalfW;
+          const x1 = goingRight ? bx - boxHalfW : bx + boxHalfW;
+          const spanX = (x1 - x0) * 0.55;
+          splineSegments.push({
+            yMax: by,
+            draw: () => {
+              ctx.moveTo(x0, ay);
+              ctx.bezierCurveTo(x0 + spanX, ay, x1 - spanX, by, x1, by);
+            },
+          });
+        }
+      }
+    }
+
+    const traceAllSpline = () => {
+      ctx.beginPath();
+      for (const seg of splineSegments) {
+        seg.draw();
+      }
+    };
 
     ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.25)" : "rgba(226, 232, 240, 0.24)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    pathPts.forEach((pt, idx) => {
-      const px = xAtMhz(pt.mhz);
-      const py = yAtMs(pt.t);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
+    ctx.strokeStyle = isLight ? "rgba(100, 116, 139, 0.25)" : "rgba(148, 163, 184, 0.23)";
+    ctx.lineWidth = 1.3;
+    traceAllSpline();
     ctx.stroke();
     ctx.restore();
 
-    const traceLimitMs = Math.min(state.tMs, TRIM_START_MS);
-    if (traceLimitMs > 0) {
+    const traceLimitY = Math.min(revealedY, trimY);
+    if (traceLimitY > wfTop) {
       ctx.save();
-      ctx.strokeStyle = isLight ? "#d97706" : "#fbbf24";
-      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.rect(padL, wfTop, plotW, traceLimitY - wfTop);
+      ctx.clip();
+      ctx.strokeStyle = isLight ? "rgba(71, 85, 105, 0.42)" : "rgba(203, 213, 225, 0.36)";
+      ctx.lineWidth = 1.6;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
+      traceAllSpline();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Vertical Dashed Red Radio-Dial Tuning Needle (extends from the sliding top-bar box straight down the waterfall behind boxes)
+    if (state.tunedFreqMhz !== null) {
+      const tx = xAtMhz(state.tunedFreqMhz);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -((wfTop - dialNeedleStartY) % 10);
+      ctx.strokeStyle = dialRedLine;
+      ctx.lineWidth = 1.75;
       ctx.beginPath();
-      ctx.moveTo(xAtMhz(pathPts[0].mhz), yAtMs(pathPts[0].t));
-      for (let i = 1; i < pathPts.length; i++) {
-        const prev = pathPts[i - 1];
-        const cur = pathPts[i];
-        if (traceLimitMs >= cur.t) {
-          ctx.lineTo(xAtMhz(cur.mhz), yAtMs(cur.t));
-        } else {
-          if (traceLimitMs > prev.t) {
-            const u = (traceLimitMs - prev.t) / Math.max(0.0001, cur.t - prev.t);
-            const mhz = prev.mhz + (cur.mhz - prev.mhz) * u;
-            ctx.lineTo(xAtMhz(mhz), yAtMs(traceLimitMs));
-          }
-          break;
-        }
-      }
+      ctx.moveTo(tx, wfTop);
+      ctx.lineTo(tx, wfBottom);
       ctx.stroke();
       ctx.restore();
     }
@@ -1333,30 +1426,14 @@ export class SweepPingPongChart {
       }
     }
 
-    // 7. Horizontal Playhead Scanline + Active Yellow PLL Tune Box while hopping
+    // 7. Horizontal Playhead Scanline
     ctx.save();
-    ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.6)" : "rgba(248, 250, 252, 0.78)";
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.55)" : "rgba(248, 250, 252, 0.72)";
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(padL, revealedY);
     ctx.lineTo(padL + plotW, revealedY);
     ctx.stroke();
-
-    if (state.tunedFreqMhz !== null && state.tMs < TRIM_START_MS && state.phase === "hop") {
-      const hx = xAtMhz(state.tunedFreqMhz);
-      const tuneW = compact ? 54 : 64;
-      this.roundRect(ctx, hx - tuneW * 0.5, revealedY - cellH * 0.5, tuneW, cellH, 5.5);
-      ctx.fillStyle = isLight ? "rgba(254, 243, 199, 0.95)" : "rgba(120, 53, 15, 0.9)";
-      ctx.fill();
-      ctx.strokeStyle = isLight ? "#d97706" : "#fbbf24";
-      ctx.lineWidth = 1.9;
-      ctx.stroke();
-
-      ctx.font = `700 ${compact ? 10 : 11}px "Inter", sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillStyle = isLight ? "#92400e" : "#fef3c7";
-      ctx.fillText("Tuning", hx, revealedY + 3.8);
-    }
     ctx.restore();
 
     ctx.restore(); // End waterfall clip

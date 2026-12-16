@@ -6941,6 +6941,29 @@ html.dark .doc-dsp-swatch.is-slap {
   background-color: #f59e0b;
 }
 
+.doc-dsp-swatch.is-tune {
+  width: 2px;
+  height: 13px;
+  border-radius: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #dc2626 0px,
+    #dc2626 4px,
+    transparent 4px,
+    transparent 6.5px
+  );
+}
+
+html.dark .doc-dsp-swatch.is-tune {
+  background: repeating-linear-gradient(
+    to bottom,
+    #f87171 0px,
+    #f87171 4px,
+    transparent 4px,
+    transparent 6.5px
+  );
+}
+
 .doc-dsp-swatch.is-zp {
   background-color: #059669;
 }
@@ -7065,6 +7088,14 @@ html.dark .doc-dsp-stat-badge[data-tone="med"] {
 
 html.dark .doc-dsp-stat-badge[data-tone="slap"] {
   color: #f59e0b;
+}
+
+.doc-dsp-stat-badge[data-tone="tune"] {
+  color: #dc2626;
+}
+
+html.dark .doc-dsp-stat-badge[data-tone="tune"] {
+  color: #f87171;
 }
 
 .doc-dsp-stat-desc {
