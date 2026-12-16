@@ -1583,17 +1583,17 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
   }
   @media (min-width: 641px) {
     .app.is-mobile-subpage > .mobile-subpage-nav-pill {
-      width: 168px;
-      height: 34px;
-      bottom: max(env(safe-area-inset-bottom, 0px), 6px);
+      width: 140px;
+      height: 28px;
+      bottom: max(env(safe-area-inset-bottom, 0px), 4px);
     }
     .mobile-subpage-nav-tab {
-      width: 84px;
-      height: 28px;
+      width: 64px;
+      height: 22px;
     }
     .mobile-subpage-nav-tab > svg {
-      width: 20px;
-      height: 20px;
+      width: 16px;
+      height: 16px;
     }
   }
   html[data-theme="light"] .app > .sidebar,

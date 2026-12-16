@@ -18790,7 +18790,7 @@ button.bkt-wire-endpoint.is-reconnecting,
 @media (max-width: 860px) {
   .practice-ongoing-race-note {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 64px);
+    top: calc(env(safe-area-inset-top, 0px) + 84px);
     left: 14px;
     right: 14px;
     z-index: 420;
