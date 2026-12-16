@@ -48,6 +48,7 @@ export interface AnnouncerPrefs {
   rate: number;
   volume: number;
   testPhrase?: string;
+  audioSinkId?: string;
 }
 
 export function isQualifierStageFormat(stageFormat?: string): boolean {
@@ -709,6 +710,9 @@ export class Announcer {
     this.prefs = sanitizePrefs(merged);
     if (next.voiceURI !== undefined && this.prefs.voiceURI !== wasVoiceURI) {
       this.clear();
+    }
+    if (next.audioSinkId !== undefined) {
+      this.applyAudioSink(this.keepAwake);
     }
     this.persistPrefs();
     const liveHit = this.getLiveRunningRaceHeatContext();
@@ -2331,9 +2335,18 @@ export class Announcer {
       tone.connect(gain).connect(ctx.destination);
       tone.start();
       this.keepAwake = ctx;
+      this.applyAudioSink(ctx);
     }
     void this.keepAwake.resume();
     void this.ensureAirhornBuffer(this.keepAwake);
+  }
+
+  private applyAudioSink(ctx: AudioContext | null): void {
+    if (!ctx) return;
+    const sinkFn = (ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }).setSinkId;
+    if (typeof sinkFn !== "function") return;
+    const sinkId = this.prefs.audioSinkId ?? "";
+    void sinkFn.call(ctx, sinkId).catch(() => undefined);
   }
 
   private sleepAudio(): void {
@@ -2775,6 +2788,8 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
         : DEFAULT_PREFS.volume,
     testPhrase:
       typeof obj.testPhrase === "string" ? obj.testPhrase : DEFAULT_PREFS.testPhrase,
+    audioSinkId:
+      typeof obj.audioSinkId === "string" ? obj.audioSinkId : "",
   };
 }
 

@@ -2,6 +2,7 @@ import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import { isMobileClientRuntime, sharedAiAssistantService } from "../services/ai_assistant_service";
 import { Announcer } from "../services/announcer";
 import {
   DEFAULT_PIPER_VOICE_URI,
@@ -63,6 +64,16 @@ export class AnnouncerSettings extends Component {
         this.render();
       })
     );
+    this.onDispose(
+      sharedAiAssistantService.audioOutput.subscribe(() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
+          return;
+        }
+        this.render();
+      })
+    );
+    void sharedAiAssistantService.audioOutput.refreshDevices(false);
     this.render();
   }
 
@@ -78,6 +89,7 @@ export class AnnouncerSettings extends Component {
       p.rate,
       p.volume,
       p.testPhrase ?? "",
+      p.audioSinkId ?? "",
     ].join("|");
   }
 
@@ -147,6 +159,9 @@ export class AnnouncerSettings extends Component {
       case "volume":
         this.announcer.update({ volume: Number(input.value) });
         break;
+      case "audioSinkId":
+        this.announcer.update({ audioSinkId: input.value });
+        break;
     }
   };
 
@@ -200,6 +215,10 @@ export class AnnouncerSettings extends Component {
       const btn = this.el.querySelector<HTMLButtonElement>("[data-action=toggle-tts-mobile]");
       if (card) card.classList.toggle("is-mobile-expanded", this.ttsMobileExpanded);
       if (btn) btn.setAttribute("aria-expanded", String(this.ttsMobileExpanded));
+      return;
+    }
+    if (target.closest("[data-action=detect-announcer-audio]")) {
+      void sharedAiAssistantService.audioOutput.refreshDevices(true);
       return;
     }
     if (target.closest("[data-action=test]")) {
@@ -380,6 +399,33 @@ export class AnnouncerSettings extends Component {
               <span>Voice</span>
               <select class="input" name="voice">${piperGroup}${browserGroup}</select>
             </label>
+            ${(() => {
+              const out = sharedAiAssistantService.audioOutput.snapshot;
+              if (!out.sinkSelectionSupported || isMobileClientRuntime()) return "";
+              const effectiveSink = out.devices.some((d) => d.deviceId === (p.audioSinkId ?? ""))
+                ? (p.audioSinkId ?? "")
+                : "";
+              const sinkOptions =
+                out.devices.length > 0
+                  ? out.devices
+                      .map(
+                        (d) =>
+                          `<option value="${esc(d.deviceId)}" ${d.deviceId === effectiveSink ? "selected" : ""}>${esc(d.label)}</option>`
+                      )
+                      .join("")
+                  : `<option value="" selected>System Default</option>`;
+              const detectBtn =
+                !out.labelsUnlocked && out.devices.length <= 1
+                  ? `<button type="button" class="btn btn-sm" data-action="detect-announcer-audio" title="Detect audio output devices">${icons.headphones(14)}<span>Detect</span></button>`
+                  : "";
+              return `<label class="field">
+                <span>Output device</span>
+                <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                  <select class="input" name="audioSinkId" data-testid="announcer-sink-select" aria-label="Announcer output device" style="flex:1 1 auto;min-width:0">${sinkOptions}</select>
+                  ${detectBtn}
+                </div>
+              </label>`;
+            })()}
             <label class="field">
               <span><span>Speed</span><span class="field-meta"><em data-out="rate">${rateVal.toFixed(2)}×</em>${
                 Math.abs(rateVal - 1.0) > 0.001

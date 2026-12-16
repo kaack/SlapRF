@@ -247,7 +247,14 @@ export class AiAssistantSettingsCard extends Component {
 
       const sinkSel = target.closest<HTMLSelectElement>("select[data-ai-settings-sink]");
       if (sinkSel) {
-        void this.aiSvc.setAudioSinkId(sinkSel.value);
+        if (sinkSel.value === "__off__") {
+          void this.aiSvc.updateConfig({ speakReplies: false });
+        } else {
+          void this.aiSvc.setAudioSinkId(sinkSel.value);
+          if (!this.aiSnap.config.speakReplies) {
+            void this.aiSvc.updateConfig({ speakReplies: true });
+          }
+        }
         return;
       }
 
@@ -493,9 +500,11 @@ export class AiAssistantSettingsCard extends Component {
         </div>`
         : "";
 
-    const enabledSubRowsHtml = isEnabled
-      ? `
-          <div class="option-row mcp-ai-voice-row">
+    const useDesktopOutputSelector =
+      snap.audioOutput.sinkSelectionSupported && !isMobileClientRuntime();
+    const voiceOutputRowHtml = useDesktopOutputSelector
+      ? this.renderAiAudioSinkRow(snap)
+      : `<div class="option-row mcp-ai-voice-row">
             <div>
               <div class="option-title">Speak replies aloud</div>
               <div class="option-sub">Stream natural conversational replies on an isolated audio channel separate from the PA Race Announcer.</div>
@@ -511,8 +520,11 @@ export class AiAssistantSettingsCard extends Component {
                 <span></span>
               </label>
             </div>
-          </div>
-          ${this.renderAiAudioSinkRow(snap)}
+          </div>`;
+
+    const enabledSubRowsHtml = isEnabled
+      ? `
+          ${voiceOutputRowHtml}
           ${multiProviderRow}`
       : "";
 
@@ -835,34 +847,40 @@ export class AiAssistantSettingsCard extends Component {
 
   private renderAiAudioSinkRow(snap: AIAssistantSnapshot): string {
     const out = snap.audioOutput;
-    if (!snap.config.speakReplies || !out.sinkSelectionSupported || isMobileClientRuntime()) {
+    if (!out.sinkSelectionSupported || isMobileClientRuntime()) {
       return "";
     }
-    const hasMultiple = out.devices.length > 1;
-    const effective = out.devices.some((d) => d.deviceId === out.selectedSinkId)
-      ? out.selectedSinkId
-      : "";
+    const speakOn = Boolean(snap.config.speakReplies);
+    const effective = !speakOn
+      ? "__off__"
+      : out.devices.some((d) => d.deviceId === out.selectedSinkId)
+        ? out.selectedSinkId
+        : "";
+    const deviceOptions =
+      out.devices.length > 0
+        ? out.devices
+            .map(
+              (d) =>
+                `<option value="${esc(d.deviceId)}" ${speakOn && d.deviceId === effective ? "selected" : ""}>${esc(d.label)}</option>`
+            )
+            .join("")
+        : `<option value="" ${speakOn ? "selected" : ""}>System Default</option>`;
+    const detectBtn =
+      !out.labelsUnlocked && out.devices.length <= 1
+        ? `<button type="button" class="btn btn-sm" data-ai-settings-action="detect-audio" data-testid="inapp-ai-detect-audio-btn">${icons.headphones(14)}<span>Detect</span></button>`
+        : "";
     return `
-      <div class="option-row" data-testid="inapp-ai-sink-row">
+      <div class="option-row mcp-ai-voice-row" data-testid="inapp-ai-sink-row">
         <div>
-          <div class="option-title">AI audio output (Headset)</div>
-          <div class="option-sub">Route AI voice replies to your headset while the Race Announcer plays on the main speakers.</div>
+          <div class="option-title">Output device</div>
+          <div class="option-sub">Choose where AI Assistant replies are spoken aloud (for example your headset), or select Off for text-only replies.</div>
         </div>
         <div class="option-actions">
-          ${
-            hasMultiple
-              ? `<select class="input input-sm" data-ai-settings-sink data-testid="inapp-ai-sink-select" aria-label="AI Assistant audio output">
-                  ${out.devices
-                    .map(
-                      (d) =>
-                        `<option value="${esc(d.deviceId)}" ${d.deviceId === effective ? "selected" : ""}>${esc(d.label)}</option>`
-                    )
-                    .join("")}
-                </select>`
-              : !out.labelsUnlocked
-                ? `<button type="button" class="btn btn-sm" data-ai-settings-action="detect-audio" data-testid="inapp-ai-detect-audio-btn">${icons.headphones(14)}<span>Detect Headsets</span></button>`
-                : `<span class="note">System Default Output</span>`
-          }
+          <select class="input input-sm" data-ai-settings-sink data-testid="inapp-ai-sink-select" aria-label="AI Assistant output device">
+            <option value="__off__" ${!speakOn ? "selected" : ""}>Off (Text only)</option>
+            ${deviceOptions}
+          </select>
+          ${detectBtn}
         </div>
       </div>`;
   }

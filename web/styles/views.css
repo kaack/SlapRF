@@ -4275,18 +4275,31 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   display: none;
 }
 .mobile-diag-row {
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+.mobile-diag-row .mobile-card-head {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
 }
 .mobile-diag-row .mobile-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: contents;
 }
-.mobile-diag-row .diag-log-meta {
-  margin-top: 0;
+.mobile-diag-row .diag-log-actions {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
 }
 .mobile-diag-row .storage-status {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 0;
+}
+.mobile-diag-row .diag-log-meta {
   margin-top: 0;
 }
 .option-sub-snippet,
@@ -4333,7 +4346,16 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
     margin-top: 10px;
   }
   .mobile-diag-row.option-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: 0;
+  }
+  .mobile-diag-row.is-mobile-expanded .mobile-card-body,
+  .mobile-collapsible-card.is-mobile-expanded .mobile-diag-row .mobile-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
   .option-row {
     flex-direction: column;
