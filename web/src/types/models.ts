@@ -116,6 +116,8 @@ export interface TrackNode {
   globalRhEnterThreshold?: number;
   globalRhExitThreshold?: number;
   globalThresholdsPinned?: boolean;
+  /** True when this individual timer's "All pilots" thresholds override the track-wide ("All timers") baseline. */
+  thresholdsOverridden?: boolean;
   /** Per-pilot calibrated enter threshold at this node (same order as lastRssi); 0 = inherit global / pilot default. */
   enterThresholds: number[];
   /** Per-pilot calibrated exit threshold at this node (same order as lastRssi); 0 = inherit global / pilot default. */
@@ -127,6 +129,8 @@ export interface TrackNode {
   rhExitThresholds?: number[];
   /** Per-slot flag indicating a manual per-pilot custom threshold override at this node. */
   pilotCustomThresholds?: boolean[];
+  /** Per-slot flag indicating an individual timer's per-pilot threshold overrides that pilot's track-wide ("All timers") threshold. */
+  pilotThresholdsOverridden?: boolean[];
   /** This node's own timing-rule values across all pilots; missing fields use the global rules. */
   ruleOverrides: GateRuleOverrides;
   /** Per-pilot timing-rule overrides at this node (keyed by 1-based PilotSlot.slotIndex). */
@@ -1567,6 +1571,12 @@ export interface TimingRules {
   beepOnCross?: boolean;
   beepMode?: CrossingBeepMode;
   rfSensitivityPct?: number;
+  /** Track-wide ("All timers + All pilots") threshold baseline; 0 / omitted = unset. */
+  globalEnterThreshold?: number;
+  globalExitThreshold?: number;
+  globalLaprfThreshold?: number;
+  globalRhEnterThreshold?: number;
+  globalRhExitThreshold?: number;
 }
 
 /** Numeric detection/timing rules overridable per gate or per (gate, pilot). */

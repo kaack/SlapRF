@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"errors"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -10,6 +11,24 @@ import (
 	"slaprf/internal/domain"
 	"slaprf/internal/dsp"
 )
+
+func seedGateWithTrackThresholds(g *domain.TrackGate, rules domain.TimingRules) {
+	if g == nil {
+		return
+	}
+	if rules.GlobalEnterThreshold != 0 || rules.GlobalExitThreshold != 0 {
+		g.GlobalEnterThreshold = rules.GlobalEnterThreshold
+		g.GlobalExitThreshold = rules.GlobalExitThreshold
+		g.GlobalThresholdsPinned = rules.GlobalEnterThreshold != 0
+	}
+	if rules.GlobalLapRFThreshold > 0 {
+		g.GlobalLapRFThreshold = rules.GlobalLapRFThreshold
+	}
+	if rules.GlobalRHEnterThreshold > 0 || rules.GlobalRHExitThreshold > 0 {
+		g.GlobalRHEnterThreshold = rules.GlobalRHEnterThreshold
+		g.GlobalRHExitThreshold = rules.GlobalRHExitThreshold
+	}
+}
 
 var (
 	ErrPracticeNotFound  = errors.New("practice session not found")
@@ -610,6 +629,10 @@ func (e *Engine) ResetPracticeTrack(sessionID string) ([]domain.TrackGate, error
 	}
 	e.ensurePracticeTrackInitializedLocked(sess)
 	sess.TrackSnapshot = e.defaultTrackSliceForModeLocked(e.isSimEngine)
+	if sess.Rules != nil {
+		cleared := sess.Rules.WithoutTrackThresholds()
+		sess.Rules = &cleared
+	}
 	outGates := cloneTrackGates(sess.TrackSnapshot)
 	pSnap, cfgChanged, pilots, liveGates, subs := e.commitScopedPracticeTrackMutationLocked(sess)
 	e.mu.Unlock()
@@ -637,6 +660,11 @@ func (e *Engine) AddPracticeGate(sessionID string, name string, assignedTimerID 
 	if err != nil {
 		e.mu.Unlock()
 		return domain.TrackGate{}, err
+	}
+	baseRules := resolveTimingRules(sess.Rules, e.rules)
+	if idx := indexOfGate(nextSlice, created.GateID); idx >= 0 {
+		seedGateWithTrackThresholds(&nextSlice[idx], baseRules)
+		created = nextSlice[idx]
 	}
 	sess.TrackSnapshot = nextSlice
 	pSnap, cfgChanged, pilots, liveGates, subs := e.commitScopedPracticeTrackMutationLocked(sess)
@@ -718,6 +746,8 @@ func (e *Engine) SetPracticeRules(sessionID string, r domain.TimingRules) (domai
 		return domain.TimingRules{}, ErrPracticeNotFound
 	}
 	e.ensurePracticeTrackInitializedLocked(sess)
+	prevRules := resolveTimingRules(sess.Rules, e.rules)
+	norm = norm.PreserveTrackThresholdsFrom(prevRules)
 	cp := norm
 	sess.Rules = &cp
 	domain.PruneTrackGateRuleOverrides(sess.TrackSnapshot, norm)
@@ -946,6 +976,10 @@ func (e *Engine) ResetRaceTrack(raceID string) ([]domain.TrackGate, error) {
 	}
 	e.ensureRaceTrackInitializedLocked(r)
 	r.TrackSnapshot = e.defaultTrackSliceForModeLocked(e.isSimEngine)
+	if r.Rules != nil {
+		cleared := r.Rules.WithoutTrackThresholds()
+		r.Rules = &cleared
+	}
 	outGates := cloneTrackGates(r.TrackSnapshot)
 	rSnap, cfgChanged, pilots, liveGates, subs := e.commitScopedRaceTrackMutationLocked(r)
 	e.mu.Unlock()
@@ -977,6 +1011,11 @@ func (e *Engine) AddRaceGate(raceID string, name string, assignedTimerID uint8, 
 	if err != nil {
 		e.mu.Unlock()
 		return domain.TrackGate{}, err
+	}
+	baseRules := resolveTimingRules(r.Rules, e.rules)
+	if idx := indexOfGate(nextSlice, created.GateID); idx >= 0 {
+		seedGateWithTrackThresholds(&nextSlice[idx], baseRules)
+		created = nextSlice[idx]
 	}
 	r.TrackSnapshot = nextSlice
 	rSnap, cfgChanged, pilots, liveGates, subs := e.commitScopedRaceTrackMutationLocked(r)
@@ -1070,6 +1109,8 @@ func (e *Engine) SetRaceRules(raceID string, rules domain.TimingRules) (domain.T
 		return domain.TimingRules{}, ErrRaceTrackReadOnly
 	}
 	e.ensureRaceTrackInitializedLocked(r)
+	prevRules := resolveTimingRules(r.Rules, e.rules)
+	norm = norm.PreserveTrackThresholdsFrom(prevRules)
 	cp := norm
 	r.Rules = &cp
 	domain.PruneTrackGateRuleOverrides(r.TrackSnapshot, norm)
@@ -1219,6 +1260,7 @@ func (e *Engine) SetRacePilotGateRules(raceID string, gateID uint8, slotIndex in
 
 func (e *Engine) applyGateThresholdsToSliceLocked(
 	gates []domain.TrackGate,
+	baseRules *domain.TimingRules,
 	updates []domain.GateThresholdUpdate,
 	isLiveContext bool,
 ) ([]domain.TrackGate, bool, error) {
@@ -1226,6 +1268,7 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 		gate, slot              int
 		slotIndex               int
 		isAllPilots             bool
+		isAllTimers             bool
 		gateID                  uint8
 		auto                    bool
 		enter, exit, laprfT     float32
@@ -1239,9 +1282,22 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 	isRHMode := domain.IsNode255ScaleMode(hwMode)
 
 	for _, u := range updates {
-		gi := indexOfGate(cur, u.GateID)
-		if gi < 0 {
-			return gates, false, ErrUnknownGate
+		isAllTimers := u.GateID == 0
+		var gateIndices []int
+		if isAllTimers {
+			if len(cur) == 0 {
+				return gates, false, ErrUnknownGate
+			}
+			gateIndices = make([]int, len(cur))
+			for gi := range cur {
+				gateIndices[gi] = gi
+			}
+		} else {
+			gi := indexOfGate(cur, u.GateID)
+			if gi < 0 {
+				return gates, false, ErrUnknownGate
+			}
+			gateIndices = []int{gi}
 		}
 		isAll := u.SlotIndex == 0
 		si := -1
@@ -1251,116 +1307,156 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 				return gates, false, ErrUnknownPilot
 			}
 		}
-		var t target
-		t.gate = gi
-		t.slot = si
-		t.slotIndex = u.SlotIndex
-		t.isAllPilots = isAll
-		t.gateID = u.GateID
-		t.auto = u.Auto
+		for _, gi := range gateIndices {
+			var t target
+			t.gate = gi
+			t.slot = si
+			t.slotIndex = u.SlotIndex
+			t.isAllPilots = isAll
+			t.isAllTimers = isAllTimers
+			t.gateID = cur[gi].GateID
+			t.auto = u.Auto
 
-		if u.RHEnterThreshold != 0 || u.RHExitThreshold != 0 || (isRHMode && u.EnterDbm >= 0) {
-			rawEn := u.RHEnterThreshold
-			if rawEn == 0 {
-				rawEn = u.EnterDbm
-			}
-			rawEx := u.RHExitThreshold
-			if rawEx == 0 {
-				rawEx = u.ExitDbm
-			}
-			t.hasRH = true
-			if rawEn <= 0 && rawEx <= 0 {
-				t.rhEnter = 0
-				t.rhExit = 0
-			} else {
-				effEn := rawEn
-				if effEn <= 0 {
-					if isAll {
-						if cur[gi].GlobalRHEnterThreshold > 0 {
-							effEn = clampRHEnterThreshold(cur[gi].GlobalRHEnterThreshold)
-						} else {
-							effEn = domain.DefaultRHEnterThreshold
-						}
-					} else {
-						effEn, _ = rhThresholdsFor(&cur[gi], si, e.pilots[si])
-					}
-				} else {
-					effEn = clampRHEnterThreshold(effEn)
+			if u.RHEnterThreshold != 0 || u.RHExitThreshold != 0 || (isRHMode && u.EnterDbm >= 0) {
+				rawEn := u.RHEnterThreshold
+				if rawEn == 0 {
+					rawEn = u.EnterDbm
 				}
-				t.rhEnter = effEn
-				if rawEx > 0 {
-					t.rhExit = clampRHExitThreshold(rawEx, effEn)
-				} else if isAll && cur[gi].GlobalRHExitThreshold > 0 {
-					t.rhExit = clampRHExitThreshold(cur[gi].GlobalRHExitThreshold, effEn)
-				} else if !isAll && si >= 0 && si < len(cur[gi].RHExitThresholds) && cur[gi].RHExitThresholds[si] > 0 {
-					t.rhExit = clampRHExitThreshold(cur[gi].RHExitThresholds[si], effEn)
-				} else {
+				rawEx := u.RHExitThreshold
+				if rawEx == 0 {
+					rawEx = u.ExitDbm
+				}
+				t.hasRH = true
+				if rawEn <= 0 && rawEx <= 0 {
+					t.rhEnter = 0
 					t.rhExit = 0
-				}
-			}
-		} else if isRHMode && u.EnterDbm < 0 {
-			t.hasRH = true
-			effEn := dbmToRHEnter(u.EnterDbm)
-			t.rhEnter = effEn
-			if u.ExitDbm < 0 {
-				t.rhExit = dbmToRHExit(u.ExitDbm, effEn)
-			} else {
-				t.rhExit = clampRHExitThreshold(effEn-defaultRHExitGap, effEn)
-			}
-		} else if u.LapRFThreshold != 0 || (isLapRFMode && u.EnterDbm > 0) {
-			rawT := u.LapRFThreshold
-			if rawT == 0 {
-				rawT = u.EnterDbm
-			}
-			t.hasLaprf = true
-			if rawT < 0 {
-				t.laprfT = 0
-			} else {
-				t.laprfT = clampLapRFThreshold(rawT)
-			}
-		}
-
-		if (!isLapRFMode && !isRHMode) || u.EnterDbm < 0 || (u.EnterDbm == 0 && u.LapRFThreshold == 0 && u.RHEnterThreshold == 0 && !isLapRFMode && !isRHMode) {
-			t.hasDbm = true
-			enter := u.EnterDbm
-			if enter != 0 {
-				enter = clampDbm(enter)
-			}
-			exit := u.ExitDbm
-			if exit != 0 {
-				effEnter := enter
-				if effEnter == 0 {
-					if isAll {
-						if cur[gi].GlobalEnterThreshold != 0 {
-							effEnter = cur[gi].GlobalEnterThreshold
+				} else {
+					effEn := rawEn
+					if effEn <= 0 {
+						if isAll {
+							if isAllTimers && baseRules != nil && baseRules.GlobalRHEnterThreshold > 0 {
+								effEn = clampRHEnterThreshold(baseRules.GlobalRHEnterThreshold)
+							} else if cur[gi].GlobalRHEnterThreshold > 0 {
+								effEn = clampRHEnterThreshold(cur[gi].GlobalRHEnterThreshold)
+							} else {
+								effEn = domain.DefaultRHEnterThreshold
+							}
 						} else {
-							effEnter = -58
+							effEn, _ = rhThresholdsFor(&cur[gi], si, e.pilots[si])
 						}
 					} else {
-						effEnter = e.pilots[si].EnterThreshold
+						effEn = clampRHEnterThreshold(effEn)
+					}
+					t.rhEnter = effEn
+					if rawEx > 0 {
+						t.rhExit = clampRHExitThreshold(rawEx, effEn)
+					} else if isAll && isAllTimers && baseRules != nil && baseRules.GlobalRHExitThreshold > 0 {
+						t.rhExit = clampRHExitThreshold(baseRules.GlobalRHExitThreshold, effEn)
+					} else if isAll && cur[gi].GlobalRHExitThreshold > 0 {
+						t.rhExit = clampRHExitThreshold(cur[gi].GlobalRHExitThreshold, effEn)
+					} else if !isAll && si >= 0 && si < len(cur[gi].RHExitThresholds) && cur[gi].RHExitThresholds[si] > 0 {
+						t.rhExit = clampRHExitThreshold(cur[gi].RHExitThresholds[si], effEn)
+					} else {
+						t.rhExit = 0
 					}
 				}
-				exit = clampExitDbm(exit, effEnter)
+			} else if isRHMode && u.EnterDbm < 0 {
+				t.hasRH = true
+				effEn := dbmToRHEnter(u.EnterDbm)
+				t.rhEnter = effEn
+				if u.ExitDbm < 0 {
+					t.rhExit = dbmToRHExit(u.ExitDbm, effEn)
+				} else {
+					t.rhExit = clampRHExitThreshold(effEn-defaultRHExitGap, effEn)
+				}
+			} else if u.LapRFThreshold != 0 || (isLapRFMode && u.EnterDbm > 0) {
+				rawT := u.LapRFThreshold
+				if rawT == 0 {
+					rawT = u.EnterDbm
+				}
+				t.hasLaprf = true
+				if rawT < 0 {
+					t.laprfT = 0
+				} else {
+					t.laprfT = clampLapRFThreshold(rawT)
+				}
 			}
-			t.enter = enter
-			t.exit = exit
-		} else if isLapRFMode && u.EnterDbm == 0 && u.LapRFThreshold == 0 {
-			t.hasLaprf = true
-			t.laprfT = 0
+
+			if (!isLapRFMode && !isRHMode) || u.EnterDbm < 0 || (u.EnterDbm == 0 && u.LapRFThreshold == 0 && u.RHEnterThreshold == 0 && !isLapRFMode && !isRHMode) {
+				t.hasDbm = true
+				enter := u.EnterDbm
+				if enter != 0 {
+					enter = clampDbm(enter)
+				}
+				exit := u.ExitDbm
+				if exit != 0 {
+					effEnter := enter
+					if effEnter == 0 {
+						if isAll {
+							if isAllTimers && baseRules != nil && baseRules.GlobalEnterThreshold != 0 {
+								effEnter = baseRules.GlobalEnterThreshold
+							} else if cur[gi].GlobalEnterThreshold != 0 {
+								effEnter = cur[gi].GlobalEnterThreshold
+							} else {
+								effEnter = -58
+							}
+						} else {
+							effEnter = e.pilots[si].EnterThreshold
+						}
+					}
+					exit = clampExitDbm(exit, effEnter)
+				}
+				t.enter = enter
+				t.exit = exit
+			} else if isLapRFMode && u.EnterDbm == 0 && u.LapRFThreshold == 0 {
+				t.hasLaprf = true
+				t.laprfT = 0
+			}
+			targets = append(targets, t)
 		}
-		targets = append(targets, t)
 	}
 
 	sfUpdated := false
 	for _, t := range targets {
 		if t.isAllPilots {
 			if t.hasDbm {
-				cur[t.gate].GlobalEnterThreshold = t.enter
-				cur[t.gate].GlobalExitThreshold = t.exit
-				cur[t.gate].GlobalThresholdsPinned = t.enter != 0 && !t.auto
+				if t.isAllTimers {
+					if baseRules != nil {
+						baseRules.GlobalEnterThreshold = t.enter
+						baseRules.GlobalExitThreshold = t.exit
+					}
+					cur[t.gate].GlobalEnterThreshold = t.enter
+					cur[t.gate].GlobalExitThreshold = t.exit
+					cur[t.gate].GlobalThresholdsPinned = t.enter != 0 && !t.auto
+					cur[t.gate].ThresholdsOverridden = false
+				} else if t.enter == 0 && t.exit == 0 {
+					if baseRules != nil && (baseRules.GlobalEnterThreshold != 0 || baseRules.GlobalExitThreshold != 0) {
+						cur[t.gate].GlobalEnterThreshold = baseRules.GlobalEnterThreshold
+						cur[t.gate].GlobalExitThreshold = baseRules.GlobalExitThreshold
+						cur[t.gate].GlobalThresholdsPinned = baseRules.GlobalEnterThreshold != 0
+					} else {
+						cur[t.gate].GlobalEnterThreshold = 0
+						cur[t.gate].GlobalExitThreshold = 0
+						cur[t.gate].GlobalThresholdsPinned = false
+					}
+					cur[t.gate].ThresholdsOverridden = false
+				} else {
+					cur[t.gate].GlobalEnterThreshold = t.enter
+					cur[t.gate].GlobalExitThreshold = t.exit
+					cur[t.gate].GlobalThresholdsPinned = t.enter != 0 && !t.auto
+					if t.auto {
+						cur[t.gate].ThresholdsOverridden = false
+					} else if baseRules != nil && (baseRules.GlobalEnterThreshold != 0 || baseRules.GlobalExitThreshold != 0) {
+						cur[t.gate].ThresholdsOverridden = math.Abs(float64(t.enter-baseRules.GlobalEnterThreshold)) >= 0.05 ||
+							math.Abs(float64(t.exit-baseRules.GlobalExitThreshold)) >= 0.05
+					} else {
+						cur[t.gate].ThresholdsOverridden = true
+					}
+				}
 				cur[t.gate].EnterThresholds = [domain.MaxPilotPoolSize]float32{}
 				cur[t.gate].ExitThresholds = [domain.MaxPilotPoolSize]float32{}
 				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
 				if isLiveContext {
 					for pi := 0; pi < len(e.pilots) && pi < domain.MaxPilotPoolSize; pi++ {
 						ps := e.pilots[pi]
@@ -1375,22 +1471,102 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 				}
 			}
 			if t.hasLaprf {
-				cur[t.gate].GlobalLapRFThreshold = t.laprfT
+				if t.isAllTimers {
+					if baseRules != nil {
+						baseRules.GlobalLapRFThreshold = t.laprfT
+					}
+					cur[t.gate].GlobalLapRFThreshold = t.laprfT
+					cur[t.gate].ThresholdsOverridden = false
+				} else if t.laprfT == 0 {
+					if baseRules != nil && baseRules.GlobalLapRFThreshold > 0 {
+						cur[t.gate].GlobalLapRFThreshold = baseRules.GlobalLapRFThreshold
+					} else {
+						cur[t.gate].GlobalLapRFThreshold = 0
+					}
+					cur[t.gate].ThresholdsOverridden = false
+				} else {
+					cur[t.gate].GlobalLapRFThreshold = t.laprfT
+					if t.auto {
+						cur[t.gate].ThresholdsOverridden = false
+					} else if baseRules != nil && baseRules.GlobalLapRFThreshold > 0 {
+						cur[t.gate].ThresholdsOverridden = math.Abs(float64(t.laprfT-baseRules.GlobalLapRFThreshold)) >= 0.5
+					} else {
+						cur[t.gate].ThresholdsOverridden = true
+					}
+				}
 				cur[t.gate].LapRFThresholds = [domain.MaxPilotPoolSize]float32{}
 				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
 			}
 			if t.hasRH {
-				cur[t.gate].GlobalRHEnterThreshold = t.rhEnter
-				cur[t.gate].GlobalRHExitThreshold = t.rhExit
+				if t.isAllTimers {
+					if baseRules != nil {
+						baseRules.GlobalRHEnterThreshold = t.rhEnter
+						baseRules.GlobalRHExitThreshold = t.rhExit
+					}
+					cur[t.gate].GlobalRHEnterThreshold = t.rhEnter
+					cur[t.gate].GlobalRHExitThreshold = t.rhExit
+					cur[t.gate].ThresholdsOverridden = false
+				} else if t.rhEnter == 0 && t.rhExit == 0 {
+					if baseRules != nil && (baseRules.GlobalRHEnterThreshold > 0 || baseRules.GlobalRHExitThreshold > 0) {
+						cur[t.gate].GlobalRHEnterThreshold = baseRules.GlobalRHEnterThreshold
+						cur[t.gate].GlobalRHExitThreshold = baseRules.GlobalRHExitThreshold
+					} else {
+						cur[t.gate].GlobalRHEnterThreshold = 0
+						cur[t.gate].GlobalRHExitThreshold = 0
+					}
+					cur[t.gate].ThresholdsOverridden = false
+				} else {
+					cur[t.gate].GlobalRHEnterThreshold = t.rhEnter
+					cur[t.gate].GlobalRHExitThreshold = t.rhExit
+					if t.auto {
+						cur[t.gate].ThresholdsOverridden = false
+					} else if baseRules != nil && (baseRules.GlobalRHEnterThreshold > 0 || baseRules.GlobalRHExitThreshold > 0) {
+						cur[t.gate].ThresholdsOverridden = math.Abs(float64(t.rhEnter-baseRules.GlobalRHEnterThreshold)) >= 0.5 ||
+							math.Abs(float64(t.rhExit-baseRules.GlobalRHExitThreshold)) >= 0.5
+					} else {
+						cur[t.gate].ThresholdsOverridden = true
+					}
+				}
 				cur[t.gate].RHEnterThresholds = [domain.MaxPilotPoolSize]float32{}
 				cur[t.gate].RHExitThresholds = [domain.MaxPilotPoolSize]float32{}
 				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
+				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
 			}
 		} else if t.slot >= 0 && t.slot < len(cur[t.gate].EnterThresholds) {
 			if t.hasDbm {
-				cur[t.gate].EnterThresholds[t.slot] = t.enter
-				cur[t.gate].ExitThresholds[t.slot] = t.exit
-				cur[t.gate].PilotCustomThresholds[t.slot] = (t.enter != 0 || t.exit != 0) && !t.auto
+				if !t.isAllTimers && t.enter == 0 && t.exit == 0 {
+					// Resetting a single timer for this pilot restores any track-wide ("All timers")
+					// per-pilot threshold shared by the non-overridden timers on this track.
+					var restored bool
+					for oi := range cur {
+						if oi != t.gate && !cur[oi].PilotThresholdsOverridden[t.slot] &&
+							(cur[oi].EnterThresholds[t.slot] != 0 || cur[oi].ExitThresholds[t.slot] != 0) {
+							cur[t.gate].EnterThresholds[t.slot] = cur[oi].EnterThresholds[t.slot]
+							cur[t.gate].ExitThresholds[t.slot] = cur[oi].ExitThresholds[t.slot]
+							cur[t.gate].PilotCustomThresholds[t.slot] = cur[oi].PilotCustomThresholds[t.slot]
+							cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+							restored = true
+							break
+						}
+					}
+					if !restored {
+						cur[t.gate].EnterThresholds[t.slot] = 0
+						cur[t.gate].ExitThresholds[t.slot] = 0
+						cur[t.gate].PilotCustomThresholds[t.slot] = false
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					}
+				} else {
+					cur[t.gate].EnterThresholds[t.slot] = t.enter
+					cur[t.gate].ExitThresholds[t.slot] = t.exit
+					isCustom := (t.enter != 0 || t.exit != 0) && !t.auto
+					cur[t.gate].PilotCustomThresholds[t.slot] = isCustom
+					if t.isAllTimers {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					} else {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = isCustom
+					}
+				}
 				if isLiveContext {
 					_, effEx := thresholdsFor(&cur[t.gate], t.slot, e.pilots[t.slot])
 					if det := e.detectors[detKey{t.gateID, t.slotIndex}]; det != nil {
@@ -1402,13 +1578,63 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 				}
 			}
 			if t.hasLaprf {
-				cur[t.gate].LapRFThresholds[t.slot] = t.laprfT
-				cur[t.gate].PilotCustomThresholds[t.slot] = t.laprfT > 0 && !t.auto
+				if !t.isAllTimers && t.laprfT == 0 {
+					var restored bool
+					for oi := range cur {
+						if oi != t.gate && !cur[oi].PilotThresholdsOverridden[t.slot] && cur[oi].LapRFThresholds[t.slot] > 0 {
+							cur[t.gate].LapRFThresholds[t.slot] = cur[oi].LapRFThresholds[t.slot]
+							cur[t.gate].PilotCustomThresholds[t.slot] = cur[oi].PilotCustomThresholds[t.slot]
+							cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+							restored = true
+							break
+						}
+					}
+					if !restored {
+						cur[t.gate].LapRFThresholds[t.slot] = 0
+						cur[t.gate].PilotCustomThresholds[t.slot] = false
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					}
+				} else {
+					cur[t.gate].LapRFThresholds[t.slot] = t.laprfT
+					isCustom := t.laprfT > 0 && !t.auto
+					cur[t.gate].PilotCustomThresholds[t.slot] = isCustom
+					if t.isAllTimers {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					} else {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = isCustom
+					}
+				}
 			}
 			if t.hasRH {
-				cur[t.gate].RHEnterThresholds[t.slot] = t.rhEnter
-				cur[t.gate].RHExitThresholds[t.slot] = t.rhExit
-				cur[t.gate].PilotCustomThresholds[t.slot] = t.rhEnter > 0 && !t.auto
+				if !t.isAllTimers && t.rhEnter == 0 && t.rhExit == 0 {
+					var restored bool
+					for oi := range cur {
+						if oi != t.gate && !cur[oi].PilotThresholdsOverridden[t.slot] && cur[oi].RHEnterThresholds[t.slot] > 0 {
+							cur[t.gate].RHEnterThresholds[t.slot] = cur[oi].RHEnterThresholds[t.slot]
+							cur[t.gate].RHExitThresholds[t.slot] = cur[oi].RHExitThresholds[t.slot]
+							cur[t.gate].PilotCustomThresholds[t.slot] = cur[oi].PilotCustomThresholds[t.slot]
+							cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+							restored = true
+							break
+						}
+					}
+					if !restored {
+						cur[t.gate].RHEnterThresholds[t.slot] = 0
+						cur[t.gate].RHExitThresholds[t.slot] = 0
+						cur[t.gate].PilotCustomThresholds[t.slot] = false
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					}
+				} else {
+					cur[t.gate].RHEnterThresholds[t.slot] = t.rhEnter
+					cur[t.gate].RHExitThresholds[t.slot] = t.rhExit
+					isCustom := t.rhEnter > 0 && !t.auto
+					cur[t.gate].PilotCustomThresholds[t.slot] = isCustom
+					if t.isAllTimers {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = false
+					} else {
+						cur[t.gate].PilotThresholdsOverridden[t.slot] = isCustom
+					}
+				}
 			}
 		}
 		if cur[t.gate].Role == domain.GateRoleStartFinish {
@@ -1474,12 +1700,18 @@ func (e *Engine) SetPracticeGateThresholds(sessionID string, updates []domain.Ga
 	}
 	e.ensurePracticeTrackInitializedLocked(sess)
 	isLive := sess.Active || (e.findAnyOngoingRaceLocked() == nil && e.practiceState.ActiveSessionID == "" && e.practiceState.SelectedSessionID == sess.SessionID)
-	nextSlice, _, err := e.applyGateThresholdsToSliceLocked(sess.TrackSnapshot, updates, isLive)
+	curRules := resolveTimingRules(sess.Rules, e.rules)
+	nextRules := curRules
+	nextSlice, _, err := e.applyGateThresholdsToSliceLocked(sess.TrackSnapshot, &nextRules, updates, isLive)
 	if err != nil {
 		e.mu.Unlock()
 		return err
 	}
 	sess.TrackSnapshot = nextSlice
+	if nextRules != curRules {
+		cp := nextRules
+		sess.Rules = &cp
+	}
 	pSnap, cfgChanged, pilots, liveGates, subs := e.commitScopedPracticeTrackMutationLocked(sess)
 	e.mu.Unlock()
 
@@ -1507,12 +1739,18 @@ func (e *Engine) SetRaceGateThresholds(raceID string, updates []domain.GateThres
 	}
 	e.ensureRaceTrackInitializedLocked(r)
 	isLive := isRaceOngoing(r) || (e.findAnyOngoingRaceLocked() == nil && e.practiceState.ActiveSessionID == "" && e.raceState.RaceID == r.RaceID)
-	nextSlice, sfUpdated, err := e.applyGateThresholdsToSliceLocked(r.TrackSnapshot, updates, isLive)
+	curRules := resolveTimingRules(r.Rules, e.rules)
+	nextRules := curRules
+	nextSlice, sfUpdated, err := e.applyGateThresholdsToSliceLocked(r.TrackSnapshot, &nextRules, updates, isLive)
 	if err != nil {
 		e.mu.Unlock()
 		return err
 	}
 	r.TrackSnapshot = nextSlice
+	if nextRules != curRules {
+		cp := nextRules
+		r.Rules = &cp
+	}
 	if sfUpdated {
 		e.syncRaceStartFinishSeatThresholdsForRaceLocked(r)
 		if e.raceState.RaceID == r.RaceID {

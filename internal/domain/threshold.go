@@ -16,10 +16,11 @@ const (
 	DefaultRHExitThreshold  float32 = 70
 )
 
-// GateThresholdUpdate calibrates one gate for one pilot (`SlotIndex > 0`) or across all pilots at
-// that gate (`SlotIndex == 0`, clearing per-pilot overrides). `EnterDbm == 0` clears the target
-// override so an individual pilot falls back to the gate's global (`All`) threshold (if set) or
-// the pilot's own default threshold.
+// GateThresholdUpdate calibrates one gate (`GateID > 0`) or all gates on the track (`GateID == 0`,
+// "All timers", clearing per-timer threshold override flags) for one pilot (`SlotIndex > 0`) or
+// across all pilots (`SlotIndex == 0`, clearing per-pilot overrides). `EnterDbm == 0` clears the
+// target override so an individual pilot or timer falls back to the parent ("All pilots" /
+// "All timers") threshold (if set) or the pilot's own default threshold.
 type GateThresholdUpdate struct {
 	GateID           uint8   `json:"gateId"`
 	SlotIndex        int     `json:"slotIndex"`

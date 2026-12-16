@@ -190,14 +190,18 @@ type TrackGate struct {
 	GlobalRHEnterThreshold float32 `json:"globalRhEnterThreshold,omitempty"`
 	GlobalRHExitThreshold  float32 `json:"globalRhExitThreshold,omitempty"`
 	GlobalThresholdsPinned bool    `json:"globalThresholdsPinned,omitempty"`
+	// ThresholdsOverridden is true when this individual gate's "All pilots" thresholds were customized
+	// relative to the track-wide ("All timers") baseline. Setting thresholds on "All timers" clears it.
+	ThresholdsOverridden bool `json:"thresholdsOverridden,omitempty"`
 	// EnterThresholds and ExitThresholds calibrate this gate per pilot slot (same order as LastRSSI).
 	// Precedence: per-pilot threshold -> gate Global*Threshold ("All") -> pilot's own default.
-	EnterThresholds       [MaxPilotPoolSize]float32 `json:"enterThresholds"`
-	ExitThresholds        [MaxPilotPoolSize]float32 `json:"exitThresholds"`
-	LapRFThresholds       [MaxPilotPoolSize]float32 `json:"laprfThresholds,omitempty"`
-	RHEnterThresholds     [MaxPilotPoolSize]float32 `json:"rhEnterThresholds,omitempty"`
-	RHExitThresholds      [MaxPilotPoolSize]float32 `json:"rhExitThresholds,omitempty"`
-	PilotCustomThresholds [MaxPilotPoolSize]bool    `json:"pilotCustomThresholds,omitempty"`
+	EnterThresholds           [MaxPilotPoolSize]float32 `json:"enterThresholds"`
+	ExitThresholds            [MaxPilotPoolSize]float32 `json:"exitThresholds"`
+	LapRFThresholds           [MaxPilotPoolSize]float32 `json:"laprfThresholds,omitempty"`
+	RHEnterThresholds         [MaxPilotPoolSize]float32 `json:"rhEnterThresholds,omitempty"`
+	RHExitThresholds          [MaxPilotPoolSize]float32 `json:"rhExitThresholds,omitempty"`
+	PilotCustomThresholds     [MaxPilotPoolSize]bool    `json:"pilotCustomThresholds,omitempty"`
+	PilotThresholdsOverridden [MaxPilotPoolSize]bool    `json:"pilotThresholdsOverridden,omitempty"`
 	// RuleOverrides are this gate's own timing-rule values across all pilots; unset fields use global rules.
 	RuleOverrides GateRuleOverrides `json:"ruleOverrides"`
 	// PilotRuleOverrides are per-pilot timing-rule overrides at this gate (keyed by 1-based PilotSlot.SlotIndex).

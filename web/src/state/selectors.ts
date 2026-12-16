@@ -108,6 +108,7 @@ export function gateColor(store: AppStore, gateId: number): string {
  * or default hardware ID ("H1" for Hub, "T1".."T6" for Spokes).
  */
 export function gateLabel(store: AppStore, gateId: number): string {
+  if (gateId <= 0) return "All timers";
   const position = store.nodes.findIndex((p) => p.gateId === gateId);
   if (position < 0) return `T${gateId}`;
   const p = store.nodes[position];
@@ -379,6 +380,71 @@ export function globalGateThresholdAt(
   const ex = Math.max(-105, Math.min(en - 2, exRaw));
   const cal = Boolean((node?.globalEnterThreshold ?? 0) !== 0 || (node?.globalExitThreshold ?? 0) !== 0);
   return { enter: en, exit: ex, calibrated: cal };
+}
+
+/**
+ * Track-wide ("All timers + All pilots") Enter & Exit threshold baseline stored on `store.rules`.
+ */
+export function allTimersThresholdBaseline(
+  store: AppStore
+): { enter: number; exit: number; calibrated: boolean } {
+  const r = store.rules;
+  if (store.timingHardwareMode === "laprf" || store.timingHardwareMode === "laprf_usb") {
+    const gl = r?.globalLaprfThreshold ?? 0;
+    return gl > 0 ? { enter: gl, exit: gl, calibrated: true } : { enter: 800, exit: 800, calibrated: false };
+  }
+  if (
+    store.timingHardwareMode === "rotorhazard" ||
+    store.timingHardwareMode === "rotorhazard_usb" ||
+    store.timingHardwareMode === "fpvgate" ||
+    store.timingHardwareMode === "fpvgate_usbnet" ||
+    store.timingHardwareMode === "fpvgate_usb"
+  ) {
+    const rawEn =
+      (r?.globalRhEnterThreshold ?? 0) > 0
+        ? r.globalRhEnterThreshold!
+        : r?.globalEnterThreshold
+          ? dbmToRHEnter(r.globalEnterThreshold)
+          : 0;
+    const en = rawEn > 0 ? Math.max(10, Math.min(250, Math.round(rawEn))) : 95;
+    const rawEx =
+      (r?.globalRhExitThreshold ?? 0) > 0
+        ? r.globalRhExitThreshold!
+        : r?.globalExitThreshold
+          ? dbmToRHExit(r.globalExitThreshold, en)
+          : 0;
+    const ex = rawEx > 0 ? Math.max(6, Math.min(en - 4, Math.round(rawEx))) : Math.max(6, en - 25);
+    return { enter: en, exit: ex, calibrated: rawEn > 0 || rawEx > 0 };
+  }
+  const en = r?.globalEnterThreshold && r.globalEnterThreshold !== 0 ? r.globalEnterThreshold : -58;
+  const exRaw = r?.globalExitThreshold && r.globalExitThreshold !== 0 ? r.globalExitThreshold : en - 10;
+  const ex = Math.max(-105, Math.min(en - 2, exRaw));
+  const cal = Boolean((r?.globalEnterThreshold ?? 0) !== 0 || (r?.globalExitThreshold ?? 0) !== 0);
+  return { enter: en, exit: ex, calibrated: cal };
+}
+
+/**
+ * Returns true when `gateId` overrides the track-wide ("All timers") Enter/Exit threshold
+ * for the active pilot selection (`isAllPilots = true` or specific `slotIndices`).
+ */
+export function gateHasThresholdOverride(
+  store: AppStore,
+  gateId: number,
+  slotIndices?: number[],
+  isAllPilots = true
+): boolean {
+  const node = store.node(gateId);
+  if (!node) return false;
+  if (node.thresholdsOverridden) return true;
+  if (!isAllPilots && slotIndices && slotIndices.length > 0) {
+    for (const si of slotIndices) {
+      const pos = store.pilots.findIndex((p) => p.slotIndex === si);
+      if (pos >= 0 && node.pilotThresholdsOverridden?.[pos]) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**

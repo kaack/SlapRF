@@ -262,5 +262,149 @@ func TestGateThresholdsRemainStaticDuringLivePasses(t *testing.T) {
 	}
 }
 
+func TestAllTimersThresholdsOverrideAndResetPerTimer(t *testing.T) {
+	e := NewEngine()
+	p0 := e.pilots[0]
+	p1 := e.pilots[1]
+
+	// 1. Pre-customize individual timer 2 (`GateID == 2`, `SlotIndex == 0`).
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    2,
+		SlotIndex: 0,
+		EnterDbm:  -52,
+		ExitDbm:   -62,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(gate 2 initial): %v", err)
+	}
+	if !gateByID(t, e, 2).ThresholdsOverridden {
+		t.Fatalf("expected gate 2 ThresholdsOverridden=true before All timers override")
+	}
+
+	// 2. Set All timers + All pilots (`GateID == 0`, `SlotIndex == 0`) -> overwrites every timer and clears override flags.
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    0,
+		SlotIndex: 0,
+		EnterDbm:  -60,
+		ExitDbm:   -70,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(All timers + All pilots): %v", err)
+	}
+	rules := e.Rules()
+	if rules.GlobalEnterThreshold != -60 || rules.GlobalExitThreshold != -70 {
+		t.Fatalf("expected track-wide baseline (-60, -70) on rules, got (%v, %v)", rules.GlobalEnterThreshold, rules.GlobalExitThreshold)
+	}
+	for _, g := range e.gates {
+		if g.GlobalEnterThreshold != -60 || g.GlobalExitThreshold != -70 {
+			t.Fatalf("gate %d expected (-60, -70), got (%v, %v)", g.GateID, g.GlobalEnterThreshold, g.GlobalExitThreshold)
+		}
+		if g.ThresholdsOverridden {
+			t.Fatalf("gate %d expected ThresholdsOverridden=false after All timers set", g.GateID)
+		}
+	}
+
+	// 3. Updating non-threshold timing rules (`MinLapSec`) preserves the All timers threshold baseline.
+	updatedRules := e.SetRules(domain.TimingRules{
+		MinLapSec:        8,
+		MaxLapSec:        120,
+		MinCrossingSec:   0.14,
+		BeepMode:         domain.BeepModePeak,
+		RfSensitivityPct: 50,
+	})
+	if updatedRules.GlobalEnterThreshold != -60 || updatedRules.GlobalExitThreshold != -70 {
+		t.Fatalf("expected SetRules to preserve track-wide baseline (-60, -70), got (%v, %v)", updatedRules.GlobalEnterThreshold, updatedRules.GlobalExitThreshold)
+	}
+
+	// 4. Fine-tune individual timer 2 (`GateID == 2`, `SlotIndex == 0`) -> sets ThresholdsOverridden=true only on gate 2.
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    2,
+		SlotIndex: 0,
+		EnterDbm:  -54,
+		ExitDbm:   -64,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(gate 2 override): %v", err)
+	}
+	if !gateByID(t, e, 2).ThresholdsOverridden {
+		t.Fatalf("expected gate 2 ThresholdsOverridden=true after per-timer override")
+	}
+	if gateByID(t, e, 1).ThresholdsOverridden {
+		t.Fatalf("expected gate 1 ThresholdsOverridden=false")
+	}
+
+	// 5. Reset individual timer 2 (`EnterDbm == 0, ExitDbm == 0`) -> restores gate 2 to All timers (-60 / -70) and clears override!
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    2,
+		SlotIndex: 0,
+		EnterDbm:  0,
+		ExitDbm:   0,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(gate 2 reset to All timers): %v", err)
+	}
+	g2Restored := gateByID(t, e, 2)
+	if g2Restored.ThresholdsOverridden {
+		t.Fatalf("expected gate 2 ThresholdsOverridden=false after reset to All timers")
+	}
+	if g2Restored.GlobalEnterThreshold != -60 || g2Restored.GlobalExitThreshold != -70 {
+		t.Fatalf("expected gate 2 restored to All timers (-60, -70), got (%v, %v)", g2Restored.GlobalEnterThreshold, g2Restored.GlobalExitThreshold)
+	}
+
+	// 6. Override timer 2 again, then set All timers + All pilots to (-62, -72) -> overwrites timer 2 and clears override.
+	_ = e.SetGateThresholds([]domain.GateThresholdUpdate{{GateID: 2, SlotIndex: 0, EnterDbm: -50, ExitDbm: -60}})
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    0,
+		SlotIndex: 0,
+		EnterDbm:  -62,
+		ExitDbm:   -72,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(All timers overwrite): %v", err)
+	}
+	g2Overwritten := gateByID(t, e, 2)
+	if g2Overwritten.ThresholdsOverridden || g2Overwritten.GlobalEnterThreshold != -62 || g2Overwritten.GlobalExitThreshold != -72 {
+		t.Fatalf("expected gate 2 overwritten to (-62, -72) with ThresholdsOverridden=false, got %+v", g2Overwritten)
+	}
+
+	// 7. Single-pilot (`p1`) All timers (`GateID == 0`) -> per-timer override (`GateID == 2`) -> reset (`GateID == 2`).
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    0,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  -55,
+		ExitDbm:   -65,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(All timers + p1): %v", err)
+	}
+	if gateByID(t, e, 2).PilotThresholdsOverridden[1] {
+		t.Fatalf("expected PilotThresholdsOverridden[1]=false after All timers set for p1")
+	}
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    2,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  -48,
+		ExitDbm:   -58,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(gate 2 + p1 override): %v", err)
+	}
+	g2P1 := gateByID(t, e, 2)
+	if !g2P1.PilotThresholdsOverridden[1] {
+		t.Fatalf("expected gate 2 PilotThresholdsOverridden[1]=true after per-timer override")
+	}
+	if en0, ex0 := thresholdsFor(&g2P1, 0, p0); en0 != -62 || ex0 != -72 {
+		t.Fatalf("expected p0 unaffected at (-62, -72), got (%v, %v)", en0, ex0)
+	}
+	if err := e.SetGateThresholds([]domain.GateThresholdUpdate{{
+		GateID:    2,
+		SlotIndex: p1.SlotIndex,
+		EnterDbm:  0,
+		ExitDbm:   0,
+	}}); err != nil {
+		t.Fatalf("SetGateThresholds(gate 2 + p1 reset): %v", err)
+	}
+	g2P1Reset := gateByID(t, e, 2)
+	if g2P1Reset.PilotThresholdsOverridden[1] {
+		t.Fatalf("expected gate 2 PilotThresholdsOverridden[1]=false after reset")
+	}
+	if en1, ex1 := thresholdsFor(&g2P1Reset, 1, p1); en1 != -55 || ex1 != -65 {
+		t.Fatalf("expected p1 at gate 2 restored to p1 All timers (-55, -65), got (%v, %v)", en1, ex1)
+	}
+}
+
 
 

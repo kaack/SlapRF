@@ -15,21 +15,40 @@ const (
 	defaultRHExitGap float32 = 25
 )
 
-// SetGateThresholds applies per-gate (`SlotIndex == 0` = all pilots) or per-pilot (`SlotIndex > 0`)
-// enter and exit thresholds. All updates are validated before any is applied.
+// SetGateThresholds applies track-wide (`GateID == 0` = all timers) or per-gate (`GateID > 0`)
+// enter and exit thresholds across all pilots (`SlotIndex == 0`) or a single pilot (`SlotIndex > 0`).
+// All updates are validated before any is applied.
 func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 	e.mu.Lock()
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
-	nextGates, sfGateUpdated, err := e.applyGateThresholdsToSliceLocked(e.gates, updates, true)
+	nextRules := e.rules
+	nextGates, sfGateUpdated, err := e.applyGateThresholdsToSliceLocked(e.gates, &nextRules, updates, true)
 	if err != nil {
 		e.mu.Unlock()
 		return err
 	}
 	e.gates = nextGates
+	rulesBaselineChanged := nextRules != e.rules
+	e.rules = nextRules
 
 	// Keep Start/Finish seat threshold snapshots and editable race/practice track snapshots in sync
 	var raceSnap *domain.RaceTournamentState
-	if sfGateUpdated {
+	if sfGateUpdated || rulesBaselineChanged {
+		if rulesBaselineChanged && isRaceTrackEditable(&e.raceState) {
+			cpRules := resolveTimingRules(e.raceState.Rules, e.rules)
+			cpRules.GlobalEnterThreshold = nextRules.GlobalEnterThreshold
+			cpRules.GlobalExitThreshold = nextRules.GlobalExitThreshold
+			cpRules.GlobalLapRFThreshold = nextRules.GlobalLapRFThreshold
+			cpRules.GlobalRHEnterThreshold = nextRules.GlobalRHEnterThreshold
+			cpRules.GlobalRHExitThreshold = nextRules.GlobalRHExitThreshold
+			e.raceState.Rules = &cpRules
+			for i := range e.eventState.Races {
+				if e.eventState.Races[i].RaceID == e.raceState.RaceID && isRaceTrackEditable(&e.eventState.Races[i]) {
+					cp2 := cpRules
+					e.eventState.Races[i].Rules = &cp2
+				}
+			}
+		}
 		raceSnap = e.syncStartFinishThresholdsToRaceLocked(hwMode)
 	}
 	var practiceSnap *domain.PracticeManagerState
@@ -37,6 +56,15 @@ func (e *Engine) SetGateThresholds(updates []domain.GateThresholdUpdate) error {
 		if sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID); sess != nil {
 			sess.TrackInitialized = true
 			sess.TrackSnapshot = e.snapshotOrderedGatesLocked()
+			if rulesBaselineChanged {
+				cpRules := resolveTimingRules(sess.Rules, e.rules)
+				cpRules.GlobalEnterThreshold = nextRules.GlobalEnterThreshold
+				cpRules.GlobalExitThreshold = nextRules.GlobalExitThreshold
+				cpRules.GlobalLapRFThreshold = nextRules.GlobalLapRFThreshold
+				cpRules.GlobalRHEnterThreshold = nextRules.GlobalRHEnterThreshold
+				cpRules.GlobalRHExitThreshold = nextRules.GlobalRHExitThreshold
+				sess.Rules = &cpRules
+			}
 			cp := clonePracticeManagerState(e.practiceState)
 			practiceSnap = &cp
 		}

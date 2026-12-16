@@ -849,11 +849,10 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     });
 
     try {
-      // Unfocused default hint never claims continuous background auto-calibration
+      // Unfocused default hint ("All timers") shows live All timers thresholds & drag hint, never continuous background auto-calibration
       const calibEl = root.querySelector<HTMLElement>('[data-slot="calib"]')!;
-      expect(calibEl.textContent).toContain(
-        "Select a timer above to inspect, calibrate, or drag its Enter & Exit thresholds."
-      );
+      expect(calibEl.textContent).toContain("All timers");
+      expect(calibEl.textContent).toContain("drag Enter / Exit pills on chart");
       expect(calibEl.textContent).not.toContain("auto-calibrate continuously");
 
       // Focus single timer H1 and enable All 4 pilots mode -> must show Enter -77 / Exit -84 (not -58 / -68 default)
@@ -961,6 +960,161 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
       // After server hydrate, line stays within < 0.6px (0.1 dB precision) of where the pointer dropped it
       expect(Math.abs(getEnterTag().lineY - (startLineY + 2))).toBeLessThan(0.6);
+    } finally {
+      chart.destroy();
+    }
+  });
+
+  it("drags Enter/Exit thresholds on All timers + All pilots, shows pencil icon on overridden timer, and clears override when All timers is adjusted", async () => {
+    const store = makeStore({
+      pilots: [
+        makePilot(1, { callsign: "Pilot 1", enabled: true, channel: 1 }),
+        makePilot(2, { callsign: "Pilot 2", enabled: true, channel: 3 }),
+      ],
+      gates: [
+        makeGate(1, { name: "H1", role: "START_FINISH", assignedTimerId: 1 }),
+        makeGate(2, { name: "T1", role: "SECTOR_GATE", assignedTimerId: 2 }),
+      ],
+    });
+    const { api, calls } = makeMockApiClient(store);
+    const root = mountHtml(`<div style="width: 840px; height: 420px;"></div>`);
+    const chart = new PilotRssiChart(root.firstElementChild as HTMLElement, store, api, {
+      contextMode: "practice",
+    });
+
+    try {
+      // Enable All pilots + All timers (`[data-focus="all"]`)
+      chart.setMultiPilotSlots([1, 2], true);
+      root.querySelector<HTMLButtonElement>('[data-focus="all"]')!.click();
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+
+      const getTags = () =>
+        (
+          chart as unknown as {
+            tags: Array<{ gateId: number; kind: "enter" | "exit"; x: number; y: number; w: number; lineY: number }>;
+          }
+        ).tags;
+
+      // 1) All timers + All pilots renders unified draggable Enter & Exit pills with gateId === 0
+      expect(getTags().length).toBe(2);
+      const allEnterTag = getTags().find((t) => t.gateId === 0 && t.kind === "enter")!;
+      expect(allEnterTag).toBeDefined();
+
+      const hostEl = root.querySelector<HTMLElement>('[data-slot="chart"]')!;
+      const rect = hostEl.getBoundingClientRect();
+      const grabX = allEnterTag.x + allEnterTag.w * 0.5;
+      const grabY = allEnterTag.lineY;
+
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: rect.left + grabX,
+          clientY: rect.top + grabY,
+          pointerId: 41,
+          pointerType: "mouse",
+        })
+      );
+      hostEl.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: rect.left + grabX,
+          clientY: rect.top + grabY - 18,
+          pointerId: 41,
+          pointerType: "mouse",
+        })
+      );
+      hostEl.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          clientX: rect.left + grabX,
+          clientY: rect.top + grabY - 18,
+          pointerId: 41,
+          pointerType: "mouse",
+        })
+      );
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
+
+      const thrCalls = calls.filter((c) => c.method === "setGateThresholds");
+      expect(thrCalls.length).toBe(1);
+      const allUpdates = thrCalls[0]!.args[0] as Array<{ gateId: number; slotIndex: number; enterDbm: number; exitDbm?: number }>;
+      expect(allUpdates.length).toBe(1);
+      expect(allUpdates[0]!.gateId).toBe(0);
+      expect(allUpdates[0]!.slotIndex).toBe(0);
+
+      // Simulate server response after All timers (-52 / -68) applied: neither timer has a pencil icon
+      const g1Base = makeGate(1, {
+        name: "H1",
+        role: "START_FINISH",
+        assignedTimerId: 1,
+        globalEnterThreshold: -52,
+        globalExitThreshold: -68,
+        thresholdsOverridden: false,
+      });
+      const g2Base = makeGate(2, {
+        name: "T1",
+        role: "SECTOR_GATE",
+        assignedTimerId: 2,
+        globalEnterThreshold: -52,
+        globalExitThreshold: -68,
+        thresholdsOverridden: false,
+      });
+      store.hydrate(
+        makeFullState({
+          pilots: store.pilots,
+          rules: { ...store.rules, globalEnterThreshold: -52, globalExitThreshold: -68 },
+          gates: [g1Base, g2Base],
+        })
+      );
+      await flushMicrotasks();
+
+      expect(root.querySelector('[data-gate-chip="1"] .channel-custom-icon')).toBeNull();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).toBeNull();
+
+      // 2) Override T1 individually (-46 / -60) -> T1 shows pencil icon (`.channel-custom-icon`) & offers "Reset to All timers"
+      const g2Overridden = makeGate(2, {
+        name: "T1",
+        role: "SECTOR_GATE",
+        assignedTimerId: 2,
+        globalEnterThreshold: -46,
+        globalExitThreshold: -60,
+        thresholdsOverridden: true,
+      });
+      store.hydrate(
+        makeFullState({
+          pilots: store.pilots,
+          rules: { ...store.rules, globalEnterThreshold: -52, globalExitThreshold: -68 },
+          gates: [g1Base, g2Overridden],
+        })
+      );
+      await flushMicrotasks();
+
+      expect(root.querySelector('[data-gate-chip="1"] .channel-custom-icon')).toBeNull();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).not.toBeNull();
+
+      root.querySelector<HTMLButtonElement>('[data-gate-chip="2"][data-focus="2"]')!.click();
+      const calibEl = root.querySelector<HTMLElement>('[data-slot="calib"]')!;
+      expect(calibEl.textContent).toContain("Enter -46 / Exit -60 dBm (custom)");
+      const resetBtn = calibEl.querySelector<HTMLButtonElement>('[data-calib="reset"]')!;
+      expect(resetBtn).not.toBeNull();
+      expect(resetBtn.textContent).toContain("Reset to All timers");
+
+      // 3) Adjust All timers again -> clears T1 override and removes T1 pencil icon
+      root.querySelector<HTMLButtonElement>('[data-focus="all"]')!.click();
+      expect(calibEl.textContent).toContain("1 timer custom");
+      store.hydrate(
+        makeFullState({
+          pilots: store.pilots,
+          rules: { ...store.rules, globalEnterThreshold: -50, globalExitThreshold: -64 },
+          gates: [
+            { ...g1Base, globalEnterThreshold: -50, globalExitThreshold: -64, thresholdsOverridden: false },
+            { ...g2Base, globalEnterThreshold: -50, globalExitThreshold: -64, thresholdsOverridden: false },
+          ],
+        })
+      );
+      await flushMicrotasks();
+      expect(root.querySelector('[data-gate-chip="2"] .channel-custom-icon')).toBeNull();
     } finally {
       chart.destroy();
     }
@@ -1466,7 +1620,7 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       expect(calls.filter((c) => c.method === "setGateThresholds").length).toBe(setThrCallsBefore + 1);
 
       // Switch to "All timers" (`[data-focus="all"]`) while unlocked:
-      // 1) Enter/Exit threshold tags are NOT shown (`tags.length === 0`),
+      // 1) Unified "All timers" Enter/Exit threshold tags ARE shown (`tags.length === 2` with `gateId === 0`),
       // 2) Red `TOO_SHORT` filtered entries render a deletable `[ × ]` pill (`deleteFiltered`),
       // 3) Clicking `+` arms click-to-place mode and clicking on top of T1's trace adds a T1 crossing!
       root.querySelector<HTMLElement>('[data-focus="all"]')!.click();
@@ -1481,8 +1635,9 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
 
-      const allTimersTags = (chart as unknown as { tags: unknown[] }).tags;
-      expect(allTimersTags.length).toBe(0);
+      const allTimersTags = (chart as unknown as { tags: Array<{ gateId: number }> }).tags;
+      expect(allTimersTags.length).toBe(2);
+      expect(allTimersTags.every((t) => t.gateId === 0)).toBe(true);
       const overlayInAll = root.querySelector<HTMLElement>('[data-slot="chart-actions"]')!;
       expect(overlayInAll.hidden).toBe(false);
 

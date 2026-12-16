@@ -374,26 +374,35 @@ func (e *Engine) Rules() domain.TimingRules {
 func (e *Engine) SetRules(r domain.TimingRules) domain.TimingRules {
 	r = r.Normalized()
 	e.mu.Lock()
+	r = r.PreserveTrackThresholdsFrom(e.rules)
 	e.rules = r
 	domain.PruneTrackGateRuleOverrides(e.gates, r)
 	hasActivePractice := false
 	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" {
 		if sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID); sess != nil {
-			cp := r
+			prev := r
+			if sess.Rules != nil {
+				prev = *sess.Rules
+			}
+			cp := r.PreserveTrackThresholdsFrom(prev)
 			sess.Rules = &cp
-			domain.PruneTrackGateRuleOverrides(sess.TrackSnapshot, r)
+			domain.PruneTrackGateRuleOverrides(sess.TrackSnapshot, cp)
 			hasActivePractice = true
 		}
 	}
 	if isRaceOngoing(&e.raceState) || (!hasActivePractice && isRaceTrackEditable(&e.raceState)) {
-		cp := r
+		prev := r
+		if e.raceState.Rules != nil {
+			prev = *e.raceState.Rules
+		}
+		cp := r.PreserveTrackThresholdsFrom(prev)
 		e.raceState.Rules = &cp
-		domain.PruneTrackGateRuleOverrides(e.raceState.TrackSnapshot, r)
+		domain.PruneTrackGateRuleOverrides(e.raceState.TrackSnapshot, cp)
 		for i := range e.eventState.Races {
 			if e.eventState.Races[i].RaceID == e.raceState.RaceID && isRaceTrackEditable(&e.eventState.Races[i]) {
-				cp2 := r
+				cp2 := cp
 				e.eventState.Races[i].Rules = &cp2
-				domain.PruneTrackGateRuleOverrides(e.eventState.Races[i].TrackSnapshot, r)
+				domain.PruneTrackGateRuleOverrides(e.eventState.Races[i].TrackSnapshot, cp2)
 			}
 		}
 	}

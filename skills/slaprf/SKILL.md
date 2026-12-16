@@ -55,7 +55,7 @@ Choose Streamable HTTP (`/mcp`) or `slaprf mcp` (`stdio`). When `slaprf` is runn
 - **In Simulation Mode (`simulatorRunning: true`)**:
   1. Ensure flashed simulated boards exist via `sim_hardware_manage(target="slaprf_board", action="add", role="hub", label="H1")` and `role="timer", label="T1"`..`"T6"`.
   2. Connect simulated Hub `H1` via `sim_hardware_manage(target="hub_usb", action="set", connected=true)`. Never call physical `slaprf_hardware_manage` USB/TCP ports while in Simulation Mode.
-  3. Assign timers to track gates with `track_manage_gates` and set `minLapTimeSec`, `startMode`, or detector mode (`dsp` vs `ml`) with `track_configure_rules`.
+  3. Assign timers to track gates with `track_manage_gates` and configure timing rules or RSSI Enter/Exit thresholds with `track_configure_rules` (pass `gateId: 0` on `set_thresholds` to apply across **All timers** on the track and override individual timer thresholds, and `slotIndex: 0` for **All pilots**).
 - **In Physical Hardware Mode (`simulatorRunning: false`)**:
   - For SlapRF USB, Bluetooth (`ble:<FINGERPRINT>`), 2.4 GHz Wi-Fi Hub (both **Create Hotspot** SoftAP and **Join Wi-Fi Network** Station modes on UDP `:5480`, `transport="network"`), or ESP32-P4 PoE Bridge (`host:5480`), use `slaprf_hardware_manage`.
   - For RotorHazard, ImmersionRC LapRF 8-Way, or FPVGate timers, use `external_hardware_manage`.

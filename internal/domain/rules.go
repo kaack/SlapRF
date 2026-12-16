@@ -78,7 +78,42 @@ type TimingRules struct {
 	// RfSensitivityPct: 5.8 GHz LNA/VGA receive sensitivity (0..100, default 50 => gain index 38).
 	RfSensitivityPct int `json:"rfSensitivityPct"`
 
+	// Track-wide ("All timers + All pilots") threshold baseline; 0 means unset (fall back to pilot defaults).
+	GlobalEnterThreshold   float32 `json:"globalEnterThreshold,omitempty"`
+	GlobalExitThreshold    float32 `json:"globalExitThreshold,omitempty"`
+	GlobalLapRFThreshold   float32 `json:"globalLaprfThreshold,omitempty"`
+	GlobalRHEnterThreshold float32 `json:"globalRhEnterThreshold,omitempty"`
+	GlobalRHExitThreshold  float32 `json:"globalRhExitThreshold,omitempty"`
+
 	rfSensitivitySet bool
+}
+
+// PreserveTrackThresholdsFrom carries forward track-wide ("All timers") threshold baselines from
+// `prev` when updating non-threshold timing rules (`MinLapSec`, `MaxLapSec`, `MinCrossingSec`,
+// `BeepMode`, `RfSensitivityPct`).
+func (r TimingRules) PreserveTrackThresholdsFrom(prev TimingRules) TimingRules {
+	if r.GlobalEnterThreshold == 0 && r.GlobalExitThreshold == 0 {
+		r.GlobalEnterThreshold = prev.GlobalEnterThreshold
+		r.GlobalExitThreshold = prev.GlobalExitThreshold
+	}
+	if r.GlobalLapRFThreshold == 0 {
+		r.GlobalLapRFThreshold = prev.GlobalLapRFThreshold
+	}
+	if r.GlobalRHEnterThreshold == 0 && r.GlobalRHExitThreshold == 0 {
+		r.GlobalRHEnterThreshold = prev.GlobalRHEnterThreshold
+		r.GlobalRHExitThreshold = prev.GlobalRHExitThreshold
+	}
+	return r
+}
+
+// WithoutTrackThresholds returns a copy of `r` with all track-wide ("All timers") threshold baselines cleared.
+func (r TimingRules) WithoutTrackThresholds() TimingRules {
+	r.GlobalEnterThreshold = 0
+	r.GlobalExitThreshold = 0
+	r.GlobalLapRFThreshold = 0
+	r.GlobalRHEnterThreshold = 0
+	r.GlobalRHExitThreshold = 0
+	return r
 }
 
 // WithRfSensitivityPct returns a copy of `r` with an explicit `pct` (including `0%`) marked set.
@@ -91,13 +126,18 @@ func (r TimingRules) WithRfSensitivityPct(pct int) TimingRules {
 // UnmarshalJSON decodes TimingRules while migrating legacy `minPassHoldSec` and boolean-only `beepOnCross` values.
 func (r *TimingRules) UnmarshalJSON(data []byte) error {
 	type rawTimingRules struct {
-		MinLapSec        float64           `json:"minLapSec"`
-		MaxLapSec        float64           `json:"maxLapSec"`
-		MinCrossingSec   *float64          `json:"minCrossingSec"`
-		LegacyHoldSec    *float64          `json:"minPassHoldSec"`
-		BeepOnCross      *bool             `json:"beepOnCross"`
-		BeepMode         *CrossingBeepMode `json:"beepMode"`
-		RfSensitivityPct *int              `json:"rfSensitivityPct"`
+		MinLapSec              float64           `json:"minLapSec"`
+		MaxLapSec              float64           `json:"maxLapSec"`
+		MinCrossingSec         *float64          `json:"minCrossingSec"`
+		LegacyHoldSec          *float64          `json:"minPassHoldSec"`
+		BeepOnCross            *bool             `json:"beepOnCross"`
+		BeepMode               *CrossingBeepMode `json:"beepMode"`
+		RfSensitivityPct       *int              `json:"rfSensitivityPct"`
+		GlobalEnterThreshold   float32           `json:"globalEnterThreshold"`
+		GlobalExitThreshold    float32           `json:"globalExitThreshold"`
+		GlobalLapRFThreshold   float32           `json:"globalLaprfThreshold"`
+		GlobalRHEnterThreshold float32           `json:"globalRhEnterThreshold"`
+		GlobalRHExitThreshold  float32           `json:"globalRhExitThreshold"`
 	}
 	var raw rawTimingRules
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -125,6 +165,11 @@ func (r *TimingRules) UnmarshalJSON(data []byte) error {
 	} else {
 		r.RfSensitivityPct = DefaultRfSensitivityPct
 	}
+	r.GlobalEnterThreshold = raw.GlobalEnterThreshold
+	r.GlobalExitThreshold = raw.GlobalExitThreshold
+	r.GlobalLapRFThreshold = raw.GlobalLapRFThreshold
+	r.GlobalRHEnterThreshold = raw.GlobalRHEnterThreshold
+	r.GlobalRHExitThreshold = raw.GlobalRHExitThreshold
 	r.rfSensitivitySet = true
 	return nil
 }

@@ -1485,12 +1485,14 @@ func (s *Server) registerDomainTools() {
 			"sessionId": propString("Session ID (defaults to 'current')"),
 			"action":    propEnum("Rules/thresholds operation", "get_rules", "set_rules", "set_thresholds", "get_gate_overrides", "set_gate_overrides", "reset_gate_overrides", "get_pilot_gate_overrides", "set_pilot_gate_overrides", "reset_pilot_gate_overrides"),
 			"rules":     propTypedObject("Partial or full TimingRules fields for set_rules (merged onto existing rules)", timingRuleProps),
-			"thresholds": propArray("Array of {gateId, slotIndex, enterThreshold, exitThreshold} for set_thresholds", propTypedObject("Per-gate per-pilot RSSI hysteresis thresholds in dBm", map[string]any{
-				"gateId":         propInt("1-based course gateId"),
-				"slotIndex":      propInt("1-based pilot slotIndex"),
-				"enterThreshold": propNumber("Enter crossing RSSI threshold in dBm (e.g. -62)"),
-				"exitThreshold":  propNumber("Exit crossing RSSI threshold in dBm (must be <= enterThreshold, e.g. -72)"),
-			}, "gateId", "slotIndex", "enterThreshold", "exitThreshold")),
+			"thresholds": propArray("Array of {gateId, slotIndex, enterThreshold, exitThreshold} for set_thresholds (pass gateId=0 for All timers across the track, slotIndex=0 for All pilots)", propTypedObject("Track-wide (gateId=0) or per-gate (gateId>=1) and all-pilot (slotIndex=0) or per-pilot (slotIndex>=1) RSSI hysteresis thresholds", map[string]any{
+				"gateId":         propInt("1-based course gateId, or 0 to apply to All timers across the track (overriding individual timer thresholds)"),
+				"slotIndex":      propInt("1-based pilot slotIndex, or 0 to apply to All pilots (clearing custom per-pilot overrides)"),
+				"enterThreshold": propNumber("Enter crossing RSSI threshold in dBm (e.g. -62; pass 0 to reset/clear override)"),
+				"exitThreshold":  propNumber("Exit crossing RSSI threshold in dBm (must be <= enterThreshold - 2, e.g. -72; pass 0 to reset/clear)"),
+				"enterDbm":       propNumber("Alias for enterThreshold in dBm"),
+				"exitDbm":        propNumber("Alias for exitThreshold in dBm"),
+			}, "gateId", "slotIndex")),
 			"gateId":    propInt("Gate ID for gate/pilot-gate override actions"),
 			"slotIndex": propInt("Pilot slotIndex for pilot-gate override actions"),
 			"overrides": propTypedObject("GateRuleOverrides object for set_gate_overrides or set_pilot_gate_overrides", timingRuleProps),
@@ -1524,11 +1526,33 @@ func (s *Server) registerDomainTools() {
 				}
 				return compactStateResult("set_track_rules", m, "track"), nil
 			case "set_thresholds":
-				updates, ok := args["thresholds"]
-				if !ok || updates == nil {
+				rawList, ok := args["thresholds"].([]any)
+				if !ok || len(rawList) == 0 {
 					return nil, errors.New("thresholds array is required for set_thresholds")
 				}
-				m, _, err := s.callAPIJSON(ctx, "PUT", base+"/thresholds", updates)
+				normalized := make([]map[string]any, 0, len(rawList))
+				for _, item := range rawList {
+					em, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					cp := make(map[string]any, len(em)+2)
+					for k, v := range em {
+						cp[k] = v
+					}
+					if _, has := cp["enterDbm"]; !has {
+						if v, ok := cp["enterThreshold"]; ok {
+							cp["enterDbm"] = v
+						}
+					}
+					if _, has := cp["exitDbm"]; !has {
+						if v, ok := cp["exitThreshold"]; ok {
+							cp["exitDbm"] = v
+						}
+					}
+					normalized = append(normalized, cp)
+				}
+				m, _, err := s.callAPIJSON(ctx, "PUT", base+"/thresholds", normalized)
 				if err != nil {
 					return nil, err
 				}

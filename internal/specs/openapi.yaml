@@ -10330,6 +10330,9 @@ components:
         globalThresholdsPinned:
           type: boolean
           description: True when global ("All pilots") thresholds were manually set rather than auto-calibrated.
+        thresholdsOverridden:
+          type: boolean
+          description: True when this individual gate's "All pilots" thresholds were customized relative to the track-wide ("All timers") baseline.
         enterThresholds:
           type: array
           items:
@@ -10343,6 +10346,11 @@ components:
         pilotCustomThresholds:
           type: array
           description: Per-slot flag indicating a manual per-pilot custom threshold override at this gate.
+          items:
+            type: boolean
+        pilotThresholdsOverridden:
+          type: array
+          description: Per-slot flag indicating an individual timer's per-pilot threshold was customized relative to that pilot's track-wide ("All timers") threshold.
           items:
             type: boolean
         ruleOverrides:
@@ -10381,10 +10389,11 @@ components:
       properties:
         gateId:
           type: integer
+          description: 1-based course gate ID, or 0 ("All timers") to apply across every gate on the track and clear individual per-timer threshold override flags.
           example: 1
         slotIndex:
           type: integer
-          description: 1-based pilot slot index, or 0 to apply across all pilots at this gate (clearing custom per-pilot overrides).
+          description: 1-based pilot slot index, or 0 to apply across all pilots (clearing custom per-pilot overrides).
           example: 1
         enterDbm:
           type: number
@@ -10422,6 +10431,23 @@ components:
           maximum: 100
           description: 5.8 GHz LNA/VGA receive sensitivity percentage (`0..100`, default `50` = gain index `38`, `±20 dB` range; 2.4 GHz link unaffected).
           example: 50
+        globalEnterThreshold:
+          type: number
+          description: Track-wide ("All timers + All pilots") Enter RSSI threshold baseline in dBm (`0` = unset).
+          example: -60.0
+        globalExitThreshold:
+          type: number
+          description: Track-wide ("All timers + All pilots") Exit RSSI threshold baseline in dBm (`0` = unset).
+          example: -70.0
+        globalLaprfThreshold:
+          type: number
+          description: Track-wide ("All timers + All pilots") LapRF crossing threshold baseline (`0` = unset).
+        globalRhEnterThreshold:
+          type: number
+          description: Track-wide ("All timers + All pilots") RotorHazard/FPVGate Enter threshold baseline (`0` = unset).
+        globalRhExitThreshold:
+          type: number
+          description: Track-wide ("All timers + All pilots") RotorHazard/FPVGate Exit threshold baseline (`0` = unset).
 
     GateRuleOverrides:
       type: object

@@ -485,6 +485,7 @@ func (e *Engine) AddGate(name string, assignedTimerID uint8, trackOrder ...int) 
 		MapY:            0.5,
 		NoiseFloorDbm:   -92.0,
 	}
+	seedGateWithTrackThresholds(&newGate, e.rules)
 	if assignedTimerID > 0 {
 		if d, ok := e.detected[assignedTimerID]; ok {
 			newGate.TimerLabel = d.TimerLabel

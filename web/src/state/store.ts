@@ -115,7 +115,7 @@ function normalizeTimingRules(raw?: Partial<TimingRules> & { minPassHoldSec?: nu
     typeof raw.rfSensitivityPct === "number" && Number.isFinite(raw.rfSensitivityPct)
       ? Math.max(0, Math.min(100, Math.round(raw.rfSensitivityPct)))
       : 50;
-  return {
+  const out: TimingRules = {
     minLapSec,
     maxLapSec,
     minCrossingSec: rawCrossing,
@@ -123,6 +123,22 @@ function normalizeTimingRules(raw?: Partial<TimingRules> & { minPassHoldSec?: nu
     beepMode,
     rfSensitivityPct,
   };
+  if (typeof raw.globalEnterThreshold === "number" && raw.globalEnterThreshold !== 0) {
+    out.globalEnterThreshold = raw.globalEnterThreshold;
+  }
+  if (typeof raw.globalExitThreshold === "number" && raw.globalExitThreshold !== 0) {
+    out.globalExitThreshold = raw.globalExitThreshold;
+  }
+  if (typeof raw.globalLaprfThreshold === "number" && raw.globalLaprfThreshold > 0) {
+    out.globalLaprfThreshold = raw.globalLaprfThreshold;
+  }
+  if (typeof raw.globalRhEnterThreshold === "number" && raw.globalRhEnterThreshold > 0) {
+    out.globalRhEnterThreshold = raw.globalRhEnterThreshold;
+  }
+  if (typeof raw.globalRhExitThreshold === "number" && raw.globalRhExitThreshold > 0) {
+    out.globalRhExitThreshold = raw.globalRhExitThreshold;
+  }
+  return out;
 }
 
 const DEFAULT_RACE_STATE: RaceTournamentState = {

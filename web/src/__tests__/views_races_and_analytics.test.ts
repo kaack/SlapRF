@@ -4230,7 +4230,8 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       const sigPanel = root.querySelector<HTMLElement>('#lap-ed-fixed-host [data-canvas-panel="signals"]');
       expect(sigPanel).not.toBeNull();
-      expect((sigPanel!.textContent ?? "").includes("Enter & Exit thresholds")).toBe(true);
+      expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(true);
+      expect((sigPanel!.textContent ?? "").includes("drag Enter / Exit pills on chart")).toBe(true);
       sigPanel!.querySelector<HTMLButtonElement>('[data-gate-chip="1"]')?.click();
       await flushMicrotasks();
       expect((sigPanel!.textContent ?? "").includes("Enter -")).toBe(true);
