@@ -522,36 +522,31 @@ export class AiAudioOutputService {
   }
 
   private async fetchTTSChunk(text: string, signal: AbortSignal): Promise<FetchedTTSChunk> {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) {
+      return { text, buf: null, mimeType: "audio/mpeg" };
+    }
+    try {
+      const res = await fetch(resolveBackendUrl("/v1/ai/tts"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal,
+      });
       if (signal.aborted) {
         return { text, buf: null, mimeType: "audio/mpeg" };
       }
-      try {
-        const res = await fetch(resolveBackendUrl("/v1/ai/tts"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-          signal,
-        });
-        if (signal.aborted) {
-          return { text, buf: null, mimeType: "audio/mpeg" };
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        if (!signal.aborted && buf.byteLength > 0) {
+          return {
+            text,
+            buf,
+            mimeType: res.headers.get("content-type") || "audio/mpeg",
+          };
         }
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          if (!signal.aborted && buf.byteLength > 0) {
-            return {
-              text,
-              buf,
-              mimeType: res.headers.get("content-type") || "audio/mpeg",
-            };
-          }
-        }
-      } catch {
-        // Retry once on transient network hiccup unless aborted
       }
-      if (attempt === 0 && !signal.aborted && typeof window !== "undefined") {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 140));
-      }
+    } catch {
+      // Fall back immediately to offline Piper for the rest of this reply
     }
     return { text, buf: null, mimeType: "audio/mpeg" };
   }

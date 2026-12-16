@@ -389,14 +389,28 @@ func adjustEdgeClockSkewFromHeader(resp *http.Response) bool {
 }
 
 func escapeSSMLText(s string) string {
-	repl := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-		"\"", "&quot;",
-		"'", "&apos;",
-	)
-	return repl.Replace(s)
+	var clean strings.Builder
+	clean.Grow(len(s))
+	for _, r := range s {
+		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' {
+			continue
+		}
+		switch r {
+		case '&':
+			clean.WriteString("&amp;")
+		case '<':
+			clean.WriteString("&lt;")
+		case '>':
+			clean.WriteString("&gt;")
+		case '"':
+			clean.WriteString("&quot;")
+		case '\'':
+			clean.WriteString("&apos;")
+		default:
+			clean.WriteRune(r)
+		}
+	}
+	return clean.String()
 }
 
 func dialEdgeWebSocket(ctx context.Context) (*websocket.Conn, error) {
@@ -537,7 +551,7 @@ func synthesizeEdgeWebSocketMP3(ctx context.Context, text, voice string) ([]byte
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	conn, err := dialEdgeWebSocket(dialCtx)
 	if err != nil {
