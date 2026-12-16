@@ -352,9 +352,9 @@ export class AnnouncerSettings extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Race heat lap callouts</div>
-            <div class="option-sub">Speak pilot name and lap time during head-to-head bracket &amp; mains heats. When off, Start/Finish crossings play an instant gate-pass beep only while start horns, holeshot, and finish callouts stay active.</div>
+            <div class="option-sub">Speak pilot name and lap time during head-to-head bracket &amp; mains heats (enabled by default; can also be toggled next to the Race Control clock). When off, Start/Finish crossings play an instant gate-pass beep only.</div>
           </div>
-          <label class="switch switch-lg"><input type="checkbox" name="raceLapCallouts" ${p.raceLapCallouts ? "checked" : ""} /><span></span></label>
+          <label class="switch switch-lg"><input type="checkbox" name="raceLapCallouts" ${p.raceLapCallouts !== false ? "checked" : ""} /><span></span></label>
         </div>
       </div>
 

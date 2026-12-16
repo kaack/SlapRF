@@ -1156,7 +1156,11 @@ export class PersistenceSettings extends Component {
           this.announcer?.wakeAudio();
           await this.api.restoreDemoData();
           if (this.announcer) {
-            this.announcer.update({ enabled: true, qualifierLapCallouts: true });
+            this.announcer.update({
+              enabled: true,
+              qualifierLapCallouts: true,
+              raceLapCallouts: true,
+            });
           }
           sharedMultiGPService.reloadPrefs();
           this.refreshStorage(true);

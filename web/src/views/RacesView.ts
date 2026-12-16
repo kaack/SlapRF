@@ -3085,7 +3085,7 @@ export class RacesView extends Component {
     const announcerEnabled = this.announcer ? Boolean(this.announcer.settings.enabled) : true;
     const lapCalloutsOn =
       announcerEnabled &&
-      (this.announcer ? this.announcer.isLapCalloutsActiveForStage(stageFmt) : isQualHeat);
+      (this.announcer ? this.announcer.isLapCalloutsActiveForStage(stageFmt) : true);
     const lapCalloutsTitle = !announcerEnabled
       ? "Enable Voice Announcer to toggle lap timing announcements"
       : lapCalloutsOn
@@ -4254,7 +4254,7 @@ export class RacesView extends Component {
       this.store.simulatorRunning ? (this.store.simState?.speedMultiplier ?? 1) : 0,
       this.announcer?.settings.enabled ? 1 : 0,
       this.announcer?.settings.qualifierLapCallouts !== false ? 1 : 0,
-      this.announcer?.settings.raceLapCallouts ? 1 : 0,
+      this.announcer?.settings.raceLapCallouts !== false ? 1 : 0,
       sharedMultiGPService.isAvailable(this.store) ? 1 : 0,
       race.mgpLink
         ? `${race.mgpLink.raceId}:${race.mgpLink.syncedCycleCount ?? 0}:${race.mgpLink.lastSyncedAt ?? ""}:${Object.keys(race.mgpLink.unsyncedHeats ?? {}).sort().join(",")}`
@@ -4266,7 +4266,7 @@ export class RacesView extends Component {
             `${r.raceId ?? ""}:${r.mgpLink?.raceId ?? ""}:${(r.tags ?? []).join(",")}:${r.config.eventName}:${r.lifecycle ?? ""}:${r.emergencyStopped ? 1 : 0}:${r.generated ? 1 : 0}:${r.heats.length}:${r.heats.filter((h) => h.state === "confirmed").length}:${(r.trackSnapshot ?? []).length}`
         )
         .join("|"),
-      roster.map((p) => `${p.slotIndex}:${p.checkedIn ? 1 : 0}:${p.attendance}:${p.note ?? ""}`).join(","),
+      roster.map((p) => `${p.slotIndex}:${p.checkedIn ? 1 : 0}:${p.attendance}:${p.preferredBand ?? 0}:${p.preferredChannel ?? 0}:${p.note ?? ""}`).join(","),
       stagesSig,
       stageConnsSig,
       roundsSig,
@@ -11088,7 +11088,7 @@ export class RacesView extends Component {
     const announcerEnabled = this.announcer ? Boolean(this.announcer.settings.enabled) : true;
     const lapCalloutsOn =
       announcerEnabled &&
-      (this.announcer ? this.announcer.isLapCalloutsActiveForStage(stageFmt) : isQualHeat);
+      (this.announcer ? this.announcer.isLapCalloutsActiveForStage(stageFmt) : true);
     const lapCalloutsTitle = !announcerEnabled
       ? "Enable Voice Announcer to toggle lap timing announcements"
       : lapCalloutsOn

@@ -41,6 +41,7 @@ export interface AnnouncerPrefs {
   enabled: boolean;
   qualifierLapCallouts: boolean;
   raceLapCallouts: boolean;
+  raceLapCalloutsExplicit?: boolean;
   idleEasterEggs: boolean;
   keepScreenAwake: boolean;
   voiceURI: string;
@@ -101,7 +102,7 @@ const IOS_SYSTEM_VOICE: SpeechSynthesisVoice = {
 const DEFAULT_PREFS: AnnouncerPrefs = {
   enabled: false,
   qualifierLapCallouts: true,
-  raceLapCallouts: false,
+  raceLapCallouts: true,
   idleEasterEggs: true,
   keepScreenAwake: true,
   voiceURI: PREFERRED_DEFAULT_VOICE,
@@ -704,6 +705,9 @@ export class Announcer {
     const wasQualLapCallouts = this.prefs.qualifierLapCallouts;
     const wasRaceLapCallouts = this.prefs.raceLapCallouts;
     const merged: AnnouncerPrefs = { ...this.prefs, ...next };
+    if (next.raceLapCallouts !== undefined && next.raceLapCalloutsExplicit === undefined) {
+      merged.raceLapCalloutsExplicit = true;
+    }
     if (next.voiceURI !== undefined && next.voiceExplicit === undefined) {
       merged.voiceExplicit = true;
     }
@@ -967,7 +971,7 @@ export class Announcer {
     if (!this.prefs.enabled) return false;
     return isQualifierStageFormat(stageFormat)
       ? this.prefs.qualifierLapCallouts !== false
-      : Boolean(this.prefs.raceLapCallouts);
+      : this.prefs.raceLapCallouts !== false;
   }
 
   /** Toggles spoken lap-time callouts for the given stage format when the master announcer is enabled. */
@@ -979,7 +983,7 @@ export class Announcer {
     const isQual = isQualifierStageFormat(stageFormat);
     const nextOn = isQual
       ? !(this.prefs.qualifierLapCallouts !== false)
-      : !this.prefs.raceLapCallouts;
+      : !(this.prefs.raceLapCallouts !== false);
     if (isQual) {
       this.update({ qualifierLapCallouts: nextOn });
     } else {
@@ -1073,7 +1077,7 @@ export class Announcer {
       const stageFmt = resolveHeatStageFormat(liveHeat, liveRace);
       const allowLapCallout = isQualifierStageFormat(stageFmt)
         ? this.prefs.qualifierLapCallouts !== false
-        : Boolean(this.prefs.raceLapCallouts);
+        : this.prefs.raceLapCallouts !== false;
       if (!allowLapCallout) return;
     }
     const pilot = this.store.pilot(lap.slotIndex);
@@ -2760,9 +2764,12 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
         ? obj.qualifierLapCallouts
         : DEFAULT_PREFS.qualifierLapCallouts,
     raceLapCallouts:
-      typeof obj.raceLapCallouts === "boolean"
+      typeof obj.raceLapCallouts === "boolean" &&
+      (obj.raceLapCallouts === true || obj.raceLapCalloutsExplicit === true)
         ? obj.raceLapCallouts
         : DEFAULT_PREFS.raceLapCallouts,
+    raceLapCalloutsExplicit:
+      typeof obj.raceLapCalloutsExplicit === "boolean" ? obj.raceLapCalloutsExplicit : undefined,
     idleEasterEggs:
       typeof obj.idleEasterEggs === "boolean"
         ? obj.idleEasterEggs

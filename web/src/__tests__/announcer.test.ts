@@ -208,6 +208,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       JSON.stringify({
         enabled: true,
         raceLapCallouts: false,
+        raceLapCalloutsExplicit: true,
         keepScreenAwake: false,
         voiceURI: "Google US English",
         voiceExplicit: true,
@@ -335,7 +336,15 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     }
   });
 
-  it("defaults qualifierLapCallouts ON for qualifying & open_qualifier heats and toggles independently from raceLapCallouts", () => {
+  it("defaults both qualifierLapCallouts and raceLapCallouts ON and toggles each independently", () => {
+    window.localStorage.setItem(
+      "gate-timer.announcer",
+      JSON.stringify({
+        enabled: true,
+        voiceURI: "Google US English",
+        voiceExplicit: true,
+      })
+    );
     const rig = installFakeSpeechAndAudio();
     const qualHeat = makeHeat("OQ-H1", {
       state: "running",
@@ -356,17 +365,18 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
 
     try {
       expect(ann.settings.qualifierLapCallouts).toBe(true);
-      expect(ann.settings.raceLapCallouts).toBe(false);
+      expect(ann.settings.raceLapCallouts).toBe(true);
       expect(ann.isLapCalloutsActiveForStage("open_qualifier")).toBe(true);
-      expect(ann.isLapCalloutsActiveForStage("double_elimination")).toBe(false);
+      expect(ann.isLapCalloutsActiveForStage("double_elimination")).toBe(true);
 
       // Qualifier lap speaks by default!
       store.ingestLap(makeLap(1, 1, 1, 12.44), []);
       expect(rig.spokenTexts).toEqual(["Vanover, 12.44"]);
 
-      // Toggle off for qualifier via toggleLapCalloutsForStage -> mutes qualifier lap callouts
+      // Toggle off for qualifier via toggleLapCalloutsForStage -> mutes qualifier lap callouts while keeping raceLapCallouts ON
       ann.toggleLapCalloutsForStage("open_qualifier");
       expect(ann.isLapCalloutsActiveForStage("open_qualifier")).toBe(false);
+      expect(ann.isLapCalloutsActiveForStage("double_elimination")).toBe(true);
       rig.finishCurrentSpeech();
       store.ingestLap(makeLap(2, 1, 2, 12.18), []);
       expect(rig.spokenTexts).toEqual(["Vanover, 12.44"]);
@@ -721,6 +731,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       JSON.stringify({
         enabled: false,
         raceLapCallouts: false,
+        raceLapCalloutsExplicit: true,
         keepScreenAwake: false,
         voiceURI: "Google US English",
         rate: 1.0,
