@@ -7,6 +7,12 @@ import {
   USB_HUB_SEGMENTS,
   WIFI_HUB_SEGMENTS,
 } from "../widgets/RadioScheduleChart";
+import {
+  SWEEP_PILOTS,
+  SWEEP_VISITS,
+  SweepPingPongChart,
+  evaluateSweepState,
+} from "../widgets/SweepPingPongChart";
 
 describe("RadioScheduleChart", () => {
   it("allocates identical 3.0 ms Spoke windows (7.0 to 10.0 ms) across USB, Wi-Fi, and Bluetooth", () => {
@@ -103,6 +109,11 @@ describe("RadioScheduleChart", () => {
     document.body.appendChild(host);
     try {
       new TdmaSlotChart(host);
+      expect(host.querySelectorAll(".doc-radio-heads").length).toBe(0);
+      expect(host.querySelectorAll(".doc-dsp-stat-label").length).toBe(0);
+      expect(host.querySelector<HTMLElement>(".doc-radio-axis-bottom")!.textContent).toBe(
+        "2.4 GHz",
+      );
       const tracks = host.querySelector<HTMLElement>("[data-tdma-tracks]")!;
       const rect = tracks.getBoundingClientRect();
       tracks.dispatchEvent(
@@ -122,16 +133,58 @@ describe("RadioScheduleChart", () => {
     }
   });
 
-  it("renders a clean single-lane chart without internal mode tabs when fixedMode is set", () => {
+  it("renders a full-width single-lane chart without left mode column or stat mode title when fixedMode is set", () => {
     const host = document.createElement("div");
     host.style.width = "760px";
     document.body.appendChild(host);
     try {
       new RadioScheduleChart(host, { fixedMode: "wifi", title: "Wi-Fi Mode: 20 ms Radio Cycle" });
       expect(host.querySelectorAll("[data-radio-mode]").length).toBe(0);
+      expect(host.querySelectorAll(".doc-radio-heads").length).toBe(0);
+      expect(host.querySelectorAll(".doc-dsp-stat-label").length).toBe(0);
       expect(host.querySelector<HTMLElement>('[data-radio-lane="wifi"]')!.hidden).toBe(false);
       expect(host.querySelector<HTMLElement>('[data-radio-lane="usb"]')!.hidden).toBe(true);
       expect(host.querySelector<HTMLElement>('[data-radio-lane="ble"]')!.hidden).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it("animates and steps through 5 ping-pong passes across 4 pilots in SweepPingPongChart", () => {
+    expect(SWEEP_PILOTS.length).toBe(4);
+    expect(SWEEP_VISITS.length).toBe(20);
+    // Pass 1 forward: R1 -> R3 -> R6 -> R8; Pass 2 reverse: R8 -> R6 -> R3 -> R1 (with 0 us turnaround on R8)
+    expect(SWEEP_VISITS.slice(0, 4).map((v) => v.pilotIndex).join(",")).toBe("0,1,2,3");
+    expect(SWEEP_VISITS.slice(4, 8).map((v) => v.pilotIndex).join(",")).toBe("3,2,1,0");
+    expect(SWEEP_VISITS[4].isTurnaround).toBe(true);
+    expect(SWEEP_VISITS[4].hopStartMs).toBe(SWEEP_VISITS[4].sampleStartMs);
+
+    const trimState = evaluateSweepState(6.2);
+    expect(trimState.phase).toBe("trim");
+
+    const host = document.createElement("div");
+    host.style.width = "760px";
+    document.body.appendChild(host);
+    try {
+      const chart = new SweepPingPongChart(host, { initialMs: 0.48 }); // Pass 1, R1 sampling
+      expect(host.querySelectorAll("[data-sweep-pilot]").length).toBe(4);
+      expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain("R1");
+
+      const nextBtn = host.querySelector<HTMLButtonElement>("[data-sweep-next]")!;
+      nextBtn.click();
+      expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain("R3");
+
+      const playBtn = host.querySelector<HTMLButtonElement>("[data-sweep-play]")!;
+      playBtn.click();
+      expect(playBtn.getAttribute("aria-pressed")).toBe("true");
+      playBtn.click();
+      expect(playBtn.getAttribute("aria-pressed")).toBe("false");
+
+      chart.setTimeMs(6.25);
+      expect(host.querySelectorAll(".doc-sweep-vchip.is-trimmed").length).toBe(8); // min + max per 4 pilots
+      expect(host.querySelector<HTMLElement>('[data-sweep-pilot-count="0"]')!.textContent).toContain(
+        "-54.5 dBm",
+      );
     } finally {
       host.remove();
     }

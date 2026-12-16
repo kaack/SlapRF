@@ -189,6 +189,9 @@ export class RadioScheduleChart {
         ? ""
         : `<span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>2.4 GHz App</span></span>`;
 
+    const statLabelHtml = (label: string) =>
+      this.fixedMode ? "" : `<span class="doc-dsp-stat-label">${label}</span>`;
+
     this.host.innerHTML = `
       <div class="doc-dsp-card">
         <div class="doc-dsp-header">
@@ -212,8 +215,8 @@ export class RadioScheduleChart {
           </div>
         </div>
         <div class="doc-radio-stage">
-          <div class="doc-radio-grid">
-            <div class="doc-radio-axis-spacer"></div>
+          <div class="doc-radio-grid${this.fixedMode ? " is-full-width" : ""}">
+            ${this.fixedMode ? "" : '<div class="doc-radio-axis-spacer"></div>'}
             <div class="doc-radio-axis">
               <span>0 ms</span>
               <span>5 ms</span>
@@ -222,7 +225,10 @@ export class RadioScheduleChart {
               <span>20 ms</span>
             </div>
 
-            <div class="doc-radio-heads">
+            ${
+              this.fixedMode
+                ? ""
+                : `<div class="doc-radio-heads">
               <div class="doc-radio-row-head" data-radio-head="usb">
                 <div class="doc-radio-mode-name">USB</div>
                 <div class="doc-radio-mode-rate">100 Hz · 2 sweeps</div>
@@ -235,7 +241,8 @@ export class RadioScheduleChart {
                 <div class="doc-radio-mode-name">Bluetooth</div>
                 <div class="doc-radio-mode-rate">50 Hz · 1 sweep</div>
               </div>
-            </div>
+            </div>`
+            }
 
             <div class="doc-radio-track-host" data-radio-tracks>
               <div class="doc-radio-track" data-radio-lane="usb">
@@ -252,23 +259,23 @@ export class RadioScheduleChart {
           </div>
         </div>
         <div class="doc-dsp-stats doc-radio-stats" data-radio-stats>
-          <div class="doc-dsp-stat-box" data-radio-stat="usb">
+          <div class="doc-dsp-stat-box${this.fixedMode ? " is-headless" : ""}" data-radio-stat="usb">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label">USB (100 Hz)</span>
+              ${statLabelHtml("USB (100 Hz)")}
               <span class="doc-dsp-stat-badge" data-radio-usb-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-radio-usb-desc></div>
           </div>
-          <div class="doc-dsp-stat-box" data-radio-stat="wifi">
+          <div class="doc-dsp-stat-box${this.fixedMode ? " is-headless" : ""}" data-radio-stat="wifi">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label">Wi-Fi (100 Hz)</span>
+              ${statLabelHtml("Wi-Fi (100 Hz)")}
               <span class="doc-dsp-stat-badge" data-radio-wifi-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-radio-wifi-desc></div>
           </div>
-          <div class="doc-dsp-stat-box" data-radio-stat="ble">
+          <div class="doc-dsp-stat-box${this.fixedMode ? " is-headless" : ""}" data-radio-stat="ble">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label">Bluetooth (50 Hz)</span>
+              ${statLabelHtml("Bluetooth (50 Hz)")}
               <span class="doc-dsp-stat-badge" data-radio-ble-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-radio-ble-desc></div>
@@ -434,8 +441,8 @@ export const TDMA_SPOKE_SEGMENTS: RadioSegment[] = [
     startMs: 7.0,
     endMs: 7.3,
     kind: "beacon",
-    shortLabel: "Beacon",
-    bandLabel: "H1 Sync Beacon (7.0-7.3 ms)",
+    shortLabel: "H1",
+    bandLabel: "H1 Sync Beacon (7.0-7.3 ms · 300 us)",
     detail: "Hub H1 broadcasts a 27-byte beacon with the 8-pilot 5.8 GHz channel list; all Spokes phase-lock their clocks to this arrival instant.",
   },
   {
@@ -548,8 +555,7 @@ export class TdmaSlotChart {
           <div class="doc-dsp-readout doc-radio-readout" data-tdma-readout>Hover slot to inspect</div>
         </div>
         <div class="doc-radio-stage">
-          <div class="doc-radio-grid is-tdma">
-            <div class="doc-radio-axis-spacer"></div>
+          <div class="doc-radio-grid is-full-width">
             <div class="doc-radio-axis">
               <span>7.0 ms</span>
               <span>7.75 ms</span>
@@ -557,22 +563,16 @@ export class TdmaSlotChart {
               <span>9.25 ms</span>
               <span>10.0 ms</span>
             </div>
-            <div class="doc-radio-heads">
-              <div class="doc-radio-row-head">
-                <div class="doc-radio-mode-name">2.4 GHz</div>
-                <div class="doc-radio-mode-rate">H1 + T1..T6</div>
-              </div>
-            </div>
             <div class="doc-radio-track-host" data-tdma-tracks>
               <div class="doc-radio-track">${segsHtml}</div>
               <div class="doc-radio-cursor" data-tdma-cursor hidden></div>
             </div>
+            <div class="doc-radio-axis-bottom">2.4 GHz</div>
           </div>
         </div>
         <div class="doc-dsp-stats doc-radio-stats">
-          <div class="doc-dsp-stat-box">
+          <div class="doc-dsp-stat-box is-headless">
             <div class="doc-dsp-stat-head">
-              <span class="doc-dsp-stat-label">TDMA Slot Schedule</span>
               <span class="doc-dsp-stat-badge" data-tdma-badge></span>
             </div>
             <div class="doc-dsp-stat-desc" data-tdma-desc></div>

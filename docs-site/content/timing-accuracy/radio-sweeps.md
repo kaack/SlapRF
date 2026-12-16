@@ -51,7 +51,11 @@ SlapRF avoids collisions with **TDMA (Time-Division Multiple Access)**. Every `2
 
 Every timer sends one compact packet to the SlapRF app every `20 ms` (`50` packets per second). USB, Wi-Fi, PoE, and Spoke timers pack **two** `7 ms` sweeps into each `20 ms` packet (`100 Hz`), while a Bluetooth Hub packs **one** `7 ms` sweep per `20 ms` packet (`50 Hz`).
 
-Even a single `7 ms` sweep is far more than one instant snapshot. During each `7 ms` `5.8 GHz` window, the `ESP32-C5` hops across active channels as fast as its analog tuner allows and filters each visit on-chip:
+Even a single `7 ms` sweep is far more than one instant snapshot. Click **Play** below (or pause and click any visit block) to watch the `ESP32-C5` ping-pong across a `4-pilot` heat (`R1`, `R3`, `R6`, `R8`), collect `512` samples on each visit, and trim outliers before packing `1 byte` per pilot:
+
+{{< sweep-pingpong-chart title="4-Pilot Heat: Inside One 7.0 ms 5.8 GHz Sweep" >}}
+
+During each `7 ms` `5.8 GHz` window, the radio runs three steps on-chip:
 
 1. **`5 to 6` visits spread across the `7 ms` window**: Retuning the analog `5.8 GHz` synthesizer from one pilot's frequency to the next takes `~68 us`. Across an active heat, the radio sweeps back and forth `5 to 6` times per `7 ms` window (spaced at least `0.8 ms` apart) so brief digital VTX packet bursts are caught across the whole window.
 2. **Short `3.2 to 12.8 us` waveform burst per visit**: A single `12.5 ns` ADC sample cannot distinguish your pilot from another quad transmitting on an adjacent Raceband channel `37 MHz` away. Once tuned, each visit captures a contiguous `256` to `1,024`-sample (`3.2` to `12.8 us`) `80 MS/s` waveform slice and runs an on-chip frequency filter (DFT) that isolates only that pilot's `~10 MHz` video signal.

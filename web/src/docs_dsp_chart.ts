@@ -1,5 +1,6 @@
 import { DspFilterChart } from "./widgets/DspFilterChart";
 import { RadioScheduleChart, TdmaSlotChart } from "./widgets/RadioScheduleChart";
+import { SweepPingPongChart } from "./widgets/SweepPingPongChart";
 
 function mountDocsDspCharts(): void {
   const hosts = document.querySelectorAll<HTMLElement>("[data-slaprf-dsp-chart]");
@@ -30,6 +31,15 @@ function mountDocsDspCharts(): void {
     host.dataset.mounted = "1";
     new TdmaSlotChart(host, {
       title: host.dataset.chartTitle || "Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)",
+    });
+  });
+
+  const sweepHosts = document.querySelectorAll<HTMLElement>("[data-slaprf-sweep-chart]");
+  sweepHosts.forEach((host) => {
+    if (host.dataset.mounted === "1") return;
+    host.dataset.mounted = "1";
+    new SweepPingPongChart(host, {
+      title: host.dataset.chartTitle || "4-Pilot Heat: Inside One 7.0 ms 5.8 GHz Sweep",
     });
   });
 }
