@@ -136,7 +136,9 @@ If HTTP Basic Authentication is enabled in **Settings -> Authentication**, pass 
 
 ## 5. Standalone Agent Skill (`SKILL.md`)
 
-When driving SlapRF from an external AI app, install the `slaprf` agent skill so the agent knows how to start the server, call tools, and edit brackets:
+A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday language how SlapRF works, how its screens and race workflows are organized, and which MCP tools handle each task. When you control SlapRF from an external AI agent (Antigravity, Claude Desktop, Claude Code, or Codex), the skill helps the agent match your plain-English requests to the right MCP tools instead of guessing.
+
+Run one command to install `SKILL.md` for all detected desktop agents:
 
 ```bash
 slaprf skill install
