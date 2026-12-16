@@ -1,4 +1,4 @@
-export type RadioPhaseKind = "sense" | "spokes" | "app" | "guard";
+export type RadioPhaseKind = "sense" | "spokes" | "app" | "guard" | "beacon";
 export type RadioLaneFilter = "all" | "usb" | "wifi" | "ble";
 
 export interface RadioSegment {
@@ -138,7 +138,7 @@ function segmentAt(segments: RadioSegment[], tMs: number): RadioSegment {
 function badgeToneForKind(kind: RadioPhaseKind): string {
   if (kind === "sense") return "ok";
   if (kind === "spokes") return "med";
-  if (kind === "app") return "slap";
+  if (kind === "app" || kind === "beacon") return "slap";
   return "";
 }
 
@@ -406,5 +406,219 @@ export class RadioScheduleChart {
     this.bleBadgeEl.textContent = bleSeg.bandLabel;
     this.bleBadgeEl.dataset.tone = badgeToneForKind(bleSeg.kind);
     this.bleDescEl.textContent = bleSeg.detail;
+  }
+}
+
+const TDMA_START_MS = 7.0;
+const TDMA_END_MS = 10.0;
+const TDMA_SPAN_MS = TDMA_END_MS - TDMA_START_MS;
+
+export const TDMA_SPOKE_SEGMENTS: RadioSegment[] = [
+  {
+    startMs: 7.0,
+    endMs: 7.3,
+    kind: "beacon",
+    shortLabel: "Beacon",
+    bandLabel: "H1 Sync Beacon (7.0-7.3 ms)",
+    detail: "Hub H1 broadcasts a 27-byte beacon with the 8-pilot 5.8 GHz channel list; all Spokes phase-lock their clocks to this arrival instant.",
+  },
+  {
+    startMs: 7.3,
+    endMs: 7.7,
+    kind: "spokes",
+    shortLabel: "T1",
+    bandLabel: "Spoke T1 Slot (7.3-7.7 ms · 400 us)",
+    detail: "Spoke T1 sends its 62-byte sliding-window frame (~160 us on air at 6 Mbps OFDM), leaving ~240 us of silent guard buffer before T2.",
+  },
+  {
+    startMs: 7.7,
+    endMs: 8.1,
+    kind: "spokes",
+    shortLabel: "T2",
+    bandLabel: "Spoke T2 Slot (7.7-8.1 ms · 400 us)",
+    detail: "Spoke T2 transmits its last 6 sweeps (~160 us airtime + ~240 us guard silence) with zero overlap against T1 or T3.",
+  },
+  {
+    startMs: 8.1,
+    endMs: 8.5,
+    kind: "spokes",
+    shortLabel: "T3",
+    bandLabel: "Spoke T3 Slot (8.1-8.5 ms · 400 us)",
+    detail: "Spoke T3 transmits its 62-byte frame in its dedicated 400 us turn (~160 us airtime + ~240 us guard silence).",
+  },
+  {
+    startMs: 8.5,
+    endMs: 8.9,
+    kind: "spokes",
+    shortLabel: "T4",
+    bandLabel: "Spoke T4 Slot (8.5-8.9 ms · 400 us)",
+    detail: "Spoke T4 transmits its 62-byte frame in its dedicated 400 us turn (~160 us airtime + ~240 us guard silence).",
+  },
+  {
+    startMs: 8.9,
+    endMs: 9.3,
+    kind: "spokes",
+    shortLabel: "T5",
+    bandLabel: "Spoke T5 Slot (8.9-9.3 ms · 400 us)",
+    detail: "Spoke T5 transmits its 62-byte frame in its dedicated 400 us turn (~160 us airtime + ~240 us guard silence).",
+  },
+  {
+    startMs: 9.3,
+    endMs: 9.7,
+    kind: "spokes",
+    shortLabel: "T6",
+    bandLabel: "Spoke T6 Slot (9.3-9.7 ms · 400 us)",
+    detail: "Spoke T6 finishes transmitting around 9.46 ms, well ahead of the 10.0 ms return to 5.8 GHz.",
+  },
+  {
+    startMs: 9.7,
+    endMs: 10.0,
+    kind: "guard",
+    shortLabel: "Guard",
+    bandLabel: "Retune Guard (9.7-10.0 ms · 300 us)",
+    detail: "300 us quiet margin before H1 and Spokes T1-T6 switch their radios back to 5.8 GHz together at 10.0 ms.",
+  },
+];
+
+function tdmaSegmentAt(tMs: number): RadioSegment {
+  const clamped = Math.max(TDMA_START_MS, Math.min(TDMA_END_MS - 0.001, tMs));
+  for (const s of TDMA_SPOKE_SEGMENTS) {
+    if (clamped >= s.startMs && clamped < s.endMs) {
+      return s;
+    }
+  }
+  return TDMA_SPOKE_SEGMENTS[TDMA_SPOKE_SEGMENTS.length - 1];
+}
+
+export class TdmaSlotChart {
+  private readonly host: HTMLElement;
+  private readonly readoutEl: HTMLElement;
+  private readonly stageInnerEl: HTMLElement;
+  private readonly cursorEl: HTMLElement;
+  private readonly badgeEl: HTMLElement;
+  private readonly descEl: HTMLElement;
+  private hoverMs: number | null = null;
+
+  constructor(host: HTMLElement, opts: RadioScheduleChartOptions = {}) {
+    this.host = host;
+    this.host.classList.add("doc-dsp-chart", "doc-radio-chart", "doc-tdma-chart", "not-prose");
+    const title = opts.title || "Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)";
+
+    const segsHtml = TDMA_SPOKE_SEGMENTS.map((s, idx) => {
+      const widthPct = ((s.endMs - s.startMs) / TDMA_SPAN_MS) * 100;
+      const durUs = Math.round((s.endMs - s.startMs) * 1000);
+      return `<div
+        class="doc-radio-seg"
+        style="width:${widthPct.toFixed(3)}%"
+        data-tdma-seg="${idx}"
+      ><div class="doc-radio-seg-pill is-${s.kind}">
+        <span class="doc-radio-seg-title">${s.shortLabel}</span>
+        <span class="doc-radio-seg-dur">${durUs} us</span>
+      </div></div>`;
+    }).join("");
+
+    this.host.innerHTML = `
+      <div class="doc-dsp-card">
+        <div class="doc-dsp-header">
+          <div class="doc-dsp-title-wrap">
+            <span class="doc-dsp-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+            </span>
+            <span class="doc-dsp-title"></span>
+          </div>
+          <div class="doc-dsp-readout doc-radio-readout" data-tdma-readout>Hover slot to inspect</div>
+        </div>
+        <div class="doc-radio-stage">
+          <div class="doc-radio-grid is-tdma">
+            <div class="doc-radio-axis-spacer"></div>
+            <div class="doc-radio-axis">
+              <span>7.0 ms</span>
+              <span>7.75 ms</span>
+              <span>8.5 ms</span>
+              <span>9.25 ms</span>
+              <span>10.0 ms</span>
+            </div>
+            <div class="doc-radio-heads">
+              <div class="doc-radio-row-head">
+                <div class="doc-radio-mode-name">2.4 GHz</div>
+                <div class="doc-radio-mode-rate">H1 + T1..T6</div>
+              </div>
+            </div>
+            <div class="doc-radio-track-host" data-tdma-tracks>
+              <div class="doc-radio-track">${segsHtml}</div>
+              <div class="doc-radio-cursor" data-tdma-cursor hidden></div>
+            </div>
+          </div>
+        </div>
+        <div class="doc-dsp-stats doc-radio-stats">
+          <div class="doc-dsp-stat-box">
+            <div class="doc-dsp-stat-head">
+              <span class="doc-dsp-stat-label">TDMA Slot Schedule</span>
+              <span class="doc-dsp-stat-badge" data-tdma-badge></span>
+            </div>
+            <div class="doc-dsp-stat-desc" data-tdma-desc></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.host.querySelector<HTMLElement>(".doc-dsp-title")!.textContent = title;
+    this.readoutEl = this.host.querySelector<HTMLElement>("[data-tdma-readout]")!;
+    this.stageInnerEl = this.host.querySelector<HTMLElement>("[data-tdma-tracks]")!;
+    this.cursorEl = this.host.querySelector<HTMLElement>("[data-tdma-cursor]")!;
+    this.badgeEl = this.host.querySelector<HTMLElement>("[data-tdma-badge]")!;
+    this.descEl = this.host.querySelector<HTMLElement>("[data-tdma-desc]")!;
+
+    this.bindEvents();
+    this.syncView();
+  }
+
+  private bindEvents(): void {
+    const onPointer = (clientX: number) => {
+      const rect = this.stageInnerEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rel = (clientX - rect.left) / rect.width;
+      if (rel < 0 || rel > 1) {
+        this.hoverMs = null;
+      } else {
+        this.hoverMs = TDMA_START_MS + Math.max(0, Math.min(1, rel)) * TDMA_SPAN_MS;
+      }
+      this.syncView();
+    };
+    this.stageInnerEl.addEventListener("pointermove", (e) => onPointer(e.clientX));
+    this.stageInnerEl.addEventListener("pointerdown", (e) => onPointer(e.clientX));
+    this.stageInnerEl.addEventListener("pointerleave", () => {
+      this.hoverMs = null;
+      this.syncView();
+    });
+  }
+
+  private syncView(): void {
+    const seg = this.hoverMs !== null ? tdmaSegmentAt(this.hoverMs) : null;
+    this.host.querySelectorAll<HTMLElement>("[data-tdma-seg]").forEach((el) => {
+      const idx = Number(el.dataset.tdmaSeg);
+      el.classList.toggle("is-hovered", Boolean(seg && TDMA_SPOKE_SEGMENTS[idx] === seg));
+    });
+
+    if (this.hoverMs === null || !seg) {
+      this.cursorEl.hidden = true;
+      this.readoutEl.textContent = "Hover slot to inspect";
+      this.badgeEl.textContent = "1 beacon + 6 x 400 us slots";
+      this.badgeEl.dataset.tone = "med";
+      this.descEl.textContent =
+        "H1 anchors all clocks at 7.0 ms, then Spokes T1-T6 transmit one by one in fixed 400 us slots so two timers never talk at once.";
+      return;
+    }
+
+    const pct = Math.max(0, Math.min(100, ((this.hoverMs - TDMA_START_MS) / TDMA_SPAN_MS) * 100));
+    this.cursorEl.hidden = false;
+    this.cursorEl.style.left = `${pct.toFixed(2)}%`;
+    this.readoutEl.textContent = `${this.hoverMs.toFixed(2)} ms / 10.00 ms`;
+    this.badgeEl.textContent = seg.bandLabel;
+    this.badgeEl.dataset.tone = badgeToneForKind(seg.kind);
+    this.descEl.textContent = seg.detail;
   }
 }

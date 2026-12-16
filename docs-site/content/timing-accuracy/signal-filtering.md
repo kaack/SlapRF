@@ -16,7 +16,7 @@ Switch between those three flight conditions below, turn individual steps on or 
 
 ## How the App Finds the Exact Crossing Time
 
-Once the timer's pre-cleaned `100 Hz` or `50 Hz` [Radio Sweeps](../radio-sweeps/) arrive at your phone or computer, SlapRF's **DSP** detector (`Enter` and `Exit` thresholds) locks onto the gate center in three steps:
+Once the timer's pre-cleaned `100 Hz` or `50 Hz` [Radio Sweeps & TDMA](../radio-sweeps/) readings arrive at your phone or computer, SlapRF's **DSP** detector (`Enter` and `Exit` thresholds) locks onto the gate center in three steps:
 
 ### 1. Ignore Stray Radio Blips (`Spike Filter`)
 

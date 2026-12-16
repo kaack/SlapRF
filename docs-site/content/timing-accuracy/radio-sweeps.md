@@ -1,10 +1,10 @@
 ---
-title: Radio Sweeps
-description: "How each ESP32-C5 timer time-shares its single radio across 20 ms cycles and oversamples 5.8 GHz VTX channels on-chip."
+title: Radio Sweeps & TDMA
+description: "How each ESP32-C5 timer shares its single radio across 20 ms cycles, coordinates Spokes with TDMA, and oversamples 5.8 GHz VTX channels on-chip."
 weight: 3
 ---
 
-Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot measure `5.8 GHz` video channels and talk on `2.4 GHz` at the exact same instant, it divides time into `20 ms` cycles and oversamples each `7 ms` sensing window on-chip before packing readings for the SlapRF app.
+Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot measure `5.8 GHz` video channels and talk on `2.4 GHz` at the exact same instant, all timers on the track follow a shared `20 ms` schedule and oversample each `7 ms` sensing window on-chip before packing readings for the SlapRF app.
 
 ## How the Radio Splits Each `20 ms` Cycle
 
@@ -16,6 +16,19 @@ Hover across the `20 ms` timeline below or filter by connection mode (`USB`, `Wi
 - **Wi-Fi (`100 Hz`)**: Tucks its `2 ms` Wi-Fi burst to the app into that second `17 to 20 ms` gap without touching either `7 ms` `5.8 GHz` sweep, matching USB's full `100` sweeps per second wirelessly.
 - **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time for **one** `7 ms` `5.8 GHz` sweep in each `20 ms` cycle (`50` sweeps per second), while wireless Spokes at split gates still run two sweeps per `20 ms` (`100 Hz`).
 - **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
+
+## Spoke Time-Division (TDMA)
+
+On a multi-gate track, up to `7` timers (`H1` plus `T1` through `T6`) share one `2.4 GHz` channel. If Spokes transmitted at random moments, their packets would collide in mid-air, trigger Wi-Fi retries, and spray `2.4 GHz` radio energy while nearby gates were trying to measure `5.8 GHz` drones.
+
+SlapRF avoids collisions with **TDMA (Time-Division Multiple Access)**. Every `20 ms`, all `7` timers leave `2.4 GHz` together to measure `5.8 GHz` in radio silence, then return to `2.4 GHz` together at `7.0 ms` and speak in fixed microsecond turns:
+
+{{< tdma-slot-chart title="Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)" >}}
+
+1. **Hub sync beacon (`7.0 to 7.3 ms`, `300 us`)**: Right as Sweep #1 ends at `7.0 ms`, `H1` broadcasts a `27-byte` sync beacon containing the active `8-pilot` `5.8 GHz` frequency list and per-Spoke RF gain settings. Every Spoke locks its local microsecond clock to the arrival of that beacon (`t_cycle = t_beacon - 7000 us`), keeping all `7` timers synchronized without GPS or wires.
+2. **Dedicated `400 us` Spoke turns (`7.3 to 9.7 ms`)**: When a Spoke pairs, `H1` assigns it one of six fixed `400 us` slots (`T1` at `7.3 ms` through `T6` at `9.3 ms`). At `6 Mbps` OFDM, a Spoke's `62-byte` packet takes `~160 us` on air, leaving `~240 us` of silent guard buffer before the next Spoke transmits.
+3. **3x sliding-window packet redundancy**: Although each Spoke transmits once every `20 ms` (`2` new `100 Hz` sweeps), its `62-byte` packet carries its **last `6` sweeps (`60 ms` of history)**. Every `10 ms` reading rides in `3` consecutive packets, so even two dropped wireless packets in a row lose zero split-gate samples.
+4. **Separate Join window (`19.0 to 19.5 ms`)**: Newly powered Spokes send `JOIN` requests in staggered `80 us` slots near the end of the `20 ms` cycle, keeping discovery traffic completely outside the `7.3 to 9.7 ms` live data slots.
 
 ## Inside Each `7 ms` Sweep (On-Chip Oversampling)
 

@@ -7375,6 +7375,34 @@ html.dark .doc-radio-seg-pill.is-app {
   color: #fde68a;
 }
 
+.doc-radio-seg-pill.is-beacon {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: rgba(124, 58, 237, 0.3);
+  color: #5b21b6;
+}
+
+html.dark .doc-radio-seg-pill.is-beacon {
+  background: rgba(167, 139, 250, 0.2);
+  border-color: rgba(167, 139, 250, 0.36);
+  color: #ddd6fe;
+}
+
+.doc-radio-seg.is-hovered .doc-radio-seg-pill.is-beacon {
+  background: rgba(124, 58, 237, 0.23);
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.22);
+}
+
+html.dark .doc-radio-seg.is-hovered .doc-radio-seg-pill.is-beacon {
+  background: rgba(167, 139, 250, 0.3);
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.3);
+}
+
+.doc-radio-grid.is-tdma {
+  grid-template-columns: 108px minmax(0, 1fr);
+}
+
 .doc-radio-seg-pill.is-guard {
   border-color: rgba(148, 163, 184, 0.26);
   background: repeating-linear-gradient(

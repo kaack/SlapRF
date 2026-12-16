@@ -2,6 +2,8 @@ import { describe, expect, it } from "./harness";
 import {
   BLE_HUB_SEGMENTS,
   RadioScheduleChart,
+  TDMA_SPOKE_SEGMENTS,
+  TdmaSlotChart,
   USB_HUB_SEGMENTS,
   WIFI_HUB_SEGMENTS,
 } from "../widgets/RadioScheduleChart";
@@ -86,6 +88,35 @@ describe("RadioScheduleChart", () => {
       const readout = host.querySelector<HTMLElement>("[data-radio-readout]")!;
       expect(readout.textContent).toBe("8.5 ms / 20.0 ms");
       expect(host.querySelectorAll(".doc-radio-seg.is-hovered").length).toBe(3);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it("renders TdmaSlotChart across 7.0 to 10.0 ms with H1 beacon and six 400 us Spoke slots", () => {
+    expect(TDMA_SPOKE_SEGMENTS.length).toBe(8);
+    expect(TDMA_SPOKE_SEGMENTS[0].kind).toBe("beacon");
+    expect(TDMA_SPOKE_SEGMENTS.filter((s) => s.kind === "spokes").length).toBe(6);
+
+    const host = document.createElement("div");
+    host.style.width = "760px";
+    document.body.appendChild(host);
+    try {
+      new TdmaSlotChart(host);
+      const tracks = host.querySelector<HTMLElement>("[data-tdma-tracks]")!;
+      const rect = tracks.getBoundingClientRect();
+      tracks.dispatchEvent(
+        new PointerEvent("pointermove", {
+          clientX: rect.left + rect.width * 0.1667, // 7.50 ms -> Spoke T1
+          bubbles: true,
+        }),
+      );
+      expect(host.querySelector<HTMLElement>("[data-tdma-readout]")!.textContent).toBe(
+        "7.50 ms / 10.00 ms",
+      );
+      expect(host.querySelector<HTMLElement>("[data-tdma-badge]")!.textContent).toContain(
+        "Spoke T1 Slot",
+      );
     } finally {
       host.remove();
     }

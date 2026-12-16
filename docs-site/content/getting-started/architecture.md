@@ -28,7 +28,7 @@ flowchart LR
 
 ## Hub Connection Modes
 
-A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1` through `T6`). Every Hub mode supports single-gate lap timing and multi-gate section splits. All Spokes run the same firmware and pair automatically with any Hub mode below.
+A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1` through `T6`). Every Hub mode supports single-gate lap timing and multi-gate section splits, and all Spokes run the same firmware across every mode. Switch tabs below to view the setup diagram and specifications for each mode:
 
 {{< tabs >}}
   {{< tab name="Bluetooth Mode" >}}
@@ -37,13 +37,39 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   Power the Hub (`H1`) from a LiPo battery (`5 V` USB-C BEC) or USB power bank at the Start / Finish gate. Your phone, tablet, or laptop connects over Bluetooth LE from the bench, and optional Spokes (`T1` to `T6`) at split gates link to `H1` over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="SlapRF Bluetooth Mode" >}}
+
+  | Specification | Bluetooth Mode |
+  | :--- | :--- |
+  | Flasher Option | `Bluetooth` |
+  | Host Link | Bluetooth Low Energy (BLE) |
+  | Hub Sweep Rate | `50 Hz` (`1` sweep per `20 ms` cycle) |
+  | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Hub Power | LiPo + `5 V` BEC or USB power bank |
+  | Hub Placement | At the Start / Finish gate |
+  | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
+  | Internet Access | Active via normal Wi-Fi or cellular data |
+  | Link Delay | `15-20 ms` |
   {{< /tab >}}
   {{< tab name="Wi-Fi Hotspot Mode" >}}
-  Wi-Fi Hotspot Mode runs the Hub (`H1`) wirelessly at the Start / Finish gate at the full `100 Hz` sensing rate without needing a field router.
+  Wi-Fi Hotspot Mode runs the Hub (`H1`) wirelessly at the Start / Finish gate at the full `100 Hz` sweep rate without needing a field router.
 
   Flash `H1` with **Create Hotspot** in the [Firmware Flasher](../../hardware/flashing/) and power it at the Start / Finish gate (`10-15 m` range with a whip antenna). Join the `SlapRF-H1-xxxx` hotspot on your device, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
 
   {{< themed-image light="/images/slaprf-setup-wifi-ap.jpg" dark="/images/slaprf-setup-wifi-ap-dark.jpg" alt="SlapRF Wi-Fi Hotspot Mode" >}}
+
+  | Specification | Wi-Fi Hotspot Mode |
+  | :--- | :--- |
+  | Flasher Option | `Create Hotspot` |
+  | Host Link | `2.4 GHz` timer hotspot (`SlapRF-H1-xxxx`, UDP `:5480`) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Hub Power | LiPo + `5 V` BEC or USB power bank |
+  | Hub Placement | At the Start / Finish gate (`10-15 m`, whip antenna) |
+  | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
+  | Internet Access | Offline on Wi-Fi-only devices (active if device has cellular or Ethernet) |
+  | Link Delay | `8-20 ms` |
   {{< /tab >}}
   {{< tab name="Wi-Fi Network Mode" >}}
   Wi-Fi Network Mode joins the Hub (`H1`) to an existing `2.4 GHz` Wi-Fi router so your phone, tablet, or laptop keeps full local network access.
@@ -51,6 +77,19 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   Flash `H1` with **Join Wi-Fi Network** in the [Firmware Flasher](../../hardware/flashing/), enter your `2.4 GHz` Wi-Fi credentials, and power `H1` at the Start / Finish gate. On a device joined to that router, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
 
   {{< themed-image light="/images/slaprf-setup-wifi-sta.jpg" dark="/images/slaprf-setup-wifi-sta-dark.jpg" alt="SlapRF Wi-Fi Network Mode" >}}
+
+  | Specification | Wi-Fi Network Mode |
+  | :--- | :--- |
+  | Flasher Option | `Join Wi-Fi Network` |
+  | Host Link | Shared `2.4 GHz` Wi-Fi router (UDP `:5480`) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Hub Power | LiPo + `5 V` BEC or USB power bank |
+  | Hub Placement | At the Start / Finish gate (within router `2.4 GHz` coverage) |
+  | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
+  | Internet Access | Active via shared Wi-Fi router |
+  | Link Delay | `8-20 ms` |
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
   USB Mode connects the Hub (`H1`) directly to your laptop or Android device over a USB-C data cable for the lowest possible link latency.
@@ -58,6 +97,19 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   The host USB port powers `H1` directly at the bench with no battery needed. Battery-powered Spoke timers (`T1` to `T6`) sit at the track gates, including Start / Finish, or you can place `H1` at the Start / Finish gate whenever your USB-C cable reaches the gate.
 
   {{< themed-image light="/images/slaprf-setup.jpg" dark="/images/slaprf-setup-dark.jpg" alt="SlapRF USB Mode" >}}
+
+  | Specification | USB Mode |
+  | :--- | :--- |
+  | Flasher Option | `USB cable` |
+  | Host Link | Wired USB-C data cable |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Supported Boards | All 5 `ESP32-C5` boards (laptop or Android host; not supported on iOS) |
+  | Hub Power | Powered directly by host USB port |
+  | Hub Placement | At the pilot bench (or Start / Finish gate if cable reaches) |
+  | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
+  | Internet Access | Active via host Wi-Fi, Ethernet, or cellular data |
+  | Link Delay | `< 0.2 ms` |
   {{< /tab >}}
   {{< tab name="PoE Network Mode" >}}
   PoE Network Mode carries both power and `100 Mbps` Ethernet up to `100 m` to the Start / Finish gate over a single Cat5e or Cat6 cable.
@@ -65,25 +117,23 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   Plug a USB Hub (`H1`) into the `USB-A` port of a [PoE Ethernet Bridge](../../hardware/poe-bridge/) at the Start / Finish gate and connect it to an `802.3af` PoE switch at the bench. Neither gate board needs a battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
+
+  | Specification | PoE Network Mode |
+  | :--- | :--- |
+  | Flasher Option | `PoE Bridge` (bridge board) + `USB cable` (Hub `H1`) |
+  | Host Link | Wired `100 Mbps` PoE Ethernet (`:5480`) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Supported Boards | All 5 `ESP32-C5` boards + `ESP32-P4` / `ESP32-S3` PoE Bridge |
+  | Hub Power | Powered over `802.3af` PoE Ethernet cable (no gate battery) |
+  | Hub Placement | At the Start / Finish gate (up to `100 m` cable run) |
+  | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
+  | Internet Access | Active via host Wi-Fi or LAN router |
+  | Link Delay | `< 0.5 ms` |
   {{< /tab >}}
 {{< /tabs >}}
 
-### Mode Comparison
-
-| Aspect | Bluetooth Hub | Wi-Fi Hub | USB Hub | PoE Bridge |
-| :--- | :--- | :--- | :--- | :--- |
-| Flasher Option | `Bluetooth` | `Create Hotspot` or `Join Wi-Fi Network` | `USB cable` | `PoE Bridge` + `USB cable` Hub |
-| Host Link | Bluetooth LE | `2.4 GHz` Hotspot or LAN (`:5480`) | USB-C cable | PoE Ethernet (`:5480`) |
-| Hub Sensing Rate | `50 Hz` | `100 Hz` | `100 Hz` | `100 Hz` |
-| Spoke Sensing Rate | `100 Hz` | `100 Hz` | `100 Hz` | `100 Hz` |
-| Supported Boards | All 5 `ESP32-C5` boards | All 5 `ESP32-C5` boards | All 5 `ESP32-C5` boards | All 5 `ESP32-C5` boards + Bridge |
-| Hub Power | LiPo + BEC or power bank | LiPo + BEC or power bank | Host USB port | `802.3af` PoE cable |
-| Placement | Start / Finish gate | Start / Finish (`10-15 m`, whip) | Bench or Start / Finish | Start / Finish (up to `100 m`) |
-| Max Gates | 6 (Hub + 5 Spokes) | 7 (Hub + 6 Spokes) | 7 (Hub + 6 Spokes) | 7 (Hub + 6 Spokes) |
-| Internet Access | Active via Wi-Fi or cellular | Active in Network mode (cellular/Ethernet on Hotspot) | Active via Wi-Fi or Ethernet | Active via Wi-Fi or LAN |
-| Link Delay | `15-20 ms` | `8-20 ms` | `< 0.2 ms` | `< 0.5 ms` |
-
-See [Radio Sweeps](../../timing-accuracy/radio-sweeps/) for an interactive look at how the `ESP32-C5` shares its single radio between `5.8 GHz` drone sweeps (`100 Hz` vs. `50 Hz`) and `2.4 GHz` wireless links.
+See [Radio Sweeps & TDMA](../../timing-accuracy/radio-sweeps/) for an interactive look at how the `ESP32-C5` shares its single radio between `5.8 GHz` drone sweeps (`100 Hz` vs. `50 Hz`) and `2.4 GHz` Spoke TDMA slots.
 
 > [!TIP]
 > **Which mode should you choose?**

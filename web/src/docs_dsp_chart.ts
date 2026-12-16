@@ -1,5 +1,5 @@
 import { DspFilterChart } from "./widgets/DspFilterChart";
-import { RadioScheduleChart } from "./widgets/RadioScheduleChart";
+import { RadioScheduleChart, TdmaSlotChart } from "./widgets/RadioScheduleChart";
 
 function mountDocsDspCharts(): void {
   const hosts = document.querySelectorAll<HTMLElement>("[data-slaprf-dsp-chart]");
@@ -17,6 +17,15 @@ function mountDocsDspCharts(): void {
     host.dataset.mounted = "1";
     new RadioScheduleChart(host, {
       title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Cycle",
+    });
+  });
+
+  const tdmaHosts = document.querySelectorAll<HTMLElement>("[data-slaprf-tdma-chart]");
+  tdmaHosts.forEach((host) => {
+    if (host.dataset.mounted === "1") return;
+    host.dataset.mounted = "1";
+    new TdmaSlotChart(host, {
+      title: host.dataset.chartTitle || "Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)",
     });
   });
 }
