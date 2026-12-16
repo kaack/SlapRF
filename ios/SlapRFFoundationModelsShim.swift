@@ -262,6 +262,7 @@ private final class SlapRFActiveRequestBox: @unchecked Sendable {
 private final class SlapRFSessionHolder {
     let session: LanguageModelSession
     let reqBox: SlapRFActiveRequestBox
+    var turnCount: Int = 0
 
     init(session: LanguageModelSession, reqBox: SlapRFActiveRequestBox) {
         self.session = session
@@ -300,12 +301,7 @@ extension SlapRFFoundationModelsShim {
 
     fileprivate static func probeFoundationModelsStatusJSON() -> String {
         let model = SystemLanguageModel.default
-        var variantLabel = "On-Device Neural Engine"
-        if #available(iOS 27.0, *) {
-            let v = model.variant.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let ctxK = max(4, model.contextSize / 1024)
-            variantLabel = v.isEmpty ? "On-Device (\(ctxK)K)" : "\(v) (\(ctxK)K)"
-        }
+        let variantLabel = "On-Device Neural Engine"
 
         switch model.availability {
         case .available:
@@ -523,12 +519,9 @@ extension SlapRFFoundationModelsShim {
     }
 
     private func rolloverSessionIfNearContextLimit(holder: SlapRFSessionHolder, route: String) async {
-        if #available(iOS 27.0, *) {
-            let maxCtx = SystemLanguageModel.default.contextSize
-            let used = holder.session.usage.totalTokenCount
-            if maxCtx > 0 && used > max(4096, maxCtx - 1800) {
-                _ = await getOrCreateSession(route: route, reset: true, preserveSummary: true)
-            }
+        holder.turnCount += 1
+        if holder.turnCount >= 6 {
+            _ = await getOrCreateSession(route: route, reset: true, preserveSummary: true)
         }
     }
 
