@@ -74,9 +74,9 @@ export const SWEEP_PILOTS: SweepPilotChannel[] = [
   },
 ];
 
-const PASS_STARTS_MS = [0.22, 1.44, 2.66, 3.88, 5.1];
-const STEP_SLOT_MS = 0.255;
-const HOP_DURATION_MS = 0.085;
+const PASS_STARTS_MS = [0.25, 1.46, 2.67, 3.88, 5.09];
+const STEP_SLOT_MS = 0.235;
+const HOP_DURATION_MS = 0.08;
 
 function buildSweepVisits(): SweepVisitSlot[] {
   const out: SweepVisitSlot[] = [];
@@ -95,7 +95,7 @@ function buildSweepVisits(): SweepVisitSlot[] {
       const sampleStartMs = isTurnaround
         ? slotStart
         : Number((slotStart + HOP_DURATION_MS).toFixed(3));
-      const endMs = Number((slotStart + (isTurnaround ? 0.18 : STEP_SLOT_MS)).toFixed(3));
+      const endMs = Number((slotStart + (isTurnaround ? 0.155 : STEP_SLOT_MS)).toFixed(3));
       const outlierKind =
         pilot.minPass === p ? "min" : pilot.maxPass === p ? "max" : null;
 
@@ -121,6 +121,26 @@ function buildSweepVisits(): SweepVisitSlot[] {
 }
 
 export const SWEEP_VISITS: SweepVisitSlot[] = buildSweepVisits();
+
+/**
+ * Pass 1..5 visual band boundaries (`PASS_COUNT + 1` timestamps):
+ * - Top of Pass 1 sits cleanly above R1's first box (`0.14 ms`).
+ * - Each inter-pass divider (`1..4`) sits at the exact midpoint between Pass `p`'s last box center
+ *   and Pass `p + 1`'s first (turnaround) box center on R8 or R1.
+ * - Bottom of Pass 5 meets `TRIM_START_MS`.
+ */
+const PASS_OVERLAY_BOUNDS_MS: number[] = (() => {
+  const bounds: number[] = [0.14];
+  for (let p = 1; p < PASS_COUNT; p++) {
+    const prevLast = SWEEP_VISITS[p * SWEEP_PILOTS.length - 1];
+    const curFirst = SWEEP_VISITS[p * SWEEP_PILOTS.length];
+    const prevCenter = (prevLast.sampleStartMs + prevLast.endMs) * 0.5;
+    const curCenter = (curFirst.sampleStartMs + curFirst.endMs) * 0.5;
+    bounds.push(Number(((prevCenter + curCenter) * 0.5).toFixed(4)));
+  }
+  bounds.push(TRIM_START_MS);
+  return bounds;
+})();
 
 /** Ordered navigation stops for `< Prev` / `Next >`, hitting every yellow PLL tune hop and every green sample capture. */
 export const SWEEP_STEP_STOPS_MS: number[] = (() => {
@@ -160,7 +180,7 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       sampleProgress: 0,
       capturedSamples: 0,
       liveRunningDbm: null,
-      badgeText: "Enter 5.8 GHz (0.00-0.22 ms)",
+      badgeText: "Enter 5.8 GHz (0.00-0.25 ms)",
       badgeTone: "",
       detailText:
         "Shuts off the 2.4 GHz transmitter, enables the 80 MS/s ADC decimation filter, and locks fixed receiver gain near the Raceband midpoint (5785 MHz).",
@@ -1123,15 +1143,23 @@ export class SweepPingPongChart {
       ctx.fillRect(padL, revealedY, plotW, wfBottom - revealedY);
     }
 
-    // Horizontal Pass 1..5 Band Overlays & Boundary Dividers so each ping-pong sweep is clearly differentiated
-    const activePassIdx =
-      state.tMs >= PASS_STARTS_MS[0] && state.tMs < TRIM_START_MS
-        ? PASS_STARTS_MS.reduce((acc, s, idx) => (state.tMs >= s ? idx : acc), 0)
-        : -1;
+    // Horizontal Pass 1..5 Band Overlays & Boundary Dividers centered cleanly between turnaround boxes
+    let activePassIdx = -1;
+    if (
+      state.tMs >= PASS_OVERLAY_BOUNDS_MS[0] &&
+      state.tMs < PASS_OVERLAY_BOUNDS_MS[PASS_COUNT]
+    ) {
+      for (let p = 0; p < PASS_COUNT; p++) {
+        if (state.tMs >= PASS_OVERLAY_BOUNDS_MS[p] && state.tMs < PASS_OVERLAY_BOUNDS_MS[p + 1]) {
+          activePassIdx = p;
+          break;
+        }
+      }
+    }
 
     for (let p = 0; p < PASS_COUNT; p++) {
-      const py0 = yAtMs(PASS_STARTS_MS[p]);
-      const py1 = yAtMs(p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS);
+      const py0 = yAtMs(PASS_OVERLAY_BOUNDS_MS[p]);
+      const py1 = yAtMs(PASS_OVERLAY_BOUNDS_MS[p + 1]);
       const ph = py1 - py0;
 
       if (p === activePassIdx) {
@@ -1521,8 +1549,8 @@ export class SweepPingPongChart {
     const labelCenterX = padL + plotW + (padR * 0.5) + 2;
     ctx.textAlign = "center";
     for (let p = 0; p < PASS_COUNT; p++) {
-      const pStart = PASS_STARTS_MS[p];
-      const pEnd = p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS;
+      const pStart = PASS_OVERLAY_BOUNDS_MS[p];
+      const pEnd = PASS_OVERLAY_BOUNDS_MS[p + 1];
       const my = (yAtMs(pStart) + yAtMs(pEnd)) * 0.5;
       const isCurrentPass = p === activePassIdx;
 
