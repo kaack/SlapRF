@@ -3118,6 +3118,7 @@ function renderStagePilotsNode(
 
   const lateCheckInReason = computeLateCheckInBlockedReason(race);
   let visibleCount = 0;
+  let extraMatchCount = 0;
   const rowsHtml =
     roster.length === 0
       ? ""
@@ -3142,8 +3143,23 @@ function renderStagePilotsNode(
                   : curFilter === "out"
                     ? isOut
                     : true;
-            const matchesRow = searchRaw ? hay.includes(searchRaw) : matchesTab;
+            const isFilteredTab = curFilter !== "all";
+            const matchesSearch = !!searchRaw && hay.includes(searchRaw);
+            const matchesRow = !isFilteredTab
+              ? !searchRaw || matchesSearch
+              : !searchRaw
+                ? matchesTab
+                : matchesTab || matchesSearch;
+            const rowOrder =
+              isFilteredTab && searchRaw
+                ? matchesTab
+                  ? "order:1"
+                  : matchesSearch
+                    ? "order:3"
+                    : ""
+                : "";
             if (matchesRow) visibleCount++;
+            if (isFilteredTab && searchRaw && !matchesTab && matchesSearch) extraMatchCount++;
             const isExactMatch = !!searchRaw && callsignLower === searchRaw;
 
             const seatChip = seated
@@ -3196,6 +3212,7 @@ function renderStagePilotsNode(
                 data-pilot-is-free="${isFree ? "1" : "0"}"
                 data-pilot-is-out="${isOut ? "1" : "0"}"
                 data-pilot-tab-match="${matchesTab ? "1" : "0"}"
+                ${rowOrder ? `style="${rowOrder}"` : ""}
                 ${isIn && editableActive ? `draggable="true" data-drag-pilot="${p.slotIndex}"` : ""}
                 ${matchesRow ? "" : "hidden"}
               >
@@ -3326,6 +3343,7 @@ function renderStagePilotsNode(
         </div>
         <div class="bkt-pilots-list" data-pilots-node-list data-preserve-scroll="pilots-node-list">
           ${rowsHtml}
+          <div class="pilot-search-divider" data-pilots-node-divider style="order:2" ${curFilter !== "all" && searchRaw && extraMatchCount > 0 ? "" : "hidden"}><span>Matching in roster</span></div>
           <div class="bkt-pilots-empty note" data-pilots-node-empty ${visibleCount > 0 ? "hidden" : ""}>${esc(emptyNoteText)}</div>
         </div>
       </div>
@@ -4447,6 +4465,8 @@ export function handleBracketEditEvent(
     });
 
     let visibleCount = 0;
+    let extraMatchCount = 0;
+    const isFilteredTab = curFilter !== "all";
     if (listEl) {
       listEl.querySelectorAll<HTMLElement>("[data-pilot-search-hay]").forEach((row) => {
         const hay = row.dataset.pilotSearchHay ?? "";
@@ -4465,11 +4485,34 @@ export function handleBracketEditEvent(
         if (searchNeedle && rowCallsign === searchNeedle && !exactMatchedCallsign) {
           exactMatchedCallsign = row.querySelector(".bkt-pilot-callsign")?.textContent?.trim() || searchTrimmed;
         }
-        const show = searchNeedle ? hay.includes(searchNeedle) : tabMatch;
+        const matchesSearch = !!searchNeedle && hay.includes(searchNeedle);
+        let show = false;
+        if (!isFilteredTab) {
+          show = !searchNeedle || matchesSearch;
+          row.style.order = "";
+        } else if (!searchNeedle) {
+          show = tabMatch;
+          row.style.order = "";
+        } else if (tabMatch) {
+          show = true;
+          row.style.order = "1";
+        } else if (matchesSearch) {
+          show = true;
+          row.style.order = "3";
+          extraMatchCount++;
+        } else {
+          show = false;
+          row.style.order = "";
+        }
         row.hidden = !show;
         row.classList.toggle("is-exact-match", !!searchNeedle && rowCallsign === searchNeedle);
         if (show) visibleCount++;
       });
+      const divEl = listEl.querySelector<HTMLElement>("[data-pilots-node-divider]");
+      if (divEl) {
+        divEl.style.order = "2";
+        divEl.hidden = !(isFilteredTab && !!searchNeedle && extraMatchCount > 0);
+      }
     }
 
     if (emptyEl) {

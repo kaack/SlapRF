@@ -1854,18 +1854,42 @@ export class PracticeView extends Component {
       : undefined;
 
     let visibleCount = 0;
+    let extraMatchCount = 0;
+    const isFilteredActive = this.sessionPilotsFilter === "active";
     popEl
       .querySelectorAll<HTMLElement>("[data-practice-pilot-row]")
       .forEach((row) => {
         const hay = row.dataset.pilotSearchHay ?? "";
         const callsign = row.dataset.pilotCallsign ?? "";
         const isActive = row.classList.contains("is-active-pilot");
-        const matchesTab = this.sessionPilotsFilter === "all" || isActive;
-        const show = matchesTab && (!needle || hay.includes(needle));
+        let show = false;
+        if (!isFilteredActive) {
+          show = !needle || hay.includes(needle);
+          row.style.order = "";
+        } else if (!needle) {
+          show = isActive;
+          row.style.order = "";
+        } else if (isActive) {
+          show = true;
+          row.style.order = "1";
+        } else if (hay.includes(needle)) {
+          show = true;
+          row.style.order = "3";
+          extraMatchCount++;
+        } else {
+          show = false;
+          row.style.order = "";
+        }
         row.hidden = !show;
         if (show) visibleCount++;
         row.classList.toggle("is-exact-match", !!needle && callsign === needle);
       });
+
+    const dividerEl = popEl.querySelector<HTMLElement>("[data-practice-search-divider]");
+    if (dividerEl) {
+      dividerEl.style.order = "2";
+      dividerEl.hidden = !(isFilteredActive && !!needle && extraMatchCount > 0);
+    }
 
     const emptyEl = popEl.querySelector<HTMLElement>("[data-practice-pilot-filter-empty]");
     if (emptyEl) {
@@ -3381,6 +3405,7 @@ export class PracticeView extends Component {
                     })
                     .join("")
             }
+            <div class="pilot-search-divider" data-practice-search-divider hidden><span>Matching in roster</span></div>
             <div class="practice-pop-empty note" data-practice-pilot-filter-empty hidden></div>
           </div>
         </div>

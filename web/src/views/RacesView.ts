@@ -9308,24 +9308,33 @@ export class RacesView extends Component {
     const assignedPilots = roster.filter((pl) => seatLabelBySlot.has(pl.slotIndex));
     const inactivePilots = roster.filter((pl) => !pl.checkedIn || pl.attendance !== "active");
 
-    let filteredPilots: EventPilot[] = roster;
+    const tabPilots: EventPilot[] =
+      this.pilotsFilter === "unassigned"
+        ? unassignedPilots
+        : this.pilotsFilter === "assigned"
+          ? assignedPilots
+          : this.pilotsFilter === "inactive"
+            ? inactivePilots
+            : roster;
+
+    let filteredPilots: EventPilot[] = tabPilots;
+    let extraSearchPilots: EventPilot[] = [];
     const q = this.pilotsSearchQuery.trim().toLowerCase();
+    const matchesQ = (pl: EventPilot): boolean => {
+      const seatLabel = (seatLabelBySlot.get(pl.slotIndex) ?? "").toLowerCase();
+      return (
+        pl.callsign.toLowerCase().includes(q) ||
+        (pl.phoneticName ?? "").toLowerCase().includes(q) ||
+        seatLabel.includes(q)
+      );
+    };
     if (q) {
-      filteredPilots = roster.filter((pl) => {
-        const seatLabel = (seatLabelBySlot.get(pl.slotIndex) ?? "").toLowerCase();
-        return (
-          pl.callsign.toLowerCase().includes(q) ||
-          (pl.phoneticName ?? "").toLowerCase().includes(q) ||
-          seatLabel.includes(q)
-        );
-      });
-    } else {
-      if (this.pilotsFilter === "unassigned") {
-        filteredPilots = unassignedPilots;
-      } else if (this.pilotsFilter === "assigned") {
-        filteredPilots = assignedPilots;
-      } else if (this.pilotsFilter === "inactive") {
-        filteredPilots = inactivePilots;
+      if (this.pilotsFilter === "all") {
+        filteredPilots = roster.filter(matchesQ);
+      } else {
+        const tabSlots = new Set(tabPilots.map((pl) => pl.slotIndex));
+        filteredPilots = tabPilots;
+        extraSearchPilots = roster.filter((pl) => !tabSlots.has(pl.slotIndex) && matchesQ(pl));
       }
     }
 
@@ -9339,6 +9348,7 @@ export class RacesView extends Component {
       assignedPilots,
       inactivePilots,
       filteredPilots,
+      extraSearchPilots,
     };
   }
 
@@ -9348,6 +9358,7 @@ export class RacesView extends Component {
       stageHasHeats,
       seatLabelBySlot,
       filteredPilots,
+      extraSearchPilots,
     } = this.computePilotsPanelViewData(race);
 
     const countedPilots = new Set<number>();
@@ -9371,8 +9382,114 @@ export class RacesView extends Component {
 
     const trimmedQuery = this.pilotsSearchQuery.trim();
     const walkupExactLower = trimmedQuery.toLowerCase();
+    const renderPilotRow = (pilot: EventPilot): string => {
+      const attNorm: PilotAttendance =
+        pilot.attendance === "forfeit" ? "dnc" : pilot.attendance || "active";
+      const isActive = pilot.checkedIn && attNorm === "active";
+      const isAway = pilot.checkedIn && attNorm === "away";
+      const isDq = pilot.checkedIn && attNorm === "dq";
+      const isDnc = pilot.checkedIn && attNorm === "dnc";
+      const hasCountedHeats = countedPilots.has(pilot.slotIndex);
+      const seatBadge = seatLabelBySlot.get(pilot.slotIndex);
+      const canDrag = mode === "edit" && isActive;
+      const isExact =
+        !!walkupExactLower && pilot.callsign.trim().toLowerCase() === walkupExactLower;
+
+      let seatActionHtml = "";
+      if (seatBadge) {
+        seatActionHtml = `<span class="rc-pilot-seat-badge mono" title="Seated in ${esc(seatBadge)}">${esc(seatBadge)}</span>`;
+      } else if ((mode === "edit" || mode === "pilots") && isActive && stageHasHeats) {
+        seatActionHtml = `<button type="button" class="btn btn-ghost btn-xs rc-pilot-seat-btn" data-bkt-action="auto_seat_pilot" data-pilot-slot="${pilot.slotIndex}" title="Auto-seat ${esc(pilot.callsign)} into next open seat">+ Seat</button>`;
+      } else if (isActive && !stageHasHeats) {
+        seatActionHtml = `<span class="rc-pilot-unseated-note note">Unseated</span>`;
+      }
+
+      const lateCheckInReason = computeLateCheckInBlockedReason(race);
+      const lateBlocked = !pilot.checkedIn && Boolean(lateCheckInReason);
+      const switchLocked =
+        !canModifyRoster || (pilot.checkedIn && hasCountedHeats) || lateBlocked;
+      const switchTitle =
+        pilot.checkedIn && hasCountedHeats
+          ? `${pilot.callsign} has recorded heats in this race — mark AWY, DQ, or DNC instead`
+          : lateBlocked
+            ? lateCheckInReason
+            : pilot.checkedIn
+              ? `Uncheck ${pilot.callsign} (return to Free state)`
+              : `Check in ${pilot.callsign}`;
+      const checkInSwitch = `
+        <button
+          type="button"
+          role="switch"
+          aria-checked="${pilot.checkedIn ? "true" : "false"}"
+          aria-label="${esc(switchTitle)}"
+          class="bkt-checkin-switch ${pilot.checkedIn ? "is-on" : ""}"
+          data-pilots-checkin-toggle="${pilot.slotIndex}"
+          ${switchLocked ? "disabled" : ""}
+          title="${esc(switchTitle)}"
+        >
+          <span class="bkt-checkin-thumb"></span>
+        </button>`;
+
+      const attControlsHtml = canModifyRoster
+        ? pilot.checkedIn
+          ? `<div class="bkt-pilot-att-seg" role="group" aria-label="Status for ${esc(pilot.callsign)}">
+              <button type="button" class="bkt-pilot-att-btn ${isAway ? "is-active" : ""}" data-att-status="away" data-slot-index="${pilot.slotIndex}" aria-pressed="${isAway ? "true" : "false"}" title="${isAway ? "Clear AWY status (return to active)" : "Temporarily away (AWY)"}">AWY</button>
+              <button type="button" class="bkt-pilot-att-btn ${isDq ? "is-active" : ""}" data-att-status="dq" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDq ? "true" : "false"}" title="${isDq ? "Clear DQ status (restore pilot)" : "Disqualify pilot from race (DQ)"}">DQ</button>
+              <button type="button" class="bkt-pilot-att-btn ${isDnc ? "is-active" : ""}" data-att-status="dnc" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDnc ? "true" : "false"}" title="${isDnc ? "Clear DNC status (return to active)" : "Did Not Complete remaining race (DNC)"}">DNC</button>
+            </div>`
+          : `<span class="bkt-pilot-unchecked-lbl" title="${esc(lateBlocked ? lateCheckInReason : "")}">${lateBlocked ? "Closed" : "Free"}</span>`
+        : `<span class="race-state-pill ${isActive ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!pilot.checkedIn ? "Free" : isActive ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
+
+      const gp = globalPilotBySlot.get(pilot.slotIndex);
+      const hasExplicitPref = (pilot.preferredBand ?? 0) > 0 || (pilot.preferredChannel ?? 0) > 0;
+      const prefBand = hasExplicitPref
+        ? pilot.preferredBand || BAND_RACEBAND
+        : gp?.band ?? BAND_RACEBAND;
+      const prefChannel = hasExplicitPref
+        ? pilot.preferredChannel ?? 0
+        : gp?.channel ?? 0;
+      const prefChHtml =
+        mode === "pilots"
+          ? `<div class="rc-pilot-row-mid">
+              <select
+                class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
+                data-race-pilot-pref-channel="${pilot.slotIndex}"
+                aria-label="Preferred channel for ${esc(pilot.callsign)}"
+                title="Preferred VTX channel for ${esc(pilot.callsign)} (multiple pilots can share a preferred channel)"
+                ${!canModifyRoster ? "disabled" : ""}
+              >
+                ${renderMultiBandSelectOptionsHtml({
+                  selectedBand: prefBand,
+                  selectedChannel: prefChannel,
+                  includeUnassigned: true,
+                  unassignedLabel: "No ch",
+                  compact: true,
+                })}
+              </select>
+            </div>`
+          : "";
+
+      return `
+        <div
+          class="rc-pilot-row ${mode === "pilots" ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
+          ${canDrag ? `draggable="true" data-drag-pilot="${pilot.slotIndex}" title="Drag ${esc(pilot.callsign)} onto any unstarted heat seat"` : ""}
+        >
+          <div class="rc-pilot-row-main">
+            ${canDrag ? `<span class="bkt-grip">${icons.grip(11)}</span>` : mode === "edit" ? `<span class="rc-pilot-grip-spacer"></span>` : ""}
+            ${checkInSwitch}
+            <span class="dot" style="--c:${adaptColorForTheme(pilot.color)}"></span>
+            <strong class="rc-pilot-name">${esc(pilot.callsign)}</strong>
+          </div>
+          ${prefChHtml}
+          <div class="rc-pilot-row-right">
+            ${seatActionHtml}
+            ${attControlsHtml}
+          </div>
+        </div>`;
+    };
+
     const rowsHtml =
-      filteredPilots.length === 0
+      filteredPilots.length === 0 && extraSearchPilots.length === 0
         ? `<div class="rc-pilots-empty note">${
             roster.length === 0
               ? `No pilots in directory yet — type a callsign above to add or open <a href="#/pilots" class="rc-inline-link">Pilots</a>.`
@@ -9389,113 +9506,12 @@ export class RacesView extends Component {
                     : "No AWY, DQ, or DNC pilots."
           }</div>`
         : `<div class="rc-pilots-list">
-            ${filteredPilots
-              .map((pilot) => {
-                const attNorm: PilotAttendance =
-                  pilot.attendance === "forfeit" ? "dnc" : pilot.attendance || "active";
-                const isActive = pilot.checkedIn && attNorm === "active";
-                const isAway = pilot.checkedIn && attNorm === "away";
-                const isDq = pilot.checkedIn && attNorm === "dq";
-                const isDnc = pilot.checkedIn && attNorm === "dnc";
-                const hasCountedHeats = countedPilots.has(pilot.slotIndex);
-                const seatBadge = seatLabelBySlot.get(pilot.slotIndex);
-                const canDrag = mode === "edit" && isActive;
-                const isExact =
-                  !!walkupExactLower && pilot.callsign.trim().toLowerCase() === walkupExactLower;
-
-                let seatActionHtml = "";
-                if (seatBadge) {
-                  seatActionHtml = `<span class="rc-pilot-seat-badge mono" title="Seated in ${esc(seatBadge)}">${esc(seatBadge)}</span>`;
-                } else if ((mode === "edit" || mode === "pilots") && isActive && stageHasHeats) {
-                  seatActionHtml = `<button type="button" class="btn btn-ghost btn-xs rc-pilot-seat-btn" data-bkt-action="auto_seat_pilot" data-pilot-slot="${pilot.slotIndex}" title="Auto-seat ${esc(pilot.callsign)} into next open seat">+ Seat</button>`;
-                } else if (isActive && !stageHasHeats) {
-                  seatActionHtml = `<span class="rc-pilot-unseated-note note">Unseated</span>`;
-                }
-
-                const lateCheckInReason = computeLateCheckInBlockedReason(race);
-                const lateBlocked = !pilot.checkedIn && Boolean(lateCheckInReason);
-                const switchLocked =
-                  !canModifyRoster || (pilot.checkedIn && hasCountedHeats) || lateBlocked;
-                const switchTitle =
-                  pilot.checkedIn && hasCountedHeats
-                    ? `${pilot.callsign} has recorded heats in this race — mark AWY, DQ, or DNC instead`
-                    : lateBlocked
-                      ? lateCheckInReason
-                      : pilot.checkedIn
-                        ? `Uncheck ${pilot.callsign} (return to Free state)`
-                        : `Check in ${pilot.callsign}`;
-                const checkInSwitch = `
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked="${pilot.checkedIn ? "true" : "false"}"
-                    aria-label="${esc(switchTitle)}"
-                    class="bkt-checkin-switch ${pilot.checkedIn ? "is-on" : ""}"
-                    data-pilots-checkin-toggle="${pilot.slotIndex}"
-                    ${switchLocked ? "disabled" : ""}
-                    title="${esc(switchTitle)}"
-                  >
-                    <span class="bkt-checkin-thumb"></span>
-                  </button>`;
-
-                const attControlsHtml = canModifyRoster
-                  ? pilot.checkedIn
-                    ? `<div class="bkt-pilot-att-seg" role="group" aria-label="Status for ${esc(pilot.callsign)}">
-                        <button type="button" class="bkt-pilot-att-btn ${isAway ? "is-active" : ""}" data-att-status="away" data-slot-index="${pilot.slotIndex}" aria-pressed="${isAway ? "true" : "false"}" title="${isAway ? "Clear AWY status (return to active)" : "Temporarily away (AWY)"}">AWY</button>
-                        <button type="button" class="bkt-pilot-att-btn ${isDq ? "is-active" : ""}" data-att-status="dq" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDq ? "true" : "false"}" title="${isDq ? "Clear DQ status (restore pilot)" : "Disqualify pilot from race (DQ)"}">DQ</button>
-                        <button type="button" class="bkt-pilot-att-btn ${isDnc ? "is-active" : ""}" data-att-status="dnc" data-slot-index="${pilot.slotIndex}" aria-pressed="${isDnc ? "true" : "false"}" title="${isDnc ? "Clear DNC status (return to active)" : "Did Not Complete remaining race (DNC)"}">DNC</button>
-                      </div>`
-                    : `<span class="bkt-pilot-unchecked-lbl" title="${esc(lateBlocked ? lateCheckInReason : "")}">${lateBlocked ? "Closed" : "Free"}</span>`
-                  : `<span class="race-state-pill ${isActive ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!pilot.checkedIn ? "Free" : isActive ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
-
-                const gp = globalPilotBySlot.get(pilot.slotIndex);
-                const hasExplicitPref = (pilot.preferredBand ?? 0) > 0 || (pilot.preferredChannel ?? 0) > 0;
-                const prefBand = hasExplicitPref
-                  ? pilot.preferredBand || BAND_RACEBAND
-                  : gp?.band ?? BAND_RACEBAND;
-                const prefChannel = hasExplicitPref
-                  ? pilot.preferredChannel ?? 0
-                  : gp?.channel ?? 0;
-                const prefChHtml =
-                  mode === "pilots"
-                    ? `<div class="rc-pilot-row-mid">
-                        <select
-                          class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
-                          data-race-pilot-pref-channel="${pilot.slotIndex}"
-                          aria-label="Preferred channel for ${esc(pilot.callsign)}"
-                          title="Preferred VTX channel for ${esc(pilot.callsign)} (multiple pilots can share a preferred channel)"
-                          ${!canModifyRoster ? "disabled" : ""}
-                        >
-                          ${renderMultiBandSelectOptionsHtml({
-                            selectedBand: prefBand,
-                            selectedChannel: prefChannel,
-                            includeUnassigned: true,
-                            unassignedLabel: "No ch",
-                            compact: true,
-                          })}
-                        </select>
-                      </div>`
-                    : "";
-
-                return `
-                  <div
-                    class="rc-pilot-row ${mode === "pilots" ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
-                    ${canDrag ? `draggable="true" data-drag-pilot="${pilot.slotIndex}" title="Drag ${esc(pilot.callsign)} onto any unstarted heat seat"` : ""}
-                  >
-                    <div class="rc-pilot-row-main">
-                      ${canDrag ? `<span class="bkt-grip">${icons.grip(11)}</span>` : mode === "edit" ? `<span class="rc-pilot-grip-spacer"></span>` : ""}
-                      ${checkInSwitch}
-                      <span class="dot" style="--c:${adaptColorForTheme(pilot.color)}"></span>
-                      <strong class="rc-pilot-name">${esc(pilot.callsign)}</strong>
-                    </div>
-                    ${prefChHtml}
-                    <div class="rc-pilot-row-right">
-                      ${seatActionHtml}
-                      ${attControlsHtml}
-                    </div>
-                  </div>`;
-              })
-              .join("")}
+            ${filteredPilots.map(renderPilotRow).join("")}
+            ${
+              extraSearchPilots.length > 0
+                ? `<div class="pilot-search-divider"><span>Matching in roster</span></div>${extraSearchPilots.map(renderPilotRow).join("")}`
+                : ""
+            }
           </div>`;
 
     return rowsHtml;

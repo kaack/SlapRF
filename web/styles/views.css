@@ -17367,10 +17367,42 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
 }
 .rc-pilots-filter-seg button {
   justify-content: center;
-  height: 25px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.rc-canvas-panel .rc-pilots-filter-seg button {
+  height: 23px;
   padding: 0 4px;
+  font-size: 11.5px;
+}
+@media (max-width: 420px) {
+  .rc-pilots-filter-seg:not(.practice-pilots-filter-seg) button {
+    padding: 0 3px;
+    font-size: 11.5px;
+  }
+}
+.pilot-search-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+  color: var(--text-3);
   font-size: 11px;
   font-weight: 550;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.pilot-search-divider[hidden] {
+  display: none !important;
+}
+.pilot-search-divider::before,
+.pilot-search-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border);
 }
 .rc-pilots-unseated-pill {
   padding: 1px 6px;
@@ -29751,8 +29783,9 @@ html[data-theme="light"] .dte-col-head {
   gap: 8px;
 }
 .dte-pilots-body .rc-pilots-filter-seg button {
-  font-size: 11px;
-  padding: 4px 4px;
+  height: 28px;
+  font-size: 12px;
+  padding: 0 4px;
 }
 .dte-pilots-body .rc-pilots-results {
   flex: 1 1 auto;
