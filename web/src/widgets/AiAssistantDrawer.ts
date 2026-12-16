@@ -1050,7 +1050,7 @@ export class AiAssistantDrawer extends Component {
 
     const retryHtml =
       msg.streaming && msg.retryNotice && !msg.error
-        ? `<div class="ai-msg-retry"><span class="ai-tool-spinner ai-retry-spinner"></span><span>${esc(msg.retryNotice)}</span></div>`
+        ? `<div class="ai-msg-retry"><span class="ai-tool-spinner"></span><span>${esc(msg.retryNotice)}</span></div>`
         : "";
 
     const bodyHtml = msg.text
@@ -1059,7 +1059,12 @@ export class AiAssistantDrawer extends Component {
         ? `<div class="ai-msg-thinking"><span class="ai-tool-spinner"></span><span>Working…</span></div>`
         : "";
 
-    const errHtml = msg.error ? `<div class="ai-msg-error">${esc(msg.error)}</div>` : "";
+    const isCancelled = msg.error?.trim().toLowerCase() === "cancelled.";
+    const errHtml = msg.error
+      ? isCancelled
+        ? `<div class="ai-msg-status">${icons.close(13)}<span>Cancelled</span></div>`
+        : `<div class="ai-msg-error">${icons.alertTriangle(13)}<span>${esc(msg.error)}</span></div>`
+      : "";
 
     return `
       <div class="ai-msg ai-msg-assistant">

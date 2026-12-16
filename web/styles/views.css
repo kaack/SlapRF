@@ -4060,16 +4060,12 @@ html[data-theme="light"] .ai-msg-card {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--warn, #f59e0b);
+  color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
 }
 .ai-msg-text + .ai-msg-retry {
   margin-top: 6px;
-}
-.ai-retry-spinner {
-  border-color: rgba(245, 158, 11, 0.25);
-  border-top-color: var(--warn, #f59e0b);
 }
 .ai-inline-code {
   font-size: 11.5px;
@@ -4078,9 +4074,22 @@ html[data-theme="light"] .ai-msg-card {
   background: var(--surface-3);
   border: 1px solid var(--border);
 }
+.ai-msg-status,
 .ai-msg-error {
-  color: var(--bad);
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-3);
   font-size: 12.5px;
+}
+.ai-msg-error {
+  color: var(--text-2);
+}
+.ai-msg-status svg,
+.ai-msg-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  opacity: 0.75;
 }
 
 /* Fixed-Width Single-Line Live Transcript Bar Inside Chat Window */

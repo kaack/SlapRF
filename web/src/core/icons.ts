@@ -343,7 +343,7 @@ export const icons = {
       s
     ),
   send: (s?: number) =>
-    svg(`<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>`, s),
+    svg(`<path d="M3.5 4.5 21 12 3.5 19.5 6.5 12 3.5 4.5Z"/><path d="M6.5 12H21"/>`, s),
   keyboard: (s?: number) =>
     svg(
       `<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M12 13h.01M17 13h.01M8 16h8"/>`,
