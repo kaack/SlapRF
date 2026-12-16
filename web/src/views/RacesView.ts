@@ -8750,20 +8750,6 @@ export class RacesView extends Component {
     const lifecycle: RaceLifecycle = race.lifecycle ?? (race.isComplete ? "completed" : "draft");
     const isEmergency = Boolean(race.emergencyStopped);
 
-    // On the Run sub-tabs (Marshal, Schedule, Standings, Signals) of a configured race with heats,
-    // suppressing the redundant Idle/Completed banner keeps topmost panel headers pixel-aligned across
-    // all Run sub-tabs and prevents vertical height shifts across heat transitions.
-    if (
-      mode === "control" &&
-      isRaceConfigured(race) &&
-      race.heats.length > 0 &&
-      !isEmergency &&
-      lifecycle !== "paused" &&
-      lifecycle !== "scrapped"
-    ) {
-      return { barCls: "is-ws-standby", standbyHtml: "" };
-    }
-
     let toneCls = "is-idle";
     let pillText = "Idle";
     let msgText = "Race is idle - laps aren't counting";
