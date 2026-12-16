@@ -106,10 +106,10 @@ function effortDisplayLabel(lvl: AIEffortLevel): string {
   }
 }
 
-function providerDisplayTitle(id: AIProviderID): string {
-  if (id === "antigravity") return "Gemini";
-  if (id === "codex") return "Codex";
-  if (id === "apple") return "Apple Intelligence";
+function providerDisplayTitle(prov: Pick<AIProviderInfo, "id" | "authMode">): string {
+  if (prov.id === "antigravity") return "Gemini";
+  if (prov.id === "codex") return prov.authMode === "api_key" ? "OpenAI" : "Codex";
+  if (prov.id === "apple") return "Apple Intelligence";
   return "Claude";
 }
 
@@ -453,7 +453,7 @@ export class AiAssistantSettingsCard extends Component {
       installedProviders.find((p) => p.id === snap.config.provider) ??
       loggedInProviders[0] ??
       installedProviders[0];
-    const selectedLabel = providerDisplayTitle(selectedProv.id);
+    const selectedLabel = providerDisplayTitle(selectedProv);
     const connectionStatusLine =
       selectedProv.id === "apple"
         ? `Powered by ${selectedLabel} (On-Device).`
@@ -485,7 +485,7 @@ export class AiAssistantSettingsCard extends Component {
             ${chooserProviders
               .map((p) => {
                 const isSelected = selectedProv.id === p.id;
-                const title = providerDisplayTitle(p.id);
+                const title = providerDisplayTitle(p);
                 return `
               <button
                 type="button"
@@ -564,7 +564,7 @@ export class AiAssistantSettingsCard extends Component {
 
     const snap = this.aiSnap;
     const ps = this.aiSvc.getProviderSettings(prov.id);
-    const title = providerDisplayTitle(prov.id);
+    const title = providerDisplayTitle(prov);
     const isActive = snap.config.provider === prov.id && prov.loggedIn;
     const isLoggingIn = snap.loggingInProvider === prov.id;
     const isLoggingOut = snap.loggingOutProvider === prov.id;
