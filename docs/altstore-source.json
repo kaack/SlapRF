@@ -21,12 +21,12 @@
       "category": "utilities",
       "versions": [
         {
-          "version": "0.1.11",
-          "buildVersion": "111",
-          "date": "2026-12-14T13:12:55Z",
-          "localizedDescription": "SlapRF v0.1.11 native iOS and iPadOS release.",
-          "downloadURL": "https://github.com/kaack/SlapRF/releases/download/v0.1.11/slaprf-ios-arm64.ipa",
-          "size": 7764075,
+          "version": "0.1.12",
+          "buildVersion": "112",
+          "date": "2026-12-16T12:28:23Z",
+          "localizedDescription": "SlapRF v0.1.12 native iOS and iPadOS release.",
+          "downloadURL": "https://github.com/kaack/SlapRF/releases/download/v0.1.12/slaprf-ios-arm64.ipa",
+          "size": 7991120,
           "minOSVersion": "16.0"
         }
       ],
