@@ -192,6 +192,7 @@ export class AiAudioOutputService {
   private streamQueue: Array<Promise<FetchedTTSChunk>> = [];
   private streamActive = false;
   private streamDraining = false;
+  private streamFallbackToOffline = false;
 
   private readonly listeners = new Set<(snap: AIAudioOutputSnapshot) => void>();
 
@@ -389,6 +390,7 @@ export class AiAudioOutputService {
 
   public stopSpeaking(): void {
     this.streamActive = false;
+    this.streamFallbackToOffline = false;
     this.streamQueue = [];
     this.streamConsumedChars = 0;
     this.streamSpokenCharsTotal = 0;
@@ -500,8 +502,14 @@ export class AiAudioOutputService {
       const budget = 360 - this.streamSpokenCharsTotal;
       const clipped = s.length > budget ? `${s.slice(0, budget)}...` : s;
       this.streamSpokenCharsTotal += clipped.length;
-      // Launch TTS HTTP fetch immediately in parallel so sentence N+1 prefetches while sentence N plays!
-      this.streamQueue.push(this.fetchTTSChunk(clipped, signal));
+      // If an earlier sentence in this message already fell back to offline Piper,
+      // stay on offline Piper for the rest of the message instead of switching voices.
+      if (this.streamFallbackToOffline) {
+        this.streamQueue.push(Promise.resolve({ text: clipped, buf: null, mimeType: "audio/mpeg" }));
+      } else {
+        // Launch TTS HTTP fetch immediately so sentence N+1 prefetches while sentence N plays!
+        this.streamQueue.push(this.fetchTTSChunk(clipped, signal));
+      }
       pushed++;
     }
     if (pushed > 0 && !this.speaking && !this.synthesizing) {
@@ -560,9 +568,10 @@ export class AiAudioOutputService {
         const chunk = await nextPromise;
         if (signal.aborted) break;
 
-        if (chunk.buf && chunk.buf.byteLength > 0) {
+        if (!this.streamFallbackToOffline && chunk.buf && chunk.buf.byteLength > 0) {
           await this.playAudioBytes(chunk.buf, chunk.mimeType, signal);
         } else {
+          this.streamFallbackToOffline = true;
           await this.playOfflineFallback(chunk.text, signal).catch(() => undefined);
         }
       }
