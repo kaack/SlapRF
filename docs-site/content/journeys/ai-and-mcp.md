@@ -29,10 +29,10 @@ On desktop, SlapRF connects to a local agent harness installed on your computer.
 
 | Provider | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **Gemini** | **Antigravity** (`agy`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
-| **Claude** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
+| **Google** | **Antigravity** (`agy`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
+| **Anthropic** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
 | **OpenAI** | **Codex** (`codex`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
-| **Claude** | **Claude Code** (`claude`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
+| **Anthropic** | **Claude Code** (`claude`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
 
 > [!TIP]
 > To use the desktop **In-App AI Assistant** for free, install **Antigravity** and sign in with your Google account.
