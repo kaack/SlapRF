@@ -140,6 +140,9 @@ export interface SweepInstantState {
   phase: "enter" | "hop" | "sample" | "hold" | "trim" | "leave";
   activeVisit: SweepVisitSlot | null;
   tunedFreqMhz: number | null;
+  sampleProgress: number; // 0..1 inside active 512-sample window
+  capturedSamples: number; // 0..512 inside active window
+  liveRunningDbm: number | null; // running averaged dBm converging to v.readingDbm as N -> 512
   badgeText: string;
   badgeTone: "ok" | "slap" | "med" | "";
   detailText: string;
@@ -154,6 +157,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       phase: "enter",
       activeVisit: null,
       tunedFreqMhz: 5785,
+      sampleProgress: 0,
+      capturedSamples: 0,
+      liveRunningDbm: null,
       badgeText: "Enter 5.8 GHz (0.00-0.22 ms)",
       badgeTone: "",
       detailText:
@@ -167,6 +173,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       phase: "leave",
       activeVisit: null,
       tunedFreqMhz: null,
+      sampleProgress: 0,
+      capturedSamples: 0,
+      liveRunningDbm: null,
       badgeText: "Return to 2.4 GHz (6.66-7.00 ms)",
       badgeTone: "",
       detailText:
@@ -180,6 +189,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       phase: "trim",
       activeVisit: null,
       tunedFreqMhz: SWEEP_PILOTS[3].freqMhz,
+      sampleProgress: 0,
+      capturedSamples: 0,
+      liveRunningDbm: null,
       badgeText: "Trim Outliers & Pack 4 Bytes (6.18-6.66 ms)",
       badgeTone: "med",
       detailText:
@@ -207,6 +219,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
         phase: "hop",
         activeVisit: v,
         tunedFreqMhz: interpMhz,
+        sampleProgress: 0,
+        capturedSamples: 0,
+        liveRunningDbm: null,
         badgeText: `PLL Tune -> ${pilot.code} ${pilot.freqMhz} MHz (~68 us)`,
         badgeTone: "slap",
         detailText: `Pass ${v.passIndex + 1}/5 (${dirLabel}): retunes the 5.8 GHz analog synthesizer ${deltaMhz} MHz from ${fromLabel} to ${pilot.code} and waits for VCO lock.`,
@@ -214,15 +229,32 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
     }
 
     if (tMs >= v.sampleStartMs && tMs <= v.endMs) {
+      const rawProg = (tMs - v.sampleStartMs) / Math.max(0.001, v.endMs - v.sampleStartMs);
+      const sampleProgress = Math.max(0, Math.min(1, rawProg));
+      const capturedSamples =
+        sampleProgress >= 0.96
+          ? SAMPLES_PER_VISIT
+          : Math.min(
+              SAMPLES_PER_VISIT,
+              Math.max(32, Math.round((sampleProgress * SAMPLES_PER_VISIT) / 32) * 32)
+            );
+      // Running DFT block average converges onto v.readingDbm as N climbs from 32 -> 512 samples
+      const damping = sampleProgress >= 0.94 ? 0 : Math.pow(1 - sampleProgress, 1.15);
+      const osc = Math.sin(sampleProgress * 28 + v.visitIndex * 2.1) * 2.9;
+      const liveRunningDbm = Number((v.readingDbm + damping * osc).toFixed(1));
+
       if (v.isTurnaround) {
         return {
           tMs,
           phase: "sample",
           activeVisit: v,
           tunedFreqMhz: pilot.freqMhz,
-          badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · 0 us Bounce + 512 Samples`,
+          sampleProgress,
+          capturedSamples,
+          liveRunningDbm,
+          badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · 0 us Bounce · ${capturedSamples}/${SAMPLES_PER_VISIT} Samples`,
           badgeTone: "ok",
-          detailText: `Pass ${v.passIndex + 1}/5 bounce on ${pilot.code}: tuner stayed on ${pilot.freqMhz} MHz from Pass ${v.passIndex}, capturing 512 samples (${v.readingDbm.toFixed(1)} dBm) with 0 us PLL hop.`,
+          detailText: `Pass ${v.passIndex + 1}/5 bounce on ${pilot.code}: 0 us PLL hop; streaming & averaging ${capturedSamples} of 512 raw 80 MS/s I/Q samples into ${liveRunningDbm.toFixed(1)} dBm.`,
         };
       }
       if (v.pilotIndex === 1 && v.passIndex === 1) {
@@ -231,9 +263,12 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
           phase: "sample",
           activeVisit: v,
           tunedFreqMhz: pilot.freqMhz,
-          badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · Pass 2/5 · Packet Gap (-86.5 dBm)`,
+          sampleProgress,
+          capturedSamples,
+          liveRunningDbm,
+          badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · ${capturedSamples}/${SAMPLES_PER_VISIT} Samples · Packet Gap`,
           badgeTone: "ok",
-          detailText: `Digital VTX inter-packet silence gap on R3! Visit #2 reads -86.5 dBm near the noise floor, which Pass 1/3/4/5 and outlier trimming will automatically discard.`,
+          detailText: `Digital VTX inter-packet silence gap on R3: averaging ${capturedSamples}/512 samples near the noise floor (${liveRunningDbm.toFixed(1)} dBm), which outlier trimming will discard.`,
         };
       }
       return {
@@ -241,9 +276,12 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
         phase: "sample",
         activeVisit: v,
         tunedFreqMhz: pilot.freqMhz,
-        badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · Pass ${v.passIndex + 1}/5 · 512 Samples`,
+        sampleProgress,
+        capturedSamples,
+        liveRunningDbm,
+        badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · Pass ${v.passIndex + 1}/5 · ${capturedSamples}/${SAMPLES_PER_VISIT} Samples`,
         badgeTone: "ok",
-        detailText: `Captures 512 contiguous 80 MS/s I/Q samples (6.4 us) on ${pilot.code} and runs an on-chip 10 MHz DFT filter -> records visit #${v.passIndex + 1} at ${v.readingDbm.toFixed(1)} dBm.`,
+        detailText: `Streaming ${capturedSamples} of 512 contiguous 80 MS/s I/Q samples (64 DFT blocks) on ${pilot.code} and averaging in-band power -> ${liveRunningDbm.toFixed(1)} dBm.`,
       };
     }
 
@@ -255,6 +293,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
         phase: "hold",
         activeVisit: v,
         tunedFreqMhz: pilot.freqMhz,
+        sampleProgress: 1,
+        capturedSamples: SAMPLES_PER_VISIT,
+        liveRunningDbm: v.readingDbm,
         badgeText: `Hold on ${pilot.code} (${pilot.freqMhz} MHz) · Turnaround`,
         badgeTone: "",
         detailText: `Paces ~180 us on ${pilot.code} before reversing sweep direction for Pass ${v.passIndex + 2}/5 so visits stay spread >= 0.8 ms apart across the 7 ms window.`,
@@ -267,6 +308,9 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
     phase: "trim",
     activeVisit: null,
     tunedFreqMhz: SWEEP_PILOTS[3].freqMhz,
+    sampleProgress: 0,
+    capturedSamples: 0,
+    liveRunningDbm: null,
     badgeText: "Trim Outliers & Pack 4 Bytes",
     badgeTone: "med",
     detailText:
@@ -468,6 +512,7 @@ export class SweepPingPongChart {
   private currentMs: number;
   private playing = false;
   private scrubbing = false;
+  private stepBurstTargetMs: number | null = null;
   private rafId: number | null = null;
   private lastFrameTs: number | null = null;
   private endHoldSec = 0;
@@ -553,12 +598,29 @@ export class SweepPingPongChart {
   }
 
   public setTimeMs(tMs: number): void {
+    this.cancelStepBurst();
     this.currentMs = Math.max(0, Math.min(SWEEP_TOTAL_MS, tMs));
     this.syncUi();
   }
 
+  private cancelStepBurst(): void {
+    this.stepBurstTargetMs = null;
+    if (!this.playing && this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  private startStepBurst(v: SweepVisitSlot): void {
+    this.currentMs = Number((v.sampleStartMs + 0.008).toFixed(4));
+    this.stepBurstTargetMs = Number((v.endMs - 0.002).toFixed(4));
+    this.lastFrameTs = null;
+    this.scheduleTick();
+  }
+
   public togglePlay(force?: boolean): void {
     const next = force !== undefined ? force : !this.playing;
+    this.stepBurstTargetMs = null;
     if (next === this.playing) return;
     if (next && this.currentMs >= SWEEP_TOTAL_MS - 0.02) {
       this.currentMs = 0;
@@ -586,28 +648,42 @@ export class SweepPingPongChart {
   }
 
   private scheduleTick(): void {
-    if (!this.playing || this.rafId !== null) return;
+    const activeBurst = !this.playing && this.stepBurstTargetMs !== null;
+    if ((!this.playing && !activeBurst) || this.rafId !== null) return;
     this.rafId = requestAnimationFrame((ts) => {
       this.rafId = null;
-      if (!this.playing) return;
+      const inStepBurst = !this.playing && this.stepBurstTargetMs !== null;
+      if (!this.playing && !inStepBurst) return;
+
       if (this.lastFrameTs !== null) {
         const dtSec = Math.min(0.08, Math.max(0, (ts - this.lastFrameTs) / 1000));
-        if (this.currentMs >= SWEEP_TOTAL_MS) {
+        if (inStepBurst && this.stepBurstTargetMs !== null) {
+          // Single-box Next/Prev burst (~1.05s to stream & average 32 -> 512 samples)
+          const nextMs = this.currentMs + dtSec * 0.165;
+          if (nextMs >= this.stepBurstTargetMs) {
+            this.currentMs = this.stepBurstTargetMs;
+            this.stepBurstTargetMs = null;
+            this.lastFrameTs = null;
+            this.syncUi();
+            return;
+          }
+          this.currentMs = nextMs;
+        } else if (this.currentMs >= SWEEP_TOTAL_MS) {
           this.endHoldSec += dtSec;
           if (this.endHoldSec >= 2.4) {
             this.currentMs = 0;
             this.endHoldSec = 0;
           }
         } else {
-          // Event-paced slow-motion: glide slowly during 68 us PLL retunes (~0.88s per hop)
-          // so "Tuning" and the horizontal movement are effortless to read, dwell ~0.68s on each
-          // 512-sample capture, and move briskly across inter-pass turnaround holds.
+          // Event-paced slow-motion: glide ~0.88s across each 68 us PLL retune, dwell ~1.48s
+          // inside each 512-sample box so the flashing sample blocks & live averaging are crystal-clear,
+          // and move briskly across inter-pass turnaround holds.
           const curPhase = evaluateSweepState(this.currentMs).phase;
           const msPerSec =
             curPhase === "hop"
               ? 0.096
               : curPhase === "sample"
-                ? 0.25
+                ? 0.115
                 : 0.52;
           const nextMs = this.currentMs + dtSec * msPerSec;
           if (nextMs >= SWEEP_TOTAL_MS) {
@@ -625,12 +701,24 @@ export class SweepPingPongChart {
   }
 
   private stepVisit(delta: -1 | 1): void {
+    // If a single-box burst was mid-stream, treat current position as that stop's center so a rapid click advances cleanly
+    if (this.stepBurstTargetMs !== null) {
+      const activeV = SWEEP_VISITS.find(
+        (v) => this.currentMs >= v.sampleStartMs && this.currentMs <= v.endMs
+      );
+      if (activeV) {
+        this.currentMs = Number(((activeV.sampleStartMs + activeV.endMs) * 0.5).toFixed(4));
+      }
+    }
+    this.cancelStepBurst();
     this.togglePlay(false);
+
     const stops = SWEEP_STEP_STOPS_MS;
     const eps = 0.012;
+    let targetStop: number;
     if (delta > 0) {
       const next = stops.find((c) => c > this.currentMs + eps);
-      this.currentMs = next !== undefined ? next : stops[0];
+      targetStop = next !== undefined ? next : stops[0];
     } else {
       let prev: number | undefined;
       for (let i = stops.length - 1; i >= 0; i--) {
@@ -639,7 +727,16 @@ export class SweepPingPongChart {
           break;
         }
       }
-      this.currentMs = prev !== undefined ? prev : stops[stops.length - 1];
+      targetStop = prev !== undefined ? prev : stops[stops.length - 1];
+    }
+
+    const landedVisit = SWEEP_VISITS.find(
+      (v) => targetStop >= v.sampleStartMs && targetStop <= v.endMs
+    );
+    if (landedVisit) {
+      this.startStepBurst(landedVisit);
+    } else {
+      this.currentMs = targetStop;
     }
     this.syncUi();
   }
@@ -695,12 +792,14 @@ export class SweepPingPongChart {
         for (const hb of this.hitBoxes) {
           if (lx >= hb.x - 4 && lx <= hb.x + hb.w + 4 && ly >= hb.y - 4 && ly <= hb.y + hb.h + 4) {
             const v = SWEEP_VISITS[hb.visitIndex];
-            this.currentMs = (v.sampleStartMs + v.endMs) * 0.5;
+            this.startStepBurst(v);
             this.syncUi();
             return;
           }
         }
       }
+
+      this.cancelStepBurst();
 
       if (ly > this.wfBottom + 6) return; // Ignore clicks on the bottom dBm scale bar
       const spanH = Math.max(1, this.wfBottom - this.wfTop);
@@ -773,6 +872,7 @@ export class SweepPingPongChart {
       const visitsEl = this.host.querySelector<HTMLElement>(`[data-sweep-pilot-visits="${p.index}"]`)!;
 
       let doneVisits = 0;
+      let partialSamples = 0;
       const pillsHtml: string[] = [];
       for (let pass = 0; pass < PASS_COUNT; pass++) {
         const v = SWEEP_VISITS.find((item) => item.pilotIndex === p.index && item.passIndex === pass)!;
@@ -786,7 +886,9 @@ export class SweepPingPongChart {
             `<span class="doc-sweep-vchip is-done${isTrimmed ? " is-trimmed" : ""}" title="${v.readingDbm.toFixed(1)} dBm">${Math.round(v.readingDbm)}</span>`
           );
         } else if (isSampling) {
-          pillsHtml.push(`<span class="doc-sweep-vchip is-sampling">512</span>`);
+          partialSamples = state.capturedSamples;
+          const liveDisp = Math.round(state.liveRunningDbm ?? v.readingDbm);
+          pillsHtml.push(`<span class="doc-sweep-vchip is-sampling">${liveDisp}</span>`);
         } else {
           pillsHtml.push(`<span class="doc-sweep-vchip is-pending">&middot;</span>`);
         }
@@ -796,7 +898,7 @@ export class SweepPingPongChart {
         countEl.textContent = `${p.packedDbm.toFixed(1)} dBm`;
         countEl.classList.add("is-packed");
       } else {
-        const totalSamples = doneVisits * SAMPLES_PER_VISIT;
+        const totalSamples = doneVisits * SAMPLES_PER_VISIT + partialSamples;
         countEl.textContent = `${totalSamples.toLocaleString()} / 2,560`;
         countEl.classList.remove("is-packed");
       }
@@ -1137,16 +1239,61 @@ export class SweepPingPongChart {
       this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
 
       if (isSampling) {
-        ctx.fillStyle = isLight ? "rgba(236, 253, 245, 0.94)" : "rgba(6, 78, 59, 0.88)";
+        const prog = state.sampleProgress;
+        const settling = prog < 0.96;
+        // 8 crisp capture-block flashes across the 512 incoming samples
+        const pulse = settling ? 0.5 + 0.5 * Math.sin(prog * Math.PI * 16) : 0;
+
+        if (settling) {
+          ctx.save();
+          this.roundRect(ctx, bx - 3, by - 3, cellW + 6, cellH + 6, 7.5);
+          ctx.strokeStyle = isLight
+            ? `rgba(16, 185, 129, ${(0.18 + pulse * 0.48).toFixed(3)})`
+            : `rgba(52, 211, 153, ${(0.2 + pulse * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Base box fill + left-to-right 0..512 sample integration progress fill
+        ctx.save();
+        this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
+        ctx.fillStyle = isLight ? "rgba(240, 253, 244, 0.92)" : "rgba(6, 46, 36, 0.88)";
         ctx.fill();
+        ctx.clip();
+        ctx.fillStyle = isLight
+          ? `rgba(16, 185, 129, ${(0.16 + pulse * 0.22).toFixed(3)})`
+          : `rgba(52, 211, 153, ${(0.2 + pulse * 0.28).toFixed(3)})`;
+        ctx.fillRect(bx, by, cellW * Math.max(0.08, prog), cellH);
+        ctx.restore();
+
+        this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
         ctx.strokeStyle = isLight ? "#059669" : "#34d399";
-        ctx.lineWidth = 2.0;
+        ctx.lineWidth = 1.9 + pulse * 0.7;
         ctx.stroke();
 
+        const dispDbm = (state.liveRunningDbm ?? v.readingDbm).toFixed(1);
         ctx.font = `700 ${compact ? 10.5 : 11.5}px "JetBrains Mono", monospace`;
         ctx.textAlign = "center";
         ctx.fillStyle = isLight ? "#065f46" : "#ecfdf5";
-        ctx.fillText(v.readingDbm.toFixed(1), cx, cy + 4);
+        ctx.fillText(dispDbm, cx, cy + 4);
+
+        // Live `N/512` sample-accumulation counter tag right beside the active box
+        const countTxt = `${state.capturedSamples}/${SAMPLES_PER_VISIT}`;
+        ctx.font = `700 ${compact ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+        const tagW = ctx.measureText(countTxt).width + 10;
+        const tagH = 16;
+        const tagOnLeft = v.pilotIndex === 3;
+        const tagX = tagOnLeft ? bx - tagW - 5 : bx + cellW + 5;
+        const tagY = cy - tagH * 0.5;
+        this.roundRect(ctx, tagX, tagY, tagW, tagH, 4);
+        ctx.fillStyle = isLight ? "rgba(236, 253, 245, 0.96)" : "rgba(6, 78, 59, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = isLight ? "rgba(5, 150, 105, 0.55)" : "rgba(52, 211, 153, 0.6)";
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = isLight ? "#047857" : "#a7f3d0";
+        ctx.fillText(countTxt, tagX + tagW * 0.5, tagY + 11.3);
       } else if (isDone) {
         if (isTrimmed) {
           ctx.fillStyle = isLight ? "rgba(241, 245, 249, 0.88)" : "rgba(15, 23, 42, 0.78)";
