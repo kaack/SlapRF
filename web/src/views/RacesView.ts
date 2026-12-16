@@ -9448,7 +9448,7 @@ export class RacesView extends Component {
                 const prefChHtml =
                   mode === "pilots"
                     ? `<select
-                        class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
+                        class="input mono rc-pilot-pref-ch-select"
                         data-race-pilot-pref-channel="${pilot.slotIndex}"
                         aria-label="Preferred channel for ${esc(pilot.callsign)}"
                         title="Preferred VTX channel for ${esc(pilot.callsign)} (respected when seeding heats)"
