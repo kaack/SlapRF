@@ -136,7 +136,7 @@ If HTTP Basic Authentication is enabled in **Settings -> Authentication**, pass 
 
 ## 5. Standalone Agent Skill (`SKILL.md`)
 
-A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday language how SlapRF works, how its screens and race workflows are organized, and which MCP tools handle each task. When you control SlapRF from an external AI agent (Antigravity, Claude Desktop, Claude Code, or Codex), the skill helps the agent match your plain-English requests to the right MCP tools instead of guessing.
+A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday language how SlapRF works, how its screens and race workflows are organized, and which tools handle each task. When you control SlapRF from an external AI agent (Antigravity, Claude Desktop, Claude Code, or Codex), the skill helps the agent match your plain-English requests to the right tools instead of guessing.
 
 ### Quick Install (Paste into Your AI Agent)
 
