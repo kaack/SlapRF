@@ -2,7 +2,6 @@ import { downloadTextFile } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
-import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import {
   capabilitiesSnapshot,
@@ -41,14 +40,13 @@ export function preloadDiagnosticsStatus(): void {
 
 /**
  * Top-level Diagnostics settings component (`#/setup` -> `Diagnostics`), structured parallel to
- * `PersistenceSettings` with a dedicated `Log level` panel inside.
+ * `PersistenceSettings` with dedicated `Log level` and `Log file` panels inside.
  */
 export class DiagnosticsSettings extends Component {
   private readonly api: ApiClient;
   private backendLog: BackendLogStatus | null = cachedBackendLogStatus;
   private logFetchedAt = 0;
   private restoredDemoLevel = false;
-  private mobileExpanded = false;
 
   constructor(el: HTMLElement, api: ApiClient) {
     super(el);
@@ -130,7 +128,7 @@ export class DiagnosticsSettings extends Component {
         : `In-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
     host.innerHTML = `
       <dl class="ds-server-meta diag-log-meta">
-        <div class="ds-server-meta-row"><dt>Log file</dt><dd class="mono">${esc(locationVal)}</dd></div>
+        <div class="ds-server-meta-row"><dt>Location</dt><dd class="mono">${esc(locationVal)}</dd></div>
       </dl>`;
     const clearBtn = this.el.querySelector<HTMLButtonElement>('[data-action="clear-log"]');
     if (clearBtn) {
@@ -149,15 +147,6 @@ export class DiagnosticsSettings extends Component {
 
   private handleClick = (e: Event): void => {
     const target = e.target as HTMLElement;
-    const toggleEl = target.closest<HTMLElement>("[data-action=toggle-diag-mobile]");
-    if (toggleEl) {
-      this.mobileExpanded = !this.mobileExpanded;
-      const card = this.el.querySelector<HTMLElement>("[data-diag-mobile-card]");
-      const chev = this.el.querySelector<HTMLButtonElement>("button[data-action=toggle-diag-mobile]");
-      if (card) card.classList.toggle("is-mobile-expanded", this.mobileExpanded);
-      if (chev) chev.setAttribute("aria-expanded", String(this.mobileExpanded));
-      return;
-    }
     const btn = target.closest<HTMLButtonElement>("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
@@ -213,38 +202,37 @@ export class DiagnosticsSettings extends Component {
     const isServer = capabilitiesSnapshot().portable;
     const curLvl = (this.backendLog?.level || "info").toLowerCase();
     this.el.innerHTML = `
-      <div class="card mobile-collapsible-card${this.mobileExpanded ? " is-mobile-expanded" : ""}" data-diag-mobile-card>
-        <div class="option-row mobile-diag-row">
-          <div class="mobile-card-head" data-action="toggle-diag-mobile">
-            <div>
-              <div class="option-title">Log level</div>
-              <div class="option-sub">${
-                isServer
-                  ? `User actions, laps, crossings, and hardware link events are written to <span class="mono">slaprf.log</span> (simulated events tagged <span class="mono">[SIM]</span>). Switch to <span class="mono">DEBUG</span> or <span class="mono">TRACE</span> when troubleshooting.`
-                  : `User actions, laps, crossings, and simulated hardware events are recorded in an in-memory buffer. Switch to <span class="mono">DEBUG</span> or <span class="mono">TRACE</span> when troubleshooting.`
-              }</div>
-            </div>
-            <button
-              type="button"
-              class="mobile-card-chevron"
-              data-action="toggle-diag-mobile"
-              aria-expanded="${this.mobileExpanded ? "true" : "false"}"
-              aria-label="Toggle Log level controls"
-            >${icons.chevronDown(16)}</button>
+      <div class="card">
+        <div class="option-row">
+          <div>
+            <div class="option-title">Log level</div>
+            <div class="option-sub">Choose how much diagnostic detail is recorded. Switch to <span class="mono">DEBUG</span> or <span class="mono">TRACE</span> when troubleshooting.</div>
           </div>
-          <div class="mobile-card-body">
+          <div class="option-actions diag-level-actions">
+            <select class="input input-sm diag-log-select" data-log-level-select aria-label="Diagnostic log level">
+              <option value="error"${curLvl === "error" ? " selected" : ""}>ERROR</option>
+              <option value="warn"${curLvl === "warn" ? " selected" : ""}>WARN</option>
+              <option value="info"${curLvl === "info" ? " selected" : ""}>INFO (default)</option>
+              <option value="debug"${curLvl === "debug" ? " selected" : ""}>DEBUG</option>
+              <option value="trace"${curLvl === "trace" ? " selected" : ""}>TRACE</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="option-row">
+          <div>
+            <div class="option-title">Log file</div>
+            <div class="option-sub">${
+              isServer
+                ? `User actions, laps, crossings, and hardware link events are written to <span class="mono">slaprf.log</span> (simulated events tagged <span class="mono">[SIM]</span>).`
+                : `User actions, laps, crossings, and simulated hardware events are recorded in an in-memory buffer.`
+            }</div>
             <div class="option-sub storage-status" data-log-status></div>
-            <div class="option-actions diag-log-actions">
-              <select class="input input-sm diag-log-select" data-log-level-select aria-label="Diagnostic log level">
-                <option value="error"${curLvl === "error" ? " selected" : ""}>ERROR</option>
-                <option value="warn"${curLvl === "warn" ? " selected" : ""}>WARN</option>
-                <option value="info"${curLvl === "info" ? " selected" : ""}>INFO (default)</option>
-                <option value="debug"${curLvl === "debug" ? " selected" : ""}>DEBUG</option>
-                <option value="trace"${curLvl === "trace" ? " selected" : ""}>TRACE</option>
-              </select>
-              <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
-              <button type="button" class="btn btn-sm" data-action="clear-log">Clear</button>
-            </div>
+          </div>
+          <div class="option-actions">
+            <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
+            <button type="button" class="btn btn-sm" data-action="clear-log">Clear</button>
           </div>
         </div>
       </div>`;
