@@ -642,13 +642,26 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 		readUntil(time.Now().Add(fastWin))
 	}
 
-	// Wave 2: only if broadcast returned 0 bridges, sweep /24 in a background goroutine so Linux ARP
-	// resolution queues on unused IPs never block `ReadFrom` or stall discovery for multiple seconds.
+	// Wave 2: only if broadcast returned 0 devices (for example on iOS where UDP broadcast is blocked
+	// without the multicast entitlement, or on Wi-Fi APs with client-broadcast filtering), sweep the
+	// local /24 subnet with 3 staggered unicast passes (0 ms, +220 ms, +440 ms). Pass 1 warms the OS
+	// ARP cache for active hosts; passes 2 and 3 land after ARP resolves and across different phases
+	// of a Wi-Fi Hub's 20 ms 5.8 GHz sweep superframe.
 	if len(byEndpoint) == 0 && len(sweepTargets) > 0 && ctx.Err() == nil {
-		go sendOnConn(conn, sweepTargets)
+		go func() {
+			sendOnConn(conn, sweepTargets)
+			for pass := 1; pass < 3; pass++ {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(220 * time.Millisecond):
+				}
+				sendOnConn(conn, sweepTargets)
+			}
+		}()
 		sweepWin := t.discWindow
-		if sweepWin < 450*time.Millisecond {
-			sweepWin = 450 * time.Millisecond
+		if sweepWin < 900*time.Millisecond {
+			sweepWin = 900 * time.Millisecond
 		}
 		readUntil(time.Now().Add(sweepWin))
 	}
