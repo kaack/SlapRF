@@ -29,10 +29,10 @@ On desktop, SlapRF connects to a local agent harness installed on your computer.
 
 | Provider | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **Google**<span class="doc-enclosure-sub">Gemini</span> | [Antigravity](https://antigravity.google) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
-| **Anthropic**<span class="doc-enclosure-sub">Claude</span> | [Claude Desktop](https://claude.ai/download) | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
-| **OpenAI**<span class="doc-enclosure-sub">ChatGPT</span> | [Codex](https://openai.com/codex/) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
-| **Anthropic**<span class="doc-enclosure-sub">Claude</span> | [Claude Code](https://claude.com/product/claude-code) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
+| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Antigravity](https://antigravity.google) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Desktop](https://claude.ai/download) | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
+| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [Codex](https://openai.com/codex/) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Code](https://claude.com/product/claude-code) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
 
 > [!TIP]
 > To use the desktop **In-App AI Assistant** for free, install **Antigravity** and sign in with your Google account.
@@ -55,9 +55,9 @@ Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects direct
 
 | Provider | API Key Portal | Free Tier | Notes |
 | :--- | :--- | :---: | :--- |
-| **Google**<span class="doc-enclosure-sub">Gemini</span> | [Google AI Studio](https://aistudio.google.com/apikey) | {{< yes >}} | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
-| **Anthropic**<span class="doc-enclosure-sub">Claude</span> | [Anthropic Console](https://console.anthropic.com) | {{< no >}} | Connects directly to Anthropic. |
-| **OpenAI**<span class="doc-enclosure-sub">ChatGPT</span> | [OpenAI Platform](https://platform.openai.com/api-keys) | {{< no >}} | Connects directly to OpenAI. |
+| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Google AI Studio](https://aistudio.google.com/apikey) | {{< yes >}} | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Anthropic Console](https://console.anthropic.com) | {{< no >}} | Connects directly to Anthropic. |
+| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [OpenAI Platform](https://platform.openai.com/api-keys) | {{< no >}} | Connects directly to OpenAI. |
 
 ### Steps
 
