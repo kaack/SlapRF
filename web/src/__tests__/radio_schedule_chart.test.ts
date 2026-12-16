@@ -166,13 +166,22 @@ describe("RadioScheduleChart", () => {
     host.style.width = "760px";
     document.body.appendChild(host);
     try {
-      const chart = new SweepPingPongChart(host, { initialMs: 0.48 }); // Pass 1, R1 sampling
+      const r1SampleMid = (SWEEP_VISITS[0].sampleStartMs + SWEEP_VISITS[0].endMs) * 0.5;
+      const chart = new SweepPingPongChart(host, { initialMs: r1SampleMid }); // Pass 1, R1 sampling
       expect(host.querySelectorAll("[data-sweep-pilot]").length).toBe(4);
       expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain("R1");
 
       const nextBtn = host.querySelector<HTMLButtonElement>("[data-sweep-next]")!;
+      // First click steps into the yellow PLL Tune hop (R1 -> R3)
       nextBtn.click();
-      expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain("R3");
+      expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain(
+        "PLL Tune -> R3",
+      );
+      // Second click steps into the green 512-sample capture on R3
+      nextBtn.click();
+      expect(host.querySelector<HTMLElement>("[data-sweep-badge]")!.textContent).toContain(
+        "R3 (5732 MHz)",
+      );
 
       const playBtn = host.querySelector<HTMLButtonElement>("[data-sweep-play]")!;
       playBtn.click();
@@ -180,7 +189,7 @@ describe("RadioScheduleChart", () => {
       playBtn.click();
       expect(playBtn.getAttribute("aria-pressed")).toBe("false");
 
-      chart.setTimeMs(6.25);
+      chart.setTimeMs(6.35);
       expect(host.querySelectorAll(".doc-sweep-vchip.is-trimmed").length).toBe(8); // min + max per 4 pilots
       expect(host.querySelector<HTMLElement>('[data-sweep-pilot-count="0"]')!.textContent).toContain(
         "-54.5 dBm",

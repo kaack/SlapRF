@@ -7680,17 +7680,17 @@ html.dark .doc-sweep-play-btn.is-playing {
 .doc-sweep-canvas {
   display: block;
   width: 100%;
-  height: 368px;
+  height: 540px;
   cursor: pointer;
   touch-action: pan-y;
 }
 
 .doc-sweep-heat-bar {
   display: inline-block;
-  width: 32px;
+  width: 38px;
   height: 9px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #4f46e5 0%, #0ea5e9 38%, #10b981 74%, #d4f238 100%);
+  background: linear-gradient(90deg, #0b132b 0%, #1d4ed8 28%, #06b6d4 52%, #10b981 72%, #facc15 90%, #fef08a 100%);
   border: 1px solid rgba(148, 163, 184, 0.35);
   flex-shrink: 0;
 }
