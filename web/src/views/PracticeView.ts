@@ -210,6 +210,7 @@ export class PracticeView extends Component {
   private lastMobileSignalsSig = "";
   private lastWsLineupFitSig = "";
   private mobilePracticeTab: MobilePracticeTab = "overview";
+  private sessionPilotsFilter: "all" | "active" | "inactive" = "all";
   private selectedMobileSectorKeys = new Set<string>();
   private knownMobileSectorKeys = new Set<string>();
   private lastMobileSectorSessionId = "";
@@ -1691,6 +1692,21 @@ export class PracticeView extends Component {
           }
           return;
 
+        case "set-session-pilots-filter": {
+          const next = actBtn.dataset.practicePilotsFilter;
+          if (next === "all" || next === "active" || next === "inactive") {
+            this.sessionPilotsFilter = next;
+            const popEl = actBtn.closest<HTMLElement>(".practice-pilot-popover");
+            popEl
+              ?.querySelectorAll<HTMLButtonElement>("[data-practice-pilots-filter]")
+              .forEach((b) => {
+                b.classList.toggle("is-active", b.dataset.practicePilotsFilter === next);
+              });
+            this.syncSessionPilotPopoverFilter(popEl);
+          }
+          return;
+        }
+
         case "toggle-session-pilot": {
           const sess = this.store.selectedPracticeSession;
           const slotIndex = Number(actBtn.dataset.slotIndex);
@@ -1837,15 +1853,36 @@ export class PracticeView extends Component {
       ? this.store.pilots.find((p) => p.callsign.trim().toLowerCase() === needle)
       : undefined;
 
+    let visibleCount = 0;
     popEl
       .querySelectorAll<HTMLElement>("[data-practice-pilot-row]")
       .forEach((row) => {
         const hay = row.dataset.pilotSearchHay ?? "";
         const callsign = row.dataset.pilotCallsign ?? "";
-        const show = !needle || hay.includes(needle);
+        const isActive = row.classList.contains("is-active-pilot");
+        const matchesTab =
+          this.sessionPilotsFilter === "all" ||
+          (this.sessionPilotsFilter === "active" ? isActive : !isActive);
+        const show = matchesTab && (!needle || hay.includes(needle));
         row.hidden = !show;
+        if (show) visibleCount++;
         row.classList.toggle("is-exact-match", !!needle && callsign === needle);
       });
+
+    const emptyEl = popEl.querySelector<HTMLElement>("[data-practice-pilot-filter-empty]");
+    if (emptyEl) {
+      const hasRows = popEl.querySelector("[data-practice-pilot-row]") !== null;
+      if (hasRows && visibleCount === 0) {
+        emptyEl.hidden = false;
+        emptyEl.textContent = needle
+          ? "No matching pilots."
+          : this.sessionPilotsFilter === "active"
+            ? "No active pilots in this session yet."
+            : "All pilots are already active in this session.";
+      } else {
+        emptyEl.hidden = true;
+      }
+    }
 
     if (createBtn) {
       createBtn.disabled = !trimmed || !!exactGlobal;
@@ -3193,6 +3230,12 @@ export class PracticeView extends Component {
     inlineMobile = false
   ): string {
     const sessionPilotBySlot = new Map(sess.pilots.map((sp) => [sp.slotIndex, sp]));
+    const totalGlobalCount = this.store.pilots.length;
+    let activeGlobalCount = 0;
+    for (const gp of this.store.pilots) {
+      if (sessionPilotBySlot.has(gp.slotIndex)) activeGlobalCount++;
+    }
+    const inactiveGlobalCount = totalGlobalCount - activeGlobalCount;
     return `
       <div class="practice-pilot-popover${inlineMobile ? " is-inline-mobile-panel" : this.pilotDrawerAnimatedOpen ? "" : " is-entering"}" role="${inlineMobile ? "region" : "dialog"}" aria-label="Manage session pilots">
         ${
@@ -3249,6 +3292,29 @@ export class PracticeView extends Component {
           >
             ${icons.plus(12)}<span>Add</span>
           </button>
+        </div>
+
+        <div class="practice-pop-filter-bar">
+          <div class="segmented rc-pilots-filter-seg practice-pilots-filter-seg" role="tablist" aria-label="Filter practice pilots">
+            <button
+              type="button"
+              class="${this.sessionPilotsFilter === "all" ? "is-active" : ""}"
+              data-practice-act="set-session-pilots-filter"
+              data-practice-pilots-filter="all"
+            >All (${totalGlobalCount})</button>
+            <button
+              type="button"
+              class="${this.sessionPilotsFilter === "active" ? "is-active" : ""}"
+              data-practice-act="set-session-pilots-filter"
+              data-practice-pilots-filter="active"
+            >Active (${activeGlobalCount})</button>
+            <button
+              type="button"
+              class="${this.sessionPilotsFilter === "inactive" ? "is-active" : ""}"
+              data-practice-act="set-session-pilots-filter"
+              data-practice-pilots-filter="inactive"
+            >Inactive (${inactiveGlobalCount})</button>
+          </div>
         </div>
 
         <div class="practice-pop-section practice-pop-unified-section">
@@ -3326,6 +3392,7 @@ export class PracticeView extends Component {
                     })
                     .join("")
             }
+            <div class="practice-pop-empty note" data-practice-pilot-filter-empty hidden></div>
           </div>
         </div>
       </div>`;
@@ -3417,8 +3484,8 @@ export class PracticeView extends Component {
       const nextInp = wrap.querySelector<HTMLInputElement>("input[data-new-session-pilot-input]");
       if (nextInp && prevSearchVal) {
         nextInp.value = prevSearchVal;
-        this.syncSessionPilotPopoverFilter(nextPop);
       }
+      this.syncSessionPilotPopoverFilter(nextPop);
       if (nextInp && hadInputFocus) {
         nextInp.focus();
       }
@@ -3484,8 +3551,8 @@ export class PracticeView extends Component {
     const nextInp = host.querySelector<HTMLInputElement>("input[data-new-session-pilot-input]");
     if (nextInp && prevSearchVal) {
       nextInp.value = prevSearchVal;
-      this.syncSessionPilotPopoverFilter(nextPop);
     }
+    this.syncSessionPilotPopoverFilter(nextPop);
     if (nextInp && hadInputFocus) {
       nextInp.focus();
     }
