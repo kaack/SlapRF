@@ -23972,7 +23972,7 @@ html[data-theme="light"] .race-pen-hammer-btn:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 2px 0 36px;
+  padding: 0 0 36px;
   min-width: 0;
 }
 
@@ -24473,7 +24473,7 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
 
   .races-page-topbar {
     width: 100%;
-    margin: 4px 0 2px;
+    margin: 0;
     justify-content: stretch;
   }
 
@@ -24501,7 +24501,7 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     overflow: hidden;
     border-radius: 0;
     border: 0;
-    border-top: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
+    border-top: 0;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
     background: linear-gradient(
       180deg,
@@ -28156,7 +28156,7 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
     grid-template-columns: minmax(14px, 1fr) minmax(0, auto) minmax(14px, 1fr);
     align-items: center;
     gap: 0;
-    border-top: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
+    border-top: 0;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
     background: linear-gradient(
       180deg,
