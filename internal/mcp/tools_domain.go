@@ -1371,9 +1371,42 @@ func (s *Server) registerDomainTools() {
 				_, val, err := s.callAPIJSON(ctx, "GET", base+"/gates", nil)
 				return map[string]any{"gates": val}, err
 			case "add":
+				timerID := argInt(args, "assignedTimerId", 0)
+				if timerID > 0 {
+					// If the track only has a single empty placeholder gate (assignedTimerId == 0),
+					// assign the timer to that existing gate instead of leaving an empty Gate #1 behind.
+					if _, rawGates, listErr := s.callAPIJSON(ctx, "GET", base+"/gates", nil); listErr == nil {
+						if gateList, ok := rawGates.([]any); ok && len(gateList) == 1 {
+							if g0, ok := gateList[0].(map[string]any); ok {
+								g0Timer := argInt(g0, "assignedTimerId", 0)
+								g0ID := argInt(g0, "gateId", 0)
+								if g0Timer == 0 && g0ID > 0 {
+									upd := map[string]any{
+										"gateId":          g0ID,
+										"name":            g0["name"],
+										"role":            g0["role"],
+										"color":           g0["color"],
+										"assignedTimerId": timerID,
+									}
+									if n := argStr(args, "name"); n != "" {
+										upd["name"] = n
+									}
+									if r := argStr(args, "role"); r != "" {
+										upd["role"] = r
+									}
+									m, _, err := s.callAPIJSON(ctx, "PATCH", fmt.Sprintf("%s/gates/%d", base, g0ID), upd)
+									if err != nil {
+										return nil, err
+									}
+									return compactStateResult("assign_gate", m, "track"), nil
+								}
+							}
+						}
+					}
+				}
 				body := map[string]any{
 					"name":            argStr(args, "name"),
-					"assignedTimerId": argInt(args, "assignedTimerId", 0),
+					"assignedTimerId": timerID,
 				}
 				if _, ok := args["trackOrder"]; ok {
 					body["trackOrder"] = argInt(args, "trackOrder", 0)
