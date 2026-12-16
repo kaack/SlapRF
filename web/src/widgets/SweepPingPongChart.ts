@@ -28,6 +28,8 @@ export const PASS_COUNT = 5;
 const FREQ_MIN_MHZ = 5618;
 const FREQ_MAX_MHZ = 5957;
 const FREQ_STEP_MHZ = 3;
+const COLOR_MIN_DBM = -95;
+const COLOR_MAX_DBM = -48;
 const RACEBAND_MHZ = [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917];
 const TRIM_START_MS = 6.18;
 const LEAVE_START_MS = 6.66;
@@ -47,7 +49,7 @@ export const SWEEP_PILOTS: SweepPilotChannel[] = [
     index: 1,
     code: "R3",
     freqMhz: 5732,
-    visitsDbm: [-64.0, -68.5, -63.0, -62.0, -60.0],
+    visitsDbm: [-64.0, -86.5, -63.0, -62.0, -60.0],
     minPass: 1,
     maxPass: 4,
     packedDbm: -63.0,
@@ -56,7 +58,7 @@ export const SWEEP_PILOTS: SweepPilotChannel[] = [
     index: 2,
     code: "R6",
     freqMhz: 5843,
-    visitsDbm: [-74.5, -71.0, -75.0, -74.0, -78.5],
+    visitsDbm: [-74.5, -70.5, -75.0, -74.0, -81.5],
     minPass: 4,
     maxPass: 1,
     packedDbm: -74.5,
@@ -65,14 +67,13 @@ export const SWEEP_PILOTS: SweepPilotChannel[] = [
     index: 3,
     code: "R8",
     freqMhz: 5917,
-    visitsDbm: [-86.5, -83.5, -82.5, -79.5, -83.0],
+    visitsDbm: [-89.5, -83.5, -82.5, -79.5, -83.0],
     minPass: 0,
     maxPass: 3,
     packedDbm: -83.0,
   },
 ];
 
-// Generous spacing across 0.22..6.10 ms so every box (including R8/R1 turnaround pairs) has clear vertical room
 const PASS_STARTS_MS = [0.22, 1.44, 2.66, 3.88, 5.1];
 const STEP_SLOT_MS = 0.255;
 const HOP_DURATION_MS = 0.085;
@@ -166,7 +167,7 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       phase: "leave",
       activeVisit: null,
       tunedFreqMhz: null,
-      badgeText: "Return to 2.4 GHz (6.68-7.00 ms)",
+      badgeText: "Return to 2.4 GHz (6.66-7.00 ms)",
       badgeTone: "",
       detailText:
         "Hands gain control back to automatic Wi-Fi/BLE AGC and retunes the radio to 2.4 GHz ahead of the 7.00 ms Spoke TDMA sync beacon.",
@@ -179,10 +180,10 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
       phase: "trim",
       activeVisit: null,
       tunedFreqMhz: SWEEP_PILOTS[3].freqMhz,
-      badgeText: "Trim Outliers & Pack 4 Bytes (6.22-6.68 ms)",
+      badgeText: "Trim Outliers & Pack 4 Bytes (6.18-6.66 ms)",
       badgeTone: "med",
       detailText:
-        "Sorts all 5 visit readings per channel, drops each pilot's highest and lowest outliers, averages the middle 3 visits, and packs 1 byte (0.5 dB steps) per pilot.",
+        "Drops each pilot's highest and lowest outlier visits (such as R3's -86.5 dBm digital packet gap), averages the middle 3 visits, and packs 1 byte (0.5 dB) per pilot.",
     };
   }
 
@@ -224,6 +225,17 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
           detailText: `Pass ${v.passIndex + 1}/5 bounce on ${pilot.code}: tuner stayed on ${pilot.freqMhz} MHz from Pass ${v.passIndex}, capturing 512 samples (${v.readingDbm.toFixed(1)} dBm) with 0 us PLL hop.`,
         };
       }
+      if (v.pilotIndex === 1 && v.passIndex === 1) {
+        return {
+          tMs,
+          phase: "sample",
+          activeVisit: v,
+          tunedFreqMhz: pilot.freqMhz,
+          badgeText: `${pilot.code} (${pilot.freqMhz} MHz) · Pass 2/5 · Packet Gap (-86.5 dBm)`,
+          badgeTone: "ok",
+          detailText: `Digital VTX inter-packet silence gap on R3! Visit #2 reads -86.5 dBm near the noise floor, which Pass 1/3/4/5 and outlier trimming will automatically discard.`,
+        };
+      }
       return {
         tMs,
         phase: "sample",
@@ -258,7 +270,7 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
     badgeText: "Trim Outliers & Pack 4 Bytes",
     badgeTone: "med",
     detailText:
-      "Sorts all 5 visit readings per channel, drops each pilot's highest and lowest outliers, and packs 1 byte (0.5 dB steps) per pilot.",
+      "Drops each pilot's highest and lowest outlier visits, averages the middle 3 visits, and packs 1 byte (0.5 dB steps) per pilot.",
   };
 }
 
@@ -269,47 +281,113 @@ function hash2d(ix: number, iy: number): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296 - 0.5;
 }
 
-/** Smoothly interpolate a pilot's instantaneous VTX peak power at `tMs` from their 5 actual visit measurements. */
-function pilotPeakDbmAt(pilotIdx: number, tMs: number): number {
-  const pts: Array<{ t: number; dbm: number }> = [];
-  for (const v of SWEEP_VISITS) {
-    if (v.pilotIndex === pilotIdx) {
-      pts.push({ t: (v.sampleStartMs + v.endMs) * 0.5, dbm: v.readingDbm });
-    }
-  }
-  if (tMs <= pts[0].t) return pts[0].dbm;
-  if (tMs >= pts[pts.length - 1].t) return pts[pts.length - 1].dbm;
-  for (let i = 1; i < pts.length; i++) {
-    if (tMs <= pts[i].t) {
-      const u = (tMs - pts[i - 1].t) / Math.max(0.001, pts[i].t - pts[i - 1].t);
-      const s = u * u * (3 - 2 * u); // smoothstep
-      return pts[i - 1].dbm + (pts[i].dbm - pts[i - 1].dbm) * s;
-    }
-  }
-  return pts[pts.length - 1].dbm;
+/** Smooth 0..1 gate for sharp digital VTX packet burst ON/OFF edges (~35 us rise/fall). */
+function burstWindow(tMs: number, startMs: number, endMs: number, edgeMs = 0.04): number {
+  if (tMs <= startMs - edgeMs || tMs >= endMs + edgeMs) return 0;
+  const rise = Math.min(1, Math.max(0, (tMs - (startMs - edgeMs)) / (2 * edgeMs)));
+  const fall = Math.min(1, Math.max(0, (endMs + edgeMs - tMs) / (2 * edgeMs)));
+  return Math.min(rise, fall);
 }
 
 /**
- * Synthesize one 5.8 GHz spectrum scan bin using the exact same Gaussian VTX skirt model (`sigma = 6.8 MHz`)
- * as `synthesizeSpectrumScan` in `web/src/services/sim_serial_port.ts` (DebugView Spectrum & Waterfall).
+ * Realistic sub-millisecond VTX channel power inside a 7 ms window:
+ * - Digital packet VTXs (R3, R8): intermittent high-power OFDM packet bursts separated by complete
+ *   inter-packet TX-off gaps (~0.4-0.7 ms down to -92 dBm noise floor).
+ * - Continuous VTXs (R1, R6): ~0.8 ms carbon-prop blade multipath modulation (25k RPM 3-blade = 1,250 Hz),
+ *   63.5 us video scanline bursts, and brief constructive/destructive multipath spikes/notches.
+ */
+function realisticPilotDbmAt(pilotIdx: number, tMs: number, iy: number): number {
+  const rowJitter = hash2d(pilotIdx * 97 + 13, iy) * 1.6;
+
+  if (pilotIdx === 0) {
+    // R1 (5658 MHz, -54.5 dBm): strong carrier with ~0.82 ms 3-blade prop modulation + hot multipath crest at 2.75 ms (-51.5) + blade shadow fade at 5.18 ms (-58.5)
+    const propRipple =
+      1.9 * Math.sin(((2 * Math.PI) / 0.84) * (tMs - 0.25)) +
+      0.8 * Math.cos(((2 * Math.PI) / 0.31) * tMs);
+    const flare = 3.8 * Math.exp(-Math.pow((tMs - 2.76) / 0.16, 2));
+    const shadowDip = -4.8 * Math.exp(-Math.pow((tMs - 5.22) / 0.14, 2));
+    // Brief 110 us HDZero frame blanking gaps at 1.92 ms and 4.42 ms (between R1's visits!)
+    const blanking =
+      (1 - 0.85 * burstWindow(tMs, 1.88, 1.99, 0.02)) *
+      (1 - 0.85 * burstWindow(tMs, 4.38, 4.49, 0.02));
+    const activeDbm = -54.6 + propRipple + flare + shadowDip + rowJitter;
+    return -91.5 + (activeDbm - -91.5) * blanking;
+  }
+
+  if (pilotIdx === 1) {
+    // R3 (5732 MHz, -63.0 dBm, Digital DJI O3/O4 packet TDD):
+    // Distinct OFDM packet bursts separated by complete TX-off uplink/guard gaps!
+    // Notice 1.68..2.30 ms is a dead gap -> Pass 2 at ~2.12 ms hits it (-86.5 dBm)!
+    const onMask = Math.max(
+      burstWindow(tMs, 0.0, 1.56, 0.035),
+      burstWindow(tMs, 2.34, 3.55, 0.035),
+      burstWindow(tMs, 3.92, 4.78, 0.035),
+      burstWindow(tMs, 5.18, 6.85, 0.035)
+    );
+    if (onMask <= 0.02) {
+      return -91.8 + rowJitter;
+    }
+    const preambleBoost = 3.2 * Math.exp(-Math.pow((tMs - 5.42) / 0.15, 2));
+    const symbolRipple = 1.4 * Math.sin(tMs * 29.0) + rowJitter;
+    const burstDbm = -63.0 + preambleBoost + symbolRipple;
+    return -91.5 + (burstDbm - -91.5) * onMask;
+  }
+
+  if (pilotIdx === 2) {
+    // R6 (5843 MHz, -74.5 dBm, Analog FM VTX): 63.5 us NTSC horizontal sync striations + ~0.76 ms prop-wash + deep Rayleigh multipath null around 5.68 ms (-81.5)
+    const propWash = 2.4 * Math.sin(((2 * Math.PI) / 0.76) * (tMs + 0.12));
+    const syncStriation = (iy % 3 === 0 ? -2.2 : 0.7) + rowJitter;
+    const crest = 4.2 * Math.exp(-Math.pow((tMs - 1.72) / 0.15, 2));
+    const deepNull = -7.8 * Math.exp(-Math.pow((tMs - 5.68) / 0.16, 2));
+    return -74.5 + propWash + syncStriation + crest + deepNull;
+  }
+
+  // R8 (5917 MHz, -83.0 dBm, Distant Walksnail packet VTX): intermittent packets fading in & out of -92 dBm noise floor
+  // Gap at 0.78..1.24 ms -> Pass 1 at ~1.05 ms lands in the gap (-89.5 dBm)!
+  const onMask = Math.max(
+    burstWindow(tMs, 0.05, 0.7, 0.04),
+    burstWindow(tMs, 1.28, 2.45, 0.04),
+    burstWindow(tMs, 2.95, 4.35, 0.04),
+    burstWindow(tMs, 4.95, 6.6, 0.04)
+  );
+  if (onMask <= 0.02) {
+    return -92.0 + rowJitter;
+  }
+  const crest = 3.6 * Math.exp(-Math.pow((tMs - 3.96) / 0.18, 2));
+  const burstDbm = -83.0 + crest + 1.5 * Math.cos(tMs * 21.0) + rowJitter;
+  return -91.8 + (burstDbm - -91.8) * onMask;
+}
+
+/**
+ * Synthesize one 5.8 GHz spectrum scan bin using `DebugView`'s Gaussian VTX skirt (`sigma = 6.8 MHz`)
+ * combined with realistic sub-millisecond packet bursts and prop-blade multipath modulation.
  */
 function debugStyleScanDbmAt(mhz: number, tMs: number, ix: number, iy: number): number {
   const baseFloor = -92;
-  let powerDbm = baseFloor + hash2d(ix, iy) * 2.8;
+  let powerDbm = baseFloor + hash2d(ix, iy) * 3.2;
 
   for (let i = 0; i < SWEEP_PILOTS.length; i++) {
     const p = SWEEP_PILOTS[i];
     const df = Math.abs(mhz - p.freqMhz);
     if (df <= 28) {
-      const peakDbm = pilotPeakDbmAt(i, tMs);
+      const peakDbm = realisticPilotDbmAt(i, tMs, iy);
+      if (peakDbm <= baseFloor + 1.2) continue;
       const sigma = 6.8;
       const skirt = Math.exp(-(df * df) / (2 * sigma * sigma));
-      const lobeDbm =
-        baseFloor + (peakDbm - baseFloor) * skirt + hash2d(ix + i * 31, iy) * 1.4;
+      const subCarrierTex = hash2d(ix * 3 + i * 31, iy) * 2.1;
+      const lobeDbm = baseFloor + (peakDbm - baseFloor) * skirt + subCarrierTex;
       if (lobeDbm > powerDbm) {
         powerDbm = lobeDbm;
       }
     }
+  }
+
+  // Intermittent short 20 MHz 5 GHz Wi-Fi UNII-3 OFDM packet burst around 5795 MHz (t = 3.15..3.55 ms)
+  const wifiBurst = burstWindow(tMs, 3.12, 3.56, 0.03);
+  if (wifiBurst > 0.05 && Math.abs(mhz - 5795) <= 11) {
+    const wEdge = Math.exp(-Math.pow(Math.abs(mhz - 5795) / 9.5, 4));
+    const wDbm = -92 + (-75 - -92) * wifiBurst * wEdge + hash2d(ix + 71, iy) * 3.0;
+    if (wDbm > powerDbm) powerDbm = wDbm;
   }
 
   return Math.max(-100, Math.min(-35, powerDbm));
@@ -323,8 +401,8 @@ function debugStyleScanDbmAt(mhz: number, tMs: number, ix: number, iy: number): 
 function debugWaterfallDbmToRgb(
   dbm: number,
   isLight: boolean,
-  minDbm = -95,
-  maxDbm = -48
+  minDbm = COLOR_MIN_DBM,
+  maxDbm = COLOR_MAX_DBM
 ): [number, number, number] {
   const span = Math.max(4, maxDbm - minDbm);
   const t = Math.max(0, Math.min(1, (dbm - minDbm) / span));
@@ -394,8 +472,8 @@ export class SweepPingPongChart {
   private lastFrameTs: number | null = null;
   private endHoldSec = 0;
   private hitBoxes: HitBox[] = [];
-  private wfTop = 122;
-  private wfBottom = 708;
+  private wfTop = 124;
+  private wfBottom = 706;
 
   constructor(host: HTMLElement, opts: SweepPingPongChartOptions = {}) {
     this.host = host;
@@ -437,10 +515,9 @@ export class SweepPingPongChart {
             <button type="button" class="doc-sweep-step-btn" data-sweep-prev title="Previous tune or sample step" aria-label="Previous tune or sample step">&lsaquo; Prev</button>
             <button type="button" class="doc-sweep-step-btn" data-sweep-next title="Next tune or sample step" aria-label="Next tune or sample step">Next &rsaquo;</button>
           </div>
-          <div class="doc-radio-legend" aria-label="Sweep waterfall legend">
+          <div class="doc-radio-legend" aria-label="Sweep activity legend">
             <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>PLL Tune (~68 us)</span></span>
             <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-zp"></span><span>512-Sample Measurement</span></span>
-            <span class="doc-radio-legend-item"><span class="doc-sweep-heat-bar" aria-hidden="true"></span><span>Waterfall (-95 to -48 dBm)</span></span>
           </div>
         </div>
         <div class="doc-sweep-stage">
@@ -557,16 +634,12 @@ export class SweepPingPongChart {
     this.syncUi();
   }
 
-  /**
-   * Build offscreen discrete-bin waterfall canvas identical to `SpectrumAccumulator` in `DebugView`
-   * (`FREQ_STEP_MHZ = 3 MHz` bins x `175` scan rows, rendered with `imageSmoothingEnabled = false`).
-   */
   private ensureWaterfallBuffer(isLight: boolean): HTMLCanvasElement {
     if (this.wfBuffer && this.wfBufferIsLight === isLight) {
       return this.wfBuffer;
     }
     const bins = Math.floor((FREQ_MAX_MHZ - FREQ_MIN_MHZ) / FREQ_STEP_MHZ) + 1;
-    const rows = 175;
+    const rows = 210;
     const buf = document.createElement("canvas");
     buf.width = bins;
     buf.height = rows;
@@ -619,6 +692,7 @@ export class SweepPingPongChart {
         }
       }
 
+      if (ly > this.wfBottom + 6) return; // Ignore clicks on the bottom dBm scale bar
       const spanH = Math.max(1, this.wfBottom - this.wfTop);
       const rel = Math.max(0, Math.min(1, (ly - this.wfTop) / spanH));
       this.currentMs = rel * SWEEP_TOTAL_MS;
@@ -725,7 +799,7 @@ export class SweepPingPongChart {
   private drawCanvas(state: SweepInstantState): void {
     const rect = this.canvas.getBoundingClientRect();
     const cssW = Math.max(320, Math.round(rect.width || 640));
-    const cssH = Math.max(640, Math.round(rect.height || 720));
+    const cssH = Math.max(680, Math.round(rect.height || 764));
     const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
     const pxW = Math.round(cssW * dpr);
     const pxH = Math.round(cssH * dpr);
@@ -751,7 +825,8 @@ export class SweepPingPongChart {
     const specH = 72;
     const specBottom = specTop + specH;
     const wfTop = specBottom + 14;
-    const wfBottom = cssH - 12;
+    const scaleReserveH = 52; // Dedicated bottom axis space for full-width Waterfall dBm Colorbar Scale
+    const wfBottom = cssH - scaleReserveH;
     const wfH = Math.max(460, wfBottom - wfTop);
 
     this.wfTop = wfTop;
@@ -790,7 +865,7 @@ export class SweepPingPongChart {
       ctx.fillText(compact ? `${p.freqMhz}` : `${p.freqMhz} MHz`, cx, headerTop + 26);
     }
 
-    // 2. Top Spectrum Scan Strip (matching DebugView `drawSpectrumCanvas` in Light & Dark)
+    // 2. Top Spectrum Scan Strip (instantaneous slice at state.tMs — watch packet bursts pop ON/OFF!)
     ctx.save();
     this.roundRect(ctx, padL, specTop, plotW, specH, 7);
     ctx.fillStyle = chartBg;
@@ -807,7 +882,6 @@ export class SweepPingPongChart {
       ctx.stroke();
     }
 
-    // Raceband R1..R8 vertical dashed markers (matching `drawBandOverlay` in DebugView)
     ctx.save();
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = isLight ? "rgba(37, 99, 235, 0.22)" : "rgba(212, 255, 58, 0.22)";
@@ -820,9 +894,8 @@ export class SweepPingPongChart {
     }
     ctx.restore();
 
-    // Live spectrum trace matching `drawSpectrumCanvas` (#2563eb in Light, #d4ff3a in Dark)
     const bins = Math.floor((FREQ_MAX_MHZ - FREQ_MIN_MHZ) / FREQ_STEP_MHZ) + 1;
-    const rowSlice = Math.round((state.tMs / SWEEP_TOTAL_MS) * 174);
+    const rowSlice = Math.round((state.tMs / SWEEP_TOTAL_MS) * 209);
     ctx.beginPath();
     for (let b = 0; b < bins; b++) {
       const mhz = FREQ_MIN_MHZ + b * FREQ_STEP_MHZ;
@@ -837,7 +910,6 @@ export class SweepPingPongChart {
     ctx.lineJoin = "round";
     ctx.stroke();
 
-    // Sliding ~10 MHz DFT Tuner Bracket moving horizontally left <-> right
     const boxW = compact ? 48 : 58;
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
@@ -887,7 +959,7 @@ export class SweepPingPongChart {
     ctx.fillText("-55", padL - 6, specTop + 14);
     ctx.fillText("-92", padL - 6, specBottom - 4);
 
-    // 3. Main 0.0 -> 7.0 ms Waterfall Stage (exact DebugView `drawWaterfallCanvas` palette & pixel-bin look)
+    // 3. Main 0.0 -> 7.0 ms Waterfall Stage
     const wfBuf = this.ensureWaterfallBuffer(isLight);
     const revealedY = yAtMs(state.tMs);
 
@@ -901,13 +973,11 @@ export class SweepPingPongChart {
     ctx.drawImage(wfBuf, padL, wfTop, plotW, wfH);
     ctx.imageSmoothingEnabled = true;
 
-    // Subtly veil unreached rows below playhead in a theme-matched tint
     if (revealedY < wfBottom) {
       ctx.fillStyle = isLight ? "rgba(238, 242, 247, 0.48)" : "rgba(11, 12, 15, 0.5)";
       ctx.fillRect(padL, revealedY, plotW, wfBottom - revealedY);
     }
 
-    // Raceband R1..R8 vertical dashed markers matching `drawBandOverlay` in DebugView
     ctx.save();
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = isLight ? "rgba(37, 99, 235, 0.2)" : "rgba(212, 255, 58, 0.22)";
@@ -921,7 +991,6 @@ export class SweepPingPongChart {
     }
     ctx.restore();
 
-    // Horizontal millisecond gridlines
     for (let ms = 1; ms < 7; ms++) {
       const gy = yAtMs(ms);
       ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.09)";
@@ -932,9 +1001,8 @@ export class SweepPingPongChart {
       ctx.stroke();
     }
 
-    // Trim & Pack footer zone (6.22 to 7.00 ms)
     const trimY = yAtMs(TRIM_START_MS);
-    ctx.fillStyle = isLight ? "rgba(224, 242, 254, 0.78)" : "rgba(8, 16, 30, 0.78)";
+    ctx.fillStyle = isLight ? "rgba(224, 242, 254, 0.8)" : "rgba(8, 16, 30, 0.8)";
     ctx.fillRect(padL, trimY, plotW, wfBottom - trimY);
     ctx.strokeStyle = isLight ? "rgba(2, 132, 199, 0.35)" : "rgba(56, 189, 248, 0.38)";
     ctx.lineWidth = 1.2;
@@ -1001,7 +1069,7 @@ export class SweepPingPongChart {
       ctx.restore();
     }
 
-    // 5. Single Clean Measurement Boxes with Larger Readable Numbers Inside (matching the Trim/Pack box style!)
+    // 5. Uniform Single Measurement Boxes
     const trimmedDone = state.tMs >= TRIM_START_MS;
     const cellW = compact ? 48 : 58;
     const cellH = 24;
@@ -1054,7 +1122,7 @@ export class SweepPingPongChart {
           ctx.lineTo(bx + cellW - 7, cy);
           ctx.stroke();
         } else {
-          ctx.fillStyle = isLight ? "rgba(236, 253, 245, 0.9)" : "rgba(6, 78, 59, 0.72)";
+          ctx.fillStyle = isLight ? "rgba(236, 253, 245, 0.9)" : "rgba(6, 78, 59, 0.74)";
           ctx.fill();
           ctx.strokeStyle = isLight ? "#059669" : "#34d399";
           ctx.lineWidth = 1.5;
@@ -1074,7 +1142,7 @@ export class SweepPingPongChart {
       ctx.restore();
     }
 
-    // 6. Packed 1-byte output boxes in the bottom Trim & Pack band (matching exact size & typography!)
+    // 6. Packed 1-byte output boxes in the bottom Trim & Pack band
     if (trimmedDone) {
       const packCy = (trimY + wfBottom) * 0.5;
       for (const p of SWEEP_PILOTS) {
@@ -1095,7 +1163,7 @@ export class SweepPingPongChart {
       }
     }
 
-    // 7. Horizontal Playhead Scanline + Active Yellow PLL Tune Box while hopping between channels
+    // 7. Horizontal Playhead Scanline + Active Yellow PLL Tune Box while hopping
     ctx.save();
     ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.6)" : "rgba(248, 250, 252, 0.78)";
     ctx.lineWidth = 1.3;
@@ -1156,6 +1224,55 @@ export class SweepPingPongChart {
     const trimMidY = (yAtMs(TRIM_START_MS) + wfBottom) * 0.5;
     ctx.fillStyle = state.tMs >= TRIM_START_MS ? (isDark ? "#38bdf8" : "#0284c7") : textMuted;
     ctx.fillText(compact ? "Pack" : "Trim/Pack", padL + plotW + 8, trimMidY + 3.5);
+
+    // 9. Full-Width Bottom Waterfall dBm Colorbar Scale (-95 to -48 dBm)
+    const barTop = wfBottom + 14;
+    const barH = 11;
+    const barGrad = ctx.createLinearGradient(padL, 0, padL + plotW, 0);
+    if (isLight) {
+      barGrad.addColorStop(0.0, "#eef2f7");
+      barGrad.addColorStop(0.28, "#93c5fd");
+      barGrad.addColorStop(0.55, "#2563eb");
+      barGrad.addColorStop(0.82, "#7c3aed");
+      barGrad.addColorStop(1.0, "#c2410c");
+    } else {
+      barGrad.addColorStop(0.0, "#0b0c0f");
+      barGrad.addColorStop(0.28, "#172554");
+      barGrad.addColorStop(0.55, "#0891b2");
+      barGrad.addColorStop(0.82, "#d4ff3a");
+      barGrad.addColorStop(1.0, "#ffffff");
+    }
+
+    ctx.save();
+    this.roundRect(ctx, padL, barTop, plotW, barH, 5.5);
+    ctx.fillStyle = barGrad;
+    ctx.fill();
+    ctx.strokeStyle = isLight ? "rgba(148, 163, 184, 0.45)" : "rgba(148, 163, 184, 0.32)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    const scaleTicks = compact ? [-95, -80, -65, -48] : [-95, -85, -75, -65, -55, -48];
+    ctx.font = `500 ${compact ? 9.5 : 10}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = textMuted;
+    for (let i = 0; i < scaleTicks.length; i++) {
+      const dbmTick = scaleTicks[i];
+      const u = (dbmTick - COLOR_MIN_DBM) / (COLOR_MAX_DBM - COLOR_MIN_DBM);
+      const tx = padL + u * plotW;
+
+      ctx.strokeStyle = isLight ? "rgba(100, 116, 139, 0.35)" : "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, barTop + barH);
+      ctx.lineTo(tx, barTop + barH + 3.5);
+      ctx.stroke();
+
+      ctx.textAlign =
+        i === 0 ? "left" : i === scaleTicks.length - 1 ? "right" : "center";
+      const label =
+        i === 0 || i === scaleTicks.length - 1 ? `${dbmTick} dBm` : `${dbmTick}`;
+      ctx.fillText(label, tx, barTop + barH + 15);
+    }
 
     ctx.restore();
   }
