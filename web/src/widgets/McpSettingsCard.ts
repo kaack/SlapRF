@@ -695,6 +695,7 @@ export class AiAssistantSettingsCard extends Component {
                   ${isSavingKey ? "disabled" : ""}
                 />
                 <div class="ai-key-inline-actions">
+                  ${inlineClearKeyHtml}
                   <button
                     type="button"
                     class="ai-key-inline-btn"
@@ -702,7 +703,6 @@ export class AiAssistantSettingsCard extends Component {
                     title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
                     aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
                   >${this.revealApiKey ? icons.eyeOff(14) : icons.eye(14)}</button>
-                  ${inlineClearKeyHtml}
                 </div>
               </div>
             </div>
