@@ -1239,37 +1239,32 @@ export class SweepPingPongChart {
       this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
 
       if (isSampling) {
-        const prog = state.sampleProgress;
-        const settling = prog < 0.96;
-        // 8 crisp capture-block flashes across the 512 incoming samples
-        const pulse = settling ? 0.5 + 0.5 * Math.sin(prog * Math.PI * 16) : 0;
+        const prog = Math.max(0.06, Math.min(1, state.sampleProgress));
 
-        if (settling) {
-          ctx.save();
-          this.roundRect(ctx, bx - 3, by - 3, cellW + 6, cellH + 6, 7.5);
-          ctx.strokeStyle = isLight
-            ? `rgba(16, 185, 129, ${(0.18 + pulse * 0.48).toFixed(3)})`
-            : `rgba(52, 211, 153, ${(0.2 + pulse * 0.55).toFixed(3)})`;
-          ctx.lineWidth = 2.4;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Base box fill + left-to-right 0..512 sample integration progress fill
+        // Unfilled base + smooth left-to-right 0..512 sample accumulation fill
         ctx.save();
         this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
-        ctx.fillStyle = isLight ? "rgba(240, 253, 244, 0.92)" : "rgba(6, 46, 36, 0.88)";
+        ctx.fillStyle = isLight ? "rgba(248, 250, 252, 0.92)" : "rgba(11, 22, 20, 0.88)";
         ctx.fill();
         ctx.clip();
-        ctx.fillStyle = isLight
-          ? `rgba(16, 185, 129, ${(0.16 + pulse * 0.22).toFixed(3)})`
-          : `rgba(52, 211, 153, ${(0.2 + pulse * 0.28).toFixed(3)})`;
-        ctx.fillRect(bx, by, cellW * Math.max(0.08, prog), cellH);
+
+        const fillW = cellW * prog;
+        ctx.fillStyle = isLight ? "rgba(167, 243, 208, 0.9)" : "rgba(6, 95, 70, 0.86)";
+        ctx.fillRect(bx, by, fillW, cellH);
+
+        if (prog < 0.99) {
+          ctx.strokeStyle = isLight ? "rgba(5, 150, 105, 0.55)" : "rgba(52, 211, 153, 0.65)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(bx + fillW, by);
+          ctx.lineTo(bx + fillW, by + cellH);
+          ctx.stroke();
+        }
         ctx.restore();
 
         this.roundRect(ctx, bx, by, cellW, cellH, 5.5);
         ctx.strokeStyle = isLight ? "#059669" : "#34d399";
-        ctx.lineWidth = 1.9 + pulse * 0.7;
+        ctx.lineWidth = 1.9;
         ctx.stroke();
 
         const dispDbm = (state.liveRunningDbm ?? v.readingDbm).toFixed(1);
@@ -1277,23 +1272,6 @@ export class SweepPingPongChart {
         ctx.textAlign = "center";
         ctx.fillStyle = isLight ? "#065f46" : "#ecfdf5";
         ctx.fillText(dispDbm, cx, cy + 4);
-
-        // Live `N/512` sample-accumulation counter tag right beside the active box
-        const countTxt = `${state.capturedSamples}/${SAMPLES_PER_VISIT}`;
-        ctx.font = `700 ${compact ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
-        const tagW = ctx.measureText(countTxt).width + 10;
-        const tagH = 16;
-        const tagOnLeft = v.pilotIndex === 3;
-        const tagX = tagOnLeft ? bx - tagW - 5 : bx + cellW + 5;
-        const tagY = cy - tagH * 0.5;
-        this.roundRect(ctx, tagX, tagY, tagW, tagH, 4);
-        ctx.fillStyle = isLight ? "rgba(236, 253, 245, 0.96)" : "rgba(6, 78, 59, 0.94)";
-        ctx.fill();
-        ctx.strokeStyle = isLight ? "rgba(5, 150, 105, 0.55)" : "rgba(52, 211, 153, 0.6)";
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-        ctx.fillStyle = isLight ? "#047857" : "#a7f3d0";
-        ctx.fillText(countTxt, tagX + tagW * 0.5, tagY + 11.3);
       } else if (isDone) {
         if (isTrimmed) {
           ctx.fillStyle = isLight ? "rgba(241, 245, 249, 0.88)" : "rgba(15, 23, 42, 0.78)";
