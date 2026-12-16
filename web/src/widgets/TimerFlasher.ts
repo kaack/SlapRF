@@ -5,7 +5,7 @@ import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { subscribeAppTheme } from "../core/theme";
 import { ApiClient } from "../services/api_client";
-import { capabilitiesSnapshot } from "../services/capabilities";
+import { capabilitiesSnapshot, resolveBackendUrl } from "../services/capabilities";
 import {
   AntennaMode,
   BoardSelection,
@@ -143,6 +143,12 @@ export class TimerFlasher extends Component {
   /** Optional WPA2-PSK SoftAP password for Wi-Fi Hubs (8–39 UTF-8 bytes; empty = Open AP). */
   private wifiPass = "";
   private revealWifiPass = false;
+  /** Nearby 2.4 GHz Wi-Fi networks scanned from the host OS (when supported by the backend). */
+  private wifiNetworksSupported = false;
+  private wifiNetworksLoaded = false;
+  private wifiNetworksLoading = false;
+  private wifiNetworks: Array<{ ssid: string; signal: number; security?: string; inUse?: boolean }> = [];
+  private wifiSsidMenuOpen = false;
   /** Whether the XIAO Bluetooth Hub image is served (null while the probe is running). */
   private bleImageAvailable: boolean | null = null;
   /** Whether the XIAO Wi-Fi Hub image is served (null while the probe is running). */
@@ -281,11 +287,15 @@ export class TimerFlasher extends Component {
           storeHubLink(next);
           if (next === "wifi" && nextWifiMode !== this.wifiMode) {
             this.wifiMode = nextWifiMode;
+            this.wifiSsidMenuOpen = false;
             if (nextWifiMode === "sta" && this.wifiSsid.trim() === "SlapRF-H1") {
               this.wifiSsid = "";
             } else if (nextWifiMode === "ap" && this.wifiSsid.trim() === "") {
               this.wifiSsid = "SlapRF-H1";
             }
+          }
+          if (next === "wifi" && this.wifiMode === "sta" && !this.wifiNetworksLoaded && !this.wifiNetworksLoading) {
+            void this.loadHostWiFiNetworks(false);
           }
           this.errorMsg = null;
           this.lastSuccessMsg = null;
@@ -293,6 +303,51 @@ export class TimerFlasher extends Component {
           this.render();
         }
         return;
+      }
+
+      const pickWifiNet = t.closest<HTMLButtonElement>("[data-pick-wifi-ssid]");
+      if (pickWifiNet) {
+        this.wifiSsid = pickWifiNet.dataset.pickWifiSsid ?? "";
+        this.wifiSsidMenuOpen = false;
+        this.errorMsg = null;
+        this.slideDir = "none";
+        this.render();
+        el.querySelector<HTMLInputElement>("[data-wifi-ssid]")?.focus();
+        return;
+      }
+
+      if (t.closest("[data-clear-wifi-ssid]")) {
+        this.wifiSsid = "";
+        this.errorMsg = null;
+        this.wifiSsidMenuOpen = this.wifiNetworksSupported;
+        this.slideDir = "none";
+        this.render();
+        if (this.wifiMode === "sta" && !this.wifiNetworksLoaded && !this.wifiNetworksLoading) {
+          void this.loadHostWiFiNetworks(false);
+        }
+        el.querySelector<HTMLInputElement>("[data-wifi-ssid]")?.focus();
+        return;
+      }
+
+      if (t.closest("[data-toggle-wifi-ssid-menu]")) {
+        this.wifiSsidMenuOpen = !this.wifiSsidMenuOpen;
+        if (this.wifiSsidMenuOpen && !this.wifiNetworksLoaded && !this.wifiNetworksLoading) {
+          void this.loadHostWiFiNetworks(false);
+        }
+        this.slideDir = "none";
+        this.render();
+        return;
+      }
+
+      if (t.closest("[data-refresh-wifi-networks]")) {
+        void this.loadHostWiFiNetworks(true);
+        return;
+      }
+
+      if (this.wifiSsidMenuOpen && !t.closest("[data-wifi-ssid-combobox]")) {
+        this.wifiSsidMenuOpen = false;
+        this.slideDir = "none";
+        this.render();
       }
 
       const pickAntenna = t.closest<HTMLButtonElement>("[data-antenna-mode]");
@@ -385,10 +440,18 @@ export class TimerFlasher extends Component {
     });
 
     this.listen(el, "keydown", (e) => {
+      if (e.key === "Escape" && this.wifiSsidMenuOpen) {
+        e.preventDefault();
+        this.wifiSsidMenuOpen = false;
+        this.slideDir = "none";
+        this.render();
+        return;
+      }
       if (e.key === "Enter") {
         const target = e.target as HTMLElement;
         if (target.matches("[data-timer-label]") || target.matches("[data-wifi-ssid]") || target.matches("[data-wifi-pass]")) {
           e.preventDefault();
+          this.wifiSsidMenuOpen = false;
           this.advanceStep();
         }
       }
@@ -397,10 +460,22 @@ export class TimerFlasher extends Component {
     this.listen(el, "input", (e) => {
       const target = e.target as HTMLInputElement;
       if (target.matches("[data-wifi-ssid]")) {
+        const prevEmpty = this.wifiSsid.length === 0;
         this.wifiSsid = target.value;
+        const nowEmpty = this.wifiSsid.length === 0;
         if (this.errorMsg) {
           this.errorMsg = null;
           el.querySelectorAll(".flasher-banner.is-err").forEach((b) => b.remove());
+        }
+        if (prevEmpty !== nowEmpty && this.wifiMode === "sta") {
+          const clearBtn = el.querySelector<HTMLButtonElement>("[data-clear-wifi-ssid]");
+          if (clearBtn) {
+            clearBtn.hidden = nowEmpty;
+          }
+          const wrap = el.querySelector<HTMLElement>("[data-wifi-ssid-wrap]");
+          if (wrap) {
+            wrap.classList.toggle("has-two-actions", !nowEmpty && this.wifiNetworksSupported);
+          }
         }
         return;
       }
@@ -2208,20 +2283,84 @@ export class TimerFlasher extends Component {
         </div>`;
   }
 
+  private async loadHostWiFiNetworks(rescan: boolean): Promise<void> {
+    if (!capabilitiesSnapshot().portable) {
+      this.wifiNetworksSupported = false;
+      this.wifiNetworksLoaded = true;
+      return;
+    }
+    this.wifiNetworksLoading = true;
+    this.slideDir = "none";
+    this.render();
+    try {
+      const url = resolveBackendUrl(rescan ? "/v1/wifi/networks?rescan=1" : "/v1/wifi/networks");
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        this.wifiNetworksSupported = false;
+        this.wifiNetworks = [];
+      } else {
+        const data = (await res.json()) as {
+          supported?: boolean;
+          networks?: Array<{ ssid: string; signal: number; security?: string; inUse?: boolean }>;
+        };
+        this.wifiNetworksSupported = Boolean(data.supported);
+        this.wifiNetworks = Array.isArray(data.networks) ? data.networks : [];
+      }
+    } catch {
+      this.wifiNetworksSupported = false;
+      this.wifiNetworks = [];
+    } finally {
+      this.wifiNetworksLoading = false;
+      this.wifiNetworksLoaded = true;
+      this.slideDir = "none";
+      this.render();
+    }
+  }
+
   /**
    * Wi-Fi Network ID and optional WPA2-PSK Wi-Fi Network Password inputs,
    * shown only when flashing a Wi-Fi Hub (Create Hotspot or Join Wi-Fi Network).
    */
   private renderWifiSettingsSection(): string {
     const isSta = this.wifiMode === "sta";
-    return `
-        <div class="flasher-wifi-inputs flasher-two-col" data-wifi-settings-section="1">
-          <div class="flasher-field">
-            <label class="flasher-field-label" for="flasher-wifi-ssid-input">Wi-Fi Network ID</label>
+    const hasClear = isSta && this.wifiSsid.length > 0;
+    const hasDropdown = isSta && this.wifiNetworksSupported;
+    const wrapClass = hasClear && hasDropdown
+      ? "flasher-pass-wrap has-two-actions"
+      : hasClear || hasDropdown
+        ? "flasher-pass-wrap"
+        : "";
+    const inputClass = hasClear || hasDropdown ? "input flasher-pass-input mono" : "input mono";
+
+    const menuItemsHtml = this.wifiNetworksLoading
+      ? `<div class="flasher-wifi-menu-empty">Scanning 2.4 GHz Wi-Fi networks…</div>`
+      : this.wifiNetworks.length === 0
+        ? `<div class="flasher-wifi-menu-empty">No 2.4 GHz networks found. Type a network name above.</div>`
+        : this.wifiNetworks
+            .map((n) => {
+              const selected = n.ssid === this.wifiSsid.trim();
+              const secLabel = n.security ? n.security : "Open";
+              return `
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="${selected}"
+                  class="flasher-wifi-menu-item${selected ? " is-selected" : ""}"
+                  data-pick-wifi-ssid="${esc(n.ssid)}"
+                >
+                  <span class="flasher-wifi-menu-ssid mono">${esc(n.ssid)}</span>
+                  <span class="flasher-wifi-menu-meta">${n.inUse ? "Connected · " : ""}${esc(secLabel)} · ${n.signal}%</span>
+                </button>`;
+            })
+            .join("");
+
+    const ssidFieldControl = isSta
+      ? `<div class="flasher-wifi-combobox" data-wifi-ssid-combobox="1">
+          <div class="${wrapClass || "flasher-pass-wrap"}" data-wifi-ssid-wrap="1">
             <input
               id="flasher-wifi-ssid-input"
               type="text"
-              class="input mono"
+              class="${inputClass}"
               data-wifi-ssid="1"
               aria-label="Wi-Fi Network ID"
               autocomplete="off"
@@ -2229,10 +2368,73 @@ export class TimerFlasher extends Component {
               autocorrect="off"
               spellcheck="false"
               maxlength="32"
-              placeholder="${isSta ? "Your 2.4 GHz Wi-Fi name" : "SlapRF-H1-xxxx (auto)"}"
+              placeholder="Select or type 2.4 GHz Wi-Fi name"
               value="${esc(this.wifiSsid)}"
               ${this.busy ? "disabled" : ""}
             />
+            <div class="flasher-inline-actions">
+              <button
+                type="button"
+                class="flasher-pass-toggle"
+                data-clear-wifi-ssid="1"
+                title="Clear Wi-Fi Network ID"
+                aria-label="Clear Wi-Fi Network ID"
+                ${hasClear ? "" : "hidden"}
+                ${this.busy ? "disabled" : ""}
+              >${icons.close(13)}</button>
+              ${
+                hasDropdown
+                  ? `<button
+                      type="button"
+                      class="flasher-pass-toggle"
+                      data-toggle-wifi-ssid-menu="1"
+                      aria-expanded="${this.wifiSsidMenuOpen}"
+                      title="Choose a nearby 2.4 GHz Wi-Fi network"
+                      aria-label="Choose a nearby 2.4 GHz Wi-Fi network"
+                      ${this.busy ? "disabled" : ""}
+                    >${icons.chevronDown(14)}</button>`
+                  : ""
+              }
+            </div>
+          </div>
+          ${
+            hasDropdown && this.wifiSsidMenuOpen
+              ? `<div class="flasher-wifi-menu" role="listbox" aria-label="Nearby 2.4 GHz Wi-Fi networks">
+                  <div class="flasher-wifi-menu-list">${menuItemsHtml}</div>
+                  <div class="flasher-wifi-menu-foot">
+                    <span class="note">2.4 GHz networks only</span>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-ghost"
+                      data-refresh-wifi-networks="1"
+                      ${this.wifiNetworksLoading ? "disabled" : ""}
+                    >${this.wifiNetworksLoading ? "Scanning…" : "Rescan"}</button>
+                  </div>
+                </div>`
+              : ""
+          }
+        </div>`
+      : `<input
+          id="flasher-wifi-ssid-input"
+          type="text"
+          class="input mono"
+          data-wifi-ssid="1"
+          aria-label="Wi-Fi Network ID"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          maxlength="32"
+          placeholder="SlapRF-H1-xxxx (auto)"
+          value="${esc(this.wifiSsid)}"
+          ${this.busy ? "disabled" : ""}
+        />`;
+
+    return `
+        <div class="flasher-wifi-inputs flasher-two-col" data-wifi-settings-section="1">
+          <div class="flasher-field">
+            <label class="flasher-field-label" for="flasher-wifi-ssid-input">Wi-Fi Network ID</label>
+            ${ssidFieldControl}
             <span class="flasher-field-help">${
               isSta
                 ? "2.4 GHz Wi-Fi network name to join (required, max 32 characters)."
@@ -2765,7 +2967,7 @@ export class TimerFlasher extends Component {
       <div class="flasher flasher-wizard">
         ${this.renderStepper()}
 
-        <div class="flasher-wizard-viewport">
+        <div class="flasher-wizard-viewport${this.wifiSsidMenuOpen ? " has-open-menu" : ""}">
           <div class="flasher-wizard-stage ${animClass}">
             ${stepContent}
           </div>

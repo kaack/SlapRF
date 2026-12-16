@@ -908,6 +908,7 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 
 	// Pure-Go ESP32-C5 / ESP32-P4 / ESP32-S3 ROM bootloader firmware catalog, detection, readout, flash & erase
 	mux.HandleFunc("GET /v1/firmware/images", s.handleFirmwareImages)
+	mux.HandleFunc("GET /v1/wifi/networks", s.handleWiFiNetworks)
 	mux.HandleFunc("POST /v1/firmware:detect", s.handleFirmwareDetect)
 	mux.HandleFunc("POST /v1/firmware:read", s.handleFirmwareRead)
 	mux.HandleFunc("POST /v1/firmware:flash", s.handleFirmwareFlash)
