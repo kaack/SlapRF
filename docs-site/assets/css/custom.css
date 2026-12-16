@@ -7035,3 +7035,8 @@ html.dark .doc-dsp-stat-badge[data-tone="slap"] {
   line-height: 1.4;
   color: var(--doc-text-muted);
 }
+
+.content blockquote,
+.content blockquote p {
+  font-style: normal !important;
+}
