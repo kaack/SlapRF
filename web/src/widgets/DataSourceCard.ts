@@ -815,6 +815,11 @@ export class MultiGPSettingsCard extends Component {
     if (t.name === "mgp-api-key") {
       this.statusMsg = "";
       this.errorMsg = "";
+      const hasVal = t.value.length > 0;
+      const wrap = t.closest<HTMLElement>(".ai-key-pass-wrap");
+      if (wrap) wrap.classList.toggle("has-clear", hasVal);
+      const clearBtn = this.el.querySelector<HTMLButtonElement>('[data-action="clear-mgp-key"]');
+      if (clearBtn) clearBtn.hidden = !hasVal;
       sharedMultiGPService.setApiKey(this.store.simulatorRunning, t.value);
     }
   };
@@ -839,6 +844,19 @@ export class MultiGPSettingsCard extends Component {
     if (!btn) return;
     const act = btn.dataset.action;
 
+    if (act === "clear-mgp-key") {
+      this.statusMsg = "";
+      this.errorMsg = "";
+      const inp = this.el.querySelector<HTMLInputElement>('input[name="mgp-api-key"]');
+      if (inp) {
+        inp.value = "";
+        inp.blur();
+      }
+      sharedMultiGPService.setApiKey(this.store.simulatorRunning, "");
+      this.lastSig = "";
+      this.render();
+      return;
+    }
     if (act === "toggle-reveal") {
       this.revealKey = !this.revealKey;
       const inp = this.el.querySelector<HTMLInputElement>('input[name="mgp-api-key"]');
@@ -924,7 +942,7 @@ export class MultiGPSettingsCard extends Component {
             ${this.errorMsg ? `<div class="storage-status-error" style="margin-top:6px">${esc(this.errorMsg)}</div>` : ""}
           </div>
           <form class="option-actions mgp-key-actions" data-non-credential-form autocomplete="off">
-            <div class="flasher-pass-wrap">
+            <div class="flasher-pass-wrap ai-key-pass-wrap${prefs.apiKey ? " has-clear" : ""}">
               <input
                 type="${this.revealKey ? "text" : "password"}"
                 name="mgp-api-key"
@@ -939,15 +957,24 @@ export class MultiGPSettingsCard extends Component {
                 data-form-type="other"
                 aria-label="MultiGP Chapter API Key"
               />
-              <button
-                type="button"
-                class="flasher-pass-toggle"
-                data-action="toggle-reveal"
-                aria-label="${eyeLabel}"
-                title="${eyeLabel}"
-              >
-                ${this.revealKey ? icons.eyeOff(15) : icons.eye(15)}
-              </button>
+              <div class="ai-key-inline-actions">
+                <button
+                  type="button"
+                  class="ai-key-inline-btn ai-key-clear-btn"
+                  data-action="clear-mgp-key"
+                  title="Clear Chapter API key"
+                  aria-label="Clear key"
+                  ${prefs.apiKey ? "" : "hidden"}
+                  ${this.busy ? "disabled" : ""}
+                >${icons.close(14)}</button>
+                <button
+                  type="button"
+                  class="ai-key-inline-btn"
+                  data-action="toggle-reveal"
+                  aria-label="${eyeLabel}"
+                  title="${eyeLabel}"
+                >${this.revealKey ? icons.eyeOff(15) : icons.eye(15)}</button>
+              </div>
             </div>
             <button type="button" class="btn btn-sm" data-action="verify-mgp" ${this.busy ? "disabled" : ""}>
               ${this.busy ? "Verifying…" : "Verify"}

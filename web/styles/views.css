@@ -3411,6 +3411,9 @@ html[data-theme="light"] .bar-time {
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
+.ai-key-inline-btn[hidden] {
+  display: none;
+}
 .ai-key-inline-btn:hover:not(:disabled) {
   background: var(--surface-3);
   color: var(--text);
