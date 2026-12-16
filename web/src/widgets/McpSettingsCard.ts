@@ -108,7 +108,7 @@ function effortDisplayLabel(lvl: AIEffortLevel): string {
 
 function providerDisplayTitle(prov: Pick<AIProviderInfo, "id" | "authMode">): string {
   if (prov.id === "antigravity") return "Gemini";
-  if (prov.id === "codex") return prov.authMode === "api_key" ? "OpenAI" : "Codex";
+  if (prov.id === "codex") return prov.authMode === "api_key" ? "ChatGPT" : "Codex";
   if (prov.id === "apple") return "Apple Intelligence";
   return "Claude";
 }
@@ -460,7 +460,7 @@ export class AiAssistantSettingsCard extends Component {
             ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
             : isEnabled
               ? `${selectedLabel} is selected — enter an API key below.`
-              : "Toggle on and enter a Gemini, Claude, or OpenAI API key for mobile voice & chat control."
+              : "Toggle on and enter a Gemini, Claude, or ChatGPT API key for mobile voice & chat control."
           : selectedProv.loggedIn
             ? `Connected to ${selectedProv.account ? `${selectedLabel} (${selectedProv.account})` : selectedLabel}.`
             : `${selectedLabel} is selected, not signed in yet.`;
@@ -756,7 +756,7 @@ export class AiAssistantSettingsCard extends Component {
       ? prov.id === "antigravity"
         ? "Select Gemini Flash for fast voice control or Gemini Pro for complex tournament brackets."
         : prov.id === "codex"
-          ? "Select which OpenAI model powers voice and chat commands on your API key."
+          ? "Select which ChatGPT model powers voice and chat commands on your API key."
           : "Select Sonnet for responsive everyday control, Opus for deep bracket planning, or Haiku for fastest replies."
       : prov.id === "antigravity"
         ? "Select Hydrogen for fastest voice control, Carbon for balanced tasks, or Neon / Orchestrator for deep planning."
