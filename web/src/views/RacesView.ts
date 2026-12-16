@@ -9447,26 +9447,28 @@ export class RacesView extends Component {
                 const gp = globalPilotBySlot.get(pilot.slotIndex);
                 const prefChHtml =
                   mode === "pilots"
-                    ? `<select
-                        class="input mono rc-pilot-pref-ch-select"
-                        data-race-pilot-pref-channel="${pilot.slotIndex}"
-                        aria-label="Preferred channel for ${esc(pilot.callsign)}"
-                        title="Preferred VTX channel for ${esc(pilot.callsign)} (respected when seeding heats)"
-                        ${!canModifyRoster ? "disabled" : ""}
-                      >
-                        ${renderMultiBandSelectOptionsHtml({
-                          selectedBand: gp?.band ?? BAND_RACEBAND,
-                          selectedChannel: gp?.channel ?? 0,
-                          includeUnassigned: true,
-                          unassignedLabel: "No ch",
-                          compact: true,
-                        })}
-                      </select>`
+                    ? `<div class="rc-pilot-row-mid">
+                        <select
+                          class="input mono rc-pilot-pref-ch-select"
+                          data-race-pilot-pref-channel="${pilot.slotIndex}"
+                          aria-label="Preferred channel for ${esc(pilot.callsign)}"
+                          title="Preferred VTX channel for ${esc(pilot.callsign)} (respected when seeding heats)"
+                          ${!canModifyRoster ? "disabled" : ""}
+                        >
+                          ${renderMultiBandSelectOptionsHtml({
+                            selectedBand: gp?.band ?? BAND_RACEBAND,
+                            selectedChannel: gp?.channel ?? 0,
+                            includeUnassigned: true,
+                            unassignedLabel: "No ch",
+                            compact: true,
+                          })}
+                        </select>
+                      </div>`
                     : "";
 
                 return `
                   <div
-                    class="rc-pilot-row ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
+                    class="rc-pilot-row ${mode === "pilots" ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
                     ${canDrag ? `draggable="true" data-drag-pilot="${pilot.slotIndex}" title="Drag ${esc(pilot.callsign)} onto any unstarted heat seat"` : ""}
                   >
                     <div class="rc-pilot-row-main">
@@ -9474,8 +9476,8 @@ export class RacesView extends Component {
                       ${checkInSwitch}
                       <span class="dot" style="--c:${adaptColorForTheme(pilot.color)}"></span>
                       <strong class="rc-pilot-name">${esc(pilot.callsign)}</strong>
-                      ${prefChHtml}
                     </div>
+                    ${prefChHtml}
                     <div class="rc-pilot-row-right">
                       ${seatActionHtml}
                       ${attControlsHtml}
