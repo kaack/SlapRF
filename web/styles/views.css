@@ -3092,15 +3092,12 @@ html[data-theme="light"] .bar-time {
   gap: 10px;
   flex-shrink: 0;
 }
-.diag-option-row {
-  align-items: flex-start;
-}
 .diag-option-row > :first-child {
   min-width: 0;
   flex: 1 1 auto;
 }
-.diag-option-row > .option-actions {
-  margin-top: 4px;
+.diag-log-path {
+  overflow-wrap: anywhere;
 }
 .diag-log-actions,
 .diag-file-actions {
@@ -4294,7 +4291,7 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   flex: 0 1 auto;
 }
 .mgp-key-row {
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
   flex-wrap: wrap;
 }
@@ -4305,7 +4302,6 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
 .mgp-key-actions {
   gap: 8px;
   flex-wrap: wrap;
-  margin-top: 4px;
 }
 .mgp-key-actions .flasher-pass-wrap {
   width: 240px;

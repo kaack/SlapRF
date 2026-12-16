@@ -1,7 +1,6 @@
 import { downloadTextFile } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
-import { esc } from "../core/format";
 import { ApiClient } from "../services/api_client";
 import {
   capabilitiesSnapshot,
@@ -126,10 +125,7 @@ export class DiagnosticsSettings extends Component {
       : lg.logPath
         ? lg.logPath
         : `In-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
-    host.innerHTML = `
-      <dl class="ds-server-meta diag-log-meta">
-        <div class="ds-server-meta-row"><dt>Location</dt><dd class="mono">${esc(locationVal)}</dd></div>
-      </dl>`;
+    host.textContent = locationVal;
     const clearBtn = this.el.querySelector<HTMLButtonElement>('[data-action="clear-log"]');
     if (clearBtn) {
       clearBtn.textContent =
@@ -222,13 +218,13 @@ export class DiagnosticsSettings extends Component {
         <div class="option-row diag-option-row">
           <div>
             <div class="option-title">Log file</div>
+            <div class="option-sub mono diag-log-path" data-log-status></div>
           </div>
           <div class="option-actions diag-file-actions">
             <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
             <button type="button" class="btn btn-sm" data-action="clear-log">Clear</button>
           </div>
         </div>
-        <div class="option-sub storage-status" data-log-status></div>
       </div>`;
     scanCustomSelects(this.el);
     this.renderLogStatus();
