@@ -1581,6 +1581,21 @@ html[data-theme="light"] .topbar-conn-led.is-gray .topbar-conn-led-bulb {
     color: rgba(15, 23, 42, 0.85);
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   }
+  @media (min-width: 641px) {
+    .app.is-mobile-subpage > .mobile-subpage-nav-pill {
+      width: 168px;
+      height: 34px;
+      bottom: max(env(safe-area-inset-bottom, 0px), 6px);
+    }
+    .mobile-subpage-nav-tab {
+      width: 84px;
+      height: 28px;
+    }
+    .mobile-subpage-nav-tab > svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
   html[data-theme="light"] .app > .sidebar,
   html[data-theme="light"] .app.is-sidebar-collapsed > .sidebar {
     background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
