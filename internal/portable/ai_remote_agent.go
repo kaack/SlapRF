@@ -318,7 +318,9 @@ func probeRemoteAPIModels(ctx context.Context, pid AIProviderID, apiKey string, 
 		for _, m := range payload.Models {
 			id := strings.TrimPrefix(strings.TrimSpace(m.Name), "models/")
 			lower := strings.ToLower(id)
-			if !strings.HasPrefix(lower, "gemini-") {
+			if !strings.HasPrefix(lower, "gemini-") ||
+				strings.HasPrefix(lower, "gemini-1.") ||
+				strings.HasPrefix(lower, "gemini-2.0") {
 				continue
 			}
 			if strings.Contains(lower, "embedding") || strings.Contains(lower, "imagen") ||
@@ -525,10 +527,10 @@ func resolveEffectiveRemoteModel(pid AIProviderID, configured string, known []AI
 		return "gpt-4.1-mini"
 	default:
 		for _, candidate := range []string{
+			"gemini-flash-lite-latest",
+			"gemini-3.5-flash-lite",
 			"gemini-flash-latest",
 			"gemini-3.5-flash",
-			"gemini-3.5-flash-lite",
-			"gemini-flash-lite-latest",
 			"gemini-3-flash-preview",
 			"gemini-pro-latest",
 			"gemini-2.5-flash",
@@ -539,11 +541,16 @@ func resolveEffectiveRemoteModel(pid AIProviderID, configured string, known []AI
 			}
 		}
 		for _, opt := range known {
+			if strings.Contains(strings.ToLower(opt.ID), "flash-lite") {
+				return opt.ID
+			}
+		}
+		for _, opt := range known {
 			if strings.Contains(strings.ToLower(opt.ID), "flash") {
 				return opt.ID
 			}
 		}
-		return "gemini-flash-latest"
+		return "gemini-flash-lite-latest"
 	}
 }
 
