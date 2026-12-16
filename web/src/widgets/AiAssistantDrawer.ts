@@ -1062,8 +1062,8 @@ export class AiAssistantDrawer extends Component {
     const isCancelled = msg.error?.trim().toLowerCase() === "cancelled.";
     const errHtml = msg.error
       ? isCancelled
-        ? `<div class="ai-msg-status">${icons.close(13)}<span>Cancelled</span></div>`
-        : `<div class="ai-msg-error">${icons.alertTriangle(13)}<span>${esc(msg.error)}</span></div>`
+        ? `<div class="ai-msg-status">${icons.close(18)}<span>Cancelled</span></div>`
+        : `<div class="ai-msg-error">${icons.alertTriangle(18)}<span>${esc(msg.error)}</span></div>`
       : "";
 
     return `

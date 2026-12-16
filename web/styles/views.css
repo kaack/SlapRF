@@ -3850,13 +3850,18 @@ html[data-theme="light"] .ai-chat-window {
 }
 @media (max-width: 680px) {
   .ai-chat-actions {
-    gap: 6px;
+    gap: 2px;
   }
   .ai-orb-head-btn {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
   }
   .ai-orb-head-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  .ai-msg-status svg,
+  .ai-msg-error svg {
     width: 20px;
     height: 20px;
   }
@@ -4078,7 +4083,7 @@ html[data-theme="light"] .ai-msg-card {
 .ai-msg-error {
   display: inline-flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-3);
   font-size: 12.5px;
 }
@@ -4088,8 +4093,10 @@ html[data-theme="light"] .ai-msg-card {
 .ai-msg-status svg,
 .ai-msg-error svg {
   flex-shrink: 0;
-  margin-top: 2px;
-  opacity: 0.75;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  opacity: 0.85;
 }
 
 /* Fixed-Width Single-Line Live Transcript Bar Inside Chat Window */
