@@ -4201,25 +4201,21 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   color: #dc2626;
 }
 .ai-chat-send-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  background: #e2e8f0;
-  color: #0f172a;
+  background: transparent;
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
 }
-html[data-theme="light"] .ai-chat-send-btn {
-  background: #1e293b;
-  color: #f8fafc;
-}
 .ai-chat-send-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  background: var(--surface-3);
 }
 .ai-chat-send-btn.is-stop {
   background: var(--surface-3);

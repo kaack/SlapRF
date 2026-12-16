@@ -272,7 +272,7 @@ export class AiAssistantDrawer extends Component {
             title="Send"
             aria-label="Send"
           >
-            ${icons.send(14)}
+            ${icons.send(20)}
           </button>
         </form>
       </div>`;
@@ -983,12 +983,12 @@ export class AiAssistantDrawer extends Component {
     }
 
     if (snap.busy) {
-      this.chatSendBtnEl.innerHTML = icons.stop(12);
+      this.chatSendBtnEl.innerHTML = icons.stop(16);
       this.chatSendBtnEl.title = "Stop generating";
       this.chatSendBtnEl.setAttribute("aria-label", "Stop generating");
       this.chatSendBtnEl.classList.add("is-stop");
     } else {
-      this.chatSendBtnEl.innerHTML = icons.send(14);
+      this.chatSendBtnEl.innerHTML = icons.send(20);
       this.chatSendBtnEl.title = "Send";
       this.chatSendBtnEl.setAttribute("aria-label", "Send");
       this.chatSendBtnEl.classList.remove("is-stop");
