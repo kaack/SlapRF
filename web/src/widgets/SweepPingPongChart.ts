@@ -218,6 +218,10 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
           ? `${SWEEP_PILOTS[v.fromPilotIndex].code} (${fromMhz} MHz)`
           : "5785 MHz midpoint";
       const deltaMhz = Math.abs(pilot.freqMhz - fromMhz);
+      const hopDetail =
+        v.fromPilotIndex === null
+          ? `Initial PLL tune: retunes the 5.8 GHz analog synthesizer ${deltaMhz} MHz from the ${fromLabel} to ${pilot.code} and waits for VCO lock before Pass 1 begins.`
+          : `Pass ${v.passIndex + 1}/5 (${dirLabel}): retunes the 5.8 GHz analog synthesizer ${deltaMhz} MHz from ${fromLabel} to ${pilot.code} and waits for VCO lock.`;
       return {
         tMs,
         phase: "hop",
@@ -228,7 +232,7 @@ export function evaluateSweepState(rawMs: number): SweepInstantState {
         liveRunningDbm: null,
         badgeText: `PLL Tune -> ${pilot.code} ${pilot.freqMhz} MHz (~68 us)`,
         badgeTone: "tune",
-        detailText: `Pass ${v.passIndex + 1}/5 (${dirLabel}): retunes the 5.8 GHz analog synthesizer ${deltaMhz} MHz from ${fromLabel} to ${pilot.code} and waits for VCO lock.`,
+        detailText: hopDetail,
       };
     }
 
@@ -1028,7 +1032,9 @@ export class SweepPingPongChart {
     ctx.stroke();
 
     const boxW = compact ? 48 : 58;
-    const dialNeedleStartY = specTop + 7;
+    const dialNeedleStartY = specBottom - 1;
+    const hasReachedFirstR1 =
+      SWEEP_VISITS.length > 0 && state.tMs >= SWEEP_VISITS[0].sampleStartMs;
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
       const isRetuning = state.phase === "hop" || state.phase === "enter";
@@ -1046,31 +1052,12 @@ export class SweepPingPongChart {
       ctx.lineWidth = 1.8;
       ctx.strokeRect(tx - boxW * 0.5, specTop + 1, boxW, specH - 2);
 
-      // Classic analog-radio red dial pointer triangle + vertical dashed center needle inside top box
-      ctx.fillStyle = dialRed;
-      ctx.beginPath();
-      ctx.moveTo(tx - 4.5, specTop + 1.5);
-      ctx.lineTo(tx + 4.5, specTop + 1.5);
-      ctx.lineTo(tx, dialNeedleStartY);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.save();
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = dialRedLine;
-      ctx.lineWidth = 1.75;
-      ctx.beginPath();
-      ctx.moveTo(tx, dialNeedleStartY);
-      ctx.lineTo(tx, specBottom);
-      ctx.stroke();
-      ctx.restore();
-
-      if (state.activeVisit) {
+      if (hasReachedFirstR1 && state.activeVisit) {
         const goingRight = (state.activeVisit.passIndex & 1) === 0;
         this.drawDirectionArrow(
           ctx,
           tx,
-          specTop + 15,
+          specTop + 11,
           compact ? 16 : 20,
           goingRight ? "right" : "left",
           tuneStroke,
@@ -1089,17 +1076,16 @@ export class SweepPingPongChart {
       ctx.restore();
     }
 
-    // Bridge the vertical dashed red tuner needle seamlessly from the bottom of the top-bar box into the waterfall
+    // Start the vertical dashed red tuner needle at the bottom edge of the top-bar rectangle and extend down into the waterfall
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
       if (tx >= padL && tx <= padL + plotW) {
         ctx.save();
         ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = -((specBottom - dialNeedleStartY) % 10);
         ctx.strokeStyle = dialRedLine;
         ctx.lineWidth = 1.75;
         ctx.beginPath();
-        ctx.moveTo(tx, specBottom);
+        ctx.moveTo(tx, dialNeedleStartY);
         ctx.lineTo(tx, wfTop);
         ctx.stroke();
         ctx.restore();
@@ -1210,7 +1196,7 @@ export class SweepPingPongChart {
       const firstV = SWEEP_VISITS[0];
       const firstCx = xAtMhz(SWEEP_PILOTS[firstV.pilotIndex].freqMhz);
       const firstCy = yAtMs((firstV.sampleStartMs + firstV.endMs) * 0.5);
-      const firstRightEdge = firstCx + boxHalfW;
+      const firstTopY = firstCy - 12;
       splineSegments.push({
         yMax: firstCy,
         draw: () => {
@@ -1218,11 +1204,11 @@ export class SweepPingPongChart {
           ctx.lineTo(entryX, entryY);
           ctx.bezierCurveTo(
             entryX,
-            entryY + (firstCy - entryY) * 0.72,
-            firstRightEdge + (entryX - firstRightEdge) * 0.45,
-            firstCy,
-            firstRightEdge,
-            firstCy
+            entryY + Math.max(8, (firstTopY - entryY) * 0.8),
+            firstCx,
+            firstTopY - Math.max(8, (firstTopY - entryY) * 0.6),
+            firstCx,
+            firstTopY
           );
         },
       });
