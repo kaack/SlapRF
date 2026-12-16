@@ -27,11 +27,11 @@ Desktop and mobile connect to AI differently:
 
 On desktop, SlapRF connects to a local agent harness installed on your computer. You do not need an API key:
 
-| Backend | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
+| Provider | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Gemini** | **Antigravity** (`agy`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
-| **Claude Desktop** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
-| **Codex** | **Codex** (`codex`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
+| **Claude** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
+| **OpenAI** | **Codex** (`codex`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
 | **Claude** | **Claude Code** (`claude`) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
 
 > [!TIP]
