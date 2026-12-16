@@ -958,9 +958,16 @@ export class SweepPingPongChart {
 
     const textStrong = isDark ? "#f1f5f9" : "#0f172a";
     const textMuted = isDark ? "#94a3b8" : "#64748b";
-    const dialRed = isDark ? "#f87171" : "#dc2626";
-    const dialRedLine = isLight ? "rgba(220, 38, 38, 0.85)" : "rgba(248, 113, 113, 0.88)";
+    const tuneAmber = isDark ? "#fbbf24" : "#d97706";
     const emeraldSolid = isDark ? "#34d399" : "#059669";
+    const isRetuning = state.phase === "hop" || state.phase === "enter";
+    const dialNeedleColor = isRetuning
+      ? isLight
+        ? "rgba(217, 119, 6, 0.9)"
+        : "rgba(251, 191, 36, 0.92)"
+      : isLight
+        ? "rgba(5, 150, 105, 0.85)"
+        : "rgba(52, 211, 153, 0.88)";
     const chartBg = isLight ? "#eef2f7" : "#0b0c0f";
     const chartBorder = isLight ? "rgba(148, 163, 184, 0.35)" : "rgba(148, 163, 184, 0.24)";
 
@@ -978,7 +985,7 @@ export class SweepPingPongChart {
       const isHopTarget = p.index === hopTargetIdx;
       ctx.textAlign = "center";
       ctx.font = `700 ${compact ? 11.5 : 13}px "Plus Jakarta Sans", "Inter", sans-serif`;
-      ctx.fillStyle = isSample ? emeraldSolid : isHopTarget ? dialRed : textStrong;
+      ctx.fillStyle = isSample ? emeraldSolid : isHopTarget ? tuneAmber : textStrong;
       ctx.fillText(p.code, cx, headerTop + 12);
 
       ctx.font = `500 ${compact ? 9.5 : 10.5}px "JetBrains Mono", monospace`;
@@ -1037,12 +1044,11 @@ export class SweepPingPongChart {
       SWEEP_VISITS.length > 0 && state.tMs >= SWEEP_VISITS[0].sampleStartMs;
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
-      const isRetuning = state.phase === "hop" || state.phase === "enter";
-      const tuneStroke = isRetuning ? dialRed : emeraldSolid;
+      const tuneStroke = isRetuning ? tuneAmber : emeraldSolid;
       const tuneFill = isRetuning
         ? isLight
-          ? "rgba(220, 38, 38, 0.09)"
-          : "rgba(248, 113, 113, 0.13)"
+          ? "rgba(245, 158, 11, 0.14)"
+          : "rgba(251, 191, 36, 0.18)"
         : isLight
           ? "rgba(16, 185, 129, 0.16)"
           : "rgba(52, 211, 153, 0.2)";
@@ -1076,13 +1082,13 @@ export class SweepPingPongChart {
       ctx.restore();
     }
 
-    // Start the vertical dashed red tuner needle at the bottom edge of the top-bar rectangle and extend down into the waterfall
+    // Start the vertical dashed tuner needle at the bottom edge of the top-bar rectangle and extend down into the waterfall
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
       if (tx >= padL && tx <= padL + plotW) {
         ctx.save();
         ctx.setLineDash([6, 4]);
-        ctx.strokeStyle = dialRedLine;
+        ctx.strokeStyle = dialNeedleColor;
         ctx.lineWidth = 1.75;
         ctx.beginPath();
         ctx.moveTo(tx, dialNeedleStartY);
@@ -1271,8 +1277,8 @@ export class SweepPingPongChart {
       ctx.beginPath();
       ctx.rect(padL, wfTop, plotW, traceLimitY - wfTop);
       ctx.clip();
-      ctx.strokeStyle = isLight ? "rgba(71, 85, 105, 0.42)" : "rgba(203, 213, 225, 0.36)";
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isLight ? "rgba(217, 119, 6, 0.78)" : "rgba(251, 191, 36, 0.72)";
+      ctx.lineWidth = 1.75;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       traceAllSpline();
@@ -1280,13 +1286,13 @@ export class SweepPingPongChart {
       ctx.restore();
     }
 
-    // Vertical Dashed Red Radio-Dial Tuning Needle (extends from the sliding top-bar box straight down the waterfall behind boxes)
+    // Vertical Dashed Radio-Dial Tuning Needle (amber while tuning, green once locked on channel)
     if (state.tunedFreqMhz !== null) {
       const tx = xAtMhz(state.tunedFreqMhz);
       ctx.save();
       ctx.setLineDash([6, 4]);
       ctx.lineDashOffset = -((wfTop - dialNeedleStartY) % 10);
-      ctx.strokeStyle = dialRedLine;
+      ctx.strokeStyle = dialNeedleColor;
       ctx.lineWidth = 1.75;
       ctx.beginPath();
       ctx.moveTo(tx, wfTop);
