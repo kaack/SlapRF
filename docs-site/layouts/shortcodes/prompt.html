@@ -1,0 +1,17 @@
+{{- $raw := strings.TrimSpace .Inner -}}
+<div class="doc-prompt-box not-prose">
+  <div class="doc-prompt-head">
+    <span class="doc-prompt-label">{{ .Get "label" | default "Prompt" }}</span>
+    <button
+      type="button"
+      class="doc-prompt-copy"
+      aria-label="Copy prompt"
+      title="Copy prompt"
+      onclick="(function(btn){var t=btn.closest('.doc-prompt-box').querySelector('.doc-prompt-text').innerText.trim();navigator.clipboard.writeText(t).then(function(){btn.classList.add('is-copied');btn.querySelector('span').textContent='Copied';clearTimeout(btn._t);btn._t=setTimeout(function(){btn.classList.remove('is-copied');btn.querySelector('span').textContent='Copy';},1500);});})(this)"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span>Copy</span>
+    </button>
+  </div>
+  <div class="doc-prompt-text">{{ $raw | markdownify }}</div>
+</div>

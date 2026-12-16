@@ -142,7 +142,9 @@ A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday
 
 Paste this prompt into **Antigravity**, **Claude Code**, **Codex**, or **Claude Desktop** and let your agent install the skill for you:
 
-> Install the SlapRF agent skill so you know how to control my SlapRF lap timer via MCP. Run `slaprf skill install` if the SlapRF CLI is available, or download `SKILL.md` from `https://slaprf.app/docs/skills/slaprf/SKILL.md` (or `http://127.0.0.1:8090/v1/specs/SKILL.md`) and save it in your skills folder.
+{{< prompt >}}
+Install the SlapRF agent skill so you know how to control my SlapRF lap timer via MCP. Run `slaprf skill install` if the SlapRF CLI is available, or download `SKILL.md` from `https://slaprf.app/docs/skills/slaprf/SKILL.md` (or `http://127.0.0.1:8090/v1/specs/SKILL.md`) and save it in your skills folder.
+{{< /prompt >}}
 
 ### Manual CLI Install
 
