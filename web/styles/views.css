@@ -3373,6 +3373,18 @@ html[data-theme="light"] .bar-time {
 .mcp-provider-settings-box .option-row {
   gap: 10px;
 }
+.mcp-provider-settings-box .mgp-key-actions .ai-key-pass-wrap,
+.mcp-provider-settings-box .option-actions > .custom-select-wrap,
+.mcp-provider-settings-box .mcp-ai-model-select,
+.mcp-provider-settings-box .segmented {
+  width: 232px;
+  min-width: 232px;
+  flex-shrink: 0;
+}
+.mcp-provider-settings-box .segmented button {
+  flex: 1 1 0;
+  justify-content: center;
+}
 .ai-key-pass-wrap.has-clear .flasher-pass-input {
   padding-right: 60px;
 }
@@ -3468,8 +3480,12 @@ html[data-theme="light"] .bar-time {
   .mcp-provider-settings-box .mgp-key-actions {
     justify-content: space-between;
   }
+  .mcp-provider-settings-box .mgp-key-actions .ai-key-pass-wrap,
+  .mcp-provider-settings-box .option-actions > .custom-select-wrap,
+  .mcp-provider-settings-box .mcp-ai-model-select,
   .mcp-provider-settings-box .segmented {
     width: 100%;
+    min-width: 0;
   }
   .mcp-provider-settings-box .segmented button {
     flex: 1 1 0;
