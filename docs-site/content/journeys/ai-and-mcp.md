@@ -53,11 +53,11 @@ On desktop, SlapRF connects to a local agent harness installed on your computer.
 
 Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **OpenAI** using your own API key.
 
-| Provider | Free Tier | Where to Get a Key | Notes |
-| :--- | :---: | :--- | :--- |
-| **Google**<span class="doc-enclosure-sub">Gemini</span> | {{< yes >}} | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
-| **Anthropic**<span class="doc-enclosure-sub">Claude</span> | {{< no >}} | [console.anthropic.com](https://console.anthropic.com) | Connects directly to Anthropic. |
-| **OpenAI**<span class="doc-enclosure-sub">ChatGPT</span> | {{< no >}} | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Connects directly to OpenAI. |
+| Provider | API Key Portal | Free Tier | Notes |
+| :--- | :--- | :---: | :--- |
+| **Google**<span class="doc-enclosure-sub">Gemini</span> | [Google AI Studio](https://aistudio.google.com/apikey) | {{< yes >}} | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
+| **Anthropic**<span class="doc-enclosure-sub">Claude</span> | [Anthropic Console](https://console.anthropic.com) | {{< no >}} | Connects directly to Anthropic. |
+| **OpenAI**<span class="doc-enclosure-sub">ChatGPT</span> | [OpenAI Platform](https://platform.openai.com/api-keys) | {{< no >}} | Connects directly to OpenAI. |
 
 ### Steps
 
