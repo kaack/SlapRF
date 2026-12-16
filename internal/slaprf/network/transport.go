@@ -720,6 +720,18 @@ func (t *Transport) collectDiscoveryTargets() (fast []string, sweep []string, if
 	addFast("255.255.255.255", t.discPort)
 	addFast("192.168.4.1", t.discPort)
 
+	// Fast-probe previously discovered/connected endpoints (for example a Station-mode Wi-Fi Hub at
+	// 10.0.0.x:5480) directly in Wave 1 so reconnects on iOS never trigger a 762-packet /24 sweep
+	// flood that can trip router UDP rate-limiting.
+	t.ifaceMu.RLock()
+	for ep := range t.epProto {
+		if ep != "" && !seenFast[ep] {
+			seenFast[ep] = true
+			fast = append(fast, ep)
+		}
+	}
+	t.ifaceMu.RUnlock()
+
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return fast, nil, nil, ""
