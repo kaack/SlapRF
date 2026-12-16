@@ -138,7 +138,17 @@ If HTTP Basic Authentication is enabled in **Settings -> Authentication**, pass 
 
 A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday language how SlapRF works, how its screens and race workflows are organized, and which MCP tools handle each task. When you control SlapRF from an external AI agent (Antigravity, Claude Desktop, Claude Code, or Codex), the skill helps the agent match your plain-English requests to the right MCP tools instead of guessing.
 
-Run one command to install `SKILL.md` for all detected desktop agents:
+### Quick Install (Paste into Your AI Agent)
+
+Paste this prompt into **Antigravity**, **Claude Code**, **Codex**, or **Claude Desktop** and let your agent install the skill for you:
+
+```text
+Install the SlapRF agent skill so you know how to control my SlapRF lap timer via MCP. Run `slaprf skill install` if the SlapRF CLI is available, or download `SKILL.md` from `https://slaprf.app/docs/skills/slaprf/SKILL.md` (or `http://127.0.0.1:8090/v1/specs/SKILL.md`) and save it in your skills folder.
+```
+
+### Manual CLI Install
+
+If you prefer to install the skill yourself from a terminal, run:
 
 ```bash
 slaprf skill install
