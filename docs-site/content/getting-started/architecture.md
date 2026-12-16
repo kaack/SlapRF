@@ -32,37 +32,37 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 
 {{< tabs >}}
   {{< tab name="Bluetooth Mode" >}}
-  Bluetooth Mode removes all cables between the track and the pilot bench while keeping your phone or computer connected to its normal Wi-Fi or cellular internet.
+  Bluetooth Mode removes all cables between the track and the pilot bench while keeping your phone or laptop on its normal Wi-Fi or cellular data.
 
-  Power the Bluetooth Hub (`H1`) from a LiPo battery (via a `5 V` USB-C BEC) or USB power bank and place it directly at the Start / Finish gate. Your phone, tablet, or laptop stays with you at the bench and connects over Bluetooth Low Energy. Optional Spoke timers (`T1` to `T5`) at split gates link to `H1` over `2.4 GHz` ESP-NOW.
+  Power the Hub (`H1`) from a LiPo battery (`5 V` USB-C BEC) or USB power bank at the Start / Finish gate. Your phone, tablet, or laptop connects over Bluetooth LE from the bench, and optional Spokes (`T1` to `T6`) at split gates link to `H1` over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="SlapRF Bluetooth Mode" >}}
   {{< /tab >}}
   {{< tab name="Wi-Fi Hotspot Mode" >}}
-  Wi-Fi Hotspot Mode runs `H1` wirelessly at the Start / Finish gate at the full `100 Hz` sensing rate when no field Wi-Fi router is available.
+  Wi-Fi Hotspot Mode runs the Hub (`H1`) wirelessly at the Start / Finish gate at the full `100 Hz` sensing rate without needing a field router.
 
-  Flash `H1` with **Create Hotspot** in the [Firmware Flasher](../../hardware/flashing/) and power it at the Start / Finish gate (`10 to 15 m` from the bench, external dual-band whip antenna recommended). `H1` hosts its own `2.4 GHz` Wi-Fi hotspot (`SlapRF-H1-xxxx` by default, with an optional WPA2 password and single-device connection lock). Join that hotspot on your phone, tablet, or laptop, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
+  Flash `H1` with **Create Hotspot** in the [Firmware Flasher](../../hardware/flashing/) and power it at the Start / Finish gate (`10-15 m` range with a whip antenna). Join the `SlapRF-H1-xxxx` hotspot on your device, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
 
   {{< themed-image light="/images/slaprf-setup-wifi-ap.jpg" dark="/images/slaprf-setup-wifi-ap-dark.jpg" alt="SlapRF Wi-Fi Hotspot Mode" >}}
   {{< /tab >}}
   {{< tab name="Wi-Fi Network Mode" >}}
-  Wi-Fi Network Mode connects `H1` to an existing `2.4 GHz` Wi-Fi router so you get wireless `100 Hz` gate sensing while your phone, tablet, or laptop stays on the same Wi-Fi network.
+  Wi-Fi Network Mode joins the Hub (`H1`) to an existing `2.4 GHz` Wi-Fi router so your phone, tablet, or laptop keeps full local network access.
 
-  Flash `H1` with **Join Wi-Fi Network** in the [Firmware Flasher](../../hardware/flashing/), select or type your `2.4 GHz` Wi-Fi name and password, and power `H1` at the Start / Finish gate. Open **Network** on a device connected to that same network, select **`SlapRF (Wi-Fi)`**, and tap **Connect** or **Discover**.
+  Flash `H1` with **Join Wi-Fi Network** in the [Firmware Flasher](../../hardware/flashing/), enter your `2.4 GHz` Wi-Fi credentials, and power `H1` at the Start / Finish gate. On a device joined to that router, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
 
   {{< themed-image light="/images/slaprf-setup-wifi-sta.jpg" dark="/images/slaprf-setup-wifi-sta-dark.jpg" alt="SlapRF Wi-Fi Network Mode" >}}
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
-  USB Mode connects the Hub directly to your laptop or Android phone over a USB-C data cable for minimum transport latency.
+  USB Mode connects the Hub (`H1`) directly to your laptop or Android device over a USB-C data cable for the lowest possible link latency.
 
-  The host USB port powers `H1` directly with no battery required at the bench. Battery-powered Spoke timers (`T1` to `T6`) sit at the track gates, including Start / Finish. If your USB cable reaches the Start / Finish gate, you can also place `H1` directly on the Start / Finish gate in your practice session or race **Track** tab.
+  The host USB port powers `H1` directly at the bench with no battery needed. Battery-powered Spoke timers (`T1` to `T6`) sit at the track gates, including Start / Finish, or you can place `H1` at the Start / Finish gate whenever your USB-C cable reaches the gate.
 
   {{< themed-image light="/images/slaprf-setup.jpg" dark="/images/slaprf-setup-dark.jpg" alt="SlapRF USB Mode" >}}
   {{< /tab >}}
   {{< tab name="PoE Network Mode" >}}
-  PoE Network Mode runs both power and `100 Mbps` Ethernet up to `100 m` over a single Cat5e or Cat6 cable to the Start / Finish gate.
+  PoE Network Mode carries both power and `100 Mbps` Ethernet up to `100 m` to the Start / Finish gate over a single Cat5e or Cat6 cable.
 
-  Plug a USB Hub (`H1`) into the `USB-A` port of a PoE Ethernet bridge at the Start / Finish gate and feed it from an `802.3af` PoE switch or injector at the pilot bench. Neither board at the gate needs a battery, and optional Spoke timers (`T1` to `T6`) link to `H1` over `2.4 GHz` ESP-NOW. See [PoE Ethernet Bridge](../../hardware/poe-bridge/) for the bill of materials and setup steps.
+  Plug a USB Hub (`H1`) into the `USB-A` port of a [PoE Ethernet Bridge](../../hardware/poe-bridge/) at the Start / Finish gate and connect it to an `802.3af` PoE switch at the bench. Neither gate board needs a battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
   {{< /tab >}}

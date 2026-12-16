@@ -32,7 +32,7 @@ Never ask an image model to bake text banners, callout boxes, leader lines, or a
 Instead, every setup diagram is built from two strictly separated layers:
 
 1. **Layer 1: Clean Unannotated Base Scenes (`.agents/skills/setup-diagrams/assets/*.webp`)**
-   - Pure physical artwork only (operator, folding table, host device, gate pillar, hovering quadcopter, and timer hardware on dark charcoal `#141820` and pale cool-gray `#f4f6fa` isometric grids).
+   - Pure physical artwork only (operator, folding table, host device, gate pillar, hovering quadcopter, and timer hardware on dark charcoal `#141820` and cool pale bluish-slate `#f1f5f9` isometric grids). Never attempt programmatic flood-fill recoloring on base scene backgrounds (which breaks behind motion-blurred propellers); use the `image-generator` subagent with `scene_wifi_router_light.webp` as a color reference whenever matching background tone across scenes.
    - **Zero** floating text, banners, callout pills, arrows, or RF wave overlays.
    - Stored once at `1200x896` high-quality WebP (`quality=96`):
      - `scene_mobile_wireless_{light,dark}.webp` (shared by `Bluetooth Mode` and `Wi-Fi Hotspot Mode`)
@@ -54,7 +54,7 @@ Instead, every setup diagram is built from two strictly separated layers:
    - Do **not** add `(Phone, Tablet, or Laptop)` under `SLAPRF APP` when the arrow already points at a phone or laptop.
    - Do **not** label absent hardware or abstract side effects such as `(No Router Needed)` or `(Keeps Internet Active)`. Label what is physically happening in the scene (for example, `TIMER HOSTS` / `WI-FI HOTSPOT` with a curved arrow pointing to the Hub timer).
 2. **Use Curved Tapered Ribbon Arrows Everywhere**:
-   - Every pointer arrow and wireless link arch uses `buildCurvedRibbonPath` in `render_setup_diagrams.py` with a non-zero `bend` so all arrows share the same comic-technical tapered cyan ribbon look. Do not mix straight thin stick lines with curved ribbon arrows.
+   - Every pointer arrow and wireless link arch uses `buildCurvedRibbonPath` in `render_setup_diagrams.py` with a non-zero `bend` so all arrows share the same comic-technical tapered ribbon look. Single-pointed arrows start pinched at the tail and open smoothly toward the arrowhead; double-pointed link arches (`twoWay: true`) swell slightly wider in the middle (`midWidth`), pass directly through their link callout pill so the pill breaks up long spans, and taper smoothly narrower toward both arrowheads. Do not mix straight thin stick lines with curved ribbon arrows.
 3. **Keep Callouts Out of Hardware Silhouettes**:
    - Place callout pills in open isometric grid corridors with generous breathing room around laptop screens, router antennas, folding table corners, and the MultiGP gate pillar (`x = [0.648, 0.750], y = [0.00, 0.475]`).
    - Do not crowd two arrowheads onto the same target pixel; offset landing points cleanly across the device or board.

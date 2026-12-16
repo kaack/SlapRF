@@ -312,7 +312,7 @@ def render_single_diagram(
       if (!el) throw new Error("Missing callout id: " + pillId);
       const r = el.getBoundingClientRect();
       const off = offsetPx || 0;
-      const tuck = 8; // tuck tail underneath pill border so it emerges cleanly
+      const tuck = 5; // tuck pinched tail slightly underneath pill border
       if (side === "left") return [r.left + tuck, r.top + r.height / 2 + off];
       if (side === "right") return [r.right - tuck, r.top + r.height / 2 + off];
       if (side === "top") return [r.left + r.width / 2 + off, r.top + tuck];
@@ -361,14 +361,14 @@ def render_single_diagram(
       const totalLen = cum[N] || 1;
       const twoWay = Boolean(opts.twoWay);
       const fromPill = Boolean(opts.fromCallout);
-      const rawHeadLen = opts.headLen || (twoWay ? 26 : 21);
+      const rawHeadLen = opts.headLen || (twoWay ? 29 : 22);
       const effHeadLen = Math.min(rawHeadLen, totalLen * (twoWay ? 0.33 : 0.36));
       const headScale = effHeadLen / rawHeadLen;
-      const headHalfW = ((opts.headWidth || (twoWay ? 25 : 21)) * Math.max(0.80, headScale)) / 2;
-      const barbBack = (opts.barbBack !== undefined ? opts.barbBack : 2.8) * headScale;
-      const defaultStartW = twoWay ? 10.5 : (fromPill ? 5.0 : 2.8);
-      const startHalfW = (opts.startWidth !== undefined ? opts.startWidth : defaultStartW) / 2;
-      const endHalfW = (opts.endWidth !== undefined ? opts.endWidth : (twoWay ? 10.5 : 10.2)) / 2;
+      const headHalfW = ((opts.headWidth || (twoWay ? 31 : 24)) * Math.max(0.80, headScale)) / 2;
+      const barbBack = (opts.barbBack !== undefined ? opts.barbBack : (twoWay ? 3.8 : 3.2)) * headScale;
+      const startW = opts.startWidth !== undefined ? opts.startWidth : (twoWay ? 11.5 : (fromPill ? 2.4 : 1.5));
+      const endW = opts.endWidth !== undefined ? opts.endWidth : (twoWay ? 11.5 : 12.6);
+      const midW = opts.midWidth !== undefined ? opts.midWidth : (twoWay ? 20.0 : (startW + endW) / 2);
 
       const sStart = twoWay ? effHeadLen : 0;
       const sEnd = Math.max(sStart + 2, totalLen - effHeadLen);
@@ -382,7 +382,15 @@ def render_single_diagram(
       const rightPts = [];
       for (let i = iStart; i <= iEnd; i++) {{
         const frac = (cum[i] - cum[iStart]) / Math.max(1, cum[iEnd] - cum[iStart]);
-        const hw = startHalfW + (endHalfW - startHalfW) * frac;
+        let hw;
+        if (twoWay) {{
+          // Swell fuller in the middle and taper smoothly narrower toward both arrowheads
+          const endNow = startW + (endW - startW) * frac;
+          hw = (endNow + (midW - endNow) * Math.sin(Math.PI * frac)) / 2;
+        }} else {{
+          // Pinched tail opening smoothly toward the arrowhead
+          hw = (startW + (endW - startW) * Math.pow(frac, 0.88)) / 2;
+        }}
         const tx = tans[i][0], ty = tans[i][1];
         const px = -ty, py = tx;
         leftPts.push([pts[i][0] + px * hw, pts[i][1] + py * hw]);
