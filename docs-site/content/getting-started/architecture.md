@@ -83,23 +83,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 | Internet Access | Active via Wi-Fi or cellular | Active in Network mode (cellular/Ethernet on Hotspot) | Active via Wi-Fi or Ethernet | Active via Wi-Fi or LAN |
 | Link Delay | `15-20 ms` | `8-20 ms` | `< 0.2 ms` | `< 0.5 ms` |
 
-### How the Radio Splits Each `20 ms` Cycle
-
-Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot listen to `5.8 GHz` and talk on `2.4 GHz` at the exact same instant, it splits every `20 ms` cycle into short turns:
-
-{{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
-
-- **USB & PoE (`100 Hz`)**: App data travels over the USB-C or Ethernet cable (`0 ms` of radio time). The Hub still switches to `2.4 GHz` during the `3 ms` Spoke window (and `17 to 20 ms` join window) to sync and receive wireless Spoke split gates, leaving two `7 ms` `5.8 GHz` sweeps per `20 ms` (`100` sweeps per second).
-- **Wi-Fi (`100 Hz`)**: Tucks its `2 ms` Wi-Fi burst to the app into that second `17 to 20 ms` gap without touching either `7 ms` `5.8 GHz` sweep, matching USB's full `100` sweeps per second wirelessly.
-- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time for **one** `7 ms` `5.8 GHz` sweep in each `20 ms` cycle (`50` sweeps per second), while wireless Spokes at split gates still run two sweeps per `20 ms` (`100 Hz`).
-- **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
-
-#### What Happens Inside Each `7 ms` Sweep
-
-Each `7 ms` sweep produces one `0.5 dB` reading per pilot, but on-chip it combines thousands of raw RF samples rather than a single instant snapshot:
-
-1. **Multi-pass RF oversampling (`5 to 6` visits per `7 ms`)**: Retuning between pilot channels takes `~68 us`, allowing `5 to 6` ping-pong visits across the `7 ms` block. On each visit, the `ESP32-C5` captures a `3.2 to 12.8 us` (`256` to `1,024`-sample) `80 MS/s` waveform burst so its on-chip frequency filter can isolate that pilot's VTX from neighboring channels.
-2. **On-chip outlier trimming and `1-byte` packing**: Before sending anything over the air, the timer discards the highest and lowest sub-pass readings on-chip, averages the clean middle readings into **`1 byte` (`0.5 dB` resolution)** per pilot, and packs them into one compact `20 ms` frame. That keeps wireless traffic tiny while preserving gate-crossing precision (see [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering/)).
+See [Radio Sweeps](../../timing-accuracy/radio-sweeps/) for an interactive look at how the `ESP32-C5` shares its single radio between `5.8 GHz` drone sweeps (`100 Hz` vs. `50 Hz`) and `2.4 GHz` wireless links.
 
 > [!TIP]
 > **Which mode should you choose?**
