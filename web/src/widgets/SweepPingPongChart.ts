@@ -1525,25 +1525,10 @@ export class SweepPingPongChart {
       const pEnd = p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS;
       const my = (yAtMs(pStart) + yAtMs(pEnd)) * 0.5;
       const isCurrentPass = p === activePassIdx;
-      const arrowColor = isCurrentPass
-        ? textStrong
-        : isLight
-          ? "#94a3b8"
-          : "#64748b";
 
-      ctx.font = `700 ${compact ? 10.5 : 11.5}px "Inter", sans-serif`;
+      ctx.font = `${isCurrentPass ? 700 : 600} ${compact ? 10.5 : 11.5}px "Inter", sans-serif`;
       ctx.fillStyle = isCurrentPass ? textStrong : textMuted;
-      ctx.fillText(`Pass ${p + 1}`, labelCenterX, my - 5);
-
-      this.drawDirectionArrow(
-        ctx,
-        labelCenterX,
-        my + 9,
-        compact ? 26 : 34,
-        p % 2 === 0 ? "right" : "left",
-        arrowColor,
-        isCurrentPass ? 2.6 : 2.0
-      );
+      ctx.fillText(`Pass ${p + 1}`, labelCenterX, my + 4);
     }
 
     const trimMidY = (yAtMs(TRIM_START_MS) + wfBottom) * 0.5;
