@@ -203,7 +203,7 @@ export class DiagnosticsSettings extends Component {
     const curLvl = (this.backendLog?.level || "info").toLowerCase();
     this.el.innerHTML = `
       <div class="card">
-        <div class="option-row">
+        <div class="option-row diag-option-row">
           <div>
             <div class="option-title">Log level</div>
             <div class="option-sub">Choose how much diagnostic detail is recorded. Switch to <span class="mono">DEBUG</span> or <span class="mono">TRACE</span> when troubleshooting.</div>
@@ -220,7 +220,7 @@ export class DiagnosticsSettings extends Component {
         </div>
       </div>
       <div class="card">
-        <div class="option-row">
+        <div class="option-row diag-option-row">
           <div>
             <div class="option-title">Log file</div>
             <div class="option-sub">${
@@ -228,13 +228,13 @@ export class DiagnosticsSettings extends Component {
                 ? `User actions, laps, crossings, and hardware link events are written to <span class="mono">slaprf.log</span> (simulated events tagged <span class="mono">[SIM]</span>).`
                 : `User actions, laps, crossings, and simulated hardware events are recorded in an in-memory buffer.`
             }</div>
-            <div class="option-sub storage-status" data-log-status></div>
           </div>
-          <div class="option-actions">
+          <div class="option-actions diag-file-actions">
             <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
             <button type="button" class="btn btn-sm" data-action="clear-log">Clear</button>
           </div>
         </div>
+        <div class="option-sub storage-status" data-log-status></div>
       </div>`;
     scanCustomSelects(this.el);
     this.renderLogStatus();

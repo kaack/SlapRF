@@ -3092,7 +3092,18 @@ html[data-theme="light"] .bar-time {
   gap: 10px;
   flex-shrink: 0;
 }
-.diag-log-actions {
+.diag-option-row {
+  align-items: flex-start;
+}
+.diag-option-row > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.diag-option-row > .option-actions {
+  margin-top: 4px;
+}
+.diag-log-actions,
+.diag-file-actions {
   gap: 8px;
 }
 .diag-log-actions .custom-select-wrap,
@@ -4354,7 +4365,7 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   .option-row:has(> .option-actions > .btn:only-child),
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]),
   .option-row:has(> .option-actions > .segmented:only-child),
-  .option-row:has(> .option-actions.diag-level-actions) {
+  .option-row.diag-option-row {
     flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
@@ -4365,7 +4376,7 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   .option-row:has(> .option-actions > .btn:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child,
   .option-row:has(> .option-actions > .segmented:only-child) > :first-child,
-  .option-row:has(> .option-actions.diag-level-actions) > :first-child {
+  .option-row.diag-option-row > :first-child {
     min-width: 0;
     flex: 1 1 auto;
   }
@@ -4373,7 +4384,7 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   .option-row:has(> .option-actions > .btn:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions,
   .option-row:has(> .option-actions > .segmented:only-child) > .option-actions,
-  .option-row:has(> .option-actions.diag-level-actions) > .option-actions {
+  .option-row.diag-option-row > .option-actions {
     flex: 0 0 auto;
     width: auto;
     justify-content: flex-end;
