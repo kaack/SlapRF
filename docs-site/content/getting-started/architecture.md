@@ -89,9 +89,16 @@ Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and
 
 {{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
 
-- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst, leaving time to check `5.8 GHz` drones **twice** every `20 ms` (`100` times per second).
-- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time to check `5.8 GHz` drones **once** every `20 ms` (`50` times per second), while wireless Spokes at split gates still sample at `100 Hz`.
+- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst, leaving time to check `5.8 GHz` drones **twice** every `20 ms` (`100` reports per second).
+- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time to check `5.8 GHz` drones **once** every `20 ms` (`50` reports per second), while wireless Spokes at split gates still report at `100 Hz`.
 - **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
+
+#### What Happens Inside Each `7 ms` Sensing Block
+
+`50 Hz` and `100 Hz` describe how often finished readings are sent back to the SlapRF app, **not** single instant snapshots:
+
+1. **Multi-pass RF oversampling (`1,280` to `6,144` raw samples per pilot)**: Inside a single `7 ms` sensing block, the `ESP32-C5` sweeps back and forth across active pilot channels **`5 to 6` times**. Each visit captures `256` to `1,024` raw `80 MS/s` I/Q radio samples and measures in-band video power with an on-chip DFT filter, catching brief digital VTX packet bursts.
+2. **On-chip outlier trimming and `1-byte` packing**: Before sending anything over the air, the timer discards the highest and lowest sub-pass readings on-chip, averages the clean middle readings into **`1 byte` (`0.5 dB` resolution)** per pilot, and packs them into one compact `20 ms` frame. That keeps wireless traffic tiny while preserving gate-crossing precision (see [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering/)).
 
 > [!TIP]
 > **Which mode should you choose?**

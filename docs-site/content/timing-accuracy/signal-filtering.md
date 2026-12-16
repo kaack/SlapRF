@@ -14,9 +14,25 @@ Switch between those three flight conditions below, turn individual steps on or 
 
 {{< dsp-filter-chart title="How SlapRF Times a Gate Pass" >}}
 
-## How SlapRF Finds the Exact Crossing Time
+## On-Chip Oversampling (Inside Each `7 ms` Sweep)
 
-When you use **DSP** (`Enter` and `Exit` thresholds), SlapRF cleans up the raw `100 Hz` (`10 ms` per reading) signal in three steps:
+`100 Hz` (every `10 ms` on USB, Wi-Fi, PoE, and Spokes) and `50 Hz` (every `20 ms` on a Bluetooth Hub) are the **report rates** streamed to the SlapRF app, not single-point measurements.
+
+During each `7 ms` `5.8 GHz` sensing window, the `ESP32-C5` timer captures thousands of raw radio samples on-chip and packs them before transmission:
+
+1. **`5 to 6` ping-pong visits per channel**: The radio hops across active pilot frequencies in `~68 us` steps, visiting every active channel `5 to 6` times across the `7 ms` window (`~500 Hz` sub-pass rate) so brief digital VTX bursts and analog video lines are sampled repeatedly.
+2. **`80 MS/s` I/Q capture and DFT band-power filter**: Each visit captures `256` to `1,024` raw `80 MS/s` I/Q samples directly into SRAM and runs a Hann-windowed `~10 MHz` DFT to measure in-band video power while rejecting adjacent channels.
+3. **Outlier trim and `1-byte` (`0.5 dB`) packing**: The timer sorts the `5 to 6` sub-pass readings on-chip, drops the highest and lowest outliers (filtering out PLL hop spikes or video sync dips), averages the middle readings, and encodes each pilot's power in **`1 byte` (`0.5 dB` steps)**. Up to `6` sweeps ride together in one `62-byte` `20 ms` wireless packet so link airtime stays low without losing timing resolution.
+
+| Active Pilots on Track | Raw `80 MS/s` Samples / Visit | Visits per `7 ms` Sweep | Raw RF Samples / Pilot / Sweep | Packed Size Sent to App |
+| :--- | :--- | :--- | :--- | :--- |
+| `1` pilot | `1,024` I/Q samples | `5-6` passes | `5,120-6,144` raw samples | `1 byte` (`0.5 dB` step) |
+| `2-4` pilots (standard heat) | `512` I/Q samples | `5` passes | `2,560` raw samples | `1 byte` (`0.5 dB` step) |
+| `5-8` pilots | `256` I/Q samples | `5` passes | `1,280` raw samples | `1 byte` (`0.5 dB` step) |
+
+## How the App Finds the Exact Crossing Time
+
+Once those pre-cleaned `100 Hz` (`50 Hz` on Bluetooth) readings arrive at your phone or computer, SlapRF's **DSP** detector (`Enter` and `Exit` thresholds) locks onto the gate center in three steps:
 
 ### 1. Ignore Stray Radio Blips (`Spike Filter`)
 

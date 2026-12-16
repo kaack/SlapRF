@@ -211,22 +211,22 @@
       ],
       "wifiArcs": [
         {
-          "x": 0.4705,
+          "x": 0.470,
           "y": 0.361,
-          "angleDeg": -132,
-          "spanDeg": 58,
-          "count": 2,
-          "r0": 9.5,
-          "rStep": 6.5
+          "angleDeg": -134,
+          "spanDeg": 60,
+          "count": 3,
+          "r0": 8.5,
+          "rStep": 6.0
         },
         {
-          "x": 0.511,
-          "y": 0.388,
-          "angleDeg": -48,
-          "spanDeg": 58,
-          "count": 2,
-          "r0": 9.5,
-          "rStep": 6.5
+          "x": 0.5125,
+          "y": 0.389,
+          "angleDeg": -24,
+          "spanDeg": 60,
+          "count": 3,
+          "r0": 8.5,
+          "rStep": 6.0
         }
       ],
       "arrows": [

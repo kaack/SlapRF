@@ -19,7 +19,7 @@ export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
     kind: "sense",
     shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing (#1)",
-    detail: "Measures active pilot video channels on 5.8 GHz to detect gate crossings (0.0 to 7.0 ms).",
+    detail: "Sweeps each channel 5-6 times (1,280-6,144 raw 80 MS/s samples/pilot), trims outliers, and packs 1 byte (0-7 ms).",
   },
   {
     startMs: 7.0,
@@ -35,7 +35,7 @@ export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
     kind: "sense",
     shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing (#2)",
-    detail: "Runs a second 5.8 GHz measurement pass in the same 20 ms cycle, giving Wi-Fi 100 Hz gate sensing (10.0 to 17.0 ms).",
+    detail: "Second 5-6 pass oversampled sweep (1,280-6,144 raw samples/pilot) in the same 20 ms cycle for 100 Hz (10-17 ms).",
   },
   {
     startMs: 17.0,
@@ -62,7 +62,7 @@ export const BLE_HUB_SEGMENTS: RadioSegment[] = [
     kind: "sense",
     shortLabel: "5.8 GHz Sensing",
     bandLabel: "5.8 GHz Sensing",
-    detail: "Measures active pilot video channels on 5.8 GHz to detect gate crossings (0.0 to 7.0 ms).",
+    detail: "Sweeps each channel 5-6 times (1,280-6,144 raw 80 MS/s samples/pilot), trims outliers, and packs 1 byte (0-7 ms).",
   },
   {
     startMs: 7.0,
