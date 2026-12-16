@@ -7144,6 +7144,17 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
+.flasher-hub-link.is-hub-connection {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.flasher-hub-link.is-hub-connection .flasher-hub-link-text {
+  flex: 1 1 220px;
+}
+.flasher-hub-link.is-hub-connection .segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
 @media (max-width: 680px) {
   .flasher-hub-link {
     flex-direction: column;
@@ -7153,6 +7164,10 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   .flasher-hub-link .segmented {
     display: flex;
     width: 100%;
+  }
+  .flasher-hub-link.is-hub-connection .segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .flasher-hub-link .flasher-wifi-pass-control {
     flex: 1 1 auto;

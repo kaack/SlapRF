@@ -1193,10 +1193,14 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(root.textContent || "").not.toContain("Wi-Fi 2.4 GHz AP");
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
 
-      const wifiBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"]')!;
+      const wifiBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"][data-hub-wifi-mode="ap"]')!;
+      const wifiStaBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"][data-hub-wifi-mode="sta"]')!;
       expect(wifiBtn).not.toBeNull();
-      expect(wifiBtn.textContent?.trim()).toBe("Wi-Fi");
+      expect(wifiStaBtn).not.toBeNull();
+      expect(wifiBtn.textContent?.trim()).toBe("Create Hotspot");
+      expect(wifiStaBtn.textContent?.trim()).toBe("Join Wi-Fi Network");
       expect(wifiBtn.disabled).toBe(false);
+      expect(wifiStaBtn.disabled).toBe(false);
       wifiBtn.click();
       expect(window.localStorage.getItem(HUB_LINK_STORAGE_KEY)).toBe("wifi");
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-wifi.bin");

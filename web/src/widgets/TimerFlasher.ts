@@ -273,9 +273,20 @@ export class TimerFlasher extends Component {
         if (this.role === "spoke" && next === "usb" && this.hubLink === "ble") {
           return;
         }
-        if (next !== this.hubLink) {
+        const rawWifiMode = pickHubLink.dataset.hubWifiMode;
+        const nextWifiMode: "ap" | "sta" =
+          next === "wifi" ? (rawWifiMode === "sta" ? "sta" : "ap") : this.wifiMode;
+        if (next !== this.hubLink || (next === "wifi" && nextWifiMode !== this.wifiMode)) {
           this.hubLink = next;
           storeHubLink(next);
+          if (next === "wifi" && nextWifiMode !== this.wifiMode) {
+            this.wifiMode = nextWifiMode;
+            if (nextWifiMode === "sta" && this.wifiSsid.trim() === "SlapRF-H1") {
+              this.wifiSsid = "";
+            } else if (nextWifiMode === "ap" && this.wifiSsid.trim() === "") {
+              this.wifiSsid = "SlapRF-H1";
+            }
+          }
           this.errorMsg = null;
           this.lastSuccessMsg = null;
           this.slideDir = "none";
@@ -2128,6 +2139,8 @@ export class TimerFlasher extends Component {
     const bleImgName = firmwareImageNameFor("hub", "ble", this.resolvedBoard);
     const wifiImgName = firmwareImageNameFor("hub", "wifi", this.resolvedBoard);
     const link = this.effectiveHubLink;
+    const isWifiHotspot = link === "wifi" && this.wifiMode !== "sta";
+    const isWifiJoin = link === "wifi" && this.wifiMode === "sta";
     const helper =
       this.hubLink === "wifi" && wifiMissing
         ? "Wi-Fi hub firmware is not included in this build yet. Use the USB cable for now."
@@ -2135,18 +2148,20 @@ export class TimerFlasher extends Component {
           ? "Bluetooth hub firmware is not included in this build yet. Use the USB cable for now."
           : checking
             ? "Checking for wireless hub firmware images."
-            : link === "wifi"
-              ? "Wireless hub: join SlapRF-H1-xxxx over Wi-Fi and connect in SlapRF (Wi-Fi) (solo 1-gate or with up to 6 Spokes)."
-              : link === "ble"
-                ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
-                : "Wired hub: plug the Hub into this device with a USB-C cable.";
+            : isWifiJoin
+              ? "Wireless hub: joins an existing 2.4 GHz Wi-Fi router (keeps your device online for AI Assistant and MultiGP)."
+              : isWifiHotspot
+                ? "Wireless hub: creates its own 2.4 GHz Wi-Fi hotspot (no router needed; works anywhere in the field)."
+                : link === "ble"
+                  ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
+                  : "Wired hub: plug the Hub into this device with a USB-C cable.";
     const bleDisabled = this.busy || bleAvail !== true;
     const wifiDisabled = this.busy || wifiAvail !== true;
     const wifiTitle = wifiMissing
       ? `Wi-Fi hub firmware (${esc(wifiImgName)}) is not available in this build`
       : "";
     return `
-        <div class="flasher-hub-link" data-hub-link-choice="1">
+        <div class="flasher-hub-link is-hub-connection" data-hub-link-choice="1">
           <div class="flasher-hub-link-text">
             <strong id="flasher-hub-link-label">Hub connection</strong>
             <span data-hub-link-help="1">${esc(helper)}</span>
@@ -2172,51 +2187,34 @@ export class TimerFlasher extends Component {
             <button
               type="button"
               role="radio"
-              aria-checked="${link === "wifi"}"
-              class="${link === "wifi" ? "is-active" : ""}"
+              aria-checked="${isWifiHotspot}"
+              class="${isWifiHotspot ? "is-active" : ""}"
               data-hub-link="wifi"
+              data-hub-wifi-mode="ap"
               ${wifiDisabled ? "disabled" : ""}
               ${wifiTitle ? `title="${wifiTitle}"` : ""}
-            >Wi-Fi</button>
+            >Create Hotspot</button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="${isWifiJoin}"
+              class="${isWifiJoin ? "is-active" : ""}"
+              data-hub-link="wifi"
+              data-hub-wifi-mode="sta"
+              ${wifiDisabled ? "disabled" : ""}
+              ${wifiTitle ? `title="${wifiTitle}"` : ""}
+            >Join Wi-Fi Network</button>
           </div>
         </div>`;
   }
 
   /**
-   * Wi-Fi Hub settings: mode toggle (Create Hotspot vs Join Wi-Fi Network) plus
-   * Wi-Fi Network ID and optional WPA2-PSK Wi-Fi Network Password.
+   * Wi-Fi Network ID and optional WPA2-PSK Wi-Fi Network Password inputs,
+   * shown only when flashing a Wi-Fi Hub (Create Hotspot or Join Wi-Fi Network).
    */
   private renderWifiSettingsSection(): string {
     const isSta = this.wifiMode === "sta";
-    const modeHelper = isSta
-      ? "Hub joins an existing 2.4 GHz router (keeps your device online for AI Assistant and MultiGP)."
-      : "Hub creates its own 2.4 GHz Wi-Fi hotspot (no router needed; works anywhere in the field).";
     return `
-        <div class="flasher-hub-link" data-wifi-mode-choice="1">
-          <div class="flasher-hub-link-text">
-            <strong id="flasher-wifi-mode-label">Wi-Fi mode</strong>
-            <span>${esc(modeHelper)}</span>
-          </div>
-          <div class="segmented" role="radiogroup" aria-labelledby="flasher-wifi-mode-label">
-            <button
-              type="button"
-              role="radio"
-              aria-checked="${!isSta}"
-              class="${!isSta ? "is-active" : ""}"
-              data-wifi-mode="ap"
-              ${this.busy ? "disabled" : ""}
-            >Create Hotspot</button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked="${isSta}"
-              class="${isSta ? "is-active" : ""}"
-              data-wifi-mode="sta"
-              ${this.busy ? "disabled" : ""}
-            >Join Wi-Fi Network</button>
-          </div>
-        </div>
-
         <div class="flasher-wifi-inputs flasher-two-col" data-wifi-settings-section="1">
           <div class="flasher-field">
             <label class="flasher-field-label" for="flasher-wifi-ssid-input">Wi-Fi Network ID</label>
