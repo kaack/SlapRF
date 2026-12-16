@@ -341,6 +341,12 @@ export class AiAssistantDrawer extends Component {
         level: this.svc.audioOutput.getOutputLevel(),
       };
     }
+    if (snap.busy && snap.retryNotice) {
+      return {
+        mode: "retrying",
+        level: 0.45,
+      };
+    }
     if (snap.busy || snap.audioOutput.synthesizing) {
       return {
         mode: "thinking",
@@ -847,6 +853,7 @@ export class AiAssistantDrawer extends Component {
 
     const chatMode = Boolean(snap.drawerOpen);
     const speaking = snap.audioOutput.speaking;
+    const retrying = Boolean(snap.busy && snap.retryNotice);
     const thinking = snap.busy || snap.audioOutput.synthesizing;
     const providerCutOff = this.isSelectedProviderCutOff(snap);
 
@@ -856,6 +863,7 @@ export class AiAssistantDrawer extends Component {
     this.el.classList.toggle("is-chat-open", chatMode);
     this.el.classList.toggle("is-listening", snap.listening);
     this.el.classList.toggle("is-busy", thinking);
+    this.el.classList.toggle("is-retrying", retrying);
     this.el.classList.toggle("is-speaking", speaking);
     this.el.classList.toggle("is-provider-cutoff", providerCutOff);
 
@@ -881,6 +889,9 @@ export class AiAssistantDrawer extends Component {
       } else if (snap.listening) {
         this.orbBtnEl.title = "Listening — click again to stop and send";
         this.orbBtnEl.setAttribute("aria-label", "Stop listening and send");
+      } else if (retrying) {
+        this.orbBtnEl.title = `${snap.retryNotice} — click to cancel`;
+        this.orbBtnEl.setAttribute("aria-label", `${snap.retryNotice} — cancel active AI request`);
       } else if (thinking) {
         this.orbBtnEl.title = "Working — click to cancel";
         this.orbBtnEl.setAttribute("aria-label", "Cancel active AI request");
@@ -990,6 +1001,7 @@ export class AiAssistantDrawer extends Component {
         id: m.id,
         t: m.text,
         s: m.streaming,
+        r: m.retryNotice,
         e: m.error,
         tc: m.tools.map((x) => `${x.id}:${x.done}:${x.durationMs ?? ""}`),
       })),
@@ -1037,9 +1049,14 @@ export class AiAssistantDrawer extends Component {
           </div>`
         : "";
 
+    const retryHtml =
+      msg.streaming && msg.retryNotice && !msg.error
+        ? `<div class="ai-msg-retry"><span class="ai-tool-spinner ai-retry-spinner"></span><span>${esc(msg.retryNotice)}</span></div>`
+        : "";
+
     const bodyHtml = msg.text
       ? `<div class="ai-msg-text">${formatAssistantMarkdown(msg.text)}</div>`
-      : msg.streaming && msg.tools.length === 0 && !msg.error
+      : !retryHtml && msg.streaming && msg.tools.length === 0 && !msg.error
         ? `<div class="ai-msg-thinking"><span class="ai-tool-spinner"></span><span>Working…</span></div>`
         : "";
 
@@ -1048,7 +1065,7 @@ export class AiAssistantDrawer extends Component {
     return `
       <div class="ai-msg ai-msg-assistant">
         ${toolsHtml}
-        ${bodyHtml || errHtml ? `<div class="ai-msg-card">${bodyHtml}${errHtml}</div>` : ""}
+        ${bodyHtml || retryHtml || errHtml ? `<div class="ai-msg-card">${bodyHtml}${retryHtml}${errHtml}</div>` : ""}
       </div>`;
   }
 }

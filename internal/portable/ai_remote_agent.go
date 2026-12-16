@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,7 +26,74 @@ const (
 	storageKeyAIAssistantSecrets = "ai.assistant.secrets.v1"
 	maxRemoteAgentToolRounds     = 16
 	maxRemoteConversationTurns   = 12
+	maxRemoteAPIRetries          = 3
 )
+
+var remoteAPIRetryDelays = []time.Duration{
+	1200 * time.Millisecond,
+	2500 * time.Millisecond,
+	4500 * time.Millisecond,
+}
+
+type retryableAPIError struct {
+	statusCode int
+	message    string
+}
+
+func (e *retryableAPIError) Error() string { return e.message }
+
+func isRetryableUpstreamStatus(code int) bool {
+	return code == http.StatusServiceUnavailable ||
+		code == http.StatusTooManyRequests ||
+		code == http.StatusBadGateway ||
+		code == http.StatusGatewayTimeout ||
+		code == 529
+}
+
+func upstreamStatusError(status int, body []byte) error {
+	msg := parseUpstreamAPIError(status, body)
+	if isRetryableUpstreamStatus(status) {
+		return &retryableAPIError{statusCode: status, message: msg}
+	}
+	return errors.New(msg)
+}
+
+func retryRemoteAPICall[T any](
+	ctx context.Context,
+	pid AIProviderID,
+	convID string,
+	emit func(aiChatSSEEvent),
+	fn func() (T, error),
+) (T, error) {
+	var zero T
+	for attempt := 0; ; attempt++ {
+		res, err := fn()
+		if err == nil {
+			return res, nil
+		}
+		var retryErr *retryableAPIError
+		if !errors.As(err, &retryErr) || attempt >= maxRemoteAPIRetries || ctx.Err() != nil {
+			return zero, err
+		}
+		delay := remoteAPIRetryDelays[len(remoteAPIRetryDelays)-1]
+		if attempt < len(remoteAPIRetryDelays) {
+			delay = remoteAPIRetryDelays[attempt]
+		}
+		emit(aiChatSSEEvent{
+			Type:           "retry",
+			Provider:       string(pid),
+			ConversationID: convID,
+			Text:           fmt.Sprintf("Model is busy, retrying (%d/%d)…", attempt+1, maxRemoteAPIRetries),
+		})
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
 
 // RemoteAIEndpoints allows overriding upstream LLM API base URLs (for hermetic unit tests).
 type RemoteAIEndpoints struct {
@@ -859,15 +927,23 @@ func (e *remoteAgentEngine) runGeminiLoop(
 			}
 		}
 
-		parts, roundText, err := e.streamSingleGeminiRequest(ctx, hc, apiKey, model, reqPayload, func(delta string) {
-			allReplyText.WriteString(delta)
-			emit(aiChatSSEEvent{
-				Type:           "delta",
-				Provider:       string(AIProviderAntigravity),
-				ConversationID: convID,
-				Text:           delta,
+		type geminiRoundRes struct {
+			parts []geminiPart
+			text  string
+		}
+		roundRes, err := retryRemoteAPICall(ctx, AIProviderAntigravity, convID, emit, func() (geminiRoundRes, error) {
+			p, t, e := e.streamSingleGeminiRequest(ctx, hc, apiKey, model, reqPayload, func(delta string) {
+				allReplyText.WriteString(delta)
+				emit(aiChatSSEEvent{
+					Type:           "delta",
+					Provider:       string(AIProviderAntigravity),
+					ConversationID: convID,
+					Text:           delta,
+				})
 			})
+			return geminiRoundRes{parts: p, text: t}, e
 		})
+		parts, roundText := roundRes.parts, roundRes.text
 		if err != nil {
 			return "", err
 		}
@@ -969,7 +1045,7 @@ func (e *remoteAgentEngine) streamSingleGeminiRequest(
 	}
 	if resp.StatusCode != http.StatusOK {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return nil, "", fmt.Errorf("%s", parseUpstreamAPIError(resp.StatusCode, errBody))
+		return nil, "", upstreamStatusError(resp.StatusCode, errBody)
 	}
 
 	var mergedParts []geminiPart
@@ -1109,13 +1185,15 @@ func (e *remoteAgentEngine) runAnthropicLoop(
 			reqPayload["tools"] = anthTools
 		}
 
-		blocks, err := e.streamSingleAnthropicRequest(ctx, hc, apiKey, reqPayload, func(delta string) {
-			allReplyText.WriteString(delta)
-			emit(aiChatSSEEvent{
-				Type:           "delta",
-				Provider:       string(AIProviderClaude),
-				ConversationID: convID,
-				Text:           delta,
+		blocks, err := retryRemoteAPICall(ctx, AIProviderClaude, convID, emit, func() ([]anthropicContentBlock, error) {
+			return e.streamSingleAnthropicRequest(ctx, hc, apiKey, reqPayload, func(delta string) {
+				allReplyText.WriteString(delta)
+				emit(aiChatSSEEvent{
+					Type:           "delta",
+					Provider:       string(AIProviderClaude),
+					ConversationID: convID,
+					Text:           delta,
+				})
 			})
 		})
 		if err != nil {
@@ -1208,7 +1286,7 @@ func (e *remoteAgentEngine) streamSingleAnthropicRequest(
 
 	if resp.StatusCode != http.StatusOK {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return nil, fmt.Errorf("%s", parseUpstreamAPIError(resp.StatusCode, errBody))
+		return nil, upstreamStatusError(resp.StatusCode, errBody)
 	}
 
 	type wipBlock struct {
@@ -1442,15 +1520,23 @@ func (e *remoteAgentEngine) runOpenAILoop(
 			}
 		}
 
-		textOut, toolCalls, err := e.streamSingleOpenAIRequest(ctx, hc, apiKey, reqPayload, func(delta string) {
-			allReplyText.WriteString(delta)
-			emit(aiChatSSEEvent{
-				Type:           "delta",
-				Provider:       string(AIProviderCodex),
-				ConversationID: convID,
-				Text:           delta,
+		type openAIRoundRes struct {
+			text  string
+			calls []openAIToolCall
+		}
+		roundRes, err := retryRemoteAPICall(ctx, AIProviderCodex, convID, emit, func() (openAIRoundRes, error) {
+			t, c, e := e.streamSingleOpenAIRequest(ctx, hc, apiKey, reqPayload, func(delta string) {
+				allReplyText.WriteString(delta)
+				emit(aiChatSSEEvent{
+					Type:           "delta",
+					Provider:       string(AIProviderCodex),
+					ConversationID: convID,
+					Text:           delta,
+				})
 			})
+			return openAIRoundRes{text: t, calls: c}, e
 		})
+		textOut, toolCalls := roundRes.text, roundRes.calls
 		if err != nil {
 			return "", err
 		}
@@ -1543,7 +1629,7 @@ func (e *remoteAgentEngine) streamSingleOpenAIRequest(
 	}
 	if resp.StatusCode != http.StatusOK {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return "", nil, fmt.Errorf("%s", parseUpstreamAPIError(resp.StatusCode, errBody))
+		return "", nil, upstreamStatusError(resp.StatusCode, errBody)
 	}
 
 	type wipCall struct {

@@ -1,4 +1,4 @@
-export type AiOrbVisualMode = "idle" | "listening" | "thinking" | "speaking";
+export type AiOrbVisualMode = "idle" | "listening" | "thinking" | "retrying" | "speaking";
 
 export interface AiOrbFrameState {
   mode: AiOrbVisualMode;
@@ -140,7 +140,8 @@ export class AiOrbRenderer {
           ? (0.75 + lvl * 2.6) * dpr
           : 1.55 * dpr;
       const breathe = (isSpeaking ? 0.75 : 0.55) * dpr * Math.sin(t * 2.5);
-      const speedScale = state.mode === "thinking" ? 0.92 : isSpeaking ? 1.05 : 0.88;
+      const speedScale =
+        state.mode === "thinking" || state.mode === "retrying" ? 0.92 : isSpeaking ? 1.05 : 0.88;
 
       ctx.beginPath();
       for (let i = 0; i <= RING_SAMPLES; i++) {
@@ -159,6 +160,8 @@ export class AiOrbRenderer {
 
       if (isListening) {
         ctx.strokeStyle = light ? "rgba(220, 38, 38, 0.52)" : "rgba(248, 113, 113, 0.62)";
+      } else if (state.mode === "retrying") {
+        ctx.strokeStyle = light ? "rgba(217, 119, 6, 0.66)" : "rgba(251, 191, 36, 0.74)";
       } else if (isSpeaking) {
         ctx.strokeStyle = light ? "rgba(37, 99, 235, 0.58)" : "rgba(96, 165, 250, 0.70)";
       } else {
@@ -219,11 +222,24 @@ export class AiOrbRenderer {
       return true;
     }
 
-    if (state.mode === "thinking") {
-      // Clean centered spinning indicator inside the stationary circle
+    if (state.mode === "thinking" || state.mode === "retrying") {
+      // Clean centered spinning indicator inside the stationary circle (amber when retrying a busy model)
+      const isRetrying = state.mode === "retrying";
       const spinR = 7.4 * dpr;
-      const trackColor = light ? "rgba(100, 116, 139, 0.20)" : "rgba(148, 163, 184, 0.18)";
-      const headColor = light ? "#334155" : "#e2e8f0";
+      const trackColor = isRetrying
+        ? light
+          ? "rgba(217, 119, 6, 0.22)"
+          : "rgba(251, 191, 36, 0.22)"
+        : light
+          ? "rgba(100, 116, 139, 0.20)"
+          : "rgba(148, 163, 184, 0.18)";
+      const headColor = isRetrying
+        ? light
+          ? "#d97706"
+          : "#fbbf24"
+        : light
+          ? "#334155"
+          : "#e2e8f0";
 
       ctx.beginPath();
       ctx.arc(cx, cy, spinR, 0, Math.PI * 2);

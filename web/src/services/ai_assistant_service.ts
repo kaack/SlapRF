@@ -105,6 +105,7 @@ export interface AIChatMessage {
   provider?: AIProviderID;
   tools: AIChatToolCall[];
   streaming?: boolean;
+  retryNotice?: string;
   error?: string;
   durationMs?: number;
 }
@@ -119,6 +120,7 @@ export interface AIAssistantSnapshot {
   providers: AIProviderInfo[];
   activeConversationId: string;
   busy: boolean;
+  retryNotice: string;
   drawerOpen: boolean;
   messages: AIChatMessage[];
   voiceSupported: boolean;
@@ -327,6 +329,7 @@ export class AiAssistantService {
   private activeConversationId = "";
   private serverBusy = false;
   private clientStreaming = false;
+  private retryNotice = "";
   private lastCancelAtMs = 0;
   private drawerOpen = false;
   private messages: AIChatMessage[] = [];
@@ -493,6 +496,7 @@ export class AiAssistantService {
       providers: this.providers.map((p) => ({ ...p })),
       activeConversationId: this.activeConversationId,
       busy: this.clientStreaming || this.serverBusy,
+      retryNotice: this.retryNotice,
       drawerOpen: available && this.config.enabled && this.drawerOpen,
       messages: this.messages,
       voiceSupported: this.isVoiceSupported(),
@@ -809,10 +813,12 @@ export class AiAssistantService {
     const wasBusy = this.clientStreaming || this.serverBusy;
     this.clientStreaming = false;
     this.serverBusy = false;
+    this.retryNotice = "";
     if (wasBusy) {
       const last = this.messages[this.messages.length - 1];
       if (last && last.role === "assistant" && last.streaming) {
         last.streaming = false;
+        last.retryNotice = undefined;
         if (!last.text && !last.error) {
           last.error = "Cancelled.";
         }
@@ -1368,6 +1374,8 @@ export class AiAssistantService {
       }
       this.clientStreaming = false;
       this.serverBusy = false;
+      this.retryNotice = "";
+      assistantMsg.retryNotice = undefined;
       this.emit();
     }
   }
@@ -1403,8 +1411,19 @@ export class AiAssistantService {
 
     switch (ev.type) {
       case "start":
+        this.retryNotice = "";
+        assistantMsg.retryNotice = undefined;
         break;
+      case "retry": {
+        const msg = (ev.text || "").trim() || "Model is busy, retrying…";
+        this.retryNotice = msg;
+        assistantMsg.retryNotice = msg;
+        this.emit();
+        break;
+      }
       case "tool_start": {
+        this.retryNotice = "";
+        assistantMsg.retryNotice = undefined;
         assistantMsg.tools.push({
           id: nextToolId(),
           tool: ev.tool || "tool",
@@ -1429,6 +1448,8 @@ export class AiAssistantService {
       }
       case "delta": {
         if (ev.text) {
+          this.retryNotice = "";
+          assistantMsg.retryNotice = undefined;
           assistantMsg.text += ev.text;
           if (streamTTS) {
             this.audioOutput.pushSpeechStreamText(assistantMsg.text);
@@ -1438,6 +1459,8 @@ export class AiAssistantService {
         break;
       }
       case "done": {
+        this.retryNotice = "";
+        assistantMsg.retryNotice = undefined;
         if (ev.text && (!assistantMsg.text || ev.text.length >= assistantMsg.text.length)) {
           assistantMsg.text = ev.text;
         }

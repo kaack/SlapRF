@@ -4043,6 +4043,21 @@ html[data-theme="light"] .ai-msg-card {
   gap: 7px;
   color: var(--text-3);
 }
+.ai-msg-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--warn, #f59e0b);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ai-msg-text + .ai-msg-retry {
+  margin-top: 6px;
+}
+.ai-retry-spinner {
+  border-color: rgba(245, 158, 11, 0.25);
+  border-top-color: var(--warn, #f59e0b);
+}
 .ai-inline-code {
   font-size: 11.5px;
   padding: 1px 5px;
