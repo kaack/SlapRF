@@ -28498,7 +28498,7 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
   display: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 640px) {
   .rc-topbar-side,
   .rc-topright-bar,
   .rc-setup-view-wrap,

@@ -1410,6 +1410,11 @@ export class RacesView extends Component {
     return typeof window !== "undefined" && window.innerWidth <= 860;
   }
 
+  /** Narrow phone viewport (<= 640px); tablets (iPad portrait 744-834px+) have room for full Table/Graph Setup. */
+  private isPhoneViewport(): boolean {
+    return typeof window !== "undefined" && window.innerWidth <= 640;
+  }
+
   private getDesktopTableCallbacks(): DesktopRaceTableCallbacks {
     return {
       getRace: () => this.currentRace,
@@ -5241,7 +5246,7 @@ export class RacesView extends Component {
   }
 
   private shouldPromptSetupViewWizard(): boolean {
-    if (this.isMobileViewport() || hasSeenSetupViewIntro()) return false;
+    if (this.isPhoneViewport() || hasSeenSetupViewIntro()) return false;
     try {
       if (
         typeof window !== "undefined" &&
@@ -8852,7 +8857,7 @@ export class RacesView extends Component {
       !this.showDirectory &&
       this.activeTab === "edit" &&
       this.showSetupViewWizard &&
-      !this.isMobileViewport() &&
+      !this.isPhoneViewport() &&
       !hasOpenModal;
 
     if (!shouldShow) {
@@ -9052,7 +9057,7 @@ export class RacesView extends Component {
       !this.showDirectory &&
       this.activeTab === "edit" &&
       this.showSetupViewIntro &&
-      !this.isMobileViewport() &&
+      !this.isPhoneViewport() &&
       !hasOpenModal;
 
     if (!shouldShow) {
@@ -9072,7 +9077,7 @@ export class RacesView extends Component {
         this.showDirectory ||
         this.activeTab !== "edit" ||
         !this.showSetupViewIntro ||
-        this.isMobileViewport() ||
+        this.isPhoneViewport() ||
         document.querySelector(".slaprf-modal-backdrop:not(.is-closing):not([hidden])")
       ) {
         this.removeSetupTourOverlay();
@@ -9226,7 +9231,7 @@ export class RacesView extends Component {
   }
 
   private renderDesktopSetupViewToggle(): string {
-    const showCoach = this.showSetupViewIntro && !this.isMobileViewport();
+    const showCoach = this.showSetupViewIntro && !this.isPhoneViewport();
     return `
       <div class="rc-setup-view-wrap ${showCoach ? "has-coachmark" : ""}">
         <div
@@ -13334,7 +13339,7 @@ export class RacesView extends Component {
   }
 
   private maybeAutoPromptTemplatePicker(race: RaceTournamentState, stagesList: RaceStage[]): void {
-    if (!this.isViewActive || this.showDirectory || this.isMobileViewport()) return;
+    if (!this.isViewActive || this.showDirectory || this.isPhoneViewport()) return;
     if (this.activeTab !== "format" && this.activeTab !== "edit") return;
     if (!race.raceId || race.generated) return;
     if (stagesList.length > 0 || (race.rounds?.length ?? 0) > 0 || race.heats.length > 0) return;
@@ -13359,7 +13364,7 @@ export class RacesView extends Component {
   }
 
   private maybeAutoPromptSetupViewWizard(race: RaceTournamentState, stagesList: RaceStage[]): void {
-    if (!this.isViewActive || this.showDirectory || this.isMobileViewport()) return;
+    if (!this.isViewActive || this.showDirectory || this.isPhoneViewport()) return;
     if (this.activeTab !== "edit") return;
     if (!race.raceId || !this.shouldPromptSetupViewWizard()) return;
     if (
@@ -13558,7 +13563,7 @@ export class RacesView extends Component {
       return;
     }
 
-    if (this.activeTab === "edit" && this.isMobileViewport()) {
+    if (this.activeTab === "edit" && this.isPhoneViewport()) {
       this.el.innerHTML = this.renderMobileConfigureView(race);
       this.restoreScrollPositions(this.el, savedScroll);
       syncMobileCarouselAfterRender(this.el, this.mobileEditorUi);
@@ -13568,7 +13573,7 @@ export class RacesView extends Component {
 
     if (
       this.activeTab === "edit" &&
-      !this.isMobileViewport() &&
+      !this.isPhoneViewport() &&
       this.desktopSetupView === "table"
     ) {
       this.el.innerHTML = this.renderDesktopTableConfigureView(race);
