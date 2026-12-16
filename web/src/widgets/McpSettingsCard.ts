@@ -712,7 +712,7 @@ export class AiAssistantSettingsCard extends Component {
                     data-ai-toggle-key-reveal="${esc(prov.id)}"
                     title="${this.revealApiKey ? "Hide API key" : "Show API key"}"
                     aria-label="${this.revealApiKey ? "Hide API key" : "Show API key"}"
-                  >${this.revealApiKey ? icons.eyeOff(14) : icons.eye(14)}</button>
+                  >${this.revealApiKey ? icons.eyeOff(15) : icons.eye(15)}</button>
                 </div>
               </div>
             </div>

@@ -3390,7 +3390,7 @@ html[data-theme="light"] .bar-time {
 }
 .ai-key-inline-actions {
   position: absolute;
-  right: 5px;
+  right: 6px;
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
@@ -3401,11 +3401,11 @@ html[data-theme="light"] .bar-time {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
