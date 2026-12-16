@@ -1258,7 +1258,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     }
   });
 
-  it("Wi-Fi Hub exposes optional WPA2-PSK password (no custom SSID) and stamps SLAPRF02 bytes [67..106]", async () => {
+  it("Wi-Fi Hub exposes pre-filled editable Wi-Fi Network ID and optional WPA2-PSK password and stamps SLAPRF02", async () => {
     const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
     const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
     window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
@@ -1272,20 +1272,28 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         role: "hub",
         timerLabel: "H1",
         hubLink: "wifi",
+        wifiSsid: "ClubTrack-H1",
         wifiPass: "raceband58",
       });
       const parsedSec = parseSlaprfConfigBlock(secured.bytes)!;
       expect(parsedSec.role).toBe("hub");
+      expect(parsedSec.wifiSsid).toBe("ClubTrack-H1");
       expect(parsedSec.wifiPass).toBe("raceband58");
 
       const openAp = await buildOrPatchFirmwareBin({
         role: "hub",
         timerLabel: "H1",
         hubLink: "wifi",
+        wifiSsid: "",
         wifiPass: "",
       });
-      expect(parseSlaprfConfigBlock(openAp.bytes)!.wifiPass).toBeUndefined();
+      const parsedOpen = parseSlaprfConfigBlock(openAp.bytes)!;
+      expect(parsedOpen.wifiSsid).toBeUndefined();
+      expect(parsedOpen.wifiPass).toBeUndefined();
 
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi", wifiSsid: "x".repeat(33) })
+      ).rejects.toThrow(/32/);
       await expect(
         buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "wifi", wifiPass: "short" })
       ).rejects.toThrow(/8–39/);
@@ -1296,7 +1304,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       binStub.restore();
     }
 
-    // 2. Wizard UI: password field appears ONLY for Hub + Wi-Fi (no SSID input), validates 8..39 chars, and passes wifiPass
+    // 2. Wizard UI: Wi-Fi Network ID (pre-filled) + Wi-Fi Network Password appear ONLY for Hub + Wi-Fi
     const uiStub = stubFirmwareFetch({ usb: base, ble: base, wifi: base });
     resetBleFirmwareImageProbe();
     const prevBound = boundSimStore();
@@ -1318,13 +1326,15 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(root.querySelector("#tf-wifi-pass [data-wifi-pass]")).toBeNull();
       expect(root.querySelector("#tf-wifi-pass [data-wifi-ssid]")).toBeNull();
 
-      // Switch to Wi-Fi -> password field appears (masked via CSS, type="text"), still no SSID input
+      // Switch to Wi-Fi -> pre-filled Network ID + masked password appear
       root.querySelector<HTMLButtonElement>('#tf-wifi-pass [data-hub-link="wifi"]')!.click();
+      const ssidInput = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-ssid]")!;
       const passInput = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-pass]")!;
+      expect(ssidInput).not.toBeNull();
+      expect(ssidInput.value).toBe("SlapRF-H1");
       expect(passInput).not.toBeNull();
       expect(passInput.type).toBe("text");
       expect(passInput.classList.contains("is-masked-key")).toBe(true);
-      expect(root.querySelector("#tf-wifi-pass [data-wifi-ssid]")).toBeNull();
 
       // Reveal toggle flips masking in place
       root.querySelector<HTMLButtonElement>("#tf-wifi-pass [data-toggle-wifi-pass]")!.click();
@@ -1336,7 +1346,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>("#tf-wifi-pass [data-wizard-next]")!.click();
       expect(root.querySelector("#tf-wifi-pass .flasher-banner.is-err")?.textContent || "").toContain("8–39");
 
-      // Valid 8+ char password advances to Step 4, shows WPA2, and passes wifiPass to fetchFirmwareImage
+      // Custom Network ID + valid 8+ char password advances to Step 4 and passes both to fetchFirmwareImage
+      const ssidInput2 = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-ssid]")!;
+      ssidInput2.value = "RaceTrack-AP";
+      ssidInput2.dispatchEvent(new Event("input", { bubbles: true }));
       const passInput2 = root.querySelector<HTMLInputElement>("#tf-wifi-pass [data-wifi-pass]")!;
       passInput2.value = "slaprf2026";
       passInput2.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1348,10 +1361,12 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(fetchArgs.length).toBe(1);
       expect(fetchArgs[0][3]).toBe("wifi");
       expect(fetchArgs[0][6]).toBe("slaprf2026");
+      expect(fetchArgs[0][7]).toBe("RaceTrack-AP");
 
-      // Switching to BLE hides the Wi-Fi password field
+      // Switching to BLE hides both Wi-Fi fields
       root.querySelector<HTMLElement>('#tf-wifi-pass [data-goto-step="identity"]')!.click();
       root.querySelector<HTMLButtonElement>('#tf-wifi-pass [data-hub-link="ble"]')!.click();
+      expect(root.querySelector("#tf-wifi-pass [data-wifi-ssid]")).toBeNull();
       expect(root.querySelector("#tf-wifi-pass [data-wifi-pass]")).toBeNull();
     } finally {
       flasher.destroy();

@@ -58,6 +58,8 @@ export interface TimerReadout {
   antennaMode?: AntennaMode;
   /** Parent Hub group stamped in SLAPRF02 byte [132] (1 = H1 on ch 1, 2 = H2 on ch 6, 3 = H3 on ch 11). */
   hubGroup?: HubGroup;
+  /** Optional SoftAP SSID stamped in SLAPRF02 bytes [34..66] (Wi-Fi Hub only; blank uses `SlapRF-H1-<FP>`). */
+  wifiSsid?: string;
   /** Optional WPA2-PSK SoftAP password stamped in SLAPRF02 bytes [67..106] (Wi-Fi Hub only). */
   wifiPass?: string;
   /** Set by `flashXiaoC5OverWebSerial`: true if the board's previous fingerprint was kept. */
@@ -526,9 +528,11 @@ const CONFIG_LEN = 160;
 const OFF_VERSION = 8;
 const OFF_ROLE = 11;
 const OFF_RESERVED = 12; // Reserved (always 0, ignored on read)
-const OFF_WIFI_MODE = 13; // Reserved (always 0). Bytes 34..66 (SSID) stay zeroed for auto `SlapRF-H1-<FP>`.
+const OFF_WIFI_MODE = 13; // Reserved (always 0). SoftAP checks wifi_ssid[0] != 0 for custom SSID, else `SlapRF-H1-<FP>`.
 const OFF_FINGERPRINT = 14;
 const OFF_FREQS = 18;
+const OFF_WIFI_SSID = 34; // Optional SoftAP SSID (33 bytes, NUL-terminated; 1..32 UTF-8 bytes or empty for auto)
+const MAX_WIFI_SSID_BYTES = 32;
 const OFF_WIFI_PASS = 67; // Optional WPA2-PSK password (40 bytes, NUL-terminated; 8..39 UTF-8 bytes or empty for Open AP)
 const MAX_WIFI_PASS_BYTES = 39;
 const OFF_LABEL = 107;
@@ -632,6 +636,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   board?: TimerBoard;
   antennaMode?: AntennaMode;
   hubGroup?: HubGroup;
+  wifiSsid?: string;
   wifiPass?: string;
 }): Promise<{ bytes: Uint8Array; filename: string }> {
   const board: TimerBoard = opts.board ?? "xiao_c5";
@@ -686,13 +691,23 @@ export async function buildOrPatchFirmwareBin(opts: {
   block[OFF_VERSION + 2] = pat;
   block[OFF_ROLE] = roleCode;
   block[OFF_RESERVED] = 0;
-  block[OFF_WIFI_MODE] = 0; // Default SoftAP SSID `SlapRF-H1-<FP>` when wifi_ssid stays zeroed
+  block[OFF_WIFI_MODE] = 0; // SoftAP uses custom wifi_ssid when non-empty, else auto `SlapRF-H1-<FP>`
   bv.setUint32(OFF_FINGERPRINT, parseInt(fingerprint, 16) >>> 0, true);
   for (let i = 0; i < 8; i++) bv.setUint16(OFF_FREQS + i * 2, freqs[i], true);
+  if (wifi && opts.wifiSsid) {
+    const cleanSsid = opts.wifiSsid.trim();
+    if (cleanSsid) {
+      const ssidBytes = enc.encode(cleanSsid);
+      if (ssidBytes.length > MAX_WIFI_SSID_BYTES) {
+        throw new Error("Wi-Fi Network ID must be 32 characters or fewer.");
+      }
+      block.set(ssidBytes, OFF_WIFI_SSID);
+    }
+  }
   if (wifi && opts.wifiPass) {
     const passBytes = enc.encode(opts.wifiPass);
     if (passBytes.length < 8 || passBytes.length > MAX_WIFI_PASS_BYTES) {
-      throw new Error("Wi-Fi password must be 8–39 characters, or leave blank for an open network.");
+      throw new Error("Wi-Fi Network Password must be 8–39 characters, or leave blank for an open network.");
     }
     block.set(passBytes, OFF_WIFI_PASS);
   }
@@ -738,6 +753,7 @@ export function parseSlaprfConfigBlock(bytes: Uint8Array): TimerReadout | null {
     return dec.decode(end < 0 ? sub : sub.subarray(0, end));
   };
   const timerLabel = cstr(OFF_LABEL, 24);
+  const wifiSsid = cstr(OFF_WIFI_SSID, 33);
   const wifiPass = cstr(OFF_WIFI_PASS, 40);
 
   const role = block[OFF_ROLE] === 1 ? "hub" : "spoke";
@@ -750,6 +766,7 @@ export function parseSlaprfConfigBlock(bytes: Uint8Array): TimerReadout | null {
     fingerprint: view.getUint32(OFF_FINGERPRINT, true).toString(16).toUpperCase().padStart(8, "0"),
     antennaMode: block[OFF_ANTENNA] === 1 ? "external" : "ceramic",
     hubGroup: normalizeHubGroup(block[OFF_HUB_GROUP], role, timerLabel),
+    ...(wifiSsid ? { wifiSsid } : {}),
     ...(wifiPass ? { wifiPass } : {}),
   };
 }

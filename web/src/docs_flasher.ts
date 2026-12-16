@@ -152,8 +152,9 @@ class DocsFlasherModal {
         hubLink?: HubLink,
         board?: TimerBoard,
         antennaMode?: AntennaMode,
-        wifiPass?: string
-      ) => buildOrPatchFirmwareBin({ role, timerLabel, fingerprint, hubLink, board, antennaMode, wifiPass }),
+        wifiPass?: string,
+        wifiSsid?: string
+      ) => buildOrPatchFirmwareBin({ role, timerLabel, fingerprint, hubLink, board, antennaMode, wifiSsid, wifiPass }),
       provisionTimer: async () => undefined,
       refresh: async () => undefined,
     } as unknown as ApiClient;
