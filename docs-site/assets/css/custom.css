@@ -273,14 +273,17 @@ html.dark .content .hextra-steps {
 }
 
 .content .hextra-steps h3::before {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   background-color: #e0ebff !important;
   color: #2563eb !important;
   border: 4px solid var(--doc-bg) !important;
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.28);
   font-family: "Inter", sans-serif !important;
-  font-size: 0.8rem !important;
+  font-size: 0.82rem !important;
   font-weight: 700 !important;
-  line-height: 25px !important;
+  line-height: 1 !important;
   margin-top: -3px !important;
 }
 
@@ -7677,9 +7680,19 @@ html.dark .doc-sweep-play-btn.is-playing {
 .doc-sweep-canvas {
   display: block;
   width: 100%;
-  height: 252px;
+  height: 368px;
   cursor: pointer;
   touch-action: pan-y;
+}
+
+.doc-sweep-heat-bar {
+  display: inline-block;
+  width: 32px;
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f46e5 0%, #0ea5e9 38%, #10b981 74%, #d4f238 100%);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  flex-shrink: 0;
 }
 
 .doc-sweep-stats {

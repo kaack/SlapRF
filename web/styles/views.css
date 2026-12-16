@@ -6807,26 +6807,34 @@ html[data-theme="light"] .scope-tune-custom-icon {
   color: var(--text-2);
 }
 .flasher-step-circle {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
   background: var(--surface-3);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
-@supports not (text-box-trim: trim-both) {
-  .flasher-step-circle {
-    padding-top: 1px;
-  }
+.flasher-step-digit {
+  display: block;
+  line-height: 1;
+  text-align: center;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+.flasher-step-check {
+  display: block;
+  width: 13.5px;
+  height: 13.5px;
+  flex-shrink: 0;
 }
 .flasher-step-pill.is-current .flasher-step-circle {
   background: var(--accent);

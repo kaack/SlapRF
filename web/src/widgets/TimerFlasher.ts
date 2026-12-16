@@ -2009,6 +2009,7 @@ export class TimerFlasher extends Component {
   private renderStepper(): string {
     const steps = this.orderedSteps;
     const currentIndex = steps.findIndex((s) => s.id === this.step);
+    const checkSvg = `<svg class="flasher-step-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4.5 12.5 9.5 17.5 19.5 7"/></svg>`;
 
     return `
       <div class="flasher-wizard-stepper" role="tablist" aria-label="Firmware flasher steps">
@@ -2017,6 +2018,9 @@ export class TimerFlasher extends Component {
             const isCurrent = idx === currentIndex;
             const isDone = idx < currentIndex;
             const stateCls = isCurrent ? "is-current" : isDone ? "is-done" : "is-upcoming";
+            const badgeInner = isDone
+              ? checkSvg
+              : `<span class="flasher-step-digit">${idx + 1}</span>`;
             return `
               <button
                 type="button"
@@ -2025,7 +2029,7 @@ export class TimerFlasher extends Component {
                 ${this.busy ? "disabled" : ""}
                 aria-current="${isCurrent ? "step" : "false"}"
               >
-                <span class="flasher-step-circle">${isDone ? "✓" : idx + 1}</span>
+                <span class="flasher-step-circle">${badgeInner}</span>
                 <span class="flasher-step-label-full">${esc(s.title)}</span>
                 <span class="flasher-step-label-short">${esc(s.short)}</span>
               </button>`;
