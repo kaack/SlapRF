@@ -19,7 +19,7 @@ Reference guide to the screens, live signal scope controls, and crossing detecti
 | Simulator | Multi-pilot 5.8 GHz physics track simulator for testing track layouts, threshold behavior, and race brackets without hardware. |
 | Settings | Datasource (Demo vs. SlapRF Server, Remote displays, and Simulator toggle), **AI Assistant** (desktop local harnesses with separate **Output device** routing, or mobile BYOK API keys), desktop **MCP server** (Start/Stop switch and 1-click app connection), MultiGP API key, Announcer voice, output device, and horn levels, LapRF 8-Way emulator, Authentication, `.json` database backup/restore, and `slaprf.log` diagnostic log controls. |
 
-On desktop builds (`Windows`, `macOS`, and `Linux`), signing in to a detected local AI harness enables the floating **AI Assistant** microphone button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` to open the chat window). On mobile builds (`Android`, `iOS`, and `iPadOS`), entering a Gemini, Claude, or OpenAI API key enables the same floating voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
+On desktop builds (`Windows`, `macOS`, and `Linux`), signing in to a detected local AI harness enables the floating **AI Assistant** microphone button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` to open the chat window). On mobile builds (`Android`, `iOS`, and `iPadOS`), entering a Gemini, Claude, or ChatGPT API key enables the same floating voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
 
 On mobile, swipe left or right across the screen to move between **Races**, **Practice**, **Pilots**, **Network**, and secondary screens, or tap **More** on the right side of the bottom bar.
 

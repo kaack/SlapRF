@@ -15,7 +15,7 @@ Desktop and mobile connect to AI differently:
 | Platform | AI Backend | Sign-In | Audio Routing |
 | :--- | :--- | :--- | :--- |
 | **Desktop** | Local agent harness (**Antigravity**, **Codex**, or **Claude Code**) | Existing account sign-in (no API key) | Separate **Output device** for AI and Announcer |
-| **Mobile** | Cloud API (**Gemini**, **Claude**, or **OpenAI**) | Your own API key | Controlled by phone or tablet OS |
+| **Mobile** | Cloud API (**Gemini**, **Claude**, or **ChatGPT**) | Your own API key | Controlled by phone or tablet OS |
 | **Browser Demo** | Hidden | None | System default |
 
 > [!NOTE]
@@ -51,7 +51,7 @@ On desktop, SlapRF connects to a local agent harness installed on your computer.
 
 ## 2. Mobile Setup
 
-Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **OpenAI** using your own API key.
+Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **ChatGPT** using your own API key.
 
 | Provider | API Key Portal | Free Tier | Notes |
 | :--- | :--- | :---: | :--- |
@@ -63,7 +63,7 @@ Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects direct
 
 1. Open **Settings -> AI Assistant** (`#/setup/ai-assistant`) and turn on **AI Assistant**.
 2. Toggle **Speak replies aloud** on or off. On mobile, your phone or tablet OS handles speaker vs. Bluetooth headset routing.
-3. Select **Gemini**, **Claude**, or **OpenAI** under **AI Provider**.
+3. Select **Gemini**, **Claude**, or **ChatGPT** under **AI Provider**.
 4. Tap the provider card below to expand it and paste your API key. SlapRF saves it automatically to your local `slaprf.db` database.
    - Tap the eye icon to show or hide the saved key.
    - Tap `×` to clear the key.
