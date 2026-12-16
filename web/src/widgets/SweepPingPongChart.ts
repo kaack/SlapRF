@@ -1006,19 +1006,13 @@ export class SweepPingPongChart {
 
       if (p === activePassIdx) {
         ctx.fillStyle = isLight
-          ? "rgba(245, 158, 11, 0.09)"
-          : "rgba(251, 191, 36, 0.08)";
+          ? "rgba(15, 23, 42, 0.065)"
+          : "rgba(255, 255, 255, 0.055)";
         ctx.fillRect(padL, py0, plotW, ph);
 
-        // Crisp active-pass indicator bar along the right inner edge next to the Pass label
-        ctx.fillStyle = isLight ? "#d97706" : "#fbbf24";
+        // Neutral gray active-pass indicator bar along the right inner edge
+        ctx.fillStyle = isLight ? "#64748b" : "#94a3b8";
         ctx.fillRect(padL + plotW - 3.5, py0 + 1, 3.5, Math.max(2, ph - 2));
-      } else if (p % 2 === 1) {
-        // Alternating horizontal band tint on odd passes (Pass 2 & Pass 4)
-        ctx.fillStyle = isLight
-          ? "rgba(15, 23, 42, 0.055)"
-          : "rgba(255, 255, 255, 0.045)";
-        ctx.fillRect(padL, py0, plotW, ph);
       }
 
       // Pass boundary divider line across the full waterfall
@@ -1026,12 +1020,12 @@ export class SweepPingPongChart {
       ctx.strokeStyle =
         p === activePassIdx || p - 1 === activePassIdx
           ? isLight
-            ? "rgba(217, 119, 6, 0.45)"
-            : "rgba(251, 191, 36, 0.42)"
+            ? "rgba(15, 23, 42, 0.32)"
+            : "rgba(226, 232, 240, 0.34)"
           : isLight
-            ? "rgba(15, 23, 42, 0.18)"
-            : "rgba(226, 232, 240, 0.18)";
-      ctx.lineWidth = p === activePassIdx || p - 1 === activePassIdx ? 1.4 : 1.1;
+            ? "rgba(15, 23, 42, 0.16)"
+            : "rgba(226, 232, 240, 0.16)";
+      ctx.lineWidth = p === activePassIdx || p - 1 === activePassIdx ? 1.4 : 1.0;
       ctx.beginPath();
       ctx.moveTo(padL, Math.round(py0) + 0.5);
       ctx.lineTo(padL + plotW, Math.round(py0) + 0.5);
@@ -1268,15 +1262,14 @@ export class SweepPingPongChart {
       const pEnd = p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS;
       const my = (yAtMs(pStart) + yAtMs(pEnd)) * 0.5;
       const isCurrentPass = p === activePassIdx;
-      const passColor = isCurrentPass ? amberSolid : textStrong;
       const arrowColor = isCurrentPass
-        ? amberSolid
+        ? textStrong
         : isLight
-          ? "#475569"
-          : "#cbd5e1";
+          ? "#94a3b8"
+          : "#64748b";
 
       ctx.font = `700 ${compact ? 10.5 : 11.5}px "Inter", sans-serif`;
-      ctx.fillStyle = isCurrentPass ? passColor : textMuted;
+      ctx.fillStyle = isCurrentPass ? textStrong : textMuted;
       ctx.fillText(`Pass ${p + 1}`, labelCenterX, my - 5);
 
       this.drawDirectionArrow(
@@ -1286,7 +1279,7 @@ export class SweepPingPongChart {
         compact ? 26 : 34,
         p % 2 === 0 ? "right" : "left",
         arrowColor,
-        isCurrentPass ? 2.6 : 2.1
+        isCurrentPass ? 2.6 : 2.0
       );
     }
 
