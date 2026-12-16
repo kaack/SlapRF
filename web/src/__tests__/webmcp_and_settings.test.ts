@@ -2314,6 +2314,13 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(host.querySelector('[data-testid="ai-provider-option-claude"]') !== null).toBe(true);
       expect(host.querySelector('[data-testid="ai-provider-option-codex"]')).toBe(null);
 
+      const waitForDom = async (pred: () => boolean, timeoutMs = 1500): Promise<void> => {
+        const deadline = Date.now() + timeoutMs;
+        while (!pred() && Date.now() < deadline) {
+          await new Promise<void>((r) => window.setTimeout(r, 10));
+        }
+      };
+
       // Gemini is signed in -> floating orb shows normal microphone icon (NOT cut off)
       expect(drawerEl.classList.contains("is-provider-cutoff")).toBe(false);
       expect(drawerEl.querySelector("[data-ai-mic-icon] line")).toBe(null);
@@ -2324,20 +2331,20 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       )!;
       geminiModelSel.value = "gemini-4-neon";
       geminiModelSel.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => providerSettings.antigravity.model === "gemini-4-neon");
       expect(providerSettings.antigravity.model).toBe("gemini-4-neon");
 
       host
         .querySelector<HTMLButtonElement>('[data-testid="ai-provider-effort-antigravity-high"]')!
         .click();
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => providerSettings.antigravity.effort === "high");
       expect(providerSettings.antigravity.effort).toBe("high");
 
       // Switch chooser to Claude (currently NOT signed in):
       // 1) Gemini box disappears and ONLY the Claude box renders with `Sign in with Claude`
       // 2) Floating orb shows strikethrough microphone (`is-provider-cutoff` + `<line x1="2" y1="2" x2="22" y2="22">`)
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-option-claude"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-card-claude"]') !== null);
       expect(host.querySelector('[data-testid="ai-provider-card-antigravity"]')).toBe(null);
       expect(host.querySelector('[data-testid="ai-provider-card-claude"]') !== null).toBe(true);
       expect(drawerEl.classList.contains("is-provider-cutoff")).toBe(true);
@@ -2345,19 +2352,19 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       // Switching back to Gemini immediately restores the normal microphone icon
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-option-antigravity"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => !drawerEl.classList.contains("is-provider-cutoff"));
       expect(drawerEl.classList.contains("is-provider-cutoff")).toBe(false);
       expect(drawerEl.querySelector("[data-ai-mic-icon] line")).toBe(null);
 
       // Switch back to Claude, configure Claude Opus 5.5, and click `Sign in with Claude`
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-option-claude"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-model-claude"]') !== null);
       const claudeModelSel = host.querySelector<HTMLSelectElement>(
         '[data-testid="ai-provider-model-claude"]'
       )!;
       claudeModelSel.value = "claude-opus-5-5";
       claudeModelSel.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => providerSettings.claude.model === "claude-opus-5-5");
       expect(providerSettings.claude.model).toBe("claude-opus-5-5");
       expect(providerSettings.antigravity.model).toBe("gemini-4-neon");
 
@@ -2366,7 +2373,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       )!;
       expect(loginBtn !== null).toBe(true);
       loginBtn.click();
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(
+        () => host.querySelector('[data-testid="ai-provider-badge-claude"]')?.textContent === "Active"
+      );
       expect(loginTriggeredFor).toBe("claude");
       expect(host.querySelector('[data-testid="ai-provider-badge-claude"]')?.textContent).toBe(
         "Active"
@@ -2376,7 +2385,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       // Click `Sign out` inside the Claude box -> calls POST /v1/ai/providers/claude:logout, flips to `Sign in with Claude`, and cuts off mic orb!
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-logout-claude"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-login-claude"]') !== null);
       expect(claudeLoggedIn).toBe(false);
       expect(aiSvc.snapshot.config.provider).toBe("claude");
       expect(host.querySelector('[data-testid="ai-provider-logout-claude"]')).toBe(null);
@@ -2389,7 +2398,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       )!;
       enableToggle.checked = false;
       enableToggle.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-card-claude"]') === null);
       expect(host.querySelector('[data-testid="ai-provider-card-claude"]')).toBe(null);
       expect(host.querySelector('[data-testid="ai-provider-option-antigravity"]')).toBe(null);
       expect(host.querySelector('[data-testid="inapp-ai-speak-toggle"]')).toBe(null);
@@ -2401,7 +2410,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       )!;
       reEnableToggle.checked = true;
       reEnableToggle.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-card-claude"]') !== null);
       expect(host.querySelector('[data-testid="ai-provider-card-claude"]') !== null).toBe(true);
 
       // Detect Codex signed in -> switch to Codex -> Active + Sign out; then simulate external Codex logout -> refresh detects logout, shows Sign in with Codex & strikethrough mic!
@@ -2412,7 +2421,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(host.querySelector('[data-testid="ai-provider-card-codex"]')).toBe(null);
 
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-option-codex"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 10));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-card-codex"]') !== null);
       expect(host.querySelector('[data-testid="ai-provider-card-claude"]')).toBe(null);
       expect(host.querySelector('[data-testid="ai-provider-card-codex"]') !== null).toBe(true);
       expect(host.querySelector('[data-testid="ai-provider-badge-codex"]')?.textContent).toBe(
@@ -2555,9 +2564,18 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(host.querySelector('[data-testid="mcp-client-row-claude-desktop"]') !== null).toBe(true);
       expect(host.querySelector('[data-testid="mcp-client-row-codex"]')).toBe(null);
 
+      const waitForDom = async (pred: () => boolean, timeoutMs = 1500): Promise<void> => {
+        const deadline = Date.now() + timeoutMs;
+        while (!pred() && Date.now() < deadline) {
+          await new Promise<void>((r) => window.setTimeout(r, 10));
+        }
+      };
+
       // Connect Claude Desktop -> flips to Connected + Disconnect button + Restart hint
       host.querySelector<HTMLButtonElement>('[data-testid="mcp-client-connect-claude-desktop"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(
+        () => host.querySelector('[data-testid="mcp-client-badge-claude-desktop"]')?.textContent === "Connected"
+      );
       expect(host.querySelector('[data-testid="mcp-client-badge-claude-desktop"]')?.textContent).toBe(
         "Connected"
       );
@@ -2568,7 +2586,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       // Disconnect Claude Code -> flips to Not connected + Connect button
       host.querySelector<HTMLButtonElement>('[data-testid="mcp-client-disconnect-claude-code"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(
+        () => host.querySelector('[data-testid="mcp-client-badge-claude-code"]')?.textContent === "Not connected"
+      );
       expect(host.querySelector('[data-testid="mcp-client-badge-claude-code"]')?.textContent).toBe(
         "Not connected"
       );
@@ -2578,7 +2598,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       const toggle = host.querySelector<HTMLInputElement>('[data-testid="mcp-server-enable-toggle"]')!;
       toggle.checked = false;
       toggle.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(
+        () => host.querySelector('[data-testid="native-mcp-status-badge"]')?.textContent === "Stopped"
+      );
       expect(host.querySelector('[data-testid="native-mcp-status-badge"]')?.textContent).toBe("Stopped");
       expect(host.querySelector('[data-testid="mcp-endpoint-row"]')).toBe(null);
 
@@ -2840,13 +2862,20 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(mcpSection.style.display).toBe("none");
       expect(drawerEl.hidden).toBe(true);
 
+      const waitForDom = async (pred: () => boolean, timeoutMs = 1500): Promise<void> => {
+        const deadline = Date.now() + timeoutMs;
+        while (!pred() && Date.now() < deadline) {
+          await new Promise<void>((r) => window.setTimeout(r, 10));
+        }
+      };
+
       // Toggle AI Assistant ON -> reveals Gemini | Claude | Codex chooser and Gemini API key input
       const enableToggle = host.querySelector<HTMLInputElement>(
         '[data-testid="inapp-ai-enable-toggle"]'
       )!;
       enableToggle.checked = true;
       enableToggle.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 15));
+      await waitForDom(() => host.querySelector('[data-testid="ai-provider-option-antigravity"]') !== null);
 
       expect(host.querySelector('[data-testid="ai-provider-option-antigravity"]')).not.toBeNull();
       expect(host.querySelector('[data-testid="ai-provider-option-claude"]')).not.toBeNull();
@@ -2861,7 +2890,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       keyInput.value = "AIzaSyMobileTestKey12349988";
       keyInput.dispatchEvent(new Event("input", { bubbles: true }));
       keyInput.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(() => !drawerEl.hidden);
 
       expect(
         (lastSavedPatch?.apiKeys as Record<string, string> | undefined)?.antigravity
@@ -2878,7 +2907,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       // Click Clear key -> removes saved key and hides floating orb again
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-logout-antigravity"]')!.click();
-      await new Promise<void>((r) => window.setTimeout(r, 20));
+      await waitForDom(() => drawerEl.hidden);
       expect(drawerEl.hidden).toBe(true);
 
       drawer.destroy();
