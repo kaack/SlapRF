@@ -5219,7 +5219,7 @@ export class NetworkView extends Component {
               isBleEmpty
                 ? "No SlapRF Bluetooth Hub is currently connected. Click Pair Device (or Connect) above to link wirelessly. Use Forget Device when connected, or hold BOOT on the Hub for 3 s, to pair with a new device."
                 : isWifiEmpty
-                  ? "No SlapRF 2.4 GHz Wi-Fi Hub is currently connected. Join your Hub's Wi-Fi access point (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Connect above."
+                  ? "No SlapRF Wi-Fi Hub is currently connected. Connect to the Hub's Wi-Fi hotspot or join the same 2.4 GHz Wi-Fi network as the Hub, then click Connect or Discover above."
                   : isNetEmpty
                     ? "No SlapRF PoE Ethernet Bridge is currently connected. Enter its IP address (or click Discover) above to connect to your USB Hub over Ethernet."
                     : "No Hub timer is currently connected on TDMA Slot 1. Connect your Hub over USB-C to coordinate the 2.4 GHz network."

@@ -2770,7 +2770,7 @@ export class UsbConnectionPool {
     const wifiDevs = (data.devices ?? []).filter((d) => d.transport === "wifi");
     if (wifiDevs.length === 0) {
       throw new Error(
-        "No SlapRF Wi-Fi Hub found on 192.168.4.1:5480. Join the Hub's 2.4 GHz Wi-Fi network (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Connect."
+        "No SlapRF Wi-Fi Hub found. Connect to the Hub's Wi-Fi hotspot or join the same 2.4 GHz Wi-Fi network as the Hub, then click Connect."
       );
     }
     if (wifiDevs.length === 1) {

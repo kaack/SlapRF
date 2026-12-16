@@ -1946,7 +1946,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
             : isBleMode
               ? "No SlapRF Bluetooth Hub found nearby. Make sure the Hub is powered on and not connected to another device (hold BOOT on the Hub for 3 s to enter pairing mode)."
               : isWifiMode
-                ? "No SlapRF Wi-Fi Hub found on 192.168.4.1:5480. Join the Hub's 2.4 GHz Wi-Fi network (SlapRF-H1-xxxx) in your OS Wi-Fi settings first, then click Scan again."
+                ? "No SlapRF Wi-Fi Hub found. Connect to the Hub's Wi-Fi hotspot or join the same 2.4 GHz Wi-Fi network as the Hub, then click Scan again."
                 : isNetMode
                   ? "No ESP32-P4 PoE Bridges discovered via UDP :5480 on the local network. Enter its IP address directly on the Network page or check the Ethernet cable."
                   : showAllRealPorts
