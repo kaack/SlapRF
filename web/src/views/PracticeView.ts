@@ -210,7 +210,7 @@ export class PracticeView extends Component {
   private lastMobileSignalsSig = "";
   private lastWsLineupFitSig = "";
   private mobilePracticeTab: MobilePracticeTab = "overview";
-  private sessionPilotsFilter: "all" | "active" | "inactive" = "all";
+  private sessionPilotsFilter: "all" | "active" = "all";
   private selectedMobileSectorKeys = new Set<string>();
   private knownMobileSectorKeys = new Set<string>();
   private lastMobileSectorSessionId = "";
@@ -1694,7 +1694,7 @@ export class PracticeView extends Component {
 
         case "set-session-pilots-filter": {
           const next = actBtn.dataset.practicePilotsFilter;
-          if (next === "all" || next === "active" || next === "inactive") {
+          if (next === "all" || next === "active") {
             this.sessionPilotsFilter = next;
             const popEl = actBtn.closest<HTMLElement>(".practice-pilot-popover");
             popEl
@@ -1860,9 +1860,7 @@ export class PracticeView extends Component {
         const hay = row.dataset.pilotSearchHay ?? "";
         const callsign = row.dataset.pilotCallsign ?? "";
         const isActive = row.classList.contains("is-active-pilot");
-        const matchesTab =
-          this.sessionPilotsFilter === "all" ||
-          (this.sessionPilotsFilter === "active" ? isActive : !isActive);
+        const matchesTab = this.sessionPilotsFilter === "all" || isActive;
         const show = matchesTab && (!needle || hay.includes(needle));
         row.hidden = !show;
         if (show) visibleCount++;
@@ -1876,9 +1874,7 @@ export class PracticeView extends Component {
         emptyEl.hidden = false;
         emptyEl.textContent = needle
           ? "No matching pilots."
-          : this.sessionPilotsFilter === "active"
-            ? "No active pilots in this session yet."
-            : "All pilots are already active in this session.";
+          : "No active pilots in this session yet.";
       } else {
         emptyEl.hidden = true;
       }
@@ -3235,7 +3231,6 @@ export class PracticeView extends Component {
     for (const gp of this.store.pilots) {
       if (sessionPilotBySlot.has(gp.slotIndex)) activeGlobalCount++;
     }
-    const inactiveGlobalCount = totalGlobalCount - activeGlobalCount;
     return `
       <div class="practice-pilot-popover${inlineMobile ? " is-inline-mobile-panel" : this.pilotDrawerAnimatedOpen ? "" : " is-entering"}" role="${inlineMobile ? "region" : "dialog"}" aria-label="Manage session pilots">
         ${
@@ -3308,12 +3303,6 @@ export class PracticeView extends Component {
               data-practice-act="set-session-pilots-filter"
               data-practice-pilots-filter="active"
             >Active (${activeGlobalCount})</button>
-            <button
-              type="button"
-              class="${this.sessionPilotsFilter === "inactive" ? "is-active" : ""}"
-              data-practice-act="set-session-pilots-filter"
-              data-practice-pilots-filter="inactive"
-            >Inactive (${inactiveGlobalCount})</button>
           </div>
         </div>
 

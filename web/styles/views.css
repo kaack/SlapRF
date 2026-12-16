@@ -20350,7 +20350,7 @@ button.rc-cselect-trigger.is-open .rc-cselect-caret {
   background: var(--surface-2);
 }
 .practice-pilots-filter-seg {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .rc-pilots-results {
   display: flex;
