@@ -97,10 +97,10 @@ Open **Settings -> MCP server** (`#/setup/mcp`):
 
 | Desktop App | Free Tier | Transport | What `Connect` Configures |
 | :--- | :---: | :--- | :--- |
-| **Antigravity** | {{< yes >}} | Streamable HTTP | Registers `slaprf` in `~/.gemini/config/mcp_config.json`. |
+| **Antigravity** | {{< yes >}} | `HTTP` | Registers `slaprf` in `~/.gemini/config/mcp_config.json`. |
 | **Claude Desktop** | {{< yes >}} | `stdio` | Registers `slaprf mcp` in `claude_desktop_config.json`. Restart Claude Desktop once, then set tool permissions to **Always allow** under **Settings -> Connectors -> slaprf**. |
-| **OpenAI Codex** | {{< no >}} | Streamable HTTP | Registers `slaprf` in `~/.codex/config.toml` (paid ChatGPT Plus/Pro or API billing required). |
-| **Claude Code** | {{< no >}} | Streamable HTTP | Registers `slaprf` in `~/.claude.json` (paid Claude plan required). |
+| **OpenAI Codex** | {{< no >}} | `HTTP` | Registers `slaprf` in `~/.codex/config.toml` (paid ChatGPT Plus/Pro or API billing required). |
+| **Claude Code** | {{< no >}} | `HTTP` | Registers `slaprf` in `~/.claude.json` (paid Claude plan required). |
 
 ### Manual CLI Setup
 
