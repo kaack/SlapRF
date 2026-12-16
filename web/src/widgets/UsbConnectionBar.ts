@@ -10,6 +10,8 @@ export interface UsbConnectionBarOptions {
   bluetoothMode?: boolean;
   /** When true (`SlapRF (Network)` mode), labels controls for PoE Ethernet serial bridge connections. */
   networkMode?: boolean;
+  /** When true (`SlapRF (Wi-Fi)` mode), labels controls for 2.4 GHz Wi-Fi Hub connections. */
+  wifiMode?: boolean;
   /** When true (Debug page only), allows swapping to a different USB device while keeping the main USB connection running. */
   allowSwap?: boolean;
   busyText?: string | null;
@@ -111,6 +113,7 @@ export function renderUsbConnectionBarHtml(opts: UsbConnectionBarOptions): strin
   const supported = TimerConsole.supported();
   const bleMode = Boolean(opts.bluetoothMode);
   const netMode = Boolean(opts.networkMode);
+  const wifiMode = Boolean(opts.wifiMode);
   const main = usbPool.mainConsole;
   const swapSlot = usbPool.slots[1];
   const poolBusy = usbPool.slots.find((c) => c.busyLabel)?.busyLabel ?? null;
@@ -129,9 +132,11 @@ export function renderUsbConnectionBarHtml(opts: UsbConnectionBarOptions): strin
         : "Reconnecting…"
       : bleMode
         ? "Waiting for Bluetooth LE connection…"
-        : netMode
-          ? "Connecting to PoE Bridge…"
-          : "Waiting for connection…");
+        : wifiMode
+          ? "Connecting to Wi-Fi Hub…"
+          : netMode
+            ? "Connecting to PoE Bridge…"
+            : "Waiting for connection…");
 
   let chipsHtml = "";
   let actionBtnHtml = "";
@@ -190,14 +195,16 @@ export function renderUsbConnectionBarHtml(opts: UsbConnectionBarOptions): strin
     if (main.connected) {
       chipsHtml = renderChip(main, true, true);
     } else {
-      const connectText = bleMode ? (pairedBleHub ? "Connect" : "Pair Device") : netMode ? "Connect Bridge" : "Connect USB";
+      const connectText = bleMode ? (pairedBleHub ? "Connect Timer" : "Pair Device") : netMode ? "Connect Timer" : "Connect USB";
       const connectTitle = bleMode
         ? pairedBleHub
           ? `Connect to paired Bluetooth Hub ${pairedBleHub.label} (${pairedBleHub.fp})`
           : "Pair a SlapRF Bluetooth Hub"
-        : netMode
-          ? "Connect to a SlapRF PoE Ethernet Bridge (:5480)"
-          : "Connect a USB device";
+        : wifiMode
+          ? "Connect to a SlapRF Wi-Fi Hub (192.168.4.1)"
+          : netMode
+            ? "Connect to a SlapRF PoE Ethernet Bridge (:5480)"
+            : "Connect a USB device";
       actionBtnHtml = `
         <button
           type="button"

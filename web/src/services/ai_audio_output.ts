@@ -1,3 +1,4 @@
+import { getAndroidBridge, isIosHostApp } from "../core/android_bridge";
 import { resolveBackendUrl } from "./capabilities";
 import { FOLA_PIPER_VOICE_URI, ORUS_PIPER_VOICE_URI, PiperNeuralTts } from "./piper_tts";
 
@@ -183,6 +184,7 @@ export class AiAudioOutputService {
   private activeAbort: AbortController | null = null;
   private activeEnvelope: Float32Array | null = null;
   private offlinePiper: PiperNeuralTts | null = null;
+  private systemSpeechActive = false;
   private deviceListenerAttached = false;
 
   // Streaming sentence-pipeline state
@@ -421,6 +423,21 @@ export class AiAudioOutputService {
         // Ignore offline Piper stop errors
       }
     }
+    if (this.systemSpeechActive) {
+      this.systemSpeechActive = false;
+      try {
+        getAndroidBridge()?.stopSpeech?.();
+      } catch {
+        // Ignore native stop errors
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore browser speechSynthesis cancel errors
+        }
+      }
+    }
     if (this.audioEl) {
       try {
         this.audioEl.pause();
@@ -525,12 +542,20 @@ export class AiAudioOutputService {
     if (signal.aborted) {
       return { text, buf: null, mimeType: "audio/mpeg" };
     }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return { text, buf: null, mimeType: "audio/mpeg" };
+    }
+    const timeoutCtrl = new AbortController();
+    const onParentAbort = () => timeoutCtrl.abort();
+    signal.addEventListener("abort", onParentAbort, { once: true });
+    const timer =
+      typeof window !== "undefined" ? window.setTimeout(() => timeoutCtrl.abort(), 5500) : 0;
     try {
       const res = await fetch(resolveBackendUrl("/v1/ai/tts"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
-        signal,
+        signal: timeoutCtrl.signal,
       });
       if (signal.aborted) {
         return { text, buf: null, mimeType: "audio/mpeg" };
@@ -546,7 +571,10 @@ export class AiAudioOutputService {
         }
       }
     } catch {
-      // Fall back immediately to offline Piper for the rest of this reply
+      // Fall back immediately to offline TTS for the rest of this reply
+    } finally {
+      if (timer) window.clearTimeout(timer);
+      signal.removeEventListener("abort", onParentAbort);
     }
     return { text, buf: null, mimeType: "audio/mpeg" };
   }
@@ -583,7 +611,7 @@ export class AiAudioOutputService {
     }
   }
 
-  public async speak(text: string): Promise<void> {
+  public async speak(text: string, opts?: { offlineOnly?: boolean }): Promise<void> {
     const clean = (text || "").trim();
     if (!clean) return;
 
@@ -595,12 +623,14 @@ export class AiAudioOutputService {
     this.emit();
 
     try {
-      const chunk = await this.fetchTTSChunk(clean, abortCtrl.signal);
-      if (abortCtrl.signal.aborted) return;
+      if (!opts?.offlineOnly) {
+        const chunk = await this.fetchTTSChunk(clean, abortCtrl.signal);
+        if (abortCtrl.signal.aborted) return;
 
-      if (chunk.buf && chunk.buf.byteLength > 0) {
-        await this.playAudioBytes(chunk.buf, chunk.mimeType, abortCtrl.signal);
-        return;
+        if (chunk.buf && chunk.buf.byteLength > 0) {
+          await this.playAudioBytes(chunk.buf, chunk.mimeType, abortCtrl.signal);
+          return;
+        }
       }
 
       await this.playOfflineFallback(clean, abortCtrl.signal);
@@ -819,29 +849,146 @@ export class AiAudioOutputService {
 
   private async playOfflineFallback(text: string, signal: AbortSignal): Promise<void> {
     if (signal.aborted || typeof window === "undefined") return;
+
+    // 1. Prefer an already-cached local Piper neural voice (never trigger a Hugging Face download while offline).
     const ctx = this.ensurePlaybackContext();
-    if (!ctx) {
+    if (ctx) {
+      await this.applySinkToActiveOutputs();
+      if (ctx.state !== "running") {
+        await Promise.race([
+          ctx.resume().catch(() => undefined),
+          new Promise<void>((r) => setTimeout(r, 80)),
+        ]);
+      }
+      if (!signal.aborted && ctx.state === "running") {
+        if (!this.offlinePiper) {
+          this.offlinePiper = new PiperNeuralTts(() => undefined);
+        }
+        const preferredUri = this.resolveDistinctOfflineVoiceUri();
+        const alternateUri = preferredUri === FOLA_PIPER_VOICE_URI ? ORUS_PIPER_VOICE_URI : FOLA_PIPER_VOICE_URI;
+        let cachedUri = "";
+        if (await this.offlinePiper.hasCachedVoiceOffline(preferredUri).catch(() => false)) {
+          cachedUri = preferredUri;
+        } else if (await this.offlinePiper.hasCachedVoiceOffline(alternateUri).catch(() => false)) {
+          cachedUri = alternateUri;
+        }
+        if (cachedUri && !signal.aborted) {
+          try {
+            this.markSpeechPlaybackStarted();
+            await this.offlinePiper.speak(text, cachedUri, 1.04, 0.95, ctx);
+            return;
+          } catch {
+            // Fall through to OS native/system speech synthesis below
+          }
+        }
+      }
+    }
+
+    if (signal.aborted) return;
+
+    // 2. Guaranteed 100% offline OS fallback: native iOS AVSpeechSynthesizer / Android TTS bridge, or browser speechSynthesis.
+    await this.playSystemSpeechFallback(text, signal);
+  }
+
+  private async playSystemSpeechFallback(text: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted || typeof window === "undefined") return;
+
+    const bridge = getAndroidBridge();
+    if (bridge && typeof bridge.speak === "function") {
+      this.systemSpeechActive = true;
       this.markSpeechPlaybackStarted();
+      try {
+        if (isIosHostApp()) {
+          bridge.speak(text, 1.0, 0.95, true, "system");
+        } else {
+          bridge.speak(text, 1.0, 0.95, true);
+        }
+        const startedAt = Date.now();
+        const maxMs = Math.max(8_000, text.length * 160);
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          let timer = 0;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (timer) window.clearTimeout(timer);
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          };
+          const onAbort = () => {
+            try {
+              bridge.stopSpeech?.();
+            } catch {
+              // Ignore
+            }
+            finish();
+          };
+          const poll = () => {
+            if (settled || signal.aborted) {
+              finish();
+              return;
+            }
+            const elapsed = Date.now() - startedAt;
+            if (elapsed >= 220 && (!bridge.isSpeaking?.() || elapsed >= maxMs)) {
+              finish();
+              return;
+            }
+            timer = window.setTimeout(poll, 100);
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+          timer = window.setTimeout(poll, 220);
+        });
+      } finally {
+        this.systemSpeechActive = false;
+      }
       return;
     }
-    await this.applySinkToActiveOutputs();
-    if (ctx.state !== "running") {
-      await Promise.race([
-        ctx.resume().catch(() => undefined),
-        new Promise<void>((r) => setTimeout(r, 50)),
-      ]);
-    }
-    if (ctx.state !== "running") {
+
+    if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+      this.systemSpeechActive = true;
       this.markSpeechPlaybackStarted();
-      return;
-    }
-    if (!this.offlinePiper) {
-      this.offlinePiper = new PiperNeuralTts(() => undefined);
-    }
-    const distinctVoiceUri = this.resolveDistinctOfflineVoiceUri();
-    if (!signal.aborted) {
-      this.markSpeechPlaybackStarted();
-      await this.offlinePiper.speak(text, distinctVoiceUri, 1.04, 0.95, ctx);
+      try {
+        const synth = window.speechSynthesis;
+        if (synth.paused) {
+          synth.resume();
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.02;
+        utterance.volume = 0.95;
+        const maxMs = Math.max(8_000, text.length * 160);
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          let timer = 0;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (timer) window.clearTimeout(timer);
+            signal.removeEventListener("abort", onAbort);
+            utterance.onend = null;
+            utterance.onerror = null;
+            resolve();
+          };
+          const onAbort = () => {
+            try {
+              synth.cancel();
+            } catch {
+              // Ignore
+            }
+            finish();
+          };
+          utterance.onend = finish;
+          utterance.onerror = finish;
+          signal.addEventListener("abort", onAbort, { once: true });
+          timer = window.setTimeout(finish, maxMs);
+          try {
+            synth.speak(utterance);
+          } catch {
+            finish();
+          }
+        });
+      } finally {
+        this.systemSpeechActive = false;
+      }
     }
   }
 }

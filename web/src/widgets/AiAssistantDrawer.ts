@@ -73,6 +73,7 @@ export class AiAssistantDrawer extends Component {
   private dismissedErrorKey = "";
   private lastFeedSig = "";
   private lastMicCutOffState: boolean | null = null;
+  private lastSeenChatKey = "";
 
   // Chat Window dictation-to-textbox state (streams spoken words directly into chatInputEl; only sends on Send)
   private dictatingIntoInput = false;
@@ -773,6 +774,7 @@ export class AiAssistantDrawer extends Component {
         this.sync(this.svc.snapshot);
       } else if (act === "reset") {
         this.dismissedErrorKey = "";
+        this.lastSeenChatKey = "";
         this.dictatingIntoInput = false;
         this.dictationBaseInput = "";
         this.lastSyncedDictationTranscript = "";
@@ -829,6 +831,15 @@ export class AiAssistantDrawer extends Component {
       }
     }
     return null;
+  }
+
+  private currentChatNotificationKey(snap: AIAssistantSnapshot): string {
+    if (snap.voiceError) return `voice:${snap.voiceError}`;
+    const last = this.latestAssistantMessage(snap.messages);
+    if (!last || last.streaming) return "";
+    if (last.error) return `msg:${last.id}:err:${last.error}`;
+    if (last.text) return `msg:${last.id}:ok:${last.text.length}`;
+    return "";
   }
 
   private currentErrorKey(snap: AIAssistantSnapshot): string {
@@ -914,20 +925,23 @@ export class AiAssistantDrawer extends Component {
         this.liveTranscriptTextEl.textContent = "";
       }
 
-      // No "Thinking" bubble and no spoken reply text bubble in orb mode — only surface actual errors
-      const errKey = this.currentErrorKey(snap);
-      const lastAssistant = this.latestAssistantMessage(snap.messages);
-      const errMsg = snap.voiceError || lastAssistant?.error || "";
-      if (errMsg && errKey !== this.dismissedErrorKey && !snap.listening) {
-        this.errorPillEl.hidden = false;
-        this.errorTextEl.textContent = errMsg;
-      } else {
-        this.errorPillEl.hidden = true;
-      }
+      // Never float error pills over the microphone orb; keep errors inside the chat window and
+      // highlight the top-right chat icon in blue when there is an unread reply or error.
+      this.errorPillEl.hidden = true;
+      const notifKey = this.currentChatNotificationKey(snap);
+      const hasUnread = Boolean(notifKey && notifKey !== this.lastSeenChatKey);
+      this.openChatBtnEl.classList.toggle("has-unread", hasUnread);
+      this.openChatBtnEl.title = hasUnread ? "New message — open chat window" : "Open chat window";
+      this.openChatBtnEl.setAttribute(
+        "aria-label",
+        hasUnread ? "Open AI Assistant chat window (new message)" : "Open AI Assistant chat window"
+      );
       return;
     }
 
-    // Chat Window Mode sync
+    // Chat Window Mode sync: mark latest message/error as seen and clear the blue orb badge
+    this.lastSeenChatKey = this.currentChatNotificationKey(snap);
+    this.openChatBtnEl.classList.remove("has-unread");
     this.renderChatFeed(snap);
 
     this.chatMicBtnEl.hidden = !snap.voiceSupported;

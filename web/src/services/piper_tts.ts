@@ -1780,6 +1780,21 @@ export class PiperNeuralTts {
     }
   }
 
+  /**
+   * Returns true if the Piper ONNX voice model is already loaded in memory or cached in OPFS,
+   * so offline callers can use it immediately without attempting a network download.
+   */
+  public async hasCachedVoiceOffline(uri: string): Promise<boolean> {
+    const desc = getPiperVoice(uri);
+    if (this.loadedVoices.has(desc.voiceId) || this.cachedVoices.has(desc.voiceId)) {
+      return true;
+    }
+    return (
+      (await this.hasCachedBlob(`${desc.voiceId}.onnx.json`)) &&
+      (await this.hasCachedBlob(`${desc.voiceId}.onnx`))
+    );
+  }
+
   private async hasCachedBlob(filename: string): Promise<boolean> {
     const mem = this.memoryBlobs.get(filename);
     if (mem && mem.size > 0) {

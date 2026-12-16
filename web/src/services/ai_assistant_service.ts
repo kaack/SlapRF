@@ -320,6 +320,23 @@ const DEFAULT_CONFIG: AIAssistantConfig = {
 
 let nextMsgSeq = 1;
 
+function isOfflineOrNetworkError(rawError: string): boolean {
+  const lower = rawError.toLowerCase();
+  return (
+    lower.includes("failed to fetch") ||
+    lower.includes("network") ||
+    lower.includes("offline") ||
+    lower.includes("connection") ||
+    lower.includes("econnrefused") ||
+    lower.includes("enetunreach") ||
+    lower.includes("no such host") ||
+    lower.includes("no route to host") ||
+    lower.includes("dial tcp") ||
+    lower.includes("lookup ") ||
+    lower.includes("i/o timeout")
+  );
+}
+
 function summarizeSpokenError(rawError: string): string {
   const lower = rawError.toLowerCase();
   if (lower.includes("cancel")) {
@@ -356,6 +373,9 @@ function summarizeSpokenError(rawError: string): string {
   if (lower.includes("404") || lower.includes("not found")) {
     return "That model wasn't found. Try switching models in Settings.";
   }
+  if (isOfflineOrNetworkError(rawError)) {
+    return "I'm having trouble connecting to the AI service. Check your internet connection.";
+  }
   if (
     lower.includes("timeout") ||
     lower.includes("timed out") ||
@@ -364,15 +384,6 @@ function summarizeSpokenError(rawError: string): string {
     lower.includes("502")
   ) {
     return "The request timed out. Please try again.";
-  }
-  if (
-    lower.includes("failed to fetch") ||
-    lower.includes("network") ||
-    lower.includes("offline") ||
-    lower.includes("connection") ||
-    lower.includes("econnrefused")
-  ) {
-    return "I'm having trouble connecting to the AI service.";
   }
   return "Sorry, something went wrong with that request.";
 }
@@ -1272,14 +1283,14 @@ export class AiAssistantService {
     }
   }
 
-  public speakText(text: string): void {
+  public speakText(text: string, opts?: { offlineOnly?: boolean }): void {
     const clean = stripMarkdownForSpeech(text);
     if (!clean) return;
     if (this.replySpeaker) {
       this.replySpeaker(clean);
       return;
     }
-    void this.audioOutput.speak(clean);
+    void this.audioOutput.speak(clean, opts);
   }
 
   public async setAudioSinkId(sinkId: string): Promise<void> {
@@ -1357,7 +1368,7 @@ export class AiAssistantService {
         this.emit();
         if (opts?.viaVoice && this.config.speakReplies && !abortCtrl.signal.aborted) {
           const spoken = summarizeSpokenError(errText);
-          if (spoken) this.speakText(spoken);
+          if (spoken) this.speakText(spoken, { offlineOnly: isOfflineOrNetworkError(errText) });
         }
         if (res.status === 422) {
           void this.refreshNow(true);
@@ -1418,7 +1429,7 @@ export class AiAssistantService {
         if (streamTTS) this.audioOutput.stopSpeaking();
         if (opts?.viaVoice && this.config.speakReplies && !abortCtrl.signal.aborted) {
           const spoken = summarizeSpokenError(assistantMsg.error);
-          if (spoken) this.speakText(spoken);
+          if (spoken) this.speakText(spoken, { offlineOnly: isOfflineOrNetworkError(assistantMsg.error) });
         }
       } else if (streamTTS) {
         this.audioOutput.finishSpeechStream(assistantMsg.text);
@@ -1437,7 +1448,7 @@ export class AiAssistantService {
         assistantMsg.error = err instanceof Error ? err.message : String(err);
         if (opts?.viaVoice && this.config.speakReplies) {
           const spoken = summarizeSpokenError(assistantMsg.error);
-          if (spoken) this.speakText(spoken);
+          if (spoken) this.speakText(spoken, { offlineOnly: isOfflineOrNetworkError(assistantMsg.error) });
         }
       }
       this.emit();

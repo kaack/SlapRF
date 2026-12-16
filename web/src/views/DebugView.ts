@@ -303,7 +303,7 @@ export class DebugView extends Component {
         <section class="settings-section" data-section-anchor="connection">
           <div class="settings-intro">
             <h2>Connection</h2>
-            <p>Inspects the main USB connection by default. Click <strong>Debug another USB</strong> to inspect a second USB device without disconnecting the main one.</p>
+            <p>Inspect your connected timer's link, health, and live 5.8 GHz receiver telemetry.</p>
           </div>
           <div class="debug-status-layout" data-slot="connection"></div>
         </section>
@@ -1272,6 +1272,37 @@ export class DebugView extends Component {
         "spectrum-scan",
         "Spectrum scan &amp; waterfall",
         `<p>Scans 5180-5917 MHz on the Bluetooth Hub to spot rogue VTXs or 5 GHz Wi-Fi interference (Raceband <strong>R3-R6 overlap Wi-Fi UNII-3</strong>, channels 149-165, 5735-5835 MHz).</p><p><strong>Scan once</strong> captures a single sweep. <strong>Stream</strong> scans continuously with live, average, and max-hold traces (pausing the 8-channel stream while active).</p>`
+      );
+    } else if (mode === "slaprf_wifi") {
+      setIntro(
+        "connection",
+        "Wi-Fi Hub",
+        `<p>Connect to a SlapRF Wi-Fi Hub over 2.4 GHz Wi-Fi to inspect its link, sweep timing, and live 5.8 GHz receiver telemetry.</p>`
+      );
+      setIntro(
+        "self-test",
+        "Self-test",
+        `<p>Runs a 10-second end-to-end check over Wi-Fi: console, identity, 5.8 GHz receiver, sweep timing, memory, last restart, course link, and engine feed. Copy the report when troubleshooting.</p>`
+      );
+      setIntro(
+        "status-health",
+        "Status &amp; health",
+        `<p>Identity, Wi-Fi Hub link, uptime, last restart reason, free memory, sweep timing, and 5.8 GHz boot check. Updates every 2 seconds with a 5-minute trend.</p>`
+      );
+      setIntro(
+        "monitored-channels",
+        "Monitored channels",
+        `<p>The 8 pilot channels scanned each sweep by the Wi-Fi Hub. Click a channel to toggle it on or off (fewer active channels sweep faster). Click <strong>Stream</strong> for live 5.8 GHz signal bars.</p>`
+      );
+      setIntro(
+        "signal-noise",
+        "Signal over time &amp; channel noise",
+        `<p>Click <strong>Stream</strong> to plot live sweeps over Wi-Fi, crossing peaks, 5 GHz Wi-Fi bursts, noise floors, and pilot thresholds.</p><p>The table below shows mean, spread, max, floor, hits/s, and how often noise reaches a pilot's enter threshold ("would trigger": anything above 0% with no drone flying risks false passes).</p>`
+      );
+      setIntro(
+        "spectrum-scan",
+        "Spectrum scan &amp; waterfall",
+        `<p>Scans 5180-5917 MHz on the Wi-Fi Hub to spot rogue VTXs or 5 GHz Wi-Fi interference (Raceband <strong>R3-R6 overlap Wi-Fi UNII-3</strong>, channels 149-165, 5735-5835 MHz).</p><p><strong>Scan once</strong> captures a single sweep. <strong>Stream</strong> scans continuously with live, average, and max-hold traces (pausing the 8-channel stream while active).</p>`
       );
     } else if (isSlapNet) {
       setIntro(
@@ -5120,12 +5151,14 @@ export class DebugView extends Component {
     }
 
     const isBleMode = this.hwMode() === "slaprf_ble";
-    const isNetMode = this.hwMode() === "slaprf_net" || this.hwMode() === "slaprf_wifi";
+    const isWifiMode = this.hwMode() === "slaprf_wifi";
+    const isNetMode = this.hwMode() === "slaprf_net" || isWifiMode;
     patchUsbConnectionBar(host, {
       activeConsole: this.console,
       showAllPorts: isBleMode || isNetMode ? false : this.showAllPorts,
       bluetoothMode: isBleMode,
       networkMode: isNetMode,
+      wifiMode: isWifiMode,
       allowSwap: true,
       busyText: this.busy,
       error: this.error,

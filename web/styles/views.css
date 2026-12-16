@@ -3701,6 +3701,19 @@ html[data-theme="light"] .ai-orb-core-btn {
   background: var(--surface-3);
   color: var(--text);
 }
+.ai-orb-sat-btn.has-unread {
+  opacity: 1;
+  transform: scale(1);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.ai-orb-sat-btn.has-unread:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  filter: brightness(1.08);
+}
 @media (hover: none) {
   .ai-orb-sat-btn {
     opacity: 0.92;
