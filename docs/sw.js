@@ -28,55 +28,75 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "8cf089519bfcc2d9"
+    "rev": "715432ad0139e2f4"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "29eb334bef1232b0"
+    "rev": "b966e319d485b088"
   },
   {
     "url": "firmware/slaprf-s3-eth-poe-bridge.bin",
-    "rev": "75627e57131e775b"
+    "rev": "3590e0a0a7a0108f"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "63367e8064712a46"
+    "rev": "7d6d4cea992b1c69"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "2796992ade490651"
+    "rev": "b0f62234c2852a3a"
+  },
+  {
+    "url": "firmware/slaprf-waveshare-c5-mini-kit-wifi.bin",
+    "rev": "ffae0d75ffa7af09"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "cc2ecc32f4a4ec4f"
+    "rev": "11a55571c663219e"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "5b743e4db4e9ec52"
+    "rev": "2f46ec9421cb7de9"
+  },
+  {
+    "url": "firmware/slaprf-waveshare-c5-pico-wifi.bin",
+    "rev": "dde61f35e382db21"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "c4b8d9bf7128b45e"
+    "rev": "78d9631def8d505e"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "2b19550da8c00707"
+    "rev": "b47109e8053e5235"
+  },
+  {
+    "url": "firmware/slaprf-waveshare-c5-wifi6-kit-wifi.bin",
+    "rev": "70b32af1338b26ca"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "44ba998a8878fdd1"
+    "rev": "58f7b29c52962ec3"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "c60e14ba6a4a345d"
+    "rev": "34df8607752930c8"
+  },
+  {
+    "url": "firmware/slaprf-waveshare-c5-zero-wifi.bin",
+    "rev": "b4c5511b66229803"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "454f774332d3c255"
+    "rev": "86aac2dba4e6fa16"
+  },
+  {
+    "url": "firmware/slaprf-xiao-c5-wifi.bin",
+    "rev": "e3b1cb85e88046c3"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "d8a7ab742c16e65a"
+    "rev": "5884ae450c29a390"
   },
   {
     "url": "icons/icon.svg",
@@ -112,7 +132,7 @@ const PRECACHE = [
   },
   {
     "url": "styles/layout.css",
-    "rev": "5ace88ad84f6b0c2"
+    "rev": "2ee194c1e0a966ed"
   },
   {
     "url": "styles/tokens.css",
@@ -120,18 +140,18 @@ const PRECACHE = [
   },
   {
     "url": "styles/views.css",
-    "rev": "b9b309017de05dc0"
+    "rev": "3bcd79b25607f797"
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "46770a2e1b90f77a"
+    "rev": "c8403ba68c712d49"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "2844a1645d333eca";
+const VERSION = "30060beb50805934";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
