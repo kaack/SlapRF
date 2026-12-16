@@ -320,6 +320,63 @@ const DEFAULT_CONFIG: AIAssistantConfig = {
 
 let nextMsgSeq = 1;
 
+function summarizeSpokenError(rawError: string): string {
+  const lower = rawError.toLowerCase();
+  if (lower.includes("cancel")) {
+    return "";
+  }
+  if (
+    lower.includes("503") ||
+    lower.includes("529") ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("unavailable")
+  ) {
+    return "I'm having trouble connecting. The model is busy right now.";
+  }
+  if (
+    lower.includes("429") ||
+    lower.includes("rate limit") ||
+    lower.includes("quota") ||
+    lower.includes("resource_exhausted")
+  ) {
+    return "I hit a rate limit. Please try again in a moment.";
+  }
+  if (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("api key") ||
+    lower.includes("unauthorized") ||
+    lower.includes("authentication") ||
+    lower.includes("invalid_api_key") ||
+    lower.includes("permission")
+  ) {
+    return "I got an authentication error. Check your API key in Settings.";
+  }
+  if (lower.includes("404") || lower.includes("not found")) {
+    return "That model wasn't found. Try switching models in Settings.";
+  }
+  if (
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("deadline") ||
+    lower.includes("504") ||
+    lower.includes("502")
+  ) {
+    return "The request timed out. Please try again.";
+  }
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("network") ||
+    lower.includes("offline") ||
+    lower.includes("connection") ||
+    lower.includes("econnrefused")
+  ) {
+    return "I'm having trouble connecting to the AI service.";
+  }
+  return "Sorry, something went wrong with that request.";
+}
+
 export class AiAssistantService {
   public readonly audioOutput: AiAudioOutputService;
   private serverSupported = false;
@@ -1298,6 +1355,10 @@ export class AiAssistantService {
         assistantMsg.error = errText;
         assistantMsg.streaming = false;
         this.emit();
+        if (opts?.viaVoice && this.config.speakReplies && !abortCtrl.signal.aborted) {
+          const spoken = summarizeSpokenError(errText);
+          if (spoken) this.speakText(spoken);
+        }
         if (res.status === 422) {
           void this.refreshNow(true);
         }
@@ -1309,6 +1370,10 @@ export class AiAssistantService {
         assistantMsg.error = "Empty response stream from server.";
         assistantMsg.streaming = false;
         this.emit();
+        if (opts?.viaVoice && this.config.speakReplies && !abortCtrl.signal.aborted) {
+          const spoken = summarizeSpokenError(assistantMsg.error);
+          if (spoken) this.speakText(spoken);
+        }
         return;
       }
 
@@ -1351,6 +1416,10 @@ export class AiAssistantService {
 
       if (assistantMsg.error) {
         if (streamTTS) this.audioOutput.stopSpeaking();
+        if (opts?.viaVoice && this.config.speakReplies && !abortCtrl.signal.aborted) {
+          const spoken = summarizeSpokenError(assistantMsg.error);
+          if (spoken) this.speakText(spoken);
+        }
       } else if (streamTTS) {
         this.audioOutput.finishSpeechStream(assistantMsg.text);
       } else if (opts?.viaVoice && this.config.speakReplies && assistantMsg.text && this.replySpeaker) {
@@ -1366,6 +1435,10 @@ export class AiAssistantService {
       } else {
         assistantMsg.streaming = false;
         assistantMsg.error = err instanceof Error ? err.message : String(err);
+        if (opts?.viaVoice && this.config.speakReplies) {
+          const spoken = summarizeSpokenError(assistantMsg.error);
+          if (spoken) this.speakText(spoken);
+        }
       }
       this.emit();
     } finally {
