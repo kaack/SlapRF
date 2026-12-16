@@ -17476,6 +17476,15 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rc-pilot-pref-ch-select {
+  margin-left: 4px;
+  flex: 0 0 auto;
+}
+@media (max-width: 640px) {
+  .rc-pilot-pref-ch-select {
+    display: none;
+  }
+}
 .rc-pilot-row-right {
   display: inline-flex;
   align-items: center;

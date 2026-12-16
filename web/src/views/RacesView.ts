@@ -4,6 +4,7 @@ import { icons } from "../core/icons";
 import { fitScheduleLineups, scanTableScrollIndicators } from "../core/table_scroll";
 import { adaptColorForTheme } from "../core/theme";
 import {
+  BAND_RACEBAND,
   decodeBandChannel,
   encodeBandChannel,
   formatBandChannelShort,
@@ -11,6 +12,7 @@ import {
   formatEncodedChannelShort,
   formatSeatVoiceChannel,
   isValidEncodedSeatChannel,
+  renderMultiBandSelectOptionsHtml,
 } from "../core/vtx_channels";
 import {
   buildRacesHash,
@@ -6196,6 +6198,22 @@ export class RacesView extends Component {
     if (!t) return;
 
     if (t instanceof HTMLSelectElement) {
+      if (t.hasAttribute("data-race-pilot-pref-channel")) {
+        const slotIndex = Number(t.dataset.racePilotPrefChannel);
+        const rawVal = Number(t.value);
+        if (!slotIndex || !Number.isFinite(rawVal)) return;
+        const gp = this.store.pilots.find((p) => p.slotIndex === slotIndex);
+        if (!gp) return;
+        const dec = decodeBandChannel(rawVal);
+        const band = dec ? dec.band : BAND_RACEBAND;
+        const channel = dec ? dec.channel : 0;
+        const frequencyMhz = dec ? dec.frequencyMhz : 0;
+        this.errorMsg = "";
+        void this.api
+          .updatePilotSlot({ ...gp, band, channel, frequencyMhz })
+          .catch((err) => this.reportErr(err));
+        return;
+      }
       if (t.hasAttribute("data-review-heat-select")) {
         const hid = t.value;
         if (hid && this.reviewSelectedHeatId !== hid) {
@@ -9345,6 +9363,7 @@ export class RacesView extends Component {
       }
     }
     const canModifyRoster = race.lifecycle !== "completed" && race.lifecycle !== "scrapped";
+    const globalPilotBySlot = new Map(this.store.pilots.map((gp) => [gp.slotIndex, gp]));
 
     const trimmedQuery = this.pilotsSearchQuery.trim();
     const walkupExactLower = trimmedQuery.toLowerCase();
@@ -9425,6 +9444,26 @@ export class RacesView extends Component {
                     : `<span class="bkt-pilot-unchecked-lbl" title="${esc(lateBlocked ? lateCheckInReason : "")}">${lateBlocked ? "Closed" : "Free"}</span>`
                   : `<span class="race-state-pill ${isActive ? "is-done" : isAway ? "is-warn" : isDq || isDnc ? "is-bad" : "is-ready"}">${!pilot.checkedIn ? "Free" : isActive ? "Racing" : isAway ? "AWY" : isDq ? "DQ" : "DNC"}</span>`;
 
+                const gp = globalPilotBySlot.get(pilot.slotIndex);
+                const prefChHtml =
+                  mode === "pilots"
+                    ? `<select
+                        class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
+                        data-race-pilot-pref-channel="${pilot.slotIndex}"
+                        aria-label="Preferred channel for ${esc(pilot.callsign)}"
+                        title="Preferred VTX channel for ${esc(pilot.callsign)} (respected when seeding heats)"
+                        ${!canModifyRoster ? "disabled" : ""}
+                      >
+                        ${renderMultiBandSelectOptionsHtml({
+                          selectedBand: gp?.band ?? BAND_RACEBAND,
+                          selectedChannel: gp?.channel ?? 0,
+                          includeUnassigned: true,
+                          unassignedLabel: "No ch",
+                          compact: true,
+                        })}
+                      </select>`
+                    : "";
+
                 return `
                   <div
                     class="rc-pilot-row ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
@@ -9435,6 +9474,7 @@ export class RacesView extends Component {
                       ${checkInSwitch}
                       <span class="dot" style="--c:${adaptColorForTheme(pilot.color)}"></span>
                       <strong class="rc-pilot-name">${esc(pilot.callsign)}</strong>
+                      ${prefChHtml}
                     </div>
                     <div class="rc-pilot-row-right">
                       ${seatActionHtml}
