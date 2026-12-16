@@ -27678,11 +27678,49 @@ html[data-theme="light"] .mre-bottom-sheet {
   padding: 2px 0;
 }
 
+.pilot-dir-mobile-drawer-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 6px 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  touch-action: none;
+  flex-shrink: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pilot-dir-mobile-drawer-grip,
 .mre-sheet-head .pilot-dir-mobile-drawer-grip {
+  display: block;
   width: 38px;
   height: 4px;
   border-radius: 999px;
   background: var(--border-strong);
+}
+.pilot-dir-mobile-drawer-handle:hover .pilot-dir-mobile-drawer-grip {
+  background: var(--text-2);
+}
+.dir-mobile-drawer-top-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding-top: 6px;
+  flex-shrink: 0;
+}
+.dir-mobile-drawer-top-status {
+  position: absolute;
+  right: 0;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
 }
 
 .mre-sheet-title-row {
