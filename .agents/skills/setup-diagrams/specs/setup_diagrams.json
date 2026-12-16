@@ -189,14 +189,8 @@
           "id": "router",
           "x": 0.505,
           "y": 0.215,
-          "title": "2.4 GHz",
-          "titleLine2": "WI-FI ROUTER"
-        },
-        {
-          "id": "link",
-          "x": 0.638,
-          "y": 0.518,
-          "title": "2.4 GHz WI-FI"
+          "title": "WI-FI ROUTER",
+          "subtitle": "(2.4 GHz)"
         },
         {
           "id": "vtx",
@@ -217,37 +211,38 @@
       ],
       "wifiArcs": [
         {
-          "x": 0.468,
-          "y": 0.352,
+          "x": 0.4705,
+          "y": 0.361,
           "angleDeg": -132,
           "spanDeg": 58,
           "count": 2,
-          "r0": 9,
-          "rStep": 7
+          "r0": 9.5,
+          "rStep": 6.5
         },
         {
-          "x": 0.514,
-          "y": 0.376,
-          "angleDeg": -42,
+          "x": 0.511,
+          "y": 0.388,
+          "angleDeg": -48,
           "spanDeg": 58,
           "count": 2,
-          "r0": 9,
-          "rStep": 7
+          "r0": 9.5,
+          "rStep": 6.5
         }
       ],
       "arrows": [
         {
           "fromCallout": "router",
           "fromSide": "bottom",
-          "fromOffset": 2,
+          "fromOffset": -2,
           "to": [0.490, 0.424],
-          "bend": -14
+          "bend": -13
         },
         {
-          "from": [0.528, 0.455],
-          "to": [0.750, 0.622],
-          "bend": -38,
-          "twoWay": true
+          "from": [0.530, 0.456],
+          "to": [0.742, 0.614],
+          "bend": -34,
+          "twoWay": true,
+          "midWidth": 18.0
         },
         {
           "from": [0.848, 0.194],

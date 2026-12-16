@@ -7233,7 +7233,7 @@ html.dark .doc-radio-mode-tab.is-active {
 
 .doc-radio-grid {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 140px minmax(0, 1fr);
   column-gap: 1rem;
   row-gap: 0.65rem;
   align-items: stretch;
@@ -7290,6 +7290,7 @@ html.dark .doc-radio-mode-tab.is-active {
   font-weight: 500;
   color: var(--doc-text-muted);
   margin-top: 3px;
+  white-space: nowrap;
 }
 
 .doc-radio-track-host {
@@ -7490,8 +7491,11 @@ html.dark .doc-radio-seg.is-hovered .doc-radio-seg-pill.is-app {
     padding: 0.9rem 0.85rem 1.05rem;
   }
   .doc-radio-grid {
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 118px minmax(0, 1fr);
     column-gap: 0.55rem;
+  }
+  .doc-radio-mode-rate {
+    font-size: 0.65rem;
   }
   .doc-radio-seg-title {
     font-size: 0.68rem;
