@@ -3706,15 +3706,19 @@ html[data-theme="light"] .ai-orb-core-btn {
 .ai-orb-sat-btn.has-unread {
   opacity: 1;
   transform: scale(1);
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  color: #3b82f6;
+}
+.ai-orb-sat-btn.has-unread svg path {
+  fill: #3b82f6;
+  stroke: #3b82f6;
 }
 .ai-orb-sat-btn.has-unread:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-  filter: brightness(1.08);
+  background: var(--surface-3);
+  color: #60a5fa;
+}
+.ai-orb-sat-btn.has-unread:hover svg path {
+  fill: #60a5fa;
+  stroke: #60a5fa;
 }
 @media (hover: none) {
   .ai-orb-sat-btn {
