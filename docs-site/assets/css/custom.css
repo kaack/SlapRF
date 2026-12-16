@@ -7680,19 +7680,24 @@ html.dark .doc-sweep-play-btn.is-playing {
 .doc-sweep-canvas {
   display: block;
   width: 100%;
-  height: 540px;
+  height: 720px;
   cursor: pointer;
   touch-action: pan-y;
 }
 
 .doc-sweep-heat-bar {
   display: inline-block;
-  width: 38px;
+  width: 40px;
   height: 9px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #0b132b 0%, #1d4ed8 28%, #06b6d4 52%, #10b981 72%, #facc15 90%, #fef08a 100%);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: linear-gradient(90deg, #eef2f7 0%, #93c5fd 28%, #2563eb 55%, #7c3aed 82%, #c2410c 100%);
+  border: 1px solid rgba(148, 163, 184, 0.45);
   flex-shrink: 0;
+}
+
+html.dark .doc-sweep-heat-bar {
+  background: linear-gradient(90deg, #0b0c0f 0%, #172554 28%, #0891b2 55%, #d4ff3a 82%, #ffffff 100%);
+  border-color: rgba(148, 163, 184, 0.35);
 }
 
 .doc-sweep-stats {
