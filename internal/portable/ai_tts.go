@@ -103,6 +103,9 @@ var (
 
 	edgeWarmOnceMu  sync.Mutex
 	edgeTLSWarmedAt time.Time
+	// Serialize Edge TTS WebSocket requests so parallel sentence prefetches never
+	// collide or get dropped/throttled by Microsoft's endpoint on mobile networks.
+	edgeSynthSem = make(chan struct{}, 1)
 
 	edgeWSHTTPClient = &http.Client{
 		Transport: &http.Transport{
@@ -528,7 +531,13 @@ func synthesizeEdgeWebSocketMP3(ctx context.Context, text, voice string) ([]byte
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	select {
+	case edgeSynthSem <- struct{}{}:
+		defer func() { <-edgeSynthSem }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	conn, err := dialEdgeWebSocket(dialCtx)
 	if err != nil {
