@@ -199,7 +199,6 @@ export class DiagnosticsSettings extends Component {
   }
 
   private render(): void {
-    const isServer = capabilitiesSnapshot().portable;
     const curLvl = (this.backendLog?.level || "info").toLowerCase();
     this.el.innerHTML = `
       <div class="card">
@@ -223,11 +222,6 @@ export class DiagnosticsSettings extends Component {
         <div class="option-row diag-option-row">
           <div>
             <div class="option-title">Log file</div>
-            <div class="option-sub">${
-              isServer
-                ? `User actions, laps, crossings, and hardware link events are written to <span class="mono">slaprf.log</span> (simulated events tagged <span class="mono">[SIM]</span>).`
-                : `User actions, laps, crossings, and simulated hardware events are recorded in an in-memory buffer.`
-            }</div>
           </div>
           <div class="option-actions diag-file-actions">
             <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
