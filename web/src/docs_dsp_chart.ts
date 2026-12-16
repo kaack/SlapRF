@@ -15,8 +15,12 @@ function mountDocsDspCharts(): void {
   radioHosts.forEach((host) => {
     if (host.dataset.mounted === "1") return;
     host.dataset.mounted = "1";
+    const rawMode = (host.dataset.chartMode || "").trim();
+    const fixedMode =
+      rawMode === "usb" || rawMode === "wifi" || rawMode === "ble" ? rawMode : undefined;
     new RadioScheduleChart(host, {
       title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Cycle",
+      fixedMode,
     });
   });
 

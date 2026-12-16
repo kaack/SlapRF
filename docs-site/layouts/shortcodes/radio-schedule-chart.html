@@ -1,6 +1,8 @@
-{{- $title := .Get "title" | default "One Radio Taking Turns: 20 ms Cycle" -}}
+{{- $title := .Get "title" | default "20 ms Radio Cycle" -}}
+{{- $mode := .Get "mode" | default "" -}}
 <div
   class="doc-dsp-chart doc-radio-chart not-prose"
   data-slaprf-radio-chart="1"
   data-chart-title="{{ $title }}"
+  data-chart-mode="{{ $mode }}"
 ></div>

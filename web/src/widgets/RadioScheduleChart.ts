@@ -142,8 +142,11 @@ function badgeToneForKind(kind: RadioPhaseKind): string {
   return "";
 }
 
+export type RadioSingleMode = "usb" | "wifi" | "ble";
+
 export interface RadioScheduleChartOptions {
   title?: string;
+  fixedMode?: RadioSingleMode;
 }
 
 export class RadioScheduleChart {
@@ -160,13 +163,31 @@ export class RadioScheduleChart {
   private readonly bleStatEl: HTMLElement;
   private readonly bleBadgeEl: HTMLElement;
   private readonly bleDescEl: HTMLElement;
+  private readonly fixedMode: RadioSingleMode | null;
   private laneFilter: RadioLaneFilter = "all";
   private hoverMs: number | null = null;
 
   constructor(host: HTMLElement, opts: RadioScheduleChartOptions = {}) {
     this.host = host;
     this.host.classList.add("doc-dsp-chart", "doc-radio-chart", "not-prose");
+    this.fixedMode = opts.fixedMode || null;
+    if (this.fixedMode) {
+      this.laneFilter = this.fixedMode;
+      this.host.classList.add("is-fixed-mode");
+    }
     const title = opts.title || "One Radio Taking Turns: 20 ms Cycle";
+    const modeTabsHtml = this.fixedMode
+      ? ""
+      : `<div class="doc-radio-mode-tabs" role="group" aria-label="Connection mode view">
+            <button type="button" class="doc-radio-mode-tab is-active" data-radio-mode="all" aria-pressed="true">All</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="usb" aria-pressed="false">USB</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="wifi" aria-pressed="false">Wi-Fi</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="ble" aria-pressed="false">Bluetooth</button>
+          </div>`;
+    const appLegendHtml =
+      this.fixedMode === "usb"
+        ? ""
+        : `<span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>2.4 GHz App</span></span>`;
 
     this.host.innerHTML = `
       <div class="doc-dsp-card">
@@ -183,16 +204,11 @@ export class RadioScheduleChart {
           <div class="doc-dsp-readout doc-radio-readout" data-radio-readout>Hover timeline to inspect</div>
         </div>
         <div class="doc-dsp-toolbar doc-radio-toolbar">
-          <div class="doc-radio-mode-tabs" role="group" aria-label="Connection mode view">
-            <button type="button" class="doc-radio-mode-tab is-active" data-radio-mode="all" aria-pressed="true">All</button>
-            <button type="button" class="doc-radio-mode-tab" data-radio-mode="usb" aria-pressed="false">USB</button>
-            <button type="button" class="doc-radio-mode-tab" data-radio-mode="wifi" aria-pressed="false">Wi-Fi</button>
-            <button type="button" class="doc-radio-mode-tab" data-radio-mode="ble" aria-pressed="false">Bluetooth</button>
-          </div>
+          ${modeTabsHtml}
           <div class="doc-radio-legend" aria-label="Radio activity legend">
             <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-zp"></span><span>5.8 GHz Sensing</span></span>
             <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-med"></span><span>2.4 GHz Spokes</span></span>
-            <span class="doc-radio-legend-item"><span class="doc-dsp-swatch is-slap"></span><span>2.4 GHz App</span></span>
+            ${appLegendHtml}
           </div>
         </div>
         <div class="doc-radio-stage">

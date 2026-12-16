@@ -121,4 +121,19 @@ describe("RadioScheduleChart", () => {
       host.remove();
     }
   });
+
+  it("renders a clean single-lane chart without internal mode tabs when fixedMode is set", () => {
+    const host = document.createElement("div");
+    host.style.width = "760px";
+    document.body.appendChild(host);
+    try {
+      new RadioScheduleChart(host, { fixedMode: "wifi", title: "Wi-Fi Mode: 20 ms Radio Cycle" });
+      expect(host.querySelectorAll("[data-radio-mode]").length).toBe(0);
+      expect(host.querySelector<HTMLElement>('[data-radio-lane="wifi"]')!.hidden).toBe(false);
+      expect(host.querySelector<HTMLElement>('[data-radio-lane="usb"]')!.hidden).toBe(true);
+      expect(host.querySelector<HTMLElement>('[data-radio-lane="ble"]')!.hidden).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
 });

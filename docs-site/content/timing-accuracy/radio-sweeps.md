@@ -8,14 +8,31 @@ Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and
 
 ## How the Radio Splits Each `20 ms` Cycle
 
-Hover across the `20 ms` timeline below or filter by connection mode (`USB`, `Wi-Fi`, or `Bluetooth`) to compare how each Hub schedules `5.8 GHz` sensing against `2.4 GHz` wireless links:
+Select your connection mode below to see how the Hub timer divides each `20 ms` cycle between `5.8 GHz` drone sweeps and `2.4 GHz` links:
 
-{{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
+{{< tabs >}}
+  {{< tab name="Bluetooth Mode" >}}
+  {{< radio-schedule-chart mode="ble" title="Bluetooth Mode: 20 ms Radio Cycle" >}}
 
-- **USB & PoE (`100 Hz`)**: App data travels over the USB-C or Ethernet cable (`0 ms` of radio time). The Hub still switches to `2.4 GHz` during the `3 ms` Spoke window (and `17 to 20 ms` join window) to sync and receive wireless Spoke split gates, leaving two `7 ms` `5.8 GHz` sweeps per `20 ms` (`100` sweeps per second).
-- **Wi-Fi (`100 Hz`)**: Tucks its `2 ms` Wi-Fi burst to the app into that second `17 to 20 ms` gap without touching either `7 ms` `5.8 GHz` sweep, matching USB's full `100` sweeps per second wirelessly.
-- **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time for **one** `7 ms` `5.8 GHz` sweep in each `20 ms` cycle (`50` sweeps per second), while wireless Spokes at split gates still run two sweeps per `20 ms` (`100 Hz`).
-- **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
+  - **`0.0 to 7.0 ms` (`5.8 GHz` Sensing)**: Shuts off the `2.4 GHz` transmitter and sweeps active pilot channels on `5.8 GHz` (`50` sweeps/s).
+  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
+  - **`10.0 to 20.0 ms` (`2.4 GHz` Bluetooth & Guard)**: Listens on `2.4 GHz` for `8.5 ms` for Bluetooth LE polls, leaving `1.5 ms` for Spoke joins and retuning.
+  {{< /tab >}}
+  {{< tab name="Wi-Fi Mode" >}}
+  {{< radio-schedule-chart mode="wifi" title="Wi-Fi Mode: 20 ms Radio Cycle" >}}
+
+  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and packs both into one `20 ms` UDP packet.
+  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
+  - **`17.0 to 20.0 ms` (`2.4 GHz` Wi-Fi & Guard)**: Sends a `2.0 ms` Wi-Fi burst to the app (Hotspot or Network), leaving `1.0 ms` for Spoke joins and retuning.
+  {{< /tab >}}
+  {{< tab name="USB Mode" >}}
+  {{< radio-schedule-chart mode="usb" title="USB & PoE Mode: 20 ms Radio Cycle" >}}
+
+  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and streams over USB-C or PoE (`0 ms` airtime).
+  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
+  - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED identify commands.
+  {{< /tab >}}
+{{< /tabs >}}
 
 ## Spoke Time-Division (TDMA)
 
