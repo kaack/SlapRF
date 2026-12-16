@@ -227,6 +227,76 @@ article main > div + .content {
   margin-bottom: 0.35rem !important;
 }
 
+/* Section Spotlight Overlay (border around whole section + dimmed rest of page) */
+.doc-section-spotlight-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 45;
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.doc-section-spotlight-layer.is-visible {
+  opacity: 1;
+}
+
+.doc-section-spotlight-box {
+  position: absolute;
+  border-radius: 12px;
+  border: 1.75px solid var(--doc-accent);
+  box-shadow:
+    0 0 0 9999px rgba(15, 23, 42, 0.42),
+    0 0 0 4px var(--doc-accent-soft);
+  pointer-events: none;
+}
+
+html.dark .doc-section-spotlight-box {
+  box-shadow:
+    0 0 0 9999px rgba(0, 0, 0, 0.62),
+    0 0 0 4px var(--doc-accent-soft);
+}
+
+/* Heading permalink (#) hover & one-click clipboard feedback */
+.content .subheading-anchor:hover::after {
+  color: var(--doc-accent) !important;
+}
+
+@media (hover: none) {
+  .content .subheading-anchor {
+    opacity: 0.55;
+  }
+}
+
+.content .subheading-anchor.is-copied {
+  opacity: 1 !important;
+}
+
+.content .subheading-anchor.is-copied::after {
+  content: "✓ Copied" !important;
+  display: inline-flex;
+  align-items: center;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  padding: 0.16rem 0.5rem !important;
+  margin-left: 0.25rem;
+  border-radius: 999px;
+  background: var(--doc-accent-soft);
+  color: var(--doc-accent) !important;
+  border: 1px solid color-mix(in srgb, var(--doc-accent) 35%, transparent);
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-section-spotlight-layer {
+    transition-duration: 0.12s;
+  }
+}
+
 .content p,
 .content li {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
