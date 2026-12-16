@@ -1,4 +1,5 @@
 import {
+  copyTextToClipboard,
   downloadTextFile,
   getAndroidLanStatus,
   isAndroidHostApp,
@@ -263,6 +264,26 @@ export class DataSourceCard extends Component {
 
   private handleClick = (e: Event): void => {
     const target = e.target as Element | null;
+    const copyDbBtn = target?.closest<HTMLButtonElement>('[data-action="copy-db-path"]');
+    if (copyDbBtn) {
+      const pathText =
+        this.el.querySelector<HTMLElement>("[data-ds-db-path]")?.textContent?.trim() ||
+        cachedBackendStorageStatus?.dbPath ||
+        "";
+      if (pathText) {
+        void copyTextToClipboard(pathText).then((ok) => {
+          if (!ok) return;
+          copyDbBtn.classList.add("is-copied");
+          copyDbBtn.innerHTML = icons.check(13);
+          window.setTimeout(() => {
+            if (!copyDbBtn.isConnected) return;
+            copyDbBtn.classList.remove("is-copied");
+            copyDbBtn.innerHTML = icons.copy(13);
+          }, 1500);
+        });
+      }
+      return;
+    }
     const speedBtn = target?.closest<HTMLButtonElement>("[data-sim-speed]");
     if (speedBtn && !speedBtn.disabled) {
       const mult = Number(speedBtn.dataset.simSpeed);
@@ -670,7 +691,7 @@ export class DataSourceCard extends Component {
         </div>
         <div class="mobile-card-body">
           <dl class="ds-server-meta">
-            <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono" data-ds-db-path>${esc(dbPathLabel)}</dd></div>
+            <div class="ds-server-meta-row"><dt>Database</dt><dd class="mono ds-copyable-path"><span data-ds-db-path>${esc(dbPathLabel)}</span><button type="button" class="inline-copy-path-btn" data-action="copy-db-path" title="Copy database path" aria-label="Copy database path">${icons.copy(13)}</button></dd></div>
             <div class="ds-server-meta-row"><dt>Version</dt><dd class="mono">${esc(versionLabel)}</dd></div>
           </dl>
         </div>

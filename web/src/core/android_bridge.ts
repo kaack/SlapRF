@@ -269,3 +269,40 @@ export function downloadTextFile(filename: string, mimeType: string, content: st
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Copies plain text to the system clipboard using the async Clipboard API when available,
+ * falling back to a temporary hidden textarea + `document.execCommand("copy")` for
+ * non-HTTPS origins and mobile WebViews.
+ */
+export function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return Promise.resolve(false);
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => fallbackExecCopyText(text));
+  }
+  return Promise.resolve(fallbackExecCopyText(text));
+}
+
+function fallbackExecCopyText(text: string): boolean {
+  if (typeof document === "undefined") return false;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  ta.style.pointerEvents = "none";
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}

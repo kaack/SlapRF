@@ -1,6 +1,7 @@
-import { downloadTextFile } from "../core/android_bridge";
+import { copyTextToClipboard, downloadTextFile } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
+import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import {
   capabilitiesSnapshot,
@@ -126,6 +127,10 @@ export class DiagnosticsSettings extends Component {
         ? lg.logPath
         : `In-memory (${lg.lineCount}${lg.maxLines ? ` / ${lg.maxLines}` : ""} lines)`;
     host.textContent = locationVal;
+    const copyBtn = this.el.querySelector<HTMLButtonElement>('[data-action="copy-log-path"]');
+    if (copyBtn) {
+      copyBtn.hidden = !(isServer || Boolean(lg?.logPath));
+    }
     const clearBtn = this.el.querySelector<HTMLButtonElement>('[data-action="clear-log"]');
     if (clearBtn) {
       clearBtn.textContent =
@@ -146,6 +151,25 @@ export class DiagnosticsSettings extends Component {
     const btn = target.closest<HTMLButtonElement>("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
+    if (action === "copy-log-path") {
+      const pathText =
+        this.backendLog?.logPath ||
+        this.el.querySelector<HTMLElement>("[data-log-status]")?.textContent?.trim() ||
+        "";
+      if (pathText) {
+        void copyTextToClipboard(pathText).then((ok) => {
+          if (!ok) return;
+          btn.classList.add("is-copied");
+          btn.innerHTML = icons.check(13);
+          window.setTimeout(() => {
+            if (!btn.isConnected) return;
+            btn.classList.remove("is-copied");
+            btn.innerHTML = icons.copy(13);
+          }, 1500);
+        });
+      }
+      return;
+    }
     if (action === "download-log") {
       void this.handleDownloadLog();
       return;
@@ -218,7 +242,17 @@ export class DiagnosticsSettings extends Component {
         <div class="option-row diag-option-row">
           <div>
             <div class="option-title">Log file</div>
-            <div class="option-sub mono diag-log-path" data-log-status></div>
+            <div class="option-sub mono diag-log-path ds-copyable-path">
+              <span data-log-status></span>
+              <button
+                type="button"
+                class="inline-copy-path-btn"
+                data-action="copy-log-path"
+                title="Copy log file path"
+                aria-label="Copy log file path"
+                hidden
+              >${icons.copy(13)}</button>
+            </div>
           </div>
           <div class="option-actions diag-file-actions">
             <button type="button" class="btn btn-sm" data-action="download-log">Download</button>
