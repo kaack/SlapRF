@@ -60,6 +60,11 @@ import {
 import { PilotPicker } from "../widgets/PilotPicker";
 import { PilotRssiChart } from "../widgets/PilotRssiChart";
 import { closeActivePracticeLapEditorModal } from "../widgets/PracticeLapEditorModal";
+import {
+  getAllowedPracticeTileColumns,
+  isPhoneTileViewport,
+  PracticeTileCols,
+} from "../widgets/PracticePilotTiles";
 import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
 import { mountTagPillEditor, renderTagPillBoxHtml } from "../widgets/TagPillEditor";
 import { cleanConnectionInvalidReason, showToast } from "../widgets/Toast";
@@ -224,7 +229,8 @@ export class PracticeView extends Component {
   private trendsExplicitAll = false;
   private lapsExplicitAll = false;
   private runViewMode: "table" | "tiles" = "table";
-  private runTileCols: 2 | 3 | 4 = 2;
+  private runTileCols: PracticeTileCols = 2;
+  private lastAllowedTileColsSig = "";
   private runTilesColsMenuOpen = false;
   private runTilesFullscreen = false;
   private practiceSignalsChart: PilotRssiChart | null = null;
@@ -273,7 +279,7 @@ export class PracticeView extends Component {
         this.runViewMode = "tiles";
       }
       const savedCols = Number(window.localStorage.getItem("slaprf.practice.runTileCols"));
-      if (savedCols === 2 || savedCols === 3 || savedCols === 4) {
+      if (savedCols === 1 || savedCols === 2 || savedCols === 3 || savedCols === 4) {
         this.runTileCols = savedCols;
       }
     } catch {
@@ -487,11 +493,32 @@ export class PracticeView extends Component {
         }
       }
     };
+    const onViewportResize = (): void => {
+      const nextSig = `${isPhoneTileViewport() ? 1 : 0}:${getAllowedPracticeTileColumns().join(",")}`;
+      if (nextSig === this.lastAllowedTileColsSig) return;
+      this.lastAllowedTileColsSig = nextSig;
+      if (isPhoneTileViewport() && this.runTilesColsMenuOpen) {
+        this.runTilesColsMenuOpen = false;
+      }
+      if (this.activeTab === "session") {
+        this.lastWorkspaceControlsSig = "";
+        this.renderWorkspaceChrome();
+        if (this.panel instanceof AllPilotsPanel) {
+          this.panel.tiles.refresh();
+          this.panel.tiles.syncFullscreenScale();
+        }
+      }
+    };
+    this.lastAllowedTileColsSig = `${isPhoneTileViewport() ? 1 : 0}:${getAllowedPracticeTileColumns().join(",")}`;
     document.addEventListener("pointerdown", onDocPointerDown, true);
     document.addEventListener("keydown", onDocKeyDown);
+    window.addEventListener("resize", onViewportResize);
+    window.addEventListener("orientationchange", onViewportResize);
     this.onDispose(() => {
       document.removeEventListener("pointerdown", onDocPointerDown, true);
       document.removeEventListener("keydown", onDocKeyDown);
+      window.removeEventListener("resize", onViewportResize);
+      window.removeEventListener("orientationchange", onViewportResize);
       if (this.mobileSessionDrawerCloseTimer !== null) {
         clearTimeout(this.mobileSessionDrawerCloseTimer);
         this.mobileSessionDrawerCloseTimer = null;
@@ -747,12 +774,13 @@ export class PracticeView extends Component {
   }
 
   private isMobileTileViewport(): boolean {
-    return (
-      typeof window.matchMedia === "function" &&
-      window.matchMedia(
-        "(max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px)"
-      ).matches
-    );
+    return isPhoneTileViewport();
+  }
+
+  private getEffectiveRunTileCols(): PracticeTileCols {
+    const allowed = getAllowedPracticeTileColumns();
+    const maxAllowed = allowed[allowed.length - 1] ?? 2;
+    return Math.min(this.runTileCols, maxAllowed) as PracticeTileCols;
   }
 
   private setRunViewMode(mode: "table" | "tiles", persist = true): void {
@@ -784,7 +812,7 @@ export class PracticeView extends Component {
     this.renderWorkspaceChrome();
   }
 
-  private setRunTileCols(cols: 2 | 3 | 4, persist = true): void {
+  private setRunTileCols(cols: PracticeTileCols, persist = true): void {
     this.runTilesColsMenuOpen = false;
     if (this.runTileCols === cols) {
       this.lastWorkspaceControlsSig = "";
@@ -1288,7 +1316,7 @@ export class PracticeView extends Component {
     const tileColsBtn = target.closest<HTMLButtonElement>("[data-practice-tiles-cols]");
     if (tileColsBtn && !tileColsBtn.disabled) {
       const cols = Number(tileColsBtn.dataset.practiceTilesCols);
-      if (cols === 2 || cols === 3 || cols === 4) {
+      if (cols === 1 || cols === 2 || cols === 3 || cols === 4) {
         this.setRunTileCols(cols, true);
       }
       return;
@@ -3088,7 +3116,8 @@ export class PracticeView extends Component {
       ongoingRace?.raceId ?? "",
       ongoingRace?.config.eventName ?? "",
       this.runViewMode,
-      this.runTileCols,
+      this.getEffectiveRunTileCols(),
+      getAllowedPracticeTileColumns().join(","),
       this.runTilesColsMenuOpen ? 1 : 0,
       this.runTilesFullscreen ? 1 : 0,
       sess?.crossings.length ?? 0,
@@ -3165,6 +3194,8 @@ export class PracticeView extends Component {
         const gateCount = trackInfo.nodes.length;
         const canClearRunLaps = sess.laps.length > 0 || sess.crossings.length > 0;
         const isTilesMode = this.runViewMode === "tiles";
+        const allowedTileCols = getAllowedPracticeTileColumns();
+        const effTileCols = this.getEffectiveRunTileCols();
         const runViewSegHtml = `
           <div class="dir-row-more-wrap practice-tiles-dd-wrap" data-practice-tiles-dd-wrap>
             <div class="segmented practice-run-view-seg" role="group" aria-label="Run view mode">
@@ -3183,20 +3214,20 @@ export class PracticeView extends Component {
                 aria-haspopup="menu"
                 aria-expanded="${isTilesMode && this.runTilesColsMenuOpen ? "true" : "false"}"
                 title="Pilot tiles board view (click to choose columns)"
-              ><span>Tiles${isTilesMode ? `<span class="practice-tiles-dd-count"> ${this.runTileCols}</span>` : ""}</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
+              ><span>Tiles${isTilesMode ? `<span class="practice-tiles-dd-count"> ${effTileCols}</span>` : ""}</span><span class="practice-tiles-dd-caret" aria-hidden="true">${icons.chevronDown(12)}</span></button>
             </div>
             ${
               isTilesMode && this.runTilesColsMenuOpen
                 ? `<div class="dir-row-more-menu practice-tiles-cols-menu" role="menu" aria-label="Tile columns">
-                    ${([2, 3, 4] as const)
+                    ${allowedTileCols
                       .map(
                         (c) => `<button
                           type="button"
-                          class="dir-row-more-item practice-tiles-cols-item${this.runTileCols === c ? " is-selected" : ""}"
+                          class="dir-row-more-item practice-tiles-cols-item${effTileCols === c ? " is-selected" : ""}"
                           role="menuitemradio"
-                          aria-checked="${this.runTileCols === c ? "true" : "false"}"
+                          aria-checked="${effTileCols === c ? "true" : "false"}"
                           data-practice-tiles-cols="${c}"
-                        ><span>${c} columns</span><span class="practice-tiles-cols-check" aria-hidden="true">${this.runTileCols === c ? icons.check(14) : ""}</span></button>`
+                        ><span>${c === 1 ? "1 column" : `${c} columns`}</span><span class="practice-tiles-cols-check" aria-hidden="true">${effTileCols === c ? icons.check(14) : ""}</span></button>`
                       )
                       .join("")}
                   </div>`
@@ -4874,7 +4905,8 @@ export class PracticeView extends Component {
         ? new AllPilotsPanel(host, this.workspaceStore, this.api, onSelectPilot, {
             onExitTilesFullscreen: () => this.setRunTilesFullscreen(false),
             isTilesFullscreen: () => this.runTilesFullscreen,
-            getTileColumns: () => this.runTileCols,
+            getTileColumns: () => this.getEffectiveRunTileCols(),
+            getAllowedTileColumns: () => getAllowedPracticeTileColumns(),
             onChangeTileColumns: (cols) => this.setRunTileCols(cols, true),
           })
         : new PilotPanel(host, this.workspaceStore, this.api);

@@ -80,13 +80,46 @@ function computeBestThreeConsecutiveSec(
   return bestSum;
 }
 
+export type PracticeTileCols = 1 | 2 | 3 | 4;
+
+export function isPhoneTileViewport(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(
+      "(max-width: 640px), (max-height: 540px) and (orientation: landscape) and (max-width: 960px)"
+    ).matches
+  );
+}
+
+export function getAllowedPracticeTileColumns(): PracticeTileCols[] {
+  if (typeof window === "undefined") return [1, 2, 3, 4];
+  const vw = window.innerWidth || document.documentElement?.clientWidth || 1280;
+  const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
+  const isCoarseTouch =
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(hover: none) and (pointer: coarse)").matches) ||
+    ((typeof navigator !== "undefined" ? navigator.maxTouchPoints ?? 0 : 0) > 1 &&
+      Math.max(vw, vh) <= 1400);
+  // Tablet portrait (641..900px, or coarse-touch tablet with width < height): 1 or 2 columns (default 2)
+  if ((vw >= 641 && vw <= 900 && vh >= 541) || (isCoarseTouch && vw >= 641 && vh >= 541 && vw < vh)) {
+    return [1, 2];
+  }
+  // Tablet landscape (coarse-touch tablet with width >= height): 1, 2, or 3 columns (default 2; 4 is too cramped)
+  if (isCoarseTouch && vw >= 641 && vh >= 541 && vw >= vh) {
+    return [1, 2, 3];
+  }
+  return [1, 2, 3, 4];
+}
+
 export interface PracticePilotTilesOptions {
   onSelectPilot: (slotIndex: number) => void;
   onExitFullscreen?: () => void;
   isFullscreen?: () => boolean;
   isSessionActive?: () => boolean;
-  getColumns?: () => 2 | 3 | 4;
-  onChangeColumns?: (cols: 2 | 3 | 4) => void;
+  getColumns?: () => PracticeTileCols;
+  getAllowedColumns?: () => PracticeTileCols[];
+  onChangeColumns?: (cols: PracticeTileCols) => void;
 }
 
 /**
@@ -122,7 +155,7 @@ export class PracticePilotTiles extends Component {
         e.stopPropagation();
         this.fsColsMenuOpen = false;
         const c = Number(fsColBtn.dataset.tilesFsCols);
-        if (c === 2 || c === 3 || c === 4) {
+        if (c === 1 || c === 2 || c === 3 || c === 4) {
           this.opts.onChangeColumns?.(c);
         }
         this.lastRenderedSlotOrder = "";
@@ -174,21 +207,16 @@ export class PracticePilotTiles extends Component {
   }
 
   /**
-   * Preserves exact canonical 472px tile proportions across 2, 3, and 4 columns:
+   * Preserves exact canonical 472px tile proportions across 1, 2, 3, and 4 columns:
    * - In Fullscreen: scales the stage up or down to fill ~95% of the viewport without stretching.
-   * - In normal desktop view: keeps tiles at 1:1 (472px max-width) when space permits, and scales
-   *   down proportionally via layout zoom when 3 or 4 columns exceed the content pane width.
+   * - In normal desktop & tablet views: keeps tiles at 1:1 (472px width) when space permits, and
+   *   scales down proportionally via layout zoom when 2/3/4 columns exceed the content pane width.
    */
   public syncFullscreenScale(): void {
     const stageEl = this.el.querySelector<HTMLElement>("[data-tiles-stage]");
     if (!stageEl) return;
     if (!this.opts.isFullscreen?.()) {
-      const isMobile =
-        typeof window.matchMedia === "function" &&
-        window.matchMedia(
-          "(max-width: 900px), (max-height: 540px) and (orientation: landscape) and (max-width: 1024px)"
-        ).matches;
-      if (isMobile) {
+      if (isPhoneTileViewport()) {
         stageEl.style.removeProperty("zoom");
         return;
       }
@@ -208,14 +236,20 @@ export class PracticePilotTiles extends Component {
     if (!(natW > 0 && natH > 0)) return;
     const vw = Math.max(320, window.innerWidth || document.documentElement.clientWidth || natW);
     const vh = Math.max(240, window.innerHeight || document.documentElement.clientHeight || natH);
-    const padX = Math.round(Math.min(56, Math.max(20, vw * 0.025)));
-    const padY = Math.round(Math.min(44, Math.max(18, vh * 0.025)));
+    const padX = Math.round(Math.min(56, Math.max(18, vw * 0.025)));
+    const padY = Math.round(Math.min(44, Math.max(16, vh * 0.025)));
     const availW = Math.max(280, vw - padX * 2);
     const availH = Math.max(200, vh - padY * 2);
     const fitW = availW / natW;
-    // Allow 1..3 rows (up to 12 pilots in 4-col mode) to fit 100% on one screen; for 4+ rows (13+ pilots), floor height shrink so cards stay readable and scroll vertically.
+    // Allow 1..3 rows (e.g. up to 6 pilots in 2-col, 9 in 3-col, 12 in 4-col) to fit 100% on one screen;
+    // for 4+ rows (such as 1-col stack or 13+ pilots), floor height shrink so cards stay readable and scroll vertically.
     const pilotCount = Number(stageEl.dataset.pilotCount) || 0;
-    const fitH = pilotCount > 12 ? Math.max(fitW * 0.82, availH / natH) : availH / natH;
+    const gridCols = Math.max(1, Number(stageEl.dataset.gridCols) || 2);
+    const rowCount = Math.ceil(pilotCount / gridCols);
+    const fitH =
+      rowCount > 3
+        ? Math.max(gridCols === 1 ? Math.min(1.0, fitW) : fitW * 0.82, availH / natH)
+        : availH / natH;
     const scale = Math.max(0.65, Math.min(3.5, Math.min(fitW, fitH)));
     stageEl.style.zoom = scale.toFixed(4);
   }
@@ -344,9 +378,13 @@ export class PracticePilotTiles extends Component {
       return;
     }
 
-    const chosenCols: 2 | 3 | 4 = this.opts.getColumns?.() ?? 2;
+    const allowedCols: PracticeTileCols[] =
+      this.opts.getAllowedColumns?.() ?? getAllowedPracticeTileColumns();
+    const rawCols: PracticeTileCols = this.opts.getColumns?.() ?? 2;
+    const maxAllowed = allowedCols[allowedCols.length - 1] ?? 2;
+    const chosenCols = Math.min(rawCols, maxAllowed) as PracticeTileCols;
     const gridCols = pilots.length <= 1 ? 1 : chosenCols;
-    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}:${gridCols}:${this.fsColsMenuOpen ? 1 : 0}`;
+    const slotOrderSig = `${pilots.map((p) => p.slotIndex).join(",")}:${pilots.length}:${gridCols}:${allowedCols.join(",")}:${this.fsColsMenuOpen ? 1 : 0}`;
     let gridEl = this.el.querySelector<HTMLElement>(".practice-pilot-tiles-grid");
     const rebuiltGrid = !gridEl || this.lastRenderedSlotOrder !== slotOrderSig;
     if (rebuiltGrid) {
@@ -367,7 +405,7 @@ export class PracticePilotTiles extends Component {
               ${
                 this.fsColsMenuOpen
                   ? `<div class="dir-row-more-menu practice-tiles-cols-menu" role="menu" aria-label="Tile columns">
-                      ${([2, 3, 4] as const)
+                      ${allowedCols
                         .map(
                           (c) => `<button
                             type="button"
@@ -375,7 +413,7 @@ export class PracticePilotTiles extends Component {
                             role="menuitemradio"
                             aria-checked="${chosenCols === c ? "true" : "false"}"
                             data-tiles-fs-cols="${c}"
-                          ><span>${c} columns</span><span class="practice-tiles-cols-check" aria-hidden="true">${chosenCols === c ? icons.check(14) : ""}</span></button>`
+                          ><span>${c === 1 ? "1 column" : `${c} columns`}</span><span class="practice-tiles-cols-check" aria-hidden="true">${chosenCols === c ? icons.check(14) : ""}</span></button>`
                         )
                         .join("")}
                     </div>`

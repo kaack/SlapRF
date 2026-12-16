@@ -32902,11 +32902,19 @@ html[data-theme="light"] .practice-review-missed-icon {
 .practice-workspace-page.is-run-tiles-fullscreen .practice-tiles-host {
   position: fixed;
   inset: 0;
-  z-index: 950;
+  z-index: 2500;
+  width: 100vw;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
   background: var(--bg);
-  padding: 20px 28px;
-  overflow: auto;
+  padding:
+    max(20px, calc(env(safe-area-inset-top, 0px) + 12px))
+    max(24px, calc(env(safe-area-inset-right, 0px) + 16px))
+    max(20px, calc(env(safe-area-inset-bottom, 0px) + 12px))
+    max(24px, calc(env(safe-area-inset-left, 0px) + 16px));
+  overflow: auto !important;
   display: flex !important;
+  flex: 0 0 auto !important;
   flex-direction: column;
   align-items: center;
   box-sizing: border-box;
@@ -32951,8 +32959,25 @@ html[data-theme="light"] .practice-review-missed-icon {
 .practice-workspace-page.is-run-tiles-fullscreen .practice-pilot-tile {
   cursor: default;
 }
+body.has-practice-tiles-fullscreen .app > .sidebar,
+body.has-practice-tiles-fullscreen .topbar,
+body.has-practice-tiles-fullscreen .practice-page-topbar,
+body.has-practice-tiles-fullscreen .practice-picker-row,
+body.has-practice-tiles-fullscreen .practice-action-strip,
+body.has-practice-tiles-fullscreen .mobile-subpage-nav-pill,
+body.has-practice-tiles-fullscreen .mobile-subpage-nav-backdrop,
 body.has-practice-tiles-fullscreen .ai-orb-dock {
   display: none !important;
+}
+body.has-practice-tiles-fullscreen .outlet,
+body.has-practice-tiles-fullscreen .outlet > .view {
+  transform: none !important;
+  animation: none !important;
+}
+@media (hover: none) and (pointer: coarse) {
+  .practice-tiles-fs-close kbd {
+    display: none;
+  }
 }
 
 .practice-pilot-tiles-grid {
@@ -32961,12 +32986,15 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
   gap: 16px;
   width: 100%;
 }
-.practice-pilot-tiles-grid[data-pilot-count="1"] {
+.practice-pilot-tiles-grid[data-pilot-count="1"],
+.practice-pilot-tiles-grid[data-grid-cols="1"] {
   grid-template-columns: minmax(0, 472px);
+  margin-left: auto;
+  margin-right: auto;
 }
 
-/* Desktop (>900px): canonical 472px tile width + 16px gap across 1/2/3/4 columns (proportionally zoomed when narrower than pane) */
-@media (min-width: 901px) and (min-height: 541px), (min-width: 1025px) {
+/* Desktop & Tablet (>640px and >540px tall): canonical 472px tile width + 16px gap across 1/2/3/4 columns (proportionally zoomed when narrower than pane) */
+@media (min-width: 641px) and (min-height: 541px), (min-width: 961px) {
   .practice-workspace-page[data-mobile-practice-view="overview"][data-practice-run-mode="tiles"]
     .practice-workspace-stack:has(.practice-pilot-tiles-grid[data-grid-cols="3"]) {
     width: min(calc(100% - 36px), 1448px);
@@ -32977,14 +33005,22 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     width: min(calc(100% - 36px), 1936px);
     max-width: 1936px;
   }
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-tiles-stage {
+    align-items: center;
+  }
   .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid {
     width: 960px;
     grid-template-columns: repeat(2, 472px);
     gap: 16px;
+    margin-left: auto;
+    margin-right: auto;
   }
-  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-pilot-count="1"] {
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-pilot-count="1"],
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-grid-cols="1"] {
     width: 472px;
     grid-template-columns: 472px;
+    margin-left: auto;
+    margin-right: auto;
   }
   .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-grid-cols="3"] {
     width: 1448px;
@@ -33248,16 +33284,34 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .practice-workspace-page .practice-strip-actions {
+    flex-wrap: nowrap !important;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+}
+
+/* Scrollable tiles pane inside the 100dvh mobile/tablet portrait workspace shell */
+@media (max-width: 900px) and (min-height: 541px) {
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-tiles-host {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    padding-bottom: 24px;
+  }
+}
+
+/* Phone-only compact action strip & compact tile typography (tablets >=641px keep canonical 472px tile proportions, column switcher, and Fullscreen button) */
+@media (max-width: 640px), (max-height: 540px) and (orientation: landscape) and (max-width: 960px) {
   .practice-workspace-page .practice-strip-meta-full {
     display: none;
   }
   .practice-workspace-page .practice-strip-meta-short {
     display: inline;
-  }
-  .practice-workspace-page .practice-strip-actions {
-    flex-wrap: nowrap !important;
-    flex-shrink: 0;
-    gap: 6px;
   }
   .practice-tiles-stage {
     flex: 0 0 auto;
@@ -33343,37 +33397,21 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
   }
 }
 
-/* Portrait mobile: stacked 1-column tiles scrolling inside the 100dvh mobile workspace shell */
-@media (max-width: 860px) and (min-height: 541px) {
-  .practice-workspace-page .practice-tiles-host {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
-    touch-action: pan-y;
-    padding-bottom: 20px;
-  }
-  .practice-pilot-tiles-grid,
-  .practice-pilot-tiles-grid[data-pilot-count="1"] {
+/* Portrait phone (<=640px): stacked 1-column tiles */
+@media (max-width: 640px) and (min-height: 541px) {
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid,
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-pilot-count="1"],
+  .practice-workspace-page:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid[data-grid-cols="1"] {
     grid-template-columns: 1fr;
     gap: 10px;
     flex: 0 0 auto;
+    max-width: none;
   }
 }
 
-@media (min-width: 861px) and (max-width: 900px) and (min-height: 541px) {
-  .practice-pilot-tiles-grid,
-  .practice-pilot-tiles-grid[data-pilot-count="1"] {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-}
-
-/* Landscape mobile: short viewport (<=540px tall) cannot stack topbars + KPIs inside a locked 100dvh box
+/* Landscape phone: short viewport (<=540px tall) cannot stack topbars + KPIs inside a locked 100dvh box
    without crushing the Run panel to ~20px; let the document scroll naturally and display 2 tile columns. */
-@media (max-height: 540px) and (orientation: landscape) and (max-width: 1024px) {
+@media (max-height: 540px) and (orientation: landscape) and (max-width: 960px) {
   html:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
   html:has(.app.is-mobile-subpage .view-live:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
   body:has(.app.is-mobile-subpage .view-practice:not([hidden]) .practice-workspace-page[data-mobile-practice-view="overview"]:not([style*="display: none"]):not([style*="display:none"])),
@@ -33397,11 +33435,11 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     overflow: visible !important;
     flex: 0 0 auto !important;
   }
-  .practice-workspace-page[data-mobile-practice-view="overview"],
-  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-workspace-stack,
-  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-panel-stack,
-  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-tiles-host,
-  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-standings-card {
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen),
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen) .practice-workspace-stack,
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen) .practice-panel-stack,
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen) .practice-tiles-host,
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen) .practice-standings-card {
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
@@ -33411,7 +33449,7 @@ body.has-practice-tiles-fullscreen .ai-orb-dock {
     max-height: none !important;
     overflow-y: visible !important;
   }
-  .practice-workspace-page[data-mobile-practice-view="overview"] .practice-pilot-tiles-grid {
+  .practice-workspace-page[data-mobile-practice-view="overview"]:not(.is-run-tiles-fullscreen) .practice-pilot-tiles-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     padding-bottom: 24px;

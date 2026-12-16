@@ -9,14 +9,18 @@ import { LiveStandings } from "../../widgets/LiveStandings";
 import { openConfirmModal } from "../../widgets/ConfirmModal";
 import { renderStatTiles } from "../../widgets/markup";
 import { PilotLaps } from "../../widgets/PilotLaps";
-import { PracticePilotTiles } from "../../widgets/PracticePilotTiles";
+import {
+  PracticePilotTiles,
+  PracticeTileCols,
+} from "../../widgets/PracticePilotTiles";
 import { SectionRecords } from "../../widgets/SectionRecords";
 
 export interface AllPilotsPanelOptions {
   onExitTilesFullscreen?: () => void;
   isTilesFullscreen?: () => boolean;
-  getTileColumns?: () => 2 | 3 | 4;
-  onChangeTileColumns?: (cols: 2 | 3 | 4) => void;
+  getTileColumns?: () => PracticeTileCols;
+  getAllowedTileColumns?: () => PracticeTileCols[];
+  onChangeTileColumns?: (cols: PracticeTileCols) => void;
 }
 
 /**
@@ -105,6 +109,7 @@ export class AllPilotsPanel extends Component {
         onExitFullscreen: opts?.onExitTilesFullscreen,
         isFullscreen: opts?.isTilesFullscreen,
         getColumns: opts?.getTileColumns,
+        getAllowedColumns: opts?.getAllowedTileColumns,
         onChangeColumns: opts?.onChangeTileColumns,
       })
     );

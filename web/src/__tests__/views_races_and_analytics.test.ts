@@ -4953,6 +4953,17 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       host.querySelector<HTMLButtonElement>('[data-practice-run-view="tiles"]')!.click();
       await flushMicrotasks();
       expect(host.querySelector(".practice-tiles-cols-menu")).not.toBeNull();
+      host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="1"]')!.click();
+      await flushMicrotasks();
+      expect(
+        host.querySelector<HTMLElement>('[data-practice-run-view="tiles"]')?.textContent?.trim()
+      ).toBe("Tiles 1");
+      expect(
+        host.querySelector<HTMLElement>(".practice-pilot-tiles-grid")?.getAttribute("data-grid-cols")
+      ).toBe("1");
+      expect(window.localStorage.getItem("slaprf.practice.runTileCols")).toBe("1");
+      host.querySelector<HTMLButtonElement>('[data-practice-run-view="tiles"]')!.click();
+      await flushMicrotasks();
       host.querySelector<HTMLButtonElement>('[data-practice-tiles-cols="3"]')!.click();
       await flushMicrotasks();
       expect(host.querySelector(".practice-tiles-cols-menu")).toBeNull();
