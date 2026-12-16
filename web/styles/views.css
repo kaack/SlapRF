@@ -4305,9 +4305,21 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
 .mgp-key-actions {
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 4px;
 }
 .mgp-key-actions .flasher-pass-wrap {
   width: 240px;
+}
+.mgp-key-actions .btn-sm {
+  height: 32px;
+}
+.mgp-key-actions input::placeholder {
+  color: var(--text-3);
+  opacity: 0.72;
+  font-family: var(--font-sans);
+}
+.mgp-key-actions input:focus::placeholder {
+  opacity: 0;
 }
 .mobile-card-chevron {
   display: none;
@@ -4427,6 +4439,7 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   }
   .mgp-key-actions {
     width: 100%;
+    margin-top: 0;
   }
   .mgp-key-actions .flasher-pass-wrap {
     flex: 1 1 0;
