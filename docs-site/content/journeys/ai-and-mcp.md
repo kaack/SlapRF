@@ -15,11 +15,11 @@ Desktop and mobile connect to AI differently:
 | Platform | AI Backend | Sign-In | Audio Routing |
 | :--- | :--- | :--- | :--- |
 | **Desktop** | Local AI app (**Antigravity**, **Codex**, or **Claude Code**) | Existing app sign-in (no API key) | Separate **Output device** for AI and Announcer |
-| **Mobile** | Cloud API (**Gemini**, **Claude**, or **OpenAI**) or **Apple Intelligence** | Your own API key (or on-device with no key on Apple) | Controlled by phone or tablet OS |
+| **Mobile** | Cloud API (**Gemini**, **Claude**, or **OpenAI**) | Your own API key | Controlled by phone or tablet OS |
 | **Browser Demo** | Hidden | None | System default |
 
 > [!NOTE]
-> Desktop builds use the AI app already installed on your computer and do not ask for API keys. Mobile builds use your own API key (or on-device Apple Intelligence on supported Apple devices).
+> Desktop builds use the AI app already installed on your computer and do not ask for API keys. Mobile builds use your own API key.
 
 ---
 
@@ -51,20 +51,19 @@ On desktop, SlapRF uses local AI apps installed on your computer. You do not nee
 
 ## 2. Mobile Setup
 
-Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **OpenAI** using your own API key, or runs offline with **Apple Intelligence** on supported iPhones and iPads.
+Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **OpenAI** using your own API key.
 
 | Provider | Free Tier | Where to Get a Key | Notes |
 | :--- | :---: | :--- | :--- |
 | **Gemini** | {{< yes >}} | `aistudio.google.com/apikey` | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
 | **Claude** | {{< no >}} | `console.anthropic.com` | Connects directly to Anthropic. |
 | **Codex (OpenAI)** | {{< no >}} | `platform.openai.com/api-keys` | Connects directly to OpenAI. |
-| **Apple Intelligence** | {{< yes >}} | None (iOS / iPadOS) | Runs privately on-device on supported Apple hardware. |
 
 ### Steps
 
 1. Open **Settings -> AI Assistant** (`#/setup/ai-assistant`) and turn on **AI Assistant**.
 2. Toggle **Speak replies aloud** on or off. On mobile, your phone or tablet OS handles speaker vs. Bluetooth headset routing.
-3. Select **Gemini**, **Claude**, **Codex**, or **Apple** under **AI Provider**.
+3. Select **Gemini**, **Claude**, or **Codex** under **AI Provider**.
 4. Tap the provider card below to expand it and paste your API key. SlapRF saves it automatically to your local `slaprf.db` database.
    - Tap the eye icon to show or hide the saved key.
    - Tap `×` to clear the key.
