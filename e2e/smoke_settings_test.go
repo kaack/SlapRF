@@ -149,18 +149,25 @@ func TestSettingsSectionsHardwareSwitchAndMultiGPKeyMasking(t *testing.T) {
 	}
 	h.MustBeVisible(mgpSec.Locator(`text=Connected to`).First(), "Connected chapter badge")
 
-	// Overwrite key with custom string, then Restore defaults -> must restore defaultSimKey.
+	// Overwrite key with custom string, click inline Clear (x) button -> clears input, then re-enter defaultSimKey.
 	if err := keyInput.Fill("CUSTOM-OVERRIDDEN-KEY-999"); err != nil {
 		t.Fatalf("fill custom MultiGP key: %v", err)
 	}
-	restoreBtn := mgpSec.Locator(`button[data-action="restore-mgp-defaults"]`).First()
-	if err := restoreBtn.Click(); err != nil {
-		t.Fatalf("click Restore defaults on MultiGP card: %v", err)
+	clearBtn := mgpSec.Locator(`button[data-action="clear-mgp-key"]`).First()
+	if err := clearBtn.Click(); err != nil {
+		t.Fatalf("click inline Clear key button on MultiGP card: %v", err)
 	}
-	restoredVal, _ := keyInput.InputValue()
-	if restoredVal != defaultSimKey {
-		t.Fatalf("Restore defaults MultiGP key = %q, want %q", restoredVal, defaultSimKey)
+	clearedVal, _ := keyInput.InputValue()
+	if clearedVal != "" {
+		t.Fatalf("Cleared MultiGP key = %q, want empty", clearedVal)
 	}
+	if err := keyInput.Fill(defaultSimKey); err != nil {
+		t.Fatalf("restore simulated MultiGP key: %v", err)
+	}
+	if err := verifyBtn.Click(); err != nil {
+		t.Fatalf("re-verify simulated MultiGP key: %v", err)
+	}
+	h.MustBeVisible(mgpSec.Locator(`text=Connected to`).First(), "Re-verified Connected chapter badge")
 	h.MilestoneScreenshot("settings-multigp-masked-verified")
 
 	// 3. Open #/network and verify inline Timing system custom dropdown labels ("SlapRF (USB)"),

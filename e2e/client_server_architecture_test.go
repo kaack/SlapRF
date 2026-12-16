@@ -45,10 +45,10 @@ func TestClientServer_NativeBackendZeroWasmBboltMultiTabAndServerRestart(t *test
 		t.Fatalf("expected zero .wasm network requests in Native Go Backend Mode, got %v", wasmRequests)
 	}
 
-	// 2. Verify #/setup Persistence section displays bbolt (slaprf.db) and slaprf.db exists on disk.
-	storageStatus := h.Page.Locator(`[data-storage-status]`).First()
-	h.MustBeVisible(storageStatus, "Persistence storage status line")
-	h.MustContainText(storageStatus, "bbolt (slaprf.db)", "bbolt storage backend label")
+	// 2. Verify #/setup Datasource SlapRF Server card displays slaprf.db and slaprf.db exists on disk.
+	serverCard := h.Page.Locator(`[data-backend-server-card="connected"]`).First()
+	h.MustBeVisible(serverCard, "Connected SlapRF Server card")
+	h.MustContainText(serverCard.Locator(`[data-ds-db-path]`).First(), "slaprf.db", "bbolt slaprf.db database path")
 
 	info, statErr := os.Stat(h.DBPath)
 	if statErr != nil || info.Size() == 0 {
@@ -405,7 +405,7 @@ func TestClientServer_StandaloneDemoModeAndCrossOriginBackendConnect(t *testing.
 		return ok, nil
 	})
 
-	// Verify #/setup now reports bbolt (slaprf.db) from the remote Go server!
-	h.MustContainText(h.Page.Locator(`[data-storage-status]`).First(), "bbolt (slaprf.db)")
+	// Verify #/setup Datasource Backend card now reports bbolt (slaprf.db) from the remote Go server!
+	h.MustContainText(h.Page.Locator(`[data-backend-server-card="connected"]`).First(), "bbolt (slaprf.db)")
 	h.MilestoneScreenshot("static-site-connected-to-remote-go-server")
 }
