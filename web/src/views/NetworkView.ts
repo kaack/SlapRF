@@ -1240,16 +1240,23 @@ export class NetworkView extends Component {
       case "slaprf-net-scan": {
         this.connError = null;
         bindSimSerialStore(this.store);
+        const wifiOnly = this.store.timingHardwareMode === "slaprf_wifi";
         try {
           const chosen = await pickDiscoveredNetworkDevice<SlapRFNetworkDiscoveredDevice>({
-            title: "Select a SlapRF Network Hub",
-            listAriaLabel: "Discovered SlapRF Wi-Fi Hubs and PoE Bridges",
-            scanningText: `Scanning for SlapRF Wi-Fi Hubs & PoE Bridges on UDP :${this.slaprfNetPort || 5480}…`,
-            emptyText: `No SlapRF Wi-Fi Hubs or PoE Bridges discovered on UDP :${this.slaprfNetPort || 5480}`,
+            title: wifiOnly ? "Select a SlapRF Wi-Fi Hub" : "Select a SlapRF Network Hub",
+            listAriaLabel: wifiOnly
+              ? "Discovered SlapRF Wi-Fi Hubs"
+              : "Discovered SlapRF Wi-Fi Hubs and PoE Bridges",
+            scanningText: wifiOnly
+              ? `Scanning for SlapRF Wi-Fi Hubs on UDP :${this.slaprfNetPort || 5480}…`
+              : `Scanning for SlapRF Wi-Fi Hubs & PoE Bridges on UDP :${this.slaprfNetPort || 5480}…`,
+            emptyText: wifiOnly
+              ? `No SlapRF Wi-Fi Hubs discovered on UDP :${this.slaprfNetPort || 5480}`
+              : `No SlapRF Wi-Fi Hubs or PoE Bridges discovered on UDP :${this.slaprfNetPort || 5480}`,
             loadChoices: async () => {
               const res = await this.api.discoverSlapRFNetwork();
               return (res.devices ?? [])
-                .filter((d) => !d.connected)
+                .filter((d) => !d.connected && (!wifiOnly || d.transport === "wifi"))
                 .map((d, idx) => {
                   const ep = `${d.host}:${d.port || 5480}`;
                   const fp = d.fp || d.fingerprint || "";
@@ -2327,7 +2334,7 @@ export class NetworkView extends Component {
         : bleMode
           ? "Waiting for Bluetooth LE connection…"
           : wifiMode
-            ? "Probing 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)…"
+            ? "Connecting to SlapRF Wi-Fi Hub…"
             : netMode
               ? `Connecting to ${this.slaprfNetHost}:${this.slaprfNetPort || 5480}…`
               : "Waiting for connection…");
@@ -2382,6 +2389,16 @@ export class NetworkView extends Component {
           >
             ${icons.plugOff(14)}
             <span>Disconnect</span>
+          </button>
+          <button
+            type="button"
+            class="btn net-conn-btn"
+            data-action="slaprf-net-scan"
+            ${supported && !isWriting ? "" : "disabled"}
+            title="Discover SlapRF Wi-Fi Hubs on the local network (UDP :5480)"
+          >
+            ${icons.target(14)}
+            <span>Discover</span>
           </button>`;
       } else if (viaEthernet) {
         actionsHtml = `
@@ -2468,7 +2485,7 @@ export class NetworkView extends Component {
           ? `Connect to paired Bluetooth Hub ${pairedBleHub.label} (${pairedBleHub.fp})`
           : "Pair a SlapRF Bluetooth Hub"
         : wifiMode
-          ? "Connect to SlapRF 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)"
+          ? "Connect to a SlapRF Wi-Fi Hub (Hotspot or shared 2.4 GHz Wi-Fi)"
           : "Connect a USB device";
       actionsHtml = `
         <button
@@ -2481,6 +2498,20 @@ export class NetworkView extends Component {
           ${bleMode || wifiMode ? icons.wifi(14) : icons.plug(14)}
           <span>${busy ? `${esc(busyText)}…` : connectText}</span>
         </button>
+        ${
+          wifiMode
+            ? `<button
+                 type="button"
+                 class="btn net-conn-btn"
+                 data-action="slaprf-net-scan"
+                 ${supported && !busy ? "" : "disabled"}
+                 title="Discover SlapRF Wi-Fi Hubs on the local network (UDP :5480)"
+               >
+                 ${icons.target(14)}
+                 <span>Discover</span>
+               </button>`
+            : ""
+        }
         ${
           isConnectingFlow
             ? `<button
@@ -2587,7 +2618,7 @@ export class NetworkView extends Component {
                     : isBleMode
                       ? "Select your timing device and connect to the Hub over <strong>Bluetooth</strong> to inspect pairing status, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
                       : isWifiMode
-                        ? "Select your timing device, join the Hub's 2.4 GHz Wi-Fi access point (<strong>SlapRF-H1-xxxx</strong>) in your OS Wi-Fi settings, and click <strong>Connect</strong> to inspect 2.4 GHz ESP-NOW Spokes and live 5.8 GHz readings."
+                        ? "Select your timing device and click <strong>Connect</strong> (or <strong>Discover</strong> to pick from multiple Hubs) over a Hub's Wi-Fi hotspot or shared 2.4 GHz Wi-Fi network."
                         : isNetMode
                           ? "Select your timing device and connect to a SlapRF <strong>PoE Ethernet Bridge</strong> (TCP/UDP :5480) to inspect the attached USB Hub, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz readings."
                           : "Select your timing device and connect the Hub (or a Spoke) over <strong>USB-C</strong> to inspect the 2.4 GHz network and 5.8 GHz readings.";
