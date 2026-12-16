@@ -327,6 +327,7 @@ export class AiAssistantService {
   private activeConversationId = "";
   private serverBusy = false;
   private clientStreaming = false;
+  private lastCancelAtMs = 0;
   private drawerOpen = false;
   private messages: AIChatMessage[] = [];
   private listening = false;
@@ -798,14 +799,17 @@ export class AiAssistantService {
   }
 
   public cancelActive(): void {
+    this.lastCancelAtMs = Date.now();
     this.stopVoiceListening();
     this.audioOutput.stopSpeaking();
     if (this.activeAbort) {
       this.activeAbort.abort();
       this.activeAbort = null;
     }
-    if (this.clientStreaming) {
-      this.clientStreaming = false;
+    const wasBusy = this.clientStreaming || this.serverBusy;
+    this.clientStreaming = false;
+    this.serverBusy = false;
+    if (wasBusy) {
       const last = this.messages[this.messages.length - 1];
       if (last && last.role === "assistant" && last.streaming) {
         last.streaming = false;
@@ -816,7 +820,14 @@ export class AiAssistantService {
       this.emit();
     }
     if (this.isRuntimeEligible()) {
-      void fetch(resolveBackendUrl("/v1/ai:cancel"), { method: "POST" }).catch(() => undefined);
+      void fetch(resolveBackendUrl("/v1/ai:cancel"), { method: "POST" })
+        .then(() => {
+          if (!this.clientStreaming && this.serverBusy) {
+            this.serverBusy = false;
+            this.emit();
+          }
+        })
+        .catch(() => undefined);
     }
   }
 
@@ -1521,7 +1532,8 @@ export class AiAssistantService {
       this.loggingInProvider = null;
     }
     this.activeConversationId = data.activeConversationId ?? "";
-    this.serverBusy = Boolean(data.busy);
+    const recentlyCancelled = !this.clientStreaming && Date.now() - this.lastCancelAtMs < 4000;
+    this.serverBusy = recentlyCancelled ? false : Boolean(data.busy);
     const anyLoggedIn = this.providers.some((p) => p.installed && p.loggedIn);
     if (!this.serverSupported || !anyLoggedIn || !this.config.enabled) {
       this.drawerOpen = false;

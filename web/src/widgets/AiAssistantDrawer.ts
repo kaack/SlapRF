@@ -62,7 +62,6 @@ export class AiAssistantDrawer extends Component {
   // Chat Window Mode elements (replaces the orb completely when open)
   private chatWinEl!: HTMLElement;
   private chatHeadEl!: HTMLElement;
-  private providersEl!: HTMLElement;
   private chatFeedEl!: HTMLElement;
   private chatInputEl!: HTMLInputElement;
   private chatMicBtnEl!: HTMLButtonElement;
@@ -73,7 +72,6 @@ export class AiAssistantDrawer extends Component {
   private readonly waveSampleBuf = new Float32Array(INNER_WAVE_SAMPLE_BARS);
   private dismissedErrorKey = "";
   private lastFeedSig = "";
-  private lastProvidersSig = "";
   private lastMicCutOffState: boolean | null = null;
 
   // Chat Window dictation-to-textbox state (streams spoken words directly into chatInputEl; only sends on Send)
@@ -200,7 +198,6 @@ export class AiAssistantDrawer extends Component {
         <div class="ai-chat-head" data-ai-chat-head>
           <div class="ai-chat-head-left">
             <span class="ai-chat-title">AI Assistant</span>
-            <div class="ai-drawer-providers" data-ai-providers role="group" aria-label="AI provider" hidden></div>
           </div>
           <div class="ai-chat-actions">
             <button
@@ -292,7 +289,6 @@ export class AiAssistantDrawer extends Component {
 
     this.chatWinEl = this.el.querySelector<HTMLElement>("[data-ai-chat-window]")!;
     this.chatHeadEl = this.el.querySelector<HTMLElement>("[data-ai-chat-head]")!;
-    this.providersEl = this.el.querySelector<HTMLElement>("[data-ai-providers]")!;
     this.chatFeedEl = this.el.querySelector<HTMLElement>("[data-ai-feed]")!;
     this.chatInputEl = this.el.querySelector<HTMLInputElement>("[data-ai-input]")!;
     this.chatMicBtnEl = this.el.querySelector<HTMLButtonElement>('[data-ai-action="toggle-voice"]')!;
@@ -781,15 +777,6 @@ export class AiAssistantDrawer extends Component {
       }
       return;
     }
-
-    const provBtn = target.closest<HTMLButtonElement>("button[data-ai-provider]");
-    if (provBtn) {
-      e.preventDefault();
-      const next = provBtn.dataset.aiProvider as AIProviderID;
-      if (next === "antigravity" || next === "claude" || next === "codex" || next === "apple") {
-        void this.svc.updateConfig({ provider: next });
-      }
-    }
   };
 
   private handleSubmit = (e: Event): void => {
@@ -930,7 +917,6 @@ export class AiAssistantDrawer extends Component {
     }
 
     // Chat Window Mode sync
-    this.renderProviders(snap);
     this.renderChatFeed(snap);
 
     this.chatMicBtnEl.hidden = !snap.voiceSupported;
@@ -996,49 +982,6 @@ export class AiAssistantDrawer extends Component {
       this.chatSendBtnEl.setAttribute("aria-label", "Send");
       this.chatSendBtnEl.classList.remove("is-stop");
     }
-  }
-
-  private renderProviders(snap: AIAssistantSnapshot): void {
-    const installedProviders = snap.providers.filter((p) => p.installed);
-    if (installedProviders.length <= 1) {
-      this.providersEl.hidden = true;
-      this.providersEl.innerHTML = "";
-      this.lastProvidersSig = "single";
-      return;
-    }
-    this.providersEl.hidden = false;
-    const sig = JSON.stringify({
-      active: snap.config.provider,
-      busy: snap.busy,
-      p: installedProviders.map((p) => `${p.id}:${p.loggedIn}`),
-    });
-    if (sig === this.lastProvidersSig) return;
-    this.lastProvidersSig = sig;
-
-    this.providersEl.innerHTML = installedProviders
-      .map((p) => {
-        const isActive = snap.config.provider === p.id;
-        const shortName =
-          p.id === "antigravity"
-            ? "Gemini"
-            : p.id === "codex"
-              ? "Codex"
-              : p.id === "apple"
-                ? "Apple"
-                : "Claude";
-        return `
-          <button
-            type="button"
-            class="ai-provider-pill ${isActive ? "is-active" : ""}"
-            data-ai-provider="${esc(p.id)}"
-            data-testid="ai-provider-${esc(p.id)}"
-            ${snap.busy ? "disabled" : ""}
-          >
-            <span class="ai-provider-dot ${p.loggedIn ? "is-online" : ""}" aria-hidden="true"></span>
-            <span>${esc(shortName)}</span>
-          </button>`;
-      })
-      .join("");
   }
 
   private renderChatFeed(snap: AIAssistantSnapshot): void {
