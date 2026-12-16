@@ -594,12 +594,22 @@ export class SweepPingPongChart {
         const dtSec = Math.min(0.08, Math.max(0, (ts - this.lastFrameTs) / 1000));
         if (this.currentMs >= SWEEP_TOTAL_MS) {
           this.endHoldSec += dtSec;
-          if (this.endHoldSec >= 2.2) {
+          if (this.endHoldSec >= 2.4) {
             this.currentMs = 0;
             this.endHoldSec = 0;
           }
         } else {
-          const nextMs = this.currentMs + (dtSec / PLAYBACK_DURATION_SEC) * SWEEP_TOTAL_MS;
+          // Event-paced slow-motion: glide slowly during 68 us PLL retunes (~0.88s per hop)
+          // so "Tuning" and the horizontal movement are effortless to read, dwell ~0.68s on each
+          // 512-sample capture, and move briskly across inter-pass turnaround holds.
+          const curPhase = evaluateSweepState(this.currentMs).phase;
+          const msPerSec =
+            curPhase === "hop"
+              ? 0.096
+              : curPhase === "sample"
+                ? 0.25
+                : 0.52;
+          const nextMs = this.currentMs + dtSec * msPerSec;
           if (nextMs >= SWEEP_TOTAL_MS) {
             this.currentMs = SWEEP_TOTAL_MS;
             this.endHoldSec = 0;
@@ -817,7 +827,7 @@ export class SweepPingPongChart {
     const isLight = !isDark;
     const compact = cssW < 540;
     const padL = compact ? 44 : 52;
-    const padR = compact ? 58 : 72;
+    const padR = compact ? 64 : 80;
     const plotW = Math.max(140, cssW - padL - padR);
 
     const headerTop = 4;
@@ -936,10 +946,15 @@ export class SweepPingPongChart {
 
       if (state.activeVisit) {
         const goingRight = (state.activeVisit.passIndex & 1) === 0;
-        ctx.fillStyle = tuneStroke;
-        ctx.font = `700 11px "Inter", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.fillText(goingRight ? "\u2192" : "\u2190", tx, specTop + 13);
+        this.drawDirectionArrow(
+          ctx,
+          tx,
+          specTop + 11,
+          compact ? 16 : 20,
+          goingRight ? "right" : "left",
+          tuneStroke,
+          2.1
+        );
       }
     }
     ctx.restore();
@@ -978,6 +993,52 @@ export class SweepPingPongChart {
       ctx.fillRect(padL, revealedY, plotW, wfBottom - revealedY);
     }
 
+    // Horizontal Pass 1..5 Band Overlays & Boundary Dividers so each ping-pong sweep is clearly differentiated
+    const activePassIdx =
+      state.tMs >= PASS_STARTS_MS[0] && state.tMs < TRIM_START_MS
+        ? PASS_STARTS_MS.reduce((acc, s, idx) => (state.tMs >= s ? idx : acc), 0)
+        : -1;
+
+    for (let p = 0; p < PASS_COUNT; p++) {
+      const py0 = yAtMs(PASS_STARTS_MS[p]);
+      const py1 = yAtMs(p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS);
+      const ph = py1 - py0;
+
+      if (p === activePassIdx) {
+        ctx.fillStyle = isLight
+          ? "rgba(245, 158, 11, 0.09)"
+          : "rgba(251, 191, 36, 0.08)";
+        ctx.fillRect(padL, py0, plotW, ph);
+
+        // Crisp active-pass indicator bar along the right inner edge next to the Pass label
+        ctx.fillStyle = isLight ? "#d97706" : "#fbbf24";
+        ctx.fillRect(padL + plotW - 3.5, py0 + 1, 3.5, Math.max(2, ph - 2));
+      } else if (p % 2 === 1) {
+        // Alternating horizontal band tint on odd passes (Pass 2 & Pass 4)
+        ctx.fillStyle = isLight
+          ? "rgba(15, 23, 42, 0.055)"
+          : "rgba(255, 255, 255, 0.045)";
+        ctx.fillRect(padL, py0, plotW, ph);
+      }
+
+      // Pass boundary divider line across the full waterfall
+      ctx.save();
+      ctx.strokeStyle =
+        p === activePassIdx || p - 1 === activePassIdx
+          ? isLight
+            ? "rgba(217, 119, 6, 0.45)"
+            : "rgba(251, 191, 36, 0.42)"
+          : isLight
+            ? "rgba(15, 23, 42, 0.18)"
+            : "rgba(226, 232, 240, 0.18)";
+      ctx.lineWidth = p === activePassIdx || p - 1 === activePassIdx ? 1.4 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(padL, Math.round(py0) + 0.5);
+      ctx.lineTo(padL + plotW, Math.round(py0) + 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = isLight ? "rgba(37, 99, 235, 0.2)" : "rgba(212, 255, 58, 0.22)";
@@ -990,16 +1051,6 @@ export class SweepPingPongChart {
       ctx.stroke();
     }
     ctx.restore();
-
-    for (let ms = 1; ms < 7; ms++) {
-      const gy = yAtMs(ms);
-      ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.09)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(padL, gy);
-      ctx.lineTo(padL + plotW, gy);
-      ctx.stroke();
-    }
 
     const trimY = yAtMs(TRIM_START_MS);
     ctx.fillStyle = isLight ? "rgba(224, 242, 254, 0.8)" : "rgba(8, 16, 30, 0.8)";
@@ -1174,17 +1225,18 @@ export class SweepPingPongChart {
 
     if (state.tunedFreqMhz !== null && state.tMs < TRIM_START_MS && state.phase === "hop") {
       const hx = xAtMhz(state.tunedFreqMhz);
-      this.roundRect(ctx, hx - cellW * 0.5, revealedY - cellH * 0.5, cellW, cellH, 5.5);
-      ctx.fillStyle = isLight ? "rgba(254, 243, 199, 0.92)" : "rgba(120, 53, 15, 0.82)";
+      const tuneW = compact ? 54 : 64;
+      this.roundRect(ctx, hx - tuneW * 0.5, revealedY - cellH * 0.5, tuneW, cellH, 5.5);
+      ctx.fillStyle = isLight ? "rgba(254, 243, 199, 0.95)" : "rgba(120, 53, 15, 0.9)";
       ctx.fill();
       ctx.strokeStyle = isLight ? "#d97706" : "#fbbf24";
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.9;
       ctx.stroke();
 
-      ctx.font = `700 ${compact ? 9.5 : 10.5}px "Inter", sans-serif`;
+      ctx.font = `700 ${compact ? 10 : 11}px "Inter", sans-serif`;
       ctx.textAlign = "center";
       ctx.fillStyle = isLight ? "#92400e" : "#fef3c7";
-      ctx.fillText("Tune", hx, revealedY + 3.8);
+      ctx.fillText("Tuning", hx, revealedY + 3.8);
     }
     ctx.restore();
 
@@ -1209,21 +1261,39 @@ export class SweepPingPongChart {
       ctx.fillText(`${ms} ms`, padL - 7, clampedY);
     }
 
-    ctx.textAlign = "left";
-    ctx.font = `600 ${compact ? 10 : 11}px "Inter", sans-serif`;
+    const labelCenterX = padL + plotW + (padR * 0.5) + 2;
+    ctx.textAlign = "center";
     for (let p = 0; p < PASS_COUNT; p++) {
       const pStart = PASS_STARTS_MS[p];
       const pEnd = p + 1 < PASS_COUNT ? PASS_STARTS_MS[p + 1] : TRIM_START_MS;
       const my = (yAtMs(pStart) + yAtMs(pEnd)) * 0.5;
-      const isCurrentPass = state.activeVisit?.passIndex === p && state.tMs < TRIM_START_MS;
-      ctx.fillStyle = isCurrentPass ? amberSolid : textMuted;
-      const arrow = p % 2 === 0 ? "\u2192" : "\u2190";
-      ctx.fillText(`Pass ${p + 1} ${arrow}`, padL + plotW + 8, my + 3.5);
+      const isCurrentPass = p === activePassIdx;
+      const passColor = isCurrentPass ? amberSolid : textStrong;
+      const arrowColor = isCurrentPass
+        ? amberSolid
+        : isLight
+          ? "#475569"
+          : "#cbd5e1";
+
+      ctx.font = `700 ${compact ? 10.5 : 11.5}px "Inter", sans-serif`;
+      ctx.fillStyle = isCurrentPass ? passColor : textMuted;
+      ctx.fillText(`Pass ${p + 1}`, labelCenterX, my - 5);
+
+      this.drawDirectionArrow(
+        ctx,
+        labelCenterX,
+        my + 9,
+        compact ? 26 : 34,
+        p % 2 === 0 ? "right" : "left",
+        arrowColor,
+        isCurrentPass ? 2.6 : 2.1
+      );
     }
 
     const trimMidY = (yAtMs(TRIM_START_MS) + wfBottom) * 0.5;
+    ctx.font = `700 ${compact ? 10 : 11}px "Inter", sans-serif`;
     ctx.fillStyle = state.tMs >= TRIM_START_MS ? (isDark ? "#38bdf8" : "#0284c7") : textMuted;
-    ctx.fillText(compact ? "Pack" : "Trim/Pack", padL + plotW + 8, trimMidY + 3.5);
+    ctx.fillText(compact ? "Pack" : "Trim/Pack", labelCenterX, trimMidY + 3.5);
 
     // 9. Full-Width Bottom Waterfall dBm Colorbar Scale (-95 to -48 dBm)
     const barTop = wfBottom + 14;
@@ -1274,6 +1344,37 @@ export class SweepPingPongChart {
       ctx.fillText(label, tx, barTop + barH + 15);
     }
 
+    ctx.restore();
+  }
+
+  private drawDirectionArrow(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    length: number,
+    dir: "left" | "right",
+    color: string,
+    lineWidth: number
+  ): void {
+    const half = length * 0.5;
+    const x0 = dir === "right" ? cx - half : cx + half;
+    const xTip = dir === "right" ? cx + half : cx - half;
+    const headLen = Math.min(7.5, length * 0.3);
+    const headSign = dir === "right" ? -1 : 1;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(x0, cy);
+    ctx.lineTo(xTip, cy);
+    ctx.moveTo(xTip + headSign * headLen, cy - headLen * 0.72);
+    ctx.lineTo(xTip, cy);
+    ctx.lineTo(xTip + headSign * headLen, cy + headLen * 0.72);
+    ctx.stroke();
     ctx.restore();
   }
 
