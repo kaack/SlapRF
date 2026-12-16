@@ -14,20 +14,20 @@ Desktop and mobile connect to AI differently:
 
 | Platform | AI Backend | Sign-In | Audio Routing |
 | :--- | :--- | :--- | :--- |
-| **Desktop** | Local AI app (**Antigravity**, **Codex**, or **Claude Code**) | Existing app sign-in (no API key) | Separate **Output device** for AI and Announcer |
+| **Desktop** | Local agent harness (**Antigravity**, **Codex**, or **Claude Code**) | Existing account sign-in (no API key) | Separate **Output device** for AI and Announcer |
 | **Mobile** | Cloud API (**Gemini**, **Claude**, or **OpenAI**) | Your own API key | Controlled by phone or tablet OS |
 | **Browser Demo** | Hidden | None | System default |
 
 > [!NOTE]
-> Desktop builds use the AI app already installed on your computer and do not ask for API keys. Mobile builds use your own API key.
+> Desktop builds use the local agent harness already installed on your computer and do not ask for API keys. Mobile builds use your own API key.
 
 ---
 
 ## 1. Desktop Setup
 
-On desktop, SlapRF uses local AI apps installed on your computer. You do not need an API key:
+On desktop, SlapRF connects to a local agent harness installed on your computer. You do not need an API key:
 
-| Backend | App to Install | Free Tier | In-App Assistant | External MCP | Notes |
+| Backend | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Gemini** | **Antigravity** (`agy`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
 | **Claude Desktop** | **Claude Desktop** | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
