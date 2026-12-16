@@ -3837,8 +3837,8 @@ html[data-theme="light"] .ai-chat-window {
   flex-shrink: 0;
 }
 .ai-orb-head-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -3847,6 +3847,19 @@ html[data-theme="light"] .ai-chat-window {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+@media (max-width: 680px) {
+  .ai-chat-actions {
+    gap: 6px;
+  }
+  .ai-orb-head-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .ai-orb-head-btn svg {
+    width: 20px;
+    height: 20px;
+  }
 }
 .ai-orb-head-btn:hover {
   background: var(--surface-3);

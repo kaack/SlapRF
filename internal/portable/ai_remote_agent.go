@@ -26,13 +26,12 @@ const (
 	storageKeyAIAssistantSecrets = "ai.assistant.secrets.v1"
 	maxRemoteAgentToolRounds     = 16
 	maxRemoteConversationTurns   = 12
-	maxRemoteAPIRetries          = 3
+	maxRemoteAPIRetries          = 2
 )
 
 var remoteAPIRetryDelays = []time.Duration{
-	1200 * time.Millisecond,
+	1000 * time.Millisecond,
 	2500 * time.Millisecond,
-	4500 * time.Millisecond,
 }
 
 type retryableAPIError struct {
@@ -127,6 +126,13 @@ func (e RemoteAIEndpoints) openAIBase() string {
 func (e RemoteAIEndpoints) client(timeout time.Duration) *http.Client {
 	if e.HTTPClient != nil {
 		return e.HTTPClient
+	}
+	if timeout > 25*time.Second {
+		if base, ok := http.DefaultTransport.(*http.Transport); ok {
+			tr := base.Clone()
+			tr.ResponseHeaderTimeout = 25 * time.Second
+			return &http.Client{Timeout: timeout, Transport: tr}
+		}
 	}
 	return &http.Client{Timeout: timeout}
 }

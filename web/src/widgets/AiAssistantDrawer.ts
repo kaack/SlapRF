@@ -208,7 +208,7 @@ export class AiAssistantDrawer extends Component {
               title="Start new conversation"
               aria-label="Start new conversation"
             >
-              ${icons.reset(14)}
+              ${icons.plus(16)}
             </button>
             <button
               type="button"
@@ -218,7 +218,7 @@ export class AiAssistantDrawer extends Component {
               title="AI Assistant &amp; audio settings"
               aria-label="AI Assistant settings"
             >
-              ${icons.sliders(14)}
+              ${icons.sliders(16)}
             </button>
             <button
               type="button"
@@ -228,7 +228,7 @@ export class AiAssistantDrawer extends Component {
               title="Collapse back to microphone button"
               aria-label="Collapse chat to microphone button"
             >
-              ${icons.chevronDown(16)}
+              ${icons.chevronDown(18)}
             </button>
           </div>
         </div>
