@@ -7145,3 +7145,212 @@ html.dark .doc-dsp-stat-badge[data-tone="slap"] {
   background: var(--doc-surface-2);
   border: 1px solid var(--doc-border);
 }
+
+/* --- Interactive 20 ms Single-Radio Schedule Chart (`radio-schedule-chart`) --- */
+
+.doc-radio-stage {
+  padding: 0.8rem 0.95rem 0.95rem;
+  background-color: var(--doc-surface);
+}
+
+.doc-radio-grid {
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.45rem;
+  align-items: center;
+}
+
+.doc-radio-row-head.is-Axis {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.doc-radio-axis {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  justify-content: space-between;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  color: var(--doc-text-muted);
+  padding: 0 2px;
+}
+
+.doc-radio-row-head {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 46px;
+}
+
+.doc-radio-row-head.is-second {
+  grid-row: 3;
+}
+
+.doc-radio-mode-name {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--doc-text-strong);
+  line-height: 1.2;
+}
+
+.doc-radio-mode-rate {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--doc-text-muted);
+  margin-top: 2px;
+}
+
+.doc-radio-mode-rate.is-fast {
+  color: #059669;
+}
+
+html.dark .doc-radio-mode-rate.is-fast {
+  color: #34d399;
+}
+
+.doc-radio-track-host {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.doc-radio-track {
+  display: flex;
+  width: 100%;
+  height: 46px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--doc-border);
+  background-color: var(--doc-surface-2);
+}
+
+.doc-radio-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-right: 1px solid rgba(15, 23, 42, 0.14);
+  transition: opacity 0.14s ease, filter 0.14s ease;
+  user-select: none;
+}
+
+html.dark .doc-radio-seg {
+  border-right-color: rgba(255, 255, 255, 0.1);
+}
+
+.doc-radio-seg:last-child {
+  border-right: none;
+}
+
+.doc-radio-seg.is-sense {
+  background: rgba(16, 185, 129, 0.18);
+  color: #065f46;
+}
+
+html.dark .doc-radio-seg.is-sense {
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+}
+
+.doc-radio-seg.is-spokes {
+  background: rgba(2, 132, 199, 0.16);
+  color: #075985;
+}
+
+html.dark .doc-radio-seg.is-spokes {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+}
+
+.doc-radio-seg.is-app {
+  background: rgba(217, 119, 6, 0.17);
+  color: #92400e;
+}
+
+html.dark .doc-radio-seg.is-app {
+  background: rgba(245, 158, 11, 0.23);
+  color: #fde68a;
+}
+
+.doc-radio-seg.is-guard {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 3px,
+    rgba(148, 163, 184, 0.16) 3px,
+    rgba(148, 163, 184, 0.16) 6px
+  );
+}
+
+.doc-radio-seg.is-dimmed {
+  opacity: 0.25;
+}
+
+.doc-radio-seg.is-hovered {
+  filter: brightness(1.14);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.doc-radio-seg-title {
+  font-family: "Inter", sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.doc-radio-seg-dur {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  font-weight: 600;
+  opacity: 0.85;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.doc-radio-cursor {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background-color: var(--doc-text-strong);
+  border-radius: 2px;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px var(--doc-surface);
+}
+
+.doc-radio-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 680px) {
+  .doc-radio-grid {
+    grid-template-columns: 98px minmax(0, 1fr);
+    column-gap: 0.5rem;
+  }
+  .doc-radio-seg-title {
+    font-size: 0.66rem;
+  }
+  .doc-radio-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

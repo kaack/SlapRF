@@ -66,7 +66,7 @@
 {{- end -}}
 <script src="{{ "js/docs-gatecam-viewer.js" | relURL }}?v={{ $gcVer }}" defer></script>
 {{- end -}}
-{{- if or (.HasShortcode "dsp-filter-chart") (in .RawContent "dsp-filter-chart") -}}
+{{- if or (.HasShortcode "dsp-filter-chart") (in .RawContent "dsp-filter-chart") (.HasShortcode "radio-schedule-chart") (in .RawContent "radio-schedule-chart") -}}
 {{- $dspVer := now.Unix -}}
 {{- if fileExists "static/js/docs-dsp-chart.js" -}}
   {{- $dspStat := os.Stat "static/js/docs-dsp-chart.js" -}}

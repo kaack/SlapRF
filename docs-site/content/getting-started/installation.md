@@ -10,14 +10,14 @@ Download the latest native SlapRF build for your operating system on the [Downlo
 
 ## Verified Platforms
 
-| Platform | BLE | Wi-Fi | USB | Flasher | LAN | Verified Notes |
+| Platform | BLE | Wi-Fi | USB | Flasher | LAN | Download & Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified (`arm64-v8a` APK). Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
-| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | Verified on iPadOS `16.0+` (`slaprf-ios-arm64.ipa` free sideload via Sideloadly, SideStore, or Xcode). |
-| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Windows 11 (`slaprf-windows-amd64.exe`, `WinRT` Bluetooth LE, Wi-Fi Hub, and `COM` serial). |
-| macOS (`Apple Silicon`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Apple Silicon (`slaprf-macos-arm64`, `CoreBluetooth`, Wi-Fi Hub, and `/dev/cu.usbmodem*`); Intel (`amd64`) also built. |
-| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Ubuntu `x86_64` (`slaprf-linux-amd64`, `BlueZ`, Wi-Fi Hub, and `/dev/ttyACM*`). |
-| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Verified on Raspberry Pi 4 Model B (`64-bit` OS); use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
+| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-android-arm64.apk](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-android-arm64.apk)<br/>Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
+| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | [slaprf-ios-arm64.ipa](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-ios-arm64.ipa)<br/>iOS and iPadOS `16.0+` (free sideload via Sideloadly, SideStore, or Xcode). |
+| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-windows-amd64.exe](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-windows-amd64.exe)<br/>Single-file portable app, no installer needed. |
+| macOS | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-macos-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-arm64) · [slaprf-macos-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-amd64)<br/>Native builds for Apple Silicon (`arm64`) and Intel (`amd64`). |
+| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-amd64)<br/>Single-file binary for Ubuntu, Debian, Fedora, and Arch. |
+| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-arm64)<br/>`64-bit` Raspberry Pi OS; use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
 
 <div class="doc-status-legend not-prose" aria-label="Platform support legend">
   <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
