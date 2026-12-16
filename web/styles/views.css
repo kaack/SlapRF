@@ -29117,6 +29117,10 @@ html[data-theme="light"] .rc-setup-view-toggle::before {
   overflow: hidden;
 }
 
+.outlet:has(> .view:not([hidden]) .races-page) {
+  padding-top: 0;
+}
+
 .outlet:has(> .view:not([hidden]) .races-page.is-setup-table-page) {
   padding: 0 0 18px;
   display: flex;
