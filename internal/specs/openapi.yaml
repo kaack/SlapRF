@@ -3098,7 +3098,7 @@ paths:
           type: integer
     patch:
       tags: [Race Sessions]
-      summary: Update per-race pilot check-in, attendance, or note
+      summary: Update per-race pilot check-in, attendance, preferred VTX channel, or note
       operationId: patchRaceSessionPilot
       requestBody:
         required: true
@@ -3113,6 +3113,16 @@ paths:
                   type: string
                 pilotNote:
                   type: string
+                preferredBand:
+                  type: integer
+                  minimum: 1
+                  maximum: 6
+                  description: Per-race preferred VTX band (1=R, 2=F, 3=E, 4=A, 5=I, 6=B). Multiple race pilots may share the same preferred channel.
+                preferredChannel:
+                  type: integer
+                  minimum: 0
+                  maximum: 8
+                  description: Per-race preferred VTX channel (1..8, or 0 for unassigned). Respected when seeding heats.
       responses:
         "200":
           description: Updated full state
@@ -9443,6 +9453,37 @@ paths:
                 additionalProperties: true
         "400":
           $ref: "#/components/responses/BadRequestError"
+
+  /v1/wifi/networks:
+    get:
+      tags: [Firmware Flasher]
+      summary: Scan visible 2.4 GHz Wi-Fi networks on desktop hosts for the Flasher Join Wi-Fi Network picker
+      operationId: listHostWifiNetworks
+      responses:
+        "200":
+          description: Discovered 2.4 GHz SSIDs (`supported`, `networks`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  supported:
+                    type: boolean
+                  networks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ssid:
+                          type: string
+                        signal:
+                          type: integer
+                        channel:
+                          type: integer
+                        security:
+                          type: string
+                        inUse:
+                          type: boolean
 
   /v1/firmware/images:
     get:

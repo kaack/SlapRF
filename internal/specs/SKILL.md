@@ -57,20 +57,20 @@ Choose Streamable HTTP (`/mcp`) or `slaprf mcp` (`stdio`). When `slaprf` is runn
   2. Connect simulated Hub `H1` via `sim_hardware_manage(target="hub_usb", action="set", connected=true)`. Never call physical `slaprf_hardware_manage` USB/TCP ports while in Simulation Mode.
   3. Assign timers to track gates with `track_manage_gates` and set `minLapTimeSec`, `startMode`, or detector mode (`dsp` vs `ml`) with `track_configure_rules`.
 - **In Physical Hardware Mode (`simulatorRunning: false`)**:
-  - For SlapRF USB, Bluetooth (`ble:<FINGERPRINT>`), or ESP32-P4 PoE Bridge (`host:5480`), use `slaprf_hardware_manage`.
+  - For SlapRF USB, Bluetooth (`ble:<FINGERPRINT>`), 2.4 GHz Wi-Fi Hub (both **Create Hotspot** SoftAP and **Join Wi-Fi Network** Station modes on UDP `:5480`, `transport="network"`), or ESP32-P4 PoE Bridge (`host:5480`), use `slaprf_hardware_manage`.
   - For RotorHazard, ImmersionRC LapRF 8-Way, or FPVGate timers, use `external_hardware_manage`.
-  - To flash or inspect an ESP32-C5 timer over USB, ensure a SlapRF browser tab is open and call `firmware_manage` (`confirm: true` for flash/erase).
+  - To flash or inspect an ESP32-C5 timer over USB, ensure a SlapRF browser tab is open and call `firmware_manage` (`hubLink="usb"|"ble"|"wifi"`, `wifiMode="ap"|"sta"`, `wifiSsid`, `wifiPass`, `confirm: true` for flash/erase).
 
 ### C. Practice Sessions & Lap Curation
 1. List or create a session with `practice_list_sessions` and `practice_manage_session(action="create", name=...)`.
-2. Enable active pilots in the session with `practice_manage_pilots(action="add", sessionId=..., slotIndex=...)`.
+2. Enable active pilots and assign unique VTX channels in the session with `practice_manage_pilots(action="add"|"set_channel"|"remove", sessionId=..., slotIndex=..., channelCode="R1".."R8")`. (In the UI, **Practice → Pilots** provides **All** and **Active** filter tabs beneath the search bar.)
 3. Start, pause, resume, or stop timing with `practice_control_session(action="start"|"pause"|"resume"|"stop", sessionId=...)`.
 4. Query pilot statistics, fastest lap, consistency, and individual lap times with `pilot_analytics(scope="practice", sessionId=...)`, and delete or invalidate specific laps with `practice_manage_laps(action="delete_lap"|"set_invalidated", sessionId=..., lapId=...)`.
 
 ### D. Tournament Races, RESTful Bracket Editing & Lap Analytics
-1. **Create & Check In Roster**:
+1. **Create, Check In Roster & Set Preferred VTX Channels**:
    - Create a race via `race_manage_session(action="create", name=...)`.
-   - Check `race_manage_roster` and set `checkedIn: true` on the exact pilots competing in this race (and `checkedIn: false` on inactive directory pilots).
+   - Check `race_manage_roster` and set `checkedIn: true` on the exact pilots competing in this race (and `checkedIn: false` on inactive directory pilots). You can also set each pilot's per-race preferred VTX channel via `race_manage_roster(action="update_pilot", callsign=..., channelCode="R1".."R8")` — unlike Practice, multiple race pilots may share the same preferred channel because they fly in separate heats, and heat generation respects preferred channels automatically.
 2. **Generate Stages & Heats**:
    - Call `race_manage_session(action="configure", format="double_elimination"|"single_elimination"|"qualifying"|"open_qualifier"|"zippyq"|"finals_cta", finalsFormat="cta"|..., pilotsPerHeat=4, targetLaps=3, ...)` or `action="apply_template"`.
 3. **Edit Stages, Rounds, Connections, Queue, Heats & Fixed-Slot Seats**:

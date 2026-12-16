@@ -20342,23 +20342,39 @@ button.rc-cselect-trigger.is-open .rc-cselect-caret {
 }
 .rc-pilots-search-row > svg {
   position: absolute;
-  left: 11px;
+  left: 10px;
   color: var(--text-3);
   pointer-events: none;
 }
 .rc-pilots-search-row .rc-pilots-search-input {
   width: 100%;
-  height: 38px;
-  min-height: 38px;
-  padding-left: 34px;
-  font-size: 14.5px;
+  height: 34px;
+  min-height: 34px;
+  padding-left: 32px;
+  font-size: 13px;
 }
 .rc-pilots-search-bar .bkt-pilots-add-btn {
-  height: 38px;
-  min-height: 38px;
-  padding: 0 14px;
-  font-size: 13.5px;
-  gap: 5px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  gap: 4px;
+}
+.rc-canvas-panel .rc-pilots-search-row .rc-pilots-search-input {
+  height: 29px;
+  min-height: 29px;
+  padding-left: 28px;
+  font-size: 12px;
+}
+.rc-canvas-panel .rc-pilots-search-row > svg {
+  left: 9px;
+}
+.rc-canvas-panel .rc-pilots-search-bar .bkt-pilots-add-btn {
+  height: 29px;
+  min-height: 29px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 4px;
 }
 .oq-search-add-bar {
   margin-bottom: 4px;
@@ -21164,14 +21180,15 @@ button.rc-cselect-trigger.rc-ch-cselect {
   min-width: 0;
 }
 .bkt-pilots-add-btn {
-  height: 34px;
-  padding: 0 11px;
+  height: 29px;
+  padding: 0 10px;
+  font-size: 12px;
   flex-shrink: 0;
   white-space: nowrap;
 }
 .bkt-pilots-search-icon {
   position: absolute;
-  left: 10px;
+  left: 9px;
   display: inline-flex;
   align-items: center;
   color: var(--text-3);
@@ -21179,14 +21196,14 @@ button.rc-cselect-trigger.rc-ch-cselect {
 }
 .bkt-pilots-search {
   width: 100%;
-  height: 34px;
-  padding: 0 10px 0 30px;
+  height: 29px;
+  padding: 0 9px 0 28px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 12px;
   outline: none;
   transition: border-color 0.12s, background 0.12s;
 }
@@ -31703,29 +31720,6 @@ html[data-theme="light"] .practice-review-missed-icon {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-}
-
-@media (max-width: 860px) {
-  .rc-pilots-search-row .rc-pilots-search-input,
-  .bkt-pilots-search {
-    height: 44px;
-    min-height: 44px;
-    padding-left: 36px;
-    font-size: 16px;
-  }
-
-  .rc-pilots-search-row > svg,
-  .bkt-pilots-search-icon {
-    left: 12px;
-  }
-
-  .bkt-pilots-add-btn {
-    height: 44px !important;
-    min-height: 44px !important;
-    padding: 0 15px !important;
-    font-size: 14.5px !important;
-    gap: 5px;
-  }
 }
 
 .ai-model-empty {

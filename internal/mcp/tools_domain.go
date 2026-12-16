@@ -1877,7 +1877,7 @@ func (s *Server) registerDomainTools() {
 	// 19. race_manage_roster
 	s.registerTool(Tool{
 		Name:        "race_manage_roster",
-		Description: "Manage a race session's pilot roster: list roster, add an existing or new pilot (automatically checked in), check in all directory pilots ('check_in_all'), or update pilot check-in/attendance ('active', 'away', 'dq', 'dnc', 'forfeit') and note (by slotIndex OR callsign). Note: existing directory pilots start with checkedIn=false on a newly created race until check_in_all or update_pilot(checkedIn=true) is called.",
+		Description: "Manage a race session's pilot roster: list roster, add an existing or new pilot (automatically checked in), check in all directory pilots ('check_in_all'), or update pilot check-in/attendance ('active', 'away', 'dq', 'dnc', 'forfeit'), per-race preferred VTX channel (supports channelCode like 'R1'..'R8', 'F4', 'OFF' — multiple race pilots may share the same preferred channel without colliding, and generated heats respect it), and note (by slotIndex OR callsign). Note: existing directory pilots start with checkedIn=false on a newly created race until check_in_all or update_pilot(checkedIn=true) is called.",
 		InputSchema: objSchema(map[string]any{
 			"action":       propEnum("Roster action", "list", "add", "check_in_all", "update_pilot"),
 			"sessionId":    propString("Race sessionId (defaults to 'current')"),
@@ -1887,6 +1887,10 @@ func (s *Server) registerDomainTools() {
 			"checkedIn":    propBool("Pilot check-in flag for update_pilot"),
 			"attendance":   propEnum("Attendance status for update_pilot", "active", "away", "dq", "dnc", "forfeit"),
 			"pilotNote":    propString("Marshal/director note for update_pilot"),
+			"channelCode":  propString("Optional per-race preferred VTX channel shorthand (e.g. 'R1', 'R5', 'F2', 'E1', or 'OFF'); multiple race pilots can share the same preferred channel"),
+			"band":         propString("Optional per-race preferred VTX band ('R', 'F', 'E', 'A', 'I', 'B' or 1..6)"),
+			"channel":      propInt("Optional per-race preferred VTX channel 0..8 (0 = OFF / No ch)"),
+			"frequencyMhz": propInt("Optional per-race preferred 5.8 GHz frequency in MHz (e.g. 5658 for R1)"),
 		}, "action"),
 		Annotations: mutAnnotations("Manage Race Roster", false),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -1904,6 +1908,22 @@ func (s *Server) registerDomainTools() {
 			switch act {
 			case "list":
 				_, val, err := s.callAPIJSON(ctx, "GET", fmt.Sprintf("/v1/race/sessions/%s/pilots", sid), nil)
+				if err == nil {
+					if arr, ok := val.([]any); ok {
+						for _, item := range arr {
+							if pm, ok := item.(map[string]any); ok && pm != nil {
+								pb := argInt(pm, "preferredBand", 0)
+								pc := argInt(pm, "preferredChannel", 0)
+								if pb > 0 || pc > 0 {
+									if pb == 0 {
+										pb = int(domain.BandRaceband)
+									}
+									pm["preferredChannelCode"] = formatBandChannelCode(pb, pc)
+								}
+							}
+						}
+					}
+				}
 				return map[string]any{"roster": val}, err
 			case "add":
 				body := map[string]any{}
@@ -1915,6 +1935,12 @@ func (s *Server) registerDomainTools() {
 				}
 				if ph := argStr(args, "phoneticName"); ph != "" {
 					body["phoneticName"] = ph
+				}
+				if band, ch, hasCh, cErr := parseChannelArgs(args); cErr != nil {
+					return nil, cErr
+				} else if hasCh {
+					body["preferredBand"] = int(band)
+					body["preferredChannel"] = int(ch)
 				}
 				m, _, err := s.callAPIJSON(ctx, "POST", fmt.Sprintf("/v1/race/sessions/%s/pilots", sid), body)
 				if err != nil {
@@ -1943,6 +1969,12 @@ func (s *Server) registerDomainTools() {
 				}
 				if _, ok := args["pilotNote"]; ok {
 					body["pilotNote"] = argStr(args, "pilotNote")
+				}
+				if band, ch, hasCh, cErr := parseChannelArgs(args); cErr != nil {
+					return nil, cErr
+				} else if hasCh {
+					body["preferredBand"] = int(band)
+					body["preferredChannel"] = int(ch)
 				}
 				m, _, err := s.callAPIJSON(ctx, "PATCH", fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", sid, slot), body)
 				if err != nil {

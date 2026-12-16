@@ -1399,9 +1399,11 @@ func (s *Server) handleAddRaceSessionPilot(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		SlotIndex    int    `json:"slotIndex,omitempty"`
-		Callsign     string `json:"callsign,omitempty"`
-		PhoneticName string `json:"phoneticName,omitempty"`
+		SlotIndex        int          `json:"slotIndex,omitempty"`
+		Callsign         string       `json:"callsign,omitempty"`
+		PhoneticName     string       `json:"phoneticName,omitempty"`
+		PreferredBand    *domain.Band `json:"preferredBand,omitempty"`
+		PreferredChannel *uint8       `json:"preferredChannel,omitempty"`
 	}
 	if err := decodeOptionalJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -1415,11 +1417,13 @@ func (s *Server) handleAddRaceSessionPilot(w http.ResponseWriter, r *http.Reques
 	if body.SlotIndex > 0 {
 		checkedIn := true
 		updated, err = eng.EventAction(tracker.EventActionPayload{
-			Action:     "update_attendance",
-			RaceID:     targetRaceID,
-			SlotIndex:  body.SlotIndex,
-			CheckedIn:  &checkedIn,
-			Attendance: domain.AttendanceActive,
+			Action:           "update_attendance",
+			RaceID:           targetRaceID,
+			SlotIndex:        body.SlotIndex,
+			CheckedIn:        &checkedIn,
+			Attendance:       domain.AttendanceActive,
+			PreferredBand:    body.PreferredBand,
+			PreferredChannel: body.PreferredChannel,
 		})
 	} else {
 		updated, err = eng.EventAction(tracker.EventActionPayload{
@@ -1428,6 +1432,20 @@ func (s *Server) handleAddRaceSessionPilot(w http.ResponseWriter, r *http.Reques
 			Callsign:     body.Callsign,
 			PhoneticName: body.PhoneticName,
 		})
+		if err == nil && (body.PreferredBand != nil || body.PreferredChannel != nil) {
+			for _, ep := range updated.Roster {
+				if strings.EqualFold(strings.TrimSpace(ep.Callsign), strings.TrimSpace(body.Callsign)) {
+					updated, err = eng.EventAction(tracker.EventActionPayload{
+						Action:           "update_attendance",
+						RaceID:           targetRaceID,
+						SlotIndex:        ep.SlotIndex,
+						PreferredBand:    body.PreferredBand,
+						PreferredChannel: body.PreferredChannel,
+					})
+					break
+				}
+			}
+		}
 	}
 	if err != nil {
 		writeEngineError(w, err)
