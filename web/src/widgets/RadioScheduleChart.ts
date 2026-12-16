@@ -1,5 +1,5 @@
 export type RadioPhaseKind = "sense" | "spokes" | "app" | "guard";
-export type RadioLaneFilter = "both" | "wifi" | "ble";
+export type RadioLaneFilter = "all" | "usb" | "wifi" | "ble";
 
 export interface RadioSegment {
   startMs: number;
@@ -11,6 +11,41 @@ export interface RadioSegment {
 }
 
 const CYCLE_MS = 20;
+
+export const USB_HUB_SEGMENTS: RadioSegment[] = [
+  {
+    startMs: 0,
+    endMs: 7.0,
+    kind: "sense",
+    shortLabel: "5.8 GHz Sensing",
+    bandLabel: "5.8 GHz Sensing (#1)",
+    detail: "Sweeps each channel 5-6 times (1,280-6,144 raw 80 MS/s samples/pilot), trims outliers, and packs 1 byte (0-7 ms).",
+  },
+  {
+    startMs: 7.0,
+    endMs: 10.0,
+    kind: "spokes",
+    shortLabel: "Spokes",
+    bandLabel: "2.4 GHz Spokes (3 ms)",
+    detail: "Switches to 2.4 GHz to sync clocks and receive split-gate readings from wireless Spokes; app data goes over USB-C (7-10 ms).",
+  },
+  {
+    startMs: 10.0,
+    endMs: 17.0,
+    kind: "sense",
+    shortLabel: "5.8 GHz Sensing",
+    bandLabel: "5.8 GHz Sensing (#2)",
+    detail: "Second 5-6 pass oversampled sweep (1,280-6,144 raw samples/pilot) in the same 20 ms cycle for 100 Hz (10-17 ms).",
+  },
+  {
+    startMs: 17.0,
+    endMs: 20.0,
+    kind: "guard",
+    shortLabel: "Spoke Join",
+    bandLabel: "2.4 GHz Spoke Join & Tune (3 ms)",
+    detail: "No 2.4 GHz app radio burst is needed over wired USB (or PoE), leaving 17-20 ms free for new Spoke joins and LED identify.",
+  },
+];
 
 export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
   {
@@ -43,14 +78,14 @@ export const WIFI_HUB_SEGMENTS: RadioSegment[] = [
     kind: "app",
     shortLabel: "Wi-Fi",
     bandLabel: "2.4 GHz Wi-Fi (2 ms)",
-    detail: "Sends a quick 2.0 ms Wi-Fi burst to the SlapRF app on your phone, tablet, or computer (17.0 to 19.0 ms).",
+    detail: "Tucks a quick 2.0 ms Wi-Fi burst to the SlapRF app into the second gap without touching either 5.8 GHz sweep (17-19 ms).",
   },
   {
     startMs: 19.0,
     endMs: 20.0,
     kind: "guard",
     shortLabel: "",
-    bandLabel: "Guard & Tune (1 ms)",
+    bandLabel: "Spoke Join & Tune (1 ms)",
     detail: "1.0 ms Spoke join and radio tune margin before the next 20 ms cycle begins (19.0 to 20.0 ms).",
   },
 ];
@@ -78,14 +113,14 @@ export const BLE_HUB_SEGMENTS: RadioSegment[] = [
     kind: "app",
     shortLabel: "Bluetooth",
     bandLabel: "2.4 GHz Bluetooth (8.5 ms)",
-    detail: "Listens on 2.4 GHz for your phone or computer to poll over Bluetooth, leaving one 5.8 GHz check per 20 ms (50 Hz).",
+    detail: "Listens on 2.4 GHz for your phone or computer to poll over Bluetooth, leaving one 5.8 GHz sweep per 20 ms (50 Hz).",
   },
   {
     startMs: 18.5,
     endMs: 20.0,
     kind: "guard",
     shortLabel: "",
-    bandLabel: "Guard & Tune (1.5 ms)",
+    bandLabel: "Spoke Join & Tune (1.5 ms)",
     detail: "1.5 ms Spoke join and radio tune margin before returning to 5.8 GHz for the next cycle (18.5 to 20.0 ms).",
   },
 ];
@@ -116,14 +151,16 @@ export class RadioScheduleChart {
   private readonly readoutEl: HTMLElement;
   private readonly stageInnerEl: HTMLElement;
   private readonly cursorEl: HTMLElement;
-  private readonly statsWrapEl: HTMLElement;
+  private readonly usbStatEl: HTMLElement;
+  private readonly usbBadgeEl: HTMLElement;
+  private readonly usbDescEl: HTMLElement;
   private readonly wifiStatEl: HTMLElement;
   private readonly wifiBadgeEl: HTMLElement;
   private readonly wifiDescEl: HTMLElement;
   private readonly bleStatEl: HTMLElement;
   private readonly bleBadgeEl: HTMLElement;
   private readonly bleDescEl: HTMLElement;
-  private laneFilter: RadioLaneFilter = "both";
+  private laneFilter: RadioLaneFilter = "all";
   private hoverMs: number | null = null;
 
   constructor(host: HTMLElement, opts: RadioScheduleChartOptions = {}) {
@@ -147,7 +184,8 @@ export class RadioScheduleChart {
         </div>
         <div class="doc-dsp-toolbar doc-radio-toolbar">
           <div class="doc-radio-mode-tabs" role="group" aria-label="Connection mode view">
-            <button type="button" class="doc-radio-mode-tab is-active" data-radio-mode="both" aria-pressed="true">Both</button>
+            <button type="button" class="doc-radio-mode-tab is-active" data-radio-mode="all" aria-pressed="true">All</button>
+            <button type="button" class="doc-radio-mode-tab" data-radio-mode="usb" aria-pressed="false">USB</button>
             <button type="button" class="doc-radio-mode-tab" data-radio-mode="wifi" aria-pressed="false">Wi-Fi</button>
             <button type="button" class="doc-radio-mode-tab" data-radio-mode="ble" aria-pressed="false">Bluetooth</button>
           </div>
@@ -169,17 +207,24 @@ export class RadioScheduleChart {
             </div>
 
             <div class="doc-radio-heads">
+              <div class="doc-radio-row-head" data-radio-head="usb">
+                <div class="doc-radio-mode-name">USB</div>
+                <div class="doc-radio-mode-rate">100 Hz · 2 sweeps</div>
+              </div>
               <div class="doc-radio-row-head" data-radio-head="wifi">
                 <div class="doc-radio-mode-name">Wi-Fi</div>
-                <div class="doc-radio-mode-rate">100 Hz · 2 checks</div>
+                <div class="doc-radio-mode-rate">100 Hz · 2 sweeps</div>
               </div>
               <div class="doc-radio-row-head" data-radio-head="ble">
                 <div class="doc-radio-mode-name">Bluetooth</div>
-                <div class="doc-radio-mode-rate">50 Hz · 1 check</div>
+                <div class="doc-radio-mode-rate">50 Hz · 1 sweep</div>
               </div>
             </div>
 
             <div class="doc-radio-track-host" data-radio-tracks>
+              <div class="doc-radio-track" data-radio-lane="usb">
+                ${this.renderSegments("usb", USB_HUB_SEGMENTS)}
+              </div>
               <div class="doc-radio-track" data-radio-lane="wifi">
                 ${this.renderSegments("wifi", WIFI_HUB_SEGMENTS)}
               </div>
@@ -191,6 +236,13 @@ export class RadioScheduleChart {
           </div>
         </div>
         <div class="doc-dsp-stats doc-radio-stats" data-radio-stats>
+          <div class="doc-dsp-stat-box" data-radio-stat="usb">
+            <div class="doc-dsp-stat-head">
+              <span class="doc-dsp-stat-label">USB (100 Hz)</span>
+              <span class="doc-dsp-stat-badge" data-radio-usb-badge></span>
+            </div>
+            <div class="doc-dsp-stat-desc" data-radio-usb-desc></div>
+          </div>
           <div class="doc-dsp-stat-box" data-radio-stat="wifi">
             <div class="doc-dsp-stat-head">
               <span class="doc-dsp-stat-label">Wi-Fi (100 Hz)</span>
@@ -213,7 +265,9 @@ export class RadioScheduleChart {
     this.readoutEl = this.host.querySelector<HTMLElement>("[data-radio-readout]")!;
     this.stageInnerEl = this.host.querySelector<HTMLElement>("[data-radio-tracks]")!;
     this.cursorEl = this.host.querySelector<HTMLElement>("[data-radio-cursor]")!;
-    this.statsWrapEl = this.host.querySelector<HTMLElement>("[data-radio-stats]")!;
+    this.usbStatEl = this.host.querySelector<HTMLElement>('[data-radio-stat="usb"]')!;
+    this.usbBadgeEl = this.host.querySelector<HTMLElement>("[data-radio-usb-badge]")!;
+    this.usbDescEl = this.host.querySelector<HTMLElement>("[data-radio-usb-desc]")!;
     this.wifiStatEl = this.host.querySelector<HTMLElement>('[data-radio-stat="wifi"]')!;
     this.wifiBadgeEl = this.host.querySelector<HTMLElement>("[data-radio-wifi-badge]")!;
     this.wifiDescEl = this.host.querySelector<HTMLElement>("[data-radio-wifi-desc]")!;
@@ -265,7 +319,7 @@ export class RadioScheduleChart {
 
     this.host.querySelectorAll<HTMLButtonElement>("[data-radio-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const mode = (btn.dataset.radioMode as RadioLaneFilter) || "both";
+        const mode = (btn.dataset.radioMode as RadioLaneFilter) || "all";
         if (this.laneFilter === mode) return;
         this.laneFilter = mode;
         this.syncView();
@@ -274,8 +328,9 @@ export class RadioScheduleChart {
   }
 
   private syncView(): void {
-    const showWifi = this.laneFilter === "both" || this.laneFilter === "wifi";
-    const showBle = this.laneFilter === "both" || this.laneFilter === "ble";
+    const showUsb = this.laneFilter === "all" || this.laneFilter === "usb";
+    const showWifi = this.laneFilter === "all" || this.laneFilter === "wifi";
+    const showBle = this.laneFilter === "all" || this.laneFilter === "ble";
 
     this.host.querySelectorAll<HTMLButtonElement>("[data-radio-mode]").forEach((btn) => {
       const active = btn.dataset.radioMode === this.laneFilter;
@@ -283,40 +338,54 @@ export class RadioScheduleChart {
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
 
+    this.host.querySelectorAll<HTMLElement>('[data-radio-head="usb"], [data-radio-lane="usb"]').forEach((el) => {
+      el.hidden = !showUsb;
+    });
     this.host.querySelectorAll<HTMLElement>('[data-radio-head="wifi"], [data-radio-lane="wifi"]').forEach((el) => {
       el.hidden = !showWifi;
     });
     this.host.querySelectorAll<HTMLElement>('[data-radio-head="ble"], [data-radio-lane="ble"]').forEach((el) => {
       el.hidden = !showBle;
     });
+    this.usbStatEl.hidden = !showUsb;
     this.wifiStatEl.hidden = !showWifi;
     this.bleStatEl.hidden = !showBle;
-    this.statsWrapEl.classList.toggle("is-single", !showWifi || !showBle);
 
+    const usbSeg = this.hoverMs !== null ? segmentAt(USB_HUB_SEGMENTS, this.hoverMs) : null;
     const wifiSeg = this.hoverMs !== null ? segmentAt(WIFI_HUB_SEGMENTS, this.hoverMs) : null;
     const bleSeg = this.hoverMs !== null ? segmentAt(BLE_HUB_SEGMENTS, this.hoverMs) : null;
 
     this.host.querySelectorAll<HTMLElement>("[data-radio-seg]").forEach((el) => {
       const [lane, rawIdx] = (el.dataset.radioSeg || "").split(":");
       const idx = Number(rawIdx);
-      const seg = lane === "wifi" ? WIFI_HUB_SEGMENTS[idx] : BLE_HUB_SEGMENTS[idx];
+      const seg =
+        lane === "usb"
+          ? USB_HUB_SEGMENTS[idx]
+          : lane === "wifi"
+            ? WIFI_HUB_SEGMENTS[idx]
+            : BLE_HUB_SEGMENTS[idx];
       const isHovered =
+        (lane === "usb" && showUsb && seg === usbSeg) ||
         (lane === "wifi" && showWifi && seg === wifiSeg) ||
         (lane === "ble" && showBle && seg === bleSeg);
       el.classList.toggle("is-hovered", Boolean(isHovered));
     });
 
-    if (this.hoverMs === null || !wifiSeg || !bleSeg) {
+    if (this.hoverMs === null || !usbSeg || !wifiSeg || !bleSeg) {
       this.cursorEl.hidden = true;
       this.readoutEl.textContent = "Hover timeline to inspect";
+      this.usbBadgeEl.textContent = "14.0 ms / 20 ms sensing";
+      this.usbBadgeEl.dataset.tone = "ok";
+      this.usbDescEl.textContent =
+        "App data travels over the USB-C cable (or PoE Bridge); the radio only switches to 2.4 GHz to coordinate wireless Spokes.";
       this.wifiBadgeEl.textContent = "14.0 ms / 20 ms sensing";
       this.wifiBadgeEl.dataset.tone = "ok";
       this.wifiDescEl.textContent =
-        "Checks 5.8 GHz drones twice every 20 ms (100 Hz), shares the 3 ms Spoke window, and sends a 2 ms Wi-Fi burst.";
+        "Runs two 7 ms sweeps every 20 ms (100 Hz), shares the 3 ms Spoke window, and tucks a 2 ms Wi-Fi burst into the second gap.";
       this.bleBadgeEl.textContent = "7.0 ms / 20 ms sensing";
       this.bleBadgeEl.dataset.tone = "";
       this.bleDescEl.textContent =
-        "Checks 5.8 GHz drones once every 20 ms (50 Hz), shares the 3 ms Spoke window, and listens 8.5 ms for Bluetooth.";
+        "Runs one 7 ms sweep every 20 ms (50 Hz), shares the 3 ms Spoke window, and listens 8.5 ms for phone Bluetooth polls.";
       return;
     }
 
@@ -325,6 +394,10 @@ export class RadioScheduleChart {
     this.cursorEl.style.left = `${pct.toFixed(2)}%`;
 
     this.readoutEl.textContent = `${this.hoverMs.toFixed(1)} ms / 20.0 ms`;
+
+    this.usbBadgeEl.textContent = usbSeg.bandLabel;
+    this.usbBadgeEl.dataset.tone = badgeToneForKind(usbSeg.kind);
+    this.usbDescEl.textContent = usbSeg.detail;
 
     this.wifiBadgeEl.textContent = wifiSeg.bandLabel;
     this.wifiBadgeEl.dataset.tone = badgeToneForKind(wifiSeg.kind);

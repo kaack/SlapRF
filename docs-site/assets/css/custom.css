@@ -7461,17 +7461,13 @@ html.dark .doc-radio-seg.is-hovered .doc-radio-seg-pill.is-app {
 }
 
 .doc-radio-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
   padding: 0.85rem 1.15rem 1rem;
 }
 
-.doc-radio-stats.is-single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .doc-radio-chart .doc-dsp-stat-box {
-  padding: 0.7rem 0.9rem;
+  padding: 0.62rem 0.9rem;
   border-radius: 10px;
 }
 

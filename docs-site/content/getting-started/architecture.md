@@ -83,13 +83,14 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
 | Internet Access | Active via Wi-Fi or cellular | Active in Network mode (cellular/Ethernet on Hotspot) | Active via Wi-Fi or Ethernet | Active via Wi-Fi or LAN |
 | Link Delay | `15-20 ms` | `8-20 ms` | `< 0.2 ms` | `< 0.5 ms` |
 
-### Bluetooth vs. Wi-Fi: Why Sensing Speed Differs
+### How the Radio Splits Each `20 ms` Cycle
 
-Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot listen to `5.8 GHz` and talk on `2.4 GHz` at the exact same instant, it splits every `20 ms` into short turns:
+Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because the radio cannot listen to `5.8 GHz` and talk on `2.4 GHz` at the exact same instant, it splits every `20 ms` cycle into short turns:
 
 {{< radio-schedule-chart title="One Radio Taking Turns: 20 ms Cycle" >}}
 
-- **Wi-Fi (`100 Hz`)**: Sends its Wi-Fi data in one short `2 ms` burst every `20 ms`, leaving time to run **two** `7 ms` `5.8 GHz` sweeps in each `20 ms` cycle (`100` sweeps per second, both packed into that single `20 ms` packet).
+- **USB & PoE (`100 Hz`)**: App data travels over the USB-C or Ethernet cable (`0 ms` of radio time). The Hub still switches to `2.4 GHz` during the `3 ms` Spoke window (and `17 to 20 ms` join window) to sync and receive wireless Spoke split gates, leaving two `7 ms` `5.8 GHz` sweeps per `20 ms` (`100` sweeps per second).
+- **Wi-Fi (`100 Hz`)**: Tucks its `2 ms` Wi-Fi burst to the app into that second `17 to 20 ms` gap without touching either `7 ms` `5.8 GHz` sweep, matching USB's full `100` sweeps per second wirelessly.
 - **Bluetooth (`50 Hz`)**: Your phone or computer controls when Bluetooth polls arrive, so the timer listens on `2.4 GHz` longer (`8.5 ms`) to catch them. That leaves time for **one** `7 ms` `5.8 GHz` sweep in each `20 ms` cycle (`50` sweeps per second), while wireless Spokes at split gates still run two sweeps per `20 ms` (`100 Hz`).
 - **Same Spoke protocol everywhere**: All Spokes (`T1` to `T6`) run the same protocol and pair with any Hub (Bluetooth, Wi-Fi, USB, or PoE) without reflashing.
 
