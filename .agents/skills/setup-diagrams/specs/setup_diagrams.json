@@ -1,0 +1,424 @@
+{
+  "scenes": {
+    "mobile_wireless": {
+      "light": "scene_mobile_wireless_light.webp",
+      "dark": "scene_mobile_wireless_dark.webp"
+    },
+    "wifi_router": {
+      "light": "scene_wifi_router_light.webp",
+      "dark": "scene_wifi_router_dark.webp"
+    },
+    "usb_bench": {
+      "light": "scene_usb_bench_light.webp",
+      "dark": "scene_usb_bench_dark.webp"
+    },
+    "poe_wired": {
+      "light": "scene_poe_wired_light.webp",
+      "dark": "scene_poe_wired_dark.webp"
+    }
+  },
+  "diagrams": [
+    {
+      "outputSlug": "slaprf-setup-ble",
+      "scene": "mobile_wireless",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: BLUETOOTH MODE",
+      "callouts": [
+        {
+          "id": "app",
+          "x": 0.415,
+          "y": 0.215,
+          "title": "SLAPRF APP"
+        },
+        {
+          "id": "link",
+          "x": 0.515,
+          "y": 0.352,
+          "title": "BLUETOOTH LE"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.840,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(At Start / Finish Gate)"
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "app",
+          "fromSide": "left",
+          "to": [0.278, 0.298],
+          "bend": 28
+        },
+        {
+          "from": [0.298, 0.355],
+          "to": [0.732, 0.575],
+          "bend": -68,
+          "twoWay": true
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -8,
+          "to": [0.793, 0.728],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-wifi-ap",
+      "scene": "mobile_wireless",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: WI-FI HOTSPOT MODE",
+      "callouts": [
+        {
+          "id": "app",
+          "x": 0.415,
+          "y": 0.215,
+          "title": "SLAPRF APP"
+        },
+        {
+          "id": "link",
+          "x": 0.515,
+          "y": 0.352,
+          "title": "2.4 GHz WI-FI"
+        },
+        {
+          "id": "hotspot",
+          "x": 0.520,
+          "y": 0.905,
+          "title": "TIMER HOSTS",
+          "titleLine2": "WI-FI HOTSPOT"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.842,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(At Start / Finish Gate)"
+        }
+      ],
+      "wifiArcs": [
+        {
+          "x": 0.778,
+          "y": 0.674,
+          "angleDeg": -108,
+          "spanDeg": 66,
+          "count": 3,
+          "r0": 14,
+          "rStep": 10
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "app",
+          "fromSide": "left",
+          "to": [0.278, 0.298],
+          "bend": 28
+        },
+        {
+          "from": [0.298, 0.355],
+          "to": [0.732, 0.575],
+          "bend": -68,
+          "twoWay": true
+        },
+        {
+          "fromCallout": "hotspot",
+          "fromSide": "right",
+          "to": [0.762, 0.716],
+          "bend": 26
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -6,
+          "to": [0.795, 0.728],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-wifi-sta",
+      "scene": "wifi_router",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: WI-FI NETWORK MODE",
+      "callouts": [
+        {
+          "id": "router",
+          "x": 0.505,
+          "y": 0.215,
+          "title": "2.4 GHz",
+          "titleLine2": "WI-FI ROUTER"
+        },
+        {
+          "id": "link",
+          "x": 0.638,
+          "y": 0.535,
+          "title": "2.4 GHz WI-FI"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.840,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(At Start / Finish Gate)"
+        }
+      ],
+      "wifiArcs": [
+        {
+          "x": 0.491,
+          "y": 0.344,
+          "angleDeg": -85,
+          "spanDeg": 60,
+          "count": 3,
+          "r0": 12,
+          "rStep": 9
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "router",
+          "fromSide": "bottom",
+          "fromOffset": 6,
+          "to": [0.490, 0.424],
+          "bend": -16
+        },
+        {
+          "from": [0.356, 0.348],
+          "to": [0.440, 0.418],
+          "bend": -20,
+          "twoWay": true
+        },
+        {
+          "from": [0.526, 0.455],
+          "to": [0.752, 0.625],
+          "bend": -44,
+          "twoWay": true
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -8,
+          "to": [0.793, 0.728],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup",
+      "scene": "usb_bench",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: USB MODE",
+      "callouts": [
+        {
+          "id": "bench_hub",
+          "x": 0.502,
+          "y": 0.220,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(USB-C to Host)"
+        },
+        {
+          "id": "link",
+          "x": 0.642,
+          "y": 0.535,
+          "title": "2.4 GHz ESP-NOW"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "spoke",
+          "x": 0.840,
+          "y": 0.922,
+          "title": "SPOKE TIMER (T1)",
+          "subtitle": "(At Start / Finish Gate)"
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "bench_hub",
+          "fromSide": "bottom",
+          "fromOffset": -18,
+          "to": [0.398, 0.482],
+          "bend": 20
+        },
+        {
+          "from": [0.510, 0.472],
+          "to": [0.748, 0.618],
+          "bend": -44,
+          "twoWay": true
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "spoke",
+          "fromSide": "top",
+          "fromOffset": -8,
+          "to": [0.793, 0.728],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-poe",
+      "scene": "poe_wired",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: POE MODE",
+      "callouts": [
+        {
+          "id": "switch",
+          "x": 0.500,
+          "y": 0.220,
+          "title": "POE SWITCH"
+        },
+        {
+          "id": "bridge",
+          "x": 0.648,
+          "y": 0.528,
+          "title": "POE BRIDGE",
+          "subtitle": "(ESP32-P4)"
+        },
+        {
+          "id": "cable",
+          "x": 0.520,
+          "y": 0.905,
+          "title": "POE ETHERNET",
+          "subtitle": "(Power + Data)"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.842,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(Powered via PoE)"
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "switch",
+          "fromSide": "bottom",
+          "fromOffset": -8,
+          "to": [0.445, 0.412],
+          "bend": 18
+        },
+        {
+          "fromCallout": "bridge",
+          "fromSide": "bottom",
+          "fromOffset": 18,
+          "to": [0.748, 0.608],
+          "bend": -14
+        },
+        {
+          "fromCallout": "cable",
+          "fromSide": "top",
+          "fromOffset": 10,
+          "to": [0.562, 0.772],
+          "bend": -16
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -8,
+          "to": [0.793, 0.728],
+          "bend": 18
+        }
+      ]
+    }
+  ]
+}

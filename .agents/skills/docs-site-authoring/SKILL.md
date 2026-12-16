@@ -33,7 +33,7 @@ The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/`
 ## 2. Custom Shortcodes & Theme Rules
 
 1. **Theme-Aware Diagrams & Screenshots (`themed-image`)**:
-   Every diagram or screenshot embedded in `docs-site/content/` should provide both a Light image and a Dark image (`#0f172a` dark-slate background for hardware illustrations so dark mode never renders bright white rectangles):
+   Every diagram or screenshot embedded in `docs-site/content/` should provide both a Light image and a Dark image (`#0f172a` / `#141820` dark-slate background for hardware illustrations so dark mode never renders bright white rectangles). For isometric connectivity and setup mode diagrams (`slaprf-setup-*.jpg`), always use the `setup-diagrams` skill (`.agents/skills/setup-diagrams/SKILL.md`) so clean unannotated `.webp` base scenes and programmatic HTML/CSS + SVG callouts/arrows stay consistent with zero diffusion quality loss:
    ```markdown
    {{< themed-image light="images/xiao-c5-board-guide.jpg" dark="images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Guide" >}}
    ```
