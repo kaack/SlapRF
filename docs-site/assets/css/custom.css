@@ -363,20 +363,54 @@ html.dark .hextra-code-block {
 .hextra-code-block:has(code[data-lang="javascript"])::before,
 .hextra-code-block:has(code[data-lang="js"])::before {
   content: "JavaScript";
+  background-image: none;
+  padding-left: 16px;
 }
 
 .hextra-code-block:has(code[data-lang="typescript"])::before,
 .hextra-code-block:has(code[data-lang="ts"])::before {
   content: "TypeScript";
+  background-image: none;
+  padding-left: 16px;
 }
 
 .hextra-code-block:has(code[data-lang="json"])::before {
   content: "JSON";
+  background-image: none;
+  padding-left: 16px;
 }
 
 .hextra-code-block:has(code[data-lang="yaml"])::before,
 .hextra-code-block:has(code[data-lang="yml"])::before {
   content: "YAML";
+  background-image: none;
+  padding-left: 16px;
+}
+
+.hextra-code-block:has(code[data-lang="toml"])::before {
+  content: "TOML";
+  background-image: none;
+  padding-left: 16px;
+}
+
+.hextra-code-block:has(code[data-lang="go"])::before {
+  content: "Go";
+  background-image: none;
+  padding-left: 16px;
+}
+
+.hextra-code-block:has(code[data-lang="python"])::before,
+.hextra-code-block:has(code[data-lang="py"])::before {
+  content: "Python";
+  background-image: none;
+  padding-left: 16px;
+}
+
+.hextra-code-block:has(code[data-lang="text"])::before,
+.hextra-code-block:has(code[data-lang="txt"])::before {
+  content: "Text";
+  background-image: none;
+  padding-left: 16px;
 }
 
 html.dark .hextra-code-block::before {
