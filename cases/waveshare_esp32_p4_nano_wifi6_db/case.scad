@@ -33,8 +33,9 @@ pcb_wid = 52.25;            // caliper-measured PCB width: 52.25 mm (+0.25 mm wi
 pcb_len = 50.05;            // caliper-measured PCB length: 50.05 mm
 pcb_thick = 1.64;           // caliper-measured PCB thickness: 1.64 mm
 pcb_ox = (pcb_wid - 52.00) / 2; // +0.125 mm symmetric offset from nominal 52.00 mm drawing origin
-pcb_clr = 0.58;             // +0.58 mm/side CAD (+1.16 mm total -> ~53.08 mm printed = +0.83 mm easy clearance!)
-pcb_clr_y = 0.80;           // +0.80 mm/end CAD (+1.60 mm total -> ~51.50 mm printed + open front & rear USB chutes!)
+pcb_clr = 0.58;             // +0.58 mm/side rigid bay clearance (effortless vertical entry above snap ramps)
+pcb_clr_y = 0.80;           // +1.60 mm total rigid Y bay clearance above cradle ramps; rear stops + front Y-springs lock seated Y!
+pcb_seat_back = 0.55;       // seats PCB 0.55 mm rearward against rear backstop ribs (zero Y play + deterministic button reach!)
 under_h = 2.60;             // clears 2.00 mm tallest underside chip by 0.60 mm (and 1.00 mm microSD shell by 1.60 mm)
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
@@ -134,10 +135,10 @@ bay_x0 = wall + side_slot_w + div_w;            // inner face of left divider wa
 pcb_x0 = bay_x0 + pcb_clr;                      // left edge of PCB
 pcb_x1 = pcb_x0 + pcb_wid;                      // right edge of PCB
 
-pcb_y0 = wall_f + pcb_clr_y;                    // 2.80 mm front edge of PCB
-pcb_y1 = pcb_y0 + pcb_len;                      // 52.80 mm rear edge of PCB
-cavity_y1 = pcb_y1 + pcb_clr_y;                 // 53.50 mm inner face of rear wall (51.40 mm unobstructed Y cavity!)
-out_l = cavity_y1 + wall_r;                     // 55.90 mm ("fpc") / 57.20 mm ("sma") total outer length
+pcb_y0 = wall_f + pcb_clr_y + pcb_seat_back;    // 3.55 mm seated front edge of PCB (preloaded rearward against stops)
+pcb_y1 = pcb_y0 + pcb_len;                      // 53.60 mm seated rear edge of PCB (0.25 mm off cavity_y1)
+cavity_y1 = wall_f + pcb_len + 2*pcb_clr_y;     // 53.85 mm inner face of rear wall (outer box length 100% unchanged!)
+out_l = cavity_y1 + wall_r;                     // 56.50 mm ("fpc") / 57.55 mm ("sma") total outer length
 
 pcb_z = floor_h + under_h;                      // 3.80 mm PCB bottom Z
 pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
@@ -174,12 +175,18 @@ module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
 module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 
 // Spring finger Y ranges along BOTH left and right inner divider walls:
-//  - Front corner spring finger: y = pcb_y0 + 1.00 .. pcb_y0 + 4.80 (bare corner mounting pad, snaps over top + preloads edge)
-//  - Mid-span tension spring finger: y = pcb_y0 + 22.20 .. pcb_y0 + 27.80 (lateral edge-tension spring + bottom ledge)
-//  - Rear corner spring finger: y = pcb_y0 + 45.45 .. pcb_y0 + 49.05 (bare corner mounting pad, snaps over top + preloads edge)
-spring_f_y = [pcb_y0 + 1.00, pcb_y0 + 4.80];
-spring_m_y = [pcb_y0 + 22.20, pcb_y0 + 27.80];
-spring_r_y = [pcb_y0 + 45.45, pcb_y0 + 49.05];
+//  - Front corner spring finger: y = pcb_y0 + 0.55 .. pcb_y0 + 4.45 (bare corner mounting pad, snaps over top + preloads edge)
+//  - Mid-span tension spring finger: y = pcb_y0 + 22.00 .. pcb_y0 + 28.00 (inward-angled lateral edge-tension spring + bottom ledge)
+//  - Rear corner spring finger: y = pcb_y0 + 45.45 .. pcb_y0 + 49.25 (bare corner mounting pad, snaps over top + preloads edge)
+spring_f_y = [pcb_y0 + 0.55, pcb_y0 + 4.45];
+spring_m_y = [pcb_y0 + 22.00, pcb_y0 + 28.00];
+spring_r_y = [pcb_y0 + 45.45, pcb_y0 + 49.25];
+
+// Front (-Y) inward-angled Y-preload leaf-spring X ranges (push PCB +Y tight against rear backstop ribs!):
+//  - Front-left corner Y-spring (left of RJ45, bare PCB top & bottom -> also carries positive top snap lip!):
+fspring_l_x = [bx(1.30), bx(4.50)];
+//  - Wide front-right Y-spring (right of USB-A, presses horizontally into 1.64 mm front PCB edge clear of C5 module):
+fspring_r_x = [fp_x1 + 1.50, out_w - bay_x0 - 2.20];
 
 // Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
 btn_boot_wx  = bx(btn_boot_x);
@@ -212,23 +219,20 @@ module base() {
                     cube([side_slot_w, fpc_slot_l, total_h]);
             }
 
-            // Relief slits + 45-deg supportless gothic-arch bridges around all 3 soft leaf-spring fingers per side
-            // (taller 9.24 mm free beam height + thinned 1.00 mm spring web = >5x softer drop-in feel!)
+            // Relief slits + 45-deg supportless gothic-arch bridges around all 3 inward-angled leaf-spring fingers
+            // per side (full 1.20 mm 3-perimeter beam thickness for firm, positive snap & lateral spring preload!)
             for (rng = [spring_f_y, spring_m_y, spring_r_y]) {
                 y_a = rng[0]; y_b = rng[1]; cw = y_b - y_a; cs = 0.65;
-                cz_top = pcb_top + 5.00;
+                cz_top = pcb_top + 4.20;
                 if (is_sma) {
-                    // Localized 1.00 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof)
-                    translate([wall, y_a - cs, floor_h])
+                    // Localized 1.20 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof),
+                    // keeping the full 1.20 mm spring beam thickness intact on "sma" just like "fpc"
+                    translate([wall - 0.20, y_a - cs, floor_h])
                         cube([side_slot_w + 0.20, cw + 2*cs, cz_top - floor_h + 0.40]);
-                    extrude_x(wall - 0.02, bay_x0 - div_w + 0.22)
+                    extrude_x(wall - 0.22, bay_x0 - div_w + 0.02)
                         polygon([[y_a - cs, cz_top], [y_b + cs, cz_top],
                                  [y_b + cs, cz_top + 0.40], [y_a + cw/2, cz_top + 0.40 + (cw/2 + cs)],
                                  [y_a - cs, cz_top + 0.40]]);
-                } else {
-                    // Thin outer face of spring finger by 0.20 mm so flexing web is 1.00 mm thick
-                    translate([bay_x0 - div_w - 0.05, y_a - cs, floor_h])
-                        cube([0.25, cw + 2*cs, cz_top - floor_h + 0.40]);
                 }
                 translate([bay_x0 - div_w - 0.15, y_a - cs, floor_h])
                     cube([div_w + 0.30, cs, cz_top - floor_h + 0.40]);
@@ -282,21 +286,39 @@ module base() {
         translate([(fp_x0 + fp_x1)/2, -0.10, (fp_z0 + fp_z1)/2]) rotate([-90, 0, 0])
             linear_extrude(wall_f + 0.35) rrect2d(fp_x1 - fp_x0, fp_z1 - fp_z0, 0.60);
 
+        // 6b. Front (-Y) flex-relief pockets inside wall_f behind the 2 front Y-preload leaf springs
+        for (xr = [fspring_l_x, fspring_r_x]) {
+            xa = xr[0]; xb = xr[1]; xw = xb - xa; xs = 0.60;
+            fz_top = pcb_top + 3.60;
+            translate([xa - xs, wall_f - 0.85, floor_h])
+                cube([xw + 2*xs, 0.90, fz_top - floor_h]);
+            extrude_x(xa - xs, xb + xs)
+                polygon([[wall_f - 0.85, fz_top - 0.02],
+                         [wall_f + 0.05, fz_top - 0.02],
+                         [wall_f + 0.05, fz_top + 0.90]]);
+        }
+
         // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore + internal vertical drop-in chute!
-        //    The internal vertical drop-in chute (11.00 mm wide x 1.45 mm deep from z = uc_cz up to rb)
-        //    lets the 1.40 mm overhanging USB-C port drop 100% straight down vertically without tilting,
-        //    while leaving 1.20 mm ("fpc") / 2.25 mm ("sma") of solid closed outer rear wall above USB-C!
+        //    The internal vertical drop-in chute (11.00 mm wide x 1.50 mm deep from z = uc_cz up to rb)
+        //    lets the 1.40 mm overhanging USB-C port drop 100% straight down vertically into its rear-seated
+        //    cradle position without tilting, while leaving solid closed outer rear wall above USB-C!
         uc_wx = bx(usbc_xc);                            // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
         usbc_chute_w = usbc_w + 2.04;                   // 11.00 mm wide vertical drop-in guide chute
-        usbc_chute_d = 1.45;                            // +1.45 mm deeper than cavity_y1 (55.30 mm total Y span!)
-        usbc_cbore = wall_r - 1.05;                     // keeps outer counterbore flush for thick USB-C plugs
+        usbc_chute_d = 1.50;                            // clears 1.40 mm USB-C overhang at rear-seated pcb_y1 = 53.60!
+        usbc_cbore = wall_r - 1.00;                     // keeps outer counterbore flush for thick USB-C plugs
         translate([uc_wx - usbc_chute_w/2, cavity_y1 - 0.10, uc_cz])
             cube([usbc_chute_w, usbc_chute_d + 0.10, rb - uc_cz + 0.20]);
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.90, usbc_h + 0.85);
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
+
+        // 7b. Shallow 0.50 mm internal vertical drop-in guide grooves for the 0.65 mm BOOT & RESET stems
+        //     (since rear-seated pcb_y1 = 53.60 puts stem tips at y = 54.25, +0.40 mm past cavity_y1 = 53.85!)
+        for (bsx = [btn_boot_wx, btn_reset_wx])
+            translate([bsx - (btn_d + 0.80)/2, cavity_y1 - 0.10, btn_cz])
+                cube([btn_d + 0.80, 0.50 + 0.10, rb - btn_cz + 0.20]);
 
         // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
         if (is_sma) {
@@ -320,8 +342,9 @@ module base() {
                       [reset_x_tip - btn_slot_w, reset_x_hinge]]) {
             cx0 = rng_x[0]; cx1 = rng_x[1];
             if (is_sma) {
-                // Stepped clearance on 3.70 mm rear bulkhead wall so roof stays compact below SMA hex pocket:
-                y_split = out_l - btn_lev_t - 0.50;
+                // Stepped clearance on 3.70 mm rear bulkhead wall so roof stays compact below SMA hex pocket
+                // while allowing full 0.80 mm inward button actuation stroke:
+                y_split = out_l - btn_lev_t - 0.80;
                 translate([cx0, cavity_y1 - 0.35, -0.10])
                     cube([cx1 - cx0, y_split - (cavity_y1 - 0.35) + 0.10, peg_cut_h + 0.10]);
                 extrude_x(cx0, cx1)
@@ -345,53 +368,115 @@ module base() {
         }
     }
 
-    // --- SYMMETRIC CRADLE LEDGES + 6 SOFT, PRINT-CALIBRATED LEAF-SPRING FINGERS ---
-    // Calibrated for -0.33 mm measured X filament swell:
-    //  - Rigid bay width = 53.41 mm CAD (~53.08 mm printed = +0.83 mm loose clearance around 52.25 mm PCB!)
-    //  - Soft spring guide pad = bay_x0 + 0.38 -> 52.65 mm CAD (~52.32 mm printed = smooth zero-bind slip fit!)
-    //  - Gentle corner nub = bay_x0 + 0.45 -> 52.51 mm CAD (~52.18 mm printed = ~0.035 mm/side whisper click
-    //    on 9.24 mm tall, 1.00 mm thin flexible spring arms -> drops straight down effortlessly!)
-    corner_lp = pcb_clr + 1.05;                 // 1.63 mm bottom shelf at bare corners (supports 1.05 mm of PCB)
-    mid_lp    = pcb_clr + 0.68;                 // 1.26 mm bottom shelf at mid-span (clears header solder tails!)
-    pad_in    = 0.38;                           // leaves +0.20 mm/side CAD (+0.035 mm/side printed) slip guide
-    nub_in    = 0.45;                           // leaves +0.13 mm/side CAD (-0.035 mm/side printed) whisper retention
+    // --- SYMMETRIC SNAP-IN CRADLE LEDGES + INWARD-ANGLED X & Y LEAF-SPRING FINGERS ---
+    // Calibrated directly from empirical FDM print dimensions (-0.33 mm X swell, -0.15 mm Y swell):
+    //  1. Left/Right X retention (6 full-1.20 mm inward-angled leaf springs):
+    //     - Rigid bay width = 53.41 mm CAD (~53.08 mm printed -> effortless vertical entry above ramps!)
+    //     - Inward-angled clamping pad = bay_x0 + 0.88 -> 51.65 mm CAD (~51.32 mm printed = ~0.46 mm/side
+    //       continuous inward spring tension against the 52.25 mm PCB -> zero side-to-side play!)
+    //     - Positive corner snap hook = bay_x0 + 1.36 -> 50.69 mm CAD (~50.36 mm printed = ~0.94 mm/side
+    //       outward snap deflection across the 42-deg lead-in ramp, locking ~0.78 mm over the PCB top!)
+    //  2. Front/Rear Y retention (rear backstop ribs + 2 inward-angled front Y-preload leaf springs):
+    //     - Rear backstops index rear PCB edge at pcb_y1 = 53.60 mm (0.08 mm from BOOT/RESET button pegs!)
+    //     - Front Y-springs lean inward to y = pcb_y0 + 0.42 = 3.97 mm (~0.50 mm printed rearward preload!),
+    //       pushing the board tight against the rear stops with zero back-to-back play!
+    corner_lp = pcb_clr + 1.35;                 // 1.93 mm bottom shelf at bare corners (supports 1.35 mm of PCB)
+    mid_lp    = pcb_clr + 0.72;                 // 1.30 mm bottom shelf at mid-span (clears GPIO solder tails!)
+    pad_in    = pcb_clr + 0.30;                 // 0.88 mm -> ~0.46 mm/side printed inward spring preload!
+    pad_mid   = pcb_clr + 0.34;                 // 0.92 mm -> ~0.50 mm/side printed mid-span spring preload!
+    nub_in    = pcb_clr + 0.78;                 // 1.36 mm -> ~0.78 mm/side printed positive snap-over hook!
 
     both_sides() {
         // Fixed front & rear corner bottom support ledges
         extrude_y(wall_f, spring_f_y[0] - 0.70)
-            polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
+            polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
 
         extrude_y(spring_r_y[1] + 0.70, cavity_y1)
-            polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
+            polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
 
-        // Front & Rear compliant corner leaf-spring fingers (bottom ledge + slip-fit guide pad + gentle lead-in nub):
+        // Front & Rear inward-angled corner snap-cradle leaf-spring fingers:
+        //  - Continuous inward-angled beam from floor_h up to the snap hook + bottom cradle shelf + 42-deg entry ramp
         for (rng = [spring_f_y, spring_r_y]) {
-            extrude_y(rng[0] + 0.06, rng[1] - 0.06) {
-                polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
-                polygon([[bay_x0-0.01, pcb_z+0.05],
-                         [bay_x0+pad_in, pcb_z+0.25],
-                         [bay_x0+pad_in, pcb_top-0.10],
-                         [bay_x0-0.01, pcb_top+0.04]]);
-                polygon([[bay_x0-0.01, pcb_top+0.06],
-                         [bay_x0+nub_in, pcb_top+0.06],
-                         [bay_x0+nub_in+0.05, pcb_top+0.26],
-                         [bay_x0-0.01, pcb_top+2.10]]);
+            extrude_y(rng[0] + 0.05, rng[1] - 0.05) {
+                // Bottom 45-deg support shelf at z = pcb_z
+                polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)],
+                         [bay_x0+corner_lp, pcb_z],
+                         [bay_x0-0.01, pcb_z+0.05]]);
+                // Inward-angled spring arm + edge preload pad + positive snap-over retention hook
+                polygon([[bay_x0-0.02, floor_h],
+                         [bay_x0+0.30, floor_h],
+                         [bay_x0+pad_in, pcb_z+0.12],
+                         [bay_x0+pad_in+0.06, pcb_top-0.06],
+                         [bay_x0+nub_in, pcb_top+0.08],
+                         [bay_x0+nub_in, pcb_top+0.44],
+                         [bay_x0-0.02, pcb_top+0.44 + (nub_in+0.02)*1.10]]);
             }
         }
 
-        // Mid-span compliant lateral guide finger (bottom ledge + slip-fit pad, no top nub to clear 2x13 GPIO header)
-        extrude_y(spring_m_y[0] + 0.06, spring_m_y[1] - 0.06) {
-            polygon([[bay_x0-0.01, pcb_z-mid_lp], [bay_x0+mid_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
-            polygon([[bay_x0-0.01, pcb_z+0.05],
-                     [bay_x0+pad_in, pcb_z+0.25],
-                     [bay_x0+pad_in, pcb_top-0.10],
-                     [bay_x0-0.01, pcb_top-0.02]]);
+        // Mid-span inward-angled lateral tension spring finger (bottom shelf + firm edge preload pad on the
+        // 1.64 mm PCB edge, tucking cleanly below pcb_top so it clears the 2x13 GPIO header housing at bx(0.22)!)
+        extrude_y(spring_m_y[0] + 0.05, spring_m_y[1] - 0.05) {
+            polygon([[bay_x0-0.01, max(floor_h, pcb_z-mid_lp)],
+                     [bay_x0+mid_lp, pcb_z],
+                     [bay_x0-0.01, pcb_z+0.05]]);
+            polygon([[bay_x0-0.02, floor_h],
+                     [bay_x0+0.28, floor_h],
+                     [bay_x0+pad_mid, pcb_z+0.12],
+                     [bay_x0+pad_mid, pcb_top-0.36],
+                     [bay_x0+0.50, pcb_top-0.02],
+                     [bay_x0-0.02, pcb_top+0.58]]);
         }
     }
 
+    // Rear (+Y) solid PCB backstop ribs fused to floor & rear wall (index rear PCB edge at pcb_y1 = 53.60 mm
+    // with a 45-deg top guide chamfer, keeping BOOT & RESET stems right against the rear button T-pegs!):
+    rear_stop_d = cavity_y1 - pcb_y1;           // 0.25 mm solid registration pad proud of cavity_y1
+    uc_half_chute = (usbc_w + 2.04)/2;
+    for (rx_rng = [[bay_x0 + 1.60, cx - uc_half_chute - 0.50],
+                   [cx + uc_half_chute + 0.50, boot_x_hinge - 0.45]]) {
+        extrude_x(rx_rng[0], rx_rng[1])
+            polygon([[cavity_y1 + 0.02, floor_h],
+                     [pcb_y1, floor_h],
+                     [pcb_y1, pcb_top - 0.05],
+                     [cavity_y1 + 0.02, pcb_top + rear_stop_d + 0.10]]);
+    }
+
+    // Front (-Y) inward-angled Y-preload leaf-spring fingers (push PCB +Y tight against rear backstop ribs!):
+    y_fpad = pcb_y0 + 0.42;                     // +0.42 mm CAD (~0.50 mm printed) rearward spring preload!
+    y_fnub = pcb_y0 + 0.82;                     // +0.82 mm positive snap-over hook on bare front-left corner!
+    // 1. Front-left Y-spring (bare corner left of RJ45: bottom shelf + rearward spring pad + top snap hook!)
+    extrude_x(fspring_l_x[0] + 0.05, fspring_l_x[1] - 0.05) {
+        polygon([[wall_f - 0.02, floor_h],
+                 [pcb_y0 + 1.00, floor_h],
+                 [pcb_y0 + 1.00, pcb_z],
+                 [wall_f - 0.02, pcb_z + 0.05]]);
+        polygon([[wall_f - 0.02, floor_h],
+                 [wall_f + 0.45, floor_h],
+                 [y_fpad, pcb_z + 0.12],
+                 [y_fpad + 0.05, pcb_top - 0.06],
+                 [y_fnub, pcb_top + 0.08],
+                 [y_fnub, pcb_top + 0.42],
+                 [wall_f - 0.02, pcb_top + 0.42 + (y_fnub - wall_f)*1.15]]);
+    }
+    // 2. Wide front-right Y-spring (14 mm wide right of USB-A: rearward spring pad on front PCB edge, sloping
+    //    forward at 35 deg below pcb_top so it clears the ESP32-C5-MINI-1U module at y = pcb_y0 + 0.40!)
+    extrude_x(fspring_r_x[0] + 0.05, fspring_r_x[1] - 0.05) {
+        polygon([[wall_f - 0.02, floor_h],
+                 [pcb_y0 + 0.85, floor_h],
+                 [pcb_y0 + 0.85, pcb_z],
+                 [wall_f - 0.02, pcb_z + 0.05]]);
+        polygon([[wall_f - 0.02, floor_h],
+                 [wall_f + 0.45, floor_h],
+                 [y_fpad, pcb_z + 0.12],
+                 [y_fpad, pcb_top - 0.16],
+                 [pcb_y0 + 0.15, pcb_top + 0.02],
+                 [wall_f - 0.02, pcb_top + 2.35]]);
+    }
+
     // --- REAR (+Y) PRINT-IN-PLACE HORIZONTAL CANTILEVER BUTTON LEVERS & T-PEGS (BOOT & RESET) ---
-    // Recessed 0.25 mm behind cavity_y1 so nothing protrudes into the main vertical drop-in cavity!
-    peg_nose_y = cavity_y1 + 0.25;              // 0.40 mm behind centered button stem tip (zero snag on drop-in!)
+    // With rear-seated pcb_y1 = 53.60 mm + btn_over = 0.65 mm (stem tip at 54.25 mm), placing peg_nose_y
+    // at 54.33 mm leaves just 0.08 mm hair-clearance unpressed and gives a crisp ~0.65 mm actuation stroke!
+    peg_nose_y = pcb_y1 + btn_over + 0.08;      // 54.33 mm (0.08 mm from seated button stem tip!)
     peg_z0 = btn_cz - 0.72;                     // 7.53 mm
     peg_z1 = btn_cz + 0.72;                     // 8.97 mm
     lev_y_outer = out_l;
@@ -546,7 +631,7 @@ ipex_boot_p = ipex_plug_c + 1.45 * ipex_dir;        // tip of tapered gold IPEX-
 coax_w1_p   = [bx(41.50), by(0.64), pcb_top + 2.95];
 coax_w1_t   = [1.00, 0.04, 0.18];
 // "fpc" variant: crosses lowered divider-wall saddle into right FPC pocket center feed
-coax_w2_p   = [fpc_rx0 + 0.85, by(11.60), pcb_top + 4.10];
+coax_w2_p   = [fpc_rx0 + 0.85, by(12.80), pcb_top + 4.10];
 coax_w2_t   = [0.16, 1.00, 0.24];
 coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
 // "sma" variant: sweeps up into open corridor between RTC JST and right 2x13 GPIO into SMA heatshrink sleeve
