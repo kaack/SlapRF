@@ -57,6 +57,13 @@ export interface PilotRssiLapWindow {
   onStepLap?: (dir: -1 | 1) => void;
 }
 
+export interface PilotRssiViewportSync {
+  endUs: number | null;
+  windowUs: number;
+  autoX: boolean;
+  hoverTsUs: number | null;
+}
+
 export interface PilotRssiChartOptions {
   /** "practice" (default) shows session lap/filtered counters; "race" shows active heat context. */
   contextMode?: "practice" | "race";
@@ -64,6 +71,10 @@ export interface PilotRssiChartOptions {
   lapWindow?: PilotRssiLapWindow;
   /** Optional callback fired whenever the focused timer changes (`null` when All or 2+ timers selected). */
   onFocusGateChange?: (gateId: number | null) => void;
+  /** Hide the Timing Rules drawer below the chart (used on Timer B in Benchmark mode). */
+  hideRulesDrawer?: boolean;
+  /** Emitted whenever the X-axis viewport or hover timestamp changes so companion charts stay locked. */
+  onViewportSync?: (sync: PilotRssiViewportSync) => void;
 }
 
 interface TuneRuleSpec {
@@ -358,6 +369,11 @@ export class PilotRssiChart extends Component {
   private refUs = 0;
   private hoverX: number | null = null;
   private hoverY: number | null = null;
+  private externalHoverTsUs: number | null = null;
+  private readonly hideRulesDrawer: boolean;
+  private readonly onViewportSync?: (sync: PilotRssiViewportSync) => void;
+  private applyingExternalSync = false;
+  private lastEmittedSyncSig = "";
   private drag: RssiDragState | null = null;
   private yZoomBox: { y0: number; y1: number } | null = null;
   /** Threshold being dragged, with its live sub-pixel value and pointer grab offset. */
@@ -677,6 +693,8 @@ export class PilotRssiChart extends Component {
     this.api = api;
     this.contextMode = options?.contextMode ?? "practice";
     this.onFocusGateChange = options?.onFocusGateChange;
+    this.hideRulesDrawer = Boolean(options?.hideRulesDrawer);
+    this.onViewportSync = options?.onViewportSync;
     this.mobileLayoutCached = this.computeIsMobileLayout();
     if (options?.lapWindow) {
       const minUs = Math.max(0, Math.round(options.lapWindow.minUs));
@@ -742,6 +760,9 @@ export class PilotRssiChart extends Component {
       <div class="scope-tune-drawer is-mobile-closed" data-slot="tune-drawer"></div>`;
 
     this.tuneDrawerEl = this.slot("tune-drawer");
+    if (this.hideRulesDrawer) {
+      this.tuneDrawerEl.style.display = "none";
+    }
     this.onDispose(() => {
       if (this.tuneDrawerCloseTimer !== null) {
         window.clearTimeout(this.tuneDrawerCloseTimer);
@@ -1929,6 +1950,37 @@ export class PilotRssiChart extends Component {
       if (ts > 0 && ts < e) e = ts;
     }
     return Number.isFinite(e) ? e : this.latest;
+  }
+
+  /** Applies a synchronized X-axis viewport & hover timestamp from a paired Benchmark chart. */
+  public applySyncedViewport(sync: PilotRssiViewportSync): void {
+    this.applyingExternalSync = true;
+    try {
+      const pauseChanged = (this.endUs === null) !== (sync.endUs === null);
+      const winChanged = this.windowUs !== sync.windowUs || this.autoX !== sync.autoX;
+      this.endUs = sync.endUs;
+      this.windowUs = sync.windowUs;
+      this.autoX = sync.autoX;
+      this.externalHoverTsUs = sync.hoverTsUs;
+      this.lastEmittedSyncSig = `${sync.endUs ?? "live"}|${sync.windowUs}|${sync.autoX ? 1 : 0}|${
+        sync.hoverTsUs !== null ? Math.round(sync.hoverTsUs / 5000) : "none"
+      }`;
+      if (pauseChanged || winChanged) {
+        this.renderControls();
+      }
+    } finally {
+      this.applyingExternalSync = false;
+    }
+  }
+
+  /** Pauses and centers the timeline around `tsUs` (used by Benchmark table click-to-zoom). */
+  public zoomToTimestamp(tsUs: number, spanUs = 3_000_000): void {
+    if (!(tsUs > 0)) return;
+    const clampedSpan = Math.min(this.maxAllowedWindowUs, Math.max(MIN_WINDOW_US, Math.round(spanUs)));
+    this.autoX = false;
+    this.windowUs = clampedSpan;
+    this.endUs = Math.round(tsUs + clampedSpan / 2);
+    this.renderControls();
   }
 
   private viewEnd(): number {
@@ -4696,6 +4748,34 @@ export class PilotRssiChart extends Component {
         this.hoverX <= padL + plotW
       ) {
         this.drawCursor(ctx, h, plotH, this.hoverX, hovered);
+      } else if (
+        !this.tagDrag &&
+        !this.yZoomBox &&
+        this.hoverX === null &&
+        this.externalHoverTsUs !== null &&
+        this.externalHoverTsUs >= start &&
+        this.externalHoverTsUs <= end
+      ) {
+        this.drawCursor(ctx, h, plotH, xOf(this.externalHoverTsUs), null);
+      }
+    }
+
+    if (this.onViewportSync && !this.applyingExternalSync) {
+      const hoverTsUs =
+        this.hoverX !== null && this.hoverX >= padL && this.hoverX <= padL + plotW
+          ? Math.round(this.tsAtX(this.hoverX))
+          : null;
+      const syncSig = `${this.endUs ?? "live"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
+        hoverTsUs !== null ? Math.round(hoverTsUs / 5000) : "none"
+      }`;
+      if (syncSig !== this.lastEmittedSyncSig) {
+        this.lastEmittedSyncSig = syncSig;
+        this.onViewportSync({
+          endUs: this.endUs,
+          windowUs: this.windowUs,
+          autoX: this.autoX,
+          hoverTsUs,
+        });
       }
     }
   }

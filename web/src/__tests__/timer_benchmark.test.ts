@@ -10,11 +10,12 @@ async function settle(): Promise<void> {
 }
 
 describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practice Benchmark tab)", () => {
-  it("toggles Timer benchmarking via TimerBenchmarkSettingsCard and updates AppStore", async () => {
+  it("toggles Timer benchmarking via TimerBenchmarkSettingsCard and navigates Configure links to #/network", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api, calls } = makeMockApiClient(store);
     const root = mountHtml(`<div class="card" id="bm-card"></div>`);
     const card = new TimerBenchmarkSettingsCard(root.querySelector("#bm-card")!, store, api);
+    const prevHash = window.location.hash;
     try {
       const toggle = root.querySelector<HTMLInputElement>("input[data-action='toggle-timer-benchmark']");
       expect(Boolean(toggle)).toBe(true);
@@ -27,13 +28,17 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
 
       expect(calls.some((c) => c.method === "updateBenchmarkConfig")).toBe(true);
       expect(store.benchmark.enabled).toBe(true);
-      expect(Boolean(root.querySelector("[data-action='open-benchmark-network']"))).toBe(true);
+      const linksBtn = root.querySelector<HTMLButtonElement>("[data-action='open-benchmark-network']");
+      expect(Boolean(linksBtn)).toBe(true);
+      linksBtn!.click();
+      expect(window.location.hash).toBe("#/network");
     } finally {
+      window.location.hash = prevHash;
       card.destroy();
     }
   });
 
-  it("shows Timer A · Primary and Timer B · Reference in NetworkView only when Benchmark is enabled", async () => {
+  it("shows Timer A · Primary, Timer B · Reference, and both detail sections in NetworkView when Benchmark is enabled", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api } = makeMockApiClient(store);
     const root = mountHtml(`<div id="net"></div>`);
@@ -41,8 +46,11 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
     try {
       const primBar = root.querySelector<HTMLElement>('[data-slot="primary-benchmark-role-bar"]')!;
       const refHost = root.querySelector<HTMLElement>('[data-slot="benchmark-ref-card-host"]')!;
+      const slaprfSec = root.querySelector<HTMLElement>('[data-slot="slaprf-sections"]')!;
+      const laprfSec = root.querySelector<HTMLElement>('[data-slot="laprf-sections"]')!;
       expect(primBar.style.display).toBe("none");
       expect(refHost.style.display).toBe("none");
+      expect(laprfSec.style.display).toBe("none");
 
       store.ingestBenchmark({
         ...DEFAULT_BENCHMARK_SNAPSHOT,
@@ -58,17 +66,21 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(primBar.style.display).toBe("");
         expect(refHost.style.display).toBe("");
         expect(refHost.textContent || "").toContain("Timer B · Reference");
+        // Both Primary (SlapRF) and Reference (LapRF) detail sections render below.
+        expect(slaprfSec.style.display).toBe("contents");
+        expect(laprfSec.style.display).toBe("contents");
+        // No neon btn-primary buttons on Timer B row.
+        expect(refHost.querySelector(".btn-primary")).toBe(null);
       }
     } finally {
       view.destroy();
     }
   });
 
-  it("exposes the dedicated Benchmark sub-tab in PracticeView when enabled and renders paired passes & synced charts", async () => {
+  it("exposes Benchmark sub-tab in PracticeView and mounts dual synchronized PilotRssiCharts", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api, calls } = makeMockApiClient(store);
 
-    // Confirm PracticeView hides Benchmark sub-tab by default and reveals it when enabled on desktop.
     const pvRoot = mountHtml(`<div id="pv"></div>`);
     const pv = new PracticeView(pvRoot.querySelector("#pv")!, store, api);
     try {
@@ -136,7 +148,6 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
       });
       await settle();
 
-      // Also mount PracticeBenchmarkTab directly to verify KPI strip, canvases, click-to-zoom, and Reset stats.
       const tabRoot = mountHtml(`<div id="bmtab" style="width:1100px;"></div>`);
       const bmTab = new PracticeBenchmarkTab(
         tabRoot.querySelector("#bmtab")!,
@@ -145,17 +156,28 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         api
       );
       try {
-        expect(tabRoot.querySelectorAll("canvas").length).toBe(2);
+        expect(tabRoot.querySelectorAll(".scope-root").length).toBe(2);
+        expect(tabRoot.querySelectorAll('[data-act="prev"]').length).toBe(2);
+        expect(tabRoot.querySelectorAll('[data-act="next"]').length).toBe(2);
+        expect(tabRoot.querySelector(".btn-primary")).toBe(null);
         expect(tabRoot.textContent || "").toContain("Timer A · Primary");
         expect(tabRoot.textContent || "").toContain("Timer B · Reference");
         expect(tabRoot.textContent || "").toContain("14.284 s");
         expect(tabRoot.textContent || "").toContain("-1.0 ms");
 
+        // Rules drawer visible on Chart A, hidden on Chart B.
+        const drawers = tabRoot.querySelectorAll<HTMLElement>('[data-slot="tune-drawer"]');
+        expect(drawers.length).toBe(2);
+        expect(drawers[0].style.display).not.toBe("none");
+        expect(drawers[1].style.display).toBe("none");
+
         const lapRow = tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!;
         expect(Boolean(lapRow)).toBe(true);
         lapRow.click();
         await settle();
-        expect(tabRoot.textContent || "").toContain("Resume Live");
+        expect(tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!.classList.contains("is-selected")).toBe(
+          true
+        );
 
         const resetBtn = tabRoot.querySelector<HTMLButtonElement>('button[data-bm-action="reset"]')!;
         resetBtn.click();

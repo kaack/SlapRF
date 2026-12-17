@@ -210,6 +210,7 @@ function normalizeTrackSnapshot(
 
 export interface ScopedStoreOverrides {
   nodes: () => { nodes: TrackNode[]; historical: boolean };
+  timingHardwareMode?: () => TimingHardwareMode;
   rules?: () => TimingRules;
   isScopeLive?: () => boolean;
   laps?: () => LapRecord[];
@@ -1671,6 +1672,9 @@ export class AppStore {
         value: base.clearPracticePilotLaps.bind(base),
       },
     };
+    if (overrides.timingHardwareMode) {
+      props.timingHardwareMode = { get: overrides.timingHardwareMode, enumerable: true };
+    }
     if (overrides.rules) {
       props.rules = { get: overrides.rules, enumerable: true };
     }
@@ -1899,6 +1903,107 @@ export class AppStore {
         }
         return this.smoothLatestTimestampUs;
       },
+    });
+  }
+
+  /** Scoped store view for Timer B (Reference) inside the desktop Practice Benchmark tab. */
+  public forBenchmarkReference(): AppStore {
+    let lastPairsRef: unknown = null;
+    let cachedCrossings: GateCrossingEvent[] = [];
+    let lastGatesSig = "";
+    let cachedGates: TrackNode[] = [];
+
+    return this.createScopedView({
+      timingHardwareMode: () => this._benchmark.referenceMode,
+      nodes: () => {
+        const bm = this._benchmark;
+        const refTimerId = bm.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID;
+        const refLabel = bm.referenceLabel || formatTimingHardwareModeLabel(bm.referenceMode);
+        const sig = `${bm.referenceMode}|${refLabel}|${bm.referenceOnline ? 1 : 0}|${bm.referenceGates.length}`;
+        if (sig !== lastGatesSig) {
+          lastGatesSig = sig;
+          if (bm.referenceGates.length > 0) {
+            const g0 = bm.referenceGates[0];
+            cachedGates = [
+              {
+                ...g0,
+                gateId: 1,
+                assignedTimerId: refTimerId,
+                name: g0.name || refLabel,
+                timerLabel: g0.timerLabel || refLabel,
+                online: bm.referenceOnline,
+              },
+            ];
+          } else {
+            cachedGates = [
+              {
+                gateId: 1,
+                assignedTimerId: refTimerId,
+                timerLabel: refLabel,
+                name: refLabel,
+                color: "#a78bfa",
+                role: "START_FINISH",
+                trackOrder: 0,
+                mapX: 0.5,
+                mapY: 0.5,
+                batteryMv: 0,
+                batteryPct: 0,
+                noiseFloorDbm: -90,
+                lastRssi: [],
+                online: bm.referenceOnline,
+              } as TrackNode,
+            ];
+          }
+        }
+        return { nodes: cachedGates, historical: false };
+      },
+      rules: () => this.rules,
+      isScopeLive: () => true,
+      pilots: () => (this._benchmark.referencePilots.length > 0 ? this._benchmark.referencePilots : this.pilots),
+      enabledPilots: () =>
+        (this._benchmark.referencePilots.length > 0 ? this._benchmark.referencePilots : this.pilots).filter(
+          (p) => p.enabled
+        ),
+      pilot: (slotIndex: number) =>
+        (this._benchmark.referencePilots.length > 0 ? this._benchmark.referencePilots : this.pilots).find(
+          (p) => p.slotIndex === slotIndex
+        ),
+      historyFor: (_gateId: number) =>
+        this.historyFor(this._benchmark.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID),
+      crossings: () => {
+        if (this._benchmark.pairs !== lastPairsRef) {
+          lastPairsRef = this._benchmark.pairs;
+          const refLabel =
+            this._benchmark.referenceLabel || formatTimingHardwareModeLabel(this._benchmark.referenceMode);
+          const out: GateCrossingEvent[] = [];
+          for (const p of this._benchmark.pairs) {
+            if (!p.referenceTimeUs) continue;
+            out.push({
+              eventId: p.pairId,
+              gateId: 1,
+              gateName: refLabel,
+              isStartFinish: true,
+              startedLap: p.lapNumber === 0,
+              slotIndex: p.slotIndex,
+              callsign: p.callsign,
+              frequencyMhz: 0,
+              timestampUs: p.referenceTimeUs,
+              peakRssiDbm: p.referencePeak ?? 0,
+              laprfPeakHeight: isLapRFMode(this._benchmark.referenceMode) ? p.referencePeak ?? 0 : 0,
+              beamwidthMs: 0,
+              estimatedSpeedMph: 0,
+              passingNumber: p.passNumber,
+            } as GateCrossingEvent);
+          }
+          cachedCrossings = out;
+        }
+        return cachedCrossings;
+      },
+      filtered: () => [],
+      laps: () => [],
+      breaks: () => [],
+      latestTimestampUs: () => this.latestTimestampUs,
+      smoothLatestTimestampUs: () => this.smoothLatestTimestampUs,
     });
   }
 

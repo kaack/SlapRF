@@ -33925,15 +33925,12 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   padding-bottom: 20px;
 }
 
-.bm-offline-banner {
+.bm-offline-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.08);
   font-size: 13px;
   color: var(--text-1);
 }
@@ -33942,7 +33939,20 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+
+.bm-scope-host {
+  padding: 10px 14px 14px;
+}
+
+.bm-scope-host .scope-root {
+  gap: 10px;
+}
+
+.bm-scope-host .scope-canvas {
+  height: 230px;
+  min-height: 200px;
 }
 
 .bm-kpi-bar {

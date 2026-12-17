@@ -1,5 +1,4 @@
 import { Component } from "../core/component";
-import { pushAppHash } from "../core/router";
 import { isMobileClientRuntime } from "../services/ai_assistant_service";
 import { ApiClient } from "../services/api_client";
 import { AppStore } from "../state/store";
@@ -46,7 +45,7 @@ export class TimerBenchmarkSettingsCard extends Component {
         "button[data-action='open-benchmark-network']"
       );
       if (linksBtn) {
-        pushAppHash("#/network");
+        window.location.hash = "#/network";
       }
     });
 

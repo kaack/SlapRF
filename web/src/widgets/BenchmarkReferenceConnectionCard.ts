@@ -2,7 +2,6 @@ import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
-import { pushAppHash } from "../core/router";
 import { ApiClient } from "../services/api_client";
 import { capabilitiesSnapshot, resolveBackendUrl, subscribeCapabilities } from "../services/capabilities";
 import {
@@ -248,7 +247,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       } catch {
         // ignore storage errors
       }
-      pushAppHash("#/practice");
+      window.location.hash = "#/practice";
       return;
     }
     if (this.busy) return;
@@ -579,7 +578,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         </div>`;
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
            <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
       if (!conn.connected && this.laprfDiscovered.length > 0) {
         discoveredHtml = this.laprfDiscovered
@@ -599,7 +598,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         </div>`;
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
            <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
     } else if (refMode === "fpvgate") {
       fieldsHtml = `
@@ -611,7 +610,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         </div>`;
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
            <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
     } else if (refMode === "slaprf_net" || refMode === "slaprf_wifi") {
       fieldsHtml = `
@@ -623,7 +622,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         </div>`;
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
            <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
     } else if (refMode === "slaprf" || refMode === "slaprf_ble") {
       if (!conn.connected && this.slaprfPorts.length > 0) {
@@ -644,19 +643,16 @@ export class BenchmarkReferenceConnectionCard extends Component {
       }
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
            <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Refresh"}</span></button>`;
     } else {
       // USB direct external modes: laprf_usb, rotorhazard_usb, fpvgate_usbnet, fpvgate_usb
       actionsHtml = conn.connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect USB</span></button>`
-        : `<button type="button" class="btn btn-primary net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect USB"}</span></button>`;
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect USB"}</span></button>`;
     }
 
     const subbarParts: string[] = [];
-    if (conn.summary) {
-      subbarParts.push(`<div class="net-benchmark-ref-summary">${esc(conn.summary)}</div>`);
-    }
     if (discoveredHtml) {
       subbarParts.push(`<div class="net-benchmark-ref-discovered">Discovered: ${discoveredHtml}</div>`);
     }
@@ -676,7 +672,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
               <span class="net-benchmark-status-dot"></span>
               ${conn.connected ? "Online" : "Offline"}
             </span>
-            <button type="button" class="btn btn-sm" data-ref-action="open-benchmark-tab">Open Benchmark →</button>
+            <button type="button" class="btn btn-sm" data-ref-action="open-benchmark-tab">Open Benchmark</button>
           </div>
         </div>
         <div class="net-conn-main">

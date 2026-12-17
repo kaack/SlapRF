@@ -217,6 +217,7 @@ export class NetworkView extends Component {
   private lastRhAuthModalSig = "";
   private lastRenderedHardwareMode: TimingHardwareMode | "" = "";
   private lastRenderedBenchmarkEnabled = false;
+  private lastRenderedBenchmarkRefMode: TimingHardwareMode | "" = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -411,7 +412,8 @@ export class NetworkView extends Component {
       }
       if (
         this.store.timingHardwareMode !== this.lastRenderedHardwareMode ||
-        this.store.benchmark.enabled !== this.lastRenderedBenchmarkEnabled
+        this.store.benchmark.enabled !== this.lastRenderedBenchmarkEnabled ||
+        this.store.benchmark.referenceMode !== this.lastRenderedBenchmarkRefMode
       ) {
         this.renderAll();
         return;
@@ -2924,18 +2926,30 @@ export class NetworkView extends Component {
 
   private renderAll(): void {
     const mode = this.store.timingHardwareMode;
+    const benchActive = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const refMode: TimingHardwareMode | null = benchActive ? this.store.benchmark.referenceMode : null;
     this.lastRenderedHardwareMode = mode;
     this.lastRenderedBenchmarkEnabled = this.store.benchmark.enabled;
-    const isBleMode = mode === "slaprf_ble";
-    const isLapRF = isLapRFMode(mode);
-    const isRHNet = mode === "rotorhazard";
-    const isRHUSB = mode === "rotorhazard_usb";
-    const isFPVGateNet = mode === "fpvgate";
-    const isFPVGateUSBNet = mode === "fpvgate_usbnet";
-    const isFPVGateUSB = mode === "fpvgate_usb";
+    this.lastRenderedBenchmarkRefMode = this.store.benchmark.referenceMode;
+
+    const isSlapRFPrim = isSlapRFMode(mode);
+    const isLapRFPrim = isLapRFMode(mode);
+    const isRHNetPrim = mode === "rotorhazard";
+    const isRHUSBPrim = mode === "rotorhazard_usb";
+    const isFPVGateNetPrim = mode === "fpvgate";
+    const isFPVGateUSBNetPrim = mode === "fpvgate_usbnet";
+    const isFPVGateUSBPrim = mode === "fpvgate_usb";
+
+    const showSlapRF = isSlapRFPrim || Boolean(refMode && isSlapRFMode(refMode));
+    const showLapRF = isLapRFPrim || Boolean(refMode && isLapRFMode(refMode));
+    const showRHNet = isRHNetPrim || refMode === "rotorhazard";
+    const showRHUSB = isRHUSBPrim || refMode === "rotorhazard_usb";
+    const showFPVGateNet =
+      isFPVGateNetPrim || isFPVGateUSBNetPrim || refMode === "fpvgate" || refMode === "fpvgate_usbnet";
+    const showFPVGateUSB = isFPVGateUSBPrim || refMode === "fpvgate_usb";
 
     this.renderTopConnectionControls(mode);
-    if (!isRHNet) {
+    if (!isRHNetPrim) {
       this.patchRhAuthModal();
     }
 
@@ -2945,72 +2959,71 @@ export class NetworkView extends Component {
     const rhUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="rh-usb-sections"]');
     const fpvgateWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-sections"]');
     const fpvgateUsbWrap = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-usb-sections"]');
-    if (slaprfWrap)
-      slaprfWrap.style.display =
-        !isLapRF && !isRHNet && !isRHUSB && !isFPVGateNet && !isFPVGateUSBNet && !isFPVGateUSB
-          ? "contents"
-          : "none";
-    if (laprfWrap) laprfWrap.style.display = isLapRF ? "contents" : "none";
-    if (rhWrap) rhWrap.style.display = isRHNet ? "contents" : "none";
-    if (rhUsbWrap) rhUsbWrap.style.display = isRHUSB ? "contents" : "none";
-    if (fpvgateWrap) fpvgateWrap.style.display = isFPVGateNet || isFPVGateUSBNet ? "contents" : "none";
-    if (fpvgateUsbWrap) fpvgateUsbWrap.style.display = isFPVGateUSB ? "contents" : "none";
+    if (slaprfWrap) slaprfWrap.style.display = showSlapRF ? "contents" : "none";
+    if (laprfWrap) laprfWrap.style.display = showLapRF ? "contents" : "none";
+    if (rhWrap) rhWrap.style.display = showRHNet ? "contents" : "none";
+    if (rhUsbWrap) rhUsbWrap.style.display = showRHUSB ? "contents" : "none";
+    if (fpvgateWrap) fpvgateWrap.style.display = showFPVGateNet ? "contents" : "none";
+    if (fpvgateUsbWrap) fpvgateUsbWrap.style.display = showFPVGateUSB ? "contents" : "none";
 
-    if (isLapRF) {
-      this.renderLapRFView();
-      return;
-    }
-    if (isRHNet) {
-      this.renderRotorHazardView();
-      return;
-    }
-    if (isRHUSB) {
-      this.renderRotorHazardUSBView();
-      return;
-    }
-    if (isFPVGateNet || isFPVGateUSBNet) {
-      this.renderFPVGateView(isFPVGateUSBNet);
-      return;
-    }
-    if (isFPVGateUSB) {
-      this.renderFPVGateUSBView();
-      return;
-    }
-
-    if (slaprfWrap) {
-      const introSig = isBleMode ? "ble" : "usb";
-      const topoSec = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="topology"]');
-      if (topoSec) {
-        topoSec.hidden = false;
-        topoSec.style.display = "";
+    if (showSlapRF) {
+      const slaprfEffectiveMode = isSlapRFPrim ? mode : (refMode ?? mode);
+      const isBleMode = slaprfEffectiveMode === "slaprf_ble";
+      if (slaprfWrap) {
+        const introSig = isBleMode ? "ble" : "usb";
+        const topoSec = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="topology"]');
+        if (topoSec) {
+          topoSec.hidden = false;
+          topoSec.style.display = "";
+        }
+        const timerIntro = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="timer"] > .settings-intro');
+        if (timerIntro && timerIntro.dataset.introMode !== introSig) {
+          timerIntro.dataset.introMode = introSig;
+          timerIntro.classList.remove("has-intro-collapse");
+          timerIntro.innerHTML = isBleMode
+            ? `<h2>Timer</h2><p>Identity, Bluetooth LE + 2.4 GHz ESP-NOW link stats, and live 5.8 GHz channel readings for the selected slot.</p>`
+            : `<h2>Timer</h2><p>Identity, 2.4 GHz TDMA link stats, and live 5.8 GHz channel readings for the selected slot.</p>`;
+          scanSettingsIntroCollapse(timerIntro);
+        }
       }
-      const timerIntro = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="timer"] > .settings-intro');
-      if (timerIntro && timerIntro.dataset.introMode !== introSig) {
-        timerIntro.dataset.introMode = introSig;
-        timerIntro.classList.remove("has-intro-collapse");
-        timerIntro.innerHTML = isBleMode
-          ? `<h2>Timer</h2><p>Identity, Bluetooth LE + 2.4 GHz ESP-NOW link stats, and live 5.8 GHz channel readings for the selected slot.</p>`
-          : `<h2>Timer</h2><p>Identity, 2.4 GHz TDMA link stats, and live 5.8 GHz channel readings for the selected slot.</p>`;
-        scanSettingsIntroCollapse(timerIntro);
-      }
+      const { hub, spokes } = this.buildTopologyState();
+      const sel = this.ensureSelectedSlot(hub, spokes);
+      this.renderTopologySection(hub, spokes, sel);
+      this.renderTimerSection(hub, spokes, sel);
     }
 
-    const { hub, spokes } = this.buildTopologyState();
-    const sel = this.ensureSelectedSlot(hub, spokes);
-    this.renderTopologySection(hub, spokes, sel);
-    this.renderTimerSection(hub, spokes, sel);
+    if (showLapRF) {
+      const laprfMode = isLapRFPrim ? mode : (refMode ?? "laprf");
+      this.renderLapRFView(isLapRFPrim, laprfMode);
+    }
+    if (showRHNet) {
+      this.renderRotorHazardView(isRHNetPrim);
+    }
+    if (showRHUSB) {
+      this.renderRotorHazardUSBView(isRHUSBPrim);
+    }
+    if (showFPVGateNet) {
+      const wantUSBNet = isFPVGateUSBNetPrim || (!isFPVGateNetPrim && refMode === "fpvgate_usbnet");
+      this.renderFPVGateView(wantUSBNet, isFPVGateNetPrim || isFPVGateUSBNetPrim);
+    }
+    if (showFPVGateUSB) {
+      this.renderFPVGateUSBView(isFPVGateUSBPrim);
+    }
   }
 
-  private renderLapRFView(): void {
-    const isUSBMode = this.store.timingHardwareMode === "laprf_usb";
+  private renderLapRFView(isPrimary = true, modeOverride?: TimingHardwareMode): void {
+    const effMode = modeOverride ?? this.store.timingHardwareMode;
+    const isUSBMode = effMode === "laprf_usb";
     const connHost = this.slot("laprf-connection");
     const timersHost = this.slot("laprf-timers");
-    const snaps = sharedLapRFLink.snapshots(this.store);
+    const snaps = sharedLapRFLink.snapshots(this.store, effMode);
     const errText = this.laprfError || sharedLapRFLink.errorMessage || "";
 
-    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    if (isPrimary) {
+      this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    }
 
-    if (!isUSBMode) {
+    if (isPrimary && !isUSBMode) {
       const activeEl = document.activeElement as HTMLElement | null;
       const focusedInsideConn = Boolean(
         activeEl && connHost.contains(activeEl) && activeEl.tagName === "INPUT"
@@ -3513,10 +3526,10 @@ export class NetworkView extends Component {
       </div>`;
   }
 
-  private renderRotorHazardView(): void {
+  private renderRotorHazardView(isPrimary = true): void {
     const connHost = this.slot("rh-connection");
     const timersHost = this.slot("rh-timers");
-    const snaps = sharedRHLink.snapshots(this.store);
+    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard");
     const errText = this.rhError || sharedRHLink.errorMessage || "";
 
     const activeEl = document.activeElement as HTMLElement | null;
@@ -3527,7 +3540,9 @@ export class NetworkView extends Component {
       activeEl && timersHost.contains(activeEl) && activeEl.tagName === "INPUT"
     );
 
-    this.patchRhAuthModal();
+    if (isPrimary) {
+      this.patchRhAuthModal();
+    }
 
     const connSig = JSON.stringify({
       busy: this.rhBusy,
@@ -3537,13 +3552,15 @@ export class NetworkView extends Component {
       connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
     });
 
-    const rhSubbarParts: string[] = [];
-    if (errText && !this.rhCredPrompt) {
-      rhSubbarParts.push(`<div class="sim-error-note">${esc(errText)}</div>`);
+    if (isPrimary) {
+      const rhSubbarParts: string[] = [];
+      if (errText && !this.rhCredPrompt) {
+        rhSubbarParts.push(`<div class="sim-error-note">${esc(errText)}</div>`);
+      }
+      this.patchNetConnSubbar(rhSubbarParts.join(""));
     }
-    this.patchNetConnSubbar(rhSubbarParts.join(""));
 
-    if (!focusedInsideConn && connSig !== this.lastRhConnSig) {
+    if (isPrimary && !focusedInsideConn && connSig !== this.lastRhConnSig) {
       this.lastRhConnSig = connSig;
       const rhLockAttr = this.rhBusy ? "disabled" : "";
       connHost.innerHTML = `
@@ -3862,11 +3879,13 @@ export class NetworkView extends Component {
     }
   }
 
-  private renderRotorHazardUSBView(): void {
+  private renderRotorHazardUSBView(isPrimary = true): void {
     const timersHost = this.slot("rh-usb-timers");
-    const snaps = sharedRHLink.snapshots(this.store).filter((s) => s.connected);
+    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard_usb").filter((s) => s.connected);
     const errText = this.rhError || sharedRHLink.errorMessage || "";
-    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    if (isPrimary) {
+      this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    }
 
     const engineRxForTimer = (timerId: number): number => {
       const dt = this.store.detectedTimers.find((t) => t.timerId === timerId);
@@ -4117,7 +4136,7 @@ export class NetworkView extends Component {
       </div>`;
   }
 
-  private renderFPVGateView(isUSBNet = false): void {
+  private renderFPVGateView(isUSBNet = false, isPrimary = true): void {
     const connHost = this.slot("fpvgate-connection");
     const timersHost = this.slot("fpvgate-timers");
     const timersIntro = this.el.querySelector<HTMLElement>('[data-slot="fpvgate-timers-intro"]');
@@ -4131,7 +4150,7 @@ export class NetworkView extends Component {
       scanSettingsIntroCollapse(timersIntro);
     }
 
-    const snaps = sharedFPVGateLink.snapshots(this.store);
+    const snaps = sharedFPVGateLink.snapshots(this.store, isUSBNet ? "fpvgate_usbnet" : "fpvgate");
     const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
 
     const activeEl = document.activeElement as HTMLElement | null;
@@ -4139,9 +4158,11 @@ export class NetworkView extends Component {
       activeEl && connHost.contains(activeEl) && activeEl.tagName === "INPUT"
     );
 
-    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    if (isPrimary) {
+      this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    }
 
-    if (!isUSBNet) {
+    if (isPrimary && !isUSBNet) {
       const connSig = JSON.stringify({
         busy: this.fpvgateBusy,
         host: this.fpvgateHost,
@@ -4477,11 +4498,13 @@ export class NetworkView extends Component {
       </div>`;
   }
 
-  private renderFPVGateUSBView(): void {
+  private renderFPVGateUSBView(isPrimary = true): void {
     const timersHost = this.slot("fpvgate-usb-timers");
-    const snaps = sharedFPVGateLink.snapshots(this.store).filter((s) => s.connected);
+    const snaps = sharedFPVGateLink.snapshots(this.store, "fpvgate_usb").filter((s) => s.connected);
     const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
-    this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    if (isPrimary) {
+      this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
+    }
 
     const engineRxForTimer = (timerId: number): number => {
       const dt = this.store.detectedTimers.find((t) => t.timerId === timerId);
