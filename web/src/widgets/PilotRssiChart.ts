@@ -4767,7 +4767,7 @@ export class PilotRssiChart extends Component {
     if (this.onViewportSync && !this.applyingExternalSync) {
       const hoverTsUs =
         this.hoverX !== null && this.hoverX >= padL && this.hoverX <= padL + plotW
-          ? Math.round(this.tsAtX(this.hoverX))
+          ? Math.round(this.timeAt(this.hoverX))
           : null;
       const syncSig = `${this.endUs ?? "live"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
         hoverTsUs !== null ? Math.round(hoverTsUs / 5000) : "none"

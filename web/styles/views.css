@@ -4656,9 +4656,14 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   left: 0;
   right: auto;
 }
-.scope-canvas,
-.scope-canvas .surface-canvas {
+.scope-canvas {
   cursor: grab;
+  touch-action: none;
+  outline: none;
+  border-radius: var(--radius-sm);
+}
+.scope-canvas .surface-canvas {
+  cursor: inherit;
   touch-action: none;
   outline: none;
   border-radius: var(--radius-sm);
