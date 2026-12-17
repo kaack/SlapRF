@@ -33,7 +33,7 @@ Select your connection mode below to see how the Hub timer divides each `20 ms` 
   - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED identify commands.
 
   > [!TIP]
-  > On the **Waveshare `ESP32-P4-NANO-WIFI6-DB`** in wired **Ethernet / PoE** or **USB** mode, when `0` wireless Spokes are paired, the dedicated onboard `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate). As soon as a wireless Spoke powers on and joins, `H1` automatically switches back to the standard `3.0 ms` TDMA schedule.
+  > On the **Waveshare `ESP32-P4-NANO-WIFI6-DB`** in wired **Ethernet** or **USB** mode, when `0` wireless Spokes are paired, the dedicated onboard `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate). As soon as a wireless Spoke powers on and joins, `H1` automatically switches back to the standard `3.0 ms` TDMA schedule.
   {{< /tab >}}
 {{< /tabs >}}
 

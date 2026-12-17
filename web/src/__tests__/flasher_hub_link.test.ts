@@ -1247,11 +1247,13 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     const flasher = new TimerFlasher(root.querySelector("#tf-wifi")!, store, api);
     try {
       await settle();
-      // Step 1 -> Step 2 -> Step 3 (Configure Hub)
+      // Step 1 -> Step 2 (Select device: C5 Board vs P4 + C5 Board) -> Step 3 (Configure Hub)
+      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("C5 Board");
+      expect(root.textContent || "").toContain("P4 + C5 Board");
       root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain("Wi-Fi");
       expect(root.textContent || "").not.toContain("Wi-Fi 2.4 GHz AP");
-      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
 
       const wifiBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"][data-hub-wifi-mode="ap"]')!;
       const wifiStaBtn = root.querySelector<HTMLButtonElement>('#tf-wifi [data-hub-link="wifi"][data-hub-wifi-mode="sta"]')!;
@@ -1528,12 +1530,12 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       // Return to Step 1: verify PoE Timer pictorial SVG shows P4 + nested C5 chip square, then enter PoE Timer flow.
       root.querySelector<HTMLElement>('#tf-p4nano [data-goto-step="device"]')!.click();
       const timerCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="timer"]')!;
-      expect(timerCard.querySelector(".flasher-pictorial-title")?.textContent).toBe("C5 Gate Timer");
+      expect(timerCard.querySelector(".flasher-pictorial-title")?.textContent).toBe("C5 Board");
       expect(timerCard.querySelectorAll("rect.flasher-pic-subchip").length).toBe(1);
       expect(timerCard.querySelectorAll("line.flasher-pic-chip-pin").length).toBe(12);
       expect(timerCard.querySelector(".flasher-pic-subchip-title")?.textContent).toBe("C5");
       const poeCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!;
-      expect(poeCard.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4 Gate Timer");
+      expect(poeCard.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4 + C5 Board");
       const subchips = poeCard.querySelectorAll("rect.flasher-pic-subchip");
       expect(subchips.length).toBe(2);
       expect(poeCard.querySelectorAll("line.flasher-pic-chip-pin").length).toBe(24);
@@ -1550,6 +1552,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(poeOptValues).toEqual(["auto", "waveshare_p4_nano_wifi6_db", "p4_poe_bridge"]);
       const netBtn = root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!;
       expect(netBtn).not.toBeNull();
+      expect(netBtn.textContent?.trim()).toBe("Ethernet");
       expect(netBtn.disabled).toBe(false);
       expect(netBtn.classList.contains("is-active")).toBe(true);
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
@@ -1575,7 +1578,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       }
 
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Ethernet / PoE (:5480)");
+      expect(root.textContent || "").toContain("Ethernet (:5480)");
       expect(root.textContent || "").toContain("Auto-detect");
 
       root.querySelector<HTMLElement>("#tf-p4nano [data-download-bin]")!.click();

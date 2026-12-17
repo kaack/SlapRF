@@ -24,7 +24,7 @@ Every Spoke streams its 5.8 GHz RSSI sweeps to `H1` over 2.4 GHz ESP-NOW while `
 
 ### Flash Spokes
 
-Use the [Firmware Flasher](../../hardware/flashing) (or the built-in **Flasher** in the SlapRF Android or desktop app over USB-C) to assign each Spoke board a unique slot (`T1` through `T6`) on the same firmware version as `H1`. Spokes run one universal Spoke firmware across Ethernet / PoE, USB, Bluetooth, and Wi-Fi Hubs.
+Use the [Firmware Flasher](../../hardware/flashing) (or the built-in **Flasher** in the SlapRF Android or desktop app over USB-C) to assign each Spoke board a unique slot (`T1` through `T6`) on the same firmware version as `H1`. Spokes run one universal Spoke firmware across Ethernet, USB, Bluetooth, and Wi-Fi Hubs.
 
 ### Place Timers
 

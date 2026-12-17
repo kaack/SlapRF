@@ -1,6 +1,6 @@
 ---
 title: Flashing Firmware
-description: "Flash SlapRF Hub (Ethernet / PoE, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app."
+description: "Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app."
 weight: 4
 ---
 
@@ -31,7 +31,7 @@ Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Connect the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-WIFI6-DB with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB and pre-selects **Ethernet / PoE** for Hub `H1`), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-WIFI6-DB with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB and pre-selects **Ethernet** for Hub `H1`), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< web-flasher >}}
@@ -45,7 +45,7 @@ Connect the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-W
 | :--- | :--- |
 | Supported Host | Built-in **Flasher** in the SlapRF Android or desktop app (over USB-C / OTG), or desktop Chrome, Edge, or Opera for the browser flasher above. |
 | USB-C Data Cable | Plug directly into a `5 V / 500 mA` computer or phone port (avoid charge-only cables and unpowered hubs). |
-| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. Spokes use one universal Spoke firmware across Ethernet / PoE, USB, Bluetooth, and Wi-Fi Hubs, and mixed XIAO and Waveshare boards work together on the same track. |
+| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. Spokes use one universal Spoke firmware across Ethernet, USB, Bluetooth, and Wi-Fi Hubs, and mixed XIAO and Waveshare boards work together on the same track. |
 
 ## Flashing Steps
 
@@ -59,7 +59,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 ### Select Role, Device, and Board
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **C5 Gate Timer** (or click **Auto-detect**).
+2. In Step 2 (**What board are you flashing?**), pick **C5 Board** (or click **Auto-detect**).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**). For a Hub, choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 
 ### Flash via USB
@@ -79,7 +79,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 ### Select Role, Device, and Antenna
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **C5 Gate Timer** (or click **Auto-detect**).
+2. In Step 2 (**What board are you flashing?**), pick **C5 Board** (or click **Auto-detect**).
 3. In Step 3, set **C5 Board** to **Auto-detect** (or **Waveshare ESP32-C5-Zero**), choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub (or pick timer label `T1` through `T6` for a Spoke), and set **5.8 GHz antenna** to **Onboard ceramic** (when using the built-in ceramic antenna) or **External U.FL / IPEX** (when an `IPEX-1` FPC or SMA antenna is attached; see [Board & Antenna Selection](../board-and-antenna-selection/)).
 
 ### Flash via USB
@@ -99,7 +99,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 ### Select Role, Device, and Board
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **C5 Gate Timer** (or click **Auto-detect**).
+2. In Step 2 (**What board are you flashing?**), pick **C5 Board** (or click **Auto-detect**).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
@@ -119,7 +119,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 ### Select Role, Device, and Board
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **C5 Gate Timer** (or click **Auto-detect**).
+2. In Step 2 (**What board are you flashing?**), pick **C5 Board** (or click **Auto-detect**).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware.
 
 ### Flash via USB
@@ -139,7 +139,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 ### Select Role, Device, and Board
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **C5 Gate Timer** (or click **Auto-detect**).
+2. In Step 2 (**What board are you flashing?**), pick **C5 Board** (or click **Auto-detect**).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
 
 ### Flash via USB
@@ -159,8 +159,8 @@ Plug your USB-C data cable into the top **USB-C** port (`USB & Power`) on your W
 ### Select Role, Device, and Hub Link
 
 1. In Step 1 (**What role will this timer play?**), pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-2. In Step 2 (**What board are you flashing?**), pick **P4 Gate Timer** (`ESP32-P4 + C5`, or click **Auto-detect**).
-3. In Step 3, leave **P4 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-P4-NANO-WIFI6-DB**). For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
+2. In Step 2 (**What board are you flashing?**), pick **P4 + C5 Board** (or click **Auto-detect**).
+3. In Step 3, leave **P4 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-P4-NANO-WIFI6-DB**). For a Hub, choose **Ethernet** (recommended for wired `100 Mbps` Ethernet / PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 
 ### Flash via USB and Wait for Coprocessor Sync
 

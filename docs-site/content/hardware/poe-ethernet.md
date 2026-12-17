@@ -30,9 +30,9 @@ The `ESP32-P4-NANO-WIFI6-DB` draws under `2 W`, so any standard `802.3af` PoE sw
 
 Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna onto the onboard `ESP32-C5-MINI-1U` socket, and press the **`PoE Module (C)`** onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header (see [Parts & Assembly](../parts-and-assembly/?board=waveshare_p4_nano_wifi6_db) for connector callouts).
 
-### Flash Ethernet / PoE Hub Firmware
+### Flash Ethernet Hub Firmware
 
-Plug the top **USB-C** port (`USB & Power`) on `ESP32-P4-NANO-WIFI6-DB` into your computer with a USB-C data cable. Click **Open Firmware Flasher** below (which pre-selects **Hub -> P4 Gate Timer -> Ethernet / PoE**), and click **Flash H1 to USB**:
+Plug the top **USB-C** port (`USB & Power`) on `ESP32-P4-NANO-WIFI6-DB` into your computer with a USB-C data cable. Click **Open Firmware Flasher** below (which pre-selects **Hub -> P4 + C5 Board -> Ethernet**), and click **Flash H1 to USB**:
 
 {{< web-flasher role="poe_timer" >}}
 
