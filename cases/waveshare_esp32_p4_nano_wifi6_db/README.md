@@ -1,6 +1,6 @@
 # Waveshare ESP32-P4-NANO-WIFI6-DB Symmetric FPC Case
 
-Two-piece supportless 100% left-right symmetric outer enclosure (`62.68 x 55.08 x 22.60 mm`; **2 parts total: `base` + sliding `lid`**) for the `Waveshare ESP32-P4-NANO-WIFI6-DB` (`ESP32-P4` + onboard `ESP32-C5-MINI-1U` with 100 Mbps Ethernet):
+Two-piece supportless 100% left-right symmetric outer enclosure (`62.68 x 55.08 x 20.84 mm`; **2 parts total: `base` + sliding `lid`**) for the `Waveshare ESP32-P4-NANO-WIFI6-DB` (`ESP32-P4` + onboard `ESP32-C5-MINI-1U` with 100 Mbps Ethernet):
 
 - **Symmetric Left & Right FPC Antenna Side Pockets (`48.60 x 2.30 mm`)**: Identical full-length vertical side pockets on both `-X` and `+X` walls accept the included `47.00 x 10.00 mm` dual-band FPC antenna on either side, separated from the center electronics bay by `1.20 mm` inner divider walls with `3.60 mm` of open top coax headroom below the sliding lid.
 - **6 Compliant Leaf-Spring PCB Retention & Tension Fingers**: Three free-standing vertical leaf-spring fingers cut into **each** inner divider wall (flexing outward into the `2.30 mm` side pockets under `45°` gothic-arch bridges) preload the `52.00 x 50.00 mm` PCB symmetrically with `0.16 mm`/side active spring squeeze and snap over all 4 bare corner pads while clearing the pre-soldered `2x13` GPIO headers and `3.36 mm` underside `microSD` / solder pin tails.

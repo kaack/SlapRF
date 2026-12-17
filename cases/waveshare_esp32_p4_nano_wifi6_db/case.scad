@@ -10,7 +10,8 @@
 //
 // Caliper measurements (user-measured on physical Waveshare ESP32-P4-NANO-WIFI6-DB):
 //  - PCB outline & thickness: 52.00 x 50.00 x 1.64 mm
-//  - Underside tallest protrusion: 5.00 mm from PCB top = 3.36 mm below PCB bottom (microSD / pin tails / 4R7)
+//  - Underside tallest protrusion: ~1.50 mm below PCB bottom (slim SMD microSD slot under LCD/CAM, 4R7 inductor,
+//    and ~0.60 mm soldered header pin tips barely poking through)
 //  - RJ45 Ethernet jack: 16.00 mm wide, 15.05 mm from PCB bottom (13.41 mm above PCB top), 0.80 mm overhang
 //  - Vertical USB-A host port: 7.15 mm wide, 15.64 mm from PCB bottom (14.00 mm above PCB top), 2.00 mm overhang
 //  - 2x13 GPIO & 4-pin PoE male pin headers: 10.00 mm from PCB bottom (8.36 mm above PCB top)
@@ -29,7 +30,7 @@ pcb_wid = 52.00;            // measured / Waveshare orthographic drawing (52.00 
 pcb_len = 50.00;            // measured / Waveshare orthographic drawing (50.00 mm)
 pcb_thick = 1.64;           // measured: 1.64 mm
 pcb_clr = 0.24;             // +0.24 mm/side nominal clearance (corner/mid leaf springs preload by 0.16 mm/side)
-under_h = 3.86;             // clears 3.36 mm underside parts/solder tails (5.00 - 1.64) by 0.50 mm
+under_h = 2.10;             // clears ~1.50 mm underside SMD microSD slot / 4R7 inductor / solder tips by 0.60 mm
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
 rj45_xc = 14.02;            // orthographic center X from left PCB edge
@@ -63,8 +64,8 @@ btn_over = 0.44;            // orthographic overhang past rear PCB edge (recesse
 
 // Internal headers, shields & underside keepouts (for 3D interference verification & mockup)
 pin_hdr_h = 8.36;           // measured: 10.00 from PCB bottom - 1.64 PCB
-pin_tail_under = 3.20;      // solder pin tails below PCB bottom
-sd_under_h = 3.36;          // measured: 5.00 from PCB top - 1.64 PCB
+pin_tail_under = 0.60;      // soldered header pin tips barely poking below PCB bottom
+sd_under_h = 1.45;          // slim SMD microSD card cage (~1.45 mm) on rear-left (-X, +Y) under LCD/CAM
 c5_mod_loc = [31.00, 0.40, 15.50, 15.50, 0.78];     // ESP32-C5-MINI-1U module substrate PCB
 c5_shield_h = 2.40;                                 // total shield top above carrier PCB
 ipex_loc = [32.65, 2.05];                           // IPEX-4 (MHF4) center inside notched front-left corner
@@ -123,11 +124,11 @@ pcb_y1 = pcb_y0 + pcb_len;                      // 52.44 mm rear edge of PCB
 cavity_y1 = pcb_y1 + pcb_clr;                   // 52.68 mm inner face of rear wall
 out_l = cavity_y1 + wall_r;                     // 55.08 mm total outer length
 
-pcb_z = floor_h + under_h;                      // 5.06 mm PCB bottom Z
-pcb_top = pcb_z + pcb_thick;                    // 6.70 mm PCB top Z
+pcb_z = floor_h + under_h;                      // 3.30 mm PCB bottom Z
+pcb_top = pcb_z + pcb_thick;                    // 4.94 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 14.30 mm interior height above PCB top
-rb = pcb_top + comp_h;                          // 21.00 mm lid underside Z
-total_h = rb + lid_h;                           // 22.60 mm total outer height
+rb = pcb_top + comp_h;                          // 19.24 mm lid underside Z
+total_h = rb + lid_h;                           // 20.84 mm total outer height
 
 fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
 fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
@@ -163,9 +164,9 @@ spring_r_y = [pcb_y0 + 45.45, pcb_y0 + 49.05];
 // Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
 btn_boot_wx  = bx(btn_boot_x);                  // 43.54 mm
 btn_reset_wx = bx(btn_reset_x);                 // 49.60 mm
-btn_cz       = pcb_top + btn_cz_off;            // 8.25 mm
+btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top
 btn_lev_t    = 0.90;                            // outer flex beam thickness (2+ perimeters in XY)
-btn_lev_h    = 10.10;                           // rises straight from z = 0 bed (zero mid-air bridging!)
+btn_lev_h    = btn_cz + 1.85;                   // rises straight from z = 0 bed (zero mid-air bridging!)
 btn_slot_w   = 0.60;
 // BOOT lever: hinged at x = 37.75 (clear of USB-C counterbore at 37.44), free tip at x = 45.25
 boot_x_hinge = 37.75;
@@ -480,8 +481,8 @@ fpc_thick   = 0.26;
 fpc_inner_x = out_w - wall - 0.44;                  // 60.64 mm inner (-X) copper-pad face of FPC paddle
 fpc_ay0     = fpc_y0 + (fpc_slot_l - ant_l)/2;      // 4.04 mm
 fpc_ym      = fpc_ay0 + ant_l/2;                    // 27.54 mm longitudinal center feed of FPC paddle
-fpc_az0     = floor_h + 6.40;                       // 7.60 mm (lifts 10 mm FPC dipole above PCB ground plane!)
-fpc_zm      = fpc_az0 + ant_w/2;                    // 12.60 mm vertical center of 10 mm FPC paddle
+fpc_az0     = floor_h + 4.80;                       // 6.00 mm (lifts 10 mm FPC dipole above PCB ground plane!)
+fpc_zm      = fpc_az0 + ant_w/2;                    // 11.00 mm vertical center of 10 mm FPC paddle
 
 c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // 7.50 mm top of ESP32-C5-MINI-1U substrate PCB
 ipex_plug_z = c5_mod_top + 0.90;                    // 8.40 mm center of snapped-on right-angle IPEX-4 plug
@@ -553,11 +554,20 @@ module board_metal() {
             cube([2.12, 8.00, 6.00]);
     }
 
-    // Underside microSD card cage (under BOOT/RESET rear-right corner) & 4R7 inductor (rear-left)
-    translate([bx(52.00 - 7.01 - 11.90), pcb_y1 - 14.50, pcb_z - sd_under_h])
-        cube([11.90, 14.20, sd_under_h - 0.02]);
-    translate([bx(10.50), pcb_y1 - 10.50, pcb_z - 3.00])
-        cube([5.40, 5.40, 2.98]);
+    // Underside slim SMD microSD card cage (~1.45 mm, on rear-left -X/+Y under LCD/CAM MIPI connectors!)
+    translate([bx(6.95), pcb_y1 - 12.00, pcb_z - sd_under_h])
+        cube([11.50, 11.80, sd_under_h - 0.02]);
+
+    // Underside silver solder fillets (~0.60 mm) under the 2x13 left & right GPIO headers + 4-pin PoE header
+    for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
+        for (i = [0:12]) {
+            py = 13.20 + i * 2.54;
+            translate([bx(side_x), by(py), pcb_z - pin_tail_under])
+                cylinder(d1 = 0.50, d2 = 1.15, h = pin_tail_under - 0.01, $fn = 14);
+        }
+    for (i = [0:3])
+        translate([bx(26.25 + i * 2.54), by(20.38), pcb_z - pin_tail_under])
+            cylinder(d1 = 0.50, d2 = 1.15, h = pin_tail_under - 0.01, $fn = 14);
 }
 
 module board_brass() {
@@ -580,14 +590,12 @@ module board_brass() {
     rod_seg([fpc_inner_x - 0.34, fpc_ym - 0.40, fpc_zm + 0.20],
             [fpc_inner_x - 0.16, fpc_ym + 1.02, fpc_zm + 0.20], 0.36, 0.32);
 
-    // Pre-soldered 2x13 left & right GPIO pins + 4-pin PoE header pins + underside solder tails
+    // Pre-soldered 2x13 left & right GPIO pins + 4-pin PoE header pins (top-side gold pins)
     for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
         for (i = [0:12]) {
             py = 13.20 + i * 2.54;
             translate([bx(side_x) - 0.32, by(py) - 0.32, pcb_top + 2.50])
                 cube([0.64, 0.64, pin_hdr_h - 2.50]);
-            translate([bx(side_x) - 0.35, by(py) - 0.35, pcb_z - pin_tail_under])
-                cube([0.70, 0.70, pin_tail_under - 0.02]);
         }
     for (i = [0:3])
         translate([bx(26.25 + i * 2.54) - 0.32, by(20.38) - 0.32, pcb_top + 2.50])
@@ -595,6 +603,9 @@ module board_brass() {
 }
 
 module board_heatshrink() {
+    // Underside 4R7 shielded SMD power inductor (~1.45 mm tall, rear-right +X/+Y)
+    translate([bx(38.30), pcb_y1 - 7.20, pcb_z - 1.45])
+        cube([4.40, 4.40, 1.43]);
     // IPEX-4 square LCP insulator housing inside notched C5 module corner
     translate([ipex_pt[0] - 1.00, ipex_pt[1] - 1.00, c5_mod_top])
         cube([2.00, 2.00, 0.34]);
