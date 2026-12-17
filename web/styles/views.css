@@ -28877,6 +28877,7 @@ html[data-theme="light"] .mre-sheet-check-toggle input[type="checkbox"]:checked:
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-pilots"],
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-track"],
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-signals"],
+  .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-benchmark"],
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-review"],
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-analytics"],
   .practice-workspace-page[data-mobile-practice-view="laps"] [data-slot="mobile-ai"],

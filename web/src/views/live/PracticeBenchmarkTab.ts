@@ -14,6 +14,7 @@ import {
   TimingHardwareMode,
 } from "../../types/models";
 import { PilotRssiChart } from "../../widgets/PilotRssiChart";
+import { TimingRulesEditor } from "../../widgets/TimingRulesEditor";
 
 function fmtSignedMs(ms: number | null | undefined, digits = 1): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
@@ -91,6 +92,7 @@ export class PracticeBenchmarkTab extends Component {
 
   private chartA: PilotRssiChart | null = null;
   private chartB: PilotRssiChart | null = null;
+  private rulesEditor: TimingRulesEditor | null = null;
 
   private selectedPairId: number | null = null;
   private lastHeaderSig = "";
@@ -190,7 +192,8 @@ export class PracticeBenchmarkTab extends Component {
     hostA.appendChild(wrapA);
     this.chartA = new PilotRssiChart(wrapA, this.workspaceStore, this.api, {
       contextMode: "practice",
-      tuneDrawerHost: rulesHost,
+      hideRulesDrawer: true,
+      hideGateLegend: true,
       onViewportSync: (sync) => {
         this.chartB?.applySyncedViewport(sync);
       },
@@ -201,9 +204,14 @@ export class PracticeBenchmarkTab extends Component {
     this.chartB = new PilotRssiChart(wrapB, this.refStore, this.refApi, {
       contextMode: "practice",
       hideRulesDrawer: true,
+      hideGateLegend: true,
       onViewportSync: (sync) => {
         this.chartA?.applySyncedViewport(sync);
       },
+    });
+
+    this.rulesEditor = new TimingRulesEditor(rulesHost, this.workspaceStore, this.api, {
+      benchmarkMode: true,
     });
   }
 
@@ -212,6 +220,8 @@ export class PracticeBenchmarkTab extends Component {
     this.chartA = null;
     this.chartB?.destroy();
     this.chartB = null;
+    this.rulesEditor?.destroy();
+    this.rulesEditor = null;
   }
 
   private syncPilotSelection(): void {

@@ -73,6 +73,8 @@ export interface PilotRssiChartOptions {
   onFocusGateChange?: (gateId: number | null) => void;
   /** Hide the Timing Rules drawer below the chart (used on Timer B in Benchmark mode). */
   hideRulesDrawer?: boolean;
+  /** Hide the per-gate All timers / timer pill legend below the chart (used in Benchmark mode). */
+  hideGateLegend?: boolean;
   /** Optional external container to mount the Timing Rules drawer into (e.g. collapsible card below dual Benchmark charts). */
   tuneDrawerHost?: HTMLElement;
   /** Emitted whenever the X-axis viewport or hover timestamp changes so companion charts stay locked. */
@@ -373,6 +375,7 @@ export class PilotRssiChart extends Component {
   private hoverY: number | null = null;
   private externalHoverTsUs: number | null = null;
   private readonly hideRulesDrawer: boolean;
+  private readonly hideGateLegend: boolean;
   private readonly onViewportSync?: (sync: PilotRssiViewportSync) => void;
   private applyingExternalSync = false;
   private lastEmittedSyncSig = "";
@@ -696,6 +699,7 @@ export class PilotRssiChart extends Component {
     this.contextMode = options?.contextMode ?? "practice";
     this.onFocusGateChange = options?.onFocusGateChange;
     this.hideRulesDrawer = Boolean(options?.hideRulesDrawer);
+    this.hideGateLegend = Boolean(options?.hideGateLegend);
     this.onViewportSync = options?.onViewportSync;
     this.mobileLayoutCached = this.computeIsMobileLayout();
     if (options?.lapWindow) {
@@ -762,6 +766,9 @@ export class PilotRssiChart extends Component {
       <div class="scope-tune-drawer is-mobile-closed" data-slot="tune-drawer"></div>`;
 
     this.tuneDrawerEl = this.slot("tune-drawer");
+    if (this.hideGateLegend) {
+      this.slot("legend").style.display = "none";
+    }
     if (this.hideRulesDrawer) {
       this.tuneDrawerEl.style.display = "none";
     } else if (options?.tuneDrawerHost) {

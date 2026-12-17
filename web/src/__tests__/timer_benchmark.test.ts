@@ -226,13 +226,17 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(tabRoot.textContent || "").toContain("14.284 s");
         expect(tabRoot.textContent || "").toContain("-1.0 ms");
 
-        // Rules drawer is mounted in the collapsible card below BOTH graphs (not between Chart A and Chart B).
+        // Rules editor is mounted in the collapsible card below BOTH graphs with All timers / Primary / Reference selector
+        // (and per-graph All timers / L1 legend pills are hidden).
         const rulesCollapse = tabRoot.querySelector<HTMLDetailsElement>('[data-slot="bm-rules-collapse"]');
         expect(Boolean(rulesCollapse)).toBe(true);
         expect(rulesCollapse!.open).toBe(false);
-        expect(Boolean(rulesCollapse!.querySelector('[data-slot="tune-drawer"]'))).toBe(true);
+        expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="all"]'))).toBe(true);
+        expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="primary"]'))).toBe(true);
+        expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="reference"]'))).toBe(true);
         const scopeA = tabRoot.querySelector<HTMLElement>('[data-slot="bm-scope-a"]')!;
-        expect(scopeA.querySelector('[data-slot="tune-drawer"]')).toBe(null);
+        expect(scopeA.querySelector<HTMLElement>('[data-slot="legend"]')!.style.display).toBe("none");
+        expect(scopeA.querySelector<HTMLElement>('[data-slot="tune-drawer"]')!.style.display).toBe("none");
 
         const lapRow = tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!;
         expect(Boolean(lapRow)).toBe(true);
