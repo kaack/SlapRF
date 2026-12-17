@@ -603,7 +603,7 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
 
       const scanSlot = root.querySelector<HTMLElement>("[data-slot='scan']")!;
       expect(scanSlot.textContent).toContain("Spectrum scan (300-3500 RSSI × frequency)");
-      expect(scanSlot.textContent).toContain("5.8G · 3 Hz");
+      expect(scanSlot.textContent).toContain("5.8G · 4 Hz");
     } finally {
       dbg.destroy();
     }

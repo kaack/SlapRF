@@ -228,6 +228,9 @@ export class DebugView extends Component {
   private scanYMax = DBM_MAX;
   private scanZoomBox: { x0: number; x1: number } | null = null;
   private scanHover: { x: number; y: number } | null = null;
+  private scanSmoothYMin: number | null = null;
+  private scanSmoothYMax: number | null = null;
+  private scanColorInit = false;
   private waterfallHover: { x: number; y: number } | null = null;
   private wfDragging: {
     mode: "pan" | "scrollbar" | "zoom" | "ystretch" | "xstretch";
@@ -298,7 +301,7 @@ export class DebugView extends Component {
       if (this.isLapRFMode() && this.scanStartMHz === 5180) {
         this.scanStartMHz = 5630;
         this.scanStopMHz = 5945;
-        this.scanStepMHz = 5;
+        this.scanStepMHz = 10;
       } else {
         this.scanStopMHz = Math.min(sb.maxFreqMHz, this.scanStopMHz);
       }
@@ -597,7 +600,7 @@ export class DebugView extends Component {
     if (this.store) {
       this.rhPollTimer = window.setInterval(() => {
         void this.tickNonSlapRFTelemetry();
-      }, 45);
+      }, 30);
     }
 
     this.onDispose(() => {
@@ -1145,6 +1148,9 @@ export class DebugView extends Component {
     this.scanFindingSeq = 0;
     const sb = this.scanYBounds();
     this.scanAutoY = this.isNode255SpectrumScanMode();
+    this.scanSmoothYMin = null;
+    this.scanSmoothYMax = null;
+    this.scanColorInit = false;
     this.scanYMin = sb.min;
     this.scanYMax = this.isLapRFMode() ? 1800 : this.isRotorHazardUSBMode() ? 120 : sb.max;
     this.scanZoomStartMHz = null;
@@ -1152,7 +1158,7 @@ export class DebugView extends Component {
     if (this.isLapRFMode()) {
       this.scanStartMHz = 5630;
       this.scanStopMHz = 5945;
-      this.scanStepMHz = 5;
+      this.scanStepMHz = 10;
     } else if (this.scanStopMHz === 5917 || this.scanStopMHz === 5925 || this.scanStopMHz > sb.maxFreqMHz) {
       this.scanStopMHz = sb.maxFreqMHz;
     }
@@ -2267,22 +2273,69 @@ export class DebugView extends Component {
       if (hold && hold[i] > maxD && (!sb.rssiScale || hold[i] > 0)) maxD = hold[i];
     }
     if (minD <= maxD) {
-      const padLo = isLapRF ? 70 : sb.rssiScale ? 8 : 4;
-      const padHi = isLapRF ? 140 : sb.rssiScale ? 16 : 6;
-      const minSpan = isLapRF ? 360 : sb.rssiScale ? 45 : 20;
-      let targetMin = Math.max(sb.min, minD - padLo);
-      let targetMax = Math.min(sb.max, maxD + padHi);
+      const padLo = isLapRF ? 80 : sb.rssiScale ? 8 : 4;
+      const padHi = isLapRF ? 160 : sb.rssiScale ? 16 : 6;
+      const minSpan = isLapRF ? 400 : sb.rssiScale ? 45 : 20;
+      const snapStep = isLapRF ? 50 : sb.rssiScale ? 5 : 2;
+      let targetMin = Math.max(sb.min, Math.floor((minD - padLo) / snapStep) * snapStep);
+      let targetMax = Math.min(sb.max, Math.ceil((maxD + padHi) / snapStep) * snapStep);
       if (targetMax - targetMin < minSpan) {
         targetMax = Math.min(sb.max, targetMin + minSpan);
       }
-      this.scanYMin = targetMin;
-      this.scanYMax = targetMax;
-      if (sb.rssiScale) {
-        const cMin = Math.max(sb.min, Math.round(minD - (isLapRF ? 30 : 3)));
-        const cMax = Math.max(cMin + (isLapRF ? 220 : 24), Math.min(sb.max, Math.round(maxD + (isLapRF ? 120 : 16))));
-        this.spectrumAcc.setColorRange(cMin, cMax, true, sb.max);
+
+      if (this.scanSmoothYMin === null || this.scanSmoothYMax === null) {
+        this.scanSmoothYMin = targetMin;
+        this.scanSmoothYMax = targetMax;
       } else {
-        this.spectrumAcc.setColorRange(this.scanYMin, Math.min(-25, this.scanYMax + 6), false);
+        const marginLo = isLapRF ? 40 : sb.rssiScale ? 4 : 2;
+        const marginHi = isLapRF ? 140 : sb.rssiScale ? 14 : 7;
+        if (minD < this.scanSmoothYMin + marginLo) {
+          this.scanSmoothYMin = targetMin;
+        } else if (minD > this.scanSmoothYMin + marginHi) {
+          const d = targetMin - this.scanSmoothYMin;
+          this.scanSmoothYMin = Math.abs(d) < 1 ? targetMin : this.scanSmoothYMin + d * 0.12;
+        }
+        if (maxD > this.scanSmoothYMax - marginLo) {
+          this.scanSmoothYMax = targetMax;
+        } else if (maxD < this.scanSmoothYMax - marginHi) {
+          const d = targetMax - this.scanSmoothYMax;
+          this.scanSmoothYMax = Math.abs(d) < 1 ? targetMax : this.scanSmoothYMax + d * 0.12;
+        }
+      }
+      this.scanYMin = this.scanSmoothYMin;
+      this.scanYMax = Math.max(this.scanYMin + minSpan, this.scanSmoothYMax);
+
+      // Quantize waterfall color bounds with hysteresis so small ±10 RSSI noise fluctuations never
+      // trigger `repaintOffscreen()` across the historical waterfall canvas (eliminating flashing).
+      if (sb.rssiScale) {
+        const cStep = isLapRF ? 100 : 10;
+        const cHyst = isLapRF ? 110 : 12;
+        const wantMin = Math.max(sb.min, Math.floor((minD - (isLapRF ? 40 : 4)) / cStep) * cStep);
+        const wantMax = Math.max(
+          wantMin + (isLapRF ? 300 : 30),
+          Math.min(sb.max, Math.ceil((maxD + (isLapRF ? 160 : 18)) / cStep) * cStep)
+        );
+        const curMin = this.spectrumAcc.colorMinDbm;
+        const curMax = this.spectrumAcc.colorMaxDbm;
+        const needUpdate =
+          !this.scanColorInit ||
+          wantMin < curMin ||
+          wantMin > curMin + cHyst ||
+          wantMax > curMax ||
+          wantMax < curMax - cHyst;
+        if (needUpdate) {
+          this.scanColorInit = true;
+          this.spectrumAcc.setColorRange(wantMin, wantMax, true, sb.max);
+        }
+      } else {
+        const wantMin = Math.floor(this.scanYMin / 4) * 4;
+        const wantMax = Math.min(-25, Math.ceil((this.scanYMax + 6) / 4) * 4);
+        const curMin = this.spectrumAcc.colorMinDbm;
+        const curMax = this.spectrumAcc.colorMaxDbm;
+        if (!this.scanColorInit || Math.abs(wantMin - curMin) >= 4 || Math.abs(wantMax - curMax) >= 4) {
+          this.scanColorInit = true;
+          this.spectrumAcc.setColorRange(wantMin, wantMax, false);
+        }
       }
     }
   }
@@ -4249,6 +4302,9 @@ export class DebugView extends Component {
         }
         case "clear-hold":
           this.spectrumAcc.clearHoldAndAvg();
+          this.scanSmoothYMin = null;
+          this.scanSmoothYMax = null;
+          this.scanColorInit = false;
           this.dirtySpectrum = true;
           break;
         case "wf-jump-live":
@@ -4290,6 +4346,9 @@ export class DebugView extends Component {
           const sb = this.scanYBounds();
           this.openAxisMenu = null;
           this.scanAutoY = false;
+          this.scanSmoothYMin = null;
+          this.scanSmoothYMax = null;
+          this.scanColorInit = false;
           this.scanYMin = sb.min;
           this.scanYMax = sb.max;
           this.syncScanColorRange();
@@ -4298,6 +4357,9 @@ export class DebugView extends Component {
         }
         case "scan-auto-y":
           this.openAxisMenu = null;
+          this.scanSmoothYMin = null;
+          this.scanSmoothYMax = null;
+          this.scanColorInit = false;
           if (t.dataset.force === "1") {
             this.scanAutoY = true;
           } else {
@@ -4322,6 +4384,9 @@ export class DebugView extends Component {
           this.scanStepMHz = step;
           this.scanZoomStartMHz = null;
           this.scanZoomStopMHz = null;
+          this.scanSmoothYMin = null;
+          this.scanSmoothYMax = null;
+          this.scanColorInit = false;
           if (this.scanLive) {
             this.scanToggleAt = Date.now();
             this.spectrumAcc.clearHoldAndAvg();
@@ -7731,13 +7796,16 @@ export class DebugView extends Component {
     const isWide10 = this.scanStartMHz === 5180 && (this.scanStopMHz === 5945 || this.scanStopMHz === 5917) && this.scanStepMHz === 10;
     const isRb5 = (this.scanStartMHz === 5630 || this.scanStartMHz === 5650) && (this.scanStopMHz === 5945 || this.scanStopMHz === 5925 || this.scanStopMHz === 5917) && this.scanStepMHz === 5;
     const isRb10 = (this.scanStartMHz === 5630 || this.scanStartMHz === 5650) && (this.scanStopMHz === 5945 || this.scanStopMHz === 5925 || this.scanStopMHz === 5917) && this.scanStepMHz === 10;
-    const isDefaultPreset = isLapRF ? isRb5 : isFull5;
+    const isRbExact8 = this.scanStartMHz === 5658 && this.scanStopMHz === 5917 && this.scanStepMHz === 37;
+    const isDefaultPreset = isLapRF ? isRb10 : isFull5;
     const bandLabel = isLapRF
-      ? isRb10
-        ? "Fast · 6 Hz"
-        : isWide10
-          ? "Wide · 2 Hz"
-          : "5.8G · 3 Hz"
+      ? isRbExact8
+        ? "Raceband · 20 Hz"
+        : isRb5
+          ? "Fine · 2 Hz"
+          : isWide10
+            ? "Wide · 1.5 Hz"
+            : "5.8G · 4 Hz"
       : isFast15
         ? "Fast · 9 Hz"
         : isRb5
@@ -7865,7 +7933,7 @@ export class DebugView extends Component {
               }
             </div>
             <div class="debug-axis-pill ${isDefaultPreset ? "is-armed" : "is-unarmed"}" data-axis-pill>
-              <button type="button" class="debug-axis-pill-main" data-action="${isDefaultPreset ? "toggle-axis-menu" : "scan-preset"}" data-menu="scan-band" data-start="${isLapRF ? 5630 : 5180}" data-stop="${maxStop}" data-step="5" title="${isDefaultPreset ? `Band sweep preset (${this.scanStartMHz}-${effStop} MHz, ${this.scanStepMHz} MHz step) · click to choose a band sweep preset` : isLapRF ? `Click to reset band sweep to 5.8G · 3 Hz (5630-${maxStop} MHz, 5 MHz step)` : `Click to reset band sweep to Full · 3 Hz (5180-${maxStop} MHz, 5 MHz step)`}">
+              <button type="button" class="debug-axis-pill-main" data-action="${isDefaultPreset ? "toggle-axis-menu" : "scan-preset"}" data-menu="scan-band" data-start="${isLapRF ? 5630 : 5180}" data-stop="${maxStop}" data-step="${isLapRF ? 10 : 5}" title="${isDefaultPreset ? `Band sweep preset (${this.scanStartMHz}-${effStop} MHz, ${this.scanStepMHz} MHz step) · click to choose a band sweep preset` : isLapRF ? `Click to reset band sweep to 5.8G · 4 Hz (5630-${maxStop} MHz, 10 MHz step)` : `Click to reset band sweep to Full · 3 Hz (5180-${maxStop} MHz, 5 MHz step)`}">
                 ${icons.sliders(13)}<span>${bandLabel}</span>
               </button>
               <button type="button" class="debug-axis-pill-arrow" data-action="toggle-axis-menu" data-menu="scan-band" aria-expanded="${this.openAxisMenu === "scan-band"}" title="Choose band sweep preset">
@@ -7875,14 +7943,17 @@ export class DebugView extends Component {
                 this.openAxisMenu === "scan-band"
                   ? isLapRF
                     ? `<div class="debug-axis-menu" role="menu" aria-label="Band sweep range and speed">
-                        <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="All 5.8 GHz FPV bands + Wi-Fi UNII-3 across 8 receivers at 5 MHz step">
-                          <span>5.8G · 3 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>
+                        <button type="button" class="debug-axis-menu-item ${isRb10 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="10" role="menuitem" title="All 5.8 GHz FPV bands + Wi-Fi UNII-3 across 8 parallel receivers (4 atomic batches, ~4 Hz)">
+                          <span>5.8G · 4 Hz</span><span class="note">5630-${maxStop} · 10 MHz</span>
                         </button>
-                        <button type="button" class="debug-axis-menu-item ${isRb10 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="10" role="menuitem" title="Fast 5.8 GHz FPV sweep across 8 receivers at 10 MHz step">
-                          <span>Fast · 6 Hz</span><span class="note">5630-${maxStop} · 10 MHz</span>
+                        <button type="button" class="debug-axis-menu-item ${isRbExact8 ? "is-active" : ""}" data-action="scan-preset" data-start="5658" data-stop="5917" data-step="37" role="menuitem" title="All 8 Raceband channels R1-R8 sampled simultaneously on 8 receivers with zero frequency hopping (20 Hz)">
+                          <span>Raceband · 20 Hz</span><span class="note">R1-R8 · simultaneous</span>
+                        </button>
+                        <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="Fine 5 MHz resolution across 5.8 GHz FPV bands + Wi-Fi UNII-3 (8 atomic batches, ~2 Hz)">
+                          <span>Fine · 2 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>
                         </button>
                         <button type="button" class="debug-axis-menu-item ${isWide10 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="10" role="menuitem" title="Best-effort full 5.18-5.945 GHz sweep at 10 MHz step">
-                          <span>Wide · 2 Hz</span><span class="note">5180-${maxStop} · 10 MHz</span>
+                          <span>Wide · 1.5 Hz</span><span class="note">5180-${maxStop} · 10 MHz</span>
                         </button>
                       </div>`
                     : `<div class="debug-axis-menu" role="menu" aria-label="Band sweep range and speed">

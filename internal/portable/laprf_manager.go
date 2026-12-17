@@ -64,6 +64,7 @@ type laprfManagedSession struct {
 	client        *laprf.Client
 	cancel        context.CancelFunc
 	mu            sync.Mutex
+	scanRunMu     sync.Mutex
 	connected     bool
 	lastErr       string
 	scanActive    bool
@@ -71,9 +72,11 @@ type laprfManagedSession struct {
 	scanCancel    context.CancelFunc
 	scanSeq       uint64
 	lastScan      *domain.RHScanPass
-	slotFloorBias [domain.MaxPilotSlots]float32
-	hasFloorBias  bool
-	statusCh      chan [domain.MaxPilotSlots]float32
+	slotFloorBias   [domain.MaxPilotSlots]float32
+	hasFloorBias    bool
+	appliedScanBins [domain.MaxPilotSlots]uint16
+	hasAppliedBins  bool
+	statusCh        chan [domain.MaxPilotSlots]float32
 }
 
 func defaultLapRFLabel(label string, timerID uint8) string {
@@ -301,6 +304,9 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 	sess.mu.Lock()
 	isConn := sess.connected
 	scanning := sess.scanActive
+	if !scanning {
+		sess.hasAppliedBins = false
+	}
 	sess.mu.Unlock()
 	if !isConn || scanning {
 		return
@@ -816,6 +822,13 @@ func clampLapRFRssi(v float32) float32 {
 }
 
 func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedSession, startMHz, stopMHz, stepMHz int, isLive bool) (domain.RHScanPass, error) {
+	return m.executeSweepPassInternal(ctx, sess, startMHz, stopMHz, stepMHz, isLive, true)
+}
+
+func (m *laprfManager) executeSweepPassInternal(ctx context.Context, sess *laprfManagedSession, startMHz, stopMHz, stepMHz int, isLive bool, allowCalib bool) (domain.RHScanPass, error) {
+	sess.scanRunMu.Lock()
+	defer sess.scanRunMu.Unlock()
+
 	startMHz, stopMHz, stepMHz = normalizeLapRFScanGrid(startMHz, stopMHz, stepMHz)
 	bins := make([]uint16, 0, (stopMHz-startMHz)/stepMHz+1)
 	for f := startMHz; f <= stopMHz; f += stepMHz {
@@ -824,13 +837,25 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 	if len(bins) == 0 {
 		return domain.RHScanPass{}, errors.New("empty frequency scan range")
 	}
+
+	// If scanning an 8-channel single-batch preset (e.g. Raceband R1..R8 simultaneously) before
+	// per-slot DC baselines have been measured, run a quick one-time 16-bin baseline calibration.
+	sess.mu.Lock()
+	needBiasCalib := allowCalib && !sess.hasFloorBias && len(bins) < 2*domain.MaxPilotSlots
+	sess.mu.Unlock()
+	if needBiasCalib {
+		sess.scanRunMu.Unlock()
+		_, _ = m.executeSweepPassInternal(ctx, sess, 5630, 5780, 10, false, false)
+		sess.scanRunMu.Lock()
+	}
+
 	actualStop := int(bins[len(bins)-1])
 	rawVals := make([]float32, len(bins))
 	alignedVals := make([]float32, len(bins))
 
-	settleDelay := 110 * time.Millisecond
+	spiSettleDelay := 35 * time.Millisecond
 	if sess.isUSB() {
-		settleDelay = 140 * time.Millisecond
+		spiSettleDelay = 65 * time.Millisecond
 	}
 	tStart := time.Now()
 
@@ -840,6 +865,7 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 			return domain.RHScanPass{}, ctx.Err()
 		}
 		var batch [domain.MaxPilotSlots]laprf.SlotRFConfig
+		var batchFreqs [domain.MaxPilotSlots]uint16
 		batchLen := len(bins) - base
 		if batchLen > domain.MaxPilotSlots {
 			batchLen = domain.MaxPilotSlots
@@ -849,6 +875,7 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 			if s < batchLen {
 				freq = bins[base+s]
 			}
+			batchFreqs[s] = freq
 			batch[s] = laprf.SlotRFConfig{
 				Enabled:      true,
 				Band:         0,
@@ -858,26 +885,38 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 				Gain:         domain.DefaultLapRFGain,
 			}
 		}
-		sess.client.SyncRFSetup(batch)
 
-		select {
-		case <-ctx.Done():
-			return domain.RHScanPass{}, ctx.Err()
-		case <-time.After(settleDelay):
-		}
-		// Drain any pre-settle status frames so we only sample post-PLL-lock readings.
-	drainLoop:
-		for {
+		// When all bins fit on the 8 parallel receivers (e.g. Raceband R1..R8), only tune once and
+		// then stream every incoming 20 Hz STATUS frame concurrently without hopping frequencies!
+		sess.mu.Lock()
+		sameTuned := len(bins) <= domain.MaxPilotSlots && sess.hasAppliedBins && sess.appliedScanBins == batchFreqs
+		sess.mu.Unlock()
+
+		if !sameTuned {
+			sess.client.SyncRFSetup(batch)
+			sess.mu.Lock()
+			sess.appliedScanBins = batchFreqs
+			sess.hasAppliedBins = true
+			sess.mu.Unlock()
+
 			select {
-			case <-sess.statusCh:
-			default:
-				break drainLoop
+			case <-ctx.Done():
+				return domain.RHScanPass{}, ctx.Err()
+			case <-time.After(spiSettleDelay):
+			}
+			// Drain any pre-settle status frames so we only sample post-PLL-lock readings.
+		drainLoop:
+			for {
+				select {
+				case <-sess.statusCh:
+				default:
+					break drainLoop
+				}
 			}
 		}
 
 		// Strict ACK/frame-paced flow control: never queue another 230-byte 0xDA02 packet
-		// if the STM32 has not delivered a fresh 0xDA0A frame for the current batch,
-		// preventing STM32 LwIP PBUF_POOL exhaustion.
+		// until the STM32 delivers a fresh 20 Hz 0xDA0A frame for the current batch.
 		var rssi [domain.MaxPilotSlots]float32
 		select {
 		case <-ctx.Done():
@@ -906,30 +945,8 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 			}
 			alignedVals[base+s] = clampLapRFRssi(adj)
 		}
-
-		if isLive && base+domain.MaxPilotSlots < len(bins) && hasBias {
-			curMs := int(time.Since(tStart).Milliseconds())
-			if curMs < 1 {
-				curMs = 1
-			}
-			sess.mu.Lock()
-			if sess.scanLive {
-				sess.scanSeq++
-				partCopy := make([]float32, len(bins))
-				copy(partCopy, alignedVals)
-				sess.lastScan = &domain.RHScanPass{
-					Seq:     sess.scanSeq,
-					Start:   startMHz,
-					Stop:    actualStop,
-					Step:    stepMHz,
-					PassMs:  curMs,
-					Live:    true,
-					Partial: true,
-					Values:  partCopy,
-				}
-			}
-			sess.mu.Unlock()
-		}
+		// Never emit Partial:true intermediate chunks — only publish complete atomic passes
+		// so all channels update concurrently without left-to-right hopping or waterfall strobing.
 	}
 
 	// Compute per-receiver DC baseline alignment (25th-percentile floor per slot -> 8-slot median)
@@ -968,7 +985,7 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 				}
 				nextBias := slotP25[s] - medFloor
 				if isLive && sess.hasFloorBias {
-					sess.slotFloorBias[s] = sess.slotFloorBias[s]*0.4 + nextBias*0.6
+					sess.slotFloorBias[s] = sess.slotFloorBias[s]*0.6 + nextBias*0.4
 				} else {
 					sess.slotFloorBias[s] = nextBias
 				}
@@ -983,6 +1000,10 @@ func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedS
 				}
 			}
 		}
+	}
+
+	if !allowCalib {
+		return domain.RHScanPass{}, nil
 	}
 
 	passMs := int(time.Since(tStart).Milliseconds())
@@ -1019,6 +1040,7 @@ func (m *laprfManager) RunScanOnce(ctx context.Context, timerID uint8, startMHz,
 	}
 	sess.scanLive = false
 	sess.scanActive = true
+	sess.hasAppliedBins = false
 	sess.mu.Unlock()
 
 	var sweepErr error
@@ -1075,6 +1097,7 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 	sess.scanCancel = scanCancel
 	sess.scanActive = true
 	sess.scanLive = true
+	sess.hasAppliedBins = false
 	sess.mu.Unlock()
 
 	go func() {
@@ -1083,6 +1106,7 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 			sess.mu.Lock()
 			sess.scanActive = false
 			sess.scanLive = false
+			sess.hasAppliedBins = false
 			sess.mu.Unlock()
 			if !stalled {
 				m.syncOne(sess)
@@ -1105,11 +1129,10 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 				}
 				return
 			}
-			// Brief breathing room between live passes so STM32 LwIP TCP ACKs drain cleanly.
 			select {
 			case <-scanCtx.Done():
 				return
-			case <-time.After(80 * time.Millisecond):
+			case <-time.After(15 * time.Millisecond):
 			}
 		}
 	}()
