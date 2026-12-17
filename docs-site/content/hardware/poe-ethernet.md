@@ -46,6 +46,8 @@ The board draws under `2 W`, so any standard `802.3af` PoE switch or PoE injecto
 
 Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna onto the onboard `ESP32-C5-MINI-1U` socket. Press the `KIT-B` **`PoE Module (C)`** onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header, and secure it with the included M2 brass standoffs (see [Parts & Assembly](../parts-and-assembly/?board=waveshare_p4_nano_wifi6_db) for connector callouts).
 
+{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
+
 ### Flash Ethernet Hub Firmware
 
 Plug the top **USB-C** port (`USB & Power`) on `ESP32-P4-NANO-WIFI6-DB` into your computer with a USB-C data cable. Click **Open Firmware Flasher** below (which pre-selects **Hub -> P4 + C5 Board -> Ethernet**), and click **Flash H1 to USB**:
@@ -71,6 +73,8 @@ Unplug the USB-C programming cable and plug the Cat5e or Cat6 cable from your `8
 ### Attach Antenna and Optional 3D-Printed Case
 
 Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-4` `SMA` whip pigtail) onto the onboard `ESP32-C5-MINI-1U` socket, and optionally seat the base board inside the [3D-printed `FPC-ANT` or `SMA-ANT` snap case](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db).
+
+{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
 
 ### Flash Ethernet Hub Firmware
 

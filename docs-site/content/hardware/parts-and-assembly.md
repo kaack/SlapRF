@@ -431,40 +431,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-The Waveshare `ESP32-P4-NANO-WIFI6-DB` pairs an `ESP32-P4` `100 Mbps` Ethernet controller with an onboard `ESP32-C5-MINI-1U` `5.8 GHz` radio module. Run power and data over one `802.3af` PoE cable up to `100 m` from the bench using either **`ESP32-P4-NANO-WIFI6-DB-KIT-B`** (which bundles the snap-on PoE module) or the base board with an inline `5 V` USB-C PoE splitter (see [PoE Ethernet](../poe-ethernet/)), or power it over USB-C in USB, Wi-Fi, Bluetooth, or Spoke mode.
-
-```mermaid
-flowchart LR
-    subgraph Power["Bench PoE or Field 5V"]
-        PoE["<b>802.3af PoE Switch</b><br/>or 5V USB-C Power"]
-    end
-
-    subgraph Timer["SlapRF All-in-One Gate Timer"]
-        P4N["<b>ESP32-P4-NANO-WIFI6-DB</b><br/>KIT-B PoE or USB-C Splitter"]
-        Ant["<b>Included IPEX-4 Antenna</b><br/>2.4 / 5 GHz Dual-Band"]
-    end
-
-    PoE -->|"Cat6 PoE or USB-C"| P4N
-    P4N ---|"Snap-on IPEX-4"| Ant
-```
-
-{{% steps %}}
-
-### Attach Included IPEX-4 Antenna (and KIT-B PoE Module)
-
-Align the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-4` `SMA` whip pigtail) flat over the receptacle on the onboard `ESP32-C5-MINI-1U` shield and press straight down until it clicks. If you ordered **`KIT-B`**, press its bundled PoE module onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header.
-
-{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
-
-### Flash Firmware
-
-Connect the top **USB-C** port (`USB & Power`) to your computer, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_p4_nano_wifi6_db) page), pick **Hub** or **Spoke**, select **P4 + C5 Board**, choose **Ethernet** (or **USB cable**, **Create Hotspot**, **Join Wi-Fi Network**, or **Bluetooth**), and flash. Keep USB-C plugged in for `10 to 15 seconds` after the write completes while the board updates its onboard `ESP32-C5` coprocessor.
-
-### Connect PoE Ethernet or 5 V Power
-
-Unplug the USB-C programming cable. On **`KIT-B`**, plug your `802.3af` PoE Ethernet cable straight into **RJ45**; on the base board with a `5 V` USB-C PoE splitter, connect the splitter's `RJ45` plug and `5 V` USB-C plug to the board (see [PoE Ethernet](../poe-ethernet/)). For wireless or USB operation, connect a `5 V` (`>= 1 A`) USB-C power bank, BEC, or host USB-C cable. The red `USER` power LED lights whenever `5 V` power is present.
-
-{{% /steps %}}
+Go to [PoE Ethernet](../poe-ethernet/#setup) for antenna attachment, `KIT-B` PoE module or USB-C PoE splitter assembly, firmware flashing, and network setup steps.
 {{< /board-only >}}
 
 ## Recommended Cases
