@@ -15,7 +15,7 @@ flowchart LR
         App["<b>SlapRF App</b><br/>Phone or Laptop"]
     end
 
-    subgraph Track["FPV Track (5.8 GHz Gates)"]
+    subgraph Track["FPV Track"]
         H1["<b>Hub</b><br/>Start / Finish Gate"]
         T1["<b>Spoke 1</b><br/>Split Gate"]
         T2["<b>More Spokes</b><br/>Up to 6 Split Gates"]
@@ -44,12 +44,12 @@ Switch tabs below to compare how each Hub mode connects:
   | :--- | :--- |
   | Flasher Option | `Bluetooth` |
   | Host Link | Bluetooth LE |
-  | Hub Sweep Rate | `50 Hz` (`48%` duty with no Spokes) |
+  | Hub Sweep Rate | `50 Hz` |
   | Spoke Sweep Rate | `100 Hz` |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | Battery or USB power bank |
   | Hub Placement | Start / Finish gate |
-  | Max Track Gates | `7` (1 Hub + 6 Spokes) |
+  | Max Track Gates | Up to `7` |
   | Internet Access | Active via normal Wi-Fi or cellular data |
   | Link Delay | `15-20 ms` |
   {{< /tab >}}
@@ -63,13 +63,13 @@ Switch tabs below to compare how each Hub mode connects:
   | Specification | Wi-Fi Hotspot Mode |
   | :--- | :--- |
   | Flasher Option | `Create Hotspot` |
-  | Host Link | `2.4 GHz` timer hotspot (`SlapRF-H1-xxxx`) |
-  | Hub Sweep Rate | `100 Hz` (`83%` duty with no Spokes) |
+  | Host Link | `2.4 GHz` timer hotspot |
+  | Hub Sweep Rate | `100 Hz` |
   | Spoke Sweep Rate | `100 Hz` |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | Battery or USB power bank |
-  | Hub Placement | Start / Finish gate (`10-15 m` range) |
-  | Max Track Gates | `7` (1 Hub + 6 Spokes) |
+  | Hub Placement | Start / Finish gate, `10-15 m` range |
+  | Max Track Gates | Up to `7` |
   | Internet Access | Offline on Wi-Fi-only devices |
   | Link Delay | `8-20 ms` |
   {{< /tab >}}
@@ -84,12 +84,12 @@ Switch tabs below to compare how each Hub mode connects:
   | :--- | :--- |
   | Flasher Option | `Join Wi-Fi Network` |
   | Host Link | Shared `2.4 GHz` Wi-Fi router |
-  | Hub Sweep Rate | `100 Hz` (`83%` duty with no Spokes) |
+  | Hub Sweep Rate | `100 Hz` |
   | Spoke Sweep Rate | `100 Hz` |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | Battery or USB power bank |
-  | Hub Placement | Start / Finish gate (within router range) |
-  | Max Track Gates | `7` (1 Hub + 6 Spokes) |
+  | Hub Placement | Start / Finish gate, within router range |
+  | Max Track Gates | Up to `7` |
   | Internet Access | Active via shared Wi-Fi router |
   | Link Delay | `8-20 ms` |
   {{< /tab >}}
@@ -104,12 +104,12 @@ Switch tabs below to compare how each Hub mode connects:
   | :--- | :--- |
   | Flasher Option | `USB cable` |
   | Host Link | Wired USB-C data cable |
-  | Hub Sweep Rate | `100 Hz` (`90%` duty with no Spokes) |
+  | Hub Sweep Rate | `100 Hz` |
   | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | All 6 DIY gate timer boards (not supported on iOS) |
+  | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | Powered by host USB port |
   | Hub Placement | Pilot bench or Start / Finish gate |
-  | Max Track Gates | `7` (1 Hub + 6 Spokes) |
+  | Max Track Gates | Up to `7` |
   | Internet Access | Active via host Wi-Fi, Ethernet, or cellular |
   | Link Delay | `< 0.2 ms` |
   {{< /tab >}}
@@ -124,12 +124,12 @@ Switch tabs below to compare how each Hub mode connects:
   | :--- | :--- |
   | Flasher Option | `Ethernet` |
   | Host Link | Wired `100 Mbps` PoE Ethernet |
-  | Hub Sweep Rate | `100 Hz` (`90%` duty with no Spokes) |
+  | Hub Sweep Rate | `100 Hz` |
   | Spoke Sweep Rate | `100 Hz` |
   | Supported Boards | `Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B` |
   | Hub Power | `802.3af` PoE Ethernet cable |
-  | Hub Placement | Start / Finish gate (up to `100 m` cable run) |
-  | Max Track Gates | `7` (1 Hub + 6 Spokes) |
+  | Hub Placement | Start / Finish gate, up to `100 m` cable |
+  | Max Track Gates | Up to `7` |
   | Internet Access | Active via host Wi-Fi or LAN router |
   | Link Delay | `< 0.5 ms` |
   {{< /tab >}}
