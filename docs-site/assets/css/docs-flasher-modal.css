@@ -384,12 +384,37 @@
   border-color: #dce5f2;
 }
 
-.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node,
-.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-subchip {
+.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node {
   stroke: var(--accent);
   stroke-width: 2;
   stroke-opacity: 1;
   fill: var(--accent-soft);
+}
+
+.df-modal-body .flasher-pic-subchip {
+  fill: #242b38;
+  stroke: #64748b;
+}
+
+.df-modal-body .flasher-pic-chip-pin {
+  stroke: #64748b;
+}
+
+.df-modal-body .flasher-pic-subchip-title {
+  fill: #cbd5e1;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip {
+  fill: #e2e8f0;
+  stroke: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-chip-pin {
+  stroke: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip-title {
+  fill: #334155;
 }
 
 .df-modal-body .flasher-pictorial-desc {
@@ -515,7 +540,8 @@
   stroke: #181d27 !important;
 }
 
-.df-modal-body .flasher-wizard-nav [data-wizard-prev="1"] {
+.df-modal-body .flasher-wizard-nav [data-wizard-prev="1"],
+.df-modal-body .flasher-wizard-nav [data-autodetect-advance="1"] {
   height: 38px;
   padding: 0 16px;
   border-radius: 9px;
@@ -526,19 +552,27 @@
   box-shadow: none !important;
 }
 
-.df-modal-body .flasher-wizard-nav [data-wizard-prev="1"]:hover:not(:disabled) {
+.df-modal-body .flasher-wizard-nav [data-autodetect-advance="1"] {
+  padding: 0 14px;
+  font-weight: 500;
+}
+
+.df-modal-body .flasher-wizard-nav [data-wizard-prev="1"]:hover:not(:disabled),
+.df-modal-body .flasher-wizard-nav [data-autodetect-advance="1"]:hover:not(:disabled) {
   background: #1f2633 !important;
   border-color: #39455b !important;
   color: #f3f5f8 !important;
 }
 
-.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-wizard-prev="1"] {
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-wizard-prev="1"],
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-autodetect-advance="1"] {
   background: #f8fafc !important;
   border-color: #cbd5e1 !important;
   color: #334155 !important;
 }
 
-.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-wizard-prev="1"]:hover:not(:disabled) {
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-wizard-prev="1"]:hover:not(:disabled),
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-wizard-nav [data-autodetect-advance="1"]:hover:not(:disabled) {
   background: #f1f5f9 !important;
   border-color: #94a3b8 !important;
   color: #0f172a !important;

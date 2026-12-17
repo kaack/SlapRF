@@ -7137,18 +7137,14 @@ html[data-theme="light"] .scope-tune-custom-icon {
   stroke-opacity: 0.72;
 }
 .flasher-pic-node.is-host-node.is-dual-board {
-  stroke-width: 1.6;
-  stroke-opacity: 0.52;
+  stroke-width: 1.75;
+  stroke-opacity: 0.6;
 }
 .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node {
   fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 2;
   stroke-opacity: 1;
-}
-.flasher-pictorial-card.is-active .flasher-pic-node.is-host-node.is-dual-board {
-  stroke-width: 1.85;
-  stroke-opacity: 0.82;
 }
 .flasher-pic-node-title {
   font-family: var(--font-mono);
@@ -7161,37 +7157,33 @@ html[data-theme="light"] .scope-tune-custom-icon {
   fill: var(--accent);
 }
 .flasher-pic-chip-pin {
-  stroke: var(--accent);
-  stroke-width: 1.5;
+  stroke: #64748b;
+  stroke-width: 1.45;
   stroke-linecap: round;
-  stroke-opacity: 0.72;
-}
-.flasher-pictorial-card.is-active .flasher-pic-chip-pin {
-  stroke: var(--accent);
-  stroke-width: 1.7;
-  stroke-opacity: 1;
+  stroke-opacity: 0.9;
 }
 .flasher-pic-subchip {
-  fill: var(--surface-2);
-  stroke: var(--accent);
-  stroke-width: 1.65;
-  stroke-opacity: 0.78;
-}
-.flasher-pictorial-card.is-active .flasher-pic-subchip {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
-  stroke-width: 1.9;
+  fill: #242b38;
+  stroke: #64748b;
+  stroke-width: 1.55;
   stroke-opacity: 1;
 }
 .flasher-pic-subchip-title {
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 700;
-  fill: var(--text);
+  fill: #cbd5e1;
   letter-spacing: 0.01em;
 }
-.flasher-pictorial-card.is-active .flasher-pic-subchip-title {
-  fill: var(--accent);
+html[data-theme="light"] .flasher-pic-subchip {
+  fill: #e2e8f0;
+  stroke: #64748b;
+}
+html[data-theme="light"] .flasher-pic-chip-pin {
+  stroke: #64748b;
+}
+html[data-theme="light"] .flasher-pic-subchip-title {
+  fill: #334155;
 }
 .flasher-pic-node-role {
   font-family: var(--font-mono);
@@ -7439,6 +7431,19 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   gap: 10px;
   margin-top: auto;
   padding-top: 4px;
+}
+.flasher-wizard-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.flasher-autodetect-nav-btn {
+  color: var(--text-2);
+  border-color: var(--border);
+}
+.flasher-autodetect-nav-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 
 .flasher-banner.is-ok {

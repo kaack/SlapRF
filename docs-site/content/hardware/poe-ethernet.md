@@ -32,7 +32,7 @@ Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna onto the onboa
 
 ### Flash Ethernet / PoE Hub Firmware
 
-Plug the top **USB-C** port (`USB & Power`) on `ESP32-P4-NANO-WIFI6-DB` into your computer with a USB-C data cable. Click **Open Firmware Flasher** below (which pre-selects **P4 Gate Timer -> Hub -> Ethernet / PoE**), and click **Flash H1 to USB**:
+Plug the top **USB-C** port (`USB & Power`) on `ESP32-P4-NANO-WIFI6-DB` into your computer with a USB-C data cable. Click **Open Firmware Flasher** below (which pre-selects **Hub -> P4 Gate Timer -> Ethernet / PoE**), and click **Flash H1 to USB**:
 
 {{< web-flasher role="poe_timer" >}}
 

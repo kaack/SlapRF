@@ -446,7 +446,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     resetBleFirmwareImageProbe();
   });
 
-  it("asks what device is being flashed in Step 1 (ESP32-C5 Gate Timer vs ESP32-P4 PoE Timer), while preserving hidden selectRole('poe_bridge')", async () => {
+  it("asks role in Step 1 (Hub vs Spoke) and device in Step 2 (C5 Gate Timer vs P4 Gate Timer + subtle Auto-detect), while preserving hidden selectRole('poe_bridge')", async () => {
     const base = await placeholderBase();
     const stub = stubFirmwareFetch({ usb: base, ble: base, p4NanoUsb: base, poeBridge: base });
     resetBleFirmwareImageProbe();
@@ -459,13 +459,20 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     const flasher = new TimerFlasher(root.querySelector("#tf")!, store, api);
     try {
       await settle();
-      expect(root.textContent || "").toContain("What are you flashing?");
+      expect(root.textContent || "").toContain("What role will this timer play?");
+      expect(root.querySelector('[data-pick-role="hub"]')!.classList.contains("is-active")).toBe(true);
+      expect(root.querySelector('[data-pick-role="spoke"]')).not.toBeNull();
+      expect(root.querySelectorAll(".flasher-step-pill").length).toBe(4);
+
+      // Step 2: Select device (C5 Gate Timer vs P4 Gate Timer + subtle Auto-detect in nav bar).
+      root.querySelector<HTMLElement>("[data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("What board are you flashing?");
       expect(root.querySelector('[data-pick-device="timer"]')!.classList.contains("is-active")).toBe(true);
       expect(root.querySelector('[data-pick-device="poe_timer"]')).not.toBeNull();
       expect(root.querySelector('[data-pick-device="poe_bridge"]')).toBeNull();
-      expect(root.querySelectorAll(".flasher-step-pill").length).toBe(4);
+      expect(root.querySelector('[data-autodetect-advance="1"]')).not.toBeNull();
 
-      // Selecting PoE Timer locks board to Waveshare ESP32-P4-NANO-WIFI6-DB and defaults Hub link to Ethernet / PoE.
+      // Selecting P4 Gate Timer targets Waveshare ESP32-P4-NANO-WIFI6-DB and defaults Hub link to Ethernet / PoE.
       root.querySelector<HTMLElement>('[data-pick-device="poe_timer"]')!.click();
       expect(root.querySelectorAll(".flasher-step-pill").length).toBe(4);
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
@@ -520,12 +527,12 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       // Spokes never see the choice in Step 3 either.
       root.querySelector<HTMLElement>('[data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('[data-pick-role="spoke"]')!.click();
-      root.querySelector<HTMLElement>("[data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>('[data-goto-step="identity"]')!.click();
       expect(root.querySelector("[data-hub-link-choice]")).toBeNull();
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
       root.querySelector<HTMLElement>('[data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('[data-pick-role="hub"]')!.click();
-      root.querySelector<HTMLElement>("[data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>('[data-goto-step="identity"]')!.click();
       expect(root.querySelector("[data-hub-link-choice]")).not.toBeNull();
     } finally {
       flasher.destroy();
@@ -1272,7 +1279,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       // Switch to Spoke role -> Step 3 (Configure Spoke): NO hub/spoke link choice, universal Spoke image selected!
       root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('#tf-wifi [data-pick-role="spoke"]')!.click();
-      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="identity"]')!.click();
       expect(root.querySelector("#tf-wifi [data-hub-link-choice]")).toBeNull();
       expect(root.querySelector("#tf-wifi [data-spoke-link-choice]")).toBeNull();
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5.bin");
@@ -1291,7 +1298,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       // Switch back to Hub role -> Step 3: Wi-Fi is still remembered, Waveshare Zero resolves zero-wifi.bin, and Pico (null wifi) disables Wi-Fi & falls back to usb
       root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('#tf-wifi [data-pick-role="hub"]')!.click();
-      root.querySelector<HTMLElement>("#tf-wifi [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>('#tf-wifi [data-goto-step="identity"]')!.click();
       const boardSel = root.querySelector<HTMLSelectElement>("#tf-wifi [data-firmware-board]")!;
       boardSel.value = "waveshare_c5_zero";
       boardSel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1534,7 +1541,6 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(chipLabels).toEqual(["P4", "C5"]);
       poeCard.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
-      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
 
       expect(root.querySelector("#tf-p4nano [data-firmware-board]")).toBeNull();
       const poeBoardSel = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-poe-board]")!;
@@ -1625,9 +1631,9 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         classifyPoeBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 4 })
       ).toThrow(/ESP32-C5/);
 
-      // Enter PoE Timer -> Hub -> Step 3.
-      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="poe_timer"]')!.click();
+      // Step 1 (Hub) -> Step 2 (P4 Gate Timer) -> Step 3.
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="poe_timer"]')!.click();
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
 
       const poeSel = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
@@ -1646,7 +1652,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(root.textContent || "").toContain(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
       expect(root.textContent || "").toContain("ESP32-P4 · Serial Bridge");
 
-      // Simulate S3 auto-detection -> reveals Waveshare ESP32-S3-ETH in PoE Board dropdown and selects S3 firmware.
+      // Simulate S3 auto-detection -> reveals Waveshare ESP32-S3-ETH in P4 Board dropdown and selects S3 firmware.
       root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="identity"]')!.click();
       const internal = flasher as unknown as {
         s3PoeDetected: boolean;
@@ -1670,6 +1676,17 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
       expect(root.textContent || "").toContain("ESP32-S3 · UART Bridge");
+
+      // Switching Role to Spoke in Step 1 hides bridge-only boards from P4 Board in Step 3.
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="network"]')!.click();
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-role="spoke"]')!.click();
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="identity"]')!.click();
+      const poeSelSpoke = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
+      expect(Array.from(poeSelSpoke.options).map((o) => o.value)).toEqual([
+        "auto",
+        "waveshare_p4_nano_wifi6_db",
+      ]);
+      expect(poeSelSpoke.value).toBe("auto");
     } finally {
       flasher.destroy();
       stub.restore();

@@ -2029,6 +2029,117 @@ export async function detectPoeBoardWithWebSerial(preAcquiredPort?: Promise<WebS
   }
 }
 
+export type DetectedAnyFlasherBoard =
+  | { family: "c5"; board: TimerBoard; boardName: string; flashMB: number; reason: string }
+  | { family: "p4"; poeBoard: PoeBoardId; boardName: string; flashMB: number; reason: string };
+
+/**
+ * Universal USB board auto-detection for Step 2 (`Select device -> Auto-detect`):
+ * identifies any connected `ESP32-C5` gate timer (`XIAO`, `Waveshare C5-*`),
+ * `Waveshare ESP32-P4-NANO-WIFI6-DB` (`P4 + C5`), `Waveshare ESP32-P4-WIFI6-POE-ETH` (`PoE Bridge`),
+ * or `Waveshare ESP32-S3-ETH` (`PoE Bridge`) in one pass so the wizard can pick the right family
+ * and pre-select the exact board in Step 3 automatically.
+ */
+export async function detectAnyFlasherBoardWithWebSerial(
+  preAcquiredPort?: Promise<WebSerialPort>
+): Promise<DetectedAnyFlasherBoard> {
+  const port = await (preAcquiredPort ?? acquirePoeBridgeSerialPort());
+  const hold = await pauseServerConnection();
+  const abort = new AbortController();
+  let session: Session | null = null;
+  try {
+    const existingTimer = await readIdentityOverWebSerial(port, 750).catch(() => null);
+    const existingStatusBoard =
+      existingTimer?.status?.board && KNOWN_STATUS_BOARDS.has(existingTimer.status.board)
+        ? (existingTimer.status.board as TimerBoard)
+        : existingTimer?.status && !existingTimer.status.board
+          ? "xiao_c5"
+          : undefined;
+    if (existingStatusBoard) {
+      if (existingStatusBoard === "waveshare_p4_nano_wifi6_db") {
+        return {
+          family: "p4",
+          poeBoard: "waveshare_p4_nano_wifi6_db",
+          boardName: "Waveshare ESP32-P4-NANO-WIFI6-DB",
+          flashMB: existingTimer?.status?.chip?.flashMB || 16,
+          reason: "Existing SlapRF firmware status",
+        };
+      }
+      const spec = getTimerBoardSpec(existingStatusBoard);
+      return {
+        family: "c5",
+        board: existingStatusBoard,
+        boardName: spec.name,
+        flashMB:
+          existingTimer?.status?.chip?.flashMB ||
+          (existingStatusBoard === "waveshare_c5_wifi6_kit" ? 16 : existingStatusBoard === "xiao_c5" ? 8 : 4),
+        reason: "Existing SlapRF firmware status",
+      };
+    }
+
+    const existingBridge = await readPoeBridgeStatusOverWebSerial(port, 600).catch(() => null);
+    if (existingBridge) {
+      const isS3 = /S3/i.test(existingBridge.board);
+      const classified = classifyPoeBoardFromHardwareProbe({
+        bridgeBoard: existingBridge.board,
+        securityChipId: isS3 ? 9 : 18,
+        chipName: isS3 ? "ESP32-S3" : "ESP32-P4",
+      });
+      return {
+        family: "p4",
+        poeBoard: classified.poeBoard,
+        boardName: classified.boardName,
+        flashMB: classified.flashMB,
+        reason: classified.reason,
+      };
+    }
+
+    session = await openSession(port, () => undefined, abort.signal);
+    const rawLoader = session.loader as unknown as {
+      chip?: { CHIP_NAME?: string };
+      getSecurityInfo?: (cache?: boolean) => Promise<{ chipId: number | null } | null>;
+    };
+    const sec = await rawLoader.getSecurityInfo?.().catch(() => null);
+    const chipName = rawLoader.chip?.CHIP_NAME ?? "";
+    const isP4OrS3 =
+      sec?.chipId === 18 || /P4/i.test(chipName) || sec?.chipId === 9 || /S3/i.test(chipName);
+    if (isP4OrS3) {
+      const detectedPoe = await probePoeBoardInSession(session);
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port);
+      return {
+        family: "p4",
+        poeBoard: detectedPoe.poeBoard,
+        boardName: detectedPoe.boardName,
+        flashMB: detectedPoe.flashMB,
+        reason: detectedPoe.reason,
+      };
+    }
+
+    const detectedC5 = await probeHardwareBoardInSession(session);
+    await session.transport.disconnect().catch(() => undefined);
+    session = null;
+    await sleep(120);
+    await rebootIntoApp(port);
+    return {
+      family: "c5",
+      board: detectedC5.board,
+      boardName: detectedC5.boardName,
+      flashMB: detectedC5.flashMB,
+      reason: detectedC5.reason,
+    };
+  } catch (err) {
+    throw friendlyError(err);
+  } finally {
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+    }
+    void resumeServerConnection(hold);
+  }
+}
+
 /**
  * Flashes the merged PoE Bridge image at offset 0x0 and verifies boot, automatically selecting
  * `slaprf-p4-poe-bridge.bin` for `ESP32-P4` or `slaprf-s3-eth-poe-bridge.bin` for `ESP32-S3`.
@@ -2236,7 +2347,8 @@ export async function flashAutoPoeDeviceWithEsptool(
   port: WebSerialPort,
   buildTimerImage: (existing: TimerReadout | null) => Promise<{ bytes: Uint8Array; label: string }>,
   onProgress: ProgressCallback,
-  keepFingerprint: boolean
+  keepFingerprint: boolean,
+  allowBridge = true
 ): Promise<AutoPoeFlashOutcome> {
   const emit = (stage: FlashProgress["stage"], percent: number, detail: string) =>
     onProgress({ stage, percent, detail } as FlashProgress);
@@ -2289,6 +2401,15 @@ export async function flashAutoPoeDeviceWithEsptool(
     });
 
     if (detectedPoe.poeBoard === "p4_poe_bridge" || detectedPoe.poeBoard === "s3_eth_poe_bridge") {
+      if (!allowBridge) {
+        await session.transport.disconnect().catch(() => undefined);
+        session = null;
+        await sleep(120);
+        await rebootIntoApp(port).catch(() => undefined);
+        throw new Error(
+          `Detected ${detectedPoe.boardName} (PoE Bridge), which bridges a Hub to Ethernet and cannot run as a wireless Spoke.`
+        );
+      }
       const isS3 = detectedPoe.poeBoard === "s3_eth_poe_bridge";
       const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
       emit("reading", 13, `Auto-detected ${detectedPoe.boardName} · loading ${targetLabel} firmware…`);
