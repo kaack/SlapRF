@@ -7156,34 +7156,79 @@ html[data-theme="light"] .scope-tune-custom-icon {
 .flasher-pictorial-card.is-active .flasher-pic-node-title.is-host-title {
   fill: var(--accent);
 }
-.flasher-pic-chip-pin {
+.flasher-pic-pcb-port {
+  fill: #334155;
   stroke: #64748b;
-  stroke-width: 1.45;
+  stroke-width: 1.35;
+}
+.flasher-pic-pcb-via {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-opacity: 0.45;
+}
+.flasher-pic-pcb-trace {
+  stroke: currentColor;
+  stroke-width: 1.15;
   stroke-linecap: round;
-  stroke-opacity: 0.9;
+  stroke-linejoin: round;
+  stroke-opacity: 0.35;
+}
+.flasher-pictorial-card.is-active .flasher-pic-pcb-via {
+  stroke: var(--accent);
+  stroke-opacity: 0.55;
+}
+.flasher-pictorial-card.is-active .flasher-pic-pcb-trace {
+  stroke: var(--accent);
+  stroke-opacity: 0.42;
+}
+.flasher-pic-chip-pin {
+  stroke: #94a3b8;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-opacity: 0.92;
 }
 .flasher-pic-subchip {
   fill: #242b38;
   stroke: #64748b;
-  stroke-width: 1.55;
+  stroke-width: 1.6;
   stroke-opacity: 1;
+}
+.flasher-pic-chip-die {
+  fill: none;
+  stroke: #475569;
+  stroke-width: 0.95;
+  stroke-opacity: 0.78;
+}
+.flasher-pic-chip-dot {
+  fill: #94a3b8;
 }
 .flasher-pic-subchip-title {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 11.5px;
   font-weight: 700;
-  fill: #cbd5e1;
+  fill: #e2e8f0;
   letter-spacing: 0.01em;
+}
+html[data-theme="light"] .flasher-pic-pcb-port {
+  fill: #cbd5e1;
+  stroke: #64748b;
 }
 html[data-theme="light"] .flasher-pic-subchip {
   fill: #e2e8f0;
   stroke: #64748b;
 }
+html[data-theme="light"] .flasher-pic-chip-die {
+  stroke: #94a3b8;
+}
+html[data-theme="light"] .flasher-pic-chip-dot {
+  fill: #475569;
+}
 html[data-theme="light"] .flasher-pic-chip-pin {
   stroke: #64748b;
 }
 html[data-theme="light"] .flasher-pic-subchip-title {
-  fill: #334155;
+  fill: #1e293b;
 }
 .flasher-pic-node-role {
   font-family: var(--font-mono);

@@ -3081,52 +3081,42 @@ export class TimerFlasher extends Component {
         </div>`;
   }
 
-  /** Renders an IC / microchip SVG package (`28×28` body with 3 protruding pins on each edge) centered at `(cx, cy)`. */
+  /** Renders a detailed QFN microchip SVG package (`38×38` body, inner die bevel, pin-1 dot, and 5 pins per edge) centered at `(cx, cy)`. */
   private renderPicChip(cx: number, cy: number, label: string): string {
-    const offsets = [-7, 0, 7];
+    const offsets = [-11, -5.5, 0, 5.5, 11];
     const pins = offsets
       .map(
         (d) =>
-          `<line x1="${cx + d}" y1="${cy - 14}" x2="${cx + d}" y2="${cy - 17.8}" class="flasher-pic-chip-pin" />` +
-          `<line x1="${cx + d}" y1="${cy + 14}" x2="${cx + d}" y2="${cy + 17.8}" class="flasher-pic-chip-pin" />` +
-          `<line x1="${cx - 14}" y1="${cy + d}" x2="${cx - 17.8}" y2="${cy + d}" class="flasher-pic-chip-pin" />` +
-          `<line x1="${cx + 14}" y1="${cy + d}" x2="${cx + 17.8}" y2="${cy + d}" class="flasher-pic-chip-pin" />`
+          `<line x1="${cx + d}" y1="${cy - 19}" x2="${cx + d}" y2="${cy - 23.2}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx + d}" y1="${cy + 19}" x2="${cx + d}" y2="${cy + 23.2}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx - 19}" y1="${cy + d}" x2="${cx - 23.2}" y2="${cy + d}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx + 19}" y1="${cy + d}" x2="${cx + 23.2}" y2="${cy + d}" class="flasher-pic-chip-pin" />`
       )
       .join("");
     return `
           ${pins}
-          <rect x="${cx - 14}" y="${cy - 14}" width="28" height="28" rx="3.5" class="flasher-pic-subchip" />
-          <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" class="flasher-pic-subchip-title">${esc(label)}</text>`;
+          <rect x="${cx - 19}" y="${cy - 19}" width="38" height="38" rx="4.5" class="flasher-pic-subchip" />
+          <rect x="${cx - 14.5}" y="${cy - 14.5}" width="29" height="29" rx="2.5" class="flasher-pic-chip-die" />
+          <circle cx="${cx - 10.5}" cy="${cy - 10.5}" r="1.4" class="flasher-pic-chip-dot" />
+          <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="flasher-pic-subchip-title">${esc(label)}</text>`;
   }
 
-  /** Pictorial for the C5 Gate Timer device card: Spokes ──▶ [ [C5] ] ──▶ Laptop. */
+  /** Pictorial for the C5 Board device card: standalone single-chip ESP32-C5 PCB. */
   private renderPictorialDeviceTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
-        <defs>
-          <marker id="pic-arrow-dev-c5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
-          </marker>
-        </defs>
-
-        <line x1="52" y1="14" x2="107" y2="27" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="34" x2="107" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="54" x2="107" y2="41" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="173" y1="34" x2="212" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-c5)" />
-
-        <g transform="translate(40, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(40, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(40, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-
         <g transform="translate(140, 34)">
-          <rect x="-28" y="-27" width="56" height="54" rx="8" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <rect x="-56" y="-8" width="6" height="16" rx="1.8" class="flasher-pic-pcb-port" />
+          <rect x="-52" y="-30" width="104" height="60" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <circle cx="-43" cy="-21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="43" cy="-21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="-43" cy="21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="43" cy="21" r="2.1" class="flasher-pic-pcb-via" />
+          <line x1="-46" y1="-5.5" x2="-24" y2="-5.5" class="flasher-pic-pcb-trace" />
+          <line x1="-46" y1="0" x2="-24" y2="0" class="flasher-pic-pcb-trace" />
+          <line x1="-46" y1="5.5" x2="-24" y2="5.5" class="flasher-pic-pcb-trace" />
+          <path d="M 24 0 H 33 V -9 H 39 V 9 H 44 V -5" class="flasher-pic-pcb-trace" />
           ${this.renderPicChip(0, 0, "C5")}
-        </g>
-
-        <g transform="translate(238, 34)">
-          <rect x="-22" y="-20" width="44" height="40" rx="8" class="flasher-pic-node" />
-          <rect x="-11" y="-8" width="22" height="13" rx="1.5" stroke="currentColor" stroke-width="1.5" />
-          <path d="M-15 8 H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </g>
       </svg>`;
   }
@@ -3188,34 +3178,29 @@ export class TimerFlasher extends Component {
       </svg>`;
   }
 
-  /** Pictorial for the P4 Gate Timer device card: Spokes ──▶ [ [P4] [C5] ] ──▶ Laptop. */
+  /** Pictorial for the P4 + C5 Board device card: standalone dual-chip ESP32-P4 + ESP32-C5 PCB. */
   private renderPictorialDevicePoeTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
-        <defs>
-          <marker id="pic-arrow-dev-p4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
-          </marker>
-        </defs>
-        <line x1="35" y1="14" x2="77" y2="25" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="35" y1="34" x2="77" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="35" y1="54" x2="77" y2="43" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="185" y1="34" x2="222" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
-
-        <g transform="translate(24, 14)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(24, 34)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(24, 54)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
-
-        <g transform="translate(131, 34)">
-          <rect x="-49" y="-27" width="98" height="54" rx="8" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
-          ${this.renderPicChip(-23, 0, "P4")}
-          ${this.renderPicChip(23, 0, "C5")}
-        </g>
-
-        <g transform="translate(248, 34)">
-          <rect x="-21" y="-19" width="42" height="38" rx="8" class="flasher-pic-node" />
-          <rect x="-10.5" y="-7.5" width="21" height="12.5" rx="1.5" stroke="currentColor" stroke-width="1.5" />
-          <path d="M-14 8 H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        <g transform="translate(140, 34)">
+          <rect x="-86" y="-8" width="6" height="16" rx="1.8" class="flasher-pic-pcb-port" />
+          <rect x="78" y="-12" width="9" height="24" rx="2" class="flasher-pic-pcb-port" />
+          <rect x="-82" y="-30" width="164" height="60" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <circle cx="-73" cy="-21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="71" cy="-21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="-73" cy="21" r="2.1" class="flasher-pic-pcb-via" />
+          <circle cx="71" cy="21" r="2.1" class="flasher-pic-pcb-via" />
+          <line x1="-76" y1="-5.5" x2="-54" y2="-5.5" class="flasher-pic-pcb-trace" />
+          <line x1="-76" y1="0" x2="-54" y2="0" class="flasher-pic-pcb-trace" />
+          <line x1="-76" y1="5.5" x2="-54" y2="5.5" class="flasher-pic-pcb-trace" />
+          <line x1="-6" y1="-5.5" x2="6" y2="-5.5" class="flasher-pic-pcb-trace" />
+          <line x1="-6" y1="0" x2="6" y2="0" class="flasher-pic-pcb-trace" />
+          <line x1="-6" y1="5.5" x2="6" y2="5.5" class="flasher-pic-pcb-trace" />
+          <line x1="54" y1="-5.5" x2="75" y2="-5.5" class="flasher-pic-pcb-trace" />
+          <line x1="54" y1="0" x2="75" y2="0" class="flasher-pic-pcb-trace" />
+          <line x1="54" y1="5.5" x2="75" y2="5.5" class="flasher-pic-pcb-trace" />
+          ${this.renderPicChip(-30, 0, "P4")}
+          ${this.renderPicChip(30, 0, "C5")}
         </g>
       </svg>`;
   }

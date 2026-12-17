@@ -391,17 +391,35 @@
   fill: var(--accent-soft);
 }
 
+.df-modal-body .flasher-pic-pcb-port {
+  fill: #334155;
+  stroke: #64748b;
+}
+
 .df-modal-body .flasher-pic-subchip {
   fill: #242b38;
   stroke: #64748b;
 }
 
+.df-modal-body .flasher-pic-chip-die {
+  stroke: #475569;
+}
+
+.df-modal-body .flasher-pic-chip-dot {
+  fill: #94a3b8;
+}
+
 .df-modal-body .flasher-pic-chip-pin {
-  stroke: #64748b;
+  stroke: #94a3b8;
 }
 
 .df-modal-body .flasher-pic-subchip-title {
+  fill: #e2e8f0;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-pcb-port {
   fill: #cbd5e1;
+  stroke: #64748b;
 }
 
 .docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip {
@@ -409,12 +427,20 @@
   stroke: #64748b;
 }
 
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-chip-die {
+  stroke: #94a3b8;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-chip-dot {
+  fill: #475569;
+}
+
 .docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-chip-pin {
   stroke: #64748b;
 }
 
 .docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip-title {
-  fill: #334155;
+  fill: #1e293b;
 }
 
 .df-modal-body .flasher-pictorial-desc {
