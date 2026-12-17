@@ -1967,18 +1967,21 @@ export class PilotRssiChart extends Component {
   public applySyncedViewport(sync: PilotRssiViewportSync): void {
     this.applyingExternalSync = true;
     try {
-      const pauseChanged = (this.endUs === null) !== (sync.endUs === null);
-      const winChanged = this.windowUs !== sync.windowUs || this.autoX !== sync.autoX;
-      this.endUs = sync.endUs;
-      this.windowUs = sync.windowUs;
-      this.autoX = sync.autoX;
-      this.externalHoverTsUs = sync.hoverTsUs;
-      this.lastEmittedSyncSig = `${sync.endUs ?? "live"}|${sync.windowUs}|${sync.autoX ? 1 : 0}|${
-        sync.hoverTsUs !== null ? Math.round(sync.hoverTsUs / 5000) : "none"
-      }`;
-      if (pauseChanged || winChanged) {
-        this.renderControls();
+      // Never clobber an active drag on this chart from a stale companion frame.
+      if (!this.drag) {
+        const pauseChanged = (this.endUs === null) !== (sync.endUs === null);
+        const winChanged = this.windowUs !== sync.windowUs || this.autoX !== sync.autoX;
+        this.endUs = sync.endUs;
+        this.windowUs = sync.windowUs;
+        this.autoX = sync.autoX;
+        if (pauseChanged || winChanged) {
+          this.renderControls();
+        }
       }
+      this.externalHoverTsUs = sync.hoverTsUs;
+      // Record lastEmittedSyncSig with hover="none" (matching this chart's own idle hoverX === null)
+      // so the companion chart does not bounce its viewport back on the next animation frame.
+      this.lastEmittedSyncSig = `${this.endUs ?? "live"}|${this.windowUs}|${this.autoX ? 1 : 0}|none`;
     } finally {
       this.applyingExternalSync = false;
     }
