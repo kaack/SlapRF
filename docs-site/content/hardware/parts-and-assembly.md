@@ -212,7 +212,7 @@ Choose one of the options below depending on how you are planning to power the b
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 > [!IMPORTANT]
-> Waveshare only sells the snap-on PoE module inside **`ESP32-P4-NANO-WIFI6-DB-KIT-B`** (not separately). Power the board over `802.3af` PoE using either **`KIT-B`** or an external `5 V` USB-C PoE splitter (see [PoE Ethernet](../poe-ethernet/)), or power it directly from regulated `5 V` (`>= 1 A`) USB-C. Never connect raw 3S-6S LiPo voltage straight to the `5V` or `3V3` headers.
+> If you choose to power the board over PoE, you have two choices: buy the **KIT-B** bundle (which includes the snap-on PoE module), or use the base board with a **5 V USB-C PoE splitter**. See [PoE Ethernet](../poe-ethernet/) for setup details.
 {{< /board-only >}}
 
 ### Example Track Costs
