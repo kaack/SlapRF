@@ -339,7 +339,7 @@ export class PracticeView extends Component {
                   ${icons.signal(15)}<span>Signals</span>
                 </button>
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn benchmark-desktop-only" data-practice-mobile-tab="benchmark" style="display:none">
-                  ${icons.target(15)}<span>Benchmark</span>
+                  ${icons.signal(15)}<span>Signals</span>
                 </button>
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="analytics">
                   ${icons.chart(15)}<span>Analytics</span>
