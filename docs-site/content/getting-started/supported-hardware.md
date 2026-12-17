@@ -32,9 +32,6 @@ Every board below uses an `ESP32-C5` `5.8 GHz` radio (either standalone or as an
 | Power Input | `5 V` USB-C | `5 V` USB-C or PoE | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C |
 | Wired Ports | `USB-C` | `USB-C` + `RJ45` | `USB-C` | `USB-C` | `USB-C` | Dual `USB-C` |
 
-> [!TIP]
-> Waveshare does not sell the snap-on PoE module separately; it only ships inside [**`ESP32-P4-NANO-WIFI6-DB-KIT-B`**](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556). To run wired `802.3af` Power over Ethernet up to `100 m` (`328 ft`) with no gate battery, either order **`KIT-B`** or pair the base board with an inline `802.3af` `5 V` USB-C PoE splitter. See [PoE Ethernet](../../hardware/poe-ethernet/) for bill of materials and setup steps.
-
 ## Third-Party Timing Systems
 
 SlapRF also connects directly to existing club timing hardware without modifying timer firmware. See [Third-Party Timers](../../journeys/third-party-timers/) for connection steps.
