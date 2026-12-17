@@ -2219,7 +2219,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Go back to Step 2 and select P4 + C5 Board (or P4 Board)."
+        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Go back to Step 2 and select P4 + C5 Board (or P4-POE-ETH Board)."
       );
     }
     if (isP4 && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {

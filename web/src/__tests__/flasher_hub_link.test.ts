@@ -1671,7 +1671,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(s3Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(s3Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
       expect(s3Card.querySelectorAll(".flasher-pic-wire").length).toBe(3);
-      expect(p4Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4 Board");
+      expect(p4Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4-POE-ETH Board");
       expect(p4Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(p4Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
 
@@ -1685,11 +1685,11 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(root.textContent || "").toContain(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
       expect(root.textContent || "").toContain("ESP32-S3 · UART Bridge");
 
-      // Returning to Step 2 and selecting P4 Board configures Waveshare ESP32-P4-WIFI6-POE-ETH Serial Bridge.
+      // Returning to Step 2 and selecting P4-POE-ETH Board configures Waveshare ESP32-P4-WIFI6-POE-ETH Serial Bridge.
       root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="device"]')!.click();
       root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="p4_board"]')!.click();
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Configure P4 Board");
+      expect(root.textContent || "").toContain("Configure P4-POE-ETH Board");
       expect(root.textContent || "").toContain("Waveshare ESP32-P4-WIFI6-POE-ETH");
       expect(flasher.selectedImageName).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();

@@ -2791,16 +2791,16 @@ export class TimerFlasher extends Component {
             ${controlsDisabled ? "disabled" : ""}
           >
             <div class="flasher-pictorial-head">
-              <span class="flasher-pictorial-title">P4 Board</span>
+              <span class="flasher-pictorial-title">P4-POE-ETH Board</span>
               <span class="badge ${isP4Board ? "tone-good" : ""}">${
-                flashedP4Bridge ? "✓ Flashed" : "ESP32-P4"
+                flashedP4Bridge ? "✓ Flashed" : "ESP32-P4-POE-ETH"
               }</span>
             </div>
             <div class="flasher-pictorial-art">
               ${this.renderPictorialDeviceP4BridgeBoard()}
             </div>
             <p class="flasher-pictorial-desc">
-              Single-chip ESP32-P4 Ethernet board connected over USB-A to a separate ESP32-C5 timer (Waveshare ESP32-P4-WIFI6-POE-ETH).
+              Waveshare ESP32-P4-WIFI6-POE-ETH PoE Ethernet board connected over USB-A to a separate ESP32-C5 board.
             </p>
           </button>`;
 
@@ -3569,7 +3569,7 @@ export class TimerFlasher extends Component {
     const paneTitle = isS3Board
       ? "Configure S3-ETH Board"
       : isP4Board
-        ? "Configure P4 Board"
+        ? "Configure P4-POE-ETH Board"
         : isPoeBridgeBoard
           ? "Configure PoE Bridge"
           : isHub
@@ -3578,13 +3578,13 @@ export class TimerFlasher extends Component {
     const paneIntro = isS3Board
       ? "Bridges a UART-wired <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps Ethernet (<strong>:5480</strong>) on <strong>Waveshare ESP32-S3-ETH</strong>. Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
       : isP4Board
-        ? "Bridges a USB-A connected <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps Ethernet (<strong>:5480</strong>). Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
+        ? "Bridges a USB-A connected <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps PoE Ethernet (<strong>:5480</strong>) on <strong>Waveshare ESP32-P4-WIFI6-POE-ETH</strong>. Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
         : isHub
           ? isPoeTimer
             ? "The Hub is always named <strong>H1</strong>. Choose <strong>Ethernet</strong>, USB, Bluetooth, or Wi-Fi."
             : "The Hub is always named <strong>H1</strong>. Choose whether this Hub will connect over USB, Bluetooth, or Wi-Fi."
           : "Pick a timer label (<strong>T1</strong>-<strong>T6</strong>) shown across Track, Network, and Debug.";
-    const boardFieldLabel = isS3Board ? "S3-ETH Board" : isP4Board ? "P4 Board" : isPoeTimer ? "P4 + C5 Board" : "C5 Board";
+    const boardFieldLabel = isS3Board ? "S3-ETH Board" : isP4Board ? "P4-POE-ETH Board" : isPoeTimer ? "P4 + C5 Board" : "C5 Board";
 
     return `
       <div class="flasher-wizard-body">
