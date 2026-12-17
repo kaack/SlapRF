@@ -1739,7 +1739,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
             const vStr = u.voltageMv && u.voltageMv > 0 ? ` (${(u.voltageMv / 1000).toFixed(1)} V)` : "";
             return {
               id: `sim-laprf-${u.timerId}`,
-              label: `${portName} · Immersive RC LapRF 8-Way · ${lbl}${vStr}`,
+              label: `${portName} · ImmersionRC LapRF 8-Way · ${lbl}${vStr}`,
               createPort: () => new SimulatedSerialPort(u.timerId, { portName }),
               simTimerId: u.timerId,
             };

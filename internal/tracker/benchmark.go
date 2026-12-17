@@ -236,6 +236,29 @@ func (bc *BenchmarkCoordinator) Reset() BenchmarkSnapshot {
 	return snap
 }
 
+// SwapRoles exchanges Primary ("Timer A") and Reference ("Timer B") hardware modes and clears
+// accumulated pass pairs so subsequent A − B deltas reflect the new role assignment.
+func (bc *BenchmarkCoordinator) SwapRoles() BenchmarkSnapshot {
+	primMode := domain.NormalizeTimingHardwareMode(bc.primary.TimingHardwareMode())
+	bc.mu.Lock()
+	refMode := domain.NormalizeTimingHardwareMode(bc.cfg.ReferenceMode)
+	bc.cfg.ReferenceMode = primMode
+	bc.pairs = []BenchmarkPassPair{}
+	bc.nextID = 0
+	bc.mu.Unlock()
+
+	if refMode != "" && bc.primary.TimingHardwareMode() != refMode {
+		bc.primary.SetTimingHardwareMode(refMode, bc.isSim)
+	}
+	if primMode != "" && bc.ref.TimingHardwareMode() != primMode {
+		bc.ref.SetTimingHardwareMode(primMode, bc.isSim)
+	}
+	bc.ref.MirrorPilotsAndRulesFrom(bc.primary)
+	snap := bc.Snapshot()
+	bc.notify(snap)
+	return snap
+}
+
 func (bc *BenchmarkCoordinator) notify(snap BenchmarkSnapshot) {
 	bc.mu.Lock()
 	fn := bc.onUpdate

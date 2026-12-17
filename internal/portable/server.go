@@ -164,6 +164,7 @@ type Server struct {
 	laprfEmulatorMgr *laprfEmulatorManager
 
 	simHubUSBConnected atomic.Bool
+	benchmarkSwapped   atomic.Bool
 	simHubSubMu        sync.RWMutex
 	simHubSubNextID    int
 	simHubSubs         map[int]func([]byte)
@@ -684,6 +685,45 @@ func NewServer(cfg Config) *Server {
 			if !sim.IsRunning() && s.stream != nil {
 				s.stream.broadcastEnvelope("benchmark", apiSrv.RealBenchmark().Snapshot())
 				s.stream.broadcastStateSync("PATCH", "/v1/benchmark/config")
+			}
+		},
+		OnBenchmarkSwap: func() {
+			if !sim.IsRunning() {
+				swapped := !s.benchmarkSwapped.Load()
+				s.benchmarkSwapped.Store(swapped)
+				if swapped {
+					s.usbMgr.SetTargetEngine(refEngine, refHubRx)
+					s.bleMgr.SetTargetEngine(refEngine, refHubRx)
+					s.netMgr.SetTargetEngine(refEngine, refHubRx)
+					s.laprfMgr.SetTargetEngine(refEngine)
+					s.rhMgr.SetTargetEngine(refEngine)
+					s.fpvgateMgr.SetTargetEngine(refEngine)
+
+					s.refUsbMgr.SetTargetEngine(realEngine, realHubRx)
+					s.refBleMgr.SetTargetEngine(realEngine, realHubRx)
+					s.refNetMgr.SetTargetEngine(realEngine, realHubRx)
+					s.refLaprfMgr.SetTargetEngine(realEngine)
+					s.refRhMgr.SetTargetEngine(realEngine)
+					s.refFpvgateMgr.SetTargetEngine(realEngine)
+				} else {
+					s.usbMgr.SetTargetEngine(realEngine, realHubRx)
+					s.bleMgr.SetTargetEngine(realEngine, realHubRx)
+					s.netMgr.SetTargetEngine(realEngine, realHubRx)
+					s.laprfMgr.SetTargetEngine(realEngine)
+					s.rhMgr.SetTargetEngine(realEngine)
+					s.fpvgateMgr.SetTargetEngine(realEngine)
+
+					s.refUsbMgr.SetTargetEngine(refEngine, refHubRx)
+					s.refBleMgr.SetTargetEngine(refEngine, refHubRx)
+					s.refNetMgr.SetTargetEngine(refEngine, refHubRx)
+					s.refLaprfMgr.SetTargetEngine(refEngine)
+					s.refRhMgr.SetTargetEngine(refEngine)
+					s.refFpvgateMgr.SetTargetEngine(refEngine)
+				}
+				if s.stream != nil {
+					s.stream.broadcastEnvelope("benchmark", apiSrv.RealBenchmark().Snapshot())
+					s.stream.broadcastStateSync("POST", "/v1/benchmark:swap")
+				}
 			}
 		},
 		OnModeChanged: func(simRunning bool) {

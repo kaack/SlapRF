@@ -34248,3 +34248,226 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   color: #f87171;
   font-weight: 700;
 }
+
+
+/* Network -> Benchmark Connected Timers Role Selector */
+.bm-connected-card {
+  overflow: hidden;
+}
+
+.bm-connected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  flex-wrap: wrap;
+}
+
+.bm-connected-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.bm-connected-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-connected-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.bm-connected-row:last-child {
+  border-bottom: 0;
+}
+
+.bm-role-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bm-role-radio-label input[type="radio"] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bm-connected-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.bm-connected-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+
+/* Practice -> Track Tab (Benchmark 2-Lane Role Assignment & DSP Timer Selector) */
+.bm-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.bm-track-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.bm-track-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bm-lanes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.bm-lane-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong, var(--border));
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.bm-lane-box.is-drag-over {
+  border-style: solid;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface-3) 75%, transparent);
+}
+
+.bm-lane-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.bm-lane-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1, var(--surface));
+  cursor: grab;
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+.bm-lane-tile:active {
+  cursor: grabbing;
+}
+
+.bm-lane-tile.is-dragging {
+  opacity: 0.45;
+}
+
+.bm-lane-tile-top,
+.bm-lane-tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.bm-detector-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.bm-detector-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bm-detector-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-1);
+}
+
+.bm-dsp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.bm-role-seg {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.bm-role-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.bm-role-seg-btn:hover {
+  color: var(--text-1);
+}
+
+.bm-role-seg-btn.is-active {
+  background: var(--surface-3);
+  color: var(--text-1);
+}

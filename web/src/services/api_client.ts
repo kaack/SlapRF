@@ -1418,6 +1418,12 @@ export class ApiClient {
     return snap;
   }
 
+  public async swapBenchmarkRoles(): Promise<BenchmarkSnapshot> {
+    const snap = await this.transport.request<BenchmarkSnapshot>("POST", "/v1/benchmark:swap", {});
+    this.store.ingestBenchmark(snap);
+    return snap;
+  }
+
   public async exportMLDatasetArchive(): Promise<{ filename: string; archiveB64: string; sizeBytes: number }> {
     return this.transport.request<{ filename: string; archiveB64: string; sizeBytes: number }>(
       "GET",

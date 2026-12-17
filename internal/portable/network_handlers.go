@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Server) netMgrFor(r *http.Request) *slaprf.Manager {
-	if isRefRole(r) && s.refNetMgr != nil {
+	if s.wantRefManager(r) && s.refNetMgr != nil {
 		return s.refNetMgr
 	}
 	return s.netMgr

@@ -10143,6 +10143,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/BenchmarkSnapshot"
 
+  /v1/benchmark:swap:
+    post:
+      tags: [Timing Singletons]
+      summary: Swap Primary (Timer A) and Reference (Timer B) roles without disconnecting active timers
+      operationId: swapTimerBenchmarkRoles
+      responses:
+        "200":
+          description: Swapped Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+
 components:
   securitySchemes:
     basicAuth:

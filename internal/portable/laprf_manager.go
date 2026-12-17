@@ -1174,7 +1174,7 @@ func (m *laprfManager) Snapshots() []LapRFDiagSnapshot {
 // --- HTTP Handlers ---
 
 func (s *Server) laprfMgrFor(r *http.Request) *laprfManager {
-	if isRefRole(r) && s.refLaprfMgr != nil {
+	if s.wantRefManager(r) && s.refLaprfMgr != nil {
 		return s.refLaprfMgr
 	}
 	return s.laprfMgr

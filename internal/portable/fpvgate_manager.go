@@ -892,7 +892,7 @@ func (s *Server) handleFPVGateUSBPorts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fpvgateMgrFor(r *http.Request) *fpvgateManager {
-	if isRefRole(r) && s.refFpvgateMgr != nil {
+	if s.wantRefManager(r) && s.refFpvgateMgr != nil {
 		return s.refFpvgateMgr
 	}
 	return s.fpvgateMgr

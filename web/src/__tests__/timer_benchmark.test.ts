@@ -2,6 +2,7 @@ import { BENCHMARK_REF_TIMER_ID, DEFAULT_BENCHMARK_SNAPSHOT, DEFAULT_BENCHMARK_S
 import { NetworkView } from "../views/NetworkView";
 import { PracticeView } from "../views/PracticeView";
 import { PracticeBenchmarkTab } from "../views/live/PracticeBenchmarkTab";
+import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
 import { TimerBenchmarkSettingsCard } from "../widgets/TimerBenchmarkSettingsCard";
 import { describe, expect, flushMicrotasks, it, makeMockApiClient, makeStore, mountHtml } from "./harness";
 
@@ -38,19 +39,19 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
     }
   });
 
-  it("shows Timer A · Primary, Timer B · Reference, and both detail sections in NetworkView when Benchmark is enabled", async () => {
+  it("shows Benchmark timers role selector, hides Topology in NetworkView, and switches Track detector row to DSP Primary/Reference selector", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api } = makeMockApiClient(store);
     const root = mountHtml(`<div id="net"></div>`);
     const view = new NetworkView(root.querySelector("#net")!, store, api);
     try {
-      const primBar = root.querySelector<HTMLElement>('[data-slot="primary-benchmark-role-bar"]')!;
       const refHost = root.querySelector<HTMLElement>('[data-slot="benchmark-ref-card-host"]')!;
       const slaprfSec = root.querySelector<HTMLElement>('[data-slot="slaprf-sections"]')!;
       const laprfSec = root.querySelector<HTMLElement>('[data-slot="laprf-sections"]')!;
-      expect(primBar.style.display).toBe("none");
+      const topoSec = slaprfSec.querySelector<HTMLElement>('[data-section-anchor="topology"]')!;
       expect(refHost.style.display).toBe("none");
       expect(laprfSec.style.display).toBe("none");
+      expect(topoSec.hidden).toBe(false);
 
       store.ingestBenchmark({
         ...DEFAULT_BENCHMARK_SNAPSHOT,
@@ -63,14 +64,34 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
       await settle();
 
       if (window.innerWidth > 960) {
-        expect(primBar.style.display).toBe("");
+        // Network: single connection row + Benchmark timers Primary/Reference selector + hidden Topology.
         expect(refHost.style.display).toBe("");
-        expect(refHost.textContent || "").toContain("Timer B · Reference");
-        // Both Primary (SlapRF) and Reference (LapRF) detail sections render below.
+        expect(refHost.textContent || "").toContain("Benchmark timers");
+        expect(refHost.textContent || "").toContain("Primary");
+        expect(refHost.textContent || "").toContain("Reference");
+        expect(topoSec.hidden).toBe(true);
         expect(slaprfSec.style.display).toBe("contents");
         expect(laprfSec.style.display).toBe("contents");
-        // No neon btn-primary buttons on Timer B row.
-        expect(refHost.querySelector(".btn-primary")).toBe(null);
+
+        // Practice -> Track keeps normal TrackEditor and replaces Crossing Detector row with DSP Primary/Reference selector.
+        const trackRoot = mountHtml(`<div id="bmtrack"></div>`);
+        const trackWs = new ScopedTrackWorkspace(trackRoot.querySelector("#bmtrack")!, store, api, {
+          contextLabel: "practice",
+        });
+        try {
+          expect(trackRoot.textContent || "").toContain("DSP");
+          const refSelBtn = trackRoot.querySelector<HTMLButtonElement>('[data-bm-select-role="reference"]')!;
+          expect(Boolean(refSelBtn)).toBe(true);
+          refSelBtn.click();
+          await settle();
+          expect(
+            trackRoot
+              .querySelector<HTMLButtonElement>('[data-bm-select-role="reference"]')!
+              .getAttribute("aria-selected")
+          ).toBe("true");
+        } finally {
+          trackWs.destroy();
+        }
       }
     } finally {
       view.destroy();

@@ -82,6 +82,7 @@ type SimBackendState struct {
 type ServerHooks struct {
 	OnMutation               func()
 	OnBenchmarkConfigChanged func()
+	OnBenchmarkSwap          func()
 	OnModeChanged            func(simRunning bool)
 	OnTimingStarted   func()
 	OnChannelsUpdated func()
@@ -474,6 +475,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/benchmark/config", wrap(s.handlePutBenchmarkConfig))
 	mux.HandleFunc("PUT /v1/benchmark/thresholds", wrap(s.handlePutBenchmarkThresholds))
 	mux.HandleFunc("POST /v1/benchmark:reset", wrap(s.handleResetBenchmark))
+	mux.HandleFunc("POST /v1/benchmark:swap", wrap(s.handleSwapBenchmarkRoles))
 }
 
 // Handler builds the HTTP multiplexer for the application's `/v1/*` routes.

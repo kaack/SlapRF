@@ -963,7 +963,7 @@ func (m *rhManager) Snapshots() []RHDiagSnapshot {
 // --- HTTP Handlers ---
 
 func (s *Server) rhMgrFor(r *http.Request) *rhManager {
-	if isRefRole(r) && s.refRhMgr != nil {
+	if s.wantRefManager(r) && s.refRhMgr != nil {
 		return s.refRhMgr
 	}
 	return s.rhMgr

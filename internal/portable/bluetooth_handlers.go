@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) bleMgrFor(r *http.Request) *slaprf.Manager {
-	if isRefRole(r) && s.refBleMgr != nil {
+	if s.wantRefManager(r) && s.refBleMgr != nil {
 		return s.refBleMgr
 	}
 	return s.bleMgr

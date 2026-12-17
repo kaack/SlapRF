@@ -85,3 +85,13 @@ func (s *Server) handleResetBenchmark(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, snap)
 }
+
+func (s *Server) handleSwapBenchmarkRoles(w http.ResponseWriter, _ *http.Request) {
+	s.activeBenchmark().SwapRoles()
+	if s.hooks.OnBenchmarkSwap != nil {
+		s.hooks.OnBenchmarkSwap()
+	} else if s.hooks.OnMutation != nil {
+		s.hooks.OnMutation()
+	}
+	writeJSON(w, http.StatusOK, s.activeBenchmark().Snapshot())
+}

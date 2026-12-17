@@ -1310,6 +1310,16 @@ export function makeMockApiClient(store: AppStore): MockApiClientRecord {
       store.ingestBenchmark(next);
       return Promise.resolve(next);
     },
+    swapBenchmarkRoles: (...args: unknown[]) => {
+      calls.push({ method: "swapBenchmarkRoles", args });
+      const next = structuredClone(store.benchmark);
+      const tmp = next.primaryMode;
+      next.primaryMode = next.referenceMode;
+      next.referenceMode = tmp;
+      next.pairs = [];
+      store.ingestBenchmark(next);
+      return Promise.resolve(next);
+    },
     downloadMLTeacherPack: (...args: unknown[]) => {
       calls.push({ method: "downloadMLTeacherPack", args });
       const [packId] = args as [string?];

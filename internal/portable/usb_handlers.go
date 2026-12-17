@@ -23,8 +23,12 @@ func isRefRole(r *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("role")), "ref")
 }
 
+func (s *Server) wantRefManager(r *http.Request) bool {
+	return isRefRole(r) != s.benchmarkSwapped.Load()
+}
+
 func (s *Server) usbMgrFor(r *http.Request) *slaprf.Manager {
-	if isRefRole(r) && s.refUsbMgr != nil {
+	if s.wantRefManager(r) && s.refUsbMgr != nil {
 		return s.refUsbMgr
 	}
 	return s.usbMgr

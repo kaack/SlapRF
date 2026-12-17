@@ -218,6 +218,7 @@ export class NetworkView extends Component {
   private lastRenderedHardwareMode: TimingHardwareMode | "" = "";
   private lastRenderedBenchmarkEnabled = false;
   private lastRenderedBenchmarkRefMode: TimingHardwareMode | "" = "";
+  private benchmarkCard: BenchmarkReferenceConnectionCard | null = null;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -238,18 +239,6 @@ export class NetworkView extends Component {
           </div>
           <div class="debug-status-layout">
             <div class="card card-flush net-conn-card" data-slot="net-conn-card">
-              <div class="net-benchmark-role-bar is-primary" data-slot="primary-benchmark-role-bar" style="display:none">
-                <div class="net-benchmark-role-left">
-                  <span class="net-benchmark-role-badge is-primary">Timer A · Primary</span>
-                  <span class="net-benchmark-role-sub">Drives official Practice &amp; Race laps · Voice callouts</span>
-                </div>
-                <div class="net-benchmark-role-right">
-                  <span class="net-benchmark-status-pill is-offline" data-slot="primary-benchmark-status">
-                    <span class="net-benchmark-status-dot"></span>
-                    Offline
-                  </span>
-                </div>
-              </div>
               <div class="net-conn-main">
                 <div class="net-conn-fields">
                   <div class="net-conn-field is-mode">
@@ -401,8 +390,14 @@ export class NetworkView extends Component {
       this.scheduleLiveRefresh();
     });
 
-    this.adopt(
-      new BenchmarkReferenceConnectionCard(this.slot("benchmark-ref-card-host"), store, api)
+    this.benchmarkCard = this.adopt(
+      new BenchmarkReferenceConnectionCard(
+        this.slot("benchmark-ref-card-host"),
+        store,
+        api,
+        () => this.disconnectActiveHardware(),
+        () => this.renderAll()
+      )
     );
 
     const unsubStore = this.store.subscribe(["status", "config", "benchmark"], () => {
@@ -1223,6 +1218,15 @@ export class NetworkView extends Component {
       }
       case "connect-add": {
         this.connError = null;
+        if (this.isBenchmarkAddSecondActive() && this.benchmarkCard) {
+          try {
+            await this.benchmarkCard.connectReference(this.store.benchmark.referenceMode);
+          } catch (err) {
+            this.connError = err instanceof Error ? err.message : String(err);
+          }
+          this.renderAll();
+          break;
+        }
         try {
           const isWirelessOrNet =
             this.store.timingHardwareMode === "slaprf_ble" ||
@@ -1246,6 +1250,18 @@ export class NetworkView extends Component {
       }
       case "slaprf-net-connect": {
         this.connError = null;
+        if (this.isBenchmarkAddSecondActive() && this.benchmarkCard) {
+          try {
+            await this.benchmarkCard.connectReference(this.store.benchmark.referenceMode, {
+              host: this.slaprfNetHost,
+              port: this.slaprfNetPort || 5480,
+            });
+          } catch (err) {
+            this.connError = err instanceof Error ? err.message : String(err);
+          }
+          this.renderAll();
+          break;
+        }
         try {
           const s = await usbPool.connectNetworkEndpoint(this.slaprfNetHost, this.slaprfNetPort || 5480);
           const resolvedEp = usbPool.mainConsole.portName;
@@ -1397,6 +1413,26 @@ export class NetworkView extends Component {
       }
       case "laprf-connect-eth": {
         if (this.laprfBusy) break;
+        if (this.isBenchmarkAddSecondActive() && this.benchmarkCard) {
+          this.laprfBusy = true;
+          this.laprfError = null;
+          this.lastLaprfConnSig = "";
+          this.renderAll();
+          try {
+            await this.benchmarkCard.connectReference("laprf", {
+              host: this.laprfHost,
+              port: this.laprfPort,
+            });
+          } catch (err) {
+            this.laprfError = err instanceof Error ? err.message : String(err);
+          } finally {
+            this.laprfBusy = false;
+            this.lastLaprfConnSig = "";
+            this.lastLaprfTimersStructSig = "";
+            this.renderAll();
+          }
+          break;
+        }
         this.laprfBusy = true;
         this.laprfError = null;
         this.lastLaprfConnSig = "";
@@ -1446,7 +1482,7 @@ export class NetworkView extends Component {
                   const vStr = d.voltageMv && d.voltageMv > 0 ? ` (${(d.voltageMv / 1000).toFixed(1)} V)` : "";
                   return {
                     id: `laprf-${ep}`,
-                    label: `${ep} · Immersive RC LapRF 8-Way · ${lbl}${vStr}`,
+                    label: `${ep} · ImmersionRC LapRF 8-Way · ${lbl}${vStr}`,
                     value: d,
                     simTimerId: d.timerId,
                   };
@@ -1480,6 +1516,22 @@ export class NetworkView extends Component {
       }
       case "laprf-connect-usb": {
         if (this.laprfBusy) break;
+        if (this.isBenchmarkAddSecondActive() && this.benchmarkCard) {
+          this.laprfBusy = true;
+          this.laprfError = null;
+          this.renderAll();
+          try {
+            await this.benchmarkCard.connectReference("laprf_usb");
+          } catch (err) {
+            this.laprfError = err instanceof Error ? err.message : String(err);
+          } finally {
+            this.laprfBusy = false;
+            this.lastLaprfConnSig = "";
+            this.lastLaprfTimersStructSig = "";
+            this.renderAll();
+          }
+          break;
+        }
         this.laprfBusy = true;
         this.laprfError = null;
         this.lastLaprfConnSig = "";
@@ -1675,6 +1727,25 @@ export class NetworkView extends Component {
       }
       case "fpvgate-connect-http": {
         if (this.fpvgateBusy) break;
+        if (this.isBenchmarkAddSecondActive() && this.benchmarkCard) {
+          this.fpvgateBusy = true;
+          this.fpvgateError = null;
+          this.renderAll();
+          try {
+            await this.benchmarkCard.connectReference("fpvgate", {
+              host: this.fpvgateHost,
+              port: this.fpvgatePort,
+            });
+          } catch (err) {
+            this.fpvgateError = err instanceof Error ? err.message : String(err);
+          } finally {
+            this.fpvgateBusy = false;
+            this.lastFpvgateConnSig = "";
+            this.lastFpvgateTimersStructSig = "";
+            this.renderAll();
+          }
+          break;
+        }
         this.fpvgateBusy = true;
         this.fpvgateError = null;
         this.lastFpvgateConnSig = "";
@@ -2228,27 +2299,56 @@ export class NetworkView extends Component {
     return 1;
   }
 
+  private primaryConnectedCount(): number {
+    const mode = this.store.timingHardwareMode;
+    if (isLapRFMode(mode)) {
+      return sharedLapRFLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
+    }
+    if (isRotorHazardMode(mode)) {
+      return sharedRHLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
+    }
+    if (isFPVGateMode(mode)) {
+      return sharedFPVGateLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
+    }
+    return usbPool.slots.filter((c) => c.connected).length;
+  }
+
+  private isBenchmarkAddSecondActive(): boolean {
+    if (!this.store.benchmark.enabled || !isDesktopBenchmarkSupported() || this.store.simulatorRunning) {
+      return false;
+    }
+    return this.primaryConnectedCount() > 0 && !(this.benchmarkCard?.isReferenceConnected() ?? false);
+  }
+
   private connectionLockState(): {
     locked: boolean;
     connectedCount: number;
     busy: boolean;
   } {
-    const mode = this.store.timingHardwareMode;
     if (this.modeSwitchBusy) {
       return { locked: true, connectedCount: 0, busy: true };
     }
+    if (this.isBenchmarkAddSecondActive()) {
+      const busy =
+        this.laprfBusy ||
+        this.rhBusy ||
+        this.fpvgateBusy ||
+        Boolean(this.benchmarkCard?.isBusy());
+      return { locked: busy, connectedCount: 0, busy };
+    }
+    const mode = this.store.timingHardwareMode;
     if (isLapRFMode(mode)) {
-      const connectedCount = sharedLapRFLink.snapshots(this.store).filter((s) => s.connected).length;
+      const connectedCount = sharedLapRFLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
       const busy = this.laprfBusy;
       return { locked: connectedCount > 0 || busy, connectedCount, busy };
     }
     if (isRotorHazardMode(mode)) {
-      const connectedCount = sharedRHLink.snapshots(this.store).filter((s) => s.connected).length;
+      const connectedCount = sharedRHLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
       const busy = this.rhBusy;
       return { locked: connectedCount > 0 || busy, connectedCount, busy };
     }
     if (isFPVGateMode(mode)) {
-      const connectedCount = sharedFPVGateLink.snapshots(this.store).filter((s) => s.connected).length;
+      const connectedCount = sharedFPVGateLink.snapshots(this.store, mode, false).filter((s) => s.connected).length;
       const busy = this.fpvgateBusy;
       return { locked: connectedCount > 0 || busy, connectedCount, busy };
     }
@@ -2258,6 +2358,28 @@ export class NetworkView extends Component {
   }
 
   private async onChangeHardwareMode(next: TimingHardwareMode): Promise<void> {
+    if (this.isBenchmarkAddSecondActive()) {
+      if (next === this.store.benchmark.referenceMode) {
+        this.renderAll();
+        return;
+      }
+      this.modeSwitchBusy = true;
+      this.renderAll();
+      try {
+        await this.api.updateBenchmarkConfig({ referenceMode: next });
+      } catch (err) {
+        this.connError = err instanceof Error ? err.message : String(err);
+      } finally {
+        this.modeSwitchBusy = false;
+        this.lastLaprfConnSig = "";
+        this.lastRhConnSig = "";
+        this.lastFpvgateConnSig = "";
+        this.lastSlaprfConnSig = "";
+        this.lastExternalInlineSig = "";
+        this.renderAll();
+      }
+      return;
+    }
     if (this.connectionLockState().locked || next === this.store.timingHardwareMode) {
       this.renderAll();
       return;
@@ -2695,20 +2817,6 @@ export class NetworkView extends Component {
 
     const lock = this.connectionLockState();
 
-    const benchActive = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
-    const primRoleBar = this.el.querySelector<HTMLElement>('[data-slot="primary-benchmark-role-bar"]');
-    if (primRoleBar) {
-      primRoleBar.style.display = benchActive ? "" : "none";
-      if (benchActive) {
-        const primStatus = primRoleBar.querySelector<HTMLElement>('[data-slot="primary-benchmark-status"]');
-        const primOnline = lock.connectedCount > 0 || this.store.benchmark.primaryOnline;
-        if (primStatus) {
-          primStatus.className = `net-benchmark-status-pill ${primOnline ? "is-online" : "is-offline"}`;
-          primStatus.innerHTML = `<span class="net-benchmark-status-dot"></span>${primOnline ? "Online" : "Offline"}`;
-        }
-      }
-    }
-
     const modeHost = this.el.querySelector<HTMLElement>('[data-slot="network-mode-selector"]');
     if (modeHost && !isCustomSelectOpenWithin(modeHost)) {
       const modeSig = `${effectiveMode}|${canUseExternal ? 1 : 0}|${omitDirectUsb ? 1 : 0}|${lock.locked ? 1 : 0}`;
@@ -2948,8 +3056,11 @@ export class NetworkView extends Component {
       isFPVGateNetPrim || isFPVGateUSBNetPrim || refMode === "fpvgate" || refMode === "fpvgate_usbnet";
     const showFPVGateUSB = isFPVGateUSBPrim || refMode === "fpvgate_usb";
 
-    this.renderTopConnectionControls(mode);
-    if (!isRHNetPrim) {
+    const rowMode: TimingHardwareMode = this.isBenchmarkAddSecondActive()
+      ? this.store.benchmark.referenceMode
+      : mode;
+    this.renderTopConnectionControls(rowMode);
+    if (!isRHNetPrim && rowMode !== "rotorhazard") {
       this.patchRhAuthModal();
     }
 
@@ -2973,8 +3084,9 @@ export class NetworkView extends Component {
         const introSig = isBleMode ? "ble" : "usb";
         const topoSec = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="topology"]');
         if (topoSec) {
-          topoSec.hidden = false;
-          topoSec.style.display = "";
+          // Single-gate Benchmark mode does not use multi-gate Hub/Spoke topology.
+          topoSec.hidden = benchActive;
+          topoSec.style.display = benchActive ? "none" : "";
         }
         const timerIntro = slaprfWrap.querySelector<HTMLElement>('[data-section-anchor="timer"] > .settings-intro');
         if (timerIntro && timerIntro.dataset.introMode !== introSig) {
@@ -2988,26 +3100,31 @@ export class NetworkView extends Component {
       }
       const { hub, spokes } = this.buildTopologyState();
       const sel = this.ensureSelectedSlot(hub, spokes);
-      this.renderTopologySection(hub, spokes, sel);
+      if (!benchActive) {
+        this.renderTopologySection(hub, spokes, sel);
+      }
       this.renderTimerSection(hub, spokes, sel);
     }
 
     if (showLapRF) {
       const laprfMode = isLapRFPrim ? mode : (refMode ?? "laprf");
-      this.renderLapRFView(isLapRFPrim, laprfMode);
+      this.renderLapRFView(isLapRFPrim || isLapRFMode(rowMode), laprfMode);
     }
     if (showRHNet) {
-      this.renderRotorHazardView(isRHNetPrim);
+      this.renderRotorHazardView(isRHNetPrim || rowMode === "rotorhazard");
     }
     if (showRHUSB) {
-      this.renderRotorHazardUSBView(isRHUSBPrim);
+      this.renderRotorHazardUSBView(isRHUSBPrim || rowMode === "rotorhazard_usb");
     }
     if (showFPVGateNet) {
       const wantUSBNet = isFPVGateUSBNetPrim || (!isFPVGateNetPrim && refMode === "fpvgate_usbnet");
-      this.renderFPVGateView(wantUSBNet, isFPVGateNetPrim || isFPVGateUSBNetPrim);
+      this.renderFPVGateView(
+        wantUSBNet,
+        isFPVGateNetPrim || isFPVGateUSBNetPrim || rowMode === "fpvgate" || rowMode === "fpvgate_usbnet"
+      );
     }
     if (showFPVGateUSB) {
-      this.renderFPVGateUSBView(isFPVGateUSBPrim);
+      this.renderFPVGateUSBView(isFPVGateUSBPrim || rowMode === "fpvgate_usb");
     }
   }
 
