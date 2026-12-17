@@ -1277,6 +1277,10 @@ export class TimerConsole {
    */
   private async disarmUsbJtagLatch(port: SerialPortLike): Promise<void> {
     try {
+      if (port.getInfo?.()?.usbVendorId === 0x1a86) {
+        await withTimeout(port.setSignals({ dataTerminalReady: false, requestToSend: false }), 150);
+        return;
+      }
       await withTimeout(port.setSignals({ requestToSend: false }), 150);
       await withTimeout(port.setSignals({ dataTerminalReady: true, requestToSend: false }), 150);
       await withTimeout(port.setSignals({ dataTerminalReady: false, requestToSend: false }), 150);
@@ -1303,8 +1307,9 @@ export class TimerConsole {
     if (this.port && this.port !== port) {
       await this.closePort();
     }
+    const baudRate = port.getInfo?.()?.usbVendorId === 0x1a86 ? 921600 : 115200;
     try {
-      await port.open({ baudRate: 115200, bufferSize: 16384 });
+      await port.open({ baudRate, bufferSize: 16384 });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/already open/i.test(msg)) {
@@ -1321,7 +1326,7 @@ export class TimerConsole {
           }
           await withTimeout(port.close(), 300).catch(() => undefined);
           await sleep(80);
-          await port.open({ baudRate: 115200, bufferSize: 16384 });
+          await port.open({ baudRate, bufferSize: 16384 });
         } catch {
           // If the port is already open with unlocked streams, proceed to attach reader/writer below
           if (!port.readable || !port.writable) {

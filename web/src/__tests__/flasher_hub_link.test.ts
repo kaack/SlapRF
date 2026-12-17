@@ -18,6 +18,9 @@ import {
   FIRMWARE_WAVESHARE_C5_ZERO_BLE_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_USB_IMAGE_NAME,
   FIRMWARE_WAVESHARE_C5_ZERO_WIFI_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_BLE_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_USB_IMAGE_NAME,
+  FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_WIFI_IMAGE_NAME,
   FIRMWARE_WIFI_IMAGE_NAME,
   firmwareImageNameFor,
   firmwareImageUrlFor,
@@ -68,6 +71,9 @@ function stubFirmwareFetch(opts: {
   wavesharePicoUsb?: Uint8Array | null;
   wavesharePicoBle?: Uint8Array | null;
   wavesharePicoWifi?: Uint8Array | null;
+  p4NanoUsb?: Uint8Array | null;
+  p4NanoBle?: Uint8Array | null;
+  p4NanoWifi?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
@@ -82,6 +88,30 @@ function stubFirmwareFetch(opts: {
       if (opts.poeBridge !== undefined) log.push({ url, method });
       if (!opts.poeBridge) return new Response("not found", { status: 404 });
       return new Response(method === "HEAD" ? null : opts.poeBridge, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_WIFI_IMAGE_NAME)) {
+      if (opts.p4NanoWifi !== undefined) log.push({ url, method });
+      if (!opts.p4NanoWifi) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.p4NanoWifi, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_BLE_IMAGE_NAME)) {
+      if (opts.p4NanoBle !== undefined) log.push({ url, method });
+      if (!opts.p4NanoBle) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.p4NanoBle, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
+    if (url.includes(FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_USB_IMAGE_NAME)) {
+      if (opts.p4NanoUsb !== undefined) log.push({ url, method });
+      if (!opts.p4NanoUsb) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.p4NanoUsb, {
         status: 200,
         headers: { "Content-Type": "application/octet-stream" },
       });
@@ -828,11 +858,25 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     }
   });
 
-  it("classifies ESP32-C5 board variants from security info, JEDEC flash_id, EFUSE_BLK1, and GPIO6 BAT_ADC", () => {
-    // 1. Rejects ESP32-P4 PoE Bridge & non-C5 chips with actionable messages
-    expect(() => classifyEspBoardFromHardwareProbe({ securityChipId: 18, chipName: "ESP32-P4" })).toThrow(
-      /ESP32-P4 PoE Bridge/
-    );
+  it("classifies ESP32-C5 and ESP32-P4-NANO board variants from security info, JEDEC flash_id, EFUSE_BLK1, and GPIO6 BAT_ADC", () => {
+    // 1. Classifies factory/P4-NANO ESP32-P4 as waveshare_p4_nano_wifi6_db, while redirecting legacy slaprf_p4_poe_bridge & non-C5 chips
+    expect(
+      classifyEspBoardFromHardwareProbe({ securityChipId: 18, chipName: "ESP32-P4", flashMB: 16 }).board
+    ).toBe("waveshare_p4_nano_wifi6_db");
+    expect(
+      classifyEspBoardFromHardwareProbe({
+        statusBoard: "waveshare_p4_nano_wifi6_db",
+        securityChipId: 18,
+        chipName: "ESP32-P4",
+      }).board
+    ).toBe("waveshare_p4_nano_wifi6_db");
+    expect(() =>
+      classifyEspBoardFromHardwareProbe({
+        securityChipId: 18,
+        chipName: "ESP32-P4",
+        flashAppHeaderText: "\xe9\x04\x02\x20...slaprf_p4_poe_bridge...",
+      })
+    ).toThrow(/ESP32-P4 PoE Bridge/);
     expect(() => classifyEspBoardFromHardwareProbe({ securityChipId: 9, chipName: "ESP32-S3" })).toThrow(/ESP32-S3/);
 
     // 2. Existing SlapRF STATUS? board tag or 0x10000 RAM-stub flash header strings win directly
@@ -1394,6 +1438,108 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       flasher.destroy();
       if (prevBound) bindSimSerialStore(prevBound);
       uiStub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+      else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
+      if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
+      else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
+    }
+  });
+
+  it("supports Ethernet / PoE Hub link and 0x420000 staged C5 SHA-256 repair for Waveshare ESP32-P4-NANO-WIFI6-DB", async () => {
+    const prevLink = window.localStorage.getItem(HUB_LINK_STORAGE_KEY);
+    const prevBoard = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
+    window.localStorage.removeItem(BOARD_STORAGE_KEY);
+
+    // Build a synthetic merged P4-NANO image with P4 header at 0x20000 and staged C5 app (+ appended SHA-256) at 0x420000.
+    const c5Base = new Uint8Array(await placeholderBase());
+    c5Base[23] = 1; // hashAppended = 1
+    const mergedP4Nano = new Uint8Array(0x420000 + c5Base.length + 32);
+    mergedP4Nano.fill(0xff);
+    mergedP4Nano[0x2000] = 0xe9;
+    mergedP4Nano[0x20000] = 0xe9;
+    mergedP4Nano.set(c5Base, 0x420000);
+
+    const stub = stubFirmwareFetch({
+      usb: c5Base,
+      ble: c5Base,
+      wifi: c5Base,
+      p4NanoUsb: mergedP4Nano,
+      p4NanoBle: mergedP4Nano,
+      p4NanoWifi: mergedP4Nano,
+    });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const fetchArgs: unknown[][] = [];
+    (api as unknown as { fetchFirmwareImage: (...a: unknown[]) => Promise<never> }).fetchFirmwareImage = (...a: unknown[]) => {
+      fetchArgs.push(a);
+      return Promise.reject(new Error("stop before download"));
+    };
+    const root = mountHtml(`<div id="tf-p4nano" style="width:1120px"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-p4nano")!, store, api);
+    try {
+      await settle();
+
+      // Verify 0x420000 staged C5 patching & appended SHA-256 recomputation.
+      const patched = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        fingerprint: "A1B2C3D4",
+        hubLink: "network",
+        board: "waveshare_p4_nano_wifi6_db",
+      });
+      expect(patched.filename).toBe(`slaprf-waveshare-p4-nano-wifi6-db-network-H1-${LATEST_FIRMWARE_VERSION}.bin`);
+      const parsed = parseSlaprfConfigBlock(patched.bytes);
+      expect(parsed?.role).toBe("hub");
+      expect(parsed?.timerLabel).toBe("H1");
+      expect(parsed?.fingerprint).toBe("A1B2C3D4");
+      const c5End = 0x420000 + c5Base.length;
+      const expectedSha = new Uint8Array(await crypto.subtle.digest("SHA-256", patched.bytes.slice(0x420000, c5End)));
+      expect(Array.from(patched.bytes.slice(c5End, c5End + 32))).toEqual(Array.from(expectedSha));
+
+      // Advance to Step 3 (Configure Hub).
+      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
+
+      // Selecting Waveshare ESP32-P4-NANO-WIFI6-DB auto-selects Ethernet / PoE when Hub link was not manually overridden.
+      const boardSel = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
+      boardSel.value = "waveshare_p4_nano_wifi6_db";
+      boardSel.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const netBtn = root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!;
+      expect(netBtn).not.toBeNull();
+      expect(netBtn.disabled).toBe(false);
+      expect(netBtn.classList.contains("is-active")).toBe(true);
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
+
+      // Switching to Seeed XIAO disables Ethernet / PoE and falls back cleanly to USB cable.
+      const boardSel2 = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
+      boardSel2.value = "xiao_c5";
+      boardSel2.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!.disabled).toBe(true);
+      expect(root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="usb"]')!.classList.contains("is-active")).toBe(true);
+
+      // Switch back to Waveshare ESP32-P4-NANO-WIFI6-DB -> Ethernet / PoE active again, advance to Step 4.
+      const boardSel3 = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
+      boardSel3.value = "waveshare_p4_nano_wifi6_db";
+      boardSel3.dispatchEvent(new Event("change", { bubbles: true }));
+      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Ethernet / PoE (:5480)");
+
+      root.querySelector<HTMLElement>("#tf-p4nano [data-download-bin]")!.click();
+      await settle();
+      expect(fetchArgs.length).toBe(1);
+      expect(fetchArgs[0][0]).toBe("hub");
+      expect(fetchArgs[0][3]).toBe("network");
+      expect(fetchArgs[0][4]).toBe("waveshare_p4_nano_wifi6_db");
+    } finally {
+      flasher.destroy();
+      if (prevBound) bindSimSerialStore(prevBound);
+      stub.restore();
       resetBleFirmwareImageProbe();
       if (prevLink === null) window.localStorage.removeItem(HUB_LINK_STORAGE_KEY);
       else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);

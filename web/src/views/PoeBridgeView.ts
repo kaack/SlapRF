@@ -51,7 +51,14 @@ function formatUptime(upMs: number): string {
   return `${secs}s`;
 }
 
+function isP4NanoBoard(board = ""): boolean {
+  return board === "waveshare_p4_nano_wifi6_db" || /p4_nano/i.test(board);
+}
+
 function describeUsbVidPid(connected: boolean, vid: string, pid: string, board = ""): string {
+  if (isP4NanoBoard(board)) {
+    return connected ? "Onboard ESP32-C5 Coprocessor (921,600 UART)" : "Onboard ESP32-C5 syncing";
+  }
   const isUart = /S3/i.test(board);
   if (!connected) return isUart ? "No UART Hub responding" : "No USB device attached";
   if (isUart) return "ESP32-C5 Hub (3.3V UART)";
@@ -512,8 +519,8 @@ export class PoeBridgeView extends Component {
 
         <section class="settings-section" data-section-anchor="status">
           <div class="settings-intro">
-            <h2>Bridge status</h2>
-            <p>Live Ethernet link, IPv4 lease, attached USB-A device, and stream counters from your Waveshare ESP32-P4-WIFI6-POE-ETH.</p>
+            <h2>PoE link status</h2>
+            <p>Live Ethernet link, IPv4 lease, RF timer link, and stream counters from your Waveshare ESP32-P4-NANO-WIFI6-DB PoE Hub or PoE Bridge.</p>
           </div>
           <div class="debug-status-layout" data-slot="poe-status"></div>
         </section>
@@ -528,8 +535,8 @@ export class PoeBridgeView extends Component {
 
         <section class="settings-section" data-section-anchor="serial">
           <div class="settings-intro">
-            <h2>USB-A serial</h2>
-            <p>Configure serial baud rate for UART-bridged USB timers, or restart the attached USB-A device remotely over Ethernet.</p>
+            <h2>Timer link &amp; serial</h2>
+            <p>Configure serial baud rate or restart the onboard ESP32-C5 coprocessor / attached USB-A Hub remotely over Ethernet.</p>
           </div>
           <div class="settings-cards" data-slot="poe-serial"></div>
         </section>
@@ -537,7 +544,7 @@ export class PoeBridgeView extends Component {
         <section class="settings-section" data-section-anchor="maintenance">
           <div class="settings-intro">
             <h2>Maintenance</h2>
-            <p>Restart the PoE Bridge remotely over Ethernet.</p>
+            <p>Restart the PoE Hub or PoE Bridge remotely over Ethernet.</p>
           </div>
           <div class="settings-cards" data-slot="poe-maintenance"></div>
         </section>
@@ -579,9 +586,11 @@ export class PoeBridgeView extends Component {
         ? "is-warn"
         : "is-bad";
 
+    const isP4Nano = isP4NanoBoard(b?.board);
+    const displayBoard = b ? (isP4Nano ? "Waveshare ESP32-P4-NANO-WIFI6-DB" : b.board) : "";
     const headline = b
-      ? `${esc(b.board)} (${esc(b.endpoint)}) · ${b.linkUp ? `${b.linkSpeedMbps || 100} Mbps ${b.fullDuplex ? "Full-Duplex" : "Half-Duplex"}` : "Link down"}`
-      : esc(this.statusError || "Reading connected PoE Bridge…");
+      ? `${esc(displayBoard)} (${esc(b.endpoint)}) · ${b.linkUp ? `${b.linkSpeedMbps || 100} Mbps ${b.fullDuplex ? "Full-Duplex" : "Half-Duplex"}` : "Link down"}`
+      : esc(this.statusError || "Reading connected PoE device…");
 
     const sig = JSON.stringify({
       b,
@@ -604,8 +613,8 @@ export class PoeBridgeView extends Component {
 
     const usbBadge = b
       ? b.usbConnected
-        ? `<span class="badge badge-good">Attached</span>`
-        : `<span class="badge badge-warn">Unplugged</span>`
+        ? `<span class="badge badge-good">${isP4Nano ? "Online" : "Attached"}</span>`
+        : `<span class="badge badge-warn">${isP4Nano ? "Syncing" : "Unplugged"}</span>`
       : `<span class="badge">Unknown</span>`;
 
     statusSlot.innerHTML = `
@@ -660,12 +669,12 @@ export class PoeBridgeView extends Component {
 
         <div class="debug-subbox">
           <div class="debug-subbox-head">
-            <span class="debug-subbox-title ${b?.usbConnected ? "is-active" : ""}">${icons.cpu(14)}<span>${b?.board && /S3/i.test(b.board) ? "UART Host & TCP stream" : "USB-A Host & TCP stream"}</span></span>
+            <span class="debug-subbox-title ${b?.usbConnected ? "is-active" : ""}">${icons.cpu(14)}<span>${isP4Nano ? "Onboard ESP32-C5 & TCP stream" : b?.board && /S3/i.test(b.board) ? "UART Host & TCP stream" : "USB-A Host & TCP stream"}</span></span>
             ${usbBadge}
           </div>
           <dl class="debug-kv-list">
             <div class="debug-kv-row">
-              <dt>${b?.board && /S3/i.test(b.board) ? "UART device" : "USB-A device"}</dt>
+              <dt>${isP4Nano ? "RF coprocessor" : b?.board && /S3/i.test(b.board) ? "UART device" : "USB-A device"}</dt>
               <dd>${b ? esc(describeUsbVidPid(b.usbConnected, b.usbVid, b.usbPid, b.board)) : "Not available"}</dd>
             </div>
             <div class="debug-kv-row">
@@ -784,6 +793,7 @@ export class PoeBridgeView extends Component {
     const slot = this.el.querySelector<HTMLElement>("[data-slot='poe-serial']");
     if (!slot) return;
     const b = this.bridge;
+    const isP4Nano = isP4NanoBoard(b?.board);
     const busy = Boolean(this.busyAction);
     const hasCustomBaud = !BAUD_OPTIONS.some((o) => o.value === this.formBaud);
 
@@ -792,7 +802,11 @@ export class PoeBridgeView extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Baud rate</div>
-            <div class="option-sub">Serial speed for UART-bridged USB timers. XIAO ESP32-C5 USB-Serial/JTAG runs at full USB speed regardless of baud rate.</div>
+            <div class="option-sub">${
+              isP4Nano
+                ? "USB-C diagnostic console speed on the ESP32-P4-NANO-WIFI6-DB (default 921,600). The internal ESP32-C5 link always runs at 921,600 baud."
+                : "Serial speed for UART-bridged USB timers. XIAO ESP32-C5 USB-Serial/JTAG runs at full USB speed regardless of baud rate."
+            }</div>
           </div>
           <div class="option-actions diag-log-actions poe-baud-actions">
             <select class="input input-sm mono poe-baud-select" data-field="bridge-baud" aria-label="USB-A baud rate" ${busy || !b ? "disabled" : ""}>
@@ -811,12 +825,16 @@ export class PoeBridgeView extends Component {
       <div class="card">
         <div class="option-row">
           <div>
-            <div class="option-title">Restart USB-A timer</div>
-            <div class="option-sub">Remotely restarts Hub H1 or any timer plugged into the USB-A port without walking out to the gate.</div>
+            <div class="option-title">${isP4Nano ? "Restart onboard ESP32-C5" : "Restart USB-A timer"}</div>
+            <div class="option-sub">${
+              isP4Nano
+                ? "Remotely restarts the onboard ESP32-C5 5.8 GHz receiver over Ethernet without walking out to the gate."
+                : "Remotely restarts Hub H1 or any timer plugged into the USB-A port without walking out to the gate."
+            }</div>
           </div>
           <div class="option-actions diag-log-actions">
             <button type="button" class="btn btn-sm" data-action="reset-usb" ${busy || !b || !b.usbConnected ? "disabled" : ""}>
-              ${icons.reset(14)}<span>${this.busyAction === "reset-usb" ? "Restarting…" : "Restart USB Device"}</span>
+              ${icons.reset(14)}<span>${this.busyAction === "reset-usb" ? "Restarting…" : isP4Nano ? "Restart Coprocessor" : "Restart USB Device"}</span>
             </button>
           </div>
         </div>
@@ -828,18 +846,23 @@ export class PoeBridgeView extends Component {
     const slot = this.el.querySelector<HTMLElement>("[data-slot='poe-maintenance']");
     if (!slot) return;
     const b = this.bridge;
+    const isP4Nano = isP4NanoBoard(b?.board);
     const busy = Boolean(this.busyAction);
 
     slot.innerHTML = `
       <div class="card">
         <div class="option-row">
           <div>
-            <div class="option-title">Reboot PoE Bridge</div>
-            <div class="option-sub">Restarts the Waveshare ESP32-P4 over Ethernet. PoE link and Hub H1 stream return in about 3 seconds.</div>
+            <div class="option-title">${isP4Nano ? "Reboot PoE Hub" : "Reboot PoE Bridge"}</div>
+            <div class="option-sub">${
+              isP4Nano
+                ? "Restarts the Waveshare ESP32-P4-NANO-WIFI6-DB over Ethernet. PoE link and Hub H1 stream return in about 3 seconds."
+                : "Restarts the Waveshare ESP32-P4 over Ethernet. PoE link and Hub H1 stream return in about 3 seconds."
+            }</div>
           </div>
           <div class="option-actions diag-log-actions">
             <button type="button" class="btn btn-sm" data-action="reboot-bridge" ${busy || !b ? "disabled" : ""}>
-              ${icons.power(14)}<span>${this.busyAction === "reboot" ? "Rebooting…" : "Reboot Bridge"}</span>
+              ${icons.power(14)}<span>${this.busyAction === "reboot" ? "Rebooting…" : isP4Nano ? "Reboot Hub" : "Reboot Bridge"}</span>
             </button>
           </div>
         </div>

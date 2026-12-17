@@ -224,4 +224,60 @@ describe("PoE Bridge top-level navigation, LAN discovery, and management control
       view.destroy();
     }
   });
+
+  it("renders onboard ESP32-C5 coprocessor labels when connected to Waveshare ESP32-P4-NANO-WIFI6-DB", async () => {
+    const store = makeStore({ simulatorRunning: true, timingHardwareMode: "slaprf_net" });
+    const { api } = makeMockApiClient(store);
+    (usbPool.mainConsole as unknown as { port: unknown }).port = createBackendPortHandle("10.0.0.42:5480");
+    (api as unknown as { fetchPoeBridgeStatus: () => Promise<unknown> }).fetchPoeBridgeStatus = async () => ({
+      target: "10.0.0.42:5480",
+      activeTarget: "10.0.0.42:5480",
+      connectedSlot: 0,
+      subnet: "10.0.0.0/24",
+      bridge: {
+        host: "10.0.0.42",
+        port: 5480,
+        endpoint: "10.0.0.42:5480",
+        board: "waveshare_p4_nano_wifi6_db",
+        bridgeFw: "0.2.3",
+        upMs: 42000,
+        usbConnected: true,
+        usbVid: "303A",
+        usbPid: "1001",
+        baud: 921600,
+        dtr: true,
+        rts: false,
+        ip: "10.0.0.42",
+        netmask: "255.255.255.0",
+        gateway: "10.0.0.1",
+        mac: "E8:F6:0A:EC:24:48",
+        linkUp: true,
+        linkSpeedMbps: 100,
+        fullDuplex: true,
+        dhcp: true,
+        tcpConnected: true,
+        tcpClients: 1,
+        maxClients: 1,
+        tcpPeer: "10.0.0.55",
+        rxBytes: 65536,
+        txBytes: 2048,
+      },
+      devices: [],
+    });
+
+    const root = mountHtml(`<div id="poe-nano"></div>`);
+    const view = new PoeBridgeView(root.querySelector("#poe-nano")!, store, api);
+    try {
+      await settle();
+      const text = root.textContent || "";
+      expect(text).toContain("Waveshare ESP32-P4-NANO-WIFI6-DB");
+      expect(text).toContain("Onboard ESP32-C5 Coprocessor (921,600 UART)");
+      expect(text).toContain("Restart onboard ESP32-C5");
+      expect(text).toContain("Reboot PoE Hub");
+      expect(text).not.toContain("\u2014");
+    } finally {
+      (usbPool.mainConsole as unknown as { port: unknown }).port = null;
+      view.destroy();
+    }
+  });
 });

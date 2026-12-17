@@ -159,6 +159,15 @@ export const FIRMWARE_WAVESHARE_C5_PICO_BLE_IMAGE_NAME = "slaprf-waveshare-c5-pi
 /** Waveshare ESP32-C5-Pico 2.4 GHz Wi-Fi SoftAP Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareC5PicoWiFiImageName`). */
 export const FIRMWARE_WAVESHARE_C5_PICO_WIFI_IMAGE_NAME = "slaprf-waveshare-c5-pico-wifi.bin";
 
+/** Waveshare ESP32-P4-NANO-WIFI6-DB Network/PoE + USB Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareP4NanoWifi6DBUSBImageName`). */
+export const FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_USB_IMAGE_NAME = "slaprf-waveshare-p4-nano-wifi6-db-usb.bin";
+
+/** Waveshare ESP32-P4-NANO-WIFI6-DB Bluetooth Hub firmware image file name (mirrors Go `firmware.WaveshareP4NanoWifi6DBBLEImageName`). */
+export const FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_BLE_IMAGE_NAME = "slaprf-waveshare-p4-nano-wifi6-db-ble.bin";
+
+/** Waveshare ESP32-P4-NANO-WIFI6-DB 2.4 GHz Wi-Fi Hub/Spoke firmware image file name (mirrors Go `firmware.WaveshareP4NanoWifi6DBWiFiImageName`). */
+export const FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_WIFI_IMAGE_NAME = "slaprf-waveshare-p4-nano-wifi6-db-wifi.bin";
+
 /** Waveshare ESP32-P4 PoE Ethernet Bridge firmware image file name (mirrors Go `firmware.PoEBridgeImageName`). */
 export const FIRMWARE_POE_BRIDGE_IMAGE_NAME = "slaprf-p4-poe-bridge.bin";
 
@@ -174,16 +183,17 @@ export const FIRMWARE_S3_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_S3_POE_BR
 /** Supported PoE Bridge target chips auto-detected over USB ROM bootloader. */
 export type PoeBridgeChip = "esp32p4" | "esp32s3";
 
-/** How a Hub talks to the host: the USB cable (default image), Bluetooth LE (BLE Hub image), or 2.4 GHz Wi-Fi SoftAP (Wi-Fi Hub + protocol-v4 Spoke image). */
-export type HubLink = "usb" | "ble" | "wifi";
+/** How a Hub talks to the host: USB cable, wired Ethernet / PoE (`waveshare_p4_nano_wifi6_db`), Bluetooth LE, or 2.4 GHz Wi-Fi. */
+export type HubLink = "usb" | "ble" | "wifi" | "network";
 
-/** Supported ESP32-C5 gate timer board variants (mirrors Go `firmware.TimerBoard`). */
+/** Supported gate timer board variants (mirrors Go `firmware.TimerBoard`). */
 export type TimerBoard =
   | "xiao_c5"
   | "waveshare_c5_zero"
   | "waveshare_c5_wifi6_kit"
   | "waveshare_c5_mini_kit"
-  | "waveshare_c5_pico";
+  | "waveshare_c5_pico"
+  | "waveshare_p4_nano_wifi6_db";
 
 /** User-facing Flasher board dropdown value: `"auto"` probes the connected board over USB. */
 export type BoardSelection = "auto" | TimerBoard;
@@ -193,6 +203,7 @@ export function parseTimerBoard(raw: string | null | undefined): TimerBoard {
   if (raw === "waveshare_c5_wifi6_kit") return "waveshare_c5_wifi6_kit";
   if (raw === "waveshare_c5_mini_kit") return "waveshare_c5_mini_kit";
   if (raw === "waveshare_c5_pico") return "waveshare_c5_pico";
+  if (raw === "waveshare_p4_nano_wifi6_db") return "waveshare_p4_nano_wifi6_db";
   return "xiao_c5";
 }
 
@@ -202,6 +213,7 @@ export function parseBoardSelection(raw: string | null | undefined): BoardSelect
   if (raw === "waveshare_c5_wifi6_kit") return "waveshare_c5_wifi6_kit";
   if (raw === "waveshare_c5_mini_kit") return "waveshare_c5_mini_kit";
   if (raw === "waveshare_c5_pico") return "waveshare_c5_pico";
+  if (raw === "waveshare_p4_nano_wifi6_db") return "waveshare_p4_nano_wifi6_db";
   return "auto";
 }
 
@@ -231,6 +243,8 @@ export interface TimerBoardSpec {
   downloadPrefix: string;
   /** True when the board has a GPIO-switched RF switch between onboard ceramic and external U.FL / IPEX-1. */
   hasAntennaSwitch: boolean;
+  /** True when the board has built-in 100 Mbps Ethernet / PoE HAT support (`waveshare_p4_nano_wifi6_db`). */
+  supportsNetwork?: boolean;
 }
 
 export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
@@ -243,6 +257,17 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     wifiImageName: FIRMWARE_WIFI_IMAGE_NAME,
     downloadPrefix: "slaprf-xiao-c5",
     hasAntennaSwitch: false,
+  },
+  {
+    id: "waveshare_p4_nano_wifi6_db",
+    name: "Waveshare ESP32-P4-NANO-WIFI6-DB",
+    shortName: "ESP32-P4-NANO-WIFI6-DB",
+    usbImageName: FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_USB_IMAGE_NAME,
+    bleImageName: FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_BLE_IMAGE_NAME,
+    wifiImageName: FIRMWARE_WAVESHARE_P4_NANO_WIFI6_DB_WIFI_IMAGE_NAME,
+    downloadPrefix: "slaprf-waveshare-p4-nano-wifi6-db",
+    hasAntennaSwitch: false,
+    supportsNetwork: true,
   },
   {
     id: "waveshare_c5_zero",
@@ -285,6 +310,10 @@ export const TIMER_BOARDS: readonly TimerBoardSpec[] = [
     hasAntennaSwitch: false,
   },
 ];
+
+export function boardSupportsNetwork(board: TimerBoard): boolean {
+  return Boolean(getTimerBoardSpec(board).supportsNetwork);
+}
 
 export function getTimerBoardSpec(board: TimerBoard = "xiao_c5"): TimerBoardSpec {
   return TIMER_BOARDS.find((b) => b.id === board) ?? TIMER_BOARDS[0];
@@ -364,19 +393,27 @@ export function probeBoardFirmwareImage(
   hubLink: HubLink = "usb",
   refresh = false
 ): Promise<boolean> {
-  if (board === "xiao_c5" && hubLink === "ble") {
-    return probeBleFirmwareImage(refresh);
-  }
-  if (board === "xiao_c5" && hubLink === "wifi") {
-    return probeWifiFirmwareImage(refresh);
-  }
-  if (hubLink === "wifi" && !getTimerBoardSpec(board).wifiImageName) {
+  if (hubLink === "network" && !boardSupportsNetwork(board)) {
     return Promise.resolve(false);
   }
-  const key = `${board}:${hubLink}`;
+  const effectiveLink: HubLink = hubLink === "network" ? "usb" : hubLink;
+  if (board === "xiao_c5" && effectiveLink === "ble") {
+    return probeBleFirmwareImage(refresh);
+  }
+  if (board === "xiao_c5" && effectiveLink === "wifi") {
+    return probeWifiFirmwareImage(refresh);
+  }
+  if (effectiveLink === "wifi" && !getTimerBoardSpec(board).wifiImageName) {
+    return Promise.resolve(false);
+  }
+  const key = `${board}:${effectiveLink}`;
   const cached = boardImageProbes.get(key);
   if (cached && !refresh) return cached;
-  const url = firmwareImageUrlFor(hubLink === "ble" || hubLink === "wifi" ? "hub" : "spoke", hubLink, board);
+  const url = firmwareImageUrlFor(
+    effectiveLink === "ble" || effectiveLink === "wifi" ? "hub" : "spoke",
+    effectiveLink,
+    board
+  );
   const probe = (async () => {
     try {
       if (typeof fetch !== "function") return false;
@@ -561,8 +598,8 @@ function findConfigBlock(bytes: Uint8Array): number {
   return -1;
 }
 
-/** App image start offsets: factory app inside a merged flash image (0x10000), or a bare app (0x0). */
-const APP_IMAGE_OFFSETS = [0x10000, 0x0];
+/** App image start offsets: staged C5 app inside a P4-NANO merged image (0x420000), factory app inside a merged flash image (0x10000), or a bare app (0x0). */
+const APP_IMAGE_OFFSETS = [0x420000, 0x10000, 0x0];
 
 /**
  * Recompute the ESP-IDF app image checksum (and appended SHA-256, if enabled) for the app image
@@ -646,7 +683,8 @@ export async function buildOrPatchFirmwareBin(opts: {
   const spec = getTimerBoardSpec(board);
   const ble = opts.role === "hub" && opts.hubLink === "ble";
   const wifi = opts.role === "hub" && opts.hubLink === "wifi";
-  const roleCode = opts.role === "hub" || ble || wifi ? 1 : 2;
+  const network = opts.role === "hub" && opts.hubLink === "network" && Boolean(spec.supportsNetwork);
+  const roleCode = opts.role === "hub" || ble || wifi || network ? 1 : 2;
   const fingerprint = opts.fingerprint || generateFingerprint();
   const cleanLabel = opts.timerLabel.trim().slice(0, 24);
   const defaultFreqs = [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917];
@@ -727,7 +765,7 @@ export async function buildOrPatchFirmwareBin(opts: {
   await repairAppImage(img, off);
 
   const slug = cleanLabel ? cleanLabel.replace(/[^a-zA-Z0-9_-]+/g, "-") : opts.role;
-  const variantPrefix = wifi ? "wifi-" : ble ? "ble-" : "";
+  const variantPrefix = wifi ? "wifi-" : ble ? "ble-" : network ? "network-" : "";
   return {
     bytes: img,
     filename: `${spec.downloadPrefix}-${variantPrefix}${slug}-${LATEST_FIRMWARE_VERSION}.bin`,

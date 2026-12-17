@@ -38,7 +38,16 @@ import { usbPool } from "./timer_console";
 const ESPRESSIF_USB_VID = 0x303a;
 const ESPRESSIF_USB_JTAG_PID = 0x1001;
 const WCH_USB_VID = 0x1a86;
+const WCH_CH343_PID = 0x55d3;
 const ESP_IMAGE_MAGIC = 0xe9;
+
+function isWchSerialPort(port: WebSerialPort): boolean {
+  return port.getInfo().usbVendorId === WCH_USB_VID;
+}
+
+function appConsoleBaudForPort(port: WebSerialPort): number {
+  return isWchSerialPort(port) ? 921600 : 115200;
+}
 
 interface WebSerialPortInfo {
   usbVendorId?: number;
@@ -462,6 +471,8 @@ export async function acquireEspSerialPort(): Promise<WebSerialPort> {
       return new BackendRawWebSerialPort({
         name: picked.portName,
         product: picked.description,
+        vid: picked.vid,
+        pid: picked.pid,
         isEspressif: true,
       });
     }
@@ -473,7 +484,9 @@ export async function acquireEspSerialPort(): Promise<WebSerialPort> {
   }
   const t0 = performance.now();
   try {
-    return await api.requestPort({ filters: [{ usbVendorId: ESPRESSIF_USB_VID }] });
+    return await api.requestPort({
+      filters: [{ usbVendorId: ESPRESSIF_USB_VID }, { usbVendorId: WCH_USB_VID, usbProductId: WCH_CH343_PID }],
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/user gesture/i.test(msg)) {
@@ -719,10 +732,11 @@ function readoutFrom(bytes: Uint8Array): { readout: TimerReadout | null; complet
  * the port. Returns null when nothing usable answers (blank chip, other firmware, or bootloader).
  */
 export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 1200): Promise<TimerReadout | null> {
+  const baudRate = appConsoleBaudForPort(port);
   let openErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await port.open({ baudRate: 115200, bufferSize: 16384 });
+      await port.open({ baudRate, bufferSize: 16384 });
       openErr = null;
       break;
     } catch (err) {
@@ -750,9 +764,13 @@ export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 12
     w.releaseLock();
   };
   try {
-    // Step (1,1) -> (1,0) -> (0,0) with RTS cached first so opening/closing never resets the board.
-    await setLines(port, true, false);
-    await setLines(port, false, false);
+    if (isWchSerialPort(port)) {
+      await setLines(port, false, false);
+    } else {
+      // Step (1,1) -> (1,0) -> (0,0) with RTS cached first so opening/closing never resets the C5 USB-JTAG board.
+      await setLines(port, true, false);
+      await setLines(port, false, false);
+    }
     reader = port.readable?.getReader() ?? null;
     if (!reader) return null;
     await send();
@@ -895,8 +913,10 @@ async function openSession(
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (signal.aborted) throw new Error("Cancelled.");
     const transport = new Transport(port, false);
-    // USB-Serial-JTAG ignores the baud rate; keep ROM and stub rates equal so the port is never reopened.
-    const loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal });
+    // Native USB-Serial-JTAG ignores the baud rate (keep 115200 so the port is never reopened);
+    // real WCH CH343 UART ports (`ESP32-P4-NANO-WIFI6-DB`) switch the flasher stub to 921600 baud.
+    const targetBaud = isWchSerialPort(port) ? 921600 : 115200;
+    const loader = new ESPLoader({ transport, baudrate: targetBaud, romBaudrate: 115200, terminal });
     installC5WatchdogGuard(loader);
     try {
       await loader.main("default_reset");
@@ -955,19 +975,26 @@ async function setLines(port: WebSerialPort, dtr: boolean, rts: boolean): Promis
  */
 export async function rebootIntoApp(port: WebSerialPort): Promise<void> {
   try {
-    await port.open({ baudRate: 115200, bufferSize: 16384 });
+    await port.open({ baudRate: appConsoleBaudForPort(port), bufferSize: 16384 });
   } catch {
     return;
   }
   try {
-    await setLines(port, false, false);
-    await sleep(50);
-    await setLines(port, true, true);
-    await sleep(60);
-    await setLines(port, false, true);
-    await sleep(120);
-    await setLines(port, false, false);
-    await sleep(150);
+    if (isWchSerialPort(port)) {
+      await setLines(port, false, true);
+      await sleep(90);
+      await setLines(port, false, false);
+      await sleep(150);
+    } else {
+      await setLines(port, false, false);
+      await sleep(50);
+      await setLines(port, true, true);
+      await sleep(60);
+      await setLines(port, false, true);
+      await sleep(120);
+      await setLines(port, false, false);
+      await sleep(150);
+    }
   } finally {
     await port.close().catch(() => undefined);
   }
@@ -1053,21 +1080,54 @@ const KNOWN_STATUS_BOARDS = new Set<string>([
   "waveshare_c5_wifi6_kit",
   "waveshare_c5_mini_kit",
   "waveshare_c5_pico",
+  "waveshare_p4_nano_wifi6_db",
 ]);
 
 /**
  * Pure classifier that maps ROM `ESP_GET_SECURITY_INFO` (`0x14`), JEDEC SPI Flash capacity,
  * `EFUSE_BLK1` package bits, and the `GPIO6` `BAT_ADC` pull-down check to a concrete `TimerBoard`.
- * Throws a user-facing error if the connected USB board is a different chip family (such as `ESP32-P4` or `ESP32-S3`).
+ * Throws a user-facing error if the connected USB board is a legacy PoE Bridge or unsupported chip family.
  */
 export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe): DetectedHardwareBoard {
   const secId = probe.securityChipId ?? null;
   const chipUpper = (probe.chipName || "").toUpperCase();
-  if (secId === 18 || chipUpper.includes("ESP32-P4")) {
-    throw new Error(
-      "Detected an ESP32-P4 PoE Bridge on this USB port. Go back to Step 1 and select PoE Bridge instead of Gate Timer."
-    );
+  const isP4 = secId === 18 || chipUpper.includes("ESP32-P4");
+
+  if (probe.statusBoard && KNOWN_STATUS_BOARDS.has(probe.statusBoard)) {
+    const board = probe.statusBoard as TimerBoard;
+    const spec = getTimerBoardSpec(board);
+    return {
+      board,
+      boardName: spec.name,
+      flashMB:
+        probe.flashMB ||
+        (board === "waveshare_p4_nano_wifi6_db" || board === "waveshare_c5_wifi6_kit"
+          ? 16
+          : board === "xiao_c5"
+            ? 8
+            : 4),
+      source: "status",
+      reason: "Existing SlapRF firmware status",
+    };
   }
+
+  if (isP4) {
+    const hdr = (probe.flashAppHeaderText || "").toLowerCase();
+    if (hdr.includes("slaprf_p4_poe_bridge") || hdr.includes("p4-poe-bridge")) {
+      throw new Error(
+        "Detected an ESP32-P4 PoE Bridge on this USB port. Go back to Step 1 and select PoE Bridge instead of Gate Timer."
+      );
+    }
+    const spec = getTimerBoardSpec("waveshare_p4_nano_wifi6_db");
+    return {
+      board: "waveshare_p4_nano_wifi6_db",
+      boardName: spec.name,
+      flashMB: probe.flashMB || 16,
+      source: "rom_probe",
+      reason: hdr.includes("slaprf_p4nano") ? "Flash app header signature" : "ESP32-P4 + onboard ESP32-C5",
+    };
+  }
+
   if ((secId !== null && secId !== 23) || (chipUpper && !chipUpper.includes("C5"))) {
     const label =
       secId === 9
@@ -1077,19 +1137,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
           : secId === 5
             ? "ESP32-C3"
             : chipUpper || `chip ID ${secId}`;
-    throw new Error(`Connected board is an ${label}, not an ESP32-C5 gate timer.`);
-  }
-
-  if (probe.statusBoard && KNOWN_STATUS_BOARDS.has(probe.statusBoard)) {
-    const board = probe.statusBoard as TimerBoard;
-    const spec = getTimerBoardSpec(board);
-    return {
-      board,
-      boardName: spec.name,
-      flashMB: probe.flashMB || (board === "waveshare_c5_wifi6_kit" ? 16 : board === "xiao_c5" ? 8 : 4),
-      source: "status",
-      reason: "Existing SlapRF firmware status",
-    };
+    throw new Error(`Connected board is an ${label}, not a supported SlapRF gate timer.`);
   }
 
   // Inspect esp_app_desc_t / factory demo strings read from 0x10000 via the RAM flasher stub (`load_ram`).
@@ -1259,7 +1307,23 @@ async function probeHardwareBoardInSession(
   let i2cPullupsHigh: boolean | null = null;
   let flashAppHeaderText: string | undefined;
 
-  const isC5 = (sec?.chipId === 23 || /C5/i.test(chipName)) && sec?.chipId !== 18;
+  const isP4 = sec?.chipId === 18 || /P4/i.test(chipName);
+  const isC5 = (sec?.chipId === 23 || /C5/i.test(chipName)) && !isP4;
+  if (isP4 && !existingStatusBoard && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
+    // Peek 0x10000 (legacy `slaprf_p4_poe_bridge`) and 0x20000 (`slaprf_p4nano_p4_host`).
+    const chunks: string[] = [];
+    const head10 = await rawLoader.readFlash(0x10000, 512).catch(() => null);
+    if (head10 && head10.length > 32 && head10[0] === ESP_IMAGE_MAGIC) {
+      chunks.push(new TextDecoder("latin1").decode(head10));
+    }
+    const head20 = await rawLoader.readFlash(0x20000, 512).catch(() => null);
+    if (head20 && head20.length > 32 && head20[0] === ESP_IMAGE_MAGIC) {
+      chunks.push(new TextDecoder("latin1").decode(head20));
+    }
+    if (chunks.length > 0) {
+      flashAppHeaderText = chunks.join("\n");
+    }
+  }
   if (isC5) {
     // When the RAM flasher stub is active, peek 8 KB at app partition 0x10000 (`esp_app_desc_t` + factory strings).
     if (!existingStatusBoard && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
@@ -1377,11 +1441,12 @@ export async function detectTimerBoardWithWebSerial(preAcquiredPort?: Promise<We
           ? "xiao_c5"
           : undefined;
     if (existingBoard) {
+      const isP4Nano = existingBoard === "waveshare_p4_nano_wifi6_db";
       return classifyEspBoardFromHardwareProbe({
         statusBoard: existingBoard,
-        securityChipId: 23,
-        chipName: "ESP32-C5",
-        flashMB: existing?.status?.chip?.flashMB,
+        securityChipId: isP4Nano ? 18 : 23,
+        chipName: isP4Nano ? "ESP32-P4" : "ESP32-C5",
+        flashMB: existing?.status?.chip?.flashMB || (isP4Nano ? 16 : undefined),
       });
     }
     session = await openSession(port, () => undefined, abort.signal);
@@ -1553,9 +1618,34 @@ export async function flashXiaoC5WithEsptool(
     await rebootIntoApp(port);
 
     const written = parseSlaprfConfigBlock(image);
-    emit("rebooting", 97, `Verifying ${label}…`);
-    await sleep(1500);
-    const verified = await readIdentityWithRetry(port, 4, true).catch(() => null);
+    let verified: TimerReadout | null = null;
+    if (detectedBoard?.board === "waveshare_p4_nano_wifi6_db") {
+      emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${boardDisplayName}…`);
+      await sleep(1600);
+      const syncDeadline = Date.now() + 24000;
+      let syncAttempt = 0;
+      while (Date.now() < syncDeadline && !abort.signal.aborted) {
+        syncAttempt++;
+        const cand = await readIdentityOverWebSerial(port, 1800).catch(() => null);
+        if (cand) {
+          verified = cand;
+          const fpMatches =
+            !written?.fingerprint || cand.fingerprint.toUpperCase() === written.fingerprint.toUpperCase();
+          const roleMatches = !written?.role || cand.role === written.role;
+          const labelMatches = !written?.timerLabel || cand.timerLabel === written.timerLabel;
+          if (fpMatches && roleMatches && labelMatches) {
+            break;
+          }
+        }
+        const pct = Math.min(99, 96 + Math.floor(syncAttempt / 3));
+        emit("rebooting", pct, `Syncing onboard ESP32-C5 coprocessor (${label})…`);
+        await sleep(700);
+      }
+    } else {
+      emit("rebooting", 97, `Verifying ${label}…`);
+      await sleep(1500);
+      verified = await readIdentityWithRetry(port, 4, true).catch(() => null);
+    }
     if (verified && written && verified.fingerprint && written.fingerprint) {
       if (verified.fingerprint.toUpperCase() !== written.fingerprint.toUpperCase()) {
         throw new Error(
@@ -1743,8 +1833,10 @@ export async function flashPoeBridgeWithEsptool(
     if (abort.signal.aborted) throw new Error("Cancelled.");
 
     const rawLoader = session.loader as unknown as {
+      IS_STUB?: boolean;
       chip?: { CHIP_NAME?: string };
       getSecurityInfo?: () => Promise<{ chipId: number | null } | null>;
+      readFlash?: (addr: number, size: number) => Promise<Uint8Array>;
     };
     const sec = await rawLoader.getSecurityInfo?.().catch(() => null);
     const chipName = rawLoader.chip?.CHIP_NAME ?? "";
@@ -1761,6 +1853,21 @@ export async function flashPoeBridgeWithEsptool(
     const isP4 = sec?.chipId === 18 || /P4/i.test(chipName);
     if (!isS3 && !isP4 && (sec?.chipId != null || chipName)) {
       throw new Error(`Connected board is ${chipName || `chip ID ${sec?.chipId}`}, not a supported PoE Bridge.`);
+    }
+    if (isP4 && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
+      const head20 = await rawLoader.readFlash(0x20000, 512).catch(() => null);
+      if (head20 && head20.length > 32 && head20[0] === ESP_IMAGE_MAGIC) {
+        const hdr = new TextDecoder("latin1").decode(head20).toLowerCase();
+        if (hdr.includes("slaprf_p4nano")) {
+          await session.transport.disconnect().catch(() => undefined);
+          session = null;
+          await sleep(120);
+          await rebootIntoApp(port).catch(() => undefined);
+          throw new Error(
+            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB Gate Timer on this USB port. Go back to Step 1 and select Gate Timer instead of PoE Bridge."
+          );
+        }
+      }
     }
 
     const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
@@ -1950,16 +2057,19 @@ async function grantedEspPort(index?: number): Promise<WebSerialPort> {
     }
     return new BackendRawWebSerialPort(ports[0]);
   }
-  const ports = (await api.getPorts()).filter((p) => p.getInfo().usbVendorId === ESPRESSIF_USB_VID);
+  const ports = (await api.getPorts()).filter((p) => {
+    const vid = p.getInfo().usbVendorId;
+    return vid === ESPRESSIF_USB_VID || vid === WCH_USB_VID;
+  });
   if (ports.length === 0) {
-    throw new Error("No granted ESP32-C5 port. Click a Flasher button once and pick the board in Chrome's chooser.");
+    throw new Error("No granted SlapRF USB port. Click a Flasher button once and pick the board in Chrome's chooser.");
   }
   if (typeof index === "number") {
-    if (!ports[index]) throw new Error(`No granted ESP32-C5 port at index ${index} (have ${ports.length}).`);
+    if (!ports[index]) throw new Error(`No granted SlapRF USB port at index ${index} (have ${ports.length}).`);
     return ports[index];
   }
   if (ports.length > 1) {
-    throw new Error(`${ports.length} granted ESP32-C5 ports; pass { index } to choose one.`);
+    throw new Error(`${ports.length} granted SlapRF USB ports; pass { index } to choose one.`);
   }
   return ports[0];
 }
@@ -2017,17 +2127,23 @@ if (typeof window !== "undefined") {
         /** Stamp this exact fingerprint (8 hex digits), e.g. to restore a half-flashed board. */
         fingerprint?: string;
         frequenciesMHz?: number[];
-        /** Hub only: "ble" flashes the Bluetooth Hub image (slaprf-xiao-c5-ble.bin). */
-        hubLink?: "usb" | "ble";
+        /** Hub only: "usb", "network" (ESP32-P4-NANO-WIFI6-DB), "ble", or "wifi". */
+        hubLink?: "usb" | "ble" | "wifi" | "network";
+        board?: TimerBoard;
       } = {}
     ) =>
       runAutomation(opts.index, async (port, onProgress) => {
         const role = opts.role === "hub" ? "hub" : "spoke";
         const label = (opts.label || (role === "hub" ? "H1" : "T1")).trim();
+        const hubLink =
+          role === "hub" && (opts.hubLink === "ble" || opts.hubLink === "wifi" || opts.hubLink === "network")
+            ? opts.hubLink
+            : "usb";
         const built = await buildOrPatchFirmwareBin({
           role,
           timerLabel: label,
-          hubLink: role === "hub" && opts.hubLink === "ble" ? "ble" : "usb",
+          board: opts.board,
+          hubLink,
           fingerprint: /^[0-9a-f]{8}$/i.test(opts.fingerprint || "") ? opts.fingerprint!.toUpperCase() : generateFingerprint(),
           frequenciesMHz: opts.frequenciesMHz?.length
             ? opts.frequenciesMHz.slice(0, 8)

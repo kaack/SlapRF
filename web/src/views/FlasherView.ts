@@ -298,19 +298,21 @@ class TimerReaderPanel extends Component {
             <div class="debug-kv-row">
               <dt>Chip &amp; flash</dt>
               <dd>${
-                s?.board === "waveshare_c5_zero"
-                  ? `Waveshare ESP32-C5-Zero${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                  : s?.board === "waveshare_c5_wifi6_kit"
-                    ? `Waveshare ESP32-C5-WIFI6-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                    : s?.board === "waveshare_c5_mini_kit"
-                      ? `Waveshare ESP32-C5-MINI-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                      : s?.board === "waveshare_c5_pico"
-                        ? `Waveshare ESP32-C5-Pico${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
-                        : s?.chip
-                      ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
-                      : r
-                        ? esc(r.chip)
-                        : "—"
+                s?.board === "waveshare_p4_nano_wifi6_db"
+                  ? `Waveshare ESP32-P4-NANO-WIFI6-DB${s.chip ? ` <span class="note">· 16 MB · PoE</span>` : ""}`
+                  : s?.board === "waveshare_c5_zero"
+                    ? `Waveshare ESP32-C5-Zero${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                    : s?.board === "waveshare_c5_wifi6_kit"
+                      ? `Waveshare ESP32-C5-WIFI6-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                      : s?.board === "waveshare_c5_mini_kit"
+                        ? `Waveshare ESP32-C5-MINI-KIT${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                        : s?.board === "waveshare_c5_pico"
+                          ? `Waveshare ESP32-C5-Pico${s.chip ? ` <span class="note">· ${s.chip.flashMB} MB</span>` : ""}`
+                          : s?.chip
+                            ? `${esc(s.chip.model)} ${esc(s.chip.rev)} <span class="note">· ${s.chip.flashMB} MB</span>`
+                            : r
+                              ? esc(r.chip)
+                              : "—"
               }</dd>
             </div>
             <div class="debug-kv-row">

@@ -727,7 +727,7 @@ export class TopBar extends Component {
                       : meta.id === "debug" && hwMode === "slaprf_wifi"
                         ? "SlapRF 2.4 GHz Wi-Fi Hub diagnostics: UDP :5480 link health, 3x superframe replay, 5.8 GHz receiver health & spectrum scan"
                         : meta.id === "debug" && hwMode === "slaprf_net"
-                          ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 serial bridge, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
+                          ? "SlapRF Network diagnostics: PoE Ethernet TCP :5480 link, 5.8 GHz receiver health, live RSSI monitor & spectrum scan"
                         : meta.id === "network" && hwMode === "fpvgate_usb"
                           ? "FPVGate C5MK USB serial nodes, multi-pilot RF tuning, and live 0-255 node RSSI"
                           : meta.id === "network" && hwMode === "fpvgate_usbnet"
@@ -747,7 +747,7 @@ export class TopBar extends Component {
                             : meta.id === "network" && hwMode === "slaprf_wifi"
                               ? "SlapRF 2.4 GHz Wi-Fi AP Hub (192.168.4.1:5480), 2.4 GHz ESP-NOW Spokes, and live 100 Hz 5.8 GHz RSSI"
                               : meta.id === "network" && hwMode === "slaprf_net"
-                                ? "SlapRF PoE Ethernet Bridge (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
+                                ? "SlapRF PoE / Network Hub (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
                               : meta.subtitle;
 
     const hideTopLevelSubtitle = meta.id === "races" || meta.id === "practice" || meta.id === "gatecam";

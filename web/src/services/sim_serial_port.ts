@@ -166,6 +166,8 @@ export interface BackendSerialPortHandle extends SerialPortLike {
   readonly isBackendPort: true;
   readonly portName: string;
   readonly description?: string;
+  readonly vid?: string;
+  readonly pid?: string;
 }
 
 export function isBackendSerialPort(port: unknown): port is BackendSerialPortHandle {
@@ -202,17 +204,29 @@ export function portTransportLabel(port: unknown): "Bluetooth" | "Ethernet" | "U
   return "USB-C";
 }
 
-export function createBackendPortHandle(portName: string, description?: string): BackendSerialPortHandle {
+export function createBackendPortHandle(
+  portName: string,
+  description?: string,
+  vid?: string,
+  pid?: string
+): BackendSerialPortHandle {
+  const parsedVid = vid ? Number.parseInt(vid, 16) : 0;
+  const parsedPid = pid ? Number.parseInt(pid, 16) : 0;
+  const usbVendorId = Number.isFinite(parsedVid) && parsedVid > 0 ? parsedVid : 0x303a;
+  const usbProductId =
+    Number.isFinite(parsedPid) && parsedPid > 0 ? parsedPid : usbVendorId === 0x303a ? 0x1001 : undefined;
   return {
     isBackendPort: true,
     portName,
     description,
+    vid,
+    pid,
     readable: null,
     writable: null,
     open: async () => undefined,
     close: async () => undefined,
     setSignals: async () => undefined,
-    getInfo: () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 }),
+    getInfo: () => ({ usbVendorId, usbProductId }),
   };
 }
 
@@ -1838,7 +1852,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
         label: isBleMode
           ? `SlapRF Bluetooth Hub (${t.fingerprint || "SIM"}) · ${t.label || "H1"}`
           : isNetMode
-            ? `192.168.1.${109 + t.timerId}:5480 · ESP32-P4 PoE Bridge (${t.fingerprint || "SIM"}) · ${t.label || "H1"}`
+            ? `192.168.1.${109 + t.timerId}:5480 · ESP32-P4-NANO PoE Hub (${t.fingerprint || "SIM"}) · ${t.label || "H1"}`
             : t.unflashed
               ? `USB JTAG/serial debug unit (Board #${t.timerId}) · Unflashed`
               : `USB JTAG/serial debug unit (${t.fingerprint}) · ${t.label}`,
@@ -1888,7 +1902,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
           const desc = isBlePort
             ? rawProd || "SlapRF Hub (Bluetooth)"
             : isNetPort
-              ? rawProd || "ESP32-P4 PoE Bridge"
+              ? rawProd || "SlapRF PoE / Network Hub"
               : p.isEspressif
                 ? rawProd && !/^usb serial device/i.test(rawProd)
                   ? rawProd
@@ -1901,7 +1915,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
           return {
             id: `backend-${p.name}`,
             label: `${p.name} · ${desc}${vidPid}${identitySuffix}`,
-            createPort: () => createBackendPortHandle(p.name, desc),
+            createPort: () => createBackendPortHandle(p.name, desc, p.vid, p.pid),
           };
         });
     } catch {
@@ -1933,7 +1947,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
     const renderRowsHtml = (): string => {
       if (scanning && choices.length === 0) {
         return `<div class="sim-usb-port-empty sim-usb-port-scanning">
-          <span>${isBleMode ? "Scanning for Bluetooth Hubs…" : isWifiMode ? "Probing 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)…" : isNetMode ? "Scanning local network for PoE Bridges…" : "Scanning serial ports…"}</span>
+          <span>${isBleMode ? "Scanning for Bluetooth Hubs…" : isWifiMode ? "Probing 2.4 GHz Wi-Fi Hub (192.168.4.1:5480)…" : isNetMode ? "Scanning local network for PoE / Network Hubs…" : "Scanning serial ports…"}</span>
           <div class="slaprf-indeterminate-track" role="progressbar" aria-label="Scanning">
             <div class="slaprf-indeterminate-bar"></div>
           </div>
@@ -1948,10 +1962,10 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
               : isWifiMode
                 ? "No SlapRF Wi-Fi Hub found. Connect to the Hub's Wi-Fi hotspot or join the same 2.4 GHz Wi-Fi network as the Hub, then click Scan again."
                 : isNetMode
-                  ? "No ESP32-P4 PoE Bridges discovered via UDP :5480 on the local network. Enter its IP address directly on the Network page or check the Ethernet cable."
+                  ? "No SlapRF PoE / Network Hubs discovered via UDP :5480 on the local network. Enter its IP address directly on the Network page or check the Ethernet cable."
                   : showAllRealPorts
                     ? "No USB serial ports detected on the SlapRF server"
-                    : "No Seeed Studio XIAO ESP32-C5 USB ports detected - plug in USB-C and click Refresh"
+                    : "No SlapRF USB timer ports detected - plug in USB-C and click Refresh"
         }</div>`;
       }
       return choices
@@ -1999,7 +2013,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
       : isWifiMode
         ? "Select a SlapRF Wi-Fi Hub (2.4 GHz)"
         : isNetMode
-          ? "Select a PoE Bridge"
+          ? "Select a PoE / Network Hub"
           : "Select a serial port";
     const confirmBtnText = isBleMode && !opts.alreadyPaired ? "Pair" : "Connect";
     const listAriaLabel = isBleMode
@@ -2007,7 +2021,7 @@ export async function pickUsbPort(opts: PickUsbPortOptions = {}): Promise<Serial
       : isWifiMode
         ? "Discovered SlapRF 2.4 GHz Wi-Fi Hubs"
         : isNetMode
-          ? "Discovered PoE Bridges"
+          ? "Discovered PoE / Network Hubs"
           : "Available serial ports";
 
     backdrop.innerHTML = `
