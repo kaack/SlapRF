@@ -555,7 +555,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(window.localStorage.getItem(HUB_LINK_STORAGE_KEY)).toBe("ble");
       expect(root.querySelector('#tf [data-hub-link="ble"]')!.classList.contains("is-active")).toBe(true);
       expect(root.querySelector("#tf [data-hub-link-help]")!.textContent).toContain(
-        "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
+        "Connect wirelessly from the app over Bluetooth LE."
       );
       expect(flasher.selectedImageName).toBe("slaprf-xiao-c5-ble.bin");
 
@@ -1475,7 +1475,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       fetchArgs.push(a);
       return Promise.reject(new Error("stop before download"));
     };
-    const root = mountHtml(`<div id="tf-p4nano" style="width:1120px"></div>`);
+    const root = mountHtml(`<div id="tf-p4nano" style="width:828px"></div>`);
     const flasher = new TimerFlasher(root.querySelector("#tf-p4nano")!, store, api);
     try {
       await settle();
@@ -1520,6 +1520,26 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(netBtn.disabled).toBe(false);
       expect(netBtn.classList.contains("is-active")).toBe(true);
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
+
+      // Switching across all 5 Hub connection buttons must keep the card height and segmented selector position completely constant.
+      root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="usb"]')!.click();
+      const baseBoxRect = root.querySelector<HTMLElement>("#tf-p4nano [data-hub-link-choice]")!.getBoundingClientRect();
+      const baseSegRect = root.querySelector<HTMLElement>("#tf-p4nano [data-hub-link-choice] .segmented")!.getBoundingClientRect();
+      for (const sel of [
+        '[data-hub-link="network"]',
+        '[data-hub-link="usb"]',
+        '[data-hub-link="ble"]',
+        '[data-hub-link="wifi"][data-hub-wifi-mode="ap"]',
+        '[data-hub-link="wifi"][data-hub-wifi-mode="sta"]',
+        '[data-hub-link="network"]',
+      ]) {
+        root.querySelector<HTMLButtonElement>(`#tf-p4nano ${sel}`)!.click();
+        const curBoxRect = root.querySelector<HTMLElement>("#tf-p4nano [data-hub-link-choice]")!.getBoundingClientRect();
+        const curRect = root.querySelector<HTMLElement>("#tf-p4nano [data-hub-link-choice] .segmented")!.getBoundingClientRect();
+        expect(Math.round(curBoxRect.height)).toBe(Math.round(baseBoxRect.height));
+        expect(Math.round(curRect.top)).toBe(Math.round(baseSegRect.top));
+        expect(Math.round(curRect.left)).toBe(Math.round(baseSegRect.left));
+      }
 
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain("Ethernet / PoE (:5480)");

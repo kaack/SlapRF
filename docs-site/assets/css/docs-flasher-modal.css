@@ -458,14 +458,16 @@
 .df-modal-body .flasher-hub-link .segmented button.is-active {
   background: #273040;
   color: #f3f5f8;
-  font-weight: 600;
+  font-weight: 500;
+  text-shadow: 0 0 0.35px currentColor;
   box-shadow: none;
 }
 
 .docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-hub-link .segmented button.is-active {
   background: #dbe2ec;
   color: #0f172a;
-  font-weight: 600;
+  font-weight: 500;
+  text-shadow: 0 0 0.35px currentColor;
   box-shadow: none;
 }
 

@@ -2432,14 +2432,14 @@ export class TimerFlasher extends Component {
             : checking
               ? "Checking for hub firmware images."
               : link === "network"
-                ? "Wired hub: connect over 100 Mbps Ethernet or 802.3af PoE (recommended for ESP32-P4-NANO-WIFI6-DB)."
+                ? "Connect over 100 Mbps Ethernet or 802.3af PoE cable."
                 : isWifiJoin
-                  ? "Wireless hub: joins an existing 2.4 GHz Wi-Fi router (keeps your device online for AI Assistant and MultiGP)."
+                  ? "Joins an existing 2.4 GHz Wi-Fi router on your LAN."
                   : isWifiHotspot
-                    ? "Wireless hub: creates its own 2.4 GHz Wi-Fi hotspot (no router needed; works anywhere in the field)."
+                    ? "Hosts its own 2.4 GHz Wi-Fi hotspot (no router)."
                     : link === "ble"
-                      ? "Wireless hub: connect from the SlapRF app over Bluetooth (solo 1-gate or with up to 6 Spokes)."
-                      : "Wired hub: plug the Hub into this device with a USB-C cable.";
+                      ? "Connect wirelessly from the app over Bluetooth LE."
+                      : "Connect directly to this device over a USB-C cable.";
     const netDisabled = this.busy || netAvail !== true;
     const bleDisabled = this.busy || bleAvail !== true;
     const wifiDisabled = this.busy || wifiAvail !== true;

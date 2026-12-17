@@ -7285,6 +7285,9 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
 .flasher-hub-link.is-hub-connection .flasher-hub-link-text {
   flex: 1 1 220px;
 }
+.flasher-hub-link.is-hub-connection [data-hub-link-help] {
+  min-height: calc(2 * 1.45em);
+}
 .flasher-hub-link.is-hub-connection .segmented {
   max-width: 100%;
   flex-wrap: wrap;
@@ -7293,6 +7296,9 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   .flasher-hub-link {
     flex-direction: column;
     align-items: stretch;
+    min-height: 0;
+  }
+  .flasher-hub-link.is-hub-connection [data-hub-link-help] {
     min-height: 0;
   }
   .flasher-hub-link .segmented {
