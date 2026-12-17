@@ -138,8 +138,11 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
     const pv = new PracticeView(pvRoot.querySelector("#pv")!, store, api);
     try {
       const bmBtn = pvRoot.querySelector<HTMLElement>('[data-practice-mobile-tab="benchmark"]');
+      const sigBtn = pvRoot.querySelector<HTMLElement>('[data-practice-mobile-tab="signals"]');
       expect(Boolean(bmBtn)).toBe(true);
+      expect(Boolean(sigBtn)).toBe(true);
       expect(bmBtn!.style.display).toBe("none");
+      expect(sigBtn!.style.display).toBe("");
 
       store.ingestBenchmark({
         ...DEFAULT_BENCHMARK_SNAPSHOT,
@@ -200,6 +203,11 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         byPilot: {},
       });
       await settle();
+
+      if (window.innerWidth > 960) {
+        expect(bmBtn!.style.display).toBe("");
+        expect(sigBtn!.style.display).toBe("none");
+      }
 
       const tabRoot = mountHtml(`<div id="bmtab" style="width:1100px;"></div>`);
       const bmTab = new PracticeBenchmarkTab(

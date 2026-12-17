@@ -736,8 +736,12 @@ export class PracticeView extends Component {
         requestedPane === "analytics" ||
         requestedPane === "ai"
       ) {
-        this.applyPracticePilotAnchor(requestedPane, pendingAnchor);
-        this.setMobilePracticeTab(requestedPane, null, false);
+        const resolvedPane: MobilePracticeTab =
+          requestedPane === "signals" && this.isBenchmarkTabAvailable()
+            ? "benchmark"
+            : requestedPane;
+        this.applyPracticePilotAnchor(resolvedPane, pendingAnchor);
+        this.setMobilePracticeTab(resolvedPane, null, false);
       } else if (pendingAnchor) {
         this.applyPracticePilotAnchor(this.mobilePracticeTab, pendingAnchor);
       }
@@ -1016,6 +1020,7 @@ export class PracticeView extends Component {
   private syncAll(pushHistory = false): void {
     const dirEl = this.slot("directory");
     const wsEl = this.slot("workspace");
+    this.syncBenchmarkTabAvailability();
 
     if (this.activeTab === "directory") {
       dirEl.style.display = "";
@@ -1030,7 +1035,6 @@ export class PracticeView extends Component {
     } else {
       dirEl.style.display = "none";
       wsEl.style.display = "";
-      this.syncBenchmarkTabAvailability();
       const selSess = this.store.selectedPracticeSession;
       if (
         selSess &&
@@ -4533,11 +4537,24 @@ export class PracticeView extends Component {
   private syncBenchmarkTabAvailability(): void {
     const avail = this.isBenchmarkTabAvailable();
     const wsEl = this.slot("workspace");
-    const btn = wsEl.querySelector<HTMLElement>('[data-practice-mobile-tab="benchmark"]');
-    if (btn) {
-      btn.style.display = avail ? "" : "none";
+    const bmBtn = wsEl.querySelector<HTMLElement>('[data-practice-mobile-tab="benchmark"]');
+    const sigBtn = wsEl.querySelector<HTMLElement>('[data-practice-mobile-tab="signals"]');
+    if (bmBtn) {
+      bmBtn.style.display = avail ? "" : "none";
     }
-    if (!avail && this.mobilePracticeTab === "benchmark") {
+    if (sigBtn) {
+      sigBtn.style.display = avail ? "none" : "";
+    }
+    if (avail && this.mobilePracticeTab === "signals") {
+      this.mobilePracticeTab = "benchmark";
+      wsEl.dataset.mobilePracticeView = "benchmark";
+      wsEl.querySelectorAll<HTMLElement>("[data-practice-mobile-tab]").forEach((b) => {
+        const active = b.dataset.practiceMobileTab === "benchmark";
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      this.renderMobileBenchmarkPanel(true);
+    } else if (!avail && this.mobilePracticeTab === "benchmark") {
       this.disposePracticeBenchmarkView();
       this.mobilePracticeTab = "signals";
       wsEl.dataset.mobilePracticeView = "signals";
