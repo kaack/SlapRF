@@ -57,8 +57,12 @@ Select your `ESP32-C5` board below to preview its supportless two-part snap-lid 
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-> [!NOTE]
-> A dedicated two-part snap-lid enclosure for the **Waveshare ESP32-P4-NANO-WIFI6-DB** (sized for both the base board and the stacked `802.3af` `PoE Module (C)`, with cutouts for the `RJ45` Ethernet jack, `USB-C` port, `BOOT`/`RESET` levers, and internal `IPEX-4` FPC or rear `SMA` antenna) is in development and will be added to `cases/` and MakerWorld soon.
+{{< case-viewer title="ESP32-P4-NANO-WIFI6-DB · Snap Case" model="models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf" variants="FPC-ANT=models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf" >}}
+
+| Enclosure | Design Highlights | Model Link |
+| :--- | :--- | :--- |
+| SlapRF Case<span class="doc-enclosure-sub">FPC&#8209;ANT</span> | Supportless two-part symmetric snap-lid enclosure:<ul class="doc-table-list"><li><strong>FPC-ANT</strong> (<code>62.68 x 55.08 x 22.60 mm</code>): dual symmetric left and right vertical side pockets house the included <code>47 x 10 mm</code> <code>IPEX-4</code> dual-band FPC antenna on either side with <code>3.6 mm</code> of open coax routing headroom.</li><li><strong>Compliant spring-tab cradle</strong>: six vertical leaf-spring fingers cut into both inner divider walls hold the <code>52 x 50 mm</code> board under active lateral spring tension and snap over all four corners while clearing the factory-soldered <code>2x13</code> GPIO and <code>PoE</code> pin headers and underside <code>microSD</code> slot.</li><li><strong>Ports &amp; controls</strong>: flush cutouts for <code>100 Mbps RJ45</code> Ethernet, vertical <code>USB-A</code>, and counterbored <code>USB-C</code>, print-in-place horizontal <code>BOOT</code>/<code>RESET</code> levers, red power LED window, blind rail stops, and <code>ESP32-P4</code> vents.</li></ul> | [Download `.3mf`](/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf) |
+| Source Files<span class="doc-enclosure-sub">3MF &amp; OpenSCAD</span> | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plate (`FPC-ANT`) and parametric `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_p4_nano_wifi6_db) |
 {{< /board-only >}}
 
 ## Slicer Settings
