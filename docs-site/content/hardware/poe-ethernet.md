@@ -3,20 +3,20 @@ title: PoE Ethernet
 weight: 6
 ---
 
-In organized FPV racing, race directors run Power over Ethernet (PoE) to the Start / Finish gate so Hub `H1` has continuous wired power and a `100 Mbps` wired network link up to `100 m` (`328 ft`) from the pilot bench with no gate battery to swap.
+Power over Ethernet (PoE) sends both power and wired Ethernet to your Start / Finish gate over one network cable up to 100 meters. You do not need to charge or swap a gate battery.
 
-SlapRF runs wired PoE on a single **Waveshare `ESP32-P4-NANO-WIFI6-DB`** board, which combines a `100 Mbps` Ethernet controller and an onboard `ESP32-C5` `5.8 GHz` radio on one PCB. Optional wireless Spoke timers (`T1` through `T6`) pair with `H1` over `2.4 GHz` ESP-NOW for section splits, and when `0` wireless Spokes are active, `H1` expands `5.8 GHz` sensing to `90%` radio duty (`600-800 Hz` channel hop rate).
+SlapRF uses the **Waveshare ESP32-P4-NANO-WIFI6-DB** board for wired PoE setups. The board combines an Ethernet port and a 5.8 GHz ESP32-C5 radio on one PCB. It can also pair wirelessly with battery-powered Spoke timers on other gates to measure section splits.
 
 {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Ethernet Setup" >}}
 
 > [!IMPORTANT]
-> Waveshare does **not** sell the snap-on PoE module by itself; it only ships inside [**`ESP32-P4-NANO-WIFI6-DB-KIT-B`**](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556). Use the selector below to view the bill of materials and setup steps for either **`KIT-B`** (board with bundled PoE module) or the **base board with an external `5 V` USB-C PoE splitter**.
+> Waveshare only includes the snap-on PoE module in the [**ESP32-P4-NANO-WIFI6-DB-KIT-B**](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) bundle and does not sell the module on its own. Choose your setup below for either **KIT-B** or the base board with a **USB-C PoE splitter**.
 
 {{< poe-selector >}}
 
 ## Bill of Materials
 
-The `ESP32-P4-NANO-WIFI6-DB` draws under `2 W`, so any standard `802.3af` PoE switch or inline PoE injector powers the Start / Finish gate all day.
+The board draws under `2 W`, so any standard `802.3af` PoE switch or PoE injector can power the gate all day.
 
 {{< poe-only id="hat" >}}
 | Part | Purpose | Example Source | Est. Cost |
