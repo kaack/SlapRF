@@ -30,7 +30,8 @@ variant = "fpc"; // "fpc" = symmetric dual side-wall pockets for 47 x 10 mm dual
 pcb_wid = 52.00;            // measured / Waveshare orthographic drawing (52.00 mm)
 pcb_len = 50.00;            // measured / Waveshare orthographic drawing (50.00 mm)
 pcb_thick = 1.64;           // measured: 1.64 mm
-pcb_clr = 0.24;             // +0.24 mm/side nominal clearance (corner/mid leaf springs preload by 0.16 mm/side)
+pcb_clr = 0.24;             // +0.24 mm/side lateral (X) clearance (preloaded by 6 leaf-spring fingers)
+pcb_clr_y = 0.80;           // +0.80 mm/end fore-and-aft (Y) clearance so overhanging ports drop in without binding!
 under_h = 2.10;             // clears ~1.50 mm underside SMD microSD slot / 4R7 inductor / solder tips by 0.60 mm
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
@@ -92,11 +93,11 @@ sma_bx = (btn_boot_x + btn_reset_x) / 2; // 41.23 mm (centered directly above BO
 is_sma = (variant == "sma" || variant == "SMA");
 side_slot_w = is_sma ? 0.85 : fpc_slot_w; // "sma" slims unused FPC side pockets down to 0.85 mm spring flex gaps!
 wall = 1.60;                // left & right outer side walls
-wall_f = 2.20;              // front wall (protects 2.00 mm USB-A overhang flush inside y = 0)
+wall_f = 2.20;              // front wall (protects overhanging RJ45 & vertical USB-A ports)
 wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.40; // 3.70 mm reinforced rear bulkhead wall on "sma"
 floor_h = 1.20;
-top_clr = 0.30;             // clearance above tallest component (14.00 mm USB-A)
-lid_over = 0.90;
+top_clr = 1.35;             // +1.35 mm above 14.00 mm USB-A so front wall has a solid 1.00 mm full-width top beam!
+lid_over = 1.10;            // leaves a solid 1.10 mm (~3 perimeters) front upper lip above rb!
 lid_h = 1.60;
 front_gap = 0.10;
 det_h = 0.85;
@@ -129,17 +130,17 @@ bay_x0 = wall + side_slot_w + div_w;            // inner face of left divider wa
 pcb_x0 = bay_x0 + pcb_clr;                      // left edge of PCB
 pcb_x1 = pcb_x0 + pcb_wid;                      // right edge of PCB
 
-pcb_y0 = wall_f + pcb_clr;                      // 2.44 mm front edge of PCB
-pcb_y1 = pcb_y0 + pcb_len;                      // 52.44 mm rear edge of PCB
-cavity_y1 = pcb_y1 + pcb_clr;                   // 52.68 mm inner face of rear wall
-out_l = cavity_y1 + wall_r;                     // 55.08 mm ("fpc") / 56.38 mm ("sma") total outer length
+pcb_y0 = wall_f + pcb_clr_y;                    // 3.00 mm front edge of PCB
+pcb_y1 = pcb_y0 + pcb_len;                      // 53.00 mm rear edge of PCB
+cavity_y1 = pcb_y1 + pcb_clr_y;                 // 53.80 mm inner face of rear wall (51.60 mm unobstructed Y cavity!)
+out_l = cavity_y1 + wall_r;                     // 56.20 mm ("fpc") / 57.50 mm ("sma") total outer length
 
 pcb_z = floor_h + under_h;                      // 3.30 mm PCB bottom Z
 pcb_top = pcb_z + pcb_thick;                    // 4.94 mm PCB top Z
-comp_h = usba_h + top_clr;                      // 14.30 mm interior height above PCB top
-rb = pcb_top + comp_h;                          // 19.24 mm lid underside Z
-total_h = rb + lid_h;                           // 20.84 mm total outer height
-sma_cz = 13.35;                                 // centered between BOOT/RESET tabs (7.84) & lid seam (19.24)!
+comp_h = usba_h + top_clr;                      // 15.35 mm interior height above PCB top
+rb = pcb_top + comp_h;                          // 20.29 mm lid underside Z
+total_h = rb + lid_h;                           // 21.89 mm total outer height
+sma_cz = 13.75;                                 // centered between BOOT/RESET tabs (7.84) & lid seam (20.29)!
 
 fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
 fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
@@ -261,36 +262,26 @@ module base() {
         extrude_x(wall, out_w-wall)
             polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
 
-        // 6. Front (-Y) 100 Mbps RJ45 Ethernet opening + top latch-clip release notch
-        rj_wx = bx(rj45_xc);
-        rj_open_w = rj45_w + 0.60;              // 16.60 mm (preserves beefy 1.45 mm divider pillar next to USB-A!)
-        rj_open_h = rj45_h + 0.65;              // 14.06 mm
-        rj_cz = pcb_top + rj45_h/2 + 0.08;
-        translate([rj_wx, -0.10, rj_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_f + 0.35) rrect2d(rj_open_w, rj_open_h, 0.50);
-        translate([rj_wx - 3.60, -0.10, pcb_top + rj45_h - 0.30])
-            cube([7.20, 1.05, 1.35]);
+        // 6. Unified Front (-Y) 100 Mbps RJ45 Ethernet + Vertical USB-A Host opening
+        //    (eliminates the fragile 0.76 mm thin divider pillar between RJ45 and USB-A, removes the top
+        //    RJ45 latch gouge, and preserves a solid 1.00 mm x 2.20 mm full-thickness top crossbar below rb
+        //    plus the 1.60 mm x 1.10 mm front lid lip above rb!)
+        fp_x0 = bx(rj45_xc - rj45_w/2 - 0.50);          // 0.50 mm left of RJ45
+        fp_x1 = bx(usba_xc + usba_w/2 + 0.50);          // 0.50 mm right of USB-A outer flange
+        fp_z0 = pcb_top - 0.25;                         // 4.69 mm solid bottom sill
+        fp_z1 = pcb_top + usba_h + 0.35;                // 19.29 mm (1.00 mm solid full-depth beam below rb = 20.29!)
+        translate([(fp_x0 + fp_x1)/2, -0.10, (fp_z0 + fp_z1)/2]) rotate([-90, 0, 0])
+            linear_extrude(wall_f + 0.35) rrect2d(fp_x1 - fp_x0, fp_z1 - fp_z0, 0.60);
 
-        // 7. Front (-Y) Vertical USB-A Host port opening (stepped: 6.10 mm inner shroud + 7.55 mm front flange pocket)
-        ua_wx = bx(usba_xc);
-        ua_body_w = 5.40 + 0.70;                // 6.10 mm inner shroud clearance
-        ua_mouth_w = usba_w + 0.45;             // 7.60 mm front mouth pocket (y = 0 .. 1.55 mm)
-        ua_open_h = usba_h + 0.46;              // 14.46 mm (keeps unbroken top front rim!)
-        ua_cz = pcb_top + usba_h/2 - 0.05;
-        translate([ua_wx, -0.10, ua_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_f + 0.35) rrect2d(ua_body_w, ua_open_h, 0.45);
-        translate([ua_wx, -0.10, ua_cz]) rotate([-90, 0, 0])
-            linear_extrude(1.65) rrect2d(ua_mouth_w, ua_open_h, 0.45);
-
-        // 8. Rear (+Y) USB-C stadium opening + outer plug counterbore (clean flat inner wall!)
+        // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore (clean flat inner wall!)
         uc_wx = bx(usbc_xc);                    // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
-        usbc_cbore = wall_r - 1.75;             // 0.65 mm on "fpc", 1.95 mm on "sma" (keeps identical 1.75 mm bezel!)
+        usbc_cbore = wall_r - 1.20;             // 1.20 mm on "fpc", 2.50 mm on "sma" (keeps USB-C tip ~0.30 mm flush!)
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.70, usbc_h + 0.70);
-        // Outer stadium counterbore (12.0 x 5.5 mm) so the 1.70 mm overhanging USB-C face sits flush
+            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.80, usbc_h + 0.80);
+        // Outer stadium counterbore (12.2 x 5.6 mm) so the overhanging USB-C face sits flush for all cable plugs
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(usbc_cbore + 0.10) slot2d(12.00, 5.50);
+            linear_extrude(usbc_cbore + 0.10) slot2d(12.20, 5.60);
 
         // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
         if (is_sma) {
@@ -345,18 +336,13 @@ module base() {
     spring_pre = 0.16;                          // 0.16 mm/side active inward spring squeeze on PCB edge (0.32 mm total!)
 
     both_sides() {
-        // Fixed front & rear corner support ledges + bonded Y-stop blocks (lock PCB fore-and-aft!)
+        // Fixed front & rear corner bottom support ledges (no vertical Y-stop blocks above pcb_z so the board
+        // has full +0.80 mm/end fore-and-aft drop-in room for its overhanging front RJ45/USB-A and rear USB-C!)
         extrude_y(wall_f, spring_f_y[0] - 0.65)
             polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
-        extrude_y(wall_f, pcb_y0 - 0.02)
-            polygon([[bay_x0-0.01, floor_h], [bay_x0+corner_lp, floor_h],
-                     [bay_x0+corner_lp, pcb_top+0.90], [bay_x0-0.01, pcb_top+0.90]]);
 
         extrude_y(spring_r_y[1] + 0.65, cavity_y1)
             polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
-        extrude_y(pcb_y1 + 0.02, cavity_y1)
-            polygon([[bay_x0-0.01, floor_h], [bay_x0+corner_lp, floor_h],
-                     [bay_x0+corner_lp, pcb_top+0.90], [bay_x0-0.01, pcb_top+0.90]]);
 
         // Front & Rear compliant corner leaf-spring fingers (bottom ledge + inward tension pad + top snap hook):
         for (rng = [spring_f_y, spring_r_y]) {
