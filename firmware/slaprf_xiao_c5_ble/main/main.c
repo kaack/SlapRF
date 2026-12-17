@@ -32,9 +32,11 @@
 #define WINDOW_SAMPLES           4       // Hub Slot 1 local ring depth
 #define SPOKE_WINDOW_SAMPLES     6       // Protocol v4 Spokes send 6-sample sliding windows (62 B)
 #define TX_EVERY_SWEEPS          1       // 50 Hub frames/s (one frame every 20 ms)
-#define SWEEP_BUDGET_US          6000    // ~5.4 ms Hub 5.8 GHz sweep; leaves ~14.6 ms on 2.4 GHz
+#define SWEEP_BUDGET_US          6000    // With Spokes: ~5.4 ms Hub 5.8 GHz sweep before 7.0 ms Spoke beacon
+#define SWEEP_BUDGET_DED_US      9600    // With 0 Spokes: 9.6 ms 5.8 GHz sweep (48% duty) + 10.4 ms 2.4 GHz BLE/JOIN
 #define SPOKE_BEACON_OFFSET_US   7000    // Spokes compute t_sf = beacon - 7000 us (their sweep budget)
 #define BLE_EVENT_END_US         13500   // Center of the [10.0..18.5 ms] Spoke-silent 2.4 GHz window
+#define BLE_EVENT_END_DED_US     14800   // Center of the [9.6..20.0 ms] 0-Spoke 2.4 GHz window
 #define IDENTIFY_SF_OFFSET_US    18600   // Gap 1 + 1.6 ms (18.6 ms), clear of Gap 0 Spokes & 19.0 ms JOINs
 #define SPOKE_MAX_POS_SHIFT_US   180     // Stay below Spoke BEACON_GRACE_US (+250 us) when Spokes are active
 #define SPOKE_MAX_NEG_SHIFT_US  -350     // Stay after Spoke 6.3 ms 5.8 GHz sweep completion when Spokes are active
@@ -203,7 +205,7 @@ static inline int8_t half_code_to_dbm_i8(uint8_t code) {
  * skipped briefly right after BLE connect (< 1.5 s before CCCD subscribe) so GATT service discovery
  * runs uninterrupted on 2.4 GHz.
  */
-static bool sweep_once(bool radio_free) {
+static bool sweep_once_budget(bool radio_free, uint32_t budget_us) {
     if (radio_free) {
         return false;
     }
@@ -216,21 +218,22 @@ static bool sweep_once(bool radio_free) {
     cur->seq_num = s_seq++;
 
     const int64_t t0 = slaprf_now_us();
-    const bool scanning = slaprf_diag_scan_live_step(SWEEP_BUDGET_US);
+    const bool scanning = slaprf_diag_scan_live_step(budget_us);
     const bool rf_on = !scanning && slaprf_diag_rf_enabled();
     uint16_t ch_mhz[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) {
         ch_mhz[i] = rf_on ? slaprf_diag_channel_mhz(i, g_flash_cfg.slot_freqs_mhz[i]) : 0;
     }
-    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, SWEEP_BUDGET_US);
+    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, budget_us);
     int8_t diag_dbm[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) {
         diag_dbm[i] = half_code_to_dbm_i8(cur->rssi_half_dbm[i]);
     }
     const int64_t took = slaprf_now_us() - t0;
-    if (took > SWEEP_BUDGET_US) {
-        ESP_LOGW(TAG, "sweep took %lld us (budget %d us)", (long long)took, SWEEP_BUDGET_US);
+    if (took > (int64_t)budget_us) {
+        ESP_LOGW(TAG, "sweep took %lld us (budget %lu us)", (long long)took, (unsigned long)budget_us);
     }
+    slaprf_diag_set_sweep_budget(budget_us);
     slaprf_diag_sweep(diag_dbm, (uint32_t)took);
     return true;
 }
@@ -546,16 +549,18 @@ static void hub_ble_run(void) {
 
     for (;;) {
         const bool radio_free = slaprf_ble_needs_radio_free();
+        const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
+        const uint32_t budget_us = has_spokes ? SWEEP_BUDGET_US : SWEEP_BUDGET_DED_US;
 
         slaprf_sleep_until_us(t_sf);
         hub_drain_rx();
-        if (sweep_once(radio_free) && s_filled > 0) {
+        if (sweep_once_budget(radio_free, budget_us) && s_filled > 0) {
             slaprf_forward_to_laptop(pkt, pack_hub_single(pkt));
         }
 
-        // Wait until t_sf + 7000 us while servicing any early Spoke JOINs, then broadcast the sync
-        // beacon so 100 Hz Spokes compute exact t_sf = beacon - 7000 us.
-        const int64_t t_beacon = t_sf + SPOKE_BEACON_OFFSET_US;
+        // With active Spokes, wait until t_sf + 7000 us so 100 Hz Spokes compute t_sf = beacon - 7000 us;
+        // with 0 Spokes, reclaim 7.0..9.6 ms for 5.8 GHz sensing (48% duty) and broadcast at 9.6 ms.
+        const int64_t t_beacon = t_sf + (has_spokes ? SPOKE_BEACON_OFFSET_US : (int64_t)budget_us);
         hub_listen_until(t_beacon);
         slaprf_sleep_until_us(t_beacon);
         slaprf_broadcast_hub_sync_beacon(beacon_seq++);
@@ -568,7 +573,7 @@ static void hub_ble_run(void) {
 
         uint32_t id_fp;
         bool id_on;
-        if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+        if (has_spokes && slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
             // Receive Gap 0 Spokes (7.3..9.7 ms) and Quiet BLE window (10.0..18.5 ms), then send
             // IDENTIFY at 18.6 ms before the 19.0..19.5 ms Spoke JOIN refresh slots.
             const int64_t t_id = t_sf + IDENTIFY_SF_OFFSET_US;
@@ -580,13 +585,13 @@ static void hub_ble_run(void) {
             espnow_send(&f, sizeof(f));
         }
 
-        // Receive all Gap 0 Spokes (7.3..9.7 ms), yield cleanly during Quiet BLE window (10.0..18.5 ms),
-        // and catch end-of-Gap-1 Spoke JOIN refreshes (19.0..19.5 ms), then flush coalesced sweeps.
+        // Listen continuously on 2.4 GHz across the BLE poll and Spoke JOIN window, then flush.
         hub_listen_until(t_sf + SUPERFRAME_US - 400);
         hub_flush_all_spoke_stages();
 
-        int32_t shift = slaprf_ble_sync_adjust_us(t_sf, SWEEP_INTERVAL_US, BLE_EVENT_END_US);
-        if (hub_has_active_spokes(slaprf_now_us())) {
+        const uint32_t target_ble_us = has_spokes ? BLE_EVENT_END_US : BLE_EVENT_END_DED_US;
+        int32_t shift = slaprf_ble_sync_adjust_us(t_sf, SWEEP_INTERVAL_US, target_ble_us);
+        if (has_spokes) {
             if (shift > SPOKE_MAX_POS_SHIFT_US) shift = SPOKE_MAX_POS_SHIFT_US;
             if (shift < SPOKE_MAX_NEG_SHIFT_US) shift = SPOKE_MAX_NEG_SHIFT_US;
         }
@@ -601,7 +606,7 @@ static void hub_ble_run(void) {
 
 void app_main(void) {
     slaprf_diag_start(&g_flash_cfg, sizeof(g_flash_cfg), SWEEP_HZ);
-    slaprf_diag_set_sweep_budget(SWEEP_BUDGET_US);
+    slaprf_diag_set_sweep_budget(SWEEP_BUDGET_DED_US);
 
     xiao_c5_select_ufl_antenna();
     const uint8_t hub_grp = configured_hub_group();

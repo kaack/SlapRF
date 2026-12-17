@@ -34,11 +34,14 @@
 #define LINK_TX_RATE             "6m"
 #define TX_POWER_QDBM            80   // +20 dBm
 #define TDMA_SLOT_US             400
-#define SWEEP_BUDGET_US          7000
+#define SWEEP_BUDGET_US          7000 // Sweep budget when wireless Spokes are active (7.3..9.7 ms TDMA slots)
+#define SWEEP_BUDGET_DED_S0_US   8600 // Solo Wi-Fi Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN/Wi-Fi RX
+#define SWEEP_BUDGET_DED_S1_US   8000 // Solo Wi-Fi Hub (0 Spokes), Sweep 1: 8.0 ms RF + 2.0 ms Wi-Fi UDP TX (83% duty!)
 #define IDENTIFY_GAP1_OFFSET_US  1600 // After the UDP burst at Gap 1 + 0.05 ms
 #define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.4 ms)
 #define JOIN_REFRESH_STEP_US     80
-#define WIFI_TX_WINDOW_US        1900 // Net task must not start a send after Gap 1 + 1.9 ms (19.0 ms)
+#define WIFI_TX_WINDOW_US        1900 // With Spokes: net task stops before 18.9 ms so 19.0 ms Spoke JOINs stay clear
+#define WIFI_TX_WINDOW_DED_US    1600 // With 0 Spokes: net task uses 18.0..19.6 ms (400 us guard before next cycle)
 #define SUPERFRAME_TASK_PRIO     22   // Below the Wi-Fi driver (23), above lwIP (18) and wifi_net (10)
 #define BEACON_WAIT_US           3000
 #define BEACON_GRACE_US          250
@@ -178,7 +181,7 @@ static inline int8_t half_code_to_dbm_i8(uint8_t code) {
     return (int8_t)v;
 }
 
-static void sweep_once(void) {
+static void sweep_once_budget(uint32_t target_budget_us) {
     if (s_filled < WINDOW_SAMPLES) {
         s_filled++;
     } else {
@@ -191,7 +194,7 @@ static void sweep_once(void) {
     const uint32_t budget_us =
         (g_flash_cfg.role == ROLE_HUB_TIMER && slaprf_ap_station_count() == 0)
             ? 2800U // Fast 1-pass sweep (~2.3 ms) while unassociated so AP discovery/Auth/Assoc succeeds immediately
-            : SWEEP_BUDGET_US;
+            : target_budget_us;
     const bool scanning = slaprf_diag_scan_live_step(budget_us);
     const bool rf_on = !scanning && slaprf_diag_rf_enabled();
     uint16_t ch_mhz[MAX_PILOT_SLOTS];
@@ -202,10 +205,15 @@ static void sweep_once(void) {
     int8_t diag_dbm[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) diag_dbm[i] = half_code_to_dbm_i8(cur->rssi_half_dbm[i]);
     const int64_t took = slaprf_now_us() - t0;
-    if (took > SWEEP_BUDGET_US) {
-        ESP_LOGW(TAG, "sweep took %lld us (budget %d us)", (long long)took, SWEEP_BUDGET_US);
+    if (took > (int64_t)budget_us) {
+        ESP_LOGW(TAG, "sweep took %lld us (budget %lu us)", (long long)took, (unsigned long)budget_us);
     }
+    slaprf_diag_set_sweep_budget(target_budget_us);
     slaprf_diag_sweep(diag_dbm, (uint32_t)took);
+}
+
+static void sweep_once(void) {
+    sweep_once_budget(SWEEP_BUDGET_US);
 }
 
 static uint32_t pack_window(uint8_t *pkt, uint8_t slot) {
@@ -232,6 +240,15 @@ static hub_hello_frame_t s_hello[1 + MAX_SPOKES];
 
 static bool hub_slot_stale(int idx, int64_t now) {
     return s_slot_heard_us[idx] == 0 || now - s_slot_heard_us[idx] > SLOT_STALE_US;
+}
+
+static bool hub_has_active_spokes(int64_t now) {
+    for (int i = 0; i < MAX_SPOKES; i++) {
+        if (s_slot_fp[i] != 0 && !hub_slot_stale(i, now)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void hub_send_hello(uint8_t slot, uint8_t role, uint32_t fp, uint8_t sweep_hz, const char *label) {
@@ -361,30 +378,34 @@ static void hub_run(void) {
     int64_t t_sf = slaprf_now_us() + 10000;
     int64_t next_hello = t_sf + HELLO_REPEAT_US;
     for (;;) {
+        const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
         for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
+            const uint32_t budget_us = has_spokes
+                                           ? SWEEP_BUDGET_US
+                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_DED_S1_US);
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
-            const int64_t t_gap = t_sweep + SWEEP_BUDGET_US;
+            const int64_t t_gap = t_sweep + (int64_t)budget_us;
             slaprf_sleep_until_us(t_sweep);
             slaprf_diag_note_schedule(slaprf_now_us() - t_sweep, false);
             hub_drain_rx();
-            sweep_once();
+            sweep_once_budget(budget_us);
             slaprf_sleep_until_us(t_gap);
             if (k == 0) {
-                // Gap 0: beacon, then all 6 Spoke slots (7.3..9.7 ms). The Hub only listens.
+                // Gap 0: beacon, then Spoke slots (7.3..9.7 ms when active) or 1.4 ms JOIN/Wi-Fi RX window.
                 slaprf_broadcast_hub_sync_beacon(beacon_seq++);
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT));
             } else {
-                // Gap 1: Hub-only 2.4 GHz window. The UDP datagram goes first so its MAC retries
-                // have until 19.0 ms; IDENTIFY follows; Spokes' JOIN refresh slots start at 19.0 ms.
+                // Gap 1: Hub-only 2.4 GHz Wi-Fi UDP burst (+ IDENTIFY/JOIN when Spokes are active).
                 if (slaprf_now_us() >= next_hello || wifi_net_take_hello_request()) {
                     hub_repeat_hellos();
                     next_hello = slaprf_now_us() + HELLO_REPEAT_US;
                 }
-                wifi_net_end_superframe(sf_seq++, t_gap + WIFI_TX_WINDOW_US);
+                const int64_t tx_win_us = has_spokes ? WIFI_TX_WINDOW_US : WIFI_TX_WINDOW_DED_US;
+                wifi_net_end_superframe(sf_seq++, t_gap + tx_win_us);
                 uint32_t id_fp;
                 bool id_on;
-                if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
-                    const int64_t t_id = t_gap + IDENTIFY_GAP1_OFFSET_US;
+                if (has_spokes && slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+                    const int64_t t_id = t_sweep + SWEEP_BUDGET_US + IDENTIFY_GAP1_OFFSET_US;
                     hub_listen_until(t_id);
                     slaprf_sleep_until_us(t_id);
                     hub_drain_rx();
@@ -393,7 +414,7 @@ static void hub_run(void) {
                     espnow_send(&f, sizeof(f));
                 }
             }
-            hub_listen_until(t_sweep + SWEEP_INTERVAL_US - 500);
+            hub_listen_until(t_sweep + SWEEP_INTERVAL_US - (has_spokes ? 500 : 350));
         }
         slaprf_diag_service();
         t_sf += SUPERFRAME_US;
@@ -584,7 +605,7 @@ static int hub_status_extra(char *out, size_t cap) {
 void app_main(void) {
     slaprf_diag_start(&g_flash_cfg, sizeof(g_flash_cfg), SWEEP_HZ);
     esp_ota_mark_app_valid_cancel_rollback();
-    slaprf_diag_set_sweep_budget(SWEEP_BUDGET_US);
+    slaprf_diag_set_sweep_budget((g_flash_cfg.role == ROLE_HUB_TIMER) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_US);
 
     const uint8_t hub_grp = configured_hub_group();
     uint8_t channel = slaprf_hub_group_channel(hub_grp);

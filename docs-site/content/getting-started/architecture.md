@@ -42,7 +42,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | :--- | :--- |
   | Flasher Option | `Bluetooth` |
   | Host Link | Bluetooth Low Energy (BLE) |
-  | Hub Sweep Rate | `50 Hz` (`1` sweep per `20 ms` cycle) |
+  | Hub Sweep Rate | `50 Hz` (`1` sweep per `20 ms` cycle; `48%` `5.8 GHz` duty with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
@@ -62,7 +62,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | :--- | :--- |
   | Flasher Option | `Create Hotspot` |
   | Host Link | `2.4 GHz` timer hotspot (`SlapRF-H1-xxxx`, UDP `:5480`) |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `83%` `5.8 GHz` duty with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
@@ -82,7 +82,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | :--- | :--- |
   | Flasher Option | `Join Wi-Fi Network` |
   | Host Link | Shared `2.4 GHz` Wi-Fi router (UDP `:5480`) |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `83%` `5.8 GHz` duty with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
@@ -102,7 +102,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | :--- | :--- |
   | Flasher Option | `USB cable` |
   | Host Link | Wired USB-C data cable |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty on `P4-NANO` with `0` Spokes) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Supported Boards | All 6 DIY gate timer boards (laptop or Android host; not supported on iOS) |
   | Hub Power | Powered directly by host USB port |

@@ -80,7 +80,7 @@ __attribute__((weak)) int cmd_parse(void *arg) {
 #define BLOCK               8           // window length = one ~10 MHz bin at 80 MS/s
 #define MAX_BLOCKS          (CAPTURE_SAMPLES / BLOCK)
 #define POLL_CYCLES_1MS     (240U * 1000U)
-#define SUB_SWEEPS_PER_TICK 6           // Up to 6 passes per 10 ms sweep (as many as fit the budget)
+#define SUB_SWEEPS_PER_TICK 8           // Up to 8 passes per 10 ms sweep (as many as fit the budget; 7-8 passes in 0-Spoke mode)
 #define MIN_PASS_SPACING_US 800         // Spread sub-passes across the sweep (~55+ NTSC video lines)
 #define LEAVE_EST_US        950         // slaprf_rf58_leave() estimate (measured avg ~830 us, max ~1090 us)
 #define BUDGET_MARGIN_US    250         // Safety margin before budget_us for the pass-admission check (max sweep stays < 7 ms)
@@ -466,9 +466,11 @@ int slaprf_rf58_sweep_channels_half_dbm(const uint16_t ch_mhz[8], uint8_t out_ha
         return 0;
     }
 
-    // Scale per-visit capture length to active channel count so 500 Hz (5 passes / 10 ms) always
-    // fits comfortably inside budget_us while maximizing total integrated RF energy per channel.
-    const int n_samples = (active_ch == 1) ? 1024 : ((active_ch <= 4) ? 512 : 256);
+    // Scale per-visit capture length to active channel count and sweep budget so 5-8 passes fit
+    // cleanly inside budget_us while maximizing total integrated RF energy per channel.
+    const int n_samples = (active_ch == 1 || (active_ch == 2 && budget_us >= 8000U))
+                              ? 1024
+                              : ((active_ch <= 4) ? 512 : 256);
 
     // Visit channels in frequency order (ping-pong across passes): shortest PLL jumps, fewest ckgen
     // sub-band recalibrations, and duplicate frequencies become free 0-us "hops".

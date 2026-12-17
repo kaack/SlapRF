@@ -43,7 +43,10 @@
 #define LINK_TX_RATE             "6m" // ESP-NOW transmit PHY: 6 Mbps OFDM (~0.18 ms per 62 B frame)
 #define TX_POWER_QDBM            80   // +20 dBm
 #define TDMA_SLOT_US             400  // 6 Mbps OFDM 62 B frame + guard; packs all 6 Spokes in Gap 0
-#define SWEEP_BUDGET_US          7000 // Radio away from 2.4 GHz per sweep (measured ~6.3 ms on chip v1.0)
+#define SWEEP_BUDGET_US          7000 // Gap 0 sweep budget when wireless Spokes are active (7.3..9.7 ms TDMA slots)
+#define SWEEP_BUDGET_SPOKE_S1_US 8200 // Gap 1 sweep budget with wireless Spokes (leaves 18.6 ms IDENTIFY + 19.0 ms JOIN)
+#define SWEEP_BUDGET_DED_S0_US   8600 // Dedicated wired Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN listen
+#define SWEEP_BUDGET_DED_S1_US   9400 // Dedicated wired Hub (0 Spokes), Sweep 1: 9.4 ms RF (90% total 5.8 GHz duty!)
 #define IDENTIFY_GAP1_OFFSET_US  1600 // Gap 1 + 1.6 ms (18.6 ms), clear of Gap 0 Spoke slots (7.3..9.7 ms)
 #define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.48 ms)
 #define JOIN_REFRESH_STEP_US     80
@@ -202,7 +205,7 @@ static inline int8_t half_code_to_dbm_i8(uint8_t code) {
 }
 
 /** One 8-channel 5.8 GHz sweep into the ring. The 2.4 GHz link is off for its duration. */
-static void sweep_once(void) {
+static void sweep_once_budget(uint32_t budget_us) {
     if (s_filled < WINDOW_SAMPLES) {
         s_filled++;
     } else {
@@ -214,22 +217,27 @@ static void sweep_once(void) {
     const int64_t t0 = slaprf_now_us();
     // Debug page: a live spectrum scan takes over the sweep slot (lap timing pauses), and the
     // receiver can be switched off. Either way the pilot readings are -127 for this sweep.
-    const bool scanning = slaprf_diag_scan_live_step(SWEEP_BUDGET_US);
+    const bool scanning = slaprf_diag_scan_live_step(budget_us);
     const bool rf_on = !scanning && slaprf_diag_rf_enabled();
     uint16_t ch_mhz[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) {
         ch_mhz[i] = rf_on ? slaprf_diag_channel_mhz(i, g_flash_cfg.slot_freqs_mhz[i]) : 0;
     }
-    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, SWEEP_BUDGET_US);
+    slaprf_rf58_sweep_channels_half_dbm(ch_mhz, cur->rssi_half_dbm, t0, budget_us);
     int8_t diag_dbm[MAX_PILOT_SLOTS];
     for (int i = 0; i < MAX_PILOT_SLOTS; i++) {
         diag_dbm[i] = half_code_to_dbm_i8(cur->rssi_half_dbm[i]);
     }
     const int64_t took = slaprf_now_us() - t0;
-    if (took > SWEEP_BUDGET_US) {
-        ESP_LOGW(TAG, "sweep took %lld us (budget %d us)", (long long)took, SWEEP_BUDGET_US);
+    if (took > (int64_t)budget_us) {
+        ESP_LOGW(TAG, "sweep took %lld us (budget %lu us)", (long long)took, (unsigned long)budget_us);
     }
+    slaprf_diag_set_sweep_budget(budget_us);
     slaprf_diag_sweep(diag_dbm, (uint32_t)took); // Debug page: STATUS? / LIVE
+}
+
+static void sweep_once(void) {
+    sweep_once_budget(SWEEP_BUDGET_US);
 }
 
 /** Pack the current window into `pkt`; returns the frame length. */
@@ -259,6 +267,15 @@ static hub_hello_frame_t s_hello[1 + MAX_SPOKES]; // [0] = Hub, [n] = slot n + 1
 
 static bool hub_slot_stale(int idx, int64_t now) {
     return s_slot_heard_us[idx] == 0 || now - s_slot_heard_us[idx] > SLOT_STALE_US;
+}
+
+static bool hub_has_active_spokes(int64_t now) {
+    for (int i = 0; i < MAX_SPOKES; i++) {
+        if (s_slot_fp[i] != 0 && !hub_slot_stale(i, now)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void hub_send_hello(uint8_t slot, uint8_t role, uint32_t fp, uint8_t sweep_hz, const char *label) {
@@ -411,29 +428,33 @@ static void hub_run(void) {
     int64_t t_sf = slaprf_now_us() + 10000;
     int64_t next_hello = t_sf + HELLO_REPEAT_US;
     for (;;) {
+        const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
         for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
+            const uint32_t budget_us = has_spokes
+                                           ? ((k == 0) ? SWEEP_BUDGET_US : SWEEP_BUDGET_SPOKE_S1_US)
+                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_DED_S1_US);
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
-            const int64_t t_gap = t_sweep + SWEEP_BUDGET_US;
+            const int64_t t_gap = t_sweep + (int64_t)budget_us;
             slaprf_sleep_until_us(t_sweep);
             hub_drain_rx(); // Forward any Spoke frame that arrived during the final spin before sweeping
-            // The Hub always sweeps 5.8 GHz in the shared sweep interval, identically to a Spoke.
-            // All Spokes are also on 5.8 GHz during this window, so no 2.4 GHz frames are missed.
-            sweep_once();
+            // When no wireless Spokes are active, expand 5.8 GHz sweeps to 90% of the 20 ms superframe
+            // (8.6 ms + 9.4 ms) while keeping a 1.4 ms Gap 0 beacon & JOIN window for hot-plug Spokes.
+            sweep_once_budget(budget_us);
             slaprf_sleep_until_us(t_gap);
             if (k == 0) {
-                // Gap 0: beacon, then all 6 Spoke slots (7.3..9.7 ms). The Hub only listens.
-                slaprf_broadcast_hub_sync_beacon(beacon_seq++); // Anchors every Spoke's schedule
+                // Gap 0: beacon, then Spoke TDMA slots (when active) or 1.4 ms JOIN discovery window.
+                slaprf_broadcast_hub_sync_beacon(beacon_seq++); // Anchors any joining or active Spoke's schedule
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT)); // Hub's own Slot 1 0.5 dB window frame
             } else {
-                // Gap 1: Hub-only 2.4 GHz window; IDENTIFY goes at 18.6 ms before 19.0 ms Spoke JOIN refreshes.
+                // Gap 1: Hub-only 2.4 GHz window; IDENTIFY goes at 18.6 ms when wireless Spokes are active.
                 if (slaprf_now_us() >= next_hello) {
                     hub_repeat_hellos();
                     next_hello += HELLO_REPEAT_US;
                 }
                 uint32_t id_fp;
                 bool id_on;
-                if (slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
-                    const int64_t t_id = t_gap + IDENTIFY_GAP1_OFFSET_US;
+                if (has_spokes && slaprf_diag_identify_next_frame(&id_fp, &id_on)) {
+                    const int64_t t_id = t_sweep + SWEEP_BUDGET_US + IDENTIFY_GAP1_OFFSET_US;
                     hub_listen_until(t_id);
                     slaprf_sleep_until_us(t_id);
                     hub_drain_rx();
@@ -442,8 +463,8 @@ static void hub_run(void) {
                     espnow_send(&f, sizeof(f));
                 }
             }
-            // Stop listening a little early so queued UDP leaves before the radio goes deaf.
-            hub_listen_until(t_sweep + SWEEP_INTERVAL_US - 500);
+            // Stop listening a little early so queued frames leave before the radio switches back to 5.8 GHz.
+            hub_listen_until(t_sweep + SWEEP_INTERVAL_US - 250);
         }
         slaprf_diag_service(); // Debug-page spectrum scan, if one was requested
         t_sf += SUPERFRAME_US;
@@ -622,7 +643,7 @@ static void spoke_run(void) {
 void app_main(void) {
     // USB console: the flasher's config readback plus the web app's Debug page.
     slaprf_diag_start(&g_flash_cfg, sizeof(g_flash_cfg), SWEEP_HZ);
-    slaprf_diag_set_sweep_budget(SWEEP_BUDGET_US);
+    slaprf_diag_set_sweep_budget((g_flash_cfg.role == ROLE_HUB_TIMER) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_US);
 
     // External U.FL antenna; 2.4 GHz link (the driver never uses 5 GHz); 5.8 GHz capture engine.
     xiao_c5_select_ufl_antenna();

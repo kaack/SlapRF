@@ -17,6 +17,9 @@ Select your connection mode below to see how the Hub timer divides each `20 ms` 
   - **`0.0 to 7.0 ms` (`5.8 GHz` Sensing)**: Shuts off the `2.4 GHz` transmitter and sweeps active pilot channels on `5.8 GHz` (`50` sweeps/s).
   - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
   - **`10.0 to 20.0 ms` (`2.4 GHz` Bluetooth & Guard)**: Listens on `2.4 GHz` for `8.5 ms` for Bluetooth LE polls, leaving `1.5 ms` for Spoke joins and retuning.
+
+  > [!TIP]
+  > When `0` wireless Spokes are paired, the Hub skips the `7.0 to 9.6 ms` Spoke TDMA slots and expands `5.8 GHz` sensing to **`48%` duty** (`9.6 ms` per `20 ms` cycle, `7 to 8` visits/sweep) while keeping `10.4 ms` continuous on `2.4 GHz` for phone BLE polls and automatic Spoke `JOIN` discovery.
   {{< /tab >}}
   {{< tab name="Wi-Fi Mode" >}}
   {{< radio-schedule-chart mode="wifi" title="Wi-Fi Mode: 20 ms Radio Cycle" >}}
@@ -24,6 +27,9 @@ Select your connection mode below to see how the Hub timer divides each `20 ms` 
   - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and packs both into one `20 ms` UDP packet.
   - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
   - **`17.0 to 20.0 ms` (`2.4 GHz` Wi-Fi & Guard)**: Sends a `2.0 ms` Wi-Fi burst to the app (Hotspot or Network), leaving `1.0 ms` for Spoke joins and retuning.
+
+  > [!TIP]
+  > When `0` wireless Spokes are paired, the Hub skips idle Spoke TDMA slots and expands `5.8 GHz` sensing to **`83%` duty** (`8.6 ms + 8.0 ms = 16.6 ms` per `20 ms` cycle, `7` visits/sweep, `700 Hz` hop rate) while keeping `1.4 ms` for Spoke `JOIN` discovery and `2.0 ms` for the Wi-Fi UDP packet.
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
   {{< radio-schedule-chart mode="usb" title="USB Mode: 20 ms Radio Cycle" >}}
@@ -33,7 +39,7 @@ Select your connection mode below to see how the Hub timer divides each `20 ms` 
   - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED identify commands.
 
   > [!TIP]
-  > On the **Waveshare `ESP32-P4-NANO-WIFI6-DB`** in USB mode with `0` wireless Spokes paired, the onboard `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate).
+  > When `0` wireless Spokes are paired on any USB Hub board, the timer skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`8.6 ms + 9.4 ms = 18.0 ms` per `20 ms` cycle, `7 to 8` visits/sweep, `800 Hz` hop rate). When a wireless Spoke powers on and joins, `H1` automatically returns to the `3.0 ms` TDMA schedule.
   {{< /tab >}}
   {{< tab name="Ethernet Mode" >}}
   {{< radio-schedule-chart mode="eth" title="Ethernet Mode: 20 ms Radio Cycle" >}}

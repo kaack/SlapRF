@@ -80,9 +80,10 @@ __attribute__((weak)) int cmd_parse(void *arg) {
 #define BLOCK               8           // window length = one ~10 MHz bin at 80 MS/s
 #define MAX_BLOCKS          (CAPTURE_SAMPLES / BLOCK)
 #define POLL_CYCLES_1MS     (240U * 1000U)
-#define SUB_SWEEPS_PER_TICK 5           // 5 passes per 10 ms sweep = 500 Hz RF hop rate
-#define MIN_PASS_SPACING_US 800         // Spread sub-passes across ~3.5..4.2 ms (~55+ NTSC video lines)
-#define LEAVE_RESERVE_US    2200        // Margin reserved before budget_us for final pass + slaprf_rf58_leave()
+#define SUB_SWEEPS_PER_TICK 8           // Up to 8 passes per 10 ms sweep = 800 Hz RF hop rate in dedicated wired mode
+#define MIN_PASS_SPACING_US 800         // Spread sub-passes across the sweep (~85+ NTSC video lines at 7-8 passes)
+#define LEAVE_RESERVE_US    2200        // Margin reserved before budget_us when sharing 2.4 GHz TDMA gaps
+#define LEAVE_RESERVE_HI_US 1850        // Tighter margin in dedicated >= 8.5 ms high-duty wired sweeps
 #define SENTINEL            0xA5A5A5A5U // impossible sample word (bits 27..31 set)
 #define GUARD_WORD          0x5A5A5A5AU
 
@@ -431,10 +432,13 @@ int slaprf_rf58_sweep_channels_half_dbm(const uint16_t ch_mhz[8], uint8_t out_ha
         return 0;
     }
 
-    // Scale per-visit capture length to active channel count so 500 Hz (5 passes / 10 ms) always
-    // fits comfortably inside budget_us while maximizing total integrated RF energy per channel.
-    const int n_samples = (active_ch == 1) ? 1024 : ((active_ch <= 4) ? 512 : 256);
-    const int64_t cutoff_us = (budget_us > LEAVE_RESERVE_US) ? (int64_t)(budget_us - LEAVE_RESERVE_US) : 0;
+    // Scale per-visit capture length to active channel count and sweep budget so up to 800 Hz
+    // (7-8 passes / 10 ms in dedicated wired mode, 5 passes with wireless Spokes) fits cleanly inside budget_us.
+    const uint32_t reserve_us = (budget_us >= 8500U) ? LEAVE_RESERVE_HI_US : LEAVE_RESERVE_US;
+    const int n_samples = (active_ch == 1 || (active_ch == 2 && budget_us >= 8500U))
+                              ? 1024
+                              : ((active_ch <= 4) ? 512 : 256);
+    const int64_t cutoff_us = (budget_us > reserve_us) ? (int64_t)(budget_us - reserve_us) : 0;
 
     float pass_pwr[8][SUB_SWEEPS_PER_TICK];
     int passes_done = 0;

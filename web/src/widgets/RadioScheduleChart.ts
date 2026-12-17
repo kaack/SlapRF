@@ -462,22 +462,22 @@ export class RadioScheduleChart {
     if (this.hoverMs === null || !usbSeg || !ethSeg || !wifiSeg || !bleSeg) {
       this.cursorEl.hidden = true;
       this.readoutEl.textContent = "Hover timeline to inspect";
-      this.usbBadgeEl.textContent = "14.0 ms / 20 ms sensing";
+      this.usbBadgeEl.textContent = "14.0 ms / 20 ms (18.0 ms w/ 0 Spokes)";
       this.usbBadgeEl.dataset.tone = "ok";
       this.usbDescEl.textContent =
-        "App data travels over the USB-C cable; the radio only switches to 2.4 GHz to coordinate wireless Spokes.";
-      this.ethBadgeEl.textContent = "14.0 ms / 20 ms sensing";
+        "App data travels over USB-C; the radio only visits 2.4 GHz for Spokes (expanding to 90% 5.8 GHz duty when 0 Spokes are paired).";
+      this.ethBadgeEl.textContent = "14.0 ms / 20 ms (18.0 ms w/ 0 Spokes)";
       this.ethBadgeEl.dataset.tone = "ok";
       this.ethDescEl.textContent =
-        "The ESP32-C5 streams over internal UART to the ESP32-P4 100 Mbps Ethernet port; the radio only switches to 2.4 GHz for wireless Spokes.";
-      this.wifiBadgeEl.textContent = "14.0 ms / 20 ms sensing";
+        "The ESP32-C5 streams over internal UART to the ESP32-P4 100 Mbps Ethernet port (expanding to 90% 5.8 GHz duty when 0 Spokes are paired).";
+      this.wifiBadgeEl.textContent = "14.0 ms / 20 ms (16.6 ms w/ 0 Spokes)";
       this.wifiBadgeEl.dataset.tone = "ok";
       this.wifiDescEl.textContent =
-        "Runs two 7 ms sweeps every 20 ms (100 Hz), shares the 3 ms Spoke window, and tucks a 2 ms Wi-Fi burst into the second gap.";
-      this.bleBadgeEl.textContent = "7.0 ms / 20 ms sensing";
+        "Runs two sweeps per 20 ms (100 Hz) and tucks a 2 ms Wi-Fi burst into Gap 2 (expanding to 83% 5.8 GHz duty when 0 Spokes are paired).";
+      this.bleBadgeEl.textContent = "7.0 ms / 20 ms (9.6 ms w/ 0 Spokes)";
       this.bleBadgeEl.dataset.tone = "";
       this.bleDescEl.textContent =
-        "Runs one 7 ms sweep every 20 ms (50 Hz), shares the 3 ms Spoke window, and listens 8.5 ms for phone Bluetooth polls.";
+        "Runs one sweep per 20 ms (50 Hz) and listens on 2.4 GHz for phone BLE polls (expanding to 48% 5.8 GHz duty when 0 Spokes are paired).";
       return;
     }
 
