@@ -1119,7 +1119,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
     const hdr = (probe.flashAppHeaderText || "").toLowerCase();
     if (hdr.includes("slaprf_p4_poe_bridge") || hdr.includes("p4-poe-bridge") || hdr.includes("usb_eth_bridge")) {
       throw new Error(
-        "Detected an ESP32-P4 PoE Bridge on this USB port. Select PoE Timer in Step 1 and choose Auto-detect or Waveshare ESP32-P4-WIFI6-POE-ETH."
+        "Detected an ESP32-P4 PoE Bridge on this USB port. Select P4 Gate Timer in Step 1 and choose Auto-detect or Waveshare ESP32-P4-WIFI6-POE-ETH."
       );
     }
     const spec = getTimerBoardSpec("waveshare_p4_nano_wifi6_db");
@@ -1135,7 +1135,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
   if ((secId !== null && secId !== 23) || (chipUpper && !chipUpper.includes("C5"))) {
     if (secId === 9 || chipUpper.includes("ESP32-S3")) {
       throw new Error(
-        "Connected board is an ESP32-S3, not an ESP32-C5 gate timer. To flash a Waveshare ESP32-S3-ETH PoE Bridge, select PoE Timer in Step 1."
+        "Connected board is an ESP32-S3, not an ESP32-C5 gate timer. To flash a Waveshare ESP32-S3-ETH PoE Bridge, select P4 Gate Timer in Step 1."
       );
     }
     const label =
@@ -1834,7 +1834,7 @@ export function classifyPoeBoardFromHardwareProbe(probe: PoeHardwareProbe): Dete
   if (probe.statusBoard && KNOWN_STATUS_BOARDS.has(probe.statusBoard)) {
     const spec = getTimerBoardSpec(probe.statusBoard as TimerBoard);
     throw new Error(
-      `Connected board is ${spec.name} (ESP32-C5). Go back to Step 1 and select Gate Timer.`
+      `Connected board is ${spec.name} (ESP32-C5). Go back to Step 1 and select C5 Gate Timer.`
     );
   }
   if (probe.bridgeBoard) {
@@ -1873,7 +1873,7 @@ export function classifyPoeBoardFromHardwareProbe(probe: PoeHardwareProbe): Dete
 
   if (isC5) {
     throw new Error(
-      "Connected board is an ESP32-C5 Gate Timer. Go back to Step 1 and select Gate Timer."
+      "Connected board is an ESP32-C5 Gate Timer. Go back to Step 1 and select C5 Gate Timer."
     );
   }
   if (isS3) {
@@ -2085,7 +2085,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select Gate Timer."
+        "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select C5 Gate Timer."
       );
     }
     const isS3 = sec?.chipId === 9 || /S3/i.test(chipName);
@@ -2099,7 +2099,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Select Auto-detect in PoE Board."
+        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Select Auto-detect in P4 Board."
       );
     }
     if (expectedChip === "esp32s3" && isP4) {
@@ -2108,7 +2108,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Select Auto-detect in PoE Board."
+        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Select Auto-detect in P4 Board."
       );
     }
     if (isP4 && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
@@ -2121,7 +2121,7 @@ export async function flashPoeBridgeWithEsptool(
           await sleep(120);
           await rebootIntoApp(port).catch(() => undefined);
           throw new Error(
-            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB PoE Timer on this USB port. Select Auto-detect or Waveshare ESP32-P4-NANO-WIFI6-DB in PoE Board."
+            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB P4 Gate Timer on this USB port. Select Auto-detect or Waveshare ESP32-P4-NANO-WIFI6-DB in P4 Board."
           );
         }
       }

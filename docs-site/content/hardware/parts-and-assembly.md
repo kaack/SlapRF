@@ -429,7 +429,7 @@ Align the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-
 
 ### Flash Firmware
 
-Connect the top **USB-C** port (`USB & Power`) to your computer, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_p4_nano_wifi6_db) page), pick **PoE Timer** (`ESP32-P4 + C5`), choose **Ethernet / PoE** (or **USB cable**, **Create Hotspot**, **Join Wi-Fi Network**, **Bluetooth**, or **Spoke**), and flash. Keep USB-C plugged in for `10 to 15 seconds` after the write completes while the board updates its onboard `ESP32-C5` coprocessor.
+Connect the top **USB-C** port (`USB & Power`) to your computer, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_p4_nano_wifi6_db) page), pick **P4 Gate Timer** (`ESP32-P4 + C5`), choose **Ethernet / PoE** (or **USB cable**, **Create Hotspot**, **Join Wi-Fi Network**, **Bluetooth**, or **Spoke**), and flash. Keep USB-C plugged in for `10 to 15 seconds` after the write completes while the board updates its onboard `ESP32-C5` coprocessor.
 
 ### Connect PoE Ethernet or 5 V Power
 

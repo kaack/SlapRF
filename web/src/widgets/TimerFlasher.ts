@@ -115,9 +115,9 @@ function storeAntennaMode(mode: AntennaMode): void {
 
 /**
  * Interactive firmware flasher wizard for ESP32-C5 Gate Timers and the
- * Waveshare ESP32-P4-NANO-WIFI6-DB PoE Timer (plus hidden legacy PoE Bridge support).
+ * Waveshare ESP32-P4-NANO-WIFI6-DB P4 Gate Timer (plus hidden legacy PoE Bridge support).
  *
- *   - Step 1 (`device`): Choose **Gate Timer** (`ESP32-C5`) or **PoE Timer** (`ESP32-P4 + C5`).
+ *   - Step 1 (`device`): Choose **C5 Gate Timer** (`ESP32-C5`) or **P4 Gate Timer** (`ESP32-P4 + C5`).
  *   - Timer flow (4 steps): `device` -> `network` (Hub vs Spoke) -> `identity` -> `flash`.
  *   - Hidden PoE Bridge flow (`selectRole("poe_bridge")`, 2 steps): `device` -> `flash`.
  */
@@ -1879,7 +1879,7 @@ export class TimerFlasher extends Component {
       stage: "connecting",
       percent: 1,
       detail: isPoeAuto
-        ? "Select the PoE board USB-C port to auto-detect and flash…"
+        ? "Select the ESP32-P4 USB-C port to auto-detect and flash…"
         : this.deviceKind === "timer" && this.boardSelection === "auto"
           ? "Select the ESP32-C5 USB port to auto-detect and flash…"
           : `Select the ${this.selectedBoardSpec.shortName} USB port to flash…`,
@@ -1956,7 +1956,7 @@ export class TimerFlasher extends Component {
                 const targetBoard = detected.board;
                 if (this.deviceKind === "timer" && targetBoard === "waveshare_p4_nano_wifi6_db") {
                   throw new Error(
-                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
+                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select P4 Gate Timer."
                   );
                 }
                 autoDetectedLabel = detected.boardName;
@@ -2018,12 +2018,12 @@ export class TimerFlasher extends Component {
               async (detected) => {
                 if (explicitBoard === "waveshare_p4_nano_wifi6_db" && detected.board !== "waveshare_p4_nano_wifi6_db") {
                   throw new Error(
-                    `Connected board is ${detected.boardName} (ESP32-C5). Go back to Step 1 and select Gate Timer.`
+                    `Connected board is ${detected.boardName} (ESP32-C5). Go back to Step 1 and select C5 Gate Timer.`
                   );
                 }
                 if (explicitBoard !== "waveshare_p4_nano_wifi6_db" && detected.board === "waveshare_p4_nano_wifi6_db") {
                   throw new Error(
-                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
+                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select P4 Gate Timer."
                   );
                 }
                 if (explicitBoard === "waveshare_c5_wifi6_kit" && detected.flashMB > 0 && detected.flashMB < 16) {
@@ -2430,7 +2430,7 @@ export class TimerFlasher extends Component {
             ${this.busy ? "disabled" : ""}
           >
             <div class="flasher-pictorial-head">
-              <span class="flasher-pictorial-title">Gate Timer</span>
+              <span class="flasher-pictorial-title">C5 Gate Timer</span>
               <span class="badge ${isTimer ? "tone-good" : ""}">${
                 flashedC5 > 0 ? `✓ ${flashedC5} flashed` : "ESP32-C5"
               }</span>
@@ -2439,7 +2439,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialDeviceTimer()}
             </div>
             <p class="flasher-pictorial-desc">
-              5.8 GHz gate timer (Seeed XIAO or Waveshare ESP32-C5). Flash as a Bluetooth, Wi-Fi, or USB Hub, or as a wireless Spoke.
+              Compact 5.8 GHz gate timer (Seeed XIAO or Waveshare ESP32-C5). Flash as a Bluetooth, Wi-Fi, or USB Hub, or as a wireless Spoke.
             </p>
           </button>
 
@@ -2452,7 +2452,7 @@ export class TimerFlasher extends Component {
             ${this.busy ? "disabled" : ""}
           >
             <div class="flasher-pictorial-head">
-              <span class="flasher-pictorial-title">PoE Timer</span>
+              <span class="flasher-pictorial-title">P4 Gate Timer</span>
               <span class="badge ${isPoeTimer ? "tone-good" : ""}">${
                 flashedPoe > 0 ? `✓ ${flashedPoe} flashed` : "ESP32-P4 + C5"
               }</span>
@@ -2461,7 +2461,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialDevicePoeTimer()}
             </div>
             <p class="flasher-pictorial-desc">
-              Wired 100 Mbps Ethernet / PoE gate timer (Waveshare ESP32-P4-NANO-WIFI6-DB with onboard ESP32-C5). Flash as your PoE Hub or as a Spoke.
+              Dual-chip gate timer (Waveshare ESP32-P4-NANO-WIFI6-DB with onboard C5). Flash as a PoE Ethernet, USB, Wi-Fi, or BLE Hub, or as a Spoke.
             </p>
           </button>
         </div>
@@ -2923,7 +2923,25 @@ export class TimerFlasher extends Component {
         </div>`;
   }
 
-  /** Pictorial for the Gate Timer device card: Spokes ──▶ [ [C5] ] ──▶ Laptop. */
+  /** Renders an IC / microchip SVG package (`28×28` body with 3 protruding pins on each edge) centered at `(cx, cy)`. */
+  private renderPicChip(cx: number, cy: number, label: string): string {
+    const offsets = [-7, 0, 7];
+    const pins = offsets
+      .map(
+        (d) =>
+          `<line x1="${cx + d}" y1="${cy - 14}" x2="${cx + d}" y2="${cy - 17.8}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx + d}" y1="${cy + 14}" x2="${cx + d}" y2="${cy + 17.8}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx - 14}" y1="${cy + d}" x2="${cx - 17.8}" y2="${cy + d}" class="flasher-pic-chip-pin" />` +
+          `<line x1="${cx + 14}" y1="${cy + d}" x2="${cx + 17.8}" y2="${cy + d}" class="flasher-pic-chip-pin" />`
+      )
+      .join("");
+    return `
+          ${pins}
+          <rect x="${cx - 14}" y="${cy - 14}" width="28" height="28" rx="3.5" class="flasher-pic-subchip" />
+          <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" class="flasher-pic-subchip-title">${esc(label)}</text>`;
+  }
+
+  /** Pictorial for the C5 Gate Timer device card: Spokes ──▶ [ [C5] ] ──▶ Laptop. */
   private renderPictorialDeviceTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -2933,19 +2951,18 @@ export class TimerFlasher extends Component {
           </marker>
         </defs>
 
-        <line x1="52" y1="14" x2="110" y2="27" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="34" x2="110" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="54" x2="110" y2="41" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="170" y1="34" x2="212" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="14" x2="107" y2="27" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="34" x2="107" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="54" x2="107" y2="41" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="173" y1="34" x2="212" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-c5)" />
 
         <g transform="translate(40, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(40, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(40, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
 
         <g transform="translate(140, 34)">
-          <rect x="-25" y="-26" width="50" height="52" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
-          <rect x="-17" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
-          <text x="0" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
+          <rect x="-28" y="-27" width="56" height="54" rx="8" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          ${this.renderPicChip(0, 0, "C5")}
         </g>
 
         <g transform="translate(238, 34)">
@@ -3013,7 +3030,7 @@ export class TimerFlasher extends Component {
       </svg>`;
   }
 
-  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ [P4] [C5] ] ──PoE──▶ Laptop. */
+  /** Pictorial for the P4 Gate Timer device card: Spokes ──▶ [ [P4] [C5] ] ──▶ Laptop. */
   private renderPictorialDevicePoeTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -3025,19 +3042,16 @@ export class TimerFlasher extends Component {
         <line x1="35" y1="14" x2="77" y2="25" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
         <line x1="35" y1="34" x2="77" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
         <line x1="35" y1="54" x2="77" y2="43" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="179" y1="34" x2="222" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
-        <text x="200.5" y="25" text-anchor="middle" class="flasher-pic-link-label">PoE</text>
+        <line x1="185" y1="34" x2="222" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
 
         <g transform="translate(24, 14)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(24, 34)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(24, 54)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
 
-        <g transform="translate(128, 34)">
-          <rect x="-46" y="-26" width="92" height="52" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
-          <rect x="-38" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
-          <text x="-21" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">P4</text>
-          <rect x="4" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
-          <text x="21" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
+        <g transform="translate(131, 34)">
+          <rect x="-49" y="-27" width="98" height="54" rx="8" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          ${this.renderPicChip(-23, 0, "P4")}
+          ${this.renderPicChip(23, 0, "C5")}
         </g>
 
         <g transform="translate(248, 34)">
@@ -3059,7 +3073,7 @@ export class TimerFlasher extends Component {
     const showS3Option = this.s3PoeDetected || this.poeBoardSelection === "s3_eth_poe_bridge";
     const poeBoardHelp =
       this.poeBoardSelection === "auto"
-        ? "Detects your connected PoE board automatically when flashing over USB."
+        ? "Detects your connected ESP32-P4 board automatically when flashing over USB."
         : this.poeBoardSelection === "p4_poe_bridge"
           ? "Bridges a USB-A ESP32-C5 Hub H1 to 100 Mbps PoE Ethernet (:5480)."
           : this.poeBoardSelection === "s3_eth_poe_bridge"
@@ -3118,14 +3132,14 @@ export class TimerFlasher extends Component {
           </div>
 
           <div class="flasher-field">
-            <label class="flasher-field-label">${isPoeTimer ? "PoE Board" : "C5 Board"}</label>
+            <label class="flasher-field-label">${isPoeTimer ? "P4 Board" : "C5 Board"}</label>
             ${
               isPoeTimer
                 ? `<div class="flasher-board-row">
                     <select
                       class="input"
                       data-poe-board="1"
-                      aria-label="PoE Board"
+                      aria-label="P4 Board"
                       ${this.busy || this.detectingBoard ? "disabled" : ""}
                     >
                       <option value="auto" ${this.poeBoardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
@@ -3144,7 +3158,7 @@ export class TimerFlasher extends Component {
                             class="btn flasher-detect-btn"
                             data-detect-board="1"
                             ${this.busy || this.detectingBoard ? "disabled" : ""}
-                            title="Detect connected PoE board over USB now"
+                            title="Detect connected ESP32-P4 board over USB now"
                           >
                             ${this.detectingBoard ? icons.spinner(14) : icons.target(14)}
                             <span>${this.detectingBoard ? "Detecting…" : "Detect"}</span>
@@ -3307,7 +3321,7 @@ export class TimerFlasher extends Component {
             isBridge
               ? `Plug your <strong>${esc(bridgeBoardTitle)}</strong> USB-C port into this computer and click <strong>Flash PoE Bridge to USB</strong>.`
               : isAutoBoard
-                ? `Plug in your <strong>${isPoeTimer ? "PoE Timer" : "ESP32-C5"}</strong> board over USB-C and ${hasBrowserWebSerial() || isSimulatedUsbMode() ? "click" : "tap"} <strong>Flash ${esc(cleanLabel)} to USB</strong>. SlapRF detects your board model automatically and verifies it after flashing.`
+                ? `Plug in your <strong>${isPoeTimer ? "ESP32-P4" : "ESP32-C5"}</strong> timer board over USB-C and ${hasBrowserWebSerial() || isSimulatedUsbMode() ? "click" : "tap"} <strong>Flash ${esc(cleanLabel)} to USB</strong>. SlapRF detects your board model automatically and verifies it after flashing.`
                 : hasBrowserWebSerial() || isSimulatedUsbMode()
                   ? `Plug in your <strong>${esc(boardSpec.name)}</strong> and click <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
                   : `Plug in your <strong>${esc(boardSpec.name)}</strong> over USB-C and tap <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
