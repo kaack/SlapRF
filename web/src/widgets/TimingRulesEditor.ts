@@ -935,10 +935,10 @@ export class TimingRulesEditor extends Component {
              <button class="btn btn-ghost btn-sm" type="button" data-action="defaults">Restore defaults</button>`;
 
     const nextBodyHtml = `
-      <div class="rules-scope">
+      <div class="rules-scope ${isBm ? "is-benchmark-scope" : ""}">
         <div class="channel-legend rules-scope-grid" role="tablist" aria-label="Rules for">${scopes}</div>
       </div>
-      <form class="rules ${readOnly ? "is-readonly-rules" : ""}">
+      <form class="rules ${readOnly ? "is-readonly-rules" : ""} ${isBm ? "is-benchmark-rules-card" : ""}">
         <fieldset ${readOnly ? "disabled" : ""} style="border:0;margin:0;padding:0;min-width:0;display:contents">
           ${sensRow}
           ${rows}

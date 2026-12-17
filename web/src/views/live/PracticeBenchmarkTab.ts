@@ -129,7 +129,7 @@ export class PracticeBenchmarkTab extends Component {
           </div>
         </div>
 
-        <details class="card card-flush bm-rules-collapse" data-slot="bm-rules-collapse">
+        <details class="bm-rules-collapse" data-slot="bm-rules-collapse">
           <summary class="bm-rules-summary">
             <span class="bm-rules-summary-left">
               ${icons.sliders(15)}

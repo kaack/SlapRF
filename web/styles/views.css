@@ -4993,6 +4993,20 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
 }
+.rules-scope.is-benchmark-scope {
+  align-items: center;
+  padding: 2px 0 12px;
+  border-bottom: 0;
+}
+.rules-scope.is-benchmark-scope .rules-scope-grid {
+  justify-content: center;
+}
+form.rules.is-benchmark-rules-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
 .rules-scope-grid {
   margin-top: 0;
 }
@@ -33962,7 +33976,7 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-collapse {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .bm-rules-summary {
@@ -33976,6 +33990,9 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   user-select: none;
   font-size: 13.5px;
   color: var(--text-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .bm-rules-summary::-webkit-details-marker {
@@ -33983,7 +34000,7 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-summary:hover {
-  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 65%, var(--surface));
 }
 
 .bm-rules-summary-left {
@@ -34004,8 +34021,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-body {
-  border-top: 1px solid var(--border);
-  padding: 12px 14px 14px;
+  border-top: 0;
+  padding: 12px 0 0;
 }
 
 .bm-rules-body > .scope-tune-drawer {
