@@ -34,7 +34,11 @@ import {
   resetPoeBridgeFirmwareImageProbe,
   WIFI_IMAGE_MISSING_MESSAGE,
 } from "../services/esp_flasher";
-import { classifyEspBoardFromHardwareProbe, isUnknownEspBoardError } from "../services/esptool_flasher";
+import {
+  classifyEspBoardFromHardwareProbe,
+  classifyPoeBoardFromHardwareProbe,
+  isUnknownEspBoardError,
+} from "../services/esptool_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
 import { AppStore } from "../state/store";
 import {
@@ -75,6 +79,7 @@ function stubFirmwareFetch(opts: {
   p4NanoBle?: Uint8Array | null;
   p4NanoWifi?: Uint8Array | null;
   poeBridge?: Uint8Array | null;
+  s3PoeBridge?: Uint8Array | null;
 }): {
   log: FetchLog[];
   restore: () => void;
@@ -84,6 +89,14 @@ function stubFirmwareFetch(opts: {
   const stub = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method || "GET").toUpperCase();
+    if (url.includes(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME)) {
+      if (opts.s3PoeBridge !== undefined) log.push({ url, method });
+      if (!opts.s3PoeBridge) return new Response("not found", { status: 404 });
+      return new Response(method === "HEAD" ? null : opts.s3PoeBridge, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    }
     if (url.includes(FIRMWARE_POE_BRIDGE_IMAGE_NAME)) {
       if (opts.poeBridge !== undefined) log.push({ url, method });
       if (!opts.poeBridge) return new Response("not found", { status: 404 });
@@ -1505,16 +1518,22 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(Array.from(c5BoardSel.options).some((o) => o.value === "waveshare_p4_nano_wifi6_db")).toBe(false);
       expect(root.querySelector('#tf-p4nano [data-hub-link="network"]')).toBeNull();
 
-      // Return to Step 1 and pick PoE Timer (ESP32-P4 + C5) -> locks PoE Board and pre-selects Ethernet / PoE.
+      // Return to Step 1: verify PoE Timer pictorial SVG shows P4 + nested C5 chip square, then enter PoE Timer flow.
       root.querySelector<HTMLElement>('#tf-p4nano [data-goto-step="device"]')!.click();
-      root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!.click();
+      const poeCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!;
+      expect(poeCard.querySelector(".flasher-pic-node-title")?.textContent).toBe("P4");
+      expect(poeCard.querySelector(".flasher-pic-subchip")).not.toBeNull();
+      expect(poeCard.querySelector(".flasher-pic-subchip-title")?.textContent).toBe("C5");
+      poeCard.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
 
       expect(root.querySelector("#tf-p4nano [data-firmware-board]")).toBeNull();
-      expect(root.querySelector("#tf-p4nano [data-poe-board-readonly]")?.textContent || "").toContain(
-        "Waveshare ESP32-P4-NANO-WIFI6-DB"
-      );
+      const poeBoardSel = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-poe-board]")!;
+      expect(poeBoardSel).not.toBeNull();
+      expect(poeBoardSel.value).toBe("auto");
+      const poeOptValues = Array.from(poeBoardSel.options).map((o) => o.value);
+      expect(poeOptValues).toEqual(["auto", "waveshare_p4_nano_wifi6_db", "p4_poe_bridge"]);
       const netBtn = root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!;
       expect(netBtn).not.toBeNull();
       expect(netBtn.disabled).toBe(false);
@@ -1543,6 +1562,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain("Ethernet / PoE (:5480)");
+      expect(root.textContent || "").toContain("Auto-detect");
 
       root.querySelector<HTMLElement>("#tf-p4nano [data-download-bin]")!.click();
       await settle();
@@ -1559,6 +1579,94 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       else window.localStorage.setItem(HUB_LINK_STORAGE_KEY, prevLink);
       if (prevBoard === null) window.localStorage.removeItem(BOARD_STORAGE_KEY);
       else window.localStorage.setItem(BOARD_STORAGE_KEY, prevBoard);
+    }
+  });
+
+  it("supports PoE Board dropdown for P4-NANO and P4 Bridge while hiding S3-ETH until auto-detected", async () => {
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({
+      usb: base,
+      p4NanoUsb: base,
+      poeBridge: base,
+      s3PoeBridge: base,
+    });
+    resetBleFirmwareImageProbe();
+    resetPoeBridgeFirmwareImageProbe();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="tf-poe-sel" style="width:828px"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-poe-sel")!, store, api);
+    try {
+      await settle();
+
+      // Pure PoE probe classifier distinguishes P4-NANO, P4 Bridge, and S3-ETH, and rejects standalone C5.
+      expect(
+        classifyPoeBoardFromHardwareProbe({ securityChipId: 18, chipName: "ESP32-P4", flashMB: 16 }).poeBoard
+      ).toBe("waveshare_p4_nano_wifi6_db");
+      expect(
+        classifyPoeBoardFromHardwareProbe({
+          securityChipId: 18,
+          chipName: "ESP32-P4",
+          flashAppHeaderText: "\xe9\x04\x02\x20...slaprf_p4_poe_bridge...",
+        }).poeBoard
+      ).toBe("p4_poe_bridge");
+      expect(
+        classifyPoeBoardFromHardwareProbe({ securityChipId: 9, chipName: "ESP32-S3", flashMB: 4 }).poeBoard
+      ).toBe("s3_eth_poe_bridge");
+      expect(() =>
+        classifyPoeBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 4 })
+      ).toThrow(/ESP32-C5/);
+
+      // Enter PoE Timer -> Hub -> Step 3.
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="poe_timer"]')!.click();
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+
+      const poeSel = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
+      expect(Array.from(poeSel.options).map((o) => o.value)).toEqual([
+        "auto",
+        "waveshare_p4_nano_wifi6_db",
+        "p4_poe_bridge",
+      ]);
+
+      // Selecting P4 PoE Bridge switches Step 3 & Step 4 to PoE Bridge firmware.
+      poeSel.value = "p4_poe_bridge";
+      poeSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(flasher.selectedImageName).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
+      expect(root.querySelector("#tf-poe-sel [data-hub-link-choice]")).toBeNull();
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
+      expect(root.textContent || "").toContain("ESP32-P4 · Serial Bridge");
+
+      // Simulate S3 auto-detection -> reveals Waveshare ESP32-S3-ETH in PoE Board dropdown and selects S3 firmware.
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="identity"]')!.click();
+      const internal = flasher as unknown as {
+        s3PoeDetected: boolean;
+        poeBoardSelection: string;
+        render: () => void;
+      };
+      internal.s3PoeDetected = true;
+      internal.poeBoardSelection = "s3_eth_poe_bridge";
+      internal.render();
+
+      const poeSelWithS3 = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
+      expect(Array.from(poeSelWithS3.options).map((o) => o.value)).toEqual([
+        "auto",
+        "waveshare_p4_nano_wifi6_db",
+        "p4_poe_bridge",
+        "s3_eth_poe_bridge",
+      ]);
+      expect(poeSelWithS3.value).toBe("s3_eth_poe_bridge");
+      expect(flasher.selectedImageName).toBe(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
+
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
+      expect(root.textContent || "").toContain("ESP32-S3 · UART Bridge");
+    } finally {
+      flasher.destroy();
+      stub.restore();
+      resetBleFirmwareImageProbe();
+      resetPoeBridgeFirmwareImageProbe();
     }
   });
 });

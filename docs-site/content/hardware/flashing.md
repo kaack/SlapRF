@@ -140,7 +140,7 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
+3. In Step 3, leave **C5 Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
 
 ### Flash via USB
 
@@ -160,7 +160,7 @@ Plug your USB-C data cable into the top **USB-C** port (`USB & Power`) on your W
 
 1. In Step 1 (**What are you flashing?**), pick **PoE Timer** (`ESP32-P4 + C5`).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, **PoE Board** is pre-set to **Waveshare ESP32-P4-NANO-WIFI6-DB**. For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
+3. In Step 3, leave **PoE Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-P4-NANO-WIFI6-DB**). For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 
 ### Flash via USB and Wait for Coprocessor Sync
 

@@ -10,9 +10,12 @@ import {
   AntennaMode,
   BoardSelection,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
+  FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME,
   FlashProgress,
   HubLink,
   LATEST_FIRMWARE_VERSION,
+  PoeBoardSelection,
+  PoeBridgeChip,
   TIMER_BOARDS,
   TimerBoard,
   TimerBoardSpec,
@@ -25,9 +28,12 @@ import {
   getTimerBoardSpec,
   isWebSerialSupported,
   parseBoardSelection,
+  parsePoeBoardSelection,
   probeBleFirmwareImage,
   probeBoardFirmwareImage,
+  probeP4PoeBridgeFirmwareImage,
   probePoeBridgeFirmwareImage,
+  probeS3PoeBridgeFirmwareImage,
   probeWifiFirmwareImage,
 } from "../services/esp_flasher";
 import {
@@ -35,7 +41,9 @@ import {
   WebSerialPort,
   acquireEspSerialPort,
   acquirePoeBridgeSerialPort,
+  detectPoeBoardWithWebSerial,
   detectTimerBoardWithWebSerial,
+  flashAutoPoeDeviceWithEsptool,
   flashPoeBridgeWithEsptool,
   flashXiaoC5WithEsptool,
   flasherUsesWebSerial,
@@ -133,6 +141,10 @@ export class TimerFlasher extends Component {
   private keepFingerprint = true;
   /** Selected ESP32-C5 gate timer board; always defaults to `"auto"` so users do not have to guess. */
   private boardSelection: BoardSelection = "auto";
+  /** Selected PoE board in the PoE Timer flow; defaults to `"auto"` (S3 option hidden until detected). */
+  private poeBoardSelection: PoeBoardSelection = "auto";
+  /** True once `Detect` or `Auto-detect` discovers an `ESP32-S3-ETH`, revealing it in the PoE Board dropdown. */
+  private s3PoeDetected = false;
   /** Selected RF antenna path for boards with an SPDT antenna switch (persisted). */
   private antennaMode: AntennaMode = loadStoredAntenna();
   /** Hub connection choice (persisted). Spokes always flash universal Spoke firmware. */
@@ -184,8 +196,12 @@ export class TimerFlasher extends Component {
   private p4NanoBleImageAvailable: boolean | null = null;
   /** Whether the Waveshare ESP32-P4-NANO-WIFI6-DB Wi-Fi Hub image is served (null while the probe is running). */
   private p4NanoWifiImageAvailable: boolean | null = null;
-  /** Whether the ESP32-P4 PoE Bridge image is served (null while the probe is running). */
+  /** Whether at least one PoE Bridge image is served (null while the probe is running). */
   private poeBridgeImageAvailable: boolean | null = null;
+  /** Whether the ESP32-P4 PoE Bridge image (`slaprf-p4-poe-bridge.bin`) is served. */
+  private p4PoeBridgeImageAvailable: boolean | null = null;
+  /** Whether the ESP32-S3-ETH PoE Bridge image (`slaprf-s3-eth-poe-bridge.bin`) is served. */
+  private s3PoeBridgeImageAvailable: boolean | null = null;
   private hubLinkExplicitlyChosen = false;
   private detectingBoard = false;
   private detectSuccessMsg: string | null = null;
@@ -246,7 +262,6 @@ export class TimerFlasher extends Component {
         if (nextDevice !== this.deviceKind) {
           this.deviceKind = nextDevice;
           if (nextDevice === "poe_timer") {
-            this.boardSelection = "waveshare_p4_nano_wifi6_db";
             if (!this.hubLinkExplicitlyChosen || this.hubLink === "usb") {
               this.hubLink = "network";
               storeHubLink("network");
@@ -267,6 +282,7 @@ export class TimerFlasher extends Component {
                 ? "H1"
                 : this.suggestSpokeLabel();
           this.errorMsg = null;
+          this.detectSuccessMsg = null;
           this.lastSuccessMsg = null;
           this.slideDir = "none";
           this.render();
@@ -549,6 +565,24 @@ export class TimerFlasher extends Component {
         }
         return;
       }
+      if (target.matches("[data-poe-board]")) {
+        const nextPoe = parsePoeBoardSelection((target as HTMLSelectElement).value);
+        if (nextPoe !== this.poeBoardSelection) {
+          this.poeBoardSelection = nextPoe;
+          if (nextPoe === "s3_eth_poe_bridge") {
+            this.s3PoeDetected = true;
+          }
+          if (nextPoe === "waveshare_p4_nano_wifi6_db" && typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("slaprf:board-change", { detail: "waveshare_p4_nano_wifi6_db" }));
+          }
+          this.errorMsg = null;
+          this.detectSuccessMsg = null;
+          this.lastSuccessMsg = null;
+          this.slideDir = "none";
+          this.render();
+        }
+        return;
+      }
       if (target.matches("[data-erase-before-flash]")) {
         this.keepFingerprint = !(target as HTMLInputElement).checked;
         this.slideDir = "none";
@@ -711,6 +745,22 @@ export class TimerFlasher extends Component {
         this.render();
       }
     });
+    void probeP4PoeBridgeFirmwareImage().then((ok) => {
+      if (disposed) return;
+      this.p4PoeBridgeImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
+    void probeS3PoeBridgeFirmwareImage().then((ok) => {
+      if (disposed) return;
+      this.s3PoeBridgeImageAvailable = ok;
+      if (!this.busy) {
+        this.slideDir = "none";
+        this.render();
+      }
+    });
     this.onDispose(
       subscribeAppTheme(() => {
         if (!this.busy) {
@@ -798,7 +848,17 @@ export class TimerFlasher extends Component {
     return null;
   }
 
+  private get isPoeBridgeBoardSelected(): boolean {
+    return (
+      this.deviceKind === "poe_timer" &&
+      (this.poeBoardSelection === "p4_poe_bridge" || this.poeBoardSelection === "s3_eth_poe_bridge")
+    );
+  }
+
   private validateIdentityStep(): boolean {
+    if (this.isPoeBridgeBoardSelected) {
+      return true;
+    }
     this.timerLabel = this.normalizeLabelForRole(this.timerLabel, this.role);
     if (this.role === "hub" && this.effectiveHubLink === "wifi") {
       const ssidErr = this.validateWifiSsid(this.wifiSsid);
@@ -922,6 +982,12 @@ export class TimerFlasher extends Component {
 
   /** Firmware image file the next flash / download will use (resolves `"auto"` to the default XIAO image until USB probe runs). */
   public get selectedImageName(): string {
+    if (this.deviceKind === "poe_timer" && this.poeBoardSelection === "s3_eth_poe_bridge") {
+      return FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME;
+    }
+    if (this.role === "poe_bridge" || (this.deviceKind === "poe_timer" && this.poeBoardSelection === "p4_poe_bridge")) {
+      return FIRMWARE_POE_BRIDGE_IMAGE_NAME;
+    }
     return firmwareImageNameFor(this.role, this.effectiveHubLink, this.resolvedBoard);
   }
 
@@ -934,7 +1000,12 @@ export class TimerFlasher extends Component {
       this.render();
       return;
     }
-    const pendingPortPromise = useEsptool ? acquireEspSerialPort() : null;
+    const isPoeMode = this.deviceKind === "poe_timer";
+    const pendingPortPromise = useEsptool
+      ? isPoeMode
+        ? acquirePoeBridgeSerialPort()
+        : acquireEspSerialPort()
+      : null;
     this.detectingBoard = true;
     this.errorMsg = null;
     this.detectSuccessMsg = null;
@@ -943,23 +1014,44 @@ export class TimerFlasher extends Component {
     this.render();
     try {
       if (useEsptool && pendingPortPromise) {
-        const detected = await detectTimerBoardWithWebSerial(pendingPortPromise);
-        this.boardSelection = detected.board;
-        storeBoardSelection(detected.board);
-        if (detected.board === "waveshare_p4_nano_wifi6_db") {
-          this.deviceKind = "poe_timer";
-          if (
-            !this.hubLinkExplicitlyChosen &&
-            this.hubLink === "usb" &&
-            (this.p4NanoUsbImageAvailable === true || isSimulatedUsbMode())
-          ) {
-            this.hubLink = "network";
-            storeHubLink("network");
+        if (isPoeMode) {
+          const detectedPoe = await detectPoeBoardWithWebSerial(pendingPortPromise);
+          this.poeBoardSelection = detectedPoe.poeBoard;
+          if (detectedPoe.poeBoard === "s3_eth_poe_bridge") {
+            this.s3PoeDetected = true;
+          } else if (detectedPoe.poeBoard === "waveshare_p4_nano_wifi6_db") {
+            this.boardSelection = "waveshare_p4_nano_wifi6_db";
+            storeBoardSelection("waveshare_p4_nano_wifi6_db");
+            if (
+              !this.hubLinkExplicitlyChosen &&
+              this.hubLink === "usb" &&
+              (this.p4NanoUsbImageAvailable === true || isSimulatedUsbMode())
+            ) {
+              this.hubLink = "network";
+              storeHubLink("network");
+            }
           }
+          this.detectSuccessMsg = `Detected ${detectedPoe.boardName} (${detectedPoe.reason}).`;
         } else {
-          this.deviceKind = "timer";
+          const detected = await detectTimerBoardWithWebSerial(pendingPortPromise);
+          this.boardSelection = detected.board;
+          storeBoardSelection(detected.board);
+          if (detected.board === "waveshare_p4_nano_wifi6_db") {
+            this.deviceKind = "poe_timer";
+            this.poeBoardSelection = "waveshare_p4_nano_wifi6_db";
+            if (
+              !this.hubLinkExplicitlyChosen &&
+              this.hubLink === "usb" &&
+              (this.p4NanoUsbImageAvailable === true || isSimulatedUsbMode())
+            ) {
+              this.hubLink = "network";
+              storeHubLink("network");
+            }
+          } else {
+            this.deviceKind = "timer";
+          }
+          this.detectSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
         }
-        this.detectSuccessMsg = `Detected ${detected.boardName} (${detected.reason}).`;
       } else {
         const simPort = await pickUsbPort({ showAllPorts: this.showAllPorts, transport: "usb" });
         const existingSlot = usbPool.findOwnerOfPort(simPort);
@@ -967,19 +1059,30 @@ export class TimerFlasher extends Component {
           existingSlot && existingSlot.connected
             ? await existingSlot.readSnapshot().catch(() => null)
             : await readIdentityOverWebSerial(simPort as unknown as WebSerialPort, 350).catch(() => null);
-        const simBoard: TimerBoard =
-          snap?.status?.board === "waveshare_c5_zero" ||
-          snap?.status?.board === "waveshare_c5_wifi6_kit" ||
-          snap?.status?.board === "waveshare_c5_mini_kit" ||
-          snap?.status?.board === "waveshare_c5_pico" ||
-          snap?.status?.board === "waveshare_p4_nano_wifi6_db"
-            ? snap.status.board
-            : "xiao_c5";
-        const spec = getTimerBoardSpec(simBoard);
-        this.boardSelection = simBoard;
-        storeBoardSelection(simBoard);
-        this.deviceKind = simBoard === "waveshare_p4_nano_wifi6_db" ? "poe_timer" : "timer";
-        this.detectSuccessMsg = `Detected ${spec.name}.`;
+        if (isPoeMode) {
+          const spec = getTimerBoardSpec("waveshare_p4_nano_wifi6_db");
+          this.poeBoardSelection = "waveshare_p4_nano_wifi6_db";
+          this.boardSelection = "waveshare_p4_nano_wifi6_db";
+          storeBoardSelection("waveshare_p4_nano_wifi6_db");
+          this.detectSuccessMsg = `Detected ${spec.name}.`;
+        } else {
+          const simBoard: TimerBoard =
+            snap?.status?.board === "waveshare_c5_zero" ||
+            snap?.status?.board === "waveshare_c5_wifi6_kit" ||
+            snap?.status?.board === "waveshare_c5_mini_kit" ||
+            snap?.status?.board === "waveshare_c5_pico" ||
+            snap?.status?.board === "waveshare_p4_nano_wifi6_db"
+              ? snap.status.board
+              : "xiao_c5";
+          const spec = getTimerBoardSpec(simBoard);
+          this.boardSelection = simBoard;
+          storeBoardSelection(simBoard);
+          this.deviceKind = simBoard === "waveshare_p4_nano_wifi6_db" ? "poe_timer" : "timer";
+          if (simBoard === "waveshare_p4_nano_wifi6_db") {
+            this.poeBoardSelection = "waveshare_p4_nano_wifi6_db";
+          }
+          this.detectSuccessMsg = `Detected ${spec.name}.`;
+        }
       }
     } catch (err) {
       if (isUnknownEspBoardError(err)) {
@@ -1192,7 +1295,7 @@ export class TimerFlasher extends Component {
           this.goToStep("identity", "prev");
         }
         window.requestAnimationFrame(() => {
-          const sel = this.el.querySelector<HTMLSelectElement>("[data-firmware-board]");
+          const sel = this.el.querySelector<HTMLSelectElement>("[data-firmware-board], [data-poe-board]");
           if (sel) openCustomSelect(sel);
         });
       }
@@ -1223,6 +1326,9 @@ export class TimerFlasher extends Component {
     if (this.busy) return;
     const isP4Nano = info.status?.board === "waveshare_p4_nano_wifi6_db";
     this.deviceKind = isP4Nano ? "poe_timer" : "timer";
+    if (isP4Nano) {
+      this.poeBoardSelection = "waveshare_p4_nano_wifi6_db";
+    }
     this.timerRole = info.role;
     this.timerLabel = this.normalizeLabelForRole(info.timerLabel || "", info.role);
     if (
@@ -1261,6 +1367,7 @@ export class TimerFlasher extends Component {
     if (this.busy) return;
     this.antennaMode = loadStoredAntenna();
     const docBoard = typeof document !== "undefined" ? document.documentElement?.dataset?.docBoard : undefined;
+    this.poeBoardSelection = "auto";
     if (docBoard === "waveshare_p4_nano_wifi6_db") {
       this.deviceKind = "poe_timer";
       this.boardSelection = "waveshare_p4_nano_wifi6_db";
@@ -1285,6 +1392,7 @@ export class TimerFlasher extends Component {
       this.step = "flash";
     } else if (nextRole === "poe_timer") {
       this.deviceKind = "poe_timer";
+      this.poeBoardSelection = "auto";
       this.boardSelection = "waveshare_p4_nano_wifi6_db";
       this.timerRole = "hub";
       this.hubLink = "network";
@@ -1735,6 +1843,10 @@ export class TimerFlasher extends Component {
       await this.flashPoeBridge();
       return;
     }
+    if (this.isPoeBridgeBoardSelected) {
+      await this.flashPoeBridge(this.poeBoardSelection === "s3_eth_poe_bridge" ? "esp32s3" : "esp32p4");
+      return;
+    }
     const cleanLabel = this.timerLabel.trim();
     const bleHub = this.role === "hub" && this.effectiveHubLink === "ble";
     const wifiHub = this.role === "hub" && this.effectiveHubLink === "wifi";
@@ -1751,8 +1863,13 @@ export class TimerFlasher extends Component {
         : "Spoke"
     } "${cleanLabel}"`;
     const useEsptool = flasherUsesWebSerial();
+    const isPoeAuto = this.deviceKind === "poe_timer" && this.poeBoardSelection === "auto";
     // Acquire the WebSerial port synchronously inside the click handler before re-rendering DOM.
-    const pendingPortPromise = useEsptool ? acquireEspSerialPort() : null;
+    const pendingPortPromise = useEsptool
+      ? this.deviceKind === "poe_timer"
+        ? acquirePoeBridgeSerialPort()
+        : acquireEspSerialPort()
+      : null;
 
     this.busy = true;
     this.errorMsg = null;
@@ -1761,8 +1878,9 @@ export class TimerFlasher extends Component {
     this.progress = {
       stage: "connecting",
       percent: 1,
-      detail:
-        this.boardSelection === "auto"
+      detail: isPoeAuto
+        ? "Select the PoE board USB-C port to auto-detect and flash…"
+        : this.deviceKind === "timer" && this.boardSelection === "auto"
           ? "Select the ESP32-C5 USB port to auto-detect and flash…"
           : `Select the ${this.selectedBoardSpec.shortName} USB port to flash…`,
     };
@@ -1783,108 +1901,155 @@ export class TimerFlasher extends Component {
       let resolvedLink: HubLink = this.effectiveHubLink;
       if (useEsptool && pendingPortPromise) {
         flashedPort = await pendingPortPromise;
-        const effectiveBoardSel: BoardSelection =
-          this.deviceKind === "poe_timer" ? "waveshare_p4_nano_wifi6_db" : this.boardSelection;
-        if (effectiveBoardSel === "auto") {
-          written = await flashXiaoC5WithEsptool(
+        if (isPoeAuto) {
+          const outcome = await flashAutoPoeDeviceWithEsptool(
             flashedPort,
-            async (detected) => {
-              const targetBoard = detected.board;
-              if (this.deviceKind === "timer" && targetBoard === "waveshare_p4_nano_wifi6_db") {
-                throw new Error(
-                  "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
-                );
-              }
-              autoDetectedLabel = detected.boardName;
-              const targetSpec = getTimerBoardSpec(targetBoard);
-              if (this.role === "hub" && this.hubLink === "network" && !targetSpec.supportsNetwork) {
-                throw new Error(
-                  `${detected.boardName} does not have an onboard Ethernet / PoE port. Choose USB, Bluetooth, or Wi-Fi in Step 3, or connect a Waveshare ESP32-P4-NANO-WIFI6-DB.`
-                );
-              }
-              if (this.role === "hub" && this.hubLink === "wifi" && !targetSpec.wifiImageName) {
-                throw new Error(
-                  `Wi-Fi firmware is not available for ${detected.boardName} in this build.`
-                );
-              }
-              const targetBleOk = this.bleImageAvailableForBoard(targetBoard);
-              const targetWifiOk = this.wifiImageAvailableForBoard(targetBoard);
-              const targetLink: HubLink =
-                this.role === "hub" && this.hubLink === "network" && Boolean(targetSpec.supportsNetwork)
-                  ? "network"
-                  : this.role === "hub" && this.hubLink === "wifi" && targetWifiOk === true
-                    ? "wifi"
-                    : this.role === "hub" && this.hubLink === "ble" && targetBleOk === true
-                      ? "ble"
-                      : "usb";
-              resolvedLink = targetLink;
-              let targetAnt: AntennaMode = "ceramic";
-              if (targetSpec.hasAntennaSwitch) {
-                onProgress({
-                  stage: "bootloader",
-                  percent: 13,
-                  detail: `Detected ${detected.boardName} · waiting for antenna choice…`,
-                });
-                targetAnt = await this.promptDualAntennaChoice(detected.boardName);
-                this.antennaMode = targetAnt;
-                storeAntennaMode(targetAnt);
-              }
-              const { bytes } = await this.api.fetchFirmwareImage(
-                this.role,
-                cleanLabel,
-                undefined,
-                targetLink,
-                targetBoard,
-                targetAnt,
-                targetLink === "wifi" ? this.wifiPass || undefined : undefined,
-                targetLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
-                targetLink === "wifi" ? this.wifiMode : undefined
-              );
-              return { bytes, boardName: detected.boardName };
-            },
-            label,
-            onProgress,
-            this.keepFingerprint,
-            true
-          );
-        } else {
-          const explicitBoard = effectiveBoardSel;
-          written = await flashXiaoC5WithEsptool(
-            flashedPort,
-            async (detected) => {
-              if (explicitBoard === "waveshare_p4_nano_wifi6_db" && detected.board !== "waveshare_p4_nano_wifi6_db") {
-                throw new Error(
-                  `Connected board is ${detected.boardName} (ESP32-C5). Go back to Step 1 and select Gate Timer (ESP32-C5).`
-                );
-              }
-              if (explicitBoard !== "waveshare_p4_nano_wifi6_db" && detected.board === "waveshare_p4_nano_wifi6_db") {
-                throw new Error(
-                  "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
-                );
-              }
-              if (explicitBoard === "waveshare_c5_wifi6_kit" && detected.flashMB > 0 && detected.flashMB < 16) {
-                throw new Error(
-                  `Connected board has ${detected.flashMB} MB flash (${detected.boardName}), which cannot run Waveshare ESP32-C5-WIFI6-KIT (16 MB) firmware. Select Auto-detect or ${detected.boardName} in Step 3.`
-                );
-              }
+            async () => {
               resolvedLink = this.effectiveHubLink;
               const { bytes } = await this.api.fetchFirmwareImage(
                 this.role,
                 cleanLabel,
                 undefined,
                 resolvedLink,
-                explicitBoard,
-                this.effectiveAntennaMode,
+                "waveshare_p4_nano_wifi6_db",
+                "ceramic",
                 resolvedLink === "wifi" ? this.wifiPass || undefined : undefined,
                 resolvedLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
                 resolvedLink === "wifi" ? this.wifiMode : undefined
               );
-              return { bytes, boardName: getTimerBoardSpec(explicitBoard).name };
+              return { bytes, label };
             },
-            label,
             onProgress,
             this.keepFingerprint
           );
+          if (outcome.kind === "poe_bridge") {
+            this.poeBoardSelection = outcome.detectedPoe.poeBoard;
+            if (outcome.detectedPoe.poeBoard === "s3_eth_poe_bridge") {
+              this.s3PoeDetected = true;
+            }
+            this.flashedNodes.add("poe_bridge");
+            this.flashedNodes.add(`dev:poe:bridge:${outcome.detectedPoe.poeBoard}`);
+            const verifiedBridge = outcome.verified;
+            const isS3Bridge =
+              outcome.detectedPoe.poeBoard === "s3_eth_poe_bridge" ||
+              Boolean(verifiedBridge?.board && /S3/i.test(verifiedBridge.board));
+            const ipPart = verifiedBridge?.ip && verifiedBridge.ip !== "0.0.0.0" ? ` · IP ${verifiedBridge.ip}:5480` : "";
+            const usbPart = verifiedBridge?.usbConnected
+              ? isS3Bridge
+                ? " · UART Hub attached"
+                : ` · USB-A attached (${verifiedBridge.usbVid}:${verifiedBridge.usbPid})`
+              : "";
+            this.lastSuccessMsg = verifiedBridge
+              ? `Auto-detected ${outcome.detectedPoe.boardName} · PoE Bridge flashed (${verifiedBridge.board} · ${verifiedBridge.fw}${ipPart}${usbPart}). Connect over Ethernet on Network → SlapRF (Network).`
+              : `Auto-detected ${outcome.detectedPoe.boardName} · PoE Bridge flashed. Connect your Hub and PoE Ethernet cable, then connect on Network → SlapRF (Network).`;
+            return;
+          }
+          autoDetectedLabel = outcome.detectedPoe.boardName;
+          written = outcome.result;
+        } else {
+          const effectiveBoardSel: BoardSelection =
+            this.deviceKind === "poe_timer" ? "waveshare_p4_nano_wifi6_db" : this.boardSelection;
+          if (effectiveBoardSel === "auto") {
+            written = await flashXiaoC5WithEsptool(
+              flashedPort,
+              async (detected) => {
+                const targetBoard = detected.board;
+                if (this.deviceKind === "timer" && targetBoard === "waveshare_p4_nano_wifi6_db") {
+                  throw new Error(
+                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
+                  );
+                }
+                autoDetectedLabel = detected.boardName;
+                const targetSpec = getTimerBoardSpec(targetBoard);
+                if (this.role === "hub" && this.hubLink === "network" && !targetSpec.supportsNetwork) {
+                  throw new Error(
+                    `${detected.boardName} does not have an onboard Ethernet / PoE port. Choose USB, Bluetooth, or Wi-Fi in Step 3, or connect a Waveshare ESP32-P4-NANO-WIFI6-DB.`
+                  );
+                }
+                if (this.role === "hub" && this.hubLink === "wifi" && !targetSpec.wifiImageName) {
+                  throw new Error(
+                    `Wi-Fi firmware is not available for ${detected.boardName} in this build.`
+                  );
+                }
+                const targetBleOk = this.bleImageAvailableForBoard(targetBoard);
+                const targetWifiOk = this.wifiImageAvailableForBoard(targetBoard);
+                const targetLink: HubLink =
+                  this.role === "hub" && this.hubLink === "network" && Boolean(targetSpec.supportsNetwork)
+                    ? "network"
+                    : this.role === "hub" && this.hubLink === "wifi" && targetWifiOk === true
+                      ? "wifi"
+                      : this.role === "hub" && this.hubLink === "ble" && targetBleOk === true
+                        ? "ble"
+                        : "usb";
+                resolvedLink = targetLink;
+                let targetAnt: AntennaMode = "ceramic";
+                if (targetSpec.hasAntennaSwitch) {
+                  onProgress({
+                    stage: "bootloader",
+                    percent: 13,
+                    detail: `Detected ${detected.boardName} · waiting for antenna choice…`,
+                  });
+                  targetAnt = await this.promptDualAntennaChoice(detected.boardName);
+                  this.antennaMode = targetAnt;
+                  storeAntennaMode(targetAnt);
+                }
+                const { bytes } = await this.api.fetchFirmwareImage(
+                  this.role,
+                  cleanLabel,
+                  undefined,
+                  targetLink,
+                  targetBoard,
+                  targetAnt,
+                  targetLink === "wifi" ? this.wifiPass || undefined : undefined,
+                  targetLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+                  targetLink === "wifi" ? this.wifiMode : undefined
+                );
+                return { bytes, boardName: detected.boardName };
+              },
+              label,
+              onProgress,
+              this.keepFingerprint,
+              true
+            );
+          } else {
+            const explicitBoard = effectiveBoardSel;
+            written = await flashXiaoC5WithEsptool(
+              flashedPort,
+              async (detected) => {
+                if (explicitBoard === "waveshare_p4_nano_wifi6_db" && detected.board !== "waveshare_p4_nano_wifi6_db") {
+                  throw new Error(
+                    `Connected board is ${detected.boardName} (ESP32-C5). Go back to Step 1 and select Gate Timer.`
+                  );
+                }
+                if (explicitBoard !== "waveshare_p4_nano_wifi6_db" && detected.board === "waveshare_p4_nano_wifi6_db") {
+                  throw new Error(
+                    "Connected board is Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5). Go back to Step 1 and select PoE Timer."
+                  );
+                }
+                if (explicitBoard === "waveshare_c5_wifi6_kit" && detected.flashMB > 0 && detected.flashMB < 16) {
+                  throw new Error(
+                    `Connected board has ${detected.flashMB} MB flash (${detected.boardName}), which cannot run Waveshare ESP32-C5-WIFI6-KIT (16 MB) firmware. Select Auto-detect or ${detected.boardName} in Step 3.`
+                  );
+                }
+                resolvedLink = this.effectiveHubLink;
+                const { bytes } = await this.api.fetchFirmwareImage(
+                  this.role,
+                  cleanLabel,
+                  undefined,
+                  resolvedLink,
+                  explicitBoard,
+                  this.effectiveAntennaMode,
+                  resolvedLink === "wifi" ? this.wifiPass || undefined : undefined,
+                  resolvedLink === "wifi" ? this.wifiSsid.trim() || undefined : undefined,
+                  resolvedLink === "wifi" ? this.wifiMode : undefined
+                );
+                return { bytes, boardName: getTimerBoardSpec(explicitBoard).name };
+              },
+              label,
+              onProgress,
+              this.keepFingerprint
+            );
+          }
         }
       } else {
         if (!isSimulatedUsbMode()) throw new Error(FLASHER_NEEDS_WEBSERIAL);
@@ -2091,7 +2256,7 @@ export class TimerFlasher extends Component {
     return true;
   }
 
-  private async flashPoeBridge(): Promise<void> {
+  private async flashPoeBridge(expectedChip?: PoeBridgeChip): Promise<void> {
     const useEsptool = flasherUsesWebSerial();
     if (!useEsptool && !isSimulatedUsbMode()) {
       this.errorMsg = FLASHER_NEEDS_WEBSERIAL;
@@ -2122,9 +2287,16 @@ export class TimerFlasher extends Component {
     try {
       if (useEsptool && pendingPortPromise) {
         const port = await pendingPortPromise;
-        const verified = await flashPoeBridgeWithEsptool(port, null, onProgress);
+        const explicitBytes = expectedChip ? (await fetchPoeBridgeFirmwareBin(expectedChip)).bytes : null;
+        const verified = await flashPoeBridgeWithEsptool(port, explicitBytes, onProgress, expectedChip);
         this.flashedNodes.add("poe_bridge");
-        const isS3Bridge = Boolean(verified?.board && /S3/i.test(verified.board));
+        if (this.deviceKind === "poe_timer") {
+          this.flashedNodes.add(`dev:poe:bridge:${expectedChip ?? "auto"}`);
+        }
+        const isS3Bridge = expectedChip === "esp32s3" || Boolean(verified?.board && /S3/i.test(verified.board));
+        if (isS3Bridge) {
+          this.s3PoeDetected = true;
+        }
         const ipPart = verified?.ip && verified.ip !== "0.0.0.0" ? ` · IP ${verified.ip}:5480` : "";
         const usbPart = verified?.usbConnected
           ? isS3Bridge
@@ -2135,8 +2307,11 @@ export class TimerFlasher extends Component {
           ? `PoE Bridge flashed (${verified.board} · ${verified.fw}${ipPart}${usbPart}). Connect over Ethernet on Network → SlapRF (Network).`
           : "PoE Bridge flashed. Connect your Hub and PoE Ethernet cable, then connect on Network → SlapRF (Network).";
       } else {
-        await fetchPoeBridgeFirmwareBin();
+        await fetchPoeBridgeFirmwareBin(expectedChip ?? "esp32p4");
         this.flashedNodes.add("poe_bridge");
+        if (this.deviceKind === "poe_timer") {
+          this.flashedNodes.add(`dev:poe:bridge:${expectedChip ?? "auto"}`);
+        }
         this.lastSuccessMsg = "Simulated PoE Bridge ready on 192.168.1.110:5480.";
       }
     } catch (err) {
@@ -2164,8 +2339,10 @@ export class TimerFlasher extends Component {
       return;
     }
     try {
-      if (this.role === "poe_bridge") {
-        const { bytes, filename } = await fetchPoeBridgeFirmwareBin();
+      if (this.role === "poe_bridge" || this.isPoeBridgeBoardSelected) {
+        const chip: PoeBridgeChip =
+          this.deviceKind === "poe_timer" && this.poeBoardSelection === "s3_eth_poe_bridge" ? "esp32s3" : "esp32p4";
+        const { bytes, filename } = await fetchPoeBridgeFirmwareBin(chip);
         downloadBinaryFile(filename, "application/octet-stream", bytes);
         return;
       }
@@ -2835,7 +3012,7 @@ export class TimerFlasher extends Component {
       </svg>`;
   }
 
-  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ P4 ] ──PoE──▶ Laptop. */
+  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ P4 [C5] ] ──PoE──▶ Laptop. */
   private renderPictorialDevicePoeTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -2844,22 +3021,24 @@ export class TimerFlasher extends Component {
             <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
           </marker>
         </defs>
-        <line x1="52" y1="14" x2="112" y2="30" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="52" y1="34" x2="112" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="52" y1="54" x2="112" y2="38" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="168" y1="34" x2="212" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
-        <text x="190" y="25" text-anchor="middle" class="flasher-pic-link-label">PoE</text>
+        <line x1="48" y1="14" x2="91" y2="29" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="48" y1="34" x2="91" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="48" y1="54" x2="91" y2="39" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="175" y1="34" x2="213" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
+        <text x="194" y="25" text-anchor="middle" class="flasher-pic-link-label">PoE</text>
 
-        <g transform="translate(40, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(40, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(40, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(36, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(36, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(36, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
 
-        <g transform="translate(140, 34)">
-          <rect x="-24" y="-19" width="48" height="38" rx="8" class="flasher-pic-node is-hub-node is-host-node" />
-          <text y="3.8" text-anchor="middle" class="flasher-pic-node-title is-host-title">P4</text>
+        <g transform="translate(133, 34)">
+          <rect x="-36" y="-21" width="72" height="42" rx="8" class="flasher-pic-node is-hub-node is-host-node" />
+          <text x="-16" y="3.8" text-anchor="middle" class="flasher-pic-node-title is-host-title">P4</text>
+          <rect x="4" y="-12" width="25" height="24" rx="4.5" class="flasher-pic-subchip" />
+          <text x="16.5" y="3.4" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
         </g>
 
-        <g transform="translate(238, 34)">
+        <g transform="translate(240, 34)">
           <rect x="-22" y="-20" width="44" height="40" rx="8" class="flasher-pic-node" />
           <rect x="-11" y="-8" width="22" height="13" rx="1.5" stroke="currentColor" stroke-width="1.5" />
           <path d="M-15 8 H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
@@ -2870,24 +3049,36 @@ export class TimerFlasher extends Component {
   private renderStepIdentity(): string {
     const isHub = this.timerRole === "hub";
     const isPoeTimer = this.deviceKind === "poe_timer";
+    const isPoeBridgeBoard = this.isPoeBridgeBoardSelected;
     const options = this.labelOptionsForRole(this.timerRole);
     const currentLabel = this.normalizeLabelForRole(this.timerLabel, this.timerRole);
     this.timerLabel = currentLabel;
     const c5Boards = TIMER_BOARDS.filter((b) => !b.supportsNetwork);
+    const showS3Option = this.s3PoeDetected || this.poeBoardSelection === "s3_eth_poe_bridge";
+    const poeBoardHelp =
+      this.poeBoardSelection === "auto"
+        ? "Detects your connected PoE board automatically when flashing over USB."
+        : this.poeBoardSelection === "p4_poe_bridge"
+          ? "Bridges a USB-A ESP32-C5 Hub H1 to 100 Mbps PoE Ethernet (:5480)."
+          : this.poeBoardSelection === "s3_eth_poe_bridge"
+            ? "Bridges a 3.3V UART ESP32-C5 Hub H1 to 100 Mbps PoE Ethernet (:5480)."
+            : `All-in-one 100 Mbps Ethernet / PoE timer with onboard ESP32-C5 coprocessor (SlapRF ${LATEST_FIRMWARE_VERSION}).`;
 
     return `
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
           <div class="flasher-wizard-head">
-            <h3 class="flasher-pane-title">${isHub ? "Configure Hub" : "Configure Spoke"}</h3>
+            <h3 class="flasher-pane-title">${isPoeBridgeBoard ? "Configure PoE Bridge" : isHub ? "Configure Hub" : "Configure Spoke"}</h3>
             <span class="note flasher-step-count">Step 3 of 4</span>
           </div>
           <p>${
-            isHub
-              ? isPoeTimer
-                ? "The Hub is always named <strong>H1</strong>. Choose <strong>Ethernet / PoE</strong> for wired PoE operation, or USB, Bluetooth, or Wi-Fi."
-                : "The Hub is always named <strong>H1</strong>. Choose whether this Hub will connect over USB, Bluetooth, or Wi-Fi."
-              : "Pick a timer label (<strong>T1</strong>-<strong>T6</strong>) shown across Track, Network, and Debug."
+            isPoeBridgeBoard
+              ? "Bridges an attached <strong>ESP32-C5</strong> Hub <strong>H1</strong> to wired 100 Mbps PoE Ethernet (<strong>:5480</strong>)."
+              : isHub
+                ? isPoeTimer
+                  ? "The Hub is always named <strong>H1</strong>. Choose <strong>Ethernet / PoE</strong> for wired PoE operation, or USB, Bluetooth, or Wi-Fi."
+                  : "The Hub is always named <strong>H1</strong>. Choose whether this Hub will connect over USB, Bluetooth, or Wi-Fi."
+                : "Pick a timer label (<strong>T1</strong>-<strong>T6</strong>) shown across Track, Network, and Debug."
           }</p>
         </div>
 
@@ -2895,26 +3086,32 @@ export class TimerFlasher extends Component {
           <div class="flasher-field">
             <label class="flasher-field-label">Timer name</label>
             ${
-              isHub
+              isPoeBridgeBoard
                 ? `<div class="input input-readonly mono" aria-label="Timer name" aria-readonly="true">
-                    <span>H1</span>
-                    <span class="badge">Fixed</span>
+                    <span>PoE Bridge</span>
+                    <span class="badge">Bridge</span>
                   </div>
-                  <span class="flasher-field-help">Read-only · The track Hub is always H1.</span>`
-                : `<select
-                    class="input mono"
-                    data-timer-label="1"
-                    aria-label="Timer name"
-                    ${this.busy ? "disabled" : ""}
-                  >
-                    ${options
-                      .map(
-                        (opt) =>
-                          `<option value="${esc(opt)}" ${opt === currentLabel ? "selected" : ""}>${esc(opt)}</option>`
-                      )
-                      .join("")}
-                  </select>
-                  <span class="flasher-field-help">Pick T1-T6 for each Spoke timer on your track.</span>`
+                  <span class="flasher-field-help">Read-only · Bridges Hub H1 to PoE Ethernet (:5480).</span>`
+                : isHub
+                  ? `<div class="input input-readonly mono" aria-label="Timer name" aria-readonly="true">
+                      <span>H1</span>
+                      <span class="badge">Fixed</span>
+                    </div>
+                    <span class="flasher-field-help">Read-only · The track Hub is always H1.</span>`
+                  : `<select
+                      class="input mono"
+                      data-timer-label="1"
+                      aria-label="Timer name"
+                      ${this.busy ? "disabled" : ""}
+                    >
+                      ${options
+                        .map(
+                          (opt) =>
+                            `<option value="${esc(opt)}" ${opt === currentLabel ? "selected" : ""}>${esc(opt)}</option>`
+                        )
+                        .join("")}
+                    </select>
+                    <span class="flasher-field-help">Pick T1-T6 for each Spoke timer on your track.</span>`
             }
           </div>
 
@@ -2922,11 +3119,38 @@ export class TimerFlasher extends Component {
             <label class="flasher-field-label">${isPoeTimer ? "PoE Board" : "C5 Board"}</label>
             ${
               isPoeTimer
-                ? `<div class="input input-readonly" data-poe-board-readonly="1" aria-label="PoE Board" aria-readonly="true">
-                    <span>Waveshare ESP32-P4-NANO-WIFI6-DB</span>
-                    <span class="badge">ESP32-P4 + C5</span>
+                ? `<div class="flasher-board-row">
+                    <select
+                      class="input"
+                      data-poe-board="1"
+                      aria-label="PoE Board"
+                      ${this.busy || this.detectingBoard ? "disabled" : ""}
+                    >
+                      <option value="auto" ${this.poeBoardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
+                      <option value="waveshare_p4_nano_wifi6_db" ${this.poeBoardSelection === "waveshare_p4_nano_wifi6_db" ? "selected" : ""}>Waveshare ESP32-P4-NANO-WIFI6-DB · SlapRF ${LATEST_FIRMWARE_VERSION}</option>
+                      <option value="p4_poe_bridge" ${this.poeBoardSelection === "p4_poe_bridge" ? "selected" : ""}>Waveshare ESP32-P4-WIFI6-POE-ETH · SlapRF ${LATEST_FIRMWARE_VERSION}</option>
+                      ${
+                        showS3Option
+                          ? `<option value="s3_eth_poe_bridge" ${this.poeBoardSelection === "s3_eth_poe_bridge" ? "selected" : ""}>Waveshare ESP32-S3-ETH · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
+                          : ""
+                      }
+                    </select>
+                    ${
+                      flasherUsesWebSerial() || isSimulatedUsbMode()
+                        ? `<button
+                            type="button"
+                            class="btn flasher-detect-btn"
+                            data-detect-board="1"
+                            ${this.busy || this.detectingBoard ? "disabled" : ""}
+                            title="Detect connected PoE board over USB now"
+                          >
+                            ${this.detectingBoard ? icons.spinner(14) : icons.target(14)}
+                            <span>${this.detectingBoard ? "Detecting…" : "Detect"}</span>
+                          </button>`
+                        : ""
+                    }
                   </div>
-                  <span class="flasher-field-help">Built-in 100 Mbps Ethernet / PoE + onboard ESP32-C5 coprocessor (SlapRF ${LATEST_FIRMWARE_VERSION}).</span>`
+                  <span class="flasher-field-help">${esc(poeBoardHelp)}</span>`
                 : `<div class="flasher-board-row">
                     <select
                       class="input"
@@ -2974,8 +3198,8 @@ export class TimerFlasher extends Component {
           </div>
         </div>
 
-        ${isHub ? this.renderHubLinkChoice() : ""}
-        ${isHub && this.effectiveHubLink === "wifi" ? this.renderWifiSettingsSection() : ""}
+        ${isHub && !isPoeBridgeBoard ? this.renderHubLinkChoice() : ""}
+        ${isHub && !isPoeBridgeBoard && this.effectiveHubLink === "wifi" ? this.renderWifiSettingsSection() : ""}
         ${isPoeTimer ? "" : this.renderAntennaChoice()}
 
         <div class="flasher-wizard-nav">
@@ -2992,12 +3216,24 @@ export class TimerFlasher extends Component {
   }
 
   private renderStepFlash(webSerialOk: boolean): string {
-    const isBridge = this.role === "poe_bridge";
     const isPoeTimer = this.deviceKind === "poe_timer";
-    const bridgeMissing = isBridge && this.poeBridgeImageAvailable === false;
+    const isExplicitS3Bridge = isPoeTimer && this.poeBoardSelection === "s3_eth_poe_bridge";
+    const isExplicitP4Bridge = isPoeTimer && this.poeBoardSelection === "p4_poe_bridge";
+    const isBridge = this.role === "poe_bridge" || isExplicitS3Bridge || isExplicitP4Bridge;
+    const bridgeFirmwareName = isExplicitS3Bridge ? FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME : FIRMWARE_POE_BRIDGE_IMAGE_NAME;
+    const bridgeBoardTitle = isExplicitS3Bridge ? "Waveshare ESP32-S3-ETH" : "Waveshare ESP32-P4-WIFI6-POE-ETH";
+    const bridgeMissing =
+      isBridge &&
+      !isSimulatedUsbMode() &&
+      (isExplicitS3Bridge
+        ? this.s3PoeBridgeImageAvailable === false
+        : isExplicitP4Bridge
+          ? this.p4PoeBridgeImageAvailable === false
+          : this.poeBridgeImageAvailable === false);
     const isHub = this.role === "hub";
     const isAndroid = isAndroidHostApp();
-    const isAutoBoard = !isBridge && !isPoeTimer && this.boardSelection === "auto";
+    const isAutoBoard =
+      !isBridge && ((isPoeTimer && this.poeBoardSelection === "auto") || (!isPoeTimer && this.boardSelection === "auto"));
     const boardSpec = this.selectedBoardSpec;
     const cleanLabel = isBridge ? "PoE Bridge" : this.timerLabel.trim() || (isHub ? "H1" : this.suggestSpokeLabel());
     const bleHub = isHub && this.effectiveHubLink === "ble";
@@ -3024,7 +3260,9 @@ export class TimerFlasher extends Component {
             : !wifiHub && this.wavesharePicoUsbImageAvailable === false)));
     const imageMissing = bridgeMissing || boardMissing;
     const baseLinkSummary = isBridge
-      ? "USB-A ↔ PoE Ethernet (:5480)"
+      ? isExplicitS3Bridge
+        ? "UART ↔ PoE Ethernet (:5480)"
+        : "USB-A ↔ PoE Ethernet (:5480)"
       : isHub
         ? netHub
           ? "Ethernet / PoE (:5480)"
@@ -3049,7 +3287,7 @@ export class TimerFlasher extends Component {
       : this.lastSuccessMsg
         ? `✓ ${this.lastSuccessMsg}`
         : bridgeMissing
-          ? "PoE Bridge firmware image (slaprf-p4-poe-bridge.bin) is not included in this build."
+          ? `PoE Bridge firmware image (${bridgeFirmwareName}) is not included in this build.`
           : boardMissing
             ? `${boardSpec.name} firmware image (${this.selectedImageName}) is not included in this build.`
             : isAutoBoard
@@ -3065,9 +3303,9 @@ export class TimerFlasher extends Component {
           </div>
           <p>${
             isBridge
-              ? `Plug your <strong>Waveshare ESP32-P4-WIFI6-POE-ETH</strong> USB-C port into this computer and click <strong>Flash PoE Bridge to USB</strong>.`
+              ? `Plug your <strong>${esc(bridgeBoardTitle)}</strong> USB-C port into this computer and click <strong>Flash PoE Bridge to USB</strong>.`
               : isAutoBoard
-                ? `Plug in your <strong>ESP32-C5</strong> timer board over USB-C and ${hasBrowserWebSerial() || isSimulatedUsbMode() ? "click" : "tap"} <strong>Flash ${esc(cleanLabel)} to USB</strong>. SlapRF detects your board model automatically and verifies it after flashing.`
+                ? `Plug in your <strong>${isPoeTimer ? "PoE Timer" : "ESP32-C5"}</strong> board over USB-C and ${hasBrowserWebSerial() || isSimulatedUsbMode() ? "click" : "tap"} <strong>Flash ${esc(cleanLabel)} to USB</strong>. SlapRF detects your board model automatically and verifies it after flashing.`
                 : hasBrowserWebSerial() || isSimulatedUsbMode()
                   ? `Plug in your <strong>${esc(boardSpec.name)}</strong> and click <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
                   : `Plug in your <strong>${esc(boardSpec.name)}</strong> over USB-C and tap <strong>Flash ${esc(cleanLabel)} to USB</strong> to select the target USB board. After flashing, the board is read back once to confirm it works.`
@@ -3081,11 +3319,11 @@ export class TimerFlasher extends Component {
           </div>
           <div class="flasher-summary-cell">
             <span class="flasher-summary-label">Role</span>
-            <span class="flasher-summary-value"><span class="badge ${isHub || isBridge ? "tone-good" : ""}">${isBridge ? "ESP32-P4 · Serial Bridge" : isHub ? "Hub · Slot 1" : "Spoke · Slots 2–7"}</span></span>
+            <span class="flasher-summary-value"><span class="badge ${isHub || isBridge ? "tone-good" : ""}">${isBridge ? (isExplicitS3Bridge ? "ESP32-S3 · UART Bridge" : "ESP32-P4 · Serial Bridge") : isHub ? "Hub · Slot 1" : "Spoke · Slots 2–7"}</span></span>
           </div>
           <div class="flasher-summary-cell">
             <span class="flasher-summary-label">${isBridge ? "Firmware" : "Board"}</span>
-            <span class="flasher-summary-value mono">${isBridge ? esc(FIRMWARE_POE_BRIDGE_IMAGE_NAME) : `${isAutoBoard ? "Auto-detect" : esc(boardSpec.shortName)} · ${LATEST_FIRMWARE_VERSION}`}</span>
+            <span class="flasher-summary-value mono">${isBridge ? esc(bridgeFirmwareName) : `${isAutoBoard ? "Auto-detect" : esc(boardSpec.shortName)} · ${LATEST_FIRMWARE_VERSION}`}</span>
           </div>
           <div class="flasher-summary-cell">
             <span class="flasher-summary-label">Link</span>

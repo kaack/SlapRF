@@ -183,6 +183,19 @@ export const FIRMWARE_S3_POE_BRIDGE_IMAGE_URL = `./firmware/${FIRMWARE_S3_POE_BR
 /** Supported PoE Bridge target chips auto-detected over USB ROM bootloader. */
 export type PoeBridgeChip = "esp32p4" | "esp32s3";
 
+/** Supported PoE hardware boards in the Flasher's PoE Timer workflow. */
+export type PoeBoardId = "waveshare_p4_nano_wifi6_db" | "p4_poe_bridge" | "s3_eth_poe_bridge";
+
+/** User-facing PoE Board dropdown value: `"auto"` probes the connected PoE board over USB. */
+export type PoeBoardSelection = "auto" | PoeBoardId;
+
+export function parsePoeBoardSelection(raw: string | null | undefined): PoeBoardSelection {
+  if (raw === "waveshare_p4_nano_wifi6_db") return "waveshare_p4_nano_wifi6_db";
+  if (raw === "p4_poe_bridge") return "p4_poe_bridge";
+  if (raw === "s3_eth_poe_bridge") return "s3_eth_poe_bridge";
+  return "auto";
+}
+
 /** How a Hub talks to the host: USB cable, wired Ethernet / PoE (`waveshare_p4_nano_wifi6_db`), Bluetooth LE, or 2.4 GHz Wi-Fi. */
 export type HubLink = "usb" | "ble" | "wifi" | "network";
 
@@ -341,6 +354,7 @@ export function setFirmwareBaseDir(dir: string): void {
   bleImageProbe = null;
   wifiImageProbe = null;
   poeBridgeImageProbe = null;
+  p4PoeBridgeImageProbe = null;
   s3PoeBridgeImageProbe = null;
   boardImageProbes.clear();
 }
@@ -381,6 +395,7 @@ export const S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE =
 let bleImageProbe: Promise<boolean> | null = null;
 let wifiImageProbe: Promise<boolean> | null = null;
 let poeBridgeImageProbe: Promise<boolean> | null = null;
+let p4PoeBridgeImageProbe: Promise<boolean> | null = null;
 let s3PoeBridgeImageProbe: Promise<boolean> | null = null;
 const boardImageProbes = new Map<string, Promise<boolean>>();
 
@@ -490,6 +505,23 @@ export function probePoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
   return poeBridgeImageProbe;
 }
 
+/** Resolves true when the ESP32-P4 PoE Bridge image (`slaprf-p4-poe-bridge.bin`) is served next to the app. */
+export function probeP4PoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
+  if (p4PoeBridgeImageProbe && !refresh) return p4PoeBridgeImageProbe;
+  p4PoeBridgeImageProbe = (async () => {
+    try {
+      if (typeof fetch !== "function") return false;
+      const res = await fetch(poeBridgeImageUrlForChip("esp32p4"), { method: "HEAD", cache: "no-cache" });
+      if (!res.ok) return false;
+      const type = (res.headers.get("content-type") || "").toLowerCase();
+      return !type.includes("text/html");
+    } catch {
+      return false;
+    }
+  })();
+  return p4PoeBridgeImageProbe;
+}
+
 /** Resolves true when the ESP32-S3-ETH PoE Bridge image (`slaprf-s3-eth-poe-bridge.bin`) is served next to the app. */
 export function probeS3PoeBridgeFirmwareImage(refresh = false): Promise<boolean> {
   if (s3PoeBridgeImageProbe && !refresh) return s3PoeBridgeImageProbe;
@@ -545,6 +577,7 @@ export function resetWifiFirmwareImageProbe(): void {
 /** Test hook: forget the cached PoE Bridge image probe. */
 export function resetPoeBridgeFirmwareImageProbe(): void {
   poeBridgeImageProbe = null;
+  p4PoeBridgeImageProbe = null;
   s3PoeBridgeImageProbe = null;
 }
 

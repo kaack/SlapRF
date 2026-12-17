@@ -390,6 +390,14 @@
   fill: var(--accent-soft);
 }
 
+.df-modal-body .flasher-pic-subchip {
+  fill: rgba(14, 18, 25, 0.78);
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip {
+  fill: #ffffff;
+}
+
 .df-modal-body .flasher-pictorial-desc {
   font-size: 12.5px;
   line-height: 1.5;

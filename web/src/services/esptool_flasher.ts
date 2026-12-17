@@ -14,6 +14,8 @@ import { ESPLoader, Transport } from "../vendor/esptool-js/esptool.js";
 import { capabilitiesSnapshot, resolveBackendUrl, resolveBackendWsUrl } from "./capabilities";
 import {
   FlashProgress,
+  PoeBoardId,
+  PoeBridgeChip,
   ProgressCallback,
   TimerBoard,
   TimerReadout,
@@ -597,7 +599,9 @@ export async function acquirePoeBridgeSerialPort(): Promise<WebSerialPort> {
     if (isBackendSerialPort(picked)) {
       return new BackendRawWebSerialPort({
         name: picked.portName,
-        product: picked.description || "ESP32-P4 PoE Bridge",
+        product: picked.description || "ESP32-P4 PoE Timer",
+        vid: picked.vid,
+        pid: picked.pid,
         isEspressif: false,
       });
     }
@@ -1113,9 +1117,9 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
 
   if (isP4) {
     const hdr = (probe.flashAppHeaderText || "").toLowerCase();
-    if (hdr.includes("slaprf_p4_poe_bridge") || hdr.includes("p4-poe-bridge")) {
+    if (hdr.includes("slaprf_p4_poe_bridge") || hdr.includes("p4-poe-bridge") || hdr.includes("usb_eth_bridge")) {
       throw new Error(
-        "Detected an ESP32-P4 PoE Bridge on this USB port. Go back to Step 1 and select PoE Bridge instead of Gate Timer."
+        "Detected an ESP32-P4 PoE Bridge on this USB port. Select PoE Timer in Step 1 and choose Auto-detect or Waveshare ESP32-P4-WIFI6-POE-ETH."
       );
     }
     const spec = getTimerBoardSpec("waveshare_p4_nano_wifi6_db");
@@ -1129,14 +1133,17 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
   }
 
   if ((secId !== null && secId !== 23) || (chipUpper && !chipUpper.includes("C5"))) {
+    if (secId === 9 || chipUpper.includes("ESP32-S3")) {
+      throw new Error(
+        "Connected board is an ESP32-S3, not an ESP32-C5 gate timer. To flash a Waveshare ESP32-S3-ETH PoE Bridge, select PoE Timer in Step 1."
+      );
+    }
     const label =
-      secId === 9
-        ? "ESP32-S3"
-        : secId === 13
-          ? "ESP32-C6"
-          : secId === 5
-            ? "ESP32-C3"
-            : chipUpper || `chip ID ${secId}`;
+      secId === 13
+        ? "ESP32-C6"
+        : secId === 5
+          ? "ESP32-C3"
+          : chipUpper || `chip ID ${secId}`;
     throw new Error(`Connected board is an ${label}, not a supported SlapRF gate timer.`);
   }
 
@@ -1791,6 +1798,237 @@ export async function readPoeBridgeStatusOverWebSerial(
   }
 }
 
+export interface PoeHardwareProbe {
+  statusBoard?: string;
+  bridgeBoard?: string;
+  securityChipId: number | null;
+  chipName?: string;
+  flashMB?: number;
+  flashAppHeaderText?: string;
+}
+
+export interface DetectedPoeBoard {
+  poeBoard: PoeBoardId;
+  boardName: string;
+  flashMB: number;
+  source: "status" | "rom_probe";
+  reason: string;
+}
+
+/**
+ * Pure classifier for the Flasher's PoE Timer workflow: distinguishes
+ * `Waveshare ESP32-P4-NANO-WIFI6-DB` (all-in-one PoE Timer),
+ * `Waveshare ESP32-P4-WIFI6-POE-ETH` (`p4_poe_bridge`), and
+ * `Waveshare ESP32-S3-ETH` (`s3_eth_poe_bridge`), while rejecting standalone `ESP32-C5` gate timers.
+ */
+export function classifyPoeBoardFromHardwareProbe(probe: PoeHardwareProbe): DetectedPoeBoard {
+  if (probe.statusBoard === "waveshare_p4_nano_wifi6_db") {
+    return {
+      poeBoard: "waveshare_p4_nano_wifi6_db",
+      boardName: "Waveshare ESP32-P4-NANO-WIFI6-DB",
+      flashMB: probe.flashMB || 16,
+      source: "status",
+      reason: "Existing SlapRF firmware status",
+    };
+  }
+  if (probe.statusBoard && KNOWN_STATUS_BOARDS.has(probe.statusBoard)) {
+    const spec = getTimerBoardSpec(probe.statusBoard as TimerBoard);
+    throw new Error(
+      `Connected board is ${spec.name} (ESP32-C5). Go back to Step 1 and select Gate Timer.`
+    );
+  }
+  if (probe.bridgeBoard) {
+    if (/waveshare_p4_nano_wifi6_db|p4_nano/i.test(probe.bridgeBoard)) {
+      return {
+        poeBoard: "waveshare_p4_nano_wifi6_db",
+        boardName: "Waveshare ESP32-P4-NANO-WIFI6-DB",
+        flashMB: probe.flashMB || 16,
+        source: "status",
+        reason: "Existing SlapRF firmware status",
+      };
+    }
+    if (/S3/i.test(probe.bridgeBoard)) {
+      return {
+        poeBoard: "s3_eth_poe_bridge",
+        boardName: "Waveshare ESP32-S3-ETH",
+        flashMB: probe.flashMB || 4,
+        source: "status",
+        reason: "Existing PoE Bridge status",
+      };
+    }
+    return {
+      poeBoard: "p4_poe_bridge",
+      boardName: "Waveshare ESP32-P4-WIFI6-POE-ETH",
+      flashMB: probe.flashMB || 16,
+      source: "status",
+      reason: "Existing PoE Bridge status",
+    };
+  }
+
+  const secId = probe.securityChipId ?? null;
+  const chipUpper = (probe.chipName || "").toUpperCase();
+  const isP4 = secId === 18 || chipUpper.includes("ESP32-P4");
+  const isS3 = secId === 9 || chipUpper.includes("ESP32-S3");
+  const isC5 = (secId === 23 || chipUpper.includes("C5")) && !isP4;
+
+  if (isC5) {
+    throw new Error(
+      "Connected board is an ESP32-C5 Gate Timer. Go back to Step 1 and select Gate Timer."
+    );
+  }
+  if (isS3) {
+    return {
+      poeBoard: "s3_eth_poe_bridge",
+      boardName: "Waveshare ESP32-S3-ETH",
+      flashMB: probe.flashMB || 4,
+      source: "rom_probe",
+      reason: "ESP32-S3 ROM signature",
+    };
+  }
+  if (isP4) {
+    const hdr = (probe.flashAppHeaderText || "").toLowerCase();
+    if (
+      hdr.includes("slaprf_p4_poe_bridge") ||
+      hdr.includes("p4-poe-bridge") ||
+      hdr.includes("usb_eth_bridge") ||
+      hdr.includes("poe-eth") ||
+      hdr.includes("poe_eth")
+    ) {
+      return {
+        poeBoard: "p4_poe_bridge",
+        boardName: "Waveshare ESP32-P4-WIFI6-POE-ETH",
+        flashMB: probe.flashMB || 16,
+        source: "rom_probe",
+        reason: "Flash app header signature",
+      };
+    }
+    return {
+      poeBoard: "waveshare_p4_nano_wifi6_db",
+      boardName: "Waveshare ESP32-P4-NANO-WIFI6-DB",
+      flashMB: probe.flashMB || 16,
+      source: "rom_probe",
+      reason: hdr.includes("slaprf_p4nano") ? "Flash app header signature" : "ESP32-P4 + onboard ESP32-C5",
+    };
+  }
+
+  const label =
+    secId === 13
+      ? "ESP32-C6"
+      : secId === 5
+        ? "ESP32-C3"
+        : chipUpper || `chip ID ${secId}`;
+  throw new Error(`Connected board is ${label}, not a supported PoE Timer or PoE Bridge.`);
+}
+
+async function probePoeBoardInSession(
+  session: Session,
+  preBoot?: { statusBoard?: string; bridgeBoard?: string }
+): Promise<DetectedPoeBoard> {
+  const rawLoader = session.loader as unknown as {
+    IS_STUB?: boolean;
+    chip?: { CHIP_NAME?: string };
+    getSecurityInfo?: (cache?: boolean) => Promise<{ chipId: number | null } | null>;
+    readFlashId?: () => Promise<number>;
+    detectFlashSize?: () => Promise<string | undefined>;
+    readFlash?: (addr: number, size: number) => Promise<Uint8Array>;
+  };
+
+  const sec = await rawLoader.getSecurityInfo?.().catch(() => null);
+  const chipName = rawLoader.chip?.CHIP_NAME ?? "";
+
+  let flashMB = 0;
+  const rawFlashId = await rawLoader.readFlashId?.().catch(() => 0);
+  if (typeof rawFlashId === "number" && rawFlashId > 0 && rawFlashId !== 0xffffff) {
+    const capExp = (rawFlashId >>> 16) & 0xff;
+    if (capExp >= 0x14 && capExp <= 0x1a) {
+      flashMB = (1 << capExp) / (1024 * 1024);
+    }
+  }
+  if (!flashMB) {
+    const sizeStr = (await rawLoader.detectFlashSize?.().catch(() => undefined)) || "";
+    const sizeMatch = sizeStr.match(/^(\d+)\s*MB$/i);
+    if (sizeMatch) flashMB = Number.parseInt(sizeMatch[1], 10);
+  }
+
+  let flashAppHeaderText: string | undefined;
+  const isP4 = sec?.chipId === 18 || /P4/i.test(chipName);
+  if (isP4 && !preBoot?.statusBoard && !preBoot?.bridgeBoard && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
+    const chunks: string[] = [];
+    for (const offset of [0x10000, 0x20000, 0x110000]) {
+      const head = await rawLoader.readFlash(offset, 512).catch(() => null);
+      if (head && head.length > 32 && head[0] === ESP_IMAGE_MAGIC) {
+        chunks.push(new TextDecoder("latin1").decode(head));
+      }
+    }
+    if (chunks.length > 0) {
+      flashAppHeaderText = chunks.join("\n");
+    }
+  }
+
+  return classifyPoeBoardFromHardwareProbe({
+    statusBoard: preBoot?.statusBoard,
+    bridgeBoard: preBoot?.bridgeBoard,
+    securityChipId: sec?.chipId ?? null,
+    chipName,
+    flashMB,
+    flashAppHeaderText,
+  });
+}
+
+/**
+ * One-shot PoE board auto-detection from Step 3 (`Detect`) in `PoE Timer` mode:
+ * checks running `P4-NANO` (`921600` baud) or `PoE Bridge` (`115200` baud) status first without resetting,
+ * and otherwise probes the ROM bootloader (`ESP32-P4` vs `ESP32-S3` + flash app signatures).
+ */
+export async function detectPoeBoardWithWebSerial(preAcquiredPort?: Promise<WebSerialPort>): Promise<DetectedPoeBoard> {
+  const port = await (preAcquiredPort ?? acquirePoeBridgeSerialPort());
+  const hold = await pauseServerConnection();
+  const abort = new AbortController();
+  let session: Session | null = null;
+  try {
+    const existingTimer = await readIdentityOverWebSerial(port, 750).catch(() => null);
+    const existingStatusBoard =
+      existingTimer?.status?.board && KNOWN_STATUS_BOARDS.has(existingTimer.status.board)
+        ? existingTimer.status.board
+        : existingTimer?.status && !existingTimer.status.board
+          ? "xiao_c5"
+          : undefined;
+    if (existingStatusBoard) {
+      return classifyPoeBoardFromHardwareProbe({
+        statusBoard: existingStatusBoard,
+        securityChipId: existingStatusBoard === "waveshare_p4_nano_wifi6_db" ? 18 : 23,
+        chipName: existingStatusBoard === "waveshare_p4_nano_wifi6_db" ? "ESP32-P4" : "ESP32-C5",
+        flashMB: existingTimer?.status?.chip?.flashMB,
+      });
+    }
+
+    const existingBridge = await readPoeBridgeStatusOverWebSerial(port, 750).catch(() => null);
+    if (existingBridge) {
+      const isS3 = /S3/i.test(existingBridge.board);
+      return classifyPoeBoardFromHardwareProbe({
+        bridgeBoard: existingBridge.board,
+        securityChipId: isS3 ? 9 : 18,
+        chipName: isS3 ? "ESP32-S3" : "ESP32-P4",
+      });
+    }
+
+    session = await openSession(port, () => undefined, abort.signal);
+    const detected = await probePoeBoardInSession(session);
+    await session.transport.disconnect().catch(() => undefined);
+    session = null;
+    await sleep(120);
+    await rebootIntoApp(port);
+    return detected;
+  } catch (err) {
+    throw friendlyError(err);
+  } finally {
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+    }
+    void resumeServerConnection(hold);
+  }
+}
+
 /**
  * Flashes the merged PoE Bridge image at offset 0x0 and verifies boot, automatically selecting
  * `slaprf-p4-poe-bridge.bin` for `ESP32-P4` or `slaprf-s3-eth-poe-bridge.bin` for `ESP32-S3`.
@@ -1798,7 +2036,8 @@ export async function readPoeBridgeStatusOverWebSerial(
 export async function flashPoeBridgeWithEsptool(
   port: WebSerialPort,
   imageBytes: Uint8Array | null | undefined,
-  onProgress: ProgressCallback
+  onProgress: ProgressCallback,
+  expectedChip?: PoeBridgeChip
 ): Promise<PoeBridgeReadout | null> {
   const emit = (stage: FlashProgress["stage"], percent: number, detail: string) =>
     onProgress({ stage, percent, detail } as FlashProgress);
@@ -1846,13 +2085,31 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select Gate Timer instead of PoE Bridge."
+        "Detected an ESP32-C5 Gate Timer on this USB port. Go back to Step 1 and select Gate Timer."
       );
     }
     const isS3 = sec?.chipId === 9 || /S3/i.test(chipName);
     const isP4 = sec?.chipId === 18 || /P4/i.test(chipName);
     if (!isS3 && !isP4 && (sec?.chipId != null || chipName)) {
       throw new Error(`Connected board is ${chipName || `chip ID ${sec?.chipId}`}, not a supported PoE Bridge.`);
+    }
+    if (expectedChip === "esp32p4" && isS3) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+      throw new Error(
+        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Select Auto-detect in PoE Board."
+      );
+    }
+    if (expectedChip === "esp32s3" && isP4) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+      throw new Error(
+        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Select Auto-detect in PoE Board."
+      );
     }
     if (isP4 && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
       const head20 = await rawLoader.readFlash(0x20000, 512).catch(() => null);
@@ -1864,7 +2121,7 @@ export async function flashPoeBridgeWithEsptool(
           await sleep(120);
           await rebootIntoApp(port).catch(() => undefined);
           throw new Error(
-            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB Gate Timer on this USB port. Go back to Step 1 and select Gate Timer instead of PoE Bridge."
+            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB PoE Timer on this USB port. Select Auto-detect or Waveshare ESP32-P4-NANO-WIFI6-DB in PoE Board."
           );
         }
       }
@@ -1872,7 +2129,7 @@ export async function flashPoeBridgeWithEsptool(
 
     const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
     let resolvedBytes = imageBytes ?? null;
-    if (isS3 || !resolvedBytes) {
+    if ((isS3 && expectedChip !== "esp32s3") || !resolvedBytes) {
       emit("reading", 13, `Loading ${targetLabel} firmware…`);
       const fetched = await fetchPoeBridgeFirmwareBin(isS3 ? "esp32s3" : "esp32p4");
       resolvedBytes = fetched.bytes;
@@ -1944,6 +2201,269 @@ export async function flashPoeBridgeWithEsptool(
         : `${targetLabel} firmware flashed.`
     );
     return verified;
+  } catch (err) {
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+      session = null;
+      await sleep(120);
+      await rebootIntoApp(port).catch(() => undefined);
+    }
+    if (abort.signal.aborted || (err instanceof Error && /^Cancelled\.?$/i.test(err.message))) {
+      throw new Error("Cancelled.");
+    }
+    throw friendlyError(err);
+  } finally {
+    unregister();
+    if (session) {
+      await session.transport.disconnect().catch(() => undefined);
+    }
+    void resumeServerConnection(hold);
+  }
+}
+
+export type AutoPoeFlashOutcome =
+  | { kind: "timer"; detectedPoe: DetectedPoeBoard; result: FlashResult }
+  | { kind: "poe_bridge"; detectedPoe: DetectedPoeBoard; verified: PoeBridgeReadout | null };
+
+/**
+ * Single-session auto-detect & flash for `PoE Timer` (`PoE Board = Auto-detect`):
+ * - If `Waveshare ESP32-P4-NANO-WIFI6-DB` is connected, flashes the stamped `P4 + C5` timer image
+ *   and waits for onboard `ESP32-C5` coprocessor sync.
+ * - If `Waveshare ESP32-P4-WIFI6-POE-ETH` or `Waveshare ESP32-S3-ETH` is connected, automatically
+ *   flashes the matching PoE Bridge firmware (`slaprf-p4-poe-bridge.bin` or `slaprf-s3-eth-poe-bridge.bin`).
+ */
+export async function flashAutoPoeDeviceWithEsptool(
+  port: WebSerialPort,
+  buildTimerImage: (existing: TimerReadout | null) => Promise<{ bytes: Uint8Array; label: string }>,
+  onProgress: ProgressCallback,
+  keepFingerprint: boolean
+): Promise<AutoPoeFlashOutcome> {
+  const emit = (stage: FlashProgress["stage"], percent: number, detail: string) =>
+    onProgress({ stage, percent, detail } as FlashProgress);
+
+  emit("connecting", 2, "Preparing USB serial port…");
+  const hold = await pauseServerConnection();
+
+  const abort = new AbortController();
+  let session: Session | null = null;
+  const unregister = registerFlashCanceler(() => {
+    abort.abort();
+    if (session) void session.transport.disconnect().catch(() => undefined);
+  });
+
+  try {
+    emit("reading", 4, "Checking connected PoE board…");
+    const existingTimer = await readIdentityOverWebSerial(port, 750).catch(() => null);
+    const existingStatusBoard =
+      existingTimer?.status?.board && KNOWN_STATUS_BOARDS.has(existingTimer.status.board)
+        ? existingTimer.status.board
+        : existingTimer?.status && !existingTimer.status.board
+          ? "xiao_c5"
+          : undefined;
+    const existingBridge = !existingStatusBoard
+      ? await readPoeBridgeStatusOverWebSerial(port, 600).catch(() => null)
+      : null;
+    if (abort.signal.aborted) throw new Error("Cancelled.");
+
+    emit("bootloader", 6, "Connecting to ROM bootloader…");
+    session = await openSession(
+      port,
+      (line) => {
+        if (line.startsWith("__retry__")) {
+          emit("connecting", 6, `Board not responding. Retrying (attempt ${line.slice(9)} of 3)…`);
+        } else if (/Chip is/i.test(line)) {
+          emit("bootloader", 8, line.trim());
+        } else if (/Uploading stub/i.test(line)) {
+          emit("bootloader", 10, "Uploading flasher stub…");
+        } else if (/Stub running/i.test(line)) {
+          emit("bootloader", 12, "Flasher stub running…");
+        }
+      },
+      abort.signal
+    );
+    if (abort.signal.aborted) throw new Error("Cancelled.");
+
+    const detectedPoe = await probePoeBoardInSession(session, {
+      statusBoard: existingStatusBoard,
+      bridgeBoard: existingBridge?.board,
+    });
+
+    if (detectedPoe.poeBoard === "p4_poe_bridge" || detectedPoe.poeBoard === "s3_eth_poe_bridge") {
+      const isS3 = detectedPoe.poeBoard === "s3_eth_poe_bridge";
+      const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
+      emit("reading", 13, `Auto-detected ${detectedPoe.boardName} · loading ${targetLabel} firmware…`);
+      const fetched = await fetchPoeBridgeFirmwareBin(isS3 ? "esp32s3" : "esp32p4");
+      const region = { data: fetched.bytes, address: 0 };
+      const kbTotal = Math.round(region.data.length / 1024);
+      emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
+      let sawProgress = false;
+      let erasePct = 14;
+      const eraseTicker = window.setInterval(() => {
+        if (!sawProgress && erasePct < 17) {
+          erasePct++;
+          emit("erasing", erasePct, `Erasing ${kbTotal} KB of SPI flash…`);
+        }
+      }, 400);
+      try {
+        await session.loader.writeFlash({
+          fileArray: [region],
+          flashMode: "keep",
+          flashFreq: "keep",
+          flashSize: "keep",
+          eraseAll: false,
+          compress: true,
+          reportProgress: (_idx, written, total) => {
+            sawProgress = true;
+            const frac = total > 0 ? Math.min(1, written / total) : 0;
+            const pct = Math.min(94, Math.round(18 + frac * 76));
+            emit("writing", pct, `Writing ${targetLabel} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
+          },
+        });
+      } finally {
+        window.clearInterval(eraseTicker);
+      }
+
+      emit("rebooting", 95, `Rebooting ${targetLabel}…`);
+      const isNativeUsbJtag = port.getInfo().usbVendorId === ESPRESSIF_USB_VID;
+      if (isS3 && isNativeUsbJtag) {
+        await session.transport.disconnect().catch(() => undefined);
+        session = null;
+        await sleep(200);
+        await rebootIntoApp(port).catch(() => undefined);
+      } else {
+        await session.loader.after("hard_reset").catch(() => undefined);
+        await session.transport.disconnect().catch(() => undefined);
+        session = null;
+        await sleep(250);
+        try {
+          await port.open({ baudRate: 115200, bufferSize: 16384 });
+          await setLines(port, false, true);
+          await sleep(90);
+          await setLines(port, false, false);
+          await sleep(120);
+          await port.close().catch(() => undefined);
+        } catch {
+          // ignore if port already closed
+        }
+      }
+
+      emit("rebooting", 97, `Verifying ${targetLabel} over USB…`);
+      await sleep(1400);
+      const verified = await readPoeBridgeStatusOverWebSerial(port, 2000).catch(() => null);
+      emit(
+        "done",
+        100,
+        verified
+          ? `PoE Bridge (${verified.board} · ${verified.fw}) flashed and verified.`
+          : `${targetLabel} firmware flashed.`
+      );
+      return { kind: "poe_bridge", detectedPoe, verified };
+    }
+
+    // `waveshare_p4_nano_wifi6_db` all-in-one PoE Timer
+    emit("bootloader", 13, `Auto-detected ${detectedPoe.boardName} (${detectedPoe.reason}) · preparing image…`);
+    const built = await buildTimerImage(existingTimer);
+    let image = built.bytes;
+    let fingerprintKept = false;
+    if (keepFingerprint) {
+      const fp = (existingTimer?.fingerprint || "").toUpperCase();
+      if (fp && fp !== "00000000" && fp !== "00000001") {
+        image = await withFingerprint(image, fp);
+        fingerprintKept = true;
+      }
+    }
+
+    const region = flashRegion(image);
+    const kbTotal = Math.round(region.data.length / 1024);
+    emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
+    let sawProgress = false;
+    let erasePct = 14;
+    const eraseTicker = window.setInterval(() => {
+      if (!sawProgress && erasePct < 17) {
+        erasePct++;
+        emit("erasing", erasePct, `Erasing ${kbTotal} KB of SPI flash…`);
+      }
+    }, 400);
+    try {
+      await session.loader.writeFlash({
+        fileArray: [region],
+        flashMode: "keep",
+        flashFreq: "keep",
+        flashSize: "keep",
+        eraseAll: false,
+        compress: true,
+        reportProgress: (_idx, written, total) => {
+          sawProgress = true;
+          const frac = total > 0 ? Math.min(1, written / total) : 0;
+          const pct = Math.min(94, Math.round(18 + frac * 76));
+          emit("writing", pct, `Writing ${built.label} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
+        },
+      });
+    } finally {
+      window.clearInterval(eraseTicker);
+    }
+
+    emit("rebooting", 95, `Rebooting ${detectedPoe.boardName}…`);
+    await session.transport.disconnect().catch(() => undefined);
+    session = null;
+    await sleep(200);
+    await rebootIntoApp(port);
+
+    const written = parseSlaprfConfigBlock(image);
+    let verified: TimerReadout | null = null;
+    emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${detectedPoe.boardName}…`);
+    await sleep(1600);
+    const syncDeadline = Date.now() + 24000;
+    let syncAttempt = 0;
+    while (Date.now() < syncDeadline && !abort.signal.aborted) {
+      syncAttempt++;
+      const cand = await readIdentityOverWebSerial(port, 1800).catch(() => null);
+      if (cand) {
+        verified = cand;
+        const fpMatches =
+          !written?.fingerprint || cand.fingerprint.toUpperCase() === written.fingerprint.toUpperCase();
+        const roleMatches = !written?.role || cand.role === written.role;
+        const labelMatches = !written?.timerLabel || cand.timerLabel === written.timerLabel;
+        if (fpMatches && roleMatches && labelMatches) {
+          break;
+        }
+      }
+      const pct = Math.min(99, 96 + Math.floor(syncAttempt / 3));
+      emit("rebooting", pct, `Syncing onboard ESP32-C5 coprocessor (${built.label})…`);
+      await sleep(700);
+    }
+    if (verified && written && verified.fingerprint && written.fingerprint) {
+      if (verified.fingerprint.toUpperCase() !== written.fingerprint.toUpperCase()) {
+        throw new Error(
+          `Flash finished, but the board reports fingerprint ${verified.fingerprint} instead of ${written.fingerprint}. Try flashing again.`
+        );
+      }
+    }
+    emit(
+      "done",
+      100,
+      verified ? `${built.label} flashed and verified.` : `${built.label} flashed. The board did not answer the readback yet.`
+    );
+    const detectedBoard: DetectedHardwareBoard = {
+      board: "waveshare_p4_nano_wifi6_db",
+      boardName: detectedPoe.boardName,
+      flashMB: detectedPoe.flashMB,
+      source: detectedPoe.source,
+      reason: detectedPoe.reason,
+    };
+    const base: TimerReadout = written ?? {
+      chip: `${detectedPoe.boardName} (RISC-V 240 MHz)`,
+      role: "spoke",
+      timerLabel: built.label,
+      frequenciesMHz: [],
+      firmwareVersion: "",
+      fingerprint: "",
+    };
+    return {
+      kind: "timer",
+      detectedPoe,
+      result: { ...base, ...(verified ?? {}), fingerprintKept, verified, detectedBoard },
+    };
   } catch (err) {
     if (session) {
       await session.transport.disconnect().catch(() => undefined);
