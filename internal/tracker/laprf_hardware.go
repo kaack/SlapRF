@@ -488,6 +488,20 @@ func (e *Engine) EnsureLapRFTimerRegistered(timerID uint8, label string, voltage
 		return timerID
 	}
 	if timerID < 2 || timerID > maxTimers {
+		// Reuse an existing LapRF timer with the same label (for example "LapRF (192.168.1.9)")
+		// so reconnecting does not allocate a new LAPRF003/LAPRF004 phantom timer every time.
+		trimmedLabel := strings.TrimSpace(label)
+		if trimmedLabel != "" {
+			for id, existing := range e.detected {
+				if id >= 2 && existing != nil && existing.FirmwareVersion == "LapRF" &&
+					strings.EqualFold(strings.TrimSpace(existing.TimerLabel), trimmedLabel) {
+					timerID = id
+					break
+				}
+			}
+		}
+	}
+	if timerID < 2 || timerID > maxTimers {
 		for candidate := uint8(2); candidate <= maxTimers; candidate++ {
 			if _, taken := e.detected[candidate]; !taken {
 				timerID = candidate

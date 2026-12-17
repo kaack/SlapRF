@@ -293,7 +293,7 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 		minLapMs = 1000
 	}
 	sess.client.SyncRFSetup(slots)
-	sess.client.SyncSettings(minLapMs, 200)
+	sess.client.SyncSettings(minLapMs, 100)
 	sess.client.SetArmed(true)
 }
 
@@ -340,6 +340,27 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 			return LapRFDiagSnapshot{}, err
 		}
 		endpoint = addr
+	}
+
+	// Deduplicate by transport + endpoint so clicking Connect twice on the same LapRF IP:port
+	// (or USB port) reuses the existing timerId/session instead of spawning duplicate cards & sockets.
+	m.mu.RLock()
+	var existing *laprfManagedSession
+	for _, s := range m.sessions {
+		if s.target.Transport == transport && strings.EqualFold(s.endpoint, endpoint) {
+			existing = s
+			break
+		}
+	}
+	m.mu.RUnlock()
+	if existing != nil {
+		existing.mu.Lock()
+		alreadyConnected := existing.connected
+		existing.mu.Unlock()
+		if alreadyConnected {
+			return m.snapshotOne(existing), nil
+		}
+		req.TimerID = existing.target.TimerID
 	}
 
 	label := strings.TrimSpace(req.Label)

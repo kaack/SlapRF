@@ -1348,7 +1348,7 @@ func (s *Server) handleLapRFDiscover(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			prefix := fmt.Sprintf("%d.%d.%d", ip[0], ip[1], ip[2])
-			if seenPrefix[prefix] || len(seenPrefix) >= 2 {
+			if seenPrefix[prefix] || len(seenPrefix) >= 4 {
 				continue
 			}
 			seenPrefix[prefix] = true
@@ -1361,27 +1361,36 @@ func (s *Server) handleLapRFDiscover(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	found := ProbeLapRFHosts(r.Context(), candidates, port, 180*time.Millisecond)
+	found := ProbeLapRFHosts(r.Context(), candidates, port, 450*time.Millisecond)
 	writeJSONNoStore(w, http.StatusOK, map[string]any{
 		"devices": found,
 	})
 }
 
 // ProbeLapRFHosts probes candidate hosts in parallel on port and verifies whether they emit a valid
-// 0x5A...0x5B LapRF frame when queried with a RecordTime (0xDA0C) request.
+// 0x5A...0x5B LapRF frame when queried with the ImmersionRC 0xDA0C [0x02, 0x00] RTC_TIME request.
+// Probes are lightly paced (2 ms stagger, concurrency 24) so embedded STM32/LwIP Ethernet stacks
+// like the ImmersionRC LapRF 8-Way do not overflow their small RX ring buffer during a /24 ARP sweep.
 func ProbeLapRFHosts(ctx context.Context, hosts []string, port int, dialTimeout time.Duration) []DiscoveredLapRFDevice {
 	if len(hosts) == 0 {
 		return []DiscoveredLapRFDevice{}
 	}
-	sem := make(chan struct{}, 64)
+	sem := make(chan struct{}, 24)
 	var mu sync.Mutex
 	out := make([]DiscoveredLapRFDevice, 0)
 	var wg sync.WaitGroup
+	probePkt := laprf.BuildTimeSyncRequest()
+	pace := len(hosts) > 16
 
-	probePkt := (&laprf.Packet{Type: laprf.RecordTime}).Encode()
-
-	for _, h := range hosts {
+	for idx, h := range hosts {
 		host := h
+		if pace && idx > 0 {
+			select {
+			case <-ctx.Done():
+				break
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -1399,22 +1408,33 @@ func ProbeLapRFHosts(ctx context.Context, hosts []string, port int, dialTimeout 
 			defer conn.Close()
 
 			verified := false
-			_ = conn.SetDeadline(time.Now().Add(260 * time.Millisecond))
+			// Send the ImmersionRC 0xDA0C [0x02, 0x00] RTC_TIME request so physical LapRF 8-Way
+			// units reply immediately (< 20 ms) without waiting for the 2.0 s idle STATUS heartbeat.
+			_ = conn.SetDeadline(time.Now().Add(800 * time.Millisecond))
 			_, _ = conn.Write(probePkt)
-			buf := make([]byte, 512)
-			n, _ := conn.Read(buf)
-			for i := 0; i < n; i++ {
-				if buf[i] == laprf.ByteSOR {
-					for j := i + 1; j < n; j++ {
-						if buf[j] == laprf.ByteEOR {
-							if _, decErr := laprf.DecodeFrame(buf[i : j+1]); decErr == nil {
-								verified = true
-								break
+			acc := make([]byte, 0, 512)
+			chunk := make([]byte, 512)
+			for !verified && len(acc) < 2048 {
+				n, readErr := conn.Read(chunk)
+				if n > 0 {
+					acc = append(acc, chunk[:n]...)
+					for i := 0; i < len(acc); i++ {
+						if acc[i] == laprf.ByteSOR {
+							for j := i + 1; j < len(acc); j++ {
+								if acc[j] == laprf.ByteEOR {
+									if _, decErr := laprf.DecodeFrame(acc[i : j+1]); decErr == nil {
+										verified = true
+										break
+									}
+								}
 							}
+						}
+						if verified {
+							break
 						}
 					}
 				}
-				if verified {
+				if readErr != nil {
 					break
 				}
 			}
@@ -1480,7 +1500,7 @@ func (s *Server) handleRotorHazardDiscover(w http.ResponseWriter, r *http.Reques
 				continue
 			}
 			prefix := fmt.Sprintf("%d.%d.%d", ip[0], ip[1], ip[2])
-			if seenPrefix[prefix] || len(seenPrefix) >= 2 {
+			if seenPrefix[prefix] || len(seenPrefix) >= 4 {
 				continue
 			}
 			seenPrefix[prefix] = true
@@ -1557,14 +1577,48 @@ func ProbeRotorHazardHosts(ctx context.Context, hosts []string, port int, timeou
 	return out
 }
 
-// LanIPs returns this machine's non-loopback IPv4 addresses.
+func isVirtualBridgeInterface(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	for _, pfx := range []string{"docker", "br-", "virbr", "veth", "cni", "flannel", "podman", "lxcbr"} {
+		if strings.HasPrefix(lower, pfx) {
+			return true
+		}
+	}
+	return false
+}
+
+// LanIPs returns this machine's active, non-loopback IPv4 addresses (excluding down interfaces
+// and local container/VM bridges like docker0 so USB-Ethernet and Wi-Fi adapters are never crowded out).
 func LanIPs() []string {
 	var out []string
-	if addrs, err := net.InterfaceAddrs(); err == nil {
-		for _, a := range addrs {
-			if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && !ipn.IP.IsLinkLocalUnicast() {
-				if v4 := ipn.IP.To4(); v4 != nil {
-					out = append(out, v4.String())
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			if isVirtualBridgeInterface(iface.Name) {
+				continue
+			}
+			addrs, aErr := iface.Addrs()
+			if aErr != nil {
+				continue
+			}
+			for _, a := range addrs {
+				if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && !ipn.IP.IsLinkLocalUnicast() {
+					if v4 := ipn.IP.To4(); v4 != nil {
+						out = append(out, v4.String())
+					}
+				}
+			}
+		}
+	}
+	if len(out) == 0 {
+		if addrs, err := net.InterfaceAddrs(); err == nil {
+			for _, a := range addrs {
+				if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && !ipn.IP.IsLinkLocalUnicast() {
+					if v4 := ipn.IP.To4(); v4 != nil {
+						out = append(out, v4.String())
+					}
 				}
 			}
 		}

@@ -111,6 +111,18 @@ func (c *Client) emitWire(wire []byte) {
 	}
 }
 
+// BuildTimeSyncRequest builds the ImmersionRC LapRF RTC_TIME request frame (0xDA0C with zero-length
+// TLV field [0x02, 0x00]). Physical LapRF 8-Way firmware ignores empty 0xDA0C frames without [0x02, 0x00].
+func BuildTimeSyncRequest() []byte {
+	pkt := &Packet{
+		Type: RecordTime,
+		Fields: []TLVField{
+			{Signature: 0x02, Data: nil},
+		},
+	}
+	return pkt.Encode()
+}
+
 // RequestTimeSync sends a RecordTime (0xDA0C) probe to measure the timer's internal RTC offset.
 func (c *Client) RequestTimeSync() {
 	c.mu.Lock()
@@ -118,8 +130,7 @@ func (c *Client) RequestTimeSync() {
 	c.pendingPingSentUs = nowUs
 	c.mu.Unlock()
 
-	pkt := &Packet{Type: RecordTime}
-	c.emitWire(pkt.Encode())
+	c.emitWire(BuildTimeSyncRequest())
 }
 
 // SyncRFSetup pushes an 8-slot pilot RF configuration (0xDA02) to the LapRF timer.
@@ -162,15 +173,16 @@ func (c *Client) SyncRFSetup(slots [domain.MaxPilotSlots]SlotRFConfig) {
 }
 
 // SyncSettings configures the LapRF timer's minimum lap time and status heartbeat period (0xDA07).
+// Sends each setting in its own 0xDA07 frame to match ImmersionRC's official protocol implementation.
 func (c *Client) SyncSettings(minLapMs uint32, statusIntervalMs uint16) {
-	pkt := &Packet{Type: RecordSettings}
 	if statusIntervalMs > 0 {
+		pkt := &Packet{Type: RecordSettings}
 		pkt.AppendUint16(0x22, statusIntervalMs)
+		c.emitWire(pkt.Encode())
 	}
 	if minLapMs > 0 {
+		pkt := &Packet{Type: RecordSettings}
 		pkt.AppendUint32(0x26, minLapMs)
-	}
-	if len(pkt.Fields) > 0 {
 		c.emitWire(pkt.Encode())
 	}
 }
