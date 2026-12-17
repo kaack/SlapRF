@@ -59,6 +59,8 @@ export interface PilotRssiLapWindow {
 
 export interface PilotRssiViewportSync {
   endUs: number | null;
+  /** Frozen playhead timestamp while a companion chart is actively stretching X in live mode. */
+  dragEndUs?: number | null;
   windowUs: number;
   autoX: boolean;
   hoverTsUs: number | null;
@@ -374,6 +376,7 @@ export class PilotRssiChart extends Component {
   private hoverX: number | null = null;
   private hoverY: number | null = null;
   private externalHoverTsUs: number | null = null;
+  private externalDragEndUs: number | null = null;
   private readonly hideRulesDrawer: boolean;
   private readonly hideGateLegend: boolean;
   private readonly onViewportSync?: (sync: PilotRssiViewportSync) => void;
@@ -1979,9 +1982,10 @@ export class PilotRssiChart extends Component {
         }
       }
       this.externalHoverTsUs = sync.hoverTsUs;
+      this.externalDragEndUs = sync.dragEndUs ?? null;
       // Record lastEmittedSyncSig with hover="none" (matching this chart's own idle hoverX === null)
       // so the companion chart does not bounce its viewport back on the next animation frame.
-      this.lastEmittedSyncSig = `${this.endUs ?? "live"}|${this.windowUs}|${this.autoX ? 1 : 0}|none`;
+      this.lastEmittedSyncSig = `${this.endUs ?? "live"}|${this.externalDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|none`;
     } finally {
       this.applyingExternalSync = false;
     }
@@ -2000,6 +2004,7 @@ export class PilotRssiChart extends Component {
   private viewEnd(): number {
     if (this.endUs !== null) return this.endUs;
     if (this.drag && "startEndUs" in this.drag) return this.drag.startEndUs;
+    if (this.externalDragEndUs !== null) return this.externalDragEndUs;
     return this.livePlayhead;
   }
 
@@ -2424,7 +2429,10 @@ export class PilotRssiChart extends Component {
 
   /** "Now" for axis labels: the live edge, or the moment the view was paused. */
   private get ref(): number {
-    return this.endUs === null ? this.livePlayhead : this.refUs;
+    if (this.endUs !== null) return this.refUs;
+    if (this.drag && "startEndUs" in this.drag) return this.drag.startEndUs;
+    if (this.externalDragEndUs !== null) return this.externalDragEndUs;
+    return this.livePlayhead;
   }
 
   /** Centre the window on the previous / next pass (timed or not) for the focused gate (or all gates). */
@@ -4779,13 +4787,17 @@ export class PilotRssiChart extends Component {
         this.hoverX !== null && this.hoverX >= padL && this.hoverX <= padL + plotW
           ? Math.round(this.timeAt(this.hoverX))
           : null;
-      const syncSig = `${this.endUs ?? "live"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
+      const ownDragEndUs =
+        this.endUs === null && this.drag && "startEndUs" in this.drag ? this.drag.startEndUs : null;
+      const effectiveDragEndUs = ownDragEndUs ?? this.externalDragEndUs;
+      const syncSig = `${this.endUs ?? "live"}|${effectiveDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
         hoverTsUs !== null ? Math.round(hoverTsUs / 5000) : "none"
       }`;
       if (syncSig !== this.lastEmittedSyncSig) {
         this.lastEmittedSyncSig = syncSig;
         this.onViewportSync({
           endUs: this.endUs,
+          dragEndUs: ownDragEndUs,
           windowUs: this.windowUs,
           autoX: this.autoX,
           hoverTsUs,
