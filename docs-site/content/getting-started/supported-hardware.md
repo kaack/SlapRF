@@ -7,12 +7,12 @@ SlapRF runs with DIY `ESP32-C5` and `ESP32-P4-NANO` gate timers (Bluetooth, Wi-F
 
 ## DIY Gate Timers
 
-All supported DIY gate timers share the same `5.8 GHz` timing engine and `2.4 GHz` wireless Spoke protocol, so you can mix any of the boards below as a Hub (`H1`) or wireless Spoke (`T1` to `T6`) on the same track.
+Every board below uses an `ESP32-C5` `5.8 GHz` radio (either standalone or as an onboard `ESP32-C5` coprocessor on the `ESP32-P4-NANO-WIFI6-DB`). All boards share the same timing engine and `2.4 GHz` wireless Spoke protocol, so you can mix any of them as a Hub (`H1`) or wireless Spoke (`T1` to `T6`) on the same track.
 
 | Timer Board | BLE | Wi-Fi | USB | PoE | Spoke | Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Recommended wireless starter board (\$6.90). Thumb-sized with included antenna and yellow LED. |
-| [Waveshare ESP32-P4-NANO-WIFI6-DB](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended wired PoE board (\$19.99, plus optional `PoE Module (C)`). Built-in RJ45 Ethernet and included antenna. |
+| [Waveshare ESP32-P4-NANO-WIFI6-DB](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended wired PoE board (\$19.99, plus optional `PoE Module (C)`). Includes an onboard `ESP32-C5` coprocessor, RJ45 Ethernet, and snap-on antenna. |
 | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$6.99) with built-in ceramic antenna, external antenna socket, and RGB LED. |
 | [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$7.99 - \$13.79) with built-in antenna or external antenna (`-U`) and RGB LED. |
 | [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Full-size board (\$9.99 - \$14.99) with spaced center buttons, built-in or external antenna (`-U`), and RGB LED. |
@@ -25,6 +25,7 @@ All supported DIY gate timers share the same `5.8 GHz` timing engine and `2.4 GH
 
 | Feature | XIAO C5 | P4-NANO-WIFI6-DB | C5-Zero | C5-MINI-KIT | C5-Pico | C5-WIFI6-KIT |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Chipset | `ESP32-C5` | `ESP32-P4` + `C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` |
 | Size (`mm`) | `21.0 x 17.8` | `39.0 x 36.0` | `18.0 x 28.0` | `21.0 x 28.5` | `21.0 x 51.0` | `25.4 x 61.4` |
 | Antenna | `U.FL` (inc.) | `IPEX-4` (inc.) | Ceramic + `IPEX-1` | PCB or `IPEX-4` | PCB or `IPEX-4` | PCB or `U.FL` |
 | Indicators | Yellow LED | Red Power + RJ45 | RGB LED | RGB LED | RGB LED | RGB LED |
