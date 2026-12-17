@@ -50,7 +50,7 @@ func (t *Transport) Traits() slaprf.Traits {
 		ProbeStatus:                "Reading timer status…",
 		DisconnectedError:          "USB disconnected",
 		LostAfterRetriesError:      "Lost USB connection after 5 reconnect attempts.",
-		ProbeTimeout:               1200 * time.Millisecond,
+		ProbeTimeout:               2400 * time.Millisecond,
 		ProbeReplyTimeout:          450 * time.Millisecond,
 		SupportsROMBootloaderReset: true,
 		DefaultSweepHz:             100,
@@ -91,7 +91,17 @@ func (t *Transport) Open(ctx context.Context, target string, onProgress func(str
 	if onProgress != nil {
 		onProgress("Opening USB serial port…")
 	}
-	p, err := serialport.OpenContext(ctx, t.openPort, norm, 115200)
+	baud := 115200
+	if ports, lErr := t.listFn(); lErr == nil {
+		for _, pi := range ports {
+			if strings.EqualFold(pi.Name, norm) && pi.VID == "1A86" && pi.PID == "55D3" {
+				// Waveshare ESP32-P4-NANO-WIFI6-DB routes its onboard ESP32-C5 wire stream over CH343 at 921600 baud.
+				baud = 921600
+				break
+			}
+		}
+	}
+	p, err := serialport.OpenContext(ctx, t.openPort, norm, baud)
 	if errors.Is(err, serialport.ErrOpenCancelled) {
 		return nil, slaprf.ErrConnectCancelled
 	}

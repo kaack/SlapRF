@@ -1,6 +1,7 @@
 package firmware
 
 import (
+	"crypto/sha256"
 	"testing"
 
 	"slaprf/internal/domain"
@@ -43,6 +44,14 @@ func TestImageNameFor(t *testing.T) {
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkUSB, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkBLE, WaveshareC5PicoUSBImageName},
 		{BoardWaveshareC5Pico, RoleSpokeTimer, HubLinkWiFi, WaveshareC5PicoUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleHubTimer, HubLinkUSB, WaveshareP4NanoWifi6DBUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleHubTimer, HubLinkNetwork, WaveshareP4NanoWifi6DBUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleHubTimer, HubLinkBLE, WaveshareP4NanoWifi6DBBLEImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleHubTimer, HubLinkWiFi, WaveshareP4NanoWifi6DBWiFiImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleSpokeTimer, HubLinkUSB, WaveshareP4NanoWifi6DBUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleSpokeTimer, HubLinkNetwork, WaveshareP4NanoWifi6DBUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleSpokeTimer, HubLinkBLE, WaveshareP4NanoWifi6DBUSBImageName},
+		{BoardWaveshareP4NanoWifi6DB, RoleSpokeTimer, HubLinkWiFi, WaveshareP4NanoWifi6DBUSBImageName},
 	}
 	for _, c := range cases {
 		if got := ImageNameForBoard(c.board, c.role, c.link); got != c.want {
@@ -59,7 +68,7 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor WiFi Spoke = %q, want universal Spoke %q", got, ImageName)
 	}
 	names := ImageNames()
-	if len(names) != 17 ||
+	if len(names) != 20 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WiFiImageName ||
@@ -75,8 +84,11 @@ func TestImageNameFor(t *testing.T) {
 		names[12] != WaveshareC5PicoUSBImageName ||
 		names[13] != WaveshareC5PicoBLEImageName ||
 		names[14] != WaveshareC5PicoWiFiImageName ||
-		names[15] != PoEBridgeImageName ||
-		names[16] != S3PoEBridgeImageName {
+		names[15] != WaveshareP4NanoWifi6DBUSBImageName ||
+		names[16] != WaveshareP4NanoWifi6DBBLEImageName ||
+		names[17] != WaveshareP4NanoWifi6DBWiFiImageName ||
+		names[18] != PoEBridgeImageName ||
+		names[19] != S3PoEBridgeImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }
@@ -85,6 +97,7 @@ func TestParseHubLinkAndBoard(t *testing.T) {
 	for in, want := range map[string]HubLink{
 		"ble": HubLinkBLE, "BLE": HubLinkBLE, " bluetooth ": HubLinkBLE,
 		"wifi": HubLinkWiFi, "WIFI": HubLinkWiFi, "wi-fi": HubLinkWiFi, "wifi_ap": HubLinkWiFi, "slaprf_wifi": HubLinkWiFi,
+		"network": HubLinkNetwork, "NETWORK": HubLinkNetwork, "eth": HubLinkNetwork, "ethernet": HubLinkNetwork, "poe": HubLinkNetwork,
 		"usb": HubLinkUSB, "": HubLinkUSB, "unknown": HubLinkUSB,
 	} {
 		if got := ParseHubLink(in); got != want {
@@ -92,20 +105,26 @@ func TestParseHubLinkAndBoard(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]TimerBoard{
-		"waveshare_c5_zero":      BoardWaveshareC5Zero,
-		"c5-zero":                BoardWaveshareC5Zero,
-		"waveshare_c5_wifi6_kit": BoardWaveshareC5Wifi6Kit,
-		"c5-wifi6-kit":           BoardWaveshareC5Wifi6Kit,
-		"waveshare_c5_mini_kit":  BoardWaveshareC5MiniKit,
-		"c5-mini-kit":            BoardWaveshareC5MiniKit,
-		"waveshare_c5_pico":      BoardWaveshareC5Pico,
-		"c5-pico":                BoardWaveshareC5Pico,
-		"xiao_c5":                BoardXiaoC5,
-		"":                       BoardXiaoC5,
+		"waveshare_c5_zero":            BoardWaveshareC5Zero,
+		"c5-zero":                      BoardWaveshareC5Zero,
+		"waveshare_c5_wifi6_kit":       BoardWaveshareC5Wifi6Kit,
+		"c5-wifi6-kit":                 BoardWaveshareC5Wifi6Kit,
+		"waveshare_c5_mini_kit":        BoardWaveshareC5MiniKit,
+		"c5-mini-kit":                  BoardWaveshareC5MiniKit,
+		"waveshare_c5_pico":            BoardWaveshareC5Pico,
+		"c5-pico":                      BoardWaveshareC5Pico,
+		"waveshare_p4_nano_wifi6_db":   BoardWaveshareP4NanoWifi6DB,
+		"p4-nano-wifi6-db":             BoardWaveshareP4NanoWifi6DB,
+		"esp32-p4-nano-wifi6-db":       BoardWaveshareP4NanoWifi6DB,
+		"xiao_c5":                      BoardXiaoC5,
+		"":                             BoardXiaoC5,
 	} {
 		if got := ParseTimerBoard(in); got != want {
 			t.Errorf("ParseTimerBoard(%q) = %q, want %q", in, got, want)
 		}
+	}
+	if !BoardSupportsNetwork(BoardWaveshareP4NanoWifi6DB) || BoardSupportsNetwork(BoardXiaoC5) {
+		t.Fatalf("BoardSupportsNetwork mismatch")
 	}
 }
 
@@ -199,5 +218,45 @@ func TestPatchImageHubGroupStampAndInference(t *testing.T) {
 	pS3, err := InspectConfig(s3.Bytes)
 	if err != nil || pS3.HubGroup != HubGroup3 {
 		t.Fatalf("Spoke HubGroup = %d (err=%v), want 3", pS3.HubGroup, err)
+	}
+}
+
+func TestPatchImageForP4NanoMergedOffset(t *testing.T) {
+	// Simulate a merged 16 MB ESP32-P4-NANO-WIFI6-DB flash image: P4 host app at 0x20000 (no SLAPRF02),
+	// P4 provisioner at 0x220000 (no SLAPRF02), and the staged ESP32-C5 app with appended SHA-256 at 0x420000.
+	c5App := append([]byte(nil), SyntheticBase()...)
+	c5App[23] = 1 // hash_appended = 1
+	c5App = append(c5App, make([]byte, 32)...)
+
+	const c5Off = 0x420000
+	merged := make([]byte, c5Off+len(c5App))
+	for i := range c5Off {
+		merged[i] = 0xFF
+	}
+	merged[0x20000] = espImageMagic  // P4 factory app header
+	merged[0x220000] = espImageMagic // P4 ota_0 provisioner header
+	copy(merged[c5Off:], c5App)
+
+	built, err := PatchImageForBoard(merged, TimerConfig{
+		Role:        RoleHubTimer,
+		Fingerprint: 0xCAFE5800,
+		TimerLabel:  "H1",
+	}, BoardWaveshareP4NanoWifi6DB, HubLinkNetwork)
+	if err != nil {
+		t.Fatalf("PatchImageForBoard P4-NANO Network: %v", err)
+	}
+	if want := "slaprf-waveshare-p4-nano-wifi6-db-network-hub-" + domain.LatestFirmwareVersion + ".bin"; built.Filename != want {
+		t.Fatalf("filename = %q, want %q", built.Filename, want)
+	}
+	parsed, err := InspectConfig(built.Bytes)
+	if err != nil || parsed.Fingerprint != 0xCAFE5800 || parsed.TimerLabel != "H1" {
+		t.Fatalf("InspectConfig = %+v (err=%v)", parsed, err)
+	}
+	// Verify the C5 app's appended SHA-256 at 0x420000 was recomputed so the P4 host detects config changes.
+	bodyLen := len(c5App) - 32
+	wantSHA := sha256.Sum256(built.Bytes[c5Off : c5Off+bodyLen])
+	gotSHA := built.Bytes[c5Off+bodyLen : c5Off+len(c5App)]
+	if string(gotSHA) != string(wantSHA[:]) {
+		t.Fatalf("appended C5 SHA-256 not updated: got %x, want %x", gotSHA, wantSHA)
 	}
 }

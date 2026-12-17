@@ -72,6 +72,18 @@ const (
 	// flash image built from firmware/slaprf_waveshare_c5_pico_wifi.
 	WaveshareC5PicoWiFiImageName = "slaprf-waveshare-c5-pico-wifi.bin"
 
+	// WaveshareP4NanoWifi6DBUSBImageName is the merged 16 MB ESP32-P4 + ESP32-C5 wired (Ethernet/PoE
+	// & USB) Hub and Spoke flash image built from firmware/slaprf_waveshare_p4_nano_wifi6_db_{usb,p4_host,p4_prov}.
+	WaveshareP4NanoWifi6DBUSBImageName = "slaprf-waveshare-p4-nano-wifi6-db-usb.bin"
+
+	// WaveshareP4NanoWifi6DBBLEImageName is the merged 16 MB ESP32-P4 + ESP32-C5 Bluetooth Hub flash
+	// image built from firmware/slaprf_waveshare_p4_nano_wifi6_db_{ble,p4_host,p4_prov}.
+	WaveshareP4NanoWifi6DBBLEImageName = "slaprf-waveshare-p4-nano-wifi6-db-ble.bin"
+
+	// WaveshareP4NanoWifi6DBWiFiImageName is the merged 16 MB ESP32-P4 + ESP32-C5 2.4 GHz Wi-Fi Hub
+	// flash image built from firmware/slaprf_waveshare_p4_nano_wifi6_db_{wifi,p4_host,p4_prov}.
+	WaveshareP4NanoWifi6DBWiFiImageName = "slaprf-waveshare-p4-nano-wifi6-db-wifi.bin"
+
 	// PoEBridgeImageName is the merged ESP32-P4 PoE Ethernet <-> USB Host bridge image built
 	// from firmware/slaprf_p4_poe_bridge and served as web/firmware/<PoEBridgeImageName>.
 	PoEBridgeImageName = "slaprf-p4-poe-bridge.bin"
@@ -91,11 +103,12 @@ const (
 type TimerBoard string
 
 const (
-	BoardXiaoC5              TimerBoard = "xiao_c5"
-	BoardWaveshareC5Zero     TimerBoard = "waveshare_c5_zero"
-	BoardWaveshareC5Wifi6Kit TimerBoard = "waveshare_c5_wifi6_kit"
-	BoardWaveshareC5MiniKit  TimerBoard = "waveshare_c5_mini_kit"
-	BoardWaveshareC5Pico     TimerBoard = "waveshare_c5_pico"
+	BoardXiaoC5                 TimerBoard = "xiao_c5"
+	BoardWaveshareC5Zero        TimerBoard = "waveshare_c5_zero"
+	BoardWaveshareC5Wifi6Kit    TimerBoard = "waveshare_c5_wifi6_kit"
+	BoardWaveshareC5MiniKit     TimerBoard = "waveshare_c5_mini_kit"
+	BoardWaveshareC5Pico        TimerBoard = "waveshare_c5_pico"
+	BoardWaveshareP4NanoWifi6DB TimerBoard = "waveshare_p4_nano_wifi6_db"
 )
 
 // ParseTimerBoard normalizes a board identifier string, defaulting to BoardXiaoC5.
@@ -109,6 +122,9 @@ func ParseTimerBoard(s string) TimerBoard {
 		return BoardWaveshareC5MiniKit
 	case "waveshare_c5_pico", "waveshare-c5-pico", "c5_pico", "c5-pico":
 		return BoardWaveshareC5Pico
+	case "waveshare_p4_nano_wifi6_db", "waveshare-p4-nano-wifi6-db", "p4_nano_wifi6_db", "p4-nano-wifi6-db",
+		"esp32_p4_nano_wifi6_db", "esp32-p4-nano-wifi6-db":
+		return BoardWaveshareP4NanoWifi6DB
 	default:
 		return BoardXiaoC5
 	}
@@ -125,20 +141,24 @@ func BoardDisplayName(board TimerBoard) string {
 		return "Waveshare ESP32-C5-MINI-KIT"
 	case BoardWaveshareC5Pico:
 		return "Waveshare ESP32-C5-Pico"
+	case BoardWaveshareP4NanoWifi6DB:
+		return "Waveshare ESP32-P4-NANO-WIFI6-DB"
 	default:
 		return "Seeed Studio XIAO ESP32-C5"
 	}
 }
 
 // HubLink is how a Hub timer talks to the host: over the USB cable (default image), over
-// Bluetooth LE (dedicated BLE Hub image), or over Wi-Fi (dedicated SoftAP Hub image).
+// Bluetooth LE (dedicated BLE Hub image), over Wi-Fi (dedicated SoftAP/Station Hub image),
+// or over wired 100 Mbps Ethernet / PoE (on boards with onboard RMII Ethernet such as ESP32-P4-NANO-WIFI6-DB).
 // All Spokes use the board's universal USB/Spoke protocol-v4 image regardless of HubLink.
 type HubLink string
 
 const (
-	HubLinkUSB  HubLink = "usb"
-	HubLinkBLE  HubLink = "ble"
-	HubLinkWiFi HubLink = "wifi"
+	HubLinkUSB     HubLink = "usb"
+	HubLinkBLE     HubLink = "ble"
+	HubLinkWiFi    HubLink = "wifi"
+	HubLinkNetwork HubLink = "network"
 )
 
 // ParseHubLink maps a user / API string to a HubLink. Anything unknown is USB.
@@ -148,20 +168,28 @@ func ParseHubLink(s string) HubLink {
 		return HubLinkBLE
 	case "wifi", "wi-fi", "wifi_ap", "wifi-ap", "slaprf_wifi":
 		return HubLinkWiFi
+	case "network", "eth", "ethernet", "poe":
+		return HubLinkNetwork
 	default:
 		return HubLinkUSB
 	}
 }
 
 // BoardSupportsWiFi reports whether a dedicated 2.4 GHz Wi-Fi SoftAP / protocol-v4 Spoke
-// firmware image exists for the given ESP32-C5 board variant.
+// firmware image exists for the given timer board variant.
 func BoardSupportsWiFi(board TimerBoard) bool {
 	switch ParseTimerBoard(string(board)) {
-	case BoardXiaoC5, BoardWaveshareC5Zero, BoardWaveshareC5Wifi6Kit, BoardWaveshareC5MiniKit, BoardWaveshareC5Pico:
+	case BoardXiaoC5, BoardWaveshareC5Zero, BoardWaveshareC5Wifi6Kit, BoardWaveshareC5MiniKit,
+		BoardWaveshareC5Pico, BoardWaveshareP4NanoWifi6DB:
 		return true
 	default:
 		return false
 	}
+}
+
+// BoardSupportsNetwork reports whether the timer board has native onboard Ethernet / PoE Hub support.
+func BoardSupportsNetwork(board TimerBoard) bool {
+	return ParseTimerBoard(string(board)) == BoardWaveshareP4NanoWifi6DB
 }
 
 // ImageNames lists every firmware image file the web flasher may serve, primary XIAO USB image first.
@@ -182,6 +210,9 @@ func ImageNames() []string {
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
 		WaveshareC5PicoWiFiImageName,
+		WaveshareP4NanoWifi6DBUSBImageName,
+		WaveshareP4NanoWifi6DBBLEImageName,
+		WaveshareP4NanoWifi6DBWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 	}
@@ -205,6 +236,9 @@ func OptionalImageNames() []string {
 		WaveshareC5PicoUSBImageName,
 		WaveshareC5PicoBLEImageName,
 		WaveshareC5PicoWiFiImageName,
+		WaveshareP4NanoWifi6DBUSBImageName,
+		WaveshareP4NanoWifi6DBBLEImageName,
+		WaveshareP4NanoWifi6DBWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 	}
@@ -249,6 +283,14 @@ func ImageNameForBoard(board TimerBoard, role uint8, link HubLink) string {
 			return WaveshareC5PicoBLEImageName
 		}
 		return WaveshareC5PicoUSBImageName
+	case BoardWaveshareP4NanoWifi6DB:
+		if isWiFi {
+			return WaveshareP4NanoWifi6DBWiFiImageName
+		}
+		if isBLE {
+			return WaveshareP4NanoWifi6DBBLEImageName
+		}
+		return WaveshareP4NanoWifi6DBUSBImageName
 	default:
 		if isWiFi {
 			return WiFiImageName
@@ -275,6 +317,8 @@ func boardDownloadPrefix(board TimerBoard) string {
 		return "slaprf-waveshare-c5-mini-kit"
 	case BoardWaveshareC5Pico:
 		return "slaprf-waveshare-c5-pico"
+	case BoardWaveshareP4NanoWifi6DB:
+		return "slaprf-waveshare-p4-nano-wifi6-db"
 	default:
 		return "slaprf-xiao-c5"
 	}
@@ -298,6 +342,8 @@ func PatchImageForBoard(base []byte, cfg TimerConfig, board TimerBoard, link Hub
 		built.Filename = fmt.Sprintf("%s-ble-hub-%s.bin", prefix, built.Config.FirmwareVersion)
 	} else if link == HubLinkWiFi && built.Config.Role == RoleHubTimer {
 		built.Filename = fmt.Sprintf("%s-wifi-hub-%s.bin", prefix, built.Config.FirmwareVersion)
+	} else if link == HubLinkNetwork && built.Config.Role == RoleHubTimer {
+		built.Filename = fmt.Sprintf("%s-network-hub-%s.bin", prefix, built.Config.FirmwareVersion)
 	} else {
 		built.Filename = fmt.Sprintf("%s-%s-%s.bin", prefix, roleSlug, built.Config.FirmwareVersion)
 	}

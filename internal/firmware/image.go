@@ -252,9 +252,10 @@ func PatchImage(base []byte, cfg TimerConfig) (*BuiltImage, error) {
 	}, nil
 }
 
-// appImageOffsets are where an ESP-IDF app image can start: a bare app (0x0) or the factory
-// app partition inside a merged flash image (0x10000).
-var appImageOffsets = []int{0x10000, 0x0}
+// appImageOffsets are where an ESP-IDF app image containing SLAPRF02 can start: the staged C5
+// coprocessor partition inside a merged ESP32-P4-NANO-WIFI6-DB flash image (0x420000), the factory
+// app partition inside a merged standalone ESP32-C5 flash image (0x10000), or a bare app (0x0).
+var appImageOffsets = []int{0x420000, 0x10000, 0x0}
 
 // RepairAppImage recomputes the ESP-IDF app image checksum (and appended SHA-256 if enabled)
 // for the app image that contains byte offset `patchedAt`.

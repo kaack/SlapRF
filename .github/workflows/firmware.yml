@@ -482,3 +482,131 @@ jobs:
           name: firmware-s3-poe-bridge
           path: firmware/slaprf_s3_poe_bridge/build/slaprf-s3-eth-poe-bridge.bin
           if-no-files-found: error
+
+  # Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + onboard ESP32-C5-MINI-1U all-in-one wired/PoE/USB/BLE/Wi-Fi timer):
+  # Three ESP-IDF v5.5.1 jobs compile and SRAM-check the isolated C5 coprocessor apps (`_usb`, `_ble`, `_wifi`),
+  # then an ESP-IDF v5.5.6 job compiles `_p4_prov` + `_p4_host` and merges the three 16 MB P4 flash images.
+  build-p4-nano-c5-usb:
+    name: Build ESP32-P4-NANO C5 Wired/Spoke coprocessor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build C5 app with ESP-IDF v5.5.1
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_usb
+          command: idf.py build && bash ../tools/check_image.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internal-p4-nano-c5-usb
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_usb/build/slaprf_p4nano_c5_usb.bin
+          if-no-files-found: error
+
+  build-p4-nano-c5-ble:
+    name: Build ESP32-P4-NANO C5 Bluetooth coprocessor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build C5 BLE app with ESP-IDF v5.5.1
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_ble
+          command: idf.py build && bash ../tools/check_image.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internal-p4-nano-c5-ble
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_ble/build/slaprf_p4nano_c5_ble.bin
+          if-no-files-found: error
+
+  build-p4-nano-c5-wifi:
+    name: Build ESP32-P4-NANO C5 Wi-Fi coprocessor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build C5 Wi-Fi app with ESP-IDF v5.5.1
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c5
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_wifi
+          command: idf.py build && bash ../tools/check_image.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internal-p4-nano-c5-wifi
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_wifi/build/slaprf_p4nano_c5_wifi.bin
+          if-no-files-found: error
+
+  build-waveshare-p4-nano-wifi6-db:
+    name: Build Waveshare ESP32-P4-NANO-WIFI6-DB merged images
+    runs-on: ubuntu-latest
+    needs: [build-p4-nano-c5-usb, build-p4-nano-c5-ble, build-p4-nano-c5-wifi]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: internal-p4-nano-c5-usb
+          path: /tmp/p4nano-c5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: internal-p4-nano-c5-ble
+          path: /tmp/p4nano-c5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: internal-p4-nano-c5-wifi
+          path: /tmp/p4nano-c5
+
+      - name: Build P4 SDIO provisioner (ota_0)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.6
+          target: esp32p4
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_p4_prov
+          command: idf.py build
+
+      - name: Build P4 host app (factory) and merge USB/BLE/Wi-Fi images
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.6
+          target: esp32p4
+          path: firmware/slaprf_waveshare_p4_nano_wifi6_db_p4_host
+          command: |
+            idf.py build
+            mkdir -p ../_out_p4nano
+            for v in usb ble wifi; do
+              out="../_out_p4nano/slaprf-waveshare-p4-nano-wifi6-db-${v}.bin"
+              python -m esptool --chip esp32p4 merge_bin -o "$out" \
+                --flash_mode dio --flash_freq 80m --flash_size 16MB \
+                0x2000 build/bootloader/bootloader.bin \
+                0x8000 build/partition_table/partition-table.bin \
+                0xF000 build/ota_data_initial.bin \
+                0x20000 build/slaprf_p4nano_p4_host.bin \
+                0x220000 ../slaprf_waveshare_p4_nano_wifi6_db_p4_prov/build/slaprf_p4nano_p4_prov.bin \
+                0x420000 "/tmp/p4nano-c5/slaprf_p4nano_c5_${v}.bin"
+              grep -qa SLAPRF02 "$out" || { echo "SLAPRF02 missing from $out"; exit 1; }
+              ls -lh "$out"
+            done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-usb
+          path: firmware/_out_p4nano/slaprf-waveshare-p4-nano-wifi6-db-usb.bin
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-ble
+          path: firmware/_out_p4nano/slaprf-waveshare-p4-nano-wifi6-db-ble.bin
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-wifi
+          path: firmware/_out_p4nano/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin
+          if-no-files-found: error

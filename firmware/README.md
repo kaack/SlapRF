@@ -22,8 +22,10 @@ ESP-IDF `v5.5.1` firmware for `ESP32-C5` gate timers and ESP-IDF `v5.5.6` firmwa
    Waveshare ESP32-C5-WIFI6-KIT USB Hub (`H1`) and wireless Spoke (`T1` to `T6`) image (`WS2812` RGB LED on `GPIO27` + fixed module antenna).
 8. **`firmware/slaprf_waveshare_c5_wifi6_kit_ble/` -> `slaprf-waveshare-c5-wifi6-kit-ble.bin`**:
    Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (`H1`) image.
-9. **`firmware/slaprf_p4_poe_bridge/` -> `slaprf-p4-poe-bridge.bin`**:
-   Waveshare `ESP32-P4-WIFI6-POE-ETH` USB-to-PoE Ethernet serial bridge (`TCP/UDP :5480`).
+9. **`firmware/slaprf_waveshare_p4_nano_wifi6_db_{usb,ble,wifi,p4_host,p4_prov}/` -> `slaprf-waveshare-p4-nano-wifi6-db-{usb,ble,wifi}.bin`**:
+   Waveshare `ESP32-P4-NANO-WIFI6-DB` all-in-one PoE / 100 Mbps Ethernet, USB-C (`921600`), Bluetooth, and Wi-Fi gate timer (`ESP32-P4` host + zero-wire SDIO/UART-managed onboard `ESP32-C5-MINI-1U`, 90% `5.8 GHz` RF duty / up to `800 Hz` hop rate when no wireless Spokes are active).
+10. **`firmware/slaprf_p4_poe_bridge/` -> `slaprf-p4-poe-bridge.bin`**:
+    Waveshare `ESP32-P4-WIFI6-POE-ETH` USB-to-PoE Ethernet serial bridge (`TCP/UDP :5480`).
 
 All `ESP32-C5` images run `500 Hz` on-chip multi-pass `5.8 GHz` sweeps (`5` passes per `10 ms` tick combined via trimmed linear mean into `100 Hz` `0.5 dB` samples) and send 4-sweep sliding windows every `20 ms` over `6 Mbps` OFDM ESP-NOW at `+20 dBm`.
 
@@ -39,6 +41,11 @@ firmware/
   slaprf_waveshare_c5_pico_ble/     Waveshare ESP32-C5-Pico Bluetooth Hub (components/slaprf_ble_link)
   slaprf_waveshare_c5_wifi6_kit_usb/ Waveshare ESP32-C5-WIFI6-KIT USB Hub & Spoke (components/slaprf_radio)
   slaprf_waveshare_c5_wifi6_kit_ble/ Waveshare ESP32-C5-WIFI6-KIT Bluetooth Hub (components/slaprf_ble_link)
+  slaprf_waveshare_p4_nano_wifi6_db_usb/     ESP32-P4-NANO-WIFI6-DB C5 Wired/Spoke coprocessor (esp32c5)
+  slaprf_waveshare_p4_nano_wifi6_db_ble/     ESP32-P4-NANO-WIFI6-DB C5 Bluetooth Hub coprocessor (esp32c5)
+  slaprf_waveshare_p4_nano_wifi6_db_wifi/    ESP32-P4-NANO-WIFI6-DB C5 Wi-Fi Hub coprocessor (esp32c5)
+  slaprf_waveshare_p4_nano_wifi6_db_p4_host/ ESP32-P4-NANO-WIFI6-DB P4 Ethernet/USB host & C5 UART OTA (esp32p4)
+  slaprf_waveshare_p4_nano_wifi6_db_p4_prov/ ESP32-P4-NANO-WIFI6-DB P4 zero-wire SDIO C5 provisioner (esp32p4)
   slaprf_p4_poe_bridge/             Waveshare ESP32-P4 PoE Ethernet Bridge (esp32p4)
   tools/                            CI, RAM probe, and local build / flash / verification scripts
 ```
@@ -76,6 +83,9 @@ bash firmware/tools/build_local_waveshare_c5_wifi6_kit_ble.sh [/dev/ttyACM0]
 # Seeed Studio XIAO ESP32-C5 (USB + BLE)
 bash firmware/tools/build_local_xiao_c5_usb.sh [/dev/ttyACM0]
 bash firmware/tools/build_local_xiao_c5_ble.sh [/dev/ttyACM0]
+
+# Waveshare ESP32-P4-NANO-WIFI6-DB all-in-one PoE / USB / BLE / Wi-Fi timer
+bash firmware/tools/build_local_waveshare_p4_nano_wifi6_db.sh [/dev/ttyACM0] [usb|ble|wifi]
 
 # Waveshare ESP32-P4 PoE Bridge
 bash firmware/tools/build_local_p4.sh [/dev/ttyACM0]

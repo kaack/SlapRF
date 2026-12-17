@@ -74,12 +74,16 @@ func (s *Server) handleFirmwareImages(w http.ResponseWriter, r *http.Request) {
 		firmware.BoardWaveshareC5Wifi6Kit,
 		firmware.BoardWaveshareC5MiniKit,
 		firmware.BoardWaveshareC5Pico,
+		firmware.BoardWaveshareP4NanoWifi6DB,
 	}
-	entries := make([]firmwareImageCatalogEntry, 0, len(boards)*3+2)
+	entries := make([]firmwareImageCatalogEntry, 0, len(boards)*4+2)
 	for _, b := range boards {
 		links := []firmware.HubLink{firmware.HubLinkUSB, firmware.HubLinkBLE}
 		if firmware.BoardSupportsWiFi(b) {
 			links = append(links, firmware.HubLinkWiFi)
+		}
+		if firmware.BoardSupportsNetwork(b) {
+			links = append(links, firmware.HubLinkNetwork)
 		}
 		for _, link := range links {
 			fn := firmware.ImageNameForBoard(b, firmware.RoleHubTimer, link)

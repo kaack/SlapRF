@@ -121,6 +121,24 @@ jobs:
           name: firmware-waveshare-c5-pico-wifi
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Network/USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-ble
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Wi-Fi Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-wifi
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -302,6 +320,24 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: firmware-waveshare-c5-pico-wifi
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Network/USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-ble
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Wi-Fi Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-wifi
           path: web/firmware
 
       - name: Download compiled PoE Bridge firmware image
@@ -489,6 +525,24 @@ jobs:
           name: firmware-waveshare-c5-pico-wifi
           path: web/firmware
 
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Network/USB firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-usb
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Bluetooth Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-ble
+          path: web/firmware
+
+      - name: Download compiled Waveshare ESP32-P4-NANO-WIFI6-DB Wi-Fi Hub firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-waveshare-p4-nano-wifi6-db-wifi
+          path: web/firmware
+
       - name: Download compiled PoE Bridge firmware image
         uses: actions/download-artifact@v4
         with:
@@ -558,6 +612,9 @@ jobs:
             web/firmware/slaprf-waveshare-c5-pico-usb.bin
             web/firmware/slaprf-waveshare-c5-pico-ble.bin
             web/firmware/slaprf-waveshare-c5-pico-wifi.bin
+            web/firmware/slaprf-waveshare-p4-nano-wifi6-db-usb.bin
+            web/firmware/slaprf-waveshare-p4-nano-wifi6-db-ble.bin
+            web/firmware/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin
             web/firmware/slaprf-p4-poe-bridge.bin
             cases/*/slaprf-case-*.3mf
             dist/slaprf-*

@@ -1,0 +1,14 @@
+# SlapRF Waveshare ESP32-P4-NANO-WIFI6-DB (16 MB) flash layout, shared by host/ and prov/.
+# factory : SlapRF host app (Ethernet / PoE + USB bridge to the onboard ESP32-C5)
+# ota_0   : C5 provisioner app (ESP-Hosted over SDIO, flashes the onboard ESP32-C5 with zero wires)
+# c5_usb  : SlapRF ESP32-C5 coprocessor app image (UART link to the P4), pushed by the provisioner
+# c5_ble / c5_wifi : reserved for the Bluetooth and Wi-Fi Hub coprocessor images
+# Name,    Type, SubType, Offset,   Size
+nvs,       data, nvs,     0x9000,   0x6000
+otadata,   data, ota,     0xF000,   0x2000
+phy_init,  data, phy,     0x11000,  0x1000
+factory,   app,  factory, 0x20000,  0x200000
+ota_0,     app,  ota_0,   0x220000, 0x200000
+c5_usb,    data, 0x40,    0x420000, 0x1E0000
+c5_ble,    data, 0x41,    0x600000, 0x1E0000
+c5_wifi,   data, 0x42,    0x7E0000, 0x1E0000

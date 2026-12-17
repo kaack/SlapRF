@@ -1,0 +1,12 @@
+# Matches the partition table Waveshare ships at 0xC000 on the onboard ESP32-C5 (ESP-Hosted 2.12.9
+# network_adapter). SlapRF never rewrites the C5 bootloader or table: the image arrives in ota_1
+# through the ESP-Hosted SDIO OTA, and later updates swap ota_0 / ota_1 over the P4 UART link.
+# (esp_secure_cert at 0xD000 and a reserved region at 0x3E0000 also exist on flash; unused here.)
+# Name,    Type, SubType,  Offset,   Size
+nvs_key,   data, nvs_keys, 0xF000,   0x1000
+nvs,       data, nvs,      0x10000,  0x6000
+otadata,   data, ota,      0x16000,  0x2000
+phy_init,  data, phy,      0x18000,  0x1000
+ota_0,     app,  ota_0,    0x20000,  0x1E0000
+ota_1,     app,  ota_1,    0x200000, 0x1E0000
+fctry,     data, nvs,      0x3FA000, 0x6000
