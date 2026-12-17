@@ -1,17 +1,18 @@
-# Waveshare ESP32-P4-NANO-WIFI6-DB Symmetric FPC Case
+# Waveshare ESP32-P4-NANO-WIFI6-DB Snap Case (`FPC-ANT` & `SMA-ANT`)
 
-Two-piece supportless 100% left-right symmetric outer enclosure (`62.68 x 55.08 x 20.84 mm`; **2 parts total: `base` + sliding `lid`**) for the `Waveshare ESP32-P4-NANO-WIFI6-DB` (`ESP32-P4` + onboard `ESP32-C5-MINI-1U` with 100 Mbps Ethernet):
+Two-piece supportless 100% left-right symmetric outer enclosure (**2 parts total: `base` + sliding `lid`**) for the `Waveshare ESP32-P4-NANO-WIFI6-DB` (`ESP32-P4` + onboard `ESP32-C5-MINI-1U` with 100 Mbps Ethernet), available in two antenna variants:
 
-- **Symmetric Left & Right FPC Antenna Side Pockets (`48.60 x 2.30 mm`)**: Identical full-length vertical side pockets on both `-X` and `+X` walls accept the included `47.00 x 10.00 mm` dual-band FPC antenna on either side, separated from the center electronics bay by `1.20 mm` inner divider walls with `3.60 mm` of open top coax headroom below the sliding lid.
-- **6 Compliant Leaf-Spring PCB Retention & Tension Fingers**: Three free-standing vertical leaf-spring fingers cut into **each** inner divider wall (flexing outward into the `2.30 mm` side pockets under `45°` gothic-arch bridges) preload the `52.00 x 50.00 mm` PCB symmetrically with `0.16 mm`/side active spring squeeze and snap over all 4 bare corner pads while clearing the pre-soldered `2x13` GPIO headers and `3.36 mm` underside `microSD` / solder pin tails.
-- **Ports, Horizontal `BOOT` / `RESET` Levers & Power LED Window**: Flush front cutouts for the `100 Mbps RJ45` Ethernet jack (with top latch-clip release notch and front Link/Activity LED visibility) and vertical `USB-A` host port; flush counterbored rear `USB-C` opening with an internal `45°` drop-in guide chute; print-in-place horizontal XY-perimeter cantilever levers with T-pegs aligned to the side-actuated `BOOT` and `RESET` stems; and a top lid window over the red `USER` power LED alongside a 7-slot vent grille over the `ESP32-P4`.
+- **`FPC-ANT` (`62.68 x 55.08 x 20.84 mm`)**: Identical full-length vertical side pockets (`48.60 x 2.30 mm`) on both `-X` and `+X` walls accept the included `47.00 x 10.00 mm` dual-band `IPEX-4` FPC antenna on either side, separated from the center electronics bay by `1.20 mm` inner divider walls with a lowered coax routing saddle below the sliding lid.
+- **`SMA-ANT` (`59.78 x 56.38 x 20.84 mm`)**: Slims the unused side FPC pockets down to compact `0.85 mm` spring-flex gaps and adds a reinforced `3.70 mm` rear bulkhead wall with an internal `8.18 mm` anti-spin hex SMA / RP-SMA bulkhead tunnel centered directly above the `BOOT` and `RESET` buttons (below the sliding lid).
+- **6 Compliant Leaf-Spring PCB Retention & Tension Fingers**: Three free-standing vertical leaf-spring fingers cut into **each** inner divider wall preload the `52.00 x 50.00 mm` PCB symmetrically with `0.16 mm`/side active spring squeeze and snap over all 4 bare corner pads while clearing the pre-soldered `2x13` GPIO headers and `~1.45 mm` underside `microSD` / `4R7` / solder pin tips.
+- **Ports, Horizontal `BOOT` / `RESET` Levers & Power LED Window**: Flush front cutouts for the `100 Mbps RJ45` Ethernet jack (with top latch-clip release notch) and vertical `USB-A` host port; flush counterbored rear `USB-C` stadium opening; print-in-place horizontal XY-perimeter cantilever levers with T-pegs aligned to the side-actuated `BOOT` and `RESET` stems; and a top lid window over the red `USER` power LED alongside a 7-slot vent grille over the `ESP32-P4`.
 
 ## Caliper Measurements (`2026-12`)
 
 | Feature | Measured Value |
 | :--- | :--- |
 | `ESP32-P4-NANO-WIFI6-DB` PCB (`W x L x T`) | `52.00 x 50.00 x 1.64 mm` |
-| Tallest underside protrusion (from PCB top / below PCB bottom) | `5.00 mm` from PCB top (`3.36 mm` below PCB bottom) |
+| Tallest underside protrusion (below PCB bottom) | `~1.50 mm` (`microSD` slot, `4R7` inductor, `~0.60 mm` solder tips) |
 | `100 Mbps RJ45` Ethernet jack (`W`, height from PCB bottom, overhang) | `16.00 mm` wide, `15.05 mm` (`13.41 mm` above PCB top), `0.80 mm` overhang |
 | Vertical `USB-A` host port (`W`, height from PCB bottom, overhang) | `7.15 mm` wide, `15.64 mm` (`14.00 mm` above PCB top), `2.00 mm` overhang |
 | `2x13` GPIO & `4-pin PoE` male pin headers (from PCB bottom) | `10.00 mm` (`8.36 mm` above PCB top) |
@@ -21,7 +22,7 @@ Two-piece supportless 100% left-right symmetric outer enclosure (`62.68 x 55.08 
 
 ## Print Settings (Bambu Studio / OrcaSlicer)
 
-Open [slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf](./slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf): both parts (`base` and `lid`) arrive pre-oriented flat on the build plate.
+Open [slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf](./slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf) or [slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf](./slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf): both parts (`base` and `lid`) arrive pre-oriented flat on the build plate.
 
 - **Material**: PETG (recommended for leaf-spring fingers, button levers, and snap tongue) or PLA
 - **Nozzle / Layer Height**: `0.4 mm` nozzle, `0.16 mm` or `0.20 mm` layer height

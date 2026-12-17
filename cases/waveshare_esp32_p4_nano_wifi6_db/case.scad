@@ -22,8 +22,9 @@
 //  - Included dual-band FPC antenna: 47.00 x 10.00 mm paddle, 1.13 mm coax
 
 /* [Render] */
-part = "both";   // ["both","base","lid","assembled","assembled_open"]
+part = "both";   // ["both","base","lid","assembled","assembled_open","board"]
 variant = "fpc"; // "fpc" = symmetric dual side-wall pockets for 47 x 10 mm dual-band FPC antenna
+                 // "sma" = IPEX-4 -> SMA/RP-SMA bulkhead pigtail via rear 8.18 mm hex tunnel above BOOT & RESET
 
 /* [ESP32-P4-NANO-WIFI6-DB Board] */
 pcb_wid = 52.00;            // measured / Waveshare orthographic drawing (52.00 mm)
@@ -76,14 +77,23 @@ p4_qfn_loc = [24.84, 23.79, 10.20, 10.20, 1.10];
 ant_l = 47.00;              // measured: 47.00 mm long
 ant_w = 10.00;              // measured: 10.00 mm wide
 coax_d = 1.13;
-div_w = 1.20;               // compliant inner divider walls between PCB bay and left/right FPC pockets
-fpc_slot_w = 2.30;          // symmetric left & right side pocket width (clears FPC + coax + spring flex)
+div_w = 1.20;               // compliant inner divider walls between PCB bay and left/right pockets
+fpc_slot_w = 2.30;          // symmetric left & right side pocket width on "fpc"
 fpc_slot_l = ant_l + 1.60;  // 48.60 mm symmetric side pocket length
 
+/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, centered above BOOT & RESET)] */
+sma_hex_af = 8.18;
+sma_hex_depth = 2.50;
+sma_web = 1.20;
+sma_hole_d = 6.45;
+sma_bx = (btn_boot_x + btn_reset_x) / 2; // 41.23 mm (centered directly above BOOT & RESET!)
+
 /* [Enclosure] */
+is_sma = (variant == "sma" || variant == "SMA");
+side_slot_w = is_sma ? 0.85 : fpc_slot_w; // "sma" slims unused FPC side pockets down to 0.85 mm spring flex gaps!
 wall = 1.60;                // left & right outer side walls
 wall_f = 2.20;              // front wall (protects 2.00 mm USB-A overhang flush inside y = 0)
-wall_r = 2.40;              // rear wall (carries USB-C counterbore, horizontal BOOT/RESET levers & snap detent)
+wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.40; // 3.70 mm reinforced rear bulkhead wall on "sma"
 floor_h = 1.20;
 top_clr = 0.30;             // clearance above tallest component (14.00 mm USB-A)
 lid_over = 0.90;
@@ -109,26 +119,27 @@ gap_clr = 0.25;
 
 $fn = 40;
 
-// ---------- DERIVED COORDINATES (100% Symmetric Outer Box + Dual Side Pockets) ----------
+// ---------- DERIVED COORDINATES (100% Symmetric Outer Box) ----------
 pcb_in_w = pcb_wid + 2*pcb_clr;                 // 52.48 mm center PCB bay
-in_w = pcb_in_w + 2*(div_w + fpc_slot_w);       // 59.48 mm full interior width under lid
-out_w = in_w + 2*wall;                          // 62.68 mm symmetric outer width
-cx = out_w / 2;                                 // 31.34 mm box, PCB & USB-C centerline
+in_w = pcb_in_w + 2*(div_w + side_slot_w);      // 59.48 mm ("fpc") / 56.58 mm ("sma") interior width under lid
+out_w = in_w + 2*wall;                          // 62.68 mm ("fpc") / 59.78 mm ("sma") symmetric outer width
+cx = out_w / 2;                                 // box, PCB & USB-C centerline
 
-bay_x0 = wall + fpc_slot_w + div_w;             // 5.10 mm inner face of left divider wall
-pcb_x0 = bay_x0 + pcb_clr;                      // 5.34 mm left edge of PCB
-pcb_x1 = pcb_x0 + pcb_wid;                      // 57.34 mm right edge of PCB
+bay_x0 = wall + side_slot_w + div_w;            // inner face of left divider wall
+pcb_x0 = bay_x0 + pcb_clr;                      // left edge of PCB
+pcb_x1 = pcb_x0 + pcb_wid;                      // right edge of PCB
 
 pcb_y0 = wall_f + pcb_clr;                      // 2.44 mm front edge of PCB
 pcb_y1 = pcb_y0 + pcb_len;                      // 52.44 mm rear edge of PCB
 cavity_y1 = pcb_y1 + pcb_clr;                   // 52.68 mm inner face of rear wall
-out_l = cavity_y1 + wall_r;                     // 55.08 mm total outer length
+out_l = cavity_y1 + wall_r;                     // 55.08 mm ("fpc") / 56.38 mm ("sma") total outer length
 
 pcb_z = floor_h + under_h;                      // 3.30 mm PCB bottom Z
 pcb_top = pcb_z + pcb_thick;                    // 4.94 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 14.30 mm interior height above PCB top
 rb = pcb_top + comp_h;                          // 19.24 mm lid underside Z
 total_h = rb + lid_h;                           // 20.84 mm total outer height
+sma_cz = 14.45;                                 // centered above BOOT/RESET levers & below sliding lid (rb = 19.24)
 
 fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
 fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
@@ -141,6 +152,7 @@ function by(y) = pcb_y0 + y;
 
 led_pwr = [bx(led_pwr_loc[0]), by(led_pwr_loc[1])];
 ipex_pt = [bx(ipex_loc[0]), by(ipex_loc[1])];
+sma_wx  = bx(sma_bx);
 
 echo(str("OUTER (", variant, "): ", out_w, " x ", out_l, " x ", total_h, " mm"));
 
@@ -152,6 +164,7 @@ module extrude_x(x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extr
 module both_sides() { children(); translate([out_w, 0, 0]) mirror([1, 0, 0]) children(); }
 module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(d=h); }
 module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
+module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 
 // Spring finger Y ranges along BOTH left and right inner divider walls:
 //  - Front corner spring finger: y = pcb_y0 + 1.00 .. pcb_y0 + 4.80 (bare corner mounting pad, snaps over top + preloads edge)
@@ -162,18 +175,18 @@ spring_m_y = [pcb_y0 + 22.20, pcb_y0 + 27.80];
 spring_r_y = [pcb_y0 + 45.45, pcb_y0 + 49.05];
 
 // Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
-btn_boot_wx  = bx(btn_boot_x);                  // 43.54 mm
-btn_reset_wx = bx(btn_reset_x);                 // 49.60 mm
+btn_boot_wx  = bx(btn_boot_x);
+btn_reset_wx = bx(btn_reset_x);
 btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top
 btn_lev_t    = 0.90;                            // outer flex beam thickness (2+ perimeters in XY)
-btn_lev_h    = btn_cz + 1.85;                   // rises straight from z = 0 bed (zero mid-air bridging!)
+btn_lev_h    = is_sma ? (btn_cz + 1.35) : (btn_cz + 1.85); // rises straight from z = 0 bed (zero mid-air bridging!)
 btn_slot_w   = 0.60;
-// BOOT lever: hinged at x = 37.75 (clear of USB-C counterbore at 37.44), free tip at x = 45.25
-boot_x_hinge = 37.75;
-boot_x_tip   = 45.25;
-// RESET lever: hinged at x = 57.15, free tip at x = 47.95 (leaves 1.50 mm solid rear-wall pillar between tips!)
-reset_x_tip   = 47.95;
-reset_x_hinge = 57.15;
+// BOOT lever: hinged at bx(32.41) (clear of USB-C counterbore at bx(32.00)), free tip at bx(39.91)
+boot_x_hinge = bx(32.41);
+boot_x_tip   = bx(39.91);
+// RESET lever: hinged at bx(51.81), free tip at bx(42.61) (leaves 1.50 mm solid rear-wall pillar between tips!)
+reset_x_tip   = bx(42.61);
+reset_x_hinge = bx(51.81);
 
 // ---------- BASE ----------
 module base() {
@@ -184,16 +197,27 @@ module base() {
         translate([bay_x0, wall_f, floor_h])
             cube([pcb_in_w, cavity_y1 - wall_f, total_h]);
 
-        // 2. Symmetric Left & Right FPC antenna pockets + compliant spring-finger relief slits + coax headroom
+        // 2. Symmetric Left & Right side pockets ("fpc") or compact spring-flex pockets ("sma")
         both_sides() {
-            // 48.60 x 2.30 mm vertical side pocket for 47 x 10 mm dual-band FPC antenna
-            translate([wall, fpc_y0, floor_h])
-                cube([fpc_slot_w, fpc_slot_l, total_h]);
+            if (!is_sma) {
+                // 48.60 x 2.30 mm vertical side pocket for 47 x 10 mm dual-band FPC antenna
+                translate([wall, fpc_y0, floor_h])
+                    cube([side_slot_w, fpc_slot_l, total_h]);
+            }
 
             // Relief slits + 45-deg supportless gothic-arch bridges around all 3 leaf-spring fingers per side
             for (rng = [spring_f_y, spring_m_y, spring_r_y]) {
                 y_a = rng[0]; y_b = rng[1]; cw = y_b - y_a; cs = 0.60;
                 cz_top = pcb_top + 2.15;
+                if (is_sma) {
+                    // Localized 0.85 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof)
+                    translate([wall, y_a - cs, floor_h])
+                        cube([side_slot_w, cw + 2*cs, cz_top - floor_h + 0.40]);
+                    extrude_x(wall - 0.02, bay_x0 - div_w + 0.02)
+                        polygon([[y_a - cs, cz_top], [y_b + cs, cz_top],
+                                 [y_b + cs, cz_top + 0.40], [y_a + cw/2, cz_top + 0.40 + (cw/2 + cs)],
+                                 [y_a - cs, cz_top + 0.40]]);
+                }
                 translate([bay_x0 - div_w - 0.15, y_a - cs, floor_h])
                     cube([div_w + 0.30, cs, cz_top - floor_h + 0.40]);
                 translate([bay_x0 - div_w - 0.15, y_b, floor_h])
@@ -204,19 +228,22 @@ module base() {
                              [y_a - cs, cz_top + 0.40]]);
             }
 
-            // Lower inner divider wall top to rb - 3.60 mm across the pocket length, plus a smooth low
-            // coax saddle (z = pcb_top + 2.15 mm) between the front and mid spring fingers so the 1.13 mm
-            // coax arcs naturally from the front-right corner into either FPC pocket clear of GPIO pins.
-            translate([bay_x0 - div_w - 0.10, fpc_y0, rb - 3.60])
-                cube([div_w + 0.20, fpc_slot_l, total_h]);
-            saddle_y0 = spring_f_y[1] + 0.85;
-            saddle_y1 = spring_m_y[0] - 0.85;
-            translate([bay_x0 - div_w - 0.10, saddle_y0, pcb_top + 2.15])
-                cube([div_w + 0.20, saddle_y1 - saddle_y0, total_h]);
+            if (!is_sma) {
+                // Lower inner divider wall top to rb - 3.60 mm across the pocket length, plus a smooth low
+                // coax saddle (z = pcb_top + 2.15 mm) between the front and mid spring fingers so the 1.13 mm
+                // coax arcs naturally from the front-right corner into either FPC pocket clear of GPIO pins.
+                translate([bay_x0 - div_w - 0.10, fpc_y0, rb - 3.60])
+                    cube([div_w + 0.20, fpc_slot_l, total_h]);
+                saddle_y0 = spring_f_y[1] + 0.85;
+                saddle_y1 = spring_m_y[0] - 0.85;
+                translate([bay_x0 - div_w - 0.10, saddle_y0, pcb_top + 2.15])
+                    cube([div_w + 0.20, saddle_y1 - saddle_y0, total_h]);
+            }
 
-            // Shallow top clearance above the FPC pocket near the lid underside
+            // Shallow top clearance near the lid underside for the anti-rattle lid spring ribs
+            rib_slot_w = max(side_slot_w, 1.55);
             translate([wall - 0.05, wall_f, rb - 2.30])
-                cube([fpc_slot_w + 0.10, cavity_y1 - wall_f, total_h]);
+                cube([rib_slot_w + 0.10, cavity_y1 - wall_f, total_h]);
         }
 
         // 3. Lid space above rb across full symmetric interior width
@@ -255,14 +282,29 @@ module base() {
         translate([ua_wx, -0.10, ua_cz]) rotate([-90, 0, 0])
             linear_extrude(1.65) rrect2d(ua_mouth_w, ua_open_h, 0.45);
 
-        // 8. Rear (+Y) USB-C stadium opening + shallow outer plug counterbore (clean flat inner wall!)
-        uc_wx = bx(usbc_xc);                    // 31.34 mm (= cx!)
+        // 8. Rear (+Y) USB-C stadium opening + outer plug counterbore (clean flat inner wall!)
+        uc_wx = bx(usbc_xc);                    // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
+        usbc_cbore = wall_r - 1.75;             // 0.65 mm on "fpc", 1.95 mm on "sma" (keeps identical 1.75 mm bezel!)
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.70, usbc_h + 0.70);
-        // Shallow 0.65 mm outer stadium counterbore (12.0 x 5.5 mm) so the 1.70 mm overhanging USB-C face sits flush
-        translate([uc_wx, out_l - 0.65, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(0.75) slot2d(12.00, 5.50);
+        // Outer stadium counterbore (12.0 x 5.5 mm) so the 1.70 mm overhanging USB-C face sits flush
+        translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
+            linear_extrude(usbc_cbore + 0.10) slot2d(12.00, 5.50);
+
+        // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
+        if (is_sma) {
+            translate([sma_wx, out_l - sma_web - 0.10, sma_cz]) rotate([-90, 0, 0])
+                cylinder(d = sma_hole_d, h = sma_web + 0.30);
+            translate([sma_wx, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+                linear_extrude(sma_hex_depth + 0.10) hex_flat_top(sma_hex_af);
+            hull() {
+                translate([sma_wx, out_l - wall_r + 0.35, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af);
+                translate([sma_wx, out_l - wall_r - 0.05, sma_cz]) rotate([90, 0, 0])
+                    linear_extrude(0.02) hex_flat_top(sma_hex_af + 0.60);
+            }
+        }
 
         // 9. Rear (+Y) horizontal XY-perimeter cantilever button cutouts for BOOT & RESET
         //    (print upright from z = 0 with a 0.75 mm floor U-slot around the moving lever & T-peg and a
@@ -465,29 +507,35 @@ module rod_seg(a, b, d1, d2) {
         translate(a) rotate([0, acos(v[2]/L), atan2(v[1], v[0])]) cylinder(d1 = d1, d2 = d2, h = L, $fn = 22);
 }
 
-// Derived FPC & IPEX-4 coax spline geometry (right side pocket; left pocket is 100% mirror-symmetric):
-fpc_rx0     = out_w - wall - fpc_slot_w;            // 58.78 mm inner face of right FPC pocket
+// Derived FPC / SMA & IPEX-4 coax spline geometry:
+fpc_rx0     = out_w - wall - side_slot_w;           // inner face of right side pocket
 fpc_thick   = 0.26;
-fpc_inner_x = out_w - wall - 0.44;                  // 60.64 mm inner (-X) copper-pad face of FPC paddle
-fpc_ay0     = fpc_y0 + (fpc_slot_l - ant_l)/2;      // 4.04 mm
-fpc_ym      = fpc_ay0 + ant_l/2;                    // 27.54 mm longitudinal center feed of FPC paddle
+fpc_inner_x = out_w - wall - 0.44;                  // inner (-X) copper-pad face of FPC paddle
+fpc_ay0     = fpc_y0 + (fpc_slot_l - ant_l)/2;
+fpc_ym      = fpc_ay0 + ant_l/2;                    // longitudinal center feed of FPC paddle
 fpc_az0     = floor_h + 4.80;                       // 6.00 mm (lifts 10 mm FPC dipole above PCB ground plane!)
 fpc_zm      = fpc_az0 + ant_w/2;                    // 11.00 mm vertical center of 10 mm FPC paddle
 
-c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // 7.50 mm top of ESP32-C5-MINI-1U substrate PCB
-ipex_plug_z = c5_mod_top + 0.90;                    // 8.40 mm center of snapped-on right-angle IPEX-4 plug
+c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // top of ESP32-C5-MINI-1U substrate PCB
+ipex_plug_z = c5_mod_top + 0.90;                    // center of snapped-on right-angle IPEX-4 plug
 ipex_plug_c = [ipex_pt[0], ipex_pt[1], ipex_plug_z];
 ipex_dir    = [0.866, -0.500, 0.160];               // exits front-left shield notch cleanly into front margin
 ipex_boot_p = ipex_plug_c + 1.45 * ipex_dir;        // tip of tapered gold IPEX-4 crimp ferrule
 
-// C1-continuous 3-segment cubic Bezier spline: exits IPEX-4 ferrule along `ipex_dir` clear of the C5 RF shield,
-// sweeps smoothly around the bare front-right PCB corner (clearing all GPIO pins by ~2.0 mm!), crosses the
-// lowered divider-wall saddle, and glides tangentially along +Y into the FPC center ground-braid solder pad.
+// Shared first waypoint in front of C5 RF shield, plus variant-specific C1 Bezier waypoints:
 coax_w1_p   = [bx(41.50), by(0.64), pcb_top + 2.95];
 coax_w1_t   = [1.00, 0.04, 0.18];
+// "fpc" variant: crosses lowered divider-wall saddle into right FPC pocket center feed
 coax_w2_p   = [fpc_rx0 + 0.85, by(11.60), pcb_top + 4.10];
 coax_w2_t   = [0.16, 1.00, 0.24];
 coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
+// "sma" variant: sweeps up into open corridor between RTC JST and right 2x13 GPIO into SMA heatshrink sleeve
+hs_p0       = [sma_wx, out_l - sma_web - 1.80, sma_cz];
+hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.50];
+hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.68];
+hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 1.02];
+sma_w2_p    = [bx(45.20), by(13.50), pcb_top + 5.40];
+sma_w2_t    = [-0.14, 0.98, 0.14];
 
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
@@ -530,10 +578,8 @@ module board_metal() {
             cylinder(d = btn_d, h = 0.40 + btn_over, $fn = 24);
     }
 
-    // Flush silver solder fillets on the FPC antenna center feed pads (outer ground braid + inner signal tip,
-    // clipped inside the 0.26 mm FPC substrate `x <= fpc_inner_x + 0.12` so nothing pokes out the back and
-    // OpenCSG preview has zero coplanar z-fighting with the FPC inner face!)
-    intersection() {
+    // Flush silver solder fillets on the FPC antenna center feed pads ("fpc" variant only)
+    if (!is_sma) intersection() {
         union() {
             translate([fpc_inner_x - 0.04, fpc_ym - 1.15, fpc_zm + 0.20])
                 scale([0.58, 1.18, 0.84]) sphere(d = 2.25, $fn = 24);
@@ -571,14 +617,27 @@ module board_brass() {
     translate(ipex_plug_c) sphere(d = 1.66, $fn = 22);
     rod_seg(ipex_plug_c, ipex_boot_p, 1.54, 1.32);
 
-    // Copper feed pads, dual-band dipole radiator traces & center conductor wire on FPC antenna inner (-X) face
-    translate([fpc_inner_x - 0.08, fpc_ym - 2.40, fpc_zm - 1.30]) cube([0.10, 2.35, 2.60]);
-    translate([fpc_inner_x - 0.08, fpc_ym + 0.40, fpc_zm - 1.10]) cube([0.10, 1.85, 2.20]);
-    translate([fpc_inner_x - 0.07, fpc_ym - 19.50, fpc_zm - 2.60]) cube([0.09, 17.10, 1.35]);
-    translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm + 0.90]) cube([0.09, 17.25, 1.45]);
-    translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm - 2.40]) cube([0.09, 9.80, 1.10]);
-    rod_seg([fpc_inner_x - 0.34, fpc_ym - 0.40, fpc_zm + 0.20],
-            [fpc_inner_x - 0.16, fpc_ym + 1.02, fpc_zm + 0.20], 0.36, 0.32);
+    if (is_sma) {
+        // SMA / RP-SMA brass bulkhead jack, internal anti-spin hex flange, threaded barrel, center pin & outer nut
+        translate([sma_wx, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
+            linear_extrude(1.85) hex_flat_top(7.98);
+        difference() {
+            translate([sma_wx, out_l - sma_web, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 6.15, h = 6.00);
+            translate([sma_wx, out_l - sma_web + 3.80, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 4.30, h = 2.50);
+        }
+        translate([sma_wx, out_l - sma_web + 3.60, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 1.00, h = 2.10);
+        translate([sma_wx, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
+            linear_extrude(1.95) difference() { hex_flat_top(8.00); circle(d = 6.15); }
+    } else {
+        // Copper feed pads, dual-band dipole radiator traces & center conductor wire on FPC antenna inner (-X) face
+        translate([fpc_inner_x - 0.08, fpc_ym - 2.40, fpc_zm - 1.30]) cube([0.10, 2.35, 2.60]);
+        translate([fpc_inner_x - 0.08, fpc_ym + 0.40, fpc_zm - 1.10]) cube([0.10, 1.85, 2.20]);
+        translate([fpc_inner_x - 0.07, fpc_ym - 19.50, fpc_zm - 2.60]) cube([0.09, 17.10, 1.35]);
+        translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm + 0.90]) cube([0.09, 17.25, 1.45]);
+        translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm - 2.40]) cube([0.09, 9.80, 1.10]);
+        rod_seg([fpc_inner_x - 0.34, fpc_ym - 0.40, fpc_zm + 0.20],
+                [fpc_inner_x - 0.16, fpc_ym + 1.02, fpc_zm + 0.20], 0.36, 0.32);
+    }
 
     // Pre-soldered 2x13 left & right GPIO pins + 4-pin PoE header pins (top-side gold pins)
     for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
@@ -599,8 +658,15 @@ module board_heatshrink() {
     // IPEX-4 square LCP insulator housing inside notched C5 module corner
     translate([ipex_pt[0] - 1.00, ipex_pt[1] - 1.00, c5_mod_top])
         cube([2.00, 2.00, 0.34]);
-    // Coax strain-relief collar entering the FPC ground-braid solder pad
-    rod_seg(coax_end_p, [fpc_inner_x - 0.44, fpc_ym - 1.35, fpc_zm + 0.20], 1.38, 1.28);
+    if (is_sma) {
+        // Stiff 10 mm black heatshrink strain-relief sleeve extending forward from SMA bulkhead flange
+        rod_seg(hs_p0, hs_p1, 3.15, 3.15);
+        rod_seg(hs_p1, hs_p2, 3.15, 2.25);
+        rod_seg(hs_p2, hs_p3, 2.25, 2.15);
+    } else {
+        // Coax strain-relief collar entering the FPC ground-braid solder pad
+        rod_seg(coax_end_p, [fpc_inner_x - 0.44, fpc_ym - 1.35, fpc_zm + 0.20], 1.38, 1.28);
+    }
 
     // ESP32-P4 QFN package
     translate([bx(p4_qfn_loc[0]), by(p4_qfn_loc[1]), pcb_top + 0.02])
@@ -623,8 +689,9 @@ module board_led() {
 
 module board_fpc() {
     // 47.00 x 10.00 mm FPC antenna standing in the right side pocket (fits identically in left pocket!)
-    translate([fpc_inner_x, fpc_ay0, fpc_az0])
-        cube([fpc_thick, ant_l, ant_w]);
+    if (!is_sma)
+        translate([fpc_inner_x, fpc_ay0, fpc_az0])
+            cube([fpc_thick, ant_l, ant_w]);
 }
 
 module board_coax() {
@@ -632,14 +699,25 @@ module board_coax() {
                ipex_boot_p + 1.50 * ipex_dir,
                coax_w1_p - 3.60 * coax_w1_t,
                coax_w1_p);
-    coax_curve(coax_w1_p,
-               coax_w1_p + 5.80 * coax_w1_t,
-               coax_w2_p - 6.20 * coax_w2_t,
-               coax_w2_p);
-    coax_curve(coax_w2_p,
-               coax_w2_p + 5.20 * coax_w2_t,
-               coax_end_p - [0.00, 5.40, 0.35],
-               coax_end_p);
+    if (is_sma) {
+        coax_curve(coax_w1_p,
+                   coax_w1_p + 5.80 * coax_w1_t,
+                   sma_w2_p - 6.40 * sma_w2_t,
+                   sma_w2_p);
+        coax_curve(sma_w2_p,
+                   sma_w2_p + 9.00 * sma_w2_t,
+                   hs_p3 + [0.00, -10.00, -1.06],
+                   hs_p3);
+    } else {
+        coax_curve(coax_w1_p,
+                   coax_w1_p + 5.80 * coax_w1_t,
+                   coax_w2_p - 6.20 * coax_w2_t,
+                   coax_w2_p);
+        coax_curve(coax_w2_p,
+                   coax_w2_p + 5.20 * coax_w2_t,
+                   coax_end_p - [0.00, 5.40, 0.35],
+                   coax_end_p);
+    }
 }
 
 module board() {
