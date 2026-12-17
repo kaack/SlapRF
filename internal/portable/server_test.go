@@ -702,12 +702,20 @@ type atomicTestSerialPort struct {
 	lastDTR   bool
 	lastRTS   bool
 	atomicHit int
+	lastBaud  int
+	baudHit   int
 }
 
 func (a *atomicTestSerialPort) SetDTRRTS(dtr, rts bool) error {
 	a.lastDTR = dtr
 	a.lastRTS = rts
 	a.atomicHit++
+	return nil
+}
+
+func (a *atomicTestSerialPort) SetBaudRate(baud int) error {
+	a.lastBaud = baud
+	a.baudHit++
 	return nil
 }
 
@@ -757,16 +765,17 @@ func TestUSBRawWebSocketBridgeForMobileFlasher(t *testing.T) {
 		t.Fatalf("read open handshake: mt=%v err=%v", mt, err)
 	}
 	var openMsg struct {
-		Type     string `json:"type"`
-		Ok       bool   `json:"ok"`
-		PortName string `json:"portName"`
-		VID      int    `json:"vid"`
-		PID      int    `json:"pid"`
+		Type       string `json:"type"`
+		Ok         bool   `json:"ok"`
+		PortName   string `json:"portName"`
+		VID        int    `json:"vid"`
+		PID        int    `json:"pid"`
+		CanSetBaud bool   `json:"canSetBaud"`
 	}
 	if err := json.Unmarshal(openBytes, &openMsg); err != nil {
 		t.Fatalf("unmarshal openMsg: %v", err)
 	}
-	if openMsg.Type != "open" || !openMsg.Ok || openMsg.PortName != "/dev/bus/usb/001/003" || openMsg.VID != 0x303A || openMsg.PID != 0x1001 {
+	if openMsg.Type != "open" || !openMsg.Ok || openMsg.PortName != "/dev/bus/usb/001/003" || openMsg.VID != 0x303A || openMsg.PID != 0x1001 || !openMsg.CanSetBaud {
 		t.Fatalf("unexpected open handshake: %+v", openMsg)
 	}
 
@@ -795,6 +804,17 @@ func TestUSBRawWebSocketBridgeForMobileFlasher(t *testing.T) {
 	}
 	if wrappedPort.atomicHit != 1 || !wrappedPort.lastDTR || wrappedPort.lastRTS {
 		t.Fatalf("expected AtomicDTRRTSSetter(true,false) hit once, got hits=%d dtr=%v rts=%v", wrappedPort.atomicHit, wrappedPort.lastDTR, wrappedPort.lastRTS)
+	}
+
+	if err := ws.Write(ctx, websocket.MessageText, []byte(`{"type":"baud","id":9,"baud":921600}`)); err != nil {
+		t.Fatalf("ws write baud: %v", err)
+	}
+	mt, baudAck, err := ws.Read(ctx)
+	if err != nil || mt != websocket.MessageText || !strings.Contains(string(baudAck), `"id":9`) {
+		t.Fatalf("expected baud ack id=9, got mt=%v body=%s err=%v", mt, string(baudAck), err)
+	}
+	if wrappedPort.baudHit != 1 || wrappedPort.lastBaud != 921600 {
+		t.Fatalf("expected BaudRateSetter(921600) hit once, got hits=%d baud=%d", wrappedPort.baudHit, wrappedPort.lastBaud)
 	}
 
 	if err := ws.Write(ctx, websocket.MessageText, []byte(`{"type":"close","id":8}`)); err != nil {

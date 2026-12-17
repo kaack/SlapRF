@@ -376,6 +376,18 @@ func (p *darwinSerialPort) ResetOutputBuffer() error {
 	return unix.IoctlSetPointerInt(p.fd, unix.TIOCFLUSH, FWRITE)
 }
 
+func (p *darwinSerialPort) SetBaudRate(baud int) error {
+	if baud <= 0 {
+		return fmt.Errorf("invalid baud rate %d", baud)
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.closed.Load() {
+		return os.ErrClosed
+	}
+	return configureDarwinRawTermios(p.fd, baud)
+}
+
 func (p *darwinSerialPort) Close() error {
 	if !p.closed.CompareAndSwap(false, true) {
 		return nil

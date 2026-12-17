@@ -126,6 +126,7 @@ export class BackendRawWebSerialPort implements WebSerialPort {
   public portName: string;
   public readable: ReadableStream<Uint8Array> | null = null;
   public writable: WritableStream<Uint8Array> | null = null;
+  public setBaudRate?: (baudRate: number) => Promise<void>;
 
   private vid: number;
   private pid: number;
@@ -211,6 +212,7 @@ export class BackendRawWebSerialPort implements WebSerialPort {
           portName?: string;
           vid?: number;
           pid?: number;
+          canSetBaud?: boolean;
         };
         try {
           msg = JSON.parse(ev.data);
@@ -232,6 +234,14 @@ export class BackendRawWebSerialPort implements WebSerialPort {
           if (msg.portName) this.portName = msg.portName;
           if (typeof msg.vid === "number" && msg.vid > 0) this.vid = msg.vid;
           if (typeof msg.pid === "number" && msg.pid > 0) this.pid = msg.pid;
+          this.setBaudRate = msg.canSetBaud
+            ? async (nextBaud: number) => {
+                if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                  throw new Error("Serial port is not open.");
+                }
+                await this.sendControl({ type: "baud", baud: nextBaud }, 2500);
+              }
+            : undefined;
 
           this.dtr = false;
           this.rts = false;
@@ -321,6 +331,7 @@ export class BackendRawWebSerialPort implements WebSerialPort {
     this.ws = null;
     this.readable = null;
     this.writable = null;
+    this.setBaudRate = undefined;
     if (!sock) return;
     if (sock.readyState === WebSocket.OPEN) {
       await this.sendControlOnSocket(sock, { type: "close" }, 1500).catch(() => undefined);
@@ -948,7 +959,7 @@ function friendlyError(err: unknown): Error {
   }
   if (/Failed to connect|Wrong boot mode|timed out|Serial data stream stopped/i.test(msg)) {
     return new Error(
-      `Lost contact with the ESP32-C5 (${msg}). Unplug the board (and its battery), hold BOOT while plugging it back in, then try again.`
+      `Lost contact with the board (${msg}). Unplug the board (and its battery), hold BOOT while plugging it back in, then try again.`
     );
   }
   return err instanceof Error ? err : new Error(msg);
@@ -960,6 +971,99 @@ function flashRegion(image: Uint8Array): { data: Uint8Array; address: number } {
     return { data: image.subarray(0x2000), address: 0x2000 };
   }
   return { data: image, address: 0 };
+}
+
+/**
+ * Splits a `merge_bin` firmware image into `4 KB`-sector-aligned non-empty flash regions, skipping
+ * runs of `>= 128 KB` of `0xFF` padding between partitions (such as the `1.5 MB` unused partition
+ * tails in the `5.1 MB` `Waveshare ESP32-P4-NANO-WIFI6-DB` merged `P4 + C5` image).
+ *
+ * Skipping multi-megabyte `0xFF` partition tails both cuts flash erase/write volume by ~60% and
+ * prevents `esptool-js` from compressing `> 1 MB` of `0xFF` into a single `16 KB` `flashDeflBlock`
+ * packet whose synchronous NOR flash erase exceeds `esptool-js`'s `3000 ms` block timeout.
+ * Smaller `< 128 KB` `0xFF` spans (such as `0x9000..0x20000` containing `otadata`) are kept intact
+ * so `otadata` is always reset cleanly.
+ */
+export function flashRegions(image: Uint8Array): Array<{ data: Uint8Array; address: number }> {
+  const base = flashRegion(image);
+  const SECTOR_BYTES = 4096;
+  const MIN_SKIP_SECTORS = 32; // 128 KB
+  const data = base.data;
+  const baseAddr = base.address;
+  if (data.length < MIN_SKIP_SECTORS * SECTOR_BYTES) {
+    return [base];
+  }
+
+  const sectorCount = Math.ceil(data.length / SECTOR_BYTES);
+  const isErasedSector = (sectorIdx: number): boolean => {
+    const start = sectorIdx * SECTOR_BYTES;
+    const end = Math.min(data.length, start + SECTOR_BYTES);
+    for (let i = start; i < end; i++) {
+      if (data[i] !== 0xff) return false;
+    }
+    return true;
+  };
+
+  const regions: Array<{ data: Uint8Array; address: number }> = [];
+  let s = 0;
+  // Skip any leading 4 KB erased sectors.
+  while (s < sectorCount && isErasedSector(s)) {
+    s++;
+  }
+  if (s >= sectorCount) {
+    return [base];
+  }
+
+  let regStartSector = s;
+  while (s < sectorCount) {
+    if (!isErasedSector(s)) {
+      s++;
+      continue;
+    }
+    let gapEnd = s + 1;
+    while (gapEnd < sectorCount && isErasedSector(gapEnd)) {
+      gapEnd++;
+    }
+    if (gapEnd >= sectorCount) {
+      // Trailing 0xFF padding at the end of the image: trim cleanly.
+      const startOff = regStartSector * SECTOR_BYTES;
+      const endOff = Math.min(data.length, s * SECTOR_BYTES);
+      regions.push({ data: data.subarray(startOff, endOff), address: baseAddr + startOff });
+      regStartSector = sectorCount;
+      break;
+    }
+    if (gapEnd - s >= MIN_SKIP_SECTORS) {
+      const startOff = regStartSector * SECTOR_BYTES;
+      const endOff = s * SECTOR_BYTES;
+      regions.push({ data: data.subarray(startOff, endOff), address: baseAddr + startOff });
+      regStartSector = gapEnd;
+    }
+    s = gapEnd;
+  }
+
+  if (regStartSector < sectorCount) {
+    const startOff = regStartSector * SECTOR_BYTES;
+    regions.push({ data: data.subarray(startOff), address: baseAddr + startOff });
+  }
+  return regions.length > 0 ? regions : [base];
+}
+
+function summarizeFlashRegions(regions: Array<{ data: Uint8Array; address: number }>): {
+  totalBytes: number;
+  kbTotal: number;
+  prefixBytes: number[];
+} {
+  const prefixBytes: number[] = [];
+  let totalBytes = 0;
+  for (const r of regions) {
+    prefixBytes.push(totalBytes);
+    totalBytes += r.data.length;
+  }
+  return {
+    totalBytes,
+    kbTotal: Math.max(1, Math.round(totalBytes / 1024)),
+    prefixBytes,
+  };
 }
 
 /** Sets DTR/RTS as one USB SET_CONTROL_LINE_STATE (RTS first on browser WebSerial so Windows usbser.sys sends both together). */
@@ -1588,8 +1692,8 @@ export async function flashXiaoC5WithEsptool(
       }
     }
 
-    const region = flashRegion(image);
-    const kbTotal = Math.round(region.data.length / 1024);
+    const regions = flashRegions(image);
+    const { totalBytes, kbTotal, prefixBytes } = summarizeFlashRegions(regions);
     emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
     let sawProgress = false;
     let erasePct = 14;
@@ -1601,15 +1705,17 @@ export async function flashXiaoC5WithEsptool(
     }, 400);
     try {
       await session.loader.writeFlash({
-        fileArray: [region],
+        fileArray: regions,
         flashMode: "keep",
         flashFreq: "keep",
         flashSize: "keep",
         eraseAll: false,
         compress: true,
-        reportProgress: (_idx, written, total) => {
+        reportProgress: (idx, written, total) => {
           sawProgress = true;
-          const frac = total > 0 ? Math.min(1, written / total) : 0;
+          const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
+          const curBytes = (prefixBytes[idx] ?? 0) + fileFrac * (regions[idx]?.data.length ?? 0);
+          const frac = totalBytes > 0 ? Math.min(1, curBytes / totalBytes) : 0;
           const pct = Math.min(94, Math.round(18 + frac * 76));
           emit("writing", pct, `Writing ${label} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
         },
@@ -2246,8 +2352,8 @@ export async function flashPoeBridgeWithEsptool(
       resolvedBytes = fetched.bytes;
     }
 
-    const region = { data: resolvedBytes, address: 0 };
-    const kbTotal = Math.round(region.data.length / 1024);
+    const regions = flashRegions(resolvedBytes);
+    const { totalBytes, kbTotal, prefixBytes } = summarizeFlashRegions(regions);
     emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
     let sawProgress = false;
     let erasePct = 14;
@@ -2259,15 +2365,17 @@ export async function flashPoeBridgeWithEsptool(
     }, 400);
     try {
       await session.loader.writeFlash({
-        fileArray: [region],
+        fileArray: regions,
         flashMode: "keep",
         flashFreq: "keep",
         flashSize: "keep",
         eraseAll: false,
         compress: true,
-        reportProgress: (_idx, written, total) => {
+        reportProgress: (idx, written, total) => {
           sawProgress = true;
-          const frac = total > 0 ? Math.min(1, written / total) : 0;
+          const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
+          const curBytes = (prefixBytes[idx] ?? 0) + fileFrac * (regions[idx]?.data.length ?? 0);
+          const frac = totalBytes > 0 ? Math.min(1, curBytes / totalBytes) : 0;
           const pct = Math.min(94, Math.round(18 + frac * 76));
           emit("writing", pct, `Writing ${targetLabel} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
         },
@@ -2414,8 +2522,9 @@ export async function flashAutoPoeDeviceWithEsptool(
       const targetLabel = isS3 ? "ESP32-S3-ETH PoE Bridge" : "ESP32-P4 PoE Bridge";
       emit("reading", 13, `Auto-detected ${detectedPoe.boardName} · loading ${targetLabel} firmware…`);
       const fetched = await fetchPoeBridgeFirmwareBin(isS3 ? "esp32s3" : "esp32p4");
-      const region = { data: fetched.bytes, address: 0 };
-      const kbTotal = Math.round(region.data.length / 1024);
+      const bridgeRegions = flashRegions(fetched.bytes);
+      const bridgeSum = summarizeFlashRegions(bridgeRegions);
+      const kbTotal = bridgeSum.kbTotal;
       emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
       let sawProgress = false;
       let erasePct = 14;
@@ -2427,15 +2536,17 @@ export async function flashAutoPoeDeviceWithEsptool(
       }, 400);
       try {
         await session.loader.writeFlash({
-          fileArray: [region],
+          fileArray: bridgeRegions,
           flashMode: "keep",
           flashFreq: "keep",
           flashSize: "keep",
           eraseAll: false,
           compress: true,
-          reportProgress: (_idx, written, total) => {
+          reportProgress: (idx, written, total) => {
             sawProgress = true;
-            const frac = total > 0 ? Math.min(1, written / total) : 0;
+            const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
+            const curBytes = (bridgeSum.prefixBytes[idx] ?? 0) + fileFrac * (bridgeRegions[idx]?.data.length ?? 0);
+            const frac = bridgeSum.totalBytes > 0 ? Math.min(1, curBytes / bridgeSum.totalBytes) : 0;
             const pct = Math.min(94, Math.round(18 + frac * 76));
             emit("writing", pct, `Writing ${targetLabel} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
           },
@@ -2494,8 +2605,8 @@ export async function flashAutoPoeDeviceWithEsptool(
       }
     }
 
-    const region = flashRegion(image);
-    const kbTotal = Math.round(region.data.length / 1024);
+    const regions = flashRegions(image);
+    const { totalBytes, kbTotal, prefixBytes } = summarizeFlashRegions(regions);
     emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
     let sawProgress = false;
     let erasePct = 14;
@@ -2507,15 +2618,17 @@ export async function flashAutoPoeDeviceWithEsptool(
     }, 400);
     try {
       await session.loader.writeFlash({
-        fileArray: [region],
+        fileArray: regions,
         flashMode: "keep",
         flashFreq: "keep",
         flashSize: "keep",
         eraseAll: false,
         compress: true,
-        reportProgress: (_idx, written, total) => {
+        reportProgress: (idx, written, total) => {
           sawProgress = true;
-          const frac = total > 0 ? Math.min(1, written / total) : 0;
+          const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
+          const curBytes = (prefixBytes[idx] ?? 0) + fileFrac * (regions[idx]?.data.length ?? 0);
+          const frac = totalBytes > 0 ? Math.min(1, curBytes / totalBytes) : 0;
           const pct = Math.min(94, Math.round(18 + frac * 76));
           emit("writing", pct, `Writing ${built.label} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
         },

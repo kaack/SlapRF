@@ -30,6 +30,17 @@ func (p *osSerialPort) SetReadTimeout(t time.Duration) error {
 }
 func (p *osSerialPort) ResetInputBuffer() error  { return p.port.ResetInputBuffer() }
 func (p *osSerialPort) ResetOutputBuffer() error { return p.port.ResetOutputBuffer() }
+func (p *osSerialPort) SetBaudRate(baud int) error {
+	if baud <= 0 {
+		return fmt.Errorf("invalid baud rate %d", baud)
+	}
+	return p.port.SetMode(&serial.Mode{
+		BaudRate: baud,
+		DataBits: 8,
+		Parity:   serial.NoParity,
+		StopBits: serial.OneStopBit,
+	})
+}
 
 func openUSBSerialPort(portName string, baud int) (firmware.SerialPort, error) {
 	portName = strings.TrimSpace(portName)

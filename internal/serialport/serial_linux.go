@@ -398,6 +398,18 @@ func (p *linuxSerialPort) Close() error {
 	return closeErr
 }
 
+func (p *linuxSerialPort) SetBaudRate(baud int) error {
+	if baud <= 0 {
+		return fmt.Errorf("invalid baud rate %d", baud)
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.closed.Load() {
+		return os.ErrClosed
+	}
+	return configureLinuxRawTermios(p.fd, baud)
+}
+
 func formatLinuxSerialOpenError(portName string, err error) error {
 	if err == nil {
 		return nil

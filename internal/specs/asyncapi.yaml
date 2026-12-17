@@ -91,7 +91,7 @@ channels:
     description: |
       Bridges an exclusive physical USB serial port (`?port=<name>&baud=115200`) over bidirectional binary + JSON control frames so `esptool-js` and browser tools can flash or erase XIAO ESP32-C5 timers without WebSerial.
       - **Server to Client (`receive`)**: Initial `open` status JSON frame, `ack` / `closed` / `error` JSON frames, and raw RX bytes (`application/octet-stream`).
-      - **Client to Server (`send`)**: `signals` (`dtr`, `rts`) and `close` JSON control frames, plus raw TX bytes (`application/octet-stream`).
+      - **Client to Server (`send`)**: `signals` (`dtr`, `rts`), `baud` (`baud`), and `close` JSON control frames, plus raw TX bytes (`application/octet-stream`).
     messages:
       usbRawOpen:
         $ref: "#/components/messages/UsbRawOpenMessage"
@@ -628,6 +628,9 @@ components:
         pid:
           type: integer
           example: 4097
+        canSetBaud:
+          type: boolean
+          example: true
         error:
           type: string
 
@@ -654,7 +657,7 @@ components:
       properties:
         type:
           type: string
-          enum: [signals, close]
+          enum: [signals, baud, close]
           example: signals
         id:
           type: integer
@@ -665,6 +668,9 @@ components:
         rts:
           type: boolean
           example: true
+        baud:
+          type: integer
+          example: 921600
 
     UICommandEnvelope:
       type: object

@@ -37,6 +37,7 @@ import {
 import {
   classifyEspBoardFromHardwareProbe,
   classifyPoeBoardFromHardwareProbe,
+  flashRegions,
   isUnknownEspBoardError,
 } from "../services/esptool_flasher";
 import { bindSimSerialStore } from "../services/sim_serial_port";
@@ -1721,5 +1722,28 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       resetBleFirmwareImageProbe();
       resetPoeBridgeFirmwareImageProbe();
     }
+  });
+
+  it("splits merged P4+C5 images across >=128 KB 0xFF partition tails while keeping otadata + factory contiguous", () => {
+    const merged = new Uint8Array(0x460000);
+    merged.fill(0xff);
+    // Bootloader + partition table (0x2000..0x9000), 92 KB 0xFF span including otadata (0xF000..0x11000), then factory app (0x20000..0x40000)
+    merged[0x2000] = 0xe9;
+    merged.fill(0x5a, 0x2001, 0x9000);
+    merged[0x20000] = 0xe9;
+    merged.fill(0xa5, 0x20001, 0x40000);
+    // 1.875 MB 0xFF gap (0x40000..0x220000), then ota_0 provisioner (0x220000..0x240000)
+    merged[0x220000] = 0xe9;
+    merged.fill(0x3c, 0x220001, 0x240000);
+    // 1.875 MB 0xFF gap (0x240000..0x420000), then staged C5 image (0x420000..0x455000)
+    merged[0x420000] = 0xe9;
+    merged.fill(0xc3, 0x420001, 0x455000);
+
+    const regions = flashRegions(merged);
+    expect(regions.map((r) => ({ address: r.address, length: r.data.length }))).toEqual([
+      { address: 0x002000, length: 0x03e000 },
+      { address: 0x220000, length: 0x020000 },
+      { address: 0x420000, length: 0x035000 },
+    ]);
   });
 });

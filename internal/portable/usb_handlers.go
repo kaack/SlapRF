@@ -3,6 +3,7 @@ package portable
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -207,12 +208,14 @@ func (s *Server) handleUSBRawWS(w http.ResponseWriter, r *http.Request) {
 		pidNum = 0x1001
 	}
 
+	_, canSetBaud := port.(firmware.BaudRateSetter)
 	if wErr := sendText(map[string]any{
-		"type":     "open",
-		"ok":       true,
-		"portName": info.Name,
-		"vid":      vidNum,
-		"pid":      pidNum,
+		"type":       "open",
+		"ok":         true,
+		"portName":   info.Name,
+		"vid":        vidNum,
+		"pid":        pidNum,
+		"canSetBaud": canSetBaud,
 	}); wErr != nil {
 		return
 	}
@@ -274,6 +277,7 @@ func (s *Server) handleUSBRawWS(w http.ResponseWriter, r *http.Request) {
 			ID   int    `json:"id"`
 			DTR  bool   `json:"dtr"`
 			RTS  bool   `json:"rts"`
+			Baud int    `json:"baud"`
 		}
 		if jErr := json.Unmarshal(msgBytes, &ctrl); jErr != nil {
 			continue
@@ -294,6 +298,29 @@ func (s *Server) handleUSBRawWS(w http.ResponseWriter, r *http.Request) {
 			}
 			if sigErr != nil {
 				resp["error"] = sigErr.Error()
+			}
+			_ = sendText(resp)
+		case "baud":
+			var baudErr error
+			if setter, ok := port.(firmware.BaudRateSetter); ok {
+				if ctrl.Baud <= 0 {
+					baudErr = fmt.Errorf("invalid baud rate %d", ctrl.Baud)
+				} else {
+					baudErr = setter.SetBaudRate(ctrl.Baud)
+					if baudErr == nil {
+						s.appLog.Infof("[Flasher] Switched raw USB session on port=%q to baud=%d", info.Name, ctrl.Baud)
+					}
+				}
+			} else {
+				baudErr = fmt.Errorf("in-place baud rate change unsupported")
+			}
+			resp := map[string]any{
+				"type": "ack",
+				"id":   ctrl.ID,
+				"ok":   baudErr == nil,
+			}
+			if baudErr != nil {
+				resp["error"] = baudErr.Error()
 			}
 			_ = sendText(resp)
 		case "close":

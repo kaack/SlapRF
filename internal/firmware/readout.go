@@ -39,6 +39,13 @@ type AtomicDTRRTSSetter interface {
 	SetDTRRTS(dtr, rts bool) error
 }
 
+// BaudRateSetter is an optional extension implemented by OS serial ports that can switch UART line
+// speed in place on an open file descriptor without closing/reopening the device (avoiding Linux
+// cdc_acm / WCH CH343 DTR/RTS pulses that would reset an ESP32-P4 out of its RAM flasher stub).
+type BaudRateSetter interface {
+	SetBaudRate(baud int) error
+}
+
 // SetUSBSerialDTRRTS sets `(dtr, rts)` atomically when supported, or sets RTS before DTR so Windows
 // `usbser.sys` caches RTS and flushes the exact pair in one USB `SET_CONTROL_LINE_STATE` packet
 // without transient download-latch glitches.
