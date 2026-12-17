@@ -137,14 +137,13 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 
 Because a XIAO ESP32-C5 draws under `100 mA`, some phone power banks assume nothing is connected and shut off after 30 to 60 seconds. Power gate timers from a 3S-6S LiPo pack with an XT60-to-USB-C `5 V` BEC (which never auto-sleeps), or enable trickle-charge mode on your power bank.
 
-### PoE Hub or Ethernet Bridge Not Discovered
+### PoE Ethernet Hub Not Discovered
 
-If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `Waveshare ESP32-P4-NANO-WIFI6-DB` PoE Hub (or `ESP32-P4-WIFI6-POE-ETH` / `ESP32-S3-ETH` bridge):
+If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `Waveshare ESP32-P4-NANO-WIFI6-DB` PoE Hub:
 
 1. If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign **`169.254.x.x`** Link-Local Auto-IP addresses, then click **Discover** again. Confirm your computer's Ethernet adapter is set to **Automatic (DHCP)** rather than a mismatched static subnet.
-2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. On `ESP32-P4-NANO-WIFI6-DB`, confirm the snap-on **`PoE Module (C)`** is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header and that the board was flashed with **Gate Timer -> Hub -> Ethernet / PoE**.
-3. If you are using the 2-board `ESP32-P4-WIFI6-POE-ETH` bridge instead, confirm Hub `H1` is plugged into the **USB-A** port with a USB data cable and flashed with the `USB cable` Hub image.
-4. Once connected, open the **PoE Bridge** tab if you want to assign a fixed Static IPv4 address (for example `192.168.10.50`) or inspect onboard `ESP32-C5` coprocessor status. See [PoE Ethernet](../../hardware/poe-bridge/).
+2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. Confirm the snap-on **`PoE Module (C)`** is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header and that the board was flashed with **Gate Timer -> Hub -> Ethernet / PoE**.
+3. Once connected, open the Ethernet hardware tab (`#/poe`) if you want to assign a fixed Static IPv4 address (for example `192.168.10.50`) or inspect onboard `ESP32-C5` coprocessor status. See [PoE Ethernet](../../hardware/poe-ethernet/).
 
 ## Gate Detection
 

@@ -31,14 +31,8 @@ All supported DIY gate timers share the same `5.8 GHz` timing engine and `2.4 GH
 | Power Input | `5 V` USB-C | `5 V` USB-C or PoE | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C |
 | Wired Ports | `USB-C` | `USB-C` + `RJ45` | `USB-C` | `USB-C` | `USB-C` | Dual `USB-C` |
 
-## DIY PoE Ethernet Options
-
-For permanent tracks and organized races up to `100 m` (`328 ft`) from the bench, **Waveshare `ESP32-P4-NANO-WIFI6-DB`** is the recommended single-board PoE Hub. Snap on the optional `802.3af` **`PoE Module (C)`** to power and connect Hub `H1` over one Cat5e or Cat6 cable with no second board or USB jumper cable. If you already own a standalone `ESP32-C5` USB Hub, you can also adapt it to Ethernet with the two-board PoE Bridge. See [PoE Ethernet](../../hardware/poe-bridge/) for setup steps.
-
-| PoE Option | Boards at Gate | 802.3af PoE | Notes |
-| :--- | :---: | :---: | :--- |
-| [Waveshare ESP32-P4-NANO-WIFI6-DB](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm) | `1` (All-in-One) | {{< yes >}} | **Recommended** (\$19.99 board + ~\$8 `PoE Module (C)`). All-in-one `100 Mbps` Ethernet + `ESP32-C5` gate timer (`90%` `5.8 GHz` sweep duty when running with `0` wireless Spokes). |
-| [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832) | `2` (Bridge + C5) | {{< yes >}} | Secondary adapter (\$24.99 - \$30.00, plus an `ESP32-C5` board). Bridges and powers an existing standalone `ESP32-C5` USB Hub (`H1`) over USB-A. |
+> [!TIP]
+> To run wired `802.3af` Power over Ethernet up to `100 m` (`328 ft`) to the Start / Finish gate with no gate battery, snap the optional **`PoE Module (C)`** onto the **Waveshare `ESP32-P4-NANO-WIFI6-DB`**. See [PoE Ethernet](../../hardware/poe-ethernet/) for bill of materials and setup steps.
 
 ## Third-Party Timing Systems
 

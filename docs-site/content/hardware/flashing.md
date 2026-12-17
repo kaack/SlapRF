@@ -1,10 +1,10 @@
 ---
 title: Flashing Firmware
-description: "Flash SlapRF Hub (Ethernet / PoE, USB, Wi-Fi, Bluetooth), Spoke (T1-T6), and optional PoE Bridge firmware over USB-C from Chrome, Edge, or Android."
+description: "Flash SlapRF Hub (Ethernet / PoE, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app."
 weight: 4
 ---
 
-Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` and `ESP32-P4-NANO-WIFI6-DB` gate timer boards (or flash the optional 2-board [PoE Ethernet Bridge](../poe-bridge/#alternative-2-board-poe-ethernet-bridge)). Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
+Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` and `ESP32-P4-NANO-WIFI6-DB` gate timer boards. Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
 
 {{< board-selector >}}
 
@@ -45,7 +45,7 @@ Connect the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-W
 | :--- | :--- |
 | Supported Host | Built-in **Flasher** in the SlapRF Android or desktop app (over USB-C / OTG), or desktop Chrome, Edge, or Opera for the browser flasher above. |
 | USB-C Data Cable | Plug directly into a `5 V / 500 mA` computer or phone port (avoid charge-only cables and unpowered hubs). |
-| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. Spokes use one universal Spoke firmware across USB, Bluetooth, Wi-Fi, and PoE Bridge Hubs, and mixed XIAO and Waveshare boards work together on the same track. |
+| Matching Versions | When updating SlapRF firmware, re-flash both the Hub (`H1`) and all Spokes (`T1`-`T6`) so their `ESP-NOW` protocol version matches. Spokes use one universal Spoke firmware across Ethernet / PoE, USB, Bluetooth, and Wi-Fi Hubs, and mixed XIAO and Waveshare boards work together on the same track. |
 
 ## Flashing Steps
 
@@ -58,7 +58,7 @@ Click **Open Firmware Flasher** above to launch the firmware wizard.
 
 ### Select Device, Role, and Board
 
-1. In Step 1 (**What are you flashing?**), pick **Gate Timer** (or **PoE Bridge** for `ESP32-P4-WIFI6-POE-ETH`; see [PoE Ethernet Bridge](../poe-bridge/)).
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
 3. In Step 3, leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Seeed Studio XIAO ESP32-C5**). For a Hub, choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 

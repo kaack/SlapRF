@@ -29,7 +29,7 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble wireless or PoE gate timers with zero soldering." >}}
   {{< card link="hardware/3d-printed-cases" title="3D Printed Cases" icon="cube" subtitle="Preview snap-lid enclosures in interactive 3D and download .3mf files per board." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Ethernet / PoE, USB, Wi-Fi, Bluetooth Hub, and Spoke boards from your browser." >}}
-  {{< card link="hardware/poe-bridge" title="PoE Ethernet" icon="server" subtitle="Run single-board power and 100 Mbps gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
+  {{< card link="hardware/poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Run single-board power and 100 Mbps gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
   {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
   {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 240 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
   {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}

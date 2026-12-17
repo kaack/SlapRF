@@ -114,17 +114,17 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   {{< tab name="PoE Network Mode" >}}
   PoE Network Mode carries both power and `100 Mbps` Ethernet up to `100 m` to the Start / Finish gate over a single Cat5e or Cat6 cable.
 
-  Flash a `Waveshare ESP32-P4-NANO-WIFI6-DB` (with its snap-on `802.3af` `PoE Module (C)`) as an **Ethernet / PoE** Hub (`H1`) and connect it to a [PoE switch](../../hardware/poe-bridge/) at the bench. The gate needs no battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
+  Flash a `Waveshare ESP32-P4-NANO-WIFI6-DB` (with its snap-on `802.3af` `PoE Module (C)`) as an **Ethernet / PoE** Hub (`H1`) and connect it to a [PoE switch](../../hardware/poe-ethernet/) at the bench. The gate needs no battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
 
   | Specification | PoE Network Mode |
   | :--- | :--- |
-  | Flasher Option | `Ethernet / PoE` on `ESP32-P4-NANO-WIFI6-DB` (or `PoE Bridge` + `USB cable` for 2-board bridge) |
+  | Flasher Option | `Ethernet / PoE` |
   | Host Link | Wired `100 Mbps` PoE Ethernet (`:5480`) |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty on `P4-NANO` with `0` Spokes) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | `Waveshare ESP32-P4-NANO-WIFI6-DB` (recommended) or `ESP32-C5` + PoE Bridge |
+  | Supported Boards | `Waveshare ESP32-P4-NANO-WIFI6-DB` |
   | Hub Power | Powered over `802.3af` PoE Ethernet cable (no gate battery) |
   | Hub Placement | At the Start / Finish gate (up to `100 m` cable run) |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |

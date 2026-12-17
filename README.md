@@ -66,7 +66,7 @@ Your phone or computer connects to the timers over **Bluetooth**, **`2.4 GHz` Wi
 | **Try the browser demo** | Open **[slaprf.app](https://slaprf.app)** to test the track simulator, practice splits, and race brackets (demo only; install the app to time live flights). |
 | **Watch video tutorials** | Open the **[SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8)** on the **[@SlapRF YouTube channel](https://www.youtube.com/@SlapRF)** for step-by-step walkthroughs on flashing, AI crossing detection, qualifiers, and brackets. |
 | **Build a ~$25 field timer** | Pick a **[supported ESP32-C5 board](https://slaprf.app/docs/getting-started/supported-hardware/)**, print a matching **[3D-printed snap case](https://makerworld.com/en/collections/42867995-slaprf-esp32-c5-cases)**, and flash Hub or Spoke firmware from the **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**. |
-| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi (Hotspot or local Wi-Fi), USB-C, or **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-bridge/)**. |
+| **Connect and fly** | Download the app from **[SlapRF Downloads](https://slaprf.app/docs/downloads/)**. Open **Network** and connect your Hub (`H1`) over Bluetooth LE, `2.4 GHz` Wi-Fi (Hotspot or local Wi-Fi), USB-C, or **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-ethernet/)**. |
 
 ---
 
@@ -137,9 +137,9 @@ Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C
 | <a href="docs-site/static/images/slaprf-setup-ble-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-ble-dark.jpg#gh-dark-mode-only" alt="SlapRF Wireless Hub Setup" /></a><a href="docs-site/static/images/slaprf-setup-ble.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup-ble.jpg#gh-light-mode-only" alt="SlapRF Wireless Hub Setup" /></a> | <a href="docs-site/static/images/slaprf-setup-dark.jpg?raw=1#gh-dark-mode-only"><img src="docs-site/static/images/slaprf-setup-dark.jpg#gh-dark-mode-only" alt="SlapRF USB Mode Setup" /></a><a href="docs-site/static/images/slaprf-setup.jpg?raw=1#gh-light-mode-only"><img src="docs-site/static/images/slaprf-setup.jpg#gh-light-mode-only" alt="SlapRF USB Mode Setup" /></a> |
 | Power `H1` from a spare LiPo + BEC or USB-C power bank at the Start/Finish gate and connect over Bluetooth LE or `2.4 GHz` Wi-Fi. | Connect `H1` over USB-C at the flight line while wireless Spokes (`T1`-`T6`) stay on the track. |
 
-### Power over Ethernet (Single-Board PoE Hub)
+### Power over Ethernet (PoE)
 
-To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no battery at the gate, use the **[Waveshare ESP32-P4-NANO-WIFI6-DB](https://slaprf.app/docs/hardware/poe-bridge/)** with its snap-on `802.3af` **`PoE Module (C)`**. One board handles both `100 Mbps` PoE Ethernet and `5.8 GHz` `ESP32-C5` sensing (`90%` radio duty when `0` wireless Spokes are paired), or you can adapt an existing standalone `ESP32-C5` USB Hub with an optional 2-board PoE Bridge.
+To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no battery at the gate, use the **[Waveshare ESP32-P4-NANO-WIFI6-DB](https://slaprf.app/docs/hardware/poe-ethernet/)** with its snap-on `802.3af` **`PoE Module (C)`**. One board handles both `100 Mbps` PoE Ethernet and `5.8 GHz` `ESP32-C5` sensing (`90%` radio duty when `0` wireless Spokes are paired).
 
 <div align="center">
   <a href="docs-site/static/images/slaprf-setup-poe-dark.jpg?raw=1#gh-dark-mode-only">
@@ -186,8 +186,8 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 
 - **[Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/)**: Compare `ESP32-C5` and `ESP32-P4-NANO` board sizes and choose ceramic, PCB, internal FPC, or external SMA whip antennas for indoor and outdoor tracks.
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo, USB-C power bank, and PoE bills of materials, 3D-printable cases, and track placement.
-- **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-bridge/)**: Recommended single-board `ESP32-P4-NANO-WIFI6-DB` PoE Hub setup (`802.3af` `PoE Module (C)`), plus optional 2-board PoE Bridges.
-- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Ethernet / PoE Hub, USB Hub, Wi-Fi Hub, Bluetooth Hub, Spoke (`T1`-`T6`), or PoE Bridge firmware from Chrome, Edge, Opera, or the SlapRF app.
+- **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-ethernet/)**: Single-board `ESP32-P4-NANO-WIFI6-DB` PoE Hub setup (`802.3af` `PoE Module (C)`), bill of materials, and browser flashing.
+- **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Ethernet / PoE Hub, USB Hub, Wi-Fi Hub, Bluetooth Hub, or Spoke (`T1`-`T6`) firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
 
 ---
@@ -212,7 +212,7 @@ See **[Installation and LAN Sharing](https://slaprf.app/docs/getting-started/ins
 
 - **Getting Started**: [Overview](https://slaprf.app/docs/) · [Downloads](https://slaprf.app/docs/downloads/) · [Architecture and Modes](https://slaprf.app/docs/getting-started/architecture/) · [Supported Hardware](https://slaprf.app/docs/getting-started/supported-hardware/) · [Installation and LAN Sharing](https://slaprf.app/docs/getting-started/installation/)
 - **Video Tutorials**: [SlapRF Tutorials Playlist](https://www.youtube.com/playlist?list=PLEYSmMR_O0r8) · [@SlapRF YouTube Channel](https://www.youtube.com/@SlapRF) · [Docs Video Catalog](https://slaprf.app/docs/tutorials/)
-- **Hardware**: [Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/) · [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [3D Printed Cases](https://slaprf.app/docs/hardware/3d-printed-cases/) · [PoE Ethernet](https://slaprf.app/docs/hardware/poe-bridge/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
+- **Hardware**: [Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/) · [Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/) · [3D Printed Cases](https://slaprf.app/docs/hardware/3d-printed-cases/) · [PoE Ethernet](https://slaprf.app/docs/hardware/poe-ethernet/) · [Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/) · [Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)
 - **Timing Accuracy**: [Results and Methodology](https://slaprf.app/docs/timing-accuracy/results-and-methodology/) · [GateCam Inspector](https://slaprf.app/docs/timing-accuracy/gatecam-inspector/) · [Run Your Own Verification](https://slaprf.app/docs/timing-accuracy/gatecam-setup/)
 - **Guides**: [Practice](https://slaprf.app/docs/journeys/practice/) · [Multi-Gate Section Splits](https://slaprf.app/docs/journeys/multi-gate-splits/) · [AI Detection and Training](https://slaprf.app/docs/journeys/ai-crossing-detection/) · [Race Events](https://slaprf.app/docs/journeys/race-events/) · [Managing Laps and Breaks](https://slaprf.app/docs/journeys/managing-laps/) · [Third-Party Timers](https://slaprf.app/docs/journeys/third-party-timers/) · [AI Assistant and MCP](https://slaprf.app/docs/journeys/ai-and-mcp/)
 - **Reference**: [UI Reference](https://slaprf.app/docs/reference/ui-reference/) · [REST API (OpenAPI 3.1)](https://slaprf.app/docs/reference/api-reference/rest/) · [Stream API (AsyncAPI 3.0)](https://slaprf.app/docs/reference/api-reference/async/) · [Troubleshooting](https://slaprf.app/docs/reference/troubleshooting/)

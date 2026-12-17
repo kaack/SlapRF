@@ -13,5 +13,5 @@ Build and flash DIY 5.8 GHz gate timers using off-the-shelf `ESP32-C5` and `ESP3
   {{< card link="3d-printed-cases" title="3D Printed Cases" icon="cube" subtitle="Preview enclosures in interactive 3D and download ready-to-slice .3mf files per board." >}}
   {{< card link="flashing" title="Flashing Firmware" icon="lightning-bolt" subtitle="Flash Ethernet / PoE, USB, Wi-Fi, Bluetooth Hub, and Spoke firmware from the app or browser." >}}
   {{< card link="status-leds" title="Status LED Patterns" icon="sparkles" subtitle="Live animations and timing strips for XIAO yellow blink codes and Waveshare RGB states." >}}
-  {{< card link="poe-bridge" title="PoE Ethernet" icon="server" subtitle="Power and connect a single-board ESP32-P4-NANO PoE Hub up to 100 m away over one Ethernet cable." >}}
+  {{< card link="poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Power and connect a single-board ESP32-P4-NANO PoE Hub up to 100 m away over one Ethernet cable." >}}
 {{< /cards >}}

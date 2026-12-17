@@ -1,6 +1,6 @@
 ---
 title: Status LED Patterns
-description: "Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers."
+description: "Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers."
 weight: 5
 ---
 
@@ -53,7 +53,7 @@ The Waveshare ESP32-P4-NANO-WIFI6-DB does not include a software-controlled user
 {{< themed-image light="/images/p4-nano-wifi6-db-led.jpg" dark="/images/p4-nano-wifi6-db-led-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" >}}
 
 > [!NOTE]
-> Even though the top SMD LED is silkscreened `USER`, it is wired directly to the `5 V` power rail on the PCB and stays solid red whenever `5 V` USB-C or `802.3af` PoE power is present. Check live Hub, Spoke, and onboard `ESP32-C5` coprocessor state in the **Network** and **PoE Bridge** screens of the SlapRF app.
+> Even though the top SMD LED is silkscreened `USER`, it is wired directly to the `5 V` power rail on the PCB and stays solid red whenever `5 V` USB-C or `802.3af` PoE power is present. Check live Hub, Spoke, and onboard `ESP32-C5` coprocessor state in the **Network** and Ethernet (`#/poe`) screens of the SlapRF app.
 {{< /board-only >}}
 
 ## Normal Operation
@@ -117,7 +117,7 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 | :--- | :--- |
 | **Red Power LED (`USER`)** | **Solid red** whenever `5 V` power is supplied over `802.3af` PoE (`PoE Module (C)`) or `USB-C`. |
 | **RJ45 Link & Activity LEDs** | **Solid link + blinking activity** when connected to a `100 Mbps` PoE switch, router, or computer Ethernet port. |
-| **SlapRF App (`Network` & `PoE Bridge`)** | Shows Hub `H1` **Active** with live RSSI bars, `100 Mbps` link status, IPv4 address, and onboard `ESP32-C5` coprocessor status (`Online`). |
+| **SlapRF App (`Network` & `#/poe`)** | Shows Hub `H1` **Active** with live RSSI bars, `100 Mbps` link status, IPv4 address, and onboard `ESP32-C5` coprocessor status (`Online`). |
 {{< /board-only >}}
 
 ## Pairing & Search
@@ -233,7 +233,7 @@ Because the `ESP32-P4-NANO-WIFI6-DB` has no programmable RGB LED, check diagnost
 | Screen | What It Shows |
 | :--- | :--- |
 | **Network (`SlapRF (Network)` / `USB`)** | Live `5.8 GHz` RSSI bars, Hub `H1` online badge, and paired wireless Spokes (`T1` to `T6`). |
-| **PoE Bridge (`#/poe`)** | `100 Mbps` Ethernet link state, active IPv4 address (`DHCP`, `169.254.x.x`, or Static), onboard `ESP32-C5` coprocessor health (`Online` / `Updating`), and 1-click coprocessor or PoE Hub restart buttons. |
+| **Ethernet / PoE (`#/poe`)** | `100 Mbps` Ethernet link state, active IPv4 address (`DHCP`, `169.254.x.x`, or Static), onboard `ESP32-C5` coprocessor health (`Online` / `Updating`), and 1-click coprocessor or PoE Hub restart buttons. |
 | **Debug (`#/debug`)** | Live `5.8 GHz` Raceband spectrum scan, waterfall chart, and raw console telemetry (`STATUS?`, `BRIDGE?`). |
 {{< /board-only >}}
 
