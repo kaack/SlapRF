@@ -99,11 +99,9 @@ export class ScopedTrackWorkspace extends Component {
     if (nextMode === "benchmark") {
       trackHost.style.display = "none";
       detHost.style.display = "none";
-      rulesHost.classList.remove("card", "card-flush");
     } else {
       trackHost.style.display = "";
       detHost.style.display = "";
-      rulesHost.classList.add("card", "card-flush");
       this.detectorCard = new CrossingDetectorCard(detHost, this.scopedStore, this.scopedApi, {
         readOnly: this.opts.readOnly,
       });

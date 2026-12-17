@@ -4993,19 +4993,19 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
 }
-.rules-scope.is-benchmark-scope {
+.rules-scope.is-bm-title-bar {
+  flex-direction: row;
   align-items: center;
-  padding: 2px 0 12px;
-  border-bottom: 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
 }
-.rules-scope.is-benchmark-scope .rules-scope-grid {
-  justify-content: center;
-}
-form.rules.is-benchmark-rules-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
+.rules-scope-grid.is-inline-title-scopes {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
 }
 .rules-scope-grid {
   margin-top: 0;
@@ -33976,7 +33976,7 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-collapse {
-  overflow: visible;
+  overflow: hidden;
 }
 
 .bm-rules-summary {
@@ -33984,15 +33984,12 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 16px;
+  padding: 10px 16px;
   cursor: pointer;
   list-style: none;
   user-select: none;
   font-size: 13.5px;
   color: var(--text-1);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 
 .bm-rules-summary::-webkit-details-marker {
@@ -34000,13 +33997,26 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-summary:hover {
-  background: color-mix(in srgb, var(--surface-2) 65%, var(--surface));
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
 }
 
 .bm-rules-summary-left {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  flex-shrink: 0;
+}
+
+.bm-rules-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bm-rules-summary-scopes {
+  display: inline-flex;
+  align-items: center;
 }
 
 .bm-rules-chevron {
@@ -34021,8 +34031,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .bm-rules-body {
-  border-top: 0;
-  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+  padding: 0;
 }
 
 .bm-rules-body > .scope-tune-drawer {

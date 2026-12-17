@@ -100,8 +100,10 @@ const RULES_SCOPE_STORAGE_KEY = "slaprf.ui.rules_scope.v1";
  */
 export interface TimingRulesEditorOptions {
   readOnly?: () => boolean;
-  /** When true (Practice -> Track in desktop Timer Benchmark mode), uses the All timers / Primary / Reference selector. */
+  /** When true (Practice -> Track / Signals in desktop Timer Benchmark mode), uses the All timers / Primary / Reference selector. */
   benchmarkMode?: boolean;
+  /** Optional external header slot to render the All timers / Primary / Reference pills directly inside a collapsible title bar. */
+  scopeHost?: HTMLElement;
 }
 
 export class TimingRulesEditor extends Component {
@@ -109,6 +111,7 @@ export class TimingRulesEditor extends Component {
   private readonly api: ApiClient;
   private readonly isReadOnlyFn: () => boolean;
   private readonly benchmarkMode: boolean;
+  private readonly scopeHost?: HTMLElement;
   private readonly bodyEl: HTMLElement;
   private readonly mobileDrawerEl: HTMLElement;
   /** null = track-wide rules; otherwise the gate being edited. */
@@ -131,6 +134,25 @@ export class TimingRulesEditor extends Component {
     this.api = api;
     this.isReadOnlyFn = opts.readOnly ?? (() => false);
     this.benchmarkMode = Boolean(opts.benchmarkMode);
+    this.scopeHost = opts.scopeHost;
+    if (this.scopeHost) {
+      this.listen(this.scopeHost, "click", (e) => {
+        const bmScopeEl = (e.target as HTMLElement).closest<HTMLElement>("[data-bm-scope]");
+        if (!bmScopeEl || !this.isBenchmarkMode()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const next = bmScopeEl.dataset.bmScope;
+        if (next === "all" || next === "primary" || next === "reference") {
+          this.benchmarkScope = next;
+          this.scope = null;
+          const detailsEl = this.scopeHost?.closest("details");
+          if (detailsEl && !detailsEl.open) {
+            detailsEl.open = true;
+          }
+          this.render();
+        }
+      });
+    }
     el.innerHTML = `
       <div class="rules-editor-body" data-slot="body"></div>
       <div class="scope-tune-drawer is-track-rules-drawer is-mobile-closed" data-slot="mobile-tune-drawer"></div>`;
@@ -934,11 +956,31 @@ export class TimingRulesEditor extends Component {
           : `<p class="note">Applies to new detections on this track.</p>
              <button class="btn btn-ghost btn-sm" type="button" data-action="defaults">Restore defaults</button>`;
 
+    let scopeHeaderHtml = "";
+    if (this.scopeHost && isBm) {
+      const scopePillsHtml = `<div class="channel-legend rules-scope-grid is-inline-title-scopes" role="tablist" aria-label="Timer settings for">${scopes}</div>`;
+      if (this.scopeHost.innerHTML !== scopePillsHtml) {
+        this.scopeHost.innerHTML = scopePillsHtml;
+      }
+    } else if (isBm) {
+      scopeHeaderHtml = `
+        <div class="rules-scope is-bm-title-bar">
+          <span class="bm-rules-summary-left">
+            ${icons.sliders(15)}
+            <strong>Timer settings</strong>
+          </span>
+          <div class="channel-legend rules-scope-grid is-inline-title-scopes" role="tablist" aria-label="Timer settings for">${scopes}</div>
+        </div>`;
+    } else {
+      scopeHeaderHtml = `
+        <div class="rules-scope">
+          <div class="channel-legend rules-scope-grid" role="tablist" aria-label="Rules for">${scopes}</div>
+        </div>`;
+    }
+
     const nextBodyHtml = `
-      <div class="rules-scope ${isBm ? "is-benchmark-scope" : ""}">
-        <div class="channel-legend rules-scope-grid" role="tablist" aria-label="Rules for">${scopes}</div>
-      </div>
-      <form class="rules ${readOnly ? "is-readonly-rules" : ""} ${isBm ? "is-benchmark-rules-card" : ""}">
+      ${scopeHeaderHtml}
+      <form class="rules ${readOnly ? "is-readonly-rules" : ""}">
         <fieldset ${readOnly ? "disabled" : ""} style="border:0;margin:0;padding:0;min-width:0;display:contents">
           ${sensRow}
           ${rows}
