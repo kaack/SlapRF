@@ -255,8 +255,7 @@ module base() {
         translate([ua_wx, -0.10, ua_cz]) rotate([-90, 0, 0])
             linear_extrude(1.65) rrect2d(ua_mouth_w, ua_open_h, 0.45);
 
-        // 8. Rear (+Y) USB-C stadium opening + shallow outer plug counterbore (leaves >= 1.15 mm solid wall
-        //    thickness above the port so the upper rim stays unbroken and concentric around the USB-C shell!)
+        // 8. Rear (+Y) USB-C stadium opening + shallow outer plug counterbore (clean flat inner wall!)
         uc_wx = bx(usbc_xc);                    // 31.34 mm (= cx!)
         uc_cz = pcb_top + usbc_h/2;
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
@@ -264,15 +263,6 @@ module base() {
         // Shallow 0.65 mm outer stadium counterbore (12.0 x 5.5 mm) so the 1.70 mm overhanging USB-C face sits flush
         translate([uc_wx, out_l - 0.65, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(0.75) slot2d(12.00, 5.50);
-        // Gentle 0.60 mm internal lead-in chamfer above USB-C (stays >= 1.15 mm clear of outer counterbore!)
-        chute_w = usbc_w + 0.70;
-        chute_depth = 0.60;
-        chute_z0 = pcb_top + usbc_h + 0.35;
-        chute_z1 = pcb_top + 6.80;
-        extrude_x(uc_wx - chute_w/2, uc_wx + chute_w/2)
-            polygon([[cavity_y1 - 0.05, chute_z0],
-                     [cavity_y1 + chute_depth, chute_z0],
-                     [cavity_y1 - 0.05, chute_z1]]);
 
         // 9. Rear (+Y) horizontal XY-perimeter cantilever button cutouts for BOOT & RESET
         //    (print upright from z = 0 with a 0.75 mm floor U-slot around the moving lever & T-peg and a
