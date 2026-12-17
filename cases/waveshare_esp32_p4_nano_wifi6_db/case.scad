@@ -139,7 +139,7 @@ pcb_top = pcb_z + pcb_thick;                    // 4.94 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 14.30 mm interior height above PCB top
 rb = pcb_top + comp_h;                          // 19.24 mm lid underside Z
 total_h = rb + lid_h;                           // 20.84 mm total outer height
-sma_cz = 14.45;                                 // centered above BOOT/RESET levers & below sliding lid (rb = 19.24)
+sma_cz = 13.35;                                 // centered between BOOT/RESET tabs (7.84) & lid seam (19.24)!
 
 fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
 fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
@@ -308,26 +308,35 @@ module base() {
 
         // 9. Rear (+Y) horizontal XY-perimeter cantilever button cutouts for BOOT & RESET
         //    (print upright from z = 0 with a 0.75 mm floor U-slot around the moving lever & T-peg and a
-        //    45-deg roof at z = 10.10..11.35 mm, leaving a 9.65 mm solid rear-wall beam above them up to z = rb!)
-        // 9a. BOOT cutout (hinge at boot_x_hinge, free tip + 0.60 mm vertical slot at boot_x_tip):
-        boot_c_x0 = boot_x_hinge;
-        boot_c_x1 = boot_x_tip + btn_slot_w;
-        translate([boot_c_x0, cavity_y1 - 0.35, -0.10])
-            cube([boot_c_x1 - boot_c_x0, (out_l + 0.15) - (cavity_y1 - 0.35), btn_lev_h + 0.10]);
-        extrude_x(boot_c_x0, boot_c_x1)
-            polygon([[cavity_y1 - 0.05, btn_lev_h - 0.02],
-                     [out_l + 0.05, btn_lev_h - 0.02],
-                     [(cavity_y1 + out_l)/2, btn_lev_h + wall_r/2 + 0.05]]);
-
-        // 9b. RESET cutout (hinge at reset_x_hinge, free tip + 0.60 mm vertical slot at reset_x_tip):
-        reset_c_x0 = reset_x_tip - btn_slot_w;
-        reset_c_x1 = reset_x_hinge;
-        translate([reset_c_x0, cavity_y1 - 0.35, -0.10])
-            cube([reset_c_x1 - reset_c_x0, (out_l + 0.15) - (cavity_y1 - 0.35), btn_lev_h + 0.10]);
-        extrude_x(reset_c_x0, reset_c_x1)
-            polygon([[cavity_y1 - 0.05, btn_lev_h - 0.02],
-                     [out_l + 0.05, btn_lev_h - 0.02],
-                     [(cavity_y1 + out_l)/2, btn_lev_h + wall_r/2 + 0.05]]);
+        //    45-deg self-supporting roof, leaving a thick solid rear-wall beam above them!)
+        peg_cut_h = btn_cz + 1.15;              // clears 2.00 mm button stem top (btn_cz + 1.00) by 0.15 mm
+        for (rng_x = [[boot_x_hinge, boot_x_tip + btn_slot_w],
+                      [reset_x_tip - btn_slot_w, reset_x_hinge]]) {
+            cx0 = rng_x[0]; cx1 = rng_x[1];
+            if (is_sma) {
+                // Stepped clearance on 3.70 mm rear bulkhead wall so roof stays compact below SMA hex pocket:
+                y_split = out_l - btn_lev_t - 0.50;
+                translate([cx0, cavity_y1 - 0.35, -0.10])
+                    cube([cx1 - cx0, y_split - (cavity_y1 - 0.35) + 0.10, peg_cut_h + 0.10]);
+                extrude_x(cx0, cx1)
+                    polygon([[cavity_y1 - 0.05, peg_cut_h - 0.02],
+                             [y_split + 0.10, peg_cut_h - 0.02],
+                             [(cavity_y1 + y_split)/2, peg_cut_h + (y_split - cavity_y1)/2 + 0.05]]);
+                translate([cx0, y_split, -0.10])
+                    cube([cx1 - cx0, (out_l + 0.15) - y_split, btn_lev_h + 0.10]);
+                extrude_x(cx0, cx1)
+                    polygon([[y_split - 0.05, btn_lev_h - 0.02],
+                             [out_l + 0.05, btn_lev_h - 0.02],
+                             [(y_split + out_l)/2, btn_lev_h + (out_l - y_split)/2 + 0.05]]);
+            } else {
+                translate([cx0, cavity_y1 - 0.35, -0.10])
+                    cube([cx1 - cx0, (out_l + 0.15) - (cavity_y1 - 0.35), btn_lev_h + 0.10]);
+                extrude_x(cx0, cx1)
+                    polygon([[cavity_y1 - 0.05, btn_lev_h - 0.02],
+                             [out_l + 0.05, btn_lev_h - 0.02],
+                             [(cavity_y1 + out_l)/2, btn_lev_h + wall_r/2 + 0.05]]);
+            }
+        }
     }
 
     // --- SYMMETRIC CRADLE LEDGES + 6 COMPLIANT LEAF-SPRING TENSION & SNAP FINGERS ---
