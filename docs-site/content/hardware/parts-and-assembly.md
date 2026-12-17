@@ -145,7 +145,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Choose **Using PoE Module (KIT-B)** (snap-on PoE HAT included in `KIT-B`), **Using PoE Splitter** (base board powered over Ethernet via a `5 V` USB-C PoE splitter), **Using Field LiPo**, or **Using Power Bank**:
+Choose one of the options below depending on how you are planning to power the board.
 
 {{< tabs >}}
   {{< tab name="Using PoE Module (KIT-B)" >}}
