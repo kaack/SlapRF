@@ -264,15 +264,6 @@ export class TimerFlasher extends Component {
         return;
       }
 
-      const carouselDot = t.closest<HTMLElement>("[data-carousel-dot]");
-      if (carouselDot) {
-        const nextPage: 0 | 1 = carouselDot.dataset.carouselDot === "1" ? 1 : 0;
-        if (nextPage !== this.deviceCarouselPage) {
-          this.setDeviceCarouselPageInDom(el, nextPage);
-        }
-        return;
-      }
-
       const pickDevice = t.closest<HTMLElement>("[data-pick-device]");
       if (pickDevice) {
         const rawDevice = pickDevice.dataset.pickDevice;
@@ -2696,9 +2687,6 @@ export class TimerFlasher extends Component {
         else b.removeAttribute("tabindex");
       });
     });
-    root.querySelectorAll<HTMLElement>("[data-carousel-dot]").forEach((dot) => {
-      dot.classList.toggle("is-active", Number(dot.dataset.carouselDot) === nextPage);
-    });
   }
 
   /**
@@ -2780,16 +2768,16 @@ export class TimerFlasher extends Component {
             ${controlsDisabled ? "disabled" : ""}
           >
             <div class="flasher-pictorial-head">
-              <span class="flasher-pictorial-title">S3 Board</span>
+              <span class="flasher-pictorial-title">S3-ETH Board</span>
               <span class="badge ${isS3Board ? "tone-good" : ""}">${
-                flashedS3Bridge ? "✓ Flashed" : "ESP32-S3"
+                flashedS3Bridge ? "✓ Flashed" : "ESP32-S3-ETH"
               }</span>
             </div>
             <div class="flasher-pictorial-art">
               ${this.renderPictorialDeviceS3Board()}
             </div>
             <p class="flasher-pictorial-desc">
-              ESP32-S3 Ethernet board wired over UART to a separate ESP32-C5 timer (Waveshare ESP32-S3-ETH / FPVGate builds).
+              Waveshare ESP32-S3-ETH Ethernet board wired over UART to a separate ESP32-C5 board (FPVGate S3-ETH builds).
             </p>
           </button>
 
@@ -2870,14 +2858,6 @@ export class TimerFlasher extends Component {
         ${
           isHubRole
             ? `<div class="flasher-device-more-row">
-                ${
-                  carouselActive
-                    ? `<div class="flasher-carousel-dots" aria-hidden="true">
-                        <span class="flasher-carousel-dot ${page === 0 ? "is-active" : ""}" data-carousel-dot="0"></span>
-                        <span class="flasher-carousel-dot ${page === 1 ? "is-active" : ""}" data-carousel-dot="1"></span>
-                      </div>`
-                    : ""
-                }
                 <label class="flasher-show-other-toggle">
                   <input
                     type="checkbox"
@@ -3587,7 +3567,7 @@ export class TimerFlasher extends Component {
         : `All-in-one 100 Mbps Ethernet timer with onboard ESP32-C5 coprocessor (SlapRF ${LATEST_FIRMWARE_VERSION}).`;
 
     const paneTitle = isS3Board
-      ? "Configure S3 Board"
+      ? "Configure S3-ETH Board"
       : isP4Board
         ? "Configure P4 Board"
         : isPoeBridgeBoard
@@ -3596,7 +3576,7 @@ export class TimerFlasher extends Component {
             ? "Configure Hub"
             : "Configure Spoke";
     const paneIntro = isS3Board
-      ? "Bridges a UART-wired <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps Ethernet (<strong>:5480</strong>). Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
+      ? "Bridges a UART-wired <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps Ethernet (<strong>:5480</strong>) on <strong>Waveshare ESP32-S3-ETH</strong>. Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
       : isP4Board
         ? "Bridges a USB-A connected <strong>ESP32-C5</strong> Hub (<strong>H1</strong>) to 100 Mbps Ethernet (<strong>:5480</strong>). Flash the separate C5 board as <strong>Hub → C5 Board → USB cable</strong>."
         : isHub
@@ -3604,7 +3584,7 @@ export class TimerFlasher extends Component {
             ? "The Hub is always named <strong>H1</strong>. Choose <strong>Ethernet</strong>, USB, Bluetooth, or Wi-Fi."
             : "The Hub is always named <strong>H1</strong>. Choose whether this Hub will connect over USB, Bluetooth, or Wi-Fi."
           : "Pick a timer label (<strong>T1</strong>-<strong>T6</strong>) shown across Track, Network, and Debug.";
-    const boardFieldLabel = isS3Board ? "S3 Board" : isP4Board ? "P4 Board" : isPoeTimer ? "P4 + C5 Board" : "C5 Board";
+    const boardFieldLabel = isS3Board ? "S3-ETH Board" : isP4Board ? "P4 Board" : isPoeTimer ? "P4 + C5 Board" : "C5 Board";
 
     return `
       <div class="flasher-wizard-body">

@@ -2210,7 +2210,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Go back to Step 2 and select S3 Board."
+        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Go back to Step 2 and select S3-ETH Board."
       );
     }
     if (expectedChip === "esp32s3" && isP4) {

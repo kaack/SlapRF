@@ -351,6 +351,28 @@
   color: var(--text-2);
 }
 
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-show-other-toggle {
+  color: #4a5365;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-show-other-toggle:hover {
+  color: #181d27;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-show-other-toggle input[type="checkbox"] {
+  border-color: #cbd2de;
+  background: #f8fafc;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-show-other-toggle input[type="checkbox"]:checked {
+  border-color: #4a5365;
+  background: #e2e8f0;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-show-other-toggle input[type="checkbox"]:checked::after {
+  border-color: #181d27;
+}
+
 .df-modal-body .flasher-pictorial-grid {
   gap: 16px;
 }

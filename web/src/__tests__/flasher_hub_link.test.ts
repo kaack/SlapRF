@@ -1667,7 +1667,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       const s3Card = root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="s3_board"]')!;
       const p4Card = root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="p4_board"]')!;
-      expect(s3Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("S3 Board");
+      expect(s3Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("S3-ETH Board");
       expect(s3Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(s3Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
       expect(s3Card.querySelectorAll(".flasher-pic-wire").length).toBe(3);
@@ -1675,10 +1675,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(p4Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(p4Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
 
-      // Selecting S3 Board configures Waveshare ESP32-S3-ETH UART PoE Bridge in Step 3 & Step 4.
+      // Selecting S3-ETH Board configures Waveshare ESP32-S3-ETH UART PoE Bridge in Step 3 & Step 4.
       s3Card.click();
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Configure S3 Board");
+      expect(root.textContent || "").toContain("Configure S3-ETH Board");
       expect(root.textContent || "").toContain("Waveshare ESP32-S3-ETH");
       expect(flasher.selectedImageName).toBe(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
