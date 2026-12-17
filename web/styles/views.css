@@ -7076,7 +7076,7 @@ html[data-theme="light"] .scope-tune-custom-icon {
   cursor: pointer;
   transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
 }
-.flasher-pictorial-card:hover:not(:disabled) {
+.flasher-pictorial-card:hover:not(:disabled):not(.is-active) {
   border-color: #454c59;
   color: var(--text);
 }
