@@ -65,8 +65,9 @@ btn_over = 0.44;            // orthographic overhang past rear PCB edge (recesse
 pin_hdr_h = 8.36;           // measured: 10.00 from PCB bottom - 1.64 PCB
 pin_tail_under = 3.20;      // solder pin tails below PCB bottom
 sd_under_h = 3.36;          // measured: 5.00 from PCB top - 1.64 PCB
-c5_shield_loc = [31.40, 1.32, 14.17, 14.22, 2.40]; // [x, y, w, l, h]
-ipex_loc = [32.28, 2.49];
+c5_mod_loc = [31.00, 0.40, 15.50, 15.50, 0.78];     // ESP32-C5-MINI-1U module substrate PCB
+c5_shield_h = 2.40;                                 // total shield top above carrier PCB
+ipex_loc = [32.65, 2.05];                           // IPEX-4 (MHF4) center inside notched front-left corner
 ipex_h = 1.60;
 p4_qfn_loc = [24.84, 23.79, 10.20, 10.20, 1.10];
 
@@ -202,10 +203,15 @@ module base() {
                              [y_a - cs, cz_top + 0.40]]);
             }
 
-            // Lower inner divider wall top to rb - 3.60 mm across the entire pocket length so the 1.13 mm
-            // FPC antenna coax wire crosses smoothly from EITHER side pocket without touching the sliding lid
+            // Lower inner divider wall top to rb - 3.60 mm across the pocket length, plus a smooth low
+            // coax saddle (z = pcb_top + 2.15 mm) between the front and mid spring fingers so the 1.13 mm
+            // coax arcs naturally from the front-right corner into either FPC pocket clear of GPIO pins.
             translate([bay_x0 - div_w - 0.10, fpc_y0, rb - 3.60])
                 cube([div_w + 0.20, fpc_slot_l, total_h]);
+            saddle_y0 = spring_f_y[1] + 0.85;
+            saddle_y1 = spring_m_y[0] - 0.85;
+            translate([bay_x0 - div_w - 0.10, saddle_y0, pcb_top + 2.15])
+                cube([div_w + 0.20, saddle_y1 - saddle_y0, total_h]);
 
             // Shallow top clearance above the FPC pocket near the lid underside
             translate([wall - 0.05, wall_f, rb - 2.30])
@@ -248,25 +254,24 @@ module base() {
         translate([ua_wx, -0.10, ua_cz]) rotate([-90, 0, 0])
             linear_extrude(1.65) rrect2d(ua_mouth_w, ua_open_h, 0.45);
 
-        // 8. Rear (+Y) USB-C opening + deep outer cable-overmold counterbore + internal 45-deg drop-in chute
+        // 8. Rear (+Y) USB-C stadium opening + shallow outer plug counterbore (leaves >= 1.15 mm solid wall
+        //    thickness above the port so the upper rim stays unbroken and concentric around the USB-C shell!)
         uc_wx = bx(usbc_xc);                    // 31.34 mm (= cx!)
         uc_cz = pcb_top + usbc_h/2;
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_r + 0.50) rrect2d(usbc_w + 0.90, usbc_h + 0.90, 0.80);
-        // Outer counterbore (12.2 x 5.8 mm, 0.85 mm deep so the 1.70 mm overhanging USB-C face sits flush!)
-        translate([uc_wx, out_l - 0.85, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(0.95) rrect2d(12.20, 5.80, 1.20);
-        // Internal drop-in guide chute on inside of wall_r (lets 1.70 mm USB-C nose swing down smoothly
-        // after sliding RJ45/USB-A into wall_f at ~10 deg, while keeping top 6+ mm of wall_r 100% full thickness!)
-        chute_w = usbc_w + 1.10;
-        chute_depth = (usbc_over - pcb_clr) + 0.14; // 1.60 mm into 2.40 mm wall_r (leaves 0.80 mm outer skin)
-        chute_z0 = pcb_top + usbc_h;
-        chute_z1 = pcb_top + 9.20;
+            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.70, usbc_h + 0.70);
+        // Shallow 0.65 mm outer stadium counterbore (12.0 x 5.5 mm) so the 1.70 mm overhanging USB-C face sits flush
+        translate([uc_wx, out_l - 0.65, uc_cz]) rotate([-90, 0, 0])
+            linear_extrude(0.75) slot2d(12.00, 5.50);
+        // Gentle 0.60 mm internal lead-in chamfer above USB-C (stays >= 1.15 mm clear of outer counterbore!)
+        chute_w = usbc_w + 0.70;
+        chute_depth = 0.60;
+        chute_z0 = pcb_top + usbc_h + 0.35;
+        chute_z1 = pcb_top + 6.80;
         extrude_x(uc_wx - chute_w/2, uc_wx + chute_w/2)
             polygon([[cavity_y1 - 0.05, chute_z0],
                      [cavity_y1 + chute_depth, chute_z0],
-                     [cavity_y1 + chute_depth, chute_z1],
-                     [cavity_y1 - 0.05, chute_z1 + chute_depth + 0.05]]);
+                     [cavity_y1 - 0.05, chute_z1]]);
 
         // 9. Rear (+Y) horizontal XY-perimeter cantilever button cutouts for BOOT & RESET
         //    (print upright from z = 0 with a 0.75 mm floor U-slot around the moving lever & T-peg and a
@@ -453,8 +458,51 @@ module lid(detent = true, spring = true) {
 }
 
 // ---------- BOARD + FPC ANTENNA MOCKUP ----------
+function bez3(p0, p1, p2, p3, t) =
+    pow(1-t,3)*p0 + 3*pow(1-t,2)*t*p1 + 3*(1-t)*pow(t,2)*p2 + pow(t,3)*p3;
+
+module coax_curve(p0, p1, p2, p3, d = coax_d, n = 26) {
+    for (i = [0:n-1]) hull() {
+        translate(bez3(p0, p1, p2, p3, i/n)) sphere(d = d, $fn = 18);
+        translate(bez3(p0, p1, p2, p3, (i+1)/n)) sphere(d = d, $fn = 18);
+    }
+}
+
+module rod_seg(a, b, d1, d2) {
+    v = b - a; L = norm(v);
+    if (L > 0.001)
+        translate(a) rotate([0, acos(v[2]/L), atan2(v[1], v[0])]) cylinder(d1 = d1, d2 = d2, h = L, $fn = 22);
+}
+
+// Derived FPC & IPEX-4 coax spline geometry (right side pocket; left pocket is 100% mirror-symmetric):
+fpc_rx0     = out_w - wall - fpc_slot_w;            // 58.78 mm inner face of right FPC pocket
+fpc_thick   = 0.26;
+fpc_inner_x = out_w - wall - 0.44;                  // 60.64 mm inner (-X) copper-pad face of FPC paddle
+fpc_ay0     = fpc_y0 + (fpc_slot_l - ant_l)/2;      // 4.04 mm
+fpc_ym      = fpc_ay0 + ant_l/2;                    // 27.54 mm longitudinal center feed of FPC paddle
+fpc_az0     = floor_h + 6.40;                       // 7.60 mm (lifts 10 mm FPC dipole above PCB ground plane!)
+fpc_zm      = fpc_az0 + ant_w/2;                    // 12.60 mm vertical center of 10 mm FPC paddle
+
+c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // 7.50 mm top of ESP32-C5-MINI-1U substrate PCB
+ipex_plug_z = c5_mod_top + 0.90;                    // 8.40 mm center of snapped-on right-angle IPEX-4 plug
+ipex_plug_c = [ipex_pt[0], ipex_pt[1], ipex_plug_z];
+ipex_dir    = [0.866, -0.500, 0.160];               // exits front-left shield notch cleanly into front margin
+ipex_boot_p = ipex_plug_c + 1.45 * ipex_dir;        // tip of tapered gold IPEX-4 crimp ferrule
+
+// C1-continuous 3-segment cubic Bezier spline: exits IPEX-4 ferrule along `ipex_dir` clear of the C5 RF shield,
+// sweeps smoothly around the bare front-right PCB corner (clearing all GPIO pins by ~2.0 mm!), crosses the
+// lowered divider-wall saddle, and glides tangentially along +Y into the FPC center ground-braid solder pad.
+coax_w1_p   = [bx(41.50), by(0.64), pcb_top + 2.95];
+coax_w1_t   = [1.00, 0.04, 0.18];
+coax_w2_p   = [fpc_rx0 + 0.85, by(11.60), pcb_top + 4.10];
+coax_w2_t   = [0.16, 1.00, 0.24];
+coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
+
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
+    // Onboard ESP32-C5-MINI-1U module substrate PCB (exposes notched front-left corner under IPEX-4)
+    translate([bx(c5_mod_loc[0]), by(c5_mod_loc[1]), pcb_top + 0.02])
+        cube([c5_mod_loc[2], c5_mod_loc[3], c5_mod_loc[4]]);
 }
 
 module board_metal() {
@@ -472,9 +520,16 @@ module board_metal() {
     translate([bx(usbc_xc), pcb_y1 + usbc_over - 7.35, pcb_top + usbc_h/2]) rotate([-90, 0, 0])
         linear_extrude(7.35) slot2d(usbc_w, usbc_h - 0.02);
 
-    // ESP32-C5-MINI-1U RF shield
-    translate([bx(c5_shield_loc[0]), by(c5_shield_loc[1]), pcb_top + 0.02])
-        cube([c5_shield_loc[2], c5_shield_loc[3], c5_shield_loc[4]]);
+    // ESP32-C5-MINI-1U RF shield can with stepped L-chamfer front-left (-X, -Y) corner notch exposing IPEX-4
+    translate([0, 0, c5_mod_top])
+        linear_extrude(c5_shield_h - c5_mod_loc[4] - 0.02)
+            polygon([[bx(35.15), by(1.55)],
+                     [bx(45.85), by(1.55)],
+                     [bx(45.85), by(15.35)],
+                     [bx(31.65), by(15.35)],
+                     [bx(31.65), by(4.15)],
+                     [bx(34.45), by(4.15)],
+                     [bx(35.15), by(3.45)]]);
 
     // BOOT & RESET right-angle switch housings + 2.00 mm round grey stems
     for (sx = [btn_boot_x, btn_reset_x]) {
@@ -482,6 +537,20 @@ module board_metal() {
             cube([4.50, 3.00, 2.55]);
         translate([bx(sx), pcb_y1 - 0.40, btn_cz]) rotate([-90, 0, 0])
             cylinder(d = btn_d, h = 0.40 + btn_over, $fn = 24);
+    }
+
+    // Flush silver solder fillets on the FPC antenna center feed pads (outer ground braid + inner signal tip,
+    // clipped inside the 0.26 mm FPC substrate `x <= fpc_inner_x + 0.12` so nothing pokes out the back and
+    // OpenCSG preview has zero coplanar z-fighting with the FPC inner face!)
+    intersection() {
+        union() {
+            translate([fpc_inner_x - 0.04, fpc_ym - 1.15, fpc_zm + 0.20])
+                scale([0.58, 1.18, 0.84]) sphere(d = 2.25, $fn = 24);
+            translate([fpc_inner_x - 0.04, fpc_ym + 1.08, fpc_zm + 0.20])
+                scale([0.50, 0.95, 0.76]) sphere(d = 1.64, $fn = 24);
+        }
+        translate([fpc_inner_x - 2.00, fpc_ym - 4.00, fpc_zm - 3.00])
+            cube([2.12, 8.00, 6.00]);
     }
 
     // Underside microSD card cage (under BOOT/RESET rear-right corner) & 4R7 inductor (rear-left)
@@ -492,8 +561,24 @@ module board_metal() {
 }
 
 module board_brass() {
-    // IPEX-4 socket on ESP32-C5-MINI-1U
-    translate([ipex_pt[0], ipex_pt[1], pcb_top + 0.02]) cylinder(d=2.0, h=ipex_h, $fn=24);
+    // IPEX-4 (MHF4) gold SMD receptacle inside notched ESP32-C5-MINI-1U corner + snapped-on right-angle plug
+    for (dy = [-0.95, 0.55])
+        translate([ipex_pt[0] - 1.05, ipex_pt[1] + dy, c5_mod_top])
+            cube([2.10, 0.40, 0.10]);
+    translate([ipex_pt[0], ipex_pt[1], c5_mod_top]) cylinder(d = 1.65, h = 0.62, $fn = 24);
+    // Mated gold right-angle IPEX-4 plug cap + tapered crimp ferrule
+    translate([ipex_pt[0], ipex_pt[1], c5_mod_top + 0.48]) cylinder(d = 1.82, h = 0.68, $fn = 24);
+    translate(ipex_plug_c) sphere(d = 1.66, $fn = 22);
+    rod_seg(ipex_plug_c, ipex_boot_p, 1.54, 1.32);
+
+    // Copper feed pads, dual-band dipole radiator traces & center conductor wire on FPC antenna inner (-X) face
+    translate([fpc_inner_x - 0.08, fpc_ym - 2.40, fpc_zm - 1.30]) cube([0.10, 2.35, 2.60]);
+    translate([fpc_inner_x - 0.08, fpc_ym + 0.40, fpc_zm - 1.10]) cube([0.10, 1.85, 2.20]);
+    translate([fpc_inner_x - 0.07, fpc_ym - 19.50, fpc_zm - 2.60]) cube([0.09, 17.10, 1.35]);
+    translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm + 0.90]) cube([0.09, 17.25, 1.45]);
+    translate([fpc_inner_x - 0.07, fpc_ym + 2.25,  fpc_zm - 2.40]) cube([0.09, 9.80, 1.10]);
+    rod_seg([fpc_inner_x - 0.34, fpc_ym - 0.40, fpc_zm + 0.20],
+            [fpc_inner_x - 0.16, fpc_ym + 1.02, fpc_zm + 0.20], 0.36, 0.32);
 
     // Pre-soldered 2x13 left & right GPIO pins + 4-pin PoE header pins + underside solder tails
     for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
@@ -510,6 +595,12 @@ module board_brass() {
 }
 
 module board_heatshrink() {
+    // IPEX-4 square LCP insulator housing inside notched C5 module corner
+    translate([ipex_pt[0] - 1.00, ipex_pt[1] - 1.00, c5_mod_top])
+        cube([2.00, 2.00, 0.34]);
+    // Coax strain-relief collar entering the FPC ground-braid solder pad
+    rod_seg(coax_end_p, [fpc_inner_x - 0.44, fpc_ym - 1.35, fpc_zm + 0.20], 1.38, 1.28);
+
     // ESP32-P4 QFN package
     translate([bx(p4_qfn_loc[0]), by(p4_qfn_loc[1]), pcb_top + 0.02])
         cube([p4_qfn_loc[2], p4_qfn_loc[3], p4_qfn_loc[4]]);
@@ -531,23 +622,23 @@ module board_led() {
 
 module board_fpc() {
     // 47.00 x 10.00 mm FPC antenna standing in the right side pocket (fits identically in left pocket!)
-    fpc_rx0 = out_w - wall - fpc_slot_w;
-    translate([fpc_rx0 + fpc_slot_w - 0.40, fpc_y0 + (fpc_slot_l - ant_l)/2, floor_h + 0.40])
-        cube([0.28, ant_l, ant_w]);
+    translate([fpc_inner_x, fpc_ay0, fpc_az0])
+        cube([fpc_thick, ant_l, ant_w]);
 }
 
 module board_coax() {
-    fpc_rx0 = out_w - wall - fpc_slot_w;
-    p_fpc = [fpc_rx0 + 0.95, fpc_y0 + fpc_slot_l/2, floor_h + 0.40 + ant_w/2];
-    p_top = [fpc_rx0 + 0.95, pcb_y0 + 17.50, rb - 2.60];
-    p_in  = [pcb_x1 - 6.80,  pcb_y0 + 17.50, rb - 2.60];
-    p_mid = [ipex_pt[0],     pcb_y0 + 16.50, pcb_top + 3.60];
-    p_ufl = [ipex_pt[0],     ipex_pt[1],     pcb_top + 1.25];
-    for (seg = [[p_fpc, p_top], [p_top, p_in], [p_in, p_mid], [p_mid, p_ufl]])
-        hull() {
-            translate(seg[0]) sphere(d=coax_d, $fn=16);
-            translate(seg[1]) sphere(d=coax_d, $fn=16);
-        }
+    coax_curve(ipex_boot_p,
+               ipex_boot_p + 1.50 * ipex_dir,
+               coax_w1_p - 3.60 * coax_w1_t,
+               coax_w1_p);
+    coax_curve(coax_w1_p,
+               coax_w1_p + 5.80 * coax_w1_t,
+               coax_w2_p - 6.20 * coax_w2_t,
+               coax_w2_p);
+    coax_curve(coax_w2_p,
+               coax_w2_p + 5.20 * coax_w2_t,
+               coax_end_p - [0.00, 5.40, 0.35],
+               coax_end_p);
 }
 
 module board() {
@@ -565,6 +656,7 @@ module lid_print() { translate([out_w, 0, lid_h]) rotate([0, 180, 0]) lid(); }
 if (part == "base") base();
 else if (part == "lid") lid_print();
 else if (part == "both") { base(); translate([out_w + 5, 0, 0]) lid_print(); }
+else if (part == "board") board();
 else if (part == "board_pcb") board_pcb();
 else if (part == "board_fpc") board_fpc();
 else if (part == "board_metal") board_metal();
