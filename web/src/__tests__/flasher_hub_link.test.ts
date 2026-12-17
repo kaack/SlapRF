@@ -1522,7 +1522,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>('#tf-p4nano [data-goto-step="device"]')!.click();
       const poeCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!;
       expect(poeCard.querySelector(".flasher-pic-node-title")?.textContent).toBe("P4");
-      expect(poeCard.querySelector(".flasher-pic-subchip")).not.toBeNull();
+      expect(poeCard.querySelector("circle.flasher-pic-subchip")).not.toBeNull();
       expect(poeCard.querySelector(".flasher-pic-subchip-title")?.textContent).toBe("C5");
       poeCard.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();

@@ -384,18 +384,12 @@
   border-color: #dce5f2;
 }
 
-.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node {
+.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node,
+.df-modal-body .flasher-pictorial-card.is-active .flasher-pic-subchip {
   stroke: var(--accent);
   stroke-width: 2;
+  stroke-opacity: 1;
   fill: var(--accent-soft);
-}
-
-.df-modal-body .flasher-pic-subchip {
-  fill: rgba(14, 18, 25, 0.78);
-}
-
-.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-subchip {
-  fill: #ffffff;
 }
 
 .df-modal-body .flasher-pictorial-desc {

@@ -7137,6 +7137,7 @@ html[data-theme="light"] .scope-tune-custom-icon {
   stroke-opacity: 0.72;
 }
 .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node {
+  fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 2;
   stroke-opacity: 1;
@@ -7152,19 +7153,20 @@ html[data-theme="light"] .scope-tune-custom-icon {
   fill: var(--accent);
 }
 .flasher-pic-subchip {
-  fill: var(--bg);
+  fill: var(--surface-2);
   stroke: var(--accent);
-  stroke-width: 1.4;
+  stroke-width: 1.75;
   stroke-opacity: 0.72;
 }
 .flasher-pictorial-card.is-active .flasher-pic-subchip {
+  fill: var(--accent-soft);
   stroke: var(--accent);
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-opacity: 1;
 }
 .flasher-pic-subchip-title {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   fill: var(--text);
   letter-spacing: 0.01em;

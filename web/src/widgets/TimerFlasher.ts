@@ -3012,7 +3012,7 @@ export class TimerFlasher extends Component {
       </svg>`;
   }
 
-  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ P4 [C5] ] ──PoE──▶ Laptop. */
+  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ P4 (C5) ] ──PoE──▶ Laptop. */
   private renderPictorialDevicePoeTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -3021,27 +3021,27 @@ export class TimerFlasher extends Component {
             <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
           </marker>
         </defs>
-        <line x1="48" y1="14" x2="91" y2="29" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="48" y1="34" x2="91" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="48" y1="54" x2="91" y2="39" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
-        <line x1="175" y1="34" x2="213" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
-        <text x="194" y="25" text-anchor="middle" class="flasher-pic-link-label">PoE</text>
+        <line x1="35" y1="14" x2="77" y2="25" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="35" y1="34" x2="77" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="35" y1="54" x2="77" y2="43" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-p4)" />
+        <line x1="179" y1="34" x2="222" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-p4)" />
+        <text x="200.5" y="25" text-anchor="middle" class="flasher-pic-link-label">PoE</text>
 
-        <g transform="translate(36, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(36, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
-        <g transform="translate(36, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(24, 14)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(24, 34)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
+        <g transform="translate(24, 54)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
 
-        <g transform="translate(133, 34)">
-          <rect x="-36" y="-21" width="72" height="42" rx="8" class="flasher-pic-node is-hub-node is-host-node" />
-          <text x="-16" y="3.8" text-anchor="middle" class="flasher-pic-node-title is-host-title">P4</text>
-          <rect x="4" y="-12" width="25" height="24" rx="4.5" class="flasher-pic-subchip" />
-          <text x="16.5" y="3.4" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
+        <g transform="translate(128, 34)">
+          <rect x="-46" y="-28" width="92" height="56" rx="10" class="flasher-pic-node is-hub-node is-host-node" />
+          <text x="-22" y="4" text-anchor="middle" class="flasher-pic-node-title is-host-title">P4</text>
+          <circle cx="17" cy="0" r="19" class="flasher-pic-subchip" />
+          <text x="17" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
         </g>
 
-        <g transform="translate(240, 34)">
-          <rect x="-22" y="-20" width="44" height="40" rx="8" class="flasher-pic-node" />
-          <rect x="-11" y="-8" width="22" height="13" rx="1.5" stroke="currentColor" stroke-width="1.5" />
-          <path d="M-15 8 H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        <g transform="translate(248, 34)">
+          <rect x="-21" y="-19" width="42" height="38" rx="8" class="flasher-pic-node" />
+          <rect x="-10.5" y="-7.5" width="21" height="12.5" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+          <path d="M-14 8 H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </g>
       </svg>`;
   }
