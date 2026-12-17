@@ -11,17 +11,15 @@ async function settle(): Promise<void> {
 }
 
 describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practice Benchmark tab)", () => {
-  it("toggles Timer benchmarking via TimerBenchmarkSettingsCard and navigates Configure links to #/network", async () => {
+  it("toggles Timer benchmarking via TimerBenchmarkSettingsCard and updates AppStore", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api, calls } = makeMockApiClient(store);
     const root = mountHtml(`<div class="card" id="bm-card"></div>`);
     const card = new TimerBenchmarkSettingsCard(root.querySelector("#bm-card")!, store, api);
-    const prevHash = window.location.hash;
     try {
       const toggle = root.querySelector<HTMLInputElement>("input[data-action='toggle-timer-benchmark']");
       expect(Boolean(toggle)).toBe(true);
       expect(toggle!.checked).toBe(false);
-      expect(root.querySelector("[data-action='open-benchmark-network']")).toBe(null);
 
       toggle!.checked = true;
       toggle!.dispatchEvent(new Event("change", { bubbles: true }));
@@ -29,12 +27,8 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
 
       expect(calls.some((c) => c.method === "updateBenchmarkConfig")).toBe(true);
       expect(store.benchmark.enabled).toBe(true);
-      const linksBtn = root.querySelector<HTMLButtonElement>("[data-action='open-benchmark-network']");
-      expect(Boolean(linksBtn)).toBe(true);
-      linksBtn!.click();
-      expect(window.location.hash).toBe("#/network");
+      expect(root.querySelector("[data-action='open-benchmark-network']")).toBe(null);
     } finally {
-      window.location.hash = prevHash;
       card.destroy();
     }
   });

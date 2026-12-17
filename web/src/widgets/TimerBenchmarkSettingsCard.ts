@@ -40,15 +40,6 @@ export class TimerBenchmarkSettingsCard extends Component {
         });
     });
 
-    this.listen(el, "click", (e) => {
-      const linksBtn = (e.target as HTMLElement).closest<HTMLButtonElement>(
-        "button[data-action='open-benchmark-network']"
-      );
-      if (linksBtn) {
-        window.location.hash = "#/network";
-      }
-    });
-
     this.onDispose(store.subscribe(["benchmark", "config", "status"], () => this.render()));
     this.render();
   }
@@ -58,8 +49,8 @@ export class TimerBenchmarkSettingsCard extends Component {
     const primLabel = snap.primaryLabel || formatTimingHardwareModeLabel(this.store.timingHardwareMode);
     const refLabel = snap.referenceLabel || formatTimingHardwareModeLabel(snap.referenceMode);
     const subText = snap.enabled
-      ? `Active comparison: Timer A (${primLabel}) vs. Timer B (${refLabel}) on Start / Finish Gate 1. Timer A drives official Practice laps and voice callouts while Timer B runs on a clock-locked reference tracker.`
-      : "Unlocks dual Timer A (Primary) and Timer B (Reference) hardware connections in Network plus a dedicated Benchmark tab in Practice.";
+      ? `Active comparison: Primary (${primLabel}) vs. Reference (${refLabel}) on Start / Finish Gate 1. Primary drives official Practice laps and voice callouts while Reference runs on a clock-locked shadow tracker.`
+      : "Unlocks connecting up to two timers in Network plus a dedicated Benchmark tab in Practice.";
 
     this.el.innerHTML = `
       <div class="option-row">
@@ -68,11 +59,6 @@ export class TimerBenchmarkSettingsCard extends Component {
           <div class="option-sub">${escapeHtml(subText)}</div>
         </div>
         <div class="option-actions" style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
-          ${
-            snap.enabled
-              ? `<button type="button" class="btn btn-sm" data-action="open-benchmark-network">Configure links</button>`
-              : ""
-          }
           <label class="switch switch-lg">
             <input type="checkbox" data-action="toggle-timer-benchmark" ${snap.enabled ? "checked" : ""} ${
               this.busy ? "disabled" : ""
