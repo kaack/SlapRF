@@ -19,16 +19,9 @@
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
-      var qp = new URLSearchParams(location.search).get("poe");
-      var sp = qp || localStorage.getItem("slaprf.docs.poe");
-      document.documentElement.dataset.docPoe = sp === "splitter" ? "splitter" : "hat";
-      if (qp === "hat" || qp === "splitter") {
-        localStorage.setItem("slaprf.docs.poe", qp);
-      }
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
       document.documentElement.dataset.docBoard = "xiao_c5";
-      document.documentElement.dataset.docPoe = "hat";
     }
   </script>
   <script defer src="{{ $themeJs.RelPermalink }}" integrity="{{ $themeJs.Data.Integrity }}"></script>

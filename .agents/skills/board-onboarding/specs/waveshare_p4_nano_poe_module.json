@@ -53,7 +53,7 @@
           "id": "n-xfmr",
           "style": "blue",
           "title": "802.3af PoE Converter",
-          "subtitle": "Bundled only in KIT-B (not sold standalone)",
+          "subtitle": "Steps down PoE cable voltage to 5V",
           "x": 1152,
           "y": 212,
           "side": "left",

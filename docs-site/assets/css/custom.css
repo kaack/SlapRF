@@ -1242,7 +1242,7 @@ html.dark .hextra-tabs-toggle[data-state="selected"] {
 .doc-board-select-wrap {
   position: relative;
   flex: 0 0 auto;
-  min-width: 268px;
+  min-width: 312px;
   max-width: 100%;
 }
 
@@ -1400,15 +1400,6 @@ html[data-doc-board="waveshare_c5_mini_kit"] [data-board-only]:not([data-board-o
 html[data-doc-board="waveshare_c5_pico"] [data-board-only]:not([data-board-only~="waveshare_c5_pico"]),
 html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_wifi6_kit"]),
 html[data-doc-board="waveshare_p4_nano_wifi6_db"] [data-board-only]:not([data-board-only~="waveshare_p4_nano_wifi6_db"]) {
-  display: none !important;
-}
-
-html:not([data-doc-poe]) [data-poe-label]:not([data-poe-label="hat"]),
-html[data-doc-poe="hat"] [data-poe-label]:not([data-poe-label="hat"]),
-html[data-doc-poe="splitter"] [data-poe-label]:not([data-poe-label="splitter"]),
-html:not([data-doc-poe]) [data-poe-only]:not([data-poe-only~="hat"]),
-html[data-doc-poe="hat"] [data-poe-only]:not([data-poe-only~="hat"]),
-html[data-doc-poe="splitter"] [data-poe-only]:not([data-poe-only~="splitter"]) {
   display: none !important;
 }
 

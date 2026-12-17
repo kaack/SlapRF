@@ -1,9 +1,0 @@
-{{- $id := .Get "id" | default "hat" -}}
-{{- $inline := .Get "inline" | default "false" -}}
-{{- if eq $inline "true" -}}
-<span class="doc-poe-only" data-poe-only="{{ $id }}">{{ .Inner | .Page.RenderString }}</span>
-{{- else -}}
-<div class="doc-poe-only" data-poe-only="{{ $id }}">
-{{ .Inner | .Page.RenderString (dict "display" "block") }}
-</div>
-{{- end -}}

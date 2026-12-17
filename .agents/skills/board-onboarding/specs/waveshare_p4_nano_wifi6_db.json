@@ -47,7 +47,7 @@
           "id": "n-poe",
           "style": "amber",
           "title": "PoE Module Header",
-          "subtitle": "For KIT-B PoE HAT (not sold standalone)",
+          "subtitle": "Plugs into snap-on PoE Module (C)",
           "x": 204,
           "y": 392,
           "side": "right",
