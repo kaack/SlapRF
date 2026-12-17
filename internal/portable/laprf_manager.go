@@ -293,7 +293,11 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 		minLapMs = 1000
 	}
 	sess.client.SyncRFSetup(slots)
-	sess.client.SyncSettings(minLapMs, 100)
+	statusPeriodMs := uint16(20) // 50 Hz live RSSI over Ethernet (verified on physical LapRF 8-Way)
+	if sess.isUSB() {
+		statusPeriodMs = 50 // 20 Hz over 115200-baud USB serial
+	}
+	sess.client.SyncSettings(minLapMs, statusPeriodMs)
 	sess.client.SetArmed(true)
 }
 
@@ -371,7 +375,7 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 			label = fmt.Sprintf("LapRF (%s)", req.Host)
 		}
 	}
-	assignedID := m.engine.EnsureLapRFTimerRegistered(req.TimerID, label, 0, false)
+	assignedID := m.engine.EnsureLapRFTimerRegistered(req.TimerID, label, 0, true)
 	req.TimerID = assignedID
 	req.Label = label
 
@@ -512,6 +516,30 @@ func (m *laprfManager) runTCPConnOnce(ctx context.Context, sess *laprfManagedSes
 	sess.client.RequestTimeSync()
 	m.syncOne(sess)
 
+	connCtx, cancelConn := context.WithCancel(ctx)
+	defer cancelConn()
+	go func() {
+		// Fast retry if the initial 0xDA0C was dropped during the initial RF-setup burst.
+		select {
+		case <-connCtx.Done():
+			return
+		case <-time.After(1200 * time.Millisecond):
+			if st, _, _ := sess.client.Snapshot(); !st.RTCSynced {
+				sess.client.RequestTimeSync()
+			}
+		}
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-connCtx.Done():
+				return
+			case <-ticker.C:
+				sess.client.RequestTimeSync()
+			}
+		}
+	}()
+
 	buf := make([]byte, 4096)
 	for {
 		n, rErr := conn.Read(buf)
@@ -551,6 +579,30 @@ func (m *laprfManager) runUSBConnOnce(ctx context.Context, sess *laprfManagedSes
 
 	sess.client.RequestTimeSync()
 	m.syncOne(sess)
+
+	connCtx, cancelConn := context.WithCancel(ctx)
+	defer cancelConn()
+	go func() {
+		// Fast retry if the initial 0xDA0C was dropped during the initial RF-setup burst.
+		select {
+		case <-connCtx.Done():
+			return
+		case <-time.After(1200 * time.Millisecond):
+			if st, _, _ := sess.client.Snapshot(); !st.RTCSynced {
+				sess.client.RequestTimeSync()
+			}
+		}
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-connCtx.Done():
+				return
+			case <-ticker.C:
+				sess.client.RequestTimeSync()
+			}
+		}
+	}()
 
 	buf := make([]byte, 4096)
 	for {

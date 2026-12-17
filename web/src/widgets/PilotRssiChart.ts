@@ -4130,7 +4130,7 @@ export class PilotRssiChart extends Component {
         const samplePeriodUs =
           this.hwMode === "rotorhazard"
             ? 100_000
-            : this.hwMode === "fpvgate" || this.hwMode === "fpvgate_usbnet"
+            : this.hwMode === "fpvgate" || this.hwMode === "fpvgate_usbnet" || this.hwMode === "laprf_usb"
               ? 50_000
               : 20_000;
         const estSamples = this.windowUs / samplePeriodUs;

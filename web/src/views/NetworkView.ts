@@ -3039,6 +3039,22 @@ export class NetworkView extends Component {
     const pctRssi = (val: number) =>
       Math.max(0, Math.min(100, ((val - 300) / (3400 - 300)) * 100));
 
+    const fmtRtcSync = (snap: LapRFConnectionSnapshot): string => {
+      if (!snap.connected) return "—";
+      if (!snap.rtcSynced) return "Syncing…";
+      const ms = snap.rtcOffsetMs;
+      const abs = Math.abs(ms);
+      const sign = ms >= 0 ? "+" : "-";
+      if (abs < 1000) return `Synced (${sign}${Math.round(abs)} ms)`;
+      const totalSec = Math.round(abs / 1000);
+      if (totalSec < 60) return `Synced (${sign}${(abs / 1000).toFixed(1)}s)`;
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      if (h > 0) return `Synced (${sign}${h}h ${m}m)`;
+      return `Synced (${sign}${m}m ${s}s)`;
+    };
+
     if (structSig === this.lastLaprfTimersStructSig && connectedSnaps.length > 0) {
       for (const snap of connectedSnaps) {
         const card = timersHost.querySelector<HTMLElement>(`[data-laprf-card="${snap.timerId}"]`);
@@ -3052,11 +3068,7 @@ export class NetworkView extends Component {
         if (gateEl && gateEl.textContent !== gateText) gateEl.textContent = gateText;
 
         const rtcEl = card.querySelector<HTMLElement>('[data-laprf-kpi="rtc"]');
-        const rtcText = !snap.connected
-          ? "—"
-          : snap.rtcSynced
-            ? `Synced (${snap.rtcOffsetMs >= 0 ? "+" : ""}${Math.round(snap.rtcOffsetMs)} ms)`
-            : "Syncing…";
+        const rtcText = fmtRtcSync(snap);
         if (rtcEl && rtcEl.textContent !== rtcText) rtcEl.textContent = rtcText;
 
         const rxEl = card.querySelector<HTMLElement>('[data-laprf-kpi="engine-rx"]');
@@ -3155,11 +3167,7 @@ export class NetworkView extends Component {
             const engineRxHtml = fmtEngineReceivedHtml(engineRxForTimer(snap.timerId));
             const voltText = snap.voltageMv > 0 ? `${(snap.voltageMv / 1000).toFixed(1)} V` : "—";
             const gateText = !snap.connected ? "Offline" : snap.gateArmed ? "Armed" : "Standby";
-            const rtcText = !snap.connected
-              ? "—"
-              : snap.rtcSynced
-                ? `Synced (${snap.rtcOffsetMs >= 0 ? "+" : ""}${Math.round(snap.rtcOffsetMs)} ms)`
-                : "Syncing…";
+            const rtcText = fmtRtcSync(snap);
 
             const barsHtml = Array.from({ length: 8 }, (_, idx) => {
               const freq = snap.slotFreqsMhz?.[idx] ?? 0;
