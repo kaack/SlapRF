@@ -2,7 +2,10 @@
 
 package network
 
-import "syscall"
+import (
+	"net"
+	"syscall"
+)
 
 // bindInterfaceControl returns a `net.ListenConfig.Control` / `net.Dialer.Control` callback
 // that sets Darwin's `IP_BOUND_IF` socket option (and `SO_BROADCAST`) when `ifIndex > 0`.
@@ -21,3 +24,5 @@ func bindInterfaceControl(ifIndex int, broadcast bool) func(network, address str
 		})
 	}
 }
+
+func configureTCPDeadPeerDetection(*net.TCPConn) {}

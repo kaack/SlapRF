@@ -137,6 +137,13 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 		m.broadcastPoolState()
 		return SlotSnapshot{}, ErrConnectCancelled
 	}
+	if rtp, ok := port.(interface{ ResolvedTarget() string }); ok {
+		if resolved := strings.TrimSpace(rtp.ResolvedTarget()); resolved != "" && !strings.EqualFold(resolved, portName) {
+			m.removeSavedTargetOnly(portName)
+			m.logf("[SlapRF:%s] Resolved slot %d target %s -> %s", m.tr.Name(), slotIndex, portName, resolved)
+			portName = resolved
+		}
+	}
 	_ = port.SetReadTimeout(120 * time.Millisecond)
 
 	ctx, cancel := context.WithCancel(context.Background())

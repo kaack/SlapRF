@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -527,5 +528,268 @@ func TestWiFiHubUDPDiscoveryBurstyLossAndFragmentedCommands(t *testing.T) {
 	wifiMap, _ := stMap["wifi"].(map[string]any)
 	if wifiMap == nil || wifiMap["maxBurst"] != uint32(3) {
 		t.Fatalf("expected status.wifi.maxBurst == 3, got %+v", wifiMap)
+	}
+}
+
+func TestEthernetUnpowerSilenceWatchdogMarksTimersOffline(t *testing.T) {
+	tcpLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen tcp4: %v", err)
+	}
+	defer tcpLn.Close()
+	tcpPort := tcpLn.Addr().(*net.TCPAddr).Port
+
+	var unpowered atomic.Bool
+	var heldConnsMu sync.Mutex
+	var heldConns []net.Conn
+	defer func() {
+		heldConnsMu.Lock()
+		for _, c := range heldConns {
+			_ = c.Close()
+		}
+		heldConnsMu.Unlock()
+	}()
+
+	go func() {
+		conn, aErr := tcpLn.Accept()
+		if aErr != nil {
+			return
+		}
+		// Hold the socket open without closing it when `unpowered` becomes true, reproducing
+		// pulling the Ethernet / PoE cable (zero TCP FIN or RST reaches the host).
+		heldConnsMu.Lock()
+		heldConns = append(heldConns, conn)
+		heldConnsMu.Unlock()
+
+		statusLine := "@{\"t\":\"status\",\"fw\":\"v0.1.8\",\"role\":1,\"fp\":\"BB253BAF\",\"label\":\"H1\",\"sweepHz\":100,\"slot\":1,\"rf\":{\"ok\":true,\"enabled\":false,\"floorDb\":-90}}\n"
+		_, _ = conn.Write(wrapRecord0x1E(buildHelloFrame(1, 1, 0xBB253BAF, "H1")))
+		_, _ = conn.Write(wrapRecord0x1E(buildWindowFrame(1, 1, -56.0)))
+
+		sc := bufio.NewScanner(conn)
+		for sc.Scan() {
+			if unpowered.Load() {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(sc.Text()), "STATUS?") {
+				_, _ = conn.Write([]byte(statusLine))
+			}
+		}
+	}()
+
+	tr := slaprfnet.NewTransport(slaprfnet.Config{
+		TCPSilenceTimeout: 360 * time.Millisecond,
+		TCPProbeInterval:  120 * time.Millisecond,
+		DialTimeout:       200 * time.Millisecond,
+	})
+	eng := tracker.NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeSlapRFNet, false)
+	hubRx := ingest.NewHubFrameDecoder(eng)
+	mgr := slaprf.NewManager(slaprf.Config{
+		Transport: tr,
+		Timers:    slaprf.NewKnownTimerRegistry(nil),
+		Engine:    eng,
+		HubRx:     hubRx,
+	})
+	defer mgr.Close()
+
+	ep := fmt.Sprintf("127.0.0.1:%d", tcpPort)
+	snap, err := mgr.Connect(0, ep)
+	if err != nil || !snap.Connected {
+		t.Fatalf("mgr.Connect(%s): snap=%+v err=%v", ep, snap, err)
+	}
+
+	// 1. Even with 0x1E RF frames paused (`RF 0`), answering the 120 ms `STATUS?` probe keeps the
+	// Ethernet Hub connected well past the 360 ms silence timeout.
+	time.Sleep(520 * time.Millisecond)
+	if !mgr.Snapshot().Slots[0].Connected {
+		t.Fatalf("expected idle RF=0 Ethernet Hub answering STATUS? probes to remain connected")
+	}
+
+	// 2. Simulate unpowering the Ethernet timer (no FIN/RST, zero bytes sent). Close tcpLn so
+	// subsequent auto-reconnect attempts also fail like an unplugged board.
+	unpowered.Store(true)
+	_ = tcpLn.Close()
+
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	disconnected := false
+	for time.Now().Before(deadline) {
+		st := mgr.Snapshot().Slots[0]
+		timers := eng.DetectedTimersSnapshot()
+		if !st.Connected && len(timers) > 0 && !timers[0].Online {
+			disconnected = true
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !disconnected {
+		t.Fatalf("expected unpowered Ethernet Hub to disconnect and mark timers offline, got slot=%+v timers=%+v",
+			mgr.Snapshot().Slots[0], eng.DetectedTimersSnapshot())
+	}
+}
+
+func TestEthernetAutoIPToDHCPMigrationAndCoprocessorSyncWait(t *testing.T) {
+	tcpLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen tcp4: %v", err)
+	}
+	defer tcpLn.Close()
+	port := tcpLn.Addr().(*net.TCPAddr).Port
+
+	udpConn, err := net.ListenPacket("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skipf("UDP port %d busy, skipping matched TCP/UDP P4-NANO test: %v", port, err)
+	}
+	defer udpConn.Close()
+
+	// Closed local TCP port simulating a stale/unroutable initial endpoint before DHCP completes.
+	deadLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen deadLn: %v", err)
+	}
+	deadPort := deadLn.Addr().(*net.TCPAddr).Port
+	_ = deadLn.Close()
+
+	var phase atomic.Int32 // 0 = initial AutoIP advertisement, 1 = DHCP IP with C5 updating, 2+ = C5 online
+	var udpDiscoverCount atomic.Int32
+
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, addr, rErr := udpConn.ReadFrom(buf)
+			if rErr != nil {
+				return
+			}
+			if !strings.HasPrefix(strings.TrimSpace(string(buf[:n])), "DISCOVER?") {
+				continue
+			}
+			curPhase := phase.Load()
+			if curPhase == 0 {
+				// Wave 0: advertise the unreachable old port (simulating transient AutoIP before DHCP).
+				reply := fmt.Sprintf(
+					`{"t":"bridge","proto":"usb-serial-eth","ver":1,"board":"waveshare_p4_nano_wifi6_db","bridgeFw":"0.3.0","usbConnected":false,"port":%d,"ip":"127.0.0.1","mac":"DC:06:75:AA:BB:CC","c5":"updating","c5Fw":"","c5Mode":"wired"}`,
+					deadPort,
+				)
+				_, _ = udpConn.WriteTo([]byte(reply), addr)
+				continue
+			}
+			cnt := udpDiscoverCount.Add(1)
+			c5State := "updating"
+			usbConn := "false"
+			if cnt >= 3 {
+				c5State = "online"
+				usbConn = "true"
+				phase.Store(2)
+			}
+			reply := fmt.Sprintf(
+				`{"t":"bridge","proto":"usb-serial-eth","ver":1,"board":"waveshare_p4_nano_wifi6_db","bridgeFw":"0.3.0","usbConnected":%s,"usbVid":"303A","usbPid":"1001","port":%d,"ip":"127.0.0.1","mac":"DC:06:75:AA:BB:CC","c5":"%s","c5Fw":"v0.1.8","c5Mode":"wired"}`,
+				usbConn, port, c5State,
+			)
+			_, _ = udpConn.WriteTo([]byte(reply), addr)
+		}
+	}()
+
+	go func() {
+		conn, aErr := tcpLn.Accept()
+		if aErr != nil {
+			return
+		}
+		defer conn.Close()
+		sc := bufio.NewScanner(conn)
+		for sc.Scan() {
+			if phase.Load() < 2 {
+				continue // C5 still updating — ignores STATUS? until c5 == "online"
+			}
+			if strings.EqualFold(strings.TrimSpace(sc.Text()), "STATUS?") {
+				_, _ = conn.Write([]byte("@{\"t\":\"status\",\"fw\":\"v0.1.8\",\"role\":1,\"fp\":\"BB253BAF\",\"label\":\"H1\",\"sweepHz\":100,\"slot\":1,\"board\":\"waveshare_p4_nano_wifi6_db\",\"rf\":{\"ok\":true,\"enabled\":true,\"floorDb\":-89.5}}\n"))
+				_, _ = conn.Write(wrapRecord0x1E(buildHelloFrame(1, 1, 0xBB253BAF, "H1")))
+			}
+		}
+	}()
+
+	tr := slaprfnet.NewTransport(slaprfnet.Config{
+		DiscoveryPort:          port,
+		DiscoveryWindow:        80 * time.Millisecond,
+		DialTimeout:            200 * time.Millisecond,
+		CoprocessorSyncTimeout: 3 * time.Second,
+		ProbeTargets:           []string{fmt.Sprintf("127.0.0.1:%d", port)},
+	})
+
+	// Initial discovery caches MAC DC:06:75:AA:BB:CC at `127.0.0.1:<deadPort>`.
+	devs, _, err := tr.DiscoverDevices(context.Background())
+	if err != nil || len(devs) != 1 || devs[0].Port != deadPort || devs[0].C5 != "updating" {
+		t.Fatalf("unexpected initial discovery: devs=%+v err=%v", devs, err)
+	}
+
+	// Board now finishes DHCP lease onto `127.0.0.1:<port>` while C5 is still `"updating"`.
+	phase.Store(1)
+
+	eng := tracker.NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeSlapRFNet, false)
+	mgr := slaprf.NewManager(slaprf.Config{
+		Transport: tr,
+		Timers:    slaprf.NewKnownTimerRegistry(nil),
+		Engine:    eng,
+		HubRx:     ingest.NewHubFrameDecoder(eng),
+	})
+	defer mgr.Close()
+
+	// Connect using the stale pre-DHCP endpoint — must auto-resolve by MAC to `127.0.0.1:<port>`,
+	// wait for `c5: "updating" -> "online"`, and succeed on the very first Connect call!
+	staleEndpoint := fmt.Sprintf("127.0.0.1:%d", deadPort)
+	liveEndpoint := fmt.Sprintf("127.0.0.1:%d", port)
+	snap, err := mgr.Connect(0, staleEndpoint)
+	if err != nil {
+		t.Fatalf("expected first-click Connect(%s) to follow DHCP migration + C5 sync, got err: %v", staleEndpoint, err)
+	}
+	if !snap.Connected || snap.PortName != liveEndpoint || snap.LastStatus == nil || snap.LastStatus["fp"] != "BB253BAF" {
+		t.Fatalf("expected connected slot resolved to %s with fp BB253BAF, got %+v", liveEndpoint, snap)
+	}
+}
+
+func TestEthernetP4NanoBluetoothModeReturnsActionableError(t *testing.T) {
+	tcpLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen tcp4: %v", err)
+	}
+	defer tcpLn.Close()
+	port := tcpLn.Addr().(*net.TCPAddr).Port
+
+	udpConn, err := net.ListenPacket("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skipf("UDP port %d busy, skipping matched TCP/UDP BLE-mode test: %v", port, err)
+	}
+	defer udpConn.Close()
+
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, addr, rErr := udpConn.ReadFrom(buf)
+			if rErr != nil {
+				return
+			}
+			if strings.HasPrefix(strings.TrimSpace(string(buf[:n])), "DISCOVER?") {
+				reply := fmt.Sprintf(
+					`{"t":"bridge","proto":"usb-serial-eth","ver":1,"board":"waveshare_p4_nano_wifi6_db","bridgeFw":"0.3.0","usbConnected":false,"port":%d,"ip":"127.0.0.1","mac":"DC:06:75:AA:BB:DD","c5":"online","c5Fw":"v0.1.8","c5Mode":"ble"}`,
+					port,
+				)
+				_, _ = udpConn.WriteTo([]byte(reply), addr)
+			}
+		}
+	}()
+	go func() {
+		conn, aErr := tcpLn.Accept()
+		if aErr == nil {
+			defer conn.Close()
+			time.Sleep(500 * time.Millisecond)
+		}
+	}()
+
+	tr := slaprfnet.NewTransport(slaprfnet.Config{
+		DiscoveryPort: port,
+		DialTimeout:   200 * time.Millisecond,
+	})
+	_, err = tr.Open(context.Background(), fmt.Sprintf("127.0.0.1:%d", port), nil)
+	if err == nil || !strings.Contains(err.Error(), "Bluetooth mode") {
+		t.Fatalf("expected actionable Bluetooth-mode reflash error, got %v", err)
 	}
 }

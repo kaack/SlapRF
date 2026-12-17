@@ -53,6 +53,10 @@ export interface SlapRFNetworkDiscoveredDevice {
   tcpClients?: number;
   maxClients?: number;
   tcpPeer?: string;
+  c5?: "online" | "booting" | "updating" | "absent" | string;
+  c5Fw?: string;
+  c5Mode?: "wired" | "ble" | "wifi" | string;
+  usbConsole?: boolean;
   timerId?: number;
   connected?: boolean;
 }

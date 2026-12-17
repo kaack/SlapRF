@@ -2095,6 +2095,10 @@ export class ApiClient {
       tcpClients?: number;
       maxClients?: number;
       tcpPeer?: string;
+      c5?: string;
+      c5Fw?: string;
+      c5Mode?: string;
+      usbConsole?: boolean;
       timerId?: number;
       connected?: boolean;
     }>;
@@ -2148,6 +2152,10 @@ export class ApiClient {
       tcpPeer?: string;
       rxBytes: number;
       txBytes: number;
+      c5?: string;
+      c5Fw?: string;
+      c5Mode?: string;
+      usbConsole?: boolean;
     } | null;
     devices: Array<{
       host: string;
@@ -2234,6 +2242,10 @@ export class ApiClient {
       tcpPeer?: string;
       rxBytes: number;
       txBytes: number;
+      c5?: string;
+      c5Fw?: string;
+      c5Mode?: string;
+      usbConsole?: boolean;
     } | null;
   }> {
     if (this.simMode) {

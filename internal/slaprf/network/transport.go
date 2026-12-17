@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"slaprf/internal/firmware"
@@ -21,7 +24,10 @@ const (
 	// DefaultPort is the raw TCP serial stream and out-of-band UDP discovery/control port on the PoE Bridge.
 	DefaultPort = 5480
 
-	discoverProbePayload = "DISCOVER?\n"
+	discoverProbePayload      = "DISCOVER?\n"
+	defaultTCPSilenceTimeout  = 4500 * time.Millisecond
+	defaultTCPProbeInterval   = 1500 * time.Millisecond
+	defaultCoprocSyncTimeout  = 20 * time.Second
 )
 
 // DiscoveredDevice describes a SlapRF Wi-Fi Hub or PoE Ethernet Bridge responding to UDP discovery.
@@ -63,6 +69,10 @@ type DiscoveredDevice struct {
 	TCPPeer       string `json:"tcpPeer,omitempty"`
 	RXBytes       uint64 `json:"rxBytes"`
 	TXBytes       uint64 `json:"txBytes"`
+	C5            string `json:"c5,omitempty"`
+	C5FW          string `json:"c5Fw,omitempty"`
+	C5Mode        string `json:"c5Mode,omitempty"`
+	USBConsole    bool   `json:"usbConsole,omitempty"`
 	Connected     bool   `json:"connected"`
 	Verified      bool   `json:"verified"`
 }
@@ -98,6 +108,10 @@ type BridgeStatus struct {
 	TCPPeer       string `json:"tcpPeer,omitempty"`
 	RXBytes       uint64 `json:"rxBytes"`
 	TXBytes       uint64 `json:"txBytes"`
+	C5            string `json:"c5,omitempty"`
+	C5FW          string `json:"c5Fw,omitempty"`
+	C5Mode        string `json:"c5Mode,omitempty"`
+	USBConsole    bool   `json:"usbConsole,omitempty"`
 }
 
 // BridgeActionRequest specifies an out-of-band management action sent to a PoE Bridge over UDP `:5480`.
@@ -124,22 +138,29 @@ type BridgeActionResult struct {
 
 // Config configures the physical SlapRF LAN / PoE Ethernet transport.
 type Config struct {
-	DiscoveryPort   int
-	DiscoveryWindow time.Duration
-	DialTimeout     time.Duration
-	ProbeTargets    []string // Optional explicit UDP probe endpoints ("host:port") for deterministic tests
+	DiscoveryPort          int
+	DiscoveryWindow        time.Duration
+	DialTimeout            time.Duration
+	TCPSilenceTimeout      time.Duration
+	TCPProbeInterval       time.Duration
+	CoprocessorSyncTimeout time.Duration
+	ProbeTargets           []string // Optional explicit UDP probe endpoints ("host:port") for deterministic tests
 }
 
 // Transport implements `slaprf.Transport` over UDP `:5480` (SlapRF Wi-Fi AP Hub) and TCP/UDP `:5480` (PoE Ethernet Bridge).
 type Transport struct {
-	discPort     int
-	discWindow   time.Duration
-	dialTimeout  time.Duration
-	probeTargets []string
+	discPort          int
+	discWindow        time.Duration
+	dialTimeout       time.Duration
+	tcpSilenceTimeout time.Duration
+	tcpProbeInterval  time.Duration
+	coprocSyncTimeout time.Duration
+	probeTargets      []string
 
 	ifaceMu   sync.RWMutex
 	hostIface map[string]int
 	epProto   map[string]string
+	epDevice  map[string]DiscoveredDevice
 }
 
 // NewTransport constructs a SlapRF Wi-Fi Hub / PoE Ethernet network transport.
@@ -156,14 +177,60 @@ func NewTransport(cfg Config) *Transport {
 	if dialTmo <= 0 {
 		dialTmo = 2500 * time.Millisecond
 	}
-	return &Transport{
-		discPort:     port,
-		discWindow:   win,
-		dialTimeout:  dialTmo,
-		probeTargets: append([]string(nil), cfg.ProbeTargets...),
-		hostIface:    make(map[string]int),
-		epProto:      make(map[string]string),
+	silenceTmo := cfg.TCPSilenceTimeout
+	if silenceTmo <= 0 {
+		silenceTmo = defaultTCPSilenceTimeout
 	}
+	probeInt := cfg.TCPProbeInterval
+	if probeInt <= 0 {
+		probeInt = defaultTCPProbeInterval
+	}
+	if probeInt >= silenceTmo {
+		probeInt = silenceTmo / 2
+	}
+	coprocTmo := cfg.CoprocessorSyncTimeout
+	if coprocTmo <= 0 {
+		coprocTmo = defaultCoprocSyncTimeout
+	}
+	return &Transport{
+		discPort:          port,
+		discWindow:        win,
+		dialTimeout:       dialTmo,
+		tcpSilenceTimeout: silenceTmo,
+		tcpProbeInterval:  probeInt,
+		coprocSyncTimeout: coprocTmo,
+		probeTargets:      append([]string(nil), cfg.ProbeTargets...),
+		hostIface:         make(map[string]int),
+		epProto:           make(map[string]string),
+		epDevice:          make(map[string]DiscoveredDevice),
+	}
+}
+
+func (t *Transport) rememberEndpointDevice(dev DiscoveredDevice) {
+	if dev.Endpoint == "" {
+		return
+	}
+	t.ifaceMu.Lock()
+	t.epDevice[dev.Endpoint] = dev
+	if dev.Host != "" {
+		t.epDevice[dev.Host] = dev
+	}
+	t.ifaceMu.Unlock()
+}
+
+func (t *Transport) lookupEndpointDevice(endpointOrHost string) (DiscoveredDevice, bool) {
+	if endpointOrHost == "" {
+		return DiscoveredDevice{}, false
+	}
+	t.ifaceMu.RLock()
+	dev, ok := t.epDevice[endpointOrHost]
+	if !ok {
+		if h, _, err := net.SplitHostPort(endpointOrHost); err == nil && h != "" {
+			dev, ok = t.epDevice[h]
+		}
+	}
+	t.ifaceMu.RUnlock()
+	return dev, ok
 }
 
 func (t *Transport) rememberEndpointProto(endpoint, proto string) {
@@ -332,13 +399,28 @@ func (t *Transport) Discover(ctx context.Context, _ bool) ([]slaprf.PortInfo, er
 			continue
 		}
 		prod := "PoE USB-Serial Bridge"
-		if d.USBVID == "303A" {
-			prod = "PoE Bridge · ESP32-C5 USB"
-		} else if d.Label != "" {
-			prod = fmt.Sprintf("PoE Bridge · %s", d.Label)
-		}
-		if !d.USBConnected {
-			prod = "PoE Bridge (No USB device attached)"
+		if d.Board == "waveshare_p4_nano_wifi6_db" {
+			switch {
+			case strings.EqualFold(d.C5Mode, "ble"):
+				prod = "ESP32-P4-NANO (Flashed as Bluetooth)"
+			case !d.USBConnected && strings.EqualFold(d.C5, "updating"):
+				prod = "ESP32-P4-NANO (Updating C5 coprocessor…)"
+			case !d.USBConnected:
+				prod = "ESP32-P4-NANO (Booting C5 coprocessor…)"
+			case d.Label != "":
+				prod = fmt.Sprintf("ESP32-P4-NANO PoE Hub · %s", d.Label)
+			default:
+				prod = "ESP32-P4-NANO PoE Hub"
+			}
+		} else {
+			if d.USBVID == "303A" {
+				prod = "PoE Bridge · ESP32-C5 USB"
+			} else if d.Label != "" {
+				prod = fmt.Sprintf("PoE Bridge · %s", d.Label)
+			}
+			if !d.USBConnected {
+				prod = "PoE Bridge (No USB device attached)"
+			}
 		}
 		out = append(out, slaprf.PortInfo{
 			Name:         d.Endpoint,
@@ -392,6 +474,10 @@ type udpDiscoveryReply struct {
 	TCPPeer       string `json:"tcpPeer"`
 	RXBytes       uint64 `json:"rxBytes"`
 	TXBytes       uint64 `json:"txBytes"`
+	C5            string `json:"c5"`
+	C5FW          string `json:"c5Fw"`
+	C5Mode        string `json:"c5Mode"`
+	USBConsole    bool   `json:"usbConsole"`
 }
 
 type ifaceDiscoverySocket struct {
@@ -555,7 +641,7 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 			usbConnected = true
 			transportKind = "wifi"
 		}
-		byEndpoint[ep] = DiscoveredDevice{
+		dev := DiscoveredDevice{
 			Host:          host,
 			Port:          port,
 			Endpoint:      ep,
@@ -593,8 +679,14 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 			TCPPeer:       strings.TrimSpace(rep.TCPPeer),
 			RXBytes:       rep.RXBytes,
 			TXBytes:       rep.TXBytes,
+			C5:            strings.TrimSpace(rep.C5),
+			C5FW:          strings.TrimSpace(rep.C5FW),
+			C5Mode:        strings.TrimSpace(rep.C5Mode),
+			USBConsole:    rep.USBConsole,
 			Verified:      true,
 		}
+		t.rememberEndpointDevice(dev)
+		byEndpoint[ep] = dev
 	}
 
 	readUntil := func(deadline time.Time) {
@@ -642,6 +734,45 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 		readUntil(time.Now().Add(fastWin))
 	}
 
+	// If an Ethernet board just booted on an interface that only has a routed/DHCP subnet (such as
+	// NetworkManager `ipv4.method=shared` `10.42.0.1/24` with no `169.254.0.0/16` address), lwIP
+	// AutoIP (`169.254.x.x`) can answer UDP broadcast ~0.5–1.5 s before DHCP finishes leasing a
+	// routable `10.42.0.x` address. Re-probe briefly so discovery returns the routable DHCP IP.
+	linkLocalIfaces := make(map[int]bool)
+	routedIfaces := make(map[int]bool)
+	for _, sp := range ifaceSpecs {
+		if sp.isLinkLocal {
+			linkLocalIfaces[sp.ifIndex] = true
+		} else {
+			routedIfaces[sp.ifIndex] = true
+		}
+	}
+	hasUnroutableAutoIP := func() bool {
+		routableByMAC := make(map[string]bool)
+		for _, d := range byEndpoint {
+			if d.MAC != "" && !isIPv4LinkLocalHost(d.Host) {
+				routableByMAC[d.MAC] = true
+			}
+		}
+		for _, d := range byEndpoint {
+			if d.Transport != "eth" || !isIPv4LinkLocalHost(d.Host) {
+				continue
+			}
+			if d.MAC != "" && routableByMAC[d.MAC] {
+				continue
+			}
+			ifIdx := t.lookupHostInterface(d.Host)
+			if ifIdx > 0 && routedIfaces[ifIdx] && !linkLocalIfaces[ifIdx] {
+				return true
+			}
+		}
+		return false
+	}
+	for retry := 0; retry < 4 && ctx.Err() == nil && hasUnroutableAutoIP(); retry++ {
+		sendFastWave()
+		readUntil(time.Now().Add(320 * time.Millisecond))
+	}
+
 	// Wave 2: only if broadcast returned 0 devices (for example on iOS where UDP broadcast is blocked
 	// without the multicast entitlement, or on Wi-Fi APs with client-broadcast filtering), sweep the
 	// local /24 subnet with 3 staggered unicast passes (0 ms, +220 ms, +440 ms). Pass 1 warms the OS
@@ -666,8 +797,19 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 		readUntil(time.Now().Add(sweepWin))
 	}
 
+	// Deduplicate any board that answered on both its transient `169.254.x.x` AutoIP and its newly
+	// leased DHCP IP during the same discovery window (preferring the non-link-local IP).
+	routableMAC := make(map[string]bool)
+	for _, d := range byEndpoint {
+		if d.MAC != "" && !isIPv4LinkLocalHost(d.Host) {
+			routableMAC[d.MAC] = true
+		}
+	}
 	out := make([]DiscoveredDevice, 0, len(byEndpoint))
 	for _, d := range byEndpoint {
+		if d.MAC != "" && isIPv4LinkLocalHost(d.Host) && routableMAC[d.MAC] {
+			continue
+		}
 		out = append(out, d)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -677,6 +819,15 @@ func (t *Transport) DiscoverDevices(ctx context.Context) ([]DiscoveredDevice, st
 		return out[i].Endpoint < out[j].Endpoint
 	})
 	return out, subnetLabel, nil
+}
+
+func isIPv4LinkLocalHost(host string) bool {
+	ip := net.ParseIP(strings.TrimSpace(host))
+	if ip == nil {
+		return false
+	}
+	ip4 := ip.To4()
+	return ip4 != nil && ip4.IsLinkLocalUnicast()
 }
 
 type ifaceProbeSpec struct {
@@ -861,9 +1012,13 @@ func (t *Transport) candidateInterfacesForHost(host string) []int {
 	}
 	if ip4 != nil && ip4.IsLinkLocalUnicast() {
 		_, _, specs, _ := t.collectDiscoveryTargets()
-		// Prefer secondary/USB Ethernet adapters (`en1`..`en99`, `eth*`) before `en0` Wi-Fi on multi-NIC hosts.
+		isWiredUSBOrEth := func(name string) bool {
+			return strings.HasPrefix(name, "enx") || strings.HasPrefix(name, "usb") ||
+				strings.HasPrefix(name, "eth") || (strings.HasPrefix(name, "en") && name != "en0")
+		}
+		// Prefer secondary/USB Ethernet adapters (`enx*`, `eth*`, `en1`..`en99`) before primary Wi-Fi/LAN on multi-NIC hosts.
 		for _, sp := range specs {
-			if sp.isLinkLocal && sp.ifName != "en0" {
+			if sp.isLinkLocal && isWiredUSBOrEth(sp.ifName) {
 				add(sp.ifIndex)
 			}
 		}
@@ -873,7 +1028,7 @@ func (t *Transport) candidateInterfacesForHost(host string) []int {
 			}
 		}
 		for _, sp := range specs {
-			if sp.ifName != "en0" {
+			if isWiredUSBOrEth(sp.ifName) {
 				add(sp.ifIndex)
 			}
 		}
@@ -895,6 +1050,160 @@ func (t *Transport) probeWiFiHubEndpoint(ctx context.Context, normEndpoint strin
 	}
 	t.rememberEndpointProto(normEndpoint, rep.Proto)
 	return rep.Proto == "slaprf_wifi_udp"
+}
+
+func (t *Transport) dialTCPTarget(ctx context.Context, norm, host string, candIfaces []int) (net.Conn, int, error) {
+	isLinkLocal := isIPv4LinkLocalHost(host)
+	var lastErr error
+
+	for _, ifIdx := range candIfaces {
+		perAttemptTmo := t.dialTimeout
+		if isLinkLocal && perAttemptTmo > 1200*time.Millisecond {
+			perAttemptTmo = 1200 * time.Millisecond
+		}
+		if len(candIfaces) > 1 && perAttemptTmo > 900*time.Millisecond {
+			perAttemptTmo = 900 * time.Millisecond
+		}
+		d := net.Dialer{
+			Timeout:   perAttemptTmo,
+			KeepAlive: 2 * time.Second,
+			Control:   bindInterfaceControl(ifIdx, false),
+		}
+		c, dErr := d.DialContext(ctx, "tcp", norm)
+		if dErr == nil {
+			t.rememberHostInterface(host, ifIdx)
+			return c, ifIdx, nil
+		}
+		lastErr = dErr
+		if ctx.Err() != nil {
+			return nil, 0, slaprf.ErrConnectCancelled
+		}
+	}
+
+	// Never send an IPv4 link-local (`169.254.x.x`) TCP SYN out the host's default WAN gateway when
+	// interface-scoped dials have already been tried — it can never route through a gateway and only
+	// stalls for an extra dialTimeout.
+	if isLinkLocal && len(candIfaces) > 0 && lastErr != nil {
+		return nil, 0, lastErr
+	}
+
+	unscopedTmo := t.dialTimeout
+	if isLinkLocal && unscopedTmo > 1200*time.Millisecond {
+		unscopedTmo = 1200 * time.Millisecond
+	}
+	dialer := net.Dialer{
+		Timeout:   unscopedTmo,
+		KeepAlive: 2 * time.Second,
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", norm)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, 0, slaprf.ErrConnectCancelled
+		}
+		if lastErr != nil {
+			return nil, 0, lastErr
+		}
+		return nil, 0, err
+	}
+	return conn, 0, nil
+}
+
+func (t *Transport) findReplacementEthernetEndpoint(ctx context.Context, oldNorm string, prevDev DiscoveredDevice, hasPrev bool, wasLinkLocal bool) (DiscoveredDevice, bool) {
+	for attempt := 0; attempt < 3; attempt++ {
+		if ctx.Err() != nil {
+			return DiscoveredDevice{}, false
+		}
+		devs, _, err := t.DiscoverDevices(ctx)
+		if err == nil {
+			var soleRoutable []DiscoveredDevice
+			for _, d := range devs {
+				if d.Transport == "wifi" || strings.EqualFold(d.Endpoint, oldNorm) {
+					continue
+				}
+				if hasPrev && prevDev.MAC != "" && strings.EqualFold(d.MAC, prevDev.MAC) {
+					return d, true
+				}
+				if hasPrev && prevDev.FP != "" && strings.EqualFold(d.FP, prevDev.FP) {
+					return d, true
+				}
+				if !d.TCPConnected && !isIPv4LinkLocalHost(d.Host) {
+					soleRoutable = append(soleRoutable, d)
+				}
+			}
+			if wasLinkLocal && (!hasPrev || (prevDev.MAC == "" && prevDev.FP == "")) && len(soleRoutable) == 1 {
+				return soleRoutable[0], true
+			}
+		}
+		if attempt < 2 {
+			select {
+			case <-ctx.Done():
+				return DiscoveredDevice{}, false
+			case <-time.After(350 * time.Millisecond):
+			}
+		}
+	}
+	return DiscoveredDevice{}, false
+}
+
+func (t *Transport) waitCoprocessorReady(ctx context.Context, norm string, onProgress func(string)) error {
+	raw, err := t.udpRoundTrip(ctx, norm, "DISCOVER?", 160*time.Millisecond)
+	if err != nil || len(raw) == 0 {
+		return nil
+	}
+	var rep udpDiscoveryReply
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		return nil
+	}
+	if strings.TrimSpace(rep.Board) != "waveshare_p4_nano_wifi6_db" {
+		return nil
+	}
+	checkMode := func(r udpDiscoveryReply) error {
+		if strings.EqualFold(strings.TrimSpace(r.C5Mode), "ble") {
+			return errors.New("ESP32-P4-NANO is flashed for Bluetooth mode. Reflash with Hub Connection set to Ethernet to connect over Ethernet.")
+		}
+		return nil
+	}
+	if err := checkMode(rep); err != nil {
+		return err
+	}
+	c5State := strings.ToLower(strings.TrimSpace(rep.C5))
+	if rep.USBConnected || c5State == "online" || c5State == "absent" {
+		return nil
+	}
+
+	deadline := time.Now().Add(t.coprocSyncTimeout)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return slaprf.ErrConnectCancelled
+		}
+		if onProgress != nil {
+			if c5State == "updating" {
+				onProgress("Updating onboard ESP32-C5 coprocessor…")
+			} else {
+				onProgress("Waiting for onboard ESP32-C5 coprocessor…")
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return slaprf.ErrConnectCancelled
+		case <-time.After(350 * time.Millisecond):
+		}
+		probeRaw, pErr := t.udpRoundTrip(ctx, norm, "DISCOVER?", 250*time.Millisecond)
+		if pErr != nil || len(probeRaw) == 0 {
+			continue
+		}
+		if json.Unmarshal(probeRaw, &rep) != nil {
+			continue
+		}
+		if err := checkMode(rep); err != nil {
+			return err
+		}
+		c5State = strings.ToLower(strings.TrimSpace(rep.C5))
+		if rep.USBConnected || c5State == "online" || c5State == "absent" {
+			return nil
+		}
+	}
+	return nil
 }
 
 func (t *Transport) Open(ctx context.Context, target string, onProgress func(string)) (firmware.SerialPort, error) {
@@ -927,62 +1236,46 @@ func (t *Transport) Open(ctx context.Context, target string, onProgress func(str
 		return udpPort, nil
 	}
 
-	var conn net.Conn
-	var usedIfIndex int
-	var lastErr error
-
-	for _, ifIdx := range candIfaces {
-		perAttemptTmo := t.dialTimeout
-		if len(candIfaces) > 1 && perAttemptTmo > 900*time.Millisecond {
-			perAttemptTmo = 900 * time.Millisecond
-		}
-		d := net.Dialer{
-			Timeout:   perAttemptTmo,
-			KeepAlive: 2 * time.Second,
-			Control:   bindInterfaceControl(ifIdx, false),
-		}
-		c, dErr := d.DialContext(ctx, "tcp", norm)
-		if dErr == nil {
-			conn = c
-			usedIfIndex = ifIdx
-			t.rememberHostInterface(host, ifIdx)
-			break
-		}
-		lastErr = dErr
-		if ctx.Err() != nil {
+	conn, usedIfIndex, dialErr := t.dialTCPTarget(ctx, norm, host, candIfaces)
+	if dialErr != nil {
+		if ctx.Err() != nil || errors.Is(dialErr, slaprf.ErrConnectCancelled) {
 			return nil, slaprf.ErrConnectCancelled
 		}
-	}
-
-	if conn == nil {
-		dialer := net.Dialer{
-			Timeout:   t.dialTimeout,
-			KeepAlive: 2 * time.Second,
+		prevDev, hasPrev := t.lookupEndpointDevice(norm)
+		wasLinkLocal := isIPv4LinkLocalHost(host)
+		if wasLinkLocal || (hasPrev && (prevDev.MAC != "" || prevDev.FP != "")) {
+			if onProgress != nil {
+				onProgress("Refreshing Ethernet Hub IP address…")
+			}
+			if repl, ok := t.findReplacementEthernetEndpoint(ctx, norm, prevDev, hasPrev, wasLinkLocal); ok {
+				norm = repl.Endpoint
+				host = repl.Host
+				candIfaces = t.candidateInterfacesForHost(host)
+				if onProgress != nil {
+					onProgress(fmt.Sprintf("Connecting to %s…", norm))
+				}
+				conn, usedIfIndex, dialErr = t.dialTCPTarget(ctx, norm, host, candIfaces)
+			}
 		}
-		conn, err = dialer.DialContext(ctx, "tcp", norm)
-		if err != nil {
-			if ctx.Err() != nil {
+		if dialErr != nil {
+			if ctx.Err() != nil || errors.Is(dialErr, slaprf.ErrConnectCancelled) {
 				return nil, slaprf.ErrConnectCancelled
 			}
-			if lastErr != nil {
-				return nil, lastErr
-			}
-			return nil, err
+			return nil, dialErr
 		}
 	}
+
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
 		_ = tcpConn.SetNoDelay(true)
 		_ = tcpConn.SetKeepAlive(true)
 		_ = tcpConn.SetKeepAlivePeriod(2 * time.Second)
+		configureTCPDeadPeerDetection(tcpConn)
 	}
-	return &tcpSerialPort{
-		conn:        conn,
-		ctrlAddr:    norm,
-		ifIndex:     usedIfIndex,
-		readTimeout: 120 * time.Millisecond,
-		dtr:         true,
-		rts:         false,
-	}, nil
+	if cErr := t.waitCoprocessorReady(ctx, norm, onProgress); cErr != nil {
+		_ = conn.Close()
+		return nil, cErr
+	}
+	return newTCPSerialPort(conn, norm, usedIfIndex, t.tcpSilenceTimeout, t.tcpProbeInterval), nil
 }
 
 // OpenTCPSerialPort opens a raw TCP serial stream (`host:port` or `tcp://host:port`) with `TCP_NODELAY`
@@ -1004,13 +1297,37 @@ func OpenTCPSerialPort(ctx context.Context, rawTarget string, baud int) (firmwar
 }
 
 type tcpSerialPort struct {
-	conn        net.Conn
-	ctrlAddr    string
-	ifIndex     int
-	mu          sync.Mutex
-	readTimeout time.Duration
-	dtr         bool
-	rts         bool
+	conn           net.Conn
+	ctrlAddr       string
+	ifIndex        int
+	silenceTimeout time.Duration
+	probeInterval  time.Duration
+	lastRxNano     atomic.Int64
+	lastProbeNano  atomic.Int64
+	sawData        atomic.Bool
+	mu             sync.Mutex
+	readTimeout    time.Duration
+	dtr            bool
+	rts            bool
+}
+
+func newTCPSerialPort(conn net.Conn, ctrlAddr string, ifIndex int, silenceTimeout, probeInterval time.Duration) *tcpSerialPort {
+	p := &tcpSerialPort{
+		conn:           conn,
+		ctrlAddr:       ctrlAddr,
+		ifIndex:        ifIndex,
+		silenceTimeout: silenceTimeout,
+		probeInterval:  probeInterval,
+		readTimeout:    120 * time.Millisecond,
+		dtr:            true,
+		rts:            false,
+	}
+	p.lastRxNano.Store(time.Now().UnixNano())
+	return p
+}
+
+func (p *tcpSerialPort) ResolvedTarget() string {
+	return p.ctrlAddr
 }
 
 func (p *tcpSerialPort) sendCtrlPacket(msg string) {
@@ -1078,6 +1395,7 @@ func (p *tcpSerialPort) RebootIntoApp() bool {
 	}
 	var ack [128]byte
 	if n, rErr := c.Read(ack[:]); rErr == nil && n > 0 && strings.Contains(string(ack[:n]), `"ok":true`) {
+		p.lastRxNano.Store(time.Now().UnixNano())
 		p.mu.Lock()
 		p.dtr = true
 		p.rts = false
@@ -1085,6 +1403,37 @@ func (p *tcpSerialPort) RebootIntoApp() bool {
 		return true
 	}
 	return false
+}
+
+func (p *tcpSerialPort) isIdleBridgeAlive() bool {
+	if p.ctrlAddr == "" {
+		return false
+	}
+	d := net.Dialer{
+		Timeout: 200 * time.Millisecond,
+		Control: bindInterfaceControl(p.ifIndex, false),
+	}
+	c, err := d.Dial("udp4", p.ctrlAddr)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(220 * time.Millisecond))
+	if _, err := c.Write([]byte(discoverProbePayload)); err != nil {
+		return false
+	}
+	var buf [1024]byte
+	n, err := c.Read(buf[:])
+	if err != nil || n <= 0 {
+		return false
+	}
+	raw := strings.TrimSpace(string(buf[:n]))
+	raw = strings.TrimPrefix(raw, "@")
+	var rep udpDiscoveryReply
+	if err := json.Unmarshal([]byte(raw), &rep); err != nil {
+		return false
+	}
+	return !rep.USBConnected && strings.TrimSpace(rep.Board) != "waveshare_p4_nano_wifi6_db"
 }
 
 func boolBit(v bool) int {
@@ -1104,21 +1453,52 @@ func (p *tcpSerialPort) Read(b []byte) (int, error) {
 		_ = p.conn.SetReadDeadline(time.Time{})
 	}
 	n, err := p.conn.Read(b)
-	if n > 0 && bytesHasBusyError(b[:n]) {
-		peer := extractBusyPeer(b[:n])
-		_ = p.conn.Close()
-		if peer != "" {
-			return 0, fmt.Errorf("PoE Bridge %s is already in use by %s", p.ctrlAddr, peer)
+	if n > 0 {
+		if bytesHasBusyError(b[:n]) {
+			peer := extractBusyPeer(b[:n])
+			_ = p.conn.Close()
+			if peer != "" {
+				return 0, fmt.Errorf("PoE Bridge %s is already in use by %s", p.ctrlAddr, peer)
+			}
+			return 0, fmt.Errorf("PoE Bridge %s is already in use by another client", p.ctrlAddr)
 		}
-		return 0, fmt.Errorf("PoE Bridge %s is already in use by another client", p.ctrlAddr)
+		p.lastRxNano.Store(time.Now().UnixNano())
+		p.sawData.Store(true)
 	}
 	if err != nil {
-		var netErr net.Error
-		if errors.As(err, &netErr) && netErr.Timeout() {
-			return n, nil
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			if n > 0 {
+				return n, nil
+			}
+			nowNano := time.Now().UnixNano()
+			silent := time.Duration(nowNano - p.lastRxNano.Load())
+			if p.silenceTimeout > 0 && silent >= p.silenceTimeout {
+				if !p.sawData.Load() && p.isIdleBridgeAlive() {
+					p.lastRxNano.Store(time.Now().UnixNano())
+					return 0, nil
+				}
+				_ = p.conn.Close()
+				return 0, io.EOF
+			}
+			if p.probeInterval > 0 && silent >= p.probeInterval {
+				prev := p.lastProbeNano.Load()
+				if time.Duration(nowNano-prev) >= p.probeInterval && p.lastProbeNano.CompareAndSwap(prev, nowNano) {
+					_ = p.conn.SetWriteDeadline(time.Now().Add(400 * time.Millisecond))
+					if _, wErr := p.conn.Write([]byte("\nSTATUS?\n")); wErr != nil {
+						_ = p.conn.Close()
+						return 0, io.EOF
+					}
+				}
+			}
+			return 0, nil
 		}
+		if n > 0 {
+			return n, err
+		}
+		_ = p.conn.Close()
+		return 0, io.EOF
 	}
-	return n, err
+	return n, nil
 }
 
 func bytesHasBusyError(b []byte) bool {
@@ -1300,6 +1680,10 @@ func (t *Transport) QueryBridgeStatus(ctx context.Context, rawTarget string) (*B
 		TCPPeer:       strings.TrimSpace(rep.TCPPeer),
 		RXBytes:       rep.RXBytes,
 		TXBytes:       rep.TXBytes,
+		C5:            strings.TrimSpace(rep.C5),
+		C5FW:          strings.TrimSpace(rep.C5FW),
+		C5Mode:        strings.TrimSpace(rep.C5Mode),
+		USBConsole:    rep.USBConsole,
 	}, nil
 }
 

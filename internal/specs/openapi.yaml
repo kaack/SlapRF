@@ -81,9 +81,9 @@ tags:
 
   - name: SlapRF Hardware (Network)
     description: |
-      PoE Ethernet / TCP serial bridge transport for Seeed Studio XIAO ESP32-C5 Hubs connected via an ESP32-P4 PoE USB-Serial Bridge (`/v1/slaprf/network/*`).
-      - **LAN Discovery & Raw TCP Stream (`devices`, `ports`, `connections`)**: Discover PoE USB-Serial bridges over UDP `:5480` and stream `100 Hz` `0x1E`+`0xC5` telemetry over TCP `:5480` with `TCP_NODELAY`.
-      - **Commands & Spectrum Survey (`:command`, `survey`)**: Send serial console commands and run `5.8 GHz` Raceband surveys over Ethernet.
+      Ethernet, PoE, and Wi-Fi network transport for `ESP32-P4-NANO-WIFI6-DB` single-board Ethernet Hubs, Wi-Fi Hubs, and PoE USB-Serial bridges (`/v1/slaprf/network/*`).
+      - **LAN Discovery & Stream (`devices`, `ports`, `connections`)**: Discover Ethernet and Wi-Fi Hubs over UDP `:5480` (including onboard `ESP32-C5` coprocessor `c5`, `c5Fw`, and `c5Mode` status) and stream `100 Hz` `0x1E`+`0xC5` telemetry over TCP or UDP `:5480`.
+      - **Commands & Spectrum Survey (`:command`, `survey`)**: Send serial console commands and run `5.8 GHz` Raceband surveys over Ethernet or Wi-Fi.
 
   - name: LapRF 8-Way Hardware
     description: |

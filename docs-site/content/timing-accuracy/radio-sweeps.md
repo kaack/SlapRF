@@ -26,14 +26,24 @@ Select your connection mode below to see how the Hub timer divides each `20 ms` 
   - **`17.0 to 20.0 ms` (`2.4 GHz` Wi-Fi & Guard)**: Sends a `2.0 ms` Wi-Fi burst to the app (Hotspot or Network), leaving `1.0 ms` for Spoke joins and retuning.
   {{< /tab >}}
   {{< tab name="USB Mode" >}}
-  {{< radio-schedule-chart mode="usb" title="USB & PoE Mode: 20 ms Radio Cycle" >}}
+  {{< radio-schedule-chart mode="usb" title="USB Mode: 20 ms Radio Cycle" >}}
 
-  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and streams over USB-C or PoE (`0 ms` airtime).
+  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and streams directly over USB-C (`0 ms` of `2.4 GHz` app airtime).
   - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
   - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED identify commands.
 
   > [!TIP]
-  > On the **Waveshare `ESP32-P4-NANO-WIFI6-DB`** in wired **Ethernet** or **USB** mode, when `0` wireless Spokes are paired, the dedicated onboard `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate). As soon as a wireless Spoke powers on and joins, `H1` automatically switches back to the standard `3.0 ms` TDMA schedule.
+  > On the **Waveshare `ESP32-P4-NANO-WIFI6-DB`** in USB mode with `0` wireless Spokes paired, the onboard `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate).
+  {{< /tab >}}
+  {{< tab name="Ethernet Mode" >}}
+  {{< radio-schedule-chart mode="eth" title="Ethernet Mode: 20 ms Radio Cycle" >}}
+
+  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: The onboard `ESP32-C5` coprocessor runs two `7 ms` `5.8 GHz` sweeps per cycle (`100` sweeps/s) and streams frames over internal UART to the `ESP32-P4` `100 Mbps` Ethernet port (`0 ms` of `2.4 GHz` app airtime).
+  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Switches to `2.4 GHz` to send the sync beacon and collect `100 Hz` readings from paired Spokes (`T1` to `T6`).
+  - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED identify commands.
+
+  > [!TIP]
+  > When `0` wireless Spokes are paired on the **Waveshare `ESP32-P4-NANO-WIFI6-DB`**, the dedicated `ESP32-C5` coprocessor skips idle `2.4 GHz` Spoke slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` channel hop rate). When a wireless Spoke powers on and joins, `H1` automatically returns to the `3.0 ms` TDMA schedule.
   {{< /tab >}}
 {{< /tabs >}}
 
@@ -52,7 +62,7 @@ SlapRF avoids collisions with **TDMA (Time-Division Multiple Access)**. Every `2
 
 ## Inside Each `7 ms` Sweep (On-Chip Oversampling)
 
-Every timer sends one compact packet to the SlapRF app every `20 ms` (`50` packets per second). USB, Wi-Fi, PoE, and Spoke timers pack **two** `7 ms` sweeps into each `20 ms` packet (`100 Hz`), while a Bluetooth Hub packs **one** `7 ms` sweep per `20 ms` packet (`50 Hz`).
+Every timer sends one compact packet to the SlapRF app every `20 ms` (`50` packets per second). USB, Ethernet, Wi-Fi, and Spoke timers pack **two** `7 ms` sweeps into each `20 ms` packet (`100 Hz`), while a Bluetooth Hub packs **one** `7 ms` sweep per `20 ms` packet (`50 Hz`).
 
 Even a single `7 ms` sweep is far more than one instant snapshot. Click **Play** below (or pause and click any visit block) to watch the `ESP32-C5` ping-pong across a `4-pilot` heat (`R1`, `R3`, `R6`, `R8`), collect `512` samples on each visit, and trim outliers before packing `1 byte` per pilot:
 

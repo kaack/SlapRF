@@ -18,7 +18,9 @@ function mountDocsDspCharts(): void {
     host.dataset.mounted = "1";
     const rawMode = (host.dataset.chartMode || "").trim();
     const fixedMode =
-      rawMode === "usb" || rawMode === "wifi" || rawMode === "ble" ? rawMode : undefined;
+      rawMode === "usb" || rawMode === "eth" || rawMode === "wifi" || rawMode === "ble"
+        ? rawMode
+        : undefined;
     new RadioScheduleChart(host, {
       title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Cycle",
       fixedMode,

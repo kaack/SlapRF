@@ -1223,6 +1223,18 @@ export class NetworkView extends Component {
         this.connError = null;
         try {
           const s = await usbPool.connectNetworkEndpoint(this.slaprfNetHost, this.slaprfNetPort || 5480);
+          const resolvedEp = usbPool.mainConsole.portName;
+          if (resolvedEp && resolvedEp.includes(":")) {
+            const lastColon = resolvedEp.lastIndexOf(":");
+            const rHost = resolvedEp.slice(0, lastColon).trim();
+            const rPort = Number(resolvedEp.slice(lastColon + 1));
+            if (rHost && Number.isFinite(rPort) && rPort >= 1 && rPort <= 65535) {
+              this.slaprfNetHost = rHost;
+              this.slaprfNetPort = rPort;
+              this.savePrefs();
+              this.lastSlaprfNetFieldsSig = "";
+            }
+          }
           if (s?.role === 1) {
             this.selectTopologySlot(1);
           } else if (s?.role === 2 && s.slot >= 2 && s.slot <= 7) {
@@ -1275,20 +1287,28 @@ export class NetworkView extends Component {
                   }
                   const isP4Nano = d.board === "waveshare_p4_nano_wifi6_db";
                   const boardName = isP4Nano ? "ESP32-P4-NANO PoE Hub" : d.board || "ESP32-P4 PoE Bridge";
+                  const c5State = (d.c5 || "").toLowerCase();
+                  const c5Mode = (d.c5Mode || "").toLowerCase();
                   const attached =
-                    d.usbConnected === false
-                      ? isP4Nano
-                        ? " · Coprocessor syncing"
-                        : " · USB-A empty"
-                      : d.label
-                        ? ` · ${d.label}${fp ? ` (${fp})` : ""}`
-                        : isP4Nano
-                          ? ""
-                          : d.usbProduct
-                            ? ` · ${d.usbProduct}`
-                            : d.usbVid && d.usbPid
-                              ? ` · USB ${d.usbVid}:${d.usbPid}`
-                              : "";
+                    isP4Nano && c5Mode === "ble"
+                      ? " · Flashed as Bluetooth"
+                      : d.usbConnected === false
+                        ? isP4Nano
+                          ? c5State === "updating"
+                            ? " · Updating C5 coprocessor…"
+                            : c5State === "absent"
+                              ? " · C5 coprocessor offline"
+                              : " · Booting C5 coprocessor…"
+                          : " · USB-A empty"
+                        : d.label
+                          ? ` · ${d.label}${fp ? ` (${fp})` : ""}`
+                          : isP4Nano
+                            ? ""
+                            : d.usbProduct
+                              ? ` · ${d.usbProduct}`
+                              : d.usbVid && d.usbPid
+                                ? ` · USB ${d.usbVid}:${d.usbPid}`
+                                : "";
                   const busySuffix = d.tcpConnected
                     ? ` · In use${d.tcpPeer ? ` by ${d.tcpPeer}` : ""}`
                     : "";
@@ -1322,6 +1342,18 @@ export class NetworkView extends Component {
             await usbPool.mainConsole.disconnectCleanly();
           }
           const s = await usbPool.connectNetworkEndpoint(this.slaprfNetHost, this.slaprfNetPort);
+          const resolvedEp = usbPool.mainConsole.portName;
+          if (resolvedEp && resolvedEp.includes(":")) {
+            const lastColon = resolvedEp.lastIndexOf(":");
+            const rHost = resolvedEp.slice(0, lastColon).trim();
+            const rPort = Number(resolvedEp.slice(lastColon + 1));
+            if (rHost && Number.isFinite(rPort) && rPort >= 1 && rPort <= 65535) {
+              this.slaprfNetHost = rHost;
+              this.slaprfNetPort = rPort;
+              this.savePrefs();
+              this.lastSlaprfNetFieldsSig = "";
+            }
+          }
           if (s?.role === 1) {
             this.selectTopologySlot(1);
           } else if (s?.role === 2 && s.slot >= 2 && s.slot <= 7) {
