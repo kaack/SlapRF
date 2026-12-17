@@ -34476,10 +34476,24 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   display: contents;
 }
 
+.network-page.is-benchmark-split .settings-section {
+  border-top: 0;
+}
+
+.network-page.is-benchmark-split .settings-section[data-section-anchor="connection"],
+.network-page.is-benchmark-split .settings-section[data-section-anchor="reference-connection"] {
+  padding-bottom: 12px;
+}
+
+.network-page.is-benchmark-split .settings-section[data-section-anchor="timer"],
+.network-page.is-benchmark-split .settings-section[data-section-anchor="reference-timer"] {
+  padding-top: 12px;
+}
+
 .bm-network-divider {
   border: 0;
-  border-top: 2px solid var(--border);
-  margin: 12px 0;
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
   width: 100%;
 }
 

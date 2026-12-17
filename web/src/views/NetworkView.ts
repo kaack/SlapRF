@@ -2918,6 +2918,9 @@ export class NetworkView extends Component {
     const isFPVGateUSBNetPrim = mode === "fpvgate_usbnet";
     const isFPVGateUSBPrim = mode === "fpvgate_usb";
 
+    const pageEl = this.el.querySelector<HTMLElement>(".network-page");
+    if (pageEl) pageEl.classList.toggle("is-benchmark-split", benchActive);
+
     this.renderTopConnectionControls(mode);
     if (!isRHNetPrim) {
       this.patchRhAuthModal();
