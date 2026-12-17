@@ -4,56 +4,56 @@ description: "Visual blink and RGB color reference for Hub and Spoke status LEDs
 weight: 5
 ---
 
-Every SlapRF gate timer drives its onboard status LED from an independent `10 ms` hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.
+Each SlapRF gate timer uses its onboard LED to show power, wireless link, and error status at a glance.
 
 {{< board-selector >}}
 
 {{< board-only id="xiao_c5" >}}
-The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (`L`, top-right beside USB-C), encoding operational state into crisp pulse rhythms:
+The Seeed Studio XIAO ESP32-C5 has a single yellow status LED next to the USB-C port:
 
 {{< themed-image light="/images/xiao-c5-led.jpg" dark="/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero uses an onboard RGB LED (below the `R` button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:
+The Waveshare ESP32-C5-Zero has an onboard RGB LED below the `R` button on the right side of the board:
 
 {{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (`RGB`, on the left side of the USB-C port above `RESET`), pairing distinct colors with simple solid or blink cadences:
+The Waveshare ESP32-C5-MINI-KIT has an onboard `RGB` status LED on the left side of the USB-C port above `RESET`:
 
 {{< themed-image light="/images/c5-mini-kit-led.jpg" dark="/images/c5-mini-kit-led-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" >}}
 
 > [!NOTE]
-> The ESP32-C5-MINI-KIT also has a separate **`CHG`** battery-charger indicator LED on the right side above `BOOT`. Read SlapRF operational status from the **`RGB`** LED on the left side above `RESET`.
+> Ignore the separate **`CHG`** battery-charger LED on the right side above `BOOT`. Read SlapRF status from the **`RGB`** LED above `RESET`.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-The Waveshare ESP32-C5-Pico uses an onboard RGB status LED (`RGB`, centered directly above the USB-C port), pairing distinct colors with simple solid or blink cadences:
+The Waveshare ESP32-C5-Pico has a centered `RGB` status LED directly above the USB-C port:
 
 {{< themed-image light="/images/c5-pico-led.jpg" dark="/images/c5-pico-led-dark.jpg" alt="Waveshare ESP32-C5-Pico RGB Status LED Location" >}}
 
 > [!NOTE]
-> The ESP32-C5-Pico also has hardwired **`PWR`** (red power LED on the right side of the USB-C port) and **`CHG`** (green battery-charger LED on the left side of the USB-C port) indicators. Read SlapRF operational status from the centered **`RGB`** LED right above the USB-C port.
+> Ignore the hardwired red **`PWR`** and green **`CHG`** LEDs beside the USB-C port. Read SlapRF status from the centered **`RGB`** LED above the USB-C port.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right between the `USB` and `UART` Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:
+The Waveshare ESP32-C5-WIFI6-KIT has an onboard `RGB` LED centered between the `USB` and `UART` ports:
 
 {{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT RGB LED Location" >}}
 
 > [!NOTE]
-> The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger indicator LEDs that cannot be turned off in software: **`PWR`** (red power LED next to `RST`) and **`CHG`** (green battery-charger LED next to `BOOT`). Read SlapRF status from the **`RGB`** LED centered between the `USB` and `UART` Type-C ports.
+> Ignore the hardwired red **`PWR`** and green **`CHG`** LEDs. Read SlapRF status from the **`RGB`** LED centered between the two USB-C ports.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-The Waveshare ESP32-P4-NANO-WIFI6-DB does not include a software-controlled user or RGB LED. Instead, it provides a hardwired red **`5 V` Power LED** (silkscreened `USER` next to the USB-C port) and built-in **RJ45 Ethernet Link & Activity LEDs**:
+The Waveshare ESP32-P4-NANO-WIFI6-DB has a red **`5 V` Power LED** (labeled `USER` next to the USB-C port) and built-in **RJ45 Ethernet Link & Activity LEDs**, with no programmable RGB LED:
 
 {{< themed-image light="/images/p4-nano-wifi6-db-led.jpg" dark="/images/p4-nano-wifi6-db-led-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" >}}
 
 > [!NOTE]
-> Even though the top SMD LED is silkscreened `USER`, it is wired directly to the `5 V` power rail on the PCB and stays solid red whenever `5 V` USB-C or `802.3af` PoE power is present. Check live Hub, Spoke, and onboard `ESP32-C5` coprocessor state in the **Network** and Ethernet (`#/poe`) screens of the SlapRF app.
+> The red `USER` LED stays solid whenever USB-C or PoE power is connected. Check live Hub, Spoke, and radio coprocessor status inside the **Network** and Ethernet screens of the SlapRF app.
 {{< /board-only >}}
 
 ## Normal Operation

@@ -66,35 +66,35 @@ If your phone or laptop does not discover the Bluetooth Hub in **Network**:
 
 ### Wi-Fi Hub Not Found
 
-If **Connect** or **Discover** in **Network** (`SlapRF (Wi-Fi)`) does not find your Wi-Fi Hub:
+If **Connect** or **Discover** in **Network** does not find your Wi-Fi Hub:
 
-1. Verify the Hub (`H1`) was flashed with **Create Hotspot** or **Join Wi-Fi Network** in **Flasher**, and that **Timing system** in **Network** is set to **`SlapRF (Wi-Fi)`**.
-2. In **Create Hotspot** mode, open your operating system Wi-Fi settings and join the Hub's `2.4 GHz` network (`SlapRF-H1-xxxx` or your custom **Wi-Fi Network ID**), then click **Connect**.
-3. In **Join Wi-Fi Network** mode, confirm the router broadcasts a `2.4 GHz` network (not `5 GHz`-only) with client isolation turned off, connect your phone, tablet, or computer to the same network, and click **Discover**.
-4. Disconnect any other phone, tablet, or laptop already connected to the Hub. A SlapRF Wi-Fi Hub allows only one active host connection at a time so nearby devices cannot take over race control.
+1. Verify the Hub was flashed with **Create Hotspot** or **Join Wi-Fi Network** in **Flasher**, and that **Timing system** in **Network** is set to **`SlapRF (Wi-Fi)`**.
+2. In **Create Hotspot** mode, open your device's Wi-Fi settings, join the Hub's `2.4 GHz` hotspot (`SlapRF-H1-xxxx` or your custom name), and click **Connect**.
+3. In **Join Wi-Fi Network** mode, confirm the router broadcasts `2.4 GHz` Wi-Fi with client isolation turned off, join that same network on your device, and click **Discover**.
+4. Disconnect any other phone, tablet, or laptop already connected to the Hub. A Wi-Fi Hub allows only one active host connection at a time.
 
 ### Raspberry Pi Bluetooth Fails to Connect or Drops
 
-On Raspberry Pi 4 (`CYW43455`, and other Raspberry Pi models with a shared wireless chip), `2.4 GHz` Wi-Fi and Bluetooth LE share a single onboard `2.4 GHz` radio and unshielded PCB antenna. Both `2.4 GHz` Wi-Fi traffic and close-range RF overload block Bluetooth Hub (`slaprf_ble`) connections (`le-connection-abort-by-local`):
+On Raspberry Pi 4, `2.4 GHz` Wi-Fi and Bluetooth LE share a single radio and PCB antenna. Both `2.4 GHz` Wi-Fi traffic and close-range RF overload can block Bluetooth Hub connections:
 
-1. **Do not use `2.4 GHz` Wi-Fi on the Raspberry Pi.** Connect the Pi to **`5 GHz` Wi-Fi or wired Ethernet** and disable `2.4 GHz` Wi-Fi autoconnect so live browser traffic does not preempt Bluetooth LE packets:
+1. **Do not use `2.4 GHz` Wi-Fi on the Raspberry Pi.** Connect the Pi to **`5 GHz` Wi-Fi or wired Ethernet** and disable `2.4 GHz` Wi-Fi autoconnect so browser traffic does not interrupt Bluetooth:
    ```bash
    # Check active Wi-Fi frequency (~5xxx MHz = 5 GHz, ~24xx MHz = 2.4 GHz)
    nmcli -f IN-USE,SSID,CHAN,FREQ dev wifi
    # Disable autoconnect on a 2.4 GHz network profile
    sudo nmcli connection modify "<2.4GHz-SSID>" connection.autoconnect no
    ```
-   If only `2.4 GHz` Wi-Fi is available at your track, re-flash the Hub (`H1`) in **USB cable** mode and connect it to the Raspberry Pi with a USB-C data cable instead of Bluetooth.
-2. **Move the Hub `30 cm` to `1 m` (`1` to `3 ft`) away from the Raspberry Pi.** Setting the XIAO ESP32-C5 whip antenna within a few inches of the Raspberry Pi drives `2.4 GHz` RSSI above `-30 dBm`, saturating the Pi's receiver and dropping GATT handshakes.
-3. **Use a dedicated `5 V / 3 A` USB-C power supply.** Do not power both a Raspberry Pi and XIAO ESP32-C5 timers from the same computer USB hub, as `2.4 GHz` radio calibration bursts can droop a shared `5 V` rail.
+   If only `2.4 GHz` Wi-Fi is available at your track, re-flash the Hub in **USB cable** mode and connect it to the Raspberry Pi with a USB-C data cable instead.
+2. **Keep `30 cm` to `1 m` between the Hub and the Raspberry Pi.** Placing the timer antenna right next to the Raspberry Pi saturates its `2.4 GHz` receiver and drops Bluetooth handshakes.
+3. **Use a dedicated `5 V / 3 A` USB-C power supply.** Do not power both a Raspberry Pi and gate timers from the same USB hub.
 
 ### Spoke Stays Offline
 
-If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
+If a Spoke blinks slowly at `1 Hz` and stays offline in **Network**:
 
-1. Power on the Hub (`H1`) first and verify it is online.
-2. Re-flash the Hub and all Spokes from the same SlapRF release so their ESP-NOW packet versions match.
-3. Check the `2.4 / 5 GHz` antenna setup on both boards and verify that no two Spokes share the same slot ID (`T1`-`T6`):
+1. Power on the Hub first and verify it is online.
+2. Re-flash the Hub and all Spokes from the same SlapRF release so their wireless protocol matches.
+3. Check the antenna setup on both boards and verify that no two Spokes share the same slot ID:
 
 {{< board-only id="xiao_c5" >}}
 {{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="XIAO ESP32-C5 U.FL Antenna Socket" >}}

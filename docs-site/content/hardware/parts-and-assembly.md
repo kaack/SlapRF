@@ -53,7 +53,7 @@ Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `
 ## Bill of Materials
 
 {{< board-only id="xiao_c5 waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
-Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **Using Power Bank** (a self-contained `10,000 mAh` USB-C battery with an included cable that runs one timer for **50 to 60 hours** per charge):
+Choose **Using Field LiPo** if you already carry spare flight packs, or **Using Power Bank** for a self-contained USB-C battery that runs one timer for 50 to 60 hours per charge.
 
 {{< tabs >}}
   {{< tab name="Using Field LiPo" >}}

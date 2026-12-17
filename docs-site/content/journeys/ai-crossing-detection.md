@@ -4,36 +4,36 @@ linkTitle: AI Detection & Training
 weight: 3
 ---
 
-SlapRF supports two gate crossing detection modes: an **AI** neural detector and a traditional **DSP** (`Enter` and `Exit` dBm threshold) detector. Gate timers only collect and stream `5.8 GHz` RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the **Track** tab in **Practice** or **Races**.
+SlapRF supports two gate crossing detection modes: an **AI** detector and a traditional **DSP** threshold detector. Gate timers stream raw `5.8 GHz` signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the **Track** tab.
 
 ## AI vs. DSP Detection
 
 | Mode | How It Works | Best For |
 | :--- | :--- | :--- |
-| **AI (`SlapRF Base` or Custom Model)** | Evaluates the `5.8 GHz` RSSI pass shape in the SlapRF app with a 1D convolutional neural network (`1D-TCN`). Needs no dBm threshold setup. | Flying immediately at `25 mW` to `200 mW+`, multi-gate tracks with varying gate distances, and dipole multipath notches. |
-| **DSP (`Enter` and `Exit` Thresholds)** | Opens a crossing window when RSSI rises above `Enter dBm`, tracks the peak, and closes the pass when RSSI drops below `Exit dBm`. | Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate `Enter` and `Exit` lines. |
+| **AI** | Recognizes the shape of a `5.8 GHz` gate pass using a neural network (`1D-TCN`) with no dBm threshold setup. | Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues. |
+| **DSP** | Starts a crossing when signal rises above `Enter dBm`, tracks the peak, and closes when it drops below `Exit dBm`. | Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines. |
 
 ## Fly Out of the Box with `SlapRF Base`
 
-SlapRF ships with a built-in model named **`SlapRF Base (1P)`**, pre-trained on verified `5.8 GHz` multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying.
+SlapRF includes a built-in model named **`SlapRF Base (1P)`**, pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.
 
 1. Open your session's **Track** tab in **Practice** or **Races**.
 2. In the **Crossing detector** card, select **`AI`**.
 3. Confirm **`SlapRF Base (1P)`** is selected in the model menu.
-4. Under **Timing rules**, set **Beep on crossing** to **`On`** (or **`Off`**). In **AI** mode, the app plays a confirmation beep each time the model confirms a gate pass.
+4. Under **Timing rules**, turn **Beep on crossing** on or off.
 
 > [!TIP]
-> **`2L Tune` (Optional)** · Leave **`2L Tune`** off for standard flights with `SlapRF Base` or a custom trained model. Enable **`2L Tune`** only if you want the detector head to adapt on the fly after your first two laps on an unfamiliar gate layout.
+> Leave **`2L Tune`** off for normal flights with `SlapRF Base` or a custom model. Turn it on only if you want the model to adapt on the fly after your first two laps on an unfamiliar gate layout.
 
 ## Switch to Traditional DSP Thresholds
 
-If you prefer traditional threshold detection with explicit `Enter` and `Exit` dBm lines, switch the detector to **DSP** (see [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering) for an interactive view of how DSP cleans up noisy VTX signals):
+If you prefer manual `Enter` and `Exit` threshold lines, switch the detector to **DSP**. See [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering) for an interactive look at how DSP cleans up noisy VTX signals.
 
 1. Open the **Track** tab in **Practice** or **Races** and select **`DSP`** in the **Crossing detector** card.
 2. Start your session and fly 2 to 3 passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed until you change them.
-3. Open the **Signals** tab within **Practice** (or **Races**) and select a timer chip (`H1` or `T1`-`T6`). Drag the **Enter** and **Exit** pills on the chart, click **Calibrate** to compute static thresholds once from recent passes, or open **Fine-tune**:
-   - **Enter Threshold (`dBm`)**: Raise this value (closer to `0 dBm`) if adjacent lanes cause false triggers. Lower it if fast or wide passes are missed.
-   - **Exit Threshold (`dBm`)**: Keep this value `6 dB` to `12 dB` below **Enter** so dipole signal dips do not split one pass into two crossings.
+3. Open **Signals**, select a timer chip, and drag the **Enter** and **Exit** pills, tap **Calibrate**, or open **Fine-tune**:
+   - **Enter Threshold (`dBm`)**: Raise it closer to `0 dBm` if nearby lanes cause false triggers. Lower it if fast or wide passes are missed.
+   - **Exit Threshold (`dBm`)**: Keep it `6 dB` to `12 dB` below **Enter** so brief signal dips do not split one pass into two crossings.
    - **Beep on crossing**: Choose **`Off`**, **`Enter`**, **`Peak`**, or **`Exit`**.
 
 ## Train or Fine-Tune a Custom AI Model

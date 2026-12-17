@@ -29,11 +29,11 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble wireless or PoE gate timers with zero soldering." >}}
   {{< card link="hardware/3d-printed-cases" title="3D Printed Cases" icon="cube" subtitle="Preview snap-lid enclosures in interactive 3D and download .3mf files per board." >}}
   {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Ethernet, USB, Wi-Fi, Bluetooth Hub, and Spoke boards from your browser." >}}
-  {{< card link="hardware/poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Run single-board power and 100 Mbps gate data up to 100 m over one Cat5e/Cat6 PoE cable." >}}
+  {{< card link="hardware/poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Run power and wired Ethernet to your Start / Finish gate over a single network cable." >}}
   {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
   {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 240 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
   {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}
-  {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place Spoke timers around the track to measure S1, S2, and S3 section splits." >}}
+  {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place extra timers around the track to measure section split times." >}}
   {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
   {{< card link="journeys/race-events" title="Run a Race Event" icon="flag" subtitle="Manage brackets, heats, horns, Marshal Review waveforms, and MultiGP sync." >}}
   {{< card link="journeys/managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}

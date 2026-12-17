@@ -9,17 +9,17 @@ Reference guide to the screens, live signal scope controls, and crossing detecti
 
 | Screen | Purpose |
 | :--- | :--- |
-| Practice | Practice session directory and workspace (`Pilots`, **Track**, `Overview`, `Laps`, `Trends`, `Signals`, `Review`, `Analytics`, and `AI Training`). Each session stores its own track layout, `.rfbin` waveform trace, and timing rules. |
-| Races | Event creation, MultiGP import, per-race **Track** & timing rules editor, visual Format Canvas brackets, live Marshal / Race Control horns, and Review waveforms. |
-| Pilots | Pilot directory with callsigns, phonetic TTS spellings, and default 5.8 GHz channels (`Raceband`, `Fatshark`, `Boscam`, `IMD6`). |
-| Network | Timing system selector (`SlapRF (USB)`, `SlapRF (Bluetooth)`, `SlapRF (Wi-Fi)`, `SlapRF (Network)`, `LapRF 8-Way (Network)`, `LapRF 8-Way (USB)`, `RotorHazard (Network)`, `RotorHazard (USB)`), connection manager, topology graph, and live RSSI monitor. |
-| PoE Ethernet (`#/poe`) | Shown while connected to a PoE Hub (`ESP32-P4-NANO-WIFI6-DB`) in `SlapRF (Network)`. Displays live `100 Mbps` Ethernet link speed, IPv4/MAC details, onboard `ESP32-C5` coprocessor status, DHCP vs. static IPv4 settings, coprocessor restart, and remote PoE Hub reboot. |
-| Flasher | Built-in wizard (on Android and desktop) for flashing Hub (`Ethernet`, `USB cable`, `Bluetooth`, `Create Hotspot`, or `Join Wi-Fi Network`) and Spoke firmware, inspecting board configuration, or factory-erasing boards over USB-C. |
-| Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw USB, Wi-Fi, Bluetooth, or PoE Ethernet timer console, and RF health checks. |
-| Simulator | Multi-pilot 5.8 GHz physics track simulator for testing track layouts, threshold behavior, and race brackets without hardware. |
-| Settings | Datasource (Demo vs. SlapRF Server, Remote displays, and Simulator toggle), **AI Assistant** (desktop local harnesses with separate **Output device** routing, or mobile BYOK API keys), desktop **MCP server** (Start/Stop switch and 1-click app connection), MultiGP API key, Announcer voice, output device, and horn levels, LapRF 8-Way emulator, Authentication, `.json` database backup/restore, and `slaprf.log` diagnostic log controls. |
+| Practice | Practice sessions, pilot channels, per-session track layout, live laps, trends, signals, waveform review, and AI model training. |
+| Races | Event creation, MultiGP import, per-race track and timing rules, visual Format Canvas brackets, live Race Control, and heat review. |
+| Pilots | Pilot directory with callsigns, optional phonetic spellings for voice callouts, and default 5.8 GHz channels. |
+| Network | Timing system selector, connection manager, Hub/Spoke topology graph, and live signal bars. |
+| PoE Ethernet | Shown while connected to a PoE Hub in `SlapRF (Network)`. Shows link speed, IPv4 address, DHCP vs. static IP settings, and remote reboot controls. |
+| Flasher | Built-in wizard on Android and desktop for flashing Hub and Spoke firmware, inspecting board configuration, or erasing boards over USB-C. |
+| Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw timer console, and RF health checks. |
+| Simulator | Multi-pilot 5.8 GHz track simulator for testing track layouts, thresholds, and race brackets without hardware. |
+| Settings | Datasource and Simulator toggles, AI Assistant, desktop MCP server, MultiGP API key, Announcer voice and speaker settings, LapRF 8-Way emulator, Authentication, backups, and diagnostic logs. |
 
-On desktop builds (`Windows`, `macOS`, and `Linux`), signing in to a detected local AI harness enables the floating **AI Assistant** microphone button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` to open the chat window). On mobile builds (`Android`, `iOS`, and `iPadOS`), entering a Gemini, Claude, or ChatGPT API key enables the same floating voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
+On desktop, signing in to a detected local AI harness enables the floating **AI Assistant** button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` for chat). On mobile, entering a Gemini, Claude, or ChatGPT API key enables the same voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
 
 On mobile, swipe left or right across the screen to move between **Races**, **Practice**, **Pilots**, **Network**, and secondary screens, or tap **More** on the right side of the bottom bar.
 

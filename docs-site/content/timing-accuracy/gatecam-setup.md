@@ -10,7 +10,7 @@ Use **GateCam** in the SlapRF Android app to benchmark your own gate setup with 
 
 - **Android Phone**: An Android phone capable of recording `120 FPS` or `240 FPS` video, with the [SlapRF Android app](../../getting-started/installation) installed. Most phones that include a **Slow Motion** mode in their camera app support `120 FPS` or `240 FPS`.
 - **Tripod & Landscape Mount**: Keeps the camera stationary so background subtraction isolates only the moving drone.
-- **USB-Connected Timer**: One SlapRF timer flashed with [USB firmware](../../hardware/flashing) and a USB-C cable long enough to reach from the center of the gate to the tripod (`USB` avoids wireless packet transit delay so single-pass Gate Crossing Bias reflects pure antenna geometry).
+- **USB-Connected Timer**: One SlapRF timer flashed with [USB firmware](../../hardware/flashing) and a USB-C cable long enough to reach from the center of the gate to the tripod. USB removes wireless transit delay so single-pass crossing bias reflects antenna geometry alone.
 - **One FPV Quad**: A single drone transmitting on a configured `5.8 GHz` channel.
 
 ## Step-by-Step Setup

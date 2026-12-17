@@ -56,9 +56,9 @@ Download the latest native SlapRF build for your operating system on the [Downlo
 
   #### Supported Hardware on iPhone and iPad
   - **SlapRF Bluetooth Hub**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
-  - **SlapRF Wi-Fi Hub (`:5480`)**: Join the Hub's `2.4 GHz` hotspot (`SlapRF-H1-xxxx`) or connect to the same `2.4 GHz` Wi-Fi router (**Join Wi-Fi Network** mode), open **Network**, select **SlapRF (Wi-Fi)**, and tap **Connect** or **Discover**.
-  - **SlapRF PoE Ethernet Hub (`:5480`)**: Connect your iPhone or iPad to the same Wi-Fi LAN (or plug in a USB-C Ethernet adapter), select **SlapRF (Network)**, and tap **Connect**.
-  - **Direct USB-C Serial**: iOS omits generic `CDC-ACM` serial drivers, so direct USB Hub links and USB firmware flashing are hidden in the iOS app. Flash boards once from Chrome, Edge, Opera, or Android before connecting on iOS.
+  - **SlapRF Wi-Fi Hub**: Join the Hub's Wi-Fi hotspot or connect to the same `2.4 GHz` router, then open **Network**, select **SlapRF (Wi-Fi)**, and tap **Connect** or **Discover**.
+  - **SlapRF PoE Ethernet Hub**: Connect your iPhone or iPad to the same local network, select **SlapRF (Network)**, and tap **Connect**.
+  - **Direct USB-C Serial**: iOS does not expose generic USB serial drivers, so USB Hub links and USB firmware flashing are hidden on iOS. Flash boards once from Chrome, Edge, Opera, or Android before connecting on iOS.
   {{< /tab >}}
   {{< tab name="Windows" >}}
   ### Windows
@@ -109,13 +109,13 @@ Download the latest native SlapRF build for your operating system on the [Downlo
      echo 'SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="303a", ENV{ID_MODEL_ID}=="1001", MODE="0660", GROUP="dialout", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-slaprf-esp32c5.rules
      sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=tty
      ```
-  4. For Bluetooth Hub (`slaprf_ble`) mode, SlapRF powers on BlueZ automatically and selects the first active adapter. If your PC has multiple Bluetooth controllers (such as motherboard Bluetooth plus a USB dongle), set `SLAPRF_BLE_ADAPTER=hci1` to pick a specific adapter.
+  4. For Bluetooth Hub mode, SlapRF powers on BlueZ automatically and picks the first active adapter. If your PC has multiple Bluetooth controllers, set `SLAPRF_BLE_ADAPTER=hci1` to pick a specific adapter.
   {{< /tab >}}
   {{< tab name="Raspberry Pi" >}}
   ### Raspberry Pi (`ARM64`)
 
   > [!NOTE]
-  > Hardware testing is verified on **Raspberry Pi 4 Model B** running **Raspberry Pi OS (64-bit)**. Use a 64-bit (`aarch64`) OS image; 32-bit (`armhf`) Raspberry Pi OS is not supported.
+  > Tested on **Raspberry Pi 4 Model B** running **64-bit Raspberry Pi OS**. 32-bit Raspberry Pi OS is not supported.
 
   1. Connect the Raspberry Pi to **`5 GHz` Wi-Fi or wired Ethernet**, then download `slaprf-linux-arm64` from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) onto the Pi:
      ```bash
@@ -124,14 +124,14 @@ Download the latest native SlapRF build for your operating system on the [Downlo
      chmod +x ./slaprf-linux-arm64
      ./slaprf-linux-arm64
      ```
-  2. On a headless SSH or `systemd` session (no desktop display), SlapRF automatically enables LAN mode (`0.0.0.0:8090`) and prints its browser URL (such as `http://raspberrypi.local:8090`).
-  3. For USB Hub (`slaprf`) mode, Raspberry Pi OS includes your user in the `dialout` group by default, so `/dev/ttyACM0` works immediately with no extra rules.
+  2. When running headless over SSH or `systemd`, SlapRF automatically enables LAN mode and prints its browser URL, such as `http://raspberrypi.local:8090`.
+  3. For USB Hub mode, Raspberry Pi OS includes your user in the `dialout` group by default, so `/dev/ttyACM0` works immediately with no extra rules.
 
   > [!IMPORTANT]
-  > **Raspberry Pi 4 + Bluetooth Hub (`slaprf_ble`) Requirements:**
-  > - **Do not enable `2.4 GHz` Wi-Fi on the Pi.** The Raspberry Pi 4 shares one `CYW43455` radio and PCB antenna between `2.4 GHz` Wi-Fi and Bluetooth LE. Connect the Pi via **`5 GHz` Wi-Fi or Ethernet** (or connect the Hub over USB-C if only `2.4 GHz` Wi-Fi is available).
-  > - **Keep `30 cm` to `1 m` (`1` to `3 ft`) between the Pi and the Hub.** Placing the Hub antenna right beside the unshielded Raspberry Pi board saturates its `2.4 GHz` receiver and prevents Bluetooth connections.
-  > - **Power the Pi from a dedicated `5 V / 3 A` USB-C supply.** Do not power the Pi and gate timers from the same USB hub.
+  > **Raspberry Pi 4 + Bluetooth Hub Requirements:**
+  > - **Use `5 GHz` Wi-Fi or Ethernet on the Pi.** The Raspberry Pi 4 shares one radio and PCB antenna between `2.4 GHz` Wi-Fi and Bluetooth, so `2.4 GHz` Wi-Fi interferes with Bluetooth Hubs.
+  > - **Keep `30 cm` to `1 m` between the Pi and the Hub.** Placing the Hub antenna right next to the Raspberry Pi board overloads its receiver and blocks Bluetooth connections.
+  > - **Use a dedicated `5 V / 3 A` USB-C power supply for the Pi.** Do not power the Pi and gate timers from the same USB hub.
   {{< /tab >}}
 {{< /tabs >}}
 

@@ -22,9 +22,13 @@ Apply these rules whenever writing or editing `README.md`, `docs-site/content/**
 3. **One Term Per Concept (Consistent Terminology)**:
    - Do not rotate synonyms for stylistic variety. Pick the exact domain noun (`Hub`, `Spoke`, `timer`, `gate`, `pass`, `section split`, `threshold`) and use it consistently.
    - Distinguish **SlapRF App** (the timing software) from **SlapRF DIY Timers** (the Seeed XIAO ESP32-C5 hardware boards).
-4. **State Concrete Facts, Numbers, and Units**:
-   - Replace vague adjectives with measurable specs: write `~$25 per timer`, `5.8 GHz Raceband`, `50 Hz`, `115200 baud`, `< 1 ms`, `zero soldering` rather than "ultra-affordable", "blazingly fast", or "effortless hardware assembly".
-5. **Put Conditions Before Actions**:
+4. **State Concrete Facts Where They Belong (Progressive Disclosure)**:
+   - On technical reference, radio timing, and accuracy sections, give real numbers and units (`5.8 GHz`, `100 Hz`, `< 1 ms`, `~$25`) instead of vague adjectives ("ultra-affordable", "blazingly fast").
+   - On overview and introduction sections, explain the concept like a human first and save internal IDs, ports, filenames, and edge cases for the section where the reader actually needs them. Leave healthy room for discovery instead of trying to eliminate every possible ambiguity in sentence one.
+5. **Restrain Parentheses**:
+   - Never use parentheses to dump lists of modes, IDs, protocols, or caveats out of context (for example, `Gate timers (H1 and T1 through T6)`, `LiPo battery (5 V USB-C BEC)`, `section split times (S1, S2, S3)`).
+   - Use parentheses only when a brief inline clarification is genuinely required for the reader to understand the sentence. If a detail is not needed yet, cut it or move it to the technical details section.
+6. **Put Conditions Before Actions**:
    - Write `If the status LED blinks red, hold BOOT and tap RESET.` (Not: `Hold BOOT and tap RESET if the status LED is blinking red`, so the reader knows whether the step applies before acting.)
 
 ---

@@ -16,20 +16,20 @@ Open **Races** from the main navigation to start a new event:
 
 ## Track & Timing Rules
 
-Inside an event workspace, open **Track** to configure the track for that specific race:
+Inside an event workspace, open **Track** to configure the track for that race:
 
-- Drag active timers (`H1`, `T1`-`T6`, FPVGate, RotorHazard, or LapRF units) onto the track line in flight order and click the checkered flag under the Start / Finish gate.
-- For SlapRF timers, select **AI** (`SlapRF Base` or a custom trained model) or **DSP** (`Enter` and `Exit` thresholds) in **Crossing detector** (see [AI Crossing Detection & Training](../ai-crossing-detection)).
-- Set track-wide **Timing rules** (`Min lap time`, `Max lap time`, `Min crossing time`, and `Beep on crossing`), or select an individual timer chip to override rules for a single gate.
+- Drag active timers onto the track line in flight order and click the checkered flag under the Start / Finish gate.
+- For SlapRF timers, select **AI** or **DSP** in **Crossing detector**. See [AI Detection & Training](../ai-crossing-detection).
+- Set track-wide **Timing rules**, or select an individual timer chip to override rules for one gate.
 
-Each race stores its own track and timing rules independently from practice sessions and other races. When a race is completed or scrapped, its recorded track and timing rules lock read-only.
+Each race saves its own track and timing rules independently. Once a race is completed or scrapped, its track and timing rules lock read-only.
 
 ## Format & Heats
 
 Inside an event workspace, open **Setup** to configure stages, advancement rules, and heat lineups using either editor:
 
-- **Format Canvas**: Drag stage nodes and connect advancement wires visually (for example, routing Top 8 from Qualifying to Championship Double Elimination and 9th-16th to Consolation).
-- **Setup Table**: Edit heat counts, pilot slots, VTX channels, heat duration, and scoring format (Fastest 3 Consecutive, Single Fastest Lap, Total Laps + Time, Points, or Chase the Ace).
+- **Format Canvas**: Drag stage nodes and connect advancement wires visually, such as routing Top 8 from Qualifying to Championship Double Elimination and 9th-16th to Consolation.
+- **Setup Table**: Edit heat counts, pilot slots, VTX channels, heat duration, and scoring format.
 
 > [!TIP]
 > Enable **Simulator** mode before race day to test custom stage progressions, advancement rules, and heat tie-breakers end to end without hardware.

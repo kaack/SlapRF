@@ -6,24 +6,24 @@ aliases:
   - /journeys/external-timers/
 ---
 
-Connect the SlapRF App to FPVGate, RotorHazard, or ImmersionRC LapRF 8-Way timers over Wi-Fi, Ethernet, or USB without modifying your existing hardware.
+Connect the SlapRF App to FPVGate, RotorHazard, or ImmersionRC LapRF 8-Way timers over Wi-Fi, Ethernet, or USB without changing your existing timer firmware.
 
 ## Choose Your Mode
 
-Open **Network** in the native SlapRF desktop, Android, or iOS app and select your hardware from the **Timing system** dropdown:
+Open **Network** in the SlapRF app and select your hardware from the **Timing system** dropdown:
 
 | Dropdown Option | Connection | Hardware & When to Choose It |
 | :--- | :--- | :--- |
-| **FPVGate (Network)** | Wi-Fi AP, LAN, or Ethernet (`:80`) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer over Wi-Fi (`192.168.4.1` / LAN) or `S3-ETH` Ethernet on any platform. |
-| **FPVGate (USB Net)** | S3 USB-C (`RNDIS` on Windows/Linux) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer plugged into Windows or Linux via the **S3** USB-C port. |
-| **FPVGate (USB Serial)** | USB serial (`API 36`) | [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) receiver board plugged into a computer or Android phone over USB-C without an S3 board. |
-| **RotorHazard (Network)** | Wi-Fi or Ethernet (`:5000`) | Complete RotorHazard server (Raspberry Pi + RX5808 shield) on the local network. |
-| **RotorHazard (USB)** | USB serial (`API 36`) | Standalone RotorHazard RX5808 node board (ESP32-C5, STM32, Arduino, or RP2040) plugged directly into USB with no Raspberry Pi. |
-| **LapRF 8-Way (Network)** | Ethernet LAN (`TCP :5403`) | ImmersionRC LapRF 8-Way unit plugged into a field router or network switch. |
-| **LapRF 8-Way (USB)** | USB CDC serial (`115200` baud) | ImmersionRC LapRF 8-Way unit plugged directly into your phone or computer over USB (no router or IP setup). |
+| **FPVGate (Network)** | Wi-Fi or Ethernet | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer over Wi-Fi or Ethernet on any platform. |
+| **FPVGate (USB Net)** | S3 USB-C (`RNDIS`) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer plugged into Windows or Linux via the **S3** USB-C port. |
+| **FPVGate (USB Serial)** | USB serial | [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) receiver board plugged into a computer or Android phone over USB-C without an S3 board. |
+| **RotorHazard (Network)** | Wi-Fi or Ethernet | Complete RotorHazard server on the local network. |
+| **RotorHazard (USB)** | USB serial | Standalone RotorHazard node board plugged directly into USB with no Raspberry Pi. |
+| **LapRF 8-Way (Network)** | Ethernet LAN | ImmersionRC LapRF 8-Way unit plugged into a field router or network switch. |
+| **LapRF 8-Way (USB)** | USB serial | ImmersionRC LapRF 8-Way unit plugged directly into your phone or computer over USB. |
 
 > [!NOTE]
-> While a timer is connected (or connecting), the **Timing system** dropdown on **Network** locks to prevent accidental mode switches mid-session. Click **Disconnect** next to the dropdown to unlock it and switch to a different timing system.
+> While a timer is connected, the **Timing system** dropdown locks to prevent accidental mode switches mid-session. Click **Disconnect** next to the dropdown to switch timing systems.
 
 ## FPVGate Setup
 
