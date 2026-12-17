@@ -40,6 +40,12 @@ Use this callout diagram to locate the native **`USB`** port (next to `RST`), th
 {{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `5 V` power LED (marked `USER`), `BOOT` button, `RESET` button, yellow **`PoE` + `5V/GND` headers** (for the snap-on `802.3af` `PoE Module (C)`), **`100 Mbps` RJ45 Ethernet** jack, and **`IPEX-4` (`MHF4`) antenna socket** on the onboard `ESP32-C5` module:
+
+{{< themed-image light="/images/p4-nano-wifi6-db-board-guide.jpg" dark="/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" >}}
+{{< /board-only >}}
+
 ## Bill of Materials
 
 Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **Using Power Bank** (a self-contained `10,000 mAh` USB-C battery with an included cable that runs one timer for **50 to 60 hours** per charge):
@@ -91,6 +97,15 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
   {{< /board-only >}}
+
+  {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet, PoE header, and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For wired `802.3af` PoE power with no gate battery, add `PoE Module (C)` on [PoE Ethernet](../poe-bridge/). | [Waveshare](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 1 A`) XT60-to-USB-C adapter when running wirelessly from a 3S-6S LiPo pack (not needed when powered over `802.3af` PoE). | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the top `USB & Power` port. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (or skip battery power altogether with an `802.3af` PoE switch). | Spare flight pack | \$0 |
+  {{< /board-only >}}
   {{< /tab >}}
 
   {{< tab name="Using Power Bank" >}}
@@ -129,6 +144,13 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** plugged into the **`USB`** port (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
+
+  {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet, PoE header, and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For wired `802.3af` PoE power, see [PoE Ethernet](../poe-bridge/). | [Waveshare](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| 10,000 mAh USB-C Power Bank | Powers the board wirelessly over USB-C for **30 to 40 hours** per charge (`37 Wh`) when not running over `802.3af` PoE Ethernet. | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+  {{< /board-only >}}
   {{< /tab >}}
 {{< /tabs >}}
 
@@ -159,16 +181,22 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 > Always power the timer through regulated `5 V` (`>= 500 mA`) USB-C plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average at `5 V`, so a `10,000 mAh` power bank runs it for **50 to 60 hours** per charge.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+> [!IMPORTANT]
+> Power the `ESP32-P4-NANO-WIFI6-DB` either from an `802.3af` PoE switch using the snap-on **`PoE Module (C)`** (see [PoE Ethernet](../poe-bridge/)) or from regulated `5 V` (`>= 1 A`) USB-C. Never connect raw 3S-6S LiPo voltage straight to the `5V` or `3V3` headers.
+{{< /board-only >}}
+
 ### Example Track Costs
 
 | Setup | Boards Needed | Field LiPo (Spare Packs) | Power Bank Included |
 | :--- | :--- | ---: | ---: |
 | 1-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) | \$20 - \$36 | \$25 - \$34 |
+| 1-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB` + `PoE Module (C)` (powered via PoE) | \$28 - \$32 | \$28 - \$32 |
 | 3-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) + 2 Spokes (`T1`, `T2`) | \$60 - \$108 | \$75 - \$102 |
-| 3-Gate Wired USB | 1 USB Hub (laptop-powered) + 3 Spokes (`T1`-`T3`) | \$67 - \$115 | \$82 - \$109 |
+| 3-Gate Wired PoE | 1 `ESP32-P4-NANO` PoE Hub (`H1`) + 2 wireless `ESP32-C5` Spokes (`T1`, `T2`) | \$68 - \$104 | \$78 - \$100 |
 
 > [!TIP]
-> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-C5-Zero**, **Waveshare ESP32-C5-MINI-KIT**, **Waveshare ESP32-C5-Pico**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
+> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-P4-NANO-WIFI6-DB**, **Waveshare ESP32-C5-Zero**, **Waveshare ESP32-C5-MINI-KIT**, **Waveshare ESP32-C5-Pico**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
 
 ## Hardware Assembly
 
@@ -373,6 +401,43 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{% /steps %}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+The Waveshare `ESP32-P4-NANO-WIFI6-DB` pairs an `ESP32-P4` `100 Mbps` Ethernet controller with an onboard `ESP32-C5-MINI-1U` `5.8 GHz` radio module. Snap on the optional `802.3af` **`PoE Module (C)`** to run power and data over one Ethernet cable up to `100 m` from the bench (see [PoE Ethernet](../poe-bridge/)), or power it over USB-C in USB, Wi-Fi, Bluetooth, or Spoke mode.
+
+```mermaid
+flowchart LR
+    subgraph Power["Bench PoE or Field 5V"]
+        PoE["<b>802.3af PoE Switch</b><br/>or 5V USB-C Power"]
+    end
+
+    subgraph Timer["SlapRF All-in-One Gate Timer"]
+        P4N["<b>ESP32-P4-NANO-WIFI6-DB</b><br/>+ Optional PoE Module (C)"]
+        Ant["<b>Included IPEX-4 Antenna</b><br/>2.4 / 5 GHz Dual-Band"]
+    end
+
+    PoE -->|"Cat6 PoE or USB-C"| P4N
+    P4N ---|"Snap-on IPEX-4"| Ant
+```
+
+{{% steps %}}
+
+### Attach Included IPEX-4 Antenna (and Optional PoE Module)
+
+Align the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-4` `SMA` whip pigtail) flat over the receptacle on the onboard `ESP32-C5-MINI-1U` shield and press straight down until it clicks. If running over `802.3af` PoE Ethernet, press the **`PoE Module (C)`** onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header.
+
+{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
+
+### Flash Firmware
+
+Connect the top **USB-C** port (`USB & Power`) to your computer, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_p4_nano_wifi6_db) page), keep **Gate Timer** selected, choose **Ethernet / PoE** (or **USB cable**, **Create Hotspot**, **Join Wi-Fi Network**, **Bluetooth**, or **Spoke**), and flash. Keep USB-C plugged in for `10 to 15 seconds` after the write completes while the board updates its onboard `ESP32-C5` coprocessor.
+
+### Connect PoE Ethernet or 5 V Power
+
+For wired PoE operation, unplug USB-C and plug an `802.3af` PoE Ethernet cable into the **RJ45** jack at the Start / Finish gate (see [PoE Ethernet](../poe-bridge/)). For wireless or USB operation, connect a `5 V` (`>= 1 A`) USB-C power bank, BEC, or host USB-C cable. The red `USER` power LED lights whenever `5 V` power is present.
+
+{{% /steps %}}
+{{< /board-only >}}
+
 ## Recommended Cases
 
 {{< board-only id="xiao_c5" >}}
@@ -393,6 +458,10 @@ Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_pico) to view a
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_wifi6_kit) to view and download the cases available for this board.
+{{< /board-only >}}
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db) for enclosure status on the `ESP32-P4-NANO-WIFI6-DB` (base board and stacked `PoE Module (C)`).
 {{< /board-only >}}
 
 ## Track Placement

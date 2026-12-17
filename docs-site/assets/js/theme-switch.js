@@ -48,6 +48,7 @@
     "waveshare_c5_mini_kit",
     "waveshare_c5_pico",
     "waveshare_c5_wifi6_kit",
+    "waveshare_p4_nano_wifi6_db",
   ]);
 
   const getStoredBoard = () => {

@@ -47,6 +47,15 @@ The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (`RGB`, centered right 
 > The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger indicator LEDs that cannot be turned off in software: **`PWR`** (red power LED next to `RST`) and **`CHG`** (green battery-charger LED next to `BOOT`). Read SlapRF status from the **`RGB`** LED centered between the `USB` and `UART` Type-C ports.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+The Waveshare ESP32-P4-NANO-WIFI6-DB does not include a software-controlled user or RGB LED. Instead, it provides a hardwired red **`5 V` Power LED** (silkscreened `USER` next to the USB-C port) and built-in **RJ45 Ethernet Link & Activity LEDs**:
+
+{{< themed-image light="/images/p4-nano-wifi6-db-led.jpg" dark="/images/p4-nano-wifi6-db-led-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" >}}
+
+> [!NOTE]
+> Even though the top SMD LED is silkscreened `USER`, it is wired directly to the `5 V` power rail on the PCB and stays solid red whenever `5 V` USB-C or `802.3af` PoE power is present. Check live Hub, Spoke, and onboard `ESP32-C5` coprocessor state in the **Network** and **PoE Bridge** screens of the SlapRF app.
+{{< /board-only >}}
+
 ## Normal Operation
 
 {{< board-only id="xiao_c5" >}}
@@ -101,6 +110,14 @@ The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a
 >}}
 The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last `2.5 s`, synchronized its TDMA slot, and is streaming 5.8 GHz RSSI sweeps. Solid cyan distinguishes Spokes from the solid green Hub (`H1`).
 {{< /led-pattern >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+| Hardware Indicator / Screen | Normal State |
+| :--- | :--- |
+| **Red Power LED (`USER`)** | **Solid red** whenever `5 V` power is supplied over `802.3af` PoE (`PoE Module (C)`) or `USB-C`. |
+| **RJ45 Link & Activity LEDs** | **Solid link + blinking activity** when connected to a `100 Mbps` PoE switch, router, or computer Ethernet port. |
+| **SlapRF App (`Network` & `PoE Bridge`)** | Shows Hub `H1` **Active** with live RSSI bars, `100 Mbps` link status, IPv4 address, and onboard `ESP32-C5` coprocessor status (`Online`). |
 {{< /board-only >}}
 
 ## Pairing & Search
@@ -202,7 +219,23 @@ To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT
 {{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+When flashed as a **Bluetooth Hub**, the `ESP32-P4-NANO-WIFI6-DB` advertises for Claim-on-Pair automatically after boot (without an LED blink pattern). To clear a saved Bluetooth bond and pair with a different phone or computer, click **Forget Device** in **Network** while connected, or re-flash the board in **Flasher**.
+
+{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" >}}
+{{< /board-only >}}
+
 ## Diagnostics & Faults
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+Because the `ESP32-P4-NANO-WIFI6-DB` has no programmable RGB LED, check diagnostic state directly in the SlapRF app:
+
+| Screen | What It Shows |
+| :--- | :--- |
+| **Network (`SlapRF (Network)` / `USB`)** | Live `5.8 GHz` RSSI bars, Hub `H1` online badge, and paired wireless Spokes (`T1` to `T6`). |
+| **PoE Bridge (`#/poe`)** | `100 Mbps` Ethernet link state, active IPv4 address (`DHCP`, `169.254.x.x`, or Static), onboard `ESP32-C5` coprocessor health (`Online` / `Updating`), and 1-click coprocessor or PoE Hub restart buttons. |
+| **Debug (`#/debug`)** | Live `5.8 GHz` Raceband spectrum scan, waterfall chart, and raw console telemetry (`STATUS?`, `BRIDGE?`). |
+{{< /board-only >}}
 
 {{< board-only id="xiao_c5" >}}
 {{< led-pattern

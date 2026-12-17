@@ -42,6 +42,13 @@ If your `ESP32-C5` board does not appear in the browser serial port chooser:
 {{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+> [!IMPORTANT]
+> Plug your USB-C data cable into the top **USB-C** port (`USB & Power`, `USB Single Serial`), not the lower USB-A host port. After flashing finishes, keep USB-C connected for `10 to 15 seconds` so the board completes its onboard `ESP32-C5` coprocessor update.
+
+{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" >}}
+{{< /board-only >}}
+
 ### Interrupted Flash
 
 If flashing halts partway through or boards reset randomly on USB, unplug any extra XIAO boards so only one board is connected at a time. Multiple ESP32-C5 radios calibrating on 2.4 GHz simultaneously can droop a shared laptop `5 V` rail.
@@ -119,18 +126,25 @@ If a Spoke (`T1`-`T6`) blinks slowly at `1 Hz` and stays offline in **Network**:
 > If you have the `-U` or `-UM` external-antenna version of the Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1U`), verify that the dual-band `U.FL` antenna is clicked onto the module socket. Standard `WROOM-1` boards use the built-in PCB antenna with no external cable needed.
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+> [!IMPORTANT]
+> Verify that the included dual-band `2.4 / 5 GHz` `IPEX-4` (`MHF4`) antenna is clicked firmly onto the onboard `ESP32-C5-MINI-1U` socket. Without the antenna attached, both `5.8 GHz` VTX sensitivity and `2.4 GHz` Spoke range drop sharply.
+
+{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
+{{< /board-only >}}
+
 ### Power Bank Shutoff
 
 Because a XIAO ESP32-C5 draws under `100 mA`, some phone power banks assume nothing is connected and shut off after 30 to 60 seconds. Power gate timers from a 3S-6S LiPo pack with an XT60-to-USB-C `5 V` BEC (which never auto-sleeps), or enable trickle-charge mode on your power bank.
 
-### PoE Bridge or Ethernet Timer Not Discovered
+### PoE Hub or Ethernet Bridge Not Discovered
 
-If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `ESP32-P4-WIFI6-POE-ETH` or `Waveshare ESP32-S3-ETH` board:
+If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `Waveshare ESP32-P4-NANO-WIFI6-DB` PoE Hub (or `ESP32-P4-WIFI6-POE-ETH` / `ESP32-S3-ETH` bridge):
 
 1. If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign **`169.254.x.x`** Link-Local Auto-IP addresses, then click **Discover** again. Confirm your computer's Ethernet adapter is set to **Automatic (DHCP)** rather than a mismatched static subnet.
-2. Once connected to a SlapRF PoE Bridge, open the **PoE Bridge** tab if you prefer to assign a fixed Static IPv4 address (for example `192.168.10.50`) instead of `169.254.x.x`.
-3. Verify the RJ45 link LEDs on the board are lit. On the `ESP32-P4-WIFI6-POE-ETH`, confirm Hub `H1` is plugged into the **USB-A** port with a USB data cable and flashed with the `USB cable` Hub image (not Bluetooth).
-4. If needed, re-flash the bridge from [PoE Ethernet Bridge](../../hardware/poe-bridge/).
+2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. On `ESP32-P4-NANO-WIFI6-DB`, confirm the snap-on **`PoE Module (C)`** is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header and that the board was flashed with **Gate Timer -> Hub -> Ethernet / PoE**.
+3. If you are using the 2-board `ESP32-P4-WIFI6-POE-ETH` bridge instead, confirm Hub `H1` is plugged into the **USB-A** port with a USB data cable and flashed with the `USB cable` Hub image.
+4. Once connected, open the **PoE Bridge** tab if you want to assign a fixed Static IPv4 address (for example `192.168.10.50`) or inspect onboard `ESP32-C5` coprocessor status. See [PoE Ethernet](../../hardware/poe-bridge/).
 
 ## Gate Detection
 

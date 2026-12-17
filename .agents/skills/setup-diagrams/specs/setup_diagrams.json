@@ -12,6 +12,10 @@
       "light": "scene_usb_bench_light.webp",
       "dark": "scene_usb_bench_dark.webp"
     },
+    "poe_single": {
+      "light": "scene_poe_single_light.webp",
+      "dark": "scene_poe_single_dark.webp"
+    },
     "poe_wired": {
       "light": "scene_poe_wired_light.webp",
       "dark": "scene_poe_wired_dark.webp"
@@ -335,10 +339,81 @@
     },
     {
       "outputSlug": "slaprf-setup-poe",
-      "scene": "poe_wired",
+      "scene": "poe_single",
       "width": 1200,
       "height": 896,
       "banner": "SLAPRF TIMER SYSTEM: POE MODE",
+      "callouts": [
+        {
+          "id": "switch",
+          "x": 0.500,
+          "y": 0.220,
+          "title": "POE SWITCH"
+        },
+        {
+          "id": "cable",
+          "x": 0.520,
+          "y": 0.905,
+          "title": "POE ETHERNET",
+          "subtitle": "(Power + Data)"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.842,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(Powered via PoE)"
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "switch",
+          "fromSide": "bottom",
+          "fromOffset": -8,
+          "to": [0.445, 0.412],
+          "bend": 18
+        },
+        {
+          "fromCallout": "cable",
+          "fromSide": "top",
+          "fromOffset": 10,
+          "to": [0.562, 0.772],
+          "bend": -16
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -12,
+          "to": [0.768, 0.695],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-poe-bridge",
+      "scene": "poe_wired",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF TIMER SYSTEM: POE BRIDGE",
       "callouts": [
         {
           "id": "switch",

@@ -44,7 +44,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | Host Link | Bluetooth Low Energy (BLE) |
   | Hub Sweep Rate | `50 Hz` (`1` sweep per `20 ms` cycle) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
   | Hub Placement | At the Start / Finish gate |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
@@ -64,7 +64,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | Host Link | `2.4 GHz` timer hotspot (`SlapRF-H1-xxxx`, UDP `:5480`) |
   | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
   | Hub Placement | At the Start / Finish gate (`10-15 m`, whip antenna) |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
@@ -84,7 +84,7 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | Host Link | Shared `2.4 GHz` Wi-Fi router (UDP `:5480`) |
   | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | All 5 `ESP32-C5` boards |
+  | Supported Boards | All 6 DIY gate timer boards |
   | Hub Power | LiPo + `5 V` BEC or USB power bank |
   | Hub Placement | At the Start / Finish gate (within router `2.4 GHz` coverage) |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
@@ -102,9 +102,9 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   | :--- | :--- |
   | Flasher Option | `USB cable` |
   | Host Link | Wired USB-C data cable |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty on `P4-NANO` with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | All 5 `ESP32-C5` boards (laptop or Android host; not supported on iOS) |
+  | Supported Boards | All 6 DIY gate timer boards (laptop or Android host; not supported on iOS) |
   | Hub Power | Powered directly by host USB port |
   | Hub Placement | At the pilot bench (or Start / Finish gate if cable reaches) |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |
@@ -114,17 +114,17 @@ A SlapRF track uses one Hub timer (`H1`) and up to 6 optional Spoke timers (`T1`
   {{< tab name="PoE Network Mode" >}}
   PoE Network Mode carries both power and `100 Mbps` Ethernet up to `100 m` to the Start / Finish gate over a single Cat5e or Cat6 cable.
 
-  Plug a USB Hub (`H1`) into the `USB-A` port of a [PoE Ethernet Bridge](../../hardware/poe-bridge/) at the Start / Finish gate and connect it to an `802.3af` PoE switch at the bench. Neither gate board needs a battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
+  Flash a `Waveshare ESP32-P4-NANO-WIFI6-DB` (with its snap-on `802.3af` `PoE Module (C)`) as an **Ethernet / PoE** Hub (`H1`) and connect it to a [PoE switch](../../hardware/poe-bridge/) at the bench. The gate needs no battery, and optional Spokes (`T1` to `T6`) link over `2.4 GHz` ESP-NOW.
 
   {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
 
   | Specification | PoE Network Mode |
   | :--- | :--- |
-  | Flasher Option | `PoE Bridge` (bridge board) + `USB cable` (Hub `H1`) |
+  | Flasher Option | `Ethernet / PoE` on `ESP32-P4-NANO-WIFI6-DB` (or `PoE Bridge` + `USB cable` for 2-board bridge) |
   | Host Link | Wired `100 Mbps` PoE Ethernet (`:5480`) |
-  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
+  | Hub Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle; `90%` `5.8 GHz` duty on `P4-NANO` with `0` Spokes) |
   | Spoke Sweep Rate | `100 Hz` (`2` sweeps per `20 ms` cycle) |
-  | Supported Boards | All 5 `ESP32-C5` boards + `ESP32-P4` / `ESP32-S3` PoE Bridge |
+  | Supported Boards | `Waveshare ESP32-P4-NANO-WIFI6-DB` (recommended) or `ESP32-C5` + PoE Bridge |
   | Hub Power | Powered over `802.3af` PoE Ethernet cable (no gate battery) |
   | Hub Placement | At the Start / Finish gate (up to `100 m` cable run) |
   | Max Track Gates | `7` (`H1` + `6` Spokes `T1`-`T6`) |

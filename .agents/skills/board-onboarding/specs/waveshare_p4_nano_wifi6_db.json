@@ -1,0 +1,206 @@
+{
+  "slug": "p4-nano-wifi6-db",
+  "cutoutPng": "../assets/p4-nano-wifi6-db-cutout.webp",
+  "points": {
+    "usb": [0.502, 0.092],
+    "pwr": [0.640, 0.062],
+    "boot": [0.741, 0.065],
+    "reset": [0.854, 0.065],
+    "poe": [0.590, 0.578],
+    "eth": [0.275, 0.775],
+    "eth_leds": [0.275, 0.958],
+    "ipex": [0.625, 0.924]
+  },
+  "diagrams": [
+    {
+      "name": "board-guide",
+      "width": 1376,
+      "height": 768,
+      "boardX": 688,
+      "boardY": 114,
+      "boardH": 540,
+      "showGuides": true,
+      "guideInsetTop": 4,
+      "guideInsetBottom": 8,
+      "highlights": [
+        { "point": "usb", "kind": "rect", "color": "blue", "w": 96, "h": 98, "rx": 10, "strokeWidth": 3.4 },
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 20, "strokeWidth": 3.5 },
+        { "point": "poe", "kind": "rect", "color": "amber", "w": 104, "h": 34, "rx": 7, "strokeWidth": 3.2 },
+        { "point": "eth", "kind": "rect", "color": "green", "w": 168, "h": 218, "rx": 10, "strokeWidth": 3.4 },
+        { "point": "ipex", "kind": "ring", "color": "amber", "r": 16, "strokeWidth": 3.5 }
+      ],
+      "callouts": [
+        {
+          "id": "n-usb",
+          "style": "blue",
+          "title": "USB-C Port",
+          "subtitle": "Flashing, 5V power & USB Hub",
+          "x": 204,
+          "y": 164,
+          "side": "right",
+          "elbowX": 400,
+          "point": "usb",
+          "dx": -50,
+          "dy": 0
+        },
+        {
+          "id": "n-poe",
+          "style": "amber",
+          "title": "PoE Module Header",
+          "subtitle": "Optional 802.3af PoE Module (C)",
+          "x": 204,
+          "y": 392,
+          "side": "right",
+          "elbowX": 404,
+          "point": "poe",
+          "dx": -54,
+          "dy": 0
+        },
+        {
+          "id": "n-eth",
+          "style": "rgb",
+          "title": "100 Mbps Ethernet",
+          "subtitle": "Wired PoE / LAN Hub (:5480)",
+          "x": 204,
+          "y": 604,
+          "side": "right",
+          "elbowX": 400,
+          "point": "eth",
+          "dx": -86,
+          "dy": 0
+        },
+        {
+          "id": "n-boot",
+          "style": "blue",
+          "title": "BOOT & RESET",
+          "subtitle": "Hold BOOT 3s to clear BLE pairing",
+          "x": 1172,
+          "y": 152,
+          "side": "left",
+          "elbowX": 968,
+          "point": "boot",
+          "dx": 18,
+          "dy": -4
+        },
+        {
+          "id": "n-pwr",
+          "style": "muted",
+          "title": "Red Power LED",
+          "subtitle": "5V power on (no RGB status LED)",
+          "x": 1172,
+          "y": 366,
+          "side": "left",
+          "elbowX": 972,
+          "point": "pwr",
+          "dx": 10,
+          "dy": 6
+        },
+        {
+          "id": "n-ant",
+          "style": "amber",
+          "title": "IPEX-4 Antenna Socket",
+          "subtitle": "Snap included 2.4 / 5 GHz antenna",
+          "x": 1172,
+          "y": 608,
+          "side": "left",
+          "elbowX": 972,
+          "point": "ipex",
+          "dx": 16,
+          "dy": 4
+        }
+      ]
+    },
+    {
+      "name": "antenna",
+      "width": 1376,
+      "height": 600,
+      "boardX": 688,
+      "boardY": 54,
+      "boardH": 492,
+      "highlights": [
+        { "point": "ipex", "kind": "ring", "color": "blue", "r": 18, "strokeWidth": 4.2 }
+      ],
+      "callouts": [
+        {
+          "id": "na-ant",
+          "style": "blue",
+          "title": "IPEX-4 (MHF4) Socket",
+          "subtitle": "Onboard ESP32-C5 · Snap included antenna",
+          "x": 1140,
+          "y": 492,
+          "side": "left",
+          "elbowX": 938,
+          "point": "ipex",
+          "dx": 18,
+          "dy": 2
+        }
+      ]
+    },
+    {
+      "name": "boot",
+      "width": 1376,
+      "height": 584,
+      "boardX": 688,
+      "boardY": 52,
+      "boardH": 480,
+      "highlights": [
+        { "point": "boot", "kind": "ring", "color": "blue", "r": 19, "strokeWidth": 4.4 }
+      ],
+      "callouts": [
+        {
+          "id": "nb-boot",
+          "style": "blue",
+          "title": "BOOT Button",
+          "subtitle": "Top-right · Hold 3s to clear BLE pairing",
+          "x": 1142,
+          "y": 132,
+          "side": "left",
+          "elbowX": 938,
+          "point": "boot",
+          "dx": 20,
+          "dy": 0
+        }
+      ]
+    },
+    {
+      "name": "led",
+      "width": 1376,
+      "height": 560,
+      "boardX": 688,
+      "boardY": 46,
+      "boardH": 468,
+      "highlights": [
+        { "point": "pwr", "kind": "ring", "color": "amber", "r": 15, "strokeWidth": 3.8 },
+        { "point": "eth_leds", "kind": "rect", "color": "green", "w": 144, "h": 26, "rx": 6, "strokeWidth": 3.4 }
+      ],
+      "callouts": [
+        {
+          "id": "nl-eth",
+          "style": "rgb",
+          "title": "RJ45 Link & Act LEDs",
+          "subtitle": "100 Mbps Ethernet link & traffic",
+          "x": 218,
+          "y": 466,
+          "side": "right",
+          "elbowX": 438,
+          "point": "eth_leds",
+          "dx": -74,
+          "dy": 0
+        },
+        {
+          "id": "nl-pwr",
+          "style": "muted",
+          "title": "Red Power LED",
+          "subtitle": "5V power (marked USER · no RGB LED)",
+          "x": 1140,
+          "y": 134,
+          "side": "left",
+          "elbowX": 930,
+          "point": "pwr",
+          "dx": 16,
+          "dy": 0
+        }
+      ]
+    }
+  ]
+}

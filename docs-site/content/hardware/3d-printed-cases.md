@@ -56,6 +56,11 @@ Select your `ESP32-C5` board below to preview its supportless two-part snap-lid 
 | Source Files<span class="doc-enclosure-sub">3MF &amp; OpenSCAD</span> | Pre-oriented Bambu Studio / OrcaSlicer `.3mf` plates (`SMA-ANT`, `FPC-ANT`, and `PCB-ANT`) and single customizable `case.scad` source in the SlapRF repository. | [GitHub `cases/`](https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_c5_wifi6_kit) |
 {{< /board-only >}}
 
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+> [!NOTE]
+> A dedicated two-part snap-lid enclosure for the **Waveshare ESP32-P4-NANO-WIFI6-DB** (sized for both the base board and the stacked `802.3af` `PoE Module (C)`, with cutouts for the `RJ45` Ethernet jack, `USB-C` port, `BOOT`/`RESET` levers, and internal `IPEX-4` FPC or rear `SMA` antenna) is in development and will be added to `cases/` and MakerWorld soon.
+{{< /board-only >}}
+
 ## Slicer Settings
 
 | Setting | Recommended Value |

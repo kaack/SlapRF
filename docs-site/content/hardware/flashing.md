@@ -1,10 +1,10 @@
 ---
 title: Flashing Firmware
-description: "Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app."
+description: "Flash SlapRF Hub (Ethernet / PoE, USB, Wi-Fi, Bluetooth), Spoke (T1-T6), and optional PoE Bridge firmware over USB-C from Chrome, Edge, or Android."
 weight: 4
 ---
 
-Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` gate timer boards, or flash the optional [PoE Ethernet Bridge](../poe-bridge/) firmware onto a Waveshare `ESP32-P4-WIFI6-POE-ETH` board. Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
+Flash Hub (`H1`) and Spoke (`T1` through `T6`) firmware onto `ESP32-C5` and `ESP32-P4-NANO-WIFI6-DB` gate timer boards (or flash the optional 2-board [PoE Ethernet Bridge](../poe-bridge/#alternative-2-board-poe-ethernet-bridge)). Run the flasher over USB-C from your desktop browser below, or open the **Flasher** screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.
 
 {{< board-selector >}}
 
@@ -28,6 +28,10 @@ Connect your Waveshare ESP32-C5-Pico with a USB-C data cable in Chrome, Edge, or
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 Connect the **`USB`** port (next to **`RST`**, not `UART`) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects **Waveshare ESP32-C5-WIFI6-KIT** when this tab is active), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
+{{< /board-only >}}
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+Connect the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-WIFI6-DB with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB and pre-selects **Ethernet / PoE** for Hub `H1`), or flash from the **Flasher** screen inside the SlapRF Android or desktop app:
 {{< /board-only >}}
 
 {{< web-flasher >}}
@@ -136,11 +140,31 @@ Plug your USB-C data cable into the port labeled **`USB`** (next to the **`RST`*
 
 1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **C5 Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
+3. In Step 3, leave **Board** on **Auto-detect** (or select **Waveshare ESP32-C5-WIFI6-KIT**). Choose **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network** for a Hub, or pick timer label `T1` through `T6` for a Spoke. Both the PCB-antenna model and the `-U` external-antenna model use the same firmware image.
 
 ### Flash via USB
 
 Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser chooser, and click **Connect**. Erasing, writing, and verification finish in about 20 seconds without holding the `BOOT` button.
+
+{{% /steps %}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+{{% steps %}}
+
+### Open Flasher
+
+Plug your USB-C data cable into the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-WIFI6-DB, then click **Open Firmware Flasher** above.
+
+### Select Role, Board, and Hub Link
+
+1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
+2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
+3. In Step 3, leave **Board** on **Auto-detect** (or select **Waveshare ESP32-P4-NANO-WIFI6-DB**). For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
+
+### Flash via USB and Wait for Coprocessor Sync
+
+Click **Flash to USB**, select the `USB Single Serial` port in the browser chooser, and click **Connect**. Keep the USB-C cable plugged in until verification finishes: after writing the `ESP32-P4` flash, the board takes `10 to 15 seconds` to update its onboard `ESP32-C5` radio coprocessor automatically.
 
 {{% /steps %}}
 {{< /board-only >}}

@@ -200,13 +200,13 @@ func (s *Server) registerModernTools() {
 	// 2. firmware_manage — List firmware images, auto-detect ESP32 boards, read config, flash, or erase over USB.
 	s.registerTool(Tool{
 		Name:        "firmware_manage",
-		Description: "Inspect, auto-detect, read, flash, or erase ESP32-C5 gate timers (XIAO ESP32-C5, Waveshare C5-Zero, C5-WIFI6-KIT, C5-MINI-KIT, C5-Pico) and ESP32-P4 / ESP32-S3 PoE Ethernet Bridges over USB, or flash simulated boards in Simulator mode. Physical USB read/detect/flash/erase require an open SlapRF browser tab and drive its live #/flasher esptool-js UI on screen. Destructive flash/erase operations require confirm: true.",
+		Description: "Inspect, auto-detect, read, flash, or erase SlapRF gate timers (XIAO ESP32-C5, Waveshare ESP32-P4-NANO-WIFI6-DB, C5-Zero, C5-WIFI6-KIT, C5-MINI-KIT, C5-Pico) and optional ESP32-P4 / ESP32-S3 PoE Ethernet Bridges over USB, or flash simulated boards in Simulator mode. Physical USB read/detect/flash/erase require an open SlapRF browser tab and drive its live #/flasher esptool-js UI on screen. Destructive flash/erase operations require confirm: true.",
 		InputSchema: objSchema(map[string]any{
 			"action":          propEnum("Firmware flasher operation", "list_images", "list_usb_ports", "detect_board", "read_timer", "flash_timer", "flash_poe_bridge", "erase_timer"),
-			"portName":        propString("USB serial port name (e.g. '/dev/ttyACM0', 'COM5', or 'auto' to pick the single connected Espressif USB board)"),
-			"board":           propEnum("Timer board model when action='flash_timer' ('auto' probes chip/flash/eFuse/GPIO hardware automatically)", "auto", "xiao_c5", "waveshare_c5_zero", "waveshare_c5_wifi6_kit", "waveshare_c5_mini_kit", "waveshare_c5_pico"),
+			"portName":        propString("USB serial port name (e.g. '/dev/ttyACM0', 'COM5', or 'auto' to pick the single connected USB board)"),
+			"board":           propEnum("Timer board model when action='flash_timer' ('auto' probes chip/flash/eFuse/GPIO hardware automatically)", "auto", "xiao_c5", "waveshare_p4_nano_wifi6_db", "waveshare_c5_zero", "waveshare_c5_wifi6_kit", "waveshare_c5_mini_kit", "waveshare_c5_pico"),
 			"role":            propEnum("Timer role when action='flash_timer'", "hub", "spoke"),
-			"hubLink":         propEnum("Hub connection mode when role='hub' ('usb', 'ble' for Bluetooth Hub, or 'wifi' for Wi-Fi Hub; Spokes always flash universal Spoke firmware)", "usb", "ble", "wifi"),
+			"hubLink":         propEnum("Hub connection mode when role='hub' ('network' for Ethernet / PoE on ESP32-P4-NANO-WIFI6-DB, 'usb', 'ble' for Bluetooth Hub, or 'wifi' for Wi-Fi Hub; Spokes always flash universal Spoke firmware)", "network", "usb", "ble", "wifi"),
 			"timerLabel":      propString("Timer label stamped into SLAPRF02 config (e.g. 'H1', 'T1', 'T2')"),
 			"keepFingerprint": propBool("Preserve the board's existing 32-bit hardware fingerprint if already flashed (default true)"),
 			"fingerprint":     propString("Optional explicit 8-hex-digit fingerprint override"),

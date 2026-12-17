@@ -38,7 +38,8 @@ Instead, every setup diagram is built from two strictly separated layers:
      - `scene_mobile_wireless_{light,dark}.webp` (shared by `Bluetooth Mode` and `Wi-Fi Hotspot Mode`)
      - `scene_wifi_router_{light,dark}.webp` (`Wi-Fi Network Mode`)
      - `scene_usb_bench_{light,dark}.webp` (`USB Mode`)
-     - `scene_poe_wired_{light,dark}.webp` (`PoE Mode`)
+     - `scene_poe_single_{light,dark}.webp` (`PoE Mode` single-board `ESP32-P4-NANO-WIFI6-DB` Hub)
+     - `scene_poe_wired_{light,dark}.webp` (`PoE Bridge` 2-board `ESP32-P4` + `ESP32-C5` adapter)
 2. **Layer 2: Deterministic Programmatic Overlay (`.agents/skills/setup-diagrams/scripts/render_setup_diagrams.py`)**
    - Reads `.agents/skills/setup-diagrams/specs/setup_diagrams.json`.
    - Rasterizes 100% of title banners, rounded callout pills, floating VTX labels, curved tapered cel-shaded sky-blue ribbon arrows (`#9dc0db` / `#a5cde6` fill with `#070d18` ink outline using `paint-order="stroke fill"` and spine-aligned `pts[iEnd] -> p2` arrowheads so short curved arrows never collapse a barb), and vector Wi-Fi signal arcs on a transparent `4x` (`4800x3584`) headless-Chrome canvas.

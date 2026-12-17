@@ -9575,13 +9575,13 @@ paths:
                   enum: [auto, timer, p4_poe_bridge, s3_eth_poe_bridge]
                 board:
                   type: string
-                  enum: [auto, xiao_c5, waveshare_c5_zero, waveshare_c5_wifi6_kit, waveshare_c5_mini_kit, waveshare_c5_pico]
+                  enum: [auto, xiao_c5, waveshare_p4_nano_wifi6_db, waveshare_c5_zero, waveshare_c5_wifi6_kit, waveshare_c5_mini_kit, waveshare_c5_pico]
                 role:
                   type: string
                   enum: [hub, spoke]
                 hubLink:
                   type: string
-                  enum: [usb, ble, wifi]
+                  enum: [network, usb, ble, wifi]
                 timerLabel:
                   type: string
                 keepFingerprint:

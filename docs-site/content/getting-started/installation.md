@@ -57,7 +57,7 @@ Download the latest native SlapRF build for your operating system on the [Downlo
   #### Supported Hardware on iPhone and iPad
   - **SlapRF Bluetooth Hub**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
   - **SlapRF Wi-Fi Hub (`:5480`)**: Join the Hub's `2.4 GHz` hotspot (`SlapRF-H1-xxxx`) or connect to the same `2.4 GHz` Wi-Fi router (**Join Wi-Fi Network** mode), open **Network**, select **SlapRF (Wi-Fi)**, and tap **Connect** or **Discover**.
-  - **SlapRF PoE Ethernet Bridge (`:5480`)**: Connect your iPhone or iPad to the same Wi-Fi LAN (or plug in a USB-C Ethernet adapter), select **SlapRF (Network)**, and tap **Connect**.
+  - **SlapRF PoE Ethernet Hub (`:5480`)**: Connect your iPhone or iPad to the same Wi-Fi LAN (or plug in a USB-C Ethernet adapter), select **SlapRF (Network)**, and tap **Connect** (supports `Waveshare ESP32-P4-NANO-WIFI6-DB` and PoE Ethernet Bridges).
   - **Direct USB-C Serial**: iOS omits generic `CDC-ACM` serial drivers, so direct USB Hub links and USB firmware flashing are hidden in the iOS app. Flash boards once from Chrome, Edge, Opera, or Android before connecting on iOS.
   {{< /tab >}}
   {{< tab name="Windows" >}}

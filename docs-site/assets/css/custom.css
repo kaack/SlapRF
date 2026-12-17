@@ -1318,7 +1318,8 @@ html[data-doc-board="xiao_c5"] [data-board-label]:not([data-board-label="xiao_c5
 html[data-doc-board="waveshare_c5_zero"] [data-board-label]:not([data-board-label="waveshare_c5_zero"]),
 html[data-doc-board="waveshare_c5_mini_kit"] [data-board-label]:not([data-board-label="waveshare_c5_mini_kit"]),
 html[data-doc-board="waveshare_c5_pico"] [data-board-label]:not([data-board-label="waveshare_c5_pico"]),
-html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-label]:not([data-board-label="waveshare_c5_wifi6_kit"]) {
+html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-label]:not([data-board-label="waveshare_c5_wifi6_kit"]),
+html[data-doc-board="waveshare_p4_nano_wifi6_db"] [data-board-label]:not([data-board-label="waveshare_p4_nano_wifi6_db"]) {
   display: none !important;
 }
 
@@ -1397,7 +1398,8 @@ html[data-doc-board="xiao_c5"] [data-board-only]:not([data-board-only~="xiao_c5"
 html[data-doc-board="waveshare_c5_zero"] [data-board-only]:not([data-board-only~="waveshare_c5_zero"]),
 html[data-doc-board="waveshare_c5_mini_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_mini_kit"]),
 html[data-doc-board="waveshare_c5_pico"] [data-board-only]:not([data-board-only~="waveshare_c5_pico"]),
-html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_wifi6_kit"]) {
+html[data-doc-board="waveshare_c5_wifi6_kit"] [data-board-only]:not([data-board-only~="waveshare_c5_wifi6_kit"]),
+html[data-doc-board="waveshare_p4_nano_wifi6_db"] [data-board-only]:not([data-board-only~="waveshare_p4_nano_wifi6_db"]) {
   display: none !important;
 }
 
