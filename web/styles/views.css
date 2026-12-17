@@ -34471,3 +34471,20 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   background: var(--surface-3);
   color: var(--text-1);
 }
+
+.bm-reference-section-wrap {
+  display: contents;
+}
+
+.bm-network-divider {
+  border: 0;
+  border-top: 2px solid var(--border);
+  margin: 12px 0;
+  width: 100%;
+}
+
+@media (max-width: 960px) {
+  .bm-reference-section-wrap {
+    display: none !important;
+  }
+}

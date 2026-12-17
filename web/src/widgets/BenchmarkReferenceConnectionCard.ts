@@ -1,80 +1,153 @@
 import { Component } from "../core/component";
+import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
+import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import { capabilitiesSnapshot, resolveBackendUrl, subscribeCapabilities } from "../services/capabilities";
 import {
   DEFAULT_FPVGATE_AP_HOST,
   DEFAULT_FPVGATE_PORT,
+  FPVGateDiscoveredDevice,
   sharedFPVGateLink,
 } from "../services/fpvgate_hardware_link";
-import { sharedLapRFLink } from "../services/laprf_hardware_link";
+import { LapRFDiscoveredDevice, sharedLapRFLink } from "../services/laprf_hardware_link";
 import {
   DEFAULT_RH_ADMIN_PASS,
   DEFAULT_RH_ADMIN_USER,
   DEFAULT_RH_PORT,
+  RHDiscoveredDevice,
   sharedRHLink,
 } from "../services/rh_hardware_link";
-import { usbPool } from "../services/timer_console";
 import { AppStore } from "../state/store";
+import { timerColor } from "../state/selectors";
 import {
+  BENCHMARK_REF_TIMER_ID,
   formatTimingHardwareModeLabel,
   isFPVGateMode,
   isLapRFMode,
   isRotorHazardMode,
   isSlapRFMode,
+  normalizeTimingHardwareMode,
   TimingHardwareMode,
 } from "../types/models";
+import { DBM_MAX, DBM_MIN, formatHardwareFreq } from "../views/debug/charts";
 import { isDesktopBenchmarkSupported } from "./TimerBenchmarkSettingsCard";
 
 export const PRACTICE_OPEN_TAB_SESSION_KEY = "slaprf.practice.openTab";
+
+interface SlapRFBackendPort {
+  name: string;
+  product?: string;
+  description?: string;
+  transport?: string;
+}
 
 interface SlapRFBackendSlot {
   slotIndex: number;
   connected: boolean;
   connecting?: boolean;
   portName?: string;
-  lastStatus?: { label?: string; fp?: string; fw?: string };
+  lastStatus?: {
+    label?: string;
+    fp?: string;
+    fw?: string;
+    mac?: string;
+    ch?: number;
+    sweepHz?: number;
+    sweeps?: number;
+    battMv?: number;
+    frames?: number;
+    dbm?: number[];
+    wifi?: { ssid?: string; ip?: string; staRssi?: number; lossPct?: number; maxBurst?: number };
+    ble?: { intervalUs?: number; rssi?: number; paired?: boolean; pairingMode?: boolean };
+  };
 }
 
-export interface BenchmarkConnectOpts {
-  host?: string;
-  port?: number;
-  adminUser?: string;
-  adminPass?: string;
-}
+const ALL_MODES: Array<{ value: TimingHardwareMode; label: string; usbDirect?: boolean }> = [
+  { value: "slaprf", label: "SlapRF (USB)", usbDirect: true },
+  { value: "slaprf_ble", label: "SlapRF (Bluetooth)" },
+  { value: "slaprf_wifi", label: "SlapRF (Wi-Fi)" },
+  { value: "slaprf_net", label: "SlapRF (Network)" },
+  { value: "laprf", label: "LapRF 8-Way (Network)" },
+  { value: "laprf_usb", label: "LapRF 8-Way (USB)", usbDirect: true },
+  { value: "rotorhazard", label: "RotorHazard (Network)" },
+  { value: "rotorhazard_usb", label: "RotorHazard (USB)", usbDirect: true },
+  { value: "fpvgate", label: "FPVGate (Network)" },
+  { value: "fpvgate_usbnet", label: "FPVGate (USB Net)", usbDirect: true },
+  { value: "fpvgate_usb", label: "FPVGate (USB Serial)", usbDirect: true },
+];
 
 /**
- * Compact 2-timer role selector rendered directly below the single `#/network` connection row
- * when desktop Timer Benchmark mode is enabled. Displays up to 2 connected timers and lets the
- * user choose which one is Primary and which is Reference (or disconnect either timer).
+ * Independent Reference timer section displayed below a horizontal divider on `#/network`
+ * when desktop Timer Benchmark mode is enabled:
+ * 1. Reference connection row (matching Primary's neutral styling; supports any timing system via `?role=ref`)
+ * 2. Reference timer detail card directly below (live status, voltage/clock sync, and 8-slot RSSI bars)
  */
 export class BenchmarkReferenceConnectionCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
-  private readonly onDisconnectPrimary: () => Promise<void>;
-  private readonly onStateChanged?: () => void;
 
   private busy = false;
+  private scanning = false;
   private errorMsg = "";
-  private slaprfRefSlot: SlapRFBackendSlot | null = null;
-  private slaprfPollTimer: number | null = null;
-  private lastStructSig = "";
 
-  constructor(
-    el: HTMLElement,
-    store: AppStore,
-    api: ApiClient,
-    onDisconnectPrimary: () => Promise<void>,
-    onStateChanged?: () => void
-  ) {
+  private laprfHost = "192.168.1.9";
+  private laprfPort = 5403;
+  private laprfDiscovered: LapRFDiscoveredDevice[] = [];
+
+  private rhHost = "192.168.1.101";
+  private rhPort = DEFAULT_RH_PORT;
+  private rhUser = DEFAULT_RH_ADMIN_USER;
+  private rhPass = DEFAULT_RH_ADMIN_PASS;
+  private rhDiscovered: RHDiscoveredDevice[] = [];
+
+  private fpvHost = DEFAULT_FPVGATE_AP_HOST;
+  private fpvPort = DEFAULT_FPVGATE_PORT;
+  private fpvDiscovered: FPVGateDiscoveredDevice[] = [];
+
+  private slaprfNetHost = "192.168.1.110";
+  private slaprfNetPort = 5480;
+  private slaprfPorts: SlapRFBackendPort[] = [];
+  private slaprfSelectedPort = "";
+  private slaprfRefSlot: SlapRFBackendSlot | null = null;
+  private pollTimer: number | null = null;
+
+  private lastConnSig = "";
+  private lastDetailSig = "";
+
+  constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
     this.store = store;
     this.api = api;
-    this.onDisconnectPrimary = onDisconnectPrimary;
-    this.onStateChanged = onStateChanged;
 
-    this.listen(el, "click", (e) => this.handleClick(e));
+    const savedLaprf = sharedLapRFLink.loadSavedTargets();
+    if (savedLaprf.length > 0 && savedLaprf[0].host) {
+      this.laprfHost = savedLaprf[0].host;
+      this.laprfPort = savedLaprf[0].port || 5403;
+    }
+
+    el.innerHTML = `
+      <hr class="bm-network-divider" />
+      <section class="settings-section" data-section-anchor="reference-connection">
+        <div class="settings-intro">
+          <h2>Reference connection</h2>
+          <p>Connect an independent Reference timer over any transport to compare live against the Primary timer.</p>
+        </div>
+        <div class="debug-status-layout">
+          <div class="card card-flush net-conn-card" data-slot="ref-conn-card"></div>
+        </div>
+      </section>
+      <section class="settings-section" data-section-anchor="reference-timer">
+        <div class="settings-intro" data-slot="ref-timer-intro">
+          <h2>Reference timer</h2>
+          <p>Live connection status, link telemetry, and 5.8 GHz channel readings for the connected Reference timer.</p>
+        </div>
+        <div class="debug-status-layout" data-slot="ref-timer-detail"></div>
+      </section>`;
+
+    this.listen(el, "input", (e) => this.handleInput(e));
     this.listen(el, "change", (e) => this.handleChange(e));
+    this.listen(el, "click", (e) => this.handleClick(e));
 
     this.onDispose(store.subscribe(["benchmark", "config", "status"], () => this.render()));
     this.onDispose(sharedLapRFLink.subscribe(() => this.render()));
@@ -84,25 +157,24 @@ export class BenchmarkReferenceConnectionCard extends Component {
 
     if (typeof window !== "undefined") {
       this.listen(window, "resize", () => this.render());
-      this.slaprfPollTimer = window.setInterval(() => {
-        if (this.isActive() && isSlapRFMode(this.store.benchmark.referenceMode) && !this.store.simulatorRunning) {
+      this.pollTimer = window.setInterval(() => {
+        if (!this.isActive() || document.hidden) return;
+        if (!this.store.simulatorRunning && isSlapRFMode(this.store.benchmark.referenceMode)) {
           void this.refreshSlapRFRefPool();
+        } else {
+          this.renderDetail();
         }
-      }, 2000);
+      }, 1000);
       this.onDispose(() => {
-        if (this.slaprfPollTimer !== null) {
-          window.clearInterval(this.slaprfPollTimer);
-          this.slaprfPollTimer = null;
+        if (this.pollTimer !== null) {
+          window.clearInterval(this.pollTimer);
+          this.pollTimer = null;
         }
       });
     }
 
     void this.refreshSlapRFRefPool();
     this.render();
-  }
-
-  public isBusy(): boolean {
-    return this.busy;
   }
 
   private isActive(): boolean {
@@ -115,7 +187,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     return "/v1/slaprf/usb";
   }
 
-  public async refreshSlapRFRefPool(): Promise<void> {
+  private async refreshSlapRFRefPool(): Promise<void> {
     if (!capabilitiesSnapshot().portable || this.store.simulatorRunning || !this.isActive()) return;
     const refMode = this.store.benchmark.referenceMode;
     if (!isSlapRFMode(refMode)) {
@@ -124,99 +196,139 @@ export class BenchmarkReferenceConnectionCard extends Component {
     }
     const prefix = this.slaprfPrefix(refMode);
     try {
-      const resp = await fetch(resolveBackendUrl(`${prefix}/connections?role=ref`), { cache: "no-store" });
+      const resp = await fetch(resolveBackendUrl(`${prefix}/ports?role=ref`), { cache: "no-store" });
       if (!resp.ok) return;
-      const data = (await resp.json()) as { slots?: SlapRFBackendSlot[]; pool?: { slots?: SlapRFBackendSlot[] } };
-      const slots = Array.isArray(data.slots)
-        ? data.slots
-        : Array.isArray(data.pool?.slots)
-          ? data.pool!.slots!
-          : [];
-      const nextSlot = slots.find((s) => s.connected || s.connecting) ?? null;
-      const changed = Boolean(nextSlot?.connected) !== Boolean(this.slaprfRefSlot?.connected);
-      this.slaprfRefSlot = nextSlot;
+      const data = (await resp.json()) as {
+        ports?: SlapRFBackendPort[];
+        pool?: { slots?: SlapRFBackendSlot[] };
+      };
+      this.slaprfPorts = Array.isArray(data.ports) ? data.ports : [];
+      const slots = Array.isArray(data.pool?.slots) ? data.pool!.slots! : [];
+      this.slaprfRefSlot = slots.find((s) => s.connected || s.connecting) ?? null;
+      if (!this.slaprfSelectedPort && this.slaprfPorts.length > 0) {
+        this.slaprfSelectedPort = this.slaprfPorts[0].name;
+      }
       this.render();
-      if (changed) this.onStateChanged?.();
     } catch {
-      // ignore transient poll errors
+      // ignore transient poll failures
     }
   }
 
-  public isPrimaryConnected(): boolean {
-    if (this.store.simulatorRunning) return this.store.benchmark.primaryOnline;
-    const mode = this.store.timingHardwareMode;
-    if (isLapRFMode(mode)) {
-      return sharedLapRFLink.snapshots(this.store, mode, false).some((s) => s.connected);
-    }
-    if (isRotorHazardMode(mode)) {
-      return sharedRHLink.snapshots(this.store, mode, false).some((s) => s.connected);
-    }
-    if (isFPVGateMode(mode)) {
-      return sharedFPVGateLink.snapshots(this.store, mode, false).some((s) => s.connected);
-    }
-    return usbPool.slots.some((c) => c.connected) || this.store.benchmark.primaryOnline;
-  }
-
-  public isReferenceConnected(): boolean {
+  private isReferenceConnected(mode: TimingHardwareMode): boolean {
     if (this.store.simulatorRunning) return this.store.benchmark.referenceOnline;
-    const mode = this.store.benchmark.referenceMode;
-    if (isLapRFMode(mode)) {
-      return sharedLapRFLink.refSnapshots(mode).some((s) => s.connected);
-    }
-    if (isRotorHazardMode(mode)) {
-      return sharedRHLink.refSnapshots(mode).some((s) => s.connected);
-    }
-    if (isFPVGateMode(mode)) {
-      return sharedFPVGateLink.refSnapshots(mode).some((s) => s.connected);
-    }
+    if (isLapRFMode(mode)) return sharedLapRFLink.refSnapshots(mode).some((s) => s.connected);
+    if (isRotorHazardMode(mode)) return sharedRHLink.refSnapshots(mode).some((s) => s.connected);
+    if (isFPVGateMode(mode)) return sharedFPVGateLink.refSnapshots(mode).some((s) => s.connected);
     return Boolean(this.slaprfRefSlot?.connected) || this.store.benchmark.referenceOnline;
   }
 
-  private primaryDetail(): string {
-    const mode = this.store.timingHardwareMode;
-    if (isLapRFMode(mode)) {
-      const c = sharedLapRFLink.snapshots(this.store, mode, false).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else if (isRotorHazardMode(mode)) {
-      const c = sharedRHLink.snapshots(this.store, mode, false).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else if (isFPVGateMode(mode)) {
-      const c = sharedFPVGateLink.snapshots(this.store, mode, false).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else {
-      const c = usbPool.slots.find((s) => s.connected);
-      if (c) {
-        const lbl = c.lastStatus?.label || "Hub";
-        return c.portName ? `${lbl} · ${c.portName}` : lbl;
+  private handleInput(e: Event): void {
+    const t = e.target as HTMLInputElement;
+    if (!t || !t.dataset.refField) return;
+    switch (t.dataset.refField) {
+      case "laprf-host":
+        this.laprfHost = t.value;
+        break;
+      case "laprf-port":
+        this.laprfPort = Number(t.value) || 5403;
+        break;
+      case "rh-host":
+        this.rhHost = t.value;
+        break;
+      case "rh-port":
+        this.rhPort = Number(t.value) || DEFAULT_RH_PORT;
+        break;
+      case "fpv-host":
+        this.fpvHost = t.value;
+        break;
+      case "fpv-port":
+        this.fpvPort = Number(t.value) || DEFAULT_FPVGATE_PORT;
+        break;
+      case "slaprf-net-host":
+        this.slaprfNetHost = t.value;
+        break;
+      case "slaprf-net-port":
+        this.slaprfNetPort = Number(t.value) || 5480;
+        break;
+    }
+  }
+
+  private handleChange(e: Event): void {
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-ref-field]");
+    if (!sel) return;
+    if (sel.dataset.refField === "mode") {
+      const next = normalizeTimingHardwareMode(sel.value);
+      if (next === this.store.benchmark.referenceMode) return;
+      this.errorMsg = "";
+      this.busy = true;
+      this.render();
+      void this.api
+        .updateBenchmarkConfig({ referenceMode: next })
+        .then(() => {
+          if (isSlapRFMode(next)) {
+            this.slaprfPorts = [];
+            this.slaprfSelectedPort = "";
+            this.slaprfRefSlot = null;
+            void this.refreshSlapRFRefPool();
+          }
+        })
+        .catch((err) => {
+          this.errorMsg = err instanceof Error ? err.message : String(err);
+        })
+        .finally(() => {
+          this.busy = false;
+          this.render();
+        });
+      return;
+    }
+    if (sel.dataset.refField === "slaprf-port") {
+      this.slaprfSelectedPort = sel.value;
+    }
+  }
+
+  private handleClick(e: Event): void {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-ref-action]");
+    if (!btn || this.busy) return;
+    const action = btn.dataset.refAction;
+
+    if (action === "pick-discovered") {
+      const host = btn.dataset.host || "";
+      const port = Number(btn.dataset.port) || 0;
+      const mode = this.store.benchmark.referenceMode;
+      if (isLapRFMode(mode) && host) {
+        this.laprfHost = host;
+        if (port > 0) this.laprfPort = port;
+        void this.runConnect();
+      } else if (isRotorHazardMode(mode) && host) {
+        this.rhHost = host;
+        if (port > 0) this.rhPort = port;
+        void this.runConnect();
+      } else if (isFPVGateMode(mode) && host) {
+        this.fpvHost = host;
+        if (port > 0) this.fpvPort = port;
+        void this.runConnect();
+      } else if (isSlapRFMode(mode) && host) {
+        this.slaprfNetHost = host;
+        if (port > 0) this.slaprfNetPort = port;
+        void this.runConnect();
       }
+      return;
     }
-    return "";
+
+    if (action === "connect") {
+      void this.runConnect();
+    } else if (action === "disconnect") {
+      void this.runDisconnect();
+    } else if (action === "discover") {
+      void this.runDiscover();
+    }
   }
 
-  private referenceDetail(): string {
+  private async runConnect(): Promise<void> {
     const mode = this.store.benchmark.referenceMode;
-    if (isLapRFMode(mode)) {
-      const c = sharedLapRFLink.refSnapshots(mode).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else if (isRotorHazardMode(mode)) {
-      const c = sharedRHLink.refSnapshots(mode).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else if (isFPVGateMode(mode)) {
-      const c = sharedFPVGateLink.refSnapshots(mode).find((s) => s.connected);
-      if (c) return `${c.label} · ${c.endpoint}`;
-    } else if (this.slaprfRefSlot?.connected) {
-      const lbl = this.slaprfRefSlot.lastStatus?.label || "Hub";
-      return this.slaprfRefSlot.portName ? `${lbl} · ${this.slaprfRefSlot.portName}` : lbl;
-    }
-    return "";
-  }
-
-  /** Connects the 2nd benchmark timer (Reference) via `?role=ref` from the unified single connection row. */
-  public async connectReference(mode: TimingHardwareMode, opts: BenchmarkConnectOpts = {}): Promise<void> {
     this.errorMsg = "";
     this.busy = true;
     this.render();
-    this.onStateChanged?.();
     try {
       if (mode === "laprf") {
         const resp = await fetch(resolveBackendUrl("/v1/laprf/connections?role=ref"), {
@@ -224,8 +336,8 @@ export class BenchmarkReferenceConnectionCard extends Component {
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
             transport: "ethernet",
-            host: (opts.host || "192.168.1.9").trim(),
-            port: opts.port && opts.port > 0 ? opts.port : 5403,
+            host: this.laprfHost.trim() || "192.168.1.9",
+            port: this.laprfPort > 0 ? this.laprfPort : 5403,
           }),
         });
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
@@ -250,10 +362,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
             transport: "websocket",
-            host: (opts.host || "192.168.1.101").trim(),
-            port: opts.port && opts.port > 0 ? opts.port : DEFAULT_RH_PORT,
-            adminUser: opts.adminUser ?? DEFAULT_RH_ADMIN_USER,
-            adminPass: opts.adminPass ?? DEFAULT_RH_ADMIN_PASS,
+            host: this.rhHost.trim() || "192.168.1.101",
+            port: this.rhPort > 0 ? this.rhPort : DEFAULT_RH_PORT,
+            adminUser: this.rhUser,
+            adminPass: this.rhPass,
           }),
         });
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
@@ -277,8 +389,8 @@ export class BenchmarkReferenceConnectionCard extends Component {
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
             transport: "http",
-            host: (opts.host || DEFAULT_FPVGATE_AP_HOST).trim(),
-            port: opts.port && opts.port > 0 ? opts.port : DEFAULT_FPVGATE_PORT,
+            host: this.fpvHost.trim() || DEFAULT_FPVGATE_AP_HOST,
+            port: this.fpvPort > 0 ? this.fpvPort : DEFAULT_FPVGATE_PORT,
           }),
         });
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
@@ -306,53 +418,45 @@ export class BenchmarkReferenceConnectionCard extends Component {
         if (!resp.ok || data.error) throw new Error(data.error || `FPVGate USB connect failed (HTTP ${resp.status})`);
         await sharedFPVGateLink.refreshStatus();
       } else if (mode === "slaprf_net" || mode === "slaprf_wifi") {
-        const target = `tcp://${(opts.host || "192.168.1.110").trim()}:${opts.port && opts.port > 0 ? opts.port : 5480}`;
+        const target = `tcp://${this.slaprfNetHost.trim() || "192.168.1.110"}:${this.slaprfNetPort || 5480}`;
         const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/connections?role=ref"), {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ slotIndex: 0, portName: target }),
         });
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
-        if (!resp.ok || data.error) throw new Error(data.error || `SlapRF Network connect failed (HTTP ${resp.status})`);
+        if (!resp.ok || data.error) throw new Error(data.error || `Connection failed (HTTP ${resp.status})`);
         await this.refreshSlapRFRefPool();
       } else {
-        const prefix = this.slaprfPrefix(mode);
-        const portsResp = await fetch(resolveBackendUrl(`${prefix}/ports?role=ref`), { cache: "no-store" });
-        const portsData = (await portsResp.json().catch(() => ({}))) as { ports?: Array<{ name?: string }> };
-        const usedPorts = new Set(
-          usbPool.slots.filter((s) => s.connected && s.portName).map((s) => s.portName!.toUpperCase())
-        );
-        const ports = Array.isArray(portsData.ports) ? portsData.ports : [];
-        const pick =
-          ports.find((p) => p.name && !usedPorts.has(p.name.toUpperCase())) ?? ports[0];
-        if (!pick?.name) {
+        await this.refreshSlapRFRefPool();
+        const portName = this.slaprfSelectedPort || this.slaprfPorts[0]?.name || "";
+        if (!portName) {
           throw new Error(
             mode === "slaprf_ble"
-              ? "No Bluetooth SlapRF Hub found nearby."
-              : "No available SlapRF USB serial port found."
+              ? "No Bluetooth SlapRF Hub advertised nearby. Click Refresh to scan."
+              : "No SlapRF USB serial port found."
           );
         }
+        const prefix = this.slaprfPrefix(mode);
         const resp = await fetch(resolveBackendUrl(`${prefix}/connections?role=ref`), {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ slotIndex: 0, portName: pick.name }),
+          body: JSON.stringify({ slotIndex: 0, portName }),
         });
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
-        if (!resp.ok || data.error) throw new Error(data.error || `SlapRF connect failed (HTTP ${resp.status})`);
+        if (!resp.ok || data.error) throw new Error(data.error || `Connection failed (HTTP ${resp.status})`);
         await this.refreshSlapRFRefPool();
       }
       await this.api.getBenchmark().catch(() => undefined);
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
-      throw err;
     } finally {
       this.busy = false;
       this.render();
-      this.onStateChanged?.();
     }
   }
 
-  private async disconnectReference(): Promise<void> {
+  private async runDisconnect(): Promise<void> {
     const mode = this.store.benchmark.referenceMode;
     this.errorMsg = "";
     this.busy = true;
@@ -385,157 +489,1156 @@ export class BenchmarkReferenceConnectionCard extends Component {
     } finally {
       this.busy = false;
       this.render();
-      this.onStateChanged?.();
     }
   }
 
-  private handleChange(e: Event): void {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>("input[data-bm-role-radio]");
-    if (!input || this.busy) return;
-    if (input.dataset.bmRoleRadio === "make-primary") {
-      this.busy = true;
-      this.render();
-      void this.api
-        .swapBenchmarkRoles()
-        .then(async () => {
-          await Promise.all([
-            sharedLapRFLink.refreshStatus(),
-            sharedRHLink.refreshStatus(),
-            sharedFPVGateLink.refreshStatus(),
-            this.refreshSlapRFRefPool(),
-          ]);
-        })
-        .catch((err) => {
-          this.errorMsg = err instanceof Error ? err.message : String(err);
-        })
-        .finally(() => {
-          this.busy = false;
-          this.render();
-          this.onStateChanged?.();
-        });
-    }
-  }
-
-  private handleClick(e: Event): void {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-ref-action]");
-    if (!btn) return;
-    const act = btn.dataset.refAction;
-    if (act === "open-benchmark-tab") {
-      try {
-        window.sessionStorage.setItem(PRACTICE_OPEN_TAB_SESSION_KEY, "benchmark");
-      } catch {
-        // ignore
+  private async runDiscover(): Promise<void> {
+    const mode = this.store.benchmark.referenceMode;
+    this.errorMsg = "";
+    this.scanning = true;
+    this.render();
+    try {
+      if (mode === "laprf") {
+        const res = await sharedLapRFLink.discover(this.store, this.api);
+        this.laprfDiscovered = res.devices ?? [];
+        if (this.laprfDiscovered.length > 0 && this.laprfDiscovered[0].host) {
+          this.laprfHost = this.laprfDiscovered[0].host;
+          this.laprfPort = this.laprfDiscovered[0].port || 5403;
+        }
+      } else if (mode === "rotorhazard") {
+        const res = await sharedRHLink.scanLan(this.store, this.api);
+        this.rhDiscovered = res.devices ?? [];
+        if (this.rhDiscovered.length > 0 && this.rhDiscovered[0].host) {
+          this.rhHost = this.rhDiscovered[0].host;
+          this.rhPort = this.rhDiscovered[0].port || DEFAULT_RH_PORT;
+        }
+      } else if (mode === "fpvgate") {
+        const res = await sharedFPVGateLink.scanLan(this.store, this.api);
+        this.fpvDiscovered = res.devices ?? [];
+        if (this.fpvDiscovered.length > 0 && this.fpvDiscovered[0].host) {
+          this.fpvHost = this.fpvDiscovered[0].host;
+          this.fpvPort = this.fpvDiscovered[0].port || DEFAULT_FPVGATE_PORT;
+        }
+      } else if (mode === "slaprf_net" || mode === "slaprf_wifi") {
+        const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/devices"), { cache: "no-store" });
+        const data = (await resp.json().catch(() => ({}))) as {
+          devices?: Array<{ host?: string; port?: number }>;
+        };
+        const devs = Array.isArray(data.devices) ? data.devices : [];
+        if (devs.length > 0 && devs[0].host) {
+          this.slaprfNetHost = devs[0].host;
+          this.slaprfNetPort = devs[0].port || 5480;
+        }
+      } else {
+        await this.refreshSlapRFRefPool();
       }
-      window.location.hash = "#/practice";
-      return;
-    }
-    if (this.busy) return;
-    if (act === "disconnect-primary") {
-      this.busy = true;
+    } catch (err) {
+      this.errorMsg = err instanceof Error ? err.message : String(err);
+    } finally {
+      this.scanning = false;
       this.render();
-      void this.onDisconnectPrimary().finally(() => {
-        this.busy = false;
-        this.render();
-        this.onStateChanged?.();
-      });
-    } else if (act === "disconnect-ref") {
-      void this.disconnectReference();
     }
   }
 
   public render(): void {
     if (!this.isActive()) {
       this.el.style.display = "none";
-      this.lastStructSig = "";
+      this.lastConnSig = "";
+      this.lastDetailSig = "";
       return;
     }
     this.el.style.display = "";
+    this.renderConnectionRow();
+    this.renderDetail();
+  }
 
-    const primConn = this.isPrimaryConnected();
-    const refConn = this.isReferenceConnected();
-    const count = (primConn ? 1 : 0) + (refConn ? 1 : 0);
-    const primMode = this.store.timingHardwareMode;
+  private renderConnectionRow(): void {
+    const connCard = this.slot("ref-conn-card");
+    if (isCustomSelectOpenWithin(connCard)) return;
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl && connCard.contains(activeEl) && activeEl.tagName === "INPUT") return;
+
+    const caps = capabilitiesSnapshot();
+    const omitDirectUsb = caps.portable && caps.nativeUsb === false && !this.store.simulatorRunning;
+    const canUseExternal = caps.portable || this.store.simulatorRunning;
     const refMode = this.store.benchmark.referenceMode;
-    const primSys = formatTimingHardwareModeLabel(primMode);
-    const refSys = formatTimingHardwareModeLabel(refMode);
-    const primDet = this.primaryDetail();
-    const refDet = this.referenceDetail();
+    const connected = this.isReferenceConnected(refMode);
+    const isLocked = connected && !this.store.simulatorRunning;
 
     const sig = JSON.stringify({
-      primConn,
-      refConn,
-      primSys,
-      refSys,
-      primDet,
-      refDet,
-      busy: this.busy,
-      err: this.errorMsg,
+      refMode,
+      connected,
       sim: this.store.simulatorRunning,
+      busy: this.busy,
+      scanning: this.scanning,
+      err: this.errorMsg,
+      laprfHost: this.laprfHost,
+      laprfPort: this.laprfPort,
+      laprfDisc: this.laprfDiscovered.length,
+      rhHost: this.rhHost,
+      rhPort: this.rhPort,
+      fpvHost: this.fpvHost,
+      fpvPort: this.fpvPort,
+      slaprfHost: this.slaprfNetHost,
+      slaprfPort: this.slaprfNetPort,
+      slaprfPorts: this.slaprfPorts.map((p) => p.name),
+      slaprfSel: this.slaprfSelectedPort,
+      omitDirectUsb,
+      canUseExternal,
     });
-    if (sig === this.lastStructSig) return;
-    this.lastStructSig = sig;
+    if (sig === this.lastConnSig) return;
+    this.lastConnSig = sig;
 
-    const hint =
-      count === 0
-        ? "Connect up to 2 timers using the connection bar above."
-        : count === 1
-          ? "1 of 2 timers connected. Use the connection bar above to connect a second timer for benchmarking."
-          : "2 of 2 benchmark timers connected. Choose which timer acts as Primary and which acts as Reference.";
+    const optionsHtml = ALL_MODES.filter((opt) => !(omitDirectUsb && opt.usbDirect))
+      .map(
+        (opt) =>
+          `<option value="${opt.value}" ${opt.value === refMode ? "selected" : ""} ${
+            !canUseExternal && opt.value !== "slaprf" ? "disabled" : ""
+          }>${esc(opt.label)}</option>`
+      )
+      .join("");
 
-    this.el.innerHTML = `
-      <div class="card card-flush bm-connected-card">
-        <div class="bm-connected-head">
-          <div class="bm-connected-head-left">
-            <strong>Benchmark timers (${count}/2)</strong>
-            <span class="note">${esc(hint)}</span>
-          </div>
-          <button type="button" class="btn btn-sm" data-ref-action="open-benchmark-tab">Open Benchmark</button>
+    let fieldsHtml = "";
+    let actionsHtml = "";
+    let discoveredHtml = "";
+
+    if (this.store.simulatorRunning) {
+      fieldsHtml = `<span class="note" style="font-size:12.5px;">Simulation streams synchronized Reference telemetry in ${esc(
+        formatTimingHardwareModeLabel(refMode)
+      )} scale automatically.</span>`;
+    } else if (refMode === "laprf") {
+      fieldsHtml = `
+        <div class="net-conn-field is-ip">
+          <input class="input mono net-conn-input" type="text" value="${esc(this.laprfHost)}" data-ref-field="laprf-host" placeholder="192.168.1.9" aria-label="Reference LapRF IP" ${isLocked || this.busy ? "disabled" : ""} />
         </div>
-        <div class="bm-connected-list">
-          <div class="bm-connected-row ${primConn ? "is-online" : ""}">
-            <label class="bm-role-radio-label" title="Primary timer drives official Practice laps and voice callouts">
-              <input type="radio" name="bm-primary-role" value="a" checked ${this.busy ? "disabled" : ""} />
-              <span class="net-benchmark-role-badge is-primary">Primary</span>
-            </label>
-            <div class="bm-connected-info">
-              <strong>${esc(primSys)}</strong>
-              ${primDet ? `<span class="note mono">${esc(primDet)}</span>` : ""}
-            </div>
-            <div class="bm-connected-actions">
-              <span class="net-benchmark-status-pill ${primConn ? "is-online" : "is-offline"}">
-                <span class="net-benchmark-status-dot"></span>${primConn ? "Online" : "Offline"}
-              </span>
-              ${
-                primConn && !this.store.simulatorRunning
-                  ? `<button type="button" class="btn btn-sm" data-ref-action="disconnect-primary" ${this.busy ? "disabled" : ""}>Disconnect</button>`
-                  : ""
-              }
+        <div class="net-conn-field is-port-num">
+          <input class="input mono net-conn-input" type="number" value="${this.laprfPort}" data-ref-field="laprf-port" aria-label="Reference LapRF port" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>`;
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+      if (!connected && this.laprfDiscovered.length > 0) {
+        discoveredHtml = this.laprfDiscovered
+          .map(
+            (d) =>
+              `<button type="button" class="btn btn-sm" data-ref-action="pick-discovered" data-host="${esc(d.host)}" data-port="${d.port || 5403}">${esc(d.label || "LapRF")} · ${esc(d.host)}:${d.port || 5403}</button>`
+          )
+          .join(" ");
+      }
+    } else if (refMode === "rotorhazard") {
+      fieldsHtml = `
+        <div class="net-conn-field is-ip">
+          <input class="input mono net-conn-input" type="text" value="${esc(this.rhHost)}" data-ref-field="rh-host" placeholder="192.168.1.101" aria-label="Reference RotorHazard IP" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>
+        <div class="net-conn-field is-port-num">
+          <input class="input mono net-conn-input" type="number" value="${this.rhPort}" data-ref-field="rh-port" aria-label="Reference RotorHazard port" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>`;
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+    } else if (refMode === "fpvgate") {
+      fieldsHtml = `
+        <div class="net-conn-field is-ip">
+          <input class="input mono net-conn-input" type="text" value="${esc(this.fpvHost)}" data-ref-field="fpv-host" placeholder="192.168.4.1" aria-label="Reference FPVGate IP" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>
+        <div class="net-conn-field is-port-num">
+          <input class="input mono net-conn-input" type="number" value="${this.fpvPort}" data-ref-field="fpv-port" aria-label="Reference FPVGate port" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>`;
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+    } else if (refMode === "slaprf_net" || refMode === "slaprf_wifi") {
+      fieldsHtml = `
+        <div class="net-conn-field is-ip">
+          <input class="input mono net-conn-input" type="text" value="${esc(this.slaprfNetHost)}" data-ref-field="slaprf-net-host" placeholder="192.168.1.110" aria-label="Reference SlapRF Network IP" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>
+        <div class="net-conn-field is-port-num">
+          <input class="input mono net-conn-input" type="number" value="${this.slaprfNetPort}" data-ref-field="slaprf-net-port" aria-label="Reference SlapRF Network port" ${isLocked || this.busy ? "disabled" : ""} />
+        </div>`;
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+    } else if (refMode === "slaprf" || refMode === "slaprf_ble") {
+      if (!connected && this.slaprfPorts.length > 0) {
+        const portOpts = this.slaprfPorts
+          .map(
+            (p) =>
+              `<option value="${esc(p.name)}" ${p.name === this.slaprfSelectedPort ? "selected" : ""}>${esc(
+                p.product ? `${p.name} · ${p.product}` : p.name
+              )}</option>`
+          )
+          .join("");
+        fieldsHtml = `
+          <div class="net-conn-field" style="min-width:210px;">
+            <select class="input net-conn-input" data-ref-field="slaprf-port" aria-label="Reference port">
+              ${portOpts}
+            </select>
+          </div>`;
+      }
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Refresh"}</span></button>`;
+    } else {
+      actionsHtml = connected
+        ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect USB</span></button>`
+        : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect USB"}</span></button>`;
+    }
+
+    const subbarParts: string[] = [];
+    if (discoveredHtml) {
+      subbarParts.push(`<div class="net-benchmark-ref-discovered">Discovered: ${discoveredHtml}</div>`);
+    }
+    if (this.errorMsg) {
+      subbarParts.push(`<div class="sim-error-note">${esc(this.errorMsg)}</div>`);
+    }
+
+    connCard.innerHTML = `
+      <div class="net-conn-main">
+        <div class="net-conn-fields">
+          <div class="net-conn-field is-mode">
+            <div class="net-conn-mode-select-host">
+              <select
+                name="benchmark-reference-hardware-mode"
+                data-ref-field="mode"
+                class="input net-conn-input net-timing-mode-select"
+                aria-label="Reference timing system"
+                ${isLocked ? 'disabled title="Disconnect Reference timer to switch timing system"' : ""}
+              >
+                ${optionsHtml}
+              </select>
             </div>
           </div>
-          <div class="bm-connected-row ${refConn ? "is-online" : ""}">
-            <label class="bm-role-radio-label" title="Select to make this timer the Primary timer">
-              <input type="radio" name="bm-primary-role" value="b" data-bm-role-radio="make-primary" ${
-                this.busy || (!primConn && !refConn) ? "disabled" : ""
-              } />
-              <span class="net-benchmark-role-badge is-reference">Reference</span>
-            </label>
-            <div class="bm-connected-info">
-              <strong>${esc(refSys)}</strong>
-              ${refDet ? `<span class="note mono">${esc(refDet)}</span>` : ""}
-            </div>
-            <div class="bm-connected-actions">
-              <span class="net-benchmark-status-pill ${refConn ? "is-online" : "is-offline"}">
-                <span class="net-benchmark-status-dot"></span>${refConn ? "Online" : "Offline"}
-              </span>
-              ${
-                refConn && !this.store.simulatorRunning
-                  ? `<button type="button" class="btn btn-sm" data-ref-action="disconnect-ref" ${this.busy ? "disabled" : ""}>Disconnect</button>`
-                  : ""
-              }
-            </div>
+          ${fieldsHtml ? `<div class="net-conn-mode-fields">${fieldsHtml}</div>` : ""}
+        </div>
+        <div class="net-conn-actions">
+          <div class="net-conn-action-group" style="display:flex;gap:8px;">
+            ${actionsHtml}
           </div>
         </div>
-        ${this.errorMsg ? `<div class="net-conn-subbar" style="display:block;"><div class="sim-error-note">${esc(this.errorMsg)}</div></div>` : ""}
-      </div>`;
+      </div>
+      ${subbarParts.length > 0 ? `<div class="net-conn-subbar" style="display:block;">${subbarParts.join("")}</div>` : ""}`;
+
+    scanCustomSelects(connCard);
+  }
+
+  private renderDetail(): void {
+    const host = this.slot("ref-timer-detail");
+    const intro = this.slot("ref-timer-intro");
+    const bm = this.store.benchmark;
+    const mode = bm.referenceMode;
+
+    // Update the Reference timer section intro to match the selected hardware type.
+    if (intro.dataset.introMode !== mode) {
+      intro.dataset.introMode = mode;
+      if (isLapRFMode(mode)) {
+        intro.innerHTML = `<h2>Reference LapRF timer</h2><p>Live 8-slot RSSI readings (300–3500 scale), gate arming state, clock sync, and measured supply voltage for the Reference LapRF 8-Way timer.</p>`;
+      } else if (mode === "rotorhazard_usb") {
+        intro.innerHTML = `<h2>Reference RotorHazard USB</h2><p>Live receiver node RSSI readings (0–255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for the Reference RotorHazard USB timer.</p>`;
+      } else if (isRotorHazardMode(mode)) {
+        intro.innerHTML = `<h2>Reference RotorHazard</h2><p>Live receiver node RSSI readings (0–255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and clock sync for the Reference RotorHazard device.</p>`;
+      } else if (mode === "fpvgate_usb") {
+        intro.innerHTML = `<h2>Reference FPVGate USB</h2><p>Live C5MK receiver node RSSI readings (0–255 scale), dual Enter/Exit hysteresis thresholds, gate arming state, and serial RTT for the Reference FPVGate USB timer.</p>`;
+      } else if (mode === "fpvgate_usbnet") {
+        intro.innerHTML = `<h2>Reference FPVGate USB Net</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0–255 scale), dual Enter/Exit hysteresis thresholds, timer arming state, and microsecond clock sync over S3 USB-C.</p>`;
+      } else if (isFPVGateMode(mode)) {
+        intro.innerHTML = `<h2>Reference FPVGate timer</h2><p>Live 10-bit C5 / RX5808 receiver RSSI readings (0–255 scale), dual Enter/Exit hysteresis thresholds, timer arming state, and microsecond clock sync over Wi-Fi or Ethernet.</p>`;
+      } else if (mode === "slaprf_ble") {
+        intro.innerHTML = `<h2>Reference timer</h2><p>Identity, Bluetooth LE + 2.4 GHz link stats, and live 5.8 GHz channel readings for the Reference SlapRF timer.</p>`;
+      } else {
+        intro.innerHTML = `<h2>Reference timer</h2><p>Identity, link telemetry, and live 5.8 GHz channel readings for the Reference SlapRF timer.</p>`;
+      }
+    }
+
+    const refFrames = this.store.historyFor(bm.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID);
+    const fallbackRssi = refFrames.length > 0 ? refFrames[refFrames.length - 1].rssi ?? [] : [];
+    const engineSamples = refFrames.length;
+
+    let html = "";
+    let sig = "";
+    if (isLapRFMode(mode)) {
+      const res = this.buildLapRFDetail(mode, fallbackRssi, engineSamples);
+      html = res.html;
+      sig = res.sig;
+    } else if (isRotorHazardMode(mode)) {
+      const res = this.buildRotorHazardDetail(mode, fallbackRssi, engineSamples);
+      html = res.html;
+      sig = res.sig;
+    } else if (isFPVGateMode(mode)) {
+      const res = this.buildFPVGateDetail(mode, fallbackRssi, engineSamples);
+      html = res.html;
+      sig = res.sig;
+    } else {
+      const res = this.buildSlapRFDetail(mode, fallbackRssi, engineSamples);
+      html = res.html;
+      sig = res.sig;
+    }
+
+    if (sig === this.lastDetailSig) return;
+    this.lastDetailSig = sig;
+    host.innerHTML = html;
+  }
+
+  private fmtEngineSamples(n: number): string {
+    const v = Math.max(0, Math.round(n));
+    const compact = v >= 1_000_000 ? `${(v / 1_000_000).toFixed(2)}M` : v >= 10_000 ? `${(v / 1_000).toFixed(1)}k` : String(v);
+    return `<span class="net-metric-pair"><span class="net-num-slot is-frames">${compact}</span> <span>samples</span></span>`;
+  }
+
+  private fmtLapRFRtcSync(connected: boolean, rtcSynced: boolean, rtcOffsetMs: number): string {
+    if (!connected) return "—";
+    if (!rtcSynced) return "Syncing…";
+    const abs = Math.abs(rtcOffsetMs);
+    const sign = rtcOffsetMs >= 0 ? "+" : "-";
+    if (abs < 1000) return `Synced (${sign}${Math.round(abs)} ms)`;
+    const totalSec = Math.round(abs / 1000);
+    if (totalSec < 60) return `Synced (${sign}${(abs / 1000).toFixed(1)}s)`;
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) return `Synced (${sign}${h}h ${m}m)`;
+    return `Synced (${sign}${m}m ${s}s)`;
+  }
+
+  private buildLapRFDetail(
+    mode: TimingHardwareMode,
+    fallbackRssi: number[],
+    engineSamples: number
+  ): { sig: string; html: string } {
+    const isUSBMode = mode === "laprf_usb";
+    const snaps = sharedLapRFLink.refSnapshots(mode).filter((s) => s.connected);
+    const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
+    const snap =
+      snaps[0] ??
+      (simOnline
+        ? {
+            timerId: BENCHMARK_REF_TIMER_ID,
+            label: "L1",
+            transport: "sim" as const,
+            endpoint: isUSBMode ? "sim-laprf-usb" : "sim-laprf:5403",
+            connected: true,
+            voltageMv: 12400,
+            gateArmed: true,
+            rtcSynced: true,
+            rtcOffsetMs: 0.4,
+            framesRx: engineSamples,
+            passingsRx: 0,
+            slotRssi: fallbackRssi,
+            slotFreqsMhz: this.store.pilots.slice(0, 8).map((p) => (p.enabled ? p.frequencyMhz : 0)),
+            slotThresholds: Array(8).fill(800),
+          }
+        : null);
+
+    const pctRssi = (val: number) => Math.max(0, Math.min(100, ((val - 300) / (3400 - 300)) * 100));
+
+    if (!snap) {
+      const sig = `laprf-empty|${mode}`;
+      const emptyBarsHtml = Array.from({ length: 8 }, (_, idx) => `
+        <div class="debug-net-inspector-bar-row net-node-bar-row is-muted">
+          <span class="net-node-bar-label">
+            <span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span>
+            <strong>Slot ${idx + 1}</strong> <span class="muted mono">—</span>
+          </span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:0%"></span>
+          </div>
+          <span class="net-node-bar-val">—</span>
+        </div>`).join("");
+
+      return {
+        sig,
+        html: `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div class="card card-flush" data-ref-detail-kind="laprf" data-empty-shell="1">
+              <div class="net-device-card-head">
+                <span class="debug-led-status">
+                  <span class="timer-color-dot is-off" title="Disconnected"></span>
+                  <span class="debug-head-note">
+                    <strong>—</strong> · <span class="mono">—</span>
+                  </span>
+                </span>
+                <div class="debug-connect-actions">
+                  <span class="badge">—</span>
+                </div>
+              </div>
+              <div class="debug-net-inspector-kpis net-device-card-kpis">
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Supply voltage</span>
+                  <strong class="debug-net-inspector-kpi-val mono">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Timer state</span>
+                  <strong class="debug-net-inspector-kpi-val">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                  <strong class="debug-net-inspector-kpi-val mono">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Engine received</span>
+                  <strong class="debug-net-inspector-kpi-val mono">—</strong>
+                </div>
+              </div>
+              <div class="net-device-card-body">
+                <div class="debug-subbox">
+                  <div class="debug-net-inspector-bars-wrap">
+                    <div class="debug-subbar">
+                      <span class="debug-chart-title">8-slot receiver RSSI (300–3500 scale)</span>
+                      <span class="note">Tick mark = slot crossing threshold</span>
+                    </div>
+                    <div class="debug-net-inspector-bars">${emptyBarsHtml}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`,
+      };
+    }
+
+    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
+    const voltText = snap.voltageMv > 0 ? `${(snap.voltageMv / 1000).toFixed(1)} V` : "—";
+    const gateText = snap.gateArmed ? "Armed" : "Standby";
+    const rtcText = this.fmtLapRFRtcSync(snap.connected, snap.rtcSynced, snap.rtcOffsetMs);
+    const engineRxHtml = this.fmtEngineSamples(Math.max(snap.framesRx || 0, engineSamples));
+
+    const sig = JSON.stringify({
+      k: "laprf",
+      mode,
+      id: snap.timerId,
+      lbl: snap.label,
+      ep: snap.endpoint,
+      v: voltText,
+      g: gateText,
+      rtc: rtcText,
+      rx: Math.max(snap.framesRx || 0, engineSamples),
+      freqs: snap.slotFreqsMhz ?? [],
+      rssi: rssi.slice(0, 8).map((v) => Math.round(v)),
+    });
+
+    const barsHtml = Array.from({ length: 8 }, (_, idx) => {
+      const freq = snap.slotFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      const active = freq > 0;
+      const val = rssi[idx] ?? 0;
+      const valid = Boolean(active && val > 0);
+      const widthPct = valid ? pctRssi(val) : 0;
+      const thresh = snap.slotThresholds?.[idx] || 800;
+      const threshPct = pctRssi(thresh);
+      const labelHtml = active
+        ? `<span class="debug-ch-inline" style="background:#94a3b8"></span><strong>Slot ${idx + 1}</strong> <span class="muted mono">${esc(formatHardwareFreq(freq))}</span>`
+        : `<span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span><strong>Slot ${idx + 1}</strong> <span class="muted">Disabled</span>`;
+
+      return `
+        <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
+          <span class="net-node-bar-label">${labelHtml}</span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            ${active ? `<span class="net-bar-thresh-tick is-laprf" title="Threshold ${Math.round(thresh)}" style="left:${threshPct.toFixed(1)}%"></span>` : ""}
+          </div>
+          <span class="net-node-bar-val ${valid ? "mono" : ""}">${!active ? "" : valid ? `${Math.round(val)}` : "—"}</span>
+        </div>`;
+    }).join("");
+
+    return {
+      sig,
+      html: `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card card-flush" data-ref-detail-kind="laprf">
+            <div class="net-device-card-head is-laprf-card-head">
+              <span class="debug-led-status net-device-head-title">
+                <span class="timer-color-dot is-live" style="--c:${esc(color)}" title="Connected"></span>
+                <span class="debug-head-note">
+                  <strong>${esc(snap.label)}</strong> · <span class="mono">${esc(snap.endpoint)}</span>
+                </span>
+              </span>
+              <div class="debug-connect-actions">
+                ${
+                  !this.store.simulatorRunning
+                    ? `<button class="btn net-conn-btn" type="button" data-ref-action="disconnect">
+                         ${icons.plugOff(14)}<span>Disconnect</span>
+                       </button>`
+                    : `<span class="badge badge-good">Simulated</span>`
+                }
+              </div>
+            </div>
+            <div class="debug-net-inspector-kpis net-device-card-kpis">
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Supply voltage</span>
+                <strong class="debug-net-inspector-kpi-val mono">${voltText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Timer state</span>
+                <strong class="debug-net-inspector-kpi-val">${gateText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                <strong class="debug-net-inspector-kpi-val mono">${rtcText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Engine received</span>
+                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+              </div>
+            </div>
+            <div class="net-device-card-body">
+              <div class="debug-subbox">
+                <div class="debug-net-inspector-bars-wrap">
+                  <div class="debug-subbar">
+                    <span class="debug-chart-title">8-slot receiver RSSI (300–3500 scale)</span>
+                    <span class="note">Tick mark = slot crossing threshold</span>
+                  </div>
+                  <div class="debug-net-inspector-bars">${barsHtml}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`,
+    };
+  }
+
+  private buildRotorHazardDetail(
+    mode: TimingHardwareMode,
+    fallbackRssi: number[],
+    engineSamples: number
+  ): { sig: string; html: string } {
+    const isUSBMode = mode === "rotorhazard_usb";
+    const snaps = sharedRHLink.refSnapshots(mode).filter((s) => s.connected);
+    const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
+    const snap =
+      snaps[0] ??
+      (simOnline
+        ? {
+            timerId: BENCHMARK_REF_TIMER_ID,
+            label: "R1",
+            transport: "sim" as const,
+            endpoint: isUSBMode ? "sim-rh-usb" : "sim-rh:5000",
+            connected: true,
+            authOk: true,
+            authKnown: true,
+            serverVersion: "4.2.0",
+            nodeCount: 8,
+            gateArmed: true,
+            clockSynced: true,
+            clockOffsetMs: 0.4,
+            heartbeatsRx: engineSamples,
+            passesRx: 0,
+            slotRssi: fallbackRssi,
+            crossingFlag: Array(8).fill(false),
+            nodeEnterLevels: Array(8).fill(95),
+            nodeExitLevels: Array(8).fill(70),
+            nodeFreqsMhz: this.store.pilots.slice(0, 8).map((p) => (p.enabled ? p.frequencyMhz : 0)),
+          }
+        : null);
+
+    const pctRssi = (val: number) => Math.max(0, Math.min(100, (val / 255) * 100));
+
+    if (!snap) {
+      const sig = `rh-empty|${mode}`;
+      const emptyBarsHtml = Array.from({ length: 8 }, (_, idx) => `
+        <div class="debug-net-inspector-bar-row net-node-bar-row is-muted">
+          <span class="net-node-bar-label">
+            <span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span>
+            <strong>Node ${idx + 1}</strong> <span class="muted mono">—</span>
+          </span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:0%"></span>
+          </div>
+          <span class="net-node-bar-val">—</span>
+        </div>`).join("");
+
+      return {
+        sig,
+        html: `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div class="card card-flush" data-ref-detail-kind="rotorhazard" data-empty-shell="1">
+              <div class="net-device-card-head">
+                <span class="debug-led-status">
+                  <span class="timer-color-dot is-off" title="Disconnected"></span>
+                  <span class="debug-head-note">
+                    <strong>—</strong> · <span class="mono">—</span>
+                  </span>
+                </span>
+                <div class="debug-connect-actions">
+                  <span class="badge">—</span>
+                </div>
+              </div>
+              <div class="debug-net-inspector-kpis net-device-card-kpis">
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">${isUSBMode ? "Serial link" : "Server &amp; Auth"}</span>
+                  <strong class="debug-net-inspector-kpi-val">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Timer state</span>
+                  <strong class="debug-net-inspector-kpi-val">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                  <strong class="debug-net-inspector-kpi-val mono">—</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Engine received</span>
+                  <strong class="debug-net-inspector-kpi-val mono">—</strong>
+                </div>
+              </div>
+              <div class="net-device-card-body">
+                <div class="debug-subbox">
+                  <div class="debug-net-inspector-bars-wrap">
+                    <div class="debug-subbar">
+                      <span class="debug-chart-title">8-node receiver RSSI (0–255 scale)</span>
+                      <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                    </div>
+                    <div class="debug-net-inspector-bars">${emptyBarsHtml}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`,
+      };
+    }
+
+    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
+    const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+    const serverText = isUSBMode
+      ? `${snap.baudRate ? `${snap.baudRate} baud` : "115200 baud"}${snap.apiLevel ? ` · API v${snap.apiLevel}` : ""}`
+      : `${snap.serverVersion ? `v${snap.serverVersion}` : "Connected"}${snap.authKnown ? (snap.authOk ? " · Admin" : " · Guest") : ""}`;
+    const gateText = snap.gateArmed ? "Armed" : "Standby";
+    const clkText = snap.clockSynced
+      ? `Synced (${Math.abs(snap.clockOffsetMs) < 0.5 ? "<1" : snap.clockOffsetMs.toFixed(1)} ms RTT)`
+      : "Syncing…";
+    const engineRxHtml = this.fmtEngineSamples(Math.max(snap.heartbeatsRx || 0, engineSamples));
+    const authBadge = isUSBMode
+      ? `<span class="badge badge-good">USB · ${nodeCount} nodes</span>`
+      : !snap.authKnown
+        ? `<span class="badge">Auth pending</span>`
+        : snap.authOk
+          ? `<span class="badge badge-good">Auth OK</span>`
+          : `<span class="badge badge-warn">Guest (Read-only)</span>`;
+
+    const sig = JSON.stringify({
+      k: "rh",
+      mode,
+      id: snap.timerId,
+      lbl: snap.label,
+      ep: snap.endpoint,
+      srv: serverText,
+      g: gateText,
+      clk: clkText,
+      rx: Math.max(snap.heartbeatsRx || 0, engineSamples),
+      rssi: rssi.slice(0, nodeCount).map((v) => Math.round(v)),
+    });
+
+    const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
+      const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      const active = freq > 0;
+      const val = rssi[idx] ?? 0;
+      const crossing = Boolean(snap.crossingFlag?.[idx]);
+      const valid = Boolean(active && val > 0);
+      const widthPct = valid ? pctRssi(val) : 0;
+      const enterLvl = snap.nodeEnterLevels?.[idx] || 95;
+      const exitLvl = snap.nodeExitLevels?.[idx] || 70;
+      const enterPct = pctRssi(enterLvl);
+      const exitPct = pctRssi(exitLvl);
+      const labelHtml = active
+        ? `<span class="debug-ch-inline" style="background:#94a3b8"></span><strong>Node ${idx + 1}</strong> <span class="muted mono">${esc(formatHardwareFreq(freq))}</span>`
+        : `<span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span><strong>Node ${idx + 1}</strong> <span class="muted">Disabled</span>`;
+      const isCross = Boolean(active && crossing);
+
+      return `
+        <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
+          <span class="net-node-bar-label">${labelHtml}</span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            ${
+              active
+                ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
+                   <span class="net-bar-thresh-tick is-rh-enter" title="Enter threshold ${Math.round(enterLvl)}" style="left:${enterPct.toFixed(1)}%"></span>
+                   <span class="net-node-crossing-tag mono" ${isCross ? "" : "hidden"}>${isCross ? "CROSSING" : ""}</span>`
+                : ""
+            }
+          </div>
+          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}">${!active ? "" : `${Math.round(val)}`}</span>
+        </div>`;
+    }).join("");
+
+    return {
+      sig,
+      html: `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card card-flush" data-ref-detail-kind="rotorhazard">
+            <div class="net-device-card-head">
+              <span class="debug-led-status net-device-head-title">
+                <span class="timer-color-dot is-live" style="--c:${esc(color)}" title="Connected"></span>
+                <span class="debug-head-note">
+                  <strong>${esc(snap.label)}</strong> · <span class="mono">${esc(snap.endpoint)}</span>
+                </span>
+              </span>
+              <div class="debug-connect-actions">
+                ${authBadge}
+                ${
+                  !this.store.simulatorRunning
+                    ? `<button class="btn net-conn-btn" type="button" data-ref-action="disconnect">
+                         ${icons.plugOff(14)}<span>Disconnect</span>
+                       </button>`
+                    : ""
+                }
+              </div>
+            </div>
+            <div class="debug-net-inspector-kpis net-device-card-kpis">
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">${isUSBMode ? "Serial link" : "Server &amp; Auth"}</span>
+                <strong class="debug-net-inspector-kpi-val">${esc(serverText)}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Timer state</span>
+                <strong class="debug-net-inspector-kpi-val">${gateText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                <strong class="debug-net-inspector-kpi-val mono">${clkText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Engine received</span>
+                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+              </div>
+            </div>
+            <div class="net-device-card-body">
+              <div class="debug-subbox">
+                <div class="debug-net-inspector-bars-wrap">
+                  <div class="debug-subbar">
+                    <span class="debug-chart-title">${nodeCount}-node receiver RSSI (0–255 scale)</span>
+                    <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                  </div>
+                  <div class="debug-net-inspector-bars">${barsHtml}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`,
+    };
+  }
+
+  private buildFPVGateDetail(
+    mode: TimingHardwareMode,
+    fallbackRssi: number[],
+    engineSamples: number
+  ): { sig: string; html: string } {
+    const snaps = sharedFPVGateLink.refSnapshots(mode).filter((s) => s.connected);
+    const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
+    const snap =
+      snaps[0] ??
+      (simOnline
+        ? {
+            timerId: BENCHMARK_REF_TIMER_ID,
+            label: "F1",
+            transport: "sim" as const,
+            endpoint: mode === "fpvgate_usb" ? "sim-fpvgate-usb" : "192.168.4.1:80",
+            connected: true,
+            firmwareVersion: "1.4.0",
+            board: "FPVGate S3",
+            radio: 2,
+            rawMax: 1023,
+            wsConnected: true,
+            sampleHz: 100,
+            nodeCount: 8,
+            gateArmed: true,
+            mirrorRace: false,
+            clockSynced: true,
+            clockSyncMs: 0.3,
+            heartbeatsRx: engineSamples,
+            passesRx: 0,
+            slotRssi: fallbackRssi,
+            crossingFlag: Array(8).fill(false),
+            nodeEnterLevels: Array(8).fill(120),
+            nodeExitLevels: Array(8).fill(92),
+            nodeFreqsMhz: this.store.pilots.slice(0, 8).map((p) => (p.enabled ? p.frequencyMhz : 0)),
+          }
+        : null);
+
+    const pctRssi = (val: number) => Math.max(0, Math.min(100, (val / 255) * 100));
+
+    if (!snap) {
+      const sig = `fpvgate-empty|${mode}`;
+      const emptyBarsHtml = Array.from({ length: 8 }, (_, idx) => `
+        <div class="debug-net-inspector-bar-row net-node-bar-row is-muted">
+          <span class="net-node-bar-label">
+            <span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span>
+            <strong>Node ${idx + 1}</strong> <span class="muted mono">-</span>
+          </span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:0%"></span>
+          </div>
+          <span class="net-node-bar-val">-</span>
+        </div>`).join("");
+
+      return {
+        sig,
+        html: `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div class="card card-flush" data-ref-detail-kind="fpvgate" data-empty-shell="1">
+              <div class="net-device-card-head">
+                <span class="debug-led-status">
+                  <span class="timer-color-dot is-off" title="Disconnected"></span>
+                  <span class="debug-head-note">
+                    <strong>-</strong> · <span class="mono">-</span>
+                  </span>
+                </span>
+                <div class="debug-connect-actions">
+                  <span class="badge">-</span>
+                </div>
+              </div>
+              <div class="debug-net-inspector-kpis net-device-card-kpis">
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Board &amp; Firmware</span>
+                  <strong class="debug-net-inspector-kpi-val">-</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Timer state</span>
+                  <strong class="debug-net-inspector-kpi-val">-</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                  <strong class="debug-net-inspector-kpi-val mono">-</strong>
+                </div>
+                <div class="debug-net-inspector-kpi">
+                  <span class="debug-net-inspector-kpi-label">Engine received</span>
+                  <strong class="debug-net-inspector-kpi-val mono">-</strong>
+                </div>
+              </div>
+              <div class="net-device-card-body">
+                <div class="debug-subbox">
+                  <div class="debug-net-inspector-bars-wrap">
+                    <div class="debug-subbar">
+                      <span class="debug-chart-title">8-node receiver RSSI (0-255 scale)</span>
+                      <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                    </div>
+                    <div class="debug-net-inspector-bars">${emptyBarsHtml}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`,
+      };
+    }
+
+    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
+    const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
+    const isC5 = (snap.rawMax ?? 0) >= 1023 || snap.radio === 2 || nodeCount > 1;
+    const rxBadge = isC5
+      ? `<span class="badge badge-good">10-bit C5 · ${nodeCount} nodes</span>`
+      : `<span class="badge">RX5808 · 1 node</span>`;
+    const wsBadge = snap.wsConnected
+      ? `<span class="badge badge-good">WS v1${snap.sampleHz ? ` · ${snap.sampleHz} Hz` : ""}</span>`
+      : "";
+    const fwClean = (snap.firmwareVersion ?? "").replace(/^v/i, "");
+    const boardText = `${snap.board || "FPVGate S3"}${fwClean ? ` · v${fwClean}` : ""}`;
+    const gateText = snap.gateArmed ? "Armed" : "Standby";
+    const clkText = snap.clockSynced
+      ? `Synced (±${snap.clockSyncMs < 0.5 ? "<0.5" : snap.clockSyncMs.toFixed(1)} ms)`
+      : "Syncing…";
+    const engineRxHtml = this.fmtEngineSamples(Math.max(snap.heartbeatsRx || 0, engineSamples));
+
+    const sig = JSON.stringify({
+      k: "fpvgate",
+      mode,
+      id: snap.timerId,
+      lbl: snap.label,
+      ep: snap.endpoint,
+      board: boardText,
+      g: gateText,
+      clk: clkText,
+      rx: Math.max(snap.heartbeatsRx || 0, engineSamples),
+      rssi: rssi.slice(0, nodeCount).map((v) => Math.round(v)),
+    });
+
+    const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
+      const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      const active = freq > 0;
+      const val = rssi[idx] ?? 0;
+      const crossing = Boolean(snap.crossingFlag?.[idx]);
+      const valid = Boolean(active && val > 0);
+      const widthPct = valid ? pctRssi(val) : 0;
+      const enterLvl = snap.nodeEnterLevels?.[idx] || 120;
+      const exitLvl = snap.nodeExitLevels?.[idx] || 92;
+      const enterPct = pctRssi(enterLvl);
+      const exitPct = pctRssi(exitLvl);
+      const labelHtml = active
+        ? `<span class="debug-ch-inline" style="background:#94a3b8"></span><strong>Node ${idx + 1}</strong> <span class="muted mono">${esc(formatHardwareFreq(freq))}</span>`
+        : `<span class="debug-ch-inline" style="background:transparent;box-shadow:inset 0 0 0 1.5px #64748b"></span><strong>Node ${idx + 1}</strong> <span class="muted">Disabled</span>`;
+      const isCross = Boolean(active && crossing);
+
+      return `
+        <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
+          <span class="net-node-bar-label">${labelHtml}</span>
+          <div class="debug-bar-track" style="position:relative">
+            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            ${
+              active
+                ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
+                   <span class="net-bar-thresh-tick is-rh-enter" title="Enter threshold ${Math.round(enterLvl)}" style="left:${enterPct.toFixed(1)}%"></span>
+                   <span class="net-node-crossing-tag mono" ${isCross ? "" : "hidden"}>${isCross ? "CROSSING" : ""}</span>`
+                : ""
+            }
+          </div>
+          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}">${!active ? "" : `${Math.round(val)}`}</span>
+        </div>`;
+    }).join("");
+
+    return {
+      sig,
+      html: `
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card card-flush" data-ref-detail-kind="fpvgate">
+            <div class="net-device-card-head">
+              <span class="debug-led-status net-device-head-title">
+                <span class="timer-color-dot is-live" style="--c:${esc(color)}" title="Connected"></span>
+                <span class="debug-head-note">
+                  <strong>${esc(snap.label)}</strong> · <span class="mono">${esc(snap.endpoint)}</span>
+                </span>
+              </span>
+              <div class="debug-connect-actions">
+                ${rxBadge}
+                ${wsBadge}
+                ${
+                  !this.store.simulatorRunning
+                    ? `<button class="btn net-conn-btn" type="button" data-ref-action="disconnect">
+                         ${icons.plugOff(14)}<span>Disconnect</span>
+                       </button>`
+                    : ""
+                }
+              </div>
+            </div>
+            <div class="debug-net-inspector-kpis net-device-card-kpis">
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Board &amp; Firmware</span>
+                <strong class="debug-net-inspector-kpi-val">${esc(boardText)}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Timer state</span>
+                <strong class="debug-net-inspector-kpi-val">${gateText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Clock sync</span>
+                <strong class="debug-net-inspector-kpi-val mono">${clkText}</strong>
+              </div>
+              <div class="debug-net-inspector-kpi">
+                <span class="debug-net-inspector-kpi-label">Engine received</span>
+                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+              </div>
+            </div>
+            <div class="net-device-card-body">
+              <div class="debug-subbox">
+                <div class="debug-net-inspector-bars-wrap">
+                  <div class="debug-subbar">
+                    <span class="debug-chart-title">${nodeCount}-node receiver RSSI (0-255 scale)</span>
+                    <span class="note">Yellow tick = Exit · Green tick = Enter</span>
+                  </div>
+                  <div class="debug-net-inspector-bars">${barsHtml}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`,
+    };
+  }
+
+  private buildSlapRFDetail(
+    mode: TimingHardwareMode,
+    fallbackRssi: number[],
+    engineSamples: number
+  ): { sig: string; html: string } {
+    const isBle = mode === "slaprf_ble";
+    const isWifi = mode === "slaprf_wifi";
+    const isNet = mode === "slaprf_net";
+    const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
+    const connected = Boolean(this.slaprfRefSlot?.connected) || simOnline;
+
+    if (!connected) {
+      const sig = `slaprf-empty|${mode}`;
+      return {
+        sig,
+        html: `
+          <div data-ref-detail-kind="slaprf" data-empty-shell="1">
+            <div class="debug-status-topbar">
+              <span class="debug-led-status">
+                <span class="status-dot"></span>
+                <span class="debug-head-note"><strong>${
+                  isBle ? "Bluetooth Hub" : isWifi ? "Wi-Fi Hub (2.4 GHz)" : isNet ? "PoE / Network Hub" : "Reference Hub"
+                }</strong> · ${
+                  isBle
+                    ? "No Bluetooth Hub connected"
+                    : isWifi
+                      ? "No Wi-Fi Hub connected"
+                      : isNet
+                        ? "No PoE / Network Hub connected"
+                        : "No Reference Hub connected"
+                }</span>
+              </span>
+              <div class="debug-connect-actions">
+                <span class="badge">${
+                  isBle ? "Bluetooth · Idle" : isWifi ? "Wi-Fi · Idle" : isNet ? "Ethernet · Idle" : "USB · Idle"
+                }</span>
+              </div>
+            </div>
+            <div class="debug-subbox">
+              <p class="note">${
+                isBle
+                  ? "No Reference SlapRF Bluetooth Hub is currently connected. Click Connect above to link wirelessly."
+                  : isWifi
+                    ? "No Reference SlapRF Wi-Fi Hub is currently connected. Enter its IP address or click Discover above."
+                    : isNet
+                      ? "No Reference SlapRF PoE / Network Hub is currently connected. Enter its IP address or click Discover above."
+                      : "No Reference SlapRF Hub is currently connected. Select a USB port above and click Connect."
+              }</p>
+            </div>
+          </div>`,
+      };
+    }
+
+    const st = this.slaprfRefSlot?.lastStatus;
+    const label = st?.label || "H1 (Ref)";
+    const fp = st?.fp || (simOnline ? "SIM-REF" : "—");
+    const fw = st?.fw || (simOnline ? "sim" : "—");
+    const mac = st?.mac || this.slaprfRefSlot?.portName || "—";
+    const ch = st?.ch ?? 1;
+    const frames = Math.max(st?.frames ?? 0, engineSamples);
+    const rate = st?.sweepHz ? (isBle ? st.sweepHz : st.sweepHz / 2) : 50;
+    const seqText = st?.sweeps ? `#${st.sweeps}` : frames > 0 ? `#${frames}` : "—";
+    const dbm = st?.dbm?.length ? st.dbm : fallbackRssi;
+    const transportBadge = isBle
+      ? "Bluetooth Connected"
+      : isWifi
+        ? "Wi-Fi Connected"
+        : isNet
+          ? "Ethernet Connected"
+          : "USB-C Connected";
+    const roleTag = isBle
+      ? "HUB · BLUETOOTH"
+      : isWifi
+        ? "HUB · WI-FI AP"
+        : isNet
+          ? "HUB · POE ETHERNET"
+          : "HUB · USB-C";
+    const sourceLabel = isBle
+      ? "Direct via Bluetooth"
+      : isWifi
+        ? "Direct via Wi-Fi"
+        : isNet
+          ? "Direct via PoE Ethernet"
+          : "Direct via USB-C";
+
+    const sig = JSON.stringify({
+      k: "slaprf",
+      mode,
+      label,
+      fp,
+      fw,
+      mac,
+      frames,
+      rate,
+      dbm: dbm.slice(0, 8).map((v) => Math.round(v)),
+    });
+
+    const pilots = this.store.pilots.slice(0, 8);
+    const pctDbm = (v: number) => Math.max(0, Math.min(100, ((v - DBM_MIN) / (DBM_MAX - DBM_MIN)) * 100));
+    const barsHtml = pilots
+      .map((p, idx) => {
+        const v = dbm[idx];
+        const valid = v !== undefined && Number.isFinite(v) && v < 0;
+        const pct = valid ? pctDbm(v) : 0;
+        return `
+          <div class="debug-net-inspector-bar-row net-node-bar-row ${p.enabled ? "" : "is-muted"}">
+            <span class="net-node-bar-label">
+              <span class="debug-ch-inline" style="background:${esc(p.color || "#a78bfa")}"></span>
+              <strong>${esc(p.callsign)}</strong> <span class="muted mono">${esc(formatHardwareFreq(p.frequencyMhz))}</span>
+            </span>
+            <div class="debug-bar-track" style="position:relative">
+              <span class="debug-bar-fill" style="width:${pct.toFixed(1)}%;background:${esc(p.color || "#a78bfa")}"></span>
+            </div>
+            <span class="net-node-bar-val ${valid ? "mono" : ""}">${valid ? `${Math.round(v)} dBm` : "—"}</span>
+          </div>`;
+      })
+      .join("");
+
+    return {
+      sig,
+      html: `
+        <div data-ref-detail-kind="slaprf">
+          <div class="debug-status-topbar is-net-timer-topbar">
+            <span class="debug-led-status">
+              <span class="status-dot is-up"></span>
+              <span class="debug-head-note"><strong>${esc(label)}</strong> · ${esc(formatTimingHardwareModeLabel(mode))} · Online</span>
+            </span>
+            <div class="debug-connect-actions">
+              <span class="badge badge-good mono">${rate.toFixed(1)} pkt/s</span>
+              <span class="badge mono">${frames} frames rx</span>
+              ${fp && fp !== "—" ? `<span class="badge mono net-top-fp-badge">${esc(fp)}</span>` : ""}
+            </div>
+          </div>
+
+          <div class="debug-net-inspector-kpis">
+            <div class="debug-net-inspector-kpi">
+              <span class="debug-net-inspector-kpi-label">Frames received by Hub</span>
+              <strong class="debug-net-inspector-kpi-val mono">${frames} <span class="note">(${rate.toFixed(1)} pkt/s)</span></strong>
+            </div>
+            <div class="debug-net-inspector-kpi">
+              <span class="debug-net-inspector-kpi-label">Transport</span>
+              <strong class="debug-net-inspector-kpi-val">${esc(sourceLabel)}</strong>
+            </div>
+            <div class="debug-net-inspector-kpi">
+              <span class="debug-net-inspector-kpi-label">Latest sweep seq #</span>
+              <strong class="debug-net-inspector-kpi-val mono">${esc(seqText)}</strong>
+            </div>
+            <div class="debug-net-inspector-kpi">
+              <span class="debug-net-inspector-kpi-label">Engine received</span>
+              <strong class="debug-net-inspector-kpi-val mono">${this.fmtEngineSamples(engineSamples)}</strong>
+            </div>
+          </div>
+
+          <div class="debug-timer-detail-grid">
+            <div class="debug-subbox">
+              <div class="debug-subbox-head">
+                <span class="debug-subbox-title is-active">${icons.wifi(14)}<span>Identity &amp; link</span></span>
+                <span class="badge badge-good">${transportBadge}</span>
+              </div>
+              <div class="debug-net-node-banner is-hub">
+                <div class="debug-net-node-main">
+                  <span class="debug-net-role-tag is-hub">${roleTag}</span>
+                  <strong class="debug-net-node-name">${esc(label)}</strong>
+                </div>
+                <span class="badge mono">${esc(fp)}</span>
+              </div>
+              <dl class="debug-kv-list">
+                <div class="debug-kv-row">
+                  <dt>Endpoint</dt>
+                  <dd><span class="mono">${esc(this.slaprfRefSlot?.portName || (isNet || isWifi ? `${this.slaprfNetHost}:${this.slaprfNetPort}` : "Reference link"))}</span></dd>
+                </div>
+                <div class="debug-kv-row">
+                  <dt>2.4 GHz link</dt>
+                  <dd>ESP-NOW (6 Mbps OFDM) <span class="note">· Ch ${ch}</span></dd>
+                </div>
+                <div class="debug-kv-row">
+                  <dt>Firmware &amp; MAC</dt>
+                  <dd><span class="mono">${esc(fw)}</span> <span class="note mono">· ${esc(mac)}</span></dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="debug-subbox">
+              <div class="debug-net-inspector-bars-wrap">
+                <div class="debug-subbar">
+                  <span class="debug-chart-title">5.8 GHz channels at ${esc(label)}</span>
+                  <span class="note">${esc(sourceLabel)}</span>
+                </div>
+                <div class="debug-net-inspector-bars">${barsHtml}</div>
+              </div>
+            </div>
+          </div>
+        </div>`,
+    };
   }
 }

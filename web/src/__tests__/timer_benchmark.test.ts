@@ -33,7 +33,7 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
     }
   });
 
-  it("shows Benchmark timers role selector, hides Topology in NetworkView, and switches Track detector row to DSP Primary/Reference selector", async () => {
+  it("splits NetworkView vertically into independent Primary and Reference sections with hardware-specific detail cards and hides Topology", async () => {
     const store = makeStore({ timingHardwareMode: "slaprf_net" });
     const { api } = makeMockApiClient(store);
     const root = mountHtml(`<div id="net"></div>`);
@@ -58,14 +58,37 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
       await settle();
 
       if (window.innerWidth > 960) {
-        // Network: single connection row + Benchmark timers Primary/Reference selector + hidden Topology.
-        expect(refHost.style.display).toBe("");
-        expect(refHost.textContent || "").toContain("Benchmark timers");
-        expect(refHost.textContent || "").toContain("Primary");
-        expect(refHost.textContent || "").toContain("Reference");
+        // Top half: Primary connection + Primary SlapRF timer (Topology hidden, Primary LapRF stays hidden).
+        const connIntro = root.querySelector<HTMLElement>('[data-slot="connection-intro"]')!;
+        expect(connIntro.textContent || "").toContain("Primary connection");
         expect(topoSec.hidden).toBe(true);
         expect(slaprfSec.style.display).toBe("contents");
-        expect(laprfSec.style.display).toBe("contents");
+        expect(laprfSec.style.display).toBe("none");
+
+        // Horizontal divider + Bottom half: Reference connection + Reference LapRF native detail card.
+        expect(refHost.style.display).toBe("");
+        expect(Boolean(refHost.querySelector("hr.bm-network-divider"))).toBe(true);
+        expect(refHost.textContent || "").toContain("Reference connection");
+        expect(refHost.textContent || "").toContain("Reference LapRF timer");
+        expect(refHost.querySelector(".btn-primary")).toBe(null);
+        expect(Boolean(refHost.querySelector('[data-ref-detail-kind="laprf"]'))).toBe(true);
+        expect(refHost.textContent || "").toContain("300–3500 scale");
+
+        // Switching Reference mode renders each hardware type's native detail card independently.
+        store.ingestBenchmark({
+          ...store.benchmark,
+          referenceMode: "slaprf_net",
+        });
+        await settle();
+        expect(Boolean(refHost.querySelector('[data-ref-detail-kind="slaprf"]'))).toBe(true);
+
+        store.ingestBenchmark({
+          ...store.benchmark,
+          referenceMode: "fpvgate",
+        });
+        await settle();
+        expect(Boolean(refHost.querySelector('[data-ref-detail-kind="fpvgate"]'))).toBe(true);
+        expect(refHost.textContent || "").toContain("0-255 scale");
 
         // Practice -> Track keeps normal TrackEditor and replaces Crossing Detector row with DSP Primary/Reference selector.
         const trackRoot = mountHtml(`<div id="bmtrack"></div>`);
