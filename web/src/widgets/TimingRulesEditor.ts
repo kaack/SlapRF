@@ -18,6 +18,7 @@ import {
   DEFAULT_RF_SENSITIVITY_PCT,
   FilterReason,
   formatRfSensitivityDeltaDb,
+  formatTimingHardwareModeLabel,
   GateRuleKey,
   GateRuleOverrides,
   isSlapRFMode,
@@ -99,16 +100,21 @@ const RULES_SCOPE_STORAGE_KEY = "slaprf.ui.rules_scope.v1";
  */
 export interface TimingRulesEditorOptions {
   readOnly?: () => boolean;
+  /** When true (Practice -> Track in desktop Timer Benchmark mode), uses the All timers / Primary / Reference selector. */
+  benchmarkMode?: boolean;
 }
 
 export class TimingRulesEditor extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
   private readonly isReadOnlyFn: () => boolean;
+  private readonly benchmarkMode: boolean;
   private readonly bodyEl: HTMLElement;
   private readonly mobileDrawerEl: HTMLElement;
   /** null = track-wide rules; otherwise the gate being edited. */
   private scope: number | null = null;
+  /** Active timer selection when benchmarkMode is enabled. */
+  private benchmarkScope: "all" | "primary" | "reference" = "all";
   private mobileDrawerOpen = false;
   private mobileDrawerClosing = false;
   private mobileDrawerCloseTimer: number | null = null;
@@ -124,6 +130,7 @@ export class TimingRulesEditor extends Component {
     this.store = store;
     this.api = api;
     this.isReadOnlyFn = opts.readOnly ?? (() => false);
+    this.benchmarkMode = Boolean(opts.benchmarkMode);
     el.innerHTML = `
       <div class="rules-editor-body" data-slot="body"></div>
       <div class="scope-tune-drawer is-track-rules-drawer is-mobile-closed" data-slot="mobile-tune-drawer"></div>`;
@@ -337,6 +344,17 @@ export class TimingRulesEditor extends Component {
         return;
       }
 
+      const bmScopeEl = target.closest<HTMLElement>("[data-bm-scope]");
+      if (bmScopeEl && this.isBenchmarkMode()) {
+        const next = bmScopeEl.dataset.bmScope;
+        if (next === "all" || next === "primary" || next === "reference") {
+          this.benchmarkScope = next;
+          this.scope = null;
+          this.render();
+        }
+        return;
+      }
+
       const scope = target.closest<HTMLElement>("[data-scope]");
       if (scope) {
         const nextScope = scope.dataset.scope === "all" ? null : Number(scope.dataset.scope);
@@ -454,7 +472,7 @@ export class TimingRulesEditor extends Component {
       const editing = active instanceof HTMLInputElement && this.el.contains(active);
       if (!editing) this.render();
     };
-    this.onDispose(store.subscribe(["rules", "config", "status", "practice", "race", "ml"], refreshIfIdle));
+    this.onDispose(store.subscribe(["rules", "config", "status", "practice", "race", "ml", "benchmark"], refreshIfIdle));
     const unsubPool = usbPool.onChange(refreshIfIdle);
     const unsubSlots = usbPool.slots.map((c) =>
       c.subscribe({
@@ -721,13 +739,26 @@ export class TimingRulesEditor extends Component {
     }
   }
 
+  private isBenchmarkMode(): boolean {
+    return Boolean(this.benchmarkMode && this.store.benchmark.enabled);
+  }
+
   private render(): void {
     const r = this.store.rules;
-    const gate = this.scope === null ? undefined : this.store.node(this.scope);
+    const isBm = this.isBenchmarkMode();
+    const gate = isBm || this.scope === null ? undefined : this.store.node(this.scope);
     const overrides = this.overridesOf(gate);
     const readOnly = this.isReadOnlyFn();
 
-    const hasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const primaryHasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const refHasSens = isSlapRFMode(this.store.benchmark.referenceMode);
+    const hasSens = isBm
+      ? this.benchmarkScope === "all"
+        ? primaryHasSens && refHasSens
+        : this.benchmarkScope === "reference"
+          ? refHasSens
+          : primaryHasSens
+      : primaryHasSens;
     const baseSensPct = resolveRfSensitivityPct(r.rfSensitivityPct);
     const globalBeepMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
     let globalOvrCount = globalBeepMode !== "off" ? 1 : 0;
@@ -737,59 +768,85 @@ export class TimingRulesEditor extends Component {
     }
 
     const showActive = !this.isMobileLayout || (this.mobileDrawerOpen && !this.mobileDrawerClosing);
-    const allFocus = showActive && this.scope === null;
-    const allDim = showActive && this.scope !== null;
+    const allFocus = showActive && (isBm ? this.benchmarkScope === "all" : this.scope === null);
+    const allDim = showActive && (isBm ? this.benchmarkScope !== "all" : this.scope !== null);
 
-    const scopes = [
-      `<button type="button" class="channel channel-all ${allFocus ? "is-focus" : ""} ${allDim ? "is-dim" : ""}" data-scope="all" title="Global rules for all timers">
-        <span class="dot channel-all-dot"></span>
-        <span class="channel-name">All timers</span>
-        ${globalOvrCount > 0 ? `<span class="channel-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>` : ""}
-      </button>`,
-      ...this.store.nodes.map((p) => {
-        const ovr = this.overridesOf(p);
-        const ovrBeepMode = gateOverrideBeepMode(ovr);
-        let n = ovrBeepMode !== undefined && ovrBeepMode !== globalBeepMode ? 1 : 0;
-        if (
-          hasSens &&
-          ovr.rfSensitivityPct !== undefined &&
-          Math.round(ovr.rfSensitivityPct) !== baseSensPct
-        ) {
-          n++;
-        }
-        for (const s of RULES) {
-          if (ovr[s.key] !== undefined && Math.abs(ovr[s.key]! - r[s.key]) > 1e-6) n++;
-        }
-        const assignedId = p.assignedTimerId ?? 0;
-        const tiedTimer = assignedId > 0 ? this.store.detectedTimers.find((d) => d.timerId === assignedId) : undefined;
-        const isOnline = assignedId > 0 ? isTrackTimerActive(this.store, tiedTimer, p) : false;
-        const canDismiss = !isOnline && !readOnly;
-        const label = gateLabel(this.store, p.gateId);
-        const on = showActive && this.scope === p.gateId;
-        const dim = showActive && this.scope !== p.gateId;
-        return `<button type="button" class="channel ${on ? "is-focus" : ""} ${dim ? "is-dim" : ""} ${canDismiss ? "has-dismiss" : ""}" data-scope="${p.gateId}"
-                  title="${n ? `${n} rule${n > 1 ? "s" : ""} overridden at this timer` : "Uses the global rules"}">
-                  <span class="dot" style="--c:${gateColor(this.store, p.gateId)}"></span>
-                  <span class="channel-name">${esc(label)}</span>
-                  ${n ? `<span class="channel-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>` : ""}
-                  ${
-                    canDismiss
-                      ? `<span
-                          role="button"
-                          tabindex="0"
-                          class="channel-dismiss-btn"
-                          data-dismiss-gate="${p.gateId}"
-                          data-dismiss-timer="${assignedId}"
-                          data-dismiss-fp="${esc(tiedTimer?.fingerprint || "")}"
-                          data-dismiss-label="${esc(label)}"
-                          title="Remove disconnected timer ${esc(label)}"
-                          aria-label="Remove disconnected timer ${esc(label)}"
-                        >${icons.close(13)}</span>`
-                      : ""
-                  }
-                </button>`;
-      }),
-    ].join("");
+    let scopes: string;
+    if (isBm) {
+      const bm = this.store.benchmark;
+      const primLabel = bm.primaryLabel || formatTimingHardwareModeLabel(this.store.timingHardwareMode);
+      const refLabel = bm.referenceLabel || formatTimingHardwareModeLabel(bm.referenceMode);
+      const primFocus = showActive && this.benchmarkScope === "primary";
+      const primDim = showActive && this.benchmarkScope !== "primary";
+      const refFocus = showActive && this.benchmarkScope === "reference";
+      const refDim = showActive && this.benchmarkScope !== "reference";
+      scopes = [
+        `<button type="button" class="channel channel-all ${allFocus ? "is-focus" : ""} ${allDim ? "is-dim" : ""}" data-bm-scope="all" title="Common settings shared by Primary and Reference timers">
+          <span class="dot channel-all-dot"></span>
+          <span class="channel-name">All timers</span>
+          ${globalOvrCount > 0 ? `<span class="channel-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>` : ""}
+        </button>`,
+        `<button type="button" class="channel ${primFocus ? "is-focus" : ""} ${primDim ? "is-dim" : ""}" data-bm-scope="primary" title="Primary timer settings (${esc(primLabel)})">
+          <span class="dot" style="--c:#38bdf8"></span>
+          <span class="channel-name">Primary · ${esc(primLabel)}</span>
+        </button>`,
+        `<button type="button" class="channel ${refFocus ? "is-focus" : ""} ${refDim ? "is-dim" : ""}" data-bm-scope="reference" title="Reference timer settings (${esc(refLabel)})">
+          <span class="dot" style="--c:#a78bfa"></span>
+          <span class="channel-name">Reference · ${esc(refLabel)}</span>
+        </button>`,
+      ].join("");
+    } else {
+      scopes = [
+        `<button type="button" class="channel channel-all ${allFocus ? "is-focus" : ""} ${allDim ? "is-dim" : ""}" data-scope="all" title="Global rules for all timers">
+          <span class="dot channel-all-dot"></span>
+          <span class="channel-name">All timers</span>
+          ${globalOvrCount > 0 ? `<span class="channel-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>` : ""}
+        </button>`,
+        ...this.store.nodes.map((p) => {
+          const ovr = this.overridesOf(p);
+          const ovrBeepMode = gateOverrideBeepMode(ovr);
+          let n = ovrBeepMode !== undefined && ovrBeepMode !== globalBeepMode ? 1 : 0;
+          if (
+            hasSens &&
+            ovr.rfSensitivityPct !== undefined &&
+            Math.round(ovr.rfSensitivityPct) !== baseSensPct
+          ) {
+            n++;
+          }
+          for (const s of RULES) {
+            if (ovr[s.key] !== undefined && Math.abs(ovr[s.key]! - r[s.key]) > 1e-6) n++;
+          }
+          const assignedId = p.assignedTimerId ?? 0;
+          const tiedTimer = assignedId > 0 ? this.store.detectedTimers.find((d) => d.timerId === assignedId) : undefined;
+          const isOnline = assignedId > 0 ? isTrackTimerActive(this.store, tiedTimer, p) : false;
+          const canDismiss = !isOnline && !readOnly;
+          const label = gateLabel(this.store, p.gateId);
+          const on = showActive && this.scope === p.gateId;
+          const dim = showActive && this.scope !== p.gateId;
+          return `<button type="button" class="channel ${on ? "is-focus" : ""} ${dim ? "is-dim" : ""} ${canDismiss ? "has-dismiss" : ""}" data-scope="${p.gateId}"
+                    title="${n ? `${n} rule${n > 1 ? "s" : ""} overridden at this timer` : "Uses the global rules"}">
+                    <span class="dot" style="--c:${gateColor(this.store, p.gateId)}"></span>
+                    <span class="channel-name">${esc(label)}</span>
+                    ${n ? `<span class="channel-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>` : ""}
+                    ${
+                      canDismiss
+                        ? `<span
+                            role="button"
+                            tabindex="0"
+                            class="channel-dismiss-btn"
+                            data-dismiss-gate="${p.gateId}"
+                            data-dismiss-timer="${assignedId}"
+                            data-dismiss-fp="${esc(tiedTimer?.fingerprint || "")}"
+                            data-dismiss-label="${esc(label)}"
+                            title="Remove disconnected timer ${esc(label)}"
+                            aria-label="Remove disconnected timer ${esc(label)}"
+                          >${icons.close(13)}</span>`
+                        : ""
+                    }
+                  </button>`;
+        }),
+      ].join("");
+    }
 
     const rows = RULES.map((spec) => {
       if (gate) return this.renderGateRow(spec, r, overrides);
@@ -859,13 +916,23 @@ export class TimingRulesEditor extends Component {
       ? this.renderGateBeepRow(gate, r, overrides)
       : this.renderGlobalBeepRow(r);
 
+    const bmFootText =
+      this.benchmarkScope === "all"
+        ? "Common settings shared by Primary and Reference timers."
+        : this.benchmarkScope === "reference"
+          ? `Settings for Reference (${esc(this.store.benchmark.referenceLabel || formatTimingHardwareModeLabel(this.store.benchmark.referenceMode))}).`
+          : `Settings for Primary (${esc(this.store.benchmark.primaryLabel || formatTimingHardwareModeLabel(this.store.timingHardwareMode))}).`;
+
     const foot = readOnly
       ? `<p class="note">Recorded timing rules for this closed race · reopen the race to modify rules.</p>`
-      : gate
-        ? `<p class="note">Edited rules apply only to ${esc(gateLabel(this.store, gate.gateId))}.</p>
-           <button class="btn btn-ghost btn-sm" type="button" data-action="clear">Restore defaults</button>`
-        : `<p class="note">Applies to new detections on this track.</p>
-           <button class="btn btn-ghost btn-sm" type="button" data-action="defaults">Restore defaults</button>`;
+      : isBm
+        ? `<p class="note">${bmFootText}</p>
+           <button class="btn btn-ghost btn-sm" type="button" data-action="defaults">Restore defaults</button>`
+        : gate
+          ? `<p class="note">Edited rules apply only to ${esc(gateLabel(this.store, gate.gateId))}.</p>
+             <button class="btn btn-ghost btn-sm" type="button" data-action="clear">Restore defaults</button>`
+          : `<p class="note">Applies to new detections on this track.</p>
+             <button class="btn btn-ghost btn-sm" type="button" data-action="defaults">Restore defaults</button>`;
 
     const nextBodyHtml = `
       <div class="rules-scope">
@@ -905,7 +972,16 @@ export class TimingRulesEditor extends Component {
     const readOnly = this.isReadOnlyFn();
     const disAttr = readOnly ? "disabled" : "";
 
-    const hasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const isBm = this.isBenchmarkMode();
+    const primaryHasSens = isSlapRFMode(this.store.timingHardwareMode);
+    const refHasSens = isSlapRFMode(this.store.benchmark.referenceMode);
+    const hasSens = isBm
+      ? this.benchmarkScope === "all"
+        ? primaryHasSens && refHasSens
+        : this.benchmarkScope === "reference"
+          ? refHasSens
+          : primaryHasSens
+      : primaryHasSens;
     const baseSensPct = resolveRfSensitivityPct(r.rfSensitivityPct);
     const effSensPct =
       !isGlobalScope && activeOverrides.rfSensitivityPct !== undefined

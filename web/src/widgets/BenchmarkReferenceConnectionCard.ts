@@ -111,9 +111,11 @@ export class BenchmarkReferenceConnectionCard extends Component {
   private slaprfSelectedPort = "";
   private slaprfRefSlot: SlapRFBackendSlot | null = null;
   private pollTimer: number | null = null;
+  private liveRafId = 0;
 
   private lastConnSig = "";
   private lastDetailSig = "";
+  private lastStructSig = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -150,6 +152,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     this.listen(el, "click", (e) => this.handleClick(e));
 
     this.onDispose(store.subscribe(["benchmark", "config", "status"], () => this.render()));
+    this.onDispose(store.subscribe(["telemetry"], () => this.scheduleLiveRefresh()));
     this.onDispose(sharedLapRFLink.subscribe(() => this.render()));
     this.onDispose(sharedRHLink.subscribe(() => this.render()));
     this.onDispose(sharedFPVGateLink.subscribe(() => this.render()));
@@ -169,6 +172,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
         if (this.pollTimer !== null) {
           window.clearInterval(this.pollTimer);
           this.pollTimer = null;
+        }
+        if (this.liveRafId) {
+          window.cancelAnimationFrame(this.liveRafId);
+          this.liveRafId = 0;
         }
       });
     }
@@ -726,6 +733,73 @@ export class BenchmarkReferenceConnectionCard extends Component {
     scanCustomSelects(connCard);
   }
 
+  private scheduleLiveRefresh(): void {
+    if (!this.isActive() || this.liveRafId) return;
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      this.renderDetail();
+      return;
+    }
+    this.liveRafId = window.requestAnimationFrame(() => {
+      this.liveRafId = 0;
+      if (this.isActive()) this.renderDetail();
+    });
+  }
+
+  private pickLiveRssi(liveRssi: number[], snapRssi: number[] | undefined, mode: TimingHardwareMode): number[] {
+    const hasLive = liveRssi.some((v) =>
+      Number.isFinite(v) && (isSlapRFMode(mode) ? v < 0 : v > 0)
+    );
+    if (hasLive) return liveRssi;
+    return snapRssi ?? [];
+  }
+
+  private patchLiveBars(
+    host: HTMLElement,
+    mode: TimingHardwareMode,
+    rssi: number[],
+    activeMask: boolean[],
+    engineRxHtml: string
+  ): boolean {
+    const firstFill = host.querySelector<HTMLElement>('[data-ref-bar-fill="0"]');
+    if (!firstFill) return false;
+
+    const rxEl = host.querySelector<HTMLElement>("[data-ref-engine-rx]");
+    if (rxEl && rxEl.innerHTML !== engineRxHtml) rxEl.innerHTML = engineRxHtml;
+
+    const isLap = isLapRFMode(mode);
+    const isSlap = isSlapRFMode(mode);
+    const pctFor = (v: number): number => {
+      if (isLap) return Math.max(0, Math.min(100, ((v - 300) / (3400 - 300)) * 100));
+      if (isSlap) return Math.max(0, Math.min(100, ((v - DBM_MIN) / (DBM_MAX - DBM_MIN)) * 100));
+      return Math.max(0, Math.min(100, (v / 255) * 100));
+    };
+
+    for (let idx = 0; idx < activeMask.length; idx++) {
+      const active = activeMask[idx];
+      const val = rssi[idx];
+      const valid = Boolean(
+        active && val !== undefined && Number.isFinite(val) && (isSlap ? val < 0 : val > 0)
+      );
+      const widthStr = `${(valid ? pctFor(val) : 0).toFixed(1)}%`;
+      const valStr = !active
+        ? ""
+        : valid
+          ? isSlap
+            ? `${Math.round(val)} dBm`
+            : `${Math.round(val)}`
+          : "—";
+
+      const fillEl = host.querySelector<HTMLElement>(`[data-ref-bar-fill="${idx}"]`);
+      if (fillEl && fillEl.style.width !== widthStr) fillEl.style.width = widthStr;
+      const valEl = host.querySelector<HTMLElement>(`[data-ref-bar-val="${idx}"]`);
+      if (valEl) {
+        if (valEl.textContent !== valStr) valEl.textContent = valStr;
+        valEl.classList.toggle("mono", valid);
+      }
+    }
+    return true;
+  }
+
   private renderDetail(): void {
     const host = this.slot("ref-timer-detail");
     const intro = this.slot("ref-timer-intro");
@@ -755,32 +829,36 @@ export class BenchmarkReferenceConnectionCard extends Component {
     }
 
     const refFrames = this.store.historyFor(bm.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID);
-    const fallbackRssi = refFrames.length > 0 ? refFrames[refFrames.length - 1].rssi ?? [] : [];
+    const liveRssi = refFrames.length > 0 ? refFrames[refFrames.length - 1].rssi ?? [] : [];
     const engineSamples = refFrames.length;
 
-    let html = "";
-    let sig = "";
+    let res: { sig: string; structSig?: string; rssi?: number[]; activeMask?: boolean[]; engineRxHtml?: string; html: string };
     if (isLapRFMode(mode)) {
-      const res = this.buildLapRFDetail(mode, fallbackRssi, engineSamples);
-      html = res.html;
-      sig = res.sig;
+      res = this.buildLapRFDetail(mode, liveRssi, engineSamples);
     } else if (isRotorHazardMode(mode)) {
-      const res = this.buildRotorHazardDetail(mode, fallbackRssi, engineSamples);
-      html = res.html;
-      sig = res.sig;
+      res = this.buildRotorHazardDetail(mode, liveRssi, engineSamples);
     } else if (isFPVGateMode(mode)) {
-      const res = this.buildFPVGateDetail(mode, fallbackRssi, engineSamples);
-      html = res.html;
-      sig = res.sig;
+      res = this.buildFPVGateDetail(mode, liveRssi, engineSamples);
     } else {
-      const res = this.buildSlapRFDetail(mode, fallbackRssi, engineSamples);
-      html = res.html;
-      sig = res.sig;
+      res = this.buildSlapRFDetail(mode, liveRssi, engineSamples);
     }
 
-    if (sig === this.lastDetailSig) return;
-    this.lastDetailSig = sig;
-    host.innerHTML = html;
+    if (
+      res.structSig &&
+      res.structSig === this.lastStructSig &&
+      res.rssi &&
+      res.activeMask &&
+      res.engineRxHtml !== undefined &&
+      this.patchLiveBars(host, mode, res.rssi, res.activeMask, res.engineRxHtml)
+    ) {
+      this.lastDetailSig = res.sig;
+      return;
+    }
+
+    if (res.sig === this.lastDetailSig) return;
+    this.lastDetailSig = res.sig;
+    this.lastStructSig = res.structSig ?? "";
+    host.innerHTML = res.html;
   }
 
   private fmtEngineSamples(n: number): string {
@@ -808,7 +886,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     mode: TimingHardwareMode,
     fallbackRssi: number[],
     engineSamples: number
-  ): { sig: string; html: string } {
+  ): { sig: string; structSig?: string; rssi?: number[]; activeMask?: boolean[]; engineRxHtml?: string; html: string } {
     const isUSBMode = mode === "laprf_usb";
     const snaps = sharedLapRFLink.refSnapshots(mode).filter((s) => s.connected);
     const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
@@ -899,14 +977,18 @@ export class BenchmarkReferenceConnectionCard extends Component {
       };
     }
 
-    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const rssi = this.pickLiveRssi(fallbackRssi, snap.slotRssi, mode);
     const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
     const voltText = snap.voltageMv > 0 ? `${(snap.voltageMv / 1000).toFixed(1)} V` : "—";
     const gateText = snap.gateArmed ? "Armed" : "Standby";
     const rtcText = this.fmtLapRFRtcSync(snap.connected, snap.rtcSynced, snap.rtcOffsetMs);
     const engineRxHtml = this.fmtEngineSamples(Math.max(snap.framesRx || 0, engineSamples));
+    const activeMask = Array.from({ length: 8 }, (_, idx) => {
+      const freq = snap.slotFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      return freq > 0;
+    });
 
-    const sig = JSON.stringify({
+    const structSig = JSON.stringify({
       k: "laprf",
       mode,
       id: snap.timerId,
@@ -915,10 +997,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
       v: voltText,
       g: gateText,
       rtc: rtcText,
-      rx: Math.max(snap.framesRx || 0, engineSamples),
       freqs: snap.slotFreqsMhz ?? [],
-      rssi: rssi.slice(0, 8).map((v) => Math.round(v)),
+      thresholds: snap.slotThresholds ?? [],
     });
+    const sig = `${structSig}|${Math.max(snap.framesRx || 0, engineSamples)}|${rssi.slice(0, 8).map((v) => Math.round(v)).join(",")}`;
 
     const barsHtml = Array.from({ length: 8 }, (_, idx) => {
       const freq = snap.slotFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
@@ -936,15 +1018,19 @@ export class BenchmarkReferenceConnectionCard extends Component {
         <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
           <span class="net-node-bar-label">${labelHtml}</span>
           <div class="debug-bar-track" style="position:relative">
-            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            <span class="debug-bar-fill" data-ref-bar-fill="${idx}" style="width:${widthPct.toFixed(1)}%"></span>
             ${active ? `<span class="net-bar-thresh-tick is-laprf" title="Threshold ${Math.round(thresh)}" style="left:${threshPct.toFixed(1)}%"></span>` : ""}
           </div>
-          <span class="net-node-bar-val ${valid ? "mono" : ""}">${!active ? "" : valid ? `${Math.round(val)}` : "—"}</span>
+          <span class="net-node-bar-val ${valid ? "mono" : ""}" data-ref-bar-val="${idx}">${!active ? "" : valid ? `${Math.round(val)}` : "—"}</span>
         </div>`;
     }).join("");
 
     return {
       sig,
+      structSig,
+      rssi,
+      activeMask,
+      engineRxHtml,
       html: `
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card card-flush" data-ref-detail-kind="laprf">
@@ -980,7 +1066,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
               </div>
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Engine received</span>
-                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+                <strong class="debug-net-inspector-kpi-val mono" data-ref-engine-rx>${engineRxHtml}</strong>
               </div>
             </div>
             <div class="net-device-card-body">
@@ -1003,7 +1089,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     mode: TimingHardwareMode,
     fallbackRssi: number[],
     engineSamples: number
-  ): { sig: string; html: string } {
+  ): { sig: string; structSig?: string; rssi?: number[]; activeMask?: boolean[]; engineRxHtml?: string; html: string } {
     const isUSBMode = mode === "rotorhazard_usb";
     const snaps = sharedRHLink.refSnapshots(mode).filter((s) => s.connected);
     const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
@@ -1099,7 +1185,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       };
     }
 
-    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const rssi = this.pickLiveRssi(fallbackRssi, snap.slotRssi, mode);
     const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
     const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
     const serverText = isUSBMode
@@ -1110,6 +1196,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
       ? `Synced (${Math.abs(snap.clockOffsetMs) < 0.5 ? "<1" : snap.clockOffsetMs.toFixed(1)} ms RTT)`
       : "Syncing…";
     const engineRxHtml = this.fmtEngineSamples(Math.max(snap.heartbeatsRx || 0, engineSamples));
+    const activeMask = Array.from({ length: nodeCount }, (_, idx) => {
+      const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      return freq > 0;
+    });
     const authBadge = isUSBMode
       ? `<span class="badge badge-good">USB · ${nodeCount} nodes</span>`
       : !snap.authKnown
@@ -1118,7 +1208,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
           ? `<span class="badge badge-good">Auth OK</span>`
           : `<span class="badge badge-warn">Guest (Read-only)</span>`;
 
-    const sig = JSON.stringify({
+    const structSig = JSON.stringify({
       k: "rh",
       mode,
       id: snap.timerId,
@@ -1127,9 +1217,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
       srv: serverText,
       g: gateText,
       clk: clkText,
-      rx: Math.max(snap.heartbeatsRx || 0, engineSamples),
-      rssi: rssi.slice(0, nodeCount).map((v) => Math.round(v)),
+      freqs: snap.nodeFreqsMhz ?? [],
+      cross: snap.crossingFlag ?? [],
     });
+    const sig = `${structSig}|${Math.max(snap.heartbeatsRx || 0, engineSamples)}|${rssi.slice(0, nodeCount).map((v) => Math.round(v)).join(",")}`;
 
     const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
       const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
@@ -1151,7 +1242,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
           <span class="net-node-bar-label">${labelHtml}</span>
           <div class="debug-bar-track" style="position:relative">
-            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            <span class="debug-bar-fill" data-ref-bar-fill="${idx}" style="width:${widthPct.toFixed(1)}%"></span>
             ${
               active
                 ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
@@ -1160,12 +1251,16 @@ export class BenchmarkReferenceConnectionCard extends Component {
                 : ""
             }
           </div>
-          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}">${!active ? "" : `${Math.round(val)}`}</span>
+          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}" data-ref-bar-val="${idx}">${!active ? "" : `${Math.round(val)}`}</span>
         </div>`;
     }).join("");
 
     return {
       sig,
+      structSig,
+      rssi,
+      activeMask,
+      engineRxHtml,
       html: `
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card card-flush" data-ref-detail-kind="rotorhazard">
@@ -1202,7 +1297,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
               </div>
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Engine received</span>
-                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+                <strong class="debug-net-inspector-kpi-val mono" data-ref-engine-rx>${engineRxHtml}</strong>
               </div>
             </div>
             <div class="net-device-card-body">
@@ -1225,7 +1320,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     mode: TimingHardwareMode,
     fallbackRssi: number[],
     engineSamples: number
-  ): { sig: string; html: string } {
+  ): { sig: string; structSig?: string; rssi?: number[]; activeMask?: boolean[]; engineRxHtml?: string; html: string } {
     const snaps = sharedFPVGateLink.refSnapshots(mode).filter((s) => s.connected);
     const simOnline = this.store.simulatorRunning && this.store.benchmark.referenceOnline;
     const snap =
@@ -1324,7 +1419,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       };
     }
 
-    const rssi = snap.slotRssi?.length ? snap.slotRssi : fallbackRssi;
+    const rssi = this.pickLiveRssi(fallbackRssi, snap.slotRssi, mode);
     const color = timerColor(this.store, snap.timerId || BENCHMARK_REF_TIMER_ID);
     const nodeCount = Math.max(1, Math.min(8, snap.nodeCount || 8));
     const isC5 = (snap.rawMax ?? 0) >= 1023 || snap.radio === 2 || nodeCount > 1;
@@ -1341,8 +1436,12 @@ export class BenchmarkReferenceConnectionCard extends Component {
       ? `Synced (±${snap.clockSyncMs < 0.5 ? "<0.5" : snap.clockSyncMs.toFixed(1)} ms)`
       : "Syncing…";
     const engineRxHtml = this.fmtEngineSamples(Math.max(snap.heartbeatsRx || 0, engineSamples));
+    const activeMask = Array.from({ length: nodeCount }, (_, idx) => {
+      const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
+      return freq > 0;
+    });
 
-    const sig = JSON.stringify({
+    const structSig = JSON.stringify({
       k: "fpvgate",
       mode,
       id: snap.timerId,
@@ -1351,9 +1450,10 @@ export class BenchmarkReferenceConnectionCard extends Component {
       board: boardText,
       g: gateText,
       clk: clkText,
-      rx: Math.max(snap.heartbeatsRx || 0, engineSamples),
-      rssi: rssi.slice(0, nodeCount).map((v) => Math.round(v)),
+      freqs: snap.nodeFreqsMhz ?? [],
+      cross: snap.crossingFlag ?? [],
     });
+    const sig = `${structSig}|${Math.max(snap.heartbeatsRx || 0, engineSamples)}|${rssi.slice(0, nodeCount).map((v) => Math.round(v)).join(",")}`;
 
     const barsHtml = Array.from({ length: nodeCount }, (_, idx) => {
       const freq = snap.nodeFreqsMhz?.[idx] ?? (this.store.pilots[idx]?.enabled ? this.store.pilots[idx].frequencyMhz : 0);
@@ -1375,7 +1475,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
         <div class="debug-net-inspector-bar-row net-node-bar-row ${active ? "" : "is-muted"}">
           <span class="net-node-bar-label">${labelHtml}</span>
           <div class="debug-bar-track" style="position:relative">
-            <span class="debug-bar-fill" style="width:${widthPct.toFixed(1)}%"></span>
+            <span class="debug-bar-fill" data-ref-bar-fill="${idx}" style="width:${widthPct.toFixed(1)}%"></span>
             ${
               active
                 ? `<span class="net-bar-thresh-tick is-rh-exit" title="Exit threshold ${Math.round(exitLvl)}" style="left:${exitPct.toFixed(1)}%"></span>
@@ -1384,12 +1484,16 @@ export class BenchmarkReferenceConnectionCard extends Component {
                 : ""
             }
           </div>
-          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}">${!active ? "" : `${Math.round(val)}`}</span>
+          <span class="net-node-bar-val ${active ? "mono" : ""} ${isCross ? "is-crossing" : ""}" data-ref-bar-val="${idx}">${!active ? "" : `${Math.round(val)}`}</span>
         </div>`;
     }).join("");
 
     return {
       sig,
+      structSig,
+      rssi,
+      activeMask,
+      engineRxHtml,
       html: `
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card card-flush" data-ref-detail-kind="fpvgate">
@@ -1427,7 +1531,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
               </div>
               <div class="debug-net-inspector-kpi">
                 <span class="debug-net-inspector-kpi-label">Engine received</span>
-                <strong class="debug-net-inspector-kpi-val mono">${engineRxHtml}</strong>
+                <strong class="debug-net-inspector-kpi-val mono" data-ref-engine-rx>${engineRxHtml}</strong>
               </div>
             </div>
             <div class="net-device-card-body">
@@ -1450,7 +1554,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     mode: TimingHardwareMode,
     fallbackRssi: number[],
     engineSamples: number
-  ): { sig: string; html: string } {
+  ): { sig: string; structSig?: string; rssi?: number[]; activeMask?: boolean[]; engineRxHtml?: string; html: string } {
     const isBle = mode === "slaprf_ble";
     const isWifi = mode === "slaprf_wifi";
     const isNet = mode === "slaprf_net";
@@ -1508,7 +1612,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     const frames = Math.max(st?.frames ?? 0, engineSamples);
     const rate = st?.sweepHz ? (isBle ? st.sweepHz : st.sweepHz / 2) : 50;
     const seqText = st?.sweeps ? `#${st.sweeps}` : frames > 0 ? `#${frames}` : "—";
-    const dbm = st?.dbm?.length ? st.dbm : fallbackRssi;
+    const dbm = this.pickLiveRssi(fallbackRssi, st?.dbm, mode);
     const transportBadge = isBle
       ? "Bluetooth Connected"
       : isWifi
@@ -1531,19 +1635,22 @@ export class BenchmarkReferenceConnectionCard extends Component {
           ? "Direct via PoE Ethernet"
           : "Direct via USB-C";
 
-    const sig = JSON.stringify({
+    const pilots = this.store.pilots.slice(0, 8);
+    const activeMask = pilots.map((p) => Boolean(p.enabled));
+    const engineRxHtml = this.fmtEngineSamples(engineSamples);
+
+    const structSig = JSON.stringify({
       k: "slaprf",
       mode,
       label,
       fp,
       fw,
       mac,
-      frames,
       rate,
-      dbm: dbm.slice(0, 8).map((v) => Math.round(v)),
+      pilots: pilots.map((p) => `${p.callsign}:${p.frequencyMhz}:${p.enabled ? 1 : 0}`),
     });
+    const sig = `${structSig}|${frames}|${dbm.slice(0, 8).map((v) => Math.round(v)).join(",")}`;
 
-    const pilots = this.store.pilots.slice(0, 8);
     const pctDbm = (v: number) => Math.max(0, Math.min(100, ((v - DBM_MIN) / (DBM_MAX - DBM_MIN)) * 100));
     const barsHtml = pilots
       .map((p, idx) => {
@@ -1557,15 +1664,19 @@ export class BenchmarkReferenceConnectionCard extends Component {
               <strong>${esc(p.callsign)}</strong> <span class="muted mono">${esc(formatHardwareFreq(p.frequencyMhz))}</span>
             </span>
             <div class="debug-bar-track" style="position:relative">
-              <span class="debug-bar-fill" style="width:${pct.toFixed(1)}%;background:${esc(p.color || "#a78bfa")}"></span>
+              <span class="debug-bar-fill" data-ref-bar-fill="${idx}" style="width:${pct.toFixed(1)}%;background:${esc(p.color || "#a78bfa")}"></span>
             </div>
-            <span class="net-node-bar-val ${valid ? "mono" : ""}">${valid ? `${Math.round(v)} dBm` : "—"}</span>
+            <span class="net-node-bar-val ${valid ? "mono" : ""}" data-ref-bar-val="${idx}">${valid ? `${Math.round(v)} dBm` : "—"}</span>
           </div>`;
       })
       .join("");
 
     return {
       sig,
+      structSig,
+      rssi: dbm,
+      activeMask,
+      engineRxHtml,
       html: `
         <div data-ref-detail-kind="slaprf">
           <div class="debug-status-topbar is-net-timer-topbar">
@@ -1595,7 +1706,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
             </div>
             <div class="debug-net-inspector-kpi">
               <span class="debug-net-inspector-kpi-label">Engine received</span>
-              <strong class="debug-net-inspector-kpi-val mono">${this.fmtEngineSamples(engineSamples)}</strong>
+              <strong class="debug-net-inspector-kpi-val mono" data-ref-engine-rx>${engineRxHtml}</strong>
             </div>
           </div>
 

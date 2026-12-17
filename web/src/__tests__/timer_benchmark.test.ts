@@ -90,22 +90,37 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(Boolean(refHost.querySelector('[data-ref-detail-kind="fpvgate"]'))).toBe(true);
         expect(refHost.textContent || "").toContain("0-255 scale");
 
-        // Practice -> Track keeps normal TrackEditor and replaces Crossing Detector row with DSP Primary/Reference selector.
+        // Practice -> Track hides TrackEditor and CrossingDetectorCard (fixed single-timer DSP)
+        // and uses TimingRulesEditor's All timers / Primary / Reference selector showing only common settings under All timers.
+        store.ingestBenchmark({
+          ...store.benchmark,
+          primaryMode: "slaprf_net",
+          referenceMode: "laprf",
+        });
+        await settle();
         const trackRoot = mountHtml(`<div id="bmtrack"></div>`);
         const trackWs = new ScopedTrackWorkspace(trackRoot.querySelector("#bmtrack")!, store, api, {
           contextLabel: "practice",
         });
         try {
-          expect(trackRoot.textContent || "").toContain("DSP");
-          const refSelBtn = trackRoot.querySelector<HTMLButtonElement>('[data-bm-select-role="reference"]')!;
-          expect(Boolean(refSelBtn)).toBe(true);
-          refSelBtn.click();
+          expect(trackRoot.querySelector<HTMLElement>('[data-slot="track"]')!.style.display).toBe("none");
+          expect(trackRoot.querySelector<HTMLElement>('[data-slot="detector"]')!.style.display).toBe("none");
+          // All timers (SlapRF + LapRF): RF sensitivity is not common, so hidden.
+          expect(trackRoot.querySelector('[data-tune-card="rfSensitivityPct"]')).toBe(null);
+
+          // Primary (SlapRF): RF sensitivity is shown.
+          const primBtn = trackRoot.querySelector<HTMLButtonElement>('[data-bm-scope="primary"]')!;
+          expect(Boolean(primBtn)).toBe(true);
+          primBtn.click();
           await settle();
-          expect(
-            trackRoot
-              .querySelector<HTMLButtonElement>('[data-bm-select-role="reference"]')!
-              .getAttribute("aria-selected")
-          ).toBe("true");
+          expect(Boolean(trackRoot.querySelector('[data-tune-card="rfSensitivityPct"]'))).toBe(true);
+
+          // Reference (LapRF): RF sensitivity is hidden.
+          const refBtn = trackRoot.querySelector<HTMLButtonElement>('[data-bm-scope="reference"]')!;
+          expect(Boolean(refBtn)).toBe(true);
+          refBtn.click();
+          await settle();
+          expect(trackRoot.querySelector('[data-tune-card="rfSensitivityPct"]')).toBe(null);
         } finally {
           trackWs.destroy();
         }

@@ -1,9 +1,6 @@
 import { Component } from "../core/component";
-import { esc } from "../core/format";
-import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import { AppStore } from "../state/store";
-import { formatTimingHardwareModeLabel } from "../types/models";
 import { CrossingDetectorCard } from "./CrossingDetectorCard";
 import { isDesktopBenchmarkSupported } from "./TimerBenchmarkSettingsCard";
 import { TimingRulesEditor } from "./TimingRulesEditor";
@@ -19,20 +16,17 @@ export interface ScopedTrackWorkspaceOptions {
  * `PracticeView` (`Track` tab) and `RacesView` (`Track` tab).
  *
  * When desktop Timer Benchmark mode is enabled in Practice, keeps the standard `TrackEditor`
- * and swaps the Crossing Detector row to a DSP-only `Primary | Reference` selector so each
- * timer's hardware-specific timing settings can be edited independently below.
+ * and hides the Crossing Detector row (Benchmark always uses DSP), while `TimingRulesEditor`
+ * uses its existing All timers / individual timer selector for All timers, Primary, and Reference.
  */
 export class ScopedTrackWorkspace extends Component {
   private readonly scopedStore: AppStore;
-  private readonly refStore: AppStore;
   private readonly scopedApi: ApiClient;
   private readonly opts: ScopedTrackWorkspaceOptions;
 
   private activeMode: "normal" | "benchmark" | null = null;
-  private selectedRole: "primary" | "reference" = "primary";
   private detectorCard: CrossingDetectorCard | null = null;
   private rulesEditor: TimingRulesEditor | null = null;
-  private lastBenchmarkSelSig = "";
 
   constructor(
     el: HTMLElement,
@@ -42,7 +36,6 @@ export class ScopedTrackWorkspace extends Component {
   ) {
     super(el);
     this.scopedStore = scopedStore;
-    this.refStore = scopedStore.forBenchmarkReference();
     this.scopedApi = scopedApi;
     this.opts = opts;
 
@@ -55,16 +48,6 @@ export class ScopedTrackWorkspace extends Component {
 
     this.adopt(new TrackEditor(this.slot("track"), scopedStore, scopedApi, { readOnly: opts.readOnly }));
 
-    this.listen(this.slot("detector"), "click", (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-bm-select-role]");
-      if (!btn || this.activeMode !== "benchmark") return;
-      const next = btn.dataset.bmSelectRole === "reference" ? "reference" : "primary";
-      if (next === this.selectedRole) return;
-      this.selectedRole = next;
-      this.mountRulesEditor();
-      this.renderBenchmarkSelector();
-    });
-
     this.onDispose(() => {
       this.detectorCard?.destroy();
       this.detectorCard = null;
@@ -74,9 +57,6 @@ export class ScopedTrackWorkspace extends Component {
     this.onDispose(
       scopedStore.subscribe(["benchmark", "config", "status"], () => {
         this.syncMode();
-        if (this.activeMode === "benchmark") {
-          this.renderBenchmarkSelector();
-        }
       })
     );
     if (typeof window !== "undefined") {
@@ -98,67 +78,29 @@ export class ScopedTrackWorkspace extends Component {
     this.rulesEditor = null;
     const host = this.slot("rules");
     host.innerHTML = "";
-    const targetStore =
-      this.activeMode === "benchmark" && this.selectedRole === "reference"
-        ? this.refStore
-        : this.scopedStore;
-    this.rulesEditor = new TimingRulesEditor(host, targetStore, this.scopedApi, {
+    this.rulesEditor = new TimingRulesEditor(host, this.scopedStore, this.scopedApi, {
       readOnly: this.opts.readOnly,
+      benchmarkMode: this.activeMode === "benchmark",
     });
-  }
-
-  private renderBenchmarkSelector(): void {
-    const bm = this.scopedStore.benchmark;
-    const primLabel = bm.primaryLabel || formatTimingHardwareModeLabel(this.scopedStore.timingHardwareMode);
-    const refLabel = bm.referenceLabel || formatTimingHardwareModeLabel(bm.referenceMode);
-    const sig = `${this.selectedRole}|${primLabel}|${refLabel}`;
-    if (sig === this.lastBenchmarkSelSig) return;
-    this.lastBenchmarkSelSig = sig;
-
-    this.slot("detector").innerHTML = `
-      <div class="bm-detector-bar">
-        <div class="bm-detector-info">
-          <div class="bm-detector-title">
-            ${icons.sliders(15)}
-            <strong>Timer settings</strong>
-            <span class="bm-dsp-pill">DSP</span>
-          </div>
-          <div class="note">Crossing detection uses DSP in Benchmark mode. Select Primary or Reference to edit each timer's settings below.</div>
-        </div>
-        <div class="bm-role-seg" role="tablist" aria-label="Select timer to configure">
-          <button
-            type="button"
-            role="tab"
-            aria-selected="${this.selectedRole === "primary"}"
-            class="bm-role-seg-btn ${this.selectedRole === "primary" ? "is-active" : ""}"
-            data-bm-select-role="primary"
-          >Primary · ${esc(primLabel)}</button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected="${this.selectedRole === "reference"}"
-            class="bm-role-seg-btn ${this.selectedRole === "reference" ? "is-active" : ""}"
-            data-bm-select-role="reference"
-          >Reference · ${esc(refLabel)}</button>
-        </div>
-      </div>`;
   }
 
   private syncMode(): void {
     const nextMode: "normal" | "benchmark" = this.wantsBenchmarkMode() ? "benchmark" : "normal";
     if (nextMode === this.activeMode) return;
     this.activeMode = nextMode;
-    this.lastBenchmarkSelSig = "";
 
     this.detectorCard?.destroy();
     this.detectorCard = null;
+    const trackHost = this.slot("track");
     const detHost = this.slot("detector");
     detHost.innerHTML = "";
 
     if (nextMode === "benchmark") {
-      this.renderBenchmarkSelector();
+      trackHost.style.display = "none";
+      detHost.style.display = "none";
     } else {
-      this.selectedRole = "primary";
+      trackHost.style.display = "";
+      detHost.style.display = "";
       this.detectorCard = new CrossingDetectorCard(detHost, this.scopedStore, this.scopedApi, {
         readOnly: this.opts.readOnly,
       });
