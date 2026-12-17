@@ -1670,10 +1670,12 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(s3Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("S3-ETH Board");
       expect(s3Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(s3Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
-      expect(s3Card.querySelectorAll(".flasher-pic-wire").length).toBe(3);
+      expect(s3Card.querySelectorAll(".flasher-pic-wire").length).toBe(4);
       expect(p4Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4-POE-ETH Board");
       expect(p4Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
       expect(p4Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
+      expect(p4Card.querySelectorAll(".flasher-pic-usb-plug").length).toBe(2);
+      expect(p4Card.querySelectorAll(".flasher-pic-usb-cord-jacket").length).toBe(1);
 
       // Selecting S3-ETH Board configures Waveshare ESP32-S3-ETH UART PoE Bridge in Step 3 & Step 4.
       s3Card.click();
@@ -1691,6 +1693,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain("Configure P4-POE-ETH Board");
       expect(root.textContent || "").toContain("Waveshare ESP32-P4-WIFI6-POE-ETH");
+      expect(root.textContent || "").not.toContain(`· SlapRF ${LATEST_FIRMWARE_VERSION}`);
+      const boardRow = root.querySelector<HTMLElement>("#tf-poe-sel .flasher-board-row")!;
+      const boardField = boardRow.closest<HTMLElement>(".flasher-field")!;
+      expect(boardRow.getBoundingClientRect().right).toBeLessThanOrEqual(boardField.getBoundingClientRect().right + 1);
       expect(flasher.selectedImageName).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain(FIRMWARE_POE_BRIDGE_IMAGE_NAME);

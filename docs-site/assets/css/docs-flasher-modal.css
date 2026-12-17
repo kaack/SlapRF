@@ -500,6 +500,36 @@
   fill: #1e293b;
 }
 
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-wire {
+  stroke: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-wire-pad {
+  fill: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-usb-cord-jacket {
+  stroke: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-usb-cord-core {
+  stroke: #cbd5e1;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-usb-plug {
+  fill: #cbd5e1;
+  stroke: #475569;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-usb-plug-grip {
+  stroke: #64748b;
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-pic-usb-boot {
+  fill: #94a3b8;
+  stroke: #64748b;
+}
+
 .df-modal-body .flasher-pictorial-desc {
   font-size: 12.5px;
   line-height: 1.5;

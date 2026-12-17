@@ -3450,7 +3450,7 @@ export class TimerFlasher extends Component {
           <text x="${cx}" y="${cy + 3.2}" text-anchor="middle" class="flasher-pic-subchip-title is-companion">C5</text>`;
   }
 
-  /** Pictorial for the S3 Board device card: main S3 Ethernet board wired over 3.3V UART to a separate grayed-out C5 board. */
+  /** Pictorial for the S3-ETH Board device card: main S3-ETH board wired with 4 leads (5V, GND, TX, RX) to a separate grayed-out C5 board. */
   private renderPictorialDeviceS3Board(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -3464,60 +3464,73 @@ export class TimerFlasher extends Component {
           <line x1="-43" y1="-5.5" x2="-24" y2="-5.5" class="flasher-pic-pcb-trace" />
           <line x1="-43" y1="0" x2="-24" y2="0" class="flasher-pic-pcb-trace" />
           <line x1="-43" y1="5.5" x2="-24" y2="5.5" class="flasher-pic-pcb-trace" />
-          <line x1="24" y1="-8" x2="42" y2="-8" class="flasher-pic-pcb-trace" />
-          <line x1="24" y1="0" x2="42" y2="0" class="flasher-pic-pcb-trace" />
-          <line x1="24" y1="8" x2="42" y2="8" class="flasher-pic-pcb-trace" />
-          <circle cx="43" cy="-8" r="1.8" class="flasher-pic-wire-pad" />
-          <circle cx="43" cy="0" r="1.8" class="flasher-pic-wire-pad" />
-          <circle cx="43" cy="8" r="1.8" class="flasher-pic-wire-pad" />
+          <line x1="24" y1="-11" x2="42" y2="-11.5" class="flasher-pic-pcb-trace" />
+          <line x1="24" y1="-5.5" x2="42" y2="-3.8" class="flasher-pic-pcb-trace" />
+          <line x1="24" y1="5.5" x2="42" y2="3.8" class="flasher-pic-pcb-trace" />
+          <line x1="24" y1="11" x2="42" y2="11.5" class="flasher-pic-pcb-trace" />
+          <circle cx="43" cy="-11.5" r="1.65" class="flasher-pic-wire-pad" />
+          <circle cx="43" cy="-3.8" r="1.65" class="flasher-pic-wire-pad" />
+          <circle cx="43" cy="3.8" r="1.65" class="flasher-pic-wire-pad" />
+          <circle cx="43" cy="11.5" r="1.65" class="flasher-pic-wire-pad" />
           ${this.renderPicChip(0, 0, "S3")}
         </g>
 
-        <path d="M 125 26 C 142 26, 152 22, 169 26" class="flasher-pic-wire" />
-        <path d="M 125 34 C 142 34, 152 34, 169 34" class="flasher-pic-wire" />
-        <path d="M 125 42 C 142 42, 152 46, 169 42" class="flasher-pic-wire" />
+        <path d="M 125 22.5 C 141 22.5, 153 20.5, 169 23.5" class="flasher-pic-wire" />
+        <path d="M 125 30.2 C 141 30.2, 153 29.2, 169 30.5" class="flasher-pic-wire" />
+        <path d="M 125 37.8 C 141 37.8, 153 38.8, 169 37.5" class="flasher-pic-wire" />
+        <path d="M 125 45.5 C 141 45.5, 153 47.5, 169 44.5" class="flasher-pic-wire" />
 
         <g transform="translate(206, 34)" class="flasher-pic-companion-board">
           <rect x="-43" y="-26" width="86" height="52" rx="8" class="flasher-pic-node is-companion-pcb" />
-          <circle cx="-37" cy="-8" r="1.7" class="flasher-pic-wire-pad" />
-          <circle cx="-37" cy="0" r="1.7" class="flasher-pic-wire-pad" />
-          <circle cx="-37" cy="8" r="1.7" class="flasher-pic-wire-pad" />
-          <line x1="-35" y1="-8" x2="-15" y2="-6.5" class="flasher-pic-pcb-trace" />
-          <line x1="-35" y1="0" x2="-15" y2="0" class="flasher-pic-pcb-trace" />
-          <line x1="-35" y1="8" x2="-15" y2="6.5" class="flasher-pic-pcb-trace" />
+          <circle cx="-37" cy="-10.5" r="1.6" class="flasher-pic-wire-pad" />
+          <circle cx="-37" cy="-3.5" r="1.6" class="flasher-pic-wire-pad" />
+          <circle cx="-37" cy="3.5" r="1.6" class="flasher-pic-wire-pad" />
+          <circle cx="-37" cy="10.5" r="1.6" class="flasher-pic-wire-pad" />
+          <line x1="-35" y1="-10.5" x2="-15" y2="-6.5" class="flasher-pic-pcb-trace" />
+          <line x1="-35" y1="-3.5" x2="-15" y2="-2.2" class="flasher-pic-pcb-trace" />
+          <line x1="-35" y1="3.5" x2="-15" y2="2.2" class="flasher-pic-pcb-trace" />
+          <line x1="-35" y1="10.5" x2="-15" y2="6.5" class="flasher-pic-pcb-trace" />
           <path d="M 19 0 H 27 V -7 H 33 V 7 H 37" class="flasher-pic-pcb-trace" />
           ${this.renderPicCompanionC5(2, 0)}
         </g>
       </svg>`;
   }
 
-  /** Pictorial for the P4 Board (2-board PoE Bridge) card: main P4 Ethernet board connected over USB-A to a separate grayed-out C5 board. */
+  /** Pictorial for the P4-POE-ETH Board card: main P4-POE-ETH board connected via a molded USB-A to USB-C cable to a separate grayed-out C5 board. */
   private renderPictorialDeviceP4BridgeBoard(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
-        <g transform="translate(82, 34)">
-          <rect x="-56" y="-12" width="8" height="24" rx="2" class="flasher-pic-pcb-port" />
-          <rect x="46" y="-8" width="6" height="16" rx="1.6" class="flasher-pic-pcb-port" />
-          <rect x="-49" y="-30" width="98" height="60" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
-          <circle cx="-40" cy="-21" r="2" class="flasher-pic-pcb-via" />
-          <circle cx="40" cy="-21" r="2" class="flasher-pic-pcb-via" />
-          <circle cx="-40" cy="21" r="2" class="flasher-pic-pcb-via" />
-          <circle cx="40" cy="21" r="2" class="flasher-pic-pcb-via" />
-          <line x1="-43" y1="-5.5" x2="-24" y2="-5.5" class="flasher-pic-pcb-trace" />
-          <line x1="-43" y1="0" x2="-24" y2="0" class="flasher-pic-pcb-trace" />
-          <line x1="-43" y1="5.5" x2="-24" y2="5.5" class="flasher-pic-pcb-trace" />
-          <line x1="24" y1="-4" x2="45" y2="-4" class="flasher-pic-pcb-trace" />
-          <line x1="24" y1="4" x2="45" y2="4" class="flasher-pic-pcb-trace" />
+        <g transform="translate(75, 34)">
+          <rect x="-54" y="-12" width="8" height="24" rx="2" class="flasher-pic-pcb-port" />
+          <rect x="44" y="-8.5" width="5.5" height="17" rx="1.4" class="flasher-pic-pcb-port" />
+          <rect x="-47" y="-30" width="94" height="60" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <circle cx="-38" cy="-21" r="2" class="flasher-pic-pcb-via" />
+          <circle cx="38" cy="-21" r="2" class="flasher-pic-pcb-via" />
+          <circle cx="-38" cy="21" r="2" class="flasher-pic-pcb-via" />
+          <circle cx="38" cy="21" r="2" class="flasher-pic-pcb-via" />
+          <line x1="-41" y1="-5.5" x2="-24" y2="-5.5" class="flasher-pic-pcb-trace" />
+          <line x1="-41" y1="0" x2="-24" y2="0" class="flasher-pic-pcb-trace" />
+          <line x1="-41" y1="5.5" x2="-24" y2="5.5" class="flasher-pic-pcb-trace" />
+          <line x1="24" y1="-4" x2="43" y2="-4" class="flasher-pic-pcb-trace" />
+          <line x1="24" y1="4" x2="43" y2="4" class="flasher-pic-pcb-trace" />
           ${this.renderPicChip(0, 0, "P4")}
         </g>
 
-        <path d="M 134 34 H 158" class="flasher-pic-wire is-usb-cable" />
+        <path d="M 136 34 C 143 29.5, 150 38.5, 157 34" class="flasher-pic-usb-cord-jacket" />
+        <path d="M 136 34 C 143 29.5, 150 38.5, 157 34" class="flasher-pic-usb-cord-core" />
+        <rect x="124.5" y="27.5" width="9.5" height="13" rx="2" class="flasher-pic-usb-plug" />
+        <line x1="128.5" y1="30.8" x2="128.5" y2="37.2" class="flasher-pic-usb-plug-grip" />
+        <line x1="131" y1="30.8" x2="131" y2="37.2" class="flasher-pic-usb-plug-grip" />
+        <rect x="134" y="30.5" width="2.8" height="7" rx="1" class="flasher-pic-usb-boot" />
+        <rect x="156.2" y="31" width="2.8" height="6" rx="1" class="flasher-pic-usb-boot" />
+        <rect x="159" y="28.5" width="8" height="11" rx="2" class="flasher-pic-usb-plug" />
+        <line x1="163" y1="31.5" x2="163" y2="36.5" class="flasher-pic-usb-plug-grip" />
 
-        <g transform="translate(206, 34)" class="flasher-pic-companion-board">
-          <rect x="-47" y="-6.5" width="5" height="13" rx="1.5" class="flasher-pic-pcb-port" />
-          <rect x="-43" y="-26" width="86" height="52" rx="8" class="flasher-pic-node is-companion-pcb" />
-          <line x1="-38" y1="-4" x2="-15" y2="-4" class="flasher-pic-pcb-trace" />
-          <line x1="-38" y1="4" x2="-15" y2="4" class="flasher-pic-pcb-trace" />
+        <g transform="translate(213, 34)" class="flasher-pic-companion-board">
+          <rect x="-46" y="-6.5" width="5" height="13" rx="1.4" class="flasher-pic-pcb-port" />
+          <rect x="-42" y="-26" width="84" height="52" rx="8" class="flasher-pic-node is-companion-pcb" />
+          <line x1="-37" y1="-4" x2="-15" y2="-4" class="flasher-pic-pcb-trace" />
+          <line x1="-37" y1="4" x2="-15" y2="4" class="flasher-pic-pcb-trace" />
           <path d="M 19 0 H 27 V -7 H 33 V 7 H 37" class="flasher-pic-pcb-trace" />
           ${this.renderPicCompanionC5(2, 0)}
         </g>
@@ -3564,7 +3577,7 @@ export class TimerFlasher extends Component {
     const poeBoardHelp =
       this.poeBoardSelection === "auto"
         ? "Detects your connected ESP32-P4 + C5 board automatically when flashing over USB."
-        : `All-in-one 100 Mbps Ethernet timer with onboard ESP32-C5 coprocessor (SlapRF ${LATEST_FIRMWARE_VERSION}).`;
+        : "All-in-one 100 Mbps Ethernet timer with onboard ESP32-C5 coprocessor.";
 
     const paneTitle = isS3Board
       ? "Configure S3-ETH Board"
@@ -3640,9 +3653,7 @@ export class TimerFlasher extends Component {
                 ? `<div class="flasher-board-row">
                     <div class="input input-readonly" aria-label="${boardFieldLabel}" aria-readonly="true">
                       <span>${
-                        isS3Board
-                          ? `Waveshare ESP32-S3-ETH · SlapRF ${LATEST_FIRMWARE_VERSION}`
-                          : `Waveshare ESP32-P4-WIFI6-POE-ETH · SlapRF ${LATEST_FIRMWARE_VERSION}`
+                        isS3Board ? "Waveshare ESP32-S3-ETH" : "Waveshare ESP32-P4-WIFI6-POE-ETH"
                       }</span>
                     </div>
                     ${
@@ -3674,7 +3685,7 @@ export class TimerFlasher extends Component {
                       ${this.busy || this.detectingBoard ? "disabled" : ""}
                     >
                       <option value="auto" ${this.poeBoardSelection === "auto" ? "selected" : ""}>Auto-detect</option>
-                      <option value="waveshare_p4_nano_wifi6_db" ${this.poeBoardSelection === "waveshare_p4_nano_wifi6_db" ? "selected" : ""}>Waveshare ESP32-P4-NANO-WIFI6-DB · SlapRF ${LATEST_FIRMWARE_VERSION}</option>
+                      <option value="waveshare_p4_nano_wifi6_db" ${this.poeBoardSelection === "waveshare_p4_nano_wifi6_db" ? "selected" : ""}>Waveshare ESP32-P4-NANO-WIFI6-DB</option>
                     </select>
                     ${
                       flasherUsesWebSerial() || isSimulatedUsbMode()
@@ -3703,7 +3714,7 @@ export class TimerFlasher extends Component {
                       ${c5Boards
                         .map(
                           (b) =>
-                            `<option value="${esc(b.id)}" ${b.id === this.boardSelection ? "selected" : ""}>${esc(b.name)} · SlapRF ${LATEST_FIRMWARE_VERSION}</option>`
+                            `<option value="${esc(b.id)}" ${b.id === this.boardSelection ? "selected" : ""}>${esc(b.name)}</option>`
                         )
                         .join("")}
                     </select>
