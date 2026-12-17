@@ -10,12 +10,12 @@
 //
 // Caliper measurements (user-measured on physical Waveshare ESP32-P4-NANO-WIFI6-DB):
 //  - PCB outline & thickness: 52.00 x 50.00 x 1.64 mm
-//  - Underside tallest protrusion: ~1.50 mm below PCB bottom (slim SMD microSD slot under LCD/CAM, 4R7 inductor,
-//    and ~0.60 mm soldered header pin tips barely poking through)
-//  - RJ45 Ethernet jack: 16.00 mm wide, 15.05 mm from PCB bottom (13.41 mm above PCB top), 0.80 mm overhang
-//  - Vertical USB-A host port: 7.15 mm wide, 15.64 mm from PCB bottom (14.00 mm above PCB top), 2.00 mm overhang
+//  - Underside protrusions: tallest chip (4R7 inductor) ~2.00 mm below PCB bottom; microSD metal shell ~1.00 mm;
+//    soldered header pin tips ~0.60 mm
+//  - RJ45 Ethernet jack: 16.00 mm wide, 15.05 mm from PCB bottom (13.41 mm above PCB top), 0.95 mm overhang
+//  - Vertical USB-A host port: 7.15 mm wide, 15.64 mm from PCB bottom (14.00 mm above PCB top), 1.90 mm overhang
 //  - 2x13 GPIO & 4-pin PoE male pin headers: 10.00 mm from PCB bottom (8.36 mm above PCB top)
-//  - USB-C receptacle: 8.95 mm wide, 4.80 mm from PCB bottom (3.16 mm above PCB top), 1.70 mm overhang
+//  - USB-C receptacle: 8.95 mm wide, 4.80 mm from PCB bottom (3.16 mm above PCB top), 1.25 mm overhang
 //  - BOOT & RESET right-angle edge buttons: 2.00 mm round grey stems actuating horizontally inward,
 //    stem top 4.19 mm from PCB bottom (2.55 mm above PCB top -> stem center 1.55 mm above PCB top),
 //    unpressed tip ~0.44 mm past PCB edge (~1.8 mm out of switch housing, recessed behind USB-C face)
@@ -31,27 +31,27 @@ pcb_wid = 52.00;            // measured / Waveshare orthographic drawing (52.00 
 pcb_len = 50.00;            // measured / Waveshare orthographic drawing (50.00 mm)
 pcb_thick = 1.64;           // measured: 1.64 mm
 pcb_clr = 0.24;             // +0.24 mm/side lateral (X) clearance (preloaded by 6 leaf-spring fingers)
-pcb_clr_y = 0.80;           // +0.80 mm/end fore-and-aft (Y) clearance so overhanging ports drop in without binding!
-under_h = 2.10;             // clears ~1.50 mm underside SMD microSD slot / 4R7 inductor / solder tips by 0.60 mm
+pcb_clr_y = 0.70;           // +0.70 mm/end fore-and-aft (Y) clearance (51.40 mm cavity > 51.25 mm PCB + USB-C!)
+under_h = 2.60;             // clears 2.00 mm tallest underside chip by 0.60 mm (and 1.00 mm microSD shell by 1.60 mm)
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
 rj45_xc = 14.02;            // orthographic center X from left PCB edge
 rj45_w = 16.00;             // measured: 16.00 mm
 rj45_len = 21.10;           // depth on PCB
 rj45_h = 13.41;             // measured: 15.05 from PCB bottom - 1.64 PCB
-rj45_over = 0.80;           // measured: ~0.80 mm overhang past front PCB edge
+rj45_over = 0.95;           // measured: ~0.95 mm overhang past front PCB edge
 
 usba_xc = 26.88;            // orthographic center X from left PCB edge
 usba_w = 7.15;              // measured: 7.15 mm across outer flange tabs (5.40 mm main shroud)
 usba_len = 18.00;           // depth on PCB
 usba_h = 14.00;             // measured: 15.64 from PCB bottom - 1.64 PCB (tallest component!)
-usba_over = 2.00;           // measured: ~2.00 mm overhang past front PCB edge
+usba_over = 1.90;           // measured: ~1.90 mm overhang past front PCB edge
 
 // Rear (+Y) connectors, LED & horizontal buttons: USB-C + USER Red Power LED + BOOT & RESET
 usbc_xc = 26.00;            // Waveshare drawing: centered (21.52 mm from both left & right edges)
 usbc_w = 8.96;              // 52.00 - 2 * 21.52
 usbc_h = 3.16;              // measured: 4.80 from PCB bottom - 1.64 PCB
-usbc_over = 1.70;           // measured: ~1.70 mm overhang past rear PCB edge
+usbc_over = 1.25;           // measured: ~1.25 mm overhang past rear PCB edge
 
 led_pwr_loc = [33.23, 48.31]; // orthographic center of red USER power LED (0603)
 led_d = 1.00;
@@ -67,7 +67,8 @@ btn_over = 0.44;            // orthographic overhang past rear PCB edge (recesse
 // Internal headers, shields & underside keepouts (for 3D interference verification & mockup)
 pin_hdr_h = 8.36;           // measured: 10.00 from PCB bottom - 1.64 PCB
 pin_tail_under = 0.60;      // soldered header pin tips barely poking below PCB bottom
-sd_under_h = 1.45;          // slim SMD microSD card cage (~1.45 mm) on rear-left (-X, +Y) under LCD/CAM
+sd_under_h = 1.00;          // measured: ~1.00 mm SMD microSD card shell below PCB bottom (rear-left under LCD/CAM)
+ind_under_h = 2.00;         // measured: ~2.00 mm tallest underside chip/inductor below PCB bottom
 c5_mod_loc = [31.00, 0.40, 15.50, 15.50, 0.78];     // ESP32-C5-MINI-1U module substrate PCB
 c5_shield_h = 2.40;                                 // total shield top above carrier PCB
 ipex_loc = [32.65, 2.05];                           // IPEX-4 (MHF4) center inside notched front-left corner
@@ -93,11 +94,11 @@ sma_bx = (btn_boot_x + btn_reset_x) / 2; // 41.23 mm (centered directly above BO
 is_sma = (variant == "sma" || variant == "SMA");
 side_slot_w = is_sma ? 0.85 : fpc_slot_w; // "sma" slims unused FPC side pockets down to 0.85 mm spring flex gaps!
 wall = 1.60;                // left & right outer side walls
-wall_f = 2.20;              // front wall (protects overhanging RJ45 & vertical USB-A ports)
+wall_f = 2.10;              // front wall (protects 1.90 mm USB-A & 0.95 mm RJ45 overhangs)
 wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.40; // 3.70 mm reinforced rear bulkhead wall on "sma"
 floor_h = 1.20;
 top_clr = 1.35;             // +1.35 mm above 14.00 mm USB-A so front wall has a solid 1.00 mm full-width top beam!
-lid_over = 1.10;            // leaves a solid 1.10 mm (~3 perimeters) front upper lip above rb!
+lid_over = 1.05;            // leaves a solid 1.05 mm front upper lip above rb!
 lid_h = 1.60;
 front_gap = 0.10;
 det_h = 0.85;
@@ -130,17 +131,17 @@ bay_x0 = wall + side_slot_w + div_w;            // inner face of left divider wa
 pcb_x0 = bay_x0 + pcb_clr;                      // left edge of PCB
 pcb_x1 = pcb_x0 + pcb_wid;                      // right edge of PCB
 
-pcb_y0 = wall_f + pcb_clr_y;                    // 3.00 mm front edge of PCB
-pcb_y1 = pcb_y0 + pcb_len;                      // 53.00 mm rear edge of PCB
-cavity_y1 = pcb_y1 + pcb_clr_y;                 // 53.80 mm inner face of rear wall (51.60 mm unobstructed Y cavity!)
-out_l = cavity_y1 + wall_r;                     // 56.20 mm ("fpc") / 57.50 mm ("sma") total outer length
+pcb_y0 = wall_f + pcb_clr_y;                    // 2.80 mm front edge of PCB
+pcb_y1 = pcb_y0 + pcb_len;                      // 52.80 mm rear edge of PCB
+cavity_y1 = pcb_y1 + pcb_clr_y;                 // 53.50 mm inner face of rear wall (51.40 mm unobstructed Y cavity!)
+out_l = cavity_y1 + wall_r;                     // 55.90 mm ("fpc") / 57.20 mm ("sma") total outer length
 
-pcb_z = floor_h + under_h;                      // 3.30 mm PCB bottom Z
-pcb_top = pcb_z + pcb_thick;                    // 4.94 mm PCB top Z
+pcb_z = floor_h + under_h;                      // 3.80 mm PCB bottom Z
+pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 15.35 mm interior height above PCB top
-rb = pcb_top + comp_h;                          // 20.29 mm lid underside Z
-total_h = rb + lid_h;                           // 21.89 mm total outer height
-sma_cz = 13.75;                                 // centered between BOOT/RESET tabs (7.84) & lid seam (20.29)!
+rb = pcb_top + comp_h;                          // 20.79 mm lid underside Z
+total_h = rb + lid_h;                           // 22.39 mm total outer height
+sma_cz = 14.25;                                 // centered between BOOT/RESET tabs (8.34) & lid seam (20.79)!
 
 fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
 fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
@@ -276,12 +277,12 @@ module base() {
         // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore (clean flat inner wall!)
         uc_wx = bx(usbc_xc);                    // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
-        usbc_cbore = wall_r - 1.20;             // 1.20 mm on "fpc", 2.50 mm on "sma" (keeps USB-C tip ~0.30 mm flush!)
+        usbc_cbore = wall_r - 1.00;             // 1.40 mm on "fpc", 2.70 mm on "sma" (keeps 1.25 mm USB-C ~0.45 mm flush!)
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.80, usbc_h + 0.80);
-        // Outer stadium counterbore (12.2 x 5.6 mm) so the overhanging USB-C face sits flush for all cable plugs
+        // Outer stadium counterbore (12.4 x 5.8 mm) so the 1.25 mm overhanging USB-C face seats every cable plug
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(usbc_cbore + 0.10) slot2d(12.20, 5.60);
+            linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
 
         // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
         if (is_sma) {
@@ -647,9 +648,9 @@ module board_brass() {
 }
 
 module board_heatshrink() {
-    // Underside 4R7 shielded SMD power inductor (~1.45 mm tall, rear-right +X/+Y)
-    translate([bx(38.30), pcb_y1 - 7.20, pcb_z - 1.45])
-        cube([4.40, 4.40, 1.43]);
+    // Underside tallest component (~2.00 mm 4R7 shielded SMD power inductor, rear-right +X/+Y)
+    translate([bx(38.30), pcb_y1 - 7.20, pcb_z - ind_under_h])
+        cube([4.40, 4.40, ind_under_h - 0.02]);
     // IPEX-4 square LCP insulator housing inside notched C5 module corner
     translate([ipex_pt[0] - 1.00, ipex_pt[1] - 1.00, c5_mod_top])
         cube([2.00, 2.00, 0.34]);
