@@ -5,18 +5,21 @@ weight: 6
 
 In organized FPV racing, race directors run Power over Ethernet (PoE) to the Start / Finish gate so Hub `H1` has continuous wired power and a `100 Mbps` wired network link up to `100 m` (`328 ft`) from the pilot bench with no gate battery to swap.
 
-SlapRF runs wired PoE on a single **Waveshare `ESP32-P4-NANO-WIFI6-DB`** board equipped with its snap-on `802.3af` **`PoE Module (C)`**. One compact PCB combines a `100 Mbps` Ethernet controller and an onboard `ESP32-C5` `5.8 GHz` radio. Optional wireless Spoke timers (`T1` through `T6`) pair with `H1` over `2.4 GHz` ESP-NOW for section splits, and when `0` wireless Spokes are active, `H1` expands `5.8 GHz` sensing to `90%` radio duty (`600-800 Hz` channel hop rate).
+SlapRF runs wired PoE on a single **Waveshare `ESP32-P4-NANO-WIFI6-DB`** board, which combines a `100 Mbps` Ethernet controller and an onboard `ESP32-C5` `5.8 GHz` radio on one PCB. Optional wireless Spoke timers (`T1` through `T6`) pair with `H1` over `2.4 GHz` ESP-NOW for section splits, and when `0` wireless Spokes are active, `H1` expands `5.8 GHz` sensing to `90%` radio duty (`600-800 Hz` channel hop rate).
 
 {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Ethernet Setup" >}}
 
 ## Bill of Materials
 
-The `ESP32-P4-NANO-WIFI6-DB` draws under `2 W`, so any standard `802.3af` PoE switch or inline PoE injector powers the Start / Finish gate continuously all day.
+The `ESP32-P4-NANO-WIFI6-DB` draws under `2 W`, so any standard `802.3af` PoE switch or inline PoE injector powers the Start / Finish gate all day.
+
+> [!IMPORTANT]
+> Waveshare does **not** sell the snap-on PoE module by itself; it is only sold bundled inside **`ESP32-P4-NANO-WIFI6-DB-KIT-B`**. To power the gate over PoE, either buy **`KIT-B`** (includes the snap-on PoE module) or pair the base **`ESP32-P4-NANO-WIFI6-DB`** board with an external **`802.3af` `5 V` USB-C PoE splitter** (which plugs into `RJ45` for data and `USB-C` for power, and fits directly inside the slim [3D-printed case](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db)).
 
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-NANO-WIFI6-DB | All-in-one Hub `H1` timer combining `100 Mbps` RJ45 Ethernet, PoE header, and onboard `ESP32-C5` `5.8 GHz` radio (includes `IPEX-4` dual-band antenna). | [Waveshare](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20)<br/>[Board Wiki](https://www.waveshare.com/wiki/ESP32-P4-NANO-WIFI6-DB) | \$19.99 |
-| 802.3af PoE Module (C) | Snap-on `802.3af` (`5 V / 2.5 A`) module that plugs directly onto the yellow `PoE` and `5V/GND` headers on `ESP32-P4-NANO-WIFI6-DB` (or use an external `5 V` USB-C PoE splitter). | [Waveshare Kits](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon PoE Module](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO+PoE+Module&tag=oneeyefpv-20)<br/>[USB-C PoE Splitter](https://www.amazon.com/s?k=802.3af+active+PoE+splitter+5V+USB-C&tag=oneeyefpv-20) | \$8 - \$12 |
+| **Option A:** `ESP32-P4-NANO-WIFI6-DB-KIT-B` | Bundle with `ESP32-P4-NANO-WIFI6-DB`, snap-on `802.3af` PoE module, and `IPEX-4` dual-band antenna. One PoE cable plugs directly into `RJ45`. | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB+PoE&tag=oneeyefpv-20)<br/>[Board Wiki](https://www.waveshare.com/wiki/ESP32-P4-NANO-WIFI6-DB) | \$25 - \$29 |
+| **Option B:** Base `ESP32-P4-NANO-WIFI6-DB` + `5 V` USB-C PoE Splitter | Base board (\$19.99, includes `IPEX-4` antenna) plus an inline `802.3af` splitter (\$8 - \$12) that feeds `RJ45` Ethernet and `5 V` USB-C power into the board. | [Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon (Base)](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20)<br/>[USB-C PoE Splitter](https://www.amazon.com/s?k=802.3af+active+PoE+splitter+5V+USB-C&tag=oneeyefpv-20) | \$28 - \$32 |
 | 802.3af PoE Switch / Injector | Supplies power and network connectivity from the pilot bench over one Ethernet cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
 | Cat5e or Cat6 Cable | Runs power and `100 Mbps` Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
 
@@ -26,9 +29,9 @@ The `ESP32-P4-NANO-WIFI6-DB` draws under `2 W`, so any standard `802.3af` PoE sw
 
 {{% steps %}}
 
-### Attach Antenna and PoE Module
+### Attach Antenna (and KIT-B PoE Module)
 
-Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna onto the onboard `ESP32-C5-MINI-1U` socket, and press the **`PoE Module (C)`** onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header (see [Parts & Assembly](../parts-and-assembly/?board=waveshare_p4_nano_wifi6_db) for connector callouts).
+Snap the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna onto the onboard `ESP32-C5-MINI-1U` socket. If you bought **`KIT-B`**, press its bundled PoE module onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header (see [Parts & Assembly](../parts-and-assembly/?board=waveshare_p4_nano_wifi6_db) for connector callouts).
 
 ### Flash Ethernet Hub Firmware
 
@@ -40,7 +43,7 @@ After the `ESP32-P4` write finishes, keep the USB-C cable connected for about `1
 
 ### Connect at the Gate and in SlapRF
 
-Unplug the USB-C programming cable and plug your PoE Ethernet cable into the **RJ45** jack at the Start / Finish gate (the red `USER` power LED and RJ45 link LEDs light immediately). On a laptop, tablet, or phone connected to the same network, open **Network** in the SlapRF app:
+Unplug the USB-C programming cable. On **`KIT-B`**, plug the PoE Ethernet cable directly into the board's **RJ45** jack; on the **base board with a PoE splitter**, plug the PoE cable into the splitter and connect the splitter's `RJ45` plug and `5 V` USB-C plug to the board. Confirm the red `USER` power LED and RJ45 link LEDs light up, then open **Network** in the SlapRF app on the same network:
 
 1. Set **Timing system** to **`SlapRF (Network)`**.
 2. Click **Discover**, select the detected PoE Hub, and click **Connect**.

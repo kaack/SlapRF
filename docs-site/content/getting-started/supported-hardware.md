@@ -12,7 +12,7 @@ Every board below uses an `ESP32-C5` `5.8 GHz` radio (either standalone or as an
 | Timer Board | BLE | Wi-Fi | USB | PoE | Spoke | Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Recommended wireless starter board (\$6.90). Thumb-sized with included antenna and yellow LED. |
-| [Waveshare ESP32-P4-NANO-WIFI6-DB](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended wired PoE board (\$19.99, plus optional `PoE Module (C)`). Includes an onboard `ESP32-C5` coprocessor, RJ45 Ethernet, and snap-on antenna. |
+| [Waveshare ESP32-P4-NANO-WIFI6-DB](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended wired PoE / Ethernet board (\$19.99 base, or \$25 - \$29 `KIT-B` with PoE module). Includes an onboard `ESP32-C5` coprocessor, RJ45 Ethernet, and snap-on antenna. |
 | [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$6.99) with built-in ceramic antenna, external antenna socket, and RGB LED. |
 | [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$7.99 - \$13.79) with built-in antenna or external antenna (`-U`) and RGB LED. |
 | [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Full-size board (\$9.99 - \$14.99) with spaced center buttons, built-in or external antenna (`-U`), and RGB LED. |
@@ -26,14 +26,14 @@ Every board below uses an `ESP32-C5` `5.8 GHz` radio (either standalone or as an
 | Feature | XIAO C5 | P4-NANO-WIFI6-DB | C5-Zero | C5-MINI-KIT | C5-Pico | C5-WIFI6-KIT |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Chipset | `ESP32-C5` | `ESP32-P4` + `C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` |
-| Size (`mm`) | `21.0 x 17.8` | `39.0 x 36.0` | `18.0 x 28.0` | `21.0 x 28.5` | `21.0 x 51.0` | `25.4 x 61.4` |
+| Size (`mm`) | `21.0 x 17.8` | `52.0 x 50.0` | `18.0 x 28.0` | `21.0 x 28.5` | `21.0 x 51.0` | `25.4 x 61.4` |
 | Antenna | `U.FL` (inc.) | `IPEX-4` (inc.) | Ceramic + `IPEX-1` | PCB or `IPEX-4` | PCB or `IPEX-4` | PCB or `U.FL` |
 | Indicators | Yellow LED | Red Power + RJ45 | RGB LED | RGB LED | RGB LED | RGB LED |
 | Power Input | `5 V` USB-C | `5 V` USB-C or PoE | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C |
 | Wired Ports | `USB-C` | `USB-C` + `RJ45` | `USB-C` | `USB-C` | `USB-C` | Dual `USB-C` |
 
 > [!TIP]
-> To run wired `802.3af` Power over Ethernet up to `100 m` (`328 ft`) to the Start / Finish gate with no gate battery, snap the optional **`PoE Module (C)`** onto the **Waveshare `ESP32-P4-NANO-WIFI6-DB`**. See [PoE Ethernet](../../hardware/poe-ethernet/) for bill of materials and setup steps.
+> Waveshare does not sell the snap-on PoE module separately; it only ships inside **`ESP32-P4-NANO-WIFI6-DB-KIT-B`**. To run wired `802.3af` Power over Ethernet up to `100 m` (`328 ft`) with no gate battery, either order **`KIT-B`** or pair the base board with an inline `802.3af` `5 V` USB-C PoE splitter. See [PoE Ethernet](../../hardware/poe-ethernet/) for bill of materials and setup steps.
 
 ## Third-Party Timing Systems
 

@@ -115,7 +115,7 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 | Hardware Indicator / Screen | Normal State |
 | :--- | :--- |
-| **Red Power LED (`USER`)** | **Solid red** whenever `5 V` power is supplied over `802.3af` PoE (`PoE Module (C)`) or `USB-C`. |
+| **Red Power LED (`USER`)** | **Solid red** whenever `5 V` power is supplied over `802.3af` PoE (`KIT-B` PoE module) or `USB-C`. |
 | **RJ45 Link & Activity LEDs** | **Solid link + blinking activity** when connected to a `100 Mbps` PoE switch, router, or computer Ethernet port. |
 | **SlapRF App (`Network` & `#/poe`)** | Shows Hub `H1` **Active** with live RSSI bars, `100 Mbps` link status, IPv4 address, and onboard `ESP32-C5` coprocessor status (`Online`). |
 {{< /board-only >}}

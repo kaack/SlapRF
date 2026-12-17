@@ -139,7 +139,7 @@ Each SlapRF timer uses the `2.4 GHz` and `5 GHz` radio on a **[supported ESP32-C
 
 ### Power over Ethernet (PoE)
 
-To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no battery at the gate, use the **[Waveshare ESP32-P4-NANO-WIFI6-DB](https://slaprf.app/docs/hardware/poe-ethernet/)** with its snap-on `802.3af` **`PoE Module (C)`**. One board handles both `100 Mbps` PoE Ethernet and `5.8 GHz` `ESP32-C5` sensing (`90%` radio duty when `0` wireless Spokes are paired).
+To place Hub `H1` up to `100 m` (`328 ft`) away at the Start/Finish gate with no battery at the gate, use the **[Waveshare ESP32-P4-NANO-WIFI6-DB](https://slaprf.app/docs/hardware/poe-ethernet/)** (either `KIT-B`, which bundles the snap-on `802.3af` PoE module, or the base board paired with an inline `5 V` USB-C PoE splitter). One board handles both `100 Mbps` Ethernet and `5.8 GHz` `ESP32-C5` sensing (`90%` radio duty when `0` wireless Spokes are paired).
 
 <div align="center">
   <a href="docs-site/static/images/slaprf-setup-poe-dark.jpg?raw=1#gh-dark-mode-only">
@@ -183,10 +183,11 @@ Each supported `ESP32-C5` board has custom two-part snap-lid cases (`cases/`) fo
 | **Waveshare ESP32-C5-MINI-KIT** | `FPC-ANT` · `PCB-ANT` · `SMA-ANT` | **[MakerWorld #3735755](https://makerworld.com/en/models/3735755-waveshare-esp32-c5-mini-kit-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_mini_kit`](cases/waveshare_esp32_c5_mini_kit) |
 | **Waveshare ESP32-C5-Pico** | `FPC-ANT` · `SMA-ANT` · `PCB-ANT` | **[MakerWorld #3735171](https://makerworld.com/en/models/3735171-waveshare-esp32-c5-pico-c5-pico-u-slim-snap-case)** · [`cases/waveshare_esp32_c5_pico`](cases/waveshare_esp32_c5_pico) |
 | **Waveshare ESP32-C5-WIFI6-KIT** | `SMA-ANT` · `FPC-ANT` · `PCB-ANT` | **[MakerWorld #3736027](https://makerworld.com/en/models/3736027-waveshare-esp32-c5-wifi6-kit-slim-sma-snap-case)** · [`cases/waveshare_esp32_c5_wifi6_kit`](cases/waveshare_esp32_c5_wifi6_kit) |
+| **Waveshare ESP32-P4-NANO-WIFI6-DB** | `FPC-ANT` · `SMA-ANT` | [`cases/waveshare_esp32_p4_nano_wifi6_db`](cases/waveshare_esp32_p4_nano_wifi6_db) |
 
 - **[Board and Antenna Selection](https://slaprf.app/docs/hardware/board-and-antenna-selection/)**: Compare `ESP32-C5` and `ESP32-P4-NANO` board sizes and choose ceramic, PCB, internal FPC, or external SMA whip antennas for indoor and outdoor tracks.
 - **[Parts and Assembly](https://slaprf.app/docs/hardware/parts-and-assembly/)**: Field LiPo, USB-C power bank, and PoE bills of materials, 3D-printable cases, and track placement.
-- **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-ethernet/)**: Single-board `ESP32-P4-NANO-WIFI6-DB` PoE Hub setup (`802.3af` `PoE Module (C)`), bill of materials, and browser flashing.
+- **[PoE Ethernet](https://slaprf.app/docs/hardware/poe-ethernet/)**: Single-board `ESP32-P4-NANO-WIFI6-DB` PoE Hub setup (`KIT-B` PoE bundle or `5 V` USB-C PoE splitter), bill of materials, and browser flashing.
 - **[Web Firmware Flasher](https://slaprf.app/docs/hardware/flashing/)**: Flash Ethernet / PoE Hub, USB Hub, Wi-Fi Hub, Bluetooth Hub, or Spoke (`T1`-`T6`) firmware from Chrome, Edge, Opera, or the SlapRF app.
 - **[Status LED Guide](https://slaprf.app/docs/hardware/status-leds/)**: LED blink patterns for boot, channel scan, Bluetooth connection, and ESP-NOW link state.
 

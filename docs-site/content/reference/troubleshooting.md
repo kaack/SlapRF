@@ -142,7 +142,7 @@ Because a XIAO ESP32-C5 draws under `100 mA`, some phone power banks assume noth
 If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `Waveshare ESP32-P4-NANO-WIFI6-DB` PoE Hub:
 
 1. If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign **`169.254.x.x`** Link-Local Auto-IP addresses, then click **Discover** again. Confirm your computer's Ethernet adapter is set to **Automatic (DHCP)** rather than a mismatched static subnet.
-2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. Confirm the snap-on **`PoE Module (C)`** is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header and that the board was flashed with **Hub -> P4 + C5 Board -> Ethernet**.
+2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. Confirm either `KIT-B`'s bundled PoE module is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header or your `5 V` USB-C PoE splitter is supplying USB-C power, and that the board was flashed with **Hub -> P4 + C5 Board -> Ethernet**.
 3. Once connected, open the Ethernet hardware tab (`#/poe`) if you want to assign a fixed Static IPv4 address (for example `192.168.10.50`) or inspect onboard `ESP32-C5` coprocessor status. See [PoE Ethernet](../../hardware/poe-ethernet/).
 
 ## Gate Detection

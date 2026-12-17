@@ -41,7 +41,7 @@ Use this callout diagram to locate the native **`USB`** port (next to `RST`), th
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `5 V` power LED (marked `USER`), `BOOT` button, `RESET` button, yellow **`PoE` + `5V/GND` headers** (for the snap-on `802.3af` `PoE Module (C)`), **`100 Mbps` RJ45 Ethernet** jack, and **`IPEX-4` (`MHF4`) antenna socket** on the onboard `ESP32-C5` module:
+Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `5 V` power LED (marked `USER`), `BOOT` button, `RESET` button, yellow **`PoE` + `5V/GND` headers** (for the PoE module bundled in `KIT-B`), **`100 Mbps` RJ45 Ethernet** jack, and **`IPEX-4` (`MHF4`) antenna socket** on the onboard `ESP32-C5` module:
 
 {{< themed-image light="/images/p4-nano-wifi6-db-board-guide.jpg" dark="/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" >}}
 {{< /board-only >}}
@@ -101,7 +101,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
   {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 | Part | Purpose | Example Source | Est. Cost |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet, PoE header, and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For wired `802.3af` PoE power with no gate battery, add `PoE Module (C)` on [PoE Ethernet](../poe-ethernet/). | [Waveshare](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For `802.3af` PoE power, order `KIT-B` (includes the snap-on PoE module) or add a `5 V` USB-C PoE splitter per [PoE Ethernet](../poe-ethernet/). | [Waveshare](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
 | 5 V USB-C BEC | Regulated `5 V` (`>= 1 A`) XT60-to-USB-C adapter when running wirelessly from a 3S-6S LiPo pack (not needed when powered over `802.3af` PoE). | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the top `USB & Power` port. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (or skip battery power altogether with an `802.3af` PoE switch). | Spare flight pack | \$0 |
@@ -183,7 +183,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 > [!IMPORTANT]
-> Power the `ESP32-P4-NANO-WIFI6-DB` either from an `802.3af` PoE switch using the snap-on **`PoE Module (C)`** (see [PoE Ethernet](../poe-ethernet/)) or from regulated `5 V` (`>= 1 A`) USB-C. Never connect raw 3S-6S LiPo voltage straight to the `5V` or `3V3` headers.
+> Waveshare only sells the snap-on PoE module inside **`ESP32-P4-NANO-WIFI6-DB-KIT-B`** (not separately). Power the board over `802.3af` PoE using either **`KIT-B`** or an external `5 V` USB-C PoE splitter (see [PoE Ethernet](../poe-ethernet/)), or power it directly from regulated `5 V` (`>= 1 A`) USB-C. Never connect raw 3S-6S LiPo voltage straight to the `5V` or `3V3` headers.
 {{< /board-only >}}
 
 ### Example Track Costs
@@ -191,7 +191,7 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | Setup | Boards Needed | Field LiPo (Spare Packs) | Power Bank Included |
 | :--- | :--- | ---: | ---: |
 | 1-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) | \$20 - \$36 | \$25 - \$34 |
-| 1-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB` + `PoE Module (C)` (powered via PoE) | \$28 - \$32 | \$28 - \$32 |
+| 1-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` (or base board + USB-C PoE splitter) | \$25 - \$32 | \$25 - \$32 |
 | 3-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) + 2 Spokes (`T1`, `T2`) | \$60 - \$108 | \$75 - \$102 |
 | 3-Gate Wired PoE | 1 `ESP32-P4-NANO` PoE Hub (`H1`) + 2 wireless `ESP32-C5` Spokes (`T1`, `T2`) | \$68 - \$104 | \$78 - \$100 |
 
@@ -402,7 +402,7 @@ Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and co
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-The Waveshare `ESP32-P4-NANO-WIFI6-DB` pairs an `ESP32-P4` `100 Mbps` Ethernet controller with an onboard `ESP32-C5-MINI-1U` `5.8 GHz` radio module. Snap on the optional `802.3af` **`PoE Module (C)`** to run power and data over one Ethernet cable up to `100 m` from the bench (see [PoE Ethernet](../poe-ethernet/)), or power it over USB-C in USB, Wi-Fi, Bluetooth, or Spoke mode.
+The Waveshare `ESP32-P4-NANO-WIFI6-DB` pairs an `ESP32-P4` `100 Mbps` Ethernet controller with an onboard `ESP32-C5-MINI-1U` `5.8 GHz` radio module. Run power and data over one `802.3af` PoE cable up to `100 m` from the bench using either **`ESP32-P4-NANO-WIFI6-DB-KIT-B`** (which bundles the snap-on PoE module) or the base board with an inline `5 V` USB-C PoE splitter (see [PoE Ethernet](../poe-ethernet/)), or power it over USB-C in USB, Wi-Fi, Bluetooth, or Spoke mode.
 
 ```mermaid
 flowchart LR
@@ -411,7 +411,7 @@ flowchart LR
     end
 
     subgraph Timer["SlapRF All-in-One Gate Timer"]
-        P4N["<b>ESP32-P4-NANO-WIFI6-DB</b><br/>+ Optional PoE Module (C)"]
+        P4N["<b>ESP32-P4-NANO-WIFI6-DB</b><br/>KIT-B PoE or USB-C Splitter"]
         Ant["<b>Included IPEX-4 Antenna</b><br/>2.4 / 5 GHz Dual-Band"]
     end
 
@@ -421,9 +421,9 @@ flowchart LR
 
 {{% steps %}}
 
-### Attach Included IPEX-4 Antenna (and Optional PoE Module)
+### Attach Included IPEX-4 Antenna (and KIT-B PoE Module)
 
-Align the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-4` `SMA` whip pigtail) flat over the receptacle on the onboard `ESP32-C5-MINI-1U` shield and press straight down until it clicks. If running over `802.3af` PoE Ethernet, press the **`PoE Module (C)`** onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header.
+Align the included `2.4 / 5 GHz` `IPEX-4` (`MHF4`) sticker antenna (or an `IPEX-4` `SMA` whip pigtail) flat over the receptacle on the onboard `ESP32-C5-MINI-1U` shield and press straight down until it clicks. If you ordered **`KIT-B`**, press its bundled PoE module onto the yellow 4-pin `PoE` header and 2-pin `5V/GND` header.
 
 {{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
 
@@ -433,7 +433,7 @@ Connect the top **USB-C** port (`USB & Power`) to your computer, open **Flasher*
 
 ### Connect PoE Ethernet or 5 V Power
 
-For wired PoE operation, unplug USB-C and plug an `802.3af` PoE Ethernet cable into the **RJ45** jack at the Start / Finish gate (see [PoE Ethernet](../poe-ethernet/)). For wireless or USB operation, connect a `5 V` (`>= 1 A`) USB-C power bank, BEC, or host USB-C cable. The red `USER` power LED lights whenever `5 V` power is present.
+Unplug the USB-C programming cable. On **`KIT-B`**, plug your `802.3af` PoE Ethernet cable straight into **RJ45**; on the base board with a `5 V` USB-C PoE splitter, connect the splitter's `RJ45` plug and `5 V` USB-C plug to the board (see [PoE Ethernet](../poe-ethernet/)). For wireless or USB operation, connect a `5 V` (`>= 1 A`) USB-C power bank, BEC, or host USB-C cable. The red `USER` power LED lights whenever `5 V` power is present.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -461,7 +461,7 @@ Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_wifi6_kit) to v
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db) for enclosure status on the `ESP32-P4-NANO-WIFI6-DB` (base board and stacked `PoE Module (C)`).
+Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db) to view and download the `FPC-ANT` and `SMA-ANT` cases for the base `ESP32-P4-NANO-WIFI6-DB` board.
 {{< /board-only >}}
 
 ## Track Placement
