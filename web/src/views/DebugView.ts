@@ -600,7 +600,7 @@ export class DebugView extends Component {
     if (this.store) {
       this.rhPollTimer = window.setInterval(() => {
         void this.tickNonSlapRFTelemetry();
-      }, 30);
+      }, 20);
     }
 
     this.onDispose(() => {
@@ -797,7 +797,7 @@ export class DebugView extends Component {
   }
 
   private activeSweepHz(): number {
-    if (this.isLapRFMode()) return this.hwMode() === "laprf_usb" ? 10 : 20;
+    if (this.isLapRFMode()) return this.hwMode() === "laprf_usb" ? 20 : 50;
     if (this.isRotorHazardUSBMode()) return 25;
     if (this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet") {
       const hz = this.activeFPVGateDiag()?.sampleHz;
@@ -1332,8 +1332,8 @@ export class DebugView extends Component {
         "connection",
         "Connection",
         mode === "laprf_usb"
-          ? `<p>Select or connect a LapRF 8-Way timer over USB CDC serial (115200 baud, 10 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
-          : `<p>Select or connect a LapRF 8-Way timer over Ethernet TCP (<span class="mono">:5403</span>, 20 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
+          ? `<p>Select or connect a LapRF 8-Way timer over USB CDC serial (115200 baud, 20 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
+          : `<p>Select or connect a LapRF 8-Way timer over Ethernet TCP (<span class="mono">:5403</span>, 50 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
       );
       setIntro(
         "monitored-channels",
@@ -1343,7 +1343,7 @@ export class DebugView extends Component {
       setIntro(
         "signal-noise",
         "Signal over time &amp; channel noise",
-        `<p>Plots live ${mode === "laprf_usb" ? "10 Hz USB" : "20 Hz Ethernet"} LapRF 8-Way RSSI (300–3500), crossing peaks, baseline noise, and per-slot crossing thresholds.</p><p>The table below shows mean, spread, max, floor, and how often baseline noise reaches each slot's crossing threshold ("would trigger").</p>`
+        `<p>Plots live ${mode === "laprf_usb" ? "20 Hz USB" : "50 Hz Ethernet"} LapRF 8-Way RSSI (300–3500), crossing peaks, baseline noise, and per-slot crossing thresholds.</p><p>The table below shows mean, spread, max, floor, and how often baseline noise reaches each slot's crossing threshold ("would trigger").</p>`
       );
       setIntro(
         "spectrum-scan",
@@ -7800,7 +7800,7 @@ export class DebugView extends Component {
     const isDefaultPreset = isLapRF ? isRb10 : isFull5;
     const bandLabel = isLapRF
       ? isRbExact8
-        ? "Raceband · 20 Hz"
+        ? "Raceband · 50 Hz"
         : isRb5
           ? "Fine · 2 Hz"
           : isWide10
@@ -7946,8 +7946,8 @@ export class DebugView extends Component {
                         <button type="button" class="debug-axis-menu-item ${isRb10 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="10" role="menuitem" title="All 5.8 GHz FPV bands + Wi-Fi UNII-3 across 8 parallel receivers (4 atomic batches, ~4 Hz)">
                           <span>5.8G · 4 Hz</span><span class="note">5630-${maxStop} · 10 MHz</span>
                         </button>
-                        <button type="button" class="debug-axis-menu-item ${isRbExact8 ? "is-active" : ""}" data-action="scan-preset" data-start="5658" data-stop="5917" data-step="37" role="menuitem" title="All 8 Raceband channels R1-R8 sampled simultaneously on 8 receivers with zero frequency hopping (20 Hz)">
-                          <span>Raceband · 20 Hz</span><span class="note">R1-R8 · simultaneous</span>
+                        <button type="button" class="debug-axis-menu-item ${isRbExact8 ? "is-active" : ""}" data-action="scan-preset" data-start="5658" data-stop="5917" data-step="37" role="menuitem" title="All 8 Raceband channels R1-R8 sampled simultaneously on 8 receivers with zero frequency hopping (50 Hz)">
+                          <span>Raceband · 50 Hz</span><span class="note">R1-R8 · simultaneous</span>
                         </button>
                         <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="Fine 5 MHz resolution across 5.8 GHz FPV bands + Wi-Fi UNII-3 (8 atomic batches, ~2 Hz)">
                           <span>Fine · 2 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>

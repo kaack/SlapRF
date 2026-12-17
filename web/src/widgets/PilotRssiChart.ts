@@ -4128,9 +4128,9 @@ export class PilotRssiChart extends Component {
         const to = Math.min(frames.length - 1, PilotRssiChart.firstAtOrAfter(frames, capEnd));
         if (to - from < 1) return;
         const samplePeriodUs =
-          this.hwMode === "rotorhazard" || this.hwMode === "laprf_usb"
+          this.hwMode === "rotorhazard"
             ? 100_000
-            : this.hwMode === "fpvgate" || this.hwMode === "fpvgate_usbnet" || this.hwMode === "laprf"
+            : this.hwMode === "fpvgate" || this.hwMode === "fpvgate_usbnet" || this.hwMode === "laprf_usb"
               ? 50_000
               : 20_000;
         const estSamples = this.windowUs / samplePeriodUs;

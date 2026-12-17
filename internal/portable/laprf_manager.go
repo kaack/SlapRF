@@ -330,9 +330,9 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 	}
 	sess.client.SyncRFSetup(slots)
 	time.Sleep(15 * time.Millisecond)
-	statusPeriodMs := uint16(50) // 20 Hz live RSSI over Ethernet (safe for STM32 LwIP pbuf pool)
+	statusPeriodMs := uint16(20) // 50 Hz live RSSI over Ethernet
 	if sess.isUSB() {
-		statusPeriodMs = 100 // 10 Hz over 115200-baud USB serial
+		statusPeriodMs = 50 // 20 Hz over 115200-baud USB serial
 	}
 	sess.client.SyncSettings(minLapMs, statusPeriodMs)
 	time.Sleep(15 * time.Millisecond)
@@ -853,7 +853,7 @@ func (m *laprfManager) executeSweepPassInternal(ctx context.Context, sess *laprf
 	rawVals := make([]float32, len(bins))
 	alignedVals := make([]float32, len(bins))
 
-	spiSettleDelay := 35 * time.Millisecond
+	spiSettleDelay := 45 * time.Millisecond
 	if sess.isUSB() {
 		spiSettleDelay = 65 * time.Millisecond
 	}
