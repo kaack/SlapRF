@@ -7136,11 +7136,19 @@ html[data-theme="light"] .scope-tune-custom-icon {
   stroke-width: 1.85;
   stroke-opacity: 0.72;
 }
+.flasher-pic-node.is-host-node.is-dual-board {
+  stroke-width: 1.6;
+  stroke-opacity: 0.52;
+}
 .flasher-pictorial-card.is-active .flasher-pic-node.is-host-node {
   fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 2;
   stroke-opacity: 1;
+}
+.flasher-pictorial-card.is-active .flasher-pic-node.is-host-node.is-dual-board {
+  stroke-width: 1.85;
+  stroke-opacity: 0.82;
 }
 .flasher-pic-node-title {
   font-family: var(--font-mono);

@@ -3012,7 +3012,7 @@ export class TimerFlasher extends Component {
       </svg>`;
   }
 
-  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ P4 (C5) ] ──PoE──▶ Laptop. */
+  /** Pictorial for the PoE Timer device card: Spokes ──▶ [ [P4] [C5] ] ──PoE──▶ Laptop. */
   private renderPictorialDevicePoeTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -3032,10 +3032,11 @@ export class TimerFlasher extends Component {
         <g transform="translate(24, 54)"><circle r="8.5" class="flasher-pic-node is-dim-node" /></g>
 
         <g transform="translate(128, 34)">
-          <rect x="-46" y="-28" width="92" height="56" rx="10" class="flasher-pic-node is-hub-node is-host-node" />
-          <text x="-22" y="4" text-anchor="middle" class="flasher-pic-node-title is-host-title">P4</text>
-          <circle cx="17" cy="0" r="19" class="flasher-pic-subchip" />
-          <text x="17" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
+          <rect x="-46" y="-26" width="92" height="52" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <rect x="-38" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
+          <text x="-21" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">P4</text>
+          <rect x="4" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
+          <text x="21" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
         </g>
 
         <g transform="translate(248, 34)">
