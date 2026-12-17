@@ -8,17 +8,19 @@
 //  - X = 0 .. 52.00 mm from left GPIO header edge (-X) to right GPIO header edge (+X)
 //  - Y = 0 .. 50.00 mm from RJ45 / Vertical USB-A front edge (-Y) to USB-C / BOOT / RESET rear edge (+Y)
 //
-// Caliper measurements (user-measured on physical Waveshare ESP32-P4-NANO-WIFI6-DB):
-//  - PCB outline & thickness: 52.00 x 50.00 x 1.64 mm
+// Caliper measurements (user-measured on physical Waveshare ESP32-P4-NANO-WIFI6-DB + printed SMA test box):
+//  - PCB outline & thickness: 52.25 x 50.05 x 1.64 mm
+//  - Total USB-A front face to USB-C rear face span: 53.25 .. 53.45 mm (3.40 mm combined port overhang)
+//  - Empirical FDM inner-cavity shrinkage/swell on user's printer: -0.33 mm in X, -0.15 mm in Y
 //  - Underside protrusions: tallest chip (4R7 inductor) ~2.00 mm below PCB bottom; microSD metal shell ~1.00 mm;
 //    soldered header pin tips ~0.60 mm
-//  - RJ45 Ethernet jack: 16.00 mm wide, 15.05 mm from PCB bottom (13.41 mm above PCB top), 0.95 mm overhang
-//  - Vertical USB-A host port: 7.15 mm wide, 15.64 mm from PCB bottom (14.00 mm above PCB top), 1.90 mm overhang
+//  - RJ45 Ethernet jack: 16.00 mm wide, 15.05 mm from PCB bottom (13.41 mm above PCB top), 1.00 mm overhang
+//  - Vertical USB-A host port: 7.15 mm wide, 15.64 mm from PCB bottom (14.00 mm above PCB top), 2.00 mm overhang
 //  - 2x13 GPIO & 4-pin PoE male pin headers: 10.00 mm from PCB bottom (8.36 mm above PCB top)
-//  - USB-C receptacle: 8.95 mm wide, 4.80 mm from PCB bottom (3.16 mm above PCB top), 1.25 mm overhang
+//  - USB-C receptacle: 8.96 mm wide, 4.80 mm from PCB bottom (3.16 mm above PCB top), 1.40 mm overhang
 //  - BOOT & RESET right-angle edge buttons: 2.00 mm round grey stems actuating horizontally inward,
 //    stem top 4.19 mm from PCB bottom (2.55 mm above PCB top -> stem center 1.55 mm above PCB top),
-//    unpressed tip ~0.44 mm past PCB edge (~1.8 mm out of switch housing, recessed behind USB-C face)
+//    unpressed tip ~0.65 mm past PCB edge (recessed behind USB-C face)
 //  - Included dual-band FPC antenna: 47.00 x 10.00 mm paddle, 1.13 mm coax
 
 /* [Render] */
@@ -27,53 +29,54 @@ variant = "fpc"; // "fpc" = symmetric dual side-wall pockets for 47 x 10 mm dual
                  // "sma" = IPEX-4 -> SMA/RP-SMA bulkhead pigtail via rear 8.18 mm hex tunnel above BOOT & RESET
 
 /* [ESP32-P4-NANO-WIFI6-DB Board] */
-pcb_wid = 52.00;            // measured / Waveshare orthographic drawing (52.00 mm)
-pcb_len = 50.00;            // measured / Waveshare orthographic drawing (50.00 mm)
-pcb_thick = 1.64;           // measured: 1.64 mm
-pcb_clr = 0.24;             // +0.24 mm/side lateral (X) clearance (preloaded by 6 leaf-spring fingers)
-pcb_clr_y = 0.70;           // +0.70 mm/end fore-and-aft (Y) clearance (51.40 mm cavity > 51.25 mm PCB + USB-C!)
+pcb_wid = 52.25;            // caliper-measured PCB width: 52.25 mm (+0.25 mm wider than nominal 52.00 drawing)
+pcb_len = 50.05;            // caliper-measured PCB length: 50.05 mm
+pcb_thick = 1.64;           // caliper-measured PCB thickness: 1.64 mm
+pcb_ox = (pcb_wid - 52.00) / 2; // +0.125 mm symmetric offset from nominal 52.00 mm drawing origin
+pcb_clr = 0.58;             // +0.58 mm/side CAD (+1.16 mm total -> ~53.08 mm printed = +0.83 mm easy clearance!)
+pcb_clr_y = 0.80;           // +0.80 mm/end CAD (+1.60 mm total -> ~51.50 mm printed + open front & rear USB chutes!)
 under_h = 2.60;             // clears 2.00 mm tallest underside chip by 0.60 mm (and 1.00 mm microSD shell by 1.60 mm)
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
-rj45_xc = 14.02;            // orthographic center X from left PCB edge
+rj45_xc = 14.02 + pcb_ox;   // orthographic center X from left PCB edge
 rj45_w = 16.00;             // measured: 16.00 mm
 rj45_len = 21.10;           // depth on PCB
 rj45_h = 13.41;             // measured: 15.05 from PCB bottom - 1.64 PCB
-rj45_over = 0.95;           // measured: ~0.95 mm overhang past front PCB edge
+rj45_over = 1.00;           // ~1.00 mm overhang past front PCB edge
 
-usba_xc = 26.88;            // orthographic center X from left PCB edge
+usba_xc = 26.88 + pcb_ox;   // orthographic center X from left PCB edge
 usba_w = 7.15;              // measured: 7.15 mm across outer flange tabs (5.40 mm main shroud)
 usba_len = 18.00;           // depth on PCB
 usba_h = 14.00;             // measured: 15.64 from PCB bottom - 1.64 PCB (tallest component!)
-usba_over = 1.90;           // measured: ~1.90 mm overhang past front PCB edge
+usba_over = 2.00;           // max measured overhang (50.05 + 2.00 + 1.40 = 53.45 mm max USB-to-USB span!)
 
 // Rear (+Y) connectors, LED & horizontal buttons: USB-C + USER Red Power LED + BOOT & RESET
-usbc_xc = 26.00;            // Waveshare drawing: centered (21.52 mm from both left & right edges)
-usbc_w = 8.96;              // 52.00 - 2 * 21.52
+usbc_xc = pcb_wid / 2;      // centered on PCB (26.125 mm)
+usbc_w = 8.96;
 usbc_h = 3.16;              // measured: 4.80 from PCB bottom - 1.64 PCB
-usbc_over = 1.25;           // measured: ~1.25 mm overhang past rear PCB edge
+usbc_over = 1.40;           // max measured rear overhang (50.05 + 2.00 + 1.40 = 53.45 mm max USB-to-USB span!)
 
-led_pwr_loc = [33.23, 48.31]; // orthographic center of red USER power LED (0603)
+led_pwr_loc = [33.23 + pcb_ox, 48.31]; // orthographic center of red USER power LED (0603)
 led_d = 1.00;
 led_d_top = 1.40;
 
-btn_boot_x = 38.20;         // orthographic center X of BOOT stem
-btn_reset_x = 44.26;        // orthographic center X of RESET stem
+btn_boot_x = 38.20 + pcb_ox;  // orthographic center X of BOOT stem
+btn_reset_x = 44.26 + pcb_ox; // orthographic center X of RESET stem
 btn_d = 2.00;               // measured: 2.00 mm round button stem diameter
 btn_top_h = 2.55;           // measured: 4.19 from PCB bottom - 1.64 PCB
 btn_cz_off = btn_top_h - btn_d/2; // 1.55 mm above PCB top
-btn_over = 0.44;            // orthographic overhang past rear PCB edge (recessed behind USB-C)
+btn_over = 0.65;            // overhang past rear PCB edge (recessed behind 1.40 mm USB-C)
 
 // Internal headers, shields & underside keepouts (for 3D interference verification & mockup)
 pin_hdr_h = 8.36;           // measured: 10.00 from PCB bottom - 1.64 PCB
 pin_tail_under = 0.60;      // soldered header pin tips barely poking below PCB bottom
 sd_under_h = 1.00;          // measured: ~1.00 mm SMD microSD card shell below PCB bottom (rear-left under LCD/CAM)
 ind_under_h = 2.00;         // measured: ~2.00 mm tallest underside chip/inductor below PCB bottom
-c5_mod_loc = [31.00, 0.40, 15.50, 15.50, 0.78];     // ESP32-C5-MINI-1U module substrate PCB
-c5_shield_h = 2.40;                                 // total shield top above carrier PCB
-ipex_loc = [32.65, 2.05];                           // IPEX-4 (MHF4) center inside notched front-left corner
+c5_mod_loc = [31.00 + pcb_ox, 0.40, 15.50, 15.50, 0.78]; // ESP32-C5-MINI-1U module substrate PCB
+c5_shield_h = 2.40;                                      // total shield top above carrier PCB
+ipex_loc = [32.65 + pcb_ox, 2.05];                       // IPEX-4 (MHF4) center inside notched front-left corner
 ipex_h = 1.60;
-p4_qfn_loc = [24.84, 23.79, 10.20, 10.20, 1.10];
+p4_qfn_loc = [24.84 + pcb_ox, 23.79, 10.20, 10.20, 1.10];
 
 /* [FPC Antenna & Symmetric Side Pockets] */
 ant_l = 47.00;              // measured: 47.00 mm long
@@ -92,13 +95,13 @@ sma_bx = (btn_boot_x + btn_reset_x) / 2; // 41.23 mm (centered directly above BO
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
-side_slot_w = is_sma ? 0.85 : fpc_slot_w; // "sma" slims unused FPC side pockets down to 0.85 mm spring flex gaps!
+side_slot_w = is_sma ? 1.00 : fpc_slot_w; // "sma" uses 1.00 mm spring flex pockets behind the soft fingers
 wall = 1.60;                // left & right outer side walls
-wall_f = 2.10;              // front wall (protects 1.90 mm USB-A & 0.95 mm RJ45 overhangs)
-wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.40; // 3.70 mm reinforced rear bulkhead wall on "sma"
+wall_f = 2.20;              // front wall (protects 2.00 mm USB-A & 1.00 mm RJ45 overhangs)
+wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.65; // 2.65 mm on "fpc" (1.20 mm solid behind 1.45 mm USB-C drop chute!), 3.70 mm on "sma"
 floor_h = 1.20;
-top_clr = 1.35;             // +1.35 mm above 14.00 mm USB-A so front wall has a solid 1.00 mm full-width top beam!
-lid_over = 1.05;            // leaves a solid 1.05 mm front upper lip above rb!
+top_clr = 1.35;             // +1.35 mm clearance between 14.00 mm USB-A top and sliding lid underside!
+lid_over = 1.05;            // solid 1.05 mm front upper lip above rb (closed lid roofs the open-top front U-slot)
 lid_h = 1.60;
 front_gap = 0.10;
 det_h = 0.85;
@@ -155,6 +158,8 @@ function by(y) = pcb_y0 + y;
 led_pwr = [bx(led_pwr_loc[0]), by(led_pwr_loc[1])];
 ipex_pt = [bx(ipex_loc[0]), by(ipex_loc[1])];
 sma_wx  = bx(sma_bx);
+fp_x0   = bx(rj45_xc - rj45_w/2 - 0.75);                // 0.75 mm left of RJ45
+fp_x1   = bx(usba_xc + usba_w/2 + 0.75);                // 0.75 mm right of USB-A outer flange
 
 echo(str("OUTER (", variant, "): ", out_w, " x ", out_l, " x ", total_h, " mm"));
 
@@ -183,12 +188,12 @@ btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top
 btn_lev_t    = 0.90;                            // outer flex beam thickness (2+ perimeters in XY)
 btn_lev_h    = is_sma ? (btn_cz + 1.35) : (btn_cz + 1.85); // rises straight from z = 0 bed (zero mid-air bridging!)
 btn_slot_w   = 0.60;
-// BOOT lever: hinged at bx(32.41) (clear of USB-C counterbore at bx(32.00)), free tip at bx(39.91)
-boot_x_hinge = bx(32.41);
-boot_x_tip   = bx(39.91);
-// RESET lever: hinged at bx(51.81), free tip at bx(42.61) (leaves 1.50 mm solid rear-wall pillar between tips!)
-reset_x_tip   = bx(42.61);
-reset_x_hinge = bx(51.81);
+// BOOT lever: hinged at bx(32.54) (clear of USB-C counterbore), free tip at bx(40.04)
+boot_x_hinge = bx(32.41 + pcb_ox);
+boot_x_tip   = bx(39.91 + pcb_ox);
+// RESET lever: hinged at bx(51.94), free tip at bx(42.74) (leaves 1.50 mm solid rear-wall pillar between tips!)
+reset_x_tip   = bx(42.61 + pcb_ox);
+reset_x_hinge = bx(51.81 + pcb_ox);
 
 // ---------- BASE ----------
 module base() {
@@ -207,18 +212,23 @@ module base() {
                     cube([side_slot_w, fpc_slot_l, total_h]);
             }
 
-            // Relief slits + 45-deg supportless gothic-arch bridges around all 3 leaf-spring fingers per side
+            // Relief slits + 45-deg supportless gothic-arch bridges around all 3 soft leaf-spring fingers per side
+            // (taller 9.24 mm free beam height + thinned 1.00 mm spring web = >5x softer drop-in feel!)
             for (rng = [spring_f_y, spring_m_y, spring_r_y]) {
-                y_a = rng[0]; y_b = rng[1]; cw = y_b - y_a; cs = 0.60;
-                cz_top = pcb_top + 2.15;
+                y_a = rng[0]; y_b = rng[1]; cw = y_b - y_a; cs = 0.65;
+                cz_top = pcb_top + 5.00;
                 if (is_sma) {
-                    // Localized 0.85 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof)
+                    // Localized 1.00 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof)
                     translate([wall, y_a - cs, floor_h])
-                        cube([side_slot_w, cw + 2*cs, cz_top - floor_h + 0.40]);
-                    extrude_x(wall - 0.02, bay_x0 - div_w + 0.02)
+                        cube([side_slot_w + 0.20, cw + 2*cs, cz_top - floor_h + 0.40]);
+                    extrude_x(wall - 0.02, bay_x0 - div_w + 0.22)
                         polygon([[y_a - cs, cz_top], [y_b + cs, cz_top],
                                  [y_b + cs, cz_top + 0.40], [y_a + cw/2, cz_top + 0.40 + (cw/2 + cs)],
                                  [y_a - cs, cz_top + 0.40]]);
+                } else {
+                    // Thin outer face of spring finger by 0.20 mm so flexing web is 1.00 mm thick
+                    translate([bay_x0 - div_w - 0.05, y_a - cs, floor_h])
+                        cube([0.25, cw + 2*cs, cz_top - floor_h + 0.40]);
                 }
                 translate([bay_x0 - div_w - 0.15, y_a - cs, floor_h])
                     cube([div_w + 0.30, cs, cz_top - floor_h + 0.40]);
@@ -263,24 +273,28 @@ module base() {
         extrude_x(wall, out_w-wall)
             polygon([[out_l-det_h, rb+0.01], [out_l+0.1, rb+0.01], [out_l+0.1, rb-det_h-0.1]]);
 
-        // 6. Unified Front (-Y) 100 Mbps RJ45 Ethernet + Vertical USB-A Host opening
-        //    (eliminates the fragile 0.76 mm thin divider pillar between RJ45 and USB-A, removes the top
-        //    RJ45 latch gouge, and preserves a solid 1.00 mm x 2.20 mm full-thickness top crossbar below rb
-        //    plus the 1.60 mm x 1.10 mm front lid lip above rb!)
-        fp_x0 = bx(rj45_xc - rj45_w/2 - 0.50);          // 0.50 mm left of RJ45
-        fp_x1 = bx(usba_xc + usba_w/2 + 0.50);          // 0.50 mm right of USB-A outer flange
-        fp_z0 = pcb_top - 0.25;                         // 4.69 mm solid bottom sill
-        fp_z1 = pcb_top + usba_h + 0.35;                // 19.29 mm (1.00 mm solid full-depth beam below rb = 20.29!)
+        // 6. Open-Top Unified Front (-Y) 100 Mbps RJ45 Ethernet + Vertical USB-A Host U-slot
+        //    (open all the way through total_h so the 2.00 mm overhanging USB-A and 1.00 mm overhanging RJ45
+        //    drop straight down vertically from above the box with zero front lip obstruction and zero
+        //    unsupported mid-air bridge; the sliding lid carries an integral flush front bezel filler!)
+        fp_z0 = pcb_top - 0.30;                         // 5.14 mm solid full-width bottom sill
+        fp_z1 = total_h + 1.50;                         // 100% open to top of base!
         translate([(fp_x0 + fp_x1)/2, -0.10, (fp_z0 + fp_z1)/2]) rotate([-90, 0, 0])
             linear_extrude(wall_f + 0.35) rrect2d(fp_x1 - fp_x0, fp_z1 - fp_z0, 0.60);
 
-        // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore (clean flat inner wall!)
-        uc_wx = bx(usbc_xc);                    // (= cx!)
+        // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore + internal vertical drop-in chute!
+        //    The internal vertical drop-in chute (11.00 mm wide x 1.45 mm deep from z = uc_cz up to rb)
+        //    lets the 1.40 mm overhanging USB-C port drop 100% straight down vertically without tilting,
+        //    while leaving 1.20 mm ("fpc") / 2.25 mm ("sma") of solid closed outer rear wall above USB-C!
+        uc_wx = bx(usbc_xc);                            // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
-        usbc_cbore = wall_r - 1.00;             // 1.40 mm on "fpc", 2.70 mm on "sma" (keeps 1.25 mm USB-C ~0.45 mm flush!)
+        usbc_chute_w = usbc_w + 2.04;                   // 11.00 mm wide vertical drop-in guide chute
+        usbc_chute_d = 1.45;                            // +1.45 mm deeper than cavity_y1 (55.30 mm total Y span!)
+        usbc_cbore = wall_r - 1.05;                     // keeps outer counterbore flush for thick USB-C plugs
+        translate([uc_wx - usbc_chute_w/2, cavity_y1 - 0.10, uc_cz])
+            cube([usbc_chute_w, usbc_chute_d + 0.10, rb - uc_cz + 0.20]);
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.80, usbc_h + 0.80);
-        // Outer stadium counterbore (12.4 x 5.8 mm) so the 1.25 mm overhanging USB-C face seats every cable plug
+            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.90, usbc_h + 0.85);
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
 
@@ -331,53 +345,53 @@ module base() {
         }
     }
 
-    // --- SYMMETRIC CRADLE LEDGES + 6 COMPLIANT LEAF-SPRING TENSION & SNAP FINGERS ---
-    corner_lp = pcb_clr + 1.10;                 // 1.34 mm ledge at bare corners (supports 1.10 mm of PCB)
-    mid_lp    = pcb_clr + 0.72;                 // 0.96 mm ledge at mid-span (clears 1.31 mm header solder tails by 0.59 mm!)
-    spring_pre = 0.16;                          // 0.16 mm/side active inward spring squeeze on PCB edge (0.32 mm total!)
+    // --- SYMMETRIC CRADLE LEDGES + 6 SOFT, PRINT-CALIBRATED LEAF-SPRING FINGERS ---
+    // Calibrated for -0.33 mm measured X filament swell:
+    //  - Rigid bay width = 53.41 mm CAD (~53.08 mm printed = +0.83 mm loose clearance around 52.25 mm PCB!)
+    //  - Soft spring guide pad = bay_x0 + 0.38 -> 52.65 mm CAD (~52.32 mm printed = smooth zero-bind slip fit!)
+    //  - Gentle corner nub = bay_x0 + 0.45 -> 52.51 mm CAD (~52.18 mm printed = ~0.035 mm/side whisper click
+    //    on 9.24 mm tall, 1.00 mm thin flexible spring arms -> drops straight down effortlessly!)
+    corner_lp = pcb_clr + 1.05;                 // 1.63 mm bottom shelf at bare corners (supports 1.05 mm of PCB)
+    mid_lp    = pcb_clr + 0.68;                 // 1.26 mm bottom shelf at mid-span (clears header solder tails!)
+    pad_in    = 0.38;                           // leaves +0.20 mm/side CAD (+0.035 mm/side printed) slip guide
+    nub_in    = 0.45;                           // leaves +0.13 mm/side CAD (-0.035 mm/side printed) whisper retention
 
     both_sides() {
-        // Fixed front & rear corner bottom support ledges (no vertical Y-stop blocks above pcb_z so the board
-        // has full +0.80 mm/end fore-and-aft drop-in room for its overhanging front RJ45/USB-A and rear USB-C!)
-        extrude_y(wall_f, spring_f_y[0] - 0.65)
+        // Fixed front & rear corner bottom support ledges
+        extrude_y(wall_f, spring_f_y[0] - 0.70)
             polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
 
-        extrude_y(spring_r_y[1] + 0.65, cavity_y1)
+        extrude_y(spring_r_y[1] + 0.70, cavity_y1)
             polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
 
-        // Front & Rear compliant corner leaf-spring fingers (bottom ledge + inward tension pad + top snap hook):
+        // Front & Rear compliant corner leaf-spring fingers (bottom ledge + slip-fit guide pad + gentle lead-in nub):
         for (rng = [spring_f_y, spring_r_y]) {
             extrude_y(rng[0] + 0.06, rng[1] - 0.06) {
-                // 45-deg bottom cradle ledge on spring finger
                 polygon([[bay_x0-0.01, pcb_z-corner_lp], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
-                // Active lateral spring-tension pad squeezing PCB edge (z = pcb_z+0.12 .. pcb_top-0.08)
                 polygon([[bay_x0-0.01, pcb_z+0.05],
-                         [bay_x0+pcb_clr+spring_pre, pcb_z+0.25],
-                         [bay_x0+pcb_clr+spring_pre, pcb_top-0.12],
+                         [bay_x0+pad_in, pcb_z+0.25],
+                         [bay_x0+pad_in, pcb_top-0.10],
                          [bay_x0-0.01, pcb_top+0.04]]);
-                // 45-deg top snap hook over bare corner PCB pad (0.38 mm overlap over PCB edge)
                 polygon([[bay_x0-0.01, pcb_top+0.06],
-                         [bay_x0+pcb_clr+0.38, pcb_top+0.06],
-                         [bay_x0+pcb_clr+0.46, pcb_top+0.24],
-                         [bay_x0-0.01, pcb_top+1.75]]);
+                         [bay_x0+nub_in, pcb_top+0.06],
+                         [bay_x0+nub_in+0.05, pcb_top+0.26],
+                         [bay_x0-0.01, pcb_top+2.10]]);
             }
         }
 
-        // Mid-span compliant lateral tension spring finger (bottom ledge + inward PCB-edge spring pad, no top hook
-        // so it clears the pre-soldered 2x13 GPIO header plastic housing above pcb_top!)
+        // Mid-span compliant lateral guide finger (bottom ledge + slip-fit pad, no top nub to clear 2x13 GPIO header)
         extrude_y(spring_m_y[0] + 0.06, spring_m_y[1] - 0.06) {
             polygon([[bay_x0-0.01, pcb_z-mid_lp], [bay_x0+mid_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
             polygon([[bay_x0-0.01, pcb_z+0.05],
-                     [bay_x0+pcb_clr+spring_pre, pcb_z+0.25],
-                     [bay_x0+pcb_clr+spring_pre, pcb_top-0.12],
+                     [bay_x0+pad_in, pcb_z+0.25],
+                     [bay_x0+pad_in, pcb_top-0.10],
                      [bay_x0-0.01, pcb_top-0.02]]);
         }
     }
 
     // --- REAR (+Y) PRINT-IN-PLACE HORIZONTAL CANTILEVER BUTTON LEVERS & T-PEGS (BOOT & RESET) ---
-    // Unpressed button stem tips sit at y = pcb_y1 + btn_over = 52.88 mm; peg nose sits at y = 53.10 mm
-    // (0.22 mm rest air gap so the PCB drops in cleanly with zero rubbing!).
-    peg_nose_y = pcb_y1 + btn_over + 0.22;      // 53.10 mm
+    // Recessed 0.25 mm behind cavity_y1 so nothing protrudes into the main vertical drop-in cavity!
+    peg_nose_y = cavity_y1 + 0.25;              // 0.40 mm behind centered button stem tip (zero snag on drop-in!)
     peg_z0 = btn_cz - 0.72;                     // 7.53 mm
     peg_z1 = btn_cz + 0.72;                     // 8.97 mm
     lev_y_outer = out_l;
@@ -415,8 +429,9 @@ module led_hole(p) {
     translate([p[0], p[1], -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
 }
 
-lid_tongue_w = 10.00;           // centered on cx = 31.34 (leaves 1.13 mm solid web to USER power LED at x = 38.57!)
-lid_tongue_l = 14.00;
+lid_tongue_w = 5.60;            // dual symmetric rear detent tongues at cx +- 14.50 mm (flanking USB-C chute & USER LED!)
+lid_tongue_off = 14.50;
+lid_tongue_l = 13.50;
 tongue_t = 1.00;
 lid_det_h = 1.35;               // proven tall detent catch across SlapRF cases
 det_rear_run = 0.70;            // steep ~62.6-deg locking flank
@@ -446,6 +461,8 @@ module lid(detent = true, spring = true) {
     difference() {
         union() {
             translate([wall+0.12, lid_y0, 0]) cube([in_w-0.24, out_l-lid_y0, lid_h]);
+            // Flush front bezel extension that slides into the top of the open-top RJ45 + USB-A U-slot
+            translate([fp_x0 + 0.22, 0.02, 0]) cube([(fp_x1 - fp_x0) - 0.44, lid_y0 + 0.15, lid_h]);
             both_sides() for (o = tab_offs)
                 extrude_y(lid_y0+o, lid_y0+o+tab_len)
                     polygon([[wall-(gd-lid_tc), 0], [wall+0.5, 0],
@@ -455,13 +472,17 @@ module lid(detent = true, spring = true) {
         // Red USER power LED window
         led_hole(led_pwr);
 
-        // Centered over-the-wall rear snap detent tongue + thumb grip grooves
-        for (s = [-1, 1])
-            translate([cx + s*(lid_tongue_w/2+0.3) - 0.3, tongue_y0, -0.1])
-                cube([0.6, lid_tongue_l+0.2, lid_h+0.2]);
-        translate([cx - lid_tongue_w/2, tongue_y0, -0.1])
-            cube([lid_tongue_w, lid_tongue_l+0.2, lid_h-tongue_t+0.1]);
-        grip_w = 6.4;
+        // Dual symmetric over-the-wall rear snap detent tongues (at cx +- 14.50 mm, completely clear of the
+        // centered 11.00 mm USB-C vertical drop-in chute and the USER power LED window!)
+        for (ts = [-1, 1]) {
+            tx = cx + ts * lid_tongue_off;
+            for (s = [-1, 1])
+                translate([tx + s*(lid_tongue_w/2+0.3) - 0.3, tongue_y0, -0.1])
+                    cube([0.6, lid_tongue_l+0.2, lid_h+0.2]);
+            translate([tx - lid_tongue_w/2, tongue_y0, -0.1])
+                cube([lid_tongue_w, lid_tongue_l+0.2, lid_h-tongue_t+0.1]);
+        }
+        grip_w = 8.0;
         for (dy = [-1.2, 0, 1.2])
             translate([cx - grip_w/2, det_y+dy-0.35, lid_h-0.3]) cube([grip_w, 0.7, 0.45]);
 
@@ -471,12 +492,15 @@ module lid(detent = true, spring = true) {
                 linear_extrude(lid_h+0.2) rotate(90) slot2d(vent_l, vent_w);
     }
 
-    // Over-the-wall positive snap detent wedge
+    // Dual symmetric over-the-wall positive snap detent wedges locking against solid untouched rear wall sections
     rt = lid_h - tongue_t + 0.01;
     r_scale = 1 + rt / lid_det_h;
-    if (detent) extrude_x(cx - lid_tongue_w/2 + 0.2, cx + lid_tongue_w/2 - 0.2)
-        polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
-                 [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
+    if (detent) for (ts = [-1, 1]) {
+        tx = cx + ts * lid_tongue_off;
+        extrude_x(tx - lid_tongue_w/2 + 0.2, tx + lid_tongue_w/2 - 0.2)
+            polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
+                     [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
+    }
 
     // Symmetric outward-angled anti-rattle side leaf-spring ribs (shallow -1.65 mm drop clears the 10 mm FPC
     // antenna standing on floor_h = 1.20 .. 11.20 mm inside either side pocket by > 8 mm!)
@@ -558,13 +582,13 @@ module board_metal() {
     // ESP32-C5-MINI-1U RF shield can with stepped L-chamfer front-left (-X, -Y) corner notch exposing IPEX-4
     translate([0, 0, c5_mod_top])
         linear_extrude(c5_shield_h - c5_mod_loc[4] - 0.02)
-            polygon([[bx(35.15), by(1.55)],
-                     [bx(45.85), by(1.55)],
-                     [bx(45.85), by(15.35)],
-                     [bx(31.65), by(15.35)],
-                     [bx(31.65), by(4.15)],
-                     [bx(34.45), by(4.15)],
-                     [bx(35.15), by(3.45)]]);
+            polygon([[bx(35.15 + pcb_ox), by(1.55)],
+                     [bx(45.85 + pcb_ox), by(1.55)],
+                     [bx(45.85 + pcb_ox), by(15.35)],
+                     [bx(31.65 + pcb_ox), by(15.35)],
+                     [bx(31.65 + pcb_ox), by(4.15)],
+                     [bx(34.45 + pcb_ox), by(4.15)],
+                     [bx(35.15 + pcb_ox), by(3.45)]]);
 
     // BOOT & RESET right-angle switch housings + 2.00 mm round grey stems
     for (sx = [btn_boot_x, btn_reset_x]) {
@@ -591,14 +615,14 @@ module board_metal() {
         cube([11.50, 11.80, sd_under_h - 0.02]);
 
     // Underside silver solder fillets (~0.60 mm) under the 2x13 left & right GPIO headers + 4-pin PoE header
-    for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
+    for (side_x = [1.47, 4.01, pcb_wid - 4.01, pcb_wid - 1.47])
         for (i = [0:12]) {
             py = 13.20 + i * 2.54;
             translate([bx(side_x), by(py), pcb_z - pin_tail_under])
                 cylinder(d1 = 0.50, d2 = 1.15, h = pin_tail_under - 0.01, $fn = 14);
         }
     for (i = [0:3])
-        translate([bx(26.25 + i * 2.54), by(20.38), pcb_z - pin_tail_under])
+        translate([bx(26.25 + pcb_ox + i * 2.54), by(20.38), pcb_z - pin_tail_under])
             cylinder(d1 = 0.50, d2 = 1.15, h = pin_tail_under - 0.01, $fn = 14);
 }
 
@@ -636,14 +660,14 @@ module board_brass() {
     }
 
     // Pre-soldered 2x13 left & right GPIO pins + 4-pin PoE header pins (top-side gold pins)
-    for (side_x = [1.47, 4.01, 52.00 - 4.01, 52.00 - 1.47])
+    for (side_x = [1.47, 4.01, pcb_wid - 4.01, pcb_wid - 1.47])
         for (i = [0:12]) {
             py = 13.20 + i * 2.54;
             translate([bx(side_x) - 0.32, by(py) - 0.32, pcb_top + 2.50])
                 cube([0.64, 0.64, pin_hdr_h - 2.50]);
         }
     for (i = [0:3])
-        translate([bx(26.25 + i * 2.54) - 0.32, by(20.38) - 0.32, pcb_top + 2.50])
+        translate([bx(26.25 + pcb_ox + i * 2.54) - 0.32, by(20.38) - 0.32, pcb_top + 2.50])
             cube([0.64, 0.64, pin_hdr_h - 2.50]);
 }
 
@@ -668,9 +692,9 @@ module board_heatshrink() {
     translate([bx(p4_qfn_loc[0]), by(p4_qfn_loc[1]), pcb_top + 0.02])
         cube([p4_qfn_loc[2], p4_qfn_loc[3], p4_qfn_loc[4]]);
     // Left & right 2x13 black plastic header insulators + 4-pin PoE insulator + MIPI connectors + JST headers
-    for (hx = [0.22, 52.00 - 5.26])
+    for (hx = [0.22, pcb_wid - 5.26])
         translate([bx(hx), by(11.95), pcb_top + 0.02]) cube([5.04, 33.21, 2.50]);
-    translate([bx(24.98), by(19.11), pcb_top + 0.02]) cube([10.22, 2.54, 2.50]);
+    translate([bx(24.98 + pcb_ox), by(19.11), pcb_top + 0.02]) cube([10.22, 2.54, 2.50]);
     // LCD & CAM MIPI connectors
     translate([bx(6.80), by(24.50), pcb_top + 0.02]) cube([4.20, 22.00, 2.60]);
     translate([bx(13.60), by(24.50), pcb_top + 0.02]) cube([4.20, 22.00, 2.60]);
