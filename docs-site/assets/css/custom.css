@@ -1403,6 +1403,15 @@ html[data-doc-board="waveshare_p4_nano_wifi6_db"] [data-board-only]:not([data-bo
   display: none !important;
 }
 
+html:not([data-doc-poe]) [data-poe-label]:not([data-poe-label="hat"]),
+html[data-doc-poe="hat"] [data-poe-label]:not([data-poe-label="hat"]),
+html[data-doc-poe="splitter"] [data-poe-label]:not([data-poe-label="splitter"]),
+html:not([data-doc-poe]) [data-poe-only]:not([data-poe-only~="hat"]),
+html[data-doc-poe="hat"] [data-poe-only]:not([data-poe-only~="hat"]),
+html[data-doc-poe="splitter"] [data-poe-only]:not([data-poe-only~="splitter"]) {
+  display: none !important;
+}
+
 .content > div:first-child + p + .doc-board-selector + h2,
 .content > h1 + p + .doc-board-selector + h2 {
   margin-top: 0.25rem !important;

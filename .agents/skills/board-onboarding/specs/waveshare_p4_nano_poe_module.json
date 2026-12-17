@@ -1,0 +1,81 @@
+{
+  "slug": "p4-nano-poe-module",
+  "cutoutPng": "../assets/p4-nano-poe-module-cutout.webp",
+  "points": {
+    "pwr_5v": [0.210, 0.174],
+    "xfmr": [0.455, 0.270],
+    "poe_in": [0.600, 0.584],
+    "standoff": [0.102, 0.914]
+  },
+  "diagrams": [
+    {
+      "name": "guide",
+      "width": 1376,
+      "height": 680,
+      "boardX": 688,
+      "boardY": 70,
+      "boardH": 540,
+      "showGuides": false,
+      "highlights": [
+        { "point": "pwr_5v", "kind": "rect", "color": "amber", "w": 42, "h": 84, "rx": 7, "strokeWidth": 3.4 },
+        { "point": "xfmr", "kind": "rect", "color": "blue", "w": 96, "h": 112, "rx": 8, "strokeWidth": 3.2 },
+        { "point": "poe_in", "kind": "rect", "color": "green", "w": 124, "h": 40, "rx": 7, "strokeWidth": 3.4 },
+        { "point": "standoff", "kind": "ring", "color": "blue", "r": 24, "strokeWidth": 3.2 }
+      ],
+      "callouts": [
+        {
+          "id": "n-5v",
+          "style": "amber",
+          "title": "5V / GND Output Socket",
+          "subtitle": "Plugs onto yellow 2-pin 5V/GND header",
+          "x": 224,
+          "y": 176,
+          "side": "right",
+          "elbowX": 456,
+          "point": "pwr_5v",
+          "dx": -24,
+          "dy": 0
+        },
+        {
+          "id": "n-standoff",
+          "style": "muted",
+          "title": "M2 Standoff Mounts",
+          "subtitle": "Secures over main board (standoffs in KIT-B)",
+          "x": 224,
+          "y": 532,
+          "side": "right",
+          "elbowX": 456,
+          "point": "standoff",
+          "dx": -26,
+          "dy": 0
+        },
+        {
+          "id": "n-xfmr",
+          "style": "blue",
+          "title": "802.3af PoE Converter",
+          "subtitle": "Bundled only in KIT-B (not sold standalone)",
+          "x": 1152,
+          "y": 212,
+          "side": "left",
+          "elbowX": 922,
+          "point": "xfmr",
+          "dx": 52,
+          "dy": 0
+        },
+        {
+          "id": "n-poein",
+          "style": "rgb",
+          "title": "4-Pin PoE IN Socket",
+          "subtitle": "Plugs onto yellow 4-pin PoE header",
+          "x": 1152,
+          "y": 438,
+          "side": "left",
+          "elbowX": 922,
+          "point": "poe_in",
+          "dx": 66,
+          "dy": 0
+        }
+      ]
+    }
+  ]
+}

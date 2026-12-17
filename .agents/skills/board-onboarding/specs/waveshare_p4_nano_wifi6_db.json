@@ -47,7 +47,7 @@
           "id": "n-poe",
           "style": "amber",
           "title": "PoE Module Header",
-          "subtitle": "Optional 802.3af PoE Module (C)",
+          "subtitle": "For KIT-B PoE HAT (not sold standalone)",
           "x": 204,
           "y": 392,
           "side": "right",

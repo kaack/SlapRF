@@ -82,7 +82,9 @@
       wrap.classList.add("is-open");
       trig.setAttribute("aria-expanded", "true");
       pop.hidden = false;
-      const activeOpt = pop.querySelector('[data-board-tab][data-state="selected"]') || pop.querySelector("[data-board-tab]");
+      const activeOpt =
+        pop.querySelector('[data-board-tab][data-state="selected"],[data-poe-tab][data-state="selected"]') ||
+        pop.querySelector("[data-board-tab],[data-poe-tab]");
       if (activeOpt && typeof activeOpt.focus === "function") {
         activeOpt.focus({ preventScroll: true });
       }
@@ -103,6 +105,57 @@
           url.searchParams.has("board")
         ) {
           url.searchParams.set("board", clean);
+          getTablistsMeta().forEach((meta) => {
+            const curVal = url.searchParams.get(meta.paramKey);
+            if (curVal && matchTabIndex(meta, curVal) < 0) {
+              url.searchParams.delete(meta.paramKey);
+            }
+          });
+          const nextHref = url.pathname + url.search + url.hash;
+          const curHref =
+            window.location.pathname + window.location.search + window.location.hash;
+          if (nextHref !== curHref) {
+            history.replaceState(null, "", nextHref);
+          }
+        }
+      } catch (_) {}
+      restoreTabsFromUrl({ resetMissing: true, scrollHash: false });
+    }
+    document.querySelectorAll("[data-board-tab]").forEach((el) => {
+      const active = el.getAttribute("data-board-tab") === clean;
+      el.setAttribute("data-state", active ? "selected" : "");
+      el.setAttribute("aria-selected", active ? "true" : "false");
+      el.classList.toggle("is-selected", active);
+    });
+  };
+
+  const POE_KEY = "slaprf.docs.poe";
+  const VALID_POE = new Set(["hat", "splitter"]);
+
+  const getStoredPoe = () => {
+    try {
+      const qp = new URLSearchParams(window.location.search).get("poe");
+      if (qp && VALID_POE.has(qp)) return qp;
+      const stored = localStorage.getItem(POE_KEY);
+      if (stored && VALID_POE.has(stored)) return stored;
+    } catch (_) {}
+    return "hat";
+  };
+
+  const applyPoe = (poe, persist) => {
+    const clean = VALID_POE.has(poe) ? poe : "hat";
+    document.documentElement.dataset.docPoe = clean;
+    if (persist) {
+      try {
+        localStorage.setItem(POE_KEY, clean);
+      } catch (_) {}
+      try {
+        const url = new URL(window.location.href);
+        if (
+          document.querySelector("[data-doc-poe-selector]") ||
+          url.searchParams.has("poe")
+        ) {
+          url.searchParams.set("poe", clean);
           const nextHref = url.pathname + url.search + url.hash;
           const curHref =
             window.location.pathname + window.location.search + window.location.hash;
@@ -112,8 +165,8 @@
         }
       } catch (_) {}
     }
-    document.querySelectorAll("[data-board-tab]").forEach((el) => {
-      const active = el.getAttribute("data-board-tab") === clean;
+    document.querySelectorAll("[data-poe-tab]").forEach((el) => {
+      const active = el.getAttribute("data-poe-tab") === clean;
       el.setAttribute("data-state", active ? "selected" : "");
       el.setAttribute("aria-selected", active ? "true" : "false");
       el.classList.toggle("is-selected", active);
@@ -151,9 +204,31 @@
     return "";
   };
 
+  const isConditionalBlockActive = (el) => {
+    const boardWrap = el && el.closest && el.closest("[data-board-only]");
+    if (boardWrap) {
+      const activeBoard = document.documentElement.dataset.docBoard || "xiao_c5";
+      const allowed = (boardWrap.getAttribute("data-board-only") || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (allowed.length && !allowed.includes(activeBoard)) return false;
+    }
+    const poeWrap = el && el.closest && el.closest("[data-poe-only]");
+    if (poeWrap) {
+      const activePoe = document.documentElement.dataset.docPoe || "hat";
+      const allowed = (poeWrap.getAttribute("data-poe-only") || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (allowed.length && !allowed.includes(activePoe)) return false;
+    }
+    return true;
+  };
+
   const getTablistsMeta = () => {
     const lists = Array.from(document.querySelectorAll('[role="tablist"]')).filter(
-      (el) => el.querySelector(".hextra-tabs-toggle")
+      (el) => el.querySelector(".hextra-tabs-toggle") && isConditionalBlockActive(el)
     );
     const usedKeys = new Map();
     return lists.map((tablist) => {
@@ -885,7 +960,7 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const openDrop = document.querySelector("[data-doc-board-dropdown].is-open");
       if (openDrop) {
-        const opts = Array.from(openDrop.querySelectorAll("[data-board-tab]"));
+        const opts = Array.from(openDrop.querySelectorAll("[data-board-tab],[data-poe-tab]"));
         if (!opts.length) return;
         e.preventDefault();
         const idx = opts.indexOf(document.activeElement);
@@ -994,6 +1069,17 @@
       if (trig && typeof trig.focus === "function") trig.focus({ preventScroll: true });
       return;
     }
+    const poeBtn =
+      e.target && e.target.closest && e.target.closest("[data-poe-tab]");
+    if (poeBtn) {
+      e.preventDefault();
+      const wrap = poeBtn.closest("[data-doc-board-dropdown]");
+      const trig = wrap ? wrap.querySelector("[data-doc-board-trigger]") : null;
+      applyPoe(poeBtn.getAttribute("data-poe-tab") || "hat", true);
+      closeAllBoardDropdowns();
+      if (trig && typeof trig.focus === "function") trig.focus({ preventScroll: true });
+      return;
+    }
     if (!e.target || !e.target.closest || !e.target.closest("[data-doc-board-dropdown]")) {
       closeAllBoardDropdowns();
     }
@@ -1031,6 +1117,7 @@
 
   window.addEventListener("storage", (e) => {
     if (e && e.key === BOARD_KEY && e.newValue) applyBoard(e.newValue, false);
+    if (e && e.key === POE_KEY && e.newValue) applyPoe(e.newValue, false);
   });
 
   if (window.matchMedia) {
@@ -1084,6 +1171,7 @@
   window.addEventListener("popstate", () => {
     suppressScrollSpyUntil = Date.now() + 700;
     applyBoard(getStoredBoard(), false);
+    applyPoe(getStoredPoe(), false);
     restoreTabsFromUrl({ resetMissing: true, scrollHash: false });
     if (window.location.hash) {
       requestAnimationFrame(() => spotlightSection(window.location.hash));
@@ -1101,6 +1189,7 @@
   const init = () => {
     applyMode(getStoredMode(), false);
     applyBoard(getStoredBoard(), false);
+    applyPoe(getStoredPoe(), false);
     decorateSubheadingAnchors();
     restoreTabsFromUrl({ resetMissing: false, scrollHash: true });
     if (window.location.hash) {

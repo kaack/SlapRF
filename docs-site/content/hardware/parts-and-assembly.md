@@ -44,10 +44,15 @@ Use this callout diagram to locate the native **`USB`** port (next to `RST`), th
 Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `5 V` power LED (marked `USER`), `BOOT` button, `RESET` button, yellow **`PoE` + `5V/GND` headers** (for the PoE module bundled in `KIT-B`), **`100 Mbps` RJ45 Ethernet** jack, and **`IPEX-4` (`MHF4`) antenna socket** on the onboard `ESP32-C5` module:
 
 {{< themed-image light="/images/p4-nano-wifi6-db-board-guide.jpg" dark="/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" >}}
+
+Here is the snap-on **`PoE Module (C)`** board, which only comes bundled in the [**`KIT-B`**](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) variant and is not sold separately. If you do not buy the `KIT-B` variant, use an external `5 V` USB-C PoE splitter to supply power to the board when running Power over Ethernet:
+
+{{< themed-image light="/images/p4-nano-poe-module-guide.jpg" dark="/images/p4-nano-poe-module-guide-dark.jpg" alt="Waveshare KIT-B PoE Module (C) Layout" >}}
 {{< /board-only >}}
 
 ## Bill of Materials
 
+{{< board-only id="xiao_c5 waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
 Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **Using Power Bank** (a self-contained `10,000 mAh` USB-C battery with an included cable that runs one timer for **50 to 60 hours** per charge):
 
 {{< tabs >}}
@@ -97,15 +102,6 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
 | 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
   {{< /board-only >}}
-
-  {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-| Part | Purpose | Example Source | Est. Cost |
-| :--- | :--- | :--- | ---: |
-| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For `802.3af` PoE power, order [`KIT-B`](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) (includes the snap-on PoE module) or add a `5 V` USB-C PoE splitter per [PoE Ethernet](../poe-ethernet/). | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556)<br/>[Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 - \$29 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 1 A`) XT60-to-USB-C adapter when running wirelessly from a 3S-6S LiPo pack (not needed when powered over `802.3af` PoE). | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the top `USB & Power` port. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (or skip battery power altogether with an `802.3af` PoE switch). | Spare flight pack | \$0 |
-  {{< /board-only >}}
   {{< /tab >}}
 
   {{< tab name="Using Power Bank" >}}
@@ -144,15 +140,48 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
 | 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** plugged into the **`USB`** port (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
-
-  {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-| Part | Purpose | Example Source | Est. Cost |
-| :--- | :--- | :--- | ---: |
-| ESP32-P4-NANO-WIFI6-DB | All-in-one gate timer with `100 Mbps` RJ45 Ethernet, PoE header, and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). For wired `802.3af` PoE power, order [`KIT-B`](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) or see [PoE Ethernet](../poe-ethernet/). | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556)<br/>[Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 - \$29 |
-| 10,000 mAh USB-C Power Bank | Powers the board wirelessly over USB-C for **30 to 40 hours** per charge (`37 Wh`) when not running over `802.3af` PoE Ethernet. | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
-  {{< /board-only >}}
   {{< /tab >}}
 {{< /tabs >}}
+{{< /board-only >}}
+
+{{< board-only id="waveshare_p4_nano_wifi6_db" >}}
+Choose **Using PoE Module (KIT-B)** (snap-on PoE HAT included in `KIT-B`), **Using PoE Splitter** (base board powered over Ethernet via a `5 V` USB-C PoE splitter), **Using Field LiPo**, or **Using Power Bank**:
+
+{{< tabs >}}
+  {{< tab name="Using PoE Module (KIT-B)" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB-KIT-B | Bundle with `ESP32-P4-NANO-WIFI6-DB`, snap-on `802.3af` `PoE Module (C)`, M2 standoffs, and `2.4 / 5 GHz` `IPEX-4` antenna. One PoE cable plugs directly into `RJ45`. | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB+PoE&tag=oneeyefpv-20) | \$25 - \$29 |
+| 802.3af PoE Switch / Injector | Supplies wired power and `100 Mbps` Ethernet from the pilot bench over one cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
+| Cat5e or Cat6 Cable | Runs power and Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
+  {{< /tab >}}
+
+  {{< tab name="Using PoE Splitter" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB (Base) | Base gate timer board with `100 Mbps` RJ45 Ethernet and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` antenna; fits inside the [3D-printed case](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db)). | [Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| 802.3af 5 V USB-C PoE Splitter | Splits incoming PoE cable into standard `RJ45` Ethernet (to `RJ45` jack) and regulated `5 V` USB-C power (to `USB & Power` port). | [USB-C PoE Splitter](https://www.amazon.com/s?k=802.3af+active+PoE+splitter+5V+USB-C&tag=oneeyefpv-20) | \$8 - \$12 |
+| 802.3af PoE Switch / Injector | Supplies wired power and `100 Mbps` Ethernet from the pilot bench over one cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
+| Cat5e or Cat6 Cable | Runs power and Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
+  {{< /tab >}}
+
+  {{< tab name="Using Field LiPo" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB (Base) | All-in-one gate timer with `100 Mbps` RJ45 Ethernet and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). | [Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| 5 V USB-C BEC | Regulated `5 V` (`>= 1 A`) XT60-to-USB-C adapter for wireless operation from a 3S-6S LiPo pack. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the top `USB & Power` port. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag. | Spare flight pack | \$0 |
+  {{< /tab >}}
+
+  {{< tab name="Using Power Bank" >}}
+| Part | Purpose | Example Source | Est. Cost |
+| :--- | :--- | :--- | ---: |
+| ESP32-P4-NANO-WIFI6-DB (Base) | All-in-one gate timer with `100 Mbps` RJ45 Ethernet and onboard `ESP32-C5` `5.8 GHz` radio (includes `2.4 / 5 GHz` `IPEX-4` sticker antenna). | [Waveshare (Base)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB&tag=oneeyefpv-20) | \$19.99 |
+| 10,000 mAh USB-C Power Bank | Powers the board wirelessly over USB-C for **30 to 40 hours** per charge (`37 Wh`) with an included detachable USB-C cable. | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+  {{< /tab >}}
+{{< /tabs >}}
+{{< /board-only >}}
 
 <p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 
