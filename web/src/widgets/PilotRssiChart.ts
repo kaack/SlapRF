@@ -73,6 +73,8 @@ export interface PilotRssiChartOptions {
   onFocusGateChange?: (gateId: number | null) => void;
   /** Hide the Timing Rules drawer below the chart (used on Timer B in Benchmark mode). */
   hideRulesDrawer?: boolean;
+  /** Optional external container to mount the Timing Rules drawer into (e.g. collapsible card below dual Benchmark charts). */
+  tuneDrawerHost?: HTMLElement;
   /** Emitted whenever the X-axis viewport or hover timestamp changes so companion charts stay locked. */
   onViewportSync?: (sync: PilotRssiViewportSync) => void;
 }
@@ -762,6 +764,8 @@ export class PilotRssiChart extends Component {
     this.tuneDrawerEl = this.slot("tune-drawer");
     if (this.hideRulesDrawer) {
       this.tuneDrawerEl.style.display = "none";
+    } else if (options?.tuneDrawerHost) {
+      options.tuneDrawerHost.appendChild(this.tuneDrawerEl);
     }
     this.onDispose(() => {
       if (this.tuneDrawerCloseTimer !== null) {

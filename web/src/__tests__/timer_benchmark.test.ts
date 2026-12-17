@@ -165,11 +165,13 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(tabRoot.textContent || "").toContain("14.284 s");
         expect(tabRoot.textContent || "").toContain("-1.0 ms");
 
-        // Rules drawer visible on Chart A, hidden on Chart B.
-        const drawers = tabRoot.querySelectorAll<HTMLElement>('[data-slot="tune-drawer"]');
-        expect(drawers.length).toBe(2);
-        expect(drawers[0].style.display).not.toBe("none");
-        expect(drawers[1].style.display).toBe("none");
+        // Rules drawer is mounted in the collapsible card below BOTH graphs (not between Chart A and Chart B).
+        const rulesCollapse = tabRoot.querySelector<HTMLDetailsElement>('[data-slot="bm-rules-collapse"]');
+        expect(Boolean(rulesCollapse)).toBe(true);
+        expect(rulesCollapse!.open).toBe(false);
+        expect(Boolean(rulesCollapse!.querySelector('[data-slot="tune-drawer"]'))).toBe(true);
+        const scopeA = tabRoot.querySelector<HTMLElement>('[data-slot="bm-scope-a"]')!;
+        expect(scopeA.querySelector('[data-slot="tune-drawer"]')).toBe(null);
 
         const lapRow = tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!;
         expect(Boolean(lapRow)).toBe(true);

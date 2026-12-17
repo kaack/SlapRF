@@ -33955,6 +33955,60 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   min-height: 200px;
 }
 
+.bm-rules-collapse {
+  overflow: hidden;
+}
+
+.bm-rules-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  font-size: 13.5px;
+  color: var(--text-1);
+}
+
+.bm-rules-summary::-webkit-details-marker {
+  display: none;
+}
+
+.bm-rules-summary:hover {
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+
+.bm-rules-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.bm-rules-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  transition: transform 0.16s ease;
+}
+
+.bm-rules-collapse[open] .bm-rules-chevron {
+  transform: rotate(180deg);
+}
+
+.bm-rules-body {
+  border-top: 1px solid var(--border);
+  padding: 12px 14px 14px;
+}
+
+.bm-rules-body > .scope-tune-drawer {
+  margin-top: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .bm-kpi-bar {
   display: flex;
   align-items: center;

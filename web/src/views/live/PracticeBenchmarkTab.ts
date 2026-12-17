@@ -1,5 +1,6 @@
 import { Component } from "../../core/component";
 import { esc } from "../../core/format";
+import { icons } from "../../core/icons";
 import { ApiClient } from "../../services/api_client";
 import { AppStore } from "../../state/store";
 import {
@@ -126,6 +127,18 @@ export class PracticeBenchmarkTab extends Component {
           </div>
         </div>
 
+        <details class="card card-flush bm-rules-collapse" data-slot="bm-rules-collapse">
+          <summary class="bm-rules-summary">
+            <span class="bm-rules-summary-left">
+              ${icons.sliders(15)}
+              <strong>Timer settings</strong>
+              <span class="note">Applies to both Timer A and Timer B</span>
+            </span>
+            <span class="bm-rules-chevron">${icons.chevronDown(15)}</span>
+          </summary>
+          <div class="bm-rules-body" data-slot="bm-rules-host"></div>
+        </details>
+
         <div class="card card-flush bm-table-card">
           <div class="bm-table-head" data-slot="bm-table-head"></div>
           <div class="bm-table-wrap" data-slot="bm-table-body"></div>
@@ -168,13 +181,16 @@ export class PracticeBenchmarkTab extends Component {
     this.destroyCharts();
     const hostA = this.slot("bm-scope-a");
     const hostB = this.slot("bm-scope-b");
+    const rulesHost = this.slot("bm-rules-host");
     hostA.innerHTML = "";
     hostB.innerHTML = "";
+    rulesHost.innerHTML = "";
 
     const wrapA = document.createElement("div");
     hostA.appendChild(wrapA);
     this.chartA = new PilotRssiChart(wrapA, this.workspaceStore, this.api, {
       contextMode: "practice",
+      tuneDrawerHost: rulesHost,
       onViewportSync: (sync) => {
         this.chartB?.applySyncedViewport(sync);
       },
@@ -232,6 +248,15 @@ export class PracticeBenchmarkTab extends Component {
           void this.api.resetBenchmark();
         } else if (act === "export-csv") {
           this.exportCsv();
+        }
+        return;
+      }
+
+      const tuneBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-tune-gate]");
+      if (tuneBtn) {
+        const details = this.slot("bm-rules-collapse") as HTMLDetailsElement;
+        if (details && !details.open) {
+          details.open = true;
         }
         return;
       }
@@ -368,9 +393,6 @@ export class PracticeBenchmarkTab extends Component {
           <span class="net-benchmark-status-pill ${snap.primaryOnline ? "is-online" : "is-offline"}">
             <span class="net-benchmark-status-dot"></span>${snap.primaryOnline ? "Online" : "Offline"}
           </span>
-        </div>
-        <div class="bm-chart-meta">
-          <span class="note" style="font-size:12px;">Timing rules below apply to both Timer A and Timer B</span>
         </div>`;
 
       this.slot("bm-head-b").innerHTML = `
