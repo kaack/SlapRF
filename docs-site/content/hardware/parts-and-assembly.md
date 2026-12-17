@@ -188,9 +188,6 @@ Choose **Using Field LiPo** (if you already carry spare XT60 flight packs) or **
 | 3-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) + 2 Spokes (`T1`, `T2`) | \$60 - \$108 | \$75 - \$102 |
 | 3-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` PoE Hub (`H1`) + 2 wireless `ESP32-C5` Spokes (`T1`, `T2`) | \$65 - \$101 | \$75 - \$97 |
 
-> [!TIP]
-> You can mix **Seeed Studio XIAO ESP32-C5**, **Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B**, **Waveshare ESP32-C5-Zero**, **Waveshare ESP32-C5-MINI-KIT**, **Waveshare ESP32-C5-Pico**, and **Waveshare ESP32-C5-WIFI6-KIT** timers on the same track when all boards run the same SlapRF firmware version.
-
 ## Hardware Assembly
 
 {{< board-only id="xiao_c5" >}}
