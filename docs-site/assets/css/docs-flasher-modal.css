@@ -316,6 +316,41 @@
   margin-top: 4px;
 }
 
+.df-modal-body .flasher-device-carousel {
+  --carousel-gap: 16px;
+}
+
+.df-modal-body .flasher-carousel-chevron {
+  width: 34px;
+  height: 34px;
+  background: #1c2432;
+  border: 1.5px solid #354156;
+  color: #f3f5f8;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.df-modal-body .flasher-carousel-chevron:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-carousel-chevron {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+}
+
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-carousel-chevron:hover:not(:disabled) {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.df-modal-body .flasher-show-other-toggle {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
 .df-modal-body .flasher-pictorial-grid {
   gap: 16px;
 }

@@ -7053,6 +7053,137 @@ html[data-theme="light"] .scope-tune-custom-icon {
 .flasher-wizard-nav.is-end {
   justify-content: flex-end;
 }
+/* Step 2: Optional 2-Page Device Carousel & Show Other Boards Toggle */
+.flasher-device-carousel {
+  --carousel-gap: 12px;
+  position: relative;
+}
+.flasher-device-carousel-viewport {
+  overflow: hidden;
+  margin: -2px;
+  padding: 2px;
+}
+.flasher-device-carousel-track {
+  display: grid;
+  grid-template-columns: 100% 100%;
+  gap: var(--carousel-gap);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.flasher-device-carousel-track[data-carousel-page="0"] {
+  transform: translate3d(0, 0, 0);
+}
+.flasher-device-carousel-track[data-carousel-page="1"] {
+  transform: translate3d(calc(-100% - var(--carousel-gap)), 0, 0);
+}
+.flasher-carousel-chevron {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s;
+}
+.flasher-carousel-chevron[hidden] {
+  display: none !important;
+}
+.flasher-carousel-chevron.is-prev {
+  left: -12px;
+}
+.flasher-carousel-chevron.is-next {
+  right: -12px;
+}
+.flasher-carousel-chevron:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-50%) scale(1.05);
+}
+html[data-theme="light"] .flasher-carousel-chevron {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+.flasher-device-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.flasher-show-other-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+.flasher-show-other-toggle:hover {
+  color: var(--text);
+}
+.flasher-show-other-toggle input[type="checkbox"] {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.flasher-carousel-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.flasher-carousel-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color 0.16s, width 0.16s;
+}
+.flasher-carousel-dot.is-active {
+  width: 16px;
+  background: var(--accent);
+}
+.flasher-pic-companion-board {
+  opacity: 0.43;
+}
+.flasher-pic-wire {
+  stroke: #94a3b8;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  fill: none;
+  stroke-opacity: 0.85;
+}
+.flasher-pic-wire.is-usb-cable {
+  stroke-width: 2.2;
+}
+.flasher-pic-wire-pad {
+  fill: #94a3b8;
+}
+.flasher-pic-subchip-title.is-companion {
+  font-size: 9px;
+}
+html[data-theme="light"] .flasher-pic-wire {
+  stroke: #64748b;
+}
+html[data-theme="light"] .flasher-pic-wire-pad {
+  fill: #64748b;
+}
+
 /* Step 3: Pictorial Wi-Fi Mode Selector Cards */
 .flasher-pictorial-grid {
   display: grid;

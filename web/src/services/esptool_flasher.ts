@@ -1119,7 +1119,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
     const hdr = (probe.flashAppHeaderText || "").toLowerCase();
     if (hdr.includes("slaprf_p4_poe_bridge") || hdr.includes("p4-poe-bridge") || hdr.includes("usb_eth_bridge")) {
       throw new Error(
-        "Detected an ESP32-P4 PoE Bridge on this USB port. Select P4 + C5 Board in Step 2 and choose Auto-detect or Waveshare ESP32-P4-WIFI6-POE-ETH."
+        "Detected an ESP32-P4 PoE Bridge on this USB port. Go back to Step 2 and click Auto-detect."
       );
     }
     const spec = getTimerBoardSpec("waveshare_p4_nano_wifi6_db");
@@ -1135,7 +1135,7 @@ export function classifyEspBoardFromHardwareProbe(probe: EspBoardHardwareProbe):
   if ((secId !== null && secId !== 23) || (chipUpper && !chipUpper.includes("C5"))) {
     if (secId === 9 || chipUpper.includes("ESP32-S3")) {
       throw new Error(
-        "Connected board is an ESP32-S3, not an ESP32-C5 board. To flash a Waveshare ESP32-S3-ETH PoE Bridge, select P4 + C5 Board in Step 2."
+        "Connected board is an ESP32-S3, not an ESP32-C5 board. To flash a Waveshare ESP32-S3-ETH PoE Bridge, go back to Step 2 and click Auto-detect."
       );
     }
     const label =
@@ -2210,7 +2210,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Select Auto-detect in P4 Board."
+        "Connected board is an ESP32-S3 (Waveshare ESP32-S3-ETH), not Waveshare ESP32-P4-WIFI6-POE-ETH. Go back to Step 2 and select S3 Board."
       );
     }
     if (expectedChip === "esp32s3" && isP4) {
@@ -2219,7 +2219,7 @@ export async function flashPoeBridgeWithEsptool(
       await sleep(120);
       await rebootIntoApp(port).catch(() => undefined);
       throw new Error(
-        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Select Auto-detect in P4 Board."
+        "Connected board is an ESP32-P4, not Waveshare ESP32-S3-ETH. Go back to Step 2 and select P4 + C5 Board (or P4 Board)."
       );
     }
     if (isP4 && rawLoader.IS_STUB && typeof rawLoader.readFlash === "function") {
@@ -2232,7 +2232,7 @@ export async function flashPoeBridgeWithEsptool(
           await sleep(120);
           await rebootIntoApp(port).catch(() => undefined);
           throw new Error(
-            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5) board on this USB port. Select Auto-detect or Waveshare ESP32-P4-NANO-WIFI6-DB in P4 Board."
+            "Detected a Waveshare ESP32-P4-NANO-WIFI6-DB (ESP32-P4 + C5) board on this USB port. Go back to Step 2 and select P4 + C5 Board."
           );
         }
       }

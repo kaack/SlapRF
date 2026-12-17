@@ -1555,7 +1555,7 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(poeBoardSel).not.toBeNull();
       expect(poeBoardSel.value).toBe("auto");
       const poeOptValues = Array.from(poeBoardSel.options).map((o) => o.value);
-      expect(poeOptValues).toEqual(["auto", "waveshare_p4_nano_wifi6_db", "p4_poe_bridge"]);
+      expect(poeOptValues).toEqual(["auto", "waveshare_p4_nano_wifi6_db"]);
       const netBtn = root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!;
       expect(netBtn).not.toBeNull();
       expect(netBtn.textContent?.trim()).toBe("Ethernet");
@@ -1640,62 +1640,75 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
         classifyPoeBoardFromHardwareProbe({ securityChipId: 23, chipName: "ESP32-C5", flashMB: 4 })
       ).toThrow(/ESP32-C5/);
 
-      // Step 1 (Hub) -> Step 2 (P4 Gate Timer) -> Step 3.
+      // Step 1 (Hub) -> Step 2: by default Show Other Boards is unchecked, showing only C5 Board and P4 + C5 Board with no carousel chevrons.
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
-      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="poe_timer"]')!.click();
+      const showOtherCheckbox = root.querySelector<HTMLInputElement>("#tf-poe-sel [data-show-other-boards]")!;
+      expect(showOtherCheckbox).not.toBeNull();
+      expect(showOtherCheckbox.checked).toBe(false);
+      expect(root.querySelector("#tf-poe-sel [data-device-carousel-dir]")).toBeNull();
+      expect(root.querySelector('#tf-poe-sel [data-pick-device="s3_board"]')).toBeNull();
+      expect(root.querySelector('#tf-poe-sel [data-pick-device="p4_board"]')).toBeNull();
+
+      // Checking Show Other Boards turns Step 2 into a 2-page carousel with a right chevron.
+      showOtherCheckbox.checked = true;
+      showOtherCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+      const nextChevron = root.querySelector<HTMLButtonElement>('#tf-poe-sel [data-device-carousel-dir="next"]')!;
+      const prevChevron = root.querySelector<HTMLButtonElement>('#tf-poe-sel [data-device-carousel-dir="prev"]')!;
+      expect(nextChevron).not.toBeNull();
+      expect(nextChevron.hidden).toBe(false);
+      expect(prevChevron.hidden).toBe(true);
+
+      // Clicking the right chevron slides to Page 1 showing S3 Board and P4 Board (each with a separate grayed-out companion C5 board).
+      nextChevron.click();
+      const track = root.querySelector<HTMLElement>("#tf-poe-sel [data-device-carousel-track]")!;
+      expect(track.dataset.carouselPage).toBe("1");
+      expect(nextChevron.hidden).toBe(true);
+      expect(prevChevron.hidden).toBe(false);
+
+      const s3Card = root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="s3_board"]')!;
+      const p4Card = root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="p4_board"]')!;
+      expect(s3Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("S3 Board");
+      expect(s3Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
+      expect(s3Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
+      expect(s3Card.querySelectorAll(".flasher-pic-wire").length).toBe(3);
+      expect(p4Card.querySelector(".flasher-pictorial-title")?.textContent).toBe("P4 Board");
+      expect(p4Card.querySelectorAll(".flasher-pic-node.is-host-node").length).toBe(1);
+      expect(p4Card.querySelectorAll(".flasher-pic-companion-board").length).toBe(1);
+
+      // Selecting S3 Board configures Waveshare ESP32-S3-ETH UART PoE Bridge in Step 3 & Step 4.
+      s3Card.click();
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
-
-      const poeSel = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
-      expect(Array.from(poeSel.options).map((o) => o.value)).toEqual([
-        "auto",
-        "waveshare_p4_nano_wifi6_db",
-        "p4_poe_bridge",
-      ]);
-
-      // Selecting P4 PoE Bridge switches Step 3 & Step 4 to PoE Bridge firmware.
-      poeSel.value = "p4_poe_bridge";
-      poeSel.dispatchEvent(new Event("change", { bubbles: true }));
-      expect(flasher.selectedImageName).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
-      expect(root.querySelector("#tf-poe-sel [data-hub-link-choice]")).toBeNull();
-      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
-      expect(root.textContent || "").toContain("ESP32-P4 · Serial Bridge");
-
-      // Simulate S3 auto-detection -> reveals Waveshare ESP32-S3-ETH in P4 Board dropdown and selects S3 firmware.
-      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="identity"]')!.click();
-      const internal = flasher as unknown as {
-        s3PoeDetected: boolean;
-        poeBoardSelection: string;
-        render: () => void;
-      };
-      internal.s3PoeDetected = true;
-      internal.poeBoardSelection = "s3_eth_poe_bridge";
-      internal.render();
-
-      const poeSelWithS3 = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
-      expect(Array.from(poeSelWithS3.options).map((o) => o.value)).toEqual([
-        "auto",
-        "waveshare_p4_nano_wifi6_db",
-        "p4_poe_bridge",
-        "s3_eth_poe_bridge",
-      ]);
-      expect(poeSelWithS3.value).toBe("s3_eth_poe_bridge");
+      expect(root.textContent || "").toContain("Configure S3 Board");
+      expect(root.textContent || "").toContain("Waveshare ESP32-S3-ETH");
       expect(flasher.selectedImageName).toBe(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
-
       root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain(FIRMWARE_S3_POE_BRIDGE_IMAGE_NAME);
       expect(root.textContent || "").toContain("ESP32-S3 · UART Bridge");
 
-      // Switching Role to Spoke in Step 1 hides bridge-only boards from P4 Board in Step 3.
+      // Returning to Step 2 and selecting P4 Board configures Waveshare ESP32-P4-WIFI6-POE-ETH Serial Bridge.
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="device"]')!.click();
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-device="p4_board"]')!.click();
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain("Configure P4 Board");
+      expect(root.textContent || "").toContain("Waveshare ESP32-P4-WIFI6-POE-ETH");
+      expect(flasher.selectedImageName).toBe(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      expect(root.textContent || "").toContain(FIRMWARE_POE_BRIDGE_IMAGE_NAME);
+      expect(root.textContent || "").toContain("ESP32-P4 · Serial Bridge");
+
+      // Unchecking Show Other Boards returns Step 2 to the clean 2-card default (C5 Board & P4 + C5 Board).
+      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="device"]')!.click();
+      const showOtherCheckbox2 = root.querySelector<HTMLInputElement>("#tf-poe-sel [data-show-other-boards]")!;
+      showOtherCheckbox2.checked = false;
+      showOtherCheckbox2.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(root.querySelector("#tf-poe-sel [data-device-carousel-dir]")).toBeNull();
+      expect(root.querySelector('#tf-poe-sel [data-pick-device="timer"]')?.classList.contains("is-active")).toBe(true);
+
+      // Switching Role to Spoke in Step 1 omits Show Other Boards on Step 2 (bridges are Hub-only).
       root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="network"]')!.click();
       root.querySelector<HTMLElement>('#tf-poe-sel [data-pick-role="spoke"]')!.click();
-      root.querySelector<HTMLElement>('#tf-poe-sel [data-goto-step="identity"]')!.click();
-      const poeSelSpoke = root.querySelector<HTMLSelectElement>("#tf-poe-sel [data-poe-board]")!;
-      expect(Array.from(poeSelSpoke.options).map((o) => o.value)).toEqual([
-        "auto",
-        "waveshare_p4_nano_wifi6_db",
-      ]);
-      expect(poeSelSpoke.value).toBe("auto");
+      root.querySelector<HTMLElement>("#tf-poe-sel [data-wizard-next]")!.click();
+      expect(root.querySelector("#tf-poe-sel [data-show-other-boards]")).toBeNull();
     } finally {
       flasher.destroy();
       stub.restore();
