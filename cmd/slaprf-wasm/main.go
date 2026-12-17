@@ -374,6 +374,9 @@ func main() {
 			return 1
 		},
 	})
+	srv.SimBenchmark().SetOnUpdate(func(snap tracker.BenchmarkSnapshot) {
+		simStreamSub.send("benchmark", snap)
+	})
 	coreAPIMux := http.NewServeMux()
 	srv.RegisterRoutes(coreAPIMux)
 	mcp.RegisterSpecRoutes(coreAPIMux)

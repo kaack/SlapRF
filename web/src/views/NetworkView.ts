@@ -46,6 +46,8 @@ import {
   normalizeTimingHardwareMode,
   TimingHardwareMode,
 } from "../types/models";
+import { BenchmarkReferenceConnectionCard } from "../widgets/BenchmarkReferenceConnectionCard";
+import { isDesktopBenchmarkSupported } from "../widgets/TimerBenchmarkSettingsCard";
 import { channelColor, DBM_MAX, DBM_MIN, formatHardwareFreq, RACEBAND, racebandName } from "./debug/charts";
 
 const NETWORK_PREFS_KEY = "slaprf.ui.network_prefs.v1";
@@ -214,6 +216,7 @@ export class NetworkView extends Component {
   private lastNetSubbarSig = "";
   private lastRhAuthModalSig = "";
   private lastRenderedHardwareMode: TimingHardwareMode | "" = "";
+  private lastRenderedBenchmarkEnabled = false;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -234,6 +237,18 @@ export class NetworkView extends Component {
           </div>
           <div class="debug-status-layout">
             <div class="card card-flush net-conn-card" data-slot="net-conn-card">
+              <div class="net-benchmark-role-bar is-primary" data-slot="primary-benchmark-role-bar" style="display:none">
+                <div class="net-benchmark-role-left">
+                  <span class="net-benchmark-role-badge is-primary">Timer A · Primary</span>
+                  <span class="net-benchmark-role-sub">Drives official Practice &amp; Race laps · Voice callouts</span>
+                </div>
+                <div class="net-benchmark-role-right">
+                  <span class="net-benchmark-status-pill is-offline" data-slot="primary-benchmark-status">
+                    <span class="net-benchmark-status-dot"></span>
+                    Offline
+                  </span>
+                </div>
+              </div>
               <div class="net-conn-main">
                 <div class="net-conn-fields">
                   <div class="net-conn-field is-mode">
@@ -252,6 +267,7 @@ export class NetworkView extends Component {
               <div class="net-conn-subbar" data-slot="net-conn-subbar" style="display:none"></div>
               <div data-slot="rh-auth-modal" style="display:none"></div>
             </div>
+            <div data-slot="benchmark-ref-card-host" style="margin-top:12px;display:none;"></div>
           </div>
         </section>
 
@@ -384,12 +400,19 @@ export class NetworkView extends Component {
       this.scheduleLiveRefresh();
     });
 
-    const unsubStore = this.store.subscribe(["status", "config", "telemetry"], () => {
+    this.adopt(
+      new BenchmarkReferenceConnectionCard(this.slot("benchmark-ref-card-host"), store, api)
+    );
+
+    const unsubStore = this.store.subscribe(["status", "config", "benchmark"], () => {
       if (this.surveyAllRaceband && this.isLiveRaceHeatActive()) {
         void this.setSurveyMode(false);
         return;
       }
-      if (this.store.timingHardwareMode !== this.lastRenderedHardwareMode) {
+      if (
+        this.store.timingHardwareMode !== this.lastRenderedHardwareMode ||
+        this.store.benchmark.enabled !== this.lastRenderedBenchmarkEnabled
+      ) {
         this.renderAll();
         return;
       }
@@ -2670,6 +2693,20 @@ export class NetworkView extends Component {
 
     const lock = this.connectionLockState();
 
+    const benchActive = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const primRoleBar = this.el.querySelector<HTMLElement>('[data-slot="primary-benchmark-role-bar"]');
+    if (primRoleBar) {
+      primRoleBar.style.display = benchActive ? "" : "none";
+      if (benchActive) {
+        const primStatus = primRoleBar.querySelector<HTMLElement>('[data-slot="primary-benchmark-status"]');
+        const primOnline = lock.connectedCount > 0 || this.store.benchmark.primaryOnline;
+        if (primStatus) {
+          primStatus.className = `net-benchmark-status-pill ${primOnline ? "is-online" : "is-offline"}`;
+          primStatus.innerHTML = `<span class="net-benchmark-status-dot"></span>${primOnline ? "Online" : "Offline"}`;
+        }
+      }
+    }
+
     const modeHost = this.el.querySelector<HTMLElement>('[data-slot="network-mode-selector"]');
     if (modeHost && !isCustomSelectOpenWithin(modeHost)) {
       const modeSig = `${effectiveMode}|${canUseExternal ? 1 : 0}|${omitDirectUsb ? 1 : 0}|${lock.locked ? 1 : 0}`;
@@ -2888,6 +2925,7 @@ export class NetworkView extends Component {
   private renderAll(): void {
     const mode = this.store.timingHardwareMode;
     this.lastRenderedHardwareMode = mode;
+    this.lastRenderedBenchmarkEnabled = this.store.benchmark.enabled;
     const isBleMode = mode === "slaprf_ble";
     const isLapRF = isLapRFMode(mode);
     const isRHNet = mode === "rotorhazard";

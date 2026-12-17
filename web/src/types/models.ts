@@ -47,6 +47,45 @@ export function normalizeTimingHardwareMode(mode?: string | null): TimingHardwar
   return "slaprf";
 }
 
+/** Identifies which physical hardware manager owns `mode` (matches Go `tracker.ManagerGroupKey`). */
+export function timingHardwareManagerGroupKey(mode?: TimingHardwareMode | string | null): string {
+  const norm = normalizeTimingHardwareMode(mode);
+  if (norm === "slaprf") return "slaprf_usb";
+  if (norm === "slaprf_ble") return "slaprf_ble";
+  if (norm === "slaprf_net" || norm === "slaprf_wifi") return "slaprf_net";
+  if (norm === "laprf" || norm === "laprf_usb") return "laprf";
+  if (norm === "rotorhazard" || norm === "rotorhazard_usb") return "rotorhazard";
+  if (norm === "fpvgate" || norm === "fpvgate_usbnet" || norm === "fpvgate_usb") return "fpvgate";
+  return "slaprf_usb";
+}
+
+export function formatTimingHardwareModeLabel(mode?: TimingHardwareMode | string | null): string {
+  switch (normalizeTimingHardwareMode(mode)) {
+    case "slaprf":
+      return "SlapRF · USB";
+    case "slaprf_ble":
+      return "SlapRF · Bluetooth LE";
+    case "slaprf_wifi":
+      return "SlapRF · Wi-Fi";
+    case "slaprf_net":
+      return "SlapRF · PoE Ethernet";
+    case "laprf":
+      return "LapRF 8-Way · Ethernet";
+    case "laprf_usb":
+      return "LapRF · USB";
+    case "rotorhazard":
+      return "RotorHazard · Network";
+    case "rotorhazard_usb":
+      return "RotorHazard · USB";
+    case "fpvgate":
+      return "FPVGate · Wi-Fi";
+    case "fpvgate_usbnet":
+      return "FPVGate · USB Network";
+    case "fpvgate_usb":
+      return "FPVGate · USB Serial";
+  }
+}
+
 export type SectorBadge =
   | "OVERALL_BEST"
   | "PERSONAL_BEST"
@@ -1525,6 +1564,7 @@ export interface FullStateResponse {
   eventState?: EventManagerState;
   practiceState?: PracticeManagerState;
   mlStatus?: MLStatus;
+  benchmark?: BenchmarkSnapshot;
   importSummary?: PilotCSVImportSummary;
 }
 
@@ -1542,6 +1582,7 @@ export interface StatusResponse {
   raceState?: RaceTournamentState;
   eventState?: EventManagerState;
   practiceState?: PracticeManagerState;
+  benchmark?: BenchmarkSnapshot;
 }
 
 /** Crossing tone trigger mode: off, beep on enter threshold, beep at signal peak over the gate, or beep on exit threshold. */
@@ -1603,6 +1644,83 @@ export interface FilteredDetection {
   peakRssiDbm: number;
 }
 
+export const BENCHMARK_REF_TIMER_ID = 254;
+
+export interface BenchmarkPassPair {
+  pairId: number;
+  slotIndex: number;
+  callsign: string;
+  color: string;
+  channelLabel: string;
+  passNumber: number;
+  lapNumber: number;
+  status: "matched" | "only_a" | "only_b";
+  primaryTimeUs?: number;
+  referenceTimeUs?: number;
+  primaryPeak?: number;
+  referencePeak?: number;
+  primaryLapSec?: number;
+  referenceLapSec?: number;
+  lapDeltaMs?: number | null;
+  triggerDeltaMs?: number | null;
+}
+
+export interface BenchmarkStats {
+  totalEvents: number;
+  matchedPasses: number;
+  onlyAPasses: number;
+  onlyBPasses: number;
+  matchedLaps: number;
+  meanLapDeltaMs: number;
+  stdLapDeltaMs: number;
+  maxAbsLapDeltaMs: number;
+  meanTriggerDeltaMs: number;
+}
+
+export interface BenchmarkSnapshot {
+  enabled: boolean;
+  primaryMode: TimingHardwareMode;
+  referenceMode: TimingHardwareMode;
+  primaryOnline: boolean;
+  referenceOnline: boolean;
+  primaryLabel: string;
+  referenceLabel: string;
+  referenceTelemetryTimerId: number;
+  referencePilots: PilotSlot[];
+  referenceGates: TrackNode[];
+  pairs: BenchmarkPassPair[];
+  stats: BenchmarkStats;
+  byPilot: Record<number, BenchmarkStats>;
+}
+
+export const DEFAULT_BENCHMARK_STATS: BenchmarkStats = {
+  totalEvents: 0,
+  matchedPasses: 0,
+  onlyAPasses: 0,
+  onlyBPasses: 0,
+  matchedLaps: 0,
+  meanLapDeltaMs: 0,
+  stdLapDeltaMs: 0,
+  maxAbsLapDeltaMs: 0,
+  meanTriggerDeltaMs: 0,
+};
+
+export const DEFAULT_BENCHMARK_SNAPSHOT: BenchmarkSnapshot = {
+  enabled: false,
+  primaryMode: "slaprf",
+  referenceMode: "laprf",
+  primaryOnline: false,
+  referenceOnline: false,
+  primaryLabel: "SlapRF · USB",
+  referenceLabel: "LapRF 8-Way · Ethernet",
+  referenceTelemetryTimerId: BENCHMARK_REF_TIMER_ID,
+  referencePilots: [],
+  referenceGates: [],
+  pairs: [],
+  stats: { ...DEFAULT_BENCHMARK_STATS },
+  byPilot: {},
+};
+
 export interface StreamEnvelope {
   type:
     | "connected"
@@ -1614,6 +1732,7 @@ export interface StreamEnvelope {
     | "race"
     | "practice"
     | "ml_status"
+    | "benchmark"
     | "ui_command"
     | "ui_rpc_request"
     | "state_sync";

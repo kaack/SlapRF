@@ -6,6 +6,10 @@ import {
 import { subscribeAppTheme } from "../core/theme";
 import { isValidEncodedSeatChannel } from "../core/vtx_channels";
 import {
+  BENCHMARK_REF_TIMER_ID,
+  BenchmarkSnapshot,
+  DEFAULT_BENCHMARK_SNAPSHOT,
+  DEFAULT_BENCHMARK_STATS,
   DetectedTimer,
   EventManagerState,
   FilteredDetection,
@@ -27,6 +31,8 @@ import {
   StatusResponse,
   TimerTelemetryFrame,
   TimingHardwareMode,
+  formatTimingHardwareModeLabel,
+  isLapRFMode,
   isNode255Mode,
   isRotorHazardMode,
   normalizeTimingHardwareMode,
@@ -49,7 +55,8 @@ export type Topic =
   | "rules"
   | "race"
   | "practice"
-  | "ml";
+  | "ml"
+  | "benchmark";
 
 type Listener = () => void;
 type LapListener = (lap: LapRecord) => void;
@@ -482,6 +489,7 @@ export class AppStore {
   private _eventState: EventManagerState = DEFAULT_EVENT_STATE;
   private _practiceState: PracticeManagerState = DEFAULT_PRACTICE_STATE;
   private _mlStatus: MLStatus = DEFAULT_ML_STATUS;
+  private _benchmark: BenchmarkSnapshot = { ...DEFAULT_BENCHMARK_SNAPSHOT };
   private readonly sessionTraces = new Map<
     string,
     {
@@ -636,6 +644,54 @@ export class AppStore {
   public ingestMLStatus(status: MLStatus): void {
     this._mlStatus = status;
     this.emit("ml");
+  }
+
+  public get benchmark(): BenchmarkSnapshot {
+    return this._benchmark;
+  }
+
+  private normalizeBenchmarkSnapshot(raw?: Partial<BenchmarkSnapshot> | null): BenchmarkSnapshot {
+    if (!raw) return { ...DEFAULT_BENCHMARK_SNAPSHOT };
+    const primaryMode = normalizeTimingHardwareMode(raw.primaryMode ?? this._timingHardwareMode);
+    const referenceMode = normalizeTimingHardwareMode(raw.referenceMode ?? "laprf");
+    return {
+      enabled: Boolean(raw.enabled),
+      primaryMode,
+      referenceMode,
+      primaryOnline: Boolean(raw.primaryOnline),
+      referenceOnline: Boolean(raw.referenceOnline),
+      primaryLabel: raw.primaryLabel || formatTimingHardwareModeLabel(primaryMode),
+      referenceLabel: raw.referenceLabel || formatTimingHardwareModeLabel(referenceMode),
+      referenceTelemetryTimerId:
+        typeof raw.referenceTelemetryTimerId === "number" && raw.referenceTelemetryTimerId > 0
+          ? raw.referenceTelemetryTimerId
+          : BENCHMARK_REF_TIMER_ID,
+      referencePilots: Array.isArray(raw.referencePilots) ? raw.referencePilots : [],
+      referenceGates: Array.isArray(raw.referenceGates) ? raw.referenceGates : [],
+      pairs: Array.isArray(raw.pairs) ? raw.pairs : [],
+      stats: raw.stats ? { ...DEFAULT_BENCHMARK_STATS, ...raw.stats } : { ...DEFAULT_BENCHMARK_STATS },
+      byPilot: raw.byPilot && typeof raw.byPilot === "object" ? raw.byPilot : {},
+    };
+  }
+
+  private syncLapRFEmulatorSuppression(): void {
+    sharedLapRFEmulatorRelay.setSuppressed(
+      isLapRFMode(this._timingHardwareMode) ||
+        (this._benchmark.enabled && isLapRFMode(this._benchmark.referenceMode))
+    );
+  }
+
+  public ingestBenchmark(snap: BenchmarkSnapshot): void {
+    const prevEnabled = this._benchmark.enabled;
+    const prevRefMode = this._benchmark.referenceMode;
+    this._benchmark = this.normalizeBenchmarkSnapshot(snap);
+    this.syncLapRFEmulatorSuppression();
+    if (prevEnabled !== this._benchmark.enabled || prevRefMode !== this._benchmark.referenceMode) {
+      this.activeHistory.delete(this._benchmark.referenceTelemetryTimerId);
+      this.emit("benchmark", "config", "status");
+    } else {
+      this.emit("benchmark");
+    }
   }
 
   public hasSessionTrace(sessionId: string): boolean {
@@ -2352,9 +2408,10 @@ export class AppStore {
     this._summaries = state.summaries ?? [];
     this._rules = normalizeTimingRules(state.rules);
     this._timingHardwareMode = normalizeTimingHardwareMode(state.timingHardwareMode);
-    sharedLapRFEmulatorRelay.setSuppressed(
-      this._timingHardwareMode === "laprf" || this._timingHardwareMode === "laprf_usb"
-    );
+    if (state.benchmark) {
+      this._benchmark = this.normalizeBenchmarkSnapshot(state.benchmark);
+    }
+    this.syncLapRFEmulatorSuppression();
     this._simulatorRunning = state.simulatorRunning;
     this._simState = state.simState ?? null;
     this._simMultiGP = state.simMultiGP ?? null;
@@ -2402,7 +2459,7 @@ export class AppStore {
     }
     this._latestTimestampUs = maxTs;
     this.ensureValidSelection();
-    this.emit("config", "laps", "crossings", "status", "selection", "rules", "race", "practice");
+    this.emit("config", "laps", "crossings", "status", "selection", "rules", "race", "practice", "benchmark");
   }
 
   public applyStatus(status: StatusResponse): void {
@@ -2415,13 +2472,16 @@ export class AppStore {
       this._latestTimestampUs = status.serverTimestampUs;
     }
     this.anchorServerClock(status.serverTimestampUs, false);
+    if (status.benchmark) {
+      this._benchmark = this.normalizeBenchmarkSnapshot(status.benchmark);
+    }
     if (status.timingHardwareMode) {
       const nextHw: TimingHardwareMode = normalizeTimingHardwareMode(status.timingHardwareMode);
       if (nextHw !== this._timingHardwareMode) {
         this._timingHardwareMode = nextHw;
-        sharedLapRFEmulatorRelay.setSuppressed(nextHw === "laprf" || nextHw === "laprf_usb");
       }
     }
+    this.syncLapRFEmulatorSuppression();
     this._simulatorRunning = status.simulatorRunning;
     if (status.simState !== undefined) {
       this._simState = status.simState;

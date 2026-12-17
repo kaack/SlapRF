@@ -42,6 +42,7 @@ type FullStateResponse struct {
 	EventState          domain.EventManagerState      `json:"eventState"`
 	PracticeState       domain.PracticeManagerState   `json:"practiceState"`
 	MLStatus            *domain.MLStatus              `json:"mlStatus,omitempty"`
+	Benchmark           *tracker.BenchmarkSnapshot    `json:"benchmark,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
 }
 
@@ -79,8 +80,9 @@ type SimBackendState struct {
 // ServerHooks allows a native host (e.g. `internal/portable` + `bbolt` persistence) to react
 // immediately when REST requests mutate state, switch simulation mode, or reset/import storage.
 type ServerHooks struct {
-	OnMutation        func()
-	OnModeChanged     func(simRunning bool)
+	OnMutation               func()
+	OnBenchmarkConfigChanged func()
+	OnModeChanged            func(simRunning bool)
 	OnTimingStarted   func()
 	OnChannelsUpdated func()
 	OnStorageReset    func()
@@ -104,9 +106,11 @@ type StreamEnvelope struct {
 // simulator and `realEngine` for physical timing hardware) so simulated timers,
 // gates, pilots, rules, and laps never mix with real-world data.
 type Server struct {
-	simEngine   *tracker.Engine
-	realEngine  *tracker.Engine
-	simulator   *ingest.TrackSimulator
+	simEngine     *tracker.Engine
+	realEngine    *tracker.Engine
+	simBenchmark  *tracker.BenchmarkCoordinator
+	realBenchmark *tracker.BenchmarkCoordinator
+	simulator     *ingest.TrackSimulator
 	laprfServer *laprf.Server
 	appLog      *applog.Logger
 	hooks       ServerHooks
@@ -130,12 +134,20 @@ func NewServer(
 		realEngine = tracker.NewRealEngine()
 	}
 
+	simBench := tracker.NewBenchmarkCoordinator(simEngine)
+	realBench := simBench
+	if realEngine != simEngine {
+		realBench = tracker.NewBenchmarkCoordinator(realEngine)
+	}
+
 	s := &Server{
-		simEngine:   simEngine,
-		realEngine:  realEngine,
-		simulator:   simulator,
-		laprfServer: laprfServer,
-		simPoe:      defaultSimPoeBridgeState(),
+		simEngine:     simEngine,
+		realEngine:    realEngine,
+		simBenchmark:  simBench,
+		realBenchmark: realBench,
+		simulator:     simulator,
+		laprfServer:   laprfServer,
+		simPoe:        defaultSimPoeBridgeState(),
 	}
 	// The LapRF 8-Way emulation always serves whichever engine is active, whether the
 	// simulator is updated via PATCH /v1/sim or directly (WASM bridge `setRunning`).
@@ -455,6 +467,13 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/race/sessions/{sessionId}/heats/{heatId}/laps", s.handleGetRaceSessionHeatLaps)
 	mux.HandleFunc("PATCH /v1/race/sessions/{sessionId}/heats/{heatId}/pilots/{slotIndex}/laps/{crossingId}", wrap(s.handlePatchRaceSessionHeatPilotLap))
 	mux.HandleFunc("DELETE /v1/race/sessions/{sessionId}/heats/{heatId}/pilots/{slotIndex}/laps/{crossingId}", wrap(s.handleDeleteRaceSessionHeatPilotLap))
+
+	// Desktop Timer Benchmark Singletons (`/v1/benchmark`, `/v1/benchmark/config`, `/v1/benchmark/thresholds`, `/v1/benchmark:reset`)
+	mux.HandleFunc("GET /v1/benchmark", s.handleGetBenchmark)
+	mux.HandleFunc("PUT /v1/benchmark/config", wrap(s.handlePutBenchmarkConfig))
+	mux.HandleFunc("PATCH /v1/benchmark/config", wrap(s.handlePutBenchmarkConfig))
+	mux.HandleFunc("PUT /v1/benchmark/thresholds", wrap(s.handlePutBenchmarkThresholds))
+	mux.HandleFunc("POST /v1/benchmark:reset", wrap(s.handleResetBenchmark))
 }
 
 // Handler builds the HTTP multiplexer for the application's `/v1/*` routes.
@@ -483,6 +502,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		simMGP = &mgpExp
 	}
 	mlStatus := eng.MLStatus()
+	benchSnap := s.activeBenchmark().Snapshot()
 	return FullStateResponse{
 		ServerTimestampUs:   eng.NowUs(),
 		TimingHardwareMode:  eng.TimingHardwareMode(),
@@ -503,6 +523,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		EventState:          eventState,
 		PracticeState:       practiceState,
 		MLStatus:            &mlStatus,
+		Benchmark:           &benchSnap,
 	}
 }
 

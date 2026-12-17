@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"slaprf/internal/domain"
@@ -114,6 +115,7 @@ func (s *fpvgateManagedSession) modeForSession() domain.TimingHardwareMode {
 
 type fpvgateManager struct {
 	engine    *tracker.Engine
+	targetEng atomic.Pointer[tracker.Engine]
 	store     *storage.BoltStore
 	openPort  firmware.SerialOpener
 	transport http.RoundTripper // Optional custom RoundTripper for unit tests
@@ -151,6 +153,21 @@ func newFPVGateManager(
 	return m
 }
 
+func (m *fpvgateManager) SetTargetEngine(eng *tracker.Engine) {
+	if eng != nil {
+		m.targetEng.Store(eng)
+	} else {
+		m.targetEng.Store(m.engine)
+	}
+}
+
+func (m *fpvgateManager) eng() *tracker.Engine {
+	if p := m.targetEng.Load(); p != nil {
+		return p
+	}
+	return m.engine
+}
+
 func (m *fpvgateManager) closeAllSessionsWithoutPersist() {
 	m.mu.Lock()
 	list := make([]*fpvgateManagedSession, 0, len(m.sessions))
@@ -162,7 +179,7 @@ func (m *fpvgateManager) closeAllSessionsWithoutPersist() {
 
 	for _, s := range list {
 		s.cancel()
-		m.engine.SetDetectedTimerOnline(s.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(s.target.TimerID, false)
 	}
 }
 
@@ -182,7 +199,7 @@ func (m *fpvgateManager) Reconcile(simRunning bool) {
 }
 
 func (m *fpvgateManager) reconcile(simRunning bool, restoreSaved bool) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	wantActive := !simRunning && domain.IsFPVGateMode(hwMode)
 
 	m.mu.Lock()
@@ -259,8 +276,8 @@ func (m *fpvgateManager) persistTargetsForMode(mode domain.TimingHardwareMode) {
 }
 
 func (m *fpvgateManager) syncOne(sess *fpvgateManagedSession) {
-	specs := m.engine.ActiveRHNodeSpecs(sess.target.TimerID)
-	armed := m.engine.IsRaceArmed()
+	specs := m.eng().ActiveRHNodeSpecs(sess.target.TimerID)
+	armed := m.eng().IsRaceArmed()
 	if sess.isUSB() && sess.usbClient != nil {
 		var nodes [domain.MaxPilotSlots]rotorhazard.NodeConfig
 		for i := 0; i < domain.MaxPilotSlots; i++ {
@@ -318,7 +335,7 @@ func defaultFPVGateLabel(label string, assignedID uint8) string {
 }
 
 func (m *fpvgateManager) Connect(req SavedFPVGateTarget) (FPVGateDiagSnapshot, error) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	isUSB := strings.EqualFold(req.Transport, "usb") ||
 		(req.Transport == "" && strings.TrimSpace(req.PortName) != "") ||
 		(req.Transport == "" && hwMode == domain.HardwareModeFPVGateUSB)
@@ -346,11 +363,11 @@ func (m *fpvgateManager) connectUSB(req SavedFPVGateTarget) (FPVGateDiagSnapshot
 	}
 	m.mu.RUnlock()
 
-	if m.engine.TimingHardwareMode() != domain.HardwareModeFPVGateUSB {
-		m.engine.SetTimingHardwareMode(domain.HardwareModeFPVGateUSB, false)
+	if m.eng().TimingHardwareMode() != domain.HardwareModeFPVGateUSB {
+		m.eng().SetTimingHardwareMode(domain.HardwareModeFPVGateUSB, false)
 	}
 	label := strings.TrimSpace(req.Label)
-	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
+	assignedID := m.eng().EnsureRHTimerRegistered(req.TimerID, label, true)
 	req.TimerID = assignedID
 	req.Label = defaultFPVGateLabel(label, assignedID)
 
@@ -372,12 +389,12 @@ func (m *fpvgateManager) connectUSB(req SavedFPVGateTarget) (FPVGateDiagSnapshot
 			return m.openPort(portName, baud)
 		},
 		Hooks: rotorhazard.ClientHooks{
-			NowUs: m.engine.NowUs,
+			NowUs: m.eng().NowUs,
 			OnHeartbeat: func(ev rotorhazard.ClientHeartbeatEvent) {
-				m.engine.IngestExternalRHHeartbeat(assignedID, lbl, ev.SlotRSSI)
+				m.eng().IngestExternalRHHeartbeat(assignedID, lbl, ev.SlotRSSI)
 			},
 			OnPass: func(ev rotorhazard.ClientPassEvent) {
-				m.engine.InjectExternalRHCrossing(assignedID, ev.SlotIndex, ev.HostTimeUs, ev.PeakRSSI, ev.PassingNumber)
+				m.eng().InjectExternalRHCrossing(assignedID, ev.SlotIndex, ev.HostTimeUs, ev.PeakRSSI, ev.PassingNumber)
 			},
 		},
 	})
@@ -426,7 +443,7 @@ func (m *fpvgateManager) runUSBSessionLoop(ctx context.Context, sess *fpvgateMan
 				sess.connected = true
 				sess.lastErr = ""
 				sess.mu.Unlock()
-				m.engine.SetDetectedTimerOnline(sess.target.TimerID, true)
+				m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 				if m.logf != nil {
 					st := sess.usbClient.Snapshot()
 					m.logf("[FPVGate USB] Connected to %s (%s · API %d · %d seats · %d baud)",
@@ -442,7 +459,7 @@ func (m *fpvgateManager) runUSBSessionLoop(ctx context.Context, sess *fpvgateMan
 			sess.lastErr = err.Error()
 		}
 		sess.mu.Unlock()
-		m.engine.SetDetectedTimerOnline(sess.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(sess.target.TimerID, false)
 		if ctx.Err() != nil {
 			reportFirst(ctx.Err())
 			return
@@ -487,11 +504,11 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPV
 	}
 	m.mu.RUnlock()
 
-	if m.engine.TimingHardwareMode() != targetMode {
-		m.engine.SetTimingHardwareMode(targetMode, false)
+	if m.eng().TimingHardwareMode() != targetMode {
+		m.eng().SetTimingHardwareMode(targetMode, false)
 	}
 	label := strings.TrimSpace(req.Label)
-	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
+	assignedID := m.eng().EnsureRHTimerRegistered(req.TimerID, label, true)
 	req.TimerID = assignedID
 	req.Label = defaultFPVGateLabel(label, assignedID)
 	if req.MirrorRace == nil {
@@ -517,13 +534,13 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPV
 		MirrorRace: mirror,
 		Transport:  m.transport,
 		Hooks: fpvgate.ClientHooks{
-			NowUs: m.engine.NowUs,
+			NowUs: m.eng().NowUs,
 			OnHeartbeat: func(ev fpvgate.HeartbeatEvent) {
 				sampleCopy := ev.SampleTimeUs
-				m.engine.IngestExternalNode255Heartbeat(assignedID, lbl, ev.SlotRSSI, ev.HostTimeUs, &sampleCopy)
+				m.eng().IngestExternalNode255Heartbeat(assignedID, lbl, ev.SlotRSSI, ev.HostTimeUs, &sampleCopy)
 			},
 			OnPass: func(ev fpvgate.PassEvent) {
-				m.engine.InjectExternalRHCrossing(assignedID, ev.SlotIndex, ev.HostTimeUs, ev.PeakRSSI, ev.PassingNumber)
+				m.eng().InjectExternalRHCrossing(assignedID, ev.SlotIndex, ev.HostTimeUs, ev.PeakRSSI, ev.PassingNumber)
 			},
 			OnMeta: func(st fpvgate.StatusSnapshot) {
 				sess.mu.Lock()
@@ -532,7 +549,7 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPV
 					sess.lastErr = ""
 				}
 				sess.mu.Unlock()
-				m.engine.SetDetectedTimerOnline(assignedID, st.Connected)
+				m.eng().SetDetectedTimerOnline(assignedID, st.Connected)
 			},
 		},
 	})
@@ -554,7 +571,7 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPV
 				sess.connected = true
 				sess.lastErr = ""
 				sess.mu.Unlock()
-				m.engine.SetDetectedTimerOnline(assignedID, true)
+				m.eng().SetDetectedTimerOnline(assignedID, true)
 				if m.logf != nil {
 					m.logf("[FPVGate] Connected to %s (%s)", sess.endpoint, sess.target.Label)
 				}
@@ -575,7 +592,7 @@ func (m *fpvgateManager) connectHTTP(req SavedFPVGateTarget, isUSBNet bool) (FPV
 			sess.lastErr = err.Error()
 			sess.mu.Unlock()
 		}
-		m.engine.SetDetectedTimerOnline(assignedID, false)
+		m.eng().SetDetectedTimerOnline(assignedID, false)
 	}()
 
 	select {
@@ -624,12 +641,12 @@ func (m *fpvgateManager) Disconnect(timerID uint8) {
 	sess := m.sessions[timerID]
 	delete(m.sessions, timerID)
 	m.mu.Unlock()
-	sessMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	sessMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	if sess != nil {
 		sessMode = sess.modeForSession()
 		sess.cancel()
 	}
-	m.engine.SetDetectedTimerOnline(timerID, false)
+	m.eng().SetDetectedTimerOnline(timerID, false)
 	m.persistTargetsForMode(sessMode)
 	if m.onDirty != nil {
 		m.onDirty()
@@ -883,7 +900,7 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hwMode := domain.NormalizeTimingHardwareMode(s.realEngine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(s.fpvgateMgr.eng().TimingHardwareMode())
 	var savedNet []SavedFPVGateTarget
 	var savedUSBNet []SavedFPVGateTarget
 	var savedUSB []SavedFPVGateTarget
@@ -1087,7 +1104,7 @@ func (s *Server) handleFPVGateSessionAction(w http.ResponseWriter, r *http.Reque
 				writeJSONNoStore(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 				return
 			}
-			s.realEngine.SetRHDebugStream(timerID, false)
+			s.fpvgateMgr.eng().SetRHDebugStream(timerID, false)
 			s.appLog.Infof("[FPVGate] Spectrum scan mode=live on timer=#%d (%d..%d MHz)", timerID, req.Start, req.Stop)
 			writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true, "scanLive": true})
 		case "stop":

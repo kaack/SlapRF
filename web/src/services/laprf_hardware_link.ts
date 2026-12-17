@@ -12,7 +12,7 @@ import { ApiClient } from "./api_client";
 import { capabilitiesSnapshot, openBackendConnectModal, resolveBackendUrl } from "./capabilities";
 import { bindSimSerialStore, isBackendSerialPort, isSimulatedSerialPort, pickUsbPort } from "./sim_serial_port";
 import { AppStore } from "../state/store";
-import type { RHScanPassJson } from "../types/models";
+import { isLapRFMode, type RHScanPassJson, type TimingHardwareMode } from "../types/models";
 
 const SAVED_TARGETS_KEY = "slaprf.laprf.targets.v1";
 
@@ -541,8 +541,15 @@ export class LapRFHardwareLink {
     return payload;
   }
 
-  public snapshots(store: AppStore): LapRFClientDiagSnapshot[] {
-    const wantUSB = store.timingHardwareMode === "laprf_usb";
+  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode): LapRFClientDiagSnapshot[] {
+    const effMode: TimingHardwareMode =
+      modeOverride ??
+      (isLapRFMode(store.timingHardwareMode)
+        ? store.timingHardwareMode
+        : store.benchmark.enabled && isLapRFMode(store.benchmark.referenceMode)
+          ? store.benchmark.referenceMode
+          : store.timingHardwareMode);
+    const wantUSB = effMode === "laprf_usb";
     if (store.simulatorRunning) {
       const units = store.simState?.laprfUnits ?? [];
       this.simFramesRx++;

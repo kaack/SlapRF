@@ -62,6 +62,7 @@ type pilotProgress struct {
 type Engine struct {
 	mu              sync.RWMutex
 	isSimEngine     bool
+	clockPrimary    *Engine
 	bootTime        time.Time
 	virtualOffsetUs atomic.Uint64
 	raceArmed       bool
@@ -279,6 +280,9 @@ func (e *Engine) Subscribe(sub EventSubscriber) {
 // NowUs returns the monotonic microsecond clock since engine boot (used as RTC for LapRF),
 // including any fast-simulation virtual clock offset applied via AdvanceVirtualClockUs.
 func (e *Engine) NowUs() uint64 {
+	if e.clockPrimary != nil {
+		return e.clockPrimary.NowUs()
+	}
 	return uint64(time.Since(e.bootTime).Microseconds()) + e.virtualOffsetUs.Load()
 }
 

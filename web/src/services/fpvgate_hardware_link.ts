@@ -12,6 +12,7 @@
  */
 
 import { AppStore } from "../state/store";
+import { isFPVGateMode, type TimingHardwareMode } from "../types/models";
 import { ApiClient } from "./api_client";
 import { capabilitiesSnapshot, openBackendConnectModal, resolveBackendUrl } from "./capabilities";
 import { bindSimSerialStore, isBackendSerialPort, isSimulatedSerialPort, pickUsbPort } from "./sim_serial_port";
@@ -171,9 +172,8 @@ class FPVGateHardwareLinkService {
     this.pollTimer = window.setInterval(() => {
       if (
         !store.simulatorRunning &&
-        (store.timingHardwareMode === "fpvgate" ||
-          store.timingHardwareMode === "fpvgate_usbnet" ||
-          store.timingHardwareMode === "fpvgate_usb") &&
+        (isFPVGateMode(store.timingHardwareMode) ||
+          (store.benchmark.enabled && isFPVGateMode(store.benchmark.referenceMode))) &&
         capabilitiesSnapshot().portable
       ) {
         void this.refreshStatus();
@@ -204,11 +204,20 @@ class FPVGateHardwareLinkService {
     }
   }
 
-  public snapshots(store?: AppStore): FPVGateClientDiagSnapshot[] {
+  public snapshots(store?: AppStore, modeOverride?: TimingHardwareMode): FPVGateClientDiagSnapshot[] {
     const activeStore = store ?? this.boundStore;
+    const effMode: TimingHardwareMode | undefined =
+      modeOverride ??
+      (activeStore
+        ? isFPVGateMode(activeStore.timingHardwareMode)
+          ? activeStore.timingHardwareMode
+          : activeStore.benchmark.enabled && isFPVGateMode(activeStore.benchmark.referenceMode)
+            ? activeStore.benchmark.referenceMode
+            : activeStore.timingHardwareMode
+        : undefined);
     if (activeStore?.simulatorRunning) {
       const units = activeStore.simState?.fpvgateUnits ?? [];
-      const mode = activeStore.timingHardwareMode;
+      const mode = effMode ?? activeStore.timingHardwareMode;
       const wantUSB = mode === "fpvgate_usb";
       const wantUSBNet = mode === "fpvgate_usbnet";
       return units
@@ -271,7 +280,7 @@ class FPVGateHardwareLinkService {
         });
     }
     if (activeStore) {
-      const mode = activeStore.timingHardwareMode;
+      const mode = effMode ?? activeStore.timingHardwareMode;
       if (mode === "fpvgate_usb") {
         return this.backendSnapshots.filter((s) => s.transport === "usb");
       }

@@ -24,6 +24,10 @@ import { DiagnosticsSettings } from "../widgets/DiagnosticsSettings";
 import { GateCamSettingsCard } from "../widgets/GateCamSettingsCard";
 import { LapRFEmulatorCard } from "../widgets/LapRFEmulatorCard";
 import { AiAssistantSettingsCard, McpSettingsCard } from "../widgets/McpSettingsCard";
+import {
+  isDesktopBenchmarkSupported,
+  TimerBenchmarkSettingsCard,
+} from "../widgets/TimerBenchmarkSettingsCard";
 
 /** Settings page: label/description on the left, controls on the right. */
 export class SetupView extends Component {
@@ -92,6 +96,14 @@ export class SetupView extends Component {
           <div class="card" data-slot="gatecam"></div>
         </section>
 
+        <section class="settings-section benchmark-desktop-only" data-section-anchor="timer-benchmark" data-slot="timer-benchmark-section">
+          <div class="settings-intro">
+            <h2>Timer benchmark</h2>
+            <p>Compare two single-gate timing systems face to face on the same Start/Finish gate with independent signal scales, locked timelines, and live pass latency &amp; jitter metrics.</p>
+          </div>
+          <div class="card" data-slot="timer-benchmark"></div>
+        </section>
+
         <section class="settings-section" data-section-anchor="laprf-emulator" data-slot="emulator-section">
           <div class="settings-intro">
             <h2>LapRF 8-Way emulator</h2>
@@ -131,14 +143,18 @@ export class SetupView extends Component {
     this.adopt(new MultiGPSettingsCard(this.slot("multigp"), store, api));
     this.adopt(new AnnouncerSettings(this.slot("announcer"), announcer));
     this.adopt(new GateCamSettingsCard(this.slot("gatecam")));
+    this.adopt(new TimerBenchmarkSettingsCard(this.slot("timer-benchmark"), store, api));
     this.adopt(new LapRFEmulatorCard(this.slot("laprf-emulator"), store));
     this.adopt(new AuthenticationSettingsCard(this.slot("authentication")));
     this.adopt(new PersistenceSettings(this.slot("persistence"), api, announcer));
     this.adopt(new DiagnosticsSettings(this.slot("diagnostics"), api));
 
-    this.onDispose(store.subscribe(["status", "config"], () => this.syncVisibility()));
+    this.onDispose(store.subscribe(["status", "config", "benchmark"], () => this.syncVisibility()));
     this.onDispose(subscribeCapabilities(() => this.syncVisibility()));
     this.onDispose(aiSvc.subscribe(() => this.syncVisibility()));
+    if (typeof window !== "undefined") {
+      this.listen(window, "resize", () => this.syncVisibility());
+    }
     this.syncVisibility();
   }
 
@@ -193,6 +209,10 @@ export class SetupView extends Component {
     const gcSec = this.el.querySelector<HTMLElement>('[data-slot="gatecam-section"]');
     if (gcSec) {
       gcSec.style.display = caps.portable && (caps.gatecamSupported ?? true) ? "" : "none";
+    }
+    const bmSec = this.el.querySelector<HTMLElement>('[data-slot="timer-benchmark-section"]');
+    if (bmSec) {
+      bmSec.style.display = isDesktopBenchmarkSupported() ? "" : "none";
     }
 
     this.el.querySelectorAll<HTMLElement>(".settings-section").forEach((sec) => {

@@ -1,5 +1,6 @@
 import { AppStore } from "../state/store";
 import {
+  BenchmarkSnapshot,
   BracketEditPayload,
   DetectedTimer,
   EventActionPayload,
@@ -1383,6 +1384,40 @@ export class ApiClient {
     return st;
   }
 
+  public async getBenchmark(): Promise<BenchmarkSnapshot> {
+    const snap = await this.transport.request<BenchmarkSnapshot>("GET", "/v1/benchmark");
+    this.store.ingestBenchmark(snap);
+    return snap;
+  }
+
+  public async updateBenchmarkConfig(payload: {
+    enabled?: boolean;
+    referenceMode?: TimingHardwareMode;
+  }): Promise<BenchmarkSnapshot> {
+    const snap = await this.transport.request<BenchmarkSnapshot>("PATCH", "/v1/benchmark/config", payload);
+    this.store.ingestBenchmark(snap);
+    return snap;
+  }
+
+  public async updateBenchmarkThresholds(payload: {
+    slotIndex: number;
+    enterThreshold?: number;
+    exitThreshold?: number;
+    laprfThreshold?: number;
+    rhEnterThreshold?: number;
+    rhExitThreshold?: number;
+  }): Promise<BenchmarkSnapshot> {
+    const snap = await this.transport.request<BenchmarkSnapshot>("PUT", "/v1/benchmark/thresholds", payload);
+    this.store.ingestBenchmark(snap);
+    return snap;
+  }
+
+  public async resetBenchmark(): Promise<BenchmarkSnapshot> {
+    const snap = await this.transport.request<BenchmarkSnapshot>("POST", "/v1/benchmark:reset", {});
+    this.store.ingestBenchmark(snap);
+    return snap;
+  }
+
   public async exportMLDatasetArchive(): Promise<{ filename: string; archiveB64: string; sizeBytes: number }> {
     return this.transport.request<{ filename: string; archiveB64: string; sizeBytes: number }>(
       "GET",
@@ -2664,6 +2699,13 @@ export class ApiClient {
           const m = msg.payload as MLStatus;
           if (m) {
             this.store.ingestMLStatus(m);
+          }
+          break;
+        }
+        case "benchmark": {
+          const b = msg.payload as BenchmarkSnapshot;
+          if (b) {
+            this.store.ingestBenchmark(b);
           }
           break;
         }

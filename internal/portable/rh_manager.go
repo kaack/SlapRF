@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -115,8 +116,9 @@ func (s *rhEngineSub) trigger() {
 }
 
 type rhManager struct {
-	engine   *tracker.Engine
-	store    *storage.BoltStore
+	engine    *tracker.Engine
+	targetEng atomic.Pointer[tracker.Engine]
+	store     *storage.BoltStore
 	openPort firmware.SerialOpener
 	logf     func(string, ...any)
 	onDirty  func()
@@ -187,6 +189,21 @@ func newRHManager(
 	return m
 }
 
+func (m *rhManager) SetTargetEngine(eng *tracker.Engine) {
+	if eng != nil {
+		m.targetEng.Store(eng)
+	} else {
+		m.targetEng.Store(m.engine)
+	}
+}
+
+func (m *rhManager) eng() *tracker.Engine {
+	if p := m.targetEng.Load(); p != nil {
+		return p
+	}
+	return m.engine
+}
+
 func (m *rhManager) closeAllSessionsWithoutPersist() {
 	m.mu.Lock()
 	list := make([]*rhManagedSession, 0, len(m.sessions))
@@ -201,7 +218,7 @@ func (m *rhManager) closeAllSessionsWithoutPersist() {
 		if s.client != nil {
 			s.client.OnDisconnected()
 		}
-		m.engine.SetDetectedTimerOnline(s.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(s.target.TimerID, false)
 	}
 }
 
@@ -227,7 +244,7 @@ func (m *rhManager) Reconcile(simRunning bool) {
 }
 
 func (m *rhManager) reconcile(simRunning bool, restoreSaved bool) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	wantActive := !simRunning && domain.IsRotorHazardMode(hwMode)
 
 	m.mu.Lock()
@@ -294,7 +311,7 @@ func (m *rhManager) persistTargetsForMode(isUSB bool) {
 }
 
 func (m *rhManager) syncOne(sess *rhManagedSession) {
-	specs := m.engine.ActiveRHNodeSpecs(sess.target.TimerID)
+	specs := m.eng().ActiveRHNodeSpecs(sess.target.TimerID)
 	var nodes [domain.MaxPilotSlots]rotorhazard.NodeConfig
 	for i := 0; i < domain.MaxPilotSlots; i++ {
 		nodes[i] = rotorhazard.NodeConfig{
@@ -306,7 +323,7 @@ func (m *rhManager) syncOne(sess *rhManagedSession) {
 			ExitAtLevel:  specs[i].ExitAtLevel,
 		}
 	}
-	armed := m.engine.IsRaceArmed()
+	armed := m.eng().IsRaceArmed()
 	if sess.isUSB() && sess.usbClient != nil {
 		sess.usbClient.SyncNodesAndArm(nodes, armed)
 	} else if sess.client != nil {
@@ -327,7 +344,7 @@ func (m *rhManager) SyncAll() {
 }
 
 func (m *rhManager) Connect(req SavedRHTarget) (RHDiagSnapshot, error) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	isUSB := strings.EqualFold(req.Transport, "usb") ||
 		(req.Transport == "" && strings.TrimSpace(req.PortName) != "") ||
 		(req.Transport == "" && hwMode == domain.HardwareModeRotorHazardUSB)
@@ -356,7 +373,7 @@ func (m *rhManager) connectUSB(req SavedRHTarget) (RHDiagSnapshot, error) {
 	m.mu.RUnlock()
 
 	label := strings.TrimSpace(req.Label)
-	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, true)
+	assignedID := m.eng().EnsureRHTimerRegistered(req.TimerID, label, true)
 	req.TimerID = assignedID
 	if label == "" || strings.HasPrefix(strings.ToLower(label), "rh (") {
 		unitNum := int(assignedID) - 1
@@ -384,12 +401,12 @@ func (m *rhManager) connectUSB(req SavedRHTarget) (RHDiagSnapshot, error) {
 			return m.openPort(portName, baud)
 		},
 		Hooks: rotorhazard.ClientHooks{
-			NowUs: m.engine.NowUs,
+			NowUs: m.eng().NowUs,
 			OnHeartbeat: func(ev rotorhazard.ClientHeartbeatEvent) {
-				m.engine.IngestExternalRHHeartbeat(assignedID, label, ev.SlotRSSI)
+				m.eng().IngestExternalRHHeartbeat(assignedID, label, ev.SlotRSSI)
 			},
 			OnPass: func(ev rotorhazard.ClientPassEvent) {
-				m.engine.InjectExternalRHCrossing(
+				m.eng().InjectExternalRHCrossing(
 					assignedID,
 					ev.SlotIndex,
 					ev.HostTimeUs,
@@ -445,7 +462,7 @@ func (m *rhManager) runUSBSessionLoop(ctx context.Context, sess *rhManagedSessio
 				sess.connected = true
 				sess.lastErr = ""
 				sess.mu.Unlock()
-				m.engine.SetDetectedTimerOnline(sess.target.TimerID, true)
+				m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 				st := sess.usbClient.Snapshot()
 				m.logf("[RotorHazard USB] Connected to %s (%s · API %d · %d seats · %d baud)",
 					sess.target.PortName, sess.target.Label, st.APILevel, st.NodeCount, st.BaudRate)
@@ -453,7 +470,7 @@ func (m *rhManager) runUSBSessionLoop(ctx context.Context, sess *rhManagedSessio
 			}
 			reportFirst(readyErr)
 		})
-		m.engine.SetDetectedTimerOnline(sess.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(sess.target.TimerID, false)
 		sess.mu.Lock()
 		sess.connected = false
 		if err != nil && ctx.Err() == nil {
@@ -489,7 +506,7 @@ func (m *rhManager) connectWebSocket(req SavedRHTarget) (RHDiagSnapshot, error) 
 	}
 
 	label := strings.TrimSpace(req.Label)
-	assignedID := m.engine.EnsureRHTimerRegistered(req.TimerID, label, false)
+	assignedID := m.eng().EnsureRHTimerRegistered(req.TimerID, label, false)
 	req.TimerID = assignedID
 	if label == "" || strings.HasPrefix(strings.ToLower(label), "rh (") {
 		unitNum := int(assignedID) - 1
@@ -511,7 +528,7 @@ func (m *rhManager) connectWebSocket(req SavedRHTarget) (RHDiagSnapshot, error) 
 		cancel:   cancel,
 	}
 	sess.client = rotorhazard.NewClient(rotorhazard.ClientHooks{
-		NowUs: m.engine.NowUs,
+		NowUs: m.eng().NowUs,
 		SendSIO: func(sioFrame string) {
 			sess.mu.Lock()
 			send := sess.sendFn
@@ -521,10 +538,10 @@ func (m *rhManager) connectWebSocket(req SavedRHTarget) (RHDiagSnapshot, error) 
 			}
 		},
 		OnHeartbeat: func(ev rotorhazard.ClientHeartbeatEvent) {
-			m.engine.IngestExternalRHHeartbeat(assignedID, label, ev.SlotRSSI)
+			m.eng().IngestExternalRHHeartbeat(assignedID, label, ev.SlotRSSI)
 		},
 		OnPass: func(ev rotorhazard.ClientPassEvent) {
-			m.engine.InjectExternalRHCrossing(
+			m.eng().InjectExternalRHCrossing(
 				assignedID,
 				ev.SlotIndex,
 				ev.HostTimeUs,
@@ -549,7 +566,7 @@ func (m *rhManager) connectWebSocket(req SavedRHTarget) (RHDiagSnapshot, error) 
 				delete(m.sessions, assignedID)
 			}
 			m.mu.Unlock()
-			m.engine.SetDetectedTimerOnline(assignedID, false)
+			m.eng().SetDetectedTimerOnline(assignedID, false)
 			m.persistTargetsForMode(false)
 			return RHDiagSnapshot{}, cErr
 		}
@@ -581,7 +598,7 @@ func (m *rhManager) runSessionLoop(ctx context.Context, sess *rhManagedSession, 
 		}
 		err := m.runEIOv4SessionOnce(ctx, sess, reportFirst)
 		sess.client.OnDisconnected()
-		m.engine.SetDetectedTimerOnline(sess.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(sess.target.TimerID, false)
 		sess.mu.Lock()
 		sess.connected = false
 		sess.sendFn = nil
@@ -778,7 +795,7 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 	sess.connected = true
 	sess.lastErr = ""
 	sess.mu.Unlock()
-	m.engine.SetDetectedTimerOnline(sess.target.TimerID, true)
+	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 	m.logf("[RotorHazard] Connected to %s (%s)", sess.endpoint, sess.target.Label)
 
 	m.syncOne(sess)
@@ -806,7 +823,7 @@ func (m *rhManager) Disconnect(timerID uint8) {
 	sess := m.sessions[timerID]
 	delete(m.sessions, timerID)
 	m.mu.Unlock()
-	isUSB := m.engine.TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
+	isUSB := m.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
 	if sess != nil {
 		isUSB = sess.isUSB()
 		sess.cancel()
@@ -814,7 +831,7 @@ func (m *rhManager) Disconnect(timerID uint8) {
 			sess.client.OnDisconnected()
 		}
 	}
-	m.engine.SetDetectedTimerOnline(timerID, false)
+	m.eng().SetDetectedTimerOnline(timerID, false)
 	m.persistTargetsForMode(isUSB)
 	if m.onDirty != nil {
 		m.onDirty()
@@ -954,7 +971,7 @@ func (s *Server) handleRHStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	isUSBMode := s.realEngine.TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
+	isUSBMode := s.rhMgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
 	var savedNet []SavedRHTarget
 	var savedUSB []SavedRHTarget
 	if s.store != nil {
@@ -1000,7 +1017,7 @@ func (s *Server) handleRHConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	isUSB := strings.EqualFold(req.Transport, "usb") ||
 		(req.Transport == "" && strings.TrimSpace(req.PortName) != "") ||
-		(req.Transport == "" && s.realEngine.TimingHardwareMode() == domain.HardwareModeRotorHazardUSB)
+		(req.Transport == "" && s.rhMgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB)
 
 	// If password omitted on network reconnect, reuse stored password for same host/port if available
 	if !isUSB && req.AdminPass == "" && s.store != nil {
@@ -1120,7 +1137,7 @@ func (s *Server) handleRHSessionAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONNoStore(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 			return
 		}
-		s.realEngine.SetRHDebugStream(timerID, false)
+		s.rhMgr.eng().SetRHDebugStream(timerID, false)
 		s.appLog.Infof("[RotorHazard] Spectrum scan mode=live on timer=#%d (%d..%d MHz)", timerID, req.Start, req.Stop)
 		writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true, "scanLive": true})
 	case "stop":

@@ -55,8 +55,8 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 		strings.EqualFold(slot.portName, portName) && slot.lastStatus != nil
 	slot.mu.Unlock()
 	if alreadyHealthy {
-		if m.cfg.HubRx != nil {
-			m.cfg.HubRx.PushActiveChannels()
+		if m.targetHubRx() != nil {
+			m.targetHubRx().PushActiveChannels()
 		}
 		return m.Snapshot().Slots[slotIndex], nil
 	}
@@ -292,8 +292,8 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 	}
 
 	m.registerConnectedHubInEngine(stAfter, cfgAfter)
-	if m.cfg.HubRx != nil {
-		m.cfg.HubRx.PushActiveChannels()
+	if m.targetHubRx() != nil {
+		m.targetHubRx().PushActiveChannels()
 	}
 	if stAfter != nil {
 		fp, _ := stAfter["fp"].(string)
@@ -445,11 +445,11 @@ func (m *Manager) closeSlotInternal(slot *connSlot, clearPortName bool) error {
 		case <-time.After(800 * time.Millisecond):
 		}
 	}
-	if slot == m.slots[0] && m.cfg.Engine != nil {
-		m.cfg.Engine.SetAllTimersOffline()
+	if slot == m.slots[0] && m.targetEngine() != nil {
+		m.targetEngine().SetAllTimersOffline()
 	}
-	if slot == m.slots[0] && port != nil && m.cfg.HubRx != nil {
-		m.cfg.HubRx.ClearSlotBindings()
+	if slot == m.slots[0] && port != nil && m.targetHubRx() != nil {
+		m.targetHubRx().ClearSlotBindings()
 	}
 	return closeErr
 }
@@ -534,8 +534,8 @@ func (m *Manager) probeInitialStatus(slot *connSlot, timeout time.Duration) (map
 		authRej := slot.authRejected
 		rejErr := slot.lastError
 		slot.mu.Unlock()
-		if slot == m.slots[0] && m.cfg.Engine != nil {
-			m.cfg.Engine.SetAllTimersOffline()
+		if slot == m.slots[0] && m.targetEngine() != nil {
+			m.targetEngine().SetAllTimersOffline()
 		}
 		if authRej {
 			if rejErr == "" {
@@ -1029,8 +1029,8 @@ func (m *Manager) runSlotLoops(ctx context.Context, slot *connSlot, port firmwar
 			}
 		}
 		slot.mu.Unlock()
-		if slot == m.slots[0] && m.cfg.Engine != nil {
-			m.cfg.Engine.SetAllTimersOffline()
+		if slot == m.slots[0] && m.targetEngine() != nil {
+			m.targetEngine().SetAllTimersOffline()
 		}
 		if authRej {
 			if rejMsg == "" {
@@ -1122,8 +1122,8 @@ func (m *Manager) attemptAutoReconnect(slot *connSlot, portName string) {
 		slot.mu.Lock()
 		authRej := slot.authRejected
 		slot.mu.Unlock()
-		if slot == m.slots[0] && m.cfg.Engine != nil {
-			m.cfg.Engine.SetAllTimersOffline()
+		if slot == m.slots[0] && m.targetEngine() != nil {
+			m.targetEngine().SetAllTimersOffline()
 		}
 		if authRej {
 			return
@@ -1297,15 +1297,15 @@ func (m *Manager) handleHubBinaryFrame(slot *connSlot, frame []byte) {
 	m.mu.RLock()
 	simRunning := m.simMode
 	m.mu.RUnlock()
-	if !simRunning && m.cfg.HubRx != nil && m.cfg.Engine != nil {
-		nowUs := m.cfg.Engine.NowUs()
+	if !simRunning && m.targetHubRx() != nil && m.targetEngine() != nil {
+		nowUs := m.targetEngine().NowUs()
 		slot.mu.Lock()
 		curPort := slot.port
 		slot.mu.Unlock()
 		if tsProv, ok := curPort.(PacketTimestampProvider); ok {
 			nowUs = tsProv.PacketTimestampUs(nowUs)
 		}
-		m.cfg.HubRx.IngestPacket(frame, nowUs)
+		m.targetHubRx().IngestPacket(frame, nowUs)
 	}
 
 	if len(frame) < 16 || frame[0] != 0xC5 || frame[2] < 1 || frame[2] > 7 {
@@ -1907,7 +1907,7 @@ func (m *Manager) emitTextLine(slot *connSlot, raw []byte) {
 }
 
 func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, nowMs int64) {
-	if slot == nil || msg == nil || m.cfg.HubRx == nil {
+	if slot == nil || msg == nil || m.targetHubRx() == nil {
 		return
 	}
 	roleNum, ok := asInt(msg["role"])
@@ -1928,8 +1928,8 @@ func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, n
 		return
 	}
 
-	wantFreqs, wantMask := m.cfg.HubRx.DesiredChannels()
-	wantDefGain, wantOverrides := m.cfg.HubRx.DesiredGains()
+	wantFreqs, wantMask := m.targetHubRx().DesiredChannels()
+	wantDefGain, wantOverrides := m.targetHubRx().DesiredGains()
 	wantHubGain := wantDefGain
 	if fpStr, _ := msg["fp"].(string); len(fpStr) == 8 && len(wantOverrides) > 0 {
 		if parsed, err := strconv.ParseUint(strings.TrimSpace(fpStr), 16, 32); err == nil {
@@ -1994,12 +1994,12 @@ func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, n
 	if drifted {
 		m.logf("[SlapRF:%s] Hub channel table drifted (got mask=%d freqs=%v, want mask=%d freqs=%v); re-syncing NETCHANNELS",
 			m.tr.Name(), gotMask, msg["freqs"], wantMask, wantFreqs)
-		m.cfg.HubRx.PushActiveChannels()
+		m.targetHubRx().PushActiveChannels()
 		return
 	}
 	m.logf("[SlapRF:%s] Hub 5.8 GHz gain drifted (want hubGain=%d default=%d overrides=%d); re-syncing NETGAINS",
 		m.tr.Name(), wantHubGain, wantDefGain, len(wantOverrides))
-	m.cfg.HubRx.PushActiveGains()
+	m.targetHubRx().PushActiveGains()
 }
 
 func (m *Manager) recordKnownConfig(cfg *firmware.TimerReadout) {
@@ -2119,8 +2119,8 @@ func (m *Manager) RebindConnectedTimers() {
 			rebound = true
 		}
 	}
-	if rebound && m.cfg.HubRx != nil {
-		m.cfg.HubRx.PushActiveChannels()
+	if rebound && m.targetHubRx() != nil {
+		m.targetHubRx().PushActiveChannels()
 	}
 }
 
@@ -2128,7 +2128,7 @@ func (m *Manager) registerConnectedHubInEngine(st map[string]any, cfg *firmware.
 	m.mu.RLock()
 	simRunning := m.simMode
 	m.mu.RUnlock()
-	if simRunning || m.cfg.Engine == nil {
+	if simRunning || m.targetEngine() == nil {
 		return
 	}
 	defaultHubHz := m.traits.DefaultSweepHz
@@ -2144,11 +2144,11 @@ func (m *Manager) registerConnectedHubInEngine(st map[string]any, cfg *firmware.
 				hubHz = defaultHubHz
 			}
 			if domain.IsValidSlapRFFingerprint(fp) {
-				if tid, err := m.cfg.Engine.RegisterTimerHello(fp, true, label); err == nil && tid != 0 {
-					m.cfg.Engine.MarkTimerSeen(tid)
+				if tid, err := m.targetEngine().RegisterTimerHello(fp, true, label); err == nil && tid != 0 {
+					m.targetEngine().MarkTimerSeen(tid)
 				}
-				if m.cfg.HubRx != nil {
-					if m.cfg.HubRx.BindSlotHello(1, fp, true, uint8(hubHz), label) {
+				if m.targetHubRx() != nil {
+					if m.targetHubRx().BindSlotHello(1, fp, true, uint8(hubHz), label) {
 						m.logf("[SlapRF] bound tdma=1 fp=%s label=%q sweepHz=%d from STATUS?", fp, label, hubHz)
 					}
 				}
@@ -2171,19 +2171,19 @@ func (m *Manager) registerConnectedHubInEngine(st map[string]any, cfg *firmware.
 						spokeActive := (!hasFrames || frames > 0) && (!hasMsAgo || msAgo < 5000)
 						if domain.IsValidSlapRFFingerprint(spFp) && !strings.HasPrefix(strings.ToUpper(spFp), "53504B") {
 							if spokeActive {
-								m.cfg.Engine.ClearDeletedSpokeFingerprint(spFp)
+								m.targetEngine().ClearDeletedSpokeFingerprint(spFp)
 							}
-							if !m.cfg.Engine.IsDeletedSpokeFingerprint(spFp) {
-								if tid, err := m.cfg.Engine.RegisterTimerHello(spFp, false, spLabel); err == nil && tid != 0 {
+							if !m.targetEngine().IsDeletedSpokeFingerprint(spFp) {
+								if tid, err := m.targetEngine().RegisterTimerHello(spFp, false, spLabel); err == nil && tid != 0 {
 									if spokeActive {
-										m.cfg.Engine.MarkTimerSeen(tid)
-										if m.cfg.HubRx != nil && spSlot >= 2 && spSlot <= 7 {
-											if m.cfg.HubRx.BindSlotHello(uint8(spSlot), spFp, false, uint8(spHz), spLabel) {
+										m.targetEngine().MarkTimerSeen(tid)
+										if m.targetHubRx() != nil && spSlot >= 2 && spSlot <= 7 {
+											if m.targetHubRx().BindSlotHello(uint8(spSlot), spFp, false, uint8(spHz), spLabel) {
 												m.logf("[SlapRF] bound tdma=%d fp=%s label=%q sweepHz=%d from STATUS?", spSlot, spFp, spLabel, spHz)
 											}
 										}
 									} else {
-										m.cfg.Engine.SetDetectedTimerOnline(tid, false)
+										m.targetEngine().SetDetectedTimerOnline(tid, false)
 									}
 								}
 							}
@@ -2194,11 +2194,11 @@ func (m *Manager) registerConnectedHubInEngine(st map[string]any, cfg *firmware.
 		}
 	}
 	if cfg != nil && cfg.Role == "hub" && cfg.Fingerprint != "" {
-		if tid, err := m.cfg.Engine.RegisterTimerHello(cfg.Fingerprint, true, cfg.TimerLabel); err == nil && tid != 0 {
-			m.cfg.Engine.MarkTimerSeen(tid)
+		if tid, err := m.targetEngine().RegisterTimerHello(cfg.Fingerprint, true, cfg.TimerLabel); err == nil && tid != 0 {
+			m.targetEngine().MarkTimerSeen(tid)
 		}
-		if m.cfg.HubRx != nil {
-			if m.cfg.HubRx.BindSlotHello(1, cfg.Fingerprint, true, uint8(defaultHubHz), cfg.TimerLabel) {
+		if m.targetHubRx() != nil {
+			if m.targetHubRx().BindSlotHello(1, cfg.Fingerprint, true, uint8(defaultHubHz), cfg.TimerLabel) {
 				m.logf("[SlapRF] bound tdma=1 fp=%s label=%q sweepHz=%d from SLAPRF02", cfg.Fingerprint, cfg.TimerLabel, defaultHubHz)
 			}
 		}

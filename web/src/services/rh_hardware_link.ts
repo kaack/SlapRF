@@ -13,6 +13,7 @@
  */
 
 import { AppStore } from "../state/store";
+import { isRotorHazardMode, type TimingHardwareMode } from "../types/models";
 import { ApiClient } from "./api_client";
 import { capabilitiesSnapshot, openBackendConnectModal, resolveBackendUrl } from "./capabilities";
 import { bindSimSerialStore, isBackendSerialPort, isSimulatedSerialPort, pickUsbPort } from "./sim_serial_port";
@@ -748,8 +749,15 @@ export class RotorHazardHardwareLink {
     };
   }
 
-  public snapshots(store: AppStore): RHClientDiagSnapshot[] {
-    const wantUSB = store.timingHardwareMode === "rotorhazard_usb";
+  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode): RHClientDiagSnapshot[] {
+    const effMode: TimingHardwareMode =
+      modeOverride ??
+      (isRotorHazardMode(store.timingHardwareMode)
+        ? store.timingHardwareMode
+        : store.benchmark.enabled && isRotorHazardMode(store.benchmark.referenceMode)
+          ? store.benchmark.referenceMode
+          : store.timingHardwareMode);
+    const wantUSB = effMode === "rotorhazard_usb";
     if (store.simulatorRunning) {
       const units = store.simState?.rotorhazardUnits ?? [];
       return units.map((u, idx) => {

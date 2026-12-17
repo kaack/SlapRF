@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"slaprf/internal/applog"
 	"slaprf/internal/firmware"
@@ -147,6 +148,9 @@ type Manager struct {
 	traits Traits
 	timers *KnownTimerRegistry
 
+	targetEng atomic.Pointer[tracker.Engine]
+	targetHub atomic.Pointer[ingest.HubFrameDecoder]
+
 	mu             sync.RWMutex
 	slots          [MaxConnections]*connSlot
 	debugSlotIndex int
@@ -225,6 +229,27 @@ func NewManager(cfg Config) *Manager {
 // Transport returns the underlying physical transport implementation.
 func (m *Manager) Transport() Transport {
 	return m.tr
+}
+
+// SetTargetEngine dynamically routes decoded 0xC5 frames, timer registrations, and channel
+// heal commands to either the primary `realEngine` or the benchmark `refEngine`.
+func (m *Manager) SetTargetEngine(eng *tracker.Engine, hubRx *ingest.HubFrameDecoder) {
+	m.targetEng.Store(eng)
+	m.targetHub.Store(hubRx)
+}
+
+func (m *Manager) targetEngine() *tracker.Engine {
+	if p := m.targetEng.Load(); p != nil {
+		return p
+	}
+	return m.cfg.Engine
+}
+
+func (m *Manager) targetHubRx() *ingest.HubFrameDecoder {
+	if p := m.targetHub.Load(); p != nil {
+		return p
+	}
+	return m.cfg.HubRx
 }
 
 // Timers returns the shared `KnownTimerRegistry`.

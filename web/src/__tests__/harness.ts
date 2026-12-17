@@ -1286,6 +1286,30 @@ export function makeMockApiClient(store: AppStore): MockApiClientRecord {
       store.ingestMLStatus(next);
       return Promise.resolve(next);
     },
+    getBenchmark: (...args: unknown[]) => {
+      calls.push({ method: "getBenchmark", args });
+      return Promise.resolve(store.benchmark);
+    },
+    updateBenchmarkConfig: (...args: unknown[]) => {
+      calls.push({ method: "updateBenchmarkConfig", args });
+      const [patch] = args as [{ enabled?: boolean; referenceMode?: import("../types/models").TimingHardwareMode }?];
+      const next = structuredClone(store.benchmark);
+      if (patch?.enabled !== undefined) next.enabled = patch.enabled;
+      if (patch?.referenceMode !== undefined) next.referenceMode = patch.referenceMode;
+      store.ingestBenchmark(next);
+      return Promise.resolve(next);
+    },
+    updateBenchmarkThresholds: (...args: unknown[]) => {
+      calls.push({ method: "updateBenchmarkThresholds", args });
+      return Promise.resolve(store.benchmark);
+    },
+    resetBenchmark: (...args: unknown[]) => {
+      calls.push({ method: "resetBenchmark", args });
+      const next = structuredClone(store.benchmark);
+      next.pairs = [];
+      store.ingestBenchmark(next);
+      return Promise.resolve(next);
+    },
     downloadMLTeacherPack: (...args: unknown[]) => {
       calls.push({ method: "downloadMLTeacherPack", args });
       const [packId] = args as [string?];

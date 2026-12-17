@@ -20,6 +20,7 @@ import "./theme_and_ui_controls.test";
 import "./gatecam_benchmark_viewer.test";
 import "./webmcp_and_settings.test";
 import "./radio_schedule_chart.test";
+import "./timer_benchmark.test";
 
 let reported = false;
 

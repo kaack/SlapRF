@@ -580,6 +580,7 @@ const RESERVED_NAV_SLUGS = new Set([
   "overview",
   "laps",
   "trends",
+  "benchmark",
   "ai",
 ]);
 

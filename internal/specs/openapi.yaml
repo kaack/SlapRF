@@ -10056,6 +10056,93 @@ paths:
         "200":
           description: Agent Skill Markdown document (`text/markdown`)
 
+  /v1/benchmark:
+    get:
+      tags: [Timing Singletons]
+      summary: Inspect desktop Timer Benchmark state, paired passes, and latency/jitter metrics
+      operationId: getTimerBenchmark
+      responses:
+        "200":
+          description: Current Timer Benchmark snapshot (`Timer A` Primary vs. `Timer B` Reference)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+
+  /v1/benchmark/config:
+    put:
+      tags: [Timing Singletons]
+      summary: Replace desktop Timer Benchmark enablement and Reference hardware mode
+      operationId: replaceTimerBenchmarkConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkConfigRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+    patch:
+      tags: [Timing Singletons]
+      summary: Partially update desktop Timer Benchmark enablement or Reference hardware mode
+      operationId: updateTimerBenchmarkConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkConfigRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/benchmark/thresholds:
+    put:
+      tags: [Timing Singletons]
+      summary: Update Reference timer (`Timer B`) RSSI crossing thresholds independently of Primary
+      operationId: updateTimerBenchmarkThresholds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkThresholdsRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/benchmark:reset:
+    post:
+      tags: [Timing Singletons]
+      summary: Clear paired Timer Benchmark pass history and statistics without clearing Practice laps
+      operationId: resetTimerBenchmark
+      responses:
+        "200":
+          description: Cleared Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+
 components:
   securitySchemes:
     basicAuth:
@@ -10777,6 +10864,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        benchmark:
+          $ref: "#/components/schemas/BenchmarkSnapshot"
 
     FullStateResponse:
       type: object
@@ -10847,6 +10936,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        benchmark:
+          $ref: "#/components/schemas/BenchmarkSnapshot"
 
     SimBatteryPack:
       type: object
@@ -11652,3 +11743,133 @@ components:
         pilotSlotIndex:
           type: integer
           minimum: 1
+
+    BenchmarkConfigRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Enable or disable desktop Timer Benchmark mode (`Timer A` Primary vs. `Timer B` Reference).
+        referenceMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+
+    BenchmarkThresholdsRequest:
+      type: object
+      required: [slotIndex]
+      properties:
+        slotIndex:
+          type: integer
+          minimum: 0
+          maximum: 64
+          description: 1-based pilot `slotIndex`, or `0` to update all Reference pilot slots.
+        enterThreshold:
+          type: number
+        exitThreshold:
+          type: number
+        laprfThreshold:
+          type: number
+        rhEnterThreshold:
+          type: number
+        rhExitThreshold:
+          type: number
+
+    BenchmarkPassPair:
+      type: object
+      required: [pairId, slotIndex, callsign, color, channelLabel, passNumber, lapNumber, status]
+      properties:
+        pairId:
+          type: integer
+        slotIndex:
+          type: integer
+        callsign:
+          type: string
+        color:
+          type: string
+        channelLabel:
+          type: string
+        passNumber:
+          type: integer
+        lapNumber:
+          type: integer
+        status:
+          type: string
+          enum: [matched, only_a, only_b]
+        primaryTimeUs:
+          type: integer
+        referenceTimeUs:
+          type: integer
+        primaryPeak:
+          type: number
+        referencePeak:
+          type: number
+        primaryLapSec:
+          type: number
+        referenceLapSec:
+          type: number
+        lapDeltaMs:
+          type: number
+        triggerDeltaMs:
+          type: number
+
+    BenchmarkStats:
+      type: object
+      required: [totalEvents, matchedPasses, onlyAPasses, onlyBPasses, matchedLaps, meanLapDeltaMs, stdLapDeltaMs, maxAbsLapDeltaMs, meanTriggerDeltaMs]
+      properties:
+        totalEvents:
+          type: integer
+        matchedPasses:
+          type: integer
+        onlyAPasses:
+          type: integer
+        onlyBPasses:
+          type: integer
+        matchedLaps:
+          type: integer
+        meanLapDeltaMs:
+          type: number
+        stdLapDeltaMs:
+          type: number
+        maxAbsLapDeltaMs:
+          type: number
+        meanTriggerDeltaMs:
+          type: number
+
+    BenchmarkSnapshot:
+      type: object
+      required: [enabled, primaryMode, referenceMode, primaryOnline, referenceOnline, primaryLabel, referenceLabel, referenceTelemetryTimerId, referencePilots, referenceGates, pairs, stats, byPilot]
+      properties:
+        enabled:
+          type: boolean
+        primaryMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+        referenceMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+        primaryOnline:
+          type: boolean
+        referenceOnline:
+          type: boolean
+        primaryLabel:
+          type: string
+        referenceLabel:
+          type: string
+        referenceTelemetryTimerId:
+          type: integer
+          example: 254
+        referencePilots:
+          type: array
+          items:
+            $ref: "#/components/schemas/PilotSlot"
+        referenceGates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackGate"
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/BenchmarkPassPair"
+        stats:
+          $ref: "#/components/schemas/BenchmarkStats"
+        byPilot:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/BenchmarkStats"

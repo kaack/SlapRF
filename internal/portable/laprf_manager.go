@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"slaprf/internal/domain"
@@ -114,8 +115,9 @@ func (s *laprfEngineSub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate)
 }
 
 type laprfManager struct {
-	engine   *tracker.Engine
-	store    *storage.BoltStore
+	engine    *tracker.Engine
+	targetEng atomic.Pointer[tracker.Engine]
+	store     *storage.BoltStore
 	openPort firmware.SerialOpener
 	logf     func(string, ...any)
 	onDirty  func()
@@ -183,6 +185,21 @@ func newLapRFManager(engine *tracker.Engine, store *storage.BoltStore, openPort 
 	return m
 }
 
+func (m *laprfManager) SetTargetEngine(eng *tracker.Engine) {
+	if eng != nil {
+		m.targetEng.Store(eng)
+	} else {
+		m.targetEng.Store(m.engine)
+	}
+}
+
+func (m *laprfManager) eng() *tracker.Engine {
+	if p := m.targetEng.Load(); p != nil {
+		return p
+	}
+	return m.engine
+}
+
 func (m *laprfManager) close() {
 	m.stopOnce.Do(func() {
 		close(m.stopCh)
@@ -214,7 +231,7 @@ func (m *laprfManager) Reconcile(simRunning bool) {
 }
 
 func (m *laprfManager) reconcile(simRunning bool, restoreSaved bool) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	wantActive := !simRunning && domain.IsLapRFMode(hwMode)
 
 	m.mu.Lock()
@@ -276,7 +293,7 @@ func (m *laprfManager) stopActiveSessionsWithoutForgetting() {
 		}
 		s.mu.Unlock()
 		s.cancel()
-		m.engine.SetDetectedTimerOnline(s.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(s.target.TimerID, false)
 	}
 }
 
@@ -311,7 +328,7 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 	if !isConn || scanning {
 		return
 	}
-	specs := m.engine.ActiveLapRFSlotSpecs(sess.target.TimerID)
+	specs := m.eng().ActiveLapRFSlotSpecs(sess.target.TimerID)
 	var slots [domain.MaxPilotSlots]laprf.SlotRFConfig
 	for i := 0; i < domain.MaxPilotSlots; i++ {
 		slots[i] = laprf.SlotRFConfig{
@@ -323,7 +340,7 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 			Gain:         specs[i].Gain,
 		}
 	}
-	rules := m.engine.Rules()
+	rules := m.eng().Rules()
 	minLapMs := uint32(math.Round(rules.MinLapSec * 1000.0))
 	if minLapMs < 1000 {
 		minLapMs = 1000
@@ -352,7 +369,7 @@ func (m *laprfManager) SyncAll() {
 }
 
 func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) {
-	hwMode := domain.NormalizeTimingHardwareMode(m.engine.TimingHardwareMode())
+	hwMode := domain.NormalizeTimingHardwareMode(m.eng().TimingHardwareMode())
 	transport := strings.ToLower(strings.TrimSpace(req.Transport))
 	if transport == "" {
 		if req.PortName != "" || hwMode == domain.HardwareModeLapRFUSB {
@@ -409,12 +426,12 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 	if transport == "usb" {
 		targetMode = domain.HardwareModeLapRFUSB
 	}
-	if !m.simMode && m.engine.TimingHardwareMode() != targetMode {
-		m.engine.SetTimingHardwareMode(targetMode, false)
+	if !m.simMode && m.eng().TimingHardwareMode() != targetMode {
+		m.eng().SetTimingHardwareMode(targetMode, false)
 	}
 
 	rawLabel := strings.TrimSpace(req.Label)
-	assignedID := m.engine.EnsureLapRFTimerRegistered(req.TimerID, rawLabel, 0, true)
+	assignedID := m.eng().EnsureLapRFTimerRegistered(req.TimerID, rawLabel, 0, true)
 	label := defaultLapRFLabel(rawLabel, assignedID)
 	req.TimerID = assignedID
 	req.Label = label
@@ -437,7 +454,7 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 		statusCh: make(chan [domain.MaxPilotSlots]float32, 4),
 	}
 	sess.client = laprf.NewClient(laprf.ClientHooks{
-		NowUs: m.engine.NowUs,
+		NowUs: m.eng().NowUs,
 		OnStatus: func(ev laprf.ClientStatusEvent) {
 			sess.mu.Lock()
 			scanning := sess.scanActive
@@ -457,7 +474,7 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 				}
 				return
 			}
-			m.engine.IngestExternalLapRFStatus(assignedID, label, ev.VoltageMv, ev.SlotRSSI)
+			m.eng().IngestExternalLapRFStatus(assignedID, label, ev.VoltageMv, ev.SlotRSSI)
 		},
 		OnPassing: func(ev laprf.ClientPassingEvent) {
 			sess.mu.Lock()
@@ -466,7 +483,7 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 			if scanning {
 				return
 			}
-			m.engine.InjectExternalLapRFCrossing(
+			m.eng().InjectExternalLapRFCrossing(
 				assignedID,
 				ev.SlotIndex,
 				ev.HostTimeUs,
@@ -527,7 +544,7 @@ func (m *laprfManager) runSessionLoop(ctx context.Context, sess *laprfManagedSes
 		} else {
 			runErr = m.runTCPConnOnce(ctx, sess, reportFirst)
 		}
-		m.engine.SetDetectedTimerOnline(sess.target.TimerID, false)
+		m.eng().SetDetectedTimerOnline(sess.target.TimerID, false)
 		sess.mu.Lock()
 		sess.connected = false
 		if runErr != nil && ctx.Err() == nil {
@@ -579,7 +596,7 @@ func (m *laprfManager) runTCPConnOnce(ctx context.Context, sess *laprfManagedSes
 	sess.connected = true
 	sess.lastErr = ""
 	sess.mu.Unlock()
-	m.engine.SetDetectedTimerOnline(sess.target.TimerID, true)
+	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 	m.logf("[LapRF 8-Way] Connected to %s (%s)", sess.endpoint, sess.target.Label)
 	reportFirst(nil)
 
@@ -644,7 +661,7 @@ func (m *laprfManager) runUSBConnOnce(ctx context.Context, sess *laprfManagedSes
 	sess.connected = true
 	sess.lastErr = ""
 	sess.mu.Unlock()
-	m.engine.SetDetectedTimerOnline(sess.target.TimerID, true)
+	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 	m.logf("[LapRF 8-Way USB] Connected to %s (%s)", sess.target.PortName, sess.target.Label)
 	reportFirst(nil)
 
@@ -698,7 +715,7 @@ func (m *laprfManager) Disconnect(timerID uint8) {
 	sess := m.sessions[timerID]
 	delete(m.sessions, timerID)
 	m.mu.Unlock()
-	isUSB := m.engine.TimingHardwareMode() == domain.HardwareModeLapRFUSB
+	isUSB := m.eng().TimingHardwareMode() == domain.HardwareModeLapRFUSB
 	if sess != nil {
 		isUSB = sess.isUSB()
 		sess.mu.Lock()
@@ -709,7 +726,7 @@ func (m *laprfManager) Disconnect(timerID uint8) {
 		sess.mu.Unlock()
 		sess.cancel()
 	}
-	m.engine.SetDetectedTimerOnline(timerID, false)
+	m.eng().SetDetectedTimerOnline(timerID, false)
 	m.persistTargetsForMode(isUSB)
 	if m.onDirty != nil {
 		m.onDirty()
@@ -718,7 +735,7 @@ func (m *laprfManager) Disconnect(timerID uint8) {
 
 func (m *laprfManager) snapshotOne(sess *laprfManagedSession) LapRFDiagSnapshot {
 	st, frx, prx := sess.client.Snapshot()
-	specs := m.engine.ActiveLapRFSlotSpecs(sess.target.TimerID)
+	specs := m.eng().ActiveLapRFSlotSpecs(sess.target.TimerID)
 	var freqs [domain.MaxPilotSlots]uint16
 	var thresholds [domain.MaxPilotSlots]float32
 	for i := 0; i < domain.MaxPilotSlots; i++ {
@@ -1140,11 +1157,11 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 }
 
 func (m *laprfManager) Snapshots() []LapRFDiagSnapshot {
-	wantUSB := m.engine.TimingHardwareMode() == domain.HardwareModeLapRFUSB
+	wantUSB := m.eng().TimingHardwareMode() == domain.HardwareModeLapRFUSB
 	m.mu.RLock()
 	out := make([]LapRFDiagSnapshot, 0, len(m.sessions))
 	for _, s := range m.sessions {
-		if domain.IsLapRFMode(m.engine.TimingHardwareMode()) && s.isUSB() != wantUSB {
+		if domain.IsLapRFMode(m.eng().TimingHardwareMode()) && s.isUSB() != wantUSB {
 			continue
 		}
 		out = append(out, m.snapshotOne(s))
@@ -1166,7 +1183,7 @@ func (s *Server) handleLapRFStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kvKey := kvLapRFTargetsKey
-	if s.realEngine.TimingHardwareMode() == domain.HardwareModeLapRFUSB {
+	if s.laprfMgr.eng().TimingHardwareMode() == domain.HardwareModeLapRFUSB {
 		kvKey = kvLapRFUSBTargetsKey
 	}
 	var saved []SavedLapRFTarget

@@ -68,14 +68,17 @@ import {
 import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
 import { mountTagPillEditor, renderTagPillBoxHtml } from "../widgets/TagPillEditor";
 import { cleanConnectionInvalidReason, showToast } from "../widgets/Toast";
+import { PRACTICE_OPEN_TAB_SESSION_KEY } from "../widgets/BenchmarkReferenceConnectionCard";
+import { isDesktopBenchmarkSupported } from "../widgets/TimerBenchmarkSettingsCard";
 import { AllPilotsPanel } from "./live/AllPilotsPanel";
 import { PilotPanel } from "./live/PilotPanel";
 import { PracticeAITrainingTab } from "./live/PracticeAITrainingTab";
+import { PracticeBenchmarkTab } from "./live/PracticeBenchmarkTab";
 import { PracticeReviewTab } from "./live/PracticeReviewTab";
 import { PilotView } from "./PilotView";
 
 type SessionDirStatusFilter = "all" | "live" | "stopped" | "laps";
-type MobilePracticeTab = "pilots" | "track" | "overview" | "laps" | "review" | "trends" | "signals" | "analytics" | "ai";
+type MobilePracticeTab = "pilots" | "track" | "overview" | "laps" | "review" | "trends" | "signals" | "benchmark" | "analytics" | "ai";
 
 function formatShortSessionDate(iso?: string): string {
   if (!iso) return "";
@@ -198,6 +201,23 @@ export class PracticeView extends Component {
     this.lastDirSig = "";
     this.lastWorkspaceControlsSig = "";
     this.lastPopoverSig = "";
+    try {
+      const wantOpenTab = window.sessionStorage.getItem(PRACTICE_OPEN_TAB_SESSION_KEY);
+      if (wantOpenTab) {
+        window.sessionStorage.removeItem(PRACTICE_OPEN_TAB_SESSION_KEY);
+        if (
+          wantOpenTab === "benchmark" &&
+          this.store.benchmark.enabled &&
+          isDesktopBenchmarkSupported()
+        ) {
+          this.activeTab = "session";
+          this.mobilePracticeTab = "benchmark";
+          this.pendingRouteTarget = null;
+        }
+      }
+    } catch {
+      // ignore storage access errors
+    }
     if (this.pendingRouteTarget) {
       this.resolvePendingRouteIfReady();
     } else {
@@ -244,6 +264,8 @@ export class PracticeView extends Component {
   private practiceReviewEl: HTMLElement | null = null;
   private practiceAIView: PracticeAITrainingTab | null = null;
   private practiceAIEl: HTMLElement | null = null;
+  private practiceBenchmarkView: PracticeBenchmarkTab | null = null;
+  private practiceBenchmarkEl: HTMLElement | null = null;
   private dirOpenMenuSessionId = "";
   private pendingRouteTarget: PracticeRouteTarget | null = null;
   private pendingRouteAnchor: string | undefined = undefined;
@@ -316,6 +338,9 @@ export class PracticeView extends Component {
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="signals">
                   ${icons.signal(15)}<span>Signals</span>
                 </button>
+                <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn benchmark-desktop-only" data-practice-mobile-tab="benchmark" style="display:none">
+                  ${icons.target(15)}<span>Benchmark</span>
+                </button>
                 <button type="button" role="tab" aria-selected="false" class="rc-topleft-btn rc-mode-btn" data-practice-mobile-tab="analytics">
                   ${icons.chart(15)}<span>Analytics</span>
                 </button>
@@ -344,6 +369,7 @@ export class PracticeView extends Component {
           <div class="practice-mobile-sectors-wrap" data-slot="mobile-sectors" data-practice-mobile-pane="laps"></div>
           <div class="practice-mobile-review-wrap" data-slot="mobile-review" data-practice-mobile-pane="review"></div>
           <section class="rc-canvas-panel rc-page-card is-signals-panel practice-mobile-signals-panel" data-slot="mobile-signals" data-practice-mobile-pane="signals"></section>
+          <div class="practice-mobile-benchmark-wrap" data-slot="mobile-benchmark" data-practice-mobile-pane="benchmark"></div>
           <div class="practice-mobile-analytics-wrap" data-slot="mobile-analytics" data-practice-mobile-pane="analytics"></div>
           <div class="practice-mobile-ai-wrap" data-slot="mobile-ai" data-practice-mobile-pane="ai"></div>
         </div>
@@ -535,6 +561,7 @@ export class PracticeView extends Component {
       this.disposePracticeReviewView();
       this.disposePracticeAnalyticsView();
       this.disposePracticeAIView();
+      this.disposePracticeBenchmarkView();
       this.panel?.destroy();
       setPracticeTopBarContext({
         tab: "directory",
@@ -569,7 +596,7 @@ export class PracticeView extends Component {
     );
 
     this.onDispose(
-      store.subscribe(["practice", "config", "laps", "crossings", "selection", "race", "status"], () => {
+      store.subscribe(["practice", "config", "laps", "crossings", "selection", "race", "status", "benchmark"], () => {
         if (this.store.liveFocus !== this.lastSyncedLiveFocus) {
           this.lastSyncedLiveFocus = this.store.liveFocus;
           if (this.store.liveFocus !== null) {
@@ -705,6 +732,7 @@ export class PracticeView extends Component {
         requestedPane === "review" ||
         requestedPane === "trends" ||
         requestedPane === "signals" ||
+        (requestedPane === "benchmark" && this.isBenchmarkTabAvailable()) ||
         requestedPane === "analytics" ||
         requestedPane === "ai"
       ) {
@@ -997,10 +1025,12 @@ export class PracticeView extends Component {
       this.disposePracticeReviewView();
       this.disposePracticeAnalyticsView();
       this.disposePracticeAIView();
+      this.disposePracticeBenchmarkView();
       this.renderDirectory();
     } else {
       dirEl.style.display = "none";
       wsEl.style.display = "";
+      this.syncBenchmarkTabAvailability();
       const selSess = this.store.selectedPracticeSession;
       if (
         selSess &&
@@ -1031,6 +1061,13 @@ export class PracticeView extends Component {
           this.shownFocus = undefined;
         }
         this.renderMobileSignalsPanel();
+      } else if (tab === "benchmark") {
+        if (this.panel) {
+          this.panel.destroy();
+          this.panel = undefined;
+          this.shownFocus = undefined;
+        }
+        this.renderMobileBenchmarkPanel();
       } else if (tab === "pilots") {
         if (this.panel) {
           this.panel.destroy();
@@ -1232,6 +1269,13 @@ export class PracticeView extends Component {
         this.shownFocus = undefined;
       }
       this.renderMobileSignalsPanel(true);
+    } else if (nextTab === "benchmark") {
+      if (this.panel) {
+        this.panel.destroy();
+        this.panel = undefined;
+        this.shownFocus = undefined;
+      }
+      this.renderMobileBenchmarkPanel(true);
     } else if (nextTab === "review") {
       if (this.panel) {
         this.panel.destroy();
@@ -4479,6 +4523,69 @@ export class PracticeView extends Component {
     }
     if (force) {
       this.practiceAIView.onActivate();
+    }
+  }
+
+  private isBenchmarkTabAvailable(): boolean {
+    return Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+  }
+
+  private syncBenchmarkTabAvailability(): void {
+    const avail = this.isBenchmarkTabAvailable();
+    const wsEl = this.slot("workspace");
+    const btn = wsEl.querySelector<HTMLElement>('[data-practice-mobile-tab="benchmark"]');
+    if (btn) {
+      btn.style.display = avail ? "" : "none";
+    }
+    if (!avail && this.mobilePracticeTab === "benchmark") {
+      this.disposePracticeBenchmarkView();
+      this.mobilePracticeTab = "signals";
+      wsEl.dataset.mobilePracticeView = "signals";
+      wsEl.querySelectorAll<HTMLElement>("[data-practice-mobile-tab]").forEach((b) => {
+        const active = b.dataset.practiceMobileTab === "signals";
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+    } else if (!avail) {
+      this.disposePracticeBenchmarkView();
+    }
+  }
+
+  private disposePracticeBenchmarkView(): void {
+    if (this.practiceBenchmarkView) {
+      this.practiceBenchmarkView.destroy();
+      this.practiceBenchmarkView = null;
+    }
+    if (this.practiceBenchmarkEl) {
+      this.practiceBenchmarkEl.remove();
+      this.practiceBenchmarkEl = null;
+    }
+  }
+
+  private renderMobileBenchmarkPanel(force = false): void {
+    const host = this.slot("mobile-benchmark");
+    if (this.activeTab !== "session" || !this.isBenchmarkTabAvailable()) {
+      this.disposePracticeBenchmarkView();
+      host.innerHTML = "";
+      return;
+    }
+    let created = false;
+    if (!this.practiceBenchmarkView || !this.practiceBenchmarkEl) {
+      this.practiceBenchmarkEl = document.createElement("div");
+      this.practiceBenchmarkEl.className = "rc-benchmark-embedded";
+      this.practiceBenchmarkView = new PracticeBenchmarkTab(
+        this.practiceBenchmarkEl,
+        this.store,
+        this.workspaceStore,
+        this.api
+      );
+      created = true;
+    }
+    if (this.practiceBenchmarkEl.parentElement !== host) {
+      host.appendChild(this.practiceBenchmarkEl);
+    }
+    if (force || created) {
+      this.practiceBenchmarkView.onActivate();
     }
   }
 

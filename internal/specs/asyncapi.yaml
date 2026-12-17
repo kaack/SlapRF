@@ -47,6 +47,8 @@ channels:
         $ref: "#/components/messages/PracticeUpdatedEventMessage"
       mlStatusUpdatedEvent:
         $ref: "#/components/messages/MLStatusUpdatedEventMessage"
+      benchmarkUpdatedEvent:
+        $ref: "#/components/messages/BenchmarkUpdatedEventMessage"
       uiCommandEvent:
         $ref: "#/components/messages/UICommandEventMessage"
       stateSyncEvent:
@@ -116,6 +118,7 @@ operations:
       - $ref: "#/channels/liveStream/messages/raceUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/practiceUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/mlStatusUpdatedEvent"
+      - $ref: "#/channels/liveStream/messages/benchmarkUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/uiCommandEvent"
       - $ref: "#/channels/liveStream/messages/stateSyncEvent"
       - $ref: "#/channels/liveStream/messages/uiRpcRequestEvent"
@@ -279,6 +282,14 @@ components:
       contentType: application/json
       payload:
         $ref: "#/components/schemas/MLStatusEnvelope"
+
+    BenchmarkUpdatedEventMessage:
+      name: benchmark
+      title: Desktop Timer Benchmark Paired Passes & Reference Config Updated (JSON Text Frame)
+      summary: Emitted when Timer Benchmark mode is toggled, when Reference timer mode or thresholds change, or when a Primary (`Timer A`) or Reference (`Timer B`) gate crossing updates paired accuracy statistics.
+      contentType: application/json
+      payload:
+        $ref: "#/components/schemas/BenchmarkEnvelope"
 
     UICommandEventMessage:
       name: ui_command
@@ -568,6 +579,17 @@ components:
         type:
           type: string
           const: ml_status
+        payload:
+          type: object
+          additionalProperties: true
+
+    BenchmarkEnvelope:
+      type: object
+      required: [type, payload]
+      properties:
+        type:
+          type: string
+          const: benchmark
         payload:
           type: object
           additionalProperties: true
