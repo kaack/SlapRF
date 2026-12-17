@@ -2923,7 +2923,7 @@ export class TimerFlasher extends Component {
         </div>`;
   }
 
-  /** Pictorial for the Gate Timer device card: Spokes ──▶ C5 ◀── Laptop (C5 circle highlighted). */
+  /** Pictorial for the Gate Timer device card: Spokes ──▶ [ [C5] ] ──▶ Laptop. */
   private renderPictorialDeviceTimer(): string {
     return `
       <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" aria-hidden="true">
@@ -2933,18 +2933,19 @@ export class TimerFlasher extends Component {
           </marker>
         </defs>
 
-        <line x1="52" y1="14" x2="114" y2="30" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="34" x2="114" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="52" y1="54" x2="114" y2="38" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
-        <line x1="214" y1="34" x2="166" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="14" x2="110" y2="27" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="34" x2="110" y2="34" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="52" y1="54" x2="110" y2="41" class="flasher-pic-link is-dim" marker-end="url(#pic-arrow-dev-c5)" />
+        <line x1="170" y1="34" x2="212" y2="34" class="flasher-pic-link" marker-end="url(#pic-arrow-dev-c5)" />
 
         <g transform="translate(40, 14)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(40, 34)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
         <g transform="translate(40, 54)"><circle r="9" class="flasher-pic-node is-dim-node" /></g>
 
         <g transform="translate(140, 34)">
-          <circle r="22" class="flasher-pic-node is-hub-node is-host-node" />
-          <text y="3.8" text-anchor="middle" class="flasher-pic-node-title is-host-title">C5</text>
+          <rect x="-25" y="-26" width="50" height="52" rx="9" class="flasher-pic-node is-hub-node is-host-node is-dual-board" />
+          <rect x="-17" y="-17" width="34" height="34" rx="6" class="flasher-pic-subchip" />
+          <text x="0" y="3.6" text-anchor="middle" class="flasher-pic-subchip-title">C5</text>
         </g>
 
         <g transform="translate(238, 34)">

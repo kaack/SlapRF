@@ -1520,6 +1520,9 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
 
       // Return to Step 1: verify PoE Timer pictorial SVG shows P4 + nested C5 chip square, then enter PoE Timer flow.
       root.querySelector<HTMLElement>('#tf-p4nano [data-goto-step="device"]')!.click();
+      const timerCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="timer"]')!;
+      expect(timerCard.querySelectorAll("rect.flasher-pic-subchip").length).toBe(1);
+      expect(timerCard.querySelector(".flasher-pic-subchip-title")?.textContent).toBe("C5");
       const poeCard = root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!;
       const subchips = poeCard.querySelectorAll("rect.flasher-pic-subchip");
       expect(subchips.length).toBe(2);
