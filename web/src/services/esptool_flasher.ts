@@ -99,11 +99,15 @@ const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
 
 /** Last ~400 esptool-js log lines, kept for diagnostics (`window.__slaprfEsptool.log()`). */
 const esptoolLog: string[] = [];
+let activeBackendLogPipe: ((line: string) => void) | null = null;
 function debugLog(line: string): void {
   const clean = line.replace(/\s+$/, "");
   if (!clean) return;
   esptoolLog.push(`${new Date().toISOString().slice(11, 23)} ${clean}`);
   if (esptoolLog.length > 400) esptoolLog.splice(0, esptoolLog.length - 400);
+  if (activeBackendLogPipe) {
+    activeBackendLogPipe(clean);
+  }
 }
 
 /* ---- Native Go / Android USB Host WebSerial-compatible bridge -------------------------------- */
@@ -272,6 +276,15 @@ export class BackendRawWebSerialPort implements WebSerialPort {
             },
           });
           opened = true;
+          activeBackendLogPipe = (line: string) => {
+            if (this.ws === sock && sock.readyState === WebSocket.OPEN) {
+              try {
+                sock.send(JSON.stringify({ type: "log", id: 0, line }));
+              } catch {
+                // ignore diagnostic log pipe failures
+              }
+            }
+          };
           resolveOpen();
           return;
         }
@@ -332,6 +345,7 @@ export class BackendRawWebSerialPort implements WebSerialPort {
     this.readable = null;
     this.writable = null;
     this.setBaudRate = undefined;
+    activeBackendLogPipe = null;
     if (!sock) return;
     if (sock.readyState === WebSocket.OPEN) {
       await this.sendControlOnSocket(sock, { type: "close" }, 1500).catch(() => undefined);
@@ -747,6 +761,8 @@ function readoutFrom(bytes: Uint8Array): { readout: TimerReadout | null; complet
  * the port. Returns null when nothing usable answers (blank chip, other firmware, or bootloader).
  */
 export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 1200): Promise<TimerReadout | null> {
+  const isWch = isWchSerialPort(port);
+  const effectiveWaitMs = isWch ? Math.max(waitMs, 2600) : waitMs;
   const baudRate = appConsoleBaudForPort(port);
   let openErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -779,7 +795,7 @@ export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 12
     w.releaseLock();
   };
   try {
-    if (isWchSerialPort(port)) {
+    if (isWch) {
       await setLines(port, false, false);
     } else {
       // Step (1,1) -> (1,0) -> (0,0) with RTS cached first so opening/closing never resets the C5 USB-JTAG board.
@@ -789,8 +805,9 @@ export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 12
     reader = port.readable?.getReader() ?? null;
     if (!reader) return null;
     await send();
-    const deadline = Date.now() + waitMs;
-    let resent = false;
+    const deadline = Date.now() + effectiveWaitMs;
+    const resendIntervalMs = isWch ? 700 : Math.max(250, Math.floor(effectiveWaitMs / 2));
+    let nextResendAt = Date.now() + resendIntervalMs;
     let pendingRead: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
     while (Date.now() < deadline) {
       if (!pendingRead) {
@@ -807,13 +824,211 @@ export async function readIdentityOverWebSerial(port: WebSerialPort, waitMs = 12
         total += res.r.value.length;
         const parsed = readoutFrom(concat(chunks, total));
         if (parsed.complete) return parsed.readout;
-      } else if (!resent && Date.now() > deadline - waitMs / 2) {
-        // A board that just booted may have missed the first query.
-        resent = true;
+      }
+      if (Date.now() >= nextResendAt && Date.now() < deadline - 100) {
+        // A board that reset on CH343 port open (e.g. ESP32-P4-NANO) takes ~1.8s before forwarding console queries.
+        nextResendAt = Date.now() + resendIntervalMs;
         await send();
       }
     }
     return total > 0 ? readoutFrom(concat(chunks, total)).readout : null;
+  } finally {
+    if (reader) {
+      await reader.cancel().catch(() => undefined);
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore
+      }
+    }
+    await port.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Keeps the USB serial port open continuously (without toggling DTR/RTS or reopening `CH343`,
+ * which would reset the `ESP32-P4` mid-update) while the freshly flashed `ESP32-P4` host
+ * provisions or updates its onboard `ESP32-C5` coprocessor and verifies `STATUS?` + `SLAPRF02`.
+ */
+async function waitForP4NanoCoprocessorSync(
+  port: WebSerialPort,
+  written: TimerReadout | null,
+  label: string,
+  boardDisplayName: string,
+  emit: (stage: FlashProgress["stage"], percent: number, detail: string) => void,
+  signal: AbortSignal
+): Promise<TimerReadout | null> {
+  emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${boardDisplayName}…`);
+  const isWch = isWchSerialPort(port);
+  const baudRate = appConsoleBaudForPort(port);
+  if (isWch) {
+    await sleep(300);
+  }
+  let opened = false;
+  for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
+    try {
+      await port.open({ baudRate, bufferSize: 16384 });
+      opened = true;
+      break;
+    } catch {
+      await port.close().catch(() => undefined);
+      if (attempt < 2) await sleep(400);
+    }
+  }
+  if (!opened || signal.aborted) return null;
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let chunks: Uint8Array[] = [];
+  let total = 0;
+  let lastCandidate: TimerReadout | null = null;
+  const dec = new TextDecoder();
+  const bridgeQuery = new TextEncoder().encode("\nBRIDGE?\n");
+  const fullQuery = new TextEncoder().encode("\nBRIDGE?\nSTATUS?\nSLAPRF?\nDETACH\n");
+
+  const writeBytes = async (payload: Uint8Array) => {
+    const w = port.writable?.getWriter();
+    if (!w) return;
+    await w.write(payload).catch(() => undefined);
+    w.releaseLock();
+  };
+
+  const matchesWritten = (cand: TimerReadout): boolean => {
+    const fpMatches = !written?.fingerprint || cand.fingerprint.toUpperCase() === written.fingerprint.toUpperCase();
+    const roleMatches = !written?.role || cand.role === written.role;
+    const labelMatches = !written?.timerLabel || cand.timerLabel === written.timerLabel;
+    return fpMatches && roleMatches && labelMatches;
+  };
+
+  try {
+    if (isWch) {
+      await setLines(port, false, false);
+    } else {
+      await setLines(port, true, false);
+      await setLines(port, false, false);
+    }
+    reader = port.readable?.getReader() ?? null;
+    if (!reader) return null;
+
+    const startedAt = Date.now();
+    const deadline = startedAt + (isWch ? 38000 : 8000);
+    let nextQueryAt = startedAt + (isWch ? 2100 : 0);
+    let c5State: string = isWch ? "booting" : "online";
+    let lineBuf = "";
+    let resetSentAt = 0;
+    let pollCount = 0;
+    let pendingRead: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+    const resetC5Query = new TextEncoder().encode("\nRESET_C5\n");
+
+    while (Date.now() < deadline && !signal.aborted) {
+      const now = Date.now();
+      if (now >= nextQueryAt) {
+        pollCount++;
+        nextQueryAt = now + 1000;
+        if (isWch && c5State !== "online" && now - startedAt < 28000) {
+          await writeBytes(bridgeQuery);
+        } else {
+          await writeBytes(fullQuery);
+        }
+        const pct = Math.min(99, 96 + Math.floor(pollCount / 5));
+        const detail =
+          c5State === "updating"
+            ? `Updating onboard ESP32-C5 coprocessor (${label})…`
+            : `Syncing onboard ESP32-C5 coprocessor (${label})…`;
+        emit("rebooting", pct, detail);
+      }
+
+      if (!pendingRead) {
+        pendingRead = reader.read();
+      }
+      const waitSlice = Math.max(1, Math.min(200, nextQueryAt - Date.now(), deadline - Date.now()));
+      const res = await Promise.race([
+        pendingRead.then((r) => ({ kind: "read" as const, r })),
+        sleep(waitSlice).then(() => ({ kind: "timeout" as const })),
+      ]);
+      if (res.kind !== "read") continue;
+      pendingRead = null;
+      if (res.r.done || !res.r.value) break;
+
+      lineBuf += dec.decode(res.r.value, { stream: true });
+      const lines = lineBuf.split(/\r?\n/);
+      lineBuf = lines.pop() ?? "";
+      if (lineBuf.length > 4096) {
+        lineBuf = lineBuf.slice(-2048);
+      }
+
+      let switchedToOnline = false;
+      for (const rawLine of lines) {
+        if (rawLine.includes("Updating C5:")) {
+          c5State = "updating";
+          chunks = [];
+          total = 0;
+        }
+        const atIdx = rawLine.lastIndexOf("@{");
+        if (atIdx < 0) continue;
+        try {
+          const obj = JSON.parse(rawLine.slice(atIdx + 1)) as Record<string, unknown>;
+          if (obj.t === "c5prov") {
+            c5State = "updating";
+            chunks = [];
+            total = 0;
+            const detailStr = typeof obj.detail === "string" && /^\d+%$/.test(obj.detail) ? obj.detail : "";
+            emit(
+              "rebooting",
+              98,
+              detailStr
+                ? `Provisioning onboard ESP32-C5 coprocessor (${detailStr})…`
+                : `Provisioning onboard ESP32-C5 coprocessor…`
+            );
+          } else if (obj.t === "bridge" && typeof obj.c5 === "string") {
+            if (obj.c5 === "updating" || obj.c5 === "booting") {
+              c5State = obj.c5;
+              chunks = [];
+              total = 0;
+            } else if (obj.c5 === "absent" && Date.now() - resetSentAt > 4000) {
+              resetSentAt = Date.now();
+              c5State = "booting";
+              chunks = [];
+              total = 0;
+              await writeBytes(resetC5Query);
+              nextQueryAt = Date.now() + 1200;
+            } else if (obj.c5 === "online") {
+              if (c5State !== "online") {
+                switchedToOnline = true;
+              }
+              c5State = "online";
+            }
+          }
+        } catch {
+          // ignore non-JSON or binary-prefixed partial lines
+        }
+      }
+
+      if (switchedToOnline) {
+        chunks = [];
+        total = 0;
+        await writeBytes(fullQuery);
+        nextQueryAt = Date.now() + 900;
+        continue;
+      }
+
+      if (!isWch || c5State === "online" || Date.now() - startedAt >= 28000) {
+        chunks.push(res.r.value);
+        total += res.r.value.length;
+        const parsed = readoutFrom(concat(chunks, total));
+        if (parsed.readout) {
+          lastCandidate = parsed.readout;
+          if (matchesWritten(parsed.readout) && (parsed.complete || !isWch)) {
+            return parsed.readout;
+          }
+          if (parsed.complete && !matchesWritten(parsed.readout)) {
+            chunks = [];
+            total = 0;
+            c5State = "booting";
+          }
+        }
+      }
+    }
+    return lastCandidate;
   } finally {
     if (reader) {
       await reader.cancel().catch(() => undefined);
@@ -1733,27 +1948,14 @@ export async function flashXiaoC5WithEsptool(
     const written = parseSlaprfConfigBlock(image);
     let verified: TimerReadout | null = null;
     if (detectedBoard?.board === "waveshare_p4_nano_wifi6_db") {
-      emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${boardDisplayName}…`);
-      await sleep(1600);
-      const syncDeadline = Date.now() + 24000;
-      let syncAttempt = 0;
-      while (Date.now() < syncDeadline && !abort.signal.aborted) {
-        syncAttempt++;
-        const cand = await readIdentityOverWebSerial(port, 1800).catch(() => null);
-        if (cand) {
-          verified = cand;
-          const fpMatches =
-            !written?.fingerprint || cand.fingerprint.toUpperCase() === written.fingerprint.toUpperCase();
-          const roleMatches = !written?.role || cand.role === written.role;
-          const labelMatches = !written?.timerLabel || cand.timerLabel === written.timerLabel;
-          if (fpMatches && roleMatches && labelMatches) {
-            break;
-          }
-        }
-        const pct = Math.min(99, 96 + Math.floor(syncAttempt / 3));
-        emit("rebooting", pct, `Syncing onboard ESP32-C5 coprocessor (${label})…`);
-        await sleep(700);
-      }
+      verified = await waitForP4NanoCoprocessorSync(
+        port,
+        written,
+        label,
+        boardDisplayName,
+        emit,
+        abort.signal
+      ).catch(() => null);
     } else {
       emit("rebooting", 97, `Verifying ${label}…`);
       await sleep(1500);
@@ -1781,6 +1983,7 @@ export async function flashXiaoC5WithEsptool(
     };
     return { ...base, ...(verified ?? {}), fingerprintKept, verified, detectedBoard };
   } catch (err) {
+    debugLog(`flashXiaoC5WithEsptool error: ${err instanceof Error ? `${err.message} | ${err.stack ?? ""}` : String(err)}`);
     if (session) {
       await session.transport.disconnect().catch(() => undefined);
       session = null;
@@ -2421,6 +2624,7 @@ export async function flashPoeBridgeWithEsptool(
     );
     return verified;
   } catch (err) {
+    debugLog(`flashXiaoC5WithEsptool error: ${err instanceof Error ? `${err.message} | ${err.stack ?? ""}` : String(err)}`);
     if (session) {
       await session.transport.disconnect().catch(() => undefined);
       session = null;
@@ -2644,28 +2848,14 @@ export async function flashAutoPoeDeviceWithEsptool(
     await rebootIntoApp(port);
 
     const written = parseSlaprfConfigBlock(image);
-    let verified: TimerReadout | null = null;
-    emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${detectedPoe.boardName}…`);
-    await sleep(1600);
-    const syncDeadline = Date.now() + 24000;
-    let syncAttempt = 0;
-    while (Date.now() < syncDeadline && !abort.signal.aborted) {
-      syncAttempt++;
-      const cand = await readIdentityOverWebSerial(port, 1800).catch(() => null);
-      if (cand) {
-        verified = cand;
-        const fpMatches =
-          !written?.fingerprint || cand.fingerprint.toUpperCase() === written.fingerprint.toUpperCase();
-        const roleMatches = !written?.role || cand.role === written.role;
-        const labelMatches = !written?.timerLabel || cand.timerLabel === written.timerLabel;
-        if (fpMatches && roleMatches && labelMatches) {
-          break;
-        }
-      }
-      const pct = Math.min(99, 96 + Math.floor(syncAttempt / 3));
-      emit("rebooting", pct, `Syncing onboard ESP32-C5 coprocessor (${built.label})…`);
-      await sleep(700);
-    }
+    const verified = await waitForP4NanoCoprocessorSync(
+      port,
+      written,
+      built.label,
+      detectedPoe.boardName,
+      emit,
+      abort.signal
+    ).catch(() => null);
     if (verified && written && verified.fingerprint && written.fingerprint) {
       if (verified.fingerprint.toUpperCase() !== written.fingerprint.toUpperCase()) {
         throw new Error(
@@ -2699,6 +2889,7 @@ export async function flashAutoPoeDeviceWithEsptool(
       result: { ...base, ...(verified ?? {}), fingerprintKept, verified, detectedBoard },
     };
   } catch (err) {
+    debugLog(`flashXiaoC5WithEsptool error: ${err instanceof Error ? `${err.message} | ${err.stack ?? ""}` : String(err)}`);
     if (session) {
       await session.transport.disconnect().catch(() => undefined);
       session = null;

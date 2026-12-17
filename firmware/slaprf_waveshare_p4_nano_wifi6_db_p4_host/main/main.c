@@ -656,10 +656,16 @@ static void c5_update_if_needed(void)
         ESP_LOGE(TAG, "C5 update failed at %u/%u bytes", (unsigned)off, (unsigned)len);
         c5_link_cmd("\nOTA ABORT\n");
     } else {
-        ESP_LOGI(TAG, "C5 update streamed; waiting for the C5 to reboot");
-        vTaskDelay(pdMS_TO_TICKS(600));
+        ESP_LOGI(TAG, "C5 update streamed; pulsing C5 EN to boot new firmware");
+        vTaskDelay(pdMS_TO_TICKS(250));
+        c5_reset_pulse();
+        vTaskDelay(pdMS_TO_TICKS(200));
     }
-    if (c5_wait_status(8000)) {
+    if (!c5_wait_status(4000)) {
+        c5_reset_pulse();
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    if (c5_wait_status(6000)) {
         c5_set_state(C5_STATE_ONLINE);
         c5_link_cmd("OTA?\n");
     } else {

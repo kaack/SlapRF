@@ -657,7 +657,7 @@ components:
       properties:
         type:
           type: string
-          enum: [signals, baud, close]
+          enum: [signals, baud, log, close]
           example: signals
         id:
           type: integer
@@ -671,6 +671,9 @@ components:
         baud:
           type: integer
           example: 921600
+        line:
+          type: string
+          description: Optional client flasher diagnostic milestone forwarded to `slaprf.log` at `DEBUG` level when `type` is `log`.
 
     UICommandEnvelope:
       type: object

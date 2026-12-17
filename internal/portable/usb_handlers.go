@@ -278,11 +278,16 @@ func (s *Server) handleUSBRawWS(w http.ResponseWriter, r *http.Request) {
 			DTR  bool   `json:"dtr"`
 			RTS  bool   `json:"rts"`
 			Baud int    `json:"baud"`
+			Line string `json:"line"`
 		}
 		if jErr := json.Unmarshal(msgBytes, &ctrl); jErr != nil {
 			continue
 		}
 		switch ctrl.Type {
+		case "log":
+			if line := strings.TrimSpace(ctrl.Line); line != "" {
+				s.appLog.Debugf("[Flasher][esptool] %s", line)
+			}
 		case "signals":
 			var sigErr error
 			if atomicPort, ok := port.(firmware.AtomicDTRRTSSetter); ok {

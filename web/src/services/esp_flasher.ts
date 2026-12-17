@@ -999,19 +999,24 @@ async function readChunkWithTimeout(
 
 export function parseStatusSnapshot(bytes: Uint8Array): TimerStatusSnapshot | undefined {
   const text = new TextDecoder().decode(bytes);
+  let latest: TimerStatusSnapshot | undefined;
   for (const rawLine of text.split(/\r?\n/)) {
-    const idx = rawLine.indexOf("@{");
-    if (idx === -1) continue;
-    try {
-      const parsed = JSON.parse(rawLine.slice(idx + 1)) as TimerStatusSnapshot & { t?: string; type?: string };
-      if (parsed && (parsed.t === "status" || parsed.type === "status")) {
-        return parsed;
+    let searchFrom = 0;
+    while (searchFrom < rawLine.length) {
+      const idx = rawLine.indexOf("@{", searchFrom);
+      if (idx === -1) break;
+      searchFrom = idx + 2;
+      try {
+        const parsed = JSON.parse(rawLine.slice(idx + 1)) as TimerStatusSnapshot & { t?: string; type?: string };
+        if (parsed && (parsed.t === "status" || parsed.type === "status")) {
+          latest = parsed;
+        }
+      } catch {
+        // ignore malformed lines
       }
-    } catch {
-      // ignore malformed lines
     }
   }
-  return undefined;
+  return latest;
 }
 
 export interface ConnectedPortOwner {

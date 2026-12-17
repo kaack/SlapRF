@@ -26,6 +26,7 @@ import {
   firmwareImageUrlFor,
   LATEST_FIRMWARE_VERSION,
   parseSlaprfConfigBlock,
+  parseStatusSnapshot,
   poeBridgeImageNameForChip,
   poeBridgeImageUrlForChip,
   probeBleFirmwareImage,
@@ -40,6 +41,7 @@ import {
   flashRegions,
   isUnknownEspBoardError,
 } from "../services/esptool_flasher";
+import { ESPLoader } from "../vendor/esptool-js/esptool.js";
 import { bindSimSerialStore } from "../services/sim_serial_port";
 import { AppStore } from "../state/store";
 import {
@@ -1745,5 +1747,67 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       { address: 0x220000, length: 0x020000 },
       { address: 0x420000, length: 0x035000 },
     ]);
+  });
+
+  it("drains the 16-byte MD5 digest frame in ESPLoader.readFlash and probes UART_DATE_REG_ADDR in isResponsive", async () => {
+    const payload = new Uint8Array(512).fill(0xab);
+    const md5Digest = new Uint8Array(16).fill(0xcd);
+    const rxQueue: Uint8Array[] = [payload, md5Digest];
+    const txWrites: Uint8Array[] = [];
+    const fakeTransport = {
+      getInfo: () => "fake",
+      read: async () => rxQueue.shift() ?? new Uint8Array(0),
+      write: async (b: Uint8Array) => {
+        txWrites.push(b);
+      },
+      flushInput: () => undefined,
+    };
+    const loader = new ESPLoader({
+      transport: fakeTransport as never,
+      baudrate: 921600,
+      romBaudrate: 115200,
+    }) as unknown as {
+      chip: { CHIP_NAME: string; UART_DATE_REG_ADDR: number };
+      checkCommand: (desc: string, op: number, data: Uint8Array) => Promise<number>;
+      readReg: (addr: number, timeout?: number) => Promise<number>;
+      readFlash: (addr: number, size: number) => Promise<Uint8Array>;
+      isResponsive: (attempts?: number) => Promise<boolean>;
+    };
+
+    let cmdParams: Uint8Array | null = null;
+    loader.checkCommand = async (_desc: string, _op: number, data: Uint8Array) => {
+      cmdParams = data;
+      return 0;
+    };
+    const readOut = await loader.readFlash(0x10000, 512);
+    expect(readOut.length).toBe(512);
+    expect(rxQueue.length).toBe(0); // Trailing 16-byte MD5 digest frame must be drained!
+    expect(txWrites.length).toBe(1);
+    const view = new DataView(cmdParams!.buffer, cmdParams!.byteOffset, cmdParams!.byteLength);
+    expect(view.getUint32(0, true)).toBe(0x10000);
+    expect(view.getUint32(4, true)).toBe(512);
+    expect(view.getUint32(8, true)).toBe(4096);
+    expect(view.getUint32(12, true)).toBe(64);
+
+    // On ESP32-P4 (where 0x40001000 is unmapped DROM), isResponsive must probe UART_DATE_REG_ADDR (0x500CA08C).
+    const probedAddrs: number[] = [];
+    loader.chip = { CHIP_NAME: "ESP32-P4", UART_DATE_REG_ADDR: 0x500ca08c };
+    loader.readReg = async (addr: number) => {
+      probedAddrs.push(addr >>> 0);
+      return 0x02112000;
+    };
+    expect(await loader.isResponsive(1)).toBe(true);
+    expect(probedAddrs).toEqual([0x500ca08c]);
+  });
+
+  it("parseStatusSnapshot returns the latest status frame even after binary RF frames or an older pre-OTA snapshot", () => {
+    const stream = new TextEncoder().encode(
+      '>binaryrf@{"t":"status","fw":"v0.1.8","role":1,"fp":"00000001","label":"H1","freqs":[5658]}\n' +
+        '@{"t":"bridge","c5":"online"}\n' +
+        '>morebin@{"t":"status","fw":"v0.1.8","role":1,"fp":"E589C491","label":"H1","freqs":[5658,5732]}\n'
+    );
+    const snap = parseStatusSnapshot(stream);
+    expect(snap?.fp).toBe("E589C491");
+    expect(snap?.freqs).toEqual([5658, 5732]);
   });
 });
