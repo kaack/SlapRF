@@ -433,9 +433,9 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     resetBleFirmwareImageProbe();
   });
 
-  it("asks what device is being flashed in Step 1 (Gate Timer vs PoE Bridge) with a 2-step flow for PoE Bridge", async () => {
+  it("asks what device is being flashed in Step 1 (ESP32-C5 Gate Timer vs ESP32-P4 PoE Timer), while preserving hidden selectRole('poe_bridge')", async () => {
     const base = await placeholderBase();
-    const stub = stubFirmwareFetch({ usb: base, ble: base, poeBridge: base });
+    const stub = stubFirmwareFetch({ usb: base, ble: base, p4NanoUsb: base, poeBridge: base });
     resetBleFirmwareImageProbe();
     resetPoeBridgeFirmwareImageProbe();
     const prevBound = boundSimStore();
@@ -448,23 +448,19 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       await settle();
       expect(root.textContent || "").toContain("What are you flashing?");
       expect(root.querySelector('[data-pick-device="timer"]')!.classList.contains("is-active")).toBe(true);
-      expect(root.querySelector('[data-pick-device="poe_bridge"]')).not.toBeNull();
+      expect(root.querySelector('[data-pick-device="poe_timer"]')).not.toBeNull();
+      expect(root.querySelector('[data-pick-device="poe_bridge"]')).toBeNull();
       expect(root.querySelectorAll(".flasher-step-pill").length).toBe(4);
 
-      // Selecting PoE Bridge switches to a concise 2-step wizard (Device -> Flash bridge).
-      root.querySelector<HTMLElement>('[data-pick-device="poe_bridge"]')!.click();
-      expect(root.querySelectorAll(".flasher-step-pill").length).toBe(2);
-      expect(flasher.selectedImageName).toBe("slaprf-p4-poe-bridge.bin");
-
-      root.querySelector<HTMLElement>("[data-wizard-next]")!.click();
-      expect(root.textContent || "").toContain("Ready to flash PoE Bridge");
-      expect(root.textContent || "").toContain("Step 2 of 2");
+      // Selecting PoE Timer locks board to Waveshare ESP32-P4-NANO-WIFI6-DB and defaults Hub link to Ethernet / PoE.
+      root.querySelector<HTMLElement>('[data-pick-device="poe_timer"]')!.click();
+      expect(root.querySelectorAll(".flasher-step-pill").length).toBe(4);
+      expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
       expect(root.textContent || "").not.toContain("\u2014");
 
-      // Contextual docs buttons via selectRole("poe_bridge") jump straight to Flash bridge.
-      root.querySelector<HTMLElement>("[data-wizard-prev]")!.click();
-      expect(root.textContent || "").toContain("What are you flashing?");
+      // Hidden legacy docs button via selectRole("poe_bridge") still jumps straight to Flash bridge.
       flasher.selectRole("poe_bridge");
+      expect(root.querySelectorAll(".flasher-step-pill").length).toBe(2);
       expect(root.textContent || "").toContain("Ready to flash PoE Bridge");
     } finally {
       flasher.destroy();
@@ -1501,32 +1497,30 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       const expectedSha = new Uint8Array(await crypto.subtle.digest("SHA-256", patched.bytes.slice(0x420000, c5End)));
       expect(Array.from(patched.bytes.slice(c5End, c5End + 32))).toEqual(Array.from(expectedSha));
 
-      // Advance to Step 3 (Configure Hub).
+      // In Gate Timer (ESP32-C5) mode, Step 3 omits P4-NANO from C5 Board dropdown and omits Ethernet / PoE.
+      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
+      root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
+      const c5BoardSel = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
+      expect(c5BoardSel).not.toBeNull();
+      expect(Array.from(c5BoardSel.options).some((o) => o.value === "waveshare_p4_nano_wifi6_db")).toBe(false);
+      expect(root.querySelector('#tf-p4nano [data-hub-link="network"]')).toBeNull();
+
+      // Return to Step 1 and pick PoE Timer (ESP32-P4 + C5) -> locks PoE Board and pre-selects Ethernet / PoE.
+      root.querySelector<HTMLElement>('#tf-p4nano [data-goto-step="device"]')!.click();
+      root.querySelector<HTMLElement>('#tf-p4nano [data-pick-device="poe_timer"]')!.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
 
-      // Selecting Waveshare ESP32-P4-NANO-WIFI6-DB auto-selects Ethernet / PoE when Hub link was not manually overridden.
-      const boardSel = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
-      boardSel.value = "waveshare_p4_nano_wifi6_db";
-      boardSel.dispatchEvent(new Event("change", { bubbles: true }));
-
+      expect(root.querySelector("#tf-p4nano [data-firmware-board]")).toBeNull();
+      expect(root.querySelector("#tf-p4nano [data-poe-board-readonly]")?.textContent || "").toContain(
+        "Waveshare ESP32-P4-NANO-WIFI6-DB"
+      );
       const netBtn = root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!;
       expect(netBtn).not.toBeNull();
       expect(netBtn.disabled).toBe(false);
       expect(netBtn.classList.contains("is-active")).toBe(true);
       expect(flasher.selectedImageName).toBe("slaprf-waveshare-p4-nano-wifi6-db-usb.bin");
 
-      // Switching to Seeed XIAO disables Ethernet / PoE and falls back cleanly to USB cable.
-      const boardSel2 = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
-      boardSel2.value = "xiao_c5";
-      boardSel2.dispatchEvent(new Event("change", { bubbles: true }));
-      expect(root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="network"]')!.disabled).toBe(true);
-      expect(root.querySelector<HTMLButtonElement>('#tf-p4nano [data-hub-link="usb"]')!.classList.contains("is-active")).toBe(true);
-
-      // Switch back to Waveshare ESP32-P4-NANO-WIFI6-DB -> Ethernet / PoE active again, advance to Step 4.
-      const boardSel3 = root.querySelector<HTMLSelectElement>("#tf-p4nano [data-firmware-board]")!;
-      boardSel3.value = "waveshare_p4_nano_wifi6_db";
-      boardSel3.dispatchEvent(new Event("change", { bubbles: true }));
       root.querySelector<HTMLElement>("#tf-p4nano [data-wizard-next]")!.click();
       expect(root.textContent || "").toContain("Ethernet / PoE (:5480)");
 

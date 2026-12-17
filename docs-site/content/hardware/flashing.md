@@ -156,11 +156,11 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 
 Plug your USB-C data cable into the top **USB-C** port (`USB & Power`) on your Waveshare ESP32-P4-NANO-WIFI6-DB, then click **Open Firmware Flasher** above.
 
-### Select Role, Board, and Hub Link
+### Select Device, Role, and Hub Link
 
-1. In Step 1 (**What are you flashing?**), pick **Gate Timer**.
+1. In Step 1 (**What are you flashing?**), pick **PoE Timer** (`ESP32-P4 + C5`).
 2. In Step 2, pick **Hub** (Start / Finish timer, `H1`) or **Spoke** (`T1` through `T6` wireless split timers).
-3. In Step 3, leave **Board** on **Auto-detect** (or select **Waveshare ESP32-P4-NANO-WIFI6-DB**). For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
+3. In Step 3, **PoE Board** is pre-set to **Waveshare ESP32-P4-NANO-WIFI6-DB**. For a Hub, choose **Ethernet / PoE** (recommended for wired `100 Mbps` PoE gates), **USB cable**, **Bluetooth**, **Create Hotspot**, or **Join Wi-Fi Network**. For a Spoke, pick timer label `T1` through `T6`.
 
 ### Flash via USB and Wait for Coprocessor Sync
 

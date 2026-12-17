@@ -163,7 +163,7 @@ class DocsFlasherModal {
     this.flasher = new TimerFlasher(this.flasherSlot, stubStore, stubApi, undefined, { hideTips: true });
   }
 
-  public async open(initialRole?: "hub" | "spoke" | "poe_bridge"): Promise<void> {
+  public async open(initialRole?: "hub" | "spoke" | "poe_timer" | "poe_bridge"): Promise<void> {
     await this.cssReady;
     this.ensureMounted();
     this.flasher?.syncStoredPrefs();
@@ -184,8 +184,8 @@ class DocsFlasherModal {
   }
 }
 
-function parseRoleAttr(raw: string | undefined | null): "hub" | "spoke" | "poe_bridge" | undefined {
-  if (raw === "hub" || raw === "spoke" || raw === "poe_bridge") return raw;
+function parseRoleAttr(raw: string | undefined | null): "hub" | "spoke" | "poe_timer" | "poe_bridge" | undefined {
+  if (raw === "hub" || raw === "spoke" || raw === "poe_timer" || raw === "poe_bridge") return raw;
   return undefined;
 }
 
