@@ -962,6 +962,13 @@ func (m *rhManager) Snapshots() []RHDiagSnapshot {
 
 // --- HTTP Handlers ---
 
+func (s *Server) rhMgrFor(r *http.Request) *rhManager {
+	if isRefRole(r) && s.refRhMgr != nil {
+		return s.refRhMgr
+	}
+	return s.rhMgr
+}
+
 func (s *Server) handleRHStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.isAllowedOrigin(r) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
@@ -971,7 +978,8 @@ func (s *Server) handleRHStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	isUSBMode := s.rhMgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
+	mgr := s.rhMgrFor(r)
+	isUSBMode := mgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB
 	var savedNet []SavedRHTarget
 	var savedUSB []SavedRHTarget
 	if s.store != nil {
@@ -993,12 +1001,16 @@ func (s *Server) handleRHStatus(w http.ResponseWriter, r *http.Request) {
 	if isUSBMode {
 		activeSaved = savedUSB
 	}
-	writeJSONNoStore(w, http.StatusOK, map[string]any{
-		"connections":     s.rhMgr.Snapshots(),
+	res := map[string]any{
+		"connections":     mgr.Snapshots(),
 		"savedTargets":    activeSaved,
 		"savedUSBTargets": savedUSB,
 		"savedNetTargets": sanitizedNet,
-	})
+	}
+	if !isRefRole(r) && s.refRhMgr != nil {
+		res["refConnections"] = s.refRhMgr.Snapshots()
+	}
+	writeJSONNoStore(w, http.StatusOK, res)
 }
 
 func (s *Server) handleRHConnect(w http.ResponseWriter, r *http.Request) {
@@ -1015,9 +1027,10 @@ func (s *Server) handleRHConnect(w http.ResponseWriter, r *http.Request) {
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 		return
 	}
+	mgr := s.rhMgrFor(r)
 	isUSB := strings.EqualFold(req.Transport, "usb") ||
 		(req.Transport == "" && strings.TrimSpace(req.PortName) != "") ||
-		(req.Transport == "" && s.rhMgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB)
+		(req.Transport == "" && mgr.eng().TimingHardwareMode() == domain.HardwareModeRotorHazardUSB)
 
 	// If password omitted on network reconnect, reuse stored password for same host/port if available
 	if !isUSB && req.AdminPass == "" && s.store != nil {
@@ -1031,7 +1044,7 @@ func (s *Server) handleRHConnect(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	snap, err := s.rhMgr.Connect(req)
+	snap, err := mgr.Connect(req)
 	if err != nil {
 		s.appLog.Warnf("[RotorHazard] Connect failed (host=%q, portName=%q): %v", req.Host, req.PortName, err)
 		if strings.Contains(strings.ToLower(err.Error()), "authentication") {
@@ -1069,7 +1082,7 @@ func (s *Server) handleRHDisconnect(w http.ResponseWriter, r *http.Request) {
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid timerId"})
 		return
 	}
-	s.rhMgr.Disconnect(uint8(tid))
+	s.rhMgrFor(r).Disconnect(uint8(tid))
 	s.appLog.Infof("[RotorHazard] Disconnected timer=#%d", tid)
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -1083,7 +1096,7 @@ func (s *Server) handleRHSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	s.rhMgr.SyncAll()
+	s.rhMgrFor(r).SyncAll()
 	s.appLog.Infof("[RotorHazard] Synced active pilot channels and thresholds")
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }

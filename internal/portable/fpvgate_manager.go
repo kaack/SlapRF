@@ -891,6 +891,13 @@ func (s *Server) handleFPVGateUSBPorts(w http.ResponseWriter, r *http.Request) {
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ports": ports})
 }
 
+func (s *Server) fpvgateMgrFor(r *http.Request) *fpvgateManager {
+	if isRefRole(r) && s.refFpvgateMgr != nil {
+		return s.refFpvgateMgr
+	}
+	return s.fpvgateMgr
+}
+
 func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.isAllowedOrigin(r) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
@@ -900,7 +907,8 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	hwMode := domain.NormalizeTimingHardwareMode(s.fpvgateMgr.eng().TimingHardwareMode())
+	mgr := s.fpvgateMgrFor(r)
+	hwMode := domain.NormalizeTimingHardwareMode(mgr.eng().TimingHardwareMode())
 	var savedNet []SavedFPVGateTarget
 	var savedUSBNet []SavedFPVGateTarget
 	var savedUSB []SavedFPVGateTarget
@@ -939,13 +947,17 @@ func (s *Server) handleFPVGateStatus(w http.ResponseWriter, r *http.Request) {
 	if savedUSB == nil {
 		savedUSB = []SavedFPVGateTarget{}
 	}
-	writeJSONNoStore(w, http.StatusOK, map[string]any{
-		"connections":        s.fpvgateMgr.Snapshots(),
+	res := map[string]any{
+		"connections":        mgr.Snapshots(),
 		"savedTargets":       activeSaved,
 		"savedUSBTargets":    savedUSB,
 		"savedUSBNetTargets": savedUSBNet,
 		"savedNetTargets":    savedNet,
-	})
+	}
+	if !isRefRole(r) && s.refFpvgateMgr != nil {
+		res["refConnections"] = s.refFpvgateMgr.Snapshots()
+	}
+	writeJSONNoStore(w, http.StatusOK, res)
 }
 
 func (s *Server) handleFPVGateConnect(w http.ResponseWriter, r *http.Request) {
@@ -962,7 +974,7 @@ func (s *Server) handleFPVGateConnect(w http.ResponseWriter, r *http.Request) {
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 		return
 	}
-	snap, err := s.fpvgateMgr.Connect(req)
+	snap, err := s.fpvgateMgrFor(r).Connect(req)
 	if err != nil {
 		s.appLog.Warnf("[FPVGate] Connect failed (host=%q, portName=%q): %v", req.Host, req.PortName, err)
 		writeJSONNoStore(w, http.StatusBadGateway, map[string]any{
@@ -992,7 +1004,7 @@ func (s *Server) handleFPVGateDisconnect(w http.ResponseWriter, r *http.Request)
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid timerId"})
 		return
 	}
-	s.fpvgateMgr.Disconnect(uint8(tid))
+	s.fpvgateMgrFor(r).Disconnect(uint8(tid))
 	s.appLog.Infof("[FPVGate] Disconnected timer=#%d", tid)
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -1006,7 +1018,7 @@ func (s *Server) handleFPVGateSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	s.fpvgateMgr.SyncAll()
+	s.fpvgateMgrFor(r).SyncAll()
 	s.appLog.Infof("[FPVGate] Synced active pilot channels and thresholds")
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }

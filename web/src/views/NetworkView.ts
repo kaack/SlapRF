@@ -3016,7 +3016,8 @@ export class NetworkView extends Component {
     const isUSBMode = effMode === "laprf_usb";
     const connHost = this.slot("laprf-connection");
     const timersHost = this.slot("laprf-timers");
-    const snaps = sharedLapRFLink.snapshots(this.store, effMode);
+    const includeRef = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const snaps = sharedLapRFLink.snapshots(this.store, effMode, includeRef);
     const errText = this.laprfError || sharedLapRFLink.errorMessage || "";
 
     if (isPrimary) {
@@ -3529,7 +3530,8 @@ export class NetworkView extends Component {
   private renderRotorHazardView(isPrimary = true): void {
     const connHost = this.slot("rh-connection");
     const timersHost = this.slot("rh-timers");
-    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard");
+    const includeRef = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard", includeRef);
     const errText = this.rhError || sharedRHLink.errorMessage || "";
 
     const activeEl = document.activeElement as HTMLElement | null;
@@ -3881,7 +3883,8 @@ export class NetworkView extends Component {
 
   private renderRotorHazardUSBView(isPrimary = true): void {
     const timersHost = this.slot("rh-usb-timers");
-    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard_usb").filter((s) => s.connected);
+    const includeRef = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const snaps = sharedRHLink.snapshots(this.store, "rotorhazard_usb", includeRef).filter((s) => s.connected);
     const errText = this.rhError || sharedRHLink.errorMessage || "";
     if (isPrimary) {
       this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");
@@ -4150,7 +4153,12 @@ export class NetworkView extends Component {
       scanSettingsIntroCollapse(timersIntro);
     }
 
-    const snaps = sharedFPVGateLink.snapshots(this.store, isUSBNet ? "fpvgate_usbnet" : "fpvgate");
+    const includeRef = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const snaps = sharedFPVGateLink.snapshots(
+      this.store,
+      isUSBNet ? "fpvgate_usbnet" : "fpvgate",
+      includeRef
+    );
     const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
 
     const activeEl = document.activeElement as HTMLElement | null;
@@ -4500,7 +4508,8 @@ export class NetworkView extends Component {
 
   private renderFPVGateUSBView(isPrimary = true): void {
     const timersHost = this.slot("fpvgate-usb-timers");
-    const snaps = sharedFPVGateLink.snapshots(this.store, "fpvgate_usb").filter((s) => s.connected);
+    const includeRef = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
+    const snaps = sharedFPVGateLink.snapshots(this.store, "fpvgate_usb", includeRef).filter((s) => s.connected);
     const errText = this.fpvgateError || sharedFPVGateLink.errorMessage || "";
     if (isPrimary) {
       this.patchNetConnSubbar(errText ? `<div class="sim-error-note">${esc(errText)}</div>` : "");

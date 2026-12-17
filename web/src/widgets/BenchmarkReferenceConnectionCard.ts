@@ -30,7 +30,6 @@ import {
   isSlapRFMode,
   normalizeTimingHardwareMode,
   TimingHardwareMode,
-  timingHardwareManagerGroupKey,
 } from "../types/models";
 import { isDesktopBenchmarkSupported } from "./TimerBenchmarkSettingsCard";
 
@@ -155,7 +154,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
     if (!isSlapRFMode(refMode)) return;
     const prefix = this.slaprfPrefix(refMode);
     try {
-      const resp = await fetch(resolveBackendUrl(`${prefix}/ports`), { cache: "no-store" });
+      const resp = await fetch(resolveBackendUrl(`${prefix}/ports?role=ref`), { cache: "no-store" });
       if (!resp.ok) return;
       const data = (await resp.json()) as {
         ports?: SlapRFBackendPort[];
@@ -292,30 +291,109 @@ export class BenchmarkReferenceConnectionCard extends Component {
     this.render();
     try {
       if (mode === "laprf") {
-        await sharedLapRFLink.connectEthernet(this.store, this.api, this.laprfHost, this.laprfPort);
+        const resp = await fetch(resolveBackendUrl("/v1/laprf/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            transport: "ethernet",
+            host: this.laprfHost.trim() || "192.168.1.9",
+            port: this.laprfPort > 0 ? this.laprfPort : 5403,
+          }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `LapRF connect failed (HTTP ${resp.status})`);
+        }
+        await sharedLapRFLink.refreshStatus();
       } else if (mode === "laprf_usb") {
-        await sharedLapRFLink.connectUsb(this.store, this.api);
+        const portsResp = await fetch(resolveBackendUrl("/v1/laprf/usb/ports?all=0"), { cache: "no-store" });
+        const portsData = (await portsResp.json().catch(() => ({}))) as { ports?: Array<{ name?: string }> };
+        const portName = portsData.ports?.[0]?.name || "";
+        if (!portName) throw new Error("No LapRF USB serial port detected.");
+        const resp = await fetch(resolveBackendUrl("/v1/laprf/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ transport: "usb", portName }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `LapRF USB connect failed (HTTP ${resp.status})`);
+        }
+        await sharedLapRFLink.refreshStatus();
       } else if (mode === "rotorhazard") {
-        await sharedRHLink.connectDevice(this.store, this.api, {
-          host: this.rhHost,
-          port: this.rhPort,
-          adminUser: this.rhUser,
-          adminPass: this.rhPass,
+        const resp = await fetch(resolveBackendUrl("/v1/rotorhazard/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            transport: "websocket",
+            host: this.rhHost.trim() || "192.168.1.101",
+            port: this.rhPort > 0 ? this.rhPort : DEFAULT_RH_PORT,
+            adminUser: this.rhUser,
+            adminPass: this.rhPass,
+          }),
         });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `RotorHazard connect failed (HTTP ${resp.status})`);
+        }
+        await sharedRHLink.refreshStatus();
       } else if (mode === "rotorhazard_usb") {
-        await sharedRHLink.connectUsb(this.store, this.api);
-      } else if (mode === "fpvgate") {
-        await sharedFPVGateLink.connectDevice(this.store, this.api, {
-          host: this.fpvHost,
-          port: this.fpvPort,
+        const ports = await sharedRHLink.listUSBPorts(this.store, false);
+        const portName = ports[0]?.name || "";
+        if (!portName) throw new Error("No RotorHazard USB serial port detected.");
+        const resp = await fetch(resolveBackendUrl("/v1/rotorhazard/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ transport: "usb", portName }),
         });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `RotorHazard USB connect failed (HTTP ${resp.status})`);
+        }
+        await sharedRHLink.refreshStatus();
+      } else if (mode === "fpvgate") {
+        const resp = await fetch(resolveBackendUrl("/v1/fpvgate/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            transport: "http",
+            host: this.fpvHost.trim() || DEFAULT_FPVGATE_AP_HOST,
+            port: this.fpvPort > 0 ? this.fpvPort : DEFAULT_FPVGATE_PORT,
+          }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `FPVGate connect failed (HTTP ${resp.status})`);
+        }
+        await sharedFPVGateLink.refreshStatus();
       } else if (mode === "fpvgate_usbnet") {
-        await sharedFPVGateLink.connectUsbNetworking(this.store, this.api);
+        const resp = await fetch(resolveBackendUrl("/v1/fpvgate/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ transport: "usbnet", host: "192.168.7.1", port: 80 }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `FPVGate USB Net connect failed (HTTP ${resp.status})`);
+        }
+        await sharedFPVGateLink.refreshStatus();
       } else if (mode === "fpvgate_usb") {
-        await sharedFPVGateLink.connectUsb(this.store, this.api);
+        const ports = await sharedFPVGateLink.listUSBPorts(this.store, false);
+        const portName = ports[0]?.name || "";
+        if (!portName) throw new Error("No FPVGate USB serial port detected.");
+        const resp = await fetch(resolveBackendUrl("/v1/fpvgate/connections?role=ref"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ transport: "usb", portName }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as { error?: string };
+        if (!resp.ok || data.error) {
+          throw new Error(data.error || `FPVGate USB connect failed (HTTP ${resp.status})`);
+        }
+        await sharedFPVGateLink.refreshStatus();
       } else if (mode === "slaprf_net" || mode === "slaprf_wifi") {
         const target = `tcp://${this.slaprfNetHost.trim() || "192.168.1.110"}:${this.slaprfNetPort || 5480}`;
-        const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/connections"), {
+        const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/connections?role=ref"), {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ slotIndex: 0, portName: target }),
@@ -331,12 +409,12 @@ export class BenchmarkReferenceConnectionCard extends Component {
         if (!portName) {
           throw new Error(
             mode === "slaprf_ble"
-              ? "No Bluetooth SlapRF Hub advertised nearby. Click Discover to scan."
-              : "No unused SlapRF USB serial port found."
+              ? "No Bluetooth SlapRF Hub advertised nearby. Click Refresh to scan."
+              : "No SlapRF USB serial port found."
           );
         }
         const prefix = this.slaprfPrefix(mode);
-        const resp = await fetch(resolveBackendUrl(`${prefix}/connections`), {
+        const resp = await fetch(resolveBackendUrl(`${prefix}/connections?role=ref`), {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ slotIndex: 0, portName }),
@@ -363,18 +441,29 @@ export class BenchmarkReferenceConnectionCard extends Component {
     this.render();
     try {
       if (isLapRFMode(mode)) {
-        for (const s of sharedLapRFLink.snapshots(this.store, mode)) {
-          await sharedLapRFLink.disconnect(this.store, this.api, s.timerId);
+        for (const s of sharedLapRFLink.refSnapshots(mode)) {
+          await fetch(resolveBackendUrl(`/v1/laprf/connections/${s.timerId}?role=ref`), {
+            method: "DELETE",
+          });
         }
+        await sharedLapRFLink.refreshStatus();
       } else if (isRotorHazardMode(mode)) {
-        for (const s of sharedRHLink.snapshots(this.store, mode)) {
-          await sharedRHLink.disconnectDevice(this.store, this.api, s.timerId);
+        for (const s of sharedRHLink.refSnapshots(mode)) {
+          await fetch(resolveBackendUrl(`/v1/rotorhazard/connections/${s.timerId}?role=ref`), {
+            method: "DELETE",
+          });
         }
+        await sharedRHLink.refreshStatus();
       } else if (isFPVGateMode(mode)) {
-        await sharedFPVGateLink.disconnectAll(this.store, this.api);
+        for (const s of sharedFPVGateLink.refSnapshots(mode)) {
+          await fetch(resolveBackendUrl(`/v1/fpvgate/connections/${s.timerId}?role=ref`), {
+            method: "DELETE",
+          });
+        }
+        await sharedFPVGateLink.refreshStatus();
       } else if (isSlapRFMode(mode)) {
         const prefix = this.slaprfPrefix(mode);
-        await fetch(resolveBackendUrl(`${prefix}/connections:disconnectAll`), { method: "POST" });
+        await fetch(resolveBackendUrl(`${prefix}/connections:disconnectAll?role=ref`), { method: "POST" });
         this.slaprfConnectedSlot = null;
         await this.refreshSlapRFReferencePool();
       }
@@ -449,39 +538,16 @@ export class BenchmarkReferenceConnectionCard extends Component {
       };
     }
     if (isLapRFMode(mode)) {
-      const conns = sharedLapRFLink.snapshots(this.store, mode).filter((s) => s.connected);
-      if (conns.length > 0) {
-        const c = conns[0];
-        const volts = c.voltageMv > 0 ? ` · ${(c.voltageMv / 1000).toFixed(1)} V` : "";
-        const sync = c.rtcSynced ? " · Clock synced" : " · Syncing…";
-        return {
-          connected: true,
-          summary: `${c.label} · ${c.endpoint}${volts}${sync} · ${c.framesRx} frames rx`,
-        };
-      }
-      return { connected: false, summary: "" };
+      const conns = sharedLapRFLink.refSnapshots(mode).filter((s) => s.connected);
+      return { connected: conns.length > 0, summary: "" };
     }
     if (isRotorHazardMode(mode)) {
-      const conns = sharedRHLink.snapshots(this.store, mode).filter((s) => s.connected);
-      if (conns.length > 0) {
-        const c = conns[0];
-        return {
-          connected: true,
-          summary: `${c.label} · ${c.endpoint} · ${c.heartbeatsRx} heartbeats rx`,
-        };
-      }
-      return { connected: false, summary: "" };
+      const conns = sharedRHLink.refSnapshots(mode).filter((s) => s.connected);
+      return { connected: conns.length > 0, summary: "" };
     }
     if (isFPVGateMode(mode)) {
-      const conns = sharedFPVGateLink.snapshots(this.store, mode).filter((s) => s.connected);
-      if (conns.length > 0) {
-        const c = conns[0];
-        return {
-          connected: true,
-          summary: `${c.label} · ${c.endpoint} · ${c.heartbeatsRx} heartbeats rx`,
-        };
-      }
-      return { connected: false, summary: "" };
+      const conns = sharedFPVGateLink.refSnapshots(mode).filter((s) => s.connected);
+      return { connected: conns.length > 0, summary: "" };
     }
     if (this.slaprfConnectedSlot?.connected) {
       const lbl = this.slaprfConnectedSlot.lastStatus?.label || "Hub";
@@ -516,13 +582,11 @@ export class BenchmarkReferenceConnectionCard extends Component {
     const caps = capabilitiesSnapshot();
     const omitDirectUsb = caps.portable && caps.nativeUsb === false && !this.store.simulatorRunning;
     const canUseExternal = caps.portable || this.store.simulatorRunning;
-    const primGroup = timingHardwareManagerGroupKey(this.store.timingHardwareMode);
     const refMode = this.store.benchmark.referenceMode;
     const conn = this.getConnectionSummary(refMode);
     const isLocked = conn.connected && !this.store.simulatorRunning;
 
     const sig = JSON.stringify({
-      primGroup,
       refMode,
       sim: this.store.simulatorRunning,
       conn,
@@ -550,7 +614,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
 
     const optionsHtml = ALL_MODES.filter((opt) => {
       if (omitDirectUsb && opt.usbDirect) return false;
-      return timingHardwareManagerGroupKey(opt.value) !== primGroup;
+      return true;
     })
       .map(
         (opt) =>

@@ -67,6 +67,7 @@ type Listener = () => void;
 export class LapRFHardwareLink {
   private readonly listeners = new Set<Listener>();
   private backendSnapshots: LapRFClientDiagSnapshot[] = [];
+  private backendRefSnapshots: LapRFClientDiagSnapshot[] = [];
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private lastError = "";
@@ -116,6 +117,7 @@ export class LapRFHardwareLink {
       if (!resp.ok) return;
       const data = (await resp.json()) as {
         connections?: LapRFClientDiagSnapshot[];
+        refConnections?: LapRFClientDiagSnapshot[];
         savedTargets?: Array<{
           timerId: number;
           label: string;
@@ -128,8 +130,15 @@ export class LapRFHardwareLink {
         ...c,
         label: normalizeLapRFDisplayLabel(c.label, c.timerId),
       }));
-      const changed = JSON.stringify(next) !== JSON.stringify(this.backendSnapshots);
+      const nextRef = (Array.isArray(data.refConnections) ? data.refConnections : []).map((c) => ({
+        ...c,
+        label: normalizeLapRFDisplayLabel(c.label, c.timerId),
+      }));
+      const changed =
+        JSON.stringify(next) !== JSON.stringify(this.backendSnapshots) ||
+        JSON.stringify(nextRef) !== JSON.stringify(this.backendRefSnapshots);
       this.backendSnapshots = next;
+      this.backendRefSnapshots = nextRef;
 
       if (Array.isArray(data.savedTargets)) {
         const ethTargets: SavedEthernetTarget[] = data.savedTargets
@@ -541,7 +550,14 @@ export class LapRFHardwareLink {
     return payload;
   }
 
-  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode): LapRFClientDiagSnapshot[] {
+  public refSnapshots(modeOverride?: TimingHardwareMode): LapRFClientDiagSnapshot[] {
+    const wantUSB = modeOverride === "laprf_usb";
+    return this.backendRefSnapshots.filter((s) =>
+      modeOverride ? (wantUSB ? s.transport === "usb" : s.transport !== "usb") : true
+    );
+  }
+
+  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode, includeRef = false): LapRFClientDiagSnapshot[] {
     const effMode: TimingHardwareMode =
       modeOverride ??
       (isLapRFMode(store.timingHardwareMode)
@@ -578,9 +594,10 @@ export class LapRFHardwareLink {
           };
         }) as LapRFClientDiagSnapshot[];
     }
-    return this.backendSnapshots.filter((s) =>
-      wantUSB ? s.transport === "usb" : s.transport !== "usb"
-    );
+    const combined = includeRef
+      ? [...this.backendSnapshots, ...this.backendRefSnapshots]
+      : this.backendSnapshots;
+    return combined.filter((s) => (wantUSB ? s.transport === "usb" : s.transport !== "usb"));
   }
 }
 

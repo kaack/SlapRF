@@ -162,6 +162,7 @@ type Listener = () => void;
 export class RotorHazardHardwareLink {
   private readonly listeners = new Set<Listener>();
   private backendSnapshots: RHClientDiagSnapshot[] = [];
+  private backendRefSnapshots: RHClientDiagSnapshot[] = [];
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private lastError = "";
@@ -206,11 +207,16 @@ export class RotorHazardHardwareLink {
       if (!resp.ok) return;
       const data = (await resp.json()) as {
         connections?: RHClientDiagSnapshot[];
+        refConnections?: RHClientDiagSnapshot[];
         savedTargets?: SavedRHTarget[];
       };
       const next = Array.isArray(data.connections) ? data.connections : [];
-      const changed = JSON.stringify(next) !== JSON.stringify(this.backendSnapshots);
+      const nextRef = Array.isArray(data.refConnections) ? data.refConnections : [];
+      const changed =
+        JSON.stringify(next) !== JSON.stringify(this.backendSnapshots) ||
+        JSON.stringify(nextRef) !== JSON.stringify(this.backendRefSnapshots);
       this.backendSnapshots = next;
+      this.backendRefSnapshots = nextRef;
 
       if (Array.isArray(data.savedTargets)) {
         try {
@@ -749,7 +755,14 @@ export class RotorHazardHardwareLink {
     };
   }
 
-  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode): RHClientDiagSnapshot[] {
+  public refSnapshots(modeOverride?: TimingHardwareMode): RHClientDiagSnapshot[] {
+    const wantUSB = modeOverride === "rotorhazard_usb";
+    return this.backendRefSnapshots.filter((s) =>
+      modeOverride ? (wantUSB ? s.transport === "usb" : s.transport !== "usb") : true
+    );
+  }
+
+  public snapshots(store: AppStore, modeOverride?: TimingHardwareMode, includeRef = false): RHClientDiagSnapshot[] {
     const effMode: TimingHardwareMode =
       modeOverride ??
       (isRotorHazardMode(store.timingHardwareMode)
@@ -805,9 +818,10 @@ export class RotorHazardHardwareLink {
         };
       });
     }
-    return this.backendSnapshots.filter((s) =>
-      wantUSB ? s.transport === "usb" : s.transport !== "usb"
-    );
+    const combined = includeRef
+      ? [...this.backendSnapshots, ...this.backendRefSnapshots]
+      : this.backendSnapshots;
+    return combined.filter((s) => (wantUSB ? s.transport === "usb" : s.transport !== "usb"));
   }
 }
 

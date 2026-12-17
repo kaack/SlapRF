@@ -13,7 +13,22 @@ import (
 	"github.com/coder/websocket"
 
 	"slaprf/internal/firmware"
+	"slaprf/internal/slaprf"
 )
+
+func isRefRole(r *http.Request) bool {
+	if r == nil || r.URL == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("role")), "ref")
+}
+
+func (s *Server) usbMgrFor(r *http.Request) *slaprf.Manager {
+	if isRefRole(r) && s.refUsbMgr != nil {
+		return s.refUsbMgr
+	}
+	return s.usbMgr
+}
 
 func (s *Server) handleUSBPorts(w http.ResponseWriter, r *http.Request) {
 	if tr := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("transport"))); tr != "" && tr != "usb" {
@@ -23,23 +38,23 @@ func (s *Server) handleUSBPorts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	showAll := r.URL.Query().Get("all") == "1" || strings.EqualFold(r.URL.Query().Get("all"), "true")
-	s.serveSlapRFPorts(w, r, s.usbMgr, showAll)
+	s.serveSlapRFPorts(w, r, s.usbMgrFor(r), showAll)
 }
 
 func (s *Server) handleUSBStatus(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFStatus(w, r, s.usbMgr)
+	s.serveSlapRFStatus(w, r, s.usbMgrFor(r))
 }
 
 func (s *Server) handleUSBConnect(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFConnect(w, r, s.usbMgr, "/v1/slaprf/usb")
+	s.serveSlapRFConnect(w, r, s.usbMgrFor(r), "/v1/slaprf/usb")
 }
 
 func (s *Server) handleUSBDisconnectSlot(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFDisconnectSlot(w, r, s.usbMgr)
+	s.serveSlapRFDisconnectSlot(w, r, s.usbMgrFor(r))
 }
 
 func (s *Server) handleUSBDisconnectAll(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFDisconnectAll(w, r, s.usbMgr)
+	s.serveSlapRFDisconnectAll(w, r, s.usbMgrFor(r))
 }
 
 func (s *Server) handleUSBDebugSlot(w http.ResponseWriter, r *http.Request) {

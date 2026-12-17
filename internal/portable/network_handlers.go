@@ -7,11 +7,19 @@ import (
 	"time"
 
 	"slaprf/internal/domain"
+	"slaprf/internal/slaprf"
 	slaprfnet "slaprf/internal/slaprf/network"
 )
 
+func (s *Server) netMgrFor(r *http.Request) *slaprf.Manager {
+	if isRefRole(r) && s.refNetMgr != nil {
+		return s.refNetMgr
+	}
+	return s.netMgr
+}
+
 func (s *Server) handleNetworkPorts(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFPorts(w, r, s.netMgr, false)
+	s.serveSlapRFPorts(w, r, s.netMgrFor(r), false)
 }
 
 func (s *Server) handleNetworkDevices(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +43,7 @@ func (s *Server) handleNetworkDevices(w http.ResponseWriter, r *http.Request) {
 	if devs == nil {
 		devs = []slaprfnet.DiscoveredDevice{}
 	}
-	pool := s.netMgr.Snapshot()
+	pool := s.netMgrFor(r).Snapshot()
 	connectedEndpoints := make(map[string]bool)
 	for _, sl := range pool.Slots {
 		if sl.PortName != "" && (sl.Connected || sl.Connecting || sl.Reconnecting) {
@@ -53,31 +61,31 @@ func (s *Server) handleNetworkDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleNetworkStatus(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFStatus(w, r, s.netMgr)
+	s.serveSlapRFStatus(w, r, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkConnect(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFConnect(w, r, s.netMgr, "/v1/slaprf/network")
+	s.serveSlapRFConnect(w, r, s.netMgrFor(r), "/v1/slaprf/network")
 }
 
 func (s *Server) handleNetworkDisconnectSlot(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFDisconnectSlot(w, r, s.netMgr)
+	s.serveSlapRFDisconnectSlot(w, r, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkDisconnectAll(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFDisconnectAll(w, r, s.netMgr)
+	s.serveSlapRFDisconnectAll(w, r, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkCommand(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFCommand(w, r, s.netMgr)
+	s.serveSlapRFCommand(w, r, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkSurvey(w http.ResponseWriter, r *http.Request) {
-	s.serveHubSurvey(w, r, domain.HardwareModeSlapRFNet, s.netMgr)
+	s.serveHubSurvey(w, r, domain.HardwareModeSlapRFNet, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkWS(w http.ResponseWriter, r *http.Request) {
-	s.serveSlapRFWS(w, r, s.netMgr)
+	s.serveSlapRFWS(w, r, s.netMgrFor(r))
 }
 
 func (s *Server) handleNetworkBridgeStatus(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +101,7 @@ func (s *Server) handleNetworkBridgeStatus(w http.ResponseWriter, r *http.Reques
 
 	connectedSlot := -1
 	activeTarget := ""
-	pool := s.netMgr.Snapshot()
+	pool := s.netMgrFor(r).Snapshot()
 	for _, sl := range pool.Slots {
 		if sl.PortName != "" && (sl.Connected || sl.Reconnecting) {
 			connectedSlot = sl.SlotIndex
@@ -157,7 +165,7 @@ func (s *Server) handleNetworkBridgeAction(w http.ResponseWriter, r *http.Reques
 
 	target := strings.TrimSpace(req.Target)
 	if target == "" {
-		pool := s.netMgr.Snapshot()
+		pool := s.netMgrFor(r).Snapshot()
 		for _, sl := range pool.Slots {
 			if sl.PortName != "" && (sl.Connected || sl.Reconnecting) {
 				target = sl.PortName

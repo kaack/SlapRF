@@ -148,13 +148,19 @@ type Server struct {
 
 	usbTransport     *slaprfusb.Transport
 	usbMgr           *slaprf.Manager
+	refUsbMgr        *slaprf.Manager
 	bleTransport     *slaprfble.Transport
 	bleMgr           *slaprf.Manager
+	refBleMgr        *slaprf.Manager
 	netTransport     *slaprfnet.Transport
 	netMgr           *slaprf.Manager
+	refNetMgr        *slaprf.Manager
 	laprfMgr         *laprfManager
+	refLaprfMgr      *laprfManager
 	rhMgr            *rhManager
+	refRhMgr         *rhManager
 	fpvgateMgr       *fpvgateManager
+	refFpvgateMgr    *fpvgateManager
 	laprfEmulatorMgr *laprfEmulatorManager
 
 	simHubUSBConnected atomic.Bool
@@ -469,23 +475,52 @@ func NewServer(cfg Config) *Server {
 		AppLog:          appLogger,
 		Logf:            s.logf,
 	})
+	// Dedicated Reference managers ("Timer B") bound to refEngine/refHubRx so ANY combination
+	// of Primary and Reference timing systems works concurrently (including same-system pairs).
+	s.refUsbMgr = slaprf.NewManager(slaprf.Config{
+		Transport:       s.usbTransport,
+		Timers:          sharedTimers,
+		Engine:          refEngine,
+		HubRx:           refHubRx,
+		SkipHubOutbound: true,
+		AppLog:          appLogger,
+		Logf:            s.logf,
+	})
+	s.refBleMgr = slaprf.NewManager(slaprf.Config{
+		Transport:       s.bleTransport,
+		Timers:          sharedTimers,
+		Engine:          refEngine,
+		HubRx:           refHubRx,
+		SkipHubOutbound: true,
+		AppLog:          appLogger,
+		Logf:            s.logf,
+	})
+	s.refNetMgr = slaprf.NewManager(slaprf.Config{
+		Transport:       s.netTransport,
+		Timers:          sharedTimers,
+		Engine:          refEngine,
+		HubRx:           refHubRx,
+		SkipHubOutbound: true,
+		AppLog:          appLogger,
+		Logf:            s.logf,
+	})
 	realHubRx.SetOutboundSender(func(pkt []byte) {
 		s.activeSlapRFManager().SendNetChannelsFrame(pkt)
 	})
-	slapRFManagerForMode := func(m domain.TimingHardwareMode) *slaprf.Manager {
+	refSlapRFManagerForMode := func(m domain.TimingHardwareMode) *slaprf.Manager {
 		switch domain.NormalizeTimingHardwareMode(m) {
 		case domain.HardwareModeSlapRFBLE:
-			return s.bleMgr
+			return s.refBleMgr
 		case domain.HardwareModeSlapRFNet, domain.HardwareModeSlapRFWiFi:
-			return s.netMgr
+			return s.refNetMgr
 		default:
-			return s.usbMgr
+			return s.refUsbMgr
 		}
 	}
 	refHubRx.SetOutboundSender(func(pkt []byte) {
 		bc := apiSrv.RealBenchmark().Config()
 		if bc.Enabled && domain.IsSlapRFMode(bc.ReferenceMode) {
-			slapRFManagerForMode(bc.ReferenceMode).SendNetChannelsFrame(pkt)
+			refSlapRFManagerForMode(bc.ReferenceMode).SendNetChannelsFrame(pkt)
 		}
 	})
 
@@ -495,12 +530,15 @@ func NewServer(cfg Config) *Server {
 		}
 	}
 	s.laprfMgr = newLapRFManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
+	s.refLaprfMgr = newLapRFManager(refEngine, nil, cfg.USBOpenPort, s.logf, nil)
 	s.rhMgr = newRHManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
+	s.refRhMgr = newRHManager(refEngine, nil, cfg.USBOpenPort, s.logf, nil)
 	s.fpvgateMgr = newFPVGateManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
+	s.refFpvgateMgr = newFPVGateManager(refEngine, nil, cfg.USBOpenPort, s.logf, nil)
 	refEngine.Subscribe(&rhEngineSub{onSync: func() {
-		s.laprfMgr.SyncAll()
-		s.rhMgr.SyncAll()
-		s.fpvgateMgr.SyncAll()
+		s.refLaprfMgr.SyncAll()
+		s.refRhMgr.SyncAll()
+		s.refFpvgateMgr.SyncAll()
 	}})
 	apiSrv.RealBenchmark().SetOnUpdate(func(snap tracker.BenchmarkSnapshot) {
 		if !sim.IsRunning() && s.stream != nil {
@@ -526,8 +564,7 @@ func NewServer(cfg Config) *Server {
 			wantPrim = domain.NormalizeTimingHardwareMode(primMode)
 		}
 		wantRef := domain.TimingHardwareMode("")
-		if !simRunning && refMode != "" && domain.IsSlapRFMode(refMode) &&
-			tracker.ManagerGroupKey(refMode) != tracker.ManagerGroupKey(primMode) {
+		if !simRunning && refMode != "" && domain.IsSlapRFMode(refMode) {
 			wantRef = domain.NormalizeTimingHardwareMode(refMode)
 		}
 		primChanged := wantPrim != lastPrimSlapRF
@@ -536,59 +573,56 @@ func NewServer(cfg Config) *Server {
 		lastRefSlapRF = wantRef
 		reconcileMu.Unlock()
 
-		roleForGroup := func(grp string) (active bool, isRef bool, modeChanged bool) {
-			if wantPrim != "" && tracker.ManagerGroupKey(wantPrim) == grp {
-				return true, false, primChanged
-			}
-			if wantRef != "" && tracker.ManagerGroupKey(wantRef) == grp {
-				return true, true, refChanged
-			}
-			return false, false, false
-		}
-
-		usbActive, usbRef, usbChanged := roleForGroup("slaprf_usb")
-		if cfg.DisableUSB {
-			usbActive = false
-		}
-		bleActive, bleRef, bleChanged := roleForGroup("slaprf_ble")
-		netActive, netRef, netChanged := roleForGroup("slaprf_net")
-
-		if !usbActive || usbChanged {
+		// Primary SlapRF managers -> realEngine
+		primUSB := !cfg.DisableUSB && wantPrim == domain.HardwareModeSlapRF
+		primBLE := wantPrim == domain.HardwareModeSlapRFBLE
+		primNet := wantPrim == domain.HardwareModeSlapRFNet || wantPrim == domain.HardwareModeSlapRFWiFi
+		if !primUSB || primChanged {
 			s.usbMgr.SetActiveWithRestore(false, simRunning, false)
 		}
-		if !bleActive || bleChanged {
+		if !primBLE || primChanged {
 			s.bleMgr.SetActiveWithRestore(false, simRunning, false)
 		}
-		if !netActive || netChanged {
+		if !primNet || primChanged {
 			s.netMgr.SetActiveWithRestore(false, simRunning, false)
 		}
-
 		if primChanged && wantPrim != "" {
 			realHubRx.Reset()
+		}
+		if primUSB {
+			s.usbMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
+		}
+		if primBLE {
+			s.bleMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
+		}
+		if primNet {
+			s.netMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
+		}
+
+		// Reference SlapRF managers -> refEngine (fully independent of Primary)
+		refUSB := !cfg.DisableUSB && wantRef == domain.HardwareModeSlapRF
+		refBLE := wantRef == domain.HardwareModeSlapRFBLE
+		refNet := wantRef == domain.HardwareModeSlapRFNet || wantRef == domain.HardwareModeSlapRFWiFi
+		if !refUSB || refChanged {
+			s.refUsbMgr.SetActiveWithRestore(false, simRunning, false)
+		}
+		if !refBLE || refChanged {
+			s.refBleMgr.SetActiveWithRestore(false, simRunning, false)
+		}
+		if !refNet || refChanged {
+			s.refNetMgr.SetActiveWithRestore(false, simRunning, false)
 		}
 		if refChanged && wantRef != "" {
 			refHubRx.Reset()
 		}
-
-		applyTarget := func(mgr *slaprf.Manager, isRef bool) {
-			if isRef {
-				mgr.SetTargetEngine(refEngine, refHubRx)
-			} else {
-				mgr.SetTargetEngine(realEngine, realHubRx)
-			}
+		if refUSB {
+			s.refUsbMgr.SetActiveWithRestore(true, simRunning, false)
 		}
-		applyTarget(s.usbMgr, usbRef)
-		applyTarget(s.bleMgr, bleRef)
-		applyTarget(s.netMgr, netRef)
-
-		if usbActive {
-			s.usbMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
+		if refBLE {
+			s.refBleMgr.SetActiveWithRestore(true, simRunning, false)
 		}
-		if bleActive {
-			s.bleMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
-		}
-		if netActive {
-			s.netMgr.SetActiveWithRestore(true, simRunning, restoreSaved)
+		if refNet {
+			s.refNetMgr.SetActiveWithRestore(true, simRunning, false)
 		}
 	}
 
@@ -611,28 +645,11 @@ func NewServer(cfg Config) *Server {
 			_ = store.PutJSON(kvBenchmarkConfigKey, benchCfg)
 		}
 		refMode := domain.TimingHardwareMode("")
-		if !simRunning && benchCfg.Enabled &&
-			tracker.ManagerGroupKey(benchCfg.ReferenceMode) != tracker.ManagerGroupKey(realMode) {
+		if !simRunning && benchCfg.Enabled && benchCfg.ReferenceMode != "" {
 			refMode = domain.NormalizeTimingHardwareMode(benchCfg.ReferenceMode)
 			if refEngine.TimingHardwareMode() != refMode {
 				refEngine.SetTimingHardwareMode(refMode, false)
 			}
-		}
-
-		if refMode != "" && tracker.ManagerGroupKey(refMode) == "laprf" {
-			s.laprfMgr.SetTargetEngine(refEngine)
-		} else {
-			s.laprfMgr.SetTargetEngine(realEngine)
-		}
-		if refMode != "" && tracker.ManagerGroupKey(refMode) == "rotorhazard" {
-			s.rhMgr.SetTargetEngine(refEngine)
-		} else {
-			s.rhMgr.SetTargetEngine(realEngine)
-		}
-		if refMode != "" && tracker.ManagerGroupKey(refMode) == "fpvgate" {
-			s.fpvgateMgr.SetTargetEngine(refEngine)
-		} else {
-			s.fpvgateMgr.SetTargetEngine(realEngine)
 		}
 
 		reconcileSlapRFLinks(simRunning, realMode, refMode, restoreSaved)
@@ -645,6 +662,10 @@ func NewServer(cfg Config) *Server {
 			s.rhMgr.Reconcile(simRunning)
 			s.fpvgateMgr.Reconcile(simRunning)
 		}
+		refInactive := simRunning || !benchCfg.Enabled
+		s.refLaprfMgr.Reconcile(refInactive)
+		s.refRhMgr.Reconcile(refInactive)
+		s.refFpvgateMgr.Reconcile(refInactive)
 		s.laprfEmulatorMgr.Reconcile()
 	}
 
@@ -953,14 +974,32 @@ func (s *Server) Close() {
 	if s.laprfMgr != nil {
 		s.laprfMgr.close()
 	}
+	if s.refLaprfMgr != nil {
+		s.refLaprfMgr.close()
+	}
 	if s.rhMgr != nil {
 		s.rhMgr.close()
+	}
+	if s.refRhMgr != nil {
+		s.refRhMgr.close()
 	}
 	if s.fpvgateMgr != nil {
 		s.fpvgateMgr.close()
 	}
+	if s.refFpvgateMgr != nil {
+		s.refFpvgateMgr.close()
+	}
 	if s.netMgr != nil {
 		s.netMgr.Close()
+	}
+	if s.refNetMgr != nil {
+		s.refNetMgr.Close()
+	}
+	if s.refBleMgr != nil {
+		s.refBleMgr.Close()
+	}
+	if s.refUsbMgr != nil {
+		s.refUsbMgr.Close()
 	}
 	if s.bleMgr != nil {
 		s.bleMgr.Close()

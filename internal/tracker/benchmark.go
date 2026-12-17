@@ -171,7 +171,7 @@ func (bc *BenchmarkCoordinator) SetConfig(enabled *bool, refMode *domain.TimingH
 		norm := domain.NormalizeTimingHardwareMode(*refMode)
 		bc.cfg.ReferenceMode = norm
 	}
-	if bc.cfg.ReferenceMode == "" || ManagerGroupKey(bc.cfg.ReferenceMode) == ManagerGroupKey(primMode) {
+	if bc.cfg.ReferenceMode == "" {
 		bc.cfg.ReferenceMode = DefaultComplementReferenceMode(primMode)
 	}
 	wantMode := bc.cfg.ReferenceMode
@@ -251,7 +251,7 @@ func (bc *BenchmarkCoordinator) ensureNonCollidingMode() {
 	curRef := bc.cfg.ReferenceMode
 	enabled := bc.cfg.Enabled
 	changed := false
-	if curRef == "" || ManagerGroupKey(curRef) == ManagerGroupKey(primMode) {
+	if curRef == "" {
 		bc.cfg.ReferenceMode = DefaultComplementReferenceMode(primMode)
 		curRef = bc.cfg.ReferenceMode
 		changed = true

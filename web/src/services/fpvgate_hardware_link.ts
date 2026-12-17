@@ -129,6 +129,7 @@ type Listener = () => void;
 
 class FPVGateHardwareLinkService {
   private backendSnapshots: FPVGateClientDiagSnapshot[] = [];
+  private backendRefSnapshots: FPVGateClientDiagSnapshot[] = [];
   private backendSavedTargets: SavedFPVGateTarget[] = [];
   private listeners = new Set<Listener>();
   private lastError = "";
@@ -192,9 +193,11 @@ class FPVGateHardwareLinkService {
       if (!resp.ok) return;
       const data = (await resp.json()) as {
         connections?: FPVGateClientDiagSnapshot[];
+        refConnections?: FPVGateClientDiagSnapshot[];
         savedTargets?: SavedFPVGateTarget[];
       };
       this.backendSnapshots = Array.isArray(data.connections) ? data.connections : [];
+      this.backendRefSnapshots = Array.isArray(data.refConnections) ? data.refConnections : [];
       if (Array.isArray(data.savedTargets)) {
         this.backendSavedTargets = data.savedTargets;
       }
@@ -204,7 +207,20 @@ class FPVGateHardwareLinkService {
     }
   }
 
-  public snapshots(store?: AppStore, modeOverride?: TimingHardwareMode): FPVGateClientDiagSnapshot[] {
+  public refSnapshots(modeOverride?: TimingHardwareMode): FPVGateClientDiagSnapshot[] {
+    if (modeOverride === "fpvgate_usb") {
+      return this.backendRefSnapshots.filter((s) => s.transport === "usb");
+    }
+    if (modeOverride === "fpvgate_usbnet") {
+      return this.backendRefSnapshots.filter((s) => s.transport === "usbnet");
+    }
+    if (modeOverride === "fpvgate") {
+      return this.backendRefSnapshots.filter((s) => s.transport !== "usb" && s.transport !== "usbnet");
+    }
+    return [...this.backendRefSnapshots];
+  }
+
+  public snapshots(store?: AppStore, modeOverride?: TimingHardwareMode, includeRef = false): FPVGateClientDiagSnapshot[] {
     const activeStore = store ?? this.boundStore;
     const effMode: TimingHardwareMode | undefined =
       modeOverride ??
@@ -279,19 +295,22 @@ class FPVGateHardwareLinkService {
           };
         });
     }
+    const combined = includeRef
+      ? [...this.backendSnapshots, ...this.backendRefSnapshots]
+      : this.backendSnapshots;
     if (activeStore) {
       const mode = effMode ?? activeStore.timingHardwareMode;
       if (mode === "fpvgate_usb") {
-        return this.backendSnapshots.filter((s) => s.transport === "usb");
+        return combined.filter((s) => s.transport === "usb");
       }
       if (mode === "fpvgate_usbnet") {
-        return this.backendSnapshots.filter((s) => s.transport === "usbnet");
+        return combined.filter((s) => s.transport === "usbnet");
       }
       if (mode === "fpvgate") {
-        return this.backendSnapshots.filter((s) => s.transport !== "usb" && s.transport !== "usbnet");
+        return combined.filter((s) => s.transport !== "usb" && s.transport !== "usbnet");
       }
     }
-    return [...this.backendSnapshots];
+    return [...combined];
   }
 
   public savedTargets(): SavedFPVGateTarget[] {

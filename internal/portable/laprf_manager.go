@@ -1173,6 +1173,13 @@ func (m *laprfManager) Snapshots() []LapRFDiagSnapshot {
 
 // --- HTTP Handlers ---
 
+func (s *Server) laprfMgrFor(r *http.Request) *laprfManager {
+	if isRefRole(r) && s.refLaprfMgr != nil {
+		return s.refLaprfMgr
+	}
+	return s.laprfMgr
+}
+
 func (s *Server) handleLapRFStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.isAllowedOrigin(r) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
@@ -1182,8 +1189,9 @@ func (s *Server) handleLapRFStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	mgr := s.laprfMgrFor(r)
 	kvKey := kvLapRFTargetsKey
-	if s.laprfMgr.eng().TimingHardwareMode() == domain.HardwareModeLapRFUSB {
+	if mgr.eng().TimingHardwareMode() == domain.HardwareModeLapRFUSB {
 		kvKey = kvLapRFUSBTargetsKey
 	}
 	var saved []SavedLapRFTarget
@@ -1196,10 +1204,14 @@ func (s *Server) handleLapRFStatus(w http.ResponseWriter, r *http.Request) {
 	for i := range saved {
 		saved[i].Label = defaultLapRFLabel(saved[i].Label, saved[i].TimerID)
 	}
-	writeJSONNoStore(w, http.StatusOK, map[string]any{
-		"connections":  s.laprfMgr.Snapshots(),
+	res := map[string]any{
+		"connections":  mgr.Snapshots(),
 		"savedTargets": saved,
-	})
+	}
+	if !isRefRole(r) && s.refLaprfMgr != nil {
+		res["refConnections"] = s.refLaprfMgr.Snapshots()
+	}
+	writeJSONNoStore(w, http.StatusOK, res)
 }
 
 func (s *Server) handleLapRFSessionAction(w http.ResponseWriter, r *http.Request) {
@@ -1280,7 +1292,7 @@ func (s *Server) handleLapRFConnect(w http.ResponseWriter, r *http.Request) {
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
 		return
 	}
-	snap, err := s.laprfMgr.Connect(req)
+	snap, err := s.laprfMgrFor(r).Connect(req)
 	if err != nil {
 		s.appLog.Warnf("[LapRF] Connect failed (host=%q, portName=%q): %v", req.Host, req.PortName, err)
 		writeJSONNoStore(w, http.StatusBadGateway, map[string]any{
@@ -1305,7 +1317,7 @@ func (s *Server) handleLapRFDisconnect(w http.ResponseWriter, r *http.Request) {
 		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid timerId"})
 		return
 	}
-	s.laprfMgr.Disconnect(uint8(tid))
+	s.laprfMgrFor(r).Disconnect(uint8(tid))
 	s.appLog.Infof("[LapRF] Disconnected timer=#%d", tid)
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -1319,7 +1331,7 @@ func (s *Server) handleLapRFSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	s.laprfMgr.SyncAll()
+	s.laprfMgrFor(r).SyncAll()
 	s.appLog.Infof("[LapRF] Synced active pilot channels and thresholds")
 	writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true})
 }
