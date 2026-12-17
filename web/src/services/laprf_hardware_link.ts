@@ -12,8 +12,19 @@ import { ApiClient } from "./api_client";
 import { capabilitiesSnapshot, openBackendConnectModal, resolveBackendUrl } from "./capabilities";
 import { bindSimSerialStore, isBackendSerialPort, isSimulatedSerialPort, pickUsbPort } from "./sim_serial_port";
 import { AppStore } from "../state/store";
+import type { RHScanPassJson } from "../types/models";
 
 const SAVED_TARGETS_KEY = "slaprf.laprf.targets.v1";
+
+function normalizeLapRFDisplayLabel(raw: string | undefined, timerId: number): string {
+  const unitNum = Math.max(1, (timerId || 2) - 1);
+  const clean = (raw ?? "").trim();
+  const lower = clean.toLowerCase();
+  if (!clean || lower.startsWith("laprf #") || lower.startsWith("laprf (")) {
+    return `L${unitNum}`;
+  }
+  return clean;
+}
 
 export interface LapRFDiscoveredDevice {
   host: string;
@@ -40,6 +51,8 @@ export interface LapRFClientDiagSnapshot {
   slotFreqsMhz?: number[];
   slotThresholds?: number[];
   lastError?: string;
+  scanLive?: boolean;
+  lastScan?: RHScanPassJson;
 }
 
 export interface SavedEthernetTarget {
@@ -57,6 +70,11 @@ export class LapRFHardwareLink {
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private lastError = "";
+  private simScanTimer: number | null = null;
+  private simScanLive = false;
+  private simScanSeq = 0;
+  private simLastScan: RHScanPassJson | undefined = undefined;
+  private simFramesRx = 0;
 
   public subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -106,7 +124,10 @@ export class LapRFHardwareLink {
           port?: number;
         }>;
       };
-      const next = Array.isArray(data.connections) ? data.connections : [];
+      const next = (Array.isArray(data.connections) ? data.connections : []).map((c) => ({
+        ...c,
+        label: normalizeLapRFDisplayLabel(c.label, c.timerId),
+      }));
       const changed = JSON.stringify(next) !== JSON.stringify(this.backendSnapshots);
       this.backendSnapshots = next;
 
@@ -115,7 +136,7 @@ export class LapRFHardwareLink {
           .filter((t) => (t.transport ?? "ethernet") === "ethernet" && t.host)
           .map((t) => ({
             timerId: t.timerId,
-            label: t.label || `LapRF (${t.host})`,
+            label: normalizeLapRFDisplayLabel(t.label, t.timerId),
             host: t.host!,
             port: t.port || 5403,
           }));
@@ -161,7 +182,12 @@ export class LapRFHardwareLink {
       const raw = window.localStorage.getItem(SAVED_TARGETS_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw) as SavedEthernetTarget[];
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed)
+        ? parsed.map((t, idx) => ({
+            ...t,
+            label: normalizeLapRFDisplayLabel(t.label, t.timerId || idx + 2),
+          }))
+        : [];
     } catch {
       return [];
     }
@@ -254,15 +280,19 @@ export class LapRFHardwareLink {
     };
     return {
       subnet: data.subnet || "LAN",
-      devices: (data.devices ?? []).map((d, idx) => ({
-        host: d.host,
-        port: d.port || 5403,
-        label: `LapRF (${d.host})`,
-        connected: this.backendSnapshots.some(
-          (s) => s.connected && s.endpoint === `${d.host}:${d.port || 5403}`
-        ),
-        timerId: idx + 2,
-      })),
+      devices: (data.devices ?? []).map((d, idx) => {
+        const existing = this.backendSnapshots.find(
+          (s) => s.endpoint === `${d.host}:${d.port || 5403}`
+        );
+        const tid = existing?.timerId || idx + 2;
+        return {
+          host: d.host,
+          port: d.port || 5403,
+          label: existing?.label || `L${Math.max(1, tid - 1)}`,
+          connected: Boolean(existing?.connected),
+          timerId: tid,
+        };
+      }),
     };
   }
 
@@ -301,7 +331,7 @@ export class LapRFHardwareLink {
       throw new Error(this.lastError);
     }
 
-    const assignedLabel = label.trim() || `LapRF (${cleanHost})`;
+    const assignedLabel = label.trim();
     const resp = await fetch(resolveBackendUrl("/v1/laprf/connections"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -309,7 +339,7 @@ export class LapRFHardwareLink {
         transport: "ethernet",
         host: cleanHost,
         port: cleanPort,
-        label: assignedLabel,
+        label: assignedLabel || undefined,
       }),
     });
     const payload = (await resp.json().catch(() => ({}))) as {
@@ -329,7 +359,7 @@ export class LapRFHardwareLink {
     if (payload.connection) {
       this.saveTarget({
         timerId: payload.connection.timerId,
-        label: payload.connection.label || assignedLabel,
+        label: normalizeLapRFDisplayLabel(payload.connection.label || assignedLabel, payload.connection.timerId),
         host: cleanHost,
         port: cleanPort,
       });
@@ -365,7 +395,6 @@ export class LapRFHardwareLink {
       body: JSON.stringify({
         transport: "usb",
         portName: selected.portName,
-        label: `LapRF (${selected.portName})`,
       }),
     });
     const payload = (await resp.json().catch(() => ({}))) as {
@@ -401,10 +430,122 @@ export class LapRFHardwareLink {
     this.notify();
   }
 
+  private buildSimScanPass(store: AppStore, start: number, stop: number, step: number, live: boolean): RHScanPassJson {
+    const s0 = Math.max(5180, Math.min(5940, Math.round(start)));
+    const s1 = Math.max(s0 + 5, Math.min(5945, Math.round(stop)));
+    let st = Math.max(1, Math.min(50, Math.round(step)));
+    while (Math.floor((s1 - s0) / st) + 1 > 160) st++;
+    const activePilots = store.pilots.filter((p) => p.enabled && p.frequencyMhz > 0);
+    const values: number[] = [];
+    let actualStop = s0;
+    for (let f = s0; f <= s1; f += st) {
+      actualStop = f;
+      let v = 860 + Math.round((Math.random() - 0.5) * 34);
+      // Simulated UNII-3 Wi-Fi activity near 5765 MHz
+      const wifiDist = Math.abs(f - 5765);
+      if (wifiDist < 22 && Math.random() < 0.35) {
+        v += Math.round((1 - wifiDist / 22) * 280);
+      }
+      for (const p of activePilots) {
+        const d = Math.abs(f - p.frequencyMhz);
+        if (d < 18) {
+          const lobe = Math.exp(-(d * d) / 48);
+          v += Math.round(lobe * (1450 + Math.random() * 260));
+        }
+      }
+      values.push(Math.max(300, Math.min(3500, v)));
+    }
+    return {
+      seq: ++this.simScanSeq,
+      start: s0,
+      stop: actualStop,
+      step: st,
+      passMs: Math.max(120, Math.ceil(values.length / 8) * 42),
+      live,
+      partial: false,
+      values,
+    };
+  }
+
+  public async runUSBScan(
+    store: AppStore,
+    _api: ApiClient,
+    opts: {
+      timerId: number;
+      mode: "once" | "live" | "stop";
+      start: number;
+      stop: number;
+      step: number;
+    }
+  ): Promise<{ ok?: boolean; scanLive?: boolean; scan?: RHScanPassJson }> {
+    if (store.simulatorRunning) {
+      if (this.simScanTimer !== null) {
+        window.clearInterval(this.simScanTimer);
+        this.simScanTimer = null;
+      }
+      if (opts.mode === "stop") {
+        this.simScanLive = false;
+        this.notify();
+        return { ok: true, scanLive: false };
+      }
+      if (opts.mode === "once") {
+        this.simScanLive = false;
+        const pass = this.buildSimScanPass(store, opts.start, opts.stop, opts.step, false);
+        this.simLastScan = pass;
+        this.notify();
+        return { ok: true, scan: pass };
+      }
+      this.simScanLive = true;
+      this.simLastScan = this.buildSimScanPass(store, opts.start, opts.stop, opts.step, true);
+      if (typeof window !== "undefined") {
+        this.simScanTimer = window.setInterval(() => {
+          if (!this.simScanLive || !store.simulatorRunning) {
+            if (this.simScanTimer !== null) {
+              window.clearInterval(this.simScanTimer);
+              this.simScanTimer = null;
+            }
+            this.simScanLive = false;
+            return;
+          }
+          this.simLastScan = this.buildSimScanPass(store, opts.start, opts.stop, opts.step, true);
+          this.notify();
+        }, 360);
+      }
+      this.notify();
+      return { ok: true, scanLive: true };
+    }
+
+    const resp = await fetch(
+      resolveBackendUrl(`/v1/laprf/connections/${encodeURIComponent(String(opts.timerId))}:scan`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          mode: opts.mode,
+          start: opts.start,
+          stop: opts.stop,
+          step: opts.step,
+        }),
+      }
+    );
+    const payload = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      scanLive?: boolean;
+      scan?: RHScanPassJson;
+    };
+    if (!resp.ok || payload.error) {
+      throw new Error(payload.error || `LapRF spectrum scan failed (HTTP ${resp.status})`);
+    }
+    await this.refreshStatus();
+    return payload;
+  }
+
   public snapshots(store: AppStore): LapRFClientDiagSnapshot[] {
     const wantUSB = store.timingHardwareMode === "laprf_usb";
     if (store.simulatorRunning) {
       const units = store.simState?.laprfUnits ?? [];
+      this.simFramesRx++;
       return units
         .filter((u) => u.connected)
         .map((u) => {
@@ -412,7 +553,7 @@ export class LapRFHardwareLink {
           const usbPort = u.portName?.trim() || `SIM-LAPRF-USB${Math.max(1, u.timerId - 1)}`;
           return {
             timerId: u.timerId,
-            label: u.label,
+            label: normalizeLapRFDisplayLabel(u.label, u.timerId),
             transport: isUSB ? ("usb" as const) : ("sim" as const),
             endpoint: isUSB ? usbPort : `${u.host}:${u.port || 5403}`,
             connected: u.poweredOn && u.connected,
@@ -420,11 +561,13 @@ export class LapRFHardwareLink {
             gateArmed: u.poweredOn && u.gateArmed,
             rtcSynced: u.poweredOn && u.connected,
             rtcOffsetMs: u.rtcDeltaMs ?? 0,
-            framesRx: 0,
+            framesRx: this.simFramesRx,
             passingsRx: 0,
             slotRssi: Array.isArray(u.slotRssi) ? u.slotRssi : [0, 0, 0, 0, 0, 0, 0, 0],
             slotFreqsMhz: Array.isArray(u.slotFreqsMhz) ? u.slotFreqsMhz : [],
             slotThresholds: Array.isArray(u.slotThresholds) ? u.slotThresholds : [],
+            scanLive: this.simScanLive,
+            lastScan: this.simLastScan,
           };
         }) as LapRFClientDiagSnapshot[];
     }

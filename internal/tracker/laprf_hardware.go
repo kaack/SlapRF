@@ -53,7 +53,8 @@ func normalizeLapRFTimerLabel(label string, timerID uint8) string {
 		unitNum = 1
 	}
 	clean := strings.TrimSpace(label)
-	if clean == "" || strings.HasPrefix(strings.ToLower(clean), "laprf #") {
+	lower := strings.ToLower(clean)
+	if clean == "" || strings.HasPrefix(lower, "laprf #") || strings.HasPrefix(lower, "laprf (") {
 		return fmt.Sprintf("L%d", unitNum)
 	}
 	return clean
@@ -650,18 +651,19 @@ func (e *Engine) IngestExternalLapRFStatus(
 		}
 	}
 
+	normLabel := normalizeLapRFTimerLabel(label, timerID)
 	d, ok := e.detected[timerID]
 	if !ok {
 		d = &domain.DetectedTimer{
 			TimerID:         timerID,
-			TimerLabel:      label,
+			TimerLabel:      normLabel,
 			Color:           domain.DefaultGateColors[int(timerID)%len(domain.DefaultGateColors)],
 			FirmwareVersion: "LapRF",
 		}
 		e.detected[timerID] = d
 	}
-	if label != "" {
-		d.TimerLabel = label
+	if normLabel != "" {
+		d.TimerLabel = normLabel
 	}
 	d.Online = true
 	d.LastSeenAt = now

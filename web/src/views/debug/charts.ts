@@ -646,8 +646,23 @@ export function drawSignalOverTimeCanvas(
     return yMin + (1 - (y - T) / plotH) * ySpan;
   };
 
-  // Horizontal grid lines with adaptive step across both dBm (-100..-30) and RotorHazard RSSI (0..255)
-  const dStep = ySpan <= 12 ? 2 : ySpan <= 30 ? 5 : ySpan <= 90 ? 10 : ySpan <= 160 ? 25 : 50;
+  // Horizontal grid lines with adaptive step across dBm (-100..-30), RotorHazard (0..255), and LapRF (300..3500)
+  const dStep =
+    ySpan <= 12
+      ? 2
+      : ySpan <= 30
+        ? 5
+        : ySpan <= 90
+          ? 10
+          : ySpan <= 160
+            ? 25
+            : ySpan <= 380
+              ? 50
+              : ySpan <= 900
+                ? 100
+                : ySpan <= 1800
+                  ? 250
+                  : 500;
   ctx.font = `10px ${tokens.fontMono}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -1049,12 +1064,13 @@ export class SpectrumAccumulator {
     this.setScrollRow(this.scrollRow);
   }
 
-  public setColorRange(minDbm: number, maxDbm: number, rssiScale = false): void {
+  public setColorRange(minDbm: number, maxDbm: number, rssiScale = false, rssiMax = 255): void {
+    const capLo = Math.max(12, Math.round(rssiMax * 0.88));
     const lo = rssiScale
-      ? Math.max(0, Math.min(220, Math.round(minDbm)))
+      ? Math.max(0, Math.min(capLo, Math.round(minDbm)))
       : Math.max(-115, Math.min(-35, Math.round(minDbm)));
     const hi = rssiScale
-      ? Math.max(lo + 12, Math.min(255, Math.round(maxDbm)))
+      ? Math.max(lo + 12, Math.min(Math.round(rssiMax), Math.round(maxDbm)))
       : Math.max(lo + 8, Math.min(-15, Math.round(maxDbm)));
     if (lo === this.colorMinDbm && hi === this.colorMaxDbm) return;
     this.colorMinDbm = lo;
@@ -1572,8 +1588,23 @@ export function drawSpectrumCanvas(
   const xOf = (f: number) => L + ((f - vStart) / span) * plotW;
   const yOf = (d: number) => T + (1 - (d - yMin) / ySpan) * plotH;
 
-  // Horizontal amplitude grid with adaptive step when Y-zoomed or on 0-255 RSSI scale
-  const dStep = ySpan <= 14 ? 2 : ySpan <= 32 ? 5 : ySpan <= 95 ? 10 : ySpan <= 180 ? 25 : 50;
+  // Horizontal amplitude grid with adaptive step across dBm, 0-255 RSSI, and 300-3500 LapRF RSSI
+  const dStep =
+    ySpan <= 14
+      ? 2
+      : ySpan <= 32
+        ? 5
+        : ySpan <= 95
+          ? 10
+          : ySpan <= 180
+            ? 25
+            : ySpan <= 380
+              ? 50
+              : ySpan <= 900
+                ? 100
+                : ySpan <= 1800
+                  ? 250
+                  : 500;
   ctx.font = `10px ${tokens.fontMono}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";

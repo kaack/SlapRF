@@ -976,6 +976,7 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/laprf/usb/ports", s.handleLapRFUSBPorts)
 	mux.HandleFunc("GET /v1/laprf/connections", s.handleLapRFStatus)
 	mux.HandleFunc("POST /v1/laprf/connections", s.handleLapRFConnect)
+	mux.HandleFunc("POST /v1/laprf/connections/{timerId}", s.handleLapRFSessionAction)
 	mux.HandleFunc("DELETE /v1/laprf/connections/{timerId}", s.handleLapRFDisconnect)
 	mux.HandleFunc("POST /v1/laprf:sync", s.handleLapRFSync)
 
@@ -1361,7 +1362,41 @@ func (s *Server) handleLapRFDiscover(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Exclude already-connected LapRF TCP endpoints so clicking Discover never opens a second
+	// concurrent TCP socket against an STM32/LwIP stack that is already actively streaming.
+	connectedHosts := make(map[string]DiscoveredLapRFDevice)
+	if s.laprfMgr != nil {
+		for _, snap := range s.laprfMgr.Snapshots() {
+			if !snap.Connected || strings.EqualFold(snap.Transport, "usb") {
+				continue
+			}
+			h, pStr, err := net.SplitHostPort(snap.Endpoint)
+			if err != nil {
+				continue
+			}
+			p, _ := strconv.Atoi(pStr)
+			if p == 0 {
+				p = DefaultLapRFPort
+			}
+			if p == port && h != "" {
+				connectedHosts[h] = DiscoveredLapRFDevice{Host: h, Port: p, Verified: true}
+			}
+		}
+	}
+	if len(connectedHosts) > 0 {
+		filtered := candidates[:0]
+		for _, c := range candidates {
+			if _, already := connectedHosts[c]; !already {
+				filtered = append(filtered, c)
+			}
+		}
+		candidates = filtered
+	}
+
 	found := ProbeLapRFHosts(r.Context(), candidates, port, 450*time.Millisecond)
+	for _, dev := range connectedHosts {
+		found = append([]DiscoveredLapRFDevice{dev}, found...)
+	}
 	writeJSONNoStore(w, http.StatusOK, map[string]any{
 		"devices": found,
 	})
@@ -1369,13 +1404,13 @@ func (s *Server) handleLapRFDiscover(w http.ResponseWriter, r *http.Request) {
 
 // ProbeLapRFHosts probes candidate hosts in parallel on port and verifies whether they emit a valid
 // 0x5A...0x5B LapRF frame when queried with the ImmersionRC 0xDA0C [0x02, 0x00] RTC_TIME request.
-// Probes are lightly paced (2 ms stagger, concurrency 24) so embedded STM32/LwIP Ethernet stacks
-// like the ImmersionRC LapRF 8-Way do not overflow their small RX ring buffer during a /24 ARP sweep.
+// Probes are lightly paced (3 ms stagger, concurrency 16) so embedded STM32/LwIP Ethernet stacks
+// like the ImmersionRC LapRF 8-Way do not overflow their small RX pbuf pool during a /24 ARP sweep.
 func ProbeLapRFHosts(ctx context.Context, hosts []string, port int, dialTimeout time.Duration) []DiscoveredLapRFDevice {
 	if len(hosts) == 0 {
 		return []DiscoveredLapRFDevice{}
 	}
-	sem := make(chan struct{}, 24)
+	sem := make(chan struct{}, 16)
 	var mu sync.Mutex
 	out := make([]DiscoveredLapRFDevice, 0)
 	var wg sync.WaitGroup
@@ -1388,7 +1423,7 @@ func ProbeLapRFHosts(ctx context.Context, hosts []string, port int, dialTimeout 
 			select {
 			case <-ctx.Done():
 				break
-			case <-time.After(2 * time.Millisecond):
+			case <-time.After(3 * time.Millisecond):
 			}
 		}
 		wg.Add(1)

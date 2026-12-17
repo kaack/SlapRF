@@ -54,16 +54,39 @@ type LapRFDiagSnapshot struct {
 	SlotFreqsMHz   [domain.MaxPilotSlots]uint16  `json:"slotFreqsMhz,omitempty"`
 	SlotThresholds [domain.MaxPilotSlots]float32 `json:"slotThresholds,omitempty"`
 	LastError      string                        `json:"lastError,omitempty"`
+	ScanLive       bool                          `json:"scanLive,omitempty"`
+	LastScan       *domain.RHScanPass            `json:"lastScan,omitempty"`
 }
 
 type laprfManagedSession struct {
-	target    SavedLapRFTarget
-	endpoint  string
-	client    *laprf.Client
-	cancel    context.CancelFunc
-	mu        sync.Mutex
-	connected bool
-	lastErr   string
+	target        SavedLapRFTarget
+	endpoint      string
+	client        *laprf.Client
+	cancel        context.CancelFunc
+	mu            sync.Mutex
+	connected     bool
+	lastErr       string
+	scanActive    bool
+	scanLive      bool
+	scanCancel    context.CancelFunc
+	scanSeq       uint64
+	lastScan      *domain.RHScanPass
+	slotFloorBias [domain.MaxPilotSlots]float32
+	hasFloorBias  bool
+	statusCh      chan [domain.MaxPilotSlots]float32
+}
+
+func defaultLapRFLabel(label string, timerID uint8) string {
+	unitNum := int(timerID) - 1
+	if unitNum < 1 {
+		unitNum = 1
+	}
+	clean := strings.TrimSpace(label)
+	lower := strings.ToLower(clean)
+	if clean == "" || strings.HasPrefix(lower, "laprf #") || strings.HasPrefix(lower, "laprf (") {
+		return fmt.Sprintf("L%d", unitNum)
+	}
+	return clean
 }
 
 func (s *laprfManagedSession) isUSB() bool {
@@ -243,6 +266,12 @@ func (m *laprfManager) stopActiveSessionsWithoutForgetting() {
 	m.sessions = make(map[uint8]*laprfManagedSession)
 	m.mu.Unlock()
 	for _, s := range list {
+		s.mu.Lock()
+		if s.scanCancel != nil {
+			s.scanCancel()
+			s.scanCancel = nil
+		}
+		s.mu.Unlock()
 		s.cancel()
 		m.engine.SetDetectedTimerOnline(s.target.TimerID, false)
 	}
@@ -271,8 +300,9 @@ func (m *laprfManager) persistTargetsForMode(isUSB bool) {
 func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 	sess.mu.Lock()
 	isConn := sess.connected
+	scanning := sess.scanActive
 	sess.mu.Unlock()
-	if !isConn {
+	if !isConn || scanning {
 		return
 	}
 	specs := m.engine.ActiveLapRFSlotSpecs(sess.target.TimerID)
@@ -293,11 +323,13 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 		minLapMs = 1000
 	}
 	sess.client.SyncRFSetup(slots)
-	statusPeriodMs := uint16(20) // 50 Hz live RSSI over Ethernet (verified on physical LapRF 8-Way)
+	time.Sleep(15 * time.Millisecond)
+	statusPeriodMs := uint16(50) // 20 Hz live RSSI over Ethernet (safe for STM32 LwIP pbuf pool)
 	if sess.isUSB() {
-		statusPeriodMs = 50 // 20 Hz over 115200-baud USB serial
+		statusPeriodMs = 100 // 10 Hz over 115200-baud USB serial
 	}
 	sess.client.SyncSettings(minLapMs, statusPeriodMs)
+	time.Sleep(15 * time.Millisecond)
 	sess.client.SetArmed(true)
 }
 
@@ -367,21 +399,28 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 		req.TimerID = existing.target.TimerID
 	}
 
-	label := strings.TrimSpace(req.Label)
-	if label == "" {
-		if transport == "usb" {
-			label = fmt.Sprintf("LapRF (%s)", req.PortName)
-		} else {
-			label = fmt.Sprintf("LapRF (%s)", req.Host)
-		}
+	targetMode := domain.HardwareModeLapRF
+	if transport == "usb" {
+		targetMode = domain.HardwareModeLapRFUSB
 	}
-	assignedID := m.engine.EnsureLapRFTimerRegistered(req.TimerID, label, 0, true)
+	if !m.simMode && m.engine.TimingHardwareMode() != targetMode {
+		m.engine.SetTimingHardwareMode(targetMode, false)
+	}
+
+	rawLabel := strings.TrimSpace(req.Label)
+	assignedID := m.engine.EnsureLapRFTimerRegistered(req.TimerID, rawLabel, 0, true)
+	label := defaultLapRFLabel(rawLabel, assignedID)
 	req.TimerID = assignedID
 	req.Label = label
 
 	// Replace any existing session on this timerId
 	m.mu.Lock()
 	if prev := m.sessions[assignedID]; prev != nil {
+		prev.mu.Lock()
+		if prev.scanCancel != nil {
+			prev.scanCancel()
+		}
+		prev.mu.Unlock()
 		prev.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -389,13 +428,38 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 		target:   req,
 		endpoint: endpoint,
 		cancel:   cancel,
+		statusCh: make(chan [domain.MaxPilotSlots]float32, 4),
 	}
 	sess.client = laprf.NewClient(laprf.ClientHooks{
 		NowUs: m.engine.NowUs,
 		OnStatus: func(ev laprf.ClientStatusEvent) {
+			sess.mu.Lock()
+			scanning := sess.scanActive
+			sess.mu.Unlock()
+			if scanning {
+				select {
+				case sess.statusCh <- ev.SlotRSSI:
+				default:
+					select {
+					case <-sess.statusCh:
+					default:
+					}
+					select {
+					case sess.statusCh <- ev.SlotRSSI:
+					default:
+					}
+				}
+				return
+			}
 			m.engine.IngestExternalLapRFStatus(assignedID, label, ev.VoltageMv, ev.SlotRSSI)
 		},
 		OnPassing: func(ev laprf.ClientPassingEvent) {
+			sess.mu.Lock()
+			scanning := sess.scanActive
+			sess.mu.Unlock()
+			if scanning {
+				return
+			}
 			m.engine.InjectExternalLapRFCrossing(
 				assignedID,
 				ev.SlotIndex,
@@ -542,6 +606,7 @@ func (m *laprfManager) runTCPConnOnce(ctx context.Context, sess *laprfManagedSes
 
 	buf := make([]byte, 4096)
 	for {
+		_ = conn.SetReadDeadline(time.Now().Add(6 * time.Second))
 		n, rErr := conn.Read(buf)
 		if n > 0 {
 			sess.client.Feed(buf[:n])
@@ -630,6 +695,12 @@ func (m *laprfManager) Disconnect(timerID uint8) {
 	isUSB := m.engine.TimingHardwareMode() == domain.HardwareModeLapRFUSB
 	if sess != nil {
 		isUSB = sess.isUSB()
+		sess.mu.Lock()
+		if sess.scanCancel != nil {
+			sess.scanCancel()
+			sess.scanCancel = nil
+		}
+		sess.mu.Unlock()
 		sess.cancel()
 	}
 	m.engine.SetDetectedTimerOnline(timerID, false)
@@ -653,10 +724,19 @@ func (m *laprfManager) snapshotOne(sess *laprfManagedSession) LapRFDiagSnapshot 
 	sess.mu.Lock()
 	conn := sess.connected
 	lastErr := sess.lastErr
+	scanLive := sess.scanLive
+	var scanCopy *domain.RHScanPass
+	if sess.lastScan != nil {
+		vals := make([]float32, len(sess.lastScan.Values))
+		copy(vals, sess.lastScan.Values)
+		cp := *sess.lastScan
+		cp.Values = vals
+		scanCopy = &cp
+	}
 	sess.mu.Unlock()
 	return LapRFDiagSnapshot{
 		TimerID:        sess.target.TimerID,
-		Label:          sess.target.Label,
+		Label:          defaultLapRFLabel(sess.target.Label, sess.target.TimerID),
 		Transport:      sess.target.Transport,
 		Endpoint:       sess.endpoint,
 		Connected:      conn,
@@ -670,7 +750,370 @@ func (m *laprfManager) snapshotOne(sess *laprfManagedSession) LapRFDiagSnapshot 
 		SlotFreqsMHz:   freqs,
 		SlotThresholds: thresholds,
 		LastError:      lastErr,
+		ScanLive:       scanLive,
+		LastScan:       scanCopy,
 	}
+}
+
+func normalizeLapRFScanGrid(startMHz, stopMHz, stepMHz int) (int, int, int) {
+	if startMHz < 5180 {
+		startMHz = 5180
+	}
+	if startMHz > 5940 {
+		startMHz = 5940
+	}
+	if stopMHz <= startMHz {
+		stopMHz = 5945
+	}
+	if stopMHz > 5945 {
+		stopMHz = 5945
+	}
+	if stepMHz < 1 {
+		stepMHz = 5
+	}
+	if stepMHz > 50 {
+		stepMHz = 50
+	}
+	for (stopMHz-startMHz)/stepMHz+1 > 160 {
+		stepMHz++
+	}
+	return startMHz, stopMHz, stepMHz
+}
+
+func (m *laprfManager) findScanSession(timerID uint8) (*laprfManagedSession, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if timerID > 0 {
+		if s := m.sessions[timerID]; s != nil {
+			s.mu.Lock()
+			conn := s.connected
+			s.mu.Unlock()
+			if conn {
+				return s, nil
+			}
+			return nil, fmt.Errorf("LapRF 8-Way timer #%d is offline", timerID)
+		}
+	}
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		conn := s.connected
+		s.mu.Unlock()
+		if conn {
+			return s, nil
+		}
+	}
+	return nil, errors.New("no connected LapRF 8-Way timer available for spectrum scan")
+}
+
+func clampLapRFRssi(v float32) float32 {
+	if v < 300 {
+		return 300
+	}
+	if v > 3500 {
+		return 3500
+	}
+	return float32(math.Round(float64(v)))
+}
+
+func (m *laprfManager) executeSweepPass(ctx context.Context, sess *laprfManagedSession, startMHz, stopMHz, stepMHz int, isLive bool) (domain.RHScanPass, error) {
+	startMHz, stopMHz, stepMHz = normalizeLapRFScanGrid(startMHz, stopMHz, stepMHz)
+	bins := make([]uint16, 0, (stopMHz-startMHz)/stepMHz+1)
+	for f := startMHz; f <= stopMHz; f += stepMHz {
+		bins = append(bins, uint16(f))
+	}
+	if len(bins) == 0 {
+		return domain.RHScanPass{}, errors.New("empty frequency scan range")
+	}
+	actualStop := int(bins[len(bins)-1])
+	rawVals := make([]float32, len(bins))
+	alignedVals := make([]float32, len(bins))
+
+	settleDelay := 110 * time.Millisecond
+	if sess.isUSB() {
+		settleDelay = 140 * time.Millisecond
+	}
+	tStart := time.Now()
+
+	validMask := make([]bool, len(bins))
+	for base := 0; base < len(bins); base += domain.MaxPilotSlots {
+		if ctx.Err() != nil {
+			return domain.RHScanPass{}, ctx.Err()
+		}
+		var batch [domain.MaxPilotSlots]laprf.SlotRFConfig
+		batchLen := len(bins) - base
+		if batchLen > domain.MaxPilotSlots {
+			batchLen = domain.MaxPilotSlots
+		}
+		for s := 0; s < domain.MaxPilotSlots; s++ {
+			freq := bins[len(bins)-1]
+			if s < batchLen {
+				freq = bins[base+s]
+			}
+			batch[s] = laprf.SlotRFConfig{
+				Enabled:      true,
+				Band:         0,
+				Channel:      0,
+				FrequencyMHz: freq,
+				Threshold:    domain.MaxLapRFThreshold,
+				Gain:         domain.DefaultLapRFGain,
+			}
+		}
+		sess.client.SyncRFSetup(batch)
+
+		select {
+		case <-ctx.Done():
+			return domain.RHScanPass{}, ctx.Err()
+		case <-time.After(settleDelay):
+		}
+		// Drain any pre-settle status frames so we only sample post-PLL-lock readings.
+	drainLoop:
+		for {
+			select {
+			case <-sess.statusCh:
+			default:
+				break drainLoop
+			}
+		}
+
+		// Strict ACK/frame-paced flow control: never queue another 230-byte 0xDA02 packet
+		// if the STM32 has not delivered a fresh 0xDA0A frame for the current batch,
+		// preventing STM32 LwIP PBUF_POOL exhaustion.
+		var rssi [domain.MaxPilotSlots]float32
+		select {
+		case <-ctx.Done():
+			return domain.RHScanPass{}, ctx.Err()
+		case rssi = <-sess.statusCh:
+		case <-time.After(850 * time.Millisecond):
+			return domain.RHScanPass{}, errors.New("LapRF 8-Way status stream stalled during spectrum sweep")
+		}
+
+		sess.mu.Lock()
+		hasBias := sess.hasFloorBias
+		bias := sess.slotFloorBias
+		sess.mu.Unlock()
+
+		for s := 0; s < batchLen; s++ {
+			v := rssi[s]
+			if v >= 150 {
+				validMask[base+s] = true
+			} else {
+				v = 880
+			}
+			rawVals[base+s] = v
+			adj := v
+			if hasBias && validMask[base+s] {
+				adj = v - bias[s]
+			}
+			alignedVals[base+s] = clampLapRFRssi(adj)
+		}
+
+		if isLive && base+domain.MaxPilotSlots < len(bins) && hasBias {
+			curMs := int(time.Since(tStart).Milliseconds())
+			if curMs < 1 {
+				curMs = 1
+			}
+			sess.mu.Lock()
+			if sess.scanLive {
+				sess.scanSeq++
+				partCopy := make([]float32, len(bins))
+				copy(partCopy, alignedVals)
+				sess.lastScan = &domain.RHScanPass{
+					Seq:     sess.scanSeq,
+					Start:   startMHz,
+					Stop:    actualStop,
+					Step:    stepMHz,
+					PassMs:  curMs,
+					Live:    true,
+					Partial: true,
+					Values:  partCopy,
+				}
+			}
+			sess.mu.Unlock()
+		}
+	}
+
+	// Compute per-receiver DC baseline alignment (25th-percentile floor per slot -> 8-slot median)
+	// so individual RTC6715 analog ADC offsets (~765 vs ~975) produce a flat, comb-free spectrum floor.
+	if len(bins) >= 2*domain.MaxPilotSlots {
+		var slotP25 [domain.MaxPilotSlots]float32
+		var hasSlotP25 [domain.MaxPilotSlots]bool
+		sortedFloors := make([]float64, 0, domain.MaxPilotSlots)
+		for s := 0; s < domain.MaxPilotSlots; s++ {
+			col := make([]float64, 0, len(bins)/domain.MaxPilotSlots+1)
+			for idx := s; idx < len(bins); idx += domain.MaxPilotSlots {
+				if validMask[idx] {
+					col = append(col, float64(rawVals[idx]))
+				}
+			}
+			if len(col) >= 2 {
+				sort.Float64s(col)
+				p25 := float32(col[len(col)/4])
+				slotP25[s] = p25
+				hasSlotP25[s] = true
+				sortedFloors = append(sortedFloors, float64(p25))
+			}
+		}
+		if len(sortedFloors) >= 4 {
+			sort.Float64s(sortedFloors)
+			mid := len(sortedFloors) / 2
+			medFloor := float32(sortedFloors[mid])
+			if len(sortedFloors)%2 == 0 {
+				medFloor = float32(0.5 * (sortedFloors[mid-1] + sortedFloors[mid]))
+			}
+
+			sess.mu.Lock()
+			for s := 0; s < domain.MaxPilotSlots; s++ {
+				if !hasSlotP25[s] {
+					continue
+				}
+				nextBias := slotP25[s] - medFloor
+				if isLive && sess.hasFloorBias {
+					sess.slotFloorBias[s] = sess.slotFloorBias[s]*0.4 + nextBias*0.6
+				} else {
+					sess.slotFloorBias[s] = nextBias
+				}
+			}
+			sess.hasFloorBias = true
+			bias := sess.slotFloorBias
+			sess.mu.Unlock()
+
+			for i, v := range rawVals {
+				if validMask[i] {
+					alignedVals[i] = clampLapRFRssi(v - bias[i%domain.MaxPilotSlots])
+				}
+			}
+		}
+	}
+
+	passMs := int(time.Since(tStart).Milliseconds())
+	if passMs < 1 {
+		passMs = 1
+	}
+
+	sess.mu.Lock()
+	sess.scanSeq++
+	pass := domain.RHScanPass{
+		Seq:     sess.scanSeq,
+		Start:   startMHz,
+		Stop:    actualStop,
+		Step:    stepMHz,
+		PassMs:  passMs,
+		Live:    isLive,
+		Partial: false,
+		Values:  alignedVals,
+	}
+	sess.lastScan = &pass
+	sess.mu.Unlock()
+	return pass, nil
+}
+
+func (m *laprfManager) RunScanOnce(ctx context.Context, timerID uint8, startMHz, stopMHz, stepMHz int) (domain.RHScanPass, error) {
+	sess, err := m.findScanSession(timerID)
+	if err != nil {
+		return domain.RHScanPass{}, err
+	}
+	sess.mu.Lock()
+	if sess.scanCancel != nil {
+		sess.scanCancel()
+		sess.scanCancel = nil
+	}
+	sess.scanLive = false
+	sess.scanActive = true
+	sess.mu.Unlock()
+
+	var sweepErr error
+	defer func() {
+		sess.mu.Lock()
+		sess.scanActive = false
+		sess.mu.Unlock()
+		if sweepErr == nil {
+			m.syncOne(sess)
+		}
+	}()
+
+	var pass domain.RHScanPass
+	pass, sweepErr = m.executeSweepPass(ctx, sess, startMHz, stopMHz, stepMHz, false)
+	return pass, sweepErr
+}
+
+func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz, stepMHz int) error {
+	if !active {
+		m.mu.RLock()
+		list := make([]*laprfManagedSession, 0, len(m.sessions))
+		for _, s := range m.sessions {
+			if timerID == 0 || s.target.TimerID == timerID {
+				list = append(list, s)
+			}
+		}
+		m.mu.RUnlock()
+		for _, s := range list {
+			s.mu.Lock()
+			wasActive := s.scanActive || s.scanLive
+			if s.scanCancel != nil {
+				s.scanCancel()
+				s.scanCancel = nil
+			}
+			s.scanLive = false
+			s.scanActive = false
+			s.mu.Unlock()
+			if wasActive {
+				m.syncOne(s)
+			}
+		}
+		return nil
+	}
+
+	sess, err := m.findScanSession(timerID)
+	if err != nil {
+		return err
+	}
+	sess.mu.Lock()
+	if sess.scanCancel != nil {
+		sess.scanCancel()
+	}
+	scanCtx, scanCancel := context.WithCancel(context.Background())
+	sess.scanCancel = scanCancel
+	sess.scanActive = true
+	sess.scanLive = true
+	sess.mu.Unlock()
+
+	go func() {
+		stalled := false
+		defer func() {
+			sess.mu.Lock()
+			sess.scanActive = false
+			sess.scanLive = false
+			sess.mu.Unlock()
+			if !stalled {
+				m.syncOne(sess)
+			}
+		}()
+		for {
+			if scanCtx.Err() != nil {
+				return
+			}
+			sess.mu.Lock()
+			conn := sess.connected
+			stillLive := sess.scanLive
+			sess.mu.Unlock()
+			if !conn || !stillLive {
+				return
+			}
+			if _, err := m.executeSweepPass(scanCtx, sess, startMHz, stopMHz, stepMHz, true); err != nil {
+				if scanCtx.Err() == nil {
+					stalled = true
+				}
+				return
+			}
+			// Brief breathing room between live passes so STM32 LwIP TCP ACKs drain cleanly.
+			select {
+			case <-scanCtx.Done():
+				return
+			case <-time.After(80 * time.Millisecond):
+			}
+		}
+	}()
+	return nil
 }
 
 func (m *laprfManager) Snapshots() []LapRFDiagSnapshot {
@@ -710,10 +1153,77 @@ func (s *Server) handleLapRFStatus(w http.ResponseWriter, r *http.Request) {
 	if saved == nil {
 		saved = []SavedLapRFTarget{}
 	}
+	for i := range saved {
+		saved[i].Label = defaultLapRFLabel(saved[i].Label, saved[i].TimerID)
+	}
 	writeJSONNoStore(w, http.StatusOK, map[string]any{
 		"connections":  s.laprfMgr.Snapshots(),
 		"savedTargets": saved,
 	})
+}
+
+func (s *Server) handleLapRFSessionAction(w http.ResponseWriter, r *http.Request) {
+	if !s.isAllowedOrigin(r) {
+		http.Error(w, "forbidden origin", http.StatusForbidden)
+		return
+	}
+	rawVal := strings.TrimSpace(r.PathValue("timerId"))
+	idStr, action, hasColon := strings.Cut(rawVal, ":")
+	if !hasColon {
+		w.Header().Set("Allow", "DELETE")
+		writeJSONNoStore(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	tid, err := strconv.Atoi(strings.TrimSpace(idStr))
+	if err != nil || tid < 0 || tid > 255 {
+		writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid timerId"})
+		return
+	}
+	timerID := uint8(tid)
+
+	switch action {
+	case "scan":
+		var req struct {
+			Mode  string `json:"mode"` // "once" | "live" | "stop"
+			Start int    `json:"start"`
+			Stop  int    `json:"stop"`
+			Step  int    `json:"step"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body"})
+			return
+		}
+		switch strings.ToLower(strings.TrimSpace(req.Mode)) {
+		case "once":
+			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+			defer cancel()
+			pass, err := s.laprfMgr.RunScanOnce(ctx, timerID, req.Start, req.Stop, req.Step)
+			if err != nil {
+				writeJSONNoStore(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+				return
+			}
+			s.appLog.Infof("[LapRF] Spectrum scan mode=once on timer=#%d (%d..%d MHz)", timerID, pass.Start, pass.Stop)
+			writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true, "scan": pass})
+		case "live":
+			if err := s.laprfMgr.SetScanLive(timerID, true, req.Start, req.Stop, req.Step); err != nil {
+				writeJSONNoStore(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+				return
+			}
+			s.appLog.Infof("[LapRF] Spectrum scan mode=live on timer=#%d (%d..%d MHz)", timerID, req.Start, req.Stop)
+			writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true, "scanLive": true})
+		case "stop":
+			if err := s.laprfMgr.SetScanLive(timerID, false, req.Start, req.Stop, req.Step); err != nil {
+				writeJSONNoStore(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+				return
+			}
+			s.appLog.Infof("[LapRF] Spectrum scan mode=stop on timer=#%d", timerID)
+			writeJSONNoStore(w, http.StatusOK, map[string]any{"ok": true, "scanLive": false})
+		default:
+			writeJSONNoStore(w, http.StatusBadRequest, map[string]any{"error": "invalid scan mode (expected once, live, or stop)"})
+		}
+	default:
+		writeJSONNoStore(w, http.StatusNotFound, map[string]any{"error": "unknown custom action"})
+	}
 }
 
 func (s *Server) handleLapRFConnect(w http.ResponseWriter, r *http.Request) {

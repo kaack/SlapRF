@@ -554,6 +554,61 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
     }
   });
 
+  it("renders DebugView in LapRF 8-Way mode with L1 label, 300-3500 RSSI monitored slots, signal noise stats, and 8-receiver spectrum scan", async () => {
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "laprf",
+      simState: {
+        running: true,
+        speedMultiplier: 5,
+        pilots: [],
+        laprfUnits: [
+          {
+            timerId: 2,
+            label: "LapRF (192.168.1.9)",
+            host: "192.168.1.9",
+            port: 5403,
+            voltageMv: 12010,
+            poweredOn: true,
+            connected: true,
+            gateArmed: true,
+            rtcDeltaMs: -120,
+            slotRssi: [768, 1250, 880, 975, 0, 0, 0, 0],
+            slotFreqsMhz: [5658, 5732, 5806, 5917, 0, 0, 0, 0],
+            slotThresholds: [800, 800, 800, 800, 0, 0, 0, 0],
+          },
+        ],
+      },
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="dbg-laprf-host"></div>`);
+    const dbg = new DebugView(root.querySelector("#dbg-laprf-host")!, api, store);
+    try {
+      expect(root.querySelector<HTMLElement>("[data-section-anchor='self-test']")!.hidden).toBe(true);
+      expect(root.querySelector<HTMLElement>("[data-section-anchor='status-health']")!.hidden).toBe(true);
+      expect(root.querySelector<HTMLElement>("[data-section-anchor='monitored-channels']")!.hidden).toBe(false);
+      expect(root.querySelector<HTMLElement>("[data-section-anchor='signal-noise']")!.hidden).toBe(false);
+      expect(root.querySelector<HTMLElement>("[data-section-anchor='spectrum-scan']")!.hidden).toBe(false);
+
+      const connSlot = root.querySelector<HTMLElement>("[data-slot='connection']")!;
+      expect(connSlot.textContent).toContain("L1");
+      expect(connSlot.textContent).not.toContain("LapRF (192.168.1.9)");
+      expect(connSlot.textContent).toContain("192.168.1.9:5403");
+
+      const liveSlot = root.querySelector<HTMLElement>("[data-slot='live']")!;
+      expect(liveSlot.textContent).toContain("Slot RSSI meter (8 RTC6715 receivers)");
+      expect(liveSlot.textContent).toContain("300 RSSI");
+      expect(liveSlot.textContent).toContain("3500 RSSI");
+      expect(liveSlot.textContent).toContain("CROSSING");
+
+      const scanSlot = root.querySelector<HTMLElement>("[data-slot='scan']")!;
+      expect(scanSlot.textContent).toContain("Spectrum scan (300-3500 RSSI × frequency)");
+      expect(scanSlot.textContent).toContain("5.8G · 3 Hz");
+    } finally {
+      dbg.destroy();
+    }
+  });
+
   it("renders clean SlapRF logo without Demo subtext while keeping sidebar footer disclaimer in pure browser Demo mode", () => {
     const store = makeStore({});
     const router = new Router();

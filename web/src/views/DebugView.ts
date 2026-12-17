@@ -283,18 +283,25 @@ export class DebugView extends Component {
     this.console = usbPool.debugConsole;
     this.loadDebugPrefs();
     if (this.isRotorHazardMode()) {
+      const yb = this.signalYBounds();
       this.signalAutoY = true;
       this.signalSmoothYMin = null;
       this.signalSmoothYMax = null;
-      this.signalYMin = 0;
-      this.signalYMax = 140;
+      this.signalYMin = yb.min;
+      this.signalYMax = this.isLapRFMode() ? 1600 : 140;
     }
-    if (this.isRotorHazardUSBMode()) {
+    if (this.isNode255SpectrumScanMode()) {
       const sb = this.scanYBounds();
       this.scanAutoY = true;
-      this.scanYMin = 0;
-      this.scanYMax = 120;
-      this.scanStopMHz = Math.min(sb.maxFreqMHz, this.scanStopMHz);
+      this.scanYMin = sb.min;
+      this.scanYMax = this.isLapRFMode() ? 1800 : 120;
+      if (this.isLapRFMode() && this.scanStartMHz === 5180) {
+        this.scanStartMHz = 5630;
+        this.scanStopMHz = 5945;
+        this.scanStepMHz = 5;
+      } else {
+        this.scanStopMHz = Math.min(sb.maxFreqMHz, this.scanStopMHz);
+      }
       this.syncScanColorRange();
     }
 
@@ -558,6 +565,13 @@ export class DebugView extends Component {
               .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
               .catch(() => undefined);
           }
+        } else if (isLapRFMode(this.lastSyncedHwMode)) {
+          this.rhLiveOn = false;
+          if (this.store && this.api) {
+            void sharedLapRFLink
+              .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5630, stop: 5945, step: 5 })
+              .catch(() => undefined);
+          }
         }
         this.lastSyncedHwMode = curMode;
         this.resetSignalBuffersForTargetChange();
@@ -567,8 +581,6 @@ export class DebugView extends Component {
       }
       if (this.isRotorHazardMode()) {
         this.ingestRotorHazardSample();
-      } else if (this.isLapRFMode()) {
-        this.renderConnection();
       }
     };
 
@@ -605,23 +617,27 @@ export class DebugView extends Component {
       window.clearInterval(this.statusTimer);
       window.clearInterval(this.rhPollTimer);
       const wasRhActive = this.rhLiveOn || this.isRotorHazardMode();
-      const wasRhUsbScan = (this.scanLive || this.scanning) && this.isRotorHazardUSBMode();
+      const wasRhUsbScan = (this.scanLive || this.scanning) && this.isNode255SpectrumScanMode();
       if (this.rhLiveOn) {
         this.rhLiveOn = false;
       }
-      if (wasRhActive) {
+      if (wasRhActive && !this.isLapRFMode()) {
         if (this.isFPVGateFamilyMode()) {
           void this.api?.setFPVGateDebugStream?.(0, false)?.catch(() => undefined);
         } else {
           void this.api?.setRHDebugStream?.(0, false)?.catch(() => undefined);
         }
       }
-      if (wasRhUsbScan && this.store) {
+      if (wasRhUsbScan && this.store && this.api) {
         this.scanLive = false;
         this.scanning = false;
-        const link = this.isFPVGateFamilyMode() ? sharedFPVGateLink : sharedRHLink;
+        const link = this.isLapRFMode()
+          ? sharedLapRFLink
+          : this.isFPVGateFamilyMode()
+            ? sharedFPVGateLink
+            : sharedRHLink;
         void link
-          .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5180, stop: 5945, step: 5 })
+          .runUSBScan(this.store, this.api, { timerId: 0, mode: "stop", start: 5630, stop: 5945, step: 5 })
           .catch(() => undefined);
       }
       // Leaving the Debug page must stop high-rate LIVE / SCAN / LOG streaming,
@@ -728,7 +744,7 @@ export class DebugView extends Component {
   }
 
   private isRotorHazardMode(): boolean {
-    return isNode255Mode(this.hwMode());
+    return isNode255Mode(this.hwMode()) || this.isLapRFMode();
   }
 
   private isFPVGateFamilyMode(): boolean {
@@ -774,10 +790,11 @@ export class DebugView extends Component {
   }
 
   private isNode255SpectrumScanMode(): boolean {
-    return this.isRotorHazardUSBMode() || this.hasFPVGateV1ScanSupport();
+    return this.isRotorHazardUSBMode() || this.hasFPVGateV1ScanSupport() || this.isLapRFMode();
   }
 
   private activeSweepHz(): number {
+    if (this.isLapRFMode()) return this.hwMode() === "laprf_usb" ? 10 : 20;
     if (this.isRotorHazardUSBMode()) return 25;
     if (this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet") {
       const hz = this.activeFPVGateDiag()?.sampleHz;
@@ -801,6 +818,18 @@ export class DebugView extends Component {
     maxFreqMHz: number;
     rssiScale: boolean;
   } {
+    if (this.isLapRFMode()) {
+      return {
+        min: 300,
+        max: 3500,
+        minSpan: 200,
+        defaultColorMin: 650,
+        defaultColorMax: 2400,
+        unit: "RSSI",
+        maxFreqMHz: 5945,
+        rssiScale: true,
+      };
+    }
     if (this.isNode255SpectrumScanMode()) {
       const maxFreq = this.hasFPVGateV1ScanSupport() ? 5917 : 5945;
       return {
@@ -832,13 +861,13 @@ export class DebugView extends Component {
       (this.scanAutoY && !this.spectrumAcc.latest) ||
       (!this.scanAutoY && Math.round(this.scanYMin) === sb.min && Math.round(this.scanYMax) === sb.max)
     ) {
-      this.spectrumAcc.setColorRange(sb.defaultColorMin, sb.defaultColorMax, sb.rssiScale);
+      this.spectrumAcc.setColorRange(sb.defaultColorMin, sb.defaultColorMax, sb.rssiScale, sb.max);
       return;
     }
     if (sb.rssiScale) {
-      const lo = Math.max(0, Math.min(220, this.scanYMin + 4));
-      const hi = Math.max(lo + 16, Math.min(255, this.scanYMax));
-      this.spectrumAcc.setColorRange(lo, hi, true);
+      const lo = Math.max(0, Math.min(Math.round(sb.max * 0.88), this.scanYMin + 4));
+      const hi = Math.max(lo + 16, Math.min(sb.max, this.scanYMax));
+      this.spectrumAcc.setColorRange(lo, hi, true, sb.max);
     } else {
       this.spectrumAcc.setColorRange(this.scanYMin, Math.min(-25, this.scanYMax), false);
     }
@@ -851,13 +880,17 @@ export class DebugView extends Component {
     stepMHz = this.scanStepMHz,
     timerIdOverride?: number
   ): Promise<void> {
-    if (!this.store) return;
+    if (!this.store || !this.api) return;
     const sb = this.scanYBounds();
     const tid = timerIdOverride !== undefined ? timerIdOverride : (this.activeRhSnapshot()?.timerId ?? 0);
     const start = Math.max(5180, Math.min(sb.maxFreqMHz - 5, Math.round(startMHz)));
     const stop = Math.max(start + 5, Math.min(sb.maxFreqMHz, Math.round(stopMHz)));
     const step = Math.max(1, Math.min(50, Math.round(stepMHz)));
-    const link = this.isFPVGateFamilyMode() ? sharedFPVGateLink : sharedRHLink;
+    const link = this.isLapRFMode()
+      ? sharedLapRFLink
+      : this.isFPVGateFamilyMode()
+        ? sharedFPVGateLink
+        : sharedRHLink;
     const res = await link.runUSBScan(this.store, this.api, {
       timerId: tid,
       mode,
@@ -923,6 +956,16 @@ export class DebugView extends Component {
     floorPresetMax: number;
     unit: string;
   } {
+    if (this.isLapRFMode()) {
+      return {
+        min: 300,
+        max: 3500,
+        minSpan: 180,
+        floorPresetMin: 300,
+        floorPresetMax: 1600,
+        unit: "RSSI",
+      };
+    }
     if (this.isRotorHazardMode()) {
       return {
         min: 0,
@@ -945,6 +988,38 @@ export class DebugView extends Component {
 
   private getRhSnapshots(): RHClientDiagSnapshot[] {
     if (!this.store) return [];
+    if (this.isLapRFMode()) {
+      return sharedLapRFLink.snapshots(this.store).map((s) => {
+        const freqs = Array.from({ length: 8 }, (_, i) => s.slotFreqsMhz?.[i] ?? 0);
+        const thresholds = Array.from({ length: 8 }, (_, i) => s.slotThresholds?.[i] || 800);
+        const rssi = Array.from({ length: 8 }, (_, i) => s.slotRssi?.[i] ?? 0);
+        const crossing = rssi.map((v, i) => freqs[i] > 0 && v >= thresholds[i]);
+        return {
+          timerId: s.timerId,
+          label: s.label,
+          transport: s.transport === "usb" ? "usb" : s.transport === "sim" ? "sim" : "socket",
+          endpoint: s.endpoint,
+          connected: s.connected,
+          authOk: true,
+          serverVersion: "LapRF 8-Way",
+          serverHostname: s.voltageMv > 0 ? `${(s.voltageMv / 1000).toFixed(1)} V` : "LapRF",
+          nodeCount: 8,
+          gateArmed: s.gateArmed,
+          clockSynced: s.rtcSynced,
+          clockOffsetMs: Number.isFinite(s.rtcOffsetMs) ? s.rtcOffsetMs : 0,
+          heartbeatsRx: s.framesRx,
+          passesRx: s.passingsRx,
+          slotRssi: rssi,
+          crossingFlag: crossing,
+          nodeEnterLevels: thresholds,
+          nodeExitLevels: thresholds,
+          nodeFreqsMhz: freqs,
+          lastError: s.lastError,
+          scanLive: s.scanLive,
+          lastScan: s.lastScan,
+        };
+      });
+    }
     if (this.isFPVGateFamilyMode()) {
       const isSim = Boolean(this.store.simulatorRunning);
       return sharedFPVGateLink.snapshots(this.store).map((s) => ({
@@ -1006,6 +1081,15 @@ export class DebugView extends Component {
   }
 
   private async syncRhDebugStream(active: boolean, timerIdOverride?: number): Promise<void> {
+    if (this.isLapRFMode()) {
+      if (!this.store?.simulatorRunning) {
+        await sharedLapRFLink.refreshStatus().catch(() => undefined);
+      } else {
+        await this.api?.pollStatusNow().catch(() => undefined);
+      }
+      this.ingestRotorHazardSample();
+      return;
+    }
     const tid = timerIdOverride !== undefined ? timerIdOverride : (this.activeRhSnapshot()?.timerId ?? 0);
     const chanMask = active ? this.currentSignalChanMask() : undefined;
     if (this.isFPVGateFamilyMode()) {
@@ -1040,9 +1124,8 @@ export class DebugView extends Component {
     this.signalSmoothYMin = null;
     this.signalSmoothYMax = null;
     const yb = this.signalYBounds();
-    this.signalYMin = this.isRotorHazardMode() ? 0 : -100;
-    this.signalYMax = this.isRotorHazardMode() ? 140 : -78;
-    void yb;
+    this.signalYMin = this.isRotorHazardMode() ? yb.min : -100;
+    this.signalYMax = this.isLapRFMode() ? 1600 : this.isRotorHazardMode() ? 140 : -78;
     this.barFillVal = [-127, -127, -127, -127, -127, -127, -127, -127];
     this.barFillAt = [0, 0, 0, 0, 0, 0, 0, 0];
     this.barPeakVal = [-127, -127, -127, -127, -127, -127, -127, -127];
@@ -1061,12 +1144,16 @@ export class DebugView extends Component {
     this.scanFindings = [];
     this.scanFindingSeq = 0;
     const sb = this.scanYBounds();
-    this.scanAutoY = this.isRotorHazardUSBMode();
+    this.scanAutoY = this.isNode255SpectrumScanMode();
     this.scanYMin = sb.min;
-    this.scanYMax = this.isRotorHazardUSBMode() ? 120 : sb.max;
+    this.scanYMax = this.isLapRFMode() ? 1800 : this.isRotorHazardUSBMode() ? 120 : sb.max;
     this.scanZoomStartMHz = null;
     this.scanZoomStopMHz = null;
-    if (this.scanStopMHz === 5917 || this.scanStopMHz === 5925 || this.scanStopMHz > sb.maxFreqMHz) {
+    if (this.isLapRFMode()) {
+      this.scanStartMHz = 5630;
+      this.scanStopMHz = 5945;
+      this.scanStepMHz = 5;
+    } else if (this.scanStopMHz === 5917 || this.scanStopMHz === 5925 || this.scanStopMHz > sb.maxFreqMHz) {
       this.scanStopMHz = sb.maxFreqMHz;
     }
     this.syncScanColorRange();
@@ -1099,15 +1186,15 @@ export class DebugView extends Component {
         sec.style.display = hide ? "none" : "";
       }
     };
-    // Spectrum scan & waterfall work on SlapRF timers and direct RotorHazard / FPVGate USB nodes (0-255 scale).
-    setHidden("spectrum-scan", !(isSlap || isRHUSB || isFPVUSB));
+    // Spectrum scan & waterfall work on SlapRF timers, RotorHazard / FPVGate USB/C5 nodes, and 8-receiver LapRF 8-Way timers.
+    setHidden("spectrum-scan", !(isSlap || isRHUSB || isFPVUSB || isLapRF || this.hasFPVGateV1ScanSupport()));
     setHidden("serial-console", !isSlap);
     setHidden("live-log", !isSlap);
-    // In LapRF mode, hide RF diagnostic sections that apply to SlapRF / RotorHazard node telemetry.
+    // In LapRF mode, hide SlapRF/RotorHazard-specific Self-test & Status cards while enabling Monitored Channels, Signal Noise, and Spectrum Scan.
     setHidden("self-test", isLapRF);
     setHidden("status-health", isLapRF);
-    setHidden("monitored-channels", isLapRF);
-    setHidden("signal-noise", isLapRF);
+    setHidden("monitored-channels", false);
+    setHidden("signal-noise", false);
 
     const setIntro = (anchor: string, titleHtml: string, bodyHtml: string) => {
       const intro = this.el.querySelector<HTMLElement>(`[data-section-anchor="${anchor}"] > .settings-intro`);
@@ -1239,8 +1326,23 @@ export class DebugView extends Component {
         "connection",
         "Connection",
         mode === "laprf_usb"
-          ? `<p>Select or connect a LapRF 8-Way timer over USB CDC serial (115200 baud). Manage hardware endpoints on the Network page.</p>`
-          : `<p>Select or connect a LapRF 8-Way timer over Ethernet TCP (<span class="mono">:5403</span>). Manage hardware endpoints on the Network page.</p>`
+          ? `<p>Select or connect a LapRF 8-Way timer over USB CDC serial (115200 baud, 10 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
+          : `<p>Select or connect a LapRF 8-Way timer over Ethernet TCP (<span class="mono">:5403</span>, 20 Hz RSSI). Manage hardware endpoints on the Network page.</p>`
+      );
+      setIntro(
+        "monitored-channels",
+        "Monitored channels",
+        `<p>Live 300–3500 RSSI across the LapRF 8-Way's 8 parallel receivers with per-slot crossing thresholds. Click a slot row to show or hide its trace.</p>`
+      );
+      setIntro(
+        "signal-noise",
+        "Signal over time &amp; channel noise",
+        `<p>Plots live ${mode === "laprf_usb" ? "10 Hz USB" : "20 Hz Ethernet"} LapRF 8-Way RSSI (300–3500), crossing peaks, baseline noise, and per-slot crossing thresholds.</p><p>The table below shows mean, spread, max, floor, and how often baseline noise reaches each slot's crossing threshold ("would trigger").</p>`
+      );
+      setIntro(
+        "spectrum-scan",
+        "Spectrum scan &amp; waterfall",
+        `<p>Best-effort 5.8 GHz spectrum sweep across all 8 LapRF receivers in parallel (300–3500 RSSI, per-receiver baseline aligned) to spot active VTXs or 5 GHz Wi-Fi interference.</p><p><strong>Scan once</strong> captures a single sweep and restores pilot slots. <strong>Stream</strong> sweeps continuously (temporarily pausing gate detection while active).</p>`
       );
     } else if (isSlapBLE) {
       setIntro(
@@ -1380,6 +1482,8 @@ export class DebugView extends Component {
     try {
       if (this.store?.simulatorRunning) {
         await this.api?.pollStatusNow();
+      } else if (this.isLapRFMode()) {
+        await sharedLapRFLink.refreshStatus();
       } else if (this.isFPVGateFamilyMode()) {
         await sharedFPVGateLink.refreshStatus();
       } else {
@@ -1393,10 +1497,13 @@ export class DebugView extends Component {
 
   private ingestRotorHazardSample(): void {
     if (!this.viewActive || !this.isRotorHazardMode()) return;
+    const isLapRF = this.isLapRFMode();
+    const isScanCapable = this.isNode255SpectrumScanMode();
     const isUSB = this.isRotorHazardUSBMode();
+    const yb = this.signalYBounds();
     const snaps = this.getRhSnapshots();
     const snap = this.activeRhSnapshot();
-    if (isUSB && snap && !snap.connected && (this.scanLive || this.scanning)) {
+    if (isScanCapable && snap && !snap.connected && (this.scanLive || this.scanning)) {
       this.scanLive = false;
       this.scanning = false;
     }
@@ -1407,7 +1514,7 @@ export class DebugView extends Component {
       enters: snap?.nodeEnterLevels ?? [],
       exits: snap?.nodeExitLevels ?? [],
       liveOn: this.rhLiveOn,
-      scanLive: isUSB ? this.scanLive : false,
+      scanLive: isScanCapable ? this.scanLive : false,
       sim: Boolean(this.store?.simulatorRunning),
     });
     if (structKey !== this.rhStructuralDigest) {
@@ -1419,7 +1526,7 @@ export class DebugView extends Component {
       this.renderLive();
       this.renderSignalControls();
       this.renderNoiseTable();
-      if (isUSB) {
+      if (isScanCapable) {
         this.renderScan();
       }
     }
@@ -1448,7 +1555,7 @@ export class DebugView extends Component {
 
     if (!snap.connected) return;
 
-    if (isUSB && this.scanLive && snap.lastScan && Array.isArray(snap.lastScan.values)) {
+    if (isScanCapable && this.scanLive && snap.lastScan && Array.isArray(snap.lastScan.values)) {
       if (snap.lastScan.seq !== this.rhLastScanSeq) {
         this.rhLastScanSeq = snap.lastScan.seq;
         this.ingestScanPassResult(
@@ -1466,8 +1573,13 @@ export class DebugView extends Component {
 
     const now = performance.now();
     const hbChanged = snap.heartbeatsRx !== this.rhLastHeartbeatsRx;
-    const minSampleGapMs =
-      isUSB ? 45 : this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet" ? 50 : 150;
+    const minSampleGapMs = isLapRF
+      ? 20
+      : isUSB
+        ? 45
+        : this.hwMode() === "fpvgate" || this.hwMode() === "fpvgate_usbnet"
+          ? 50
+          : 150;
     if (this.rhLiveOn && !this.scanLive && (hbChanged || now - this.rhLastSamplePushAt >= minSampleGapMs)) {
       this.rhLastHeartbeatsRx = snap.heartbeatsRx;
       this.rhLastSamplePushAt = now;
@@ -1481,9 +1593,9 @@ export class DebugView extends Component {
           this.rhNodeBaseline[i] = -128;
           continue;
         }
-        const v = Math.max(0, Math.min(255, Math.round(snap.slotRssi[i] ?? 0)));
+        const v = Math.max(yb.min, Math.min(yb.max, Math.round(snap.slotRssi[i] ?? yb.min)));
         dbm[i] = v;
-        const crossing = Boolean(snap.crossingFlag[i]) || v >= (snap.nodeEnterLevels[i] ?? 90);
+        const crossing = Boolean(snap.crossingFlag[i]) || v >= (snap.nodeEnterLevels[i] ?? (isLapRF ? 800 : 90));
         hits[i] = crossing ? 1 : 0;
         const prevBase = this.rhNodeBaseline[i];
         if (prevBase <= -127) {
@@ -1493,7 +1605,7 @@ export class DebugView extends Component {
         } else if (!crossing) {
           this.rhNodeBaseline[i] = prevBase + (v - prevBase) * 0.05;
         }
-        floor[i] = Math.max(0, Math.min(255, Math.round(this.rhNodeBaseline[i])));
+        floor[i] = Math.max(yb.min, Math.min(yb.max, Math.round(this.rhNodeBaseline[i])));
       }
       const sweepHz = this.activeSweepHz();
       const sample: LiveSample = {
@@ -1511,7 +1623,14 @@ export class DebugView extends Component {
       this.updateLive();
       const sigNoteEl = this.el.querySelector<HTMLElement>("[data-signal-head-note]");
       if (sigNoteEl && this.signalEndN === null) {
-        sigNoteEl.textContent = `Streaming · ~${sweepHz} Hz ${isUSB ? "USB serial poll" : "Socket.IO heartbeat"} · ${snap.heartbeatsRx} frames`;
+        const linkLbl = isLapRF
+          ? this.hwMode() === "laprf_usb"
+            ? "USB serial stream"
+            : "Ethernet stream"
+          : isUSB
+            ? "USB serial poll"
+            : "Socket.IO heartbeat";
+        sigNoteEl.textContent = `Streaming · ~${sweepHz} Hz ${linkLbl} · ${snap.heartbeatsRx} frames`;
       }
       const sigClearBtn = this.el.querySelector<HTMLButtonElement>("[data-signal-clear-btn]");
       if (sigClearBtn && sigClearBtn.disabled) {
@@ -2010,6 +2129,7 @@ export class DebugView extends Component {
 
   private updateAutoSignalAxes(_canvasWidth: number): void {
     const isRH = this.isRotorHazardMode();
+    const isLapRF = this.isLapRFMode();
     const sweepHz = this.activeSweepHz();
     const yb = this.signalYBounds();
 
@@ -2025,8 +2145,8 @@ export class DebugView extends Component {
         this.signalEndN !== null ? this.signalRefN : this.signalDrag ? this.signalDrag.startEndN : null;
       const pts = this.signalRing.windowPoints(this.signalWindowSec, sweepHz, effectiveEndN, 0, effectiveCapN);
       if (pts.length > 0) {
-        let minD = 1000;
-        let maxD = -1000;
+        let minD = Infinity;
+        let maxD = -Infinity;
         for (let k = 0; k < pts.length; k++) {
           const p = pts[k];
           for (let ch = 0; ch < 8; ch++) {
@@ -2053,13 +2173,14 @@ export class DebugView extends Component {
             const snap = this.activeRhSnapshot();
             if (snap) {
               const nCount = this.rhNodeCount(snap);
+              const thrPad = isLapRF ? 60 : 8;
               for (let ch = 0; ch < nCount; ch++) {
                 if (!this.signalEnabledCh[ch]) continue;
                 if ((snap.nodeFreqsMhz[ch] ?? 0) <= 0) continue;
-                const enterAt = snap.nodeEnterLevels[ch] ?? 90;
-                const exitAt = snap.nodeExitLevels[ch] ?? 70;
-                if (enterAt + 8 > maxD) maxD = enterAt + 8;
-                if (exitAt - 6 < minD) minD = Math.max(0, exitAt - 6);
+                const enterAt = snap.nodeEnterLevels[ch] ?? (isLapRF ? 800 : 90);
+                const exitAt = snap.nodeExitLevels[ch] ?? (isLapRF ? enterAt : 70);
+                if (enterAt + thrPad > maxD) maxD = enterAt + thrPad;
+                if (exitAt - thrPad < minD) minD = Math.max(yb.min, exitAt - thrPad);
               }
             }
           } else {
@@ -2076,9 +2197,9 @@ export class DebugView extends Component {
           }
         }
         if (minD <= maxD) {
-          const padLow = isRH ? 8 : 4;
-          const padHigh = isRH ? 12 : 5;
-          const stepSnap = isRH ? 5 : 2;
+          const padLow = isLapRF ? 60 : isRH ? 8 : 4;
+          const padHigh = isLapRF ? 90 : isRH ? 12 : 5;
+          const stepSnap = isLapRF ? 25 : isRH ? 5 : 2;
           let targetMin = Math.max(yb.min, Math.floor((minD - padLow) / stepSnap) * stepSnap);
           let targetMax = Math.min(yb.max, Math.ceil((maxD + padHigh) / stepSnap) * stepSnap);
           const minSpan = yb.minSpan;
@@ -2093,8 +2214,8 @@ export class DebugView extends Component {
           } else {
             const curMin = this.signalSmoothYMin;
             const curMax = this.signalSmoothYMax;
-            const marginLo = isRH ? 5 : 2;
-            const marginHi = isRH ? 18 : 9;
+            const marginLo = isLapRF ? 35 : isRH ? 5 : 2;
+            const marginHi = isLapRF ? 120 : isRH ? 18 : 9;
             const needMinMove = minD < curMin + marginLo || minD > curMin + marginHi;
             const needMaxMove = maxD > curMax - marginLo || maxD < curMax - marginHi;
             const effTargetMin = needMinMove ? targetMin : curMin;
@@ -2118,7 +2239,7 @@ export class DebugView extends Component {
             }
           }
           this.signalYMin = this.signalSmoothYMin;
-          this.signalYMax = Math.max(this.signalYMin + (isRH ? 24 : 12), this.signalSmoothYMax);
+          this.signalYMax = Math.max(this.signalYMin + (isLapRF ? 160 : isRH ? 24 : 12), this.signalSmoothYMax);
         }
       }
     }
@@ -2129,11 +2250,12 @@ export class DebugView extends Component {
     const s = this.spectrumAcc.latest;
     if (!s || !s.dbm.length) return;
     const sb = this.scanYBounds();
+    const isLapRF = this.isLapRFMode();
     const scanStop = s.start + s.step * (s.dbm.length - 1);
     const vStart = this.scanZoomStartMHz ?? s.start;
     const vStop = this.scanZoomStopMHz ?? scanStop;
-    let minD = 1000;
-    let maxD = -1000;
+    let minD = Infinity;
+    let maxD = -Infinity;
     const hold = this.scanShowMaxHold ? this.spectrumAcc.maxHold : null;
     for (let i = 0; i < s.dbm.length; i++) {
       const f = s.start + i * s.step;
@@ -2145,9 +2267,9 @@ export class DebugView extends Component {
       if (hold && hold[i] > maxD && (!sb.rssiScale || hold[i] > 0)) maxD = hold[i];
     }
     if (minD <= maxD) {
-      const padLo = sb.rssiScale ? 8 : 4;
-      const padHi = sb.rssiScale ? 16 : 6;
-      const minSpan = sb.rssiScale ? 45 : 20;
+      const padLo = isLapRF ? 70 : sb.rssiScale ? 8 : 4;
+      const padHi = isLapRF ? 140 : sb.rssiScale ? 16 : 6;
+      const minSpan = isLapRF ? 360 : sb.rssiScale ? 45 : 20;
       let targetMin = Math.max(sb.min, minD - padLo);
       let targetMax = Math.min(sb.max, maxD + padHi);
       if (targetMax - targetMin < minSpan) {
@@ -2156,9 +2278,9 @@ export class DebugView extends Component {
       this.scanYMin = targetMin;
       this.scanYMax = targetMax;
       if (sb.rssiScale) {
-        const cMin = Math.max(0, Math.round(minD - 3));
-        const cMax = Math.max(cMin + 24, Math.min(255, Math.round(maxD + 16)));
-        this.spectrumAcc.setColorRange(cMin, cMax, true);
+        const cMin = Math.max(sb.min, Math.round(minD - (isLapRF ? 30 : 3)));
+        const cMax = Math.max(cMin + (isLapRF ? 220 : 24), Math.min(sb.max, Math.round(maxD + (isLapRF ? 120 : 16))));
+        this.spectrumAcc.setColorRange(cMin, cMax, true, sb.max);
       } else {
         this.spectrumAcc.setColorRange(this.scanYMin, Math.min(-25, this.scanYMax + 6), false);
       }
@@ -3678,7 +3800,7 @@ export class DebugView extends Component {
           break;
         case "live":
           if (this.isRotorHazardMode()) {
-            if (this.isRotorHazardUSBMode() && this.scanLive) {
+            if (this.isNode255SpectrumScanMode() && this.scanLive) {
               this.scanLive = false;
               await this.runRhUsbScanCommand("stop").catch(() => undefined);
               this.rhLiveOn = true;
@@ -3807,7 +3929,7 @@ export class DebugView extends Component {
         case "signal-freeze":
           if (this.isRotorHazardMode()) {
             const rhSnap = this.activeRhSnapshot();
-            if (this.isRotorHazardUSBMode() && this.scanLive && rhSnap?.connected) {
+            if (this.isNode255SpectrumScanMode() && this.scanLive && rhSnap?.connected) {
               this.scanLive = false;
               await this.runRhUsbScanCommand("stop").catch(() => undefined);
               this.rhLiveOn = true;
@@ -4203,7 +4325,7 @@ export class DebugView extends Component {
           if (this.scanLive) {
             this.scanToggleAt = Date.now();
             this.spectrumAcc.clearHoldAndAvg();
-            if (this.isRotorHazardUSBMode()) {
+            if (this.isNode255SpectrumScanMode()) {
               await this.runRhUsbScanCommand("live", start, stop, step);
             } else if (this.console.connected) {
               await this.console.request(`SCAN LIVE ${start} ${stop} ${step}`, "ok", 2000);
@@ -5050,6 +5172,54 @@ export class DebugView extends Component {
   private renderConnection(): void {
     const host = this.el.querySelector<HTMLElement>('[data-slot="connection"]');
     if (!host) return;
+    if (this.isLapRFMode()) {
+      const snaps = this.store ? sharedLapRFLink.snapshots(this.store) : [];
+      const activeSnap = this.activeRhSnapshot();
+      const anyConnected = snaps.some((s) => s.connected);
+      const liveLedColor = getAppTheme() === "light" ? "#3b82f6" : "#d4ff3a";
+      const isUSB = this.hwMode() === "laprf_usb";
+      const chipsHtml = snaps
+        .map((s) => {
+          const isSel = activeSnap?.timerId === s.timerId;
+          const chipColor = s.connected ? liveLedColor : "#64748b";
+          const voltStr = s.voltageMv > 0 ? ` · ${(s.voltageMv / 1000).toFixed(1)} V` : "";
+          const meta = s.connected ? `${s.endpoint}${voltStr} · Online` : `${s.endpoint} · Offline`;
+          return `
+            <div class="pilot-chip debug-usb-chip ${isSel ? "is-active" : ""}" style="--c:${chipColor}">
+              <button
+                type="button"
+                class="debug-usb-chip-select"
+                role="tab"
+                aria-selected="${isSel}"
+                data-action="select-rh-timer"
+                data-timer-id="${s.timerId}"
+                title="${esc(s.label)} (${esc(meta)})"
+              >
+                <span class="dot ${s.connected ? "is-live" : ""}"></span>
+                <span class="pilot-chip-name">${esc(s.label)}</span>
+                <span class="pilot-chip-time">${esc(meta)}</span>
+              </button>
+            </div>`;
+        })
+        .join("");
+      host.innerHTML = `
+        <div class="picker-row debug-usb-picker-row">
+          <div class="pilot-picker debug-usb-picker" role="tablist" aria-label="Active timer connection">
+            ${chipsHtml}
+            <button
+              type="button"
+              class="pilot-chip debug-usb-add-chip"
+              data-action="go-network-timers"
+              title="Open Network page to connect LapRF 8-Way timers"
+            >
+              ${isUSB ? icons.plug(18) : icons.wifi(18)}
+              <span class="pilot-chip-name">${anyConnected ? "Manage timers" : "Connect timer"}</span>
+            </button>
+          </div>
+        </div>`;
+      return;
+    }
+
     if (this.isRotorHazardMode()) {
       const isUSB = this.isRotorHazardUSBMode();
       const snaps = this.getRhSnapshots();
@@ -5111,42 +5281,6 @@ export class DebugView extends Component {
           </div>
         </div>
         ${errHtml}`;
-      return;
-    }
-
-    if (this.isLapRFMode()) {
-      const snaps = this.store ? sharedLapRFLink.snapshots(this.store) : [];
-      const anyConnected = snaps.some((s) => s.connected);
-      const liveLedColor = getAppTheme() === "light" ? "#3b82f6" : "#d4ff3a";
-      const chipsHtml = snaps
-        .map((s, idx) => {
-          const chipColor = s.connected ? liveLedColor : "#64748b";
-          const meta = s.connected ? `${s.endpoint} · Online` : `${s.endpoint} · Offline`;
-          return `
-            <div class="pilot-chip debug-usb-chip ${idx === 0 ? "is-active" : ""}" style="--c:${chipColor}">
-              <span class="debug-usb-chip-select">
-                <span class="dot ${s.connected ? "is-live" : ""}"></span>
-                <span class="pilot-chip-name">${esc(s.label)}</span>
-                <span class="pilot-chip-time">${esc(meta)}</span>
-              </span>
-            </div>`;
-        })
-        .join("");
-      host.innerHTML = `
-        <div class="picker-row debug-usb-picker-row">
-          <div class="pilot-picker debug-usb-picker" role="tablist" aria-label="Active timer connection">
-            ${chipsHtml}
-            <button
-              type="button"
-              class="pilot-chip debug-usb-add-chip"
-              data-action="go-network-timers"
-              title="Open Network page to connect LapRF 8-Way timers"
-            >
-              ${icons.wifi(18)}
-              <span class="pilot-chip-name">${anyConnected ? "Manage timers" : "Connect timer"}</span>
-            </button>
-          </div>
-        </div>`;
       return;
     }
 
@@ -6231,27 +6365,34 @@ export class DebugView extends Component {
     const liveHeadSlot = this.el.querySelector<HTMLElement>('[data-slot="live-head"]');
     if (!liveHeadSlot) return;
     if (this.isRotorHazardMode()) {
+      const isLapRF = this.isLapRFMode();
+      const isScanCapable = this.isNode255SpectrumScanMode();
       const isUSB = this.isRotorHazardUSBMode();
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
-      const inScanMode = isUSB && this.scanLive;
+      const inScanMode = isScanCapable && this.scanLive;
       const streamDisabled = !on;
       const streamActive = on && !inScanMode && this.rhLiveOn;
       const streamLabel = streamActive ? "Pause" : "Stream";
+      const targetNoun = isLapRF ? "LapRF slot RSSI" : "node RSSI";
       const streamTitle = !on
-        ? "Connect a RotorHazard timer to stream live node RSSI"
+        ? `Connect a ${isLapRF ? "LapRF 8-Way" : "RotorHazard"} timer to stream live ${targetNoun}`
         : streamActive
-          ? "Streaming live node RSSI · click to pause"
+          ? `Streaming live ${targetNoun} · click to pause`
           : inScanMode
-            ? "Paused while Spectrum scan is streaming · click to pause Spectrum scan and stream node RSSI"
-            : "Paused · click to stream live node RSSI";
+            ? `Paused while Spectrum scan is streaming · click to pause Spectrum scan and stream ${targetNoun}`
+            : `Paused · click to stream live ${targetNoun}`;
       const ledClass = streamActive ? "is-up" : on && inScanMode ? "is-warn" : "";
-      const linkStreamDesc = isUSB ? "~10 Hz USB serial poll" : "~10 Hz Socket.IO heartbeat";
+      const linkStreamDesc = isLapRF
+        ? `~${this.activeSweepHz()} Hz ${this.hwMode() === "laprf_usb" ? "USB serial stream" : "Ethernet stream"}`
+        : isUSB
+          ? "~10 Hz USB serial poll"
+          : "~10 Hz Socket.IO heartbeat";
       this.slot("live-head").innerHTML = `
         <div class="debug-status-topbar">
           <span class="debug-led-status">
             <span class="status-dot ${ledClass}" data-live-led></span>
-            <span class="debug-head-note" data-live-note>${streamActive ? `Streaming · ${linkStreamDesc}` : inScanMode ? "Paused · Spectrum scan is streaming" : on ? "Paused · click Stream to monitor node RSSI" : "Offline · click Connect timer above"}</span>
+            <span class="debug-head-note" data-live-note>${streamActive ? `Streaming · ${linkStreamDesc}` : inScanMode ? "Paused · Spectrum scan is streaming" : on ? `Paused · click Stream to monitor ${targetNoun}` : "Offline · click Connect timer above"}</span>
           </span>
           <div class="debug-connect-actions">
             <button type="button" class="btn btn-sm ${streamActive ? "btn-armed" : "btn-unarmed"}" data-action="live" ${streamDisabled ? "disabled" : ""} title="${streamTitle}">
@@ -6260,10 +6401,6 @@ export class DebugView extends Component {
           </div>
         </div>`;
       this.updateLive();
-      return;
-    }
-    if (this.isLapRFMode()) {
-      this.slot("live-head").innerHTML = "";
       return;
     }
     const on = this.console.connected;
@@ -6310,9 +6447,13 @@ export class DebugView extends Component {
     const liveSlot = this.el.querySelector<HTMLElement>('[data-slot="live"]');
     if (!liveSlot) return;
     if (this.isRotorHazardMode()) {
+      const isLapRF = this.isLapRFMode();
+      const yb = this.signalYBounds();
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
       const nCount = this.rhNodeCount(snap);
+      const prefix = isLapRF ? "S" : "N";
+      const word = isLapRF ? "Slot" : "Node";
       const activeCount = Array.from(
         { length: nCount },
         (_, idx) => Boolean(this.signalEnabledCh[idx]) && (snap?.nodeFreqsMhz[idx] ?? 0) > 0
@@ -6328,30 +6469,29 @@ export class DebugView extends Component {
         const nodeLit = on && onCh && f > 0;
         const dotGlow = isLight ? "0 0 0 1px rgba(15, 23, 42, 0.2)" : `0 0 7px ${col}`;
         rowsHtml.push(`
-          <div class="debug-bar-row ${onCh && f > 0 ? "" : "is-muted"}" data-bar data-action="signal-ch" data-ch="${i}" role="button" tabindex="0" aria-pressed="${onCh}" title="Click to toggle Node ${i + 1}${f > 0 ? ` (${f} MHz)` : ""} monitoring on/off · double-click to solo">
-            <span class="debug-bar-label mono"><span class="debug-ch-inline" data-bar-dot style="${nodeLit ? `background:${col};box-shadow:${dotGlow}` : `background:transparent;box-shadow:inset 0 0 0 1.5px ${col}`}"></span><strong>N${i + 1}</strong> <span data-bar-freq>${esc(freqLabel)}</span></span>
+          <div class="debug-bar-row ${onCh && f > 0 ? "" : "is-muted"}" data-bar data-action="signal-ch" data-ch="${i}" role="button" tabindex="0" aria-pressed="${onCh}" title="Click to toggle ${word} ${i + 1}${f > 0 ? ` (${f} MHz)` : ""} monitoring on/off · double-click to solo">
+            <span class="debug-bar-label mono"><span class="debug-ch-inline" data-bar-dot style="${nodeLit ? `background:${col};box-shadow:${dotGlow}` : `background:transparent;box-shadow:inset 0 0 0 1.5px ${col}`}"></span><strong>${prefix}${i + 1}</strong> <span data-bar-freq>${esc(freqLabel)}</span></span>
             <div class="debug-bar-track">
               <span class="debug-bar-fill" style="width:0%"></span>
               <span class="debug-bar-peak" style="left:0%;display:none"></span>
             </div>
-            <span class="debug-bar-value mono">${!onCh ? "Off" : "— / 255"}</span>
-            <span class="debug-bar-hits mono" title="Hardware EnterAt / ExitAt RSSI thresholds and live gate crossing state">—</span>
+            <span class="debug-bar-value mono">${!onCh ? "Off" : isLapRF ? "—" : "— / 255"}</span>
+            <span class="debug-bar-hits mono" title="${isLapRF ? "Hardware slot crossing threshold and live gate crossing state" : "Hardware EnterAt / ExitAt RSSI thresholds and live gate crossing state"}">—</span>
           </div>`);
       }
+      const titleText = isLapRF
+        ? "Slot RSSI meter (8 RTC6715 receivers)"
+        : `Node RSSI meter (${nCount} ${this.isFPVGateFamilyMode() && nCount === 8 ? "ESP32-C5" : "RX5808"} receiver node${nCount === 1 ? "" : "s"})`;
       this.slot("live").innerHTML = `
         <div class="debug-subbar">
-          <span class="debug-chart-title">Node RSSI meter (${nCount} ${this.isFPVGateFamilyMode() && nCount === 8 ? "ESP32-C5" : "RX5808"} receiver node${nCount === 1 ? "" : "s"})</span>
+          <span class="debug-chart-title">${titleText}</span>
           <span class="note debug-live-ch-hint" data-live-ch-note><span class="mono">${activeCount}/${nCount}</span> active · click row to toggle · double-click to solo</span>
         </div>
         <div class="debug-bars">
           ${rowsHtml.join("")}
         </div>
-        <div class="debug-scale mono"><span>0 RSSI</span><span>255 RSSI</span></div>`;
+        <div class="debug-scale mono"><span>${yb.min} RSSI</span><span>${yb.max} RSSI</span></div>`;
       this.updateLive();
-      return;
-    }
-    if (this.isLapRFMode()) {
-      this.slot("live").innerHTML = `<p class="note">Slot telemetry for LapRF 8-Way pucks is displayed on the <a href="#/network">Network</a> page.</p>`;
       return;
     }
     const freqs = this.status?.freqs ?? RACEBAND;
@@ -6388,6 +6528,9 @@ export class DebugView extends Component {
 
   private updateLive(): void {
     if (this.isRotorHazardMode()) {
+      const isLapRF = this.isLapRFMode();
+      const isScanCapable = this.isNode255SpectrumScanMode();
+      const yb = this.signalYBounds();
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
       const nCount = this.rhNodeCount(snap);
@@ -6402,7 +6545,7 @@ export class DebugView extends Component {
         chNote.innerHTML = `<span class="mono">${activeCount}/${nCount}</span> active · click row to toggle · double-click to solo`;
       }
       if (led) {
-        const inScanMode = this.isRotorHazardUSBMode() && this.scanLive;
+        const inScanMode = isScanCapable && this.scanLive;
         const streaming = on && !inScanMode && this.rhLiveOn;
         led.classList.remove("is-emergency", "is-spoke");
         led.classList.toggle("is-warn", on && inScanMode);
@@ -6410,20 +6553,28 @@ export class DebugView extends Component {
       }
       if (note) {
         const isUSB = this.isRotorHazardUSBMode();
+        const linkSing = isLapRF
+          ? this.hwMode() === "laprf_usb"
+            ? "USB serial stream"
+            : "Ethernet stream"
+          : isUSB
+            ? "USB serial poll"
+            : "Socket.IO heartbeat";
         if (!on) {
           note.textContent = "Offline · click Connect timer above";
-        } else if (isUSB && this.scanLive) {
+        } else if (isScanCapable && this.scanLive) {
           note.textContent = "Paused · Spectrum scan is streaming";
         } else if (!this.rhLiveOn) {
-          note.textContent = "Paused · click Stream to monitor node RSSI";
+          note.textContent = `Paused · click Stream to monitor ${isLapRF ? "slot" : "node"} RSSI`;
         } else if (this.live) {
-          note.textContent = `Streaming · ~${this.activeSweepHz()} Hz ${isUSB ? "USB serial poll" : "Socket.IO heartbeat"} · ${snap?.heartbeatsRx ?? 0} frames`;
+          note.textContent = `Streaming · ~${this.activeSweepHz()} Hz ${linkSing} · ${snap?.heartbeatsRx ?? 0} frames`;
         } else {
-          note.textContent = isUSB ? "Streaming · waiting for USB poll…" : "Streaming · waiting for heartbeat…";
+          note.textContent = `Streaming · waiting for ${linkSing}…`;
         }
       }
       const now = performance.now();
-      const pct = (x: number) => Math.max(0, Math.min(100, (x / 255) * 100));
+      const span = Math.max(1, yb.max - yb.min);
+      const pct = (x: number) => Math.max(0, Math.min(100, ((x - yb.min) / span) * 100));
       const isLight = getAppTheme() === "light";
       this.el.querySelectorAll<HTMLElement>("[data-bar]").forEach((row, i) => {
         const onCh = Boolean(this.signalEnabledCh[i]);
@@ -6447,8 +6598,8 @@ export class DebugView extends Component {
         const peak = row.querySelector<HTMLElement>(".debug-bar-peak")!;
         const value = row.querySelector<HTMLElement>(".debug-bar-value")!;
         const hits = row.querySelector<HTMLElement>(".debug-bar-hits")!;
-        const enterAt = snap?.nodeEnterLevels[i] ?? 90;
-        const exitAt = snap?.nodeExitLevels[i] ?? 70;
+        const enterAt = Math.round(snap?.nodeEnterLevels[i] ?? (isLapRF ? 800 : 90));
+        const exitAt = Math.round(snap?.nodeExitLevels[i] ?? (isLapRF ? enterAt : 70));
         const crossing = Boolean(snap?.crossingFlag[i]);
 
         if (!on || !onCh || f <= 0) {
@@ -6458,14 +6609,14 @@ export class DebugView extends Component {
           this.barPeakAt[i] = 0;
           fill.style.width = "0%";
           peak.style.display = "none";
-          value.textContent = !onCh ? "Off" : "— / 255";
-          hits.textContent = f > 0 ? `E:${enterAt}/X:${exitAt}` : "—";
+          value.textContent = !onCh ? "Off" : isLapRF ? "—" : "— / 255";
+          hits.textContent = f > 0 ? (isLapRF ? `Thr:${enterAt}` : `E:${enterAt}/X:${exitAt}`) : "—";
           hits.classList.remove("is-active");
           return;
         }
 
-        const rawRssi = this.rhLiveOn && this.live ? (this.live.dbm[i] ?? -128) : (snap?.slotRssi[i] ?? 0);
-        const sampleRssi = rawRssi > -127 ? Math.max(0, Math.min(255, Math.round(rawRssi))) : 0;
+        const rawRssi = this.rhLiveOn && this.live ? (this.live.dbm[i] ?? -128) : (snap?.slotRssi[i] ?? yb.min);
+        const sampleRssi = rawRssi > -127 ? Math.max(yb.min, Math.min(yb.max, Math.round(rawRssi))) : yb.min;
         const rising = sampleRssi >= this.barFillVal[i];
         if (this.barFillVal[i] <= -127 || rising || now - this.barFillAt[i] >= 160) {
           this.barFillVal[i] = sampleRssi;
@@ -6477,14 +6628,14 @@ export class DebugView extends Component {
           this.barPeakVal[i] = sampleRssi;
           this.barPeakAt[i] = now;
         }
-        const shownFill = Math.max(0, this.barFillVal[i]);
-        const heldPk = Math.max(0, this.barPeakVal[i]);
+        const shownFill = Math.max(yb.min, this.barFillVal[i]);
+        const heldPk = Math.max(yb.min, this.barPeakVal[i]);
         fill.style.width = `${pct(shownFill)}%`;
         peak.style.display = "";
         peak.style.left = `${pct(heldPk)}%`;
-        value.textContent = `${shownFill} / 255`;
+        value.textContent = isLapRF ? `${shownFill}` : `${shownFill} / 255`;
         const isTrig = crossing || shownFill >= enterAt;
-        hits.textContent = isTrig ? "CROSSING" : `E:${enterAt}/X:${exitAt}`;
+        hits.textContent = isTrig ? "CROSSING" : isLapRF ? `Thr:${enterAt}` : `E:${enterAt}/X:${exitAt}`;
         hits.classList.remove("is-active");
       });
       return;
@@ -6642,10 +6793,13 @@ export class DebugView extends Component {
           : `${Math.round(this.signalWindowSec)}s`;
 
     if (this.isRotorHazardMode()) {
+      const isLapRF = this.isLapRFMode();
+      const isScanCapable = this.isNode255SpectrumScanMode();
       const isUSB = this.isRotorHazardUSBMode();
+      const yb = this.signalYBounds();
       const snap = this.activeRhSnapshot();
       const on = Boolean(snap?.connected);
-      const inScanMode = isUSB && this.scanLive;
+      const inScanMode = isScanCapable && this.scanLive;
       const streamRunning = on && !inScanMode && this.rhLiveOn;
       const nCount = this.rhNodeCount(snap);
       const hasPts = this.signalRing.points.length > 0;
@@ -6653,28 +6807,43 @@ export class DebugView extends Component {
       const isLive = this.signalEndN === null;
       const liveFollowOn = isLive && streamRunning;
       const liveDisabled = !on && !hasPts;
-      const isYZoomed = Math.round(this.signalYMin) !== 0 || Math.round(this.signalYMax) !== 255;
-      const isFloorY = !this.signalAutoY && Math.round(this.signalYMin) === 0 && Math.round(this.signalYMax) === 130;
+      const isYZoomed = Math.round(this.signalYMin) !== yb.min || Math.round(this.signalYMax) !== yb.max;
+      const isFloorY = !this.signalAutoY && Math.round(this.signalYMin) === yb.floorPresetMin && Math.round(this.signalYMax) === yb.floorPresetMax;
       const ySigShort = isFloorY ? "Base" : !isYZoomed ? "Full" : `${Math.round(this.signalYMax - this.signalYMin)}`;
       const liveLabel = liveFollowOn ? "Pause" : "Stream";
-      const linkDesc = isUSB ? "USB serial polls" : "Socket.IO heartbeats";
-      const linkSing = isUSB ? "USB serial poll" : "Socket.IO heartbeat";
+      const sweepHz = this.activeSweepHz();
+      const linkDesc = isLapRF
+        ? this.hwMode() === "laprf_usb"
+          ? "USB serial packets"
+          : "Ethernet packets"
+        : isUSB
+          ? "USB serial polls"
+          : "Socket.IO heartbeats";
+      const linkSing = isLapRF
+        ? this.hwMode() === "laprf_usb"
+          ? "USB serial stream"
+          : "Ethernet stream"
+        : isUSB
+          ? "USB serial poll"
+          : "Socket.IO heartbeat";
+      const prefix = isLapRF ? "S" : "N";
+      const word = isLapRF ? "Slot" : "Node";
       const liveTitle = !on
-        ? "Connect a RotorHazard timer to stream node RSSI"
+        ? `Connect a ${isLapRF ? "LapRF 8-Way" : "RotorHazard"} timer to stream ${word.toLowerCase()} RSSI`
         : liveFollowOn
-          ? `Streaming ~10 Hz ${linkDesc} · click to pause, or drag the chart to scroll back`
+          ? `Streaming ~${sweepHz} Hz ${linkDesc} · click to pause, or drag the chart to scroll back`
           : inScanMode
-            ? "Paused while Spectrum scan is streaming · click to pause Spectrum scan and stream node RSSI"
-            : "Paused · click to stream live node RSSI";
+            ? `Paused while Spectrum scan is streaming · click to pause Spectrum scan and stream ${word.toLowerCase()} RSSI`
+            : `Paused · click to stream live ${word.toLowerCase()} RSSI`;
       const sigLedClass = liveFollowOn ? "is-up" : (streamRunning && !isLive) || (on && inScanMode) ? "is-warn" : "";
       const sigStatusText = liveFollowOn
-        ? `Streaming · ~10 Hz ${linkSing} · ${snap?.heartbeatsRx ?? 0} frames`
+        ? `Streaming · ~${sweepHz} Hz ${linkSing} · ${snap?.heartbeatsRx ?? 0} frames`
         : streamRunning && !isLive
           ? "Paused · scrolled back"
           : inScanMode
             ? "Paused · scan active"
             : on
-              ? "Paused · click Stream to record node RSSI"
+              ? `Paused · click Stream to record ${word.toLowerCase()} RSSI`
               : "Offline · click Connect timer above";
 
       const legendButtons: string[] = [];
@@ -6686,9 +6855,9 @@ export class DebugView extends Component {
         const nodeLit = on && chOn && f > 0;
         const col = channelColor(i);
         legendButtons.push(
-          `<button type="button" class="chart-legend-item mono ${nodeLit ? "" : "is-hidden"}" data-action="signal-ch" data-ch="${i}" aria-pressed="${chOn}" title="${chOn ? `Click to hide Node ${i + 1}${lbl ? ` (${lbl})` : ""} · double-click to solo` : `Click to show Node ${i + 1}${lbl ? ` (${lbl})` : ""} · double-click to solo`}">
+          `<button type="button" class="chart-legend-item mono ${nodeLit ? "" : "is-hidden"}" data-action="signal-ch" data-ch="${i}" aria-pressed="${chOn}" title="${chOn ? `Click to hide ${word} ${i + 1}${lbl ? ` (${lbl})` : ""} · double-click to solo` : `Click to show ${word} ${i + 1}${lbl ? ` (${lbl})` : ""} · double-click to solo`}">
             <i style="--c:${col}"></i>
-            <span><strong>N${i + 1}</strong>${lbl ? ` ${esc(lbl)}` : ""}</span>
+            <span><strong>${prefix}${i + 1}</strong>${lbl ? ` ${esc(lbl)}` : ""}</span>
           </button>`
         );
       }
@@ -6708,24 +6877,24 @@ export class DebugView extends Component {
         </div>`;
       this.slot("signal-controls").innerHTML = `
         <div class="debug-subbar">
-          <span class="debug-chart-title">Signal over time (0–255 RSSI × time)</span>
+          <span class="debug-chart-title">Signal over time (${yb.min}–${yb.max} RSSI × time)</span>
           <div class="debug-connect-actions">
             <div class="debug-overlay-checks" role="group" aria-label="Chart overlays">
-              <label class="check" title="Show per-node baseline noise floor (dotted)">
+              <label class="check" title="Show per-${word.toLowerCase()} baseline noise floor (dotted)">
                 <input type="checkbox" data-check="signal-floor" ${this.signalShowFloor ? "checked" : ""}/>
                 <span>Baseline floor</span>
               </label>
-              <label class="check" title="Show hardware EnterAt / ExitAt RSSI thresholds">
+              <label class="check" title="Show hardware ${isLapRF ? "slot crossing thresholds" : "EnterAt / ExitAt RSSI thresholds"}">
                 <input type="checkbox" data-check="signal-thr" ${this.signalShowThresholds ? "checked" : ""}/>
-                <span>Enter / Exit thresholds</span>
+                <span>${isLapRF ? "Slot thresholds" : "Enter / Exit thresholds"}</span>
               </label>
             </div>
           </div>
         </div>`;
       this.slot("signal-legend").innerHTML = `
-        <div class="chart-legend debug-signal-legend" role="group" aria-label="Node trace legend">
+        <div class="chart-legend debug-signal-legend" role="group" aria-label="${word} trace legend">
           ${legendButtons.join("")}
-          <button type="button" class="chart-legend-item debug-legend-all" data-action="signal-ch-all" title="${allOn ? `Hide all ${nCount} node traces` : `Show all ${nCount} node traces`}">
+          <button type="button" class="chart-legend-item debug-legend-all" data-action="signal-ch-all" title="${allOn ? `Hide all ${nCount} ${word.toLowerCase()} traces` : `Show all ${nCount} ${word.toLowerCase()} traces`}">
             <span>${allOn ? "Hide all" : "Show all"}</span>
           </button>
         </div>
@@ -6757,7 +6926,7 @@ export class DebugView extends Component {
               }
             </div>
             <div class="debug-axis-pill ${this.signalAutoY ? "is-armed" : "is-unarmed"}" data-axis-pill>
-              <button type="button" class="debug-axis-pill-main" data-action="${this.signalAutoY ? "toggle-axis-menu" : "signal-reset-y"}" data-menu="signal-y" title="${this.signalAutoY ? "Auto Y-axis scaling is ON (fits visible node RSSI traces automatically). Click to choose a scale preset." : "Click to reset Y-axis range to Auto Y"}">
+              <button type="button" class="debug-axis-pill-main" data-action="${this.signalAutoY ? "toggle-axis-menu" : "signal-reset-y"}" data-menu="signal-y" title="${this.signalAutoY ? `Auto Y-axis scaling is ON (fits visible ${word.toLowerCase()} RSSI traces automatically). Click to choose a scale preset.` : "Click to reset Y-axis range to Auto Y"}">
                 ${icons.target(13)}<span>${this.signalAutoY ? "Auto Y" : `<span class="debug-hint-desktop">Y: ${Math.round(this.signalYMin)}…${Math.round(this.signalYMax)} RSSI</span><span class="debug-hint-mobile">Y: ${ySigShort}</span>`}</span>
               </button>
               <button type="button" class="debug-axis-pill-arrow" data-action="toggle-axis-menu" data-menu="signal-y" aria-expanded="${this.openAxisMenu === "signal-y"}" title="Choose Y-axis RSSI scale">
@@ -6771,10 +6940,10 @@ export class DebugView extends Component {
                       </button>
                       <div class="debug-axis-menu-sep"></div>
                       <button type="button" class="debug-axis-menu-item ${isFloorY ? "is-active" : ""}" data-action="signal-zoom-floor" role="menuitem">
-                        <span>Baseline &amp; thresholds</span><span class="note">0…130 RSSI</span>
+                        <span>Baseline &amp; thresholds</span><span class="note">${yb.floorPresetMin}…${yb.floorPresetMax} RSSI</span>
                       </button>
                       <button type="button" class="debug-axis-menu-item ${!this.signalAutoY && !isYZoomed ? "is-active" : ""}" data-action="signal-full-y" role="menuitem">
-                        <span>Full scale</span><span class="note">0…255 RSSI</span>
+                        <span>Full scale</span><span class="note">${yb.min}…${yb.max} RSSI</span>
                       </button>
                     </div>`
                   : ""
@@ -6949,6 +7118,9 @@ export class DebugView extends Component {
 
   private recordRhFindingFromSample(snap: RHClientDiagSnapshot, s: LiveSample): void {
     const now = Date.now();
+    const isLapRF = this.isLapRFMode();
+    const prefix = isLapRF ? "S" : "N";
+    const spikeDelta = isLapRF ? 160 : 15;
     const nCount = this.rhNodeCount(snap);
     for (let i = 0; i < nCount; i++) {
       const f = snap.nodeFreqsMhz[i] ?? 0;
@@ -6956,21 +7128,24 @@ export class DebugView extends Component {
       const v = s.dbm[i] ?? -128;
       if (v <= -127) continue;
       const col = channelColor(i);
-      const enterThr = snap.nodeEnterLevels[i] ?? 90;
-      const exitThr = snap.nodeExitLevels[i] ?? 70;
+      const enterThr = Math.round(snap.nodeEnterLevels[i] ?? (isLapRF ? 800 : 90));
+      const exitThr = Math.round(snap.nodeExitLevels[i] ?? (isLapRF ? enterThr : 70));
       const floor = s.floor?.[i] !== undefined && s.floor[i] > -127 ? s.floor[i] : v;
       const crossing = Boolean(snap.crossingFlag[i]) || v >= enterThr;
-      const sourceLabel = `N${i + 1} · ${formatHardwareFreq(f)}`;
+      const sourceLabel = `${prefix}${i + 1} · ${formatHardwareFreq(f)}`;
 
       if (crossing) {
         const key = `rh-trig:${i}`;
         const existing = this.signalFindings.find((e) => e.key === key && now - e.lastMs <= 4000);
+        const thrDesc = isLapRF
+          ? `Threshold ${enterThr} (+${ (existing ? Math.max(existing.maxDbm, v) : v) - enterThr } RSSI)`
+          : `EnterAt ${enterThr} (+${ (existing ? Math.max(existing.maxDbm, v) : v) - enterThr } RSSI; ExitAt ${exitThr})`;
         if (existing) {
           existing.lastMs = now;
           existing.maxDbm = Math.max(existing.maxDbm, v);
           existing.count++;
           const durSec = (existing.lastMs - existing.firstMs) / 1000;
-          existing.detail = `Peak ${existing.maxDbm} RSSI crossed N${i + 1} EnterAt ${enterThr} (+${existing.maxDbm - enterThr} RSSI; ExitAt ${exitThr}) · ${existing.count} samples${durSec >= 0.2 ? ` over ${durSec.toFixed(1)} s` : ""}`;
+          existing.detail = `Peak ${existing.maxDbm} RSSI crossed ${prefix}${i + 1} ${thrDesc} · ${existing.count} samples${durSec >= 0.2 ? ` over ${durSec.toFixed(1)} s` : ""}`;
         } else {
           this.signalFindings.unshift({
             id: ++this.signalFindingSeq,
@@ -6986,18 +7161,19 @@ export class DebugView extends Component {
             freqMHz: f,
             maxDbm: v,
             count: 1,
-            detail: `Peak ${v} RSSI crossed N${i + 1} EnterAt ${enterThr} (+${v - enterThr} RSSI; ExitAt ${exitThr})`,
+            detail: `Peak ${v} RSSI crossed ${prefix}${i + 1} ${thrDesc}`,
           });
         }
-      } else if (v >= floor + 15) {
+      } else if (v >= floor + spikeDelta) {
         const key = `rh-burst:${i}`;
         const existing = this.signalFindings.find((e) => e.key === key && now - e.lastMs <= 4000);
+        const thrLabel = isLapRF ? `Threshold ${enterThr}` : `EnterAt ${enterThr}`;
         if (existing) {
           existing.lastMs = now;
           existing.maxDbm = Math.max(existing.maxDbm, v);
           existing.count++;
           const durSec = (existing.lastMs - existing.firstMs) / 1000;
-          existing.detail = `Spike to ${existing.maxDbm} RSSI (+${existing.maxDbm - floor} above ${floor} RSSI baseline, ${enterThr - existing.maxDbm} below EnterAt ${enterThr}) · ${existing.count} samples${durSec >= 0.2 ? ` over ${durSec.toFixed(1)} s` : ""}`;
+          existing.detail = `Spike to ${existing.maxDbm} RSSI (+${existing.maxDbm - floor} above ${floor} RSSI baseline, ${enterThr - existing.maxDbm} below ${thrLabel}) · ${existing.count} samples${durSec >= 0.2 ? ` over ${durSec.toFixed(1)} s` : ""}`;
         } else {
           this.signalFindings.unshift({
             id: ++this.signalFindingSeq,
@@ -7142,14 +7318,15 @@ export class DebugView extends Component {
 
   private recordScanFindingFromPass(s: ScanResult): void {
     const now = Date.now();
-    const isRssiScale = this.isRotorHazardUSBMode();
+    const isLapRF = this.isLapRFMode();
+    const isRssiScale = this.isNode255SpectrumScanMode();
     const unit = isRssiScale ? "RSSI" : "dBm";
     const diffUnit = isRssiScale ? "RSSI" : "dB";
-    const minProm = isRssiScale ? 18 : 6;
-    const strongThr = isRssiScale ? 120 : -65;
+    const minProm = isLapRF ? 180 : isRssiScale ? 18 : 6;
+    const strongThr = isLapRF ? 1600 : isRssiScale ? 120 : -65;
     const peaks = this.spectrumAcc.topPeaks(5, minProm);
     const sorted = [...s.dbm].sort((a, b) => a - b);
-    const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : isRssiScale ? 24 : -95;
+    const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : isLapRF ? 880 : isRssiScale ? 24 : -95;
     const scanStop = s.start + s.step * Math.max(0, s.dbm.length - 1);
 
     if (peaks.length > 0) {
@@ -7362,17 +7539,21 @@ export class DebugView extends Component {
   private renderNoiseTable(): void {
     const slotEl = this.slot("noise-table");
     if (this.isRotorHazardMode()) {
+      const isLapRF = this.isLapRFMode();
+      const prefix = isLapRF ? "S" : "N";
       const snap = this.activeRhSnapshot();
       const nCount = this.rhNodeCount(snap);
       const rhFreqs = new Array<number>(8).fill(0).map((_, i) => snap?.nodeFreqsMhz[i] ?? 0);
-      const perNodeEnter = new Array<number>(8).fill(90).map((_, i) => snap?.nodeEnterLevels[i] ?? 90);
-      const perNodeExit = new Array<number>(8).fill(70).map((_, i) => snap?.nodeExitLevels[i] ?? 70);
-      const nodeLabels = new Array<string>(8).fill("").map((_, i) => `N${i + 1}`);
+      const defEnter = isLapRF ? 800 : 90;
+      const defExit = isLapRF ? 800 : 70;
+      const perNodeEnter = new Array<number>(8).fill(defEnter).map((_, i) => Math.round(snap?.nodeEnterLevels[i] ?? defEnter));
+      const perNodeExit = new Array<number>(8).fill(defExit).map((_, i) => Math.round(snap?.nodeExitLevels[i] ?? defExit));
+      const nodeLabels = new Array<string>(8).fill("").map((_, i) => `${prefix}${i + 1}`);
       const summary = this.signalRing.computeStats(
         this.signalWindowSec,
         rhFreqs,
         [],
-        10,
+        this.activeSweepHz(),
         this.signalEndN,
         this.signalEndN !== null ? this.signalRefN : null,
         {
@@ -7386,20 +7567,21 @@ export class DebugView extends Component {
 
       let findingsHost = slotEl.querySelector<HTMLElement>("[data-signal-findings-host]");
       let noiseTbody = slotEl.querySelector<HTMLTableSectionElement>("[data-noise-tbody]");
-      if (!findingsHost || !noiseTbody || slotEl.dataset.noiseMode !== "rh") {
-        slotEl.dataset.noiseMode = "rh";
+      const wantNoiseMode = isLapRF ? "laprf" : "rh";
+      if (!findingsHost || !noiseTbody || slotEl.dataset.noiseMode !== wantNoiseMode) {
+        slotEl.dataset.noiseMode = wantNoiseMode;
         slotEl.innerHTML = `
           <div class="debug-findings" data-signal-findings-host role="region" aria-label="Signal findings log"></div>
           <div class="debug-subbox debug-noise-box">
             <div class="debug-subbar">
-              <span class="debug-chart-title">Node noise &amp; threshold statistics</span>
+              <span class="debug-chart-title">${isLapRF ? "Slot" : "Node"} noise &amp; threshold statistics</span>
             </div>
             <div class="debug-table-scroll table-scroll">
               <table class="debug-runs debug-noise-table">
                 <thead>
                   <tr>
-                    <th>Node / Freq</th>
-                    <th>Enter / Exit</th>
+                    <th>${isLapRF ? "Slot" : "Node"} / Freq</th>
+                    <th>${isLapRF ? "Threshold" : "Enter / Exit"}</th>
                     <th>Mean</th>
                     <th>Spread (SD)</th>
                     <th>Max</th>
@@ -7419,12 +7601,15 @@ export class DebugView extends Component {
         findingsHost,
         this.signalFindings,
         "clear-signal-findings",
-        "Waiting for ~10 Hz Socket.IO heartbeat samples. Node threshold crossings and RF spikes will be logged here with timestamps.",
+        isLapRF
+          ? `Waiting for ~${this.activeSweepHz()} Hz LapRF STATUS samples. Slot threshold crossings and RF spikes will be logged here with timestamps.`
+          : "Waiting for ~10 Hz Socket.IO heartbeat samples. Node threshold crossings and RF spikes will be logged here with timestamps.",
         anyChDisabled ? (e) => e.channelIndex !== undefined && Boolean(this.signalEnabledCh[e.channelIndex]) : undefined
       );
 
       const on = Boolean(snap?.connected);
       const isLight = getAppTheme() === "light";
+      const sdWarnThr = isLapRF ? 45 : 8;
       noiseTbody.innerHTML = summary.rows
         .slice(0, nCount)
         .map((r) => {
@@ -7441,11 +7626,12 @@ export class DebugView extends Component {
           const hasMax = f > 0 && r.max !== null;
           const hasFloor = f > 0 && r.floor !== null;
           const hasSamples = f > 0 && r.samples > 0;
+          const thrStr = isLapRF ? `${r.enterThreshold} RSSI` : `${r.enterThreshold} / ${r.exitThreshold ?? 70} RSSI`;
           return `<tr class="${chOn ? "" : "is-muted"}">
-            <td class="mono"><span class="debug-ch-inline" style="${nodeLit ? `background:${col};box-shadow:${dotGlow}` : `background:transparent;box-shadow:inset 0 0 0 1.5px ${col};opacity:0.55`}"></span>${f > 0 ? `<strong>N${r.index + 1}</strong> · ${esc(freqStr)}` : `<span class="note">N${r.index + 1}</span>`}</td>
-            <td class="mono note">${f > 0 ? `${r.enterThreshold} / ${r.exitThreshold ?? 70} RSSI` : "—"}</td>
+            <td class="mono"><span class="debug-ch-inline" style="${nodeLit ? `background:${col};box-shadow:${dotGlow}` : `background:transparent;box-shadow:inset 0 0 0 1.5px ${col};opacity:0.55`}"></span>${f > 0 ? `<strong>${prefix}${r.index + 1}</strong> · ${esc(freqStr)}` : `<span class="note">${prefix}${r.index + 1}</span>`}</td>
+            <td class="mono note">${f > 0 ? thrStr : "—"}</td>
             <td class="mono ${hasMean ? "" : "note"}">${hasMean ? `${r.mean!.toFixed(1)} RSSI` : "—"}</td>
-            <td class="mono ${hasSd ? (r.sd! > 8 ? "debug-tone-warn" : "") : "note"}">${hasSd ? `${r.sd!.toFixed(1)}` : "—"}</td>
+            <td class="mono ${hasSd ? (r.sd! > sdWarnThr ? "debug-tone-warn" : "") : "note"}">${hasSd ? `${r.sd!.toFixed(1)}` : "—"}</td>
             <td class="mono ${hasMax ? "" : "note"}">${hasMax ? `${r.max} RSSI` : "—"}</td>
             <td class="mono ${hasFloor ? "" : "note"}">${hasFloor ? `${r.floor} RSSI` : "—"}</td>
             <td class="mono ${hasSamples && trigRisk ? "debug-tone-warn" : "note"}">${hasSamples ? `${r.pctWouldTrigger.toFixed(1)}% (${r.wouldTriggerPerSec.toFixed(1)}/s)` : "—"}</td>
@@ -7530,6 +7716,7 @@ export class DebugView extends Component {
 
   private renderScan(): void {
     if (!this.hasSpectrumScanSupport()) return;
+    const isLapRF = this.isLapRFMode();
     const isRHUSB = this.isNode255SpectrumScanMode();
     const sb = this.scanYBounds();
     const rhSnap = isRHUSB ? this.activeRhSnapshot() : null;
@@ -7541,8 +7728,21 @@ export class DebugView extends Component {
     const effStop = Math.min(maxStop, this.scanStopMHz);
     const isFull5 = this.scanStartMHz === 5180 && (this.scanStopMHz === 5945 || this.scanStopMHz === 5917) && this.scanStepMHz === 5;
     const isFast15 = this.scanStartMHz === 5180 && (this.scanStopMHz === 5945 || this.scanStopMHz === 5917) && this.scanStepMHz === 15;
+    const isWide10 = this.scanStartMHz === 5180 && (this.scanStopMHz === 5945 || this.scanStopMHz === 5917) && this.scanStepMHz === 10;
     const isRb5 = (this.scanStartMHz === 5630 || this.scanStartMHz === 5650) && (this.scanStopMHz === 5945 || this.scanStopMHz === 5925 || this.scanStopMHz === 5917) && this.scanStepMHz === 5;
-    const bandLabel = isFast15 ? "Fast · 9 Hz" : isRb5 ? "Race · 8 Hz" : "Full · 3 Hz";
+    const isRb10 = (this.scanStartMHz === 5630 || this.scanStartMHz === 5650) && (this.scanStopMHz === 5945 || this.scanStopMHz === 5925 || this.scanStopMHz === 5917) && this.scanStepMHz === 10;
+    const isDefaultPreset = isLapRF ? isRb5 : isFull5;
+    const bandLabel = isLapRF
+      ? isRb10
+        ? "Fast · 6 Hz"
+        : isWide10
+          ? "Wide · 2 Hz"
+          : "5.8G · 3 Hz"
+      : isFast15
+        ? "Fast · 9 Hz"
+        : isRb5
+          ? "Race · 8 Hz"
+          : "Full · 3 Hz";
     const isFreqZoomed = this.scanZoomStartMHz !== null && this.scanZoomStopMHz !== null;
     const isScanYZoomed = Math.round(this.scanYMin) !== sb.min || Math.round(this.scanYMax) !== sb.max;
     const isScanFullY = !this.scanAutoY && !isScanYZoomed;
@@ -7588,7 +7788,7 @@ export class DebugView extends Component {
       </div>
       <div class="debug-subbox">
         <div class="debug-subbar">
-          <span class="debug-chart-title">Spectrum scan (${sb.rssiScale ? "0-255 RSSI" : "dBm"} × frequency)</span>
+          <span class="debug-chart-title">Spectrum scan (${sb.rssiScale ? `${sb.min}-${sb.max} RSSI` : "dBm"} × frequency)</span>
           <div class="debug-connect-actions">
             <div class="debug-overlay-checks" role="group" aria-label="Spectrum overlays">
               <label class="check" title="Show max-hold envelope">
@@ -7664,8 +7864,8 @@ export class DebugView extends Component {
                   : ""
               }
             </div>
-            <div class="debug-axis-pill ${isFull5 ? "is-armed" : "is-unarmed"}" data-axis-pill>
-              <button type="button" class="debug-axis-pill-main" data-action="${isFull5 ? "toggle-axis-menu" : "scan-preset"}" data-menu="scan-band" data-start="5180" data-stop="${maxStop}" data-step="5" title="${isFull5 ? `Band sweep preset (${this.scanStartMHz}-${effStop} MHz, ${this.scanStepMHz} MHz step) · click to choose a band sweep preset` : `Click to reset band sweep to Full · 3 Hz (5180-${maxStop} MHz, 5 MHz step)`}">
+            <div class="debug-axis-pill ${isDefaultPreset ? "is-armed" : "is-unarmed"}" data-axis-pill>
+              <button type="button" class="debug-axis-pill-main" data-action="${isDefaultPreset ? "toggle-axis-menu" : "scan-preset"}" data-menu="scan-band" data-start="${isLapRF ? 5630 : 5180}" data-stop="${maxStop}" data-step="5" title="${isDefaultPreset ? `Band sweep preset (${this.scanStartMHz}-${effStop} MHz, ${this.scanStepMHz} MHz step) · click to choose a band sweep preset` : isLapRF ? `Click to reset band sweep to 5.8G · 3 Hz (5630-${maxStop} MHz, 5 MHz step)` : `Click to reset band sweep to Full · 3 Hz (5180-${maxStop} MHz, 5 MHz step)`}">
                 ${icons.sliders(13)}<span>${bandLabel}</span>
               </button>
               <button type="button" class="debug-axis-pill-arrow" data-action="toggle-axis-menu" data-menu="scan-band" aria-expanded="${this.openAxisMenu === "scan-band"}" title="Choose band sweep preset">
@@ -7673,17 +7873,29 @@ export class DebugView extends Component {
               </button>
               ${
                 this.openAxisMenu === "scan-band"
-                  ? `<div class="debug-axis-menu" role="menu" aria-label="Band sweep range and speed">
-                      <button type="button" class="debug-axis-menu-item ${isFull5 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="5" role="menuitem" title="Full 5.18-${(maxStop / 1000).toFixed(2)} GHz band at 5 MHz step">
-                        <span>Full · 3 Hz</span><span class="note">5180-${maxStop} · 5 MHz</span>
-                      </button>
-                      <button type="button" class="debug-axis-menu-item ${isFast15 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="15" role="menuitem" title="Full 5.18-${(maxStop / 1000).toFixed(2)} GHz band at 15 MHz step">
-                        <span>Fast · 9 Hz</span><span class="note">5180-${maxStop} · 15 MHz</span>
-                      </button>
-                      <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="Raceband R1-R8 + Wi-Fi UNII-3 at 5 MHz step">
-                        <span>Race · 8 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>
-                      </button>
-                    </div>`
+                  ? isLapRF
+                    ? `<div class="debug-axis-menu" role="menu" aria-label="Band sweep range and speed">
+                        <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="All 5.8 GHz FPV bands + Wi-Fi UNII-3 across 8 receivers at 5 MHz step">
+                          <span>5.8G · 3 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>
+                        </button>
+                        <button type="button" class="debug-axis-menu-item ${isRb10 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="10" role="menuitem" title="Fast 5.8 GHz FPV sweep across 8 receivers at 10 MHz step">
+                          <span>Fast · 6 Hz</span><span class="note">5630-${maxStop} · 10 MHz</span>
+                        </button>
+                        <button type="button" class="debug-axis-menu-item ${isWide10 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="10" role="menuitem" title="Best-effort full 5.18-5.945 GHz sweep at 10 MHz step">
+                          <span>Wide · 2 Hz</span><span class="note">5180-${maxStop} · 10 MHz</span>
+                        </button>
+                      </div>`
+                    : `<div class="debug-axis-menu" role="menu" aria-label="Band sweep range and speed">
+                        <button type="button" class="debug-axis-menu-item ${isFull5 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="5" role="menuitem" title="Full 5.18-${(maxStop / 1000).toFixed(2)} GHz band at 5 MHz step">
+                          <span>Full · 3 Hz</span><span class="note">5180-${maxStop} · 5 MHz</span>
+                        </button>
+                        <button type="button" class="debug-axis-menu-item ${isFast15 ? "is-active" : ""}" data-action="scan-preset" data-start="5180" data-stop="${maxStop}" data-step="15" role="menuitem" title="Full 5.18-${(maxStop / 1000).toFixed(2)} GHz band at 15 MHz step">
+                          <span>Fast · 9 Hz</span><span class="note">5180-${maxStop} · 15 MHz</span>
+                        </button>
+                        <button type="button" class="debug-axis-menu-item ${isRb5 ? "is-active" : ""}" data-action="scan-preset" data-start="5630" data-stop="${maxStop}" data-step="5" role="menuitem" title="Raceband R1-R8 + Wi-Fi UNII-3 at 5 MHz step">
+                          <span>Race · 8 Hz</span><span class="note">5630-${maxStop} · 5 MHz</span>
+                        </button>
+                      </div>`
                   : ""
               }
             </div>
@@ -7836,9 +8048,11 @@ export class DebugView extends Component {
       const z0 = this.scanZoomStartMHz;
       const z1 = this.scanZoomStopMHz;
       const isZoomed = z0 !== null && z1 !== null;
-      const emptyHint = isRHUSB
-        ? "Run Scan once or click Stream. Detected RF peaks (≥ 18 RSSI above band median) and 5 GHz Wi-Fi activity will be logged here with timestamps."
-        : "Run Scan once or click Stream. Detected RF peaks (≥ 6 dB above band median) and 5 GHz Wi-Fi activity will be logged here with timestamps.";
+      const emptyHint = this.isLapRFMode()
+        ? "Run Scan once or click Stream. Detected RF peaks (≥ 180 RSSI above band median) and 5 GHz Wi-Fi activity will be logged here with timestamps."
+        : isRHUSB
+          ? "Run Scan once or click Stream. Detected RF peaks (≥ 18 RSSI above band median) and 5 GHz Wi-Fi activity will be logged here with timestamps."
+          : "Run Scan once or click Stream. Detected RF peaks (≥ 6 dB above band median) and 5 GHz Wi-Fi activity will be logged here with timestamps.";
       this.syncFindingsLogDom(
         el,
         this.scanFindings,

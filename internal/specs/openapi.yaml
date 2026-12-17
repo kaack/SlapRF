@@ -89,7 +89,7 @@ tags:
     description: |
       External ImmersionRC LapRF 8-Way hardware connections over Ethernet LAN or USB CDC serial (`/v1/laprf/*`).
       - **Network & USB Discovery (`network/devices`, `usb/ports`)**: Probe the local subnet on TCP `:5403` for `LapRF 8-Way (Network)` units or list `115200` baud USB CDC ports for `LapRF 8-Way (USB)` units.
-      - **Connections & Slot Sync (`connections`, `:sync`)**: Open or close Ethernet/USB LapRF sessions and push active pilot `5.8 GHz` frequencies and slot thresholds.
+      - **Connections, Scans & Slot Sync (`connections`, `:scan`, `:sync`)**: Open or close Ethernet/USB LapRF sessions, sweep `5180`-`5945 MHz` across the 8 parallel receivers, and push active pilot `5.8 GHz` frequencies and slot thresholds.
 
   - name: RotorHazard Hardware
     description: |
@@ -6611,6 +6611,43 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "laprf connection not found"
+
+  "/v1/laprf/connections/{timerId}:scan":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [LapRF 8-Way Hardware]
+      summary: Trigger an 8-receiver parallel spectrum scan (`once`, `live`, or `stop`) on a LapRF 8-Way timer
+      operationId: scanLapRFConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [once, live, stop]
+                start:
+                  type: integer
+                stop:
+                  type: integer
+                step:
+                  type: integer
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
 
   "/v1/laprf:sync":
     post:
