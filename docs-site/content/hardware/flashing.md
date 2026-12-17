@@ -11,27 +11,27 @@ Flash Hub and Spoke firmware onto your gate timer boards right from this page ov
 ## Browser Flasher
 
 {{< board-only id="xiao_c5" >}}
-Plug your Seeed Studio XIAO ESP32-C5 into a USB-C data port in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Seeed Studio XIAO ESP32-C5 to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Plug your Waveshare ESP32-C5-Zero into a USB-C data port in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-Zero to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Plug your Waveshare ESP32-C5-MINI-KIT into a USB-C data port in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-MINI-KIT to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Plug your Waveshare ESP32-C5-Pico into a USB-C data port in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-Pico to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Plug a USB-C data cable into the **`USB`** port next to **`RST`** (not `UART`) in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-C5-WIFI6-KIT to your computer with a USB-C data cable plugged into the **`USB`** port next to **`RST`** (not `UART`), then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Plug a USB-C data cable into the top **`USB & Power`** port in Chrome, Edge, or Opera to flash from this page, or use the **Flasher** screen inside the SlapRF Android or desktop app:
+Connect your Waveshare ESP32-P4-NANO-WIFI6-DB to your computer with a USB-C data cable plugged into the top **`USB & Power`** port, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
 {{< /board-only >}}
 
 {{< web-flasher >}}
