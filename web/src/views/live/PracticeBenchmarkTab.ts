@@ -231,20 +231,14 @@ export class PracticeBenchmarkTab extends Component {
     const focus = this.rootStore.liveFocus;
     const enabledSlots = this.workspaceStore.enabledPilots.map((p) => p.slotIndex);
     if (focus !== null) {
-      this.chartA?.setMultiPilotSlots(null, false);
       this.chartA?.setPilotSlotOverride(focus);
-      this.chartB?.setMultiPilotSlots(null, false);
       this.chartB?.setPilotSlotOverride(focus);
     } else if (enabledSlots.length > 1) {
-      this.chartA?.setPilotSlotOverride(null);
       this.chartA?.setMultiPilotSlots(enabledSlots, true);
-      this.chartB?.setPilotSlotOverride(null);
       this.chartB?.setMultiPilotSlots(enabledSlots, true);
     } else {
       const only = enabledSlots[0] ?? null;
-      this.chartA?.setMultiPilotSlots(null, false);
       this.chartA?.setPilotSlotOverride(only);
-      this.chartB?.setMultiPilotSlots(null, false);
       this.chartB?.setPilotSlotOverride(only);
     }
   }

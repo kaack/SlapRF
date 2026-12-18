@@ -59,6 +59,7 @@ export interface PilotRssiLapWindow {
 
 export interface PilotRssiViewportSync {
   endUs: number | null;
+  refUs: number;
   /** Frozen playhead timestamp while a companion chart is actively stretching X in live mode. */
   dragEndUs?: number | null;
   windowUs: number;
@@ -723,7 +724,7 @@ export class PilotRssiChart extends Component {
       if (options.lapWindow.initialFocusGateId !== undefined) {
         this.focus = options.lapWindow.initialFocusGateId;
       }
-    } else {
+    } else if (!this.hideGateLegend) {
       this.loadChartPrefs();
     }
     el.classList.add("scope-root");
@@ -1975,6 +1976,9 @@ export class PilotRssiChart extends Component {
         const pauseChanged = (this.endUs === null) !== (sync.endUs === null);
         const winChanged = this.windowUs !== sync.windowUs || this.autoX !== sync.autoX;
         this.endUs = sync.endUs;
+        if (sync.endUs !== null) {
+          this.refUs = sync.refUs > 0 ? sync.refUs : Math.max(this.latest, sync.endUs);
+        }
         this.windowUs = sync.windowUs;
         this.autoX = sync.autoX;
         if (pauseChanged || winChanged) {
@@ -1985,7 +1989,7 @@ export class PilotRssiChart extends Component {
       this.externalDragEndUs = sync.dragEndUs ?? null;
       // Record lastEmittedSyncSig with hover="none" (matching this chart's own idle hoverX === null)
       // so the companion chart does not bounce its viewport back on the next animation frame.
-      this.lastEmittedSyncSig = `${this.endUs ?? "live"}|${this.externalDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|none`;
+      this.lastEmittedSyncSig = `${this.endUs ?? "live"}|${this.refUs}|${this.externalDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|none`;
     } finally {
       this.applyingExternalSync = false;
     }
@@ -1995,9 +1999,11 @@ export class PilotRssiChart extends Component {
   public zoomToTimestamp(tsUs: number, spanUs = 3_000_000): void {
     if (!(tsUs > 0)) return;
     const clampedSpan = Math.min(this.maxAllowedWindowUs, Math.max(MIN_WINDOW_US, Math.round(spanUs)));
+    const targetEnd = Math.round(tsUs + clampedSpan / 2);
     this.autoX = false;
     this.windowUs = clampedSpan;
-    this.endUs = Math.round(tsUs + clampedSpan / 2);
+    this.refUs = Math.max(this.latest, targetEnd);
+    this.endUs = targetEnd;
     this.renderControls();
   }
 
@@ -2075,6 +2081,13 @@ export class PilotRssiChart extends Component {
         : this.drag && "startEndUs" in this.drag
           ? this.drag.startEndUs
           : this.latest;
+    // When paired with a synchronized Benchmark chart, never clamp `end` upward to this chart's
+    // own `earliest` sample (e.g. if Timer B was connected after an earlier Timer A pass), otherwise
+    // the two charts desynchronize and ping-pong conflicting `endUs` timestamps.
+    if (this.onViewportSync) {
+      const maxEnd = Math.max(latest, this.latest, this.windowUs);
+      return Math.min(maxEnd, Math.max(this.windowUs, end));
+    }
     const earliest = this.earliest;
     const minEnd = earliest;
     const maxEnd = Math.max(latest, earliest + this.windowUs);
@@ -2312,7 +2325,7 @@ export class PilotRssiChart extends Component {
   }
 
   private saveChartPrefs(): void {
-    if (this.lapWindow) return;
+    if (this.lapWindow || this.hideGateLegend) return;
     try {
       window.localStorage.setItem(
         RSSI_CHART_STORAGE_KEY,
@@ -2743,14 +2756,35 @@ export class PilotRssiChart extends Component {
     this.renderCalib();
   }
 
-  /** Threshold pill handle directly under `(x, y)`, if any. Thresholds drag strictly by their pill handles. */
+  /** Threshold pill handle or horizontal threshold line directly under `(x, y)`, if any. */
   private tagBoxAt(x: number, y: number, isTouch = false): TagBox | null {
     if (!this.canEditLines) return null;
-    const pad = isTouch ? 4 : 0;
+    const pad = isTouch ? 6 : 2;
     for (const t of this.tags) {
       if (x >= t.x - pad && x <= t.x + t.w + pad && y >= t.y - pad && y <= t.y + TAG_H + pad) {
         return t;
       }
+    }
+    // On desktop mouse, also allow grabbing anywhere along the horizontal dashed Enter/Exit threshold line
+    // unless click-to-place `+` mode is armed or a draggable vertical crossing marker is under the cursor.
+    if (
+      !isTouch &&
+      !this.addCrossingArmed &&
+      x >= this.padL &&
+      x <= this.padL + this.plot.w &&
+      !this.crossingAt(x, y, false)
+    ) {
+      const linePad = 6;
+      let best: TagBox | null = null;
+      let bestDist = linePad + 0.001;
+      for (const t of this.tags) {
+        const d = Math.abs(y - t.lineY);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = t;
+        }
+      }
+      if (best) return best;
     }
     return null;
   }
@@ -4790,13 +4824,14 @@ export class PilotRssiChart extends Component {
       const ownDragEndUs =
         this.endUs === null && this.drag && "startEndUs" in this.drag ? this.drag.startEndUs : null;
       const effectiveDragEndUs = ownDragEndUs ?? this.externalDragEndUs;
-      const syncSig = `${this.endUs ?? "live"}|${effectiveDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
+      const syncSig = `${this.endUs ?? "live"}|${this.refUs}|${effectiveDragEndUs ?? "nodrag"}|${this.windowUs}|${this.autoX ? 1 : 0}|${
         hoverTsUs !== null ? Math.round(hoverTsUs / 5000) : "none"
       }`;
       if (syncSig !== this.lastEmittedSyncSig) {
         this.lastEmittedSyncSig = syncSig;
         this.onViewportSync({
           endUs: this.endUs,
+          refUs: this.refUs,
           dragEndUs: ownDragEndUs,
           windowUs: this.windowUs,
           autoX: this.autoX,
