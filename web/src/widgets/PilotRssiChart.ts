@@ -4083,13 +4083,11 @@ export class PilotRssiChart extends Component {
       if (from > to) return [];
     }
     const crossings = this.store.crossings;
-    const filtered = this.store.filtered;
     const out: PassMarker[] = [];
     if (crossings.length > 0 && this.isMultiPilotMode) {
       this.syncCrossingLapMeta();
     }
     const cStart = PilotRssiChart.firstEventAtOrAfter(crossings, from);
-    const fStart = PilotRssiChart.firstEventAtOrAfter(filtered, from);
     const inLockedLapPassBounds = (tsUs: number, eventId?: number): boolean => {
       if (!this.lapWindow) return true;
       if (
@@ -4149,7 +4147,6 @@ export class PilotRssiChart extends Component {
     }
     const evalMap = hasLiveOverrides && crossings.length > 0 ? this.evaluateLivePilotCrossings(slot) : null;
     const scanStart = hasLiveOverrides ? 0 : cStart;
-    const crossingTsSet = new Set<string>();
 
     for (let i = scanStart; i < crossings.length; i++) {
       const c = crossings[i];
@@ -4165,9 +4162,13 @@ export class PilotRssiChart extends Component {
         continue;
       }
 
-      crossingTsSet.add(`${c.gateId}:${c.timestampUs}`);
-      const gateLbl = this.labelOfGate(c.gateId);
       const counted = evRes ? evRes.counted : !c.invalidReason;
+      // Only mark valid detected crossings on the Signals chart (keep live warning feedback only while
+      // actively dragging a crossing line inside minLapSec in unlocked edit mode).
+      if (!counted && this.crossingDrag?.eventId !== c.eventId) {
+        continue;
+      }
+      const gateLbl = this.labelOfGate(c.gateId);
       const invReason = evRes ? evRes.invalidReason : (c.invalidReason ?? null);
       const invDetail = evRes ? evRes.invalidDetail : (c.invalidDetail ?? "");
       const meta = !evRes ? this.crossingLapMeta.get(PilotRssiChart.crossingMetaKey(c)) : undefined;
@@ -4202,25 +4203,6 @@ export class PilotRssiChart extends Component {
           : `${detailPrefix} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
         color: singlePilotColor,
         slotIndex: c.slotIndex,
-      });
-    }
-    for (let i = fStart; i < filtered.length; i++) {
-      const f = filtered[i];
-      if (f.timestampUs > to) break;
-      if (gateFilter !== null && !gateFilter.has(f.gateId)) continue;
-      if (f.slotIndex !== slot) continue;
-      if (!inLockedLapPassBounds(f.timestampUs)) continue;
-      if (crossingTsSet.has(`${f.gateId}:${f.timestampUs}`)) continue;
-      if (this.pendingDeletedFiltered.has(`${f.gateId}:${f.slotIndex}:${f.timestampUs}`)) continue;
-      out.push({
-        ts: f.timestampUs,
-        origTs: f.timestampUs,
-        gateId: f.gateId,
-        counted: false,
-        isFiltered: true,
-        title: `${this.labelOfGate(f.gateId)}-${FILTER_SHORT_CODES[f.reason] ?? f.reason}`,
-        detail: f.detail,
-        slotIndex: f.slotIndex,
       });
     }
     if (out.length > 1) out.sort((a, b) => a.ts - b.ts);

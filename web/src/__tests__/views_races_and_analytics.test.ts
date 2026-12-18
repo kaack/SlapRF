@@ -4372,8 +4372,8 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       await flushMicrotasks();
       expect(chartRef().isMultiPilotMode).toBe(false);
       expect(chartRef().activePilotSlot).toBe(12);
-      // Individual pilot pill DOES show red rejected crossings
-      expect(chartRef().passes(0, 20_000_000).some((m) => !m.counted)).toBe(true);
+      // Individual pilot pill shows ONLY valid counted crossings (Noise and Short lap markers are hidden)
+      expect(chartRef().passes(0, 20_000_000).every((m) => m.counted)).toBe(true);
 
       // Click All -> genuinely stays in multi-pilot mode (not reset by ensureSinglePilotFocusForMobileTab!)
       sigHost.querySelector<HTMLButtonElement>('[data-practice-sig-pilot="all"]')!.click();

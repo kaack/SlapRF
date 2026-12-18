@@ -442,9 +442,14 @@ func (d *ChannelDetector) ProcessSample(
 		(!d.hasAbruptStepUp() &&
 			d.peakRSSI >= enterThresholdDbm+14.0 &&
 			(d.peakRSSI-s) >= 15.0)
+	// Require the smoothed envelope `s` itself to descend back near `enterThresholdDbm` (or drop >= 12 dB
+	// from a strong close-range apex) so a brief 20-50 ms indoor standing-wave multipath notch cannot
+	// terminate the gate window mid-pass while the drone is still 8-12 dB above `enterThresholdDbm`.
+	envelopeLeftCrest := s <= enterThresholdDbm+2.0 || (d.peakRSSI-s) >= 12.0
 	droppedOffCrest := medVal <= enterThresholdDbm+1.8 ||
-		((d.medPeakRSSI-medVal) >= 6.5 && (d.peakRSSI-s) >= 2.2)
+		((d.medPeakRSSI-medVal) >= 6.5 && (d.peakRSSI-s) >= 4.5)
 	if !exited && allowColdFlyThroughTurnover && enterThresholdDbm < 0 &&
+		envelopeLeftCrest &&
 		d.peakRSSI >= enterThresholdDbm+1.8 &&
 		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.5 || d.peakRSSI >= enterThresholdDbm+7.5) &&
 		timestampUs >= d.enterTimeUs+140_000 &&
@@ -642,17 +647,18 @@ func (d *ChannelDetector) refineCrossingPeak(enterThresholdDbm float32) (uint64,
 		}
 	}
 
-	// Compute the crest centroid across the top 4.2 dB plateau around maxIdx (clamped above
-	// `enterThresholdDbm - 1.0` in dBm mode and bounded to ±500 ms) so both lobes of an overhead
-	// dipole null contribute symmetrically instead of snapping onto a 1 dB shoulder ripple.
-	const plateauCapDb = 4.2
-	const weightBaseMarginDb = 0.5
-	const maxSpanFromPeakUs = 500_000
+	// Compute the excess centroid across the full gate-pass pulse above `max(maxVal - 8.5 dB, enter - 1.8 dB)`
+	// (bounded to ±550 ms around maxIdx) with linear weighting, and blend with the outermost threshold-span
+	// midpoint on broad passes so interior standing-wave multipath notches (-8..-14 dB for 20-50 ms) never
+	// trap the estimator on a single sub-lobe.
+	const plateauCapDb = 8.5
+	const weightBaseMarginDb = 0.4
+	const maxSpanFromPeakUs = 550_000
 
 	peakTs := pts[maxIdx].timestampUs
 	cutoff := maxVal - plateauCapDb
 	if enterThresholdDbm < 0 {
-		if floorCut := float64(enterThresholdDbm) - 1.0; floorCut > cutoff && floorCut < maxVal-1.2 {
+		if floorCut := float64(enterThresholdDbm) - 1.8; floorCut > cutoff && floorCut < maxVal-1.2 {
 			cutoff = floorCut
 		}
 	}
@@ -661,6 +667,8 @@ func (d *ChannelDetector) refineCrossingPeak(enterThresholdDbm float32) (uint64,
 	tRef := float64(peakTs)
 	var sumW, sumWT float64
 	count := 0
+	firstSpanIdx := -1
+	lastSpanIdx := -1
 	for i := 0; i < n; i++ {
 		if zp[i] < cutoff {
 			continue
@@ -674,8 +682,12 @@ func (d *ChannelDetector) refineCrossingPeak(enterThresholdDbm float32) (uint64,
 		if dist > maxSpanFromPeakUs {
 			continue
 		}
+		if firstSpanIdx < 0 {
+			firstSpanIdx = i
+		}
+		lastSpanIdx = i
 		excess := zp[i] - base
-		w := excess * math.Sqrt(excess) // p = 1.5 balances noise rejection and twin-shoulder symmetry
+		w := excess
 		sumW += w
 		sumWT += w * (float64(pts[i].timestampUs) - tRef)
 		count++
@@ -707,34 +719,40 @@ func (d *ChannelDetector) refineCrossingPeak(enterThresholdDbm float32) (uint64,
 		refined = tRef + sumWT/sumW
 	}
 
-	// On broad close-range / indoor passes (contiguous -5 dB crest >= 120 ms wide), blend 50%
-	// with the linearly interpolated -5 dB FWHM crest midpoint to stabilize twin-lobe dipole passes.
-	if enterThresholdDbm < 0 {
-		fwhmThr := maxVal - 5.0
-		if enterFloor := float64(enterThresholdDbm) - 1.0; enterFloor > fwhmThr {
-			fwhmThr = enterFloor
+	// On broad close-range / indoor passes (outer pulse span >= 120 ms), blend 50% with the
+	// outermost rising/falling threshold midpoint (`min(enter, maxVal - 1.5)`), bridging any
+	// interior multipath cancellation notch instead of halting at the notch boundary.
+	if enterThresholdDbm < 0 && firstSpanIdx >= 0 && lastSpanIdx > firstSpanIdx {
+		spanThr := float64(enterThresholdDbm)
+		if capThr := maxVal - 6.0; capThr > spanThr {
+			spanThr = capThr
 		}
-		if maxVal-fwhmThr >= 1.5 {
-			li := maxIdx
-			for li > 0 && zp[li-1] >= fwhmThr {
-				li--
+		if hiCap := maxVal - 1.5; spanThr > hiCap {
+			spanThr = hiCap
+		}
+		li := -1
+		ri := -1
+		for i := firstSpanIdx; i <= lastSpanIdx; i++ {
+			if zp[i] >= spanThr {
+				if li < 0 {
+					li = i
+				}
+				ri = i
 			}
-			ri := maxIdx
-			for ri < n-1 && zp[ri+1] >= fwhmThr {
-				ri++
-			}
+		}
+		if li >= 0 && ri >= li {
 			leftUs := float64(pts[li].timestampUs)
-			if li > 0 && zp[li] > zp[li-1] && zp[li-1] < fwhmThr {
-				frac := (zp[li] - fwhmThr) / (zp[li] - zp[li-1])
+			if li > 0 && zp[li] > zp[li-1] && zp[li-1] < spanThr {
+				frac := (zp[li] - spanThr) / (zp[li] - zp[li-1])
 				leftUs -= frac * float64(pts[li].timestampUs-pts[li-1].timestampUs)
 			}
 			rightUs := float64(pts[ri].timestampUs)
-			if ri < n-1 && zp[ri] > zp[ri+1] && zp[ri+1] < fwhmThr {
-				frac := (zp[ri] - fwhmThr) / (zp[ri] - zp[ri+1])
+			if ri < n-1 && zp[ri] > zp[ri+1] && zp[ri+1] < spanThr {
+				frac := (zp[ri] - spanThr) / (zp[ri] - zp[ri+1])
 				rightUs += frac * float64(pts[ri+1].timestampUs-pts[ri].timestampUs)
 			}
-			fwhmSpanUs := rightUs - leftUs
-			if fwhmSpanUs >= 120_000 && fwhmSpanUs <= 750_000 {
+			spanUs := rightUs - leftUs
+			if spanUs >= 120_000 && spanUs <= 800_000 {
 				midUs := 0.5 * (leftUs + rightUs)
 				refined = 0.5*refined + 0.5*midUs
 			}

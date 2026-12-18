@@ -1621,7 +1621,7 @@ describe("widgets/Toast & TimingRulesEditor", () => {
 
       // Switch to "All timers" (`[data-focus="all"]`) while unlocked:
       // 1) Unified "All timers" Enter/Exit threshold tags ARE shown (`tags.length === 2` with `gateId === 0`),
-      // 2) Red `TOO_SHORT` filtered entries render a deletable `[ × ]` pill (`deleteFiltered`),
+      // 2) Filtered `Noise` / `Short lap` detections are omitted from the Signals chart (`shortBox === undefined`),
       // 3) Clicking `+` arms click-to-place mode and clicking on top of T1's trace adds a T1 crossing!
       root.querySelector<HTMLElement>('[data-focus="all"]')!.click();
       store.ingestFiltered({
@@ -1629,8 +1629,8 @@ describe("widgets/Toast & TimingRulesEditor", () => {
         slotIndex: 1,
         timestampUs: 4_200_000,
         peakRssiDbm: -61,
-        reason: "TOO_SHORT",
-        detail: "Peak above enter for 40ms",
+        reason: "MIN_LAP",
+        detail: "Lap would be 2.1s",
       });
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
       await new Promise((r) => window.requestAnimationFrame(() => r(undefined)));
@@ -1641,49 +1641,17 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       const overlayInAll = root.querySelector<HTMLElement>('[data-slot="chart-actions"]')!;
       expect(overlayInAll.hidden).toBe(false);
 
-      // Delete the red `TOO_SHORT` filtered entry via its pill `×`
       const filtBoxes = (
         chart as unknown as {
           crossingBoxes: Array<{
             isFiltered?: boolean;
             gateId: number;
             origTsUs: number;
-            delX: number;
-            delW: number;
-            pillY: number;
           }>;
         }
       ).crossingBoxes;
       const shortBox = filtBoxes.find((b) => b.isFiltered && b.gateId === 2 && b.origTsUs === 4_200_000);
-      expect(shortBox).toBeDefined();
-      const shortClickX = rect.left + shortBox!.delX + shortBox!.delW * 0.5;
-      const shortClickY = rect.top + shortBox!.pillY + 9;
-      hostEl.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          clientX: shortClickX,
-          clientY: shortClickY,
-          pointerId: 6,
-          pointerType: "mouse",
-        })
-      );
-      hostEl.dispatchEvent(
-        new PointerEvent("pointerup", {
-          bubbles: true,
-          button: 0,
-          clientX: shortClickX,
-          clientY: shortClickY,
-          pointerId: 6,
-          pointerType: "mouse",
-        })
-      );
-      await flushMicrotasks();
-      const delFiltCall = calls.find((c) => c.method === "deleteFiltered");
-      expect(delFiltCall).toBeDefined();
-      expect(delFiltCall!.args[0]).toBe(2);
-      expect(delFiltCall!.args[1]).toBe(1);
-      expect(delFiltCall!.args[2]).toBe(4_200_000);
+      expect(shortBox).toBeUndefined();
 
       // Arm `+` in "All timers", reset pan to [0..15s] via dblclick, and click near the top of T1's 8.5s peak
       hostEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
