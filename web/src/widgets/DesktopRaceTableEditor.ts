@@ -32,6 +32,7 @@ import {
 } from "./BracketDiagram";
 import { openConfirmModal } from "./ConfirmModal";
 import {
+  canRoundReachTarget,
   formatConnWarningDismissKey,
   formatDesktopRoundDisplayTitle,
   formatInitialSeedModeLabel,
@@ -488,9 +489,15 @@ function renderDesktopRoundColumn(
       ).length
     : 0;
 
+  const canEditInputs =
+    canEditStructure && !anyStartedInRound && round.stageFormat !== "open_qualifier";
+  const isSeededFromPilots = Boolean(pilotsConn) || round.seedSource === "all_active_pilots";
+  const canSwitchFromPilots =
+    canEditInputs && (totalRounds > 1 || round.bracketLane === "finals");
+
   let inRowsHtml = "";
   if (inConns.length > 0) {
-    inRowsHtml = inConns
+    const connRowsHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -549,11 +556,21 @@ function renderDesktopRoundColumn(
           </div>`;
       })
       .join("");
-  } else {
+    const addInBtnHtml = canEditInputs
+      ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
+          ${icons.plus(15)}<span>Add Input</span>
+        </button>`
+      : "";
+    inRowsHtml = `${connRowsHtml}${addInBtnHtml}`;
+  } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
-      (pilotsConn?.distribution || round.seedDistribution) === "random" &&
-      (Boolean(pilotsConn) || round.seedSource === "all_active_pilots");
+      (pilotsConn?.distribution || round.seedDistribution) === "random" && isSeededFromPilots;
+    const changeInBtnHtml = canSwitchFromPilots
+      ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
+          ${icons.plus(15)}<span>Change Input</span>
+        </button>`
+      : "";
     inRowsHtml = `
       <div class="dte-io-row is-root-seed">
         <button type="button" class="dte-io-mini-btn dte-io-lead-jump" data-dte-jump-round="__pilots__" title="Scroll to Pilots Roster" aria-label="Scroll to Pilots Roster">${icons.chevronLeft(13)}</button>
@@ -574,8 +591,24 @@ function renderDesktopRoundColumn(
               : ""
           }
           <button type="button" class="dte-io-mini-btn" data-dte-jump-round="__pilots__" title="Scroll to Pilots Roster" aria-label="Scroll to Pilots Roster">${icons.chevronLeft(13)}</button>
+          ${
+            canEditInputs
+              ? `<button type="button" class="dte-io-mini-btn" data-dte-disconnect-pilots="${esc(round.id)}" title="Disconnect Pilots" aria-label="Disconnect Pilots">${icons.close(12)}</button>`
+              : ""
+          }
         </div>
-      </div>`;
+      </div>
+      ${changeInBtnHtml}`;
+  } else {
+    inRowsHtml = `
+      <div class="mre-io-terminal note">No input connected (manual / empty seats)</div>
+      ${
+        canEditInputs
+          ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
+              ${icons.plus(15)}<span>Connect Input</span>
+            </button>`
+          : ""
+      }`;
   }
 
   const showOut = round.bracketLane !== "finals" || outConns.length > 0;
@@ -1242,7 +1275,7 @@ function openDesktopConnectOutModal(
     (r) =>
       r.id !== fromRound.id &&
       !existingOutIds.has(r.id) &&
-      (r.column >= fromRound.column || r.bracketLane === "finals" || r.bracketLane === "losers")
+      !canRoundReachTarget(race.connections ?? [], r.id, fromRound.id)
   );
 
   const isFromQual =
@@ -1522,6 +1555,382 @@ function openDesktopConnectOutModal(
           cb.onError(errText(err));
         });
     }
+  });
+}
+
+function openDesktopConnectInModal(
+  toRound: RaceRound,
+  cb: DesktopRaceTableCallbacks
+): void {
+  const race = cb.getRace();
+  const pph = Math.max(2, Math.min(8, race.config.pilotsPerHeat || 4));
+  const maxPerHeat = Math.max(1, pph - 1);
+  const allRounds = getSortedMobileRounds(race);
+  const activeCount = (race.roster ?? []).filter(
+    (p) => p.checkedIn && p.attendance === "active"
+  ).length;
+  const realConns = (race.connections ?? []).filter(
+    (c) =>
+      !c.invalid &&
+      !isHandoffInRoundId(c.fromRoundId) &&
+      !isHandoffOutRoundId(c.toRoundId) &&
+      !isPilotsInRoundId(c.fromRoundId) &&
+      c.mode !== "pilots_in" &&
+      c.mode !== "stage_seeds" &&
+      c.mode !== "qual_feed"
+  );
+  const existingInIds = new Set(
+    realConns.filter((c) => c.toRoundId === toRound.id).map((c) => c.fromRoundId)
+  );
+  const candidateSources = allRounds.filter(
+    (r) =>
+      r.id !== toRound.id &&
+      r.bracketLane !== "finals" &&
+      !existingInIds.has(r.id) &&
+      !canRoundReachTarget(realConns, toRound.id, r.id)
+  );
+  const pilotsConn = (race.connections ?? []).find(
+    (c) =>
+      c.toRoundId === toRound.id &&
+      (c.mode === "pilots_in" || isPilotsInRoundId(c.fromRoundId))
+  );
+  const isSeededFromPilots = Boolean(pilotsConn) || toRound.seedSource === "all_active_pilots";
+  const allowPilotsOption = !isSeededFromPilots || existingInIds.size > 0;
+
+  let selectedSource =
+    candidateSources.length > 0
+      ? candidateSources[candidateSources.length - 1].id
+      : allowPilotsOption
+        ? "__pilots__"
+        : "__new_pre:race";
+
+  const isSourceQual = (srcId: string): boolean => {
+    if (srcId === "__new_pre:qualifying") return true;
+    const r = allRounds.find((x) => x.id === srcId);
+    return Boolean(
+      r &&
+        (r.stageFormat === "qualifying" ||
+          r.stageFormat === "open_qualifier" ||
+          r.bracketLane === "qualifying" ||
+          r.bracketLane === "open_qual")
+    );
+  };
+  const defaultRuleForSource = (srcId: string): RoundConnectionMode => {
+    if (isSourceQual(srcId)) {
+      return toRound.stageFormat === "qualifying" ? "all_pilots" : "standings_top";
+    }
+    return toRound.bracketLane === "losers" ? "bottom_per_heat" : "top_per_heat";
+  };
+
+  let selectedRule: RoundConnectionMode = defaultRuleForSource(selectedSource);
+  let cutKind: "all" | "top_n" | "range" = "all";
+  let seedDist: "roster" | "random" | "snake" | "sequential" = "roster";
+
+  const sourceOptionsHtml = [
+    ...candidateSources.map(
+      (r) =>
+        `<option value="${esc(r.id)}" ${selectedSource === r.id ? "selected" : ""}>Round: ${esc(r.title)}</option>`
+    ),
+    ...(allowPilotsOption
+      ? [
+          `<option value="__pilots__" ${selectedSource === "__pilots__" ? "selected" : ""}>Checked-In Pilots (${activeCount})</option>`,
+        ]
+      : []),
+    `<option value="__new_pre:race" ${selectedSource === "__new_pre:race" ? "selected" : ""}>+ New Race Round (before ${esc(toRound.title)})</option>`,
+    `<option value="__new_pre:qualifying" ${selectedSource === "__new_pre:qualifying" ? "selected" : ""}>+ New Qualifier Round (before ${esc(toRound.title)})</option>`,
+  ].join("");
+
+  const renderRuleOptions = (srcId: string, curRule: RoundConnectionMode): string =>
+    isSourceQual(srcId)
+      ? `<option value="standings_top" ${curRule === "standings_top" ? "selected" : ""}>Standings Cut (Qual / Points)</option>
+         <option value="all_pilots" ${curRule === "all_pilots" ? "selected" : ""}>All Pilots · Balanced Next Round</option>
+         <option value="top_per_heat" ${curRule === "top_per_heat" ? "selected" : ""}>Top K per Heat</option>`
+      : `<option value="top_per_heat" ${curRule === "top_per_heat" ? "selected" : ""}>Top K per Heat (Winners Advance)</option>
+         <option value="bottom_per_heat" ${curRule === "bottom_per_heat" ? "selected" : ""}>Bottom K per Heat (Drop to Redemption)</option>
+         <option value="standings_top" ${curRule === "standings_top" ? "selected" : ""}>Overall Standings Cut</option>`;
+
+  const bodyHtml = `
+    <div class="mre-compact-fields">
+      <label class="field mre-compact-field">
+        <span>Input Source</span>
+        <select class="input" data-dte-in-source>${sourceOptionsHtml}</select>
+      </label>
+
+      <label class="field mre-compact-field" data-dte-in-pilots-dist-wrap ${selectedSource === "__pilots__" ? "" : "hidden"}>
+        <span>Pilot Seeding Order</span>
+        <select class="input" data-dte-in-pilots-dist>
+          <option value="roster" selected>Roster Order</option>
+          <option value="random">Random Balanced</option>
+          <option value="snake">Bracket Snake (Fold)</option>
+          <option value="sequential">Grouped by Seed</option>
+        </select>
+      </label>
+
+      <label class="field mre-compact-field" data-dte-in-rule-wrap ${selectedSource === "__pilots__" ? "hidden" : ""}>
+        <span>Propagation Rule</span>
+        <select class="input" data-dte-in-rule-mode>${renderRuleOptions(selectedSource, selectedRule)}</select>
+      </label>
+
+      <label class="field mre-compact-field" data-dte-in-perheat-wrap ${selectedSource !== "__pilots__" && (selectedRule === "top_per_heat" || selectedRule === "bottom_per_heat") ? "" : "hidden"}>
+        <span>Pilots per heat (1-${maxPerHeat})</span>
+        <input type="number" class="input mono" data-dte-in-perheat-count min="1" max="${maxPerHeat}" value="${Math.min(2, maxPerHeat)}" />
+      </label>
+
+      <div class="mre-compact-fields" data-dte-in-standings-wrap ${selectedSource !== "__pilots__" && selectedRule === "standings_top" ? "" : "hidden"}>
+        <div class="mre-compact-grid-2">
+          <label class="field mre-compact-field">
+            <span>Pilot Cut</span>
+            <select class="input" data-dte-in-cut-kind>
+              <option value="all" selected>All Qualified Pilots</option>
+              <option value="top_n">Top N Fastest</option>
+              <option value="range">Rank Range (#Start - #End)</option>
+            </select>
+          </label>
+          <label class="field mre-compact-field">
+            <span>Heat Seeding Fold</span>
+            <select class="input" data-dte-in-fold>
+              <option value="snake" selected>Bracket Snake (Fold)</option>
+              <option value="sequential">Sequential by Rank</option>
+            </select>
+          </label>
+        </div>
+        <label class="field mre-compact-field" data-dte-in-topn-field hidden>
+          <span>Top N Pilots</span>
+          <input type="number" class="input mono" data-dte-in-topn-val min="1" max="64" value="${pph}" />
+        </label>
+        <div class="field mre-compact-field" data-dte-in-range-field hidden>
+          <span>Rank Range</span>
+          <div class="rc-range-pair">
+            <div class="rc-range-field">
+              <span class="rc-range-prefix">#</span>
+              <input type="number" class="input mono" data-dte-in-range-start min="1" max="64" value="1" />
+            </div>
+            <span class="rc-range-sep">to</span>
+            <div class="rc-range-field">
+              <span class="rc-range-prefix">#</span>
+              <input type="number" class="input mono" data-dte-in-range-end min="1" max="64" value="${pph}" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const footHtml = `
+    <button type="button" class="btn btn-ghost" data-dte-modal-close>Cancel</button>
+    <button type="button" class="btn btn-armed" data-dte-connect-in-save>
+      ${icons.link(14)}<span>Connect</span>
+    </button>`;
+
+  const { backdrop, close } = mountDesktopModal(
+    `Connect Into ${toRound.title}`,
+    icons.link(16),
+    bodyHtml,
+    footHtml
+  );
+
+  const syncInVis = (): void => {
+    const isPilots = selectedSource === "__pilots__";
+    const distWrap = backdrop.querySelector<HTMLElement>("[data-dte-in-pilots-dist-wrap]");
+    const ruleWrap = backdrop.querySelector<HTMLElement>("[data-dte-in-rule-wrap]");
+    const perHeatWrap = backdrop.querySelector<HTMLElement>("[data-dte-in-perheat-wrap]");
+    const stWrap = backdrop.querySelector<HTMLElement>("[data-dte-in-standings-wrap]");
+    const topNField = backdrop.querySelector<HTMLElement>("[data-dte-in-topn-field]");
+    const rangeField = backdrop.querySelector<HTMLElement>("[data-dte-in-range-field]");
+    if (distWrap) distWrap.hidden = !isPilots;
+    if (ruleWrap) ruleWrap.hidden = isPilots;
+    if (perHeatWrap) {
+      perHeatWrap.hidden =
+        isPilots || (selectedRule !== "top_per_heat" && selectedRule !== "bottom_per_heat");
+    }
+    if (stWrap) stWrap.hidden = isPilots || selectedRule !== "standings_top";
+    if (topNField) {
+      topNField.hidden = isPilots || selectedRule !== "standings_top" || cutKind !== "top_n";
+    }
+    if (rangeField) {
+      rangeField.hidden = isPilots || selectedRule !== "standings_top" || cutKind !== "range";
+    }
+    scanCustomSelects(backdrop);
+  };
+
+  backdrop.addEventListener("change", (e) => {
+    const t = e.target as HTMLElement | null;
+    if (!(t instanceof HTMLSelectElement)) return;
+    if (t.hasAttribute("data-dte-in-source")) {
+      selectedSource = t.value;
+      if (selectedSource !== "__pilots__") {
+        selectedRule = defaultRuleForSource(selectedSource);
+        const rSel = backdrop.querySelector<HTMLSelectElement>("[data-dte-in-rule-mode]");
+        if (rSel) {
+          rSel.innerHTML = renderRuleOptions(selectedSource, selectedRule);
+        }
+      }
+      syncInVis();
+      return;
+    }
+    if (t.hasAttribute("data-dte-in-pilots-dist")) {
+      seedDist = t.value as typeof seedDist;
+      return;
+    }
+    if (t.hasAttribute("data-dte-in-rule-mode")) {
+      selectedRule = t.value as RoundConnectionMode;
+      syncInVis();
+      return;
+    }
+    if (t.hasAttribute("data-dte-in-cut-kind")) {
+      cutKind = t.value as "all" | "top_n" | "range";
+      syncInVis();
+    }
+  });
+
+  backdrop.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement | null;
+    const saveBtn = t?.closest<HTMLButtonElement>("[data-dte-connect-in-save]");
+    if (!saveBtn || saveBtn.disabled) return;
+    saveBtn.disabled = true;
+
+    const stageIdx = toRound.stageIndex || 1;
+    if (selectedSource === "__pilots__") {
+      void cb.api
+        .bracketEdit({
+          action: "connect_rounds",
+          fromRoundId: `stage${stageIdx}-pilots-in`,
+          toRoundId: toRound.id,
+          linkMode: "pilots_in",
+          distribution: seedDist,
+        })
+        .then(() => close())
+        .catch((err) => {
+          saveBtn.disabled = false;
+          cb.onError(errText(err));
+        });
+      return;
+    }
+
+    const perHeatVal = Math.max(
+      1,
+      Math.min(
+        maxPerHeat,
+        Number(backdrop.querySelector<HTMLInputElement>("[data-dte-in-perheat-count]")?.value) || 2
+      )
+    );
+    const foldVal =
+      backdrop.querySelector<HTMLSelectElement>("[data-dte-in-fold]")?.value === "sequential"
+        ? "sequential"
+        : "snake";
+
+    let seedStart = 0;
+    let seedEnd = 0;
+    let advanceCount = 0;
+    if (selectedRule === "top_per_heat" || selectedRule === "bottom_per_heat") {
+      advanceCount = perHeatVal;
+    } else if (selectedRule === "standings_top") {
+      if (cutKind === "top_n") {
+        const n = Math.max(
+          1,
+          Math.min(
+            64,
+            Number(backdrop.querySelector<HTMLInputElement>("[data-dte-in-topn-val]")?.value) || pph
+          )
+        );
+        seedStart = 1;
+        seedEnd = n;
+        advanceCount = n;
+      } else if (cutKind === "range") {
+        seedStart = Math.max(
+          1,
+          Math.min(
+            64,
+            Number(backdrop.querySelector<HTMLInputElement>("[data-dte-in-range-start]")?.value) ||
+              1
+          )
+        );
+        seedEnd = Math.max(
+          seedStart,
+          Math.min(
+            64,
+            Number(backdrop.querySelector<HTMLInputElement>("[data-dte-in-range-end]")?.value) ||
+              seedStart
+          )
+        );
+        advanceCount = seedEnd - seedStart + 1;
+      }
+    }
+    const fromPort: "right" | "bottom" =
+      selectedRule === "bottom_per_heat" ? "bottom" : "right";
+
+    if (selectedSource.startsWith("__new_pre:")) {
+      const newKind = selectedSource.slice("__new_pre:".length);
+      const isQual = newKind === "qualifying";
+      const qCount = allRounds.filter((r) => r.stageFormat === "qualifying").length;
+      const title = isQual
+        ? `Qualifying ${qCount + 1}`
+        : toRound.bracketLane === "finals"
+          ? "Semifinals"
+          : undefined;
+      const hasAnyOtherSeededRoot = allRounds.some(
+        (r) => r.id !== toRound.id && r.seedSource === "all_active_pilots"
+      );
+      const preLinkMode =
+        isSeededFromPilots || !hasAnyOtherSeededRoot ? "all_active_pilots" : "empty";
+      const prevIds = new Set((race.rounds ?? []).map((r) => r.id));
+
+      void cb.api
+        .bracketEdit({
+          action: "add_round",
+          stageIndex,
+          title,
+          bracketLane: isQual ? "qualifying" : "winners",
+          stageFormat: isQual ? "qualifying" : "single_elimination",
+          targetLaps: isQual ? 0 : race.config.targetLaps || 3,
+          timeLimitSec: race.config.timeLimitSec || 120,
+          linkMode: preLinkMode,
+        })
+        .then((next) => {
+          const added = (next.rounds ?? []).find(
+            (r) => !prevIds.has(r.id) && !isHandoffPortalRound(r)
+          );
+          if (!added) {
+            close();
+            return;
+          }
+          return cb.api
+            .bracketEdit({
+              action: "connect_rounds",
+              fromRoundId: added.id,
+              toRoundId: toRound.id,
+              fromPort,
+              linkMode: selectedRule,
+              advanceCount,
+              seedStart,
+              seedEnd,
+              distribution: foldVal,
+            })
+            .then(() => close());
+        })
+        .catch((err) => {
+          saveBtn.disabled = false;
+          cb.onError(errText(err));
+        });
+      return;
+    }
+
+    void cb.api
+      .bracketEdit({
+        action: "connect_rounds",
+        fromRoundId: selectedSource,
+        toRoundId: toRound.id,
+        fromPort,
+        linkMode: selectedRule,
+        advanceCount,
+        seedStart,
+        seedEnd,
+        distribution: foldVal,
+      })
+      .then(() => close())
+      .catch((err) => {
+        saveBtn.disabled = false;
+        cb.onError(errText(err));
+      });
   });
 }
 
@@ -2270,6 +2679,40 @@ export function handleDesktopRaceTableClick(
         api: cb.api,
         onError: cb.onError,
       });
+    }
+    return true;
+  }
+
+  const disconnectPilotsBtn = target.closest<HTMLButtonElement>("[data-dte-disconnect-pilots]");
+  if (disconnectPilotsBtn && !disconnectPilotsBtn.disabled) {
+    const rid = disconnectPilotsBtn.dataset.dteDisconnectPilots || "";
+    const race = cb.getRace();
+    const round = (race.rounds ?? []).find((r) => r.id === rid);
+    if (round) {
+      const stageIdx = round.stageIndex || 1;
+      const pilotsConn = (race.connections ?? []).find(
+        (c) =>
+          c.toRoundId === round.id &&
+          (c.mode === "pilots_in" || isPilotsInRoundId(c.fromRoundId))
+      );
+      void cb.api
+        .bracketEdit({
+          action: "disconnect_rounds",
+          ...(pilotsConn ? { connectionId: pilotsConn.id } : {}),
+          fromRoundId: `stage${stageIdx}-pilots-in`,
+          toRoundId: round.id,
+        })
+        .catch((err) => cb.onError(errText(err)));
+    }
+    return true;
+  }
+
+  const connectInBtn = target.closest<HTMLButtonElement>("[data-dte-connect-in]");
+  if (connectInBtn && !connectInBtn.disabled) {
+    const rid = connectInBtn.dataset.dteConnectIn || "";
+    const toRound = (cb.getRace().rounds ?? []).find((r) => r.id === rid);
+    if (toRound) {
+      openDesktopConnectInModal(toRound, cb);
     }
     return true;
   }

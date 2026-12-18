@@ -5420,6 +5420,14 @@ func (e *Engine) connectRoundsLockedFull(
 	addedConn := e.raceState.Connections[len(e.raceState.Connections)-1]
 	if !addedConn.Invalid {
 		toR.SeedSource = ""
+		kept := e.raceState.Connections[:0]
+		for _, c := range e.raceState.Connections {
+			if c.ToRoundID == toR.ID && (c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID)) {
+				continue
+			}
+			kept = append(kept, c)
+		}
+		e.raceState.Connections = kept
 		e.reconcileRedemptionLaneLocked(toR.ID)
 		e.recomputeGraphAndRebuildLocked(toR.StageIndex, toR.ID)
 	} else {
@@ -5845,6 +5853,14 @@ func (e *Engine) disconnectRoundsLocked(connID, fromRoundID, toRoundID string) e
 		e.raceState.TemplateID = "custom"
 		e.markStageCustomizedLocked(toR.StageIndex)
 		toR.SeedSource = "empty"
+		kept := e.raceState.Connections[:0]
+		for _, c := range e.raceState.Connections {
+			if c.ToRoundID == toR.ID && (c.Mode == "pilots_in" || domain.IsStagePilotsInID(c.FromRoundID)) {
+				continue
+			}
+			kept = append(kept, c)
+		}
+		e.raceState.Connections = kept
 		for hi := range e.raceState.Heats {
 			if e.raceState.Heats[hi].RoundID == toR.ID && isUnstartedHeatState(e.raceState.Heats[hi].State) {
 				for si := range e.raceState.Heats[hi].Seats {
@@ -8799,6 +8815,39 @@ func (e *Engine) autoSeatLatePilotLocked(ep domain.EventPilot) error {
 			}
 		}
 	}
+	// If the stage only has an unstarted Finals round whose seats are all full, insert a Semifinals
+	// round seeded with all active pilots and connect it into Finals rather than spawning an orphan heat.
+	race.SyncRoundsMetadata(&e.raceState)
+	var stageNonPortal []domain.RaceRound
+	for _, r := range e.raceState.Rounds {
+		if r.StageIndex == stageIdx && !domain.IsStagePortalRoundID(r.ID) {
+			stageNonPortal = append(stageNonPortal, r)
+		}
+	}
+	if len(stageNonPortal) == 1 && stageNonPortal[0].BracketLane == "finals" &&
+		e.ensureRoundUnstartedLocked(stageNonPortal[0].ID) == nil {
+		onlyFinals := stageNonPortal[0]
+		semiID := e.appendCustomRoundLocked(
+			stageIdx,
+			"Semifinals",
+			"winners",
+			domain.FormatSingleElimination,
+			0,
+			onlyFinals.TargetLaps,
+			onlyFinals.TimeLimitSec,
+			"all_active_pilots",
+			"",
+			0,
+			"",
+			0,
+		)
+		if semiID != "" {
+			if err := e.connectRoundsLockedWithPorts(semiID, onlyFinals.ID, "top_per_heat", 0, 0, 0, "", "right", "left"); err == nil {
+				return nil
+			}
+		}
+	}
+
 	newID := e.appendCustomHeatInColumnLocked("winners", 1, 1)
 	if nh := e.findHeatLocked(newID); nh != nil && len(nh.Seats) > 0 {
 		assignInto(nh, 0)

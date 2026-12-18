@@ -1366,5 +1366,118 @@ func TestSingleElimFourPilotsTwoHeatsAutoLowersTo1v1AndScalesUp(t *testing.T) {
 	}
 }
 
+func TestDisconnectPilotsAndRewireFinalsInputFromWinnersRound(t *testing.T) {
+	e := NewEngine()
+	for i := 0; i < 6; i++ {
+		if i >= len(e.pilots) {
+			_ = e.AddPilot("", "")
+		}
+		p := e.pilots[i]
+		p.Enabled = true
+		e.UpdatePilotSlot(p)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Manual Rewire"}); err != nil {
+		t.Fatalf("create_race failed: %v", err)
+	}
+	checkedTrue := true
+	for slot := 1; slot <= 4; slot++ {
+		if _, err := e.EventAction(EventActionPayload{
+			Action:    "update_attendance",
+			SlotIndex: slot,
+			CheckedIn: &checkedTrue,
+		}); err != nil {
+			t.Fatalf("check in slot %d: %v", slot, err)
+		}
+	}
+	// Apply Single Elimination with 4 pilots -> creates only Finals (GF-1)
+	st, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		TemplateID: "single_elimination",
+	})
+	if err != nil {
+		t.Fatalf("apply_template failed: %v", err)
+	}
+
+	// Switch to custom by setting Finals seedSource explicitly, then check in + auto_seat_pilot slot 5
+	var finID string
+	for _, r := range st.Rounds {
+		if r.BracketLane == "finals" {
+			finID = r.ID
+		}
+	}
+	if finID == "" {
+		t.Fatalf("missing finals round")
+	}
+	if _, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "link_round",
+		RoundID:    finID,
+		LinkMode:   "all_active_pilots",
+	}); err != nil {
+		t.Fatalf("link_round failed: %v", err)
+	}
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:         "auto_seat_pilot",
+		PilotSlotIndex: 5,
+	})
+	if err != nil {
+		t.Fatalf("auto_seat_pilot slot 5 failed: %v", err)
+	}
+	var w1ID string
+	for _, r := range st.Rounds {
+		if r.BracketLane == "winners" {
+			w1ID = r.ID
+		}
+	}
+	if w1ID == "" {
+		t.Fatalf("expected auto_seat_pilot on full Finals-only race to insert Semifinals round, got %+v", st.Rounds)
+	}
+	connectedToFin := false
+	for _, c := range st.Connections {
+		if c.FromRoundID == w1ID && c.ToRoundID == finID && !c.Invalid {
+			connectedToFin = true
+		}
+	}
+	if !connectedToFin {
+		t.Fatalf("expected Semifinals to be connected into Finals, got %+v", st.Connections)
+	}
+
+	// Disconnect W1 -> Fin and seed Fin directly from Pilots, then disconnect Pilots from Fin and re-connect W1 -> Fin
+	if _, err := e.BracketEditAction(BracketEditPayload{
+		Action:      "connect_rounds",
+		FromRoundID: "stage1-pilots-in",
+		ToRoundID:   finID,
+		LinkMode:    "pilots_in",
+	}); err != nil {
+		t.Fatalf("connect Pilots -> Fin failed: %v", err)
+	}
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:      "disconnect_rounds",
+		FromRoundID: "stage1-pilots-in",
+		ToRoundID:   finID,
+	})
+	if err != nil {
+		t.Fatalf("disconnect Pilots from Fin failed: %v", err)
+	}
+	for _, r := range st.Rounds {
+		if r.ID == finID && r.SeedSource != "empty" {
+			t.Fatalf("expected Finals SeedSource=='empty' after disconnecting Pilots, got %q", r.SeedSource)
+		}
+	}
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:      "connect_rounds",
+		FromRoundID: w1ID,
+		ToRoundID:   finID,
+		LinkMode:    "top_per_heat",
+	})
+	if err != nil {
+		t.Fatalf("reconnect W1 -> Fin failed: %v", err)
+	}
+	for _, r := range st.Rounds {
+		if r.ID == finID && r.SeedSource != "" {
+			t.Fatalf("expected Finals SeedSource cleared after connecting W1 -> Fin, got %q", r.SeedSource)
+		}
+	}
+}
+
 
 

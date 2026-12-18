@@ -199,6 +199,43 @@ const LANE_SORT_PRIORITY: Record<string, number> = {
   finals: 5,
 };
 
+export function canRoundReachTarget(
+  conns: RoundConnection[],
+  startId: string,
+  targetId: string
+): boolean {
+  if (!startId || !targetId) return false;
+  if (startId === targetId) return true;
+  const adj = new Map<string, string[]>();
+  for (const c of conns) {
+    if (c.invalid || !c.fromRoundId || !c.toRoundId) continue;
+    if (
+      isHandoffInRoundId(c.fromRoundId) ||
+      isHandoffOutRoundId(c.toRoundId) ||
+      isPilotsInRoundId(c.fromRoundId) ||
+      c.mode === "pilots_in"
+    ) {
+      continue;
+    }
+    const list = adj.get(c.fromRoundId);
+    if (list) list.push(c.toRoundId);
+    else adj.set(c.fromRoundId, [c.toRoundId]);
+  }
+  const visited = new Set<string>([startId]);
+  const queue: string[] = [startId];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const nxt of adj.get(cur) ?? []) {
+      if (nxt === targetId) return true;
+      if (!visited.has(nxt)) {
+        visited.add(nxt);
+        queue.push(nxt);
+      }
+    }
+  }
+  return false;
+}
+
 export function getSortedMobileRounds(race: RaceTournamentState): RaceRound[] {
   const realRounds = (race.rounds ?? []).filter((r) => !isHandoffPortalRound(r));
   return [...realRounds].sort((a, b) => {
@@ -944,9 +981,15 @@ function renderSingleRoundPage(
       ).length
     : 0;
 
+  const canEditInputs =
+    canEditStructure && !anyStartedInRound && round.stageFormat !== "open_qualifier";
+  const isSeededFromPilots = Boolean(pilotsConn) || round.seedSource === "all_active_pilots";
+  const canSwitchFromPilots =
+    canEditInputs && (allRounds.length > 1 || round.bracketLane === "finals");
+
   let inBodyHtml = "";
   if (inConns.length > 0) {
-    inBodyHtml = inConns
+    const inRowsHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -1009,11 +1052,21 @@ function renderSingleRoundPage(
           </div>`;
       })
       .join("");
-  } else {
+    const addInBtnHtml = canEditInputs
+      ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
+          ${icons.plus(15)}<span>Add Input</span>
+        </button>`
+      : "";
+    inBodyHtml = `${inRowsHtml}${addInBtnHtml}`;
+  } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
-      (pilotsConn?.distribution || round.seedDistribution) === "random" &&
-      (Boolean(pilotsConn) || round.seedSource === "all_active_pilots");
+      (pilotsConn?.distribution || round.seedDistribution) === "random" && isSeededFromPilots;
+    const changeInBtnHtml = canSwitchFromPilots
+      ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
+          ${icons.plus(15)}<span>Change Input</span>
+        </button>`
+      : "";
     inBodyHtml = `
       <div class="mre-io-item is-root-seed">
         <button type="button" class="mre-io-jump-btn mre-io-lead-jump" data-mre-open-pilots title="Manage checked-in pilots" aria-label="Manage checked-in pilots">
@@ -1039,8 +1092,26 @@ function renderSingleRoundPage(
           <button type="button" class="mre-io-jump-btn" data-mre-open-pilots title="Manage checked-in pilots" aria-label="Manage checked-in pilots">
             ${icons.chevronLeft(14)}
           </button>
+          ${
+            canEditInputs
+              ? `<button type="button" class="mre-io-del-btn" data-mre-disconnect-pilots="${esc(round.id)}" title="Disconnect Pilots" aria-label="Disconnect Pilots">
+                  ${icons.close(13)}
+                </button>`
+              : ""
+          }
         </div>
-      </div>`;
+      </div>
+      ${changeInBtnHtml}`;
+  } else {
+    inBodyHtml = `
+      <div class="mre-io-terminal note">No input connected (manual / empty seats)</div>
+      ${
+        canEditInputs
+          ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
+              ${icons.plus(15)}<span>Connect Input</span>
+            </button>`
+          : ""
+      }`;
   }
 
   const showOutSection = round.bracketLane !== "finals" || outConns.length > 0;
@@ -2527,9 +2598,16 @@ function openMobileInitialSeedingSheet(
   ];
 
   const bodyHtml = `
-    <button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-manage-pilots style="margin-bottom:10px">
+    <button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-manage-pilots style="margin-bottom:8px">
       ${icons.pilot(14)}<span>Manage Checked-In Pilots (${activeCount})</span>${icons.chevronRight(13)}
     </button>
+    ${
+      !locked
+        ? `<button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-switch-round-in style="margin-bottom:10px">
+            ${icons.link(14)}<span>Connect From Another Round…</span>${icons.chevronRight(13)}
+          </button>`
+        : ""
+    }
     <div class="mre-choice-list" role="radiogroup" aria-label="Initial seeding order">
       ${choices
         .map(
@@ -2569,6 +2647,12 @@ function openMobileInitialSeedingSheet(
     if (t.closest("[data-sheet-manage-pilots]")) {
       close();
       cb.onOpenPilotsTab();
+      return;
+    }
+
+    if (t.closest("[data-sheet-switch-round-in]")) {
+      close(true);
+      openMobileConnectInSheet(round, cb);
       return;
     }
 
@@ -2647,7 +2731,7 @@ function openMobileConnectOutSheet(
     (r) =>
       r.id !== fromRound.id &&
       !existingOutIds.has(r.id) &&
-      (r.column >= fromRound.column || r.bracketLane === "finals" || r.bracketLane === "losers")
+      !canRoundReachTarget(race.connections ?? [], r.id, fromRound.id)
   );
 
   const isFromQual =
@@ -2925,6 +3009,385 @@ function openMobileConnectOutSheet(
           cb.onError(err);
         });
     }
+  });
+}
+
+function openMobileConnectInSheet(
+  toRound: RaceRound,
+  cb: MobileRaceEditorCallbacks
+): void {
+  const race = cb.getRace();
+  const pph = Math.max(2, Math.min(8, race.config.pilotsPerHeat || 4));
+  const maxPerHeat = Math.max(1, pph - 1);
+  const allRounds = getSortedMobileRounds(race);
+  const activeCount = (race.roster ?? []).filter(
+    (p) => p.checkedIn && p.attendance === "active"
+  ).length;
+  const realConns = (race.connections ?? []).filter(
+    (c) =>
+      !c.invalid &&
+      !isHandoffInRoundId(c.fromRoundId) &&
+      !isHandoffOutRoundId(c.toRoundId) &&
+      !isPilotsInRoundId(c.fromRoundId) &&
+      c.mode !== "pilots_in" &&
+      c.mode !== "stage_seeds" &&
+      c.mode !== "qual_feed"
+  );
+  const existingInIds = new Set(
+    realConns.filter((c) => c.toRoundId === toRound.id).map((c) => c.fromRoundId)
+  );
+  const candidateSources = allRounds.filter(
+    (r) =>
+      r.id !== toRound.id &&
+      r.bracketLane !== "finals" &&
+      !existingInIds.has(r.id) &&
+      !canRoundReachTarget(realConns, toRound.id, r.id)
+  );
+  const pilotsConn = (race.connections ?? []).find(
+    (c) =>
+      c.toRoundId === toRound.id &&
+      (c.mode === "pilots_in" || isPilotsInRoundId(c.fromRoundId))
+  );
+  const isSeededFromPilots = Boolean(pilotsConn) || toRound.seedSource === "all_active_pilots";
+  const allowPilotsOption = !isSeededFromPilots || existingInIds.size > 0;
+
+  let selectedSource =
+    candidateSources.length > 0
+      ? candidateSources[candidateSources.length - 1].id
+      : allowPilotsOption
+        ? "__pilots__"
+        : "__new_pre:race";
+
+  const isSourceQual = (srcId: string): boolean => {
+    if (srcId === "__new_pre:qualifying") return true;
+    const r = allRounds.find((x) => x.id === srcId);
+    return Boolean(
+      r &&
+        (r.stageFormat === "qualifying" ||
+          r.stageFormat === "open_qualifier" ||
+          r.bracketLane === "qualifying" ||
+          r.bracketLane === "open_qual")
+    );
+  };
+  const defaultRuleForSource = (srcId: string): RoundConnectionMode => {
+    if (isSourceQual(srcId)) {
+      return toRound.stageFormat === "qualifying" ? "all_pilots" : "standings_top";
+    }
+    return toRound.bracketLane === "losers" ? "bottom_per_heat" : "top_per_heat";
+  };
+
+  let selectedRule: RoundConnectionMode = defaultRuleForSource(selectedSource);
+  let cutKind: "all" | "top_n" | "range" = "all";
+  let seedDist: "roster" | "random" | "snake" | "sequential" = "roster";
+
+  const toTitle = formatMobileRoundDisplayTitle(toRound);
+  const sourceOptionsHtml = [
+    ...candidateSources.map(
+      (r) =>
+        `<option value="${esc(r.id)}" ${selectedSource === r.id ? "selected" : ""}>Round: ${esc(formatMobileRoundDisplayTitle(r))}</option>`
+    ),
+    ...(allowPilotsOption
+      ? [
+          `<option value="__pilots__" ${selectedSource === "__pilots__" ? "selected" : ""}>Checked-In Pilots (${activeCount})</option>`,
+        ]
+      : []),
+    `<option value="__new_pre:race" ${selectedSource === "__new_pre:race" ? "selected" : ""}>+ New Race Round (before ${esc(toTitle)})</option>`,
+    `<option value="__new_pre:qualifying" ${selectedSource === "__new_pre:qualifying" ? "selected" : ""}>+ New Qualifier Round (before ${esc(toTitle)})</option>`,
+  ].join("");
+
+  const renderRuleOptions = (srcId: string, curRule: RoundConnectionMode): string =>
+    isSourceQual(srcId)
+      ? `<option value="standings_top" ${curRule === "standings_top" ? "selected" : ""}>Standings Cut (Qual / Points)</option>
+         <option value="all_pilots" ${curRule === "all_pilots" ? "selected" : ""}>All Pilots · Balanced Next Round</option>
+         <option value="top_per_heat" ${curRule === "top_per_heat" ? "selected" : ""}>Top K per Heat</option>`
+      : `<option value="top_per_heat" ${curRule === "top_per_heat" ? "selected" : ""}>Top K per Heat (Winners Advance)</option>
+         <option value="bottom_per_heat" ${curRule === "bottom_per_heat" ? "selected" : ""}>Bottom K per Heat (Redemption)</option>
+         <option value="standings_top" ${curRule === "standings_top" ? "selected" : ""}>Overall Standings Cut</option>`;
+
+  const bodyHtml = `
+    <div class="mre-sheet-fields">
+      <label class="field">
+        <span>Input Source</span>
+        <select class="input" data-sheet-in-source>${sourceOptionsHtml}</select>
+      </label>
+
+      <label class="field" data-sheet-in-pilots-dist-wrap ${selectedSource === "__pilots__" ? "" : "hidden"}>
+        <span>Pilot Seeding Order</span>
+        <select class="input" data-sheet-in-pilots-dist>
+          <option value="roster" selected>Roster Order</option>
+          <option value="random">Random Balanced</option>
+          <option value="snake">Bracket Snake (Fold)</option>
+          <option value="sequential">Grouped by Seed</option>
+        </select>
+      </label>
+
+      <label class="field" data-sheet-in-rule-wrap ${selectedSource === "__pilots__" ? "hidden" : ""}>
+        <span>Propagation Rule</span>
+        <select class="input" data-sheet-in-rule-mode>${renderRuleOptions(selectedSource, selectedRule)}</select>
+      </label>
+
+      <div class="field" data-sheet-in-perheat-wrap ${selectedSource !== "__pilots__" && (selectedRule === "top_per_heat" || selectedRule === "bottom_per_heat") ? "" : "hidden"}>
+        <span>Pilots per heat (1-${maxPerHeat})</span>
+        <input type="number" class="input mono" data-sheet-in-perheat-count min="1" max="${maxPerHeat}" value="${Math.min(2, maxPerHeat)}" />
+      </div>
+
+      <div class="mre-sheet-standings-group" data-sheet-in-standings-wrap ${selectedSource !== "__pilots__" && selectedRule === "standings_top" ? "" : "hidden"}>
+        <label class="field">
+          <span>Pilot Cut</span>
+          <select class="input" data-sheet-in-cut-kind>
+            <option value="all" selected>All Qualified Pilots</option>
+            <option value="top_n">Top N Fastest</option>
+            <option value="range">Rank Range (#Start - #End)</option>
+          </select>
+        </label>
+        <label class="field" data-sheet-in-topn-field hidden>
+          <span>Top N Pilots</span>
+          <input type="number" class="input mono" data-sheet-in-topn-val min="1" max="64" value="${pph}" />
+        </label>
+        <div class="field" data-sheet-in-range-field hidden>
+          <span>Rank Range</span>
+          <div class="rc-range-pair">
+            <div class="rc-range-field">
+              <span class="rc-range-prefix">#</span>
+              <input type="number" class="input mono" data-sheet-in-range-start min="1" max="64" value="1" />
+            </div>
+            <span class="rc-range-sep">to</span>
+            <div class="rc-range-field">
+              <span class="rc-range-prefix">#</span>
+              <input type="number" class="input mono" data-sheet-in-range-end min="1" max="64" value="${pph}" />
+            </div>
+          </div>
+        </div>
+        <label class="field">
+          <span>Heat Seeding Fold</span>
+          <select class="input" data-sheet-in-fold>
+            <option value="snake" selected>Bracket Snake (Fold)</option>
+            <option value="sequential">Sequential by Rank</option>
+          </select>
+        </label>
+      </div>
+    </div>`;
+
+  const footHtml = `
+    <button type="button" class="btn btn-ghost" data-mre-sheet-close>Cancel</button>
+    <button type="button" class="btn btn-armed" data-sheet-connect-in-save>
+      ${icons.link(14)}<span>Connect</span>
+    </button>`;
+
+  const { backdrop, close } = openMobileBottomSheet(
+    `Connect Into ${toTitle}`,
+    bodyHtml,
+    footHtml
+  );
+
+  const syncInVis = (): void => {
+    const isPilots = selectedSource === "__pilots__";
+    const distWrap = backdrop.querySelector<HTMLElement>("[data-sheet-in-pilots-dist-wrap]");
+    const ruleWrap = backdrop.querySelector<HTMLElement>("[data-sheet-in-rule-wrap]");
+    const perHeatWrap = backdrop.querySelector<HTMLElement>("[data-sheet-in-perheat-wrap]");
+    const stWrap = backdrop.querySelector<HTMLElement>("[data-sheet-in-standings-wrap]");
+    const topNField = backdrop.querySelector<HTMLElement>("[data-sheet-in-topn-field]");
+    const rangeField = backdrop.querySelector<HTMLElement>("[data-sheet-in-range-field]");
+    if (distWrap) distWrap.hidden = !isPilots;
+    if (ruleWrap) ruleWrap.hidden = isPilots;
+    if (perHeatWrap) {
+      perHeatWrap.hidden =
+        isPilots || (selectedRule !== "top_per_heat" && selectedRule !== "bottom_per_heat");
+    }
+    if (stWrap) stWrap.hidden = isPilots || selectedRule !== "standings_top";
+    if (topNField) {
+      topNField.hidden = isPilots || selectedRule !== "standings_top" || cutKind !== "top_n";
+    }
+    if (rangeField) {
+      rangeField.hidden = isPilots || selectedRule !== "standings_top" || cutKind !== "range";
+    }
+    scanCustomSelects(backdrop);
+  };
+
+  backdrop.addEventListener("change", (e) => {
+    const t = e.target as HTMLElement | null;
+    if (!(t instanceof HTMLSelectElement)) return;
+    if (t.hasAttribute("data-sheet-in-source")) {
+      selectedSource = t.value;
+      if (selectedSource !== "__pilots__") {
+        selectedRule = defaultRuleForSource(selectedSource);
+        const rSel = backdrop.querySelector<HTMLSelectElement>("[data-sheet-in-rule-mode]");
+        if (rSel) {
+          rSel.innerHTML = renderRuleOptions(selectedSource, selectedRule);
+        }
+      }
+      syncInVis();
+      return;
+    }
+    if (t.hasAttribute("data-sheet-in-pilots-dist")) {
+      seedDist = t.value as typeof seedDist;
+      return;
+    }
+    if (t.hasAttribute("data-sheet-in-rule-mode")) {
+      selectedRule = t.value as RoundConnectionMode;
+      syncInVis();
+      return;
+    }
+    if (t.hasAttribute("data-sheet-in-cut-kind")) {
+      cutKind = t.value as "all" | "top_n" | "range";
+      syncInVis();
+    }
+  });
+
+  backdrop.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement | null;
+    const saveBtn = t?.closest<HTMLButtonElement>("[data-sheet-connect-in-save]");
+    if (!saveBtn || saveBtn.disabled) return;
+    saveBtn.disabled = true;
+
+    const stageIdx = toRound.stageIndex || 1;
+    if (selectedSource === "__pilots__") {
+      void cb.api
+        .bracketEdit({
+          action: "connect_rounds",
+          fromRoundId: `stage${stageIdx}-pilots-in`,
+          toRoundId: toRound.id,
+          linkMode: "pilots_in",
+          distribution: seedDist,
+        })
+        .then(() => close())
+        .catch((err) => {
+          saveBtn.disabled = false;
+          cb.onError(err);
+        });
+      return;
+    }
+
+    const perHeatVal = Math.max(
+      1,
+      Math.min(
+        maxPerHeat,
+        Number(backdrop.querySelector<HTMLInputElement>("[data-sheet-in-perheat-count]")?.value) ||
+          2
+      )
+    );
+    const foldVal =
+      backdrop.querySelector<HTMLSelectElement>("[data-sheet-in-fold]")?.value === "sequential"
+        ? "sequential"
+        : "snake";
+
+    let seedStart = 0;
+    let seedEnd = 0;
+    let advanceCount = 0;
+    if (selectedRule === "top_per_heat" || selectedRule === "bottom_per_heat") {
+      advanceCount = perHeatVal;
+    } else if (selectedRule === "standings_top") {
+      if (cutKind === "top_n") {
+        const n = Math.max(
+          1,
+          Math.min(
+            64,
+            Number(backdrop.querySelector<HTMLInputElement>("[data-sheet-in-topn-val]")?.value) ||
+              pph
+          )
+        );
+        seedStart = 1;
+        seedEnd = n;
+        advanceCount = n;
+      } else if (cutKind === "range") {
+        seedStart = Math.max(
+          1,
+          Math.min(
+            64,
+            Number(
+              backdrop.querySelector<HTMLInputElement>("[data-sheet-in-range-start]")?.value
+            ) || 1
+          )
+        );
+        seedEnd = Math.max(
+          seedStart,
+          Math.min(
+            64,
+            Number(backdrop.querySelector<HTMLInputElement>("[data-sheet-in-range-end]")?.value) ||
+              seedStart
+          )
+        );
+        advanceCount = seedEnd - seedStart + 1;
+      }
+    }
+    const fromPort: "right" | "bottom" =
+      selectedRule === "bottom_per_heat" ? "bottom" : "right";
+
+    if (selectedSource.startsWith("__new_pre:")) {
+      const newKind = selectedSource.slice("__new_pre:".length);
+      const isQual = newKind === "qualifying";
+      const qCount = allRounds.filter((r) => r.stageFormat === "qualifying").length;
+      const title = isQual
+        ? `Qualifying ${qCount + 1}`
+        : toRound.bracketLane === "finals"
+          ? "Semifinals"
+          : undefined;
+      const hasAnyOtherSeededRoot = allRounds.some(
+        (r) => r.id !== toRound.id && r.seedSource === "all_active_pilots"
+      );
+      const preLinkMode =
+        isSeededFromPilots || !hasAnyOtherSeededRoot ? "all_active_pilots" : "empty";
+      const prevIds = new Set((race.rounds ?? []).map((r) => r.id));
+
+      void cb.api
+        .bracketEdit({
+          action: "add_round",
+          stageIndex,
+          title,
+          bracketLane: isQual ? "qualifying" : "winners",
+          stageFormat: isQual ? "qualifying" : "single_elimination",
+          targetLaps: isQual ? 0 : race.config.targetLaps || 3,
+          timeLimitSec: race.config.timeLimitSec || 120,
+          linkMode: preLinkMode,
+        })
+        .then((next) => {
+          const added = (next.rounds ?? []).find(
+            (r) => !prevIds.has(r.id) && !isHandoffPortalRound(r)
+          );
+          if (!added) {
+            close();
+            return;
+          }
+          return cb.api
+            .bracketEdit({
+              action: "connect_rounds",
+              fromRoundId: added.id,
+              toRoundId: toRound.id,
+              fromPort,
+              linkMode: selectedRule,
+              advanceCount,
+              seedStart,
+              seedEnd,
+              distribution: foldVal,
+            })
+            .then(() => {
+              close();
+            });
+        })
+        .catch((err) => {
+          saveBtn.disabled = false;
+          cb.onError(err);
+        });
+      return;
+    }
+
+    void cb.api
+      .bracketEdit({
+        action: "connect_rounds",
+        fromRoundId: selectedSource,
+        toRoundId: toRound.id,
+        fromPort,
+        linkMode: selectedRule,
+        advanceCount,
+        seedStart,
+        seedEnd,
+        distribution: foldVal,
+      })
+      .then(() => close())
+      .catch((err) => {
+        saveBtn.disabled = false;
+        cb.onError(err);
+      });
   });
 }
 
@@ -4180,6 +4643,40 @@ export function handleMobileRaceEditorClick(
     const cid = editConnBtn.dataset.mreEditConn || "";
     if (cid) {
       openMobileEditConnectionSheet(cid, cb);
+    }
+    return true;
+  }
+
+  const disconnectPilotsBtn = target.closest<HTMLButtonElement>("[data-mre-disconnect-pilots]");
+  if (disconnectPilotsBtn && !disconnectPilotsBtn.disabled) {
+    const rid = disconnectPilotsBtn.dataset.mreDisconnectPilots || "";
+    const race = cb.getRace();
+    const round = (race.rounds ?? []).find((r) => r.id === rid);
+    if (round) {
+      const stageIdx = round.stageIndex || 1;
+      const pilotsConn = (race.connections ?? []).find(
+        (c) =>
+          c.toRoundId === round.id &&
+          (c.mode === "pilots_in" || isPilotsInRoundId(c.fromRoundId))
+      );
+      void cb.api
+        .bracketEdit({
+          action: "disconnect_rounds",
+          ...(pilotsConn ? { connectionId: pilotsConn.id } : {}),
+          fromRoundId: `stage${stageIdx}-pilots-in`,
+          toRoundId: round.id,
+        })
+        .catch(cb.onError);
+    }
+    return true;
+  }
+
+  const connectInBtn = target.closest<HTMLButtonElement>("[data-mre-connect-in]");
+  if (connectInBtn && !connectInBtn.disabled) {
+    const rid = connectInBtn.dataset.mreConnectIn || "";
+    const toRound = (cb.getRace().rounds ?? []).find((r) => r.id === rid);
+    if (toRound) {
+      openMobileConnectInSheet(toRound, cb);
     }
     return true;
   }

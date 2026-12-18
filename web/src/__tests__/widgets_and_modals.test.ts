@@ -637,6 +637,104 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       dteSetBtn.querySelector("svg")?.getAttribute("width")
     );
     expect(dteSetBtn.innerHTML).toContain("<circle");
+
+    // 5. IN section allows disconnecting Checked-In Pilots and connecting from another round on both Mobile and Desktop Table view
+    const { api: wireApi, calls: wireCalls } = makeMockApiClient(store);
+    const disconnectedFinRace = makeRaceState({
+      raceId: "race-rewire-in",
+      rounds: [
+        {
+          ...twoHeatSemiRace.rounds![0],
+          seedSource: "all_active_pilots",
+        },
+        {
+          ...twoHeatSemiRace.rounds![1],
+          seedSource: "all_active_pilots",
+        },
+      ],
+      connections: [],
+      heats: twoHeatSemiRace.heats,
+    });
+    const rewireUi = createDefaultMobileRaceEditorState();
+    const rewireRoot = mountHtml(renderMobileRaceEditorHtml(disconnectedFinRace, rewireUi));
+    const finPage = rewireRoot.querySelector<HTMLElement>('[data-mre-round-page="fin"]')!;
+    const mreDiscPilotsBtn = finPage.querySelector<HTMLButtonElement>(
+      '[data-mre-disconnect-pilots="fin"]'
+    );
+    expect(mreDiscPilotsBtn).not.toBeNull();
+    handleMobileRaceEditorClick(
+      { target: mreDiscPilotsBtn } as unknown as Event,
+      rewireRoot,
+      {
+        getRace: () => disconnectedFinRace,
+        getAllTags: () => [],
+        api: wireApi,
+        ui: rewireUi,
+        onOpenTemplates: () => {},
+        onOpenPilotsTab: () => {},
+        onOpenQueueTab: () => {},
+        onOpenReviewHeat: () => {},
+        onError: () => {},
+        onUiMutated: () => {},
+      }
+    );
+    expect(
+      wireCalls.some(
+        (c) =>
+          c.method === "bracketEdit" &&
+          (c.args[0] as { action?: string; fromRoundId?: string; toRoundId?: string }).action ===
+            "disconnect_rounds" &&
+          (c.args[0] as { fromRoundId?: string }).fromRoundId === "stage1-pilots-in" &&
+          (c.args[0] as { toRoundId?: string }).toRoundId === "fin"
+      )
+    ).toBe(true);
+
+    // Once Fin has seedSource="empty", it shows "No input connected" + "Connect Input", and Connect Into Fin connects Semi -> Fin
+    const emptyFinRace = makeRaceState({
+      ...disconnectedFinRace,
+      rounds: [
+        disconnectedFinRace.rounds![0],
+        { ...disconnectedFinRace.rounds![1], seedSource: "empty" },
+      ],
+    });
+    rewireRoot.innerHTML = renderMobileRaceEditorHtml(emptyFinRace, rewireUi);
+    const emptyFinPage = rewireRoot.querySelector<HTMLElement>('[data-mre-round-page="fin"]')!;
+    expect(emptyFinPage.textContent).toContain("No input connected");
+    const connectInBtn = emptyFinPage.querySelector<HTMLButtonElement>(
+      '[data-mre-connect-in="fin"]'
+    );
+    expect(connectInBtn).not.toBeNull();
+    expect(connectInBtn!.textContent).toContain("Connect Input");
+    handleMobileRaceEditorClick(
+      { target: connectInBtn } as unknown as Event,
+      rewireRoot,
+      {
+        getRace: () => emptyFinRace,
+        getAllTags: () => [],
+        api: wireApi,
+        ui: rewireUi,
+        onOpenTemplates: () => {},
+        onOpenPilotsTab: () => {},
+        onOpenQueueTab: () => {},
+        onOpenReviewHeat: () => {},
+        onError: () => {},
+        onUiMutated: () => {},
+      }
+    );
+    const sheetSaveBtn = document.querySelector<HTMLButtonElement>("[data-sheet-connect-in-save]");
+    expect(sheetSaveBtn).not.toBeNull();
+    sheetSaveBtn!.click();
+    expect(
+      wireCalls.some(
+        (c) =>
+          c.method === "bracketEdit" &&
+          (c.args[0] as { action?: string; fromRoundId?: string; toRoundId?: string }).action ===
+            "connect_rounds" &&
+          (c.args[0] as { fromRoundId?: string }).fromRoundId === "semi" &&
+          (c.args[0] as { toRoundId?: string }).toRoundId === "fin"
+      )
+    ).toBe(true);
+    document.querySelector(".mre-sheet-overlay")?.remove();
   });
 
   it("renders TimingRulesEditor without session filter counters or override sub-notes and saves global + per-gate overrides", async () => {
