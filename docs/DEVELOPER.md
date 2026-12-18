@@ -90,8 +90,10 @@ SlapRF/
 ├── scripts/             # Helper scripts (.ps1 for Windows PowerShell, .sh for macOS/Linux)
 └── docs/
     ├── ARCHITECTURE.md         # Architecture, transport comparison, RF link, DSP, and timing rules
+    ├── usb-hub-protocol.md     # USB-C serial framing and WIRE_PROTO_VER=3 0xC5 binary records
     ├── ble-hub-protocol.md     # Low-level GATT protocol for the Bluetooth Hub image
     ├── poe-bridge-protocol.md  # TCP/UDP :5480 protocol & hardware reference for the ESP32-P4 PoE Bridge
+    ├── laprf-protocol.md       # ImmersionRC LapRF 8-Way TCP :5403 / USB wire protocol & hardware quirks
     └── DEVELOPER.md            # This setup and workflow guide
 ```
 

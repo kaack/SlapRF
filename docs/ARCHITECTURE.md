@@ -2,7 +2,7 @@
 
 This document describes the client-server architecture, hardware transports (USB-C, Bluetooth LE, and PoE Ethernet), 5.8 GHz and 2.4 GHz radio schedule, binary wire protocols, digital signal processing (DSP), on-device AI crossing detection, timing rules, firmware image patching, native Android packaging, and WebAssembly browser demo of **SlapRF**.
 
-For local setup, build commands, and test instructions, see **[`docs/DEVELOPER.md`](DEVELOPER.md)**. For low-level transport specifications, see **[`docs/ble-hub-protocol.md`](ble-hub-protocol.md)** (Bluetooth Hub GATT link) and **[`docs/poe-bridge-protocol.md`](poe-bridge-protocol.md)** (ESP32-P4 PoE Ethernet <-> USB Serial Bridge).
+For local setup, build commands, and test instructions, see **[`docs/DEVELOPER.md`](DEVELOPER.md)**. For low-level transport specifications, see **[`docs/usb-hub-protocol.md`](usb-hub-protocol.md)** (USB Hub serial link), **[`docs/ble-hub-protocol.md`](ble-hub-protocol.md)** (Bluetooth Hub GATT link), **[`docs/poe-bridge-protocol.md`](poe-bridge-protocol.md)** (ESP32-P4 PoE Ethernet <-> USB Serial Bridge), and **[`docs/laprf-protocol.md`](laprf-protocol.md)** (ImmersionRC LapRF 8-Way wire protocol).
 
 ## Contents
 
@@ -344,7 +344,7 @@ For each pilot and each track section $s \in \{S_1, \dots, S_k\}$:
 
 - **RotorHazard (USB, `HardwareModeRotorHazardUSB`)**: Connects directly to RotorHazard or RX5808 serial nodes over USB (`internal/rotorhazard/`).
 - **RotorHazard (Network, `HardwareModeRotorHazard`)**: Connects over LAN HTTP and Socket.IO (`:5000`) to RotorHazard servers.
-- **ImmersionRC LapRF 8-Way (`HardwareModeLapRF`)**: Connects over Ethernet TCP `:5403` using SLIP-framed TLV packets (`internal/laprf/`), and can also expose a `:5403` LapRF server endpoint for third-party software.
+- **ImmersionRC LapRF 8-Way (`HardwareModeLapRF` / `HardwareModeLapRFUSB`)**: Connects over Ethernet TCP `:5403` or USB CDC `115200 8N1` using `0x5A..0x5B` byte-stuffed TLV packets (`internal/laprf/`), and can also expose a `:5403` LapRF server endpoint for third-party software (see **[`docs/laprf-protocol.md`](laprf-protocol.md)**).
 - **MultiGP Chapter Sync (`internal/multigp/`)**: Imports chapter pilots, races, and heat sheets from MultiGP APIs and uploads race results.
 
 ---
