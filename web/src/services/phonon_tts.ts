@@ -1,19 +1,13 @@
 /**
- * Local on-device conversational Text-to-Speech powered by Gradium Phonon (`phonon-tts@0.9.0`,
- * MIT / Apache-2.0) running `gradium/phonon-31m-en` (`q8` GGUF, Apache-2.0) and `gradium/phonon-voices`
- * (Apache-2.0) inside an off-main-thread Web Worker via WebGPU or WebAssembly SIMD.
+ * Local embedded Text-to-Speech powered by Gradium Phonon (`phonon-tts@0.9.0`, MIT / Apache-2.0,
+ * vendored under `/vendor/phonon-tts/`) running the embedded `gradium/phonon-4.5m-en-9voices`
+ * `q8` checkpoint (`11.5 MB`, `/models/phonon-4.5m/`) inside a dedicated off-main-thread Web Worker
+ * via WebGPU or WebAssembly SIMD128.
  *
- * Model weights, tokenizer, config, voice embeddings, and WASM binaries are cached persistently in
- * the browser's Cache API (`phonon-tts-v1`) so subsequent sessions run 100% offline with zero
- * cloud TTS dependencies.
+ * All runtime JS, WASM, tokenizer, config, and `q8` weights are embedded directly into SlapRF
+ * (`//go:embed all:site`), so Portable, Android, iOS, and web builds work 100% offline out of the
+ * box with zero CDN or Hugging Face network requests.
  */
-
-export const PHONON_CACHE_NAME = "phonon-tts-v1";
-const PHONON_CDN_BASE = "https://cdn.jsdelivr.net/npm/phonon-tts@0.9.0";
-const PHONON_MODEL_BASE =
-  "https://huggingface.co/gradium/phonon-31m-en/resolve/92741c5b07d085ff840e26fea8ce43110b87852f";
-const PHONON_VOICES_BASE =
-  "https://huggingface.co/gradium/phonon-voices/resolve/48cc4f312168a83651a71485b58640f09ad4bc36";
 
 const PHONON_VOICE_STORAGE_KEY = "slaprf.ai.phonon_voice.v1";
 
@@ -21,7 +15,8 @@ export interface PhononVoiceOption {
   id: string;
   label: string;
   accent: string;
-  url: string;
+  /** Built-in `voice_name` conditioner token in `phonon-4.5m-en-9voices`. */
+  condition: string;
 }
 
 export const PHONON_VOICES: readonly PhononVoiceOption[] = [
@@ -29,43 +24,55 @@ export const PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Harper",
     label: "Harper (US · Female)",
     accent: "en-US",
-    url: `${PHONON_VOICES_BASE}/voices/4SZHfMpw-p46Ywgs.safetensors`,
+    condition: "4SZHfMpw-p46Ywgs.ba7a5a45@300",
   },
   {
-    id: "Preston",
-    label: "Preston (US · Male)",
+    id: "Sterling",
+    label: "Sterling (US · Male)",
     accent: "en-US",
-    url: `${PHONON_VOICES_BASE}/voices/qIxlZ7Ei8KvWlyQH.safetensors`,
+    condition: "6MFfc37kq0sBjBjy.ba7a5a45@300",
   },
   {
-    id: "Juniper",
-    label: "Juniper (US · Female)",
+    id: "Russell",
+    label: "Russell (US · Male)",
     accent: "en-US",
-    url: `${PHONON_VOICES_BASE}/voices/NIWIOv5vTi5eRMj8.safetensors`,
+    condition: "_6Aslh2DxfmnRLmP.ba7a5a45@300",
   },
   {
-    id: "Miles",
-    label: "Miles (US · Male)",
+    id: "Marlowe",
+    label: "Marlowe (US · Female)",
     accent: "en-US",
-    url: `${PHONON_VOICES_BASE}/voices/d9XCyhjo4JhkHF1d.safetensors`,
+    condition: "Bla6SbVMczYnOhfK.ba7a5a45@300",
   },
   {
-    id: "Zoey",
-    label: "Zoey (US · Female)",
+    id: "Brooklyn",
+    label: "Brooklyn (US · Female)",
     accent: "en-US",
-    url: `${PHONON_VOICES_BASE}/voices/NbpkqMVS3CJeq2j8.safetensors`,
-  },
-  {
-    id: "Maeve",
-    label: "Maeve (UK · Female)",
-    accent: "en-GB",
-    url: `${PHONON_VOICES_BASE}/voices/6PWnV0Nq4wu7RVBT.safetensors`,
+    condition: "D6COLz20Hw7uh3UK.ba7a5a45@300",
   },
   {
     id: "Toby",
     label: "Toby (UK · Male)",
     accent: "en-GB",
-    url: `${PHONON_VOICES_BASE}/voices/dME3IWyZBvmh1n1q.safetensors`,
+    condition: "dME3IWyZBvmh1n1q.ba7a5a45@300",
+  },
+  {
+    id: "Reuben",
+    label: "Reuben (UK · Male)",
+    accent: "en-GB",
+    condition: "CF0NgaMwHMMrHZn0.ba7a5a45@300",
+  },
+  {
+    id: "Tilly",
+    label: "Tilly (UK · Female)",
+    accent: "en-GB",
+    condition: "4rdlkbxRv4m3UQTW.ba7a5a45@300",
+  },
+  {
+    id: "Freya",
+    label: "Freya (UK · Female)",
+    accent: "en-GB",
+    condition: "GgfEkEJtxZR7gnpy.ba7a5a45@300",
   },
 ] as const;
 
@@ -103,8 +110,6 @@ interface RawPhononLoadProgress {
 interface RawPhononInstance {
   readonly sampleRate: number;
   readonly device: "webgpu" | "cpu";
-  readonly voices: string[];
-  addVoice(name: string, source: string | URL | ArrayBuffer | Uint8Array | Blob): Promise<void>;
   stream(
     text: string,
     options?: {
@@ -125,7 +130,7 @@ interface RawPhononModule {
       device?: "auto" | "webgpu" | "cpu";
       threads?: "auto" | number;
       cache?: boolean;
-      voices?: string[];
+      conditions?: Record<string, string | number>;
       workerUrl?: string | URL;
       wasmUrl?: string | URL;
       simdWasmUrl?: string | URL;
@@ -134,14 +139,12 @@ interface RawPhononModule {
         weights: { q8: string };
         tokenizer: string;
         config: string;
-        voices: Record<string, string>;
-        defaultVoice: string;
       };
     }): Promise<RawPhononInstance>;
   };
 }
 
-// Runtime dynamic `import(url)` preserved past esbuild bundling (matches `piper_tts.ts`).
+// Runtime dynamic `import(url)` preserved past esbuild bundling.
 const runtimeImport = new Function("u", "return import(u)") as <T>(url: string) => Promise<T>;
 
 let testStreamOverride: PhononStreamSynthesizer | null | undefined = undefined;
@@ -229,52 +232,36 @@ export function encodeMonoPcm16Wav(chunks: readonly Float32Array[], sampleRate: 
   return buf;
 }
 
-async function openPhononCache(): Promise<Cache | null> {
-  if (typeof caches === "undefined") return null;
-  try {
-    return await caches.open(PHONON_CACHE_NAME);
-  } catch {
-    return null;
+function resolveEmbeddedUrl(relPath: string): string {
+  if (typeof window !== "undefined" && window.location) {
+    return new URL(relPath, window.location.href).href;
   }
+  return relPath;
 }
 
-async function fetchCachedBlobUrl(url: string, mimeType: string): Promise<string> {
-  const cache = await openPhononCache();
-  if (cache) {
-    const hit = await cache.match(url).catch(() => undefined);
-    if (hit) {
-      const bytes = await hit.arrayBuffer();
-      return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
-    }
-  }
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Phonon asset ${url}: HTTP ${res.status}`);
-  }
-  if (cache) {
-    await cache.put(url, res.clone()).catch(() => undefined);
-  }
-  const bytes = await res.arrayBuffer();
-  return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+function isLoopbackHost(): boolean {
+  if (typeof window === "undefined" || !window.location) return false;
+  const h = window.location.hostname;
+  return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
 }
 
 export class PhononNeuralTts {
   private instance: RawPhononInstance | null = null;
+  private loadedKey = "";
   private loadPromise: Promise<RawPhononInstance> | null = null;
-  private workerBlobUrl = "";
-  private wasmBlobUrls: string[] = [];
+  private loadingKey = "";
 
   private state: PhononLoadState = "idle";
-  private progressPct = 0;
+  private progressPct = 100;
   private device: "webgpu" | "cpu" | null = null;
-  private cachedOffline = false;
   private voiceId = readStoredPhononVoiceId();
   private errorMsg = "";
 
   private readonly listeners = new Set<(snap: PhononStatusSnapshot) => void>();
 
-  constructor() {
-    void this.probeOfflineCacheStatus();
+  private resolveVoiceOption(voiceOverride?: string): PhononVoiceOption {
+    const target = voiceOverride ?? this.voiceId;
+    return PHONON_VOICES.find((v) => v.id === target) ?? PHONON_VOICES[0];
   }
 
   public get snapshot(): PhononStatusSnapshot {
@@ -282,7 +269,7 @@ export class PhononNeuralTts {
       state: this.state,
       progressPct: this.progressPct,
       device: this.device,
-      cachedOffline: this.cachedOffline,
+      cachedOffline: true,
       voiceId: this.voiceId,
       error: this.errorMsg,
     };
@@ -304,46 +291,43 @@ export class PhononNeuralTts {
     const resolved = writeStoredPhononVoiceId(nextVoiceId);
     if (this.voiceId === resolved) return;
     this.voiceId = resolved;
+    const nextKey = this.resolveVoiceOption(resolved).condition;
+    if (this.loadedKey && this.loadedKey !== nextKey) {
+      this.resetWorkerInstance();
+    }
     this.emit();
   }
 
-  public async hasCachedModelOffline(): Promise<boolean> {
-    const cache = await openPhononCache();
-    if (!cache) return false;
-    try {
-      const [weightsHit, tokHit, cfgHit] = await Promise.all([
-        cache.match(`${PHONON_MODEL_BASE}/model.q8.gguf`),
-        cache.match(`${PHONON_MODEL_BASE}/tokenizer.json`),
-        cache.match(`${PHONON_MODEL_BASE}/config.json`),
-      ]);
-      const ok = Boolean(weightsHit && tokHit && cfgHit);
-      if (ok !== this.cachedOffline) {
-        this.cachedOffline = ok;
-        this.emit();
+  private resetWorkerInstance(): void {
+    if (this.instance) {
+      try {
+        this.instance.dispose();
+      } catch {
+        // Ignore dispose errors
       }
-      return ok;
-    } catch {
-      return false;
+      this.instance = null;
     }
+    this.loadedKey = "";
+    this.loadPromise = null;
+    this.loadingKey = "";
+    this.state = "idle";
+    this.device = null;
+    this.errorMsg = "";
   }
 
-  private async probeOfflineCacheStatus(): Promise<void> {
-    await this.hasCachedModelOffline();
+  public async hasCachedModelOffline(): Promise<boolean> {
+    return true;
   }
 
   /**
-   * Preloads the Phonon runtime & weights in the background. When `onlyIfCached` is true, avoids
-   * starting a ~64.5 MB initial model download until speech output is actively needed or requested.
+   * Preloads the embedded Phonon Worker & 4.5M weights in the background.
    */
-  public async preload(onlyIfCached = false): Promise<boolean> {
+  public async preload(_onlyIfCached = false): Promise<boolean> {
     if (testStreamOverride !== undefined) {
       return testStreamOverride !== null;
     }
-    if (this.instance) return true;
-    if (onlyIfCached) {
-      const cached = await this.hasCachedModelOffline();
-      if (!cached) return false;
-    }
+    const wantKey = this.resolveVoiceOption().condition;
+    if (this.instance && this.loadedKey === wantKey) return true;
     try {
       await this.ensureLoaded();
       return true;
@@ -352,124 +336,84 @@ export class PhononNeuralTts {
     }
   }
 
-  private async ensureLoaded(): Promise<RawPhononInstance> {
-    if (this.instance) return this.instance;
-    if (this.loadPromise) return this.loadPromise;
+  private async ensureLoaded(voiceOverride?: string): Promise<RawPhononInstance> {
+    const chosenVoice = this.resolveVoiceOption(voiceOverride);
+    const wantKey = chosenVoice.condition;
+
+    if (this.instance && this.loadedKey === wantKey) return this.instance;
+    if (this.instance && this.loadedKey !== wantKey) {
+      this.resetWorkerInstance();
+    }
+    if (this.loadPromise && this.loadingKey === wantKey) return this.loadPromise;
 
     if (typeof window === "undefined" || typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
       throw new Error("Web Workers and WebAssembly are required for local Phonon TTS");
     }
 
-    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-    if (isOffline) {
-      const cached = await this.hasCachedModelOffline();
-      if (!cached) {
-        throw new Error("Phonon voice model is not cached for offline use yet");
-      }
-    }
-
     this.state = "loading";
     this.errorMsg = "";
-    this.progressPct = this.cachedOffline ? 100 : 1;
+    this.progressPct = 10;
     this.emit();
 
-    const p = this.loadInternal();
+    const p = this.loadInternal(chosenVoice);
     this.loadPromise = p;
+    this.loadingKey = wantKey;
     try {
       const inst = await p;
+      if (this.loadingKey !== wantKey) {
+        inst.dispose();
+        return await this.ensureLoaded(voiceOverride);
+      }
       this.instance = inst;
+      this.loadedKey = wantKey;
       this.device = inst.device;
       this.state = "ready";
       this.progressPct = 100;
-      this.cachedOffline = true;
       this.emit();
       return inst;
     } catch (err) {
-      this.loadPromise = null;
-      this.cleanupBlobUrls();
-      this.state = "error";
-      this.errorMsg = err instanceof Error ? err.message : String(err);
-      this.emit();
+      if (this.loadingKey === wantKey) {
+        this.loadPromise = null;
+        this.loadingKey = "";
+        this.state = "error";
+        this.errorMsg = err instanceof Error ? err.message : String(err);
+        this.emit();
+      }
       throw err;
     }
   }
 
-  private cleanupBlobUrls(): void {
-    if (this.workerBlobUrl) {
-      try {
-        URL.revokeObjectURL(this.workerBlobUrl);
-      } catch {
-        // Ignore
-      }
-      this.workerBlobUrl = "";
-    }
-    for (const u of this.wasmBlobUrls) {
-      try {
-        URL.revokeObjectURL(u);
-      } catch {
-        // Ignore
-      }
-    }
-    this.wasmBlobUrls = [];
-  }
+  private async loadInternal(chosenVoice: PhononVoiceOption): Promise<RawPhononInstance> {
+    const indexUrl = resolveEmbeddedUrl("./vendor/phonon-tts/index.js");
+    const workerUrl = resolveEmbeddedUrl("./vendor/phonon-tts/worker.js");
+    const simdWasmUrl = resolveEmbeddedUrl("./vendor/phonon-tts/wasm/phonon_tts_simd_bg.wasm");
+    const modelWeightsUrl = resolveEmbeddedUrl("./models/phonon-4.5m/model.q8.gguf");
+    const modelTokenizerUrl = resolveEmbeddedUrl("./models/phonon-4.5m/tokenizer.json");
+    const modelConfigUrl = resolveEmbeddedUrl("./models/phonon-4.5m/config.json");
 
-  private async loadInternal(): Promise<RawPhononInstance> {
-    const mod = await runtimeImport<RawPhononModule>(`${PHONON_CDN_BASE}/index.js`);
+    const mod = await runtimeImport<RawPhononModule>(indexUrl);
     if (!mod?.PhononTTS?.load) {
-      throw new Error("Invalid phonon-tts module export");
+      throw new Error("Invalid embedded phonon-tts module export");
     }
 
-    // Cross-origin ES module workers cannot be instantiated directly from a CDN URL (`SecurityError`),
-    // so launch a tiny same-origin module Blob trampoline that imports the CDN worker while keeping
-    // `import.meta.url` inside `worker.js` anchored to `PHONON_CDN_BASE`.
-    const workerBlob = new Blob([`import "${PHONON_CDN_BASE}/worker.js";\n`], {
-      type: "text/javascript",
-    });
-    this.workerBlobUrl = URL.createObjectURL(workerBlob);
-
-    // Cache both Relaxed-SIMD and standard SIMD128 WASM binaries in `phonon-tts-v1` so CPU/WebGPU
-    // preparer startup continues working offline across Chrome, Edge, Safari, Android, and iOS.
-    let wasmUrl: string = `${PHONON_CDN_BASE}/wasm/phonon_tts_bg.wasm`;
-    let simdWasmUrl: string = `${PHONON_CDN_BASE}/wasm/phonon_tts_simd_bg.wasm`;
-    try {
-      const [relaxedBlobUrl, simdBlobUrl] = await Promise.all([
-        fetchCachedBlobUrl(wasmUrl, "application/wasm"),
-        fetchCachedBlobUrl(simdWasmUrl, "application/wasm"),
-      ]);
-      this.wasmBlobUrls.push(relaxedBlobUrl, simdBlobUrl);
-      wasmUrl = relaxedBlobUrl;
-      simdWasmUrl = simdBlobUrl;
-    } catch {
-      // Fall back to direct CDN URLs if Cache/Blob allocation fails
-    }
-
-    const voicesMap: Record<string, string> = {};
-    for (const v of PHONON_VOICES) {
-      voicesMap[v.id] = v.url;
-    }
-    const activeVoice = PHONON_VOICES.some((v) => v.id === this.voiceId)
-      ? this.voiceId
-      : DEFAULT_PHONON_VOICE_ID;
-
+    const expectedWeightsBytes = 11_505_152;
     const fileLoaded = new Map<string, { loaded: number; total: number }>();
-    const expectedWeightsBytes = 64_500_000;
 
     return await mod.PhononTTS.load({
       lang: "en",
       quant: "q8",
       device: "auto",
-      threads: "auto",
-      cache: true,
-      voices: [activeVoice],
-      workerUrl: this.workerBlobUrl,
-      wasmUrl,
+      threads: 1,
+      // Skip duplicating 11.5 MB into disk CacheStorage when already served from embedded 127.0.0.1 memory
+      cache: !isLoopbackHost(),
+      conditions: { voice_name: chosenVoice.condition },
+      workerUrl,
+      wasmUrl: simdWasmUrl,
       simdWasmUrl,
       model: {
-        weights: { q8: `${PHONON_MODEL_BASE}/model.q8.gguf` },
-        tokenizer: `${PHONON_MODEL_BASE}/tokenizer.json`,
-        config: `${PHONON_MODEL_BASE}/config.json`,
-        voices: voicesMap,
-        defaultVoice: activeVoice,
+        weights: { q8: modelWeightsUrl },
+        tokenizer: modelTokenizerUrl,
+        config: modelConfigUrl,
       },
       onProgress: (prog) => {
         const estTotal =
@@ -525,7 +469,7 @@ export class PhononNeuralTts {
       });
     }
 
-    const inst = await this.ensureLoaded();
+    const inst = await this.ensureLoaded(options?.voice);
     if (options?.signal?.aborted) {
       return {
         sampleRate: inst.sampleRate || 24000,
@@ -536,30 +480,14 @@ export class PhononNeuralTts {
       };
     }
 
-    const requestedVoice = options?.voice ?? this.voiceId;
-    const voice = PHONON_VOICES.some((v) => v.id === requestedVoice)
-      ? requestedVoice
-      : DEFAULT_PHONON_VOICE_ID;
-
     return inst.stream(clean, {
-      voice,
       temperature: 0.3,
       signal: options?.signal,
     });
   }
 
   public dispose(): void {
-    if (this.instance) {
-      try {
-        this.instance.dispose();
-      } catch {
-        // Ignore worker dispose errors
-      }
-      this.instance = null;
-    }
-    this.loadPromise = null;
-    this.cleanupBlobUrls();
-    this.state = "idle";
+    this.resetWorkerInstance();
     this.emit();
   }
 }

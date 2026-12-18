@@ -298,7 +298,7 @@ export class AiAudioOutputService {
 
   public async previewVoice(): Promise<void> {
     this.prewarm();
-    await this.speak("Phonon local voice ready on your assistant channel.");
+    await this.speak("Din holds the fastest lap at 11.84 seconds. Heat 2 is ready on the track.");
   }
 
   /**

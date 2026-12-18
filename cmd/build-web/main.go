@@ -215,6 +215,13 @@ func main() {
 			}
 		}
 	}
+	for _, tree := range []string{"models", "vendor"} {
+		srcTree := filepath.Join(*webDir, tree)
+		if st, err := os.Stat(srcTree); err == nil && st.IsDir() {
+			mustCopyDir(srcTree, filepath.Join(*outDir, tree))
+			log.Printf("[build-web] Copied embedded %s/", tree)
+		}
+	}
 	if *preview {
 		previewRev, err := finalizePreviewBundle(*outDir)
 		if err != nil {
@@ -247,5 +254,24 @@ func mustCopyFile(src, dst string) {
 
 	if _, err := io.Copy(out, in); err != nil {
 		log.Fatalf("copy %s -> %s: %v", src, dst, err)
+	}
+}
+
+func mustCopyDir(srcDir, dstDir string) {
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		log.Fatalf("read dir %s: %v", srcDir, err)
+	}
+	if err := os.MkdirAll(dstDir, 0o755); err != nil {
+		log.Fatalf("mkdir %s: %v", dstDir, err)
+	}
+	for _, e := range entries {
+		srcPath := filepath.Join(srcDir, e.Name())
+		dstPath := filepath.Join(dstDir, e.Name())
+		if e.IsDir() {
+			mustCopyDir(srcPath, dstPath)
+		} else {
+			mustCopyFile(srcPath, dstPath)
+		}
 	}
 }

@@ -917,17 +917,17 @@ export class AiAssistantSettingsCard extends Component {
   }
 
   private describePhononStatus(phonon: PhononStatusSnapshot): string {
+    if (phonon.state === "error" && phonon.error) {
+      return `Local Phonon voice failed to load: ${phonon.error}`;
+    }
     if (phonon.state === "loading") {
-      return `Downloading local Phonon 31M voice model (${phonon.progressPct}%) — cached offline after first load.`;
+      return `Initializing embedded Phonon voice model (${phonon.progressPct}%)...`;
     }
     if (phonon.state === "ready") {
       const accel = phonon.device === "webgpu" ? "WebGPU" : "WASM SIMD";
-      return `Running locally on-device via Phonon 31M (${accel} · 100% offline).`;
+      return `Running locally on-device via embedded Phonon 4.5M (${accel} · 100% offline).`;
     }
-    if (phonon.cachedOffline) {
-      return "Cached locally on-device via Phonon 31M (100% offline, separate from the PA Race Announcer).";
-    }
-    return "Runs locally on-device via Phonon 31M (~65 MB one-time download, then 100% offline).";
+    return "Built-in local Phonon 4.5M voice model (100% offline, separate from the PA Race Announcer).";
   }
 
   private renderPhononVoiceRow(snap: AIAssistantSnapshot): string {
