@@ -33,9 +33,9 @@ pcb_wid = 52.25;            // caliper-measured PCB width: 52.25 mm (+0.25 mm wi
 pcb_len = 50.05;            // caliper-measured PCB length: 50.05 mm
 pcb_thick = 1.64;           // caliper-measured PCB thickness: 1.64 mm
 pcb_ox = (pcb_wid - 52.00) / 2; // +0.125 mm symmetric offset from nominal 52.00 mm drawing origin
-pcb_clr = 0.58;             // +0.58 mm/side rigid bay clearance (effortless vertical entry above snap ramps)
-pcb_clr_y = 0.80;           // +1.60 mm total rigid Y bay clearance above cradle ramps; rear stops + front Y-springs lock seated Y!
-pcb_seat_back = 0.55;       // seats PCB 0.55 mm rearward against rear backstop ribs (zero Y play + deterministic button reach!)
+pcb_clr = 0.58;             // +0.58 mm/side wide upper entry bay above cradle (53.41 mm CAD -> ~53.08 mm printed)
+pcb_clr_y = 0.80;           // +0.80 mm/end wide upper entry bay above cradle (51.65 mm CAD -> ~51.25 mm printed)
+pcb_seat_back = 0.30;       // centers seated PCB inside lower Y cradle pocket (y = 2.65 .. 53.55 mm -> ~50.50 mm printed)
 under_h = 2.60;             // clears 2.00 mm tallest underside chip by 0.60 mm (and 1.00 mm microSD shell by 1.60 mm)
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
@@ -147,8 +147,8 @@ rb = pcb_top + comp_h;                          // 20.79 mm lid underside Z
 total_h = rb + lid_h;                           // 22.39 mm total outer height
 sma_cz = 14.25;                                 // centered between BOOT/RESET tabs (8.34) & lid seam (20.79)!
 
-fpc_y0 = (out_l - fpc_slot_l) / 2;              // 3.24 mm
-fpc_y1 = fpc_y0 + fpc_slot_l;                   // 51.84 mm
+fpc_y0 = wall_f + 0.65;                         // 2.85 mm (full-length hollow double wall on both "fpc" & "sma")
+fpc_y1 = cavity_y1 - 0.65;                      // 53.20 mm (50.35 mm pocket holds 47 mm FPC antenna with 1.68 mm/end margin)
 
 front_cut = wall_f - lid_over;                  // 1.30 mm
 lid_y0 = front_cut + front_gap;                 // 1.40 mm
@@ -174,19 +174,12 @@ module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(
 module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
 module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 
-// Spring finger Y ranges along BOTH left and right inner divider walls:
-//  - Front corner spring finger: y = pcb_y0 + 0.55 .. pcb_y0 + 4.45 (bare corner mounting pad, snaps over top + preloads edge)
-//  - Mid-span tension spring finger: y = pcb_y0 + 22.00 .. pcb_y0 + 28.00 (inward-angled lateral edge-tension spring + bottom ledge)
-//  - Rear corner spring finger: y = pcb_y0 + 45.45 .. pcb_y0 + 49.25 (bare corner mounting pad, snaps over top + preloads edge)
-spring_f_y = [pcb_y0 + 0.55, pcb_y0 + 4.45];
-spring_m_y = [pcb_y0 + 22.00, pcb_y0 + 28.00];
-spring_r_y = [pcb_y0 + 45.45, pcb_y0 + 49.25];
-
-// Front (-Y) inward-angled Y-preload leaf-spring X ranges (push PCB +Y tight against rear backstop ribs!):
-//  - Front-left corner Y-spring (left of RJ45, bare PCB top & bottom -> also carries positive top snap lip!):
-fspring_l_x = [bx(1.30), bx(4.50)];
-//  - Wide front-right Y-spring (right of USB-A, presses horizontally into 1.64 mm front PCB edge clear of C5 module):
-fspring_r_x = [fp_x1 + 1.50, out_w - bay_x0 - 2.20];
+// Continuous hollow double-wall snap-cradle Y zones (NO fragile cut-out vertical clip tabs and NO front ramps!):
+//  - Front bare-corner snap-cradle wedges: y = pcb_y0 + 0.75 .. pcb_y0 + 5.35 (4.60 mm long over bare front corners)
+//  - Middle continuous rigid bottom shelf & tall FPC shield wall: y = pcb_y0 + 5.75 .. pcb_y0 + 44.85
+//  - Rear bare-corner snap-cradle wedges: y = pcb_y0 + 45.25 .. pcb_y0 + 49.25 (4.00 mm long over bare rear corners)
+snap_f_y = [pcb_y0 + 0.75, pcb_y0 + 5.35];
+snap_r_y = [pcb_y0 + 45.25, pcb_y0 + 49.25];
 
 // Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
 btn_boot_wx  = bx(btn_boot_x);
@@ -211,49 +204,38 @@ module base() {
         translate([bay_x0, wall_f, floor_h])
             cube([pcb_in_w, cavity_y1 - wall_f, total_h]);
 
-        // 2. Symmetric Left & Right side pockets ("fpc") or compact spring-flex pockets ("sma")
+        // 2. Symmetric hollow double side walls ("double wall with nothing in between") on BOTH "fpc" and "sma":
+        //    outer 1.60 mm wall + full-length open channel (2.30 mm FPC pocket on "fpc", 1.00 mm air gap on "sma")
+        //    + continuous unbroken 1.20 mm inner snap-cradle wall (zero fragile cut-out clip tabs!).
         both_sides() {
-            if (!is_sma) {
-                // 48.60 x 2.30 mm vertical side pocket for 47 x 10 mm dual-band FPC antenna
-                translate([wall, fpc_y0, floor_h])
-                    cube([side_slot_w, fpc_slot_l, total_h]);
-            }
+            translate([wall, fpc_y0, floor_h])
+                cube([side_slot_w, fpc_y1 - fpc_y0, total_h]);
 
-            // Relief slits + 45-deg supportless gothic-arch bridges around all 3 inward-angled leaf-spring fingers
-            // per side (full 1.20 mm 3-perimeter beam thickness for firm, positive snap & lateral spring preload!)
-            for (rng = [spring_f_y, spring_m_y, spring_r_y]) {
-                y_a = rng[0]; y_b = rng[1]; cw = y_b - y_a; cs = 0.65;
-                cz_top = pcb_top + 4.20;
-                if (is_sma) {
-                    // Localized 1.20 mm flex-relief pocket behind each leaf-spring finger (+ 45-deg arch roof),
-                    // keeping the full 1.20 mm spring beam thickness intact on "sma" just like "fpc"
-                    translate([wall - 0.20, y_a - cs, floor_h])
-                        cube([side_slot_w + 0.20, cw + 2*cs, cz_top - floor_h + 0.40]);
-                    extrude_x(wall - 0.22, bay_x0 - div_w + 0.02)
-                        polygon([[y_a - cs, cz_top], [y_b + cs, cz_top],
-                                 [y_b + cs, cz_top + 0.40], [y_a + cw/2, cz_top + 0.40 + (cw/2 + cs)],
-                                 [y_a - cs, cz_top + 0.40]]);
-                }
-                translate([bay_x0 - div_w - 0.15, y_a - cs, floor_h])
-                    cube([div_w + 0.30, cs, cz_top - floor_h + 0.40]);
-                translate([bay_x0 - div_w - 0.15, y_b, floor_h])
-                    cube([div_w + 0.30, cs, cz_top - floor_h + 0.40]);
-                extrude_x(bay_x0 - div_w - 0.15, bay_x0 + 0.15)
-                    polygon([[y_a - cs, cz_top], [y_b + cs, cz_top],
-                             [y_b + cs, cz_top + 0.40], [y_a + cw/2, cz_top + 0.40 + (cw/2 + cs)],
-                             [y_a - cs, cz_top + 0.40]]);
-            }
+            // 0.65 mm corner end-relief decoupling slits on the 1.20 mm inner cradle wall (above floor_h + 0.80)
+            // so all 4 corners of the unbroken 50.35 mm cradle wall flex smoothly into the hollow air gap on snap-in
+            translate([bay_x0 - div_w - 0.15, wall_f - 0.05, floor_h + 0.80])
+                cube([div_w + 0.30, (fpc_y0 - wall_f) + 0.10, total_h]);
+            translate([bay_x0 - div_w - 0.15, fpc_y1 - 0.05, floor_h + 0.80])
+                cube([div_w + 0.30, (cavity_y1 - fpc_y1) + 0.10, total_h]);
 
-            if (!is_sma) {
-                // Lower inner divider wall top to rb - 3.60 mm across the pocket length, plus a smooth low
-                // coax saddle (z = pcb_top + 2.15 mm) between the front and mid spring fingers so the 1.13 mm
-                // coax arcs naturally from the front-right corner into either FPC pocket clear of GPIO pins.
-                translate([bay_x0 - div_w - 0.10, fpc_y0, rb - 3.60])
-                    cube([div_w + 0.20, fpc_slot_l, total_h]);
-                saddle_y0 = spring_f_y[1] + 0.85;
-                saddle_y1 = spring_m_y[0] - 0.85;
-                translate([bay_x0 - div_w - 0.10, saddle_y0, pcb_top + 2.15])
-                    cube([div_w + 0.20, saddle_y1 - saddle_y0, total_h]);
+            // Profile continuous inner cradle wall top: z = pcb_top + 1.50 mm across the front snap-cradle & coax
+            // saddle (y <= pcb_y0 + 13.50) and rear snap-cradle (y >= pcb_y0 + 44.20), ramping at 45 deg up to
+            // rb - 3.60 mm along the middle 2x13 GPIO header span.
+            translate([bay_x0 - div_w - 0.10, wall_f, rb - 3.60])
+                cube([div_w + 0.20, cavity_y1 - wall_f, total_h]);
+            cradle_top_z = pcb_top + 1.50;
+            rise_h = (rb - 3.60) - cradle_top_z;
+            mid_wall_y0 = pcb_y0 + 13.50;
+            mid_wall_y1 = pcb_y0 + 44.20;
+            extrude_x(bay_x0 - div_w - 0.12, bay_x0 + 0.12) {
+                polygon([[wall_f - 0.10, cradle_top_z],
+                         [mid_wall_y0, cradle_top_z],
+                         [mid_wall_y0 + rise_h, rb - 3.55],
+                         [wall_f - 0.10, rb - 3.55]]);
+                polygon([[mid_wall_y1 - rise_h, rb - 3.55],
+                         [mid_wall_y1, cradle_top_z],
+                         [cavity_y1 + 0.10, cradle_top_z],
+                         [cavity_y1 + 0.10, rb - 3.55]]);
             }
 
             // Shallow top clearance near the lid underside for the anti-rattle lid spring ribs
@@ -285,18 +267,6 @@ module base() {
         fp_z1 = total_h + 1.50;                         // 100% open to top of base!
         translate([(fp_x0 + fp_x1)/2, -0.10, (fp_z0 + fp_z1)/2]) rotate([-90, 0, 0])
             linear_extrude(wall_f + 0.35) rrect2d(fp_x1 - fp_x0, fp_z1 - fp_z0, 0.60);
-
-        // 6b. Front (-Y) flex-relief pockets inside wall_f behind the 2 front Y-preload leaf springs
-        for (xr = [fspring_l_x, fspring_r_x]) {
-            xa = xr[0]; xb = xr[1]; xw = xb - xa; xs = 0.60;
-            fz_top = pcb_top + 3.60;
-            translate([xa - xs, wall_f - 0.85, floor_h])
-                cube([xw + 2*xs, 0.90, fz_top - floor_h]);
-            extrude_x(xa - xs, xb + xs)
-                polygon([[wall_f - 0.85, fz_top - 0.02],
-                         [wall_f + 0.05, fz_top - 0.02],
-                         [wall_f + 0.05, fz_top + 0.90]]);
-        }
 
         // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore + internal vertical drop-in chute!
         //    The internal vertical drop-in chute (11.00 mm wide x 1.50 mm deep from z = uc_cz up to rb)
@@ -343,8 +313,8 @@ module base() {
             cx0 = rng_x[0]; cx1 = rng_x[1];
             if (is_sma) {
                 // Stepped clearance on 3.70 mm rear bulkhead wall so roof stays compact below SMA hex pocket
-                // while allowing full 0.80 mm inward button actuation stroke:
-                y_split = out_l - btn_lev_t - 0.80;
+                // while allowing full 1.25 mm inward button actuation stroke:
+                y_split = out_l - btn_lev_t - 1.25;
                 translate([cx0, cavity_y1 - 0.35, -0.10])
                     cube([cx1 - cx0, y_split - (cavity_y1 - 0.35) + 0.10, peg_cut_h + 0.10]);
                 extrude_x(cx0, cx1)
@@ -368,115 +338,91 @@ module base() {
         }
     }
 
-    // --- SYMMETRIC SNAP-IN CRADLE LEDGES + INWARD-ANGLED X & Y LEAF-SPRING FINGERS ---
-    // Calibrated directly from empirical FDM print dimensions (-0.33 mm X swell, -0.15 mm Y swell):
-    //  1. Left/Right X retention (6 full-1.20 mm inward-angled leaf springs):
-    //     - Rigid bay width = 53.41 mm CAD (~53.08 mm printed -> effortless vertical entry above ramps!)
-    //     - Inward-angled clamping pad = bay_x0 + 0.88 -> 51.65 mm CAD (~51.32 mm printed = ~0.46 mm/side
-    //       continuous inward spring tension against the 52.25 mm PCB -> zero side-to-side play!)
-    //     - Positive corner snap hook = bay_x0 + 1.36 -> 50.69 mm CAD (~50.36 mm printed = ~0.94 mm/side
-    //       outward snap deflection across the 42-deg lead-in ramp, locking ~0.78 mm over the PCB top!)
-    //  2. Front/Rear Y retention (rear backstop ribs + 2 inward-angled front Y-preload leaf springs):
-    //     - Rear backstops index rear PCB edge at pcb_y1 = 53.60 mm (0.08 mm from BOOT/RESET button pegs!)
-    //     - Front Y-springs lean inward to y = pcb_y0 + 0.42 = 3.97 mm (~0.50 mm printed rearward preload!),
-    //       pushing the board tight against the rear stops with zero back-to-back play!
-    corner_lp = pcb_clr + 1.35;                 // 1.93 mm bottom shelf at bare corners (supports 1.35 mm of PCB)
-    mid_lp    = pcb_clr + 0.72;                 // 1.30 mm bottom shelf at mid-span (clears GPIO solder tails!)
-    pad_in    = pcb_clr + 0.30;                 // 0.88 mm -> ~0.46 mm/side printed inward spring preload!
-    pad_mid   = pcb_clr + 0.34;                 // 0.92 mm -> ~0.50 mm/side printed mid-span spring preload!
-    nub_in    = pcb_clr + 0.78;                 // 1.36 mm -> ~0.78 mm/side printed positive snap-over hook!
+    // --- CONTINUOUS HOLLOW DOUBLE-WALL SNAP CRADLE (NO FRAGILE CLIP TABS & NO FRONT RAMPS!) ---
+    // Follows the proven SlapRF snap-cradle architecture (Pico / WIFI6-KIT / MINI-KIT / XIAO), calibrated
+    // directly against physical caliper measurements (52.25 x 50.05 x 1.64 mm PCB; -0.33 mm X / -0.40 mm Y print shrink):
+    //  1. Continuous unbroken 50.35 mm hollow inner cradle walls (cannot snap off at the base!):
+    //     - Wide upper entry bay = 53.41 mm CAD (~53.08 mm printed -> effortless vertical drop-in alignment)
+    //     - Snug lower X cradle pocket = 52.73 mm CAD (~52.40 mm printed = +0.15 mm slip fit on 52.25 mm PCB!)
+    //     - 4 corner snap-cradle wedges = 52.01 mm CAD (~51.68 mm printed = 0.285 mm/side smooth snap click over
+    //       the 4 bare PCB corners, flexing the hollow double wall gently into the open side air gap!)
+    //  2. Non-blocking lower Y cradle pocket (ZERO front snap hooks or spring ramps!):
+    //     - Spans y = 2.65 .. 53.55 mm = 50.90 mm CAD (~50.50 mm printed = +0.45 mm wider than 50.05 mm PCB so
+    //       the board drops straight in without ever hitting a front ramp, while keeping fore/aft play < 0.45 mm!)
+    cradle_in_x = 0.34;                         // lower X cradle wall (53.41 - 2*0.34 = 52.73 CAD -> ~52.40 printed)
+    snap_nose_x = cradle_in_x + 0.36;           // 0.70 mm -> 52.01 CAD (~51.68 printed = 0.285 mm/side snap click!)
+    mid_lp      = cradle_in_x + 0.80;           // 1.14 mm continuous side bottom shelf (clears GPIO solder cones!)
+    cradle_y0   = wall_f + 0.45;                // 2.65 mm smooth front lower cradle sill (NO overhang!)
+    cradle_y1   = cavity_y1 - 0.30;             // 53.55 mm rear lower cradle rail (50.90 CAD -> ~50.50 printed!)
 
     both_sides() {
-        // Fixed front & rear corner bottom support ledges
-        extrude_y(wall_f, spring_f_y[0] - 0.70)
-            polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
+        // Continuous lower X cradle pocket wall along the unbroken 50.35 mm hollow inner wall
+        // (chamfers cleanly below pcb_top along the middle span to clear Speaker JST & 2x13 GPIO housings)
+        extrude_y(fpc_y0, fpc_y1)
+            polygon([[bay_x0 - 0.02, pcb_z - cradle_in_x],
+                     [bay_x0 + cradle_in_x, pcb_z],
+                     [bay_x0 + cradle_in_x, pcb_top - 0.08],
+                     [bay_x0 - 0.02, pcb_top + 0.28]]);
 
-        extrude_y(spring_r_y[1] + 0.70, cavity_y1)
-            polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)], [bay_x0+corner_lp, pcb_z], [bay_x0-0.01, pcb_z]]);
+        // Continuous 39.1 mm middle 45-deg bottom PCB support shelf (stops clear of the 4 corner snap zones
+        // so the 1.20 mm hollow inner wall directly under the 4 corner snap wedges flexes smoothly!)
+        extrude_y(snap_f_y[1] + 0.35, snap_r_y[0] - 0.35)
+            polygon([[bay_x0 - 0.02, pcb_z - mid_lp],
+                     [bay_x0 + mid_lp, pcb_z],
+                     [bay_x0 - 0.02, pcb_z]]);
 
-        // Front & Rear inward-angled corner snap-cradle leaf-spring fingers:
-        //  - Continuous inward-angled beam from floor_h up to the snap hook + bottom cradle shelf + 42-deg entry ramp
-        for (rng = [spring_f_y, spring_r_y]) {
-            extrude_y(rng[0] + 0.05, rng[1] - 0.05) {
-                // Bottom 45-deg support shelf at z = pcb_z
-                polygon([[bay_x0-0.01, max(floor_h, pcb_z-corner_lp)],
-                         [bay_x0+corner_lp, pcb_z],
-                         [bay_x0-0.01, pcb_z+0.05]]);
-                // Inward-angled spring arm + edge preload pad + positive snap-over retention hook
-                polygon([[bay_x0-0.02, floor_h],
-                         [bay_x0+0.30, floor_h],
-                         [bay_x0+pad_in, pcb_z+0.12],
-                         [bay_x0+pad_in+0.06, pcb_top-0.06],
-                         [bay_x0+nub_in, pcb_top+0.08],
-                         [bay_x0+nub_in, pcb_top+0.44],
-                         [bay_x0-0.02, pcb_top+0.44 + (nub_in+0.02)*1.10]]);
-            }
-        }
-
-        // Mid-span inward-angled lateral tension spring finger (bottom shelf + firm edge preload pad on the
-        // 1.64 mm PCB edge, tucking cleanly below pcb_top so it clears the 2x13 GPIO header housing at bx(0.22)!)
-        extrude_y(spring_m_y[0] + 0.05, spring_m_y[1] - 0.05) {
-            polygon([[bay_x0-0.01, max(floor_h, pcb_z-mid_lp)],
-                     [bay_x0+mid_lp, pcb_z],
-                     [bay_x0-0.01, pcb_z+0.05]]);
-            polygon([[bay_x0-0.02, floor_h],
-                     [bay_x0+0.28, floor_h],
-                     [bay_x0+pad_mid, pcb_z+0.12],
-                     [bay_x0+pad_mid, pcb_top-0.36],
-                     [bay_x0+0.50, pcb_top-0.02],
-                     [bay_x0-0.02, pcb_top+0.58]]);
+        // 4 Bare-Corner Snap-Cradle Wedges molded directly onto the continuous hollow inner cradle wall
+        for (rng = [snap_f_y, snap_r_y]) {
+            extrude_y(rng[0], rng[1])
+                polygon([[bay_x0 - 0.02, pcb_top - 0.10],
+                         [bay_x0 + cradle_in_x, pcb_top + 0.04],
+                         [bay_x0 + snap_nose_x, pcb_top + 0.16],
+                         [bay_x0 + snap_nose_x, pcb_top + 0.28],
+                         [bay_x0 - 0.02, pcb_top + 1.50]]);
         }
     }
 
-    // Rear (+Y) solid PCB backstop ribs fused to floor & rear wall (index rear PCB edge at pcb_y1 = 53.60 mm
-    // with a 45-deg top guide chamfer, keeping BOOT & RESET stems right against the rear button T-pegs!):
-    rear_stop_d = cavity_y1 - pcb_y1;           // 0.25 mm solid registration pad proud of cavity_y1
+    // Rear (+Y) lower Y cradle rail (y = 53.55 mm) + 45-deg bottom support shelves (interrupted across
+    // bx(6.35)..bx(19.05) so the 1.00 mm underside microSD metal cage sits 100% clear!):
     uc_half_chute = (usbc_w + 2.04)/2;
-    for (rx_rng = [[bay_x0 + 1.60, cx - uc_half_chute - 0.50],
-                   [cx + uc_half_chute + 0.50, boot_x_hinge - 0.45]]) {
+    rear_lp = (cavity_y1 - cradle_y1) + 1.15;   // 1.45 mm bottom support shelf under bare rear PCB zones
+    for (rx_rng = [[bay_x0 + 0.85, cx - uc_half_chute - 0.45],
+                   [cx + uc_half_chute + 0.45, boot_x_hinge - 0.45]]) {
         extrude_x(rx_rng[0], rx_rng[1])
             polygon([[cavity_y1 + 0.02, floor_h],
-                     [pcb_y1, floor_h],
-                     [pcb_y1, pcb_top - 0.05],
-                     [cavity_y1 + 0.02, pcb_top + rear_stop_d + 0.10]]);
+                     [cradle_y1, floor_h],
+                     [cradle_y1, pcb_top - 0.05],
+                     [cavity_y1 + 0.02, pcb_top + (cavity_y1 - cradle_y1) + 0.05]]);
+    }
+    for (rs_rng = [[bay_x0 + 0.85, bx(6.35)],
+                   [bx(19.05), cx - uc_half_chute - 0.45],
+                   [cx + uc_half_chute + 0.45, boot_x_hinge - 0.45]]) {
+        extrude_x(rs_rng[0], rs_rng[1])
+            polygon([[cavity_y1 + 0.02, max(floor_h, pcb_z - rear_lp)],
+                     [cavity_y1 - rear_lp, pcb_z],
+                     [cavity_y1 + 0.02, pcb_z]]);
     }
 
-    // Front (-Y) inward-angled Y-preload leaf-spring fingers (push PCB +Y tight against rear backstop ribs!):
-    y_fpad = pcb_y0 + 0.42;                     // +0.42 mm CAD (~0.50 mm printed) rearward spring preload!
-    y_fnub = pcb_y0 + 0.82;                     // +0.82 mm positive snap-over hook on bare front-left corner!
-    // 1. Front-left Y-spring (bare corner left of RJ45: bottom shelf + rearward spring pad + top snap hook!)
-    extrude_x(fspring_l_x[0] + 0.05, fspring_l_x[1] - 0.05) {
-        polygon([[wall_f - 0.02, floor_h],
-                 [pcb_y0 + 1.00, floor_h],
-                 [pcb_y0 + 1.00, pcb_z],
-                 [wall_f - 0.02, pcb_z + 0.05]]);
-        polygon([[wall_f - 0.02, floor_h],
-                 [wall_f + 0.45, floor_h],
-                 [y_fpad, pcb_z + 0.12],
-                 [y_fpad + 0.05, pcb_top - 0.06],
-                 [y_fnub, pcb_top + 0.08],
-                 [y_fnub, pcb_top + 0.42],
-                 [wall_f - 0.02, pcb_top + 0.42 + (y_fnub - wall_f)*1.15]]);
-    }
-    // 2. Wide front-right Y-spring (14 mm wide right of USB-A: rearward spring pad on front PCB edge, sloping
-    //    forward at 35 deg below pcb_top so it clears the ESP32-C5-MINI-1U module at y = pcb_y0 + 0.40!)
-    extrude_x(fspring_r_x[0] + 0.05, fspring_r_x[1] - 0.05) {
-        polygon([[wall_f - 0.02, floor_h],
-                 [pcb_y0 + 0.85, floor_h],
-                 [pcb_y0 + 0.85, pcb_z],
-                 [wall_f - 0.02, pcb_z + 0.05]]);
-        polygon([[wall_f - 0.02, floor_h],
-                 [wall_f + 0.45, floor_h],
-                 [y_fpad, pcb_z + 0.12],
-                 [y_fpad, pcb_top - 0.16],
-                 [pcb_y0 + 0.15, pcb_top + 0.02],
-                 [wall_f - 0.02, pcb_top + 2.35]]);
+    // Front (-Y) non-blocking lower Y cradle sill (y = 2.65 mm, +0.45 mm wider than 50.05 mm PCB on print!)
+    // + 45-deg front corner bottom PCB support shelves flanking the open RJ45 + USB-A U-slot:
+    front_lp = (cradle_y0 - wall_f) + 1.15;     // 1.60 mm bottom support shelf under front PCB corners
+    for (fx_rng = [[bay_x0 + 0.85, fp_x0 - 0.35],
+                   [fp_x1 + 0.35, out_w - bay_x0 - 0.85]]) {
+        extrude_x(fx_rng[0], fx_rng[1]) {
+            polygon([[wall_f - 0.02, max(floor_h, pcb_z - front_lp)],
+                     [wall_f + front_lp, pcb_z],
+                     [wall_f - 0.02, pcb_z]]);
+            polygon([[wall_f - 0.02, floor_h],
+                     [cradle_y0, floor_h],
+                     [cradle_y0, pcb_top - 0.05],
+                     [wall_f - 0.02, pcb_top + (cradle_y0 - wall_f) + 0.05]]);
+        }
     }
 
     // --- REAR (+Y) PRINT-IN-PLACE HORIZONTAL CANTILEVER BUTTON LEVERS & T-PEGS (BOOT & RESET) ---
-    // With rear-seated pcb_y1 = 53.60 mm + btn_over = 0.65 mm (stem tip at 54.25 mm), placing peg_nose_y
-    // at 54.33 mm leaves just 0.08 mm hair-clearance unpressed and gives a crisp ~0.65 mm actuation stroke!
-    peg_nose_y = pcb_y1 + btn_over + 0.08;      // 54.33 mm (0.08 mm from seated button stem tip!)
+    // Rear cradle rail at 53.55 mm + btn_over = 0.65 mm puts rear-most button stem tip at 54.20 mm;
+    // peg_nose_y = 54.26 mm leaves 0.06 mm hair-clearance at rear stop and 1.25-1.75 mm inward stroke!
+    peg_nose_y = cradle_y1 + btn_over + 0.06;   // 54.26 mm
     peg_z0 = btn_cz - 0.72;                     // 7.53 mm
     peg_z1 = btn_cz + 0.72;                     // 8.97 mm
     lev_y_outer = out_l;
@@ -616,7 +562,7 @@ module rod_seg(a, b, d1, d2) {
 fpc_rx0     = out_w - wall - side_slot_w;           // inner face of right side pocket
 fpc_thick   = 0.26;
 fpc_inner_x = out_w - wall - 0.44;                  // inner (-X) copper-pad face of FPC paddle
-fpc_ay0     = fpc_y0 + (fpc_slot_l - ant_l)/2;
+fpc_ay0     = fpc_y0 + ((fpc_y1 - fpc_y0) - ant_l)/2;
 fpc_ym      = fpc_ay0 + ant_l/2;                    // longitudinal center feed of FPC paddle
 fpc_az0     = floor_h + 4.80;                       // 6.00 mm (lifts 10 mm FPC dipole above PCB ground plane!)
 fpc_zm      = fpc_az0 + ant_w/2;                    // 11.00 mm vertical center of 10 mm FPC paddle
