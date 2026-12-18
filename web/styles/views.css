@@ -27320,10 +27320,23 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
   html[data-theme="light"] .mre-step-pill.is-qual.is-active {
     color: #0369a1;
   }
+  .mre-step-pill.is-pilots-pill {
+    gap: 5px;
+  }
   .mre-step-pill.is-add-pill {
     min-width: 31px;
     width: 31px;
     padding: 0;
+  }
+
+  .mre-page.is-mre-pilots-page .rc-canvas-panel.rc-page-card.is-pilots-panel {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0;
+  }
+  .mre-page.is-mre-pilots-page .rc-pilots-panel-body {
+    padding: 10px 12px 12px;
+    gap: 10px;
   }
 
   .mre-quick-actions {

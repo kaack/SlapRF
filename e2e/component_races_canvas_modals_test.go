@@ -899,16 +899,17 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 	// While scrolled past the ribbon, tap the last non-add round pill (1-heat A-Main) and verify:
 	// 1. A-Main becomes active with Seed #1 and B-Main bump-up placeholders,
 	// 2. Scroll does NOT jarringly reset to 0 (the Pilots/Marshal ribbon remains tucked away and the round switcher stays docked!).
-	stepPills := h.Page.Locator(`[data-mre-stepper] button[data-mre-step]:not(.is-add-pill)`)
-	pillCnt, _ := stepPills.Count()
+	h.MustBeVisible(h.Page.Locator(`[data-mre-stepper] button[data-mre-step="__pilots__"]`).First(), "Mobile Setup leading Pilots pill")
+	roundStepPills := h.Page.Locator(`[data-mre-stepper] button[data-mre-step]:not(.is-add-pill):not(.is-pilots-pill)`)
+	pillCnt, _ := roundStepPills.Count()
 	if pillCnt < 3 {
 		t.Fatalf("expected >= 3 round pills for qual_ladder_mains, got %d", pillCnt)
 	}
-	if err := stepPills.Nth(pillCnt - 1).Click(); err != nil {
+	if err := roundStepPills.Nth(pillCnt - 1).Click(); err != nil {
 		t.Fatalf("click A-Main stepper pill while ribbon hidden: %v", err)
 	}
 	h.WaitUntil("A-Main page active while ribbon remains tucked away", 5*time.Second, func() (bool, error) {
-		aMainPage := h.Page.Locator(`[data-mre-carousel] [data-mre-round-page]`).Nth(pillCnt - 1)
+		aMainPage := h.Page.Locator(`[data-mre-carousel] [data-mre-round-page]:not(.is-mre-pilots-page)`).Nth(pillCnt - 1)
 		txt, err := aMainPage.InnerText()
 		if err != nil || !strings.Contains(txt, "Seed #1") || !strings.Contains(txt, "B-Main") {
 			return false, nil
@@ -1052,7 +1053,7 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 
 	// Switch back to Round 1 (Qualifying R1), verify compact "Q1" title, test Mobile Edit Round drawer ([data-mre-round-settings]) AND Add Another Output slide-down!
 	_, _ = h.Page.Evaluate(`() => { const el = document.querySelector(".mre-stepper-pills"); if (el) el.scrollLeft = 0; }`)
-	if err := stepPills.Nth(0).Click(); err != nil {
+	if err := roundStepPills.Nth(0).Click(); err != nil {
 		t.Fatalf("click Round 1 pill: %v", err)
 	}
 	h.WaitUntil("Round 1 (Q1) active page shown", 3*time.Second, func() (bool, error) {
@@ -1294,7 +1295,7 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 	})
 
 	// 3. Delete round at BEGINNING (Qualifying R1 / Q1) -> selects closest round to the right (Qualifying R2 -> compact "Q2")
-	if _, err := h.Page.Evaluate(`() => { document.querySelectorAll('[data-mre-stepper] button[data-mre-step]')[0]?.click(); }`); err != nil {
+	if _, err := h.Page.Evaluate(`() => { document.querySelectorAll('[data-mre-stepper] button[data-mre-step]:not(.is-pilots-pill)')[0]?.click(); }`); err != nil {
 		t.Fatalf("select Q1 (beginning of list): %v", err)
 	}
 	time.Sleep(250 * time.Millisecond)

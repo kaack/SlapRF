@@ -5114,10 +5114,12 @@ export class RacesView extends Component {
     const exactMatch = this.findExistingPilotCallsign(trimmed, race);
     const inTablePilotsCol =
       this.activeTab === "edit" && !this.isMobileViewport() && this.desktopSetupView === "table";
+    const effectiveMode: WorkspaceTab =
+      this.activeTab === "edit" && this.isPhoneViewport() ? "pilots" : this.activeTab;
 
     const resultsEl = this.el.querySelector<HTMLElement>("[data-rc-pilots-results]");
     if (resultsEl) {
-      resultsEl.innerHTML = this.renderPilotsPanelResults(race, this.activeTab, inTablePilotsCol);
+      resultsEl.innerHTML = this.renderPilotsPanelResults(race, effectiveMode, inTablePilotsCol);
       scanCustomSelects(resultsEl);
     }
     const btn = this.el.querySelector<HTMLButtonElement>('[data-race-act="submit-panel-walkup"]');
@@ -6547,8 +6549,7 @@ export class RacesView extends Component {
         this.pilotsFilter = f;
         if (
           this.activeTab === "edit" &&
-          !this.isMobileViewport() &&
-          this.desktopSetupView === "table"
+          (this.isPhoneViewport() || (!this.isMobileViewport() && this.desktopSetupView === "table"))
         ) {
           this.lastSig = "";
           this.render();
@@ -9526,7 +9527,11 @@ export class RacesView extends Component {
     return rowsHtml;
   }
 
-  private renderPilotsCanvasPanel(race: RaceTournamentState, mode: WorkspaceTab): string {
+  private renderPilotsCanvasPanel(
+    race: RaceTournamentState,
+    mode: WorkspaceTab,
+    inSetupCarousel = false
+  ): string {
     if (mode === "edit" && isRootStage(race, this.getCurrentViewStage(race))) {
       return "";
     }
@@ -9635,7 +9640,7 @@ export class RacesView extends Component {
             </div>
             ${
               mode === "pilots"
-                ? !configured
+                ? !configured && !inSetupCarousel
                   ? `<div class="rc-panel-actions">
                       <button type="button" class="btn btn-armed btn-xs" data-race-tab="edit" data-pilots-next-setup title="Continue to Setup to pick a race format and generate heats">
                         ${icons.settings(12)}<span class="rc-lbl-full">Next: Setup Heats</span><span class="rc-lbl-short">Setup</span><span class="ws-live-jump-arrow" aria-hidden="true">${icons.arrowRight(13)}</span>
@@ -12316,7 +12321,11 @@ export class RacesView extends Component {
         ${this.renderRaceWorkspaceTopBar(race, "edit")}
 
         <div class="races-page-stack is-mre-stack">
-          ${renderMobileRaceEditorHtml(race, this.mobileEditorUi)}
+          ${renderMobileRaceEditorHtml(
+            race,
+            this.mobileEditorUi,
+            this.renderPilotsCanvasPanel(race, "pilots", true)
+          )}
         </div>
       </div>`;
   }

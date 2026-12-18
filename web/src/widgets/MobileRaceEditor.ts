@@ -536,7 +536,8 @@ function renderMobileRaceHeaderCard(
 
 export function renderMobileRaceEditorHtml(
   race: RaceTournamentState,
-  ui: MobileRaceEditorUiState
+  ui: MobileRaceEditorUiState,
+  pilotsPageBodyHtml = ""
 ): string {
   const rounds = getSortedMobileRounds(race);
   const canEditStructure =
@@ -585,9 +586,11 @@ export function renderMobileRaceEditorHtml(
       </div>`;
   }
 
+  const hasPilotsPage = Boolean(pilotsPageBodyHtml);
   const hasFinalsRound = rounds.some((r) => r.bracketLane === "finals");
   const canAppendRound = canEditStructure && !hasFinalsRound;
   const validPageIds = new Set(rounds.map((r) => r.id));
+  if (hasPilotsPage) validPageIds.add("__pilots__");
   if (canAppendRound) validPageIds.add("__add__");
   if (!ui.activePageId) {
     ui.activePageId = rounds[0].id;
@@ -620,12 +623,26 @@ export function renderMobileRaceEditorHtml(
     }
   }
 
-  const stepperPillsHtml = rounds
-    .map((r, idx) => {
-      const active = ui.activePageId === r.id;
-      const code = formatRoundPillCode(r, idx);
-      const badge = formatLaneBadge(r);
-      return `
+  const pilotsStepPillHtml = hasPilotsPage
+    ? `<button
+        type="button"
+        class="mre-step-pill is-qual is-pilots-pill ${ui.activePageId === "__pilots__" ? "is-active" : ""}"
+        data-mre-step="__pilots__"
+        aria-selected="${ui.activePageId === "__pilots__" ? "true" : "false"}"
+        title="Pilots Roster (${activePilots.length} racing)"
+      >
+        ${icons.pilot(12)}<span>Pilots</span>
+      </button>`
+    : "";
+
+  const stepperPillsHtml =
+    pilotsStepPillHtml +
+    rounds
+      .map((r, idx) => {
+        const active = ui.activePageId === r.id;
+        const code = formatRoundPillCode(r, idx);
+        const badge = formatLaneBadge(r);
+        return `
         <button
           type="button"
           class="mre-step-pill ${badge.cls} ${active ? "is-active" : ""}"
@@ -635,8 +652,8 @@ export function renderMobileRaceEditorHtml(
         >
           <span>${esc(code)}</span>
         </button>`;
-    })
-    .join("");
+      })
+      .join("");
 
   const addStepPillHtml = canAppendRound
     ? `<button
@@ -648,21 +665,35 @@ export function renderMobileRaceEditorHtml(
       >${icons.plus(13)}</button>`
     : "";
 
-  const pagesHtml = rounds
-    .map((round) =>
-      renderSingleRoundPage(
-        race,
-        round,
-        rounds,
-        roundById,
-        realConnections,
-        pilotsConnsByTarget.get(round.id),
-        activePilots,
-        canEditStructure,
-        ui.activePageId === round.id
+  const pilotsPageHtml = hasPilotsPage
+    ? `<section
+        class="mre-page is-mre-pilots-page ${ui.activePageId === "__pilots__" ? "is-active-page" : ""}"
+        data-mre-round-page="__pilots__"
+        aria-label="Pilots Roster"
+      >
+        <div class="mre-page-scroll" data-preserve-scroll="mre-page:__pilots__">
+          ${pilotsPageBodyHtml}
+        </div>
+      </section>`
+    : "";
+
+  const pagesHtml =
+    pilotsPageHtml +
+    rounds
+      .map((round) =>
+        renderSingleRoundPage(
+          race,
+          round,
+          rounds,
+          roundById,
+          realConnections,
+          pilotsConnsByTarget.get(round.id),
+          activePilots,
+          canEditStructure,
+          ui.activePageId === round.id
+        )
       )
-    )
-    .join("");
+      .join("");
 
   const lastConnectableRound = [...rounds]
     .reverse()
@@ -3885,6 +3916,11 @@ export function handleMobileRaceEditorClick(
   }
 
   if (target.closest("[data-mre-open-pilots]")) {
+    if (root.querySelector('[data-mre-round-page="__pilots__"]')) {
+      cb.ui.activePageId = "__pilots__";
+      scrollMobileCarouselToPage(root, "__pilots__", "smooth", true);
+      return true;
+    }
     cb.onOpenPilotsTab();
     return true;
   }
