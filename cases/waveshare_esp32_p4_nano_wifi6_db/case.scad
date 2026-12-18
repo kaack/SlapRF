@@ -69,6 +69,7 @@ btn_over = 0.65;            // overhang past rear PCB edge (recessed behind 1.40
 
 // Internal headers, shields & underside keepouts (for 3D interference verification & mockup)
 pin_hdr_h = 8.36;           // measured: 10.00 from PCB bottom - 1.64 PCB
+mipi_h = 5.60;              // measured: 5.60 mm above PCB top (4.70 mm measured clear gap between LCD & CAM!)
 pin_tail_under = 0.60;      // soldered header pin tips barely poking below PCB bottom
 sd_under_h = 1.00;          // measured: ~1.00 mm SMD microSD card shell below PCB bottom (rear-left under LCD/CAM)
 ind_under_h = 2.00;         // measured: ~2.00 mm tallest underside chip/inductor below PCB bottom
@@ -144,7 +145,7 @@ pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 14.25 mm interior height above PCB top
 rb = pcb_top + comp_h;                          // 19.69 mm lid underside Z
 total_h = rb + lid_h;                           // 21.29 mm total outer height
-sma_cz = 10.65;                                 // as low as possible: pointy hex bottom & pigtail drop right between LCD & CAM MIPI!
+sma_cz = 14.40;                                 // pointy hex bottom drops into 4.70 mm MIPI gap while flanks clear 5.60 mm MIPI tops!
 
 fpc_y0 = wall_f;                                // 2.20 mm full-length hollow double-wall channel
 fpc_y1 = cavity_y1;                             // 52.75 mm (50.55 mm open pocket fits 47.00 mm FPC antenna easily!)
@@ -176,11 +177,12 @@ module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
 module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 module hex_pointy_z(af) { rotate(30) circle(r = af / sqrt(3), $fn = 6); }
 module hex_pointy_z_pocket(af) {
-    // Pointy-bottom / pointy-top anti-spin hex with a 45-deg top teardrop peak for crisp supportless bridging
+    // Pointy-bottom / pointy-top anti-spin hex clipped to a crisp 0.60 mm flat micro-bridge at the top point
+    // so it stays 0.65 mm below rb = 19.69 mm while clearing the 7.98 mm brass hex point cleanly
     r_pt = af / sqrt(3);
-    union() {
+    intersection() {
         hex_pointy_z(af);
-        polygon([[-0.52*r_pt, (1 - 0.52/2)*r_pt], [0.52*r_pt, (1 - 0.52/2)*r_pt], [0, (1 + 0.26)*r_pt]]);
+        square([af + 1.0, 2 * (r_pt - 0.08)], center = true);
     }
 }
 
@@ -512,15 +514,15 @@ coax_w2_p   = [fpc_rx0 + 0.85, by(12.80), pcb_top + 4.10];
 coax_w2_t   = [0.16, 1.00, 0.24];
 coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
 // "sma" variant C1 Bezier waypoints: runs down open alley between USB-A & C5 shield, turns left behind RJ45/USB-A
-// (100% clear of PoE Module C!), and runs straight down the 4.70 mm alley between LCD & CAM MIPI into the low SMA sleeve:
+// (100% clear of PoE Module C!), and runs straight down the 4.70 mm alley between the 5.60 mm LCD & CAM MIPI connectors:
 hs_p0       = [sma_wx, out_l - sma_web - 1.80, sma_cz];
-hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.45];
-hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.62];
-hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 0.95];
-sma_w1_p    = [bx(30.70), by(16.80), pcb_top + 2.80];
-sma_w1_t    = [-0.28, 0.95, 0.14];
-sma_w2_p    = [sma_wx, by(25.20), pcb_top + 3.40];
-sma_w2_t    = [0.00, 0.99, 0.12];
+hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.55];
+hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.78];
+hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 1.25];
+sma_w1_p    = [bx(30.70), by(16.80), pcb_top + 3.40];
+sma_w1_t    = [-0.28, 0.94, 0.20];
+sma_w2_p    = [sma_wx, by(25.20), pcb_top + 5.90];
+sma_w2_t    = [0.00, 0.98, 0.20];
 
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
@@ -660,9 +662,9 @@ module board_heatshrink() {
     for (hx = [0.22, pcb_wid - 5.26])
         translate([bx(hx), by(11.95), pcb_top + 0.02]) cube([5.04, 33.21, 2.50]);
     translate([bx(24.98 + pcb_ox), by(19.11), pcb_top + 0.02]) cube([10.22, 2.54, 2.50]);
-    // LCD (x = 8.40..11.10) & CAM (x = 15.80..18.50) MIPI connectors (photo-calibrated 4.70 mm alley at x = 13.45!)
-    translate([bx(8.40), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, 2.58]);
-    translate([bx(15.80), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, 2.58]);
+    // LCD (x = 8.40..11.10) & CAM (x = 15.80..18.50) MIPI connectors (measured: 5.60 mm tall, 4.70 mm alley at x = 13.45!)
+    translate([bx(8.40), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, mipi_h - 0.02]);
+    translate([bx(15.80), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, mipi_h - 0.02]);
     // Speaker & RTC JST headers
     translate([bx(0.22), by(6.60), pcb_top + 0.02]) cube([3.60, 4.40, 4.50]);
     translate([bx(39.80), by(19.20), pcb_top + 0.02]) cube([3.60, 4.40, 4.50]);
