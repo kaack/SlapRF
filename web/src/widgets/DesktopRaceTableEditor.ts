@@ -495,7 +495,7 @@ function renderDesktopRoundColumn(
 
   let inRowsHtml = "";
   if (inConns.length > 0) {
-    inRowsHtml = inConns
+    const connRowsHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -554,6 +554,18 @@ function renderDesktopRoundColumn(
           </div>`;
       })
       .join("");
+    const addMoreInHtml = canEditInputs
+      ? `<div class="dte-io-row is-empty-input is-dashed-slot is-add-more">
+          <button
+            type="button"
+            class="dte-io-main-btn dte-io-empty-btn"
+            data-dte-connect-in="${esc(round.id)}"
+          >
+            <span class="dte-io-empty-prompt">${icons.plus(15)}<span>Add Input</span></span>
+          </button>
+        </div>`
+      : "";
+    inRowsHtml = `${connRowsHtml}${addMoreInHtml}`;
   } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
@@ -587,7 +599,7 @@ function renderDesktopRoundColumn(
       </div>`;
   } else {
     inRowsHtml = `
-      <div class="dte-io-row is-empty-input">
+      <div class="dte-io-row is-empty-input is-dashed-slot">
         <button
           type="button"
           class="dte-io-main-btn dte-io-empty-btn"
@@ -704,10 +716,16 @@ function renderDesktopRoundColumn(
     const connectBtnHtml =
       canEditStructure && round.bracketLane !== "finals"
         ? outConns.length > 0
-          ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-out="${esc(round.id)}">
-              ${icons.plus(15)}<span>Add Output</span>
-            </button>`
-          : `<div class="dte-io-row is-empty-input">
+          ? `<div class="dte-io-row is-empty-input is-dashed-slot is-add-more">
+              <button
+                type="button"
+                class="dte-io-main-btn dte-io-empty-btn"
+                data-dte-connect-out="${esc(round.id)}"
+              >
+                <span class="dte-io-empty-prompt">${icons.plus(15)}<span>Add Output</span></span>
+              </button>
+            </div>`
+          : `<div class="dte-io-row is-empty-input is-dashed-slot">
               <button
                 type="button"
                 class="dte-io-main-btn dte-io-empty-btn"
@@ -717,7 +735,7 @@ function renderDesktopRoundColumn(
               </button>
             </div>`
         : outConns.length === 0
-          ? `<div class="dte-io-row is-empty-input">
+          ? `<div class="dte-io-row is-empty-input is-dashed-slot">
               <button type="button" class="dte-io-main-btn dte-io-empty-btn" disabled>
                 <span class="dte-io-empty-prompt"><span>No output connected</span></span>
               </button>

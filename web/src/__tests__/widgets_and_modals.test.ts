@@ -734,6 +734,44 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     expect(
       dteSemiOutRoot.querySelector<HTMLButtonElement>('[data-dte-connect-out="semi"]')?.textContent
     ).toContain("Click to connect next round");
+
+    // When connected to a round (Semi -> Fin), Fin shows a slim dashed "+ Add Input" slot, Semi shows a slim dashed "+ Add Output" slot, and Semi's Pilots IN shows NO dashed "+ Add Input" slot
+    const connectedSemiFin = makeRaceState({
+      ...twoHeatSemiRace,
+      rounds: [
+        { ...twoHeatSemiRace.rounds![0], seedSource: "all_active_pilots" },
+        twoHeatSemiRace.rounds![1],
+      ],
+    });
+    const mreConnectedRoot = mountHtml(
+      renderMobileRaceEditorHtml(connectedSemiFin, createDefaultMobileRaceEditorState())
+    );
+    const mreSemiConn = mreConnectedRoot.querySelector<HTMLElement>('[data-mre-round-page="semi"]')!;
+    const mreFinConn = mreConnectedRoot.querySelector<HTMLElement>('[data-mre-round-page="fin"]')!;
+    expect(mreSemiConn.querySelector('[data-mre-connect-in="semi"]')).toBeNull();
+    const mreAddOutSlot = mreSemiConn.querySelector<HTMLElement>(
+      ".mre-io-item.is-dashed-slot.is-add-more [data-mre-connect-out='semi']"
+    );
+    expect(mreAddOutSlot?.textContent?.trim()).toBe("Add Output");
+    const mreAddInSlot = mreFinConn.querySelector<HTMLElement>(
+      ".mre-io-item.is-dashed-slot.is-add-more [data-mre-connect-in='fin']"
+    );
+    expect(mreAddInSlot?.textContent?.trim()).toBe("Add Input");
+
+    const dteConnectedRoot = mountHtml(
+      renderDesktopRaceTableEditorHtml(
+        connectedSemiFin,
+        createDefaultDesktopRaceTableState(),
+        "",
+        ""
+      )
+    );
+    const dteAddInSlot = dteConnectedRoot.querySelector<HTMLElement>(
+      ".dte-io-row.is-dashed-slot.is-add-more [data-dte-connect-in='fin']"
+    );
+    expect(dteAddInSlot).not.toBeNull();
+    expect(getComputedStyle(dteAddInSlot!.closest(".dte-io-row")!).borderTopStyle).toBe("dashed");
+    expect(dteAddInSlot?.textContent?.trim()).toBe("Add Input");
     handleMobileRaceEditorClick(
       { target: connectInBtn } as unknown as Event,
       rewireRoot,

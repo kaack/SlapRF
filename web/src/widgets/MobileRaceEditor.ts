@@ -987,7 +987,7 @@ function renderSingleRoundPage(
 
   let inBodyHtml = "";
   if (inConns.length > 0) {
-    inBodyHtml = inConns
+    const inRowsHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -1050,6 +1050,18 @@ function renderSingleRoundPage(
           </div>`;
       })
       .join("");
+    const addMoreInHtml = canEditInputs
+      ? `<div class="mre-io-item is-empty-input is-dashed-slot is-add-more">
+          <button
+            type="button"
+            class="mre-io-main-btn mre-io-empty-btn"
+            data-mre-connect-in="${esc(round.id)}"
+          >
+            <span class="mre-io-empty-prompt">${icons.plus(14)}<span>Add Input</span></span>
+          </button>
+        </div>`
+      : "";
+    inBodyHtml = `${inRowsHtml}${addMoreInHtml}`;
   } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
@@ -1090,7 +1102,7 @@ function renderSingleRoundPage(
       </div>`;
   } else {
     inBodyHtml = `
-      <div class="mre-io-item is-empty-input">
+      <div class="mre-io-item is-empty-input is-dashed-slot">
         <button
           type="button"
           class="mre-io-main-btn mre-io-empty-btn"
@@ -1211,10 +1223,16 @@ function renderSingleRoundPage(
     const connectBtnHtml =
       canEditStructure && round.bracketLane !== "finals"
         ? outConns.length > 0
-          ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-out="${esc(round.id)}">
-              ${icons.plus(15)}<span>Add Output</span>
-            </button>`
-          : `<div class="mre-io-item is-empty-input">
+          ? `<div class="mre-io-item is-empty-input is-dashed-slot is-add-more">
+              <button
+                type="button"
+                class="mre-io-main-btn mre-io-empty-btn"
+                data-mre-connect-out="${esc(round.id)}"
+              >
+                <span class="mre-io-empty-prompt">${icons.plus(14)}<span>Add Output</span></span>
+              </button>
+            </div>`
+          : `<div class="mre-io-item is-empty-input is-dashed-slot">
               <button
                 type="button"
                 class="mre-io-main-btn mre-io-empty-btn"
@@ -1224,7 +1242,7 @@ function renderSingleRoundPage(
               </button>
             </div>`
         : outConns.length === 0
-          ? `<div class="mre-io-item is-empty-input">
+          ? `<div class="mre-io-item is-empty-input is-dashed-slot">
               <button type="button" class="mre-io-main-btn mre-io-empty-btn" disabled>
                 <span class="mre-io-empty-prompt"><span>No output connected</span></span>
               </button>

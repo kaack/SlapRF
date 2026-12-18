@@ -27814,16 +27814,38 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     text-align: left;
     cursor: pointer;
   }
+  .mre-io-item.is-dashed-slot {
+    border-style: dashed;
+    border-color: rgba(148, 163, 184, 0.34);
+    background: transparent;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  html[data-theme="light"] .mre-io-item.is-dashed-slot {
+    border-color: rgba(100, 116, 139, 0.38);
+    background: transparent;
+  }
+  .mre-io-item.is-dashed-slot.is-add-more {
+    min-height: 29px;
+    padding: 2px 5px;
+  }
+  .mre-io-item.is-dashed-slot.is-add-more .mre-io-empty-prompt {
+    font-size: 11.5px;
+  }
   .mre-io-empty-btn {
     justify-content: center;
     padding: 2px 6px;
-    color: var(--text-2);
+    color: var(--text-3);
   }
   .mre-io-empty-prompt {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font-size: 12.5px;
+  }
+  .mre-io-item.is-empty-input:hover,
+  .mre-io-item.is-empty-input:active {
+    border-color: var(--text-3);
+    background: var(--surface-2);
   }
   .mre-io-item.is-empty-input:hover .mre-io-empty-btn:not(:disabled),
   .mre-io-item.is-empty-input:active .mre-io-empty-btn:not(:disabled) {
@@ -30412,16 +30434,37 @@ html[data-theme="light"] .dte-col-head {
   background: var(--surface);
   min-width: 0;
 }
+.dte-io-row.is-dashed-slot {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.34);
+  background: transparent;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+html[data-theme="light"] .dte-io-row.is-dashed-slot {
+  border-color: rgba(100, 116, 139, 0.38);
+  background: transparent;
+}
+.dte-io-row.is-dashed-slot.is-add-more {
+  min-height: 25px;
+  padding: 2px 4px;
+}
+.dte-io-row.is-dashed-slot.is-add-more .dte-io-empty-prompt {
+  font-size: 11.5px;
+}
 .dte-io-empty-btn {
   justify-content: center !important;
   padding: 2px 6px !important;
-  color: var(--text-2) !important;
+  color: var(--text-3) !important;
 }
 .dte-io-empty-prompt {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 12px;
+}
+.dte-io-row.is-empty-input:hover {
+  border-color: var(--text-3);
+  background: var(--surface);
 }
 .dte-io-row.is-empty-input:hover .dte-io-empty-btn:not(:disabled) {
   color: var(--text) !important;
