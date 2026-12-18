@@ -492,12 +492,10 @@ function renderDesktopRoundColumn(
   const canEditInputs =
     canEditStructure && !anyStartedInRound && round.stageFormat !== "open_qualifier";
   const isSeededFromPilots = Boolean(pilotsConn) || round.seedSource === "all_active_pilots";
-  const canSwitchFromPilots =
-    canEditInputs && (totalRounds > 1 || round.bracketLane === "finals");
 
   let inRowsHtml = "";
   if (inConns.length > 0) {
-    const connRowsHtml = inConns
+    inRowsHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -556,21 +554,10 @@ function renderDesktopRoundColumn(
           </div>`;
       })
       .join("");
-    const addInBtnHtml = canEditInputs
-      ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
-          ${icons.plus(15)}<span>Add Input</span>
-        </button>`
-      : "";
-    inRowsHtml = `${connRowsHtml}${addInBtnHtml}`;
   } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
       (pilotsConn?.distribution || round.seedDistribution) === "random" && isSeededFromPilots;
-    const changeInBtnHtml = canSwitchFromPilots
-      ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
-          ${icons.plus(15)}<span>Change Input</span>
-        </button>`
-      : "";
     inRowsHtml = `
       <div class="dte-io-row is-root-seed">
         <button type="button" class="dte-io-mini-btn dte-io-lead-jump" data-dte-jump-round="__pilots__" title="Scroll to Pilots Roster" aria-label="Scroll to Pilots Roster">${icons.chevronLeft(13)}</button>
@@ -597,18 +584,23 @@ function renderDesktopRoundColumn(
               : ""
           }
         </div>
-      </div>
-      ${changeInBtnHtml}`;
+      </div>`;
   } else {
     inRowsHtml = `
-      <div class="mre-io-terminal note">No input connected (manual / empty seats)</div>
-      ${
-        canEditInputs
-          ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-in="${esc(round.id)}">
-              ${icons.plus(15)}<span>Connect Input</span>
-            </button>`
-          : ""
-      }`;
+      <div class="dte-io-row is-empty-input">
+        <button
+          type="button"
+          class="dte-io-main-btn dte-io-empty-btn"
+          data-dte-connect-in="${esc(round.id)}"
+          ${!canEditInputs ? "disabled" : ""}
+        >
+          <span class="dte-io-empty-prompt">${
+            canEditInputs
+              ? `${icons.plus(13)}<span>Click to connect a new input</span>`
+              : `<span>No input connected</span>`
+          }</span>
+        </button>
+      </div>`;
   }
 
   const showOut = round.bracketLane !== "finals" || outConns.length > 0;

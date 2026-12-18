@@ -984,12 +984,10 @@ function renderSingleRoundPage(
   const canEditInputs =
     canEditStructure && !anyStartedInRound && round.stageFormat !== "open_qualifier";
   const isSeededFromPilots = Boolean(pilotsConn) || round.seedSource === "all_active_pilots";
-  const canSwitchFromPilots =
-    canEditInputs && (allRounds.length > 1 || round.bracketLane === "finals");
 
   let inBodyHtml = "";
   if (inConns.length > 0) {
-    const inRowsHtml = inConns
+    inBodyHtml = inConns
       .map((c) => {
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
@@ -1052,21 +1050,10 @@ function renderSingleRoundPage(
           </div>`;
       })
       .join("");
-    const addInBtnHtml = canEditInputs
-      ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
-          ${icons.plus(15)}<span>Add Input</span>
-        </button>`
-      : "";
-    inBodyHtml = `${inRowsHtml}${addInBtnHtml}`;
   } else if (isSeededFromPilots || round.stageFormat === "open_qualifier") {
     const seedModeLabel = formatInitialSeedModeLabel(round, pilotsConn);
     const isRandomSeeded =
       (pilotsConn?.distribution || round.seedDistribution) === "random" && isSeededFromPilots;
-    const changeInBtnHtml = canSwitchFromPilots
-      ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
-          ${icons.plus(15)}<span>Change Input</span>
-        </button>`
-      : "";
     inBodyHtml = `
       <div class="mre-io-item is-root-seed">
         <button type="button" class="mre-io-jump-btn mre-io-lead-jump" data-mre-open-pilots title="Manage checked-in pilots" aria-label="Manage checked-in pilots">
@@ -1100,18 +1087,23 @@ function renderSingleRoundPage(
               : ""
           }
         </div>
-      </div>
-      ${changeInBtnHtml}`;
+      </div>`;
   } else {
     inBodyHtml = `
-      <div class="mre-io-terminal note">No input connected (manual / empty seats)</div>
-      ${
-        canEditInputs
-          ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-in="${esc(round.id)}">
-              ${icons.plus(15)}<span>Connect Input</span>
-            </button>`
-          : ""
-      }`;
+      <div class="mre-io-item is-empty-input">
+        <button
+          type="button"
+          class="mre-io-main-btn mre-io-empty-btn"
+          data-mre-connect-in="${esc(round.id)}"
+          ${!canEditInputs ? "disabled" : ""}
+        >
+          <span class="mre-io-empty-prompt">${
+            canEditInputs
+              ? `${icons.plus(14)}<span>Tap to connect a new input</span>`
+              : `<span>No input connected</span>`
+          }</span>
+        </button>
+      </div>`;
   }
 
   const showOutSection = round.bracketLane !== "finals" || outConns.length > 0;
@@ -2598,16 +2590,9 @@ function openMobileInitialSeedingSheet(
   ];
 
   const bodyHtml = `
-    <button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-manage-pilots style="margin-bottom:8px">
+    <button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-manage-pilots style="margin-bottom:10px">
       ${icons.pilot(14)}<span>Manage Checked-In Pilots (${activeCount})</span>${icons.chevronRight(13)}
     </button>
-    ${
-      !locked
-        ? `<button type="button" class="btn btn-ghost btn-sm mre-full-btn" data-sheet-switch-round-in style="margin-bottom:10px">
-            ${icons.link(14)}<span>Connect From Another Round…</span>${icons.chevronRight(13)}
-          </button>`
-        : ""
-    }
     <div class="mre-choice-list" role="radiogroup" aria-label="Initial seeding order">
       ${choices
         .map(
@@ -2647,12 +2632,6 @@ function openMobileInitialSeedingSheet(
     if (t.closest("[data-sheet-manage-pilots]")) {
       close();
       cb.onOpenPilotsTab();
-      return;
-    }
-
-    if (t.closest("[data-sheet-switch-round-in]")) {
-      close(true);
-      openMobileConnectInSheet(round, cb);
       return;
     }
 

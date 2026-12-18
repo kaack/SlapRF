@@ -689,7 +689,7 @@ describe("widgets/Toast & TimingRulesEditor", () => {
       )
     ).toBe(true);
 
-    // Once Fin has seedSource="empty", it shows "No input connected" + "Connect Input", and Connect Into Fin connects Semi -> Fin
+    // Once Fin has seedSource="empty", the outer IN box stays in place with the empty connect prompt inside it
     const emptyFinRace = makeRaceState({
       ...disconnectedFinRace,
       rounds: [
@@ -699,12 +699,13 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     });
     rewireRoot.innerHTML = renderMobileRaceEditorHtml(emptyFinRace, rewireUi);
     const emptyFinPage = rewireRoot.querySelector<HTMLElement>('[data-mre-round-page="fin"]')!;
-    expect(emptyFinPage.textContent).toContain("No input connected");
-    const connectInBtn = emptyFinPage.querySelector<HTMLButtonElement>(
+    const emptyInBox = emptyFinPage.querySelector<HTMLElement>(".mre-io-item.is-empty-input");
+    expect(emptyInBox).not.toBeNull();
+    const connectInBtn = emptyInBox!.querySelector<HTMLButtonElement>(
       '[data-mre-connect-in="fin"]'
     );
     expect(connectInBtn).not.toBeNull();
-    expect(connectInBtn!.textContent).toContain("Connect Input");
+    expect(connectInBtn!.textContent).toContain("Tap to connect a new input");
     handleMobileRaceEditorClick(
       { target: connectInBtn } as unknown as Event,
       rewireRoot,

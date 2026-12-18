@@ -27804,6 +27804,21 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     text-align: left;
     cursor: pointer;
   }
+  .mre-io-empty-btn {
+    justify-content: center;
+    padding: 2px 6px;
+    color: var(--text-2);
+  }
+  .mre-io-empty-prompt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  .mre-io-item.is-empty-input:hover .mre-io-empty-btn:not(:disabled),
+  .mre-io-item.is-empty-input:active .mre-io-empty-btn:not(:disabled) {
+    color: var(--text);
+  }
 
   .mre-io-target {
     display: inline-flex;
@@ -30377,10 +30392,25 @@ html[data-theme="light"] .dte-col-head {
   align-items: center;
   gap: 3px;
   padding: 3px 4px;
+  min-height: 30px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--surface);
   min-width: 0;
+}
+.dte-io-empty-btn {
+  justify-content: center !important;
+  padding: 2px 6px !important;
+  color: var(--text-2) !important;
+}
+.dte-io-empty-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.dte-io-row.is-empty-input:hover .dte-io-empty-btn:not(:disabled) {
+  color: var(--text) !important;
 }
 .dte-io-row.is-invalid {
   border-color: rgba(245, 158, 11, 0.38);
