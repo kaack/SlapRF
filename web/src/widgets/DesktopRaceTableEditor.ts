@@ -703,9 +703,19 @@ function renderDesktopRoundColumn(
 
     const connectBtnHtml =
       canEditStructure && round.bracketLane !== "finals"
-        ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-out="${esc(round.id)}">
-            ${icons.plus(15)}<span>${outConns.length > 0 ? "Add Output" : "Connect Next Round"}</span>
-          </button>`
+        ? outConns.length > 0
+          ? `<button type="button" class="btn btn-ghost btn-xs dte-connect-btn" data-dte-connect-out="${esc(round.id)}">
+              ${icons.plus(15)}<span>Add Output</span>
+            </button>`
+          : `<div class="dte-io-row is-empty-input">
+              <button
+                type="button"
+                class="dte-io-main-btn dte-io-empty-btn"
+                data-dte-connect-out="${esc(round.id)}"
+              >
+                <span class="dte-io-empty-prompt">${icons.plus(13)}<span>Click to connect next round</span></span>
+              </button>
+            </div>`
         : "";
 
     outSectionHtml = `

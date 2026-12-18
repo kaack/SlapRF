@@ -27748,12 +27748,22 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
 
   .mre-io-label {
     width: 28px;
-    padding-top: 7px;
+    height: 36px;
+    padding-top: 0;
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.05em;
     color: var(--text-3);
     flex-shrink: 0;
+  }
+
+  .mre-io-terminal {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
   }
 
   .mre-io-rows {
@@ -30364,7 +30374,11 @@ html[data-theme="light"] .dte-col-head {
 
 .dte-io-lbl {
   width: 26px;
-  padding-top: 5px;
+  height: 30px;
+  padding-top: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;

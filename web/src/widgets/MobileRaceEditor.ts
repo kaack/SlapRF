@@ -1210,9 +1210,19 @@ function renderSingleRoundPage(
 
     const connectBtnHtml =
       canEditStructure && round.bracketLane !== "finals"
-        ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-out="${esc(round.id)}">
-            ${icons.plus(15)}<span>${outConns.length > 0 ? "Add Output" : "Connect Next Round"}</span>
-          </button>`
+        ? outConns.length > 0
+          ? `<button type="button" class="btn btn-ghost btn-xs mre-connect-next-btn" data-mre-connect-out="${esc(round.id)}">
+              ${icons.plus(15)}<span>Add Output</span>
+            </button>`
+          : `<div class="mre-io-item is-empty-input">
+              <button
+                type="button"
+                class="mre-io-main-btn mre-io-empty-btn"
+                data-mre-connect-out="${esc(round.id)}"
+              >
+                <span class="mre-io-empty-prompt">${icons.plus(14)}<span>Tap to connect next round</span></span>
+              </button>
+            </div>`
         : outConns.length === 0
           ? `<div class="mre-io-terminal note">Terminal round (crowns winner / final standings)</div>`
           : "";

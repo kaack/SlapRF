@@ -706,6 +706,22 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     );
     expect(connectInBtn).not.toBeNull();
     expect(connectInBtn!.textContent).toContain("Tap to connect a new input");
+
+    // Desktop Table view IN/OUT labels vertically align with the first IN/OUT connection box
+    const dteAlignRoot = mountHtml(
+      renderDesktopRaceTableEditorHtml(emptyFinRace, createDefaultDesktopRaceTableState(), "", "")
+    );
+    const dteGroups = Array.from(dteAlignRoot.querySelectorAll<HTMLElement>(".dte-io-group"));
+    expect(dteGroups.length).toBeGreaterThan(0);
+    for (const grp of dteGroups) {
+      const lbl = grp.querySelector<HTMLElement>(".dte-io-lbl")!;
+      const box = grp.querySelector<HTMLElement>(".dte-io-row")!;
+      const lblR = lbl.getBoundingClientRect();
+      const boxR = box.getBoundingClientRect();
+      expect(Math.abs(lblR.top + lblR.height / 2 - (boxR.top + boxR.height / 2))).toBeLessThanOrEqual(
+        1
+      );
+    }
     handleMobileRaceEditorClick(
       { target: connectInBtn } as unknown as Event,
       rewireRoot,
