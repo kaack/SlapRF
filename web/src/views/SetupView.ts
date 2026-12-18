@@ -167,7 +167,9 @@ export class SetupView extends Component {
     const caps = capabilitiesSnapshot();
     const lockedOut = isServerDisconnectedLockout();
     const sim = lockedOut ? false : this.store.simulatorRunning;
-    const isLapRF = isLapRFMode(this.store.timingHardwareMode);
+    const isLapRF =
+      isLapRFMode(this.store.timingHardwareMode) ||
+      (this.store.benchmark.enabled && isLapRFMode(this.store.benchmark.referenceMode));
     const aiVisible = caps.portable && this.aiSvc.snapshot.settingsAvailable;
 
     const dsIntroP = this.el.querySelector<HTMLElement>("[data-datasource-intro-copy]");

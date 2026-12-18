@@ -20,6 +20,7 @@ export class TimerBenchmarkSettingsCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
   private busy = false;
+  private lastRenderSig = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -31,9 +32,11 @@ export class TimerBenchmarkSettingsCard extends Component {
         "input[data-action='toggle-timer-benchmark']"
       );
       if (!input || this.busy) return;
+      const wantEnabled = input.checked;
       this.busy = true;
+      this.render();
       void this.api
-        .updateBenchmarkConfig({ enabled: input.checked })
+        .updateBenchmarkConfig({ enabled: wantEnabled })
         .finally(() => {
           this.busy = false;
           this.render();
@@ -51,6 +54,21 @@ export class TimerBenchmarkSettingsCard extends Component {
     const subText = snap.enabled
       ? `Active comparison: Primary (${primLabel}) vs. Reference (${refLabel}) on Start / Finish Gate 1. Primary drives official Practice laps and voice callouts while Reference runs on a clock-locked shadow tracker.`
       : "Unlocks connecting up to two timers in Network plus a dedicated Benchmark tab in Practice.";
+
+    const sig = `${snap.enabled ? 1 : 0}|${this.busy ? 1 : 0}|${subText}`;
+    if (sig === this.lastRenderSig && this.el.querySelector("input[data-action='toggle-timer-benchmark']")) {
+      return;
+    }
+    this.lastRenderSig = sig;
+
+    const existingInput = this.el.querySelector<HTMLInputElement>("input[data-action='toggle-timer-benchmark']");
+    const existingSub = this.el.querySelector<HTMLElement>(".option-sub");
+    if (existingInput && existingSub && !existingSub.classList.contains("has-sub-collapse")) {
+      existingInput.checked = snap.enabled;
+      existingInput.disabled = this.busy;
+      existingSub.textContent = subText;
+      return;
+    }
 
     this.el.innerHTML = `
       <div class="option-row">

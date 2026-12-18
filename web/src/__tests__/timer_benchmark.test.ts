@@ -32,6 +32,20 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
       expect(calls.some((c) => c.method === "updateBenchmarkConfig")).toBe(true);
       expect(store.benchmark.enabled).toBe(true);
       expect(root.querySelector("[data-action='open-benchmark-network']")).toBe(null);
+
+      // Background status/benchmark polls must not clobber the live checkbox DOM node or prevent toggling off.
+      const toggleWhileEnabled = root.querySelector<HTMLInputElement>("input[data-action='toggle-timer-benchmark']")!;
+      expect(toggleWhileEnabled.checked).toBe(true);
+      store.ingestBenchmark({ ...store.benchmark });
+      expect(root.querySelector("input[data-action='toggle-timer-benchmark']")).toBe(toggleWhileEnabled);
+
+      toggleWhileEnabled.checked = false;
+      toggleWhileEnabled.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+      expect(store.benchmark.enabled).toBe(false);
+      expect(
+        root.querySelector<HTMLInputElement>("input[data-action='toggle-timer-benchmark']")!.checked
+      ).toBe(false);
     } finally {
       card.destroy();
     }

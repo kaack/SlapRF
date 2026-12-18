@@ -35,6 +35,8 @@ type Listener = (s: LapRFEmulatorSnapshot) => void;
 
 export class LapRFEmulatorRelay {
   private enabled = false;
+  private localSuppressed = false;
+  private backendSuppressed = false;
   private suppressed = false;
   private started = false;
   private pollTimer: number | null = null;
@@ -115,8 +117,10 @@ export class LapRFEmulatorRelay {
 
   /** Suppresses TCP :5403 emulation while SlapRF is acting as a client to external LapRF 8-Way hardware. */
   public setSuppressed(suppressed: boolean): void {
-    if (suppressed === this.suppressed) return;
-    this.suppressed = suppressed;
+    this.localSuppressed = suppressed;
+    const next = this.localSuppressed || this.backendSuppressed;
+    if (next === this.suppressed) return;
+    this.suppressed = next;
     this.syncConnectionState();
   }
 
@@ -223,7 +227,8 @@ export class LapRFEmulatorRelay {
       }
     }
     if (typeof data.suppressed === "boolean") {
-      this.suppressed = data.suppressed;
+      this.backendSuppressed = data.suppressed;
+      this.suppressed = this.localSuppressed || this.backendSuppressed;
     }
     if (
       data.relayState === "off" ||

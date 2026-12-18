@@ -547,7 +547,14 @@ func NewServer(cfg Config) *Server {
 		}
 	})
 	s.laprfEmulatorMgr = newLapRFEmulatorManager(cfg.Version, laprfSrv, store, func() bool {
-		return !sim.IsRunning() && domain.IsLapRFMode(realEngine.TimingHardwareMode())
+		if sim.IsRunning() {
+			return false
+		}
+		if domain.IsLapRFMode(realEngine.TimingHardwareMode()) {
+			return true
+		}
+		benchCfg := apiSrv.RealBenchmark().Config()
+		return benchCfg.Enabled && domain.IsLapRFMode(benchCfg.ReferenceMode)
 	}, s.logf)
 
 	var reconcileMu sync.Mutex
