@@ -1175,7 +1175,7 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 		t.Fatalf("expected uppercase .custom-select-sub on mobile pilot select, got %+v", subMap)
 	}
 
-	if err := stepPills.Nth(1).Click(); err != nil {
+	if err := roundStepPills.Nth(1).Click(); err != nil {
 		t.Fatalf("click Round 2 (Q2) pill: %v", err)
 	}
 	time.Sleep(320 * time.Millisecond)
@@ -1886,13 +1886,13 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 			hollowDots.length >= 10 &&
 			Boolean(firstHollowCs && firstHollowCs.backgroundColor === "rgba(0, 0, 0, 0)" && firstHollowCs.boxShadow.includes("inset"));
 		const w1AddHeatBtn = document.querySelector("[data-dte-round-col] [data-dte-add-heat]");
-		const w1Foot = w1AddHeatBtn ? w1AddHeatBtn.closest(".dte-col-foot") : null;
+		const w1List = w1AddHeatBtn ? w1AddHeatBtn.closest("[data-dte-heats-list]") : null;
 		const addHeatDisabledWithTooltip = Boolean(
 			w1AddHeatBtn &&
 				w1AddHeatBtn.disabled &&
+				w1AddHeatBtn.classList.contains("is-disabled-ghost") &&
 				(w1AddHeatBtn.getAttribute("title") || "").includes("Cannot add another heat: advancing Top 2 per heat requires at least 3 pilots per heat") &&
-				w1Foot &&
-				(w1Foot.getAttribute("title") || "").includes("Cannot add another heat: advancing Top 2 per heat requires at least 3 pilots per heat")
+				w1List
 		);
 		const connRows = Array.from(document.querySelectorAll(".dte-io-row:not(.is-root-seed)"));
 		const rootRows = Array.from(document.querySelectorAll(".dte-io-row.is-root-seed"));
@@ -2068,7 +2068,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		const heatsList = tallCol.querySelector("[data-dte-heats-list]");
 		const addHeatBtn = tallCol.querySelector("[data-dte-add-heat]");
 		const tallRect = tallCol.getBoundingClientRect();
-		const btnRect = addHeatBtn ? addHeatBtn.getBoundingClientRect() : null;
+		const listRect = heatsList ? heatsList.getBoundingClientRect() : null;
 		const shortHeights = cols.slice(1).map((c) => c.getBoundingClientRect().height);
 		const minShortH = Math.min(...shortHeights);
 		heatsList.scrollTop = 140;
@@ -2085,8 +2085,9 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 				tallRect.bottom <= window.innerHeight - 14 &&
 				minShortH < tallRect.height - 60 &&
 				scrolledTop > 80 &&
-				btnRect &&
-				btnRect.bottom <= tallRect.bottom + 1 &&
+				addHeatBtn &&
+				listRect &&
+				listRect.bottom <= tallRect.bottom + 1 &&
 				toggle &&
 				toggle.dataset.activeView === "table" &&
 				toggle.querySelectorAll("svg").length === 0

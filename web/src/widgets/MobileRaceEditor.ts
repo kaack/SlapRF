@@ -597,6 +597,44 @@ function renderConstructPickerCards(attrName: string): string {
     </div>`;
 }
 
+const GHOST_CALLSIGN_WIDTHS = [46, 36, 52, 40, 48, 34, 50, 38];
+
+export function nextGhostHeatShortLabel(round: RaceRound, roundHeats: RaceHeat[]): string {
+  for (let i = roundHeats.length - 1; i >= 0; i--) {
+    const lbl = (roundHeats[i].shortLabel || "").trim();
+    const m = /^(.*-H)(\d+)$/i.exec(lbl);
+    if (m) {
+      return `${m[1]}${Number(m[2]) + 1}`;
+    }
+  }
+  const num = round.round || 1;
+  if (round.stageFormat === "qualifying" || round.bracketLane === "qualifying") {
+    return `Q${num}-H${roundHeats.length + 1}`;
+  }
+  if (round.bracketLane === "losers") return `L${num}-H${roundHeats.length + 1}`;
+  if (round.bracketLane === "mains") return `M${num}-H${roundHeats.length + 1}`;
+  return `R${num}-H${roundHeats.length + 1}`;
+}
+
+export function getGhostHeatSeatChannels(race: RaceTournamentState, round: RaceRound): number[] {
+  const stg = (race.stages ?? []).find((s) => s.index === (round.stageIndex || 1));
+  const pph = Math.max(
+    2,
+    Math.min(8, stg?.settings?.pilotsPerHeat || race.config.pilotsPerHeat || 4)
+  );
+  if (stg?.settings?.seatChannels && stg.settings.seatChannels.length === pph) {
+    return stg.settings.seatChannels;
+  }
+  if (race.config.seatChannels && race.config.seatChannels.length === pph) {
+    return race.config.seatChannels;
+  }
+  return defaultRaceSeatChannels(pph);
+}
+
+export function getGhostCallsignBarWidth(seatIdxZeroBased: number): number {
+  return GHOST_CALLSIGN_WIDTHS[seatIdxZeroBased % GHOST_CALLSIGN_WIDTHS.length];
+}
+
 function defaultRaceSeatChannels(count: number): number[] {
   if (count <= 2) return [1, 8].slice(0, Math.max(2, count));
   if (count === 3) return [1, 4, 8];
@@ -1269,6 +1307,21 @@ function renderSingleRoundPage(
     }
   }
 
+  const displayTitle = formatMobileRoundDisplayTitle(round);
+  const addHeatCheck = getRoundAddHeatRestriction(
+    race,
+    round,
+    roundHeats,
+    realConnections,
+    pilotsConn,
+    activePilots
+  );
+
+  const ghostHeatHtml =
+    round.stageFormat !== "open_qualifier" && canEditStructure && round.bracketLane !== "finals"
+      ? renderMobileGhostHeatCard(race, round, roundHeats, displayTitle, addHeatCheck)
+      : "";
+
   const heatsCardsHtml =
     round.stageFormat === "open_qualifier" && roundHeats.length === 0
       ? `<div class="card mre-oq-empty-card">
@@ -1295,17 +1348,7 @@ function renderSingleRoundPage(
               canEditStructure
             )
           )
-          .join("");
-
-  const displayTitle = formatMobileRoundDisplayTitle(round);
-  const addHeatCheck = getRoundAddHeatRestriction(
-    race,
-    round,
-    roundHeats,
-    realConnections,
-    pilotsConn,
-    activePilots
-  );
+          .join("") + ghostHeatHtml;
 
   const qualRoundsInStage = (race.rounds ?? []).filter(
     (r) => (r.stageIndex || 1) === (round.stageIndex || 1) && r.stageFormat === "qualifying"
@@ -1329,30 +1372,16 @@ function renderSingleRoundPage(
             ${icons.zap(14)}<span>Manage Flight Queue</span>
           </button>
         </div>`
-      : canEditStructure && round.bracketLane !== "finals"
-        ? `<div class="mre-heats-footer" ${!addHeatCheck.canAdd ? `title="${esc(addHeatCheck.reason)}"` : ""}>
+      : canEditStructure && isLastQualRound && !postQualStarted
+        ? `<div class="mre-heats-footer">
             <button
               type="button"
               class="btn btn-ghost btn-sm mre-full-btn"
-              data-mre-add-heat="${esc(round.id)}"
-              ${!addHeatCheck.canAdd ? "disabled" : ""}
-              title="${esc(addHeatCheck.canAdd ? `Add a heat to ${displayTitle}` : addHeatCheck.reason)}"
+              data-mre-add-qual-round="${round.stageIndex || 1}"
+              title="Append another Qualifying round"
             >
-              ${icons.plus(14)}<span>Add Heat to ${esc(displayTitle)}</span>
+              ${icons.plus(14)}<span>Add Round</span>
             </button>
-            ${
-              isLastQualRound && !postQualStarted
-                ? `<button
-                    type="button"
-                    class="btn btn-ghost btn-sm mre-full-btn"
-                    style="margin-top:6px"
-                    data-mre-add-qual-round="${round.stageIndex || 1}"
-                    title="Append another Qualifying round"
-                  >
-                    ${icons.plus(14)}<span>Add Round</span>
-                  </button>`
-                : ""
-            }
           </div>`
         : "";
 
@@ -1424,6 +1453,78 @@ function renderSingleRoundPage(
         </div>
       </div>
     </section>`;
+}
+
+function renderMobileGhostHeatCard(
+  race: RaceTournamentState,
+  round: RaceRound,
+  roundHeats: RaceHeat[],
+  displayTitle: string,
+  addHeatCheck: { canAdd: boolean; reason: string }
+): string {
+  if (!addHeatCheck.canAdd) {
+    return `
+      <button
+        type="button"
+        class="mre-heat-ghost-card is-disabled-ghost"
+        data-mre-add-heat="${esc(round.id)}"
+        disabled
+        title="${esc(addHeatCheck.reason)}"
+      >
+        <span class="ghost-heat-disabled-msg">${icons.lock(12)}<span>Max ${roundHeats.length} ${roundHeats.length === 1 ? "heat" : "heats"} for current rule</span></span>
+      </button>`;
+  }
+
+  const nextLbl = nextGhostHeatShortLabel(round, roundHeats);
+  const seatChannels = getGhostHeatSeatChannels(race, round);
+  const seatsHtml = seatChannels
+    .map((code, idx) => {
+      const dec = decodeBandChannel(code);
+      const chText = dec
+        ? `${formatBandChannelShort(dec.band, dec.channel)} · ${dec.frequencyMhz}`
+        : `R${idx + 1}`;
+      const barW = getGhostCallsignBarWidth(idx);
+      return `
+        <div class="mre-seat-row is-ghost-seat">
+          <span class="ghost-seat-ch mono">
+            <span>${esc(chText)}</span>
+            ${icons.chevronDown(11)}
+          </span>
+          <span class="ghost-seat-pilot">
+            <span class="ghost-seat-pilot-left">
+              <span class="ghost-seat-dot"></span>
+              <span class="ghost-seat-bar" style="width:${barW}%"></span>
+            </span>
+            <span class="ghost-seat-pilot-right">
+              <span class="ghost-seat-sub-bar"></span>
+              ${icons.chevronDown(11)}
+            </span>
+          </span>
+        </div>`;
+    })
+    .join("");
+
+  return `
+    <button
+      type="button"
+      class="card mre-heat-ghost-card"
+      data-mre-add-heat="${esc(round.id)}"
+      title="${esc(`Add ${nextLbl} to ${displayTitle}`)}"
+      aria-label="${esc(`Add ${nextLbl} to ${displayTitle}`)}"
+    >
+      <div class="mre-heat-head">
+        <div class="mre-heat-head-left">
+          <strong class="mono ghost-heat-code">${esc(nextLbl)}</strong>
+          <span class="ghost-heat-pill">Waiting</span>
+        </div>
+        <div class="mre-heat-head-right">
+          <span class="ghost-heat-cta">${icons.plus(13)}<span>Tap to add heat</span></span>
+        </div>
+      </div>
+      <div class="mre-seat-list" aria-hidden="true">
+        ${seatsHtml}
+      </div>
+    </button>`;
 }
 
 function renderMobileHeatCard(

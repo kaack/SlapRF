@@ -42,9 +42,12 @@ import {
   formatRaceSettingsSubtitle,
   formatRoundTimingSubtitle,
   getConnectionWarningText,
+  getGhostCallsignBarWidth,
+  getGhostHeatSeatChannels,
   getRoundAddHeatRestriction,
   getSortedMobileRounds,
   MobileConstructKind,
+  nextGhostHeatShortLabel,
   pruneResolvedConnWarnings,
 } from "./MobileRaceEditor";
 import {
@@ -761,6 +764,21 @@ function renderDesktopRoundColumn(
     }
   }
 
+  const displayTitle = formatDesktopRoundDisplayTitle(round);
+  const addHeatCheck = getRoundAddHeatRestriction(
+    race,
+    round,
+    roundHeats,
+    realConnections,
+    pilotsConn,
+    activePilots
+  );
+
+  const ghostHeatHtml =
+    round.stageFormat !== "open_qualifier" && canEditStructure && round.bracketLane !== "finals"
+      ? renderDesktopGhostHeatCard(race, round, roundHeats, displayTitle, addHeatCheck)
+      : "";
+
   const heatsCardsHtml =
     round.stageFormat === "open_qualifier" && roundHeats.length === 0
       ? `<div class="dte-oq-empty">
@@ -787,17 +805,7 @@ function renderDesktopRoundColumn(
               canEditStructure
             )
           )
-          .join("");
-
-  const displayTitle = formatDesktopRoundDisplayTitle(round);
-  const addHeatCheck = getRoundAddHeatRestriction(
-    race,
-    round,
-    roundHeats,
-    realConnections,
-    pilotsConn,
-    activePilots
-  );
+          .join("") + ghostHeatHtml;
 
   const qualRoundsInStage = (race.rounds ?? []).filter(
     (r) => (r.stageIndex || 1) === (round.stageIndex || 1) && r.stageFormat === "qualifying"
@@ -821,30 +829,16 @@ function renderDesktopRoundColumn(
             ${icons.zap(13)}<span>Manage Flight Queue</span>
           </button>
         </div>`
-      : canEditStructure && round.bracketLane !== "finals"
-        ? `<div class="dte-col-foot" ${!addHeatCheck.canAdd ? `title="${esc(addHeatCheck.reason)}"` : ""}>
+      : canEditStructure && isLastQualRound && !postQualStarted
+        ? `<div class="dte-col-foot">
             <button
               type="button"
               class="btn btn-ghost btn-xs dte-full-btn"
-              data-dte-add-heat="${esc(round.id)}"
-              ${!addHeatCheck.canAdd ? "disabled" : ""}
-              title="${esc(addHeatCheck.canAdd ? `Add a heat to ${displayTitle}` : addHeatCheck.reason)}"
+              data-dte-add-qual-round="${round.stageIndex || 1}"
+              title="Append another Qualifying round for all active pilots"
             >
-              ${icons.plus(13)}<span>Add Heat</span>
+              ${icons.plus(13)}<span>Add Qualifying Round</span>
             </button>
-            ${
-              isLastQualRound && !postQualStarted
-                ? `<button
-                    type="button"
-                    class="btn btn-ghost btn-xs dte-full-btn"
-                    style="margin-top:6px"
-                    data-dte-add-qual-round="${round.stageIndex || 1}"
-                    title="Append another Qualifying round for all active pilots"
-                  >
-                    ${icons.plus(13)}<span>Add Qualifying Round</span>
-                  </button>`
-                : ""
-            }
           </div>`
         : "";
 
@@ -912,6 +906,76 @@ function renderDesktopRoundColumn(
         ${footerHtml}
       </div>
     </section>`;
+}
+
+function renderDesktopGhostHeatCard(
+  race: RaceTournamentState,
+  round: RaceRound,
+  roundHeats: RaceHeat[],
+  displayTitle: string,
+  addHeatCheck: { canAdd: boolean; reason: string }
+): string {
+  if (!addHeatCheck.canAdd) {
+    return `
+      <button
+        type="button"
+        class="dte-heat-ghost-card is-disabled-ghost"
+        data-dte-add-heat="${esc(round.id)}"
+        disabled
+        title="${esc(addHeatCheck.reason)}"
+      >
+        <span class="ghost-heat-disabled-msg">${icons.lock(11)}<span>Max ${roundHeats.length} ${roundHeats.length === 1 ? "heat" : "heats"} for current rule</span></span>
+      </button>`;
+  }
+
+  const nextLbl = nextGhostHeatShortLabel(round, roundHeats);
+  const seatChannels = getGhostHeatSeatChannels(race, round);
+  const seatsHtml = seatChannels
+    .map((code, idx) => {
+      const dec = decodeBandChannel(code);
+      const chText = dec ? formatBandChannelShort(dec.band, dec.channel) : `R${idx + 1}`;
+      const barW = getGhostCallsignBarWidth(idx);
+      return `
+        <div class="dte-seat-row is-ghost-seat">
+          <span class="ghost-seat-ch mono">
+            <span>${esc(chText)}</span>
+            ${icons.chevronDown(10)}
+          </span>
+          <span class="ghost-seat-pilot">
+            <span class="ghost-seat-pilot-left">
+              <span class="ghost-seat-dot"></span>
+              <span class="ghost-seat-bar" style="width:${barW}%"></span>
+            </span>
+            <span class="ghost-seat-pilot-right">
+              <span class="ghost-seat-sub-bar"></span>
+              ${icons.chevronDown(10)}
+            </span>
+          </span>
+        </div>`;
+    })
+    .join("");
+
+  return `
+    <button
+      type="button"
+      class="dte-heat-ghost-card"
+      data-dte-add-heat="${esc(round.id)}"
+      title="${esc(`Add ${nextLbl} to ${displayTitle}`)}"
+      aria-label="${esc(`Add ${nextLbl} to ${displayTitle}`)}"
+    >
+      <div class="dte-heat-head">
+        <div class="dte-heat-head-left">
+          <strong class="mono ghost-heat-code">${esc(nextLbl)}</strong>
+          <span class="ghost-heat-pill">Waiting</span>
+        </div>
+        <div class="dte-heat-head-right">
+          <span class="ghost-heat-cta">${icons.plus(12)}<span>Add Heat</span></span>
+        </div>
+      </div>
+      <div class="dte-seat-list" aria-hidden="true">
+        ${seatsHtml}
+      </div>
+    </button>`;
 }
 
 function renderDesktopHeatCard(

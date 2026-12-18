@@ -772,6 +772,64 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     expect(dteAddInSlot).not.toBeNull();
     expect(getComputedStyle(dteAddInSlot!.closest(".dte-io-row")!).borderTopStyle).toBe("dashed");
     expect(dteAddInSlot?.textContent?.trim()).toBe("Add Input");
+
+    // 6. Dashed ghost heat placeholder card renders next heat shortLabel (W1-H3) + 4 skeleton seat rows when adding heats is allowed,
+    //    and collapses to a disabled ghost strip when at max heats
+    const mreDisRoot = mountHtml(
+      renderMobileRaceEditorHtml(connectedSemiFin, createDefaultMobileRaceEditorState())
+    );
+    const mreGhostDis = mreDisRoot.querySelector<HTMLButtonElement>(
+      "button.mre-heat-ghost-card[data-mre-add-heat='semi']"
+    );
+    expect(mreGhostDis).not.toBeNull();
+    expect(mreGhostDis!.disabled).toBe(true);
+    expect(mreGhostDis!.classList.contains("is-disabled-ghost")).toBe(true);
+
+    // Unconnected Semi (emptyFinRace) allows adding a 3rd heat -> renders full W1-H3 dashed skeleton card with 4 ghost seats on both mobile and desktop
+    const mreGhostRoot = mountHtml(renderMobileRaceEditorHtml(emptyFinRace, rewireUi));
+    const mreGhostActive = mreGhostRoot.querySelector<HTMLButtonElement>(
+      "button.mre-heat-ghost-card[data-mre-add-heat='semi']"
+    )!;
+    expect(mreGhostActive).not.toBeNull();
+    expect(mreGhostActive.disabled).toBe(false);
+    expect(mreGhostActive.querySelector(".ghost-heat-code")?.textContent).toBe("W1-H3");
+    expect(mreGhostActive.querySelectorAll(".is-ghost-seat")).toHaveLength(4);
+    handleMobileRaceEditorClick(
+      { target: mreGhostActive.querySelector(".ghost-seat-bar") } as unknown as Event,
+      mreGhostRoot,
+      {
+        getRace: () => emptyFinRace,
+        getAllTags: () => [],
+        api: wireApi,
+        ui: rewireUi,
+        onOpenTemplates: () => {},
+        onOpenPilotsTab: () => {},
+        onOpenQueueTab: () => {},
+        onOpenReviewHeat: () => {},
+        onError: () => {},
+        onUiMutated: () => {},
+      }
+    );
+    expect(
+      wireCalls.some(
+        (c) =>
+          c.method === "bracketEdit" &&
+          (c.args[0] as { action?: string; roundId?: string }).action === "add_heat" &&
+          (c.args[0] as { roundId?: string }).roundId === "semi"
+      )
+    ).toBe(true);
+
+    const dteGhostRoot = mountHtml(
+      renderDesktopRaceTableEditorHtml(emptyFinRace, createDefaultDesktopRaceTableState(), "", "")
+    );
+    const dteGhostActive = dteGhostRoot.querySelector<HTMLButtonElement>(
+      "button.dte-heat-ghost-card[data-dte-add-heat='semi']"
+    )!;
+    expect(dteGhostActive).not.toBeNull();
+    expect(dteGhostActive.disabled).toBe(false);
+    expect(getComputedStyle(dteGhostActive).borderTopStyle).toBe("dashed");
+    expect(dteGhostActive.querySelector(".ghost-heat-code")?.textContent).toBe("W1-H3");
+    expect(dteGhostActive.querySelectorAll(".is-ghost-seat")).toHaveLength(4);
     handleMobileRaceEditorClick(
       { target: connectInBtn } as unknown as Event,
       rewireRoot,
