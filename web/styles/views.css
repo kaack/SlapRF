@@ -34026,7 +34026,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   transition: transform 0.16s ease;
 }
 
-.bm-rules-collapse[open] .bm-rules-chevron {
+.bm-rules-collapse[open] .bm-rules-chevron,
+.bm-rules-collapse.is-open .bm-rules-chevron {
   transform: rotate(180deg);
 }
 

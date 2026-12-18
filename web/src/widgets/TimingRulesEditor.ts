@@ -125,11 +125,14 @@ export class TimingRulesEditor extends Component {
   private mobileDrawerClosing = false;
   private mobileDrawerCloseTimer: number | null = null;
   private lastBodyHtml = "";
+  private lastScopeHostHtml = "";
   private lastMobileDrawerHtml = "";
   private bodyPointerDown = false;
   private deferredRefreshPending = false;
   private sensPushTimer: number | null = null;
   private pendingSensitivityPct: number | null = null;
+  private inFlightSensitivityPct: number | null = null;
+  private inFlightSensitivitySeq = 0;
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient, opts: TimingRulesEditorOptions = {}) {
     super(el);
@@ -140,6 +143,9 @@ export class TimingRulesEditor extends Component {
     this.scopeHost = opts.scopeHost;
     this.hideFooter = Boolean(opts.hideFooter);
     if (this.scopeHost) {
+      this.listen(this.scopeHost, "pointerdown", () => {
+        this.bodyPointerDown = true;
+      });
       this.listen(this.scopeHost, "click", (e) => {
         const bmScopeEl = (e.target as HTMLElement).closest<HTMLElement>("[data-bm-scope]");
         if (!bmScopeEl || !this.isBenchmarkMode()) return;
@@ -149,9 +155,17 @@ export class TimingRulesEditor extends Component {
         if (next === "all" || next === "primary" || next === "reference") {
           this.benchmarkScope = next;
           this.scope = null;
-          const detailsEl = this.scopeHost?.closest("details");
-          if (detailsEl && !detailsEl.open) {
-            detailsEl.open = true;
+          const collapseEl = this.scopeHost?.closest<HTMLElement>('[data-slot="bm-rules-collapse"]');
+          if (collapseEl) {
+            if (collapseEl instanceof HTMLDetailsElement) {
+              collapseEl.open = true;
+            } else {
+              collapseEl.classList.add("is-open");
+              const summaryEl = collapseEl.querySelector<HTMLElement>('[data-slot="bm-rules-summary"]');
+              if (summaryEl) summaryEl.setAttribute("aria-expanded", "true");
+              const body = collapseEl.querySelector<HTMLElement>('[data-slot="bm-rules-host"]');
+              if (body) body.hidden = false;
+            }
           }
           this.render();
         }
@@ -198,14 +212,16 @@ export class TimingRulesEditor extends Component {
         }, 75);
       }
     });
-    try {
-      const savedScope = window.localStorage.getItem(RULES_SCOPE_STORAGE_KEY);
-      if (savedScope && savedScope !== "all") {
-        const num = Number(savedScope);
-        if (Number.isFinite(num) && num >= 1) this.scope = num;
+    if (!this.benchmarkMode) {
+      try {
+        const savedScope = window.localStorage.getItem(RULES_SCOPE_STORAGE_KEY);
+        if (savedScope && savedScope !== "all") {
+          const num = Number(savedScope);
+          if (Number.isFinite(num) && num >= 1) this.scope = num;
+        }
+      } catch {
+        // Ignore storage access errors
       }
-    } catch {
-      // Ignore storage access errors
     }
     this.listen(el, "change", (e) => {
       if (this.isReadOnlyFn()) return;
@@ -606,12 +622,23 @@ export class TimingRulesEditor extends Component {
   private setSensitivityForCurrentScope(pct: number): void {
     if (this.isReadOnlyFn()) return;
     const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-    if (this.scope === null) {
-      void this.api.updateRules({ ...this.store.rules, rfSensitivityPct: clamped });
+    const seq = ++this.inFlightSensitivitySeq;
+    this.inFlightSensitivityPct = clamped;
+    const clearInFlight = () => {
+      if (this.inFlightSensitivitySeq === seq) {
+        this.inFlightSensitivityPct = null;
+        if (!this.bodyPointerDown) this.render();
+      }
+    };
+    if (this.scope === null || this.isBenchmarkMode()) {
+      void this.api.updateRules({ ...this.store.rules, rfSensitivityPct: clamped }).finally(clearInFlight);
       return;
     }
     const curGate = this.store.node(this.scope);
-    if (!curGate) return;
+    if (!curGate) {
+      clearInFlight();
+      return;
+    }
     const baseSens = resolveRfSensitivityPct(this.store.rules.rfSensitivityPct);
     const nextOvr = { ...this.overridesOf(curGate) };
     if (clamped === baseSens) {
@@ -619,23 +646,36 @@ export class TimingRulesEditor extends Component {
     } else {
       nextOvr.rfSensitivityPct = clamped;
     }
-    void this.api.setGateRules(this.scope, nextOvr);
+    void this.api.setGateRules(this.scope, nextOvr).finally(clearInFlight);
   }
 
   private resetSensitivityForCurrentScope(): void {
     if (this.isReadOnlyFn()) return;
-    if (this.scope === null) {
-      void this.api.updateRules({
-        ...this.store.rules,
-        rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT,
-      });
+    const seq = ++this.inFlightSensitivitySeq;
+    this.inFlightSensitivityPct = DEFAULT_RF_SENSITIVITY_PCT;
+    const clearInFlight = () => {
+      if (this.inFlightSensitivitySeq === seq) {
+        this.inFlightSensitivityPct = null;
+        if (!this.bodyPointerDown) this.render();
+      }
+    };
+    if (this.scope === null || this.isBenchmarkMode()) {
+      void this.api
+        .updateRules({
+          ...this.store.rules,
+          rfSensitivityPct: DEFAULT_RF_SENSITIVITY_PCT,
+        })
+        .finally(clearInFlight);
       return;
     }
     const curGate = this.store.node(this.scope);
-    if (!curGate) return;
+    if (!curGate) {
+      clearInFlight();
+      return;
+    }
     const nextOvr = { ...this.overridesOf(curGate) };
     delete nextOvr.rfSensitivityPct;
-    void this.api.setGateRules(this.scope, nextOvr);
+    void this.api.setGateRules(this.scope, nextOvr).finally(clearInFlight);
   }
 
   private resetBeepForCurrentScope(): void {
@@ -787,8 +827,9 @@ export class TimingRulesEditor extends Component {
       : primaryHasSens;
     const baseSensPct = resolveRfSensitivityPct(r.rfSensitivityPct);
     const globalBeepMode = resolveCrossingBeepMode(r.beepMode, r.beepOnCross);
+    const allPillHasSens = isBm ? primaryHasSens && refHasSens : primaryHasSens;
     let globalOvrCount = globalBeepMode !== "off" ? 1 : 0;
-    if (hasSens && baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT) globalOvrCount++;
+    if (allPillHasSens && baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT) globalOvrCount++;
     for (const s of RULES) {
       if (Math.abs(r[s.key] - DEFAULT_RULES[s.key]) > 1e-6) globalOvrCount++;
     }
@@ -895,12 +936,17 @@ export class TimingRulesEditor extends Component {
         </div>`;
     }).join("");
 
-    const effSensPct = gate && overrides.rfSensitivityPct !== undefined
+    const storedSensPct = gate && overrides.rfSensitivityPct !== undefined
       ? Math.max(0, Math.min(100, Math.round(overrides.rfSensitivityPct)))
       : baseSensPct;
+    const optimisticSensPct = this.pendingSensitivityPct ?? this.inFlightSensitivityPct;
+    const effSensPct =
+      optimisticSensPct !== null
+        ? Math.max(0, Math.min(100, Math.round(optimisticSensPct)))
+        : storedSensPct;
     const sensOverridden = gate
-      ? overrides.rfSensitivityPct !== undefined && Math.round(overrides.rfSensitivityPct) !== baseSensPct
-      : baseSensPct !== DEFAULT_RF_SENSITIVITY_PCT;
+      ? effSensPct !== baseSensPct
+      : effSensPct !== DEFAULT_RF_SENSITIVITY_PCT;
     const sensResetTitle = gate
       ? `Reset to All timers (${baseSensPct}%)`
       : `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`;
@@ -963,7 +1009,8 @@ export class TimingRulesEditor extends Component {
     let scopeHeaderHtml = "";
     if (this.scopeHost && isBm) {
       const scopePillsHtml = `<div class="channel-legend rules-scope-grid is-inline-title-scopes" role="tablist" aria-label="Timer settings for">${scopes}</div>`;
-      if (this.scopeHost.innerHTML !== scopePillsHtml) {
+      if (scopePillsHtml !== this.lastScopeHostHtml) {
+        this.lastScopeHostHtml = scopePillsHtml;
         this.scopeHost.innerHTML = scopePillsHtml;
       }
     } else if (isBm) {

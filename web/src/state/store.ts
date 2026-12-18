@@ -685,15 +685,23 @@ export class AppStore {
   public ingestBenchmark(snap: BenchmarkSnapshot): void {
     const prevEnabled = this._benchmark.enabled;
     const prevRefMode = this._benchmark.referenceMode;
-    const prevPilot0 = this._benchmark.referencePilots[0];
+    const prevPilots = this._benchmark.referencePilots;
     this._benchmark = this.normalizeBenchmarkSnapshot(snap);
-    const nextPilot0 = this._benchmark.referencePilots[0];
+    const nextPilots = this._benchmark.referencePilots;
     const pilotsThrChanged =
-      prevPilot0?.enterThreshold !== nextPilot0?.enterThreshold ||
-      prevPilot0?.exitThreshold !== nextPilot0?.exitThreshold ||
-      prevPilot0?.laprfThreshold !== nextPilot0?.laprfThreshold ||
-      prevPilot0?.rhEnterThreshold !== nextPilot0?.rhEnterThreshold ||
-      prevPilot0?.rhExitThreshold !== nextPilot0?.rhExitThreshold;
+      prevPilots.length !== nextPilots.length ||
+      nextPilots.some((np, idx) => {
+        const pp = prevPilots[idx];
+        return (
+          !pp ||
+          pp.slotIndex !== np.slotIndex ||
+          pp.enterThreshold !== np.enterThreshold ||
+          pp.exitThreshold !== np.exitThreshold ||
+          pp.laprfThreshold !== np.laprfThreshold ||
+          pp.rhEnterThreshold !== np.rhEnterThreshold ||
+          pp.rhExitThreshold !== np.rhExitThreshold
+        );
+      });
     this.syncLapRFEmulatorSuppression();
     if (prevEnabled !== this._benchmark.enabled || prevRefMode !== this._benchmark.referenceMode) {
       this.activeHistory.delete(this._benchmark.referenceTelemetryTimerId);
@@ -1938,18 +1946,73 @@ export class AppStore {
     let cachedGates: TrackNode[] = [];
     let cachedRules: TimingRules | null = null;
 
-    const deriveRefBaseline = () => {
+    const deriveRefThresholds = () => {
       const bm = this._benchmark;
       const g0 = bm.referenceGates[0];
       const pilots = bm.referencePilots.length > 0 ? bm.referencePilots : this.pilots;
       const activePilots = pilots.filter((p) => p.enabled);
-      const p0 = activePilots[0] ?? pilots[0];
-      const laprf = (g0?.globalLaprfThreshold ?? 0) > 0 ? g0!.globalLaprfThreshold! : (p0?.laprfThreshold ?? 800);
-      const rhEn = (g0?.globalRhEnterThreshold ?? 0) > 0 ? g0!.globalRhEnterThreshold! : (p0?.rhEnterThreshold ?? 95);
-      const rhEx = (g0?.globalRhExitThreshold ?? 0) > 0 ? g0!.globalRhExitThreshold! : (p0?.rhExitThreshold ?? 70);
-      const en = (g0?.globalEnterThreshold ?? 0) !== 0 ? g0!.globalEnterThreshold! : (p0?.enterThreshold ?? -58);
-      const ex = (g0?.globalExitThreshold ?? 0) !== 0 ? g0!.globalExitThreshold! : (p0?.exitThreshold ?? -68);
-      return { laprf, rhEn, rhEx, en, ex };
+      const sample = activePilots.length > 0 ? activePilots : pilots;
+      const avg = (vals: number[], fallback: number): number =>
+        vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : fallback;
+
+      const enterThresholds = pilots.map((p) =>
+        p.enterThreshold && p.enterThreshold !== 0 ? p.enterThreshold : -58
+      );
+      const exitThresholds = pilots.map((p) =>
+        p.exitThreshold && p.exitThreshold !== 0 ? p.exitThreshold : -68
+      );
+      const laprfThresholds = pilots.map((p) =>
+        p.laprfThreshold && p.laprfThreshold > 0 ? p.laprfThreshold : 800
+      );
+      const rhEnterThresholds = pilots.map((p) =>
+        p.rhEnterThreshold && p.rhEnterThreshold > 0 ? p.rhEnterThreshold : 95
+      );
+      const rhExitThresholds = pilots.map((p) =>
+        p.rhExitThreshold && p.rhExitThreshold > 0 ? p.rhExitThreshold : 70
+      );
+
+      const laprf =
+        (g0?.globalLaprfThreshold ?? 0) > 0
+          ? g0!.globalLaprfThreshold!
+          : Math.round(avg(sample.map((p) => (p.laprfThreshold && p.laprfThreshold > 0 ? p.laprfThreshold : 800)), 800));
+      const rhEn =
+        (g0?.globalRhEnterThreshold ?? 0) > 0
+          ? g0!.globalRhEnterThreshold!
+          : Math.round(avg(sample.map((p) => (p.rhEnterThreshold && p.rhEnterThreshold > 0 ? p.rhEnterThreshold : 95)), 95));
+      const rhEx =
+        (g0?.globalRhExitThreshold ?? 0) > 0
+          ? g0!.globalRhExitThreshold!
+          : Math.round(avg(sample.map((p) => (p.rhExitThreshold && p.rhExitThreshold > 0 ? p.rhExitThreshold : 70)), 70));
+      const en =
+        (g0?.globalEnterThreshold ?? 0) !== 0
+          ? g0!.globalEnterThreshold!
+          : Math.round(avg(sample.map((p) => (p.enterThreshold && p.enterThreshold !== 0 ? p.enterThreshold : -58)), -58) * 10) / 10;
+      const ex =
+        (g0?.globalExitThreshold ?? 0) !== 0
+          ? g0!.globalExitThreshold!
+          : Math.round(avg(sample.map((p) => (p.exitThreshold && p.exitThreshold !== 0 ? p.exitThreshold : -68)), -68) * 10) / 10;
+
+      const isLapRF = isLapRFMode(bm.referenceMode);
+      const isRH = isNode255Mode(bm.referenceMode);
+      const pilotCustomThresholds = pilots.map((_p, idx) => {
+        if (isLapRF) return Math.abs(laprfThresholds[idx] - laprf) > 0.5;
+        if (isRH) return Math.abs(rhEnterThresholds[idx] - rhEn) > 0.5 || Math.abs(rhExitThresholds[idx] - rhEx) > 0.5;
+        return Math.abs(enterThresholds[idx] - en) > 0.05 || Math.abs(exitThresholds[idx] - ex) > 0.05;
+      });
+
+      return {
+        laprf,
+        rhEn,
+        rhEx,
+        en,
+        ex,
+        enterThresholds,
+        exitThresholds,
+        laprfThresholds,
+        rhEnterThresholds,
+        rhExitThresholds,
+        pilotCustomThresholds,
+      };
     };
 
     return this.createScopedView({
@@ -1964,7 +2027,7 @@ export class AppStore {
           lastGatesRef = bm.referenceGates;
           lastPilotsRef = bm.referencePilots;
           cachedRules = null;
-          const base = deriveRefBaseline();
+          const base = deriveRefThresholds();
           if (bm.referenceGates.length > 0) {
             const g0 = bm.referenceGates[0];
             cachedGates = [
@@ -1980,6 +2043,12 @@ export class AppStore {
                 globalLaprfThreshold: base.laprf,
                 globalRhEnterThreshold: base.rhEn,
                 globalRhExitThreshold: base.rhEx,
+                enterThresholds: base.enterThresholds,
+                exitThresholds: base.exitThresholds,
+                laprfThresholds: base.laprfThresholds,
+                rhEnterThresholds: base.rhEnterThresholds,
+                rhExitThresholds: base.rhExitThresholds,
+                pilotCustomThresholds: base.pilotCustomThresholds,
               },
             ];
           } else {
@@ -2004,6 +2073,12 @@ export class AppStore {
                 globalLaprfThreshold: base.laprf,
                 globalRhEnterThreshold: base.rhEn,
                 globalRhExitThreshold: base.rhEx,
+                enterThresholds: base.enterThresholds,
+                exitThresholds: base.exitThresholds,
+                laprfThresholds: base.laprfThresholds,
+                rhEnterThresholds: base.rhEnterThresholds,
+                rhExitThresholds: base.rhExitThresholds,
+                pilotCustomThresholds: base.pilotCustomThresholds,
               } as TrackNode,
             ];
           }
@@ -2013,7 +2088,7 @@ export class AppStore {
       rules: () => {
         const bm = this._benchmark;
         if (!cachedRules || bm.referenceGates !== lastGatesRef || bm.referencePilots !== lastPilotsRef) {
-          const base = deriveRefBaseline();
+          const base = deriveRefThresholds();
           cachedRules = {
             ...this.rules,
             globalEnterThreshold: base.en,

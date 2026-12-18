@@ -4594,7 +4594,7 @@ export class PracticeView extends Component {
         this.practiceBenchmarkEl,
         this.store,
         this.workspaceStore,
-        this.api
+        this.scopedApi
       );
       created = true;
     }

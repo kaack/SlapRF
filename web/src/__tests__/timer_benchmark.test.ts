@@ -1,3 +1,4 @@
+import { enterThresholdAt } from "../state/selectors";
 import { BENCHMARK_REF_TIMER_ID, DEFAULT_BENCHMARK_SNAPSHOT, DEFAULT_BENCHMARK_STATS } from "../types/models";
 import { NetworkView } from "../views/NetworkView";
 import { PracticeView } from "../views/PracticeView";
@@ -209,6 +210,7 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(sigBtn!.style.display).toBe("none");
       }
 
+      window.localStorage.setItem("slaprf.rules.scope", "1");
       const tabRoot = mountHtml(`<div id="bmtab" style="width:1100px;"></div>`);
       const bmTab = new PracticeBenchmarkTab(
         tabRoot.querySelector("#bmtab")!,
@@ -228,9 +230,11 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
 
         // Rules editor is mounted in the collapsible card below BOTH graphs with All timers / Primary / Reference selector
         // (and per-graph All timers / L1 legend pills are hidden).
-        const rulesCollapse = tabRoot.querySelector<HTMLDetailsElement>('[data-slot="bm-rules-collapse"]');
+        const rulesCollapse = tabRoot.querySelector<HTMLElement>('[data-slot="bm-rules-collapse"]');
+        const rulesHost = tabRoot.querySelector<HTMLElement>('[data-slot="bm-rules-host"]');
         expect(Boolean(rulesCollapse)).toBe(true);
-        expect(rulesCollapse!.open).toBe(false);
+        expect(rulesCollapse!.classList.contains("is-open")).toBe(false);
+        expect(rulesHost!.hidden).toBe(true);
         expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="all"]'))).toBe(true);
         expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="primary"]'))).toBe(true);
         expect(Boolean(rulesCollapse!.querySelector('[data-bm-scope="reference"]'))).toBe(true);
@@ -238,9 +242,67 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(scopeA.querySelector<HTMLElement>('[data-slot="legend"]')!.style.display).toBe("none");
         expect(scopeA.querySelector<HTMLElement>('[data-slot="tune-drawer"]')!.style.display).toBe("none");
 
+        // Regression: selecting Primary, lowering 5.8 GHz RF sensitivity, and receiving background store updates
+        // must expand Timer settings, persist the sensitivity, and still allow switching cleanly to Reference and All timers.
+        rulesCollapse!.querySelector<HTMLButtonElement>('[data-bm-scope="primary"]')!.click();
+        await settle();
+        expect(rulesCollapse!.classList.contains("is-open")).toBe(true);
+        expect(rulesHost!.hidden).toBe(false);
+        expect(rulesCollapse!.querySelector('[data-bm-scope="primary"]')!.classList.contains("is-focus")).toBe(true);
+        const sensSlider = rulesHost!.querySelector<HTMLInputElement>("[data-tune-sensitivity]");
+        expect(Boolean(sensSlider)).toBe(true);
+        sensSlider!.value = "21";
+        sensSlider!.dispatchEvent(new Event("input", { bubbles: true }));
+        sensSlider!.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+        const updCall = calls.find((c) => c.method === "updateRules");
+        expect(Boolean(updCall)).toBe(true);
+        expect((updCall!.args[0] as { rfSensitivityPct?: number }).rfSensitivityPct).toBe(21);
+        store.applyRules({ ...store.rules, rfSensitivityPct: 21 });
+        await settle();
+
+        // Trigger background benchmark/status notifications and verify switching to Reference & All timers works without sticking.
+        store.ingestBenchmark({ ...store.benchmark });
+        await settle();
+        rulesCollapse!.querySelector<HTMLButtonElement>('[data-bm-scope="reference"]')!.click();
+        await settle();
+        expect(rulesCollapse!.querySelector('[data-bm-scope="reference"]')!.classList.contains("is-focus")).toBe(true);
+        expect(rulesCollapse!.querySelector('[data-bm-scope="primary"]')!.classList.contains("is-focus")).toBe(false);
+        expect(rulesHost!.querySelector("[data-tune-sensitivity]")).toBe(null);
+
+        rulesCollapse!.querySelector<HTMLButtonElement>('[data-bm-scope="all"]')!.click();
+        await settle();
+        expect(rulesCollapse!.querySelector('[data-bm-scope="all"]')!.classList.contains("is-focus")).toBe(true);
+        expect(rulesHost!.querySelector("[data-tune-sensitivity]")).toBe(null);
+
+        rulesCollapse!.querySelector<HTMLButtonElement>('[data-bm-scope="primary"]')!.click();
+        await settle();
+        expect(rulesCollapse!.querySelector('[data-bm-scope="primary"]')!.classList.contains("is-focus")).toBe(true);
+        expect(rulesHost!.querySelector<HTMLInputElement>("[data-tune-sensitivity]")!.value).toBe("21");
+
+        // Regression: per-pilot Reference threshold updates (e.g. Pilot 2 = 1249 while Pilot 1 = 1052) must not snap back to Pilot 1.
+        const updatedRefPilots = store.pilots.map((p) =>
+          p.slotIndex === 2
+            ? { ...p, laprfThreshold: 1249 }
+            : p.slotIndex === 1
+              ? { ...p, laprfThreshold: 1052 }
+              : p
+        );
+        store.selectPilot(2);
+        store.ingestBenchmark({
+          ...store.benchmark,
+          referencePilots: updatedRefPilots,
+        });
+        await settle();
+        const refView = store.forBenchmarkReference();
+        expect(enterThresholdAt(refView, 1, 1).dbm).toBe(1052);
+        expect(enterThresholdAt(refView, 1, 2).dbm).toBe(1249);
+
         const lapRow = tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!;
         expect(Boolean(lapRow)).toBe(true);
-        lapRow.click();
+        store.selectPilot(null);
+        await settle();
+        tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!.click();
         await settle();
         expect(tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!.classList.contains("is-selected")).toBe(
           true

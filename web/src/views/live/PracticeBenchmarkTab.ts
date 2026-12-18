@@ -48,24 +48,29 @@ function createBenchmarkReferenceApiProxy(api: ApiClient, store: AppStore): ApiC
           const refMode = store.benchmark.referenceMode;
           for (const u of updates) {
             if (isLapRFMode(refMode)) {
-              const val = u.laprfThreshold && u.laprfThreshold > 0 ? u.laprfThreshold : u.enterDbm;
+              const raw = u.laprfThreshold && u.laprfThreshold > 0 ? u.laprfThreshold : u.enterDbm;
+              const val = raw && raw > 0 ? raw : 800;
               await target.updateBenchmarkThresholds({
                 slotIndex: u.slotIndex,
                 laprfThreshold: val,
               });
             } else if (isNode255Mode(refMode)) {
+              const rawEn = u.rhEnterThreshold && u.rhEnterThreshold > 0 ? u.rhEnterThreshold : u.enterDbm;
+              const rawEx = u.rhExitThreshold && u.rhExitThreshold > 0 ? u.rhExitThreshold : u.exitDbm;
+              const en = rawEn && rawEn > 0 ? rawEn : 95;
+              const ex = rawEx && rawEx > 0 ? Math.min(en - 4, rawEx) : Math.max(6, en - 25);
               await target.updateBenchmarkThresholds({
                 slotIndex: u.slotIndex,
-                rhEnterThreshold:
-                  u.rhEnterThreshold && u.rhEnterThreshold > 0 ? u.rhEnterThreshold : u.enterDbm,
-                rhExitThreshold:
-                  u.rhExitThreshold && u.rhExitThreshold > 0 ? u.rhExitThreshold : u.exitDbm,
+                rhEnterThreshold: en,
+                rhExitThreshold: ex,
               });
             } else {
+              const en = u.enterDbm !== 0 ? u.enterDbm : -58;
+              const ex = u.exitDbm && u.exitDbm !== 0 ? Math.min(en - 2, u.exitDbm) : en - 10;
               await target.updateBenchmarkThresholds({
                 slotIndex: u.slotIndex,
-                enterThreshold: u.enterDbm,
-                exitThreshold: u.exitDbm,
+                enterThreshold: en,
+                exitThreshold: ex,
               });
             }
           }
@@ -130,8 +135,8 @@ export class PracticeBenchmarkTab extends Component {
           </div>
         </div>
 
-        <details class="card card-flush bm-rules-collapse" data-slot="bm-rules-collapse">
-          <summary class="bm-rules-summary">
+        <div class="card card-flush bm-rules-collapse" data-slot="bm-rules-collapse">
+          <div class="bm-rules-summary" data-slot="bm-rules-summary" role="button" tabindex="0" aria-expanded="false">
             <span class="bm-rules-summary-left">
               ${icons.sliders(15)}
               <strong>Timer settings</strong>
@@ -140,9 +145,9 @@ export class PracticeBenchmarkTab extends Component {
               <span class="bm-rules-summary-scopes" data-slot="bm-rules-scopes"></span>
               <span class="bm-rules-chevron">${icons.chevronDown(15)}</span>
             </span>
-          </summary>
-          <div class="bm-rules-body" data-slot="bm-rules-host"></div>
-        </details>
+          </div>
+          <div class="bm-rules-body" data-slot="bm-rules-host" hidden></div>
+        </div>
 
         <div class="card card-flush bm-table-card">
           <div class="bm-table-head" data-slot="bm-table-head"></div>
@@ -245,8 +250,34 @@ export class PracticeBenchmarkTab extends Component {
     }
   }
 
+  private setRulesExpanded(open: boolean): void {
+    const collapse = this.slot("bm-rules-collapse");
+    const summary = this.slot("bm-rules-summary");
+    const body = this.slot("bm-rules-host");
+    collapse.classList.toggle("is-open", open);
+    summary.setAttribute("aria-expanded", String(open));
+    body.hidden = !open;
+  }
+
   private bindInteractions(): void {
+    this.listen(this.slot("bm-rules-summary"), "keydown", (e) => {
+      if ((e.target as HTMLElement).closest("[data-bm-scope]")) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        const isOpen = this.slot("bm-rules-collapse").classList.contains("is-open");
+        this.setRulesExpanded(!isOpen);
+      }
+    });
+
     this.listen(this.el, "click", (e) => {
+      const summary = (e.target as HTMLElement).closest<HTMLElement>('[data-slot="bm-rules-summary"]');
+      if (summary) {
+        if ((e.target as HTMLElement).closest("[data-bm-scope]")) return;
+        const isOpen = this.slot("bm-rules-collapse").classList.contains("is-open");
+        this.setRulesExpanded(!isOpen);
+        return;
+      }
+
       const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-bm-action]");
       if (btn) {
         const act = btn.dataset.bmAction;
@@ -263,10 +294,7 @@ export class PracticeBenchmarkTab extends Component {
 
       const tuneBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-tune-gate]");
       if (tuneBtn) {
-        const details = this.slot("bm-rules-collapse") as HTMLDetailsElement;
-        if (details && !details.open) {
-          details.open = true;
-        }
+        this.setRulesExpanded(true);
         return;
       }
 
