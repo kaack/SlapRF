@@ -1,0 +1,37 @@
+{
+  "title": "Waveshare ESP32-P4-NANO-WIFI6-DB PoE Snap Case",
+  "category": "Electronics",
+  "tags": [
+    "esp32-p4",
+    "esp32-c5",
+    "waveshare",
+    "poe",
+    "fpv",
+    "slaprf",
+    "enclosure",
+    "case"
+  ],
+  "descriptionHtmlFile": "description.html",
+  "rawModelFiles": [
+    "slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf",
+    "slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf",
+    "slaprf-case-waveshare-esp32-p4-nano-wifi6-db-scad.zip"
+  ],
+  "openSource": true,
+  "cover4x3": "photos/p4-nano-wifi6-db-cover-4x3.jpg",
+  "cover3x4": "photos/p4-nano-wifi6-db-cover-3x4.jpg",
+  "modelPictures": [
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc-assembled.png",
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc-open.png",
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc-plate.png",
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc-top.png",
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma-assembled.png",
+    "images/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma-open.png"
+  ],
+  "realLifePhotos": [
+    "photos/p4-nano-wifi6-db-closed-ports.jpg",
+    "photos/p4-nano-wifi6-db-poe-ethernet.jpg",
+    "photos/p4-nano-wifi6-db-usb-powerbank.jpg"
+  ],
+  "draftId": "11260527"
+}

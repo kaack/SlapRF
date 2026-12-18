@@ -1,0 +1,54 @@
+<p>Two-piece supportless snap-lid enclosure (base and sliding lid) for the <a href="https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</a>, combining the ESP32-P4, onboard ESP32-C5-MINI-1U, 100 Mbps RJ45 Ethernet, and snap-on 802.3af PoE Module (C).</p>
+
+<p>Designed for <a href="https://slaprf.app/docs/hardware/3d-printed-cases/?board=waveshare_p4_nano_wifi6_db">SlapRF</a> 5.8 GHz FPV gate timing over single-cable PoE Ethernet, or any compact ESP32-P4 + Wi-Fi 6 PoE project. Both variants print flat in two pieces with zero supports.</p>
+
+<h3>Included Files</h3>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Variant</th>
+      <th>Outer Size (W x L x H)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf</strong></td>
+      <td><strong>FPC-ANT:</strong> Symmetric hollow double side walls hold the included 47 x 10 mm IPEX-4 dual-band FPC antenna on either side</td>
+      <td>63.05 x 55.40 x 21.29 mm</td>
+    </tr>
+    <tr>
+      <td><strong>slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf</strong></td>
+      <td><strong>SMA-ANT:</strong> Adds a rear 8.18 mm anti-spin hex SMA / RP-SMA bulkhead tunnel aligned between the LCD and CAM MIPI headers, clear of the PoE module</td>
+      <td>60.45 x 56.45 x 21.29 mm</td>
+    </tr>
+    <tr>
+      <td><strong>case.scad</strong></td>
+      <td>Parametric OpenSCAD source for custom clearances or antenna variants</td>
+      <td>Customizable</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Features</h3>
+<ul>
+  <li><strong>PoE Module (C) clearance:</strong> Compact 21.29 mm height clears the snap-on 802.3af PoE Module (C) hat and vertical USB-A port without extra bulk.</li>
+  <li><strong>Tilt-in snap cradle:</strong> Tilt the rear USB-C port into the rear opening, then press the front RJ45 and USB-A end straight down until the PCB corners click past the side-wall snap wedges.</li>
+  <li><strong>Full port and button access:</strong> Open-top front U-slot for 100 Mbps RJ45 and USB-A roofed flush by the sliding lid, counterbored rear USB-C opening for cable sleeves, and print-in-place vertical <strong>BOOT</strong> and <strong>RESET</strong> push tabs.</li>
+  <li><strong>Centered snap lid with LED window and vents:</strong> Blind rail stops prevent lid overrun, a centered rear detent locks the lid shut, a top window shows the red power LED, and seven slots vent heat above the ESP32-P4.</li>
+</ul>
+
+<h3>Print Settings</h3>
+<ul>
+  <li><strong>Filament:</strong> PLA or PETG.</li>
+  <li><strong>Nozzle &amp; layer height:</strong> 0.4 mm nozzle, 0.20 mm layer height, 15% infill.</li>
+  <li><strong>Supports:</strong> None. Both parts arrive pre-oriented flat on the build plate.</li>
+</ul>
+
+<h3>Assembly</h3>
+<ol>
+  <li>Install the snap-on PoE Module (C) onto the yellow PoE headers and connect the IPEX-4 antenna pigtail to the onboard ESP32-C5 module.</li>
+  <li>Tilt the board slightly (10 to 12 degrees) to slide the rear USB-C port into the rear opening, then press the front RJ45 end straight down until the PCB clicks into the cradle.</li>
+  <li>For <strong>FPC-ANT</strong>, slide the 47 x 10 mm FPC antenna vertically into either sidewall pocket. For <strong>SMA-ANT</strong>, seat the SMA bulkhead nut into the rear hex tunnel and tighten the outer nut.</li>
+  <li>Lower the sliding lid tabs into the side-rail drop-in slots and slide forward until the centered rear snap detent clicks locked.</li>
+</ol>
