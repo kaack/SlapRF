@@ -198,9 +198,9 @@ btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top
 btn_lev_t    = 0.90;                            // outer flex beam thickness (2+ perimeters in XY)
 btn_lev_h    = is_sma ? (btn_cz + 1.35) : (btn_cz + 1.85); // rises straight from z = 0 bed (zero mid-air bridging!)
 btn_slot_w   = 0.60;
-// BOOT lever: hinged at bx(32.54) (clear of USB-C counterbore), free tip at bx(40.04)
-boot_x_hinge = bx(32.41 + pcb_ox);
-boot_x_tip   = bx(39.91 + pcb_ox);
+// BOOT lever: hinged at bx(33.43) (0.60 mm clear of widened 13.40 mm USB-C counterbore), free tip at bx(40.28)
+boot_x_hinge = bx(33.30 + pcb_ox);
+boot_x_tip   = bx(40.15 + pcb_ox);
 // RESET lever: hinged at bx(51.94), free tip at bx(42.74) (leaves 1.50 mm solid rear-wall pillar between tips!)
 reset_x_tip   = bx(42.61 + pcb_ox);
 reset_x_hinge = bx(51.81 + pcb_ox);
@@ -264,7 +264,7 @@ module base() {
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(wall_r + 0.50) rrect2d(usbc_w + 0.90, usbc_h + 0.85, 0.80);
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
+            linear_extrude(usbc_cbore + 0.10) rrect2d(13.40, 6.80, 1.85);
 
         // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, pointy-bottom hex centered right between
         //     LCD & CAM MIPI connectors so the bottom vertex & pigtail nestle as low as possible in the alley!)
