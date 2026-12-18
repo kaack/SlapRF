@@ -1,4 +1,8 @@
 import {
+  DEFAULT_RSSI_SMOOTHING_PCT,
+  resolveRssiSmoothingPct,
+} from "../core/rssi_smoothing";
+import {
   AnalyticsScope,
   slugifyPracticeName,
   slugifyRaceName,
@@ -227,6 +231,8 @@ export interface ScopedStoreOverrides {
   historyFor?: (gateId: number) => TimerTelemetryFrame[];
   latestTimestampUs?: () => number;
   smoothLatestTimestampUs?: () => number;
+  rssiSmoothingPct?: () => number;
+  setRssiSmoothingPct?: (pct: number) => void;
 }
 
 export type ResolvedAnalyticsScope =
@@ -526,6 +532,8 @@ export class AppStore {
   /** Live view focus: null shows every pilot, a slot index follows that pilot. */
   private _liveFocus: number | null = null;
   private _comparison: ComparisonSelection = { lapId: null, reference: "best" };
+  private _rssiSmoothingPct = DEFAULT_RSSI_SMOOTHING_PCT;
+  private _referenceRssiSmoothingPct = DEFAULT_RSSI_SMOOTHING_PCT;
 
   private readonly simHistory = new Map<number, TimerTelemetryFrame[]>();
   private readonly realHistory = new Map<number, TimerTelemetryFrame[]>();
@@ -589,6 +597,50 @@ export class AppStore {
     } catch {
       // Ignore storage access errors
     }
+    try {
+      const rawSm = window.localStorage.getItem("slaprf.signals.rssiSmoothingPct");
+      if (rawSm !== null && rawSm !== "") {
+        this._rssiSmoothingPct = resolveRssiSmoothingPct(Number(rawSm));
+      }
+      const rawRefSm = window.localStorage.getItem("slaprf.signals.refRssiSmoothingPct");
+      if (rawRefSm !== null && rawRefSm !== "") {
+        this._referenceRssiSmoothingPct = resolveRssiSmoothingPct(Number(rawRefSm));
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  public get rssiSmoothingPct(): number {
+    return this._rssiSmoothingPct;
+  }
+
+  public get referenceRssiSmoothingPct(): number {
+    return this._referenceRssiSmoothingPct;
+  }
+
+  public setRssiSmoothingPct(pct: number): void {
+    const next = resolveRssiSmoothingPct(pct);
+    if (next === this._rssiSmoothingPct) return;
+    this._rssiSmoothingPct = next;
+    try {
+      window.localStorage.setItem("slaprf.signals.rssiSmoothingPct", String(next));
+    } catch {
+      // Ignore storage access errors
+    }
+    this.emit("rules");
+  }
+
+  public setReferenceRssiSmoothingPct(pct: number): void {
+    const next = resolveRssiSmoothingPct(pct);
+    if (next === this._referenceRssiSmoothingPct) return;
+    this._referenceRssiSmoothingPct = next;
+    try {
+      window.localStorage.setItem("slaprf.signals.refRssiSmoothingPct", String(next));
+    } catch {
+      // Ignore storage access errors
+    }
+    this.emit("rules");
   }
 
   private saveUiPrefs(): void {
@@ -1701,6 +1753,22 @@ export class AppStore {
       clearPracticePilotLaps: {
         value: base.clearPracticePilotLaps.bind(base),
       },
+      rssiSmoothingPct: {
+        get: overrides.rssiSmoothingPct ? overrides.rssiSmoothingPct : () => base.rssiSmoothingPct,
+        enumerable: true,
+      },
+      referenceRssiSmoothingPct: {
+        get: () => base.referenceRssiSmoothingPct,
+        enumerable: true,
+      },
+      setRssiSmoothingPct: {
+        value: overrides.setRssiSmoothingPct
+          ? overrides.setRssiSmoothingPct
+          : base.setRssiSmoothingPct.bind(base),
+      },
+      setReferenceRssiSmoothingPct: {
+        value: base.setReferenceRssiSmoothingPct.bind(base),
+      },
     };
     if (overrides.timingHardwareMode) {
       props.timingHardwareMode = { get: overrides.timingHardwareMode, enumerable: true };
@@ -2017,6 +2085,8 @@ export class AppStore {
 
     return this.createScopedView({
       timingHardwareMode: () => this._benchmark.referenceMode,
+      rssiSmoothingPct: () => this.referenceRssiSmoothingPct,
+      setRssiSmoothingPct: (pct: number) => this.setReferenceRssiSmoothingPct(pct),
       nodes: () => {
         const bm = this._benchmark;
         const refTimerId = bm.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID;

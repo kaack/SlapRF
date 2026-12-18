@@ -396,16 +396,21 @@ func (c *Client) handlePacket(pkt *Packet) {
 		if c.clockIsMillis {
 			devUs = devRaw * 1000
 		}
+		nowUs := c.hooks.NowUs()
 		var hostUs uint64
 		if c.rtcSynced {
 			mapped := int64(devUs) + c.rtcOffsetUs
-			if mapped > 0 {
+			diff := int64(nowUs) - mapped
+			if diff < 0 {
+				diff = -diff
+			}
+			if mapped > 0 && diff < 15_000_000 {
 				hostUs = uint64(mapped)
 			} else {
-				hostUs = c.hooks.NowUs()
+				hostUs = nowUs
 			}
 		} else {
-			hostUs = c.hooks.NowUs()
+			hostUs = nowUs
 		}
 		onPassing := c.hooks.OnPassing
 		c.mu.Unlock()

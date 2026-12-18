@@ -802,6 +802,11 @@ type benchmarkPrimarySub struct {
 func (s *benchmarkPrimarySub) OnTelemetryFrame(f domain.TimerTelemetryFrame) {
 	if s.bc.isSim {
 		s.bc.synthesizeSimReferenceFromPrimary(f)
+		return
+	}
+	if s.bc.Config().Enabled && s.bc.primary.NeedsBenchmarkGateRebind() {
+		s.bc.primary.EnsureSingleBenchmarkGate()
+		s.bc.notify(s.bc.Snapshot())
 	}
 }
 func (s *benchmarkPrimarySub) OnGateCrossing(ev domain.GateCrossingEvent) {
@@ -813,6 +818,12 @@ func (s *benchmarkPrimarySub) OnLapCompleted(domain.LapRecord, []domain.PilotTra
 func (s *benchmarkPrimarySub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate) {
 	s.bc.ensureNonCollidingMode()
 	s.bc.ref.MirrorPilotsAndRulesFrom(s.bc.primary)
+	if s.bc.Config().Enabled {
+		if s.bc.primary.NeedsBenchmarkGateRebind() {
+			s.bc.primary.EnsureSingleBenchmarkGate()
+		}
+		s.bc.notify(s.bc.Snapshot())
+	}
 }
 func (s *benchmarkPrimarySub) OnPracticeUpdated(domain.PracticeManagerState) {
 	s.bc.ref.MirrorPilotsAndRulesFrom(s.bc.primary)
@@ -830,6 +841,10 @@ func (s *benchmarkRefSub) OnTelemetryFrame(f domain.TimerTelemetryFrame) {
 	if !enabled {
 		return
 	}
+	if s.bc.ref.NeedsBenchmarkGateRebind() {
+		s.bc.ref.EnsureSingleBenchmarkGate()
+		s.bc.notify(s.bc.Snapshot())
+	}
 	f.TimerID = BenchmarkReferenceTelemetryTimerID
 	s.bc.primary.RecordBenchmarkReferenceTraceFrame(f, refMode)
 	s.bc.primary.DispatchRawTelemetryFrame(f)
@@ -840,8 +855,12 @@ func (s *benchmarkRefSub) OnGateCrossing(ev domain.GateCrossingEvent) {
 func (s *benchmarkRefSub) OnDetectionFiltered(domain.FilteredDetection) {}
 func (s *benchmarkRefSub) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary) {
 }
-func (s *benchmarkRefSub) OnConfigUpdated(_ []domain.PilotSlot, gates []domain.TrackGate) {
-	if len(gates) == 0 {
+func (s *benchmarkRefSub) OnConfigUpdated(_ []domain.PilotSlot, _ []domain.TrackGate) {
+	if s.bc.ref.NeedsBenchmarkGateRebind() {
 		s.bc.ref.EnsureSingleBenchmarkGate()
+		return
+	}
+	if s.bc.Config().Enabled {
+		s.bc.notify(s.bc.Snapshot())
 	}
 }

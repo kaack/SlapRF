@@ -100,44 +100,63 @@ func (e *Engine) DispatchRawTelemetryFrame(frame domain.TimerTelemetryFrame) {
 }
 
 
-// EnsureSingleBenchmarkGate guarantees this shadow reference Engine has a single Start/Finish
-// gate (`GateID = 1`) bound to the best online (or registered) DetectedTimer.
-func (e *Engine) EnsureSingleBenchmarkGate() {
-	e.mu.Lock()
+func (e *Engine) chooseBenchmarkTimerLocked() *domain.DetectedTimer {
 	if len(e.detected) == 0 {
-		e.mu.Unlock()
-		return
+		return nil
 	}
-
-	// Pick first online timer (preferring lowest TimerID), or first registered timer.
 	ids := make([]int, 0, len(e.detected))
 	for id := range e.detected {
 		ids = append(ids, int(id))
 	}
 	sort.Ints(ids)
 
-	var chosen *domain.DetectedTimer
 	for _, id := range ids {
 		d := e.detected[uint8(id)]
 		if d != nil && d.Online {
-			chosen = d
-			break
+			return d
 		}
 	}
+	for _, id := range ids {
+		if d := e.detected[uint8(id)]; d != nil {
+			return d
+		}
+	}
+	return nil
+}
+
+// NeedsBenchmarkGateRebind reports whether a single-timer Benchmark Engine's Start/Finish gate is
+// missing or bound to an offline/stale timer while a better (online) DetectedTimer is available.
+func (e *Engine) NeedsBenchmarkGateRebind() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	chosen := e.chooseBenchmarkTimerLocked()
 	if chosen == nil {
-		for _, id := range ids {
-			if d := e.detected[uint8(id)]; d != nil {
-				chosen = d
-				break
-			}
-		}
+		return false
 	}
+	if len(e.gates) != 1 || e.gates[0].GateID != 1 || e.gates[0].AssignedTimerID != chosen.TimerID {
+		return true
+	}
+	return false
+}
+
+// EnsureSingleBenchmarkGate guarantees this shadow reference Engine has a single Start/Finish
+// gate (`GateID = 1`) bound to the best online (or registered) DetectedTimer.
+func (e *Engine) EnsureSingleBenchmarkGate() {
+	e.mu.Lock()
+	chosen := e.chooseBenchmarkTimerLocked()
 	if chosen == nil {
 		e.mu.Unlock()
 		return
 	}
 
 	if len(e.gates) == 1 && e.gates[0].GateID == 1 && e.gates[0].AssignedTimerID == chosen.TimerID {
+		e.gates[0].Online = chosen.Online
+		if chosen.TimerLabel != "" {
+			e.gates[0].TimerLabel = chosen.TimerLabel
+		}
+		if chosen.BatteryMv > 0 {
+			e.gates[0].BatteryMv = chosen.BatteryMv
+		}
 		e.mu.Unlock()
 		return
 	}

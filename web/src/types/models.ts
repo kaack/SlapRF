@@ -212,6 +212,8 @@ export interface TimerTelemetryFrame {
   seqNum: number;
   timestampUs: number;
   rssi: number[];
+  hasRawRssi?: boolean;
+  rawRssi?: number[];
   batteryMv: number;
   noiseFloorDbm: number;
 }

@@ -720,6 +720,28 @@ func (e *Engine) InjectExternalRHCrossing(
 			break
 		}
 	}
+	if gate == nil && e.clockPrimary != nil {
+		lbl := fmt.Sprintf("R%d", timerID)
+		if d := e.detected[timerID]; d != nil && d.TimerLabel != "" {
+			lbl = d.TimerLabel
+		}
+		if len(e.gates) == 0 {
+			e.gates = []domain.TrackGate{{
+				GateID:          1,
+				AssignedTimerID: timerID,
+				TimerLabel:      lbl,
+				Role:            domain.GateRoleStartFinish,
+				Online:          true,
+				LastSeenAt:      time.Now(),
+			}}
+		} else {
+			e.gates[0].AssignedTimerID = timerID
+			e.gates[0].TimerLabel = lbl
+			e.gates[0].Online = true
+			e.gates[0].LastSeenAt = time.Now()
+		}
+		gate = &e.gates[0]
+	}
 	if gate == nil {
 		e.mu.Unlock()
 		return

@@ -88,23 +88,37 @@ export function decodeTelemetryBatch(bytes: Uint8Array): TimerTelemetryFrame[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const rssiCount = bytes[1];
   const count = view.getUint16(2, true);
-  const recLen = 20 + 4 * rssiCount;
-  const out: TimerTelemetryFrame[] = new Array(count);
+  const out: TimerTelemetryFrame[] = [];
   let o = 4;
-  for (let i = 0; i < count && o + recLen <= bytes.length; i++, o += recLen) {
+  for (let i = 0; i < count; i++) {
+    if (o + 20 > bytes.length) break;
+    const hasRaw = (bytes[o + 1] & 1) !== 0;
+    const recLen = 20 + (hasRaw ? 8 : 4) * rssiCount;
+    if (o + recLen > bytes.length) break;
     const rssi: number[] = new Array(rssiCount);
     for (let k = 0; k < rssiCount; k++) {
       // float32 -> shortest-ish decimal, like the JSON encoding of the Go float32 did
       rssi[k] = Math.round(view.getFloat32(o + 20 + 4 * k, true) * 1e4) / 1e4;
     }
-    out[i] = {
+    let rawRssi: number[] | undefined;
+    if (hasRaw) {
+      rawRssi = new Array(rssiCount);
+      const rawOff = o + 20 + 4 * rssiCount;
+      for (let k = 0; k < rssiCount; k++) {
+        rawRssi[k] = Math.round(view.getFloat32(rawOff + 4 * k, true) * 1e4) / 1e4;
+      }
+    }
+    out.push({
       timerId: bytes[o],
       seqNum: view.getUint32(o + 4, true),
       timestampUs: view.getFloat64(o + 8, true),
       rssi,
+      hasRawRssi: hasRaw || undefined,
+      rawRssi,
       batteryMv: view.getUint16(o + 2, true),
       noiseFloorDbm: Math.round(view.getFloat32(o + 16, true) * 1e4) / 1e4,
-    };
+    });
+    o += recLen;
   }
   return out;
 }

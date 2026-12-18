@@ -1,5 +1,6 @@
+import { computeDisplayRssiSlice } from "../core/rssi_smoothing";
 import { enterThresholdAt } from "../state/selectors";
-import { BENCHMARK_REF_TIMER_ID, DEFAULT_BENCHMARK_SNAPSHOT, DEFAULT_BENCHMARK_STATS } from "../types/models";
+import { BENCHMARK_REF_TIMER_ID, DEFAULT_BENCHMARK_SNAPSHOT, DEFAULT_BENCHMARK_STATS, TimerTelemetryFrame } from "../types/models";
 import { NetworkView } from "../views/NetworkView";
 import { PracticeView } from "../views/PracticeView";
 import { PracticeBenchmarkTab } from "../views/live/PracticeBenchmarkTab";
@@ -279,6 +280,32 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         await settle();
         expect(rulesCollapse!.querySelector('[data-bm-scope="primary"]')!.classList.contains("is-focus")).toBe(true);
         expect(rulesHost!.querySelector<HTMLInputElement>("[data-tune-sensitivity]")!.value).toBe("21");
+
+        // Dynamic SlapRF RSSI graph smoothing slider (0% Raw .. 100% Max) updates live without mutating server rules.
+        const smoothSlider = rulesHost!.querySelector<HTMLInputElement>("[data-tune-smoothing]");
+        expect(Boolean(smoothSlider)).toBe(true);
+        smoothSlider!.value = "0";
+        smoothSlider!.dispatchEvent(new Event("input", { bubbles: true }));
+        smoothSlider!.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+        expect(store.rssiSmoothingPct).toBe(0);
+        expect(rulesHost!.querySelector("[data-tune-smooth-readout]")?.textContent).toBe("0% · Raw");
+
+        const sampleFrames: TimerTelemetryFrame[] = [
+          { timerId: 1, seqNum: 1, timestampUs: 1_000_000, rssi: [-90], rawRssi: [-90], batteryMv: 4100, noiseFloorDbm: -91 },
+          { timerId: 1, seqNum: 2, timestampUs: 1_020_000, rssi: [-68], rawRssi: [-48], batteryMv: 4100, noiseFloorDbm: -91 },
+          { timerId: 1, seqNum: 3, timestampUs: 1_040_000, rssi: [-65], rawRssi: [-90], batteryMv: 4100, noiseFloorDbm: -91 },
+        ];
+        const rawSlice = computeDisplayRssiSlice(sampleFrames, 0, 2, 0, 0);
+        expect(rawSlice.values[1]).toBe(-48);
+        expect(rawSlice.values[2]).toBe(-90);
+        const maxSlice = computeDisplayRssiSlice(sampleFrames, 0, 2, 0, 100);
+        expect(maxSlice.values[1]).toBe(-68);
+        expect(maxSlice.values[2]).toBe(-65);
+
+        rulesHost!.querySelector<HTMLButtonElement>('[data-tune-act="reset-smoothing"]')!.click();
+        await settle();
+        expect(store.rssiSmoothingPct).toBe(100);
 
         // Regression: per-pilot Reference threshold updates (e.g. Pilot 2 = 1249 while Pilot 1 = 1052) must not snap back to Pilot 1.
         const updatedRefPilots = store.pilots.map((p) =>

@@ -375,6 +375,7 @@ func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 			// Reference timer frames are already filtered/smoothed by refEngine (and may use LapRF 300..3500 or Node 0..255 scales).
 			continue
 		}
+		s.RawRSSIDbm = append([]float32(nil), s.RSSIDbm...)
 		n := len(s.SlotIndices)
 		if len(s.RSSIDbm) < n {
 			n = len(s.RSSIDbm)
@@ -499,11 +500,17 @@ func compactIdleBenchSamples(sess domain.PracticeSession, samples []tracestore.S
 				cp.Pilots = append([]tracestore.PilotDescriptor(nil), s.Pilots...)
 			}
 			cp.RSSIDbm = append([]float32(nil), s.RSSIDbm...)
+			if len(s.RawRSSIDbm) > 0 {
+				cp.RawRSSIDbm = append([]float32(nil), s.RawRSSIDbm...)
+			}
 			*gb = gateBucket{valid: true, bucketID: bid, sample: cp}
 		} else {
 			for k, r := range s.RSSIDbm {
 				if k < len(gb.sample.RSSIDbm) && r > gb.sample.RSSIDbm[k] {
 					gb.sample.RSSIDbm[k] = r
+					if k < len(s.RawRSSIDbm) && k < len(gb.sample.RawRSSIDbm) {
+						gb.sample.RawRSSIDbm[k] = s.RawRSSIDbm[k]
+					}
 					gb.sample.TimestampUs = s.TimestampUs
 				}
 			}

@@ -1,6 +1,11 @@
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import {
+  DEFAULT_RSSI_SMOOTHING_PCT,
+  formatRssiSmoothingReadout,
+  resolveRssiSmoothingPct,
+} from "../core/rssi_smoothing";
 import { ApiClient } from "../services/api_client";
 import { playPreviewCrossingBeep } from "../services/crossing_beep";
 import { usbPool } from "../services/timer_console";
@@ -187,8 +192,22 @@ export class TimingRulesEditor extends Component {
       }
     });
     this.listen(el, "input", (e) => {
-      if (this.isReadOnlyFn()) return;
       const target = e.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-smoothing")) {
+        const rawPct = Math.max(0, Math.min(100, Number(target.value)));
+        if (!Number.isFinite(rawPct)) return;
+        const pct = Math.round(rawPct);
+        target.style.setProperty("--range-pct", `${rawPct}%`);
+        const cardEl = target.closest<HTMLElement>('[data-tune-card="rssiSmoothingPct"]');
+        const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-smooth-readout]");
+        if (readoutEl) {
+          readoutEl.textContent = formatRssiSmoothingReadout(pct);
+        }
+        cardEl?.classList.toggle("is-overridden", pct !== DEFAULT_RSSI_SMOOTHING_PCT);
+        this.setSmoothingForCurrentScope(pct);
+        return;
+      }
+      if (this.isReadOnlyFn()) return;
       if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
       const rawPct = Math.max(0, Math.min(100, Number(target.value)));
       if (!Number.isFinite(rawPct)) return;
@@ -224,8 +243,17 @@ export class TimingRulesEditor extends Component {
       }
     }
     this.listen(el, "change", (e) => {
-      if (this.isReadOnlyFn()) return;
       const target = e.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-smoothing")) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+        if (Number.isFinite(pct)) {
+          this.setSmoothingForCurrentScope(pct);
+          target.blur();
+          this.render();
+        }
+        return;
+      }
+      if (this.isReadOnlyFn()) return;
       if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-sensitivity")) {
         const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
         if (Number.isFinite(pct)) {
@@ -353,6 +381,10 @@ export class TimingRulesEditor extends Component {
           this.dismissMobileDrawer();
           return;
         }
+        if (tuneBtn.dataset.tuneAct === "reset-smoothing") {
+          this.resetSmoothingForCurrentScope();
+          return;
+        }
         if (this.isReadOnlyFn()) return;
         if (tuneBtn.dataset.beepMode) {
           this.setBeepModeForCurrentScope(tuneBtn.dataset.beepMode as CrossingBeepMode);
@@ -420,6 +452,11 @@ export class TimingRulesEditor extends Component {
           // Ignore storage access errors
         }
         this.render();
+        return;
+      }
+      const smoothResetBtn = target.closest<HTMLButtonElement>('[data-tune-act="reset-smoothing"]');
+      if (smoothResetBtn) {
+        this.resetSmoothingForCurrentScope();
         return;
       }
       if (this.isReadOnlyFn()) return;
@@ -617,6 +654,41 @@ export class TimingRulesEditor extends Component {
     const pct = this.pendingSensitivityPct;
     this.pendingSensitivityPct = null;
     this.setSensitivityForCurrentScope(pct);
+  }
+
+  private currentScopeSmoothingPct(): number {
+    if (this.isBenchmarkMode()) {
+      if (this.benchmarkScope === "reference") {
+        return resolveRssiSmoothingPct(this.store.referenceRssiSmoothingPct);
+      }
+      if (this.benchmarkScope === "all") {
+        return resolveRssiSmoothingPct(
+          Math.round((this.store.rssiSmoothingPct + this.store.referenceRssiSmoothingPct) / 2)
+        );
+      }
+    }
+    return resolveRssiSmoothingPct(this.store.rssiSmoothingPct);
+  }
+
+  private setSmoothingForCurrentScope(pct: number): void {
+    const clamped = resolveRssiSmoothingPct(pct);
+    if (this.isBenchmarkMode()) {
+      if (this.benchmarkScope === "reference") {
+        this.store.setReferenceRssiSmoothingPct(clamped);
+        return;
+      }
+      if (this.benchmarkScope === "all") {
+        this.store.setRssiSmoothingPct(clamped);
+        this.store.setReferenceRssiSmoothingPct(clamped);
+        return;
+      }
+    }
+    this.store.setRssiSmoothingPct(clamped);
+  }
+
+  private resetSmoothingForCurrentScope(): void {
+    this.setSmoothingForCurrentScope(DEFAULT_RSSI_SMOOTHING_PCT);
+    this.render();
   }
 
   private setSensitivityForCurrentScope(pct: number): void {
@@ -984,6 +1056,42 @@ export class TimingRulesEditor extends Component {
         </div>`
       : "";
 
+    const effSmoothPct = this.currentScopeSmoothingPct();
+    const smoothOverridden = effSmoothPct !== DEFAULT_RSSI_SMOOTHING_PCT;
+    const smoothResetTitle = `Restore default (${DEFAULT_RSSI_SMOOTHING_PCT}%)`;
+    const smoothHelp =
+      "Adjusts visual RSSI waveform smoothing (0% raw samples to 100% envelope). Crossing detection is unaffected.";
+    const smoothRow = hasSens
+      ? `
+        <div class="rule-row is-sensitivity-row ${smoothOverridden ? "is-overridden" : ""}" data-tune-card="rssiSmoothingPct">
+          <div class="rule-text">
+            <div class="rule-label">RSSI graph smoothing</div>
+            <div class="rule-help">${smoothHelp}</div>
+          </div>
+          <div class="rule-input rule-sens-wrap">
+            <div class="scope-tune-sens-stack">
+              <span class="mono scope-tune-sens-val" data-tune-smooth-readout>${formatRssiSmoothingReadout(effSmoothPct)}</span>
+              <input
+                type="range"
+                class="scope-tune-sens-slider"
+                min="0"
+                max="100"
+                step="any"
+                value="${effSmoothPct}"
+                style="--range-pct:${effSmoothPct}%"
+                data-tune-smoothing
+                aria-label="RSSI graph smoothing percentage"
+              />
+            </div>
+            ${
+              smoothOverridden
+                ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-smoothing" title="${smoothResetTitle}" aria-label="${smoothResetTitle}">${icons.reset(17)}</button>`
+                : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+            }
+          </div>
+        </div>`
+      : "";
+
     const beepRow = gate
       ? this.renderGateBeepRow(gate, r, overrides)
       : this.renderGlobalBeepRow(r);
@@ -1034,6 +1142,7 @@ export class TimingRulesEditor extends Component {
       <form class="rules ${readOnly ? "is-readonly-rules" : ""}">
         <fieldset ${readOnly ? "disabled" : ""} style="border:0;margin:0;padding:0;min-width:0;display:contents">
           ${sensRow}
+          ${smoothRow}
           ${rows}
           ${beepRow}
           ${this.hideFooter ? "" : `<div class="rules-foot">${foot}</div>`}
@@ -1120,6 +1229,47 @@ export class TimingRulesEditor extends Component {
           ${
             sensOverridden && !readOnly
               ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetTitle}" aria-label="${sensResetTitle}">${icons.reset(17)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
+
+    const mobSmoothPct = this.currentScopeSmoothingPct();
+    const mobSmoothOverridden = mobSmoothPct !== DEFAULT_RSSI_SMOOTHING_PCT;
+    const mobSmoothResetTitle = `Restore default (${DEFAULT_RSSI_SMOOTHING_PCT}%)`;
+    const smoothCardHtml = hasSens
+      ? `
+      <div class="scope-tune-card is-sens-card ${mobSmoothOverridden ? "is-overridden" : ""}" data-tune-card="rssiSmoothingPct">
+        <div class="scope-tune-card-info">
+          <div class="scope-tune-card-title-row">
+            <span class="scope-tune-card-label">Graph smoothing</span>
+            ${
+              mobSmoothOverridden
+                ? `<span class="scope-tune-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>`
+                : ""
+            }
+          </div>
+          <div class="scope-tune-card-help">Visual RSSI waveform smoothing (0% raw to 100% envelope; detection unaffected).</div>
+        </div>
+        <div class="scope-tune-card-controls is-sens-controls">
+          <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-smooth-readout>${formatRssiSmoothingReadout(mobSmoothPct)}</span>
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="any"
+              value="${mobSmoothPct}"
+              style="--range-pct:${mobSmoothPct}%"
+              data-tune-smoothing
+              aria-label="RSSI graph smoothing percentage"
+            />
+          </div>
+          ${
+            mobSmoothOverridden
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-smoothing" title="${mobSmoothResetTitle}" aria-label="${mobSmoothResetTitle}">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -1240,6 +1390,7 @@ export class TimingRulesEditor extends Component {
       </div>
       <div class="scope-tune-grid">
         ${sensCardHtml}
+        ${smoothCardHtml}
         ${cardsHtml}
         ${beepCardHtml}
       </div>`;

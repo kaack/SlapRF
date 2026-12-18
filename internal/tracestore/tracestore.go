@@ -48,9 +48,10 @@ type Sample struct {
 	SeqNum        uint32            `json:"seqNum"`
 	TimestampUs   uint64            `json:"timestampUs"`
 	NoiseFloorDbm float32           `json:"noiseFloorDbm"`
-	SlotIndices   []uint8           `json:"slotIndices"`      // 1-based PilotSlot.SlotIndex values
-	Pilots        []PilotDescriptor `json:"pilots,omitempty"` // optional self-describing pilot metadata parallel to SlotIndices
-	RSSIDbm       []float32         `json:"rssiDbm"`          // raw RSSI corresponding to SlotIndices
+	SlotIndices   []uint8           `json:"slotIndices"`          // 1-based PilotSlot.SlotIndex values
+	Pilots        []PilotDescriptor `json:"pilots,omitempty"`     // optional self-describing pilot metadata parallel to SlotIndices
+	RSSIDbm       []float32         `json:"rssiDbm"`              // RSSI corresponding to SlotIndices
+	RawRSSIDbm    []float32         `json:"rawRssiDbm,omitempty"` // optional unsmoothed raw RSSI preserved in-memory during replay
 }
 
 // Summary describes the stored size and duration of a session's `.rfbin` trace.
@@ -544,9 +545,12 @@ func ToTelemetryFramesWithResolver(
 	out := make([]domain.TimerTelemetryFrame, len(samples))
 	for i, s := range samples {
 		var rssi [domain.MaxPilotPoolSize]float32
+		var rawRssi [domain.MaxPilotPoolSize]float32
 		for j := range rssi {
 			rssi[j] = -127.0
+			rawRssi[j] = -127.0
 		}
+		hasRaw := len(s.RawRSSIDbm) > 0
 		hasPilots := len(s.Pilots) >= len(s.SlotIndices)
 		for k, slotIdx := range s.SlotIndices {
 			if k >= len(s.RSSIDbm) || slotIdx < 1 {
@@ -562,6 +566,9 @@ func ToTelemetryFramesWithResolver(
 			}
 			if pos >= 0 && pos < domain.MaxPilotPoolSize {
 				rssi[pos] = s.RSSIDbm[k]
+				if hasRaw && k < len(s.RawRSSIDbm) {
+					rawRssi[pos] = s.RawRSSIDbm[k]
+				}
 			}
 		}
 		out[i] = domain.TimerTelemetryFrame{
@@ -569,6 +576,8 @@ func ToTelemetryFramesWithResolver(
 			SeqNum:        s.SeqNum,
 			TimestampUs:   s.TimestampUs,
 			RSSI:          rssi,
+			HasRawRSSI:    hasRaw,
+			RawRSSI:       rawRssi,
 			BatteryMv:     4100,
 			NoiseFloorDbm: s.NoiseFloorDbm,
 		}

@@ -108,3 +108,36 @@ func TestBenchmarkCoordinator_MatchedLapsAndMisses(t *testing.T) {
 		t.Fatalf("expected pass 4 after missed pass to have nil LapDeltaMs, got %+v", final.Pairs[3])
 	}
 }
+
+func TestBenchmarkCoordinator_RebindsOfflineReferenceGateToOnlineLapRF(t *testing.T) {
+	prim := tracker.NewRealEngine()
+	bc := tracker.NewBenchmarkCoordinator(prim)
+
+	en := true
+	refMode := domain.HardwareModeLapRF
+	bc.SetConfig(&en, &refMode)
+
+	// Initial offline timer L1 (timerId=2) bound to Gate 1.
+	bc.RefEngine().EnsureLapRFTimerRegistered(2, "L1", 0, true)
+	bc.RefEngine().SetDetectedTimerOnline(2, false)
+	if snap := bc.Snapshot(); snap.ReferenceOnline {
+		t.Fatalf("expected initial L1 offline, got %+v", snap)
+	}
+
+	// Physical LapRF 8-Way connects as L2 (timerId=3) and becomes online.
+	bc.RefEngine().EnsureLapRFTimerRegistered(3, "L2", 11380, false)
+	bc.RefEngine().SetDetectedTimerOnline(3, true)
+
+	snapOnline := bc.Snapshot()
+	if !snapOnline.ReferenceOnline || snapOnline.ReferenceLabel != "L2" {
+		t.Fatalf("expected Gate 1 auto-rebound to online L2, got online=%v label=%q gates=%+v",
+			snapOnline.ReferenceOnline, snapOnline.ReferenceLabel, snapOnline.ReferenceGates)
+	}
+
+	// Incoming 0xDA09 passing record on timerId=3 must record cleanly instead of being dropped.
+	bc.RefEngine().InjectExternalLapRFCrossing(3, 1, 12_500_000, 2240, 1)
+	snapAfterPass := bc.Snapshot()
+	if len(snapAfterPass.Pairs) != 1 || snapAfterPass.Pairs[0].ReferencePeak != 2240 {
+		t.Fatalf("expected L2 crossing recorded in benchmark pairs, got %+v", snapAfterPass.Pairs)
+	}
+}

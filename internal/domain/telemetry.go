@@ -2,12 +2,14 @@ package domain
 
 // TimerTelemetryFrame is the continuous 50 Hz / 100 Hz telemetry frame emitted by each XIAO ESP32-C5 gate timer.
 type TimerTelemetryFrame struct {
-	TimerID       uint8                     `json:"timerId"`       // Hardware Timer ID (or bound Gate ID after engine ingestion)
-	SeqNum        uint32                    `json:"seqNum"`        // Monotonic frame counter
-	TimestampUs   uint64                    `json:"timestampUs"`   // Synchronized microsecond RTC timestamp
-	RSSI          [MaxPilotPoolSize]float32 `json:"rssi"`          // Smoothed/raw 5.8 GHz RSSI (dBm) for pilot slots
-	BatteryMv     uint16                    `json:"batteryMv"`     // 1S LiPo voltage in mV
-	NoiseFloorDbm float32                   `json:"noiseFloorDbm"` // Ambient 5.8 GHz noise floor
+	TimerID       uint8                     `json:"timerId"`              // Hardware Timer ID (or bound Gate ID after engine ingestion)
+	SeqNum        uint32                    `json:"seqNum"`               // Monotonic frame counter
+	TimestampUs   uint64                    `json:"timestampUs"`          // Synchronized microsecond RTC timestamp
+	RSSI          [MaxPilotPoolSize]float32 `json:"rssi"`                 // Smoothed/raw 5.8 GHz RSSI (dBm) for pilot slots
+	HasRawRSSI    bool                      `json:"hasRawRssi,omitempty"` // True when RawRSSI carries unsmoothed SlapRF hardware RSSI
+	RawRSSI       [MaxPilotPoolSize]float32 `json:"rawRssi,omitempty"`    // Unsmoothed SlapRF 5.8 GHz RSSI (dBm) for dynamic UI smoothing
+	BatteryMv     uint16                    `json:"batteryMv"`            // 1S LiPo voltage in mV
+	NoiseFloorDbm float32                   `json:"noiseFloorDbm"`        // Ambient 5.8 GHz noise floor
 }
 
 // GateCrossingEvent is emitted by the DSP PeakDetector when a pilot's 5.8 GHz RSSI curve

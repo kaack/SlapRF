@@ -844,6 +844,10 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 	rawRSSI := frame.RSSI
 	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
 	isSlapRFMode := domain.IsSlapRFMode(hwMode)
+	if isSlapRFMode {
+		frame.HasRawRSSI = true
+		frame.RawRSSI = rawRSSI
+	}
 	useAIDetector := isSlapRFMode && e.mlState.Config.DetectorMode == domain.DetectorModeAI
 	var activeTCN *ml.TCN
 	if useAIDetector {

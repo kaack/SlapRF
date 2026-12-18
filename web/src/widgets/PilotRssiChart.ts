@@ -3,6 +3,13 @@ import { computeDirectionalPinch, computeWheelZoomFactors, PinchPoint, scrollOut
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import {
+  computeDisplayRssiSlice,
+  DEFAULT_RSSI_SMOOTHING_PCT,
+  displayRssiAtFrame,
+  formatRssiSmoothingReadout,
+  resolveRssiSmoothingPct,
+} from "../core/rssi_smoothing";
 import { adaptColorForTheme, font, inkOnColor, theme, withAlpha } from "../core/theme";
 import { ApiClient } from "../services/api_client";
 import { playPreviewCrossingBeep } from "../services/crossing_beep";
@@ -595,8 +602,16 @@ export class PilotRssiChart extends Component {
   }
 
   private isDraggingTuneSensitivity = false;
+  private isDraggingTuneSmoothing = false;
   private tuneSensPushTimer: number | null = null;
   private pendingTuneSensitivityPct: number | null = null;
+  private displayRssiScratch = new Float32Array(256);
+
+  private get effectiveSmoothingPct(): number {
+    return isSlapRFMode(this.hwMode)
+      ? resolveRssiSmoothingPct(this.store.rssiSmoothingPct)
+      : DEFAULT_RSSI_SMOOTHING_PCT;
+  }
 
   private get activePilotSlot(): number {
     if (this.multiPilotSlots && this.multiPilotSlots.length > 0) {
@@ -835,6 +850,11 @@ export class PilotRssiChart extends Component {
         void this.resetTuneSensitivity();
         return;
       }
+      if (btn.dataset.tuneAct === "reset-smoothing") {
+        this.store.setRssiSmoothingPct(DEFAULT_RSSI_SMOOTHING_PCT);
+        this.renderTuningDrawer();
+        return;
+      }
       if (btn.dataset.tuneOverrideToggle) {
         const key = btn.dataset.tuneOverrideToggle as GateRuleKey;
         const row = btn.closest<HTMLElement>(".rule-row");
@@ -889,6 +909,14 @@ export class PilotRssiChart extends Component {
     });
     const endDrawerSwipe = () => {
       drawerSwipeStartY = null;
+      if (this.isDraggingTuneSmoothing) {
+        this.isDraggingTuneSmoothing = false;
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement && active.hasAttribute("data-tune-smoothing")) {
+          active.blur();
+        }
+        this.renderTuningDrawer();
+      }
       if (this.isDraggingTuneSensitivity) {
         this.isDraggingTuneSensitivity = false;
         this.flushPendingTuneSensitivity();
@@ -907,11 +935,27 @@ export class PilotRssiChart extends Component {
       const target = e.target as HTMLElement | null;
       if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-sensitivity")) {
         this.isDraggingTuneSensitivity = true;
+      } else if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-smoothing")) {
+        this.isDraggingTuneSmoothing = true;
       }
     });
 
     this.listen(this.tuneDrawerEl, "input", (e) => {
       const target = e.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute("data-tune-smoothing")) {
+        const rawPct = Math.max(0, Math.min(100, Number(target.value)));
+        if (!Number.isFinite(rawPct)) return;
+        const pct = Math.round(rawPct);
+        target.style.setProperty("--range-pct", `${rawPct}%`);
+        const cardEl = target.closest<HTMLElement>('[data-tune-card="rssiSmoothingPct"]');
+        const readoutEl = cardEl?.querySelector<HTMLElement>("[data-tune-smooth-readout]");
+        if (readoutEl) {
+          readoutEl.textContent = formatRssiSmoothingReadout(pct);
+        }
+        cardEl?.classList.toggle("is-overridden", pct !== DEFAULT_RSSI_SMOOTHING_PCT);
+        this.store.setRssiSmoothingPct(pct);
+        return;
+      }
       if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-tune-sensitivity")) return;
       const rawPct = Math.max(0, Math.min(100, Number(target.value)));
       if (!Number.isFinite(rawPct)) return;
@@ -967,6 +1011,16 @@ export class PilotRssiChart extends Component {
     this.listen(this.tuneDrawerEl, "change", (e) => {
       const target = e.target;
       if (!(target instanceof HTMLInputElement)) return;
+      if (target.hasAttribute("data-tune-smoothing")) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
+        if (Number.isFinite(pct)) {
+          this.isDraggingTuneSmoothing = false;
+          this.store.setRssiSmoothingPct(pct);
+          target.blur();
+          this.renderTuningDrawer();
+        }
+        return;
+      }
       if (target.hasAttribute("data-tune-sensitivity")) {
         const pct = Math.max(0, Math.min(100, Math.round(Number(target.value))));
         if (Number.isFinite(pct)) {
@@ -2167,19 +2221,29 @@ export class PilotRssiChart extends Component {
       if (!frames.length) continue;
       const from = Math.max(0, PilotRssiChart.firstAtOrAfter(frames, start) - 1);
       const to = Math.min(frames.length - 1, PilotRssiChart.firstAtOrAfter(frames, end));
-      for (let i = from; i <= to; i++) {
-        const rssiArr = frames[i]?.rssi;
-        if (!rssiArr) continue;
+      if (to >= from) {
+        const smPct = this.effectiveSmoothingPct;
         for (const slot of slots) {
-          const v = rssiArr[slot];
-          const valid = isLapRF
-            ? v !== undefined && v > 50 && v <= 4000
-            : isRH
-              ? v !== undefined && v > 0 && v <= 260
-              : v !== undefined && v > -127 && v < 0;
-          if (valid) {
-            if (v! < minD) minD = v!;
-            if (v! > maxD) maxD = v!;
+          const { values, offset } = computeDisplayRssiSlice(
+            frames,
+            from,
+            to,
+            slot,
+            smPct,
+            this.displayRssiScratch
+          );
+          this.displayRssiScratch = values;
+          for (let i = from; i <= to; i++) {
+            const v = values[i - offset];
+            const valid = isLapRF
+              ? v !== undefined && v > 50 && v <= 4000
+              : isRH
+                ? v !== undefined && v > 0 && v <= 260
+                : v !== undefined && v > -126.5 && v < 0;
+            if (valid) {
+              if (v < minD) minD = v;
+              if (v > maxD) maxD = v;
+            }
           }
         }
       }
@@ -2867,13 +2931,14 @@ export class PilotRssiChart extends Component {
     if (slotPos < 0) return undefined;
     const frames = this.store.historyFor(gateId);
     if (frames.length === 0) return undefined;
+    const smPct = this.effectiveSmoothingPct;
     const i = PilotRssiChart.firstAtOrAfter(frames, ts);
-    if (i <= 0) return frames[0].rssi[slotPos];
-    if (i >= frames.length) return frames[frames.length - 1].rssi[slotPos];
+    if (i <= 0) return displayRssiAtFrame(frames, 0, slotPos, smPct);
+    if (i >= frames.length) return displayRssiAtFrame(frames, frames.length - 1, slotPos, smPct);
     const prev = frames[i - 1];
     const next = frames[i];
-    const v0 = prev.rssi[slotPos];
-    const v1 = next.rssi[slotPos];
+    const v0 = displayRssiAtFrame(frames, i - 1, slotPos, smPct);
+    const v1 = displayRssiAtFrame(frames, i, slotPos, smPct);
     if (v0 === undefined) return v1;
     if (v1 === undefined) return v0;
     const dt = next.timestampUs - prev.timestampUs;
@@ -4173,7 +4238,7 @@ export class PilotRssiChart extends Component {
     const frames = this.store.historyFor(gateId);
     if (frames.length === 0) return undefined;
     const i = Math.min(frames.length - 1, PilotRssiChart.firstAtOrAfter(frames, ts));
-    return frames[i].rssi[slot];
+    return displayRssiAtFrame(frames, i, slot, this.effectiveSmoothingPct);
   }
 
   // ---- drawing ---------------------------------------------------------------
@@ -4243,7 +4308,17 @@ export class PilotRssiChart extends Component {
               : 20_000;
         const estSamples = this.windowUs / samplePeriodUs;
         const step = Math.max(1, Math.floor(estSamples / Math.max(1, plotW)));
+        const smPct = this.effectiveSmoothingPct;
         for (const entry of pilotEntries) {
+          const { values, offset } = computeDisplayRssiSlice(
+            frames,
+            from,
+            to,
+            entry.slot,
+            smPct,
+            this.displayRssiScratch
+          );
+          this.displayRssiScratch = values;
           ctx.strokeStyle = this.isMultiPilotMode
             ? adaptColorForTheme(entry.pilot.color || this.colorOf(gate.gateId))
             : this.colorOf(gate.gateId);
@@ -4254,7 +4329,8 @@ export class PilotRssiChart extends Component {
           if (step === 1) {
             for (let i = from; i <= to; i++) {
               const x = xOf(frames[i].timestampUs);
-              const y = yOf(frames[i].rssi[entry.slot] ?? this.yMin);
+              const rawV = values[i - offset];
+              const y = yOf(rawV !== undefined && rawV > -126.5 ? rawV : this.yMin);
               if (i === from) ctx.moveTo(x, y);
               else ctx.lineTo(x, y);
               lastY = y;
@@ -4272,7 +4348,8 @@ export class PilotRssiChart extends Component {
             for (let i = from; i <= to; i++) {
               const fr = frames[i];
               const b = Math.floor(fr.timestampUs / bucketUs);
-              const val = fr.rssi[entry.slot] ?? this.yMin;
+              const rawV = values[i - offset];
+              const val = rawV !== undefined && rawV > -126.5 ? rawV : this.yMin;
               if (b !== curBucket) {
                 if (curBucket >= 0) {
                   const bx = xOf(peakTs);
@@ -6269,6 +6346,7 @@ export class PilotRssiChart extends Component {
     const activeEl = document.activeElement;
     if (
       this.isDraggingTuneSensitivity ||
+      this.isDraggingTuneSmoothing ||
       (activeEl instanceof HTMLInputElement && drawerEl.contains(activeEl))
     ) {
       const targetGateId = this.activeTuneGateId;
@@ -6394,6 +6472,81 @@ export class PilotRssiChart extends Component {
           ${
             sensOverridden
               ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-sensitivity" title="${sensResetLabel}" aria-label="${sensResetLabel}">${icons.reset(17)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
+
+    const effSmoothPct = resolveRssiSmoothingPct(this.store.rssiSmoothingPct);
+    const smoothOverridden = effSmoothPct !== DEFAULT_RSSI_SMOOTHING_PCT;
+    const smoothResetLabel = `Restore default (${DEFAULT_RSSI_SMOOTHING_PCT}%)`;
+    const smoothHelpText =
+      "Adjusts visual RSSI waveform smoothing (0% raw samples to 100% envelope). Crossing detection is unaffected.";
+
+    const smoothingCardHtml = hasSens
+      ? `
+      <div class="scope-tune-card is-sens-card ${smoothOverridden ? "is-overridden" : ""}" data-tune-card="rssiSmoothingPct">
+        <div class="scope-tune-card-info">
+          <div class="scope-tune-card-title-row">
+            <span class="scope-tune-card-label">Graph smoothing</span>
+            ${
+              smoothOverridden
+                ? `<span class="scope-tune-custom-icon" title="Customized" aria-label="Customized">${icons.pencil(12)}</span>`
+                : ""
+            }
+          </div>
+          <div class="scope-tune-card-help">${smoothHelpText}</div>
+        </div>
+        <div class="scope-tune-card-controls is-sens-controls">
+          <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-smooth-readout>${formatRssiSmoothingReadout(effSmoothPct)}</span>
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="any"
+              value="${effSmoothPct}"
+              style="--range-pct:${effSmoothPct}%"
+              data-tune-smoothing
+              aria-label="RSSI graph smoothing percentage"
+            />
+          </div>
+          ${
+            smoothOverridden
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-smoothing" title="${smoothResetLabel}" aria-label="${smoothResetLabel}">${icons.reset(17)}</button>`
+              : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
+          }
+        </div>
+      </div>`
+      : "";
+
+    const desktopSmoothingRowHtml = hasSens
+      ? `
+      <div class="rule-row is-sensitivity-row ${smoothOverridden ? "is-overridden" : ""}" data-tune-card="rssiSmoothingPct">
+        <div class="rule-text">
+          <div class="rule-label">RSSI graph smoothing</div>
+          <div class="rule-help">${smoothHelpText}</div>
+        </div>
+        <div class="rule-input rule-sens-wrap">
+          <div class="scope-tune-sens-stack">
+            <span class="mono scope-tune-sens-val" data-tune-smooth-readout>${formatRssiSmoothingReadout(effSmoothPct)}</span>
+            <input
+              type="range"
+              class="scope-tune-sens-slider"
+              min="0"
+              max="100"
+              step="any"
+              value="${effSmoothPct}"
+              style="--range-pct:${effSmoothPct}%"
+              data-tune-smoothing
+              aria-label="RSSI graph smoothing percentage"
+            />
+          </div>
+          ${
+            smoothOverridden
+              ? `<button type="button" class="btn btn-sm btn-ghost scope-tune-reset-btn" data-tune-act="reset-smoothing" title="${smoothResetLabel}" aria-label="${smoothResetLabel}">${icons.reset(17)}</button>`
               : `<span class="scope-tune-reset-spacer" aria-hidden="true"></span>`
           }
         </div>
@@ -6607,11 +6760,13 @@ export class PilotRssiChart extends Component {
     const bodyContentHtml = this.isMobileLayout
       ? `<div class="scope-tune-grid">
           ${sensitivityCardHtml}
+          ${smoothingCardHtml}
           ${cardsHtml}
           ${beepCardHtml}
         </div>`
       : `<div class="rules scope-tune-desktop-rules">
           ${desktopSensitivityRowHtml}
+          ${desktopSmoothingRowHtml}
           ${desktopRowsHtml}
           ${desktopBeepRowHtml}
           <div class="rules-foot">
