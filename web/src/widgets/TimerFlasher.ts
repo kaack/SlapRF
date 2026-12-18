@@ -467,7 +467,6 @@ export class TimerFlasher extends Component {
           btn.innerHTML = this.revealWifiPass ? icons.eyeOff(14) : icons.eye(14);
           btn.title = this.revealWifiPass ? "Hide Wi-Fi password" : "Show Wi-Fi password";
           btn.setAttribute("aria-label", btn.title);
-          input.focus();
         } else {
           this.slideDir = "none";
           this.render();

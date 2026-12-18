@@ -123,7 +123,12 @@ func TestComponent_LapRFEmulatorViewStatusHostCopyPillsAndToggle(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/setup/laprf-emulator")
 
-	// Enable the LapRF TCP :5403 emulator from Setup -> sidebar reveals #/laprf-emulator link!
+	// Reveal developer tools from Setup, then enable the LapRF TCP :5403 emulator -> sidebar reveals #/laprf-emulator link!
+	devSwitchLabel := h.Page.Locator(`[data-slot="developer-mode"] label.switch`).First()
+	h.MustBeVisible(devSwitchLabel, "Setup Developer mode switch")
+	if err := devSwitchLabel.Click(); err != nil {
+		t.Fatalf("enable Developer mode switch: %v", err)
+	}
 	emulSwitchLabel := h.Page.Locator(`[data-slot="laprf-emulator"] label.switch`).First()
 	h.MustBeVisible(emulSwitchLabel, "Setup LapRF emulator switch")
 	if err := emulSwitchLabel.Click(); err != nil {

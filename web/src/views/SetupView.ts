@@ -29,11 +29,32 @@ import {
   TimerBenchmarkSettingsCard,
 } from "../widgets/TimerBenchmarkSettingsCard";
 
+export const DEVELOPER_MODE_STORAGE_KEY = "slaprf.ui.developerMode.v1";
+
+export function isDeveloperModeEnabled(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(DEVELOPER_MODE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setDeveloperModeEnabled(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, enabled ? "1" : "0");
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /** Settings page: label/description on the left, controls on the right. */
 export class SetupView extends Component {
   private readonly store: AppStore;
   private readonly aiSvc: AiAssistantService;
   private readonly mcpCard: McpSettingsCard;
+  private developerMode: boolean;
 
   constructor(
     el: HTMLElement,
@@ -45,6 +66,7 @@ export class SetupView extends Component {
     super(el);
     this.store = store;
     this.aiSvc = aiSvc;
+    this.developerMode = isDeveloperModeEnabled();
 
     el.innerHTML = `
       <div class="settings">
@@ -88,6 +110,48 @@ export class SetupView extends Component {
           <div class="settings-cards" data-slot="announcer"></div>
         </section>
 
+        <section class="settings-section" data-section-anchor="authentication">
+          <div class="settings-intro">
+            <h2>Authentication</h2>
+            <p>Optionally require a username and password to sign in to this SlapRF instance.</p>
+          </div>
+          <div class="settings-cards" data-slot="authentication"></div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="persistence">
+          <div class="settings-intro">
+            <h2>Persistence</h2>
+            <p>Back up, restore, or reset all saved app data in this browser.</p>
+          </div>
+          <div class="settings-cards" data-slot="persistence"></div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="developer-mode" data-slot="developer-mode-section">
+          <div class="settings-intro">
+            <h2>Developer mode</h2>
+            <p>Show advanced diagnostics, hardware verification, and protocol testing tools below.</p>
+          </div>
+          <div class="card" data-slot="developer-mode">
+            <div class="option-row">
+              <div>
+                <div class="option-title">Developer mode</div>
+                <div class="option-sub">Reveals Diagnostics, GateCam, Timer benchmark, and the LapRF 8-Way emulator settings. Hiding them does not disable any active feature.</div>
+              </div>
+              <div class="option-actions">
+                <label class="switch switch-lg"><input type="checkbox" data-action="toggle-developer-mode" ${this.developerMode ? "checked" : ""} /><span></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="diagnostics" data-slot="diagnostics-section">
+          <div class="settings-intro">
+            <h2>Diagnostics</h2>
+            <p>Inspect, download, or clear diagnostic logs and adjust runtime log verbosity.</p>
+          </div>
+          <div class="settings-cards" data-slot="diagnostics"></div>
+        </section>
+
         <section class="settings-section" data-section-anchor="gatecam" data-slot="gatecam-section">
           <div class="settings-intro">
             <h2>GateCam</h2>
@@ -111,43 +175,28 @@ export class SetupView extends Component {
           </div>
           <div class="card" data-slot="laprf-emulator"></div>
         </section>
-
-        <section class="settings-section" data-section-anchor="authentication">
-          <div class="settings-intro">
-            <h2>Authentication</h2>
-            <p>Optionally require a username and password to sign in to this SlapRF instance.</p>
-          </div>
-          <div class="settings-cards" data-slot="authentication"></div>
-        </section>
-
-        <section class="settings-section" data-section-anchor="persistence">
-          <div class="settings-intro">
-            <h2>Persistence</h2>
-            <p>Back up, restore, or reset all saved app data in this browser.</p>
-          </div>
-          <div class="settings-cards" data-slot="persistence"></div>
-        </section>
-
-        <section class="settings-section" data-section-anchor="diagnostics" data-slot="diagnostics-section">
-          <div class="settings-intro">
-            <h2>Diagnostics</h2>
-            <p>Inspect, download, or clear diagnostic logs and adjust runtime log verbosity.</p>
-          </div>
-          <div class="settings-cards" data-slot="diagnostics"></div>
-        </section>
       </div>`;
+
+    this.listen(el, "change", (e) => {
+      const input = (e.target as HTMLElement).closest<HTMLInputElement>("input[data-action='toggle-developer-mode']");
+      if (input) {
+        this.developerMode = input.checked;
+        setDeveloperModeEnabled(this.developerMode);
+        this.syncVisibility();
+      }
+    });
 
     this.adopt(new DataSourceCard(this.slot("source"), store, api));
     this.adopt(new AiAssistantSettingsCard(this.slot("ai-assistant"), aiSvc));
     this.mcpCard = this.adopt(new McpSettingsCard(this.slot("mcp"), aiSvc));
     this.adopt(new MultiGPSettingsCard(this.slot("multigp"), store, api));
     this.adopt(new AnnouncerSettings(this.slot("announcer"), announcer));
-    this.adopt(new GateCamSettingsCard(this.slot("gatecam")));
-    this.adopt(new TimerBenchmarkSettingsCard(this.slot("timer-benchmark"), store, api));
-    this.adopt(new LapRFEmulatorCard(this.slot("laprf-emulator"), store));
     this.adopt(new AuthenticationSettingsCard(this.slot("authentication")));
     this.adopt(new PersistenceSettings(this.slot("persistence"), api, announcer));
     this.adopt(new DiagnosticsSettings(this.slot("diagnostics"), api));
+    this.adopt(new GateCamSettingsCard(this.slot("gatecam")));
+    this.adopt(new TimerBenchmarkSettingsCard(this.slot("timer-benchmark"), store, api));
+    this.adopt(new LapRFEmulatorCard(this.slot("laprf-emulator"), store));
 
     this.onDispose(store.subscribe(["status", "config", "benchmark"], () => this.syncVisibility()));
     this.onDispose(subscribeCapabilities(() => this.syncVisibility()));
@@ -204,17 +253,25 @@ export class SetupView extends Component {
     if (mcpSec) {
       mcpSec.style.display = isDesktopMcpSupported() ? "" : "none";
     }
+    const devToggle = this.el.querySelector<HTMLInputElement>("input[data-action='toggle-developer-mode']");
+    if (devToggle && devToggle.checked !== this.developerMode) {
+      devToggle.checked = this.developerMode;
+    }
+    const diagSec = this.el.querySelector<HTMLElement>('[data-slot="diagnostics-section"]');
+    if (diagSec) {
+      diagSec.style.display = this.developerMode ? "" : "none";
+    }
     const emuSec = this.el.querySelector<HTMLElement>('[data-slot="emulator-section"]');
     if (emuSec) {
-      emuSec.style.display = caps.portable && !isLapRF ? "" : "none";
+      emuSec.style.display = this.developerMode && caps.portable && !isLapRF ? "" : "none";
     }
     const gcSec = this.el.querySelector<HTMLElement>('[data-slot="gatecam-section"]');
     if (gcSec) {
-      gcSec.style.display = caps.portable && (caps.gatecamSupported ?? true) ? "" : "none";
+      gcSec.style.display = this.developerMode && caps.portable && (caps.gatecamSupported ?? true) ? "" : "none";
     }
     const bmSec = this.el.querySelector<HTMLElement>('[data-slot="timer-benchmark-section"]');
     if (bmSec) {
-      bmSec.style.display = isDesktopBenchmarkSupported() ? "" : "none";
+      bmSec.style.display = this.developerMode && isDesktopBenchmarkSupported() ? "" : "none";
     }
 
     this.el.querySelectorAll<HTMLElement>(".settings-section").forEach((sec) => {

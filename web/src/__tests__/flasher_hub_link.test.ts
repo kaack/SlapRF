@@ -1424,9 +1424,10 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       expect(passInput.type).toBe("text");
       expect(passInput.classList.contains("is-masked-key")).toBe(true);
 
-      // Reveal toggle flips masking in place
+      // Reveal toggle flips masking in place without focusing the input (avoids opening mobile keyboard)
       root.querySelector<HTMLButtonElement>("#tf-wifi-pass [data-toggle-wifi-pass]")!.click();
       expect(passInput.classList.contains("is-masked-key")).toBe(false);
+      expect(document.activeElement).not.toBe(passInput);
 
       // Too-short password blocks advancing to Step 4 with an inline error
       passInput.value = "1234567";
