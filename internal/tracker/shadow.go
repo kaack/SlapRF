@@ -216,6 +216,7 @@ func (e *Engine) UpdateBenchmarkPilotThresholds(
 	var gatesCopy []domain.TrackGate
 	var subs []EventSubscriber
 	if changed {
+		e.initDetectorsLocked()
 		pilotsCopy = append([]domain.PilotSlot(nil), e.pilots...)
 		gatesCopy = append([]domain.TrackGate(nil), e.gates...)
 		subs = append([]EventSubscriber(nil), e.subscribers...)

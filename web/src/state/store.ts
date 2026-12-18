@@ -685,11 +685,21 @@ export class AppStore {
   public ingestBenchmark(snap: BenchmarkSnapshot): void {
     const prevEnabled = this._benchmark.enabled;
     const prevRefMode = this._benchmark.referenceMode;
+    const prevPilot0 = this._benchmark.referencePilots[0];
     this._benchmark = this.normalizeBenchmarkSnapshot(snap);
+    const nextPilot0 = this._benchmark.referencePilots[0];
+    const pilotsThrChanged =
+      prevPilot0?.enterThreshold !== nextPilot0?.enterThreshold ||
+      prevPilot0?.exitThreshold !== nextPilot0?.exitThreshold ||
+      prevPilot0?.laprfThreshold !== nextPilot0?.laprfThreshold ||
+      prevPilot0?.rhEnterThreshold !== nextPilot0?.rhEnterThreshold ||
+      prevPilot0?.rhExitThreshold !== nextPilot0?.rhExitThreshold;
     this.syncLapRFEmulatorSuppression();
     if (prevEnabled !== this._benchmark.enabled || prevRefMode !== this._benchmark.referenceMode) {
       this.activeHistory.delete(this._benchmark.referenceTelemetryTimerId);
       this.emit("benchmark", "config", "status");
+    } else if (pilotsThrChanged) {
+      this.emit("benchmark", "config");
     } else {
       this.emit("benchmark");
     }
@@ -1910,8 +1920,25 @@ export class AppStore {
   public forBenchmarkReference(): AppStore {
     let lastPairsRef: unknown = null;
     let cachedCrossings: GateCrossingEvent[] = [];
+    let lastGatesRef: unknown = null;
+    let lastPilotsRef: unknown = null;
     let lastGatesSig = "";
     let cachedGates: TrackNode[] = [];
+    let cachedRules: TimingRules | null = null;
+
+    const deriveRefBaseline = () => {
+      const bm = this._benchmark;
+      const g0 = bm.referenceGates[0];
+      const pilots = bm.referencePilots.length > 0 ? bm.referencePilots : this.pilots;
+      const activePilots = pilots.filter((p) => p.enabled);
+      const p0 = activePilots[0] ?? pilots[0];
+      const laprf = (g0?.globalLaprfThreshold ?? 0) > 0 ? g0!.globalLaprfThreshold! : (p0?.laprfThreshold ?? 800);
+      const rhEn = (g0?.globalRhEnterThreshold ?? 0) > 0 ? g0!.globalRhEnterThreshold! : (p0?.rhEnterThreshold ?? 95);
+      const rhEx = (g0?.globalRhExitThreshold ?? 0) > 0 ? g0!.globalRhExitThreshold! : (p0?.rhExitThreshold ?? 70);
+      const en = (g0?.globalEnterThreshold ?? 0) !== 0 ? g0!.globalEnterThreshold! : (p0?.enterThreshold ?? -58);
+      const ex = (g0?.globalExitThreshold ?? 0) !== 0 ? g0!.globalExitThreshold! : (p0?.exitThreshold ?? -68);
+      return { laprf, rhEn, rhEx, en, ex };
+    };
 
     return this.createScopedView({
       timingHardwareMode: () => this._benchmark.referenceMode,
@@ -1919,9 +1946,13 @@ export class AppStore {
         const bm = this._benchmark;
         const refTimerId = bm.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID;
         const refLabel = bm.referenceLabel || formatTimingHardwareModeLabel(bm.referenceMode);
-        const sig = `${bm.referenceMode}|${refLabel}|${bm.referenceOnline ? 1 : 0}|${bm.referenceGates.length}`;
-        if (sig !== lastGatesSig) {
+        const sig = `${bm.referenceMode}|${refLabel}|${bm.referenceOnline ? 1 : 0}`;
+        if (sig !== lastGatesSig || bm.referenceGates !== lastGatesRef || bm.referencePilots !== lastPilotsRef) {
           lastGatesSig = sig;
+          lastGatesRef = bm.referenceGates;
+          lastPilotsRef = bm.referencePilots;
+          cachedRules = null;
+          const base = deriveRefBaseline();
           if (bm.referenceGates.length > 0) {
             const g0 = bm.referenceGates[0];
             cachedGates = [
@@ -1932,6 +1963,11 @@ export class AppStore {
                 name: g0.name || refLabel,
                 timerLabel: g0.timerLabel || refLabel,
                 online: bm.referenceOnline,
+                globalEnterThreshold: base.en,
+                globalExitThreshold: base.ex,
+                globalLaprfThreshold: base.laprf,
+                globalRhEnterThreshold: base.rhEn,
+                globalRhExitThreshold: base.rhEx,
               },
             ];
           } else {
@@ -1951,13 +1987,32 @@ export class AppStore {
                 noiseFloorDbm: -90,
                 lastRssi: [],
                 online: bm.referenceOnline,
+                globalEnterThreshold: base.en,
+                globalExitThreshold: base.ex,
+                globalLaprfThreshold: base.laprf,
+                globalRhEnterThreshold: base.rhEn,
+                globalRhExitThreshold: base.rhEx,
               } as TrackNode,
             ];
           }
         }
         return { nodes: cachedGates, historical: false };
       },
-      rules: () => this.rules,
+      rules: () => {
+        const bm = this._benchmark;
+        if (!cachedRules || bm.referenceGates !== lastGatesRef || bm.referencePilots !== lastPilotsRef) {
+          const base = deriveRefBaseline();
+          cachedRules = {
+            ...this.rules,
+            globalEnterThreshold: base.en,
+            globalExitThreshold: base.ex,
+            globalLaprfThreshold: base.laprf,
+            globalRhEnterThreshold: base.rhEn,
+            globalRhExitThreshold: base.rhEx,
+          };
+        }
+        return cachedRules;
+      },
       isScopeLive: () => true,
       pilots: () => (this._benchmark.referencePilots.length > 0 ? this._benchmark.referencePilots : this.pilots),
       enabledPilots: () =>
