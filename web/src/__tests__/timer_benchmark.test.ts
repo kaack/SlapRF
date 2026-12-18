@@ -92,6 +92,39 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(Boolean(refHost.querySelector('[data-ref-detail-kind="laprf"]'))).toBe(true);
         expect(refHost.textContent || "").toContain("300–3500 scale");
 
+        // Clicking Discover on Reference opens the unified network discovery modal dialog (matching Primary).
+        const prevSim = store.simulatorRunning;
+        store.applyStatus({
+          serverTimestampUs: 1000,
+          timingHardwareMode: "slaprf_net",
+          gates: store.nodes,
+          timers: store.detectedTimers,
+          simulatorRunning: false,
+          raceArmed: false,
+          laprfEmulatorStatus: store.laprfEmulator,
+        });
+        await settle();
+        const refDiscoverBtn = refHost.querySelector<HTMLButtonElement>('button[data-ref-action="discover"]');
+        expect(Boolean(refDiscoverBtn)).toBe(true);
+        refDiscoverBtn!.click();
+        await flushMicrotasks();
+        const modalDialog = document.querySelector<HTMLElement>(".confirm-modal-backdrop .sim-usb-dialog");
+        expect(Boolean(modalDialog)).toBe(true);
+        expect(modalDialog?.textContent || "").toContain("Select a LapRF 8-Way timer");
+        expect(refHost.querySelector(".net-benchmark-ref-discovered")).toBe(null);
+        modalDialog?.querySelector<HTMLButtonElement>("[data-usb-cancel]")?.click();
+        await settle();
+        store.applyStatus({
+          serverTimestampUs: 1000,
+          timingHardwareMode: "slaprf_net",
+          gates: store.nodes,
+          timers: store.detectedTimers,
+          simulatorRunning: prevSim,
+          raceArmed: false,
+          laprfEmulatorStatus: store.laprfEmulator,
+        });
+        await settle();
+
         // Switching Reference mode renders each hardware type's native detail card independently.
         store.ingestBenchmark({
           ...store.benchmark,

@@ -18,6 +18,8 @@ import {
   RHDiscoveredDevice,
   sharedRHLink,
 } from "../services/rh_hardware_link";
+import { bindSimSerialStore, pickDiscoveredNetworkDevice } from "../services/sim_serial_port";
+import { SlapRFNetworkDiscoveredDevice } from "../services/timer_console";
 import { AppStore } from "../state/store";
 import { timerColor } from "../state/selectors";
 import {
@@ -298,30 +300,6 @@ export class BenchmarkReferenceConnectionCard extends Component {
     if (!btn || this.busy) return;
     const action = btn.dataset.refAction;
 
-    if (action === "pick-discovered") {
-      const host = btn.dataset.host || "";
-      const port = Number(btn.dataset.port) || 0;
-      const mode = this.store.benchmark.referenceMode;
-      if (isLapRFMode(mode) && host) {
-        this.laprfHost = host;
-        if (port > 0) this.laprfPort = port;
-        void this.runConnect();
-      } else if (isRotorHazardMode(mode) && host) {
-        this.rhHost = host;
-        if (port > 0) this.rhPort = port;
-        void this.runConnect();
-      } else if (isFPVGateMode(mode) && host) {
-        this.fpvHost = host;
-        if (port > 0) this.fpvPort = port;
-        void this.runConnect();
-      } else if (isSlapRFMode(mode) && host) {
-        this.slaprfNetHost = host;
-        if (port > 0) this.slaprfNetPort = port;
-        void this.runConnect();
-      }
-      return;
-    }
-
     if (action === "connect") {
       void this.runConnect();
     } else if (action === "disconnect") {
@@ -502,43 +480,221 @@ export class BenchmarkReferenceConnectionCard extends Component {
   private async runDiscover(): Promise<void> {
     const mode = this.store.benchmark.referenceMode;
     this.errorMsg = "";
+
+    if (mode === "laprf") {
+      bindSimSerialStore(this.store);
+      try {
+        const chosen = await pickDiscoveredNetworkDevice<LapRFDiscoveredDevice>({
+          title: "Select a LapRF 8-Way timer",
+          listAriaLabel: "Discovered LapRF 8-Way timers",
+          scanningText: `Scanning LAN for LapRF 8-Way timers on TCP :${this.laprfPort || 5403}…`,
+          emptyText: `No powered-on LapRF 8-Way timers found on TCP :${this.laprfPort || 5403}`,
+          loadChoices: async () => {
+            const res = await sharedLapRFLink.discover(this.store, this.api);
+            this.laprfDiscovered = res.devices ?? [];
+            const refConnected = new Set(
+              sharedLapRFLink
+                .refSnapshots(mode)
+                .filter((s) => s.connected)
+                .map((s) => s.endpoint)
+            );
+            return this.laprfDiscovered
+              .filter((d) => !refConnected.has(`${d.host}:${d.port || 5403}`))
+              .map((d, idx) => {
+                const ep = `${d.host}:${d.port || 5403}`;
+                const lbl = d.label?.trim() || `L${idx + 1}`;
+                const vStr = d.voltageMv && d.voltageMv > 0 ? ` (${(d.voltageMv / 1000).toFixed(1)} V)` : "";
+                return {
+                  id: `laprf-${ep}`,
+                  label: `${ep} · ImmersionRC LapRF 8-Way · ${lbl}${vStr}`,
+                  value: d,
+                  simTimerId: d.timerId,
+                };
+              });
+          },
+        });
+        this.laprfHost = chosen.host;
+        this.laprfPort = chosen.port || 5403;
+        this.render();
+        await this.runConnect();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
+          this.errorMsg = msg;
+          this.render();
+        }
+      }
+      return;
+    }
+
+    if (mode === "rotorhazard") {
+      bindSimSerialStore(this.store);
+      try {
+        const chosen = await pickDiscoveredNetworkDevice<RHDiscoveredDevice>({
+          title: "Select a RotorHazard timer",
+          listAriaLabel: "Discovered RotorHazard timers",
+          scanningText: `Scanning LAN for RotorHazard servers on port ${this.rhPort || DEFAULT_RH_PORT}…`,
+          emptyText: `No powered-on RotorHazard servers found on port ${this.rhPort || DEFAULT_RH_PORT}`,
+          loadChoices: async () => {
+            const res = await sharedRHLink.scanLan(this.store, this.api, this.rhPort);
+            this.rhDiscovered = res.devices ?? [];
+            const refConnected = new Set(
+              sharedRHLink
+                .refSnapshots(mode)
+                .filter((s) => s.connected)
+                .map((s) => s.endpoint)
+            );
+            return this.rhDiscovered
+              .filter((d) => !refConnected.has(`${d.host}:${d.port || DEFAULT_RH_PORT}`))
+              .map((d, idx) => {
+                const ep = `${d.host}:${d.port || DEFAULT_RH_PORT}`;
+                const rawLbl = d.label?.trim() || "";
+                const dLabel = rawLbl
+                  ? /^rh(\d+)$/i.test(rawLbl)
+                    ? `R${rawLbl.slice(2)}`
+                    : rawLbl
+                  : `R${idx + 1}`;
+                const nodesMeta = d.nodeCount ? `${d.nodeCount} nodes` : "8 nodes";
+                const verMeta = d.serverVersion ? ` · v${d.serverVersion}` : "";
+                return {
+                  id: `rh-${ep}`,
+                  label: `${ep} · RotorHazard (${nodesMeta}${verMeta}) · ${dLabel}`,
+                  value: { ...d, label: dLabel },
+                  simTimerId: d.timerId,
+                };
+              });
+          },
+        });
+        this.rhHost = chosen.host;
+        this.rhPort = chosen.port || DEFAULT_RH_PORT;
+        this.render();
+        await this.runConnect();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
+          this.errorMsg = msg;
+          this.render();
+        }
+      }
+      return;
+    }
+
+    if (mode === "fpvgate") {
+      bindSimSerialStore(this.store);
+      try {
+        const chosen = await pickDiscoveredNetworkDevice<FPVGateDiscoveredDevice>({
+          title: "Select an FPVGate timer",
+          listAriaLabel: "Discovered FPVGate timers",
+          scanningText: `Scanning FPVGate Wi-Fi AP (192.168.4.1) and LAN for timers on port ${this.fpvPort || DEFAULT_FPVGATE_PORT}…`,
+          emptyText: `No powered-on FPVGate S3 timers found on port ${this.fpvPort || DEFAULT_FPVGATE_PORT}`,
+          loadChoices: async () => {
+            const res = await sharedFPVGateLink.scanLan(this.store, this.api, this.fpvPort);
+            this.fpvDiscovered = res.devices ?? [];
+            const refConnected = new Set(
+              sharedFPVGateLink
+                .refSnapshots(mode)
+                .filter((s) => s.connected)
+                .map((s) => s.endpoint)
+            );
+            return this.fpvDiscovered
+              .filter((d) => !refConnected.has(`${d.host}:${d.port || DEFAULT_FPVGATE_PORT}`))
+              .map((d, idx) => {
+                const ep = `${d.host}:${d.port || DEFAULT_FPVGATE_PORT}`;
+                const dLabel = d.label?.trim() || `F${idx + 1}`;
+                const boardMeta = d.board || "FPVGate S3";
+                const nodesMeta = d.nodeCount ? `${d.nodeCount} nodes` : "8 nodes";
+                const verMeta = d.firmwareVersion ? ` · v${d.firmwareVersion}` : "";
+                return {
+                  id: `fpvgate-${ep}`,
+                  label: `${ep} · ${boardMeta} (${nodesMeta}${verMeta}) · ${dLabel}`,
+                  value: { ...d, label: dLabel },
+                  simTimerId: d.timerId,
+                };
+              });
+          },
+        });
+        this.fpvHost = chosen.host;
+        this.fpvPort = chosen.port || DEFAULT_FPVGATE_PORT;
+        this.render();
+        await this.runConnect();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
+          this.errorMsg = msg;
+          this.render();
+        }
+      }
+      return;
+    }
+
+    if (mode === "slaprf_net" || mode === "slaprf_wifi") {
+      bindSimSerialStore(this.store);
+      const wifiOnly = mode === "slaprf_wifi";
+      try {
+        const chosen = await pickDiscoveredNetworkDevice<SlapRFNetworkDiscoveredDevice>({
+          title: wifiOnly ? "Select a SlapRF Wi-Fi Hub" : "Select a SlapRF PoE / Network Hub",
+          listAriaLabel: wifiOnly
+            ? "Discovered SlapRF Wi-Fi Hubs"
+            : "Discovered SlapRF PoE and Network Hubs",
+          scanningText: wifiOnly
+            ? `Scanning for SlapRF Wi-Fi Hubs on UDP :${this.slaprfNetPort || 5480}…`
+            : `Scanning for SlapRF PoE / Network Hubs on UDP :${this.slaprfNetPort || 5480}…`,
+          emptyText: wifiOnly
+            ? `No SlapRF Wi-Fi Hubs discovered on UDP :${this.slaprfNetPort || 5480}`
+            : `No SlapRF PoE / Network Hubs discovered on UDP :${this.slaprfNetPort || 5480}`,
+          loadChoices: async () => {
+            const res = await this.api.discoverSlapRFNetwork();
+            return (res.devices ?? [])
+              .filter((d) => !wifiOnly || d.transport === "wifi")
+              .map((d, idx) => {
+                const ep = `${d.host}:${d.port || 5480}`;
+                const fp = d.fp || d.fingerprint || "";
+                if (d.transport === "wifi") {
+                  const hubLbl = d.label ? ` · ${d.label}${fp ? ` (${fp})` : ""}` : fp ? ` · ${fp}` : "";
+                  const ssidLbl = d.ssid ? ` · ${d.ssid}` : "";
+                  const busySuffix = d.tcpConnected
+                    ? ` · In use${d.tcpPeer ? ` by ${d.tcpPeer}` : ""}`
+                    : "";
+                  return {
+                    id: `slaprf-net-${ep}-${idx}`,
+                    label: `${ep} · Wi-Fi Hub${hubLbl}${ssidLbl}${busySuffix}`,
+                    value: d,
+                    simTimerId: d.timerId,
+                  };
+                }
+                const isP4Nano = d.board === "waveshare_p4_nano_wifi6_db";
+                const boardName = isP4Nano ? "ESP32-P4-NANO PoE Hub" : d.board || "ESP32-P4 PoE Bridge";
+                const attached = d.label ? ` · ${d.label}${fp ? ` (${fp})` : ""}` : "";
+                const busySuffix = d.tcpConnected
+                  ? ` · In use${d.tcpPeer ? ` by ${d.tcpPeer}` : ""}`
+                  : "";
+                return {
+                  id: `slaprf-net-${ep}-${idx}`,
+                  label: `${ep} · ${boardName}${attached}${busySuffix}`,
+                  value: d,
+                  simTimerId: d.timerId,
+                };
+              });
+          },
+        });
+        this.slaprfNetHost = chosen.host;
+        this.slaprfNetPort = chosen.port || 5480;
+        this.render();
+        await this.runConnect();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
+          this.errorMsg = msg;
+          this.render();
+        }
+      }
+      return;
+    }
+
     this.scanning = true;
     this.render();
     try {
-      if (mode === "laprf") {
-        const res = await sharedLapRFLink.discover(this.store, this.api);
-        this.laprfDiscovered = res.devices ?? [];
-        if (this.laprfDiscovered.length > 0 && this.laprfDiscovered[0].host) {
-          this.laprfHost = this.laprfDiscovered[0].host;
-          this.laprfPort = this.laprfDiscovered[0].port || 5403;
-        }
-      } else if (mode === "rotorhazard") {
-        const res = await sharedRHLink.scanLan(this.store, this.api);
-        this.rhDiscovered = res.devices ?? [];
-        if (this.rhDiscovered.length > 0 && this.rhDiscovered[0].host) {
-          this.rhHost = this.rhDiscovered[0].host;
-          this.rhPort = this.rhDiscovered[0].port || DEFAULT_RH_PORT;
-        }
-      } else if (mode === "fpvgate") {
-        const res = await sharedFPVGateLink.scanLan(this.store, this.api);
-        this.fpvDiscovered = res.devices ?? [];
-        if (this.fpvDiscovered.length > 0 && this.fpvDiscovered[0].host) {
-          this.fpvHost = this.fpvDiscovered[0].host;
-          this.fpvPort = this.fpvDiscovered[0].port || DEFAULT_FPVGATE_PORT;
-        }
-      } else if (mode === "slaprf_net" || mode === "slaprf_wifi") {
-        const resp = await fetch(resolveBackendUrl("/v1/slaprf/network/devices"), { cache: "no-store" });
-        const data = (await resp.json().catch(() => ({}))) as {
-          devices?: Array<{ host?: string; port?: number }>;
-        };
-        const devs = Array.isArray(data.devices) ? data.devices : [];
-        if (devs.length > 0 && devs[0].host) {
-          this.slaprfNetHost = devs[0].host;
-          this.slaprfNetPort = devs[0].port || 5480;
-        }
-      } else {
-        await this.refreshSlapRFRefPool();
-      }
+      await this.refreshSlapRFRefPool();
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
     } finally {
@@ -607,7 +763,6 @@ export class BenchmarkReferenceConnectionCard extends Component {
 
     let fieldsHtml = "";
     let actionsHtml = "";
-    let discoveredHtml = "";
 
     if (this.store.simulatorRunning) {
       fieldsHtml = `<span class="note" style="font-size:12.5px;">Simulation streams synchronized Reference telemetry in ${esc(
@@ -624,15 +779,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       actionsHtml = connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
         : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
-           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
-      if (!connected && this.laprfDiscovered.length > 0) {
-        discoveredHtml = this.laprfDiscovered
-          .map(
-            (d) =>
-              `<button type="button" class="btn btn-sm" data-ref-action="pick-discovered" data-host="${esc(d.host)}" data-port="${d.port || 5403}">${esc(d.label || "LapRF")} · ${esc(d.host)}:${d.port || 5403}</button>`
-          )
-          .join(" ");
-      }
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.busy ? "disabled" : ""}>${icons.target(14)}<span>Discover</span></button>`;
     } else if (refMode === "rotorhazard") {
       fieldsHtml = `
         <div class="net-conn-field is-ip">
@@ -644,7 +791,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       actionsHtml = connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
         : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
-           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.busy ? "disabled" : ""}>${icons.target(14)}<span>Discover</span></button>`;
     } else if (refMode === "fpvgate") {
       fieldsHtml = `
         <div class="net-conn-field is-ip">
@@ -656,7 +803,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       actionsHtml = connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
         : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
-           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.busy ? "disabled" : ""}>${icons.target(14)}<span>Discover</span></button>`;
     } else if (refMode === "slaprf_net" || refMode === "slaprf_wifi") {
       fieldsHtml = `
         <div class="net-conn-field is-ip">
@@ -668,7 +815,7 @@ export class BenchmarkReferenceConnectionCard extends Component {
       actionsHtml = connected
         ? `<button type="button" class="btn net-conn-btn" data-ref-action="disconnect" ${this.busy ? "disabled" : ""}>${icons.plugOff(14)}<span>Disconnect</span></button>`
         : `<button type="button" class="btn net-conn-btn" data-ref-action="connect" ${this.busy ? "disabled" : ""}>${icons.plug(14)}<span>${this.busy ? "Connecting…" : "Connect"}</span></button>
-           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.scanning || this.busy ? "disabled" : ""}>${icons.target(14)}<span>${this.scanning ? "Scanning…" : "Discover"}</span></button>`;
+           <button type="button" class="btn net-conn-btn" data-ref-action="discover" ${this.busy ? "disabled" : ""}>${icons.target(14)}<span>Discover</span></button>`;
     } else if (refMode === "slaprf" || refMode === "slaprf_ble") {
       if (!connected && this.slaprfPorts.length > 0) {
         const portOpts = this.slaprfPorts
@@ -697,9 +844,6 @@ export class BenchmarkReferenceConnectionCard extends Component {
     }
 
     const subbarParts: string[] = [];
-    if (discoveredHtml) {
-      subbarParts.push(`<div class="net-benchmark-ref-discovered">Discovered: ${discoveredHtml}</div>`);
-    }
     if (this.errorMsg) {
       subbarParts.push(`<div class="sim-error-note">${esc(this.errorMsg)}</div>`);
     }
