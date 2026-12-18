@@ -1,6 +1,7 @@
 import { getAndroidBridge, isIosHostApp } from "../core/android_bridge";
 import {
   encodeMonoPcm16Wav,
+  getPhononStreamSynthesizerForTest,
   PhononNeuralTts,
   PhononStatusSnapshot,
   sharedPhononTts,
@@ -24,6 +25,16 @@ export interface AIAudioOutputSnapshot {
 
 const AI_SINK_STORAGE_KEY = "slaprf.ai.audio_sink.v1";
 const ENVELOPE_HZ = 50;
+/** Inaudible -80 dBFS tone keeping the OS / USB / Bluetooth audio sink awake between replies (matches `announcer.ts`). */
+const AI_KEEP_AWAKE_GAIN = 0.0001;
+/** Hardware DAC wake-up margin when an `AudioContext` is newly created, resumed, or switched to a new sink. */
+const COLD_DAC_WAKE_MARGIN_MS = 420;
+/** Opening utterance lead-in & streaming jitter cushion on an already-warm `AudioContext`. */
+const WARM_UTTERANCE_LEAD_IN_SEC = 0.12;
+
+function nowPerfMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
 
 type SetSinkIdAudioElement = HTMLAudioElement & {
   setSinkId?: (sinkId: string) => Promise<void>;
@@ -222,6 +233,7 @@ export class AiAudioOutputService {
 
   private readonly phonon: PhononNeuralTts;
   private playbackCtx: SetSinkIdAudioContext | null = null;
+  private sinkReadyAtPerfMs = 0;
   private readonly activeSources = new Set<AudioBufferSourceNode>();
   private readonly activeSourceTimers = new Set<number>();
   private readonly sourceDrainWaiters = new Set<() => void>();
@@ -325,8 +337,30 @@ export class AiAudioOutputService {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     try {
-      this.playbackCtx = new AudioCtx() as SetSinkIdAudioContext;
+      let ctx: SetSinkIdAudioContext;
+      try {
+        ctx = new AudioCtx({ latencyHint: "interactive" }) as SetSinkIdAudioContext;
+      } catch {
+        ctx = new AudioCtx() as SetSinkIdAudioContext;
+      }
+      // Keep the OS PipeWire / CoreAudio / WASAPI / USB / Bluetooth audio stream continuously
+      // open so the hardware DAC never sleeps and swallows the opening syllable of a reply.
+      if (typeof ctx.createOscillator === "function" && typeof ctx.createGain === "function") {
+        try {
+          const tone = ctx.createOscillator();
+          const gain = ctx.createGain();
+          tone.frequency.value = 440;
+          gain.gain.value = AI_KEEP_AWAKE_GAIN;
+          tone.connect(gain);
+          gain.connect(ctx.destination);
+          tone.start();
+        } catch {
+          // Ignore keep-awake setup failures on restricted/mocked contexts
+        }
+      }
+      this.playbackCtx = ctx;
       this.lastAppliedCtxSink = null;
+      this.sinkReadyAtPerfMs = nowPerfMs() + COLD_DAC_WAKE_MARGIN_MS;
       return this.playbackCtx;
     } catch {
       return null;
@@ -342,6 +376,7 @@ export class AiAudioOutputService {
     const ctx = this.ensurePlaybackContext();
     if (ctx) {
       if (ctx.state === "suspended") {
+        this.sinkReadyAtPerfMs = Math.max(this.sinkReadyAtPerfMs, nowPerfMs() + COLD_DAC_WAKE_MARGIN_MS);
         void ctx.resume().catch(() => undefined);
       }
       void this.applySinkToActiveOutputs();
@@ -444,6 +479,7 @@ export class AiAudioOutputService {
       try {
         await this.playbackCtx.setSinkId(sink);
         this.lastAppliedCtxSink = sink;
+        this.sinkReadyAtPerfMs = Math.max(this.sinkReadyAtPerfMs, nowPerfMs() + COLD_DAC_WAKE_MARGIN_MS);
       } catch {
         // Fallback to default output if selected headset disconnected mid-session
       }
@@ -767,6 +803,7 @@ export class AiAudioOutputService {
       await this.applySinkToActiveOutputs();
       if (signal.aborted) return true;
       if (candidateCtx.state !== "running") {
+        this.sinkReadyAtPerfMs = Math.max(this.sinkReadyAtPerfMs, nowPerfMs() + COLD_DAC_WAKE_MARGIN_MS);
         await Promise.race([
           candidateCtx.resume().catch(() => undefined),
           new Promise<void>((r) => setTimeout(r, 60)),
@@ -828,9 +865,13 @@ export class AiAudioOutputService {
       }
       if (collected.length === 0) return false;
 
-      const fullPcm = concatPcmChunks(collected);
+      const isTestMock = getPhononStreamSynthesizerForTest() !== undefined;
+      const leadInSamples = isTestMock ? 0 : Math.round(sampleRate * 0.22);
+      const wavChunks =
+        leadInSamples > 0 ? [new Float32Array(leadInSamples), ...collected] : collected;
+      const fullPcm = concatPcmChunks(wavChunks);
       this.activeMediaEnvelope = computePcmEnvelopeBins(fullPcm, sampleRate);
-      const wavBuf = encodeMonoPcm16Wav(collected, sampleRate);
+      const wavBuf = encodeMonoPcm16Wav(wavChunks, sampleRate);
       await this.playAudioBytesViaMediaElementFallback(wavBuf, "audio/wav", signal);
       return true;
     } catch {
@@ -870,7 +911,15 @@ export class AiAudioOutputService {
       this.envelopeSegments.shift();
     }
 
-    const startAt = Math.max(now + 0.012, this.nextScheduledCtxTime);
+    const isTestMock = getPhononStreamSynthesizerForTest() !== undefined;
+    const isUtteranceHead = this.activeSources.size === 0 && this.nextScheduledCtxTime <= now;
+    let minLeadSec = 0.012;
+    if (!isTestMock && isUtteranceHead) {
+      const remainingWakeSec = Math.max(0, (this.sinkReadyAtPerfMs - nowPerfMs()) / 1000);
+      minLeadSec = Math.max(WARM_UTTERANCE_LEAD_IN_SEC, Math.min(0.45, remainingWakeSec));
+    }
+
+    const startAt = Math.max(now + minLeadSec, this.nextScheduledCtxTime);
     const dur = audioBuf.duration > 0 ? audioBuf.duration : rawPcm.length / sampleRate;
     const endAt = startAt + dur;
     this.nextScheduledCtxTime = endAt;
@@ -1169,6 +1218,30 @@ export class AiAudioOutputService {
       }
     }
   }
+  /**
+   * Attaches a one-time passive user-gesture listener so the dedicated `AudioContext` and its
+   * `-80 dBFS` keep-awake oscillator wake the OS audio sink on the user's first click/tap,
+   * well before the first spoken reply begins.
+   */
+  public bindFirstGestureKeepAwake(): void {
+    if (typeof window === "undefined") return;
+    const onFirstGesture = () => {
+      if (getPhononStreamSynthesizerForTest() !== undefined) return;
+      window.removeEventListener("pointerdown", onFirstGesture, true);
+      window.removeEventListener("keydown", onFirstGesture, true);
+      const ctx = this.ensurePlaybackContext();
+      if (ctx) {
+        if (ctx.state === "suspended") {
+          this.sinkReadyAtPerfMs = Math.max(this.sinkReadyAtPerfMs, nowPerfMs() + COLD_DAC_WAKE_MARGIN_MS);
+          void ctx.resume().catch(() => undefined);
+        }
+        void this.applySinkToActiveOutputs();
+      }
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { capture: true, passive: true });
+    window.addEventListener("keydown", onFirstGesture, { capture: true, passive: true });
+  }
 }
 
 export const sharedAiAudioOutput = new AiAudioOutputService();
+sharedAiAudioOutput.bindFirstGestureKeepAwake();

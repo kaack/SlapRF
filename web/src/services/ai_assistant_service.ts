@@ -1344,6 +1344,7 @@ export class AiAssistantService {
 
     const streamTTS = Boolean(opts?.viaVoice && this.config.speakReplies && !this.replySpeaker);
     if (streamTTS) {
+      this.audioOutput.prewarm();
       this.audioOutput.beginSpeechStream();
     }
     this.emit();
