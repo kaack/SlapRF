@@ -1,5 +1,6 @@
 import { getAndroidBridge, isIosHostApp } from "../core/android_bridge";
 import {
+  AI_ASSISTANT_PHONON_VOICE_ID,
   encodeMonoPcm16Wav,
   getPhononStreamSynthesizerForTest,
   PhononNeuralTts,
@@ -290,10 +291,6 @@ export class AiAudioOutputService {
     for (const fn of this.listeners) {
       fn(snap);
     }
-  }
-
-  public setVoiceId(voiceId: string): void {
-    this.phonon.setVoiceId(voiceId);
   }
 
   public async previewVoice(): Promise<void> {
@@ -816,7 +813,10 @@ export class AiAudioOutputService {
     }
 
     try {
-      const stream = await this.phonon.stream(text, { signal });
+      const stream = await this.phonon.stream(text, {
+        voice: AI_ASSISTANT_PHONON_VOICE_ID,
+        signal,
+      });
       if (signal.aborted) {
         stream.cancel();
         return true;

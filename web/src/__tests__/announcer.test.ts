@@ -28,7 +28,12 @@ import {
   tightenPiperClausePauses,
   trimPiperClauseEdges,
 } from "../services/piper_tts";
+import {
+  ANNOUNCER_PHONON_VOICES,
+  setPhononStreamSynthesizerForTest,
+} from "../services/phonon_tts";
 import { VoiceTester } from "../widgets/VoiceTester";
+import { AnnouncerSettings } from "../widgets/AnnouncerSettings";
 import {
   clearAcceptedVoiceLicenses,
   hasAcceptedVoiceLicense,
@@ -2077,6 +2082,69 @@ You must not use this voice model inside SlapRF at any commercial event without 
       expect(localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY)).toBe(formatLocalCalendarDay());
     } finally {
       localStorage.removeItem(EASTER_EGG_DAY_STORAGE_KEY);
+      ann.stop();
+    }
+  });
+
+  it("exposes all 8 non-Harper Phonon voices in Race Announcer while reserving Harper exclusively for AI Assistant", async () => {
+    const store = makeStore();
+    const ann = new Announcer(store);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const settingsCard = new AnnouncerSettings(host, ann);
+
+    const spokenCalls: Array<{ text: string; voice?: string }> = [];
+    const pcmFrame = new Float32Array(960);
+    pcmFrame.fill(0.2);
+    setPhononStreamSynthesizerForTest(async (text, opts) => {
+      spokenCalls.push({ text, voice: opts.voice });
+      return {
+        sampleRate: 24000,
+        cancel: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield pcmFrame;
+        },
+      };
+    });
+
+    try {
+      const uris = ann.phononVoices().map((v) => v.uri);
+      expect(uris).toEqual([
+        "phonon:Sterling",
+        "phonon:Russell",
+        "phonon:Marlowe",
+        "phonon:Brooklyn",
+        "phonon:Toby",
+        "phonon:Reuben",
+        "phonon:Tilly",
+        "phonon:Freya",
+      ]);
+      expect(ANNOUNCER_PHONON_VOICES.some((v) => v.id === "Harper")).toBe(false);
+
+      // Voice select dropdown includes the 8 Phonon options and never includes phonon:Harper
+      const voiceSelect = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      expect(voiceSelect !== null).toBe(true);
+      const optValues = Array.from(voiceSelect.options).map((o) => o.value);
+      expect(optValues.includes("phonon:Sterling")).toBe(true);
+      expect(optValues.includes("phonon:Toby")).toBe(true);
+      expect(optValues.includes("phonon:Harper")).toBe(false);
+
+      // Attempting to force phonon:Harper into Announcer prefs sanitizes away so Harper stays AI-exclusive
+      ann.update({ voiceURI: "phonon:Harper" });
+      expect(ann.activeVoiceURI() !== "phonon:Harper").toBe(true);
+
+      // Selecting phonon:Sterling sets activeVoiceURI and speaks callouts via Announcer's Phonon engine
+      ann.update({ enabled: true, voiceURI: "phonon:Sterling" });
+      expect(ann.activeVoiceURI()).toBe("phonon:Sterling");
+      ann.wakeAudio();
+      const ctx = (ann as unknown as { keepAwake: AudioContext | null }).keepAwake;
+      if (ctx) {
+        await ann.phonon.speakOnContext("MeWo, 14.08", "phonon:Sterling", 1.0, 0.9, ctx);
+        expect(spokenCalls.some((c) => c.voice === "Sterling" && c.text.includes("MeWo"))).toBe(true);
+      }
+    } finally {
+      settingsCard.destroy();
+      host.remove();
       ann.stop();
     }
   });

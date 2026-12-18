@@ -7,7 +7,11 @@ import { AiAudioOutputService, extractCompletedSpeechSentences } from "../servic
 import { AiAssistantService } from "../services/ai_assistant_service";
 import { ApiClient } from "../services/api_client";
 import { probeCapabilities } from "../services/capabilities";
-import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
+import {
+  AI_ASSISTANT_PHONON_VOICE_ID,
+  ANNOUNCER_PHONON_VOICES,
+  setPhononStreamSynthesizerForTest,
+} from "../services/phonon_tts";
 import { bindSimSerialStore, resetSimulatedTimerFirmwareStates } from "../services/sim_serial_port";
 import { usbPool } from "../services/timer_console";
 import {
@@ -834,8 +838,12 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(splitEnd.sentences.length).toBe(1);
       expect(splitEnd.sentences[0]).toBe("Deleted Pilot 3's 1.92s short lap.");
 
-      // Select headset and stream 2 sentences via pipelined speech stream -> routes locally via Phonon to setSinkId("usb-headset-1") with zero backend /v1/ai/tts requests
-      expect(host.querySelector('[data-testid="inapp-ai-voice-select"]') !== null).toBe(true);
+      // Select headset and stream 2 sentences via pipelined speech stream -> routes locally via Phonon (pinned to Harper) to setSinkId("usb-headset-1") with zero backend /v1/ai/tts requests
+      expect(host.querySelector('[data-testid="inapp-ai-voice-select"]')).toBe(null);
+      expect(host.querySelector('[data-testid="inapp-ai-preview-voice-btn"]') !== null).toBe(true);
+      expect(AI_ASSISTANT_PHONON_VOICE_ID).toBe("Harper");
+      expect(ANNOUNCER_PHONON_VOICES.length).toBe(8);
+      expect(ANNOUNCER_PHONON_VOICES.some((v) => v.id === "Harper")).toBe(false);
       await aiSvc.setAudioSinkId("usb-headset-1");
       audioOut.beginSpeechStream();
       audioOut.pushSpeechStreamText("Din has the fastest lap at 11.84s. Deleted ");

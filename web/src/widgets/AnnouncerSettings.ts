@@ -4,6 +4,7 @@ import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { isMobileClientRuntime, sharedAiAssistantService } from "../services/ai_assistant_service";
 import { Announcer } from "../services/announcer";
+import { isPhononAnnouncerVoiceURI } from "../services/phonon_tts";
 import {
   DEFAULT_PIPER_VOICE_URI,
   getPiperVoice,
@@ -273,6 +274,7 @@ export class AnnouncerSettings extends Component {
     const p = this.announcer.settings;
     const voices = this.announcer.voices();
     const piperVoices = this.announcer.piperVoices();
+    const phononVoices = this.announcer.phononVoices();
     const activeURI = this.announcer.activeVoiceURI();
 
     const piperGroup = `<optgroup label="Studio Voices (Offline)">${piperVoices
@@ -281,6 +283,13 @@ export class AnnouncerSettings extends Component {
         const suffix = cached ? " · ✓ Cached" : "";
         return `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}${suffix}</option>`;
       })
+      .join("")}</optgroup>`;
+
+    const phononGroup = `<optgroup label="Built-in Phonon Voices (Offline)">${phononVoices
+      .map(
+        (v) =>
+          `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}</option>`
+      )
       .join("")}</optgroup>`;
 
     const browserOpts = [`<option value="system" ${activeURI === "system" ? "selected" : ""}>System default (English)</option>`]
@@ -296,7 +305,9 @@ export class AnnouncerSettings extends Component {
     let neuralStatusHtml = "";
     this.renderedSettingsKey = this.settingsKey();
     this.renderedDownloadingURI = null;
-    if (isPiperVoiceURI(activeURI)) {
+    if (isPhononAnnouncerVoiceURI(activeURI)) {
+      neuralStatusHtml = `<span class="note">Built-in offline Phonon neural voice ✓</span>`;
+    } else if (isPiperVoiceURI(activeURI)) {
       const activeDesc =
         piperVoices.find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
       const licLinkHtml = requiresVoiceLicense(activeDesc)
@@ -397,7 +408,7 @@ export class AnnouncerSettings extends Component {
             <div class="form-grid">
             <label class="field">
               <span>Voice</span>
-              <select class="input" name="voice">${piperGroup}${browserGroup}</select>
+              <select class="input" name="voice">${piperGroup}${phononGroup}${browserGroup}</select>
             </label>
             ${(() => {
               const out = sharedAiAssistantService.audioOutput.snapshot;

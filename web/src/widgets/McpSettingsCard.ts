@@ -18,7 +18,6 @@ import {
   resolveBackendUrl,
   subscribeCapabilities,
 } from "../services/capabilities";
-import { PHONON_VOICES, PhononStatusSnapshot } from "../services/phonon_tts";
 import {
   resolvePublicMcpEndpointUrl,
   subscribeWebMCPStatus,
@@ -257,12 +256,6 @@ export class AiAssistantSettingsCard extends Component {
         return;
       }
 
-      const voiceSel = target.closest<HTMLSelectElement>("select[data-ai-settings-voice]");
-      if (voiceSel) {
-        this.aiSvc.setPhononVoiceId(voiceSel.value);
-        return;
-      }
-
       const modelSel = target.closest<HTMLSelectElement>("select[data-ai-provider-model]");
       if (modelSel) {
         const prov = modelSel.dataset.aiProviderModel;
@@ -413,28 +406,7 @@ export class AiAssistantSettingsCard extends Component {
 
     this.onDispose(
       this.aiSvc.subscribe((next) => {
-        const prev = this.aiSnap;
         this.aiSnap = next;
-        const prevPhonon = prev.audioOutput?.phonon;
-        const nextPhonon = next.audioOutput?.phonon;
-        if (
-          prevPhonon &&
-          nextPhonon &&
-          prevPhonon.state === "loading" &&
-          nextPhonon.state === "loading" &&
-          prevPhonon.voiceId === nextPhonon.voiceId &&
-          prev.config.enabled === next.config.enabled &&
-          prev.config.speakReplies === next.config.speakReplies &&
-          prev.config.provider === next.config.provider &&
-          prev.busy === next.busy &&
-          prev.audioOutput.speaking === next.audioOutput.speaking
-        ) {
-          const statusEl = el.querySelector<HTMLElement>("[data-ai-phonon-status]");
-          if (statusEl) {
-            statusEl.textContent = this.describePhononStatus(nextPhonon);
-            return;
-          }
-        }
         this.render();
       })
     );
@@ -550,12 +522,9 @@ export class AiAssistantSettingsCard extends Component {
             </div>
           </div>`;
 
-    const phononVoiceRowHtml = snap.config.speakReplies ? this.renderPhononVoiceRow(snap) : "";
-
     const enabledSubRowsHtml = isEnabled
       ? `
           ${voiceOutputRowHtml}
-          ${phononVoiceRowHtml}
           ${multiProviderRow}`
       : "";
 
@@ -904,57 +873,15 @@ export class AiAssistantSettingsCard extends Component {
       <div class="option-row mcp-ai-voice-row" data-testid="inapp-ai-sink-row">
         <div>
           <div class="option-title">Output device</div>
-          <div class="option-sub">Choose where AI Assistant replies are spoken aloud (for example your headset), or select Off for text-only replies.</div>
+          <div class="option-sub">Choose where AI Assistant replies are spoken offline with Harper (for example your headset), or select Off for text-only replies.</div>
         </div>
         <div class="option-actions">
           <select class="input input-sm" data-ai-settings-sink data-testid="inapp-ai-sink-select" aria-label="AI Assistant output device">
             <option value="__off__" ${!speakOn ? "selected" : ""}>Off (Text only)</option>
             ${deviceOptions}
           </select>
+          ${speakOn ? `<button type="button" class="btn btn-sm" data-ai-settings-action="preview-voice" data-testid="inapp-ai-preview-voice-btn">${icons.speaker(14)}<span>Preview</span></button>` : ""}
           ${detectBtn}
-        </div>
-      </div>`;
-  }
-
-  private describePhononStatus(phonon: PhononStatusSnapshot): string {
-    if (phonon.state === "error" && phonon.error) {
-      return `Local Phonon voice failed to load: ${phonon.error}`;
-    }
-    if (phonon.state === "loading") {
-      return `Initializing embedded Phonon voice model (${phonon.progressPct}%)...`;
-    }
-    if (phonon.state === "ready") {
-      const accel = phonon.device === "webgpu" ? "WebGPU" : "WASM SIMD";
-      return `Running locally on-device via embedded Phonon 4.5M (${accel} · 100% offline).`;
-    }
-    return "Built-in local Phonon 4.5M voice model (100% offline, separate from the PA Race Announcer).";
-  }
-
-  private renderPhononVoiceRow(snap: AIAssistantSnapshot): string {
-    const phonon = snap.audioOutput.phonon;
-    const selectedVoice = phonon.voiceId;
-    const isLoading = phonon.state === "loading";
-    const voiceOptions = PHONON_VOICES.map(
-      (v) =>
-        `<option value="${esc(v.id)}" ${v.id === selectedVoice ? "selected" : ""}>${esc(v.label)}</option>`
-    ).join("");
-    return `
-      <div class="option-row mcp-ai-voice-row" data-testid="inapp-ai-voice-row">
-        <div>
-          <div class="option-title">Assistant voice</div>
-          <div class="option-sub" data-ai-phonon-status>${esc(this.describePhononStatus(phonon))}</div>
-        </div>
-        <div class="option-actions">
-          <select class="input input-sm" data-ai-settings-voice data-testid="inapp-ai-voice-select" aria-label="AI Assistant Phonon voice">
-            ${voiceOptions}
-          </select>
-          <button
-            type="button"
-            class="btn btn-sm"
-            data-ai-settings-action="preview-voice"
-            data-testid="inapp-ai-preview-voice-btn"
-            ${isLoading ? "disabled" : ""}
-          >${icons.speaker(14)}<span>${isLoading ? `${phonon.progressPct}%` : "Preview"}</span></button>
         </div>
       </div>`;
   }

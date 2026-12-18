@@ -1297,10 +1297,6 @@ export class AiAssistantService {
     await this.audioOutput.setSelectedSinkId(sinkId);
   }
 
-  public setPhononVoiceId(voiceId: string): void {
-    this.audioOutput.setVoiceId(voiceId);
-  }
-
   public async previewPhononVoice(): Promise<void> {
     await this.audioOutput.previewVoice();
   }

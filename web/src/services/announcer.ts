@@ -24,6 +24,13 @@ import {
 } from "./crossing_beep";
 import { sharedLapRFLink } from "./laprf_hardware_link";
 import {
+  ANNOUNCER_PHONON_VOICES,
+  getPhononAnnouncerVoice,
+  isPhononAnnouncerVoiceURI,
+  PhononNeuralTts,
+  PhononVoiceOption,
+} from "./phonon_tts";
+import {
   DEFAULT_PIPER_VOICE_URI,
   getPiperVoice,
   isLegacyStockPiperURI,
@@ -267,6 +274,7 @@ export function formatSpokenHeatLabel(heat: {
  */
 export class Announcer {
   public readonly piper: PiperNeuralTts;
+  public readonly phonon: PhononNeuralTts;
   private readonly store: AppStore;
   private prefs: AnnouncerPrefs;
   private readonly listeners = new Set<() => void>();
@@ -324,6 +332,8 @@ export class Announcer {
       this.warmActivePilotNames();
       this.notify();
     });
+    this.phonon = new PhononNeuralTts(ANNOUNCER_PHONON_VOICES[0].id);
+    this.unsubscribers.push(this.phonon.subscribe(() => this.notify()));
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         if (speechSynthesis.speaking || speechSynthesis.pending) {
@@ -341,6 +351,8 @@ export class Announcer {
       }
       if (isPiperVoiceURI(this.prefs.voiceURI)) {
         void this.piper.preloadVoice(this.activeVoiceURI()).catch(() => undefined);
+      } else if (isPhononAnnouncerVoiceURI(this.prefs.voiceURI)) {
+        void this.phonon.preload(false, this.prefs.voiceURI).catch(() => undefined);
       }
       this.resetIdleTimer();
     }
@@ -502,6 +514,10 @@ export class Announcer {
     return PIPER_VOICES;
   }
 
+  public phononVoices(): readonly PhononVoiceOption[] {
+    return ANNOUNCER_PHONON_VOICES;
+  }
+
   /**
    * Pre-synthesizes active pilot callsigns first and then warms the `0 .. 99` number bank
    * (`"0." .. "99."`, `"0 point," .. "99 point,"`, `"zero 1." .. "zero 9."`) so lap callouts
@@ -603,6 +619,9 @@ export class Announcer {
    *    `Google US English`, or `system`) so speech is instant with zero startup stall.
    */
   public activeVoiceURI(): string {
+    if (isPhononAnnouncerVoiceURI(this.prefs.voiceURI)) {
+      return getPhononAnnouncerVoice(this.prefs.voiceURI).uri;
+    }
     if (
       !this.prefs.voiceExplicit &&
       (this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
@@ -683,7 +702,8 @@ export class Announcer {
     if (this.prefs.enabled && this.blockedByAutoplay) {
       this.blockedByAutoplay = false;
       this.update({ enabled: true });
-      if (!getAndroidBridge() || isPiperVoiceURI(this.activeVoiceURI())) {
+      const activeURI = this.activeVoiceURI();
+      if (!getAndroidBridge() || isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI)) {
         this.wakeAudio();
       }
       this.say("Announcer on", true);
@@ -738,10 +758,12 @@ export class Announcer {
         .preloadVoice(activeURI)
         .then(() => this.warmActivePilotNames())
         .catch(() => undefined);
+    } else if (isPhononAnnouncerVoiceURI(activeURI) && (this.prefs.enabled || next.voiceURI !== undefined)) {
+      void this.phonon.preload(false, activeURI).catch(() => undefined);
     }
     this.warmActivePilotNames();
     if (!wasEnabled && this.prefs.enabled) {
-      if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
+      if (!getAndroidBridge() || isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI)) {
         this.wakeAudio();
       }
       this.say("Announcer on", true, true);
@@ -2039,6 +2061,7 @@ export class Announcer {
     window.clearTimeout(this.holdTimer);
     this.holdTimer = 0;
     this.piper.stop();
+    this.phonon.stopPlayback();
     const androidBridge = getAndroidBridge();
     if (androidBridge) {
       androidBridge.stopSpeech();
@@ -2050,7 +2073,9 @@ export class Announcer {
       if (speechSynthesis.paused) {
         speechSynthesis.resume();
       }
-      const usingBrowserSpeech = hadBrowserUtterance || !isPiperVoiceURI(this.activeVoiceURI());
+      const activeURI = this.activeVoiceURI();
+      const usingBrowserSpeech =
+        hadBrowserUtterance || (!isPiperVoiceURI(activeURI) && !isPhononAnnouncerVoiceURI(activeURI));
       if (usingBrowserSpeech && (hadBrowserUtterance || speechSynthesis.speaking || speechSynthesis.pending)) {
         speechSynthesis.cancel();
         this.holdUntil = Date.now() + AFTER_CANCEL_MS;
@@ -2073,11 +2098,67 @@ export class Announcer {
 
     const maxAgeMs = next.maxAgeMs ?? STALE_AFTER_MS;
     const activeURI = this.activeVoiceURI();
-    if (!getAndroidBridge() || isPiperVoiceURI(activeURI)) {
+    const isPhonon = isPhononAnnouncerVoiceURI(activeURI);
+    const isPiper = isPiperVoiceURI(activeURI);
+    if (!getAndroidBridge() || isPiper || isPhonon) {
       this.wakeAudio();
     }
 
-    if (isPiperVoiceURI(activeURI) && this.keepAwake) {
+    if (isPhonon && this.keepAwake) {
+      const ctx = this.keepAwake;
+      const token = ++this.utteranceToken;
+      this.neuralSpeaking = true;
+      const finishPhonon = () => {
+        if (this.utteranceToken !== token) return;
+        this.neuralSpeaking = false;
+        if (!this.prefs.enabled && this.queue.length === 0) {
+          this.sleepAudio();
+          return;
+        }
+        this.holdUntil = Math.max(this.holdUntil, Date.now() + BETWEEN_CALLOUTS_MS);
+        this.pump();
+      };
+
+      void (async () => {
+        const hasNativePcm = typeof getAndroidBridge()?.playPcm16Base64 === "function";
+        if (ctx.state !== "running" && !hasNativePcm) {
+          await ctx.resume().catch(() => undefined);
+        }
+        if (this.utteranceToken !== token) return;
+        if (ctx.state !== "running" && !hasNativePcm) {
+          this.neuralSpeaking = false;
+          if (Boolean(getAndroidBridge())) {
+            this.speakBrowserUtterance(next.text, next);
+            return;
+          }
+          this.blockedByAutoplay = true;
+          this.lastUnspokenEntry = next;
+          this.bindGestureAudioUnlock();
+          return;
+        }
+        await this.phonon.speakOnContext(
+          next.text,
+          activeURI,
+          this.prefs.rate,
+          this.prefs.volume,
+          ctx,
+          next.queuedAt,
+          maxAgeMs
+        );
+        finishPhonon();
+      })().catch(() => {
+        if (this.utteranceToken !== token) return;
+        this.neuralSpeaking = false;
+        if (Date.now() - next!.queuedAt <= maxAgeMs) {
+          this.speakBrowserUtterance(next!.text, next!);
+        } else {
+          this.pump();
+        }
+      });
+      return;
+    }
+
+    if (isPiper && this.keepAwake) {
       const piperReady = this.piper.isVoiceLoaded(activeURI);
       const piperCached = this.piper.isVoiceCached(activeURI);
       if (!piperReady) {
@@ -2183,7 +2264,8 @@ export class Announcer {
       const startedAt = Date.now();
       const maxDurationMs = Math.max(12_000, cleaned.length * 220);
       if (iosNative) {
-        const iosVoice = isPiperVoiceURI(activeURI) ? "system" : activeURI;
+        const iosVoice =
+          isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI) ? "system" : activeURI;
         androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle, iosVoice);
       } else {
         androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle);
@@ -2756,7 +2838,10 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
     typeof obj.voiceURI === "string" && obj.voiceURI.trim() !== ""
       ? obj.voiceURI.trim()
       : DEFAULT_PREFS.voiceURI;
-  const normalizedVoice = isLegacyStockPiperURI(rawVoice) ? DEFAULT_PIPER_VOICE_URI : rawVoice;
+  const normalizedVoice =
+    isLegacyStockPiperURI(rawVoice) || rawVoice === "phonon:Harper"
+      ? DEFAULT_PIPER_VOICE_URI
+      : rawVoice;
   return {
     enabled: typeof obj.enabled === "boolean" ? obj.enabled : DEFAULT_PREFS.enabled,
     qualifierLapCallouts:
@@ -2782,7 +2867,7 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
     voiceExplicit:
       typeof obj.voiceExplicit === "boolean"
         ? obj.voiceExplicit
-        : normalizedVoice === "system"
+        : normalizedVoice === "system" || isPhononAnnouncerVoiceURI(normalizedVoice)
           ? true
           : undefined,
     rate:
