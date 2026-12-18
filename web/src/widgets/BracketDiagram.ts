@@ -4081,7 +4081,7 @@ function renderRoundNode(
             data-stage-idx="${stgIdx}"
             title="Append another Qualifying round for all active pilots"
           >
-            ${icons.plus(12)}<span class="rc-lbl-full">Add Qualifying Round</span><span class="rc-lbl-short">+ Round</span>
+            ${icons.plus(12)}<span class="rc-lbl-full">Add Qualifying Round</span><span class="rc-lbl-short">Round</span>
           </button>
         </div>`
       : "";

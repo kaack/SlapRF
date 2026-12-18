@@ -12472,7 +12472,7 @@ export class RacesView extends Component {
       ) {
         buttons.push(
           `<button type="button" class="btn btn-ghost" data-race-act="add-qualifying-round" data-stage-idx="${stgIdx}" title="Append another Qualifying round before starting Finals">
-            ${icons.plus(16)}<span class="rc-lbl-full">Add Qualifying Round</span><span class="rc-lbl-short">+ Round</span>
+            ${icons.plus(16)}<span class="rc-lbl-full">Add Qualifying Round</span><span class="rc-lbl-short">Round</span>
           </button>`
         );
       }

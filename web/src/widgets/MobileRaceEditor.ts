@@ -1075,7 +1075,7 @@ function renderSingleRoundPage(
                     data-mre-add-qual-round="${round.stageIndex || 1}"
                     title="Append another Qualifying round"
                   >
-                    ${icons.plus(14)}<span>+ Round</span>
+                    ${icons.plus(14)}<span>Add Round</span>
                   </button>`
                 : ""
             }
