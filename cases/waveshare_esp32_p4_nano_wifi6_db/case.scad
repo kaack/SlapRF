@@ -26,7 +26,7 @@
 /* [Render] */
 part = "both";   // ["both","base","lid","assembled","assembled_open","board"]
 variant = "fpc"; // "fpc" = symmetric dual side-wall pockets for 47 x 10 mm dual-band FPC antenna
-                 // "sma" = IPEX-4 -> SMA/RP-SMA bulkhead pigtail via rear 8.18 mm hex tunnel above BOOT & RESET
+                 // "sma" = IPEX-4 -> SMA/RP-SMA bulkhead pigtail via rear 8.18 mm hex tunnel above MIPI (clears PoE hat!)
 
 /* [ESP32-P4-NANO-WIFI6-DB Board] */
 pcb_wid = 52.25;            // caliper-measured PCB width: 52.25 mm (+0.25 mm wider than nominal 52.00 drawing)
@@ -86,21 +86,21 @@ div_w = 1.20;               // compliant inner divider walls between PCB bay and
 fpc_slot_w = 2.30;          // symmetric left & right side pocket width on "fpc"
 fpc_slot_l = ant_l + 1.60;  // 48.60 mm symmetric side pocket length
 
-/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, centered above BOOT & RESET)] */
+/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, right side looking from rear, high above LCD/CAM MIPI)] */
 sma_hex_af = 8.18;
 sma_hex_depth = 2.50;
 sma_web = 1.20;
 sma_hole_d = 6.45;
-sma_bx = (btn_boot_x + btn_reset_x) / 2; // 41.23 mm (centered directly above BOOT & RESET!)
+sma_bx = 12.30 + pcb_ox;    // centered between LCD & CAM MIPI (-X side, completely clear of PoE Module C on +X!)
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
-side_slot_w = is_sma ? 1.00 : fpc_slot_w; // "sma" uses 1.00 mm spring flex pockets behind the soft fingers
+side_slot_w = is_sma ? 1.00 : fpc_slot_w; // "sma" keeps 1.00 mm hollow double-wall channel
 wall = 1.60;                // left & right outer side walls
 wall_f = 2.20;              // front wall (protects 2.00 mm USB-A & 1.00 mm RJ45 overhangs)
-wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.65; // 2.65 mm on "fpc" (1.20 mm solid behind 1.45 mm USB-C drop chute!), 3.70 mm on "sma"
+wall_r = is_sma ? (sma_hex_depth + sma_web) : 2.65; // 2.65 mm on "fpc", 3.70 mm reinforced bulkhead on "sma"
 floor_h = 1.20;
-top_clr = 1.35;             // +1.35 mm clearance between 14.00 mm USB-A top and sliding lid underside!
+top_clr = 0.25;             // +0.25 mm compact clearance above 14.00 mm USB-A (PoE Module C sits even lower!)
 lid_over = 1.05;            // solid 1.05 mm front upper lip above rb (closed lid roofs the open-top front U-slot)
 lid_h = 1.60;
 front_gap = 0.10;
@@ -141,10 +141,10 @@ out_l = cavity_y1 + wall_r;                     // 55.40 mm ("fpc") / 56.45 mm (
 
 pcb_z = floor_h + under_h;                      // 3.80 mm PCB bottom Z
 pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
-comp_h = usba_h + top_clr;                      // 15.35 mm interior height above PCB top
-rb = pcb_top + comp_h;                          // 20.79 mm lid underside Z
-total_h = rb + lid_h;                           // 22.39 mm total outer height
-sma_cz = 14.25;                                 // centered between BOOT/RESET tabs (8.34) & lid seam (20.79)!
+comp_h = usba_h + top_clr;                      // 14.25 mm interior height above PCB top
+rb = pcb_top + comp_h;                          // 19.69 mm lid underside Z
+total_h = rb + lid_h;                           // 21.29 mm total outer height
+sma_cz = 14.35;                                 // 8.91 mm above PCB top (~4.7 mm above MIPI, outer nut clears rb!)
 
 fpc_y0 = wall_f;                                // 2.20 mm full-length hollow double-wall channel
 fpc_y1 = cavity_y1;                             // 52.75 mm (50.55 mm open pocket fits 47.00 mm FPC antenna easily!)
@@ -388,9 +388,8 @@ module led_hole(p) {
     translate([p[0], p[1], -0.1]) cylinder(d1=led_d, d2=led_d_top, h=lid_h+0.2);
 }
 
-lid_tongue_w = 5.60;            // dual symmetric rear detent tongues at cx +- 14.50 mm (flanking USB-C chute & USER LED!)
-lid_tongue_off = 14.50;
-lid_tongue_l = 13.50;
+lid_tongue_w = 10.00;           // single centered rear snap detent tongue at cx (0.93 mm solid web to USER LED!)
+lid_tongue_l = is_sma ? 14.60 : 13.55;
 tongue_t = 1.00;
 lid_det_h = 1.35;               // proven tall detent catch across SlapRF cases
 det_rear_run = 0.70;            // steep ~62.6-deg locking flank
@@ -431,16 +430,12 @@ module lid(detent = true, spring = true) {
         // Red USER power LED window
         led_hole(led_pwr);
 
-        // Dual symmetric over-the-wall rear snap detent tongues (at cx +- 14.50 mm, completely clear of the
-        // centered 11.00 mm USB-C vertical drop-in chute and the USER power LED window!)
-        for (ts = [-1, 1]) {
-            tx = cx + ts * lid_tongue_off;
-            for (s = [-1, 1])
-                translate([tx + s*(lid_tongue_w/2+0.3) - 0.3, tongue_y0, -0.1])
-                    cube([0.6, lid_tongue_l+0.2, lid_h+0.2]);
-            translate([tx - lid_tongue_w/2, tongue_y0, -0.1])
-                cube([lid_tongue_w, lid_tongue_l+0.2, lid_h-tongue_t+0.1]);
-        }
+        // Single centered over-the-wall rear snap detent tongue (middle tab only, NO side spring tabs!)
+        for (s = [-1, 1])
+            translate([cx + s*(lid_tongue_w/2+0.3) - 0.3, tongue_y0, -0.1])
+                cube([0.6, lid_tongue_l+0.2, lid_h+0.2]);
+        translate([cx - lid_tongue_w/2, tongue_y0, -0.1])
+            cube([lid_tongue_w, lid_tongue_l+0.2, lid_h-tongue_t+0.1]);
         grip_w = 8.0;
         for (dy = [-1.2, 0, 1.2])
             translate([cx - grip_w/2, det_y+dy-0.35, lid_h-0.3]) cube([grip_w, 0.7, 0.45]);
@@ -451,15 +446,13 @@ module lid(detent = true, spring = true) {
                 linear_extrude(lid_h+0.2) rotate(90) slot2d(vent_l, vent_w);
     }
 
-    // Dual symmetric over-the-wall positive snap detent wedges locking against solid untouched rear wall sections
+    // Centered positive snap detent wedge on the middle tab locking against the solid rear wall above USB-C
     rt = lid_h - tongue_t + 0.01;
     r_scale = 1 + rt / lid_det_h;
-    if (detent) for (ts = [-1, 1]) {
-        tx = cx + ts * lid_tongue_off;
-        extrude_x(tx - lid_tongue_w/2 + 0.2, tx + lid_tongue_w/2 - 0.2)
+    if (detent)
+        extrude_x(cx - lid_tongue_w/2 + 0.2, cx + lid_tongue_w/2 - 0.2)
             polygon([[det_y-det_tip/2-det_front_run*r_scale, rt], [det_y+det_tip/2+det_rear_run*r_scale, rt],
                      [det_y+det_tip/2, -lid_det_h], [det_y-det_tip/2, -lid_det_h]]);
-    }
 
     // Symmetric outward-angled anti-rattle side leaf-spring ribs (shallow -1.65 mm drop clears the 10 mm FPC
     // antenna standing on floor_h = 1.20 .. 11.20 mm inside either side pocket by > 8 mm!)
@@ -498,23 +491,26 @@ fpc_zm      = fpc_az0 + ant_w/2;                    // 9.00 mm vertical center o
 c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // top of ESP32-C5-MINI-1U substrate PCB
 ipex_plug_z = c5_mod_top + 0.90;                    // center of snapped-on right-angle IPEX-4 plug
 ipex_plug_c = [ipex_pt[0], ipex_pt[1], ipex_plug_z];
-ipex_dir    = [0.866, -0.500, 0.160];               // exits front-left shield notch cleanly into front margin
+ipex_dir    = is_sma ? [-0.62, 0.77, 0.15]          // "sma": exits rear-left down open alley beside USB-A (clear of PoE hat!)
+                     : [0.866, -0.500, 0.160];      // "fpc": exits front-right into FPC side pocket
 ipex_boot_p = ipex_plug_c + 1.45 * ipex_dir;        // tip of tapered gold IPEX-4 crimp ferrule
 
-// Shared first waypoint in front of C5 RF shield, plus variant-specific C1 Bezier waypoints:
+// "fpc" variant C1 Bezier waypoints (into right FPC pocket center feed):
 coax_w1_p   = [bx(41.50), by(0.64), pcb_top + 2.95];
 coax_w1_t   = [1.00, 0.04, 0.18];
-// "fpc" variant: crosses lowered divider-wall saddle into right FPC pocket center feed
 coax_w2_p   = [fpc_rx0 + 0.85, by(12.80), pcb_top + 4.10];
 coax_w2_t   = [0.16, 1.00, 0.24];
 coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
-// "sma" variant: sweeps up into open corridor between RTC JST and right 2x13 GPIO into SMA heatshrink sleeve
+// "sma" variant C1 Bezier waypoints: runs down open alley between USB-A & C5 shield, turns left behind RJ45/USB-A
+// (100% clear of PoE Module C!), and rises high above LCD/CAM MIPI into the rear SMA heatshrink sleeve:
 hs_p0       = [sma_wx, out_l - sma_web - 1.80, sma_cz];
 hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.50];
 hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.68];
 hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 1.02];
-sma_w2_p    = [bx(45.20), by(13.50), pcb_top + 5.40];
-sma_w2_t    = [-0.14, 0.98, 0.14];
+sma_w1_p    = [bx(30.70), by(16.80), pcb_top + 3.40];
+sma_w1_t    = [-0.28, 0.94, 0.20];
+sma_w2_p    = [bx(16.50), by(23.50), pcb_top + 5.60];
+sma_w2_t    = [-0.62, 0.74, 0.26];
 
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
@@ -674,20 +670,24 @@ module board_fpc() {
 }
 
 module board_coax() {
-    coax_curve(ipex_boot_p,
-               ipex_boot_p + 1.50 * ipex_dir,
-               coax_w1_p - 3.60 * coax_w1_t,
-               coax_w1_p);
     if (is_sma) {
-        coax_curve(coax_w1_p,
-                   coax_w1_p + 5.80 * coax_w1_t,
-                   sma_w2_p - 6.40 * sma_w2_t,
+        coax_curve(ipex_boot_p,
+                   ipex_boot_p + 3.20 * ipex_dir,
+                   sma_w1_p - 4.80 * sma_w1_t,
+                   sma_w1_p);
+        coax_curve(sma_w1_p,
+                   sma_w1_p + 4.80 * sma_w1_t,
+                   sma_w2_p - 4.80 * sma_w2_t,
                    sma_w2_p);
         coax_curve(sma_w2_p,
-                   sma_w2_p + 9.00 * sma_w2_t,
-                   hs_p3 + [0.00, -10.00, -1.06],
+                   sma_w2_p + 6.50 * sma_w2_t,
+                   hs_p3 + [0.00, -7.50, -0.80],
                    hs_p3);
     } else {
+        coax_curve(ipex_boot_p,
+                   ipex_boot_p + 1.50 * ipex_dir,
+                   coax_w1_p - 3.60 * coax_w1_t,
+                   coax_w1_p);
         coax_curve(coax_w1_p,
                    coax_w1_p + 5.80 * coax_w1_t,
                    coax_w2_p - 6.20 * coax_w2_t,
