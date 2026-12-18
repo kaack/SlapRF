@@ -211,26 +211,32 @@ ambient-suggestions-enabled = false
 		t.Fatalf("unexpected codex config.toml after disconnect:\n%s", string(codexAfterRm))
 	}
 
-	// 4. Stop Local MCP Server via PUT /v1/mcp/config -> `/mcp` returns 503 Service Unavailable; re-enable -> `/mcp` responds 200 OK
+	// 4. Toggle Local MCP setup visibility off via PUT /v1/mcp/config -> setting persists as enabled=false,
+	//    but `/mcp` remains always available (200 OK).
 	reqStop, _ := http.NewRequest(http.MethodPut, ts.URL+"/v1/mcp/config", bytes.NewBufferString(`{"enabled":false}`))
 	reqStop.Header.Set("Content-Type", "application/json")
 	resStop, err := http.DefaultClient.Do(reqStop)
 	if err != nil {
 		t.Fatalf("PUT /v1/mcp/config false: %v", err)
 	}
+	var snapHidden MCPServerStatus
+	_ = json.NewDecoder(resStop.Body).Decode(&snapHidden)
 	_ = resStop.Body.Close()
 	if resStop.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 from PUT /v1/mcp/config, got %d", resStop.StatusCode)
 	}
+	if snapHidden.Enabled {
+		t.Fatalf("expected enabled=false in status snapshot after toggle off")
+	}
 
 	initBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`
-	mcpStoppedResp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewBufferString(initBody))
+	mcpHiddenResp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewBufferString(initBody))
 	if err != nil {
-		t.Fatalf("POST /mcp while stopped: %v", err)
+		t.Fatalf("POST /mcp while toggle off: %v", err)
 	}
-	_ = mcpStoppedResp.Body.Close()
-	if mcpStoppedResp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503 Service Unavailable when MCP server is stopped, got %d", mcpStoppedResp.StatusCode)
+	_ = mcpHiddenResp.Body.Close()
+	if mcpHiddenResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK from /mcp even when Settings toggle is off, got %d", mcpHiddenResp.StatusCode)
 	}
 
 	reqStart, _ := http.NewRequest(http.MethodPut, ts.URL+"/v1/mcp/config", bytes.NewBufferString(`{"enabled":true}`))
@@ -243,10 +249,10 @@ ambient-suggestions-enabled = false
 
 	mcpRunningResp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewBufferString(initBody))
 	if err != nil {
-		t.Fatalf("POST /mcp while running: %v", err)
+		t.Fatalf("POST /mcp while toggle on: %v", err)
 	}
 	_ = mcpRunningResp.Body.Close()
 	if mcpRunningResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK when MCP server is re-enabled, got %d", mcpRunningResp.StatusCode)
+		t.Fatalf("expected 200 OK when MCP settings toggle is on, got %d", mcpRunningResp.StatusCode)
 	}
 }

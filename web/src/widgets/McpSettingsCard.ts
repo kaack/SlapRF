@@ -1212,22 +1212,20 @@ export class McpSettingsCard extends Component {
       41;
     const installedClients = this.mcpStatus.clients.filter((c) => c.installed);
 
-    const badgeHtml = enabled
-      ? `<span class="badge badge-good" data-testid="native-mcp-status-badge">Running · ${toolCount} tools</span>`
-      : `<span class="badge" data-testid="native-mcp-status-badge">Stopped</span>`;
+    const badgeHtml = `<span class="badge badge-good" data-testid="native-mcp-status-badge">Running · ${toolCount} tools</span>`;
 
     const endpointHtml = enabled
       ? `<div class="mcp-endpoint-inline" data-testid="mcp-endpoint-row">
            <code class="mono mcp-endpoint-code">${esc(endpointUrl)}</code>
            ${this.renderCopyButton("http-endpoint", "Copy URL", endpointUrl)}
          </div>`
-      : `<div class="note">Local MCP server is stopped. Turn on the switch to accept connections from desktop AI apps.</div>`;
+      : `<div class="note">Show the endpoint URL and connect detected desktop AI apps.</div>`;
 
     const clientsSectionHtml =
-      installedClients.length > 0
+      enabled && installedClients.length > 0
         ? `
         <div class="mcp-setup-divider"></div>
-        <div class="mcp-clients-section ${enabled ? "" : "is-disabled"}" data-testid="mcp-detected-clients">
+        <div class="mcp-clients-section" data-testid="mcp-detected-clients">
           <div class="mcp-clients-header">Detected apps</div>
           ${installedClients.map((c) => this.renderClientRow(c)).join("")}
         </div>`
@@ -1253,7 +1251,7 @@ export class McpSettingsCard extends Component {
                 type="checkbox"
                 data-mcp-server-toggle
                 data-testid="mcp-server-enable-toggle"
-                aria-label="Enable local MCP server"
+                aria-label="Show MCP server setup and detected apps"
                 ${enabled ? "checked" : ""}
                 ${this.busyServerToggle ? "disabled" : ""}
               />

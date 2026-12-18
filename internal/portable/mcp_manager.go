@@ -297,9 +297,6 @@ func (m *mcpServerManager) setEnabled(enabled bool, endpoint string) MCPServerSt
 	if m.store != nil {
 		_ = m.store.PutJSON(storageKeyMCPServerConfig, saved)
 	}
-	if !enabled && m.onStop != nil {
-		m.onStop()
-	}
 	return m.snapshot(endpoint)
 }
 
@@ -999,14 +996,7 @@ func (s *Server) serveMCPHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		// Allow the separate in-app AI Assistant to call loopback `/mcp` during an active turn even if external MCP is stopped.
-		inAppTurnActive := s.aiMgr != nil && s.aiMgr.isBusy() && isLoopbackRemoteAddr(r.RemoteAddr)
-		if s.mcpMgr != nil && !s.mcpMgr.isEnabled() && !inAppTurnActive {
-			writeJSONNoStore(w, http.StatusServiceUnavailable, map[string]any{
-				"error": "Local MCP server is stopped in SlapRF Settings.",
-			})
-			return
-		}
+		// The local `/mcp` server is always available; the Settings toggle only controls visibility of detected-app setup options.
 		s.mcpSrv.ServeHTTP(w, r)
 	})
 }

@@ -2603,15 +2603,16 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       );
       expect(host.querySelector('[data-testid="mcp-client-connect-claude-code"]') !== null).toBe(true);
 
-      // Stop Local MCP server -> badge becomes Stopped and endpoint row hides
+      // Toggle off -> MCP server stays Running, but endpoint row and Detected apps section hide
       const toggle = host.querySelector<HTMLInputElement>('[data-testid="mcp-server-enable-toggle"]')!;
       toggle.checked = false;
       toggle.dispatchEvent(new Event("change", { bubbles: true }));
       await waitForDom(
-        () => host.querySelector('[data-testid="native-mcp-status-badge"]')?.textContent === "Stopped"
+        () => host.querySelector('[data-testid="mcp-detected-clients"]') === null
       );
-      expect(host.querySelector('[data-testid="native-mcp-status-badge"]')?.textContent).toBe("Stopped");
+      expect(host.querySelector('[data-testid="native-mcp-status-badge"]')?.textContent).toBe("Running · 41 tools");
       expect(host.querySelector('[data-testid="mcp-endpoint-row"]')).toBe(null);
+      expect(host.querySelector('[data-testid="mcp-detected-clients"]')).toBe(null);
 
       card.destroy();
     } finally {
