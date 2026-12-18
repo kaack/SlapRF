@@ -466,6 +466,7 @@ func (e *Engine) loadRaceByIDLocked(raceID string) bool {
 	next.Mode = curMode
 	normalizeRaceRosterLocked(&next, e.pilots)
 	e.raceState = next
+	e.healResolvedInvalidConnectionsLocked()
 	if e.raceState.Generated {
 		e.resolveActiveTournamentLocked()
 	} else {
@@ -3965,10 +3966,15 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 					}
 				}
 				r.TargetHeats = cnt
+				rebuilt := make(map[string]bool)
 				for _, c := range e.raceState.Connections {
-					if !c.Invalid && c.FromRoundID == r.ID && !domain.IsStagePortalRoundID(c.ToRoundID) {
+					if c.FromRoundID == r.ID && !rebuilt[c.ToRoundID] && !domain.IsStagePortalRoundID(c.ToRoundID) {
+						rebuilt[c.ToRoundID] = true
 						e.recomputeGraphAndRebuildLocked(r.StageIndex, c.ToRoundID)
 					}
+				}
+				if len(rebuilt) == 0 {
+					e.healResolvedInvalidConnectionsLocked()
 				}
 			}
 		}
@@ -9030,10 +9036,53 @@ func (e *Engine) deleteUnstartedHeatLocked(heatID string) error {
 	if delRoundID != "" {
 		e.markStageCustomizedLocked(delStageIdx)
 		e.cascadeBalancedRoundsFromLocked(delStageIdx, delRoundID)
+		newlyValid := e.validateConnectionsLocked()
+		rebuilt := make(map[string]bool)
+		for _, tid := range newlyValid {
+			if !rebuilt[tid] && !domain.IsStagePortalRoundID(tid) {
+				rebuilt[tid] = true
+				e.recomputeGraphAndRebuildLocked(delStageIdx, tid)
+			}
+		}
+		for _, c := range e.raceState.Connections {
+			if !c.Invalid && c.FromRoundID == delRoundID && !rebuilt[c.ToRoundID] && !domain.IsStagePortalRoundID(c.ToRoundID) {
+				rebuilt[c.ToRoundID] = true
+				e.recomputeGraphAndRebuildLocked(delStageIdx, c.ToRoundID)
+			}
+		}
+	} else {
+		e.healResolvedInvalidConnectionsLocked()
 	}
 	race.RebuildEdgesFromFeeders(&e.raceState)
 	race.SyncRoundsMetadata(&e.raceState)
 	return nil
+}
+
+// healResolvedInvalidConnectionsLocked re-evaluates any currently invalid connections on `e.raceState`
+// and rebuilds unstarted downstream target rounds when a previously invalid connection is now valid.
+func (e *Engine) healResolvedInvalidConnectionsLocked() {
+	hasInvalid := false
+	for _, c := range e.raceState.Connections {
+		if c.Invalid {
+			hasInvalid = true
+			break
+		}
+	}
+	if !hasInvalid {
+		return
+	}
+	newlyValid := e.validateConnectionsLocked()
+	rebuilt := make(map[string]bool)
+	for _, tid := range newlyValid {
+		if !rebuilt[tid] && !domain.IsStagePortalRoundID(tid) {
+			rebuilt[tid] = true
+			stageIdx := 1
+			if r := e.findRoundByIDLocked(tid); r != nil && r.StageIndex > 0 {
+				stageIdx = r.StageIndex
+			}
+			e.recomputeGraphAndRebuildLocked(stageIdx, tid)
+		}
+	}
 }
 
 func cloneEventManagerState(st domain.EventManagerState) domain.EventManagerState {

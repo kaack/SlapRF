@@ -32,6 +32,7 @@ import {
 } from "./BracketDiagram";
 import { openConfirmModal } from "./ConfirmModal";
 import {
+  formatConnWarningDismissKey,
   formatDesktopRoundDisplayTitle,
   formatInitialSeedModeLabel,
   formatLaneBadge,
@@ -42,6 +43,7 @@ import {
   getRoundAddHeatRestriction,
   getSortedMobileRounds,
   MobileConstructKind,
+  pruneResolvedConnWarnings,
 } from "./MobileRaceEditor";
 import {
   openRaceSettingsModal,
@@ -57,6 +59,7 @@ export interface DesktopRaceTableUiState {
   connectToPreviousOnAdd: boolean;
   pendingScrollRoundId: string;
   pendingScrollHeatsBottomRoundId?: string;
+  dismissedConnWarnings?: Set<string>;
 }
 
 export function createDefaultDesktopRaceTableState(): DesktopRaceTableUiState {
@@ -72,6 +75,7 @@ export function createDefaultDesktopRaceTableState(): DesktopRaceTableUiState {
     pilotsCollapsed,
     connectToPreviousOnAdd: true,
     pendingScrollRoundId: "",
+    dismissedConnWarnings: new Set<string>(),
   };
 }
 
@@ -297,6 +301,7 @@ export function renderDesktopRaceTableEditorHtml(
   setupViewToggleHtml: string,
   pilotsBodyHtml = ""
 ): string {
+  pruneResolvedConnWarnings(ui.dismissedConnWarnings, race);
   const rounds = getSortedMobileRounds(race);
   const canEditStructure =
     race.lifecycle !== "completed" && race.lifecycle !== "scrapped";
@@ -372,7 +377,8 @@ export function renderDesktopRaceTableEditorHtml(
         realConnections,
         pilotsConnsByTarget.get(round.id),
         activePilots,
-        canEditStructure
+        canEditStructure,
+        ui.dismissedConnWarnings
       )
     )
     .join("");
@@ -445,7 +451,8 @@ function renderDesktopRoundColumn(
   realConnections: RoundConnection[],
   pilotsConn: RoundConnection | undefined,
   activePilots: EventPilot[],
-  canEditStructure: boolean
+  canEditStructure: boolean,
+  dismissedWarnings?: Set<string>
 ): string {
   const roundHeats = (race.heats ?? [])
     .filter(
@@ -491,6 +498,10 @@ function renderDesktopRoundColumn(
           c.invalid && c.invalidReason
             ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
             : "";
+        const warningKey = invalidText
+          ? formatConnWarningDismissKey(race.raceId, c.id, invalidText)
+          : "";
+        const showInvalidNote = Boolean(invalidText && !dismissedWarnings?.has(warningKey));
         return `
           <div class="dte-io-item-group">
             <div class="dte-io-row ${c.invalid ? "is-invalid" : ""}">
@@ -523,8 +534,17 @@ function renderDesktopRoundColumn(
               </div>
             </div>
             ${
-              invalidText
-                ? `<div class="mre-io-invalid-note dte-io-invalid-note" role="status">${esc(invalidText)}</div>`
+              showInvalidNote
+                ? `<div class="mre-io-invalid-note dte-io-invalid-note is-dismissible" role="status" data-conn-warning-key="${esc(warningKey)}">
+                    <span class="mre-io-invalid-text">${esc(invalidText)}</span>
+                    <button
+                      type="button"
+                      class="mre-io-invalid-dismiss"
+                      data-dte-dismiss-warning="${esc(warningKey)}"
+                      title="Dismiss warning"
+                      aria-label="Dismiss warning"
+                    >${icons.close(12)}</button>
+                  </div>`
                 : ""
             }
           </div>`;
@@ -583,6 +603,17 @@ function renderDesktopRoundColumn(
           Boolean(c.seededEarly) &&
           !dstStarted;
 
+        const outInvalidText =
+          c.invalid && c.invalidReason
+            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
+            : "";
+        const outWarningKey = outInvalidText
+          ? formatConnWarningDismissKey(race.raceId, c.id, outInvalidText)
+          : "";
+        const showOutInvalidNote = Boolean(
+          outInvalidText && !dismissedWarnings?.has(outWarningKey)
+        );
+
         return `
           <div class="dte-io-item-group">
             <div class="dte-io-row ${c.invalid ? "is-invalid" : ""}">
@@ -615,8 +646,17 @@ function renderDesktopRoundColumn(
               </div>
             </div>
             ${
-              c.invalid && c.invalidReason
-                ? `<div class="mre-io-invalid-note dte-io-invalid-note" role="status">${esc(cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason)}</div>`
+              showOutInvalidNote
+                ? `<div class="mre-io-invalid-note dte-io-invalid-note is-dismissible" role="status" data-conn-warning-key="${esc(outWarningKey)}">
+                    <span class="mre-io-invalid-text">${esc(outInvalidText)}</span>
+                    <button
+                      type="button"
+                      class="mre-io-invalid-dismiss"
+                      data-dte-dismiss-warning="${esc(outWarningKey)}"
+                      title="Dismiss warning"
+                      aria-label="Dismiss warning"
+                    >${icons.close(12)}</button>
+                  </div>`
                 : ""
             }
             ${
@@ -2201,6 +2241,25 @@ export function handleDesktopRaceTableClick(
       void cb.api
         .bracketEdit({ action: "reshuffle_round", roundId: rid })
         .catch((err) => cb.onError(errText(err)));
+    }
+    return true;
+  }
+
+  const dismissWarnBtn = target.closest<HTMLButtonElement>("[data-dte-dismiss-warning]");
+  if (dismissWarnBtn) {
+    const wKey = dismissWarnBtn.dataset.dteDismissWarning || "";
+    if (wKey) {
+      if (!cb.ui.dismissedConnWarnings) {
+        cb.ui.dismissedConnWarnings = new Set<string>();
+      }
+      cb.ui.dismissedConnWarnings.add(wKey);
+      root
+        .querySelectorAll<HTMLElement>(".dte-io-invalid-note[data-conn-warning-key]")
+        .forEach((el) => {
+          if (el.dataset.connWarningKey === wKey) {
+            el.remove();
+          }
+        });
     }
     return true;
   }

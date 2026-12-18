@@ -750,10 +750,15 @@ export class RacesView extends Component {
   private showSetupViewIntro = false;
   private setupTourOverlayEl: HTMLElement | null = null;
   private prevRenderedSetupView: "" | DesktopSetupViewMode = "";
-  private readonly desktopTableUi: DesktopRaceTableUiState =
-    createDefaultDesktopRaceTableState();
-  private readonly mobileEditorUi: MobileRaceEditorUiState =
-    createDefaultMobileRaceEditorState();
+  private readonly dismissedConnWarnings = new Set<string>();
+  private readonly desktopTableUi: DesktopRaceTableUiState = {
+    ...createDefaultDesktopRaceTableState(),
+    dismissedConnWarnings: this.dismissedConnWarnings,
+  };
+  private readonly mobileEditorUi: MobileRaceEditorUiState = {
+    ...createDefaultMobileRaceEditorState(),
+    dismissedConnWarnings: this.dismissedConnWarnings,
+  };
   private lastWasMobileViewport =
     typeof window !== "undefined" ? window.innerWidth <= 860 : false;
   private attendanceExpanded = false;

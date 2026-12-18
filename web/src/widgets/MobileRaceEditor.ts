@@ -59,6 +59,7 @@ export interface MobileRaceEditorUiState {
   connectToPreviousOnAdd: boolean;
   isStripStuck: boolean;
   lastOrderedRoundIds: string[];
+  dismissedConnWarnings?: Set<string>;
 }
 
 export function createDefaultMobileRaceEditorState(): MobileRaceEditorUiState {
@@ -67,7 +68,38 @@ export function createDefaultMobileRaceEditorState(): MobileRaceEditorUiState {
     connectToPreviousOnAdd: true,
     isStripStuck: false,
     lastOrderedRoundIds: [],
+    dismissedConnWarnings: new Set<string>(),
   };
+}
+
+export function formatConnWarningDismissKey(
+  raceId: string | undefined,
+  connId: string,
+  invalidText: string
+): string {
+  return `${raceId || ""}:${connId}:${invalidText}`;
+}
+
+export function pruneResolvedConnWarnings(
+  dismissed: Set<string> | undefined,
+  race: RaceTournamentState
+): void {
+  if (!dismissed || dismissed.size === 0) return;
+  const activeKeys = new Set<string>();
+  for (const c of race.connections ?? []) {
+    if (c.invalid && c.invalidReason) {
+      const txt = cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason;
+      if (txt) {
+        activeKeys.add(formatConnWarningDismissKey(race.raceId, c.id, txt));
+      }
+    }
+  }
+  const prefix = `${race.raceId || ""}:`;
+  for (const key of Array.from(dismissed)) {
+    if (key.startsWith(prefix) && !activeKeys.has(key)) {
+      dismissed.delete(key);
+    }
+  }
 }
 
 export function resolveNextRoundIdAfterDelete(
@@ -539,6 +571,7 @@ export function renderMobileRaceEditorHtml(
   ui: MobileRaceEditorUiState,
   pilotsPageBodyHtml = ""
 ): string {
+  pruneResolvedConnWarnings(ui.dismissedConnWarnings, race);
   const rounds = getSortedMobileRounds(race);
   const canEditStructure =
     race.lifecycle !== "completed" && race.lifecycle !== "scrapped";
@@ -690,7 +723,8 @@ export function renderMobileRaceEditorHtml(
           pilotsConnsByTarget.get(round.id),
           activePilots,
           canEditStructure,
-          ui.activePageId === round.id
+          ui.activePageId === round.id,
+          ui.dismissedConnWarnings
         )
       )
       .join("");
@@ -788,7 +822,8 @@ function renderSingleRoundPage(
   pilotsConn: RoundConnection | undefined,
   activePilots: EventPilot[],
   canEditStructure: boolean,
-  isActivePage: boolean
+  isActivePage: boolean,
+  dismissedWarnings?: Set<string>
 ): string {
   const roundHeats = (race.heats ?? [])
     .filter(
@@ -834,6 +869,10 @@ function renderSingleRoundPage(
           c.invalid && c.invalidReason
             ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
             : "";
+        const warningKey = invalidText
+          ? formatConnWarningDismissKey(race.raceId, c.id, invalidText)
+          : "";
+        const showInvalidNote = Boolean(invalidText && !dismissedWarnings?.has(warningKey));
         return `
           <div class="mre-io-item-group">
             <div class="mre-io-item ${c.invalid ? "is-invalid" : ""}">
@@ -871,8 +910,17 @@ function renderSingleRoundPage(
               </div>
             </div>
             ${
-              invalidText
-                ? `<div class="mre-io-invalid-note" role="status">${esc(invalidText)}</div>`
+              showInvalidNote
+                ? `<div class="mre-io-invalid-note is-dismissible" role="status" data-conn-warning-key="${esc(warningKey)}">
+                    <span class="mre-io-invalid-text">${esc(invalidText)}</span>
+                    <button
+                      type="button"
+                      class="mre-io-invalid-dismiss"
+                      data-mre-dismiss-warning="${esc(warningKey)}"
+                      title="Dismiss warning"
+                      aria-label="Dismiss warning"
+                    >${icons.close(13)}</button>
+                  </div>`
                 : ""
             }
           </div>`;
@@ -935,6 +983,17 @@ function renderSingleRoundPage(
           Boolean(c.seededEarly) &&
           !dstStarted;
 
+        const outInvalidText =
+          c.invalid && c.invalidReason
+            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
+            : "";
+        const outWarningKey = outInvalidText
+          ? formatConnWarningDismissKey(race.raceId, c.id, outInvalidText)
+          : "";
+        const showOutInvalidNote = Boolean(
+          outInvalidText && !dismissedWarnings?.has(outWarningKey)
+        );
+
         return `
           <div class="mre-io-item-group">
             <div class="mre-io-item ${c.invalid ? "is-invalid" : ""}">
@@ -972,8 +1031,17 @@ function renderSingleRoundPage(
               </div>
             </div>
             ${
-              c.invalid && c.invalidReason
-                ? `<div class="mre-io-invalid-note" role="status">${esc(cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason)}</div>`
+              showOutInvalidNote
+                ? `<div class="mre-io-invalid-note is-dismissible" role="status" data-conn-warning-key="${esc(outWarningKey)}">
+                    <span class="mre-io-invalid-text">${esc(outInvalidText)}</span>
+                    <button
+                      type="button"
+                      class="mre-io-invalid-dismiss"
+                      data-mre-dismiss-warning="${esc(outWarningKey)}"
+                      title="Dismiss warning"
+                      aria-label="Dismiss warning"
+                    >${icons.close(13)}</button>
+                  </div>`
                 : ""
             }
             ${
@@ -4004,6 +4072,25 @@ export function handleMobileRaceEditorClick(
     const rid = reshuffleBtn.dataset.mreReshuffle || "";
     if (rid) {
       void cb.api.bracketEdit({ action: "reshuffle_round", roundId: rid }).catch(cb.onError);
+    }
+    return true;
+  }
+
+  const dismissWarnBtn = target.closest<HTMLButtonElement>("[data-mre-dismiss-warning]");
+  if (dismissWarnBtn) {
+    const wKey = dismissWarnBtn.dataset.mreDismissWarning || "";
+    if (wKey) {
+      if (!cb.ui.dismissedConnWarnings) {
+        cb.ui.dismissedConnWarnings = new Set<string>();
+      }
+      cb.ui.dismissedConnWarnings.add(wKey);
+      root
+        .querySelectorAll<HTMLElement>(".mre-io-invalid-note[data-conn-warning-key]")
+        .forEach((el) => {
+          if (el.dataset.connWarningKey === wKey) {
+            el.remove();
+          }
+        });
     }
     return true;
   }

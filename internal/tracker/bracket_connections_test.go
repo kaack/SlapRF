@@ -1129,4 +1129,130 @@ func TestWireDropAtomicSpawnAndConnectStagesAndRounds(t *testing.T) {
 	}
 }
 
+func TestDeleteHeatAutoClearsFinalsConnectionInvalidWarning(t *testing.T) {
+	e := NewEngine()
+	for i := 0; i < 8; i++ {
+		if i >= len(e.pilots) {
+			_ = e.AddPilot("", "")
+		}
+		p := e.pilots[i]
+		p.Enabled = true
+		e.UpdatePilotSlot(p)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Semi Finals Auto Clear"}); err != nil {
+		t.Fatalf("create_race failed: %v", err)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "check_in_all"}); err != nil {
+		t.Fatalf("check_in_all failed: %v", err)
+	}
+	st, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		TemplateID: "single_elimination",
+	})
+	if err != nil {
+		t.Fatalf("apply_template single_elimination failed: %v", err)
+	}
+
+	var semiRoundID, finRoundID string
+	for _, r := range st.Rounds {
+		if r.BracketLane == "finals" {
+			finRoundID = r.ID
+		} else if !domain.IsStagePortalRoundID(r.ID) {
+			semiRoundID = r.ID
+		}
+	}
+	if semiRoundID == "" || finRoundID == "" {
+		t.Fatalf("expected semi and finals rounds, got %+v", st.Rounds)
+	}
+
+	findSemiToFin := func(rs domain.RaceTournamentState) *domain.RoundConnection {
+		for i := range rs.Connections {
+			if rs.Connections[i].FromRoundID == semiRoundID && rs.Connections[i].ToRoundID == finRoundID {
+				return &rs.Connections[i]
+			}
+		}
+		return nil
+	}
+	if c := findSemiToFin(st); c == nil || c.Invalid {
+		t.Fatalf("expected valid Semi->Fin connection initially, got %+v", c)
+	}
+
+	// Add a 3rd heat to Semifinals -> Top 2/heat * 3 heats = 6 pilots > 4 finalists -> Invalid = true
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action:  "add_heat",
+		RoundID: semiRoundID,
+	})
+	if err != nil {
+		t.Fatalf("add_heat failed: %v", err)
+	}
+	var addedHeatID string
+	for _, h := range st.Heats {
+		if h.RoundID == semiRoundID {
+			addedHeatID = h.ID
+		}
+	}
+	if c := findSemiToFin(st); c == nil || !c.Invalid || c.InvalidReason == "" {
+		t.Fatalf("expected Semi->Fin connection to become invalid after adding 3rd heat, got %+v", c)
+	}
+
+	// Delete the 3rd heat -> Semi returns to 2 heats (4 advancing pilots <= 4 finalists) -> Invalid must auto-clear!
+	st, err = e.BracketEditAction(BracketEditPayload{
+		Action: "delete_heat",
+		HeatID: addedHeatID,
+	})
+	if err != nil {
+		t.Fatalf("delete_heat failed: %v", err)
+	}
+	if c := findSemiToFin(st); c == nil || c.Invalid || c.InvalidReason != "" {
+		t.Fatalf("expected Semi->Fin connection invalid warning to auto-clear on delete_heat, got %+v", c)
+	}
+
+	// Finals seats should also have their feeder slots restored from the 2 remaining Semifinals heats
+	feederCount := 0
+	for _, h := range st.Heats {
+		if h.RoundID == finRoundID {
+			for _, s := range h.Seats {
+				if s.Feeder != nil && s.Feeder.FromHeatID != "" {
+					feederCount++
+				}
+			}
+		}
+	}
+	if feederCount != 4 {
+		t.Fatalf("expected all 4 Finals feeder seats restored after auto-clear, got %d", feederCount)
+	}
+
+	// Verify persisted stale Invalid state also heals on snapshot restore
+	snap := e.ExportState()
+	mutated := false
+	for ri := range snap.EventState.Races {
+		for ci := range snap.EventState.Races[ri].Connections {
+			c := &snap.EventState.Races[ri].Connections[ci]
+			if c.FromRoundID == semiRoundID && c.ToRoundID == finRoundID {
+				c.Invalid = true
+				c.InvalidReason = "stale persisted invalid warning"
+				mutated = true
+			}
+		}
+	}
+	if snap.RaceState != nil {
+		for ci := range snap.RaceState.Connections {
+			c := &snap.RaceState.Connections[ci]
+			if c.FromRoundID == semiRoundID && c.ToRoundID == finRoundID {
+				c.Invalid = true
+				c.InvalidReason = "stale persisted invalid warning"
+			}
+		}
+	}
+	if !mutated {
+		t.Fatalf("expected to mutate connection in exported snapshot")
+	}
+	e2 := NewEngine()
+	e2.RestoreState(snap, false)
+	if c := findSemiToFin(e2.RaceSnapshot()); c == nil || c.Invalid || c.InvalidReason != "" {
+		t.Fatalf("expected stale persisted invalid warning to heal on RestoreState, got %+v", c)
+	}
+}
+
+
 

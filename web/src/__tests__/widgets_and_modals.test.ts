@@ -42,7 +42,17 @@ import {
   renderFormatMarkup,
   suggestNewStageSpawnPosition,
 } from "../widgets/FormatDiagram";
+import {
+  createDefaultDesktopRaceTableState,
+  handleDesktopRaceTableClick,
+  renderDesktopRaceTableEditorHtml,
+} from "../widgets/DesktopRaceTableEditor";
 import { openHeatLapEditorModal } from "../widgets/HeatLapEditorModal";
+import {
+  createDefaultMobileRaceEditorState,
+  handleMobileRaceEditorClick,
+  renderMobileRaceEditorHtml,
+} from "../widgets/MobileRaceEditor";
 import {
   closeActivePracticeLapEditorModal,
   openPracticeLapEditorModal,
@@ -400,6 +410,118 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     );
     expect(messages).toContain("Target seats exceeded");
     expect(messages).toContain("Stage capacity exceeded");
+  });
+
+  it("renders a top-right dismiss button on mobile and desktop table connection warnings and re-shows when a new warning occurs", () => {
+    const store = makeStore();
+    const { api } = makeMockApiClient(store);
+    const warningMsg =
+      "Finals is a single-group championship matchup (4 seats max), so adding 6 pilots from Semifinals would exceed 4 finalists.";
+    let curRace = makeRaceState({
+      raceId: "race-warn-1",
+      rounds: [
+        {
+          id: "semi",
+          stageIndex: 1,
+          title: "Semifinals",
+          bracketLane: "winners",
+          stageFormat: "single_elimination",
+          round: 1,
+          column: 1,
+          targetHeats: 3,
+          targetLaps: 3,
+          timeLimitSec: 120,
+        },
+        {
+          id: "fin",
+          stageIndex: 1,
+          title: "Finals",
+          bracketLane: "finals",
+          stageFormat: "single_elimination",
+          round: 2,
+          column: 2,
+          targetHeats: 1,
+          targetLaps: 3,
+          timeLimitSec: 120,
+        },
+      ],
+      connections: [
+        {
+          id: "c-semi-fin",
+          stageIndex: 1,
+          fromRoundId: "semi",
+          toRoundId: "fin",
+          mode: "top_per_heat",
+          count: 2,
+          invalid: true,
+          invalidReason: warningMsg,
+        },
+      ],
+    });
+
+    // 1. Mobile Setup editor
+    const mreUi = createDefaultMobileRaceEditorState();
+    const mreRoot = mountHtml(renderMobileRaceEditorHtml(curRace, mreUi));
+    expect(mreRoot.querySelectorAll(".mre-io-invalid-note.is-dismissible")).toHaveLength(2);
+    const mreDismissBtn = mreRoot.querySelector<HTMLButtonElement>("[data-mre-dismiss-warning]");
+    expect(mreDismissBtn).not.toBeNull();
+    mreDismissBtn!.click();
+    handleMobileRaceEditorClick(
+      { target: mreDismissBtn } as unknown as Event,
+      mreRoot,
+      {
+        getRace: () => curRace,
+        getAllTags: () => [],
+        api,
+        ui: mreUi,
+        onOpenTemplates: () => {},
+        onOpenPilotsTab: () => {},
+        onOpenQueueTab: () => {},
+        onOpenReviewHeat: () => {},
+        onError: () => {},
+        onUiMutated: () => {},
+      }
+    );
+    expect(mreRoot.querySelectorAll(".mre-io-invalid-note")).toHaveLength(0);
+
+    // Re-rendering with the exact same stale warning keeps it dismissed
+    mreRoot.innerHTML = renderMobileRaceEditorHtml(curRace, mreUi);
+    expect(mreRoot.querySelectorAll(".mre-io-invalid-note")).toHaveLength(0);
+
+    // Once resolved (invalid: false) and later triggered again, the warning reappears
+    const resolvedRace = {
+      ...curRace,
+      connections: curRace.connections!.map((c) => ({ ...c, invalid: false, invalidReason: "" })),
+    };
+    mreRoot.innerHTML = renderMobileRaceEditorHtml(resolvedRace, mreUi);
+    mreRoot.innerHTML = renderMobileRaceEditorHtml(curRace, mreUi);
+    expect(mreRoot.querySelectorAll(".mre-io-invalid-note.is-dismissible")).toHaveLength(2);
+
+    // 2. Desktop Setup Table editor
+    const dteUi = createDefaultDesktopRaceTableState();
+    const dteRoot = mountHtml(renderDesktopRaceTableEditorHtml(curRace, dteUi, "", ""));
+    expect(dteRoot.querySelectorAll(".dte-io-invalid-note.is-dismissible")).toHaveLength(2);
+    const dteDismissBtn = dteRoot.querySelector<HTMLButtonElement>("[data-dte-dismiss-warning]");
+    expect(dteDismissBtn).not.toBeNull();
+    handleDesktopRaceTableClick(
+      { target: dteDismissBtn } as unknown as Event,
+      dteRoot,
+      {
+        getRace: () => curRace,
+        getAllTags: () => [],
+        api,
+        ui: dteUi,
+        onOpenPilotsTab: () => {},
+        onOpenTemplates: () => {},
+        onOpenControlQueue: () => {},
+        onOpenReviewHeat: () => {},
+        onError: () => {},
+        onUiMutated: () => {},
+      }
+    );
+    expect(dteRoot.querySelectorAll(".dte-io-invalid-note")).toHaveLength(0);
+    dteRoot.innerHTML = renderDesktopRaceTableEditorHtml(curRace, dteUi, "", "");
+    expect(dteRoot.querySelectorAll(".dte-io-invalid-note")).toHaveLength(0);
   });
 
   it("renders TimingRulesEditor without session filter counters or override sub-notes and saves global + per-gate overrides", async () => {

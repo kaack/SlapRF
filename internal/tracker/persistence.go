@@ -668,6 +668,7 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 		if len(e.eventState.Races) == 0 {
 			e.raceState = newEmptyNoRaceState(e.raceState.Mode)
 		} else {
+			e.healResolvedInvalidConnectionsLocked()
 			e.syncActiveRaceToEventLocked()
 		}
 	} else {
