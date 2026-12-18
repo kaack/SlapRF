@@ -104,6 +104,8 @@ export interface TimingRulesEditorOptions {
   benchmarkMode?: boolean;
   /** Optional external header slot to render the All timers / Primary / Reference pills directly inside a collapsible title bar. */
   scopeHost?: HTMLElement;
+  /** Hide the bottom Restore defaults footer strip (used inside Benchmark Signals collapsible Timer settings). */
+  hideFooter?: boolean;
 }
 
 export class TimingRulesEditor extends Component {
@@ -112,6 +114,7 @@ export class TimingRulesEditor extends Component {
   private readonly isReadOnlyFn: () => boolean;
   private readonly benchmarkMode: boolean;
   private readonly scopeHost?: HTMLElement;
+  private readonly hideFooter: boolean;
   private readonly bodyEl: HTMLElement;
   private readonly mobileDrawerEl: HTMLElement;
   /** null = track-wide rules; otherwise the gate being edited. */
@@ -135,6 +138,7 @@ export class TimingRulesEditor extends Component {
     this.isReadOnlyFn = opts.readOnly ?? (() => false);
     this.benchmarkMode = Boolean(opts.benchmarkMode);
     this.scopeHost = opts.scopeHost;
+    this.hideFooter = Boolean(opts.hideFooter);
     if (this.scopeHost) {
       this.listen(this.scopeHost, "click", (e) => {
         const bmScopeEl = (e.target as HTMLElement).closest<HTMLElement>("[data-bm-scope]");
@@ -985,7 +989,7 @@ export class TimingRulesEditor extends Component {
           ${sensRow}
           ${rows}
           ${beepRow}
-          <div class="rules-foot">${foot}</div>
+          ${this.hideFooter ? "" : `<div class="rules-foot">${foot}</div>`}
         </fieldset>
       </form>`;
     if (nextBodyHtml !== this.lastBodyHtml) {

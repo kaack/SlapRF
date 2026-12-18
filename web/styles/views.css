@@ -34042,6 +34042,17 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   box-shadow: none;
 }
 
+.stat-row.is-bm-stat-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.bm-action-strip-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .bm-kpi-bar {
   display: flex;
   align-items: center;

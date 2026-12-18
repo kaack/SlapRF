@@ -13,6 +13,7 @@ import {
   isNode255Mode,
   TimingHardwareMode,
 } from "../../types/models";
+import { renderStatTiles } from "../../widgets/markup";
 import { PilotRssiChart } from "../../widgets/PilotRssiChart";
 import { TimingRulesEditor } from "../../widgets/TimingRulesEditor";
 
@@ -114,8 +115,8 @@ export class PracticeBenchmarkTab extends Component {
 
     this.el.innerHTML = `
       <div class="bm-tab-shell">
-        <div data-slot="bm-banner"></div>
-        <div class="card card-flush bm-kpi-card" data-slot="bm-kpi-strip"></div>
+        <div class="stat-row is-bm-stat-row" data-slot="bm-kpi-strip"></div>
+        <div class="practice-action-strip bm-action-strip" data-slot="bm-action-strip" role="region" aria-label="Benchmark actions"></div>
 
         <div class="bm-charts-stack">
           <div class="card card-flush bm-chart-card is-primary">
@@ -215,6 +216,7 @@ export class PracticeBenchmarkTab extends Component {
     this.rulesEditor = new TimingRulesEditor(rulesHost, this.workspaceStore, this.api, {
       benchmarkMode: true,
       scopeHost: this.slot("bm-rules-scopes"),
+      hideFooter: true,
     });
   }
 
@@ -331,66 +333,58 @@ export class PracticeBenchmarkTab extends Component {
     if (headerSig !== this.lastHeaderSig) {
       this.lastHeaderSig = headerSig;
 
-      const bannerEl = this.slot("bm-banner");
-      if (!snap.primaryOnline || !snap.referenceOnline) {
-        const missing =
-          !snap.primaryOnline && !snap.referenceOnline
-            ? "Timer A (Primary) and Timer B (Reference) are offline."
+      this.slot("bm-kpi-strip").innerHTML = renderStatTiles([
+        {
+          label: "Matched passes",
+          value: String(stats.matchedPasses),
+          sub: `Only A: ${stats.onlyAPasses} · Only B: ${stats.onlyBPasses}`,
+          subTone: stats.onlyAPasses > 0 || stats.onlyBPasses > 0 ? "bad" : undefined,
+        },
+        {
+          label: "Mean Lap Δ (A − B)",
+          value: stats.matchedLaps > 0 ? fmtSignedMs(stats.meanLapDeltaMs) : "—",
+          sub: `${stats.matchedLaps} paired ${stats.matchedLaps === 1 ? "lap" : "laps"}`,
+        },
+        {
+          label: "Lap jitter (σ)",
+          value: stats.matchedLaps > 0 ? `±${stats.stdLapDeltaMs.toFixed(1)} ms` : "—",
+          sub: "1σ across paired laps",
+        },
+        {
+          label: "Max |Lap Δ|",
+          value: stats.matchedLaps > 0 ? `${stats.maxAbsLapDeltaMs.toFixed(1)} ms` : "—",
+          sub: "Peak lap divergence",
+        },
+        {
+          label: "Mean trigger offset",
+          value: stats.matchedPasses > 0 ? fmtSignedMs(stats.meanTriggerDeltaMs) : "—",
+          sub: "Gate crest (tA − tB)",
+        },
+      ]);
+
+      const focusSlot = this.rootStore.liveFocus;
+      const focusPilot = focusSlot !== null ? this.workspaceStore.pilot(focusSlot) : undefined;
+      const scopeSummary = focusPilot ? focusPilot.callsign : "All pilots";
+      const statusSummary =
+        snap.primaryOnline && snap.referenceOnline
+          ? `${primLabel} vs. ${refLabel} · Both online`
+          : !snap.primaryOnline && !snap.referenceOnline
+            ? `${primLabel} & ${refLabel} offline`
             : !snap.primaryOnline
-              ? `Timer A (${primLabel}) is offline.`
-              : `Timer B (${refLabel}) is offline.`;
-        bannerEl.innerHTML = `
-          <div class="card bm-offline-notice">
-            <div class="bm-offline-text">
-              <strong>Waiting for both timers on Gate 1</strong>
-              <span class="note">${esc(missing)}</span>
-            </div>
-            <button type="button" class="btn btn-sm" data-bm-action="open-network">Configure links</button>
-          </div>`;
-      } else {
-        bannerEl.innerHTML = "";
-      }
+              ? `${primLabel} offline · ${refLabel} online`
+              : `${primLabel} online · ${refLabel} offline`;
 
-      this.slot("bm-kpi-strip").innerHTML = `
-        <div class="bm-kpi-bar">
-          <div class="bm-kpi-grid">
-            <div class="bm-kpi-cell">
-              <div class="bm-kpi-label">Matched passes</div>
-              <div class="bm-kpi-val mono">${stats.matchedPasses}</div>
-              <div class="bm-kpi-sub ${stats.onlyAPasses > 0 || stats.onlyBPasses > 0 ? "is-warn" : ""}">
-                Only A: ${stats.onlyAPasses} · Only B: ${stats.onlyBPasses}
-              </div>
-            </div>
-            <div class="bm-kpi-cell">
-              <div class="bm-kpi-label">Mean Lap Δ (A − B)</div>
-              <div class="bm-kpi-val mono">${stats.matchedLaps > 0 ? fmtSignedMs(stats.meanLapDeltaMs) : "—"}</div>
-              <div class="bm-kpi-sub">${stats.matchedLaps} paired ${stats.matchedLaps === 1 ? "lap" : "laps"}</div>
-            </div>
-            <div class="bm-kpi-cell">
-              <div class="bm-kpi-label">Lap jitter (σ)</div>
-              <div class="bm-kpi-val mono">${stats.matchedLaps > 0 ? `±${stats.stdLapDeltaMs.toFixed(1)} ms` : "—"}</div>
-              <div class="bm-kpi-sub">1σ across paired laps</div>
-            </div>
-            <div class="bm-kpi-cell">
-              <div class="bm-kpi-label">Max |Lap Δ|</div>
-              <div class="bm-kpi-val mono">${stats.matchedLaps > 0 ? `${stats.maxAbsLapDeltaMs.toFixed(1)} ms` : "—"}</div>
-              <div class="bm-kpi-sub">Peak lap divergence</div>
-            </div>
-            <div class="bm-kpi-cell">
-              <div class="bm-kpi-label">Mean trigger offset</div>
-              <div class="bm-kpi-val mono">${stats.matchedPasses > 0 ? fmtSignedMs(stats.meanTriggerDeltaMs) : "—"}</div>
-              <div class="bm-kpi-sub">Gate crest (tA − tB)</div>
-            </div>
-          </div>
-
-          <div class="bm-toolbar-actions">
-            <button type="button" class="btn btn-sm" data-bm-action="reset" ${
-              snap.pairs.length === 0 ? "disabled" : ""
-            }>Reset stats</button>
-            <button type="button" class="btn btn-sm" data-bm-action="export-csv" ${
-              snap.pairs.length === 0 ? "disabled" : ""
-            }>Export CSV</button>
-          </div>
+      this.slot("bm-action-strip").innerHTML = `
+        <div class="practice-strip-info">
+          <span class="practice-strip-meta"><strong>${esc(scopeSummary)}</strong> · ${esc(statusSummary)}</span>
+        </div>
+        <div class="bm-action-strip-btns">
+          <button type="button" class="btn btn-sm" data-bm-action="reset" ${
+            snap.pairs.length === 0 ? "disabled" : ""
+          }>${icons.reset(14)}<span>Reset stats</span></button>
+          <button type="button" class="btn btn-sm" data-bm-action="export-csv" ${
+            snap.pairs.length === 0 ? "disabled" : ""
+          }>${icons.download(14)}<span>Export CSV</span></button>
         </div>`;
 
       this.slot("bm-head-a").innerHTML = `
