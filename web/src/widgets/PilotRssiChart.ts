@@ -3610,6 +3610,14 @@ export class PilotRssiChart extends Component {
     return this.gateMetaById.get(gateId)?.color ?? gateColor(this.store, gateId);
   }
 
+  /** Uses timer color only when 2+ timers are overlaid on the chart; otherwise uses pilot color. */
+  private traceColorOf(gateId: number, pilotColor?: string): string {
+    if (this.shownGates.length > 1) {
+      return adaptColorForTheme(this.colorOf(gateId));
+    }
+    return adaptColorForTheme(pilotColor || this.colorOf(gateId));
+  }
+
   private labelOfGate(gateId: number): string {
     if (gateId <= 0) return "All timers";
     this.syncGateMetaCache();
@@ -4133,6 +4141,7 @@ export class PilotRssiChart extends Component {
     }
 
     const slot = this.activePilotSlot;
+    const singlePilotColor = this.shownGates.length > 1 ? undefined : this.store.pilot(slot)?.color;
     const hasLiveOverrides =
       this.crossingDrag !== null || this.pendingCrossings.size > 0 || this.pendingDeletedCrossings.size > 0;
     if (crossings.length > 0 && !hasLiveOverrides) {
@@ -4191,6 +4200,7 @@ export class PilotRssiChart extends Component {
         detail: !counted && invDetail
           ? invDetail
           : `${detailPrefix} · peak ${c.peakRssiDbm.toFixed(0)}${this.unitSuffix}`,
+        color: singlePilotColor,
         slotIndex: c.slotIndex,
       });
     }
@@ -4319,9 +4329,7 @@ export class PilotRssiChart extends Component {
             this.displayRssiScratch
           );
           this.displayRssiScratch = values;
-          ctx.strokeStyle = this.isMultiPilotMode
-            ? adaptColorForTheme(entry.pilot.color || this.colorOf(gate.gateId))
-            : this.colorOf(gate.gateId);
+          ctx.strokeStyle = this.traceColorOf(gate.gateId, entry.pilot.color);
           ctx.setLineDash([]);
           ctx.beginPath();
           let lastY = padT;
@@ -4451,7 +4459,10 @@ export class PilotRssiChart extends Component {
 
     if (this.crossingDrag && this.crossingDrag.origTsUs >= start && this.crossingDrag.origTsUs <= end) {
       const origX = xOf(this.crossingDrag.origTsUs);
-      const origColor = adaptColorForTheme(this.colorOf(this.crossingDrag.gateId));
+      const origColor = this.traceColorOf(
+        this.crossingDrag.gateId,
+        !this.isMultiPilotMode ? activePilots[0]?.color : undefined
+      );
       ctx.save();
       ctx.strokeStyle = withAlpha(origColor, 0.28);
       ctx.lineWidth = 1;
@@ -4802,7 +4813,10 @@ export class PilotRssiChart extends Component {
     if (placePreview) {
       const px = Math.max(padL, Math.min(padL + plotW, this.hoverX!));
       const py = placePreview.traceY;
-      const pColor = adaptColorForTheme(this.colorOf(placePreview.gateId));
+      const pColor = this.traceColorOf(
+        placePreview.gateId,
+        !this.isMultiPilotMode ? activePilots[0]?.color : undefined
+      );
       const gLbl = this.labelOfGate(placePreview.gateId);
       const pLbl =
         placePreview.dbm !== undefined

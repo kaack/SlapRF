@@ -1,9 +1,11 @@
 import { computeDisplayRssiSlice } from "../core/rssi_smoothing";
-import { enterThresholdAt } from "../state/selectors";
+import { adaptColorForTheme } from "../core/theme";
+import { enterThresholdAt, gateColor } from "../state/selectors";
 import { BENCHMARK_REF_TIMER_ID, DEFAULT_BENCHMARK_SNAPSHOT, DEFAULT_BENCHMARK_STATS, TimerTelemetryFrame } from "../types/models";
 import { NetworkView } from "../views/NetworkView";
 import { PracticeView } from "../views/PracticeView";
 import { PracticeBenchmarkTab } from "../views/live/PracticeBenchmarkTab";
+import { PilotRssiChart } from "../widgets/PilotRssiChart";
 import { ScopedTrackWorkspace } from "../widgets/ScopedTrackWorkspace";
 import { TimerBenchmarkSettingsCard } from "../widgets/TimerBenchmarkSettingsCard";
 import { describe, expect, flushMicrotasks, it, makeMockApiClient, makeStore, mountHtml } from "./harness";
@@ -349,6 +351,41 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
       }
     } finally {
       pv.destroy();
+    }
+  });
+
+  it("colors RSSI traces by pilot color whenever 1 timer is shown and by timer color only when 2+ timers are overlaid", async () => {
+    const store = makeStore({ timingHardwareMode: "slaprf" });
+    // Default makeStore has 2+ gates (H1 + T1..); test multi-timer overlay vs 1-timer focus & 1-timer track.
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div class="card" id="color-chart"></div>`);
+    const chart = new PilotRssiChart(root.querySelector("#color-chart")!, store, api) as unknown as {
+      traceColorOf: (gateId: number, pilotColor?: string) => string;
+      setMultiPilotSlots: (slots: number[] | null, isAll?: boolean) => void;
+      destroy: () => void;
+    };
+    try {
+      const p2Color = store.pilot(2)!.color;
+      const g1Color = gateColor(store, 1);
+      const g2Color = gateColor(store, 2);
+
+      // Multi-gate "All timers" (2+ timers overlaid): uses timer color for both All pilots and Single pilot.
+      chart.setMultiPilotSlots([1, 2], true);
+      expect(chart.traceColorOf(1, p2Color)).toBe(adaptColorForTheme(g1Color));
+      expect(chart.traceColorOf(2, p2Color)).toBe(adaptColorForTheme(g2Color));
+      chart.setMultiPilotSlots(null, false);
+      store.selectPilot(2);
+      expect(chart.traceColorOf(1, p2Color)).toBe(adaptColorForTheme(g1Color));
+      expect(chart.traceColorOf(2, p2Color)).toBe(adaptColorForTheme(g2Color));
+
+      // Focused single timer on a multi-gate track: uses pilot color for both Single pilot and All pilots.
+      root.querySelector<HTMLButtonElement>('button.channel[data-focus="1"]')!.click();
+      await settle();
+      expect(chart.traceColorOf(1, p2Color)).toBe(adaptColorForTheme(p2Color));
+      chart.setMultiPilotSlots([1, 2], true);
+      expect(chart.traceColorOf(1, p2Color)).toBe(adaptColorForTheme(p2Color));
+    } finally {
+      chart.destroy();
     }
   });
 });
