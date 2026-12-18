@@ -825,11 +825,13 @@ type benchmarkRefSub struct {
 func (s *benchmarkRefSub) OnTelemetryFrame(f domain.TimerTelemetryFrame) {
 	s.bc.mu.Lock()
 	enabled := s.bc.cfg.Enabled
+	refMode := s.bc.cfg.ReferenceMode
 	s.bc.mu.Unlock()
 	if !enabled {
 		return
 	}
 	f.TimerID = BenchmarkReferenceTelemetryTimerID
+	s.bc.primary.RecordBenchmarkReferenceTraceFrame(f, refMode)
 	s.bc.primary.DispatchRawTelemetryFrame(f)
 }
 func (s *benchmarkRefSub) OnGateCrossing(ev domain.GateCrossingEvent) {

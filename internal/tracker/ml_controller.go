@@ -343,6 +343,26 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 	return tracestore.ToTelemetryFramesWithResolver(samples, resolvePos), nil
 }
 
+func stripBenchmarkRefSamples(samples []tracestore.Sample) []tracestore.Sample {
+	hasRef := false
+	for i := range samples {
+		if samples[i].GateID == BenchmarkReferenceTelemetryTimerID {
+			hasRef = true
+			break
+		}
+	}
+	if !hasRef {
+		return samples
+	}
+	out := make([]tracestore.Sample, 0, len(samples))
+	for _, s := range samples {
+		if s.GateID != BenchmarkReferenceTelemetryTimerID {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 	type gsKey struct {
 		gateID uint8
@@ -351,6 +371,10 @@ func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 	dets := make(map[gsKey]*dsp.ChannelDetector, 16)
 	for i := range samples {
 		s := &samples[i]
+		if s.GateID == BenchmarkReferenceTelemetryTimerID {
+			// Reference timer frames are already filtered/smoothed by refEngine (and may use LapRF 300..3500 or Node 0..255 scales).
+			continue
+		}
 		n := len(s.SlotIndices)
 		if len(s.RSSIDbm) < n {
 			n = len(s.RSSIDbm)
@@ -1142,6 +1166,141 @@ func (e *Engine) recordPracticeTraceAndPackLoopLocked(
 	return false, false
 }
 
+// RecordBenchmarkReferenceTraceFrame appends a Reference timer (`GateID = BenchmarkReferenceTelemetryTimerID`)
+// sample into the active Practice session's `.rfbin` trace so Reference waveforms persist across
+// browser refreshes and stopped sessions alongside Primary waveforms.
+func (e *Engine) RecordBenchmarkReferenceTraceFrame(
+	frame domain.TimerTelemetryFrame,
+	refMode domain.TimingHardwareMode,
+) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.isLiveRaceHeatActiveLocked() || e.practiceState.ActiveSessionID == "" {
+		return
+	}
+	sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID)
+	if sess == nil || !sess.Active || sess.Paused || !e.raceArmed {
+		return
+	}
+	ts := e.ensureTraceStoreLocked()
+
+	var slots []uint8
+	var pilots []tracestore.PilotDescriptor
+	var rssis []float32
+	isLapRF := domain.IsLapRFMode(refMode)
+	isNode255 := domain.IsRotorHazardMode(refMode) || domain.IsFPVGateMode(refMode)
+	floor := frame.NoiseFloorDbm
+	if !isLapRF && !isNode255 && (floor > -65.0 || floor < -115.0) {
+		floor = -91.0
+	}
+	activeSignal := false
+
+	checkActive := func(r float32) {
+		if isLapRF {
+			if r >= 700 {
+				activeSignal = true
+			}
+		} else if isNode255 {
+			if r >= 45 {
+				activeSignal = true
+			}
+		} else if r > -120.0 && r-floor >= 5.0 {
+			activeSignal = true
+		}
+	}
+
+	for _, sp := range sess.Pilots {
+		if sp.SlotIndex < 1 || sp.SlotIndex > 255 || sp.Channel == 0 {
+			continue
+		}
+		pos := e.pilotPosLocked(sp.SlotIndex)
+		if pos < 0 || pos >= len(frame.RSSI) {
+			continue
+		}
+		r := frame.RSSI[pos]
+		band := sp.Band
+		if band == 0 {
+			band = domain.BandRaceband
+		}
+		freq := sp.FrequencyMHz
+		if freq == 0 {
+			freq = domain.FrequencyForBandChannel(band, sp.Channel)
+		}
+		callsign := strings.TrimSpace(sp.Callsign)
+		if callsign == "" && pos < len(e.pilots) {
+			callsign = strings.TrimSpace(e.pilots[pos].Callsign)
+		}
+		slots = append(slots, uint8(sp.SlotIndex))
+		pilots = append(pilots, tracestore.PilotDescriptor{
+			SlotIndex:    uint8(sp.SlotIndex),
+			Band:         band,
+			Channel:      sp.Channel,
+			FrequencyMHz: freq,
+			Callsign:     callsign,
+		})
+		rssis = append(rssis, r)
+		checkActive(r)
+	}
+	if len(slots) == 0 {
+		for i := 0; i < len(e.pilots) && i < domain.MaxPilotPoolSize; i++ {
+			p := e.pilots[i]
+			if p.Enabled && p.Channel > 0 && p.SlotIndex >= 1 && p.SlotIndex <= 255 {
+				r := frame.RSSI[i]
+				band := p.Band
+				if band == 0 {
+					band = domain.BandRaceband
+				}
+				freq := p.FrequencyMHz
+				if freq == 0 {
+					freq = domain.FrequencyForBandChannel(band, p.Channel)
+				}
+				slots = append(slots, uint8(p.SlotIndex))
+				pilots = append(pilots, tracestore.PilotDescriptor{
+					SlotIndex:    uint8(p.SlotIndex),
+					Band:         band,
+					Channel:      p.Channel,
+					FrequencyMHz: freq,
+					Callsign:     strings.TrimSpace(p.Callsign),
+				})
+				rssis = append(rssis, r)
+				checkActive(r)
+			}
+		}
+	}
+	if len(slots) == 0 {
+		return
+	}
+	if activeSignal {
+		e.activeTraceLastPeakUs = frame.TimestampUs
+	}
+	isDeepIdle := !activeSignal &&
+		(e.activeTraceLastPeakUs == 0 ||
+			(frame.TimestampUs > e.activeTraceLastPeakUs && frame.TimestampUs-e.activeTraceLastPeakUs > 8_000_000))
+	shouldWrite := true
+	if isDeepIdle {
+		prevWrite := e.activeTraceIdleGateUs[BenchmarkReferenceTelemetryTimerID]
+		if prevWrite > 0 && frame.TimestampUs >= prevWrite && frame.TimestampUs-prevWrite < 500_000 {
+			shouldWrite = false
+		} else {
+			e.activeTraceIdleGateUs[BenchmarkReferenceTelemetryTimerID] = frame.TimestampUs
+		}
+	} else {
+		e.activeTraceIdleGateUs[BenchmarkReferenceTelemetryTimerID] = frame.TimestampUs
+	}
+	if shouldWrite {
+		ts.Append(sess.SessionID, tracestore.Sample{
+			GateID:        BenchmarkReferenceTelemetryTimerID,
+			SeqNum:        frame.SeqNum,
+			TimestampUs:   frame.TimestampUs,
+			NoiseFloorDbm: floor,
+			SlotIndices:   slots,
+			Pilots:        pilots,
+			RSSIDbm:       rssis,
+		})
+		sess.TraceSampleCount++
+	}
+}
+
 func ensureTagPresent(tags []string, tag string) []string {
 	for _, t := range tags {
 		if strings.EqualFold(t, tag) {
@@ -1622,6 +1781,7 @@ func (e *Engine) LabelPracticeSession(ctx context.Context, sessionID string, req
 	defer lblCancel()
 
 	samples, err := ts.ReadSession(sessSnap.SessionID)
+	samples = stripBenchmarkRefSamples(samples)
 	if err != nil || len(samples) < 16 {
 		return MLSessionLabelResponse{MLStatus: e.MLStatus()}, errors.New("no recorded RSSI waveform (.rfbin) available for this practice session")
 	}
@@ -2301,7 +2461,7 @@ func (e *Engine) runMLTrainingWorker(
 			if hasManual {
 				continue
 			}
-			if samples, rErr := ts.ReadSession(s.SessionID); rErr == nil && len(samples) >= 25 {
+			if samples, rErr := ts.ReadSession(s.SessionID); rErr == nil && len(stripBenchmarkRefSamples(samples)) >= 25 {
 				toLabelIdx = append(toLabelIdx, idx)
 			}
 		}
@@ -2324,6 +2484,7 @@ func (e *Engine) runMLTrainingWorker(
 			e.notifyMLUpdated(progSt, progSubs)
 
 			samples, rErr := ts.ReadSession(s.SessionID)
+			samples = stripBenchmarkRefSamples(samples)
 			if rErr != nil || len(samples) < 25 {
 				continue
 			}
@@ -2415,6 +2576,7 @@ func (e *Engine) runMLTrainingWorker(
 			continue
 		}
 		samples, err := ts.ReadSession(s.SessionID)
+		samples = stripBenchmarkRefSamples(samples)
 		if err != nil || len(samples) < 25 {
 			continue
 		}
@@ -2444,6 +2606,7 @@ func (e *Engine) runMLTrainingWorker(
 				continue
 			}
 			samples, err := ts.ReadSession(s.SessionID)
+			samples = stripBenchmarkRefSamples(samples)
 			if err != nil || len(samples) < 25 {
 				continue
 			}

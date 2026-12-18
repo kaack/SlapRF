@@ -725,6 +725,12 @@ export class AppStore {
     for (const f of sess.filtered ?? []) {
       if (f.timestampUs > mx) mx = f.timestampUs;
     }
+    if (sess.active && this._benchmark.enabled) {
+      for (const p of this._benchmark.pairs) {
+        if ((p.primaryTimeUs ?? 0) > mx) mx = p.primaryTimeUs!;
+        if ((p.referenceTimeUs ?? 0) > mx) mx = p.referenceTimeUs!;
+      }
+    }
     return mx;
   }
 
@@ -737,6 +743,12 @@ export class AppStore {
     for (const l of sess.laps ?? []) {
       const startUs = Math.max(1, Math.round(l.completedAtUs - l.lapTimeSec * 1_000_000));
       if (startUs > 0 && (mn === 0 || startUs < mn)) mn = startUs;
+    }
+    if (sess.active && this._benchmark.enabled) {
+      for (const p of this._benchmark.pairs) {
+        const ts = p.primaryTimeUs || p.referenceTimeUs || 0;
+        if (ts > 0 && (mn === 0 || ts < mn)) mn = ts;
+      }
     }
     return mn;
   }
@@ -2023,8 +2035,14 @@ export class AppStore {
         (this._benchmark.referencePilots.length > 0 ? this._benchmark.referencePilots : this.pilots).find(
           (p) => p.slotIndex === slotIndex
         ),
-      historyFor: (_gateId: number) =>
-        this.historyFor(this._benchmark.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID),
+      historyFor: (_gateId: number) => {
+        const refTimerId = this._benchmark.referenceTelemetryTimerId || BENCHMARK_REF_TIMER_ID;
+        const sess = this.selectedPracticeSession;
+        if (sess) {
+          return this.sessionTraceHistoryFor(sess.sessionId, refTimerId, Boolean(sess.active));
+        }
+        return this.historyFor(refTimerId);
+      },
       crossings: () => {
         if (this._benchmark.pairs !== lastPairsRef) {
           lastPairsRef = this._benchmark.pairs;
@@ -2057,8 +2075,26 @@ export class AppStore {
       filtered: () => [],
       laps: () => [],
       breaks: () => [],
-      latestTimestampUs: () => this.latestTimestampUs,
-      smoothLatestTimestampUs: () => this.smoothLatestTimestampUs,
+      latestTimestampUs: () => {
+        const sess = this.selectedPracticeSession;
+        if (sess && (!sess.active || this.latestTimestampUs === 0)) {
+          const cached = this.sessionTraces.get(sess.sessionId);
+          if (cached && cached.maxTsUs > 0) {
+            return cached.maxTsUs;
+          }
+        }
+        return this.latestTimestampUs;
+      },
+      smoothLatestTimestampUs: () => {
+        const sess = this.selectedPracticeSession;
+        if (sess && (!sess.active || this.smoothLatestTimestampUs === 0)) {
+          const cached = this.sessionTraces.get(sess.sessionId);
+          if (cached && cached.maxTsUs > 0) {
+            return cached.maxTsUs;
+          }
+        }
+        return this.smoothLatestTimestampUs;
+      },
     });
   }
 
