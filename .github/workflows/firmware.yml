@@ -550,17 +550,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: internal-p4-nano-c5-usb
-          path: /tmp/p4nano-c5
+          path: firmware/_p4nano_c5_artifacts
 
       - uses: actions/download-artifact@v4
         with:
           name: internal-p4-nano-c5-ble
-          path: /tmp/p4nano-c5
+          path: firmware/_p4nano_c5_artifacts
 
       - uses: actions/download-artifact@v4
         with:
           name: internal-p4-nano-c5-wifi
-          path: /tmp/p4nano-c5
+          path: firmware/_p4nano_c5_artifacts
 
       - name: Build P4 SDIO provisioner (ota_0)
         uses: espressif/esp-idf-ci-action@v1
@@ -588,7 +588,7 @@ jobs:
                 0xF000 build/ota_data_initial.bin \
                 0x20000 build/slaprf_p4nano_p4_host.bin \
                 0x220000 ../slaprf_waveshare_p4_nano_wifi6_db_p4_prov/build/slaprf_p4nano_p4_prov.bin \
-                0x420000 "/tmp/p4nano-c5/slaprf_p4nano_c5_${v}.bin"
+                0x420000 "../_p4nano_c5_artifacts/slaprf_p4nano_c5_${v}.bin"
               grep -qa SLAPRF02 "$out" || { echo "SLAPRF02 missing from $out"; exit 1; }
               ls -lh "$out"
             done
