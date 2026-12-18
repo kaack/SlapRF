@@ -240,11 +240,62 @@ export function renderSetupRaceSubRibbonHtml(
     </section>`;
 }
 
+function renderDesktopPilotsColumn(
+  ui: DesktopRaceTableUiState,
+  activePilots: EventPilot[],
+  pilotsBodyHtml: string
+): string {
+  const railDotsHtml = activePilots
+    .map(
+      (p) =>
+        `<span class="dot dte-pilot-rail-dot" style="--c:${adaptColorForTheme(p.color)}" title="${esc(p.callsign)}"></span>`
+    )
+    .join("");
+
+  return `
+    <section
+      class="card dte-col is-pilots-col ${ui.pilotsCollapsed ? "is-collapsed" : ""}"
+      data-dte-pilots-col
+      aria-label="${ui.pilotsCollapsed ? "Pilots Roster (collapsed)" : "Pilots Roster"}"
+    >
+      <button
+        type="button"
+        class="dte-pilots-rail-btn"
+        data-dte-toggle-pilots
+        title="Expand Pilots Roster (${activePilots.length} racing)"
+        aria-label="Expand Pilots Roster (${activePilots.length} racing)"
+      >
+        <span class="dte-pilots-rail-head">${icons.pilot(15)}</span>
+        <span class="dte-pilots-rail-dots">${railDotsHtml}</span>
+      </button>
+      <div class="dte-pilots-expanded-pane">
+        <header class="dte-col-head dte-pilots-head">
+          <div class="dte-col-title-wrap">
+            ${icons.pilot(14)}
+            <strong>Pilots Roster</strong>
+            <span class="badge mono bkt-pilots-count-pill">${activePilots.length} racing</span>
+          </div>
+          <div class="dte-round-head-btns">
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs dte-icon-btn"
+              data-dte-toggle-pilots
+              title="Collapse Pilots Roster column"
+              aria-label="Collapse Pilots Roster column"
+            >${icons.chevronLeft(14)}</button>
+          </div>
+        </header>
+        ${pilotsBodyHtml}
+      </div>
+    </section>`;
+}
+
 export function renderDesktopRaceTableEditorHtml(
   race: RaceTournamentState,
   ui: DesktopRaceTableUiState,
   topbarHtml: string,
-  setupViewToggleHtml: string
+  setupViewToggleHtml: string,
+  pilotsBodyHtml = ""
 ): string {
   const rounds = getSortedMobileRounds(race);
   const canEditStructure =
@@ -253,14 +304,18 @@ export function renderDesktopRaceTableEditorHtml(
   const activePilots = roster.filter((p) => p.checkedIn && p.attendance === "active");
 
   const raceSummaryHtml = renderSetupRaceSubRibbonHtml(race, setupViewToggleHtml, false);
+  const pilotsColHtml = pilotsBodyHtml
+    ? renderDesktopPilotsColumn(ui, activePilots, pilotsBodyHtml)
+    : "";
 
   if (rounds.length === 0) {
     return `
       <div class="races-page is-setup-table-page" data-rc-page="configure" data-dte-root>
         ${topbarHtml}
         ${raceSummaryHtml}
-        <div class="dte-board-wrap">
+        <div class="dte-board-wrap" data-dte-board-wrap>
           <div class="dte-board-scroll" data-dte-scroll data-preserve-scroll="dte-board">
+            ${pilotsColHtml}
             <section class="card dte-empty-card" aria-label="Build Race Schedule">
               <div class="dte-empty-head">
                 <span class="dte-empty-ico">${icons.panels(22)}</span>
@@ -365,6 +420,7 @@ export function renderDesktopRaceTableEditorHtml(
           hidden
         >${icons.chevronLeft(24)}</button>
         <div class="dte-board-scroll" data-dte-scroll data-preserve-scroll="dte-board">
+          ${pilotsColHtml}
           ${roundColsHtml}
           ${addRoundColHtml}
         </div>
@@ -481,7 +537,7 @@ function renderDesktopRoundColumn(
       (Boolean(pilotsConn) || round.seedSource === "all_active_pilots");
     inRowsHtml = `
       <div class="dte-io-row is-root-seed">
-        <button type="button" class="dte-io-mini-btn dte-io-lead-jump" data-dte-jump-round="__pilots__" title="Open Pilots tab" aria-label="Open Pilots tab">${icons.chevronLeft(13)}</button>
+        <button type="button" class="dte-io-mini-btn dte-io-lead-jump" data-dte-jump-round="__pilots__" title="Scroll to Pilots Roster" aria-label="Scroll to Pilots Roster">${icons.chevronLeft(13)}</button>
         <button
           type="button"
           class="dte-io-main-btn"
@@ -498,7 +554,7 @@ function renderDesktopRoundColumn(
               ? `<button type="button" class="btn btn-ghost btn-xs dte-reshuffle-btn" data-dte-reshuffle="${esc(round.id)}" title="Re-draw random heats">Reshuffle</button>`
               : ""
           }
-          <button type="button" class="dte-io-mini-btn" data-dte-jump-round="__pilots__" title="Open Pilots tab" aria-label="Open Pilots tab">${icons.chevronLeft(13)}</button>
+          <button type="button" class="dte-io-mini-btn" data-dte-jump-round="__pilots__" title="Scroll to Pilots Roster" aria-label="Scroll to Pilots Roster">${icons.chevronLeft(13)}</button>
         </div>
       </div>`;
   }
@@ -2046,6 +2102,17 @@ export function handleDesktopRaceTableClick(
   if (jumpBtn) {
     const rid = jumpBtn.dataset.dteJumpRound || "";
     if (rid === "__pilots__") {
+      const pilotsCol = root.querySelector<HTMLElement>("[data-dte-pilots-col]");
+      if (pilotsCol) {
+        if (cb.ui.pilotsCollapsed) {
+          cb.ui.pilotsCollapsed = false;
+          persistDesktopTablePilotsCollapsed(false);
+          pilotsCol.classList.remove("is-collapsed");
+          pilotsCol.setAttribute("aria-label", "Pilots Roster");
+        }
+        scrollRoundColIntoView(root, "__pilots__", true);
+        return true;
+      }
       cb.onOpenPilotsTab();
       return true;
     }

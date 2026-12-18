@@ -1,4 +1,5 @@
 import { Component } from "../core/component";
+import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { fitScheduleLineups, scanTableScrollIndicators } from "../core/table_scroll";
@@ -5111,10 +5112,13 @@ export class RacesView extends Component {
     const race = this.currentRace;
     const trimmed = this.pilotsSearchQuery.trim();
     const exactMatch = this.findExistingPilotCallsign(trimmed, race);
+    const inTablePilotsCol =
+      this.activeTab === "edit" && !this.isMobileViewport() && this.desktopSetupView === "table";
 
     const resultsEl = this.el.querySelector<HTMLElement>("[data-rc-pilots-results]");
     if (resultsEl) {
-      resultsEl.innerHTML = this.renderPilotsPanelResults(race, this.activeTab);
+      resultsEl.innerHTML = this.renderPilotsPanelResults(race, this.activeTab, inTablePilotsCol);
+      scanCustomSelects(resultsEl);
     }
     const btn = this.el.querySelector<HTMLButtonElement>('[data-race-act="submit-panel-walkup"]');
     if (btn) {
@@ -9352,7 +9356,11 @@ export class RacesView extends Component {
     };
   }
 
-  private renderPilotsPanelResults(race: RaceTournamentState, mode: WorkspaceTab): string {
+  private renderPilotsPanelResults(
+    race: RaceTournamentState,
+    mode: WorkspaceTab,
+    includePrefChannel = false
+  ): string {
     const {
       roster,
       stageHasHeats,
@@ -9448,8 +9456,9 @@ export class RacesView extends Component {
       const prefChannel = hasExplicitPref
         ? pilot.preferredChannel ?? 0
         : gp?.channel ?? 0;
+      const showPrefCh = mode === "pilots" || includePrefChannel;
       const prefChHtml =
-        mode === "pilots"
+        showPrefCh
           ? `<div class="rc-pilot-row-mid">
               <select
                 class="input mono practice-pop-ch-select rc-pilot-pref-ch-select"
@@ -9471,7 +9480,7 @@ export class RacesView extends Component {
 
       return `
         <div
-          class="rc-pilot-row ${mode === "pilots" ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
+          class="rc-pilot-row ${showPrefCh ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
           ${canDrag ? `draggable="true" data-drag-pilot="${pilot.slotIndex}" title="Drag ${esc(pilot.callsign)} onto any unstarted heat seat"` : ""}
         >
           <div class="rc-pilot-row-main">
@@ -12281,8 +12290,8 @@ export class RacesView extends Component {
             </button>
           </div>
         </div>
-        <div class="rc-pilots-results" data-rc-pilots-results>
-          ${this.renderPilotsPanelResults(race, "edit")}
+        <div class="rc-pilots-results" data-rc-pilots-results data-preserve-scroll="dte-pilots-results">
+          ${this.renderPilotsPanelResults(race, "edit", true)}
         </div>
       </div>`;
   }
@@ -12293,7 +12302,8 @@ export class RacesView extends Component {
       race,
       this.desktopTableUi,
       this.renderRaceWorkspaceTopBar(race, "edit", "", "dte-page-topbar"),
-      this.renderDesktopSetupViewToggle()
+      this.renderDesktopSetupViewToggle(),
+      this.renderDesktopPilotsColumnBody(race)
     );
     return awaitingWizard
       ? `<div class="is-awaiting-setup-wizard">${inner}</div>`

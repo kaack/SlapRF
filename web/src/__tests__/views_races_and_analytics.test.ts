@@ -3792,9 +3792,19 @@ describe("PracticeView — AI Training, Pack Loop & Fast Pack Triage", () => {
       expect(oqNode!.textContent).toContain("OQ-H1");
       expect(oqNode!.textContent).toContain("OQ-H2");
 
-      // Switching to Table view also displays both generated Open Qualifier heats
+      // Switching to Table view displays the dedicated Pilots Roster leading column + generated Open Qualifier heats
       root.querySelector<HTMLButtonElement>('[data-setup-view="table"]')?.click();
       await flushMicrotasks();
+      const pilotsCol = root.querySelector<HTMLElement>("[data-dte-pilots-col]");
+      expect(pilotsCol).not.toBeNull();
+      expect(pilotsCol!.textContent).toContain("Pilots Roster");
+      expect(pilotsCol!.querySelector('[data-race-field="pilots-search"]')).not.toBeNull();
+      expect(pilotsCol!.querySelectorAll("[data-race-pilot-pref-channel]").length).toBeGreaterThan(0);
+      pilotsCol!.querySelector<HTMLButtonElement>(".dte-pilots-head [data-dte-toggle-pilots]")!.click();
+      expect(pilotsCol!.classList.contains("is-collapsed")).toBe(true);
+      pilotsCol!.querySelector<HTMLButtonElement>(".dte-pilots-rail-btn[data-dte-toggle-pilots]")!.click();
+      expect(pilotsCol!.classList.contains("is-collapsed")).toBe(false);
+
       const oqCol = root.querySelector<HTMLElement>('[data-dte-round-col="stage1-open-qual"]');
       expect(oqCol).not.toBeNull();
       expect(oqCol!.querySelectorAll(".dte-heat-card").length).toBe(2);

@@ -30188,6 +30188,23 @@ html[data-theme="light"] .dte-col-head {
   padding: 5px 6px;
   gap: 6px;
 }
+.dte-pilots-body .rc-pilot-row.has-pref-ch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dte-pilots-body .rc-pilot-row-mid {
+  flex-shrink: 0;
+}
+.dte-pilots-body .rc-pilot-row-mid .custom-select-wrap {
+  min-width: 64px;
+}
+.dte-pilots-body .rc-pilot-row-mid .custom-select-trigger {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+}
 .dte-pilots-body .rc-pilot-row-main {
   min-width: 0;
   flex: 1 1 0;

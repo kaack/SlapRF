@@ -1618,7 +1618,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 	time.Sleep(180 * time.Millisecond)
 	h.MilestoneScreenshot("desktop-setup-table-view-four-columns")
 
-	// 3. Verify Pilots column is omitted from Table view (dedicated Pilots tab owns roster) AND 4 round columns fit side-by-side on 1720px screen!
+	// 3. Verify dedicated Pilots Roster column leads Table view AND 4 columns (Pilots Roster + 3 round columns) fit side-by-side on 1720px screen!
 	colsCheck, err := h.Page.Evaluate(`() => {
 		const scroller = document.querySelector("[data-dte-scroll]");
 		const pilotsCol = document.querySelector("[data-dte-pilots-col]");
@@ -1626,7 +1626,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		const ribbon = document.querySelector(".races-page-topbar");
 		const tabs = document.querySelector(".rc-topleft-scroll-wrap");
 		const cols = scroller ? Array.from(scroller.querySelectorAll(".dte-col")) : [];
-		if (!scroller || pilotsCol !== null || !summary || !ribbon || !tabs || cols.length < 6) return { ok: false };
+		if (!scroller || !pilotsCol || !summary || !ribbon || !tabs || cols.length < 7) return { ok: false };
 		const sRect = scroller.getBoundingClientRect();
 		const sumRect = summary.getBoundingClientRect();
 		const ribRect = ribbon.getBoundingClientRect();
@@ -1638,7 +1638,8 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		const canScrollRight = scroller.scrollWidth > scroller.clientWidth + 80;
 		return {
 			ok:
-				cols[0].hasAttribute("data-dte-round-col") &&
+				cols[0] === pilotsCol &&
+				cols[1].hasAttribute("data-dte-round-col") &&
 				fullyVisible === 4 &&
 				canScrollRight &&
 				Math.abs(sumRect.top - ribRect.bottom - 16) <= 1.5 &&
@@ -1657,7 +1658,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		t.Fatalf("evaluate Desktop Table view columns: %v", err)
 	}
 	if cMap, _ := colsCheck.(map[string]interface{}); cMap["ok"] != true {
-		t.Fatalf("expected 4 round columns visible side-by-side (zero Pilots column) and Race Summary below tabs: %+v", cMap)
+		t.Fatalf("expected 4 columns visible side-by-side (Pilots Roster + 3 rounds) and Race Summary below tabs: %+v", cMap)
 	}
 
 	// 3b. Verify Race Summary right-hand actions: prominent icon-only sliders button (no "Race Settings" text) + garbage delete race button next to it!
@@ -1712,10 +1713,14 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 	}
 	h.MustBeHidden(raceSettingsModal, "Race Settings modal dismissed")
 
-	// 4. Verify Round 1 IN "<" chevron jumps to the dedicated Desktop Pilots tab (centered 640px card),
-	// then return to Setup Table view and verify board visual details!
+	// 4. Verify Round 1 IN "<" chevron scrolls/highlights the in-place Pilots Roster column in Table view,
+	// and verify the dedicated Desktop Pilots tab (centered 640px card), then return to Setup Table view!
 	if err := h.Page.Locator(`button.dte-io-lead-jump[data-dte-jump-round="__pilots__"]`).First().Click(); err != nil {
-		t.Fatalf("click Round 1 IN jump to Pilots tab: %v", err)
+		t.Fatalf("click Round 1 IN jump to Pilots Roster column: %v", err)
+	}
+	h.MustBeVisible(h.Page.Locator(`[data-dte-pilots-col]`).First(), "Setup Table Pilots Roster column")
+	if err := h.Page.Locator(`button[data-race-tab="pilots"]`).First().Click(); err != nil {
+		t.Fatalf("switch to dedicated Desktop Pilots tab: %v", err)
 	}
 	pilotsCard := h.Page.Locator(`.races-page.is-pilots-page .is-pilots-panel`).First()
 	h.MustBeVisible(pilotsCard, "Dedicated Desktop Pilots card")
