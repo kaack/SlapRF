@@ -536,11 +536,6 @@ func NewServer(cfg Config) *Server {
 	s.refRhMgr = newRHManager(refEngine, nil, cfg.USBOpenPort, s.logf, nil)
 	s.fpvgateMgr = newFPVGateManager(realEngine, store, cfg.USBOpenPort, s.logf, markDirty)
 	s.refFpvgateMgr = newFPVGateManager(refEngine, nil, cfg.USBOpenPort, s.logf, nil)
-	refEngine.Subscribe(&rhEngineSub{onSync: func() {
-		s.refLaprfMgr.SyncAll()
-		s.refRhMgr.SyncAll()
-		s.refFpvgateMgr.SyncAll()
-	}})
 	apiSrv.RealBenchmark().SetOnUpdate(func(snap tracker.BenchmarkSnapshot) {
 		if !sim.IsRunning() && s.stream != nil {
 			s.stream.broadcastEnvelope("benchmark", snap)

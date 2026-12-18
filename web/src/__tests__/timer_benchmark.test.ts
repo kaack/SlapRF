@@ -281,9 +281,11 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(rulesCollapse!.querySelector('[data-bm-scope="primary"]')!.classList.contains("is-focus")).toBe(true);
         expect(rulesHost!.querySelector<HTMLInputElement>("[data-tune-sensitivity]")!.value).toBe("21");
 
-        // Dynamic SlapRF RSSI graph smoothing slider (0% Raw .. 100% Max) updates live without mutating server rules.
+        // Dynamic SlapRF RSSI graph smoothing slider defaults to 50% Medium and updates live without mutating server rules.
         const smoothSlider = rulesHost!.querySelector<HTMLInputElement>("[data-tune-smoothing]");
         expect(Boolean(smoothSlider)).toBe(true);
+        expect(smoothSlider!.value).toBe("50");
+        expect(rulesHost!.querySelector("[data-tune-smooth-readout]")?.textContent).toBe("50% · Medium");
         smoothSlider!.value = "0";
         smoothSlider!.dispatchEvent(new Event("input", { bubbles: true }));
         smoothSlider!.dispatchEvent(new Event("change", { bubbles: true }));
@@ -305,7 +307,8 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
 
         rulesHost!.querySelector<HTMLButtonElement>('[data-tune-act="reset-smoothing"]')!.click();
         await settle();
-        expect(store.rssiSmoothingPct).toBe(100);
+        expect(store.rssiSmoothingPct).toBe(50);
+        expect(rulesHost!.querySelector("[data-tune-smooth-readout]")?.textContent).toBe("50% · Medium");
 
         // Regression: per-pilot Reference threshold updates (e.g. Pilot 2 = 1249 while Pilot 1 = 1052) must not snap back to Pilot 1.
         const updatedRefPilots = store.pilots.map((p) =>
@@ -324,6 +327,8 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         const refView = store.forBenchmarkReference();
         expect(enterThresholdAt(refView, 1, 1).dbm).toBe(1052);
         expect(enterThresholdAt(refView, 1, 2).dbm).toBe(1249);
+        expect(refView.laps.length).toBe(1);
+        expect(refView.laps[0].lapNumber).toBe(1);
 
         const lapRow = tabRoot.querySelector<HTMLElement>('tr[data-bm-pair-id="2"]')!;
         expect(Boolean(lapRow)).toBe(true);

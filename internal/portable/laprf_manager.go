@@ -40,44 +40,61 @@ type SavedLapRFTarget struct {
 
 // LapRFDiagSnapshot matches `LapRFClientDiagSnapshot` in `web/src/services/laprf_hardware_link.ts`.
 type LapRFDiagSnapshot struct {
-	TimerID     uint8                         `json:"timerId"`
-	Label       string                        `json:"label"`
-	Transport   string                        `json:"transport"` // "ethernet" | "usb"
-	Endpoint    string                        `json:"endpoint"`
-	Connected   bool                          `json:"connected"`
-	VoltageMv   uint16                        `json:"voltageMv"`
-	GateArmed   bool                          `json:"gateArmed"`
-	RTCSynced   bool                          `json:"rtcSynced"`
-	RTCOffsetMs float64                       `json:"rtcOffsetMs"`
-	FramesRx       uint64                        `json:"framesRx"`
-	PassingsRx     uint64                        `json:"passingsRx"`
-	SlotRSSI       [domain.MaxPilotSlots]float32 `json:"slotRssi"`
-	SlotFreqsMHz   [domain.MaxPilotSlots]uint16  `json:"slotFreqsMhz,omitempty"`
-	SlotThresholds [domain.MaxPilotSlots]float32 `json:"slotThresholds,omitempty"`
-	LastError      string                        `json:"lastError,omitempty"`
-	ScanLive       bool                          `json:"scanLive,omitempty"`
-	LastScan       *domain.RHScanPass            `json:"lastScan,omitempty"`
+	TimerID              uint8                         `json:"timerId"`
+	Label                string                        `json:"label"`
+	Transport            string                        `json:"transport"` // "ethernet" | "usb"
+	Endpoint             string                        `json:"endpoint"`
+	Connected            bool                          `json:"connected"`
+	VoltageMv            uint16                        `json:"voltageMv"`
+	GateArmed            bool                          `json:"gateArmed"`
+	GateState            uint8                         `json:"gateState"`
+	RTCSynced            bool                          `json:"rtcSynced"`
+	RTCOffsetMs          float64                       `json:"rtcOffsetMs"`
+	FramesRx             uint64                        `json:"framesRx"`
+	PassingsRx           uint64                        `json:"passingsRx"`
+	DetectionCount       uint32                        `json:"detectionCount"`
+	DecodeErrors         uint64                        `json:"decodeErrors,omitempty"`
+	SlotRSSI             [domain.MaxPilotSlots]float32 `json:"slotRssi"`
+	SlotBaseFloors       [domain.MaxPilotSlots]float32 `json:"slotBaseFloors,omitempty"`
+	SlotFreqsMHz         [domain.MaxPilotSlots]uint16  `json:"slotFreqsMhz,omitempty"`
+	SlotThresholds       [domain.MaxPilotSlots]float32 `json:"slotThresholds,omitempty"`
+	DeviceSlotFreqsMHz   [domain.MaxPilotSlots]uint16  `json:"deviceSlotFreqsMhz,omitempty"`
+	DeviceSlotThresholds [domain.MaxPilotSlots]float32 `json:"deviceSlotThresholds,omitempty"`
+	LastError            string                        `json:"lastError,omitempty"`
+	ScanLive             bool                          `json:"scanLive,omitempty"`
+	LastScan             *domain.RHScanPass            `json:"lastScan,omitempty"`
 }
 
 type laprfManagedSession struct {
-	target        SavedLapRFTarget
-	endpoint      string
-	client        *laprf.Client
-	cancel        context.CancelFunc
-	mu            sync.Mutex
-	scanRunMu     sync.Mutex
-	connected     bool
-	lastErr       string
-	scanActive    bool
-	scanLive      bool
-	scanCancel    context.CancelFunc
-	scanSeq       uint64
-	lastScan      *domain.RHScanPass
-	slotFloorBias   [domain.MaxPilotSlots]float32
-	hasFloorBias    bool
-	appliedScanBins [domain.MaxPilotSlots]uint16
-	hasAppliedBins  bool
-	statusCh        chan [domain.MaxPilotSlots]float32
+	target              SavedLapRFTarget
+	endpoint            string
+	client              *laprf.Client
+	cancel              context.CancelFunc
+	mu                  sync.Mutex
+	syncMu              sync.Mutex
+	scanRunMu           sync.Mutex
+	connected           bool
+	lastErr             string
+	scanActive          bool
+	scanLive            bool
+	scanCancel          context.CancelFunc
+	scanSeq             uint64
+	lastScan            *domain.RHScanPass
+	slotFloorBias       [domain.MaxPilotSlots]float32
+	hasFloorBias        bool
+	appliedScanBins     [domain.MaxPilotSlots]uint16
+	hasAppliedBins      bool
+	slotBaseFloor       [domain.MaxPilotSlots]float32
+	hasSlotFloor        [domain.MaxPilotSlots]bool
+	recentMaxRSSI       [domain.MaxPilotSlots]float32
+	floorCalibratedSync bool
+	syncPending         bool
+	hasSyncedHW         bool
+	lastChartSpecs      [domain.MaxPilotSlots]tracker.LapRFSlotHardwareSpec
+	lastSyncedSlots     [domain.MaxPilotSlots]laprf.SlotRFConfig
+	lastSyncedMinLapMs  uint32
+	lastSyncedPeriodMs  uint16
+	statusCh            chan [domain.MaxPilotSlots]float32
 }
 
 func defaultLapRFLabel(label string, timerID uint8) string {
@@ -317,26 +334,77 @@ func (m *laprfManager) persistTargetsForMode(isUSB bool) {
 	}
 }
 
+func translateLapRFChartThresholdToHardware(chartThr float32, slotFloor float32, hasFloor bool) float32 {
+	if chartThr <= 0 {
+		chartThr = domain.DefaultLapRFThreshold
+	}
+	// Physical LapRF 8-Way STATUS_RSSI (0x22 in 0xDA0A) includes each RX5808/RTC6715 module's DC
+	// base level (~740..980 ADC counts), whereas RF_THRESHOLD (0x23 in 0xDA02) is evaluated by the
+	// STM32 detector as peak height ABOVE that receiver's base level. When the user positions the
+	// threshold line on the raw STATUS_RSSI chart above the tracked receiver baseline, subtract the
+	// slot's quiet baseline so hardware 0xDA09 triggers at the exact green line drawn on the chart.
+	if hasFloor && slotFloor > 450 && chartThr > slotFloor+120 {
+		delta := float32(math.Round(float64(chartThr - slotFloor)))
+		if delta < 150 {
+			delta = 150
+		} else if delta > 3000 {
+			delta = 3000
+		}
+		return delta
+	}
+	return chartThr
+}
+
+func (m *laprfManager) scheduleSync(sess *laprfManagedSession) {
+	sess.mu.Lock()
+	if sess.syncPending {
+		sess.mu.Unlock()
+		return
+	}
+	sess.syncPending = true
+	sess.mu.Unlock()
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		sess.mu.Lock()
+		sess.syncPending = false
+		sess.mu.Unlock()
+		m.syncOne(sess)
+	}()
+}
+
 func (m *laprfManager) syncOne(sess *laprfManagedSession) {
+	sess.syncMu.Lock()
+	defer sess.syncMu.Unlock()
+
 	sess.mu.Lock()
 	isConn := sess.connected
 	scanning := sess.scanActive
 	if !scanning {
 		sess.hasAppliedBins = false
 	}
+	floors := sess.slotBaseFloor
+	hasFloors := sess.hasSlotFloor
+	hasSynced := sess.hasSyncedHW
+	lastChart := sess.lastChartSpecs
+	lastSlots := sess.lastSyncedSlots
+	lastMinLap := sess.lastSyncedMinLapMs
+	lastPeriod := sess.lastSyncedPeriodMs
 	sess.mu.Unlock()
 	if !isConn || scanning {
 		return
 	}
+
 	specs := m.eng().ActiveLapRFSlotSpecs(sess.target.TimerID)
 	var slots [domain.MaxPilotSlots]laprf.SlotRFConfig
 	for i := 0; i < domain.MaxPilotSlots; i++ {
+		hwThr := translateLapRFChartThresholdToHardware(specs[i].Threshold, floors[i], hasFloors[i])
 		slots[i] = laprf.SlotRFConfig{
 			Enabled:      specs[i].Enabled,
 			Band:         specs[i].Band,
 			Channel:      specs[i].Channel,
 			FrequencyMHz: specs[i].FrequencyMHz,
-			Threshold:    specs[i].Threshold,
+			Threshold:    hwThr,
 			Gain:         specs[i].Gain,
 		}
 	}
@@ -345,15 +413,51 @@ func (m *laprfManager) syncOne(sess *laprfManagedSession) {
 	if minLapMs < 1000 {
 		minLapMs = 1000
 	}
-	sess.client.SyncRFSetup(slots)
-	time.Sleep(15 * time.Millisecond)
 	statusPeriodMs := uint16(20) // 50 Hz live RSSI over Ethernet
 	if sess.isUSB() {
 		statusPeriodMs = 50 // 20 Hz over 115200-baud USB serial
 	}
-	sess.client.SyncSettings(minLapMs, statusPeriodMs)
-	time.Sleep(15 * time.Millisecond)
+
+	chartChanged := specs != lastChart
+	slotsChanged := !hasSynced || chartChanged
+	if !slotsChanged {
+		for i := 0; i < domain.MaxPilotSlots; i++ {
+			if slots[i].Enabled != lastSlots[i].Enabled ||
+				slots[i].FrequencyMHz != lastSlots[i].FrequencyMHz ||
+				slots[i].Gain != lastSlots[i].Gain ||
+				math.Abs(float64(slots[i].Threshold-lastSlots[i].Threshold)) >= 20 {
+				slotsChanged = true
+				break
+			}
+		}
+	}
+	settingsChanged := !hasSynced || minLapMs != lastMinLap || statusPeriodMs != lastPeriod
+	if !slotsChanged && !settingsChanged {
+		return
+	}
+
+	if slotsChanged {
+		sess.client.SyncRFSetup(slots)
+		time.Sleep(25 * time.Millisecond)
+	}
+	if settingsChanged {
+		sess.client.SyncSettings(minLapMs, statusPeriodMs)
+		time.Sleep(25 * time.Millisecond)
+	}
+	// Allow the 8 RTC6715 PLLs & analog RSSI filters to settle before arming STATE_CTRL (0xDA04),
+	// matching FPVTrackside's 200 ms settle delay in StartDetection.
+	time.Sleep(180 * time.Millisecond)
 	sess.client.SetArmed(true)
+	time.Sleep(25 * time.Millisecond)
+	sess.client.RequestRFSetup()
+
+	sess.mu.Lock()
+	sess.hasSyncedHW = true
+	sess.lastChartSpecs = specs
+	sess.lastSyncedSlots = slots
+	sess.lastSyncedMinLapMs = minLapMs
+	sess.lastSyncedPeriodMs = statusPeriodMs
+	sess.mu.Unlock()
 }
 
 func (m *laprfManager) SyncAll() {
@@ -364,7 +468,7 @@ func (m *laprfManager) SyncAll() {
 	}
 	m.mu.RUnlock()
 	for _, s := range list {
-		m.syncOne(s)
+		m.scheduleSync(s)
 	}
 }
 
@@ -455,9 +559,50 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 	}
 	sess.client = laprf.NewClient(laprf.ClientHooks{
 		NowUs: m.eng().NowUs,
+		Logf:  m.logf,
 		OnStatus: func(ev laprf.ClientStatusEvent) {
+			needFloorResync := false
 			sess.mu.Lock()
 			scanning := sess.scanActive
+			if !scanning {
+				anyPhysicalFloor := false
+				for i := 0; i < domain.MaxPilotSlots; i++ {
+					val := ev.SlotRSSI[i]
+					if val < 150 {
+						continue
+					}
+					floor := sess.slotBaseFloor[i]
+					if !sess.hasSlotFloor[i] {
+						initFloor := val
+						if initFloor > 1100 {
+							initFloor = 920
+						}
+						sess.slotBaseFloor[i] = initFloor
+						sess.hasSlotFloor[i] = true
+						sess.recentMaxRSSI[i] = val
+						floor = initFloor
+					} else {
+						if val < floor {
+							floor += 0.25 * (val - floor)
+						} else if val < floor+60 && floor < 1080 {
+							floor += 0.005 * (val - floor)
+						}
+						sess.slotBaseFloor[i] = floor
+						if val >= sess.recentMaxRSSI[i] {
+							sess.recentMaxRSSI[i] = val
+						} else {
+							sess.recentMaxRSSI[i] = floor + (sess.recentMaxRSSI[i]-floor)*0.96
+						}
+					}
+					if floor > 450 {
+						anyPhysicalFloor = true
+					}
+				}
+				if anyPhysicalFloor && !sess.floorCalibratedSync {
+					sess.floorCalibratedSync = true
+					needFloorResync = true
+				}
+			}
 			sess.mu.Unlock()
 			if scanning {
 				select {
@@ -474,20 +619,42 @@ func (m *laprfManager) Connect(req SavedLapRFTarget) (LapRFDiagSnapshot, error) 
 				}
 				return
 			}
+			if needFloorResync {
+				m.scheduleSync(sess)
+			}
 			m.eng().IngestExternalLapRFStatus(assignedID, label, ev.VoltageMv, ev.SlotRSSI)
 		},
 		OnPassing: func(ev laprf.ClientPassingEvent) {
 			sess.mu.Lock()
 			scanning := sess.scanActive
+			var slotFloor float32
+			var hasFloor bool
+			var recentMax float32
+			if ev.SlotIndex >= 1 && ev.SlotIndex <= domain.MaxPilotSlots {
+				slotFloor = sess.slotBaseFloor[ev.SlotIndex-1]
+				hasFloor = sess.hasSlotFloor[ev.SlotIndex-1]
+				recentMax = sess.recentMaxRSSI[ev.SlotIndex-1]
+			}
 			sess.mu.Unlock()
 			if scanning {
 				return
+			}
+			chartPeak := ev.PeakHeight
+			if hasFloor && slotFloor > 450 && ev.PeakHeight > 0 {
+				withFloor := ev.PeakHeight + slotFloor
+				if recentMax > slotFloor+100 {
+					if math.Abs(float64(withFloor-recentMax)) < math.Abs(float64(ev.PeakHeight-recentMax)) {
+						chartPeak = withFloor
+					}
+				} else if ev.PeakHeight < slotFloor+200 {
+					chartPeak = withFloor
+				}
 			}
 			m.eng().InjectExternalLapRFCrossing(
 				assignedID,
 				ev.SlotIndex,
 				ev.HostTimeUs,
-				ev.PeakHeight,
+				chartPeak,
 				ev.PassingNumber,
 			)
 		},
@@ -595,13 +762,15 @@ func (m *laprfManager) runTCPConnOnce(ctx context.Context, sess *laprfManagedSes
 	sess.mu.Lock()
 	sess.connected = true
 	sess.lastErr = ""
+	sess.hasSyncedHW = false
+	sess.floorCalibratedSync = false
 	sess.mu.Unlock()
 	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 	m.logf("[LapRF 8-Way] Connected to %s (%s)", sess.endpoint, sess.target.Label)
 	reportFirst(nil)
 
 	sess.client.RequestTimeSync()
-	m.syncOne(sess)
+	go m.syncOne(sess)
 
 	connCtx, cancelConn := context.WithCancel(ctx)
 	defer cancelConn()
@@ -660,13 +829,15 @@ func (m *laprfManager) runUSBConnOnce(ctx context.Context, sess *laprfManagedSes
 	sess.mu.Lock()
 	sess.connected = true
 	sess.lastErr = ""
+	sess.hasSyncedHW = false
+	sess.floorCalibratedSync = false
 	sess.mu.Unlock()
 	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
 	m.logf("[LapRF 8-Way USB] Connected to %s (%s)", sess.target.PortName, sess.target.Label)
 	reportFirst(nil)
 
 	sess.client.RequestTimeSync()
-	m.syncOne(sess)
+	go m.syncOne(sess)
 
 	connCtx, cancelConn := context.WithCancel(ctx)
 	defer cancelConn()
@@ -735,19 +906,27 @@ func (m *laprfManager) Disconnect(timerID uint8) {
 
 func (m *laprfManager) snapshotOne(sess *laprfManagedSession) LapRFDiagSnapshot {
 	st, frx, prx := sess.client.Snapshot()
+	devSlots, hasDevSlots, decErrs := sess.client.DeviceSlotsSnapshot()
 	specs := m.eng().ActiveLapRFSlotSpecs(sess.target.TimerID)
 	var freqs [domain.MaxPilotSlots]uint16
 	var thresholds [domain.MaxPilotSlots]float32
+	var devFreqs [domain.MaxPilotSlots]uint16
+	var devThresholds [domain.MaxPilotSlots]float32
 	for i := 0; i < domain.MaxPilotSlots; i++ {
 		if specs[i].Enabled {
 			freqs[i] = specs[i].FrequencyMHz
 			thresholds[i] = specs[i].Threshold
+		}
+		if hasDevSlots && devSlots[i].Enabled {
+			devFreqs[i] = devSlots[i].FrequencyMHz
+			devThresholds[i] = devSlots[i].Threshold
 		}
 	}
 	sess.mu.Lock()
 	conn := sess.connected
 	lastErr := sess.lastErr
 	scanLive := sess.scanLive
+	baseFloors := sess.slotBaseFloor
 	var scanCopy *domain.RHScanPass
 	if sess.lastScan != nil {
 		vals := make([]float32, len(sess.lastScan.Values))
@@ -758,23 +937,29 @@ func (m *laprfManager) snapshotOne(sess *laprfManagedSession) LapRFDiagSnapshot 
 	}
 	sess.mu.Unlock()
 	return LapRFDiagSnapshot{
-		TimerID:        sess.target.TimerID,
-		Label:          defaultLapRFLabel(sess.target.Label, sess.target.TimerID),
-		Transport:      sess.target.Transport,
-		Endpoint:       sess.endpoint,
-		Connected:      conn,
-		VoltageMv:      st.VoltageMv,
-		GateArmed:      st.GateArmed,
-		RTCSynced:      st.RTCSynced,
-		RTCOffsetMs:    math.Round(float64(st.RTCOffsetUs)/100.0) / 10.0,
-		FramesRx:       frx,
-		PassingsRx:     prx,
-		SlotRSSI:       st.SlotRSSI,
-		SlotFreqsMHz:   freqs,
-		SlotThresholds: thresholds,
-		LastError:      lastErr,
-		ScanLive:       scanLive,
-		LastScan:       scanCopy,
+		TimerID:              sess.target.TimerID,
+		Label:                defaultLapRFLabel(sess.target.Label, sess.target.TimerID),
+		Transport:            sess.target.Transport,
+		Endpoint:             sess.endpoint,
+		Connected:            conn,
+		VoltageMv:            st.VoltageMv,
+		GateArmed:            st.GateArmed,
+		GateState:            st.GateState,
+		RTCSynced:            st.RTCSynced,
+		RTCOffsetMs:          math.Round(float64(st.RTCOffsetUs)/100.0) / 10.0,
+		FramesRx:             frx,
+		PassingsRx:           prx,
+		DetectionCount:       st.DetectionCount,
+		DecodeErrors:         decErrs,
+		SlotRSSI:             st.SlotRSSI,
+		SlotBaseFloors:       baseFloors,
+		SlotFreqsMHz:         freqs,
+		SlotThresholds:       thresholds,
+		DeviceSlotFreqsMHz:   devFreqs,
+		DeviceSlotThresholds: devThresholds,
+		LastError:            lastErr,
+		ScanLive:             scanLive,
+		LastScan:             scanCopy,
 	}
 }
 
@@ -1064,6 +1249,7 @@ func (m *laprfManager) RunScanOnce(ctx context.Context, timerID uint8, startMHz,
 	defer func() {
 		sess.mu.Lock()
 		sess.scanActive = false
+		sess.hasSyncedHW = false
 		sess.mu.Unlock()
 		if sweepErr == nil {
 			m.syncOne(sess)
@@ -1094,6 +1280,7 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 			}
 			s.scanLive = false
 			s.scanActive = false
+			s.hasSyncedHW = false
 			s.mu.Unlock()
 			if wasActive {
 				m.syncOne(s)
@@ -1124,6 +1311,7 @@ func (m *laprfManager) SetScanLive(timerID uint8, active bool, startMHz, stopMHz
 			sess.scanActive = false
 			sess.scanLive = false
 			sess.hasAppliedBins = false
+			sess.hasSyncedHW = false
 			sess.mu.Unlock()
 			if !stalled {
 				m.syncOne(sess)

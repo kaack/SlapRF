@@ -99,16 +99,29 @@ func quantizeRssiQ20(dbm float32) int16 {
 	if math.IsNaN(float64(dbm)) || math.IsInf(float64(dbm), 0) {
 		return -2540 // -127.0 dBm
 	}
+	if dbm > 1500.0 {
+		// High-range LapRF 8-Way ADC codes (1500.25 .. 8691.75) pack into otherwise-impossible
+		// negative int16 codes (<= -4000, i.e. < -200 dBm) at 0.25-unit resolution while keeping
+		// 100% backward compatibility with all existing SLRFTR01 .rfbin files.
+		hi := -4000.0 - math.Round((float64(dbm)-1500.0)*4.0)
+		if hi < -32767 {
+			hi = -32767
+		}
+		return int16(hi)
+	}
 	v := math.Round(float64(dbm) * 20.0)
-	if v < -32000 {
-		v = -32000
-	} else if v > 32000 {
-		v = 32000
+	if v < -3999 {
+		v = -3999
+	} else if v > 30000 {
+		v = 30000
 	}
 	return int16(v)
 }
 
 func dequantizeRssiQ20(q int16) float32 {
+	if q <= -4000 {
+		return 1500.0 + float32(-4000-int32(q))*0.25
+	}
 	return float32(q) / 20.0
 }
 

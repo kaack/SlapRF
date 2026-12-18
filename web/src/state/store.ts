@@ -598,11 +598,11 @@ export class AppStore {
       // Ignore storage access errors
     }
     try {
-      const rawSm = window.localStorage.getItem("slaprf.signals.rssiSmoothingPct");
+      const rawSm = window.localStorage.getItem("slaprf.signals.rssiSmoothingPct.v2");
       if (rawSm !== null && rawSm !== "") {
         this._rssiSmoothingPct = resolveRssiSmoothingPct(Number(rawSm));
       }
-      const rawRefSm = window.localStorage.getItem("slaprf.signals.refRssiSmoothingPct");
+      const rawRefSm = window.localStorage.getItem("slaprf.signals.refRssiSmoothingPct.v2");
       if (rawRefSm !== null && rawRefSm !== "") {
         this._referenceRssiSmoothingPct = resolveRssiSmoothingPct(Number(rawRefSm));
       }
@@ -624,7 +624,7 @@ export class AppStore {
     if (next === this._rssiSmoothingPct) return;
     this._rssiSmoothingPct = next;
     try {
-      window.localStorage.setItem("slaprf.signals.rssiSmoothingPct", String(next));
+      window.localStorage.setItem("slaprf.signals.rssiSmoothingPct.v2", String(next));
     } catch {
       // Ignore storage access errors
     }
@@ -636,7 +636,7 @@ export class AppStore {
     if (next === this._referenceRssiSmoothingPct) return;
     this._referenceRssiSmoothingPct = next;
     try {
-      window.localStorage.setItem("slaprf.signals.refRssiSmoothingPct", String(next));
+      window.localStorage.setItem("slaprf.signals.refRssiSmoothingPct.v2", String(next));
     } catch {
       // Ignore storage access errors
     }
@@ -2008,6 +2008,7 @@ export class AppStore {
   public forBenchmarkReference(): AppStore {
     let lastPairsRef: unknown = null;
     let cachedCrossings: GateCrossingEvent[] = [];
+    let cachedLaps: LapRecord[] = [];
     let lastGatesRef: unknown = null;
     let lastPilotsRef: unknown = null;
     let lastGatesSig = "";
@@ -2194,6 +2195,7 @@ export class AppStore {
           const refLabel =
             this._benchmark.referenceLabel || formatTimingHardwareModeLabel(this._benchmark.referenceMode);
           const out: GateCrossingEvent[] = [];
+          const outLaps: LapRecord[] = [];
           for (const p of this._benchmark.pairs) {
             if (!p.referenceTimeUs) continue;
             out.push({
@@ -2212,13 +2214,68 @@ export class AppStore {
               estimatedSpeedMph: 0,
               passingNumber: p.passNumber,
             } as GateCrossingEvent);
+            if (p.lapNumber > 0 && p.referenceLapSec && p.referenceLapSec > 0) {
+              outLaps.push({
+                lapId: p.pairId,
+                slotIndex: p.slotIndex,
+                callsign: p.callsign,
+                lapNumber: p.lapNumber,
+                lapTimeSec: p.referenceLapSec,
+                completedAtUs: p.referenceTimeUs,
+                splits: [],
+              });
+            }
           }
           cachedCrossings = out;
+          cachedLaps = outLaps;
         }
         return cachedCrossings;
       },
       filtered: () => [],
-      laps: () => [],
+      laps: () => {
+        // Ensure cachedLaps is up-to-date even if laps() is read before crossings().
+        if (this._benchmark.pairs !== lastPairsRef) {
+          lastPairsRef = null;
+          const refLabel =
+            this._benchmark.referenceLabel || formatTimingHardwareModeLabel(this._benchmark.referenceMode);
+          const out: GateCrossingEvent[] = [];
+          const outLaps: LapRecord[] = [];
+          for (const p of this._benchmark.pairs) {
+            if (!p.referenceTimeUs) continue;
+            out.push({
+              eventId: p.pairId,
+              gateId: 1,
+              gateName: refLabel,
+              isStartFinish: true,
+              startedLap: p.lapNumber === 0,
+              slotIndex: p.slotIndex,
+              callsign: p.callsign,
+              frequencyMhz: 0,
+              timestampUs: p.referenceTimeUs,
+              peakRssiDbm: p.referencePeak ?? 0,
+              laprfPeakHeight: isLapRFMode(this._benchmark.referenceMode) ? p.referencePeak ?? 0 : 0,
+              beamwidthMs: 0,
+              estimatedSpeedMph: 0,
+              passingNumber: p.passNumber,
+            } as GateCrossingEvent);
+            if (p.lapNumber > 0 && p.referenceLapSec && p.referenceLapSec > 0) {
+              outLaps.push({
+                lapId: p.pairId,
+                slotIndex: p.slotIndex,
+                callsign: p.callsign,
+                lapNumber: p.lapNumber,
+                lapTimeSec: p.referenceLapSec,
+                completedAtUs: p.referenceTimeUs,
+                splits: [],
+              });
+            }
+          }
+          lastPairsRef = this._benchmark.pairs;
+          cachedCrossings = out;
+          cachedLaps = outLaps;
+        }
+        return cachedLaps;
+      },
       breaks: () => [],
       latestTimestampUs: () => {
         const sess = this.selectedPracticeSession;

@@ -155,3 +155,37 @@ func TestPilotDescriptorRecordRoundTripAndResolver(t *testing.T) {
 		t.Fatalf("unexpected resolved RSSI values: rssi[0]=%.2f rssi[1]=%.2f", frames[0].RSSI[0], frames[0].RSSI[1])
 	}
 }
+
+func TestEncodeDecodeHighRangeLapRFSamples(t *testing.T) {
+	samples := []Sample{
+		{
+			GateID:        254,
+			SeqNum:        1,
+			TimestampUs:   1_000_000,
+			NoiseFloorDbm: 300.0,
+			SlotIndices:   []uint8{1, 2, 3, 4},
+			RSSIDbm:       []float32{751.0, 2215.5, 875.25, 3140.0},
+		},
+		{
+			GateID:        254,
+			SeqNum:        2,
+			TimestampUs:   1_020_000,
+			NoiseFloorDbm: 300.0,
+			SlotIndices:   []uint8{1, 2, 3, 4},
+			RSSIDbm:       []float32{752.0, 2418.75, 874.0, 955.0},
+		},
+	}
+	raw, err := EncodeSamples(samples)
+	if err != nil {
+		t.Fatalf("EncodeSamples: %v", err)
+	}
+	dec, err := DecodeSamples(raw)
+	if err != nil || len(dec) != 2 {
+		t.Fatalf("DecodeSamples: len=%d err=%v", len(dec), err)
+	}
+	if math.Abs(float64(dec[0].RSSIDbm[1]-2215.5)) > 0.26 ||
+		math.Abs(float64(dec[0].RSSIDbm[3]-3140.0)) > 0.26 ||
+		math.Abs(float64(dec[1].RSSIDbm[1]-2418.75)) > 0.26 {
+		t.Fatalf("high-range LapRF RSSI clipped in .rfbin: got %+v and %+v", dec[0].RSSIDbm, dec[1].RSSIDbm)
+	}
+}

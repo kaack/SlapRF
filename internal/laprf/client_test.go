@@ -134,3 +134,32 @@ func TestClientAgainstServerOverPipe(t *testing.T) {
 		t.Fatalf("mapped HostTimeUs drifted by %.2f ms (got %d vs host %d)", diffMs, p.HostTimeUs, beforeHostUs)
 	}
 }
+
+func TestClientDecodesPhysicalLapRFDetectionFieldOrder(t *testing.T) {
+	// Physical LapRF 8-Way firmware places RTC_TIME (0x02) BEFORE DETECTION_NUMBER (0x21)
+	// and DETECTION_PEAK_HEIGHT (0x22, uint16) inside 0xDA09 packets.
+	var got []laprf.ClientPassingEvent
+	cli := laprf.NewClient(laprf.ClientHooks{
+		NowUs: func() uint64 { return 5_000_000 },
+		OnPassing: func(ev laprf.ClientPassingEvent) {
+			got = append(got, ev)
+		},
+	})
+
+	pkt := &laprf.Packet{Type: laprf.RecordDetection}
+	pkt.AppendUint8(0x01, 2)           // PILOT_ID = slot 2
+	pkt.AppendUint32(0x20, 0x12345678) // DECODER_ID
+	pkt.AppendUint64(0x02, 4_950_000)  // RTC_TIME before 0x21 & 0x22
+	pkt.AppendUint32(0x21, 19)         // DETECTION_NUMBER
+	pkt.AppendUint16(0x22, 1345)       // DETECTION_PEAK_HEIGHT (uint16)
+	pkt.AppendUint16(0x23, 0)          // DETECTION_FLAGS
+
+	cli.Feed(pkt.Encode())
+
+	if len(got) != 1 {
+		t.Fatalf("expected 1 decoded passing event, got %d", len(got))
+	}
+	if got[0].SlotIndex != 2 || got[0].PassingNumber != 19 || got[0].PeakHeight != 1345 {
+		t.Fatalf("unexpected decoded passing fields: %+v", got[0])
+	}
+}

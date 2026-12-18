@@ -1,6 +1,6 @@
 import { TimerTelemetryFrame } from "../types/models";
 
-export const DEFAULT_RSSI_SMOOTHING_PCT = 100;
+export const DEFAULT_RSSI_SMOOTHING_PCT = 50;
 
 const DISABLED_CUTOFF_DBM = -125.0;
 const MAX_GAP_RESET_US = 250_000;

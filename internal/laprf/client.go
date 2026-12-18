@@ -25,6 +25,7 @@ type SlotRFConfig struct {
 type ClientStatusEvent struct {
 	VoltageMv      uint16                        `json:"voltageMv"`
 	GateArmed      bool                          `json:"gateArmed"`
+	GateState      uint8                         `json:"gateState"`
 	DetectionCount uint32                        `json:"detectionCount"`
 	SlotRSSI       [domain.MaxPilotSlots]float32 `json:"slotRssi"`
 	RTCSynced      bool                          `json:"rtcSynced"`
@@ -46,6 +47,7 @@ type ClientHooks struct {
 	Send      func(wire []byte)
 	OnStatus  func(ev ClientStatusEvent)
 	OnPassing func(ev ClientPassingEvent)
+	Logf      func(format string, args ...any)
 }
 
 // Client speaks the ImmersionRC LapRF binary protocol as a host controller (Ethernet TCP :5403,
@@ -66,9 +68,12 @@ type Client struct {
 	rtcOffsetUs       int64
 
 	// Latest status snapshot
-	lastStatus ClientStatusEvent
-	framesRx   uint64
-	passingsRx uint64
+	lastStatus   ClientStatusEvent
+	deviceSlots  [domain.MaxPilotSlots]SlotRFConfig
+	hasDevSlots  bool
+	framesRx     uint64
+	passingsRx   uint64
+	decodeErrors uint64
 }
 
 // NewClient constructs a LapRF host protocol client.
@@ -133,6 +138,22 @@ func (c *Client) RequestTimeSync() {
 	c.emitWire(BuildTimeSyncRequest())
 }
 
+// DeviceSlotsSnapshot returns the most recent 0xDA02 RF setup readback reported by the LapRF unit, plus decode error count.
+func (c *Client) DeviceSlotsSnapshot() (slots [domain.MaxPilotSlots]SlotRFConfig, hasSlots bool, decodeErrors uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.deviceSlots, c.hasDevSlots, c.decodeErrors
+}
+
+// RequestRFSetup queries the LapRF timer's active 8-slot 0xDA02 RF configuration.
+func (c *Client) RequestRFSetup() {
+	pkt := &Packet{Type: RecordRFSetup}
+	for i := uint8(1); i <= domain.MaxPilotSlots; i++ {
+		pkt.AppendUint8(0x01, i)
+	}
+	c.emitWire(pkt.Encode())
+}
+
 // SyncRFSetup pushes an 8-slot pilot RF configuration (0xDA02) to the LapRF timer.
 func (c *Client) SyncRFSetup(slots [domain.MaxPilotSlots]SlotRFConfig) {
 	pkt := &Packet{Type: RecordRFSetup}
@@ -163,8 +184,6 @@ func (c *Client) SyncRFSetup(slots [domain.MaxPilotSlots]SlotRFConfig) {
 			freq = 0
 		}
 		pkt.AppendUint16(0x20, en)
-		pkt.AppendUint16(0x21, uint16(cfg.Channel))
-		pkt.AppendUint16(0x22, uint16(cfg.Band))
 		pkt.AppendFloat32(0x23, thr)
 		pkt.AppendUint16(0x24, gain)
 		pkt.AppendUint16(0x25, freq)
@@ -233,6 +252,14 @@ func (c *Client) Feed(chunk []byte) {
 
 		if pkt, err := DecodeFrame(rawCopy); err == nil {
 			c.handlePacket(pkt)
+		} else {
+			c.mu.Lock()
+			c.decodeErrors++
+			logf := c.hooks.Logf
+			c.mu.Unlock()
+			if logf != nil {
+				logf("[LapRF Wire] DecodeFrame error (%v) len=%d", err, len(rawCopy))
+			}
 		}
 	}
 }
@@ -269,6 +296,58 @@ func (c *Client) RunConn(conn net.Conn) {
 
 func (c *Client) handlePacket(pkt *Packet) {
 	switch pkt.Type {
+	case RecordRFSetup:
+		c.mu.Lock()
+		c.framesRx++
+		prevSlots := c.deviceSlots
+		prevHas := c.hasDevSlots
+		curSlot := 0
+		for _, f := range pkt.Fields {
+			switch f.Signature {
+			case 0x01:
+				if len(f.Data) >= 1 {
+					curSlot = int(f.Data[0])
+				}
+			case 0x20:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 2 {
+					c.deviceSlots[curSlot-1].Enabled = binary.LittleEndian.Uint16(f.Data) != 0
+					c.hasDevSlots = true
+				}
+			case 0x21:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 2 {
+					c.deviceSlots[curSlot-1].Channel = uint8(binary.LittleEndian.Uint16(f.Data))
+				}
+			case 0x22:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 2 {
+					c.deviceSlots[curSlot-1].Band = domain.Band(binary.LittleEndian.Uint16(f.Data))
+				}
+			case 0x23:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 4 {
+					c.deviceSlots[curSlot-1].Threshold = math.Float32frombits(binary.LittleEndian.Uint32(f.Data))
+					c.hasDevSlots = true
+				}
+			case 0x24:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 2 {
+					c.deviceSlots[curSlot-1].Gain = binary.LittleEndian.Uint16(f.Data)
+				}
+			case 0x25:
+				if curSlot >= 1 && curSlot <= domain.MaxPilotSlots && len(f.Data) >= 2 {
+					c.deviceSlots[curSlot-1].FrequencyMHz = binary.LittleEndian.Uint16(f.Data)
+				}
+			}
+		}
+		slotsChanged := !prevHas || c.deviceSlots != prevSlots
+		slotsCopy := c.deviceSlots
+		logf := c.hooks.Logf
+		c.mu.Unlock()
+		if logf != nil && slotsChanged {
+			logf("[LapRF Wire] RX 0xDA02 RF_SETUP readback: s1=(en=%v freq=%d thr=%.0f gain=%d) s2=(en=%v freq=%d thr=%.0f gain=%d) s3=(en=%v freq=%d thr=%.0f gain=%d) s4=(en=%v freq=%d thr=%.0f gain=%d)",
+				slotsCopy[0].Enabled, slotsCopy[0].FrequencyMHz, slotsCopy[0].Threshold, slotsCopy[0].Gain,
+				slotsCopy[1].Enabled, slotsCopy[1].FrequencyMHz, slotsCopy[1].Threshold, slotsCopy[1].Gain,
+				slotsCopy[2].Enabled, slotsCopy[2].FrequencyMHz, slotsCopy[2].Threshold, slotsCopy[2].Gain,
+				slotsCopy[3].Enabled, slotsCopy[3].FrequencyMHz, slotsCopy[3].Threshold, slotsCopy[3].Gain)
+		}
+
 	case RecordTime:
 		var devRaw uint64
 		hasRTC := false
@@ -340,6 +419,7 @@ func (c *Client) handlePacket(pkt *Packet) {
 				}
 			case 0x23:
 				if len(f.Data) >= 1 {
+					ev.GateState = f.Data[0]
 					ev.GateArmed = f.Data[0] != 0
 				}
 			case 0x24:
@@ -362,16 +442,84 @@ func (c *Client) handlePacket(pkt *Packet) {
 		var passNum uint32
 		var peak float32
 		var devRaw uint64
-		var hasTime bool
+		hasRTC := false
+		emittedAny := false
+
+		emitRecord := func() {
+			if !hasRTC {
+				return
+			}
+			emittedAny = true
+			if slotIdx < 1 || slotIdx > domain.MaxPilotSlots {
+				c.mu.Lock()
+				logf := c.hooks.Logf
+				c.mu.Unlock()
+				if logf != nil {
+					logf("[LapRF Wire] RX 0xDA09 ignored: invalid slotIdx=%d passNum=%d peak=%.1f", slotIdx, passNum, peak)
+				}
+				return
+			}
+			c.mu.Lock()
+			c.framesRx++
+			c.passingsRx++
+			devUs := devRaw
+			if c.clockIsMillis {
+				devUs = devRaw * 1000
+			}
+			nowUs := c.hooks.NowUs()
+			var hostUs uint64
+			if c.rtcSynced {
+				mapped := int64(devUs) + c.rtcOffsetUs
+				diff := int64(nowUs) - mapped
+				if diff < 0 {
+					diff = -diff
+				}
+				if mapped > 0 && diff < 15_000_000 {
+					hostUs = uint64(mapped)
+				} else {
+					hostUs = nowUs
+				}
+			} else {
+				hostUs = nowUs
+			}
+			onPassing := c.hooks.OnPassing
+			logf := c.hooks.Logf
+			c.mu.Unlock()
+
+			if logf != nil {
+				logf("[LapRF Wire] RX 0xDA09 PASSING: slot=%d passNum=%d peak=%.1f devUs=%d hostUs=%d",
+					slotIdx, passNum, peak, devUs, hostUs)
+			}
+			if onPassing != nil {
+				onPassing(ClientPassingEvent{
+					SlotIndex:     slotIdx,
+					PassingNumber: passNum,
+					PeakHeight:    peak,
+					DeviceRTCUs:   devUs,
+					HostTimeUs:    hostUs,
+				})
+			}
+		}
+
 		for _, f := range pkt.Fields {
 			switch f.Signature {
 			case 0x01:
+				if hasRTC {
+					emitRecord()
+					slotIdx = 0
+					passNum = 0
+					peak = 0
+					devRaw = 0
+					hasRTC = false
+				}
 				if len(f.Data) >= 1 {
 					slotIdx = int(f.Data[0])
 				}
 			case 0x21:
 				if len(f.Data) >= 4 {
 					passNum = binary.LittleEndian.Uint32(f.Data)
+				} else if len(f.Data) >= 2 {
+					passNum = uint32(binary.LittleEndian.Uint16(f.Data))
 				}
 			case 0x22:
 				if len(f.Data) >= 4 {
@@ -382,47 +530,32 @@ func (c *Client) handlePacket(pkt *Packet) {
 			case 0x02:
 				if len(f.Data) >= 8 {
 					devRaw = binary.LittleEndian.Uint64(f.Data)
-					hasTime = true
+					hasRTC = true
+				} else if len(f.Data) >= 4 {
+					devRaw = uint64(binary.LittleEndian.Uint32(f.Data))
+					hasRTC = true
 				}
 			}
 		}
-		if slotIdx < 1 || slotIdx > domain.MaxPilotSlots || !hasTime {
-			return
+		if hasRTC {
+			emitRecord()
 		}
+		if !emittedAny {
+			c.mu.Lock()
+			logf := c.hooks.Logf
+			c.mu.Unlock()
+			if logf != nil {
+				logf("[LapRF Wire] RX 0xDA09 without timestamp field (fields=%d slot=%d peak=%.1f)", len(pkt.Fields), slotIdx, peak)
+			}
+		}
+
+	default:
 		c.mu.Lock()
 		c.framesRx++
-		c.passingsRx++
-		devUs := devRaw
-		if c.clockIsMillis {
-			devUs = devRaw * 1000
-		}
-		nowUs := c.hooks.NowUs()
-		var hostUs uint64
-		if c.rtcSynced {
-			mapped := int64(devUs) + c.rtcOffsetUs
-			diff := int64(nowUs) - mapped
-			if diff < 0 {
-				diff = -diff
-			}
-			if mapped > 0 && diff < 15_000_000 {
-				hostUs = uint64(mapped)
-			} else {
-				hostUs = nowUs
-			}
-		} else {
-			hostUs = nowUs
-		}
-		onPassing := c.hooks.OnPassing
+		logf := c.hooks.Logf
 		c.mu.Unlock()
-
-		if onPassing != nil {
-			onPassing(ClientPassingEvent{
-				SlotIndex:     slotIdx,
-				PassingNumber: passNum,
-				PeakHeight:    peak,
-				DeviceRTCUs:   devUs,
-				HostTimeUs:    hostUs,
-			})
+		if logf != nil {
+			logf("[LapRF Wire] RX pkt type=0x%04X fields=%d", uint16(pkt.Type), len(pkt.Fields))
 		}
 	}
 }
