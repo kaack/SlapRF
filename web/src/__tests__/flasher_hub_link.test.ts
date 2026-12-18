@@ -1846,4 +1846,60 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
       if (prevBound) bindSimSerialStore(prevBound);
     }
   });
+
+  it("switches Hub connection cleanly via the mobile dropdown ([data-hub-link-select])", async () => {
+    const base = await placeholderBase();
+    const stub = stubFirmwareFetch({
+      usb: base,
+      ble: base,
+      wifi: base,
+      p4NanoUsb: base,
+      p4NanoBle: base,
+      p4NanoWifi: base,
+    });
+    resetBleFirmwareImageProbe();
+    const prevBound = boundSimStore();
+    const store = makeStore({ simulatorRunning: false, timers: [] });
+    bindSimSerialStore(store);
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="tf-mobile-link"></div>`);
+    const flasher = new TimerFlasher(root.querySelector("#tf-mobile-link")!, store, api);
+    try {
+      await settle();
+      // Step 1 -> Step 2 (PoE Timer) -> Step 3 (Configure)
+      root.querySelector<HTMLButtonElement>("[data-wizard-next]")!.click();
+      await settle();
+      root.querySelector<HTMLButtonElement>('[data-pick-device="poe_timer"]')!.click();
+      await settle();
+      root.querySelector<HTMLButtonElement>("[data-wizard-next]")!.click();
+      await settle();
+
+      const sel = () => root.querySelector<HTMLSelectElement>("[data-hub-link-select]")!;
+      expect(sel()).not.toBeNull();
+      expect(Array.from(sel().options).map((o) => o.value)).toEqual([
+        "network",
+        "usb",
+        "ble",
+        "wifi:ap",
+        "wifi:sta",
+      ]);
+
+      sel().value = "wifi:sta";
+      sel().dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+      expect(sel().value).toBe("wifi:sta");
+      expect(root.querySelector("[data-hub-link-help]")!.textContent).toContain("Joins an existing 2.4 GHz Wi-Fi router");
+
+      sel().value = "ble";
+      sel().dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+      expect(sel().value).toBe("ble");
+      expect(root.querySelector("[data-hub-link-help]")!.textContent).toContain("Bluetooth LE");
+    } finally {
+      flasher.destroy();
+      stub.restore();
+      resetBleFirmwareImageProbe();
+      if (prevBound) bindSimSerialStore(prevBound);
+    }
+  });
 });

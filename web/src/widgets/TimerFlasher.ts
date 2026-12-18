@@ -372,33 +372,10 @@ export class TimerFlasher extends Component {
         const rawLink = pickHubLink.dataset.hubLink;
         const next: HubLink =
           rawLink === "ble" ? "ble" : rawLink === "wifi" ? "wifi" : rawLink === "network" ? "network" : "usb";
-        if (this.role === "spoke" && next === "usb" && this.hubLink === "ble") {
-          return;
-        }
-        this.hubLinkExplicitlyChosen = true;
         const rawWifiMode = pickHubLink.dataset.hubWifiMode;
         const nextWifiMode: "ap" | "sta" =
           next === "wifi" ? (rawWifiMode === "sta" ? "sta" : "ap") : this.wifiMode;
-        if (next !== this.hubLink || (next === "wifi" && nextWifiMode !== this.wifiMode)) {
-          this.hubLink = next;
-          storeHubLink(next);
-          if (next === "wifi" && nextWifiMode !== this.wifiMode) {
-            this.wifiMode = nextWifiMode;
-            this.wifiSsidMenuOpen = false;
-            if (nextWifiMode === "sta" && this.wifiSsid.trim() === "SlapRF-H1") {
-              this.wifiSsid = "";
-            } else if (nextWifiMode === "ap" && this.wifiSsid.trim() === "") {
-              this.wifiSsid = "SlapRF-H1";
-            }
-          }
-          if (next === "wifi" && this.wifiMode === "sta" && !this.wifiNetworksLoaded && !this.wifiNetworksLoading) {
-            void this.loadHostWiFiNetworks(false);
-          }
-          this.errorMsg = null;
-          this.lastSuccessMsg = null;
-          this.slideDir = "none";
-          this.render();
-        }
+        this.applyHubLinkSelection(next, nextWifiMode);
         return;
       }
 
@@ -592,6 +569,21 @@ export class TimerFlasher extends Component {
 
     this.listen(el, "change", (e) => {
       const target = e.target as HTMLInputElement | HTMLSelectElement;
+      if (target.matches("[data-hub-link-select]")) {
+        const rawVal = (target as HTMLSelectElement).value;
+        if (rawVal === "wifi:sta") {
+          this.applyHubLinkSelection("wifi", "sta");
+        } else if (rawVal === "wifi:ap") {
+          this.applyHubLinkSelection("wifi", "ap");
+        } else if (rawVal === "ble") {
+          this.applyHubLinkSelection("ble", this.wifiMode);
+        } else if (rawVal === "network") {
+          this.applyHubLinkSelection("network", this.wifiMode);
+        } else {
+          this.applyHubLinkSelection("usb", this.wifiMode);
+        }
+        return;
+      }
       if (target.matches("[data-timer-label]")) {
         this.timerLabel = (target as HTMLSelectElement).value;
         this.errorMsg = null;
@@ -3008,6 +3000,33 @@ export class TimerFlasher extends Component {
       </div>`;
   }
 
+  private applyHubLinkSelection(next: HubLink, nextWifiMode: "ap" | "sta"): void {
+    if (this.role === "spoke" && next === "usb" && this.hubLink === "ble") {
+      return;
+    }
+    this.hubLinkExplicitlyChosen = true;
+    if (next !== this.hubLink || (next === "wifi" && nextWifiMode !== this.wifiMode)) {
+      this.hubLink = next;
+      storeHubLink(next);
+      if (next === "wifi" && nextWifiMode !== this.wifiMode) {
+        this.wifiMode = nextWifiMode;
+        this.wifiSsidMenuOpen = false;
+        if (nextWifiMode === "sta" && this.wifiSsid.trim() === "SlapRF-H1") {
+          this.wifiSsid = "";
+        } else if (nextWifiMode === "ap" && this.wifiSsid.trim() === "") {
+          this.wifiSsid = "SlapRF-H1";
+        }
+      }
+      if (next === "wifi" && this.wifiMode === "sta" && !this.wifiNetworksLoaded && !this.wifiNetworksLoading) {
+        void this.loadHostWiFiNetworks(false);
+      }
+      this.errorMsg = null;
+      this.lastSuccessMsg = null;
+      this.slideDir = "none";
+      this.render();
+    }
+  }
+
   /**
    * Hub connection choice (Hub role):
    * - On `Gate Timer` (`ESP32-C5`): USB cable, Bluetooth, Create Hotspot, Join Wi-Fi Network.
@@ -3069,11 +3088,28 @@ export class TimerFlasher extends Component {
               ${netTitle ? `title="${netTitle}"` : ""}
             >Ethernet</button>`
       : "";
+    const netOptHtml = isPoeTimer
+      ? `<option value="network" ${link === "network" ? "selected" : ""} ${netDisabled ? "disabled" : ""}>Ethernet</option>`
+      : "";
     return `
         <div class="flasher-hub-link is-hub-connection" data-hub-link-choice="1">
           <div class="flasher-hub-link-text">
             <strong id="flasher-hub-link-label">Hub connection</strong>
             <span data-hub-link-help="1">${esc(helper)}</span>
+          </div>
+          <div class="flasher-hub-link-select-wrap">
+            <select
+              class="input"
+              data-hub-link-select="1"
+              aria-labelledby="flasher-hub-link-label"
+              ${this.busy ? "disabled" : ""}
+            >
+              ${netOptHtml}
+              <option value="usb" ${link === "usb" ? "selected" : ""}>USB cable</option>
+              <option value="ble" ${link === "ble" ? "selected" : ""} ${bleDisabled ? "disabled" : ""}>Bluetooth</option>
+              <option value="wifi:ap" ${isWifiHotspot ? "selected" : ""} ${wifiDisabled ? "disabled" : ""}>Create Hotspot</option>
+              <option value="wifi:sta" ${isWifiJoin ? "selected" : ""} ${wifiDisabled ? "disabled" : ""}>Join Wi-Fi Network</option>
+            </select>
           </div>
           <div class="segmented" role="radiogroup" aria-labelledby="flasher-hub-link-label">
             ${netBtnHtml}

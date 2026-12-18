@@ -7611,11 +7611,19 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   max-width: 100%;
   flex-wrap: wrap;
 }
+.flasher-hub-link.is-hub-connection .flasher-hub-link-select-wrap {
+  display: none;
+}
 @media (max-width: 680px) {
   .flasher-hub-link {
     flex-direction: column;
     align-items: stretch;
+    gap: 10px;
     min-height: 0;
+  }
+  .flasher-hub-link-text,
+  .flasher-hub-link.is-hub-connection .flasher-hub-link-text {
+    flex: 0 0 auto;
   }
   .flasher-hub-link.is-hub-connection [data-hub-link-help] {
     min-height: 0;
@@ -7625,8 +7633,16 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
     width: 100%;
   }
   .flasher-hub-link.is-hub-connection .segmented {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: none;
+  }
+  .flasher-hub-link.is-hub-connection .flasher-hub-link-select-wrap {
+    display: block;
+    width: 100%;
+  }
+  .flasher-hub-link.is-hub-connection .flasher-hub-link-select-wrap .custom-select-wrap,
+  .flasher-hub-link.is-hub-connection .flasher-hub-link-select-wrap .custom-select-trigger,
+  .flasher-hub-link.is-hub-connection .flasher-hub-link-select-wrap select {
+    width: 100%;
   }
   .flasher-hub-link .flasher-wifi-pass-control {
     flex: 1 1 auto;
