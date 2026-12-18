@@ -86,12 +86,12 @@ div_w = 1.20;               // compliant inner divider walls between PCB bay and
 fpc_slot_w = 2.30;          // symmetric left & right side pocket width on "fpc"
 fpc_slot_l = ant_l + 1.60;  // 48.60 mm symmetric side pocket length
 
-/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, right side looking from rear, high above LCD/CAM MIPI)] */
+/* [SMA / RP-SMA Bulkhead Tunnel ("sma" variant, pointy-bottom hex centered right between LCD & CAM MIPI)] */
 sma_hex_af = 8.18;
 sma_hex_depth = 2.50;
 sma_web = 1.20;
 sma_hole_d = 6.45;
-sma_bx = 12.30 + pcb_ox;    // centered between LCD & CAM MIPI (-X side, completely clear of PoE Module C on +X!)
+sma_bx = 13.45;             // calibrated dead-center of the 4.70 mm alley between LCD (8.4..11.1) & CAM (15.8..18.5)!
 
 /* [Enclosure] */
 is_sma = (variant == "sma" || variant == "SMA");
@@ -144,7 +144,7 @@ pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
 comp_h = usba_h + top_clr;                      // 14.25 mm interior height above PCB top
 rb = pcb_top + comp_h;                          // 19.69 mm lid underside Z
 total_h = rb + lid_h;                           // 21.29 mm total outer height
-sma_cz = 14.35;                                 // 8.91 mm above PCB top (~4.7 mm above MIPI, outer nut clears rb!)
+sma_cz = 10.65;                                 // as low as possible: pointy hex bottom & pigtail drop right between LCD & CAM MIPI!
 
 fpc_y0 = wall_f;                                // 2.20 mm full-length hollow double-wall channel
 fpc_y1 = cavity_y1;                             // 52.75 mm (50.55 mm open pocket fits 47.00 mm FPC antenna easily!)
@@ -174,6 +174,15 @@ module both_sides() { children(); translate([out_w, 0, 0]) mirror([1, 0, 0]) chi
 module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(d=h); }
 module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
 module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
+module hex_pointy_z(af) { rotate(30) circle(r = af / sqrt(3), $fn = 6); }
+module hex_pointy_z_pocket(af) {
+    // Pointy-bottom / pointy-top anti-spin hex with a 45-deg top teardrop peak for crisp supportless bridging
+    r_pt = af / sqrt(3);
+    union() {
+        hex_pointy_z(af);
+        polygon([[-0.52*r_pt, (1 - 0.52/2)*r_pt], [0.52*r_pt, (1 - 0.52/2)*r_pt], [0, (1 + 0.26)*r_pt]]);
+    }
+}
 
 // Front-corner side snap-cradle wedge Y span (4.95 mm long over the bare 5.5 x 5.0 mm front PCB mounting corners;
 // rear of board tilts USB-C-first into the closed rear USB-C bezel opening, then front presses down & clicks home,
@@ -255,17 +264,18 @@ module base() {
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
 
-        // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
+        // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, pointy-bottom hex centered right between
+        //     LCD & CAM MIPI connectors so the bottom vertex & pigtail nestle as low as possible in the alley!)
         if (is_sma) {
             translate([sma_wx, out_l - sma_web - 0.10, sma_cz]) rotate([-90, 0, 0])
                 cylinder(d = sma_hole_d, h = sma_web + 0.30);
             translate([sma_wx, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
-                linear_extrude(sma_hex_depth + 0.10) hex_flat_top(sma_hex_af);
+                linear_extrude(sma_hex_depth + 0.10) hex_pointy_z_pocket(sma_hex_af);
             hull() {
                 translate([sma_wx, out_l - wall_r + 0.35, sma_cz]) rotate([90, 0, 0])
-                    linear_extrude(0.02) hex_flat_top(sma_hex_af);
+                    linear_extrude(0.02) hex_pointy_z_pocket(sma_hex_af);
                 translate([sma_wx, out_l - wall_r - 0.05, sma_cz]) rotate([90, 0, 0])
-                    linear_extrude(0.02) hex_flat_top(sma_hex_af + 0.60);
+                    linear_extrude(0.02) hex_pointy_z_pocket(sma_hex_af + 0.60);
             }
         }
 
@@ -502,15 +512,15 @@ coax_w2_p   = [fpc_rx0 + 0.85, by(12.80), pcb_top + 4.10];
 coax_w2_t   = [0.16, 1.00, 0.24];
 coax_end_p  = [fpc_inner_x - 0.58, fpc_ym - 2.15, fpc_zm + 0.20];
 // "sma" variant C1 Bezier waypoints: runs down open alley between USB-A & C5 shield, turns left behind RJ45/USB-A
-// (100% clear of PoE Module C!), and rises high above LCD/CAM MIPI into the rear SMA heatshrink sleeve:
+// (100% clear of PoE Module C!), and runs straight down the 4.70 mm alley between LCD & CAM MIPI into the low SMA sleeve:
 hs_p0       = [sma_wx, out_l - sma_web - 1.80, sma_cz];
-hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.50];
-hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.68];
-hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 1.02];
-sma_w1_p    = [bx(30.70), by(16.80), pcb_top + 3.40];
-sma_w1_t    = [-0.28, 0.94, 0.20];
-sma_w2_p    = [bx(16.50), by(23.50), pcb_top + 5.60];
-sma_w2_t    = [-0.62, 0.74, 0.26];
+hs_p1       = [sma_wx, out_l - sma_web - 6.60, sma_cz - 0.45];
+hs_p2       = [sma_wx, out_l - sma_web - 8.20, sma_cz - 0.62];
+hs_p3       = [sma_wx, out_l - sma_web - 11.40, sma_cz - 0.95];
+sma_w1_p    = [bx(30.70), by(16.80), pcb_top + 2.80];
+sma_w1_t    = [-0.28, 0.95, 0.14];
+sma_w2_p    = [sma_wx, by(25.20), pcb_top + 3.40];
+sma_w2_t    = [0.00, 0.99, 0.12];
 
 module board_pcb() {
     translate([pcb_x0, pcb_y0, pcb_z]) cube([pcb_wid, pcb_len, pcb_thick]);
@@ -593,16 +603,16 @@ module board_brass() {
     rod_seg(ipex_plug_c, ipex_boot_p, 1.54, 1.32);
 
     if (is_sma) {
-        // SMA / RP-SMA brass bulkhead jack, internal anti-spin hex flange, threaded barrel, center pin & outer nut
+        // SMA / RP-SMA brass bulkhead jack, pointy-bottom internal anti-spin hex flange, barrel, pin & outer nut
         translate([sma_wx, out_l - sma_web, sma_cz]) rotate([90, 0, 0])
-            linear_extrude(1.85) hex_flat_top(7.98);
+            linear_extrude(1.85) hex_pointy_z(7.98);
         difference() {
             translate([sma_wx, out_l - sma_web, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 6.15, h = 6.00);
             translate([sma_wx, out_l - sma_web + 3.80, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 4.30, h = 2.50);
         }
         translate([sma_wx, out_l - sma_web + 3.60, sma_cz]) rotate([-90, 0, 0]) cylinder(d = 1.00, h = 2.10);
         translate([sma_wx, out_l + 0.05, sma_cz]) rotate([-90, 0, 0])
-            linear_extrude(1.95) difference() { hex_flat_top(8.00); circle(d = 6.15); }
+            linear_extrude(1.95) difference() { hex_pointy_z(8.00); circle(d = 6.15); }
     } else {
         // Copper feed pads, dual-band dipole radiator traces & center conductor wire on FPC antenna inner (-X) face
         translate([fpc_inner_x - 0.08, fpc_ym - 2.40, fpc_zm - 1.30]) cube([0.10, 2.35, 2.60]);
@@ -650,9 +660,9 @@ module board_heatshrink() {
     for (hx = [0.22, pcb_wid - 5.26])
         translate([bx(hx), by(11.95), pcb_top + 0.02]) cube([5.04, 33.21, 2.50]);
     translate([bx(24.98 + pcb_ox), by(19.11), pcb_top + 0.02]) cube([10.22, 2.54, 2.50]);
-    // LCD & CAM MIPI connectors
-    translate([bx(6.80), by(24.50), pcb_top + 0.02]) cube([4.20, 22.00, 2.60]);
-    translate([bx(13.60), by(24.50), pcb_top + 0.02]) cube([4.20, 22.00, 2.60]);
+    // LCD (x = 8.40..11.10) & CAM (x = 15.80..18.50) MIPI connectors (photo-calibrated 4.70 mm alley at x = 13.45!)
+    translate([bx(8.40), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, 2.58]);
+    translate([bx(15.80), by(26.80), pcb_top + 0.02]) cube([2.70, 22.50, 2.58]);
     // Speaker & RTC JST headers
     translate([bx(0.22), by(6.60), pcb_top + 0.02]) cube([3.60, 4.40, 4.50]);
     translate([bx(39.80), by(19.20), pcb_top + 0.02]) cube([3.60, 4.40, 4.50]);
