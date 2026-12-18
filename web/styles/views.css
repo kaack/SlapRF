@@ -3657,7 +3657,15 @@ html[data-theme="light"] .bar-time {
 
 /* Subtle Microphone Circle (Underneath Sidebar Theme) & Mutually Exclusive Wider Chat Window.
    Always layered above all modals, sheets, and popovers (.slaprf-modal-backdrop 9999, .rc-cselect-popover 10050)
-   so the user can keep talking to or typing in the AI Assistant to control any open modal (e.g. Lap RSSI Editor). */
+   so the user can keep talking to or typing in the AI Assistant to control any open modal (e.g. Lap RSSI Editor),
+   while remaining behind the full-screen boot/auth/reconnect loader (.slaprf-boot-loader 30000). */
+.slaprf-boot-loader {
+  z-index: 30000;
+}
+body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock,
+body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
+  pointer-events: none !important;
+}
 .ai-orb-dock {
   position: fixed;
   left: 16px;

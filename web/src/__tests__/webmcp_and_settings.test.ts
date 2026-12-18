@@ -1865,6 +1865,28 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         const modalZ = Number(window.getComputedStyle(modalBackdrop).zIndex);
         expect(orbZ > modalZ).toBe(true);
 
+        // While the full-screen boot/auth/reconnect loader is active, it must stack above the AI orb;
+        // once .is-ready is added, the AI orb becomes hit-testable on top of the app and modals.
+        const bootLoader = document.createElement("div");
+        bootLoader.id = "slaprf-boot-loader";
+        bootLoader.className = "slaprf-boot-loader";
+        bootLoader.style.position = "fixed";
+        bootLoader.style.inset = "0";
+        document.body.prepend(bootLoader);
+        try {
+          const loaderZ = Number(window.getComputedStyle(bootLoader).zIndex);
+          expect(loaderZ > orbZ).toBe(true);
+          const orbBtnLoading = drawerEl.querySelector<HTMLButtonElement>('[data-testid="ai-orb-btn"]')!;
+          const loadingRect = orbBtnLoading.getBoundingClientRect();
+          const hitDuringLoad = document.elementFromPoint(
+            loadingRect.left + loadingRect.width * 0.5,
+            loadingRect.top + loadingRect.height * 0.5
+          );
+          expect(hitDuringLoad).toBe(bootLoader);
+        } finally {
+          bootLoader.remove();
+        }
+
         const orbBtn = drawerEl.querySelector<HTMLButtonElement>('[data-testid="ai-orb-btn"]')!;
         const orbRect = orbBtn.getBoundingClientRect();
         const hitAtOrb = document.elementFromPoint(
