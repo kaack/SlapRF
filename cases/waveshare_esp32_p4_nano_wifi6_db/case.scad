@@ -191,19 +191,16 @@ module hex_pointy_z_pocket(af) {
 // identical to Pico, XIAO, C5-Zero, WIFI6-KIT, and MINI-KIT!):
 snap_f_y = [cradle_rail_y0, pcb_y0 + 5.35];
 
-// Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
+// Rear-wall bottom-hinged vertical push tabs for BOOT & RESET (rise straight up from the bottom edge of the case):
 btn_boot_wx  = bx(btn_boot_x);
 btn_reset_wx = bx(btn_reset_x);
-btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top
-btn_lev_t    = 0.90;                            // outer flex beam thickness (2+ perimeters in XY)
-btn_lev_h    = is_sma ? (btn_cz + 1.35) : (btn_cz + 1.85); // rises straight from z = 0 bed (zero mid-air bridging!)
-btn_slot_w   = 0.60;
-// BOOT lever: hinged at bx(33.43) (0.60 mm clear of widened 13.40 mm USB-C counterbore), free tip at bx(40.28)
-boot_x_hinge = bx(33.30 + pcb_ox);
-boot_x_tip   = bx(40.15 + pcb_ox);
-// RESET lever: hinged at bx(51.94), free tip at bx(42.74) (leaves 1.50 mm solid rear-wall pillar between tips!)
-reset_x_tip   = bx(42.61 + pcb_ox);
-reset_x_hinge = bx(51.81 + pcb_ox);
+btn_cz       = pcb_top + btn_cz_off;            // 1.55 mm above PCB top (6.99 mm from bed)
+vtab_w       = 3.40;                            // vertical push-tab width
+vtab_t       = 1.00;                            // vertical push-tab wall thickness
+vtab_s       = 0.60;                            // side & top clearance slot width
+vtab_sh_z    = btn_cz + 1.66;                   // 8.65 mm straight side height before 45-deg top shoulders
+vtab_top_z   = vtab_sh_z + 0.95;                // 9.60 mm flat top of vertical push tab
+vtab_flex_l  = 4.80;                            // horizontal floor-flexure length from rear face (layer-parallel flex!)
 
 // ---------- BASE ----------
 module base() {
@@ -281,37 +278,22 @@ module base() {
             }
         }
 
-        // 9. Rear (+Y) horizontal XY-perimeter cantilever button cutouts for BOOT & RESET
-        //    (print upright from z = 0 with a 0.75 mm floor U-slot around the moving lever & T-peg and a
-        //    45-deg self-supporting roof, leaving a thick solid rear-wall beam above them!)
-        peg_cut_h = btn_cz + 1.15;              // clears 2.00 mm button stem top (btn_cz + 1.00) by 0.15 mm
-        for (rng_x = [[boot_x_hinge, boot_x_tip + btn_slot_w],
-                      [reset_x_tip - btn_slot_w, reset_x_hinge]]) {
-            cx0 = rng_x[0]; cx1 = rng_x[1];
-            if (is_sma) {
-                // Stepped clearance on 3.70 mm rear bulkhead wall so roof stays compact below SMA hex pocket
-                // while allowing full 1.25 mm inward button actuation stroke:
-                y_split = out_l - btn_lev_t - 1.25;
-                translate([cx0, cavity_y1 - 0.35, -0.10])
-                    cube([cx1 - cx0, y_split - (cavity_y1 - 0.35) + 0.10, peg_cut_h + 0.10]);
-                extrude_x(cx0, cx1)
-                    polygon([[cavity_y1 - 0.05, peg_cut_h - 0.02],
-                             [y_split + 0.10, peg_cut_h - 0.02],
-                             [(cavity_y1 + y_split)/2, peg_cut_h + (y_split - cavity_y1)/2 + 0.05]]);
-                translate([cx0, y_split, -0.10])
-                    cube([cx1 - cx0, (out_l + 0.15) - y_split, btn_lev_h + 0.10]);
-                extrude_x(cx0, cx1)
-                    polygon([[y_split - 0.05, btn_lev_h - 0.02],
-                             [out_l + 0.05, btn_lev_h - 0.02],
-                             [(y_split + out_l)/2, btn_lev_h + (out_l - y_split)/2 + 0.05]]);
-            } else {
-                translate([cx0, cavity_y1 - 0.35, -0.10])
-                    cube([cx1 - cx0, (out_l + 0.15) - (cavity_y1 - 0.35), btn_lev_h + 0.10]);
-                extrude_x(cx0, cx1)
-                    polygon([[cavity_y1 - 0.05, btn_lev_h - 0.02],
-                             [out_l + 0.05, btn_lev_h - 0.02],
-                             [(cavity_y1 + out_l)/2, btn_lev_h + wall_r/2 + 0.05]]);
-            }
+        // 9. Rear (+Y) vertical push-tab cutouts for BOOT & RESET (clean inverted-U slots with 45-deg self-supporting
+        //    top arches + 4.80 mm floor-hinge side relief slits so each tab flexes smoothly from the bottom edge!)
+        vcut_hw = vtab_w/2 + vtab_s;            // 2.30 mm half-width of rear-wall cutout
+        vcut_sh = vtab_sh_z + 0.25;             // 8.90 mm side height before 45-deg gable roof (peaks at 11.20 mm)
+        for (bsx = [btn_boot_wx, btn_reset_wx]) {
+            // Rear-wall window above floor_h (preserves the 3.40 mm floor flexure tongue at z = 0 .. floor_h!)
+            extrude_y(cavity_y1 - 0.35, out_l + 0.15)
+                polygon([[bsx - vcut_hw, floor_h],
+                         [bsx + vcut_hw, floor_h],
+                         [bsx + vcut_hw, vcut_sh],
+                         [bsx, vcut_sh + vcut_hw],
+                         [bsx - vcut_hw, vcut_sh]]);
+            // Left & right 0.60 mm floor-hinge relief slits extending forward to out_l - vtab_flex_l
+            for (s = [-1, 1])
+                translate([bsx + s*(vtab_w/2 + vtab_s/2) - vtab_s/2, out_l - vtab_flex_l, -0.10])
+                    cube([vtab_s, vtab_flex_l + 0.25, floor_h + 0.20]);
         }
     }
 
@@ -353,46 +335,51 @@ module base() {
                      [wall_f - 0.02, pcb_z]]);
     }
 
-    // Rear (+Y) bare-corner 45-deg bottom PCB support shelf (clears microSD cage, USB-C, and BOOT/RESET levers):
-    extrude_x(bay_x0 - 0.02, bx(6.35))
-        polygon([[cavity_y1 + 0.02, max(floor_h, pcb_z - corner_lp)],
-                 [cavity_y1 - corner_lp, pcb_z],
-                 [cavity_y1 + 0.02, pcb_z]]);
-
-    // --- REAR (+Y) PRINT-IN-PLACE HORIZONTAL CANTILEVER BUTTON LEVERS & T-PEGS (BOOT & RESET) ---
-    // Snug 50.55 mm CAD (~50.40 mm printed) Y cradle keeps rear PCB edge within 0.17..0.35 mm of cavity_y1,
-    // so button stems sit right against peg_nose_y with zero need to push or hold the board backward!
-    peg_nose_y = pcb_y1 + btn_over + 0.12;      // 0.12 mm hair-clearance unpressed, ~1.10+ mm crisp press stroke!
-    peg_z0 = btn_cz - 0.72;                     // 7.53 mm
-    peg_z1 = btn_cz + 0.72;                     // 8.97 mm
-    lev_y_outer = out_l;
-    lev_y_inner = out_l - btn_lev_t;            // 54.18 mm
-
-    // BOOT horizontal cantilever (hinged at boot_x_hinge = 37.75, tip at boot_x_tip = 45.25, peg at btn_boot_wx = 43.54)
-    translate([boot_x_hinge - 0.05, lev_y_inner, 0])
-        cube([boot_x_tip - boot_x_hinge + 0.05, btn_lev_t, btn_lev_h]);
-    translate([btn_boot_wx, lev_y_outer - 0.02, btn_cz]) rotate([-90, 0, 0])
-        cylinder(d1 = 2.6, d2 = 1.6, h = 0.45, $fn = 24);
-    hull() {
-        translate([btn_boot_wx - 1.30, lev_y_inner, 0]) cube([2.60, 0.05, peg_z1]);
-        translate([btn_boot_wx - 0.75, peg_nose_y + 0.22, 0]) cube([1.50, 0.05, peg_z1]);
+    // Rear (+Y) bare-corner 45-deg bottom PCB support shelves (clear of microSD cage, USB-C, and BOOT/RESET tabs):
+    for (rs_rng = [[bay_x0 - 0.02, bx(6.35)],
+                   [bx(47.10), out_w - bay_x0 + 0.02]]) {
+        extrude_x(rs_rng[0], rs_rng[1])
+            polygon([[cavity_y1 + 0.02, max(floor_h, pcb_z - corner_lp)],
+                     [cavity_y1 - corner_lp, pcb_z],
+                     [cavity_y1 + 0.02, pcb_z]]);
     }
-    extrude_x(btn_boot_wx - 0.75, btn_boot_wx + 0.75)
-        polygon([[peg_nose_y, peg_z0], [peg_nose_y + 0.26, peg_z0 - 0.24],
-                 [peg_nose_y + 0.26, peg_z1], [peg_nose_y, peg_z1]]);
 
-    // RESET horizontal cantilever (hinged at reset_x_hinge = 57.15, tip at reset_x_tip = 47.95, peg at btn_reset_wx = 49.60)
-    translate([reset_x_tip, lev_y_inner, 0])
-        cube([reset_x_hinge - reset_x_tip + 0.05, btn_lev_t, btn_lev_h]);
-    translate([btn_reset_wx, lev_y_outer - 0.02, btn_cz]) rotate([-90, 0, 0])
-        cylinder(d1 = 2.6, d2 = 1.6, h = 0.45, $fn = 24);
-    hull() {
-        translate([btn_reset_wx - 1.30, lev_y_inner, 0]) cube([2.60, 0.05, peg_z1]);
-        translate([btn_reset_wx - 0.75, peg_nose_y + 0.22, 0]) cube([1.50, 0.05, peg_z1]);
+    // --- REAR (+Y) PRINT-IN-PLACE BOTTOM-HINGED VERTICAL PUSH TABS (BOOT & RESET) ---
+    // Two clean vertical tabs rising straight up from the bottom edge of the case, with 45-deg corner root
+    // fillets into their 4.80 mm horizontal floor flexures and 45-deg self-supporting inner plunger bosses!
+    peg_nose_y = pcb_y1 + btn_over + 0.12;      // 0.12 mm hair-clearance unpressed, ~1.5+ mm unobstructed inward stroke!
+    peg_z0     = btn_cz - 0.72;
+    peg_z1     = btn_cz + 0.72;
+    tab_y_in   = out_l - vtab_t;
+    boss_run   = tab_y_in - peg_nose_y;
+
+    for (bsx = [btn_boot_wx, btn_reset_wx]) {
+        // Vertical tab body rising from z = 0 bottom edge with 45-deg beveled top corners
+        extrude_y(tab_y_in, out_l)
+            polygon([[bsx - vtab_w/2, 0],
+                     [bsx + vtab_w/2, 0],
+                     [bsx + vtab_w/2, vtab_sh_z],
+                     [bsx + (vtab_w/2 - 0.95), vtab_top_z],
+                     [bsx - (vtab_w/2 - 0.95), vtab_top_z],
+                     [bsx - vtab_w/2, vtab_sh_z]]);
+
+        // Outer tactile finger bump centered on the button axis
+        translate([bsx, out_l - 0.02, btn_cz]) rotate([-90, 0, 0])
+            cylinder(d1 = 2.4, d2 = 1.5, h = 0.45, $fn = 24);
+
+        // 1.35 mm 45-deg bottom corner root fillet tying vertical tab smoothly into horizontal floor flexure
+        extrude_x(bsx - vtab_w/2, bsx + vtab_w/2)
+            polygon([[tab_y_in + 0.05, floor_h - 0.02],
+                     [tab_y_in - 1.35, floor_h - 0.02],
+                     [tab_y_in + 0.05, floor_h + 1.38]]);
+
+        // 45-deg self-supporting inner actuator plunger boss contacting BOOT / RESET stem
+        extrude_x(bsx - 0.90, bsx + 0.90)
+            polygon([[tab_y_in + 0.05, max(floor_h, peg_z0 - boss_run)],
+                     [peg_nose_y, peg_z0],
+                     [peg_nose_y, peg_z1],
+                     [tab_y_in + 0.05, peg_z1]]);
     }
-    extrude_x(btn_reset_wx - 0.75, btn_reset_wx + 0.75)
-        polygon([[peg_nose_y, peg_z0], [peg_nose_y + 0.26, peg_z0 - 0.24],
-                 [peg_nose_y + 0.26, peg_z1], [peg_nose_y, peg_z1]]);
 }
 
 // ---------- DROP-AND-SLIDE LID ----------
