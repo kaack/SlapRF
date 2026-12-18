@@ -4,6 +4,7 @@ import {
   setRacesTopBarContext,
 } from "../core/router";
 import { ApiClient } from "../services/api_client";
+import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import { AppStore } from "../state/store";
 import { closeActiveLapEditorModal } from "../widgets/HeatLapEditorModal";
 import { closeActiveMultiGPModal } from "../widgets/MultiGPRaceModals";
@@ -152,9 +153,9 @@ export function fn<TArgs extends unknown[] = unknown[], TRet = unknown>(
   let hasFixedReturn = false;
   let fixedReturn: TRet;
 
-  const callable = function (...args: TArgs): TRet {
+  const callable = function (this: unknown, ...args: TArgs): TRet {
     callable.calls.push(args);
-    if (impl) return impl(...args);
+    if (impl) return impl.apply(this, args);
     if (hasFixedReturn) return fixedReturn;
     return undefined as unknown as TRet;
   } as MockFn<TArgs, TRet>;
@@ -540,7 +541,22 @@ export function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
+function installDefaultTestPhononSynthesizer(): void {
+  const frame = new Float32Array(960);
+  frame.fill(0.18);
+  setPhononStreamSynthesizerForTest(async () => ({
+    sampleRate: 24000,
+    cancel: () => undefined,
+    async *[Symbol.asyncIterator]() {
+      yield frame;
+    },
+  }));
+}
+
+installDefaultTestPhononSynthesizer();
+
 function resetTestEnvironment(): void {
+  installDefaultTestPhononSynthesizer();
   while (activeSpies.length > 0) {
     activeSpies.pop()?.restore();
   }

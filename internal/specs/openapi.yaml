@@ -9893,7 +9893,7 @@ paths:
   /v1/ai/tts:
     post:
       tags: [AI & MCP]
-      summary: Synthesize natural conversational speech (`audio/mpeg`) for In-App AI Assistant headset playback
+      summary: Synthesize local conversational speech (`audio/wav`) via Phonon CLI when installed (browser clients run Phonon 31M directly on-device)
       operationId: postAiAssistantTts
       requestBody:
         required: true
@@ -9909,11 +9909,11 @@ paths:
                   type: string
       responses:
         "200":
-          description: MP3 audio stream (`audio/mpeg`)
+          description: WAV audio stream (`audio/wav`)
         "400":
           $ref: "#/components/responses/BadRequestError"
         "503":
-          description: Conversational cloud TTS unavailable (client falls back to isolated local neural voice)
+          description: Local server-side `ptts` CLI unavailable (browser client runs Phonon 31M directly on-device via WebGPU/WASM)
 
   /v1/ai:reset:
     post:

@@ -1942,7 +1942,6 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	effort := normalizeAIEffortForProvider(providerID, ps.Effort)
 	model := strings.TrimSpace(ps.Model)
 	fallbackModel := strings.TrimSpace(ps.FallbackModel)
-	speakReplies := s.aiMgr.cfg.SpeakReplies
 	prevConvID := s.aiMgr.convByProvider[providerID]
 	nativeProv := s.aiMgr.nativeProvider
 	remoteEng := s.aiMgr.remoteEngine
@@ -1950,11 +1949,6 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	s.aiMgr.activeCancel = runCancel
 	s.aiMgr.busy = true
 	s.aiMgr.mu.Unlock()
-
-	// Pre-warm Edge TTS TLS+WebSocket connection while the LLM processes the prompt so the first sentence speaks immediately!
-	if speakReplies {
-		prewarmEdgeTTSSocketAsync()
-	}
 
 	var uiCtxPtr *api.UIViewContext
 	effectivePrompt := prompt

@@ -7,6 +7,7 @@ import { AiAudioOutputService, extractCompletedSpeechSentences } from "../servic
 import { AiAssistantService } from "../services/ai_assistant_service";
 import { ApiClient } from "../services/api_client";
 import { probeCapabilities } from "../services/capabilities";
+import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import { bindSimSerialStore, resetSimulatedTimerFirmwareStates } from "../services/sim_serial_port";
 import { usbPool } from "../services/timer_console";
 import {
@@ -725,6 +726,20 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
     });
 
     let ttsCalls = 0;
+    let cloudTtsHttpCalls = 0;
+    const sampleFrame = new Float32Array(1920);
+    sampleFrame.fill(0.22);
+    setPhononStreamSynthesizerForTest(async () => {
+      ttsCalls++;
+      return {
+        sampleRate: 24000,
+        cancel: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield sampleFrame;
+        },
+      };
+    });
+
     const fetchSpy = spyOn(window, "fetch");
     fetchSpy.mockImplementation((async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -763,12 +778,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
       }
-      if (url.endsWith("/v1/ai/tts")) {
-        ttsCalls++;
-        return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04]), {
-          status: 200,
-          headers: { "Content-Type": "audio/mpeg" },
-        });
+      if (url.includes("/v1/ai/tts")) {
+        cloudTtsHttpCalls++;
+        return new Response("{}", { status: 503, headers: { "Content-Type": "application/json" } });
       }
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     }) as typeof window.fetch);
@@ -822,13 +834,15 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(splitEnd.sentences.length).toBe(1);
       expect(splitEnd.sentences[0]).toBe("Deleted Pilot 3's 1.92s short lap.");
 
-      // Select headset and stream 2 sentences via pipelined speech stream -> routes to setSinkId("usb-headset-1")
+      // Select headset and stream 2 sentences via pipelined speech stream -> routes locally via Phonon to setSinkId("usb-headset-1") with zero backend /v1/ai/tts requests
+      expect(host.querySelector('[data-testid="inapp-ai-voice-select"]') !== null).toBe(true);
       await aiSvc.setAudioSinkId("usb-headset-1");
       audioOut.beginSpeechStream();
       audioOut.pushSpeechStreamText("Din has the fastest lap at 11.84s. Deleted ");
       audioOut.finishSpeechStream("Din has the fastest lap at 11.84s. Deleted Pilot 3's short lap.");
       await new Promise<void>((r) => window.setTimeout(r, 80));
       expect(ttsCalls).toBe(2);
+      expect(cloudTtsHttpCalls).toBe(0);
       expect(appliedSinks.includes("usb-headset-1")).toBe(true);
 
       drawer.destroy();
@@ -1517,18 +1531,25 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
   it("keeps the orb in thinking state across the LLM->TTS synthesis gap until audio playback begins", async () => {
     const prevSaved = window.localStorage.getItem("slaprf.backend.url");
-    let resolveTTSFetch: ((res: Response) => void) | null = null;
-    let triggerAudioEnded: (() => void) | null = null;
+    let resolveFirstPhononChunk: ((pcm: Float32Array) => void) | null = null;
 
     const origPlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
       const audioEl = this;
-      triggerAudioEnded = () => {
-        audioEl.dispatchEvent(new Event("ended"));
-      };
       audioEl.dispatchEvent(new Event("playing"));
       return Promise.resolve();
     };
+
+    setPhononStreamSynthesizerForTest(async () => ({
+      sampleRate: 24000,
+      cancel: () => undefined,
+      async *[Symbol.asyncIterator]() {
+        const pcm = await new Promise<Float32Array>((resolve) => {
+          resolveFirstPhononChunk = resolve;
+        });
+        yield pcm;
+      },
+    }));
 
     const fetchSpy = spyOn(window, "fetch");
     fetchSpy.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1571,11 +1592,6 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         ].join("\n");
         return new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } });
       }
-      if (url.endsWith("/v1/ai/tts") && method === "POST") {
-        return await new Promise<Response>((resolve) => {
-          resolveTTSFetch = resolve;
-        });
-      }
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     }) as typeof window.fetch);
 
@@ -1592,7 +1608,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       const drawer = new AiAssistantDrawer(drawerEl, aiSvc);
       const micIcon = drawerEl.querySelector<HTMLElement>("[data-ai-mic-icon]")!;
 
-      // Send voice prompt: `/v1/ai/chat` completes immediately, while `/v1/ai/tts` is still synthesizing!
+      // Send voice prompt: `/v1/ai/chat` completes immediately, while local Phonon TTS is still generating its first frame!
       await aiSvc.sendPrompt("Go to track", { viaVoice: true });
 
       // Crucial regression check: chat stream is done (`busy === false`), TTS is still synthesizing (`synthesizing === true`),
@@ -1604,33 +1620,11 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       expect(drawerEl.classList.contains("is-speaking")).toBe(false);
       expect(micIcon.hidden).toBe(true);
 
-      // Now finish TTS synthesis with a valid PCM WAV header -> playback starts -> transitions directly from thinking to speaking!
-      const pcmSamples = 1600;
-      const wavBuf = new ArrayBuffer(44 + pcmSamples * 2);
-      const dv = new DataView(wavBuf);
-      const writeAscii = (off: number, s: string) => {
-        for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i));
-      };
-      writeAscii(0, "RIFF");
-      dv.setUint32(4, 36 + pcmSamples * 2, true);
-      writeAscii(8, "WAVEfmt ");
-      dv.setUint32(16, 16, true);
-      dv.setUint16(20, 1, true);
-      dv.setUint16(22, 1, true);
-      dv.setUint32(24, 8000, true);
-      dv.setUint32(28, 16000, true);
-      dv.setUint16(32, 2, true);
-      dv.setUint16(34, 16, true);
-      writeAscii(36, "data");
-      dv.setUint32(40, pcmSamples * 2, true);
-
-      expect(resolveTTSFetch !== null).toBe(true);
-      resolveTTSFetch!(
-        new Response(new Uint8Array(wavBuf), {
-          status: 200,
-          headers: { "Content-Type": "audio/wav" },
-        })
-      );
+      // Now deliver the first 80ms 24kHz PCM frame from Phonon -> playback starts -> transitions directly from thinking to speaking!
+      const pcmChunk = new Float32Array(1920);
+      pcmChunk.fill(0.24);
+      expect(resolveFirstPhononChunk !== null).toBe(true);
+      resolveFirstPhononChunk!(pcmChunk);
       await new Promise<void>((r) => window.setTimeout(r, 25));
 
       expect(aiSvc.snapshot.audioOutput.synthesizing).toBe(false);
@@ -1997,25 +1991,18 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
     announcer.wakeAudio();
 
     const spokenSentences: string[] = [];
-    // Build a 320ms 8kHz PCM WAV so WebAudio BufferSource stays actively playing while start_horn fires
-    const pcmSamples = 2560;
-    const wavBuf = new ArrayBuffer(44 + pcmSamples * 2);
-    const dv = new DataView(wavBuf);
-    const writeAscii = (off: number, s: string) => {
-      for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i));
-    };
-    writeAscii(0, "RIFF");
-    dv.setUint32(4, 36 + pcmSamples * 2, true);
-    writeAscii(8, "WAVEfmt ");
-    dv.setUint32(16, 16, true);
-    dv.setUint16(20, 1, true);
-    dv.setUint16(22, 1, true);
-    dv.setUint32(24, 8000, true);
-    dv.setUint32(28, 16000, true);
-    dv.setUint16(32, 2, true);
-    dv.setUint16(34, 16, true);
-    writeAscii(36, "data");
-    dv.setUint32(40, pcmSamples * 2, true);
+    const pcmChunk = new Float32Array(7680); // 320ms @ 24kHz so WebAudio BufferSource stays actively playing while start_horn fires
+    pcmChunk.fill(0.25);
+    setPhononStreamSynthesizerForTest(async (text) => {
+      spokenSentences.push(text);
+      return {
+        sampleRate: 24000,
+        cancel: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield pcmChunk;
+        },
+      };
+    });
 
     const fetchSpy = spyOn(window, "fetch");
     fetchSpy.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -2061,14 +2048,6 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
           "",
         ].join("\n");
         return new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } });
-      }
-      if (url.endsWith("/v1/ai/tts") && method === "POST") {
-        const body = JSON.parse(String(init?.body || "{}")) as { text?: string };
-        spokenSentences.push(body.text || "");
-        return new Response(new Uint8Array(wavBuf.slice(0)), {
-          status: 200,
-          headers: { "Content-Type": "audio/wav" },
-        });
       }
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     }) as typeof window.fetch);

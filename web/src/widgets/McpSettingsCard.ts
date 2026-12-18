@@ -18,6 +18,7 @@ import {
   resolveBackendUrl,
   subscribeCapabilities,
 } from "../services/capabilities";
+import { PHONON_VOICES, PhononStatusSnapshot } from "../services/phonon_tts";
 import {
   resolvePublicMcpEndpointUrl,
   subscribeWebMCPStatus,
@@ -256,6 +257,12 @@ export class AiAssistantSettingsCard extends Component {
         return;
       }
 
+      const voiceSel = target.closest<HTMLSelectElement>("select[data-ai-settings-voice]");
+      if (voiceSel) {
+        this.aiSvc.setPhononVoiceId(voiceSel.value);
+        return;
+      }
+
       const modelSel = target.closest<HTMLSelectElement>("select[data-ai-provider-model]");
       if (modelSel) {
         const prov = modelSel.dataset.aiProviderModel;
@@ -396,6 +403,8 @@ export class AiAssistantSettingsCard extends Component {
           }
         } else if (act === "detect-audio") {
           void this.aiSvc.detectAudioOutputs(true);
+        } else if (act === "preview-voice") {
+          void this.aiSvc.previewPhononVoice();
         } else if (act === "rescan-providers") {
           void this.aiSvc.refreshNow(true);
         }
@@ -404,7 +413,28 @@ export class AiAssistantSettingsCard extends Component {
 
     this.onDispose(
       this.aiSvc.subscribe((next) => {
+        const prev = this.aiSnap;
         this.aiSnap = next;
+        const prevPhonon = prev.audioOutput?.phonon;
+        const nextPhonon = next.audioOutput?.phonon;
+        if (
+          prevPhonon &&
+          nextPhonon &&
+          prevPhonon.state === "loading" &&
+          nextPhonon.state === "loading" &&
+          prevPhonon.voiceId === nextPhonon.voiceId &&
+          prev.config.enabled === next.config.enabled &&
+          prev.config.speakReplies === next.config.speakReplies &&
+          prev.config.provider === next.config.provider &&
+          prev.busy === next.busy &&
+          prev.audioOutput.speaking === next.audioOutput.speaking
+        ) {
+          const statusEl = el.querySelector<HTMLElement>("[data-ai-phonon-status]");
+          if (statusEl) {
+            statusEl.textContent = this.describePhononStatus(nextPhonon);
+            return;
+          }
+        }
         this.render();
       })
     );
@@ -520,9 +550,12 @@ export class AiAssistantSettingsCard extends Component {
             </div>
           </div>`;
 
+    const phononVoiceRowHtml = snap.config.speakReplies ? this.renderPhononVoiceRow(snap) : "";
+
     const enabledSubRowsHtml = isEnabled
       ? `
           ${voiceOutputRowHtml}
+          ${phononVoiceRowHtml}
           ${multiProviderRow}`
       : "";
 
@@ -879,6 +912,49 @@ export class AiAssistantSettingsCard extends Component {
             ${deviceOptions}
           </select>
           ${detectBtn}
+        </div>
+      </div>`;
+  }
+
+  private describePhononStatus(phonon: PhononStatusSnapshot): string {
+    if (phonon.state === "loading") {
+      return `Downloading local Phonon 31M voice model (${phonon.progressPct}%) — cached offline after first load.`;
+    }
+    if (phonon.state === "ready") {
+      const accel = phonon.device === "webgpu" ? "WebGPU" : "WASM SIMD";
+      return `Running locally on-device via Phonon 31M (${accel} · 100% offline).`;
+    }
+    if (phonon.cachedOffline) {
+      return "Cached locally on-device via Phonon 31M (100% offline, separate from the PA Race Announcer).";
+    }
+    return "Runs locally on-device via Phonon 31M (~65 MB one-time download, then 100% offline).";
+  }
+
+  private renderPhononVoiceRow(snap: AIAssistantSnapshot): string {
+    const phonon = snap.audioOutput.phonon;
+    const selectedVoice = phonon.voiceId;
+    const isLoading = phonon.state === "loading";
+    const voiceOptions = PHONON_VOICES.map(
+      (v) =>
+        `<option value="${esc(v.id)}" ${v.id === selectedVoice ? "selected" : ""}>${esc(v.label)}</option>`
+    ).join("");
+    return `
+      <div class="option-row mcp-ai-voice-row" data-testid="inapp-ai-voice-row">
+        <div>
+          <div class="option-title">Assistant voice</div>
+          <div class="option-sub" data-ai-phonon-status>${esc(this.describePhononStatus(phonon))}</div>
+        </div>
+        <div class="option-actions">
+          <select class="input input-sm" data-ai-settings-voice data-testid="inapp-ai-voice-select" aria-label="AI Assistant Phonon voice">
+            ${voiceOptions}
+          </select>
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-ai-settings-action="preview-voice"
+            data-testid="inapp-ai-preview-voice-btn"
+            ${isLoading ? "disabled" : ""}
+          >${icons.speaker(14)}<span>${isLoading ? `${phonon.progressPct}%` : "Preview"}</span></button>
         </div>
       </div>`;
   }

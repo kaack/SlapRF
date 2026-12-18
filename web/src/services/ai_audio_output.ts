@@ -1,5 +1,10 @@
 import { getAndroidBridge, isIosHostApp } from "../core/android_bridge";
-import { resolveBackendUrl } from "./capabilities";
+import {
+  encodeMonoPcm16Wav,
+  PhononNeuralTts,
+  PhononStatusSnapshot,
+  sharedPhononTts,
+} from "./phonon_tts";
 import { FOLA_PIPER_VOICE_URI, ORUS_PIPER_VOICE_URI, PiperNeuralTts } from "./piper_tts";
 
 export interface AIAudioOutputDevice {
@@ -14,6 +19,7 @@ export interface AIAudioOutputSnapshot {
   labelsUnlocked: boolean;
   speaking: boolean;
   synthesizing: boolean;
+  phonon: PhononStatusSnapshot;
 }
 
 const AI_SINK_STORAGE_KEY = "slaprf.ai.audio_sink.v1";
@@ -27,10 +33,10 @@ type SetSinkIdAudioContext = AudioContext & {
   setSinkId?: (sinkId: string) => Promise<void>;
 };
 
-interface FetchedTTSChunk {
-  text: string;
-  buf: ArrayBuffer | null;
-  mimeType: string;
+interface ScheduledEnvelopeSegment {
+  startCtxTime: number;
+  endCtxTime: number;
+  bins: Float32Array;
 }
 
 function supportsAudioSetSinkId(): boolean {
@@ -88,6 +94,45 @@ function cleanSpeechChunk(raw: string): string {
     .replace(/^#+\s+/gm, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function computePcmEnvelopeBins(samples: Float32Array, sampleRate: number): Float32Array | null {
+  if (!samples || samples.length === 0) return null;
+  const sr = Math.max(8000, sampleRate || 24000);
+  const samplesPerBin = Math.max(1, Math.floor(sr / ENVELOPE_HZ));
+  const bins = Math.ceil(samples.length / samplesPerBin);
+  const env = new Float32Array(bins);
+  let peak = 0.08;
+  for (let b = 0; b < bins; b++) {
+    const start = b * samplesPerBin;
+    const end = Math.min(samples.length, start + samplesPerBin);
+    let sumSq = 0;
+    for (let i = start; i < end; i++) {
+      sumSq += samples[i] * samples[i];
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+    env[b] = rms;
+    if (rms > peak) peak = rms;
+  }
+  const normDenom = Math.max(0.08, Math.min(0.45, peak));
+  for (let b = 0; b < bins; b++) {
+    env[b] = Math.min(1, Math.pow(env[b] / normDenom, 0.72));
+  }
+  return env;
+}
+
+function concatPcmChunks(chunks: readonly Float32Array[]): Float32Array {
+  if (chunks.length === 0) return new Float32Array(0);
+  if (chunks.length === 1) return chunks[0];
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
 }
 
 /**
@@ -163,9 +208,10 @@ export function extractCompletedSpeechSentences(
 /**
  * Dedicated audio output controller for the built-in AI Assistant.
  *
- * Completely isolated from the PA `Announcer` (`announcer.ts`) so conversations with the AI
- * Assistant during an active race or practice route directly to the Race Director's chosen
- * headset (`setSinkId`) and never leak onto the flight-line PA speakers or interrupt lap callouts.
+ * Synthesizes replies 100% locally on-device via Gradium Phonon (`gradium/phonon-31m-en`,
+ * WebGPU / WASM SIMD) onto an isolated `AudioContext` (`playbackCtx`), completely separate
+ * from the PA `Announcer` (`announcer.ts`) so conversations with the AI Assistant route
+ * directly to the Race Director's chosen headset (`setSinkId`) and never interrupt lap callouts.
  */
 export class AiAudioOutputService {
   private devices: AIAudioOutputDevice[] = [];
@@ -174,15 +220,19 @@ export class AiAudioOutputService {
   private speaking = false;
   private synthesizing = false;
 
+  private readonly phonon: PhononNeuralTts;
   private playbackCtx: SetSinkIdAudioContext | null = null;
-  private activeSource: AudioBufferSourceNode | null = null;
-  private activeSourceStartCtxTime = 0;
+  private readonly activeSources = new Set<AudioBufferSourceNode>();
+  private readonly activeSourceTimers = new Set<number>();
+  private readonly sourceDrainWaiters = new Set<() => void>();
+  private nextScheduledCtxTime = 0;
+  private readonly envelopeSegments: ScheduledEnvelopeSegment[] = [];
   private lastAppliedCtxSink: string | null = null;
   private audioEl: SetSinkIdAudioElement | null = null;
   private lastAppliedMediaSink: string | null = null;
   private activeBlobUrl = "";
   private activeAbort: AbortController | null = null;
-  private activeEnvelope: Float32Array | null = null;
+  private activeMediaEnvelope: Float32Array | null = null;
   private offlinePiper: PiperNeuralTts | null = null;
   private systemSpeechActive = false;
   private deviceListenerAttached = false;
@@ -191,12 +241,19 @@ export class AiAudioOutputService {
   private streamAbort: AbortController | null = null;
   private streamConsumedChars = 0;
   private streamSpokenCharsTotal = 0;
-  private streamQueue: Array<Promise<FetchedTTSChunk>> = [];
+  private streamSentenceQueue: string[] = [];
   private streamActive = false;
   private streamDraining = false;
   private streamFallbackToOffline = false;
 
   private readonly listeners = new Set<(snap: AIAudioOutputSnapshot) => void>();
+
+  constructor(phononEngine: PhononNeuralTts = sharedPhononTts) {
+    this.phonon = phononEngine;
+    this.phonon.subscribe(() => {
+      this.emit();
+    });
+  }
 
   public get snapshot(): AIAudioOutputSnapshot {
     return {
@@ -206,6 +263,7 @@ export class AiAudioOutputService {
       labelsUnlocked: this.labelsUnlocked,
       speaking: this.speaking,
       synthesizing: this.synthesizing,
+      phonon: this.phonon.snapshot,
     };
   }
 
@@ -222,23 +280,37 @@ export class AiAudioOutputService {
     }
   }
 
+  public setVoiceId(voiceId: string): void {
+    this.phonon.setVoiceId(voiceId);
+  }
+
+  public async previewVoice(): Promise<void> {
+    this.prewarm();
+    await this.speak("Phonon local voice ready on your assistant channel.");
+  }
+
   /**
    * Returns instantaneous normalized speech amplitude (`0..1`) at 60 FPS so the
    * AI Assistant orb pulses organically in sync with the spoken reply.
    */
   public getOutputLevel(): number {
     if (!this.speaking) return 0;
-    if (this.activeEnvelope && this.playbackCtx && this.activeSource) {
-      const elapsedSec = Math.max(0, this.playbackCtx.currentTime - this.activeSourceStartCtxTime);
-      const idx = Math.floor(elapsedSec * ENVELOPE_HZ);
-      if (idx >= 0 && idx < this.activeEnvelope.length) {
-        return this.activeEnvelope[idx];
+    if (this.playbackCtx && this.envelopeSegments.length > 0 && this.activeSources.size > 0) {
+      const now = this.playbackCtx.currentTime;
+      for (let i = 0; i < this.envelopeSegments.length; i++) {
+        const seg = this.envelopeSegments[i];
+        if (now >= seg.startCtxTime && now < seg.endCtxTime) {
+          const idx = Math.floor((now - seg.startCtxTime) * ENVELOPE_HZ);
+          if (idx >= 0 && idx < seg.bins.length) {
+            return seg.bins[idx];
+          }
+        }
       }
     }
-    if (this.activeEnvelope && this.audioEl && !this.audioEl.paused) {
+    if (this.activeMediaEnvelope && this.audioEl && !this.audioEl.paused) {
       const idx = Math.floor((this.audioEl.currentTime || 0) * ENVELOPE_HZ);
-      if (idx >= 0 && idx < this.activeEnvelope.length) {
-        return this.activeEnvelope[idx];
+      if (idx >= 0 && idx < this.activeMediaEnvelope.length) {
+        return this.activeMediaEnvelope[idx];
       }
     }
     const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
@@ -263,8 +335,8 @@ export class AiAudioOutputService {
 
   /**
    * Pre-warms both the dedicated AI Assistant `AudioContext` (unlocking it inside the user's
-   * microphone gesture so multi-sentence replies never hit autoplay blocks) and the backend
-   * Edge Read-Aloud TLS+WebSocket connection.
+   * microphone or click gesture so multi-sentence replies never hit autoplay blocks) and the
+   * local on-device Phonon TTS Web Worker.
    */
   public prewarm(): void {
     const ctx = this.ensurePlaybackContext();
@@ -274,7 +346,7 @@ export class AiAudioOutputService {
       }
       void this.applySinkToActiveOutputs();
     }
-    void fetch(resolveBackendUrl("/v1/ai/tts/prewarm"), { method: "POST" }).catch(() => undefined);
+    void this.phonon.preload(false);
   }
 
   private ensureDeviceChangeListener(): void {
@@ -390,10 +462,60 @@ export class AiAudioOutputService {
     }
   }
 
+  private clearScheduledSources(): void {
+    for (const timer of this.activeSourceTimers) {
+      clearTimeout(timer);
+    }
+    this.activeSourceTimers.clear();
+    for (const src of this.activeSources) {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+    }
+    this.activeSources.clear();
+    this.nextScheduledCtxTime = 0;
+    this.envelopeSegments.length = 0;
+    this.notifySourceDrainWaiters();
+  }
+
+  private notifySourceDrainWaiters(): void {
+    if (this.activeSources.size > 0) return;
+    for (const wake of [...this.sourceDrainWaiters]) {
+      this.sourceDrainWaiters.delete(wake);
+      wake();
+    }
+  }
+
+  private waitForActiveSourcesToFinish(signal: AbortSignal): Promise<void> {
+    if (this.activeSources.size === 0 || signal.aborted) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        this.sourceDrainWaiters.delete(done);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      this.sourceDrainWaiters.add(done);
+      signal.addEventListener("abort", done, { once: true });
+    });
+  }
+
   public stopSpeaking(): void {
     this.streamActive = false;
     this.streamFallbackToOffline = false;
-    this.streamQueue = [];
+    this.streamSentenceQueue = [];
     this.streamConsumedChars = 0;
     this.streamSpokenCharsTotal = 0;
     if (this.streamAbort) {
@@ -404,18 +526,8 @@ export class AiAudioOutputService {
       this.activeAbort.abort();
       this.activeAbort = null;
     }
-    this.activeEnvelope = null;
-    if (this.activeSource) {
-      const src = this.activeSource;
-      this.activeSource = null;
-      try {
-        src.onended = null;
-        src.stop();
-        src.disconnect();
-      } catch {
-        // Ignore buffer source stop errors
-      }
-    }
+    this.activeMediaEnvelope = null;
+    this.clearScheduledSources();
     if (this.offlinePiper) {
       try {
         this.offlinePiper.stop();
@@ -473,7 +585,8 @@ export class AiAudioOutputService {
 
   /**
    * Starts a pipelined multi-sentence TTS stream so each sentence begins synthesizing
-   * the instant its punctuation arrives rather than waiting for the full LLM turn to finish.
+   * locally via Phonon the instant its punctuation arrives rather than waiting for the
+   * full LLM turn to finish.
    */
   public beginSpeechStream(): void {
     this.stopSpeaking();
@@ -481,7 +594,7 @@ export class AiAudioOutputService {
     this.streamAbort = new AbortController();
     this.streamConsumedChars = 0;
     this.streamSpokenCharsTotal = 0;
-    this.streamQueue = [];
+    this.streamSentenceQueue = [];
   }
 
   public pushSpeechStreamText(accumulatedRawText: string): void {
@@ -499,6 +612,7 @@ export class AiAudioOutputService {
 
   public finishSpeechStream(finalRawText: string): void {
     if (!this.streamActive || !this.streamAbort) return;
+    const signal = this.streamAbort.signal;
     if (this.streamSpokenCharsTotal < 340) {
       const { sentences, nextConsumedChars } = extractCompletedSpeechSentences(
         finalRawText,
@@ -506,9 +620,16 @@ export class AiAudioOutputService {
         true
       );
       this.streamConsumedChars = nextConsumedChars;
-      this.enqueueSpeechSentences(sentences, this.streamAbort.signal);
+      this.enqueueSpeechSentences(sentences, signal);
     }
     this.streamActive = false;
+    if (!this.streamDraining && this.activeSources.size === 0 && !signal.aborted) {
+      if (this.speaking || this.synthesizing) {
+        this.synthesizing = false;
+        this.speaking = false;
+        this.emit();
+      }
+    }
   }
 
   private enqueueSpeechSentences(sentences: string[], signal: AbortSignal): void {
@@ -519,89 +640,62 @@ export class AiAudioOutputService {
       const budget = 360 - this.streamSpokenCharsTotal;
       const clipped = s.length > budget ? `${s.slice(0, budget)}...` : s;
       this.streamSpokenCharsTotal += clipped.length;
-      // If an earlier sentence in this message already fell back to offline Piper,
-      // stay on offline Piper for the rest of the message instead of switching voices.
-      if (this.streamFallbackToOffline) {
-        this.streamQueue.push(Promise.resolve({ text: clipped, buf: null, mimeType: "audio/mpeg" }));
-      } else {
-        // Launch TTS HTTP fetch immediately so sentence N+1 prefetches while sentence N plays!
-        this.streamQueue.push(this.fetchTTSChunk(clipped, signal));
-      }
+      this.streamSentenceQueue.push(clipped);
       pushed++;
     }
     if (pushed > 0 && !this.speaking && !this.synthesizing) {
       this.synthesizing = true;
       this.emit();
     }
-    if (!this.streamDraining && this.streamQueue.length > 0) {
+    if (!this.streamDraining && this.streamSentenceQueue.length > 0) {
       void this.drainSpeechStreamQueue(signal);
     }
-  }
-
-  private async fetchTTSChunk(text: string, signal: AbortSignal): Promise<FetchedTTSChunk> {
-    if (signal.aborted) {
-      return { text, buf: null, mimeType: "audio/mpeg" };
-    }
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      return { text, buf: null, mimeType: "audio/mpeg" };
-    }
-    const timeoutCtrl = new AbortController();
-    const onParentAbort = () => timeoutCtrl.abort();
-    signal.addEventListener("abort", onParentAbort, { once: true });
-    const timer =
-      typeof window !== "undefined" ? window.setTimeout(() => timeoutCtrl.abort(), 5500) : 0;
-    try {
-      const res = await fetch(resolveBackendUrl("/v1/ai/tts"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal: timeoutCtrl.signal,
-      });
-      if (signal.aborted) {
-        return { text, buf: null, mimeType: "audio/mpeg" };
-      }
-      if (res.ok) {
-        const buf = await res.arrayBuffer();
-        if (!signal.aborted && buf.byteLength > 0) {
-          return {
-            text,
-            buf,
-            mimeType: res.headers.get("content-type") || "audio/mpeg",
-          };
-        }
-      }
-    } catch {
-      // Fall back immediately to offline TTS for the rest of this reply
-    } finally {
-      if (timer) window.clearTimeout(timer);
-      signal.removeEventListener("abort", onParentAbort);
-    }
-    return { text, buf: null, mimeType: "audio/mpeg" };
   }
 
   private async drainSpeechStreamQueue(signal: AbortSignal): Promise<void> {
     this.streamDraining = true;
     try {
-      while (this.streamQueue.length > 0 && !signal.aborted) {
+      while (this.streamSentenceQueue.length > 0 && !signal.aborted) {
         if (!this.speaking && !this.synthesizing) {
           this.synthesizing = true;
           this.emit();
         }
-        const nextPromise = this.streamQueue.shift()!;
-        const chunk = await nextPromise;
+        const sentence = this.streamSentenceQueue.shift()!;
         if (signal.aborted) break;
 
-        if (!this.streamFallbackToOffline && chunk.buf && chunk.buf.byteLength > 0) {
-          await this.playAudioBytes(chunk.buf, chunk.mimeType, signal);
+        if (!this.streamFallbackToOffline) {
+          const ok = await this.streamPhononSentence(sentence, signal);
+          if (signal.aborted) break;
+          if (!ok) {
+            this.streamFallbackToOffline = true;
+            await this.waitForActiveSourcesToFinish(signal);
+            if (!signal.aborted) {
+              await this.playOfflineFallback(sentence, signal).catch(() => undefined);
+            }
+          }
         } else {
-          this.streamFallbackToOffline = true;
-          await this.playOfflineFallback(chunk.text, signal).catch(() => undefined);
+          await this.playOfflineFallback(sentence, signal).catch(() => undefined);
         }
+      }
+
+      // Wait for scheduled WebAudio PCM frames to finish playing out once no more LLM sentences remain
+      if (!signal.aborted && !this.streamActive && this.streamSentenceQueue.length === 0) {
+        await this.waitForActiveSourcesToFinish(signal);
       }
     } finally {
       this.streamDraining = false;
-      if (!signal.aborted && this.streamQueue.length === 0 && !this.streamActive) {
-        this.activeEnvelope = null;
+      // Check if new sentences arrived while awaiting audio drain
+      if (!signal.aborted && this.streamSentenceQueue.length > 0) {
+        void this.drainSpeechStreamQueue(signal);
+        return;
+      }
+      if (
+        !signal.aborted &&
+        this.streamSentenceQueue.length === 0 &&
+        !this.streamActive &&
+        this.activeSources.size === 0
+      ) {
+        this.activeMediaEnvelope = null;
         if (this.speaking || this.synthesizing) {
           this.synthesizing = false;
           this.speaking = false;
@@ -623,12 +717,16 @@ export class AiAudioOutputService {
     this.emit();
 
     try {
-      if (!opts?.offlineOnly) {
-        const chunk = await this.fetchTTSChunk(clean, abortCtrl.signal);
-        if (abortCtrl.signal.aborted) return;
+      const canRunPhonon =
+        !opts?.offlineOnly ||
+        this.phonon.snapshot.state === "ready" ||
+        (await this.phonon.hasCachedModelOffline());
 
-        if (chunk.buf && chunk.buf.byteLength > 0) {
-          await this.playAudioBytes(chunk.buf, chunk.mimeType, abortCtrl.signal);
+      if (canRunPhonon) {
+        const ok = await this.streamPhononSentence(clean, abortCtrl.signal);
+        if (abortCtrl.signal.aborted) return;
+        if (ok) {
+          await this.waitForActiveSourcesToFinish(abortCtrl.signal);
           return;
         }
       }
@@ -641,7 +739,7 @@ export class AiAudioOutputService {
     } finally {
       if (this.activeAbort === abortCtrl) {
         this.activeAbort = null;
-        this.activeEnvelope = null;
+        this.activeMediaEnvelope = null;
         this.synthesizing = false;
         this.speaking = false;
         this.emit();
@@ -649,119 +747,190 @@ export class AiAudioOutputService {
     }
   }
 
-  private computeAudioEnvelope(decoded: AudioBuffer): Float32Array | null {
-    if (!decoded || decoded.length === 0) return null;
-    const sr = decoded.sampleRate || 24000;
-    const ch0 = decoded.getChannelData(0);
-    const samplesPerBin = Math.max(1, Math.floor(sr / ENVELOPE_HZ));
-    const bins = Math.ceil(ch0.length / samplesPerBin);
-    const env = new Float32Array(bins);
-    let peak = 0.04;
-    for (let b = 0; b < bins; b++) {
-      const start = b * samplesPerBin;
-      const end = Math.min(ch0.length, start + samplesPerBin);
-      let sumSq = 0;
-      for (let i = start; i < end; i++) {
-        sumSq += ch0[i] * ch0[i];
-      }
-      const rms = Math.sqrt(sumSq / Math.max(1, end - start));
-      env[b] = rms;
-      if (rms > peak) peak = rms;
-    }
-    for (let b = 0; b < bins; b++) {
-      env[b] = Math.min(1, Math.pow(env[b] / peak, 0.72));
-    }
-    return env;
-  }
-
   /**
-   * Plays synthesized speech on `AiAudioOutputService`'s dedicated `AudioContext` (`playbackCtx`),
-   * completely separate from `Announcer`'s `AudioContext` (`keepAwake`) and exempt from Chromium's
-   * `HTMLMediaElement` `AudioFocusManager` / `MediaSession` preemption so countdown beeps, start
-   * horns, gate pips, and PA callouts never interrupt or silence the AI Assistant (whether routed
-   * to separate speakers/headphones or mixed concurrently on the same headphone).
+   * Generates `80 ms` mono `Float32Array` frames locally via Phonon and schedules them gaplessly
+   * onto `playbackCtx` as they stream from the Web Worker (or falls back to WAV playback on
+   * `HTMLAudioElement` when a non-default headset sink is selected on a browser without
+   * `AudioContext.setSinkId`).
    */
-  private async playAudioBytes(buf: ArrayBuffer, mimeType: string, signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return;
+  private async streamPhononSentence(text: string, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return true;
 
     const rawCtx = isNativeHtmlMediaPlay() ? this.ensurePlaybackContext() : null;
-    const ctx =
+    const candidateCtx =
       rawCtx && (!this.resolveEffectiveSinkId() || typeof rawCtx.setSinkId === "function")
         ? rawCtx
         : null;
-    if (ctx && buf.byteLength >= 32) {
+
+    let webAudioCtx: SetSinkIdAudioContext | null = null;
+    if (candidateCtx) {
       await this.applySinkToActiveOutputs();
-      if (signal.aborted) return;
-
-      let decoded: AudioBuffer | null = null;
-      try {
-        decoded = await ctx.decodeAudioData(buf.slice(0));
-      } catch {
-        decoded = null;
+      if (signal.aborted) return true;
+      if (candidateCtx.state !== "running") {
+        await Promise.race([
+          candidateCtx.resume().catch(() => undefined),
+          new Promise<void>((r) => setTimeout(r, 60)),
+        ]);
       }
-      if (signal.aborted) return;
-
-      if (decoded && decoded.length > 0) {
-        if (ctx.state !== "running") {
-          await Promise.race([
-            ctx.resume().catch(() => undefined),
-            new Promise<void>((r) => setTimeout(r, 50)),
-          ]);
-        }
-        if (signal.aborted) return;
-
-        if (ctx.state === "running") {
-          this.activeEnvelope = this.computeAudioEnvelope(decoded);
-          const src = ctx.createBufferSource();
-          src.buffer = decoded;
-          src.connect(ctx.destination);
-          this.activeSource = src;
-          this.activeSourceStartCtxTime = ctx.currentTime;
-          this.markSpeechPlaybackStarted();
-          const safetyMs = Math.max(250, Math.ceil((decoded.duration || 0.25) * 1000) + 250);
-
-          await new Promise<void>((resolve) => {
-            let settled = false;
-            let safetyTimer = 0;
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              if (safetyTimer) {
-                clearTimeout(safetyTimer);
-                safetyTimer = 0;
-              }
-              signal.removeEventListener("abort", finish);
-              src.onended = null;
-              if (this.activeSource === src) {
-                this.activeSource = null;
-              }
-              try {
-                src.stop();
-              } catch {
-                // Already ended
-              }
-              try {
-                src.disconnect();
-              } catch {
-                // Ignore disconnect errors
-              }
-              resolve();
-            };
-            src.onended = finish;
-            signal.addEventListener("abort", finish, { once: true });
-            safetyTimer = window.setTimeout(finish, safetyMs);
-            try {
-              src.start(0);
-            } catch {
-              finish();
-            }
-          });
-          return;
-        }
+      if (signal.aborted) return true;
+      if (candidateCtx.state === "running") {
+        webAudioCtx = candidateCtx;
       }
     }
 
-    await this.playAudioBytesViaMediaElementFallback(buf, mimeType, signal);
+    try {
+      const stream = await this.phonon.stream(text, { signal });
+      if (signal.aborted) {
+        stream.cancel();
+        return true;
+      }
+
+      const sampleRate = Math.max(8000, stream.sampleRate || 24000);
+
+      if (webAudioCtx) {
+        let scheduledAny = false;
+        for await (const pcm of stream) {
+          if (signal.aborted) {
+            stream.cancel();
+            return true;
+          }
+          if (!pcm || pcm.length === 0) continue;
+
+          const audioBuf = await this.createPcmAudioBuffer(webAudioCtx, pcm, sampleRate);
+          if (signal.aborted) {
+            stream.cancel();
+            return true;
+          }
+          if (!audioBuf || audioBuf.length === 0) continue;
+
+          this.scheduleStreamingBuffer(webAudioCtx, audioBuf, pcm, sampleRate, signal);
+          scheduledAny = true;
+        }
+
+        if (scheduledAny) {
+          // Natural 55 ms breath pause before the next queued sentence schedules behind this one
+          this.nextScheduledCtxTime = Math.max(this.nextScheduledCtxTime, webAudioCtx.currentTime) + 0.055;
+          return true;
+        }
+        return false;
+      }
+
+      // Fallback path when `HTMLAudioElement.setSinkId` is required (e.g. non-Chromium sink routing)
+      const collected: Float32Array[] = [];
+      for await (const pcm of stream) {
+        if (signal.aborted) {
+          stream.cancel();
+          return true;
+        }
+        if (pcm && pcm.length > 0) {
+          collected.push(pcm);
+        }
+      }
+      if (collected.length === 0) return false;
+
+      const fullPcm = concatPcmChunks(collected);
+      this.activeMediaEnvelope = computePcmEnvelopeBins(fullPcm, sampleRate);
+      const wavBuf = encodeMonoPcm16Wav(collected, sampleRate);
+      await this.playAudioBytesViaMediaElementFallback(wavBuf, "audio/wav", signal);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async createPcmAudioBuffer(
+    ctx: SetSinkIdAudioContext,
+    pcm: Float32Array,
+    sampleRate: number
+  ): Promise<AudioBuffer | null> {
+    if (typeof ctx.createBuffer === "function") {
+      const buf = ctx.createBuffer(1, pcm.length, sampleRate);
+      buf.getChannelData(0).set(pcm);
+      return buf;
+    }
+    if (typeof ctx.decodeAudioData === "function") {
+      try {
+        return await ctx.decodeAudioData(encodeMonoPcm16Wav([pcm], sampleRate));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private scheduleStreamingBuffer(
+    ctx: SetSinkIdAudioContext,
+    audioBuf: AudioBuffer,
+    rawPcm: Float32Array,
+    sampleRate: number,
+    signal: AbortSignal
+  ): void {
+    const now = ctx.currentTime || 0;
+    while (this.envelopeSegments.length > 0 && this.envelopeSegments[0].endCtxTime < now - 0.25) {
+      this.envelopeSegments.shift();
+    }
+
+    const startAt = Math.max(now + 0.012, this.nextScheduledCtxTime);
+    const dur = audioBuf.duration > 0 ? audioBuf.duration : rawPcm.length / sampleRate;
+    const endAt = startAt + dur;
+    this.nextScheduledCtxTime = endAt;
+
+    const bins = computePcmEnvelopeBins(rawPcm, sampleRate);
+    if (bins) {
+      this.envelopeSegments.push({ startCtxTime: startAt, endCtxTime: endAt, bins });
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuf;
+    src.connect(ctx.destination);
+    this.activeSources.add(src);
+    this.markSpeechPlaybackStarted();
+
+    const safetyMs = Math.max(220, Math.ceil((endAt - now) * 1000) + 250);
+    let settled = false;
+    let safetyTimer = 0;
+
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        this.activeSourceTimers.delete(safetyTimer);
+        safetyTimer = 0;
+      }
+      signal.removeEventListener("abort", cleanup);
+      src.onended = null;
+      this.activeSources.delete(src);
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.notifySourceDrainWaiters();
+      if (
+        this.activeSources.size === 0 &&
+        !this.streamDraining &&
+        this.streamSentenceQueue.length === 0 &&
+        !this.streamActive &&
+        !this.activeAbort &&
+        this.speaking
+      ) {
+        this.speaking = false;
+        this.synthesizing = false;
+        this.emit();
+      }
+    };
+
+    src.onended = cleanup;
+    signal.addEventListener("abort", cleanup, { once: true });
+    safetyTimer = window.setTimeout(cleanup, safetyMs);
+    this.activeSourceTimers.add(safetyTimer);
+
+    try {
+      src.start(startAt);
+    } catch {
+      cleanup();
+    }
   }
 
   private async playAudioBytesViaMediaElementFallback(
@@ -787,9 +956,13 @@ export class AiAudioOutputService {
     const el = this.audioEl;
     el.src = url;
 
+    const approxDurationSec = Math.max(0.1, (buf.byteLength - 44) / (24000 * 2));
+    const safetyMs = Math.max(250, Math.ceil(approxDurationSec * 1000) + 350);
+
     await new Promise<void>((resolve) => {
       let settled = false;
       let started = false;
+      let safetyTimer = 0;
       const onStarted = () => {
         if (settled || started) return;
         started = true;
@@ -801,6 +974,10 @@ export class AiAudioOutputService {
       const finish = () => {
         if (settled) return;
         settled = true;
+        if (safetyTimer) {
+          clearTimeout(safetyTimer);
+          safetyTimer = 0;
+        }
         el.removeEventListener("playing", onStarted);
         el.removeEventListener("ended", finish);
         el.removeEventListener("error", finish);
@@ -811,6 +988,7 @@ export class AiAudioOutputService {
       el.addEventListener("ended", finish, { once: true });
       el.addEventListener("error", finish, { once: true });
       signal.addEventListener("abort", finish, { once: true });
+      safetyTimer = window.setTimeout(finish, safetyMs);
       const playPromise = el.play();
       if (playPromise && typeof playPromise.then === "function") {
         playPromise.then(onStarted, finish);
@@ -831,7 +1009,7 @@ export class AiAudioOutputService {
 
   private resolveDistinctOfflineVoiceUri(): string {
     // Always use a different voice from the active Race Announcer (`gate-timer.announcer`, default Orus)
-    // so even when 100% offline at a field without internet, AI Assistant and Race Announcer never sound identical!
+    // so even if Phonon is not yet cached when offline, AI Assistant and Race Announcer never sound identical!
     let announcerVoice = ORUS_PIPER_VOICE_URI;
     try {
       const raw = typeof window !== "undefined" ? window.localStorage.getItem("gate-timer.announcer") : null;

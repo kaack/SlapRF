@@ -262,10 +262,10 @@ func TestAIAssistantConfigPersistenceAndStreaming(t *testing.T) {
 		t.Fatalf("expected empty activeConversationId after reset, got %q", afterReset.ActiveConversationID)
 	}
 
-	// 7. POST /v1/ai/tts returns audio/mpeg bytes for isolated headset playback
+	// 7. POST /v1/ai/tts returns local synthesized audio bytes for isolated headset playback
 	origTTS := SynthesizeConversationalTTSFunc
 	SynthesizeConversationalTTSFunc = func(_ context.Context, text, _ string) ([]byte, error) {
-		return []byte("ID3-FAKE-MP3:" + text), nil
+		return []byte("RIFF\x00\x00\x00\x00WAVEfmt " + text), nil
 	}
 	t.Cleanup(func() {
 		SynthesizeConversationalTTSFunc = origTTS
@@ -281,17 +281,11 @@ func TestAIAssistantConfigPersistenceAndStreaming(t *testing.T) {
 	}
 	ttsBytes, _ := io.ReadAll(ttsRes.Body)
 	_ = ttsRes.Body.Close()
-	if ttsRes.StatusCode != http.StatusOK || !strings.HasPrefix(ttsRes.Header.Get("Content-Type"), "audio/mpeg") {
-		t.Fatalf("expected 200 audio/mpeg from /v1/ai/tts, got status=%d ct=%q", ttsRes.StatusCode, ttsRes.Header.Get("Content-Type"))
+	if ttsRes.StatusCode != http.StatusOK || !strings.HasPrefix(ttsRes.Header.Get("Content-Type"), "audio/wav") {
+		t.Fatalf("expected 200 audio/wav from /v1/ai/tts, got status=%d ct=%q", ttsRes.StatusCode, ttsRes.Header.Get("Content-Type"))
 	}
-	if string(ttsBytes) != "ID3-FAKE-MP3:Switched to Run tab." {
+	if string(ttsBytes) != "RIFF\x00\x00\x00\x00WAVEfmt Switched to Run tab." {
 		t.Fatalf("unexpected /v1/ai/tts body: %q", string(ttsBytes))
-	}
-
-	// 8. Verify pure-Go Sec-MS-GEC v2 digest matches reference vector bit-for-bit
-	const wantGEC = "973A9FF0FA5FFDDC-018934B0E77E8C809F2BB8DF9206C96D1D95D4846AE5D1406D3BB0C5EE3AC93B"
-	if gotGEC := computeEdgeSecMSGECV2(1734156000); gotGEC != wantGEC {
-		t.Fatalf("computeEdgeSecMSGECV2(1734156000) = %q, want %q", gotGEC, wantGEC)
 	}
 }
 
