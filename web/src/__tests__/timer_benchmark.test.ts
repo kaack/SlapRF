@@ -295,17 +295,35 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
         expect(store.rssiSmoothingPct).toBe(0);
         expect(rulesHost!.querySelector("[data-tune-smooth-readout]")?.textContent).toBe("0% · Raw");
 
-        const sampleFrames: TimerTelemetryFrame[] = [
-          { timerId: 1, seqNum: 1, timestampUs: 1_000_000, rssi: [-90], rawRssi: [-90], batteryMv: 4100, noiseFloorDbm: -91 },
-          { timerId: 1, seqNum: 2, timestampUs: 1_020_000, rssi: [-68], rawRssi: [-48], batteryMv: 4100, noiseFloorDbm: -91 },
-          { timerId: 1, seqNum: 3, timestampUs: 1_040_000, rssi: [-65], rawRssi: [-90], batteryMv: 4100, noiseFloorDbm: -91 },
-        ];
-        const rawSlice = computeDisplayRssiSlice(sampleFrames, 0, 2, 0, 0);
-        expect(rawSlice.values[1]).toBe(-48);
-        expect(rawSlice.values[2]).toBe(-90);
-        const maxSlice = computeDisplayRssiSlice(sampleFrames, 0, 2, 0, 100);
-        expect(maxSlice.values[1]).toBe(-68);
-        expect(maxSlice.values[2]).toBe(-65);
+        // Zero-phase display smoothing preserves exact peak timestamp alignment (0 ms phase lag) across 0%, 50%, and 100%.
+        const passFrames: TimerTelemetryFrame[] = [];
+        for (let i = 0; i <= 40; i++) {
+          const dtSec = (i - 20) * 0.01; // 100 Hz pass centered at index 20
+          const rawDbm = -82 + 34 * Math.exp(-0.5 * (dtSec / 0.09) * (dtSec / 0.09));
+          passFrames.push({
+            timerId: 1,
+            seqNum: i + 1,
+            timestampUs: 1_000_000 + i * 10_000,
+            rssi: [rawDbm - 4],
+            rawRssi: [rawDbm],
+            batteryMv: 4100,
+            noiseFloorDbm: -91,
+          });
+        }
+        const argmaxIdx = (arr: Float32Array, n: number): number => {
+          let best = 0;
+          for (let i = 1; i < n; i++) {
+            if (arr[i] > arr[best]) best = i;
+          }
+          return best;
+        };
+        const rawSlice = computeDisplayRssiSlice(passFrames, 0, 40, 0, 0);
+        const medSlice = computeDisplayRssiSlice(passFrames, 0, 40, 0, 50);
+        const maxSlice = computeDisplayRssiSlice(passFrames, 0, 40, 0, 100);
+        expect(rawSlice.values[20]).toBeCloseTo(-48, 2);
+        expect(argmaxIdx(rawSlice.values, 41)).toBe(20);
+        expect(argmaxIdx(medSlice.values, 41)).toBe(20);
+        expect(argmaxIdx(maxSlice.values, 41)).toBe(20);
 
         rulesHost!.querySelector<HTMLButtonElement>('[data-tune-act="reset-smoothing"]')!.click();
         await settle();

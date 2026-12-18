@@ -551,3 +551,53 @@ func TestVTXPowerOnFromThermalNoiseAbsorbedAndSubsequentTakeoffArmsLap(t *testin
 	}
 }
 
+func TestIndoorDipoleTwinShoulderAlternationMinimizesLapJitter(t *testing.T) {
+	// Models back-to-back indoor 100 Hz Tiny Whoop passes over a gate where the vertical whip
+	// antenna creates a ~240 ms twin-shoulder crest (approach lobe at -90 ms, -3.2 dB overhead
+	// dipole dip at 0 ms, departure lobe at +90 ms). Even when multipath tilts Shoulder #1 vs
+	// Shoulder #2 by ±1.8 dB on consecutive laps, symmetric crest framing + -5 dB FWHM blending
+	// must keep lap-to-lap timestamp jitter tight instead of flipping 180 ms across lobes.
+	det := NewChannelDetector(1, 2)
+	const frameUs = 10_000
+	ts := uint64(1_000_000)
+
+	var crossings []uint64
+	centers := []uint64{3_000_000, 14_000_000, 25_000_000}
+	tilts := []float64{-1.8, +1.8, -1.8} // Alternate louder shoulder across consecutive 11.000 s laps
+
+	for ; ts <= 28_000_000; ts += frameUs {
+		rssi := -74.0
+		for k, cUs := range centers {
+			dtMs := (float64(ts) - float64(cUs)) / 1000.0
+			if math.Abs(dtMs) <= 900 {
+				env := -74.0 + 27.5*math.Exp(-0.5*(dtMs/175.0)*(dtMs/175.0))
+				dip := -3.2 * math.Exp(-0.5*(dtMs/38.0)*(dtMs/38.0))
+				tilt := 0.5 * tilts[k] * math.Tanh(dtMs/75.0)
+				if v := env + dip + tilt; v > rssi {
+					rssi = v
+				}
+			}
+		}
+		if c := det.ProcessSample(float32(rssi), ts, -58, -68, 1_500_000); c != nil {
+			crossings = append(crossings, c.TimestampUs)
+		}
+	}
+
+	if len(crossings) != 3 {
+		t.Fatalf("expected 3 crossings, got %d", len(crossings))
+	}
+	for i, gotUs := range crossings {
+		errMs := math.Abs(float64(int64(gotUs)-int64(centers[i]))) / 1000.0
+		if errMs > 32.0 {
+			t.Fatalf("pass %d: crossing timestamp off center by %.1f ms (want <= 32 ms despite 1.8 dB shoulder tilt)", i+1, errMs)
+		}
+	}
+	for i := 1; i < len(crossings); i++ {
+		lapErrMs := math.Abs(float64(int64(crossings[i]-crossings[i-1])-11_000_000)) / 1000.0
+		if lapErrMs > 50.0 {
+			t.Fatalf("lap %d: twin-shoulder alternation caused %.1f ms lap error (want <= 50 ms)", i, lapErrMs)
+		}
+	}
+}
+
+

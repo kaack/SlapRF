@@ -51,7 +51,7 @@ const (
 
 	// zeroPhaseTauUs is the per-direction time constant of the forward-backward (filtfilt)
 	// smoother applied to the completed pass window when computing the exact crossing time.
-	zeroPhaseTauUs = 45_000.0
+	zeroPhaseTauUs = 35_000.0
 
 	// maxGapResetUs resets filter history after a telemetry gap (> 250 ms) so stale readings
 	// never bleed across reconnects or channel changes.
@@ -61,7 +61,9 @@ const (
 	// BLE/Wi-Fi coexistence dips (-119..-124 dBm) on active channels to be stripped by the 70 ms median filter.
 	disabledCutoffDbm = -125.0
 
-	prePassRingCap = 8
+	// prePassRingCap buffers ~200 ms of delay-centered median samples before `smoothedRSSI` crosses
+	// `enterThresholdDbm`, ensuring causal envelope attack lag never clips the rising edge of a pass.
+	prePassRingCap = 20
 )
 
 // ChannelDetector tracks the real-time 5.8 GHz RSSI envelope for a single (GateID, PilotSlot) pair.
@@ -80,6 +82,8 @@ type ChannelDetector struct {
 	inGate             bool
 	peakRSSI           float32
 	peakTimestampUs    uint64
+	medPeakRSSI        float32
+	medPeakTimestampUs uint64
 	enterTimeUs        uint64
 	lastCrossingUs     uint64
 	prevLastCrossingUs uint64
@@ -380,18 +384,24 @@ func (d *ChannelDetector) ProcessSample(
 			d.enteredFromCold = enterThresholdDbm < 0 && !d.carrierWarm
 			d.peakRSSI = s
 			d.peakTimestampUs = medCenterTs
+			d.medPeakRSSI = medVal
+			d.medPeakTimestampUs = medCenterTs
 			d.enterTimeUs = timestampUs
 			d.prevMedVal = medVal
 			d.windowSamples = d.windowSamples[:0]
 			d.windowSamples = append(d.windowSamples, samplePoint{timestampUs: timestampUs, rssiDbm: s})
 
 			// Seed passMedSamples with recent pre-entry median samples so zero-phase forward-backward
-			// smoothing sees the full rising edge of fast passes.
+			// smoothing sees the full rising edge without causal gate-entry lag.
 			d.passMedSamples = d.passMedSamples[:0]
 			for i := 0; i < d.prePassCount; i++ {
 				pt := d.prePassRing[(d.prePassHead+i)%prePassRingCap]
 				if medCenterTs >= pt.timestampUs && medCenterTs-pt.timestampUs <= maxGapResetUs {
 					d.passMedSamples = append(d.passMedSamples, pt)
+					if pt.rssiDbm > d.medPeakRSSI {
+						d.medPeakRSSI = pt.rssiDbm
+						d.medPeakTimestampUs = pt.timestampUs
+					}
 				}
 			}
 			d.passMedSamples = append(d.passMedSamples, medPt)
@@ -404,7 +414,7 @@ func (d *ChannelDetector) ProcessSample(
 		return nil
 	}
 
-	// 3. Inside gate proximity window: record sample & update peak.
+	// 3. Inside gate proximity window: record sample & update both envelope and delay-centered peaks.
 	d.windowSamples = append(d.windowSamples, samplePoint{timestampUs: timestampUs, rssiDbm: s})
 	if len(d.passMedSamples) == 0 || medPt.timestampUs >= d.passMedSamples[len(d.passMedSamples)-1].timestampUs {
 		d.passMedSamples = append(d.passMedSamples, medPt)
@@ -413,28 +423,35 @@ func (d *ChannelDetector) ProcessSample(
 		d.peakRSSI = s
 		d.peakTimestampUs = medCenterTs
 	}
+	if medVal > d.medPeakRSSI {
+		d.medPeakRSSI = medVal
+		d.medPeakTimestampUs = medCenterTs
+	}
 
 	// 4. Check gate exit / post-peak turnover confirmation:
 	// Once `s >= enterThresholdDbm` has opened the gate window and a genuine pass crest has turned
 	// over, confirm immediately (~180-220 ms post-peak) rather than waiting 1-2 s to decay all the
 	// way down to `exitThresholdDbm`. `awaitingRearm` holds Schmitt hysteresis until `effectiveExit`
 	// is crossed so the departure tail cannot re-trigger and late room reflections cannot shift t_RF.
-	// Note: when `enteredFromCold` is true (carrier just stepped up out of dead thermal noise), we do
-	// not allow early post-peak turnover while `s > effectiveExit`, so plugging in a VTX battery on the
-	// bench (which peaks in hand and then lingers continuously above `effectiveExit`) is absorbed cleanly.
+	// Anchor post-peak elapsed time to `medPeakTimestampUs` (the delay-centered median peak) rather
+	// than the causal `smoothedRSSI` peak, and do not chop mid-pass inside an overhead dipole null
+	// while `medVal` is still well above `enterThresholdDbm` near the crest.
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
 	allowColdFlyThroughTurnover := !d.enteredFromCold ||
 		(!d.hasAbruptStepUp() &&
 			d.peakRSSI >= enterThresholdDbm+14.0 &&
 			(d.peakRSSI-s) >= 15.0)
+	droppedOffCrest := medVal <= enterThresholdDbm+1.8 ||
+		((d.medPeakRSSI-medVal) >= 6.5 && (d.peakRSSI-s) >= 2.2)
 	if !exited && allowColdFlyThroughTurnover && enterThresholdDbm < 0 &&
 		d.peakRSSI >= enterThresholdDbm+1.8 &&
 		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.5 || d.peakRSSI >= enterThresholdDbm+7.5) &&
 		timestampUs >= d.enterTimeUs+140_000 &&
-		medCenterTs >= d.peakTimestampUs+110_000 &&
-		(d.peakRSSI-medVal) >= 2.6 &&
+		medCenterTs >= d.medPeakTimestampUs+110_000 &&
+		(d.medPeakRSSI-medVal) >= 2.6 &&
 		(d.peakRSSI-s) >= 1.5 &&
+		droppedOffCrest &&
 		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
@@ -443,10 +460,10 @@ func (d *ChannelDetector) ProcessSample(
 		d.peakRSSI >= enterThresholdDbm+1.8 &&
 		medVal <= enterThresholdDbm-2.0 &&
 		s <= enterThresholdDbm-1.0 &&
-		(d.peakRSSI-medVal) >= 2.8 &&
+		(d.medPeakRSSI-medVal) >= 2.8 &&
 		(d.peakRSSI-s) >= 1.5 &&
 		timestampUs >= d.enterTimeUs+140_000 &&
-		medCenterTs >= d.peakTimestampUs+110_000 &&
+		medCenterTs >= d.medPeakTimestampUs+110_000 &&
 		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
@@ -497,7 +514,7 @@ func (d *ChannelDetector) ProcessSample(
 			return nil
 		}
 
-		refinedTimeUs, zeroPhasePeak := d.refineCrossingPeak()
+		refinedTimeUs, zeroPhasePeak := d.refineCrossingPeak(enterThresholdDbm)
 		if zeroPhasePeak > d.peakRSSI {
 			d.peakRSSI = zeroPhasePeak
 		}
@@ -545,15 +562,52 @@ func (d *ChannelDetector) ProcessSample(
 	return nil
 }
 
-// refineCrossingPeak runs a zero-phase forward-backward (filtfilt) pass over the buffered
-// median samples of the crossing and computes the squared-excess centroid across the top
-// 2.0 dB peak plateau. This eliminates both causal EMA lag (across all drone speeds and
-// race-start holeshots) and single-sample argmax shoulder jitter on broad or dipole-null passes.
-func (d *ChannelDetector) refineCrossingPeak() (uint64, float32) {
+// refineCrossingPeak runs a zero-phase forward-backward (filtfilt) pass over the symmetrically
+// framed median samples of the crossing, removing causal smoothing delay across all speeds while
+// integrating across broad / overhead-dipole twin-shoulder crests so 1-2 dB lobe ripples cannot
+// flip the crossing timestamp between approach and departure shoulders.
+func (d *ChannelDetector) refineCrossingPeak(enterThresholdDbm float32) (uint64, float32) {
 	pts := d.passMedSamples
+	if enterThresholdDbm < 0 && len(pts) >= 7 {
+		// Symmetrically trim any extended slow-release tail once `medVal` has exited below the pass
+		// skirt (`min(enter - 2 dB, rawPeak - 7 dB)`) so post-gate room reflections collected while
+		// causal `smoothedRSSI` decays cannot bias the zero-phase peak forward in time.
+		pkIdx := 0
+		for i := 1; i < len(pts); i++ {
+			if pts[i].rssiDbm > pts[pkIdx].rssiDbm {
+				pkIdx = i
+			}
+		}
+		cutThr := enterThresholdDbm - 2.0
+		if skirt := pts[pkIdx].rssiDbm - 7.0; skirt < cutThr {
+			cutThr = skirt
+		}
+		endIdx := len(pts)
+		for i := pkIdx + 1; i < len(pts); i++ {
+			if pts[i].rssiDbm <= cutThr {
+				if i+4 < endIdx {
+					endIdx = i + 4
+				}
+				break
+			}
+		}
+		startIdx := 0
+		for i := pkIdx - 1; i >= 0; i-- {
+			if pts[i].rssiDbm <= cutThr {
+				if i > 3 {
+					startIdx = i - 3
+				}
+				break
+			}
+		}
+		if endIdx-startIdx >= 5 {
+			pts = pts[startIdx:endIdx]
+		}
+	}
+
 	n := len(pts)
 	if n < 3 {
-		return d.peakTimestampUs, d.peakRSSI
+		return d.medPeakTimestampUs, d.peakRSSI
 	}
 
 	fwd := make([]float64, n)
@@ -588,15 +642,21 @@ func (d *ChannelDetector) refineCrossingPeak() (uint64, float32) {
 		}
 	}
 
-	// Compute the squared-excess centroid across the top 2.0 dB plateau around maxIdx
-	// (bounded to ±600 ms around maxIdx so lingering near a gate cannot skew the peak).
-	const plateauCapDb = 2.0
-	const weightBaseDb = 2.2
-	const maxSpanFromPeakUs = 600_000
+	// Compute the crest centroid across the top 4.2 dB plateau around maxIdx (clamped above
+	// `enterThresholdDbm - 1.0` in dBm mode and bounded to ±500 ms) so both lobes of an overhead
+	// dipole null contribute symmetrically instead of snapping onto a 1 dB shoulder ripple.
+	const plateauCapDb = 4.2
+	const weightBaseMarginDb = 0.5
+	const maxSpanFromPeakUs = 500_000
 
 	peakTs := pts[maxIdx].timestampUs
 	cutoff := maxVal - plateauCapDb
-	base := maxVal - weightBaseDb
+	if enterThresholdDbm < 0 {
+		if floorCut := float64(enterThresholdDbm) - 1.0; floorCut > cutoff && floorCut < maxVal-1.2 {
+			cutoff = floorCut
+		}
+	}
+	base := cutoff - weightBaseMarginDb
 
 	tRef := float64(peakTs)
 	var sumW, sumWT float64
@@ -615,13 +675,13 @@ func (d *ChannelDetector) refineCrossingPeak() (uint64, float32) {
 			continue
 		}
 		excess := zp[i] - base
-		w := excess * excess
+		w := excess * math.Sqrt(excess) // p = 1.5 balances noise rejection and twin-shoulder symmetry
 		sumW += w
 		sumWT += w * (float64(pts[i].timestampUs) - tRef)
 		count++
 	}
 
-	// If only 1 discrete sample cleared the 2.0 dB cap (ultra-fast spike pass), fall back to
+	// If only 1 discrete sample cleared the plateau cap (ultra-fast spike pass), fall back to
 	// 3-point parabolic interpolation around maxIdx on the zero-phase curve.
 	if count <= 1 && maxIdx > 0 && maxIdx < n-1 {
 		y0, y1, y2 := zp[maxIdx-1], zp[maxIdx], zp[maxIdx+1]
@@ -642,11 +702,47 @@ func (d *ChannelDetector) refineCrossingPeak() (uint64, float32) {
 		}
 	}
 
+	refined := tRef
 	if sumW > 0 {
-		refined := tRef + sumWT/sumW
-		if refined > 0 {
-			return uint64(math.Round(refined)), float32(maxVal)
+		refined = tRef + sumWT/sumW
+	}
+
+	// On broad close-range / indoor passes (contiguous -5 dB crest >= 120 ms wide), blend 50%
+	// with the linearly interpolated -5 dB FWHM crest midpoint to stabilize twin-lobe dipole passes.
+	if enterThresholdDbm < 0 {
+		fwhmThr := maxVal - 5.0
+		if enterFloor := float64(enterThresholdDbm) - 1.0; enterFloor > fwhmThr {
+			fwhmThr = enterFloor
 		}
+		if maxVal-fwhmThr >= 1.5 {
+			li := maxIdx
+			for li > 0 && zp[li-1] >= fwhmThr {
+				li--
+			}
+			ri := maxIdx
+			for ri < n-1 && zp[ri+1] >= fwhmThr {
+				ri++
+			}
+			leftUs := float64(pts[li].timestampUs)
+			if li > 0 && zp[li] > zp[li-1] && zp[li-1] < fwhmThr {
+				frac := (zp[li] - fwhmThr) / (zp[li] - zp[li-1])
+				leftUs -= frac * float64(pts[li].timestampUs-pts[li-1].timestampUs)
+			}
+			rightUs := float64(pts[ri].timestampUs)
+			if ri < n-1 && zp[ri] > zp[ri+1] && zp[ri+1] < fwhmThr {
+				frac := (zp[ri] - fwhmThr) / (zp[ri] - zp[ri+1])
+				rightUs += frac * float64(pts[ri+1].timestampUs-pts[ri].timestampUs)
+			}
+			fwhmSpanUs := rightUs - leftUs
+			if fwhmSpanUs >= 120_000 && fwhmSpanUs <= 750_000 {
+				midUs := 0.5 * (leftUs + rightUs)
+				refined = 0.5*refined + 0.5*midUs
+			}
+		}
+	}
+
+	if refined > 0 {
+		return uint64(math.Round(refined)), float32(maxVal)
 	}
 	return peakTs, float32(maxVal)
 }
@@ -801,7 +897,7 @@ func (d *ChannelDetector) hasAbruptStepUp() bool {
 	}
 	quietCount := 0
 	lastQuietIdx := -1
-	for i := 0; i < n && i < 8; i++ {
+	for i := 0; i < n && i < prePassRingCap; i++ {
 		if i > 0 && pts[i].timestampUs-pts[i-1].timestampUs > 35_000 {
 			return false
 		}
@@ -841,7 +937,7 @@ func (d *ChannelDetector) isRectangularStepBurst() bool {
 	// and >= 3 consecutive thermal-noise samples <= -87.5 dBm before the rising step.
 	quietCount := 0
 	lastQuietIdx := -1
-	for i := 0; i < n && i < 8; i++ {
+	for i := 0; i < n && i < prePassRingCap; i++ {
 		if i > 0 && pts[i].timestampUs-pts[i-1].timestampUs > 35_000 {
 			return false
 		}

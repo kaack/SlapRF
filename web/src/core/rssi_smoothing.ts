@@ -35,11 +35,13 @@ function cleanRawSample(fr: TimerTelemetryFrame, slot: number, prevValid: number
 }
 
 /**
- * Computes display-only RSSI values for `frames[from..to]` at `slot` for `smoothingPct` (0..100)
- * into `out[0 .. to - from]`, leaving crossing detection completely untouched:
+ * Computes zero-phase display-only RSSI values for `frames[from..to]` at `slot` for `smoothingPct`
+ * (0..100) into `out[0 .. to - from]`, leaving crossing detection completely untouched:
  * - `0%`: raw unsmoothed 0.5 dBm hardware samples (`frame.rawRssi`)
- * - `1..99%`: scaled 2-pole asymmetric envelope + median window over `rawRssi`
- * - `100%`: full `ChannelDetector` smoothed envelope (`frame.rssi`)
+ * - `1..100%` (when `rawRssi` is present): centered time-window trimmed mean + forward-backward
+ *   (`filtfilt`) zero-phase EMA over `[from - WARMUP_FRAMES .. to + WARMUP_FRAMES]` so increasing
+ *   visual smoothing never shifts pass peaks forward in time relative to crossings or reference timers
+ * - fallback (frames without `rawRssi`): precomputed `frame.rssi`
  */
 export function computeDisplayRssiSlice(
   frames: readonly TimerTelemetryFrame[],
@@ -55,17 +57,14 @@ export function computeDisplayRssiSlice(
 
   const pct = resolveRssiSmoothingPct(smoothingPct);
 
-  // Fast path 1: 100% (default) or non-SlapRF frames without rawRssi -> use precomputed `frame.rssi`.
   let anyRaw = false;
-  if (pct < 100) {
-    for (let i = to; i >= from; i--) {
-      if (frames[i]?.rawRssi !== undefined) {
-        anyRaw = true;
-        break;
-      }
+  for (let i = to; i >= from; i--) {
+    if (frames[i]?.rawRssi !== undefined) {
+      anyRaw = true;
+      break;
     }
   }
-  if (pct >= 100 || !anyRaw) {
+  if (!anyRaw) {
     for (let i = from; i <= to; i++) {
       const v = frames[i]?.rssi[slot];
       out[i - from] = v !== undefined ? v : -127;
@@ -74,8 +73,9 @@ export function computeDisplayRssiSlice(
   }
 
   const warmStart = Math.max(0, from - WARMUP_FRAMES);
+  const warmEnd = Math.min(frames.length - 1, to + WARMUP_FRAMES);
 
-  // Fast path 2: 0% -> raw unsmoothed hardware RSSI samples.
+  // Fast path: 0% -> raw unsmoothed hardware RSSI samples.
   if (pct <= 0) {
     let prevValid: number | null = null;
     for (let i = warmStart; i <= to; i++) {
@@ -91,136 +91,138 @@ export function computeDisplayRssiSlice(
     return { values: out, offset: from };
   }
 
-  // Scaled causal median + 2-pole envelope filter matching `ChannelDetector.FilterSample` at 100%
-  // and converging smoothly to `rawRssi` as `pct -> 0`.
-  const scale = Math.pow(pct / 100, 1.6);
-  const medWindowUs = 70_000 * scale;
-  const useMedian = medWindowUs >= 15_000;
-  const attackTauUs = Math.max(600, 14_000 * scale);
-  const steadyTau1Us = Math.max(600, 45_000 * scale);
-  const steadyTau2Us = Math.max(600, 35_000 * scale);
-  const releaseTau1Us = Math.max(600, 85_000 * scale);
-  const releaseTau2Us = Math.max(600, 40_000 * scale);
+  // Zero-phase centered trimmed-mean + forward-backward (filtfilt) smoother over `[warmStart..warmEnd]`
+  // so peaks stay time-aligned with 0 ms phase lag at every smoothing level (1..100%).
+  const scale = Math.pow(pct / 100, 1.5);
+  const halfMedWindowUs = 35_000 * scale;
+  const useMedian = halfMedWindowUs >= 8_000;
+  const zpTauUs = Math.max(600, 42_000 * scale);
 
-  const medTs = new Float64Array(9);
-  const medValBuf = new Float32Array(9);
-  const sortBuf = new Float32Array(9);
-  let medCount = 0;
+  const span = warmEnd - warmStart + 1;
+  const rawBuf = new Float32Array(span);
+  const tsBuf = new Float64Array(span);
+  const validBuf = new Uint8Array(span);
 
-  let initialized = false;
-  let stage1 = -92;
-  let smoothed = -92;
-  let prevTs = 0;
   let prevValid: number | null = null;
-
-  for (let i = warmStart; i <= to; i++) {
+  for (let i = warmStart; i <= warmEnd; i++) {
+    const idx = i - warmStart;
     const fr = frames[i];
     if (!fr) {
-      if (i >= from) out[i - from] = -127;
+      rawBuf[idx] = -127;
       continue;
     }
+    tsBuf[idx] = fr.timestampUs;
     const raw = cleanRawSample(fr, slot, prevValid);
-    if (raw === undefined) {
-      if (i >= from) out[i - from] = -127;
-      continue;
-    }
-    const ts = fr.timestampUs;
-    if (raw <= DISABLED_CUTOFF_DBM) {
-      initialized = true;
-      stage1 = raw;
-      smoothed = raw;
-      prevTs = ts;
-      medCount = 0;
-      if (i >= from) out[i - from] = raw;
+    if (raw === undefined || raw <= DISABLED_CUTOFF_DBM) {
+      rawBuf[idx] = raw !== undefined ? raw : -127;
       continue;
     }
     prevValid = raw;
+    rawBuf[idx] = raw;
+    validBuf[idx] = 1;
+  }
 
-    if (!initialized || smoothed <= DISABLED_CUTOFF_DBM || ts < prevTs || ts - prevTs > MAX_GAP_RESET_US) {
-      initialized = true;
-      stage1 = raw;
-      smoothed = raw;
-      prevTs = ts;
-      medCount = 1;
-      medTs[0] = ts;
-      medValBuf[0] = raw;
-      if (i >= from) out[i - from] = smoothed;
+  const medOut = new Float32Array(span);
+  const sortBuf = new Float32Array(13);
+  for (let idx = 0; idx < span; idx++) {
+    if (!validBuf[idx]) {
+      medOut[idx] = rawBuf[idx];
       continue;
     }
-
-    let dtUs = ts - prevTs;
-    prevTs = ts;
-    if (dtUs < 1_000) dtUs = 1_000;
-
-    let medVal = raw;
-    if (useMedian) {
-      let keepFrom = 0;
-      while (keepFrom < medCount && ts > medTs[keepFrom] && ts - medTs[keepFrom] > medWindowUs) {
-        keepFrom++;
-      }
-      if (keepFrom > 0) {
-        for (let k = keepFrom; k < medCount; k++) {
-          medTs[k - keepFrom] = medTs[k];
-          medValBuf[k - keepFrom] = medValBuf[k];
-        }
-        medCount -= keepFrom;
-      }
-      if (medCount === 9) {
-        for (let k = 1; k < 9; k++) {
-          medTs[k - 1] = medTs[k];
-          medValBuf[k - 1] = medValBuf[k];
-        }
-        medCount = 8;
-      }
-      medTs[medCount] = ts;
-      medValBuf[medCount] = raw;
-      medCount++;
-
-      for (let k = 0; k < medCount; k++) {
-        const v = medValBuf[k];
-        let j = k;
-        while (j > 0 && sortBuf[j - 1] > v) {
-          sortBuf[j] = sortBuf[j - 1];
-          j--;
-        }
-        sortBuf[j] = v;
-      }
-      if (medCount >= 5) {
-        const trim = Math.floor(medCount / 4);
-        const hi = medCount - trim;
-        let sum = 0;
-        for (let k = trim; k < hi; k++) sum += sortBuf[k];
-        medVal = sum / (hi - trim);
-      } else {
-        const mid = Math.floor(medCount / 2);
-        medVal = medCount % 2 === 1 ? sortBuf[mid] : 0.5 * (sortBuf[mid - 1] + sortBuf[mid]);
-      }
+    if (!useMedian) {
+      medOut[idx] = rawBuf[idx];
+      continue;
     }
-
-    const diff1 = medVal - stage1;
-    let tau1 = steadyTau1Us;
-    let tau2 = steadyTau2Us;
-    if (diff1 > ASYMMETRY_BAND_DB) {
-      tau1 = attackTauUs;
-      tau2 = attackTauUs;
-    } else if (diff1 < -ASYMMETRY_BAND_DB) {
-      tau1 = releaseTau1Us;
-      tau2 = releaseTau2Us;
+    const centerTs = tsBuf[idx];
+    let n = 0;
+    // Collect centered symmetric neighbors within ±halfMedWindowUs without crossing telemetry gaps.
+    let l = idx;
+    while (l > 0 && validBuf[l - 1] && centerTs - tsBuf[l - 1] <= halfMedWindowUs && tsBuf[l] - tsBuf[l - 1] <= MAX_GAP_RESET_US && n < 6) {
+      l--;
+      n++;
     }
-    const alpha1 = 1.0 - Math.exp(-dtUs / tau1);
-    stage1 += alpha1 * (medVal - stage1);
-
-    if (stage1 > smoothed + ASYMMETRY_BAND_DB) {
-      tau2 = attackTauUs;
+    let mCount = 0;
+    for (let k = l; k <= idx && mCount < 13; k++) {
+      sortBuf[mCount++] = rawBuf[k];
     }
-    const alpha2 = 1.0 - Math.exp(-dtUs / tau2);
-    smoothed += alpha2 * (stage1 - smoothed);
-
-    if (i >= from) {
-      out[i - from] = smoothed;
+    let r = idx;
+    let rAdded = 0;
+    while (r + 1 < span && validBuf[r + 1] && tsBuf[r + 1] - centerTs <= halfMedWindowUs && tsBuf[r + 1] - tsBuf[r] <= MAX_GAP_RESET_US && rAdded < 6 && mCount < 13) {
+      r++;
+      rAdded++;
+      sortBuf[mCount++] = rawBuf[r];
+    }
+    // Insertion sort `mCount` samples (`<= 13`).
+    for (let a = 1; a < mCount; a++) {
+      const v = sortBuf[a];
+      let b = a;
+      while (b > 0 && sortBuf[b - 1] > v) {
+        sortBuf[b] = sortBuf[b - 1];
+        b--;
+      }
+      sortBuf[b] = v;
+    }
+    if (mCount >= 5) {
+      const trim = Math.floor(mCount / 4);
+      const hi = mCount - trim;
+      let sum = 0;
+      for (let k = trim; k < hi; k++) sum += sortBuf[k];
+      medOut[idx] = sum / (hi - trim);
+    } else {
+      const mid = Math.floor(mCount / 2);
+      medOut[idx] = mCount % 2 === 1 ? sortBuf[mid] : 0.5 * (sortBuf[mid - 1] + sortBuf[mid]);
     }
   }
 
+  // Forward pass over contiguous valid segments.
+  const fwd = new Float32Array(span);
+  let segActive = false;
+  let prevTs = 0;
+  for (let idx = 0; idx < span; idx++) {
+    if (!validBuf[idx]) {
+      fwd[idx] = medOut[idx];
+      segActive = false;
+      continue;
+    }
+    const ts = tsBuf[idx];
+    if (!segActive || ts < prevTs || ts - prevTs > MAX_GAP_RESET_US) {
+      fwd[idx] = medOut[idx];
+      segActive = true;
+      prevTs = ts;
+      continue;
+    }
+    const dtUs = Math.max(1_000, ts - prevTs);
+    prevTs = ts;
+    const alpha = 1.0 - Math.exp(-dtUs / zpTauUs);
+    fwd[idx] = fwd[idx - 1] + alpha * (medOut[idx] - fwd[idx - 1]);
+  }
+
+  // Backward pass over contiguous valid segments cancels the forward filter's phase lag.
+  const zp = new Float32Array(span);
+  segActive = false;
+  let nextTs = 0;
+  for (let idx = span - 1; idx >= 0; idx--) {
+    if (!validBuf[idx]) {
+      zp[idx] = fwd[idx];
+      segActive = false;
+      continue;
+    }
+    const ts = tsBuf[idx];
+    if (!segActive || nextTs < ts || nextTs - ts > MAX_GAP_RESET_US) {
+      zp[idx] = fwd[idx];
+      segActive = true;
+      nextTs = ts;
+      continue;
+    }
+    const dtUs = Math.max(1_000, nextTs - ts);
+    nextTs = ts;
+    const alpha = 1.0 - Math.exp(-dtUs / zpTauUs);
+    zp[idx] = zp[idx + 1] + alpha * (fwd[idx] - zp[idx + 1]);
+  }
+
+  for (let i = from; i <= to; i++) {
+    out[i - from] = zp[i - warmStart];
+  }
   return { values: out, offset: from };
 }
 
@@ -232,11 +234,10 @@ export function displayRssiAtFrame(
   smoothingPct: number
 ): number | undefined {
   if (index < 0 || index >= frames.length) return undefined;
-  const pct = resolveRssiSmoothingPct(smoothingPct);
-  if (pct >= 100 || frames[index].rawRssi === undefined) {
+  if (frames[index].rawRssi === undefined) {
     return frames[index].rssi[slot];
   }
-  const { values } = computeDisplayRssiSlice(frames, index, index, slot, pct);
+  const { values } = computeDisplayRssiSlice(frames, index, index, slot, smoothingPct);
   const v = values[0];
   return v <= -126.5 ? frames[index].rssi[slot] : v;
 }
