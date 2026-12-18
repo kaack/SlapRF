@@ -156,9 +156,9 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Build static web + WASM site (without online /docs)
+      - name: Build static web site (without online /docs or pure-browser WASM)
         run: |
-          go run ./cmd/build-web -web ./web -out ./_site -skip-docs
+          go run ./cmd/build-web -web ./web -out ./_site -skip-docs -skip-wasm
 
       - name: Upload built web bundle
         uses: actions/upload-artifact@v4
@@ -198,7 +198,7 @@ jobs:
       - name: Compile SlapRF Portable
         run: |
           mkdir -p dist
-          go run ./cmd/build-portable -skip-web -goos "${{ matrix.goos }}" -goarch "${{ matrix.goarch }}" -version "${GITHUB_REF_NAME}" -out "dist/${{ matrix.asset }}"
+          go run ./cmd/build-portable -skip-web -skip-wasm -goos "${{ matrix.goos }}" -goarch "${{ matrix.goarch }}" -version "${GITHUB_REF_NAME}" -out "dist/${{ matrix.asset }}"
 
       - name: Verify CoreBluetooth, AVFoundation & embedded Info.plist on macOS
         if: matrix.goos == 'darwin'

@@ -46,11 +46,11 @@ func main() {
 		if err := webCmd.Run(); err != nil {
 			log.Fatalf("[build-portable] build-web failed: %v", err)
 		}
-		if *skipWasm {
-			_ = os.RemoveAll(filepath.Join(siteDir, "wasm"))
-		}
 		// Restore tracked .keep so git status stays clean
 		_ = os.WriteFile(keepPath, keepBytes, 0o644)
+	}
+	if *skipWasm {
+		_ = os.RemoveAll(filepath.Join(siteDir, "wasm"))
 	}
 	// /docs/ is served online at https://slaprf.app/docs/ — never embed it in the Portable binary.
 	_ = os.RemoveAll(filepath.Join(siteDir, "docs"))
