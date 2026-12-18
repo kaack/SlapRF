@@ -156,18 +156,9 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Set up Hugo Extended
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build static web + WASM site (without online /docs)
         run: |
-          mkdir -p "$HOME/.local/bin"
-          gh release download v0.170.1 --repo gohugoio/hugo -p "hugo_extended_0.170.1_linux-amd64.tar.gz" -O - | tar -xz -C "$HOME/.local/bin" hugo
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/hugo" version
-
-      - name: Build static web + WASM site
-        run: |
-          go run ./cmd/build-web -web ./web -out ./_site
+          go run ./cmd/build-web -web ./web -out ./_site -skip-docs
 
       - name: Upload built web bundle
         uses: actions/upload-artifact@v4

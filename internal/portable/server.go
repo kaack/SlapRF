@@ -1240,9 +1240,22 @@ func (s *Server) Handler() http.Handler {
 		_, _ = io.WriteString(w, "// SlapRF Portable: service worker disabled (assets served locally from binary)\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n")
 	})
 	staticMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/docs" {
-			http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
-			return
+		if r.URL.Path == "/docs" || strings.HasPrefix(r.URL.Path, "/docs/") {
+			if _, docsErr := fs.Stat(s.cfg.StaticFS, "docs/index.html"); docsErr != nil {
+				target := "https://slaprf.app" + r.URL.Path
+				if target == "https://slaprf.app/docs" {
+					target = "https://slaprf.app/docs/"
+				}
+				if r.URL.RawQuery != "" {
+					target += "?" + r.URL.RawQuery
+				}
+				http.Redirect(w, r, target, http.StatusFound)
+				return
+			}
+			if r.URL.Path == "/docs" {
+				http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
+				return
+			}
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		cleanPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
@@ -1288,9 +1301,22 @@ func NewStaticBrowserHandler(siteFS fs.FS) http.Handler {
 	mux.HandleFunc("/v1", http.NotFound)
 	mux.HandleFunc("/v1/", http.NotFound)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/docs" {
-			http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
-			return
+		if r.URL.Path == "/docs" || strings.HasPrefix(r.URL.Path, "/docs/") {
+			if _, docsErr := fs.Stat(siteFS, "docs/index.html"); docsErr != nil {
+				target := "https://slaprf.app" + r.URL.Path
+				if target == "https://slaprf.app/docs" {
+					target = "https://slaprf.app/docs/"
+				}
+				if r.URL.RawQuery != "" {
+					target += "?" + r.URL.RawQuery
+				}
+				http.Redirect(w, r, target, http.StatusFound)
+				return
+			}
+			if r.URL.Path == "/docs" {
+				http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
+				return
+			}
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		cleanPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")

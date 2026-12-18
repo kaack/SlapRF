@@ -36,7 +36,7 @@ func main() {
 			keepBytes = []byte("# Placeholder so //go:embed all:site in cmd/slaprf compiles on a clean checkout before cmd/build-portable runs.\n")
 		}
 
-		webArgs := []string{"run", "./cmd/build-web", "-web", "./web", "-out", siteDir}
+		webArgs := []string{"run", "./cmd/build-web", "-web", "./web", "-out", siteDir, "-skip-docs"}
 		if *skipWasm {
 			webArgs = append(webArgs, "-skip-wasm")
 		}
@@ -52,6 +52,8 @@ func main() {
 		// Restore tracked .keep so git status stays clean
 		_ = os.WriteFile(keepPath, keepBytes, 0o644)
 	}
+	// /docs/ is served online at https://slaprf.app/docs/ — never embed it in the Portable binary.
+	_ = os.RemoveAll(filepath.Join(siteDir, "docs"))
 
 	if dir := filepath.Dir(*outBin); dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
