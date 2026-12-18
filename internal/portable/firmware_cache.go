@@ -210,31 +210,16 @@ func (s *Server) readLocalFirmwareBytes(filename string) ([]byte, bool) {
 	// 3. User drop-in override (<cacheDir>/<filename>) and version-scoped disk cache (<cacheDir>/<ver>/<filename>).
 	if s.fwCache != nil && s.fwCache.dir != "" {
 		verDir := sanitizeFirmwareVersionDir(s.cfg.Version)
-		candidates := []struct {
-			p         string
-			checkHash bool
-		}{
-			{filepath.Join(s.fwCache.dir, filename), false},
-			{filepath.Join(s.fwCache.dir, verDir, filename), true},
-		}
-		for _, c := range candidates {
-			raw, err := os.ReadFile(c.p)
+		for _, p := range []string{
+			filepath.Join(s.fwCache.dir, filename),
+			filepath.Join(s.fwCache.dir, verDir, filename),
+		} {
+			raw, err := os.ReadFile(p)
 			if err != nil || len(raw) == 0 {
 				continue
 			}
 			if err := firmware.ValidateBinaryImage(filename, raw); err != nil {
 				continue
-			}
-			if c.checkHash {
-				if _, isRelease := normalizeReleaseTag(s.cfg.Version); isRelease {
-					if entry, ok := s.fwCache.manifest.Images[filename]; ok && entry.SHA256 != "" {
-						sum := sha256.Sum256(raw)
-						if !strings.EqualFold(hex.EncodeToString(sum[:]), entry.SHA256) {
-							_ = os.Remove(c.p)
-							continue
-						}
-					}
-				}
 			}
 			return raw, true
 		}
