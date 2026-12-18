@@ -11840,6 +11840,7 @@ components:
           type: integer
         meanLapDeltaMs:
           type: number
+          description: Mean absolute lap time delta |lapA - lapB| across paired laps in milliseconds.
         stdLapDeltaMs:
           type: number
         maxAbsLapDeltaMs:

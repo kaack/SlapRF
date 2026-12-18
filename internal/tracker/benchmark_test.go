@@ -141,3 +141,58 @@ func TestBenchmarkCoordinator_RebindsOfflineReferenceGateToOnlineLapRF(t *testin
 		t.Fatalf("expected L2 crossing recorded in benchmark pairs, got %+v", snapAfterPass.Pairs)
 	}
 }
+
+func TestBenchmarkCoordinator_MeanLapDeltaUsesAbsoluteError(t *testing.T) {
+	prim := tracker.NewRealEngine()
+	bc := tracker.NewBenchmarkCoordinator(prim)
+
+	en := true
+	refMode := domain.HardwareModeLapRF
+	bc.SetConfig(&en, &refMode)
+	if _, err := prim.RegisterTimerHello("A1B2C3D4", true, "H1"); err != nil {
+		t.Fatalf("RegisterTimerHello: %v", err)
+	}
+	prim.EnsureSingleBenchmarkGate()
+	bc.RefEngine().EnsureLapRFTimerRegistered(2, "L1", 12000, true)
+
+	injectPrimPass := func(centerUs uint64) {
+		var rssi [domain.MaxPilotPoolSize]float32
+		for i := range rssi {
+			rssi[i] = -90
+		}
+		for step := -20; step <= 20; step++ {
+			dtSec := float64(step) * 0.02
+			ts := uint64(int64(centerUs) + int64(step)*20_000)
+			rssi[0] = float32(-90.0 + 60.0*math.Exp(-(dtSec*dtSec)/(0.14*0.14)))
+			prim.IngestTelemetryFrame(domain.TimerTelemetryFrame{
+				TimerID:       1,
+				SeqNum:        uint32(ts / 20_000),
+				TimestampUs:   ts,
+				RSSI:          rssi,
+				NoiseFloorDbm: -90,
+			})
+		}
+	}
+
+	// Inject 3 matched crossings producing alternating -120 ms and +120 ms lap deltas.
+	// Signed averaging would cancel out to ~0.0 ms; MeanLapDeltaMs must report ~120.0 ms MAE.
+	injectPrimPass(10_000_000)
+	bc.RefEngine().InjectExternalLapRFCrossing(2, 1, 10_000_000, 2200, 1)
+
+	injectPrimPass(19_880_000) // 9.880s vs 10.000s -> -120 ms
+	bc.RefEngine().InjectExternalLapRFCrossing(2, 1, 20_000_000, 2200, 2)
+
+	injectPrimPass(30_000_000) // 10.120s vs 10.000s -> +120 ms
+	bc.RefEngine().InjectExternalLapRFCrossing(2, 1, 30_000_000, 2200, 3)
+
+	snap := bc.Snapshot()
+	if snap.Stats.MatchedLaps != 2 {
+		t.Fatalf("expected 2 matched laps, got %d", snap.Stats.MatchedLaps)
+	}
+	if math.Abs(snap.Stats.MeanLapDeltaMs-120.0) > 5.0 {
+		t.Fatalf("expected MeanLapDeltaMs near 120.0 ms (mean |lapA - lapB|), got %.1f ms", snap.Stats.MeanLapDeltaMs)
+	}
+	if math.Abs(snap.Stats.StdLapDeltaMs-120.0) > 5.0 {
+		t.Fatalf("expected StdLapDeltaMs near 120.0 ms, got %.1f ms", snap.Stats.StdLapDeltaMs)
+	}
+}

@@ -369,9 +369,9 @@ export class PracticeBenchmarkTab extends Component {
           subTone: stats.onlyAPasses > 0 || stats.onlyBPasses > 0 ? "bad" : undefined,
         },
         {
-          label: "Mean Lap Δ (A − B)",
-          value: stats.matchedLaps > 0 ? fmtSignedMs(stats.meanLapDeltaMs) : "—",
-          sub: `${stats.matchedLaps} paired ${stats.matchedLaps === 1 ? "lap" : "laps"}`,
+          label: "Mean |Lap Δ|",
+          value: stats.matchedLaps > 0 ? `${Math.abs(stats.meanLapDeltaMs).toFixed(1)} ms` : "—",
+          sub: `Mean |A − B| · ${stats.matchedLaps} ${stats.matchedLaps === 1 ? "lap" : "laps"}`,
         },
         {
           label: "Lap jitter (σ)",

@@ -199,7 +199,7 @@ describe("Desktop Timer Benchmark mode (Settings, Network dual rows, and Practic
           totalEvents: 2,
           matchedPasses: 2,
           matchedLaps: 1,
-          meanLapDeltaMs: -1.0,
+          meanLapDeltaMs: 1.0,
           stdLapDeltaMs: 0,
           maxAbsLapDeltaMs: 1.0,
           meanTriggerDeltaMs: 1.5,

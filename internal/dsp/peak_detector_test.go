@@ -600,4 +600,50 @@ func TestIndoorDipoleTwinShoulderAlternationMinimizesLapJitter(t *testing.T) {
 	}
 }
 
+func TestShallowPassWithMidPassMultipathNotchLocksToLineOfSightApex(t *testing.T) {
+	// Regression for live Pair 9 (session-832078-1, 25% RF sensitivity, enter = -58 dBm, exit = -68 dBm):
+	// An approach ripple at -220 ms reaches -53.5 dBm, dips into a -62 dBm Rayleigh multipath notch at
+	// -110 ms while smoothedRSSI is still -57.2 dBm (above -58 dBm enter!), and then hits the true
+	// -51.0 dBm line-of-sight gate apex at t = 4.000 s interspersed with fast Rayleigh fades.
+	// The detector must not exit early inside the -110 ms notch and must lock to the true 4.000 s LOS apex.
+	det := NewChannelDetector(1, 2)
+	const frameUs = 10_000
+	const trueApexUs = 4_000_000
+	var got []*CrossingCandidate
+
+	for ts := uint64(2_000_000); ts <= 6_000_000; ts += frameUs {
+		dtMs := (float64(ts) - float64(trueApexUs)) / 1000.0
+		rssi := -72.0
+		// Approach shoulder around -220 ms (-54.0 dBm)
+		lobe1 := -72.0 + 18.0*math.Exp(-0.5*((dtMs+220.0)/65.0)*((dtMs+220.0)/65.0))
+		// True gate LOS apex around 0 ms (-51.0 dBm) with fast 20 ms Rayleigh destructive fades
+		lobe2 := -72.0 + 21.0*math.Exp(-0.5*(dtMs/75.0)*(dtMs/75.0))
+		if math.Abs(dtMs) <= 80 && (int((ts/frameUs)%3) == 1) {
+			lobe2 -= 8.5 // Destructive Rayleigh multipath dip every 3rd sample near apex
+		}
+		if lobe1 > rssi {
+			rssi = lobe1
+		}
+		if lobe2 > rssi {
+			rssi = lobe2
+		}
+		// Deep -62 dBm multipath notch at -110 ms between approach ripple and true apex
+		if math.Abs(dtMs+110.0) <= 30.0 {
+			rssi = -62.0
+		}
+		if c := det.ProcessSample(float32(rssi), ts, -58, -68, 1_000_000); c != nil {
+			got = append(got, c)
+		}
+	}
+
+	if len(got) != 1 {
+		t.Fatalf("expected 1 unified crossing across mid-pass notch, got %d", len(got))
+	}
+	errMs := math.Abs(float64(int64(got[0].TimestampUs)-int64(trueApexUs))) / 1000.0
+	if errMs > 35.0 {
+		t.Fatalf("expected crossing locked to 4.000s LOS apex (<= 35 ms), got %+.1f ms", float64(int64(got[0].TimestampUs)-int64(trueApexUs))/1000.0)
+	}
+}
+
+
 

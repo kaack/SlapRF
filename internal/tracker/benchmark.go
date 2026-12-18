@@ -542,7 +542,8 @@ func (bc *BenchmarkCoordinator) recomputePilotLapsLocked(slotIndex int, maxLapSe
 func computeStatsForSlice(pairs []BenchmarkPassPair) BenchmarkStats {
 	var st BenchmarkStats
 	var lapDeltas []float64
-	var sumLap float64
+	var sumSignedLap float64
+	var sumAbsLap float64
 	var sumTrig float64
 	var trigCount int
 
@@ -557,10 +558,12 @@ func computeStatsForSlice(pairs []BenchmarkPassPair) BenchmarkStats {
 			}
 			if p.LapDeltaMs != nil {
 				d := *p.LapDeltaMs
+				absD := math.Abs(d)
 				lapDeltas = append(lapDeltas, d)
-				sumLap += d
-				if math.Abs(d) > st.MaxAbsLapDeltaMs {
-					st.MaxAbsLapDeltaMs = math.Abs(d)
+				sumSignedLap += d
+				sumAbsLap += absD
+				if absD > st.MaxAbsLapDeltaMs {
+					st.MaxAbsLapDeltaMs = absD
 				}
 			}
 		case "only_a":
@@ -571,11 +574,12 @@ func computeStatsForSlice(pairs []BenchmarkPassPair) BenchmarkStats {
 	}
 	st.MatchedLaps = len(lapDeltas)
 	if len(lapDeltas) > 0 {
-		mean := sumLap / float64(len(lapDeltas))
-		st.MeanLapDeltaMs = math.Round(mean*10.0) / 10.0
+		signedMean := sumSignedLap / float64(len(lapDeltas))
+		absMean := sumAbsLap / float64(len(lapDeltas))
+		st.MeanLapDeltaMs = math.Round(absMean*10.0) / 10.0
 		var sq float64
 		for _, d := range lapDeltas {
-			diff := d - mean
+			diff := d - signedMean
 			sq += diff * diff
 		}
 		st.StdLapDeltaMs = math.Round(math.Sqrt(sq/float64(len(lapDeltas)))*10.0) / 10.0
