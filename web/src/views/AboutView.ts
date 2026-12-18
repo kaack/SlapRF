@@ -1,4 +1,5 @@
 import { Component } from "../core/component";
+import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
@@ -109,17 +110,20 @@ export class AboutView extends Component {
 
     this.backendVersion = cachedBackendVersion;
 
-    this.listen(el, "click", (e) => {
+    this.listen(el, "change", (e) => {
       const target = e.target as HTMLElement;
-      const selectBtn = target.closest<HTMLElement>("[data-select-license]");
-      if (selectBtn) {
-        const kind = selectBtn.dataset.selectLicense as "gpl" | "fair-source";
-        if (kind && kind !== this.activeLicense) {
+      const sel = target.closest<HTMLSelectElement>("select[data-select-license]");
+      if (sel) {
+        const kind = sel.value as "gpl" | "fair-source";
+        if ((kind === "gpl" || kind === "fair-source") && kind !== this.activeLicense) {
           this.activeLicense = kind;
           this.render();
         }
-        return;
       }
+    });
+
+    this.listen(el, "click", (e) => {
+      const target = e.target as HTMLElement;
       const donateBtn = target.closest<HTMLElement>("[data-donate-paypal]");
       if (donateBtn) {
         window.open(PAYPAL_DONATE_URL, "_blank", "noreferrer");
@@ -209,8 +213,8 @@ export class AboutView extends Component {
           <div class="card">
             <div class="option-row">
               <div>
-                <div class="option-title">Designed and developed by @OneEyeFPV</div>
-                <div class="option-sub">Follow @OneEyeFPV on YouTube for FPV flying, hardware builds, and project updates.</div>
+                <div class="option-title">Designed and developed by</div>
+                <div class="option-sub">Follow on YouTube for FPV flying, hardware builds, and project updates.</div>
               </div>
               <div class="option-actions">
                 <a class="btn btn-ghost btn-sm about-yt-btn" href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">
@@ -297,26 +301,10 @@ export class AboutView extends Component {
                   <div class="option-sub">${esc(licenseSummary).replace(/\n/g, "<br/>")}</div>
                 </div>
                 <div class="option-actions">
-                  <div class="segmented" role="tablist" aria-label="License selector">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected="${this.activeLicense === "gpl" ? "true" : "false"}"
-                      class="${this.activeLicense === "gpl" ? "is-active" : ""}"
-                      data-select-license="gpl"
-                    >
-                      GNU GPL v3.0
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected="${this.activeLicense === "fair-source" ? "true" : "false"}"
-                      class="${this.activeLicense === "fair-source" ? "is-active" : ""}"
-                      data-select-license="fair-source"
-                    >
-                      Fair Source v0.9
-                    </button>
-                  </div>
+                  <select class="input input-sm" data-select-license aria-label="License selector">
+                    <option value="gpl" ${this.activeLicense === "gpl" ? "selected" : ""}>GNU GPL v3.0</option>
+                    <option value="fair-source" ${this.activeLicense === "fair-source" ? "selected" : ""}>Fair Source v0.9</option>
+                  </select>
                 </div>
               </div>
               <div class="about-license-box">
@@ -329,5 +317,6 @@ export class AboutView extends Component {
           </div>
         </section>
       </div>`;
+    scanCustomSelects(this.el);
   }
 }

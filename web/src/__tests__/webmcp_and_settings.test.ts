@@ -1022,6 +1022,20 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
     const racesView = new RacesView(viewEl, store, api, fakeAnnouncer);
 
     const waitMs = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+    const waitUntil = async (pred: () => boolean, timeoutMs = 2500): Promise<void> => {
+      const deadline = Date.now() + timeoutMs;
+      while (!pred() && Date.now() < deadline) {
+        await waitMs(40);
+      }
+    };
+    const isNodeCentered = (selector: string): boolean => {
+      const vp = viewEl.querySelector<HTMLElement>("[data-rc-viewport]");
+      const el = viewEl.querySelector<HTMLElement>(selector);
+      if (!vp || !el || !el.classList.contains("is-selected-node")) return false;
+      const vpRect = vp.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return Math.abs(rect.left + rect.width / 2 - (vpRect.left + vpRect.width / 2)) < 30;
+    };
 
     try {
       // 0. Plain AI navigation to Race Setup automatically chooses Visual Nodes ("graph") and suppresses the layout chooser dialog!
@@ -1041,7 +1055,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         { action: "focus_node", focusNode: "semifinals", setupView: "graph" },
         { store, announcer: fakeAnnouncer }
       );
-      await waitMs(650);
+      await waitUntil(() => isNodeCentered('[data-round-node="r-semi"]'));
 
       let vp = viewEl.querySelector<HTMLElement>("[data-rc-viewport]")!;
       expect(vp !== null).toBe(true);
@@ -1058,7 +1072,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         { action: "focus_node", focusNode: "finals" },
         { store, announcer: fakeAnnouncer }
       );
-      await waitMs(650);
+      await waitUntil(() => isNodeCentered('[data-round-node="r-finals"]'));
 
       vp = viewEl.querySelector<HTMLElement>("[data-rc-viewport]")!;
       vpRect = vp.getBoundingClientRect();
@@ -1073,7 +1087,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         { action: "focus_node", focusNode: "pilot roster" },
         { store, announcer: fakeAnnouncer }
       );
-      await waitMs(650);
+      await waitUntil(() => isNodeCentered('[data-round-node="stage1-pilots-in"]'));
 
       vp = viewEl.querySelector<HTMLElement>("[data-rc-viewport]")!;
       vpRect = vp.getBoundingClientRect();
@@ -1089,7 +1103,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         { action: "focus_node", focusNode: "finals", setupView: "table" },
         { store, announcer: fakeAnnouncer }
       );
-      await waitMs(600);
+      await waitUntil(() => (viewEl.querySelector<HTMLElement>("[data-dte-scroll]")?.scrollLeft ?? 0) > 200);
 
       const scroller = viewEl.querySelector<HTMLElement>("[data-dte-scroll]")!;
       expect(scroller !== null).toBe(true);
@@ -1100,7 +1114,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
         { action: "focus_node", focusNode: "pilot roster", setupView: "table" },
         { store, announcer: fakeAnnouncer }
       );
-      await waitMs(600);
+      await waitUntil(() => (viewEl.querySelector<HTMLElement>("[data-dte-scroll]")?.scrollLeft ?? 999) < 20);
       expect(viewEl.querySelector<HTMLElement>("[data-dte-scroll]")!.scrollLeft < 20).toBe(true);
     } finally {
       racesView.destroy();

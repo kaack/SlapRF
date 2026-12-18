@@ -4435,6 +4435,8 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   .option-row:has(> .switch),
   .option-row:has(> .option-actions > .switch:only-child),
   .option-row:has(> .option-actions > .btn:only-child),
+  .option-row:has(> .option-actions > .badge:only-child),
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child),
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]),
   .option-row:has(> .option-actions > .segmented:only-child),
   .option-row.diag-option-row {
@@ -4443,9 +4445,14 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
     justify-content: space-between;
     gap: 14px;
   }
+  .option-row:has(> .option-actions > .badge:only-child) {
+    align-items: center;
+  }
   .option-row:has(> .switch) > :first-child,
   .option-row:has(> .option-actions > .switch:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:only-child) > :first-child,
+  .option-row:has(> .option-actions > .badge:only-child) > :first-child,
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child,
   .option-row:has(> .option-actions > .segmented:only-child) > :first-child,
   .option-row.diag-option-row > :first-child {
@@ -4454,6 +4461,8 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .badge:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions,
   .option-row:has(> .option-actions > .segmented:only-child) > .option-actions,
   .option-row.diag-option-row > .option-actions {
@@ -4462,6 +4471,9 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
     justify-content: flex-end;
     padding-top: 0;
     margin-top: 7px;
+  }
+  .option-row:has(> .option-actions > .badge:only-child) > .option-actions {
+    margin-top: 0;
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions {
     margin-top: 9px;
