@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-06T03:59:02-08:00">
+  content="2026-12-17T22:42:45-08:00">
 
 
 
 	<meta itemprop="name" content="3D Printed Cases">
 	<meta itemprop="description" content="Interactive 3D enclosure previews, Bambu Studio and OrcaSlicer .3mf downloads, and MakerWorld links for all supported ESP32-C5 gate timer boards.">
-	<meta itemprop="dateModified" content="2026-12-06T03:59:02-08:00">
-	<meta itemprop="wordCount" content="768">
+	<meta itemprop="dateModified" content="2026-12-17T22:42:45-08:00">
+	<meta itemprop="wordCount" content="952">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="3D Printed Cases">
 	<meta name="twitter:description" content="Interactive 3D enclosure previews, Bambu Studio and OrcaSlicer .3mf downloads, and MakerWorld links for all supported ESP32-C5 gate timer boards.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,7 +70,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script><script src="/docs/js/docs-case-viewer.js?v=1797447687008411576" defer></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script><script src="/docs/js/docs-case-viewer.js?v=1797635525901162334" defer></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -278,10 +278,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -654,10 +654,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -960,22 +960,23 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">C5 Board</span>
+      <span class="doc-board-selector-label">Timer Board</span>
       <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select C5 Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>
         <span data-board-label="waveshare_c5_mini_kit">Waveshare ESP32-C5-MINI-KIT</span>
         <span data-board-label="waveshare_c5_pico">Waveshare ESP32-C5-Pico</span>
         <span data-board-label="waveshare_c5_wifi6_kit">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <span data-board-label="waveshare_p4_nano_wifi6_db">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
       </span>
       <span class="doc-board-select-caret" aria-hidden="true"></span>
     </button>
-    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="C5 Gate Timer Board" hidden>
+    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="Gate Timer Board" hidden>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="xiao_c5" data-state="selected" aria-selected="true">
         <span class="doc-board-opt-name">Seeed Studio XIAO ESP32-C5</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
@@ -994,6 +995,10 @@
       </button>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_c5_wifi6_kit" data-state="" aria-selected="false">
         <span class="doc-board-opt-name">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
+      </button>
+      <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_p4_nano_wifi6_db" data-state="" aria-selected="false">
+        <span class="doc-board-opt-name">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
       </button>
     </div>
@@ -1177,6 +1182,38 @@
 </table>
 
 </div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<div
+  class="doc-case-viewer not-prose"
+  data-slaprf-case-viewer="1"
+  data-case-title="ESP32-P4-NANO-WIFI6-DB · Snap Case"
+  data-model-url="/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf" data-variants="FPC-ANT=/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf|SMA-ANT=/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf"
+></div>
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Enclosure</th>
+					<th style="text-align: left">Design Highlights</th>
+					<th style="text-align: left">Model Link</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left">SlapRF Case<span class="doc-enclosure-sub">FPC‑ANT · SMA‑ANT</span></td>
+					<td style="text-align: left">Supportless two-part symmetric snap-lid enclosure (fits <code>KIT-B</code> with <code>PoE Module (C)</code> installed):<ul class="doc-table-list"><li><strong>FPC-ANT</strong> (<code>63.05 x 55.40 x 21.29 mm</code>): symmetric hollow double side walls house the included <code>47 x 10 mm</code> <code>IPEX-4</code> dual-band FPC antenna on either side behind uniform-height inner cradle rails.</li><li><strong>SMA-ANT</strong> (<code>60.45 x 56.45 x 21.29 mm</code>): keeps the hollow double-wall side cradle and adds an internal pointy-bottom <code>8.18 mm</code> anti-spin hex SMA / RP-SMA bulkhead tunnel aligned between the <code>LCD</code> and <code>CAM</code> MIPI connectors opposite the <code>PoE Module (C)</code> hat.</li><li><strong>Shared mechanics</strong>: tilt-in rear <code>USB-C</code> bezel + front snap-down hollow double-wall cradle (open-top front <code>100 Mbps RJ45</code> + vertical <code>USB-A</code> U-slot roofed flush by the sliding lid, continuous full-length bottom ledges, and front corner snap wedges), print-in-place vertical bottom-edge <code>BOOT</code>/<code>RESET</code> push tabs, centered rear lid snap detent tab, red power LED window, blind rail stops, and <code>ESP32-P4</code> vents.</li></ul></td>
+					<td style="text-align: left"><a href="/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-fpc.3mf">FPC <code>.3mf</code></a> · <a href="/docs/models/slaprf-case-waveshare-esp32-p4-nano-wifi6-db-sma.3mf">SMA <code>.3mf</code></a></td>
+			</tr>
+			<tr>
+					<td style="text-align: left">Source Files<span class="doc-enclosure-sub">3MF &amp; OpenSCAD</span></td>
+					<td style="text-align: left">Pre-oriented Bambu Studio / OrcaSlicer <code>.3mf</code> plates (<code>FPC-ANT</code> and <code>SMA-ANT</code>) and parametric <code>case.scad</code> source in the SlapRF repository.</td>
+					<td style="text-align: left"><a href="https://github.com/kaack/SlapRF/tree/main/cases/waveshare_esp32_p4_nano_wifi6_db" target="_blank" rel="noopener">GitHub <code>cases/</code><svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a></td>
+			</tr>
+	</tbody>
+</table>
+
+</div>
 <h2 data-hextra-search-id="slicer-settings">Slicer Settings<span class="hx:absolute hx:-mt-20" id="slicer-settings"></span>
     <a href="#slicer-settings" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><table>
 	<thead>
@@ -1269,7 +1306,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

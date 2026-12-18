@@ -6,7 +6,7 @@
 <title>Running a Race Event – SlapRF Docs</title>
   <meta name="description" content="SlapRF includes a full race control workspace for club races, qualifiers, elimination brackets, and MultiGP chapter events.
 Create or Import Open Races from the main navigation to start a new event:
-Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that specific race:" /><link rel="canonical" href="https://slaprf.app/docs/journeys/race-events/" itemprop="url" />
+Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that race:" /><link rel="canonical" href="https://slaprf.app/docs/journeys/race-events/" itemprop="url" />
 
 <meta property="og:title" content="Running a Race Event">
 <meta
@@ -35,7 +35,7 @@ Create or Import
 	
 
 Track &amp; Timing Rules
-    Inside an event workspace, open Track to configure the track for that specific race:
+    Inside an event workspace, open Track to configure the track for that race:
     
   ">
 <meta
@@ -48,24 +48,24 @@ Track &amp; Timing Rules
 
 <meta
   property="article:modified_time"
-  content="2026-12-09T11:30:45-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Running a Race Event">
 	<meta itemprop="description" content="SlapRF includes a full race control workspace for club races, qualifiers, elimination brackets, and MultiGP chapter events.
 Create or Import Open Races from the main navigation to start a new event:
-Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that specific race:">
-	<meta itemprop="dateModified" content="2026-12-09T11:30:45-08:00">
-	<meta itemprop="wordCount" content="505">
+Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that race:">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="449">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Running a Race Event">
 	<meta name="twitter:description" content="SlapRF includes a full race control workspace for club races, qualifiers, elimination brackets, and MultiGP chapter events.
 Create or Import Open Races from the main navigation to start a new event:
-Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that specific race:">
+Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. MultiGP Import Add your chapter API key in Settings -&gt; MultiGP to pull registered pilots, VTX channels, and event rounds directly from MultiGP. Track &amp; Timing Rules Inside an event workspace, open Track to configure the track for that race:">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -90,7 +90,7 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -100,7 +100,7 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -295,10 +295,10 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -714,10 +714,10 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -1053,18 +1053,18 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
 	</tbody>
 </table>
 <h2 data-hextra-search-id="track--timing-rules">Track &amp; Timing Rules<span class="hx:absolute hx:-mt-20" id="track--timing-rules"></span>
-    <a href="#track--timing-rules" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Inside an event workspace, open <strong>Track</strong> to configure the track for that specific race:</p>
+    <a href="#track--timing-rules" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Inside an event workspace, open <strong>Track</strong> to configure the track for that race:</p>
 <ul>
-<li>Drag active timers (<code>H1</code>, <code>T1</code>-<code>T6</code>, FPVGate, RotorHazard, or LapRF units) onto the track line in flight order and click the checkered flag under the Start / Finish gate.</li>
-<li>For SlapRF timers, select <strong>AI</strong> (<code>SlapRF Base</code> or a custom trained model) or <strong>DSP</strong> (<code>Enter</code> and <code>Exit</code> thresholds) in <strong>Crossing detector</strong> (see <a href="../ai-crossing-detection">AI Crossing Detection &amp; Training</a>).</li>
-<li>Set track-wide <strong>Timing rules</strong> (<code>Min lap time</code>, <code>Max lap time</code>, <code>Min crossing time</code>, and <code>Beep on crossing</code>), or select an individual timer chip to override rules for a single gate.</li>
+<li>Drag active timers onto the track line in flight order and click the checkered flag under the Start / Finish gate.</li>
+<li>For SlapRF timers, select <strong>AI</strong> or <strong>DSP</strong> in <strong>Crossing detector</strong>. See <a href="../ai-crossing-detection">AI Detection &amp; Training</a>.</li>
+<li>Set track-wide <strong>Timing rules</strong>, or select an individual timer chip to override rules for one gate.</li>
 </ul>
-<p>Each race stores its own track and timing rules independently from practice sessions and other races. When a race is completed or scrapped, its recorded track and timing rules lock read-only.</p>
+<p>Each race saves its own track and timing rules independently. Once a race is completed or scrapped, its track and timing rules lock read-only.</p>
 <h2 data-hextra-search-id="format--heats">Format &amp; Heats<span class="hx:absolute hx:-mt-20" id="format--heats"></span>
     <a href="#format--heats" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Inside an event workspace, open <strong>Setup</strong> to configure stages, advancement rules, and heat lineups using either editor:</p>
 <ul>
-<li><strong>Format Canvas</strong>: Drag stage nodes and connect advancement wires visually (for example, routing Top 8 from Qualifying to Championship Double Elimination and 9th-16th to Consolation).</li>
-<li><strong>Setup Table</strong>: Edit heat counts, pilot slots, VTX channels, heat duration, and scoring format (Fastest 3 Consecutive, Single Fastest Lap, Total Laps + Time, Points, or Chase the Ace).</li>
+<li><strong>Format Canvas</strong>: Drag stage nodes and connect advancement wires visually, such as routing Top 8 from Qualifying to Championship Double Elimination and 9th-16th to Consolation.</li>
+<li><strong>Setup Table</strong>: Edit heat counts, pilot slots, VTX channels, heat duration, and scoring format.</li>
 </ul>
 <div
   data-alert="tip" class="hextra-alert"
@@ -1151,7 +1151,7 @@ Option Workflow Built-in Templates Start from Qualifying &#43; Finals, Double El
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

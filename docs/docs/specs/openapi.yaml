@@ -81,15 +81,15 @@ tags:
 
   - name: SlapRF Hardware (Network)
     description: |
-      PoE Ethernet / TCP serial bridge transport for Seeed Studio XIAO ESP32-C5 Hubs connected via an ESP32-P4 PoE USB-Serial Bridge (`/v1/slaprf/network/*`).
-      - **LAN Discovery & Raw TCP Stream (`devices`, `ports`, `connections`)**: Discover PoE USB-Serial bridges over UDP `:5480` and stream `100 Hz` `0x1E`+`0xC5` telemetry over TCP `:5480` with `TCP_NODELAY`.
-      - **Commands & Spectrum Survey (`:command`, `survey`)**: Send serial console commands and run `5.8 GHz` Raceband surveys over Ethernet.
+      Ethernet, PoE, and Wi-Fi network transport for `ESP32-P4-NANO-WIFI6-DB` single-board Ethernet Hubs, Wi-Fi Hubs, and PoE USB-Serial bridges (`/v1/slaprf/network/*`).
+      - **LAN Discovery & Stream (`devices`, `ports`, `connections`)**: Discover Ethernet and Wi-Fi Hubs over UDP `:5480` (including onboard `ESP32-C5` coprocessor `c5`, `c5Fw`, and `c5Mode` status) and stream `100 Hz` `0x1E`+`0xC5` telemetry over TCP or UDP `:5480`.
+      - **Commands & Spectrum Survey (`:command`, `survey`)**: Send serial console commands and run `5.8 GHz` Raceband surveys over Ethernet or Wi-Fi.
 
   - name: LapRF 8-Way Hardware
     description: |
       External ImmersionRC LapRF 8-Way hardware connections over Ethernet LAN or USB CDC serial (`/v1/laprf/*`).
       - **Network & USB Discovery (`network/devices`, `usb/ports`)**: Probe the local subnet on TCP `:5403` for `LapRF 8-Way (Network)` units or list `115200` baud USB CDC ports for `LapRF 8-Way (USB)` units.
-      - **Connections & Slot Sync (`connections`, `:sync`)**: Open or close Ethernet/USB LapRF sessions and push active pilot `5.8 GHz` frequencies and slot thresholds.
+      - **Connections, Scans & Slot Sync (`connections`, `:scan`, `:sync`)**: Open or close Ethernet/USB LapRF sessions, sweep `5180`-`5945 MHz` across the 8 parallel receivers, and push active pilot `5.8 GHz` frequencies and slot thresholds.
 
   - name: RotorHazard Hardware
     description: |
@@ -6612,6 +6612,43 @@ paths:
               example:
                 error: "laprf connection not found"
 
+  "/v1/laprf/connections/{timerId}:scan":
+    parameters:
+      - name: timerId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [LapRF 8-Way Hardware]
+      summary: Trigger an 8-receiver parallel spectrum scan (`once`, `live`, or `stop`) on a LapRF 8-Way timer
+      operationId: scanLapRFConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [once, live, stop]
+                start:
+                  type: integer
+                stop:
+                  type: integer
+                step:
+                  type: integer
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
   "/v1/laprf:sync":
     post:
       tags: [LapRF 8-Way Hardware]
@@ -9488,7 +9525,7 @@ paths:
   /v1/firmware/images:
     get:
       tags: [Firmware Flasher]
-      summary: List supported ESP32-C5 timer boards, PoE Ethernet bridges, and staged `.bin` firmware images
+      summary: List supported ESP32-C5 timer boards, PoE Ethernet bridges, and available/cached `.bin` firmware images
       operationId: listFirmwareImages
       responses:
         "200":
@@ -9575,13 +9612,13 @@ paths:
                   enum: [auto, timer, p4_poe_bridge, s3_eth_poe_bridge]
                 board:
                   type: string
-                  enum: [auto, xiao_c5, waveshare_c5_zero, waveshare_c5_wifi6_kit, waveshare_c5_mini_kit, waveshare_c5_pico]
+                  enum: [auto, xiao_c5, waveshare_p4_nano_wifi6_db, waveshare_c5_zero, waveshare_c5_wifi6_kit, waveshare_c5_mini_kit, waveshare_c5_pico]
                 role:
                   type: string
                   enum: [hub, spoke]
                 hubLink:
                   type: string
-                  enum: [usb, ble, wifi]
+                  enum: [network, usb, ble, wifi]
                 timerLabel:
                   type: string
                 keepFingerprint:
@@ -9856,7 +9893,7 @@ paths:
   /v1/ai/tts:
     post:
       tags: [AI & MCP]
-      summary: Synthesize natural conversational speech (`audio/mpeg`) for In-App AI Assistant headset playback
+      summary: Synthesize local conversational speech (`audio/wav`) via Phonon CLI when installed (browser clients run Phonon 31M directly on-device)
       operationId: postAiAssistantTts
       requestBody:
         required: true
@@ -9872,11 +9909,11 @@ paths:
                   type: string
       responses:
         "200":
-          description: MP3 audio stream (`audio/mpeg`)
+          description: WAV audio stream (`audio/wav`)
         "400":
           $ref: "#/components/responses/BadRequestError"
         "503":
-          description: Conversational cloud TTS unavailable (client falls back to isolated local neural voice)
+          description: Local server-side `ptts` CLI unavailable (browser client runs Phonon 31M directly on-device via WebGPU/WASM)
 
   /v1/ai:reset:
     post:
@@ -10018,6 +10055,106 @@ paths:
       responses:
         "200":
           description: Agent Skill Markdown document (`text/markdown`)
+
+  /v1/benchmark:
+    get:
+      tags: [Timing Singletons]
+      summary: Inspect desktop Timer Benchmark state, paired passes, and latency/jitter metrics
+      operationId: getTimerBenchmark
+      responses:
+        "200":
+          description: Current Timer Benchmark snapshot (`Timer A` Primary vs. `Timer B` Reference)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+
+  /v1/benchmark/config:
+    put:
+      tags: [Timing Singletons]
+      summary: Replace desktop Timer Benchmark enablement and Reference hardware mode
+      operationId: replaceTimerBenchmarkConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkConfigRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+    patch:
+      tags: [Timing Singletons]
+      summary: Partially update desktop Timer Benchmark enablement or Reference hardware mode
+      operationId: updateTimerBenchmarkConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkConfigRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/benchmark/thresholds:
+    put:
+      tags: [Timing Singletons]
+      summary: Update Reference timer (`Timer B`) RSSI crossing thresholds independently of Primary
+      operationId: updateTimerBenchmarkThresholds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BenchmarkThresholdsRequest"
+      responses:
+        "200":
+          description: Updated Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/benchmark:reset:
+    post:
+      tags: [Timing Singletons]
+      summary: Clear paired Timer Benchmark pass history and statistics without clearing Practice laps
+      operationId: resetTimerBenchmark
+      responses:
+        "200":
+          description: Cleared Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
+
+  /v1/benchmark:swap:
+    post:
+      tags: [Timing Singletons]
+      summary: Swap Primary (Timer A) and Reference (Timer B) roles without disconnecting active timers
+      operationId: swapTimerBenchmarkRoles
+      responses:
+        "200":
+          description: Swapped Timer Benchmark snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSnapshot"
 
 components:
   securitySchemes:
@@ -10740,6 +10877,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        benchmark:
+          $ref: "#/components/schemas/BenchmarkSnapshot"
 
     FullStateResponse:
       type: object
@@ -10810,6 +10949,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        benchmark:
+          $ref: "#/components/schemas/BenchmarkSnapshot"
 
     SimBatteryPack:
       type: object
@@ -11615,3 +11756,134 @@ components:
         pilotSlotIndex:
           type: integer
           minimum: 1
+
+    BenchmarkConfigRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Enable or disable desktop Timer Benchmark mode (`Timer A` Primary vs. `Timer B` Reference).
+        referenceMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+
+    BenchmarkThresholdsRequest:
+      type: object
+      required: [slotIndex]
+      properties:
+        slotIndex:
+          type: integer
+          minimum: 0
+          maximum: 64
+          description: 1-based pilot `slotIndex`, or `0` to update all Reference pilot slots.
+        enterThreshold:
+          type: number
+        exitThreshold:
+          type: number
+        laprfThreshold:
+          type: number
+        rhEnterThreshold:
+          type: number
+        rhExitThreshold:
+          type: number
+
+    BenchmarkPassPair:
+      type: object
+      required: [pairId, slotIndex, callsign, color, channelLabel, passNumber, lapNumber, status]
+      properties:
+        pairId:
+          type: integer
+        slotIndex:
+          type: integer
+        callsign:
+          type: string
+        color:
+          type: string
+        channelLabel:
+          type: string
+        passNumber:
+          type: integer
+        lapNumber:
+          type: integer
+        status:
+          type: string
+          enum: [matched, only_a, only_b]
+        primaryTimeUs:
+          type: integer
+        referenceTimeUs:
+          type: integer
+        primaryPeak:
+          type: number
+        referencePeak:
+          type: number
+        primaryLapSec:
+          type: number
+        referenceLapSec:
+          type: number
+        lapDeltaMs:
+          type: number
+        triggerDeltaMs:
+          type: number
+
+    BenchmarkStats:
+      type: object
+      required: [totalEvents, matchedPasses, onlyAPasses, onlyBPasses, matchedLaps, meanLapDeltaMs, stdLapDeltaMs, maxAbsLapDeltaMs, meanTriggerDeltaMs]
+      properties:
+        totalEvents:
+          type: integer
+        matchedPasses:
+          type: integer
+        onlyAPasses:
+          type: integer
+        onlyBPasses:
+          type: integer
+        matchedLaps:
+          type: integer
+        meanLapDeltaMs:
+          type: number
+          description: Mean absolute lap time delta |lapA - lapB| across paired laps in milliseconds.
+        stdLapDeltaMs:
+          type: number
+        maxAbsLapDeltaMs:
+          type: number
+        meanTriggerDeltaMs:
+          type: number
+
+    BenchmarkSnapshot:
+      type: object
+      required: [enabled, primaryMode, referenceMode, primaryOnline, referenceOnline, primaryLabel, referenceLabel, referenceTelemetryTimerId, referencePilots, referenceGates, pairs, stats, byPilot]
+      properties:
+        enabled:
+          type: boolean
+        primaryMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+        referenceMode:
+          $ref: "#/components/schemas/TimingHardwareMode"
+        primaryOnline:
+          type: boolean
+        referenceOnline:
+          type: boolean
+        primaryLabel:
+          type: string
+        referenceLabel:
+          type: string
+        referenceTelemetryTimerId:
+          type: integer
+          example: 254
+        referencePilots:
+          type: array
+          items:
+            $ref: "#/components/schemas/PilotSlot"
+        referenceGates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackGate"
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/BenchmarkPassPair"
+        stats:
+          $ref: "#/components/schemas/BenchmarkStats"
+        byPilot:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/BenchmarkStats"

@@ -4,17 +4,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Multi-Gate Section Splits – SlapRF Docs</title>
-  <meta name="description" content="A single gate measures total lap time, while adding wireless Spoke timers (T1 through T6) around the track breaks every lap into section splits (S1, S2, S3) so you can see exactly where time is gained or lost.
-How Splits Work When timers sit at sequential gates along the flight path, SlapRF measures each interval independently before closing the full lap at Start / Finish:" /><link rel="canonical" href="https://slaprf.app/docs/journeys/multi-gate-splits/" itemprop="url" />
+  <meta name="description" content="A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.
+How Splits Work When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:
+Track Segment Recorded Split Start / Finish -&gt; Gate 2 Section 1 (S1) Gate 2 -&gt; Gate 3 Section 2 (S2) Last Gate -&gt; Start / Finish Final section &#43; completed lap time Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized." /><link rel="canonical" href="https://slaprf.app/docs/journeys/multi-gate-splits/" itemprop="url" />
 
 <meta property="og:title" content="Multi-Gate Section Splits">
 <meta
   property="og:description"
   content="
     
-      A single gate measures total lap time, while adding wireless Spoke timers (T1 through T6) around the track breaks every lap into section splits (S1, S2, S3) so you can see exactly where time is gained or lost.
+      A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.
 How Splits Work
-    When timers sit at sequential gates along the flight path, SlapRF measures each interval independently before closing the full lap at Start / Finish:
+    When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:
+
+	
+			
+					Track Segment
+					Recorded Split
+			
+	
+	
+			
+					Start / Finish -&gt; Gate 2
+					Section 1 (S1)
+			
+			
+					Gate 2 -&gt; Gate 3
+					Section 2 (S2)
+			
+			
+					Last Gate -&gt; Start / Finish
+					Final section &#43; completed lap time
+			
+	
+
+Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized.
     
   ">
 <meta
@@ -27,22 +51,24 @@ How Splits Work
 
 <meta
   property="article:modified_time"
-  content="2026-12-15T09:58:21-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Multi-Gate Section Splits">
-	<meta itemprop="description" content="A single gate measures total lap time, while adding wireless Spoke timers (T1 through T6) around the track breaks every lap into section splits (S1, S2, S3) so you can see exactly where time is gained or lost.
-How Splits Work When timers sit at sequential gates along the flight path, SlapRF measures each interval independently before closing the full lap at Start / Finish:">
-	<meta itemprop="dateModified" content="2026-12-15T09:58:21-08:00">
-	<meta itemprop="wordCount" content="486">
+	<meta itemprop="description" content="A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.
+How Splits Work When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:
+Track Segment Recorded Split Start / Finish -&gt; Gate 2 Section 1 (S1) Gate 2 -&gt; Gate 3 Section 2 (S2) Last Gate -&gt; Start / Finish Final section &#43; completed lap time Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized.">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="411">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Multi-Gate Section Splits">
-	<meta name="twitter:description" content="A single gate measures total lap time, while adding wireless Spoke timers (T1 through T6) around the track breaks every lap into section splits (S1, S2, S3) so you can see exactly where time is gained or lost.
-How Splits Work When timers sit at sequential gates along the flight path, SlapRF measures each interval independently before closing the full lap at Start / Finish:">
+	<meta name="twitter:description" content="A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.
+How Splits Work When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:
+Track Segment Recorded Split Start / Finish -&gt; Gate 2 Section 1 (S1) Gate 2 -&gt; Gate 3 Section 2 (S2) Last Gate -&gt; Start / Finish Final section &#43; completed lap time Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -67,7 +93,7 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -77,7 +103,7 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -272,10 +298,10 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -673,10 +699,10 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -994,9 +1020,9 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
             </div>
           
           
-          <p>A single gate measures total lap time, while adding wireless Spoke timers (<code>T1</code> through <code>T6</code>) around the track breaks every lap into section splits (<code>S1</code>, <code>S2</code>, <code>S3</code>) so you can see exactly where time is gained or lost.</p>
+          <p>A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.</p>
 <h2 data-hextra-search-id="how-splits-work">How Splits Work<span class="hx:absolute hx:-mt-20" id="how-splits-work"></span>
-    <a href="#how-splits-work" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>When timers sit at sequential gates along the flight path, SlapRF measures each interval independently before closing the full lap at Start / Finish:</p>
+    <a href="#how-splits-work" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:</p>
 <table>
 	<thead>
 			<tr>
@@ -1019,24 +1045,24 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
 			</tr>
 	</tbody>
 </table>
-<p>Every Spoke streams its 5.8 GHz RSSI sweeps to <code>H1</code> over 2.4 GHz ESP-NOW while <code>H1</code> continuously aligns each Spoke&rsquo;s clock.</p>
+<p>Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized.</p>
 <h2 data-hextra-search-id="track-setup">Track Setup<span class="hx:absolute hx:-mt-20" id="track-setup"></span>
     <a href="#track-setup" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]">
 <h3 data-hextra-search-id="flash-spokes">Flash Spokes<span class="hx:absolute hx:-mt-20" id="flash-spokes"></span>
-    <a href="#flash-spokes" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Use the <a href="../../hardware/flashing">Firmware Flasher</a> (or the built-in <strong>Flasher</strong> in the SlapRF Android or desktop app over USB-C) to assign each Spoke board a unique slot (<code>T1</code> through <code>T6</code>) on the same firmware version as <code>H1</code>. Spokes run one universal Spoke firmware across USB, Bluetooth, Wi-Fi, and PoE Bridge Hubs.</p>
+    <a href="#flash-spokes" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Use the <a href="../../hardware/flashing">Firmware Flasher</a> or the built-in <strong>Flasher</strong> in the app to give each Spoke board a unique label from <code>T1</code> to <code>T6</code> on the same firmware version as your Hub. Spokes run the same universal firmware across every Hub mode.</p>
 <h3 data-hextra-search-id="place-timers">Place Timers<span class="hx:absolute hx:-mt-20" id="place-timers"></span>
-    <a href="#place-timers" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>In Bluetooth Hub or Wi-Fi Hub mode, place <code>H1</code> at Start / Finish and place Spokes (<code>T1</code>, <code>T2</code>, &hellip;) at split gates around the track. In USB Hub mode, keep <code>H1</code> plugged into your computer or phone at the bench, place <code>T1</code> at Start / Finish, and place <code>T2</code>, <code>T3</code>, &hellip; at split gates. Raising a bench Hub onto a table or crate off damp grass improves long-range 2.4 GHz reception.</p>
+    <a href="#place-timers" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>In Bluetooth, Wi-Fi, or PoE mode, place your Hub at Start / Finish and place Spokes at split gates around the track. In USB mode, keep the Hub plugged into your computer or phone at the bench, place <code>T1</code> at Start / Finish, and place extra Spokes at split gates. Raising a bench Hub onto a table or crate off damp grass improves wireless range.</p>
 <h3 data-hextra-search-id="set-gate-order">Set Gate Order<span class="hx:absolute hx:-mt-20" id="set-gate-order"></span>
-    <a href="#set-gate-order" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Open <strong>Network</strong> to confirm <code>H1</code> and all powered Spokes report <code>Online</code>. Open <strong>Practice</strong> (or <strong>Races</strong>), select your session or event, and open its <strong>Track</strong> tab. Drag your active timers onto the track line in flight order and click the checkered flag under your Start / Finish gate. Each session and race saves its own gate order and timing rules independently.</p>
+    <a href="#set-gate-order" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Open <strong>Network</strong> to confirm your Hub and powered Spokes report <code>Online</code>. Open <strong>Practice</strong> or <strong>Races</strong>, go to the <strong>Track</strong> tab, drag your active timers onto the track line in flight order, and click the checkered flag under your Start / Finish gate. Each session and race saves its own gate order independently.</p>
 <h3 data-hextra-search-id="start-flying">Start Flying<span class="hx:absolute hx:-mt-20" id="start-flying"></span>
     <a href="#start-flying" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Tap <strong>Start</strong> in your <strong>Practice</strong> session:</p>
 <ul>
-<li><strong>In AI mode (<code>SlapRF Base</code>)</strong>: Fly immediately through all gates with no per-gate dBm calibration (see <a href="../ai-crossing-detection">AI Crossing Detection &amp; Training</a>).</li>
-<li><strong>In DSP mode</strong>: Fly 2 to 3 complete laps through every gate. Gates start at <code>-58 dBm</code> Enter and <code>-68 dBm</code> Exit and never shift on their own. Open the <strong>Signals</strong> tab within <strong>Practice</strong> and select any timer chip to drag its <strong>Enter</strong> and <strong>Exit</strong> pills, click <strong>Calibrate</strong> once from recent passes, or adjust <strong>5.8 GHz RF sensitivity</strong> in <strong>Fine-tune</strong>.</li>
+<li><strong>In AI mode</strong>: Fly right away through all gates with no per-gate calibration. See <a href="../ai-crossing-detection">AI Detection &amp; Training</a>.</li>
+<li><strong>In DSP mode</strong>: Fly 2 to 3 complete laps through every gate. Open <strong>Signals</strong>, select any timer chip, and drag its <strong>Enter</strong> and <strong>Exit</strong> pills or tap <strong>Calibrate</strong>.</li>
 </ul>
 </div>
 <h2 data-hextra-search-id="reading-split-data">Reading Split Data<span class="hx:absolute hx:-mt-20" id="reading-split-data"></span>
-    <a href="#reading-split-data" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>After flying a pack, open the <strong>Laps</strong> and <strong>Trends</strong> tabs in Practice to review performance across the track:</p>
+    <a href="#reading-split-data" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>After flying a pack, open the <strong>Laps</strong> and <strong>Trends</strong> tabs in Practice to inspect your splits:</p>
 <table>
 	<thead>
 			<tr>
@@ -1047,15 +1073,15 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
 	<tbody>
 			<tr>
 					<td style="text-align: left">Lap Table</td>
-					<td style="text-align: left">Side-by-side <code>S1</code>, <code>S2</code>, <code>S3</code> splits for every lap alongside your Theoretical Best Lap (sum of your fastest individual splits).</td>
+					<td style="text-align: left">Side-by-side section splits for every lap alongside your Theoretical Best Lap.</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Section Consistency</td>
-					<td style="text-align: left">Per-section variance charts highlighting which obstacle or turn costs the most time across a pack.</td>
+					<td style="text-align: left">Per-section variance charts showing which obstacle or turn costs the most time across a pack.</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Per-Gate Fine-Tune</td>
-					<td style="text-align: left">Select an individual timer chip (such as <code>T2</code>) in <strong>Signals</strong> to adjust one tight or high-speed gate without changing the rest of the track.</td>
+					<td style="text-align: left">Select an individual timer chip in <strong>Signals</strong> to adjust one tight or fast gate without changing the rest of the track.</td>
 			</tr>
 	</tbody>
 </table>
@@ -1124,7 +1150,7 @@ How Splits Work When timers sit at sequential gates along the flight path, SlapR
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

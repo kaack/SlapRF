@@ -4,13 +4,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Flashing Firmware – SlapRF Docs</title>
-  <meta name="description" content="Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app." /><link rel="canonical" href="https://slaprf.app/docs/hardware/flashing/" itemprop="url" />
+  <meta name="description" content="Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app." /><link rel="canonical" href="https://slaprf.app/docs/hardware/flashing/" itemprop="url" />
 
 <meta property="og:title" content="Flashing Firmware">
 <meta
   property="og:description"
   content="
-    Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app.
+    Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app.
   ">
 <meta
   property="og:type"
@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-15T22:30:31-08:00">
+  content="2026-12-17T12:24:47-08:00">
 
 
 
 	<meta itemprop="name" content="Flashing Firmware">
-	<meta itemprop="description" content="Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app.">
-	<meta itemprop="dateModified" content="2026-12-15T22:30:31-08:00">
-	<meta itemprop="wordCount" content="1335">
+	<meta itemprop="description" content="Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app.">
+	<meta itemprop="dateModified" content="2026-12-17T12:24:47-08:00">
+	<meta itemprop="wordCount" content="1194">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Flashing Firmware">
-	<meta name="twitter:description" content="Flash SlapRF Hub (H1), Spoke (T1-T6), and ESP32-P4 PoE Bridge firmware over USB-C directly from Chrome, Edge, or the SlapRF Android app.">
+	<meta name="twitter:description" content="Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,10 +70,10 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script><meta
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script><meta
   data-slaprf-flasher-config="1"
   data-firmware-base="/firmware"
-  data-css-url="/docs/js/docs-flasher.css?v=1797447686996411724"
+  data-css-url="/docs/js/docs-flasher.css?v=1797635525890162341"
 />
 <template id="slaprf-docs-flasher-template">
   <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="SlapRF Firmware Flasher">
@@ -86,7 +86,7 @@
             <div class="df-modal-title-row">
               <span class="df-modal-title">SlapRF Firmware Flasher</span>
             </div>
-            <div class="df-modal-subtitle">ESP32-C5 Gate Timers &amp; Waveshare ESP32-P4 PoE Bridge</div>
+            <div class="df-modal-subtitle">ESP32-C5 &amp; ESP32-P4 + C5 Boards</div>
           </div>
         </div>
         <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="Close flasher"></button>
@@ -98,7 +98,7 @@
   </div>
 </template>
 
-<script src="/docs/js/docs-flasher.js?v=1797447686996411724" defer></script></head>
+<script src="/docs/js/docs-flasher.js?v=1797635525890162341" defer></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -330,10 +330,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -706,10 +706,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -1019,29 +1019,30 @@
             </div>
           
           
-          <p>Flash Hub (<code>H1</code>) and Spoke (<code>T1</code> through <code>T6</code>) firmware onto <code>ESP32-C5</code> gate timer boards, or flash the optional <a href="../poe-bridge/">PoE Ethernet Bridge</a> firmware onto a Waveshare <code>ESP32-P4-WIFI6-POE-ETH</code> board. Run the flasher over USB-C from your desktop browser below, or open the <strong>Flasher</strong> screen inside the SlapRF Android and desktop apps. No ESP-IDF toolchain, Python install, or serial driver is needed.</p>
+          <p>Flash Hub and Spoke firmware onto your gate timer boards right from this page over USB-C, or from the <strong>Flasher</strong> screen inside the SlapRF app. No extra software or drivers are required.</p>
 <div class="doc-board-selector not-prose" data-doc-board-selector="1">
   <div class="doc-board-selector-info">
     <span class="doc-board-selector-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">C5 Board</span>
+      <span class="doc-board-selector-label">Timer Board</span>
       <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select C5 Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>
         <span data-board-label="waveshare_c5_mini_kit">Waveshare ESP32-C5-MINI-KIT</span>
         <span data-board-label="waveshare_c5_pico">Waveshare ESP32-C5-Pico</span>
         <span data-board-label="waveshare_c5_wifi6_kit">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <span data-board-label="waveshare_p4_nano_wifi6_db">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
       </span>
       <span class="doc-board-select-caret" aria-hidden="true"></span>
     </button>
-    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="C5 Gate Timer Board" hidden>
+    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="Gate Timer Board" hidden>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="xiao_c5" data-state="selected" aria-selected="true">
         <span class="doc-board-opt-name">Seeed Studio XIAO ESP32-C5</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
@@ -1062,29 +1063,37 @@
         <span class="doc-board-opt-name">Waveshare ESP32-C5-WIFI6-KIT</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
       </button>
+      <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_p4_nano_wifi6_db" data-state="" aria-selected="false">
+        <span class="doc-board-opt-name">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
+        <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
+      </button>
     </div>
   </div>
 </div>
 
 <h2 data-hextra-search-id="browser-flasher">Browser Flasher<span class="hx:absolute hx:-mt-20" id="browser-flasher"></span>
     <a href="#browser-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
-<p>Connect your Seeed Studio XIAO ESP32-C5 with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard automatically pre-selects <strong>Seeed Studio XIAO ESP32-C5</strong> when this board tab is active), or flash from the <strong>Flasher</strong> screen inside the SlapRF Android or desktop app:</p>
+<p>Connect your Seeed Studio XIAO ESP32-C5 to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_zero">
-<p>Connect your Waveshare ESP32-C5-Zero with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects <strong>Waveshare ESP32-C5-Zero</strong> when this tab is active), or flash from the <strong>Flasher</strong> screen inside the SlapRF Android or desktop app:</p>
+<p>Connect your Waveshare ESP32-C5-Zero to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_mini_kit">
-<p>Connect your Waveshare ESP32-C5-MINI-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects <strong>Waveshare ESP32-C5-MINI-KIT</strong> when this tab is active), or flash from the <strong>Flasher</strong> screen inside the SlapRF Android or desktop app:</p>
+<p>Connect your Waveshare ESP32-C5-MINI-KIT to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_pico">
-<p>Connect your Waveshare ESP32-C5-Pico with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects <strong>Waveshare ESP32-C5-Pico</strong> when this tab is active), or flash from the <strong>Flasher</strong> screen inside the SlapRF Android or desktop app:</p>
+<p>Connect your Waveshare ESP32-C5-Pico to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
-<p>Connect the <strong><code>USB</code></strong> port (next to <strong><code>RST</code></strong>, not <code>UART</code>) on your Waveshare ESP32-C5-WIFI6-KIT with a USB-C data cable in Chrome, Edge, or Opera to flash directly from this page (the wizard auto-detects your board over USB or pre-selects <strong>Waveshare ESP32-C5-WIFI6-KIT</strong> when this tab is active), or flash from the <strong>Flasher</strong> screen inside the SlapRF Android or desktop app:</p>
+<p>Connect your Waveshare ESP32-C5-WIFI6-KIT to your computer with a USB-C data cable plugged into the <strong><code>USB</code></strong> port next to <strong><code>RST</code></strong> (not <code>UART</code>), then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>Connect your Waveshare ESP32-P4-NANO-WIFI6-DB to your computer with a USB-C data cable plugged into the top <strong><code>USB &amp; Power</code></strong> port, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the <strong>Flasher</strong> screen inside the SlapRF app:</p>
 
 </div>
 <div class="doc-flasher-inline-action not-prose">
@@ -1102,7 +1111,7 @@
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg><span class="hextra-alert-title-text">Warning</span>
   </p>
 
-  <div class="hextra-alert-content"><p>Connect only one <code>ESP32-C5</code> board at a time while flashing. During <code>2.4 GHz</code> radio calibration bursts, each <code>ESP32-C5</code> draws up to <code>350 mA</code>, and plugging multiple boards into shared USB ports or unpowered hubs can cause <code>5 V</code> sag and interrupted writes.</p></div>
+  <div class="hextra-alert-content"><p>Plug in only one timer board at a time while flashing. Multiple boards on an unpowered USB hub can sag <code>5 V</code> power and interrupt the write.</p></div>
 </div>
 <h2 data-hextra-search-id="before-flashing">Before Flashing<span class="hx:absolute hx:-mt-20" id="before-flashing"></span>
     <a href="#before-flashing" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><table>
@@ -1115,15 +1124,15 @@
 	<tbody>
 			<tr>
 					<td style="text-align: left">Supported Host</td>
-					<td style="text-align: left">Built-in <strong>Flasher</strong> in the SlapRF Android or desktop app (over USB-C / OTG), or desktop Chrome, Edge, or Opera for the browser flasher above.</td>
+					<td style="text-align: left">Built-in <strong>Flasher</strong> in the SlapRF Android or desktop app, or desktop Chrome, Edge, or Opera for the browser flasher above.</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">USB-C Data Cable</td>
-					<td style="text-align: left">Plug directly into a <code>5 V / 500 mA</code> computer or phone port (avoid charge-only cables and unpowered hubs).</td>
+					<td style="text-align: left">Plug directly into a computer or phone USB port. Avoid charge-only cables and unpowered hubs.</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Matching Versions</td>
-					<td style="text-align: left">When updating SlapRF firmware, re-flash both the Hub (<code>H1</code>) and all Spokes (<code>T1</code>-<code>T6</code>) so their <code>ESP-NOW</code> protocol version matches. Spokes use one universal Spoke firmware across USB, Bluetooth, Wi-Fi, and PoE Bridge Hubs, and mixed XIAO and Waveshare boards work together on the same track.</td>
+					<td style="text-align: left">When updating firmware, re-flash both your Hub and all Spokes so their wireless protocol matches. Spokes use one universal firmware across all Hub modes.</td>
 			</tr>
 	</tbody>
 </table>
@@ -1131,75 +1140,89 @@
     <a href="#flashing-steps" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
     <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Open Firmware Flasher</strong> above to launch the firmware wizard.</p>
-<h3 data-hextra-search-id="select-device-role-and-board">Select Device, Role, and Board<span class="hx:absolute hx:-mt-20" id="select-device-role-and-board"></span>
-    <a href="#select-device-role-and-board" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
-<li>In Step 1 (<strong>What are you flashing?</strong>), pick <strong>Gate Timer</strong> (or <strong>PoE Bridge</strong> for <code>ESP32-P4-WIFI6-POE-ETH</code>; see <a href="../poe-bridge/">PoE Ethernet Bridge</a>).</li>
-<li>In Step 2, pick <strong>Hub</strong> (Start / Finish timer, <code>H1</code>) or <strong>Spoke</strong> (<code>T1</code> through <code>T6</code> wireless split timers).</li>
-<li>In Step 3, leave <strong>C5 Board</strong> on <strong>Auto-detect</strong> (or click <strong>Detect</strong> / select <strong>Seeed Studio XIAO ESP32-C5</strong>). For a Hub, choose <strong>USB cable</strong>, <strong>Bluetooth</strong>, <strong>Create Hotspot</strong>, or <strong>Join Wi-Fi Network</strong>. For a Spoke, pick timer label <code>T1</code> through <code>T6</code>.</li>
+<h3 data-hextra-search-id="select-role-and-connection">Select Role and Connection<span class="hx:absolute hx:-mt-20" id="select-role-and-connection"></span>
+    <a href="#select-role-and-connection" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Seeed Studio XIAO ESP32-C5</strong>. For a Hub, choose your connection mode. For a Spoke, choose a gate label from <code>T1</code> to <code>T6</code>.</li>
 </ol>
 <h3 data-hextra-search-id="flash-via-usb">Flash via USB<span class="hx:absolute hx:-mt-20" id="flash-via-usb"></span>
-    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the USB serial port in the browser chooser, and click <strong>Connect</strong>. Erasing, writing, and verification finish in about 20 seconds without holding the <code>BOOT</code> button.</p>
+    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the USB serial port in the browser prompt, and click <strong>Connect</strong>. Flashing finishes in about 20 seconds without holding the <code>BOOT</code> button.</p>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_zero">
 <div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
     <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Open Firmware Flasher</strong> above to launch the firmware wizard.</p>
-<h3 data-hextra-search-id="select-role-board-and-antenna">Select Role, Board, and Antenna<span class="hx:absolute hx:-mt-20" id="select-role-board-and-antenna"></span>
-    <a href="#select-role-board-and-antenna" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
-<li>In Step 1 (<strong>What are you flashing?</strong>), pick <strong>Gate Timer</strong>.</li>
-<li>In Step 2, pick <strong>Hub</strong> (Start / Finish timer, <code>H1</code>) or <strong>Spoke</strong> (<code>T1</code> through <code>T6</code> wireless split timers).</li>
-<li>In Step 3, set <strong>C5 Board</strong> to <strong>Auto-detect</strong> (or <strong>Waveshare ESP32-C5-Zero</strong>), choose <strong>USB cable</strong>, <strong>Bluetooth</strong>, <strong>Create Hotspot</strong>, or <strong>Join Wi-Fi Network</strong> for a Hub (or pick timer label <code>T1</code> through <code>T6</code> for a Spoke), and set <strong>5.8 GHz antenna</strong> to <strong>Onboard ceramic</strong> (when using the built-in ceramic antenna) or <strong>External U.FL / IPEX</strong> (when an <code>IPEX-1</code> FPC or SMA antenna is attached; see <a href="../board-and-antenna-selection/">Board &amp; Antenna Selection</a>).</li>
+<h3 data-hextra-search-id="select-role-and-antenna">Select Role and Antenna<span class="hx:absolute hx:-mt-20" id="select-role-and-antenna"></span>
+    <a href="#select-role-and-antenna" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Waveshare ESP32-C5-Zero</strong>, choose your Hub connection mode or Spoke label, and set <strong>5.8 GHz antenna</strong> to <strong>Onboard ceramic</strong> or <strong>External U.FL / IPEX</strong> to match your physical antenna.</li>
 </ol>
 <h3 data-hextra-search-id="flash-via-usb">Flash via USB<span class="hx:absolute hx:-mt-20" id="flash-via-usb"></span>
-    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the USB serial port in the browser chooser, and click <strong>Connect</strong>. Erasing, writing, and verification finish in about 20 seconds without holding the <code>BOOT</code> button.</p>
+    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the USB serial port in the browser prompt, and click <strong>Connect</strong>. Flashing finishes in about 20 seconds without holding the <code>BOOT</code> button.</p>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_mini_kit">
 <div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
     <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Open Firmware Flasher</strong> above to launch the firmware wizard.</p>
-<h3 data-hextra-search-id="select-role-and-board">Select Role and Board<span class="hx:absolute hx:-mt-20" id="select-role-and-board"></span>
-    <a href="#select-role-and-board" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
-<li>In Step 1 (<strong>What are you flashing?</strong>), pick <strong>Gate Timer</strong>.</li>
-<li>In Step 2, pick <strong>Hub</strong> (Start / Finish timer, <code>H1</code>) or <strong>Spoke</strong> (<code>T1</code> through <code>T6</code> wireless split timers).</li>
-<li>In Step 3, leave <strong>C5 Board</strong> on <strong>Auto-detect</strong> (or click <strong>Detect</strong> / select <strong>Waveshare ESP32-C5-MINI-KIT</strong>). Choose <strong>USB cable</strong>, <strong>Bluetooth</strong>, <strong>Create Hotspot</strong>, or <strong>Join Wi-Fi Network</strong> for a Hub, or pick timer label <code>T1</code> through <code>T6</code> for a Spoke. Both the PCB-antenna model and the <code>-U</code> external-antenna model use the same firmware.</li>
+<h3 data-hextra-search-id="select-role-and-connection">Select Role and Connection<span class="hx:absolute hx:-mt-20" id="select-role-and-connection"></span>
+    <a href="#select-role-and-connection" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Waveshare ESP32-C5-MINI-KIT</strong>, then choose your Hub connection mode or Spoke label. Both PCB-antenna and <code>-U</code> external-antenna models use the same firmware.</li>
 </ol>
 <h3 data-hextra-search-id="flash-via-usb">Flash via USB<span class="hx:absolute hx:-mt-20" id="flash-via-usb"></span>
-    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser chooser, and click <strong>Connect</strong>. Erasing, writing, and verification finish in about 20 seconds without holding the <code>BOOT</code> button.</p>
+    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser prompt, and click <strong>Connect</strong>. Flashing finishes in about 20 seconds without holding the <code>BOOT</code> button.</p>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_pico">
 <div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
     <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Open Firmware Flasher</strong> above to launch the firmware wizard.</p>
-<h3 data-hextra-search-id="select-role-and-board">Select Role and Board<span class="hx:absolute hx:-mt-20" id="select-role-and-board"></span>
-    <a href="#select-role-and-board" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
-<li>In Step 1 (<strong>What are you flashing?</strong>), pick <strong>Gate Timer</strong>.</li>
-<li>In Step 2, pick <strong>Hub</strong> (Start / Finish timer, <code>H1</code>) or <strong>Spoke</strong> (<code>T1</code> through <code>T6</code> wireless split timers).</li>
-<li>In Step 3, leave <strong>C5 Board</strong> on <strong>Auto-detect</strong> (or click <strong>Detect</strong> / select <strong>Waveshare ESP32-C5-Pico</strong>). Choose <strong>USB cable</strong>, <strong>Bluetooth</strong>, <strong>Create Hotspot</strong>, or <strong>Join Wi-Fi Network</strong> for a Hub, or pick timer label <code>T1</code> through <code>T6</code> for a Spoke. Both the PCB-antenna model and the <code>-U</code> external-antenna model use the same firmware.</li>
+<h3 data-hextra-search-id="select-role-and-connection">Select Role and Connection<span class="hx:absolute hx:-mt-20" id="select-role-and-connection"></span>
+    <a href="#select-role-and-connection" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Waveshare ESP32-C5-Pico</strong>, then choose your Hub connection mode or Spoke label. Both PCB-antenna and <code>-U</code> external-antenna models use the same firmware.</li>
 </ol>
 <h3 data-hextra-search-id="flash-via-usb">Flash via USB<span class="hx:absolute hx:-mt-20" id="flash-via-usb"></span>
-    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser chooser, and click <strong>Connect</strong>. Erasing, writing, and verification finish in about 20 seconds without holding the <code>BOOT</code> button.</p>
+    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser prompt, and click <strong>Connect</strong>. Flashing finishes in about 20 seconds without holding the <code>BOOT</code> button.</p>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
 <div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
-    <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Plug your USB-C data cable into the port labeled <strong><code>USB</code></strong> (next to the <strong><code>RST</code></strong> button; leave the <code>UART</code> port unplugged), then click <strong>Open Firmware Flasher</strong> above.</p>
-<h3 data-hextra-search-id="select-role-and-board">Select Role and Board<span class="hx:absolute hx:-mt-20" id="select-role-and-board"></span>
-    <a href="#select-role-and-board" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
-<li>In Step 1 (<strong>What are you flashing?</strong>), pick <strong>Gate Timer</strong>.</li>
-<li>In Step 2, pick <strong>Hub</strong> (Start / Finish timer, <code>H1</code>) or <strong>Spoke</strong> (<code>T1</code> through <code>T6</code> wireless split timers).</li>
-<li>In Step 3, leave <strong>C5 Board</strong> on <strong>Auto-detect</strong> (or select <strong>Waveshare ESP32-C5-WIFI6-KIT</strong>). Choose <strong>USB cable</strong>, <strong>Bluetooth</strong>, <strong>Create Hotspot</strong>, or <strong>Join Wi-Fi Network</strong> for a Hub, or pick timer label <code>T1</code> through <code>T6</code> for a Spoke. Both the PCB-antenna model and the <code>-U</code> external-antenna model use the same firmware image.</li>
+    <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Plug your USB-C data cable into the <strong><code>USB</code></strong> port next to <strong><code>RST</code></strong> (leave <code>UART</code> unplugged), then click <strong>Open Firmware Flasher</strong> above.</p>
+<h3 data-hextra-search-id="select-role-and-connection">Select Role and Connection<span class="hx:absolute hx:-mt-20" id="select-role-and-connection"></span>
+    <a href="#select-role-and-connection" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Waveshare ESP32-C5-WIFI6-KIT</strong>, then choose your Hub connection mode or Spoke label. Both PCB-antenna and <code>-U</code> external-antenna models use the same firmware.</li>
 </ol>
 <h3 data-hextra-search-id="flash-via-usb">Flash via USB<span class="hx:absolute hx:-mt-20" id="flash-via-usb"></span>
-    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser chooser, and click <strong>Connect</strong>. Erasing, writing, and verification finish in about 20 seconds without holding the <code>BOOT</code> button.</p>
+    <a href="#flash-via-usb" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB JTAG/serial debug unit</code> port in the browser prompt, and click <strong>Connect</strong>. Flashing finishes in about 20 seconds without holding the <code>BOOT</code> button.</p>
+</div>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<div class="hextra-steps hx:ml-4 hx:mb-12 hx:ltr:border-l hx:rtl:border-r hx:border-gray-200 hx:ltr:pl-6 hx:rtl:pr-6 hx:dark:border-neutral-800 [counter-reset:step]"><h3 data-hextra-search-id="open-flasher">Open Flasher<span class="hx:absolute hx:-mt-20" id="open-flasher"></span>
+    <a href="#open-flasher" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Plug your USB-C data cable into the top <strong><code>USB &amp; Power</code></strong> port on your Waveshare ESP32-P4-NANO-WIFI6-DB, then click <strong>Open Firmware Flasher</strong> above.</p>
+<h3 data-hextra-search-id="select-role-and-hub-link">Select Role and Hub Link<span class="hx:absolute hx:-mt-20" id="select-role-and-hub-link"></span>
+    <a href="#select-role-and-hub-link" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><ol>
+<li>Pick <strong>Hub</strong> for your main Start / Finish timer, or <strong>Spoke</strong> for an extra split gate.</li>
+<li>Pick <strong>P4 + C5 Board</strong> or click <strong>Auto-detect</strong>.</li>
+<li>Leave the board on <strong>Auto-detect</strong> or select <strong>Waveshare ESP32-P4-NANO-WIFI6-DB</strong>. For a Hub, choose <strong>Ethernet</strong> for PoE gates, or pick another connection mode.</li>
+</ol>
+<h3 data-hextra-search-id="flash-via-usb-and-wait-for-coprocessor-sync">Flash via USB and Wait for Coprocessor Sync<span class="hx:absolute hx:-mt-20" id="flash-via-usb-and-wait-for-coprocessor-sync"></span>
+    <a href="#flash-via-usb-and-wait-for-coprocessor-sync" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Click <strong>Flash to USB</strong>, select the <code>USB Single Serial</code> port in the browser prompt, and click <strong>Connect</strong>. Keep USB-C plugged in for 10 to 15 seconds after the write finishes so the board can update its onboard <code>ESP32-C5</code> radio automatically.</p>
 </div>
 
 </div>
 <h2 data-hextra-search-id="wi-fi-hub-settings">Wi-Fi Hub Settings<span class="hx:absolute hx:-mt-20" id="wi-fi-hub-settings"></span>
-    <a href="#wi-fi-hub-settings" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>When you select <strong>Create Hotspot</strong> or <strong>Join Wi-Fi Network</strong> for a Hub (<code>H1</code>), Step 3 displays two Wi-Fi configuration fields stamped directly into the firmware image:</p>
+    <a href="#wi-fi-hub-settings" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>When you choose <strong>Create Hotspot</strong> or <strong>Join Wi-Fi Network</strong> for a Hub, Step 3 shows two Wi-Fi fields written directly into the firmware:</p>
 <table>
 	<thead>
 			<tr>
@@ -1288,7 +1311,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

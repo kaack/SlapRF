@@ -4,13 +4,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Status LED Patterns – SlapRF Docs</title>
-  <meta name="description" content="Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers." /><link rel="canonical" href="https://slaprf.app/docs/hardware/status-leds/" itemprop="url" />
+  <meta name="description" content="Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers." /><link rel="canonical" href="https://slaprf.app/docs/hardware/status-leds/" itemprop="url" />
 
 <meta property="og:title" content="Status LED Patterns">
 <meta
   property="og:description"
   content="
-    Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers.
+    Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers.
   ">
 <meta
   property="og:type"
@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-15T22:30:31-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Status LED Patterns">
-	<meta itemprop="description" content="Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers.">
-	<meta itemprop="dateModified" content="2026-12-15T22:30:31-08:00">
-	<meta itemprop="wordCount" content="1714">
+	<meta itemprop="description" content="Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers.">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="1864">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Status LED Patterns">
-	<meta name="twitter:description" content="Visual blink and RGB color reference for Hub, Spoke, and PoE Bridge status LEDs on SlapRF ESP32-C5 FPV gate timers.">
+	<meta name="twitter:description" content="Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,7 +70,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -290,10 +290,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -666,10 +666,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -971,29 +971,30 @@
             </div>
           
           
-          <p>Every SlapRF gate timer drives its onboard status LED from an independent <code>10 ms</code> hardware timer in the firmware, keeping status feedback exact regardless of channel sweep load.</p>
+          <p>Each SlapRF gate timer uses its onboard LED to show power, wireless link, and error status at a glance.</p>
 <div class="doc-board-selector not-prose" data-doc-board-selector="1">
   <div class="doc-board-selector-info">
     <span class="doc-board-selector-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">C5 Board</span>
+      <span class="doc-board-selector-label">Timer Board</span>
       <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select C5 Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>
         <span data-board-label="waveshare_c5_mini_kit">Waveshare ESP32-C5-MINI-KIT</span>
         <span data-board-label="waveshare_c5_pico">Waveshare ESP32-C5-Pico</span>
         <span data-board-label="waveshare_c5_wifi6_kit">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <span data-board-label="waveshare_p4_nano_wifi6_db">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
       </span>
       <span class="doc-board-select-caret" aria-hidden="true"></span>
     </button>
-    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="C5 Gate Timer Board" hidden>
+    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="Gate Timer Board" hidden>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="xiao_c5" data-state="selected" aria-selected="true">
         <span class="doc-board-opt-name">Seeed Studio XIAO ESP32-C5</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
@@ -1014,12 +1015,16 @@
         <span class="doc-board-opt-name">Waveshare ESP32-C5-WIFI6-KIT</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
       </button>
+      <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_p4_nano_wifi6_db" data-state="" aria-selected="false">
+        <span class="doc-board-opt-name">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
+        <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
+      </button>
     </div>
   </div>
 </div>
 
 <div class="doc-board-only" data-board-only="xiao_c5">
-<p>The Seeed Studio XIAO ESP32-C5 uses a single yellow user LED (<code>L</code>, top-right beside USB-C), encoding operational state into crisp pulse rhythms:</p>
+<p>The Seeed Studio XIAO ESP32-C5 has a single yellow status LED next to the USB-C port:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/xiao-c5-led.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" decoding="async" />
@@ -1027,7 +1032,7 @@
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_zero">
-<p>The Waveshare ESP32-C5-Zero uses an onboard RGB LED (below the <code>R</code> button on the right side of the PCB), pairing distinct colors with simple solid or blink cadences so you can read board state at a glance without counting blips:</p>
+<p>The Waveshare ESP32-C5-Zero has an onboard RGB LED below the <code>R</code> button on the right side of the board:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-zero-led.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" decoding="async" />
@@ -1035,7 +1040,7 @@
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_mini_kit">
-<p>The Waveshare ESP32-C5-MINI-KIT uses an onboard RGB status LED (<code>RGB</code>, on the left side of the USB-C port above <code>RESET</code>), pairing distinct colors with simple solid or blink cadences:</p>
+<p>The Waveshare ESP32-C5-MINI-KIT has an onboard <code>RGB</code> status LED on the left side of the USB-C port above <code>RESET</code>:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-mini-kit-led.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-mini-kit-led-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" decoding="async" />
@@ -1046,12 +1051,12 @@
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
   </p>
 
-  <div class="hextra-alert-content"><p>The ESP32-C5-MINI-KIT also has a separate <strong><code>CHG</code></strong> battery-charger indicator LED on the right side above <code>BOOT</code>. Read SlapRF operational status from the <strong><code>RGB</code></strong> LED on the left side above <code>RESET</code>.</p></div>
+  <div class="hextra-alert-content"><p>Ignore the separate <strong><code>CHG</code></strong> battery-charger LED on the right side above <code>BOOT</code>. Read SlapRF status from the <strong><code>RGB</code></strong> LED above <code>RESET</code>.</p></div>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_pico">
-<p>The Waveshare ESP32-C5-Pico uses an onboard RGB status LED (<code>RGB</code>, centered directly above the USB-C port), pairing distinct colors with simple solid or blink cadences:</p>
+<p>The Waveshare ESP32-C5-Pico has a centered <code>RGB</code> status LED directly above the USB-C port:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-pico-led.jpg" alt="Waveshare ESP32-C5-Pico RGB Status LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-pico-led-dark.jpg" alt="Waveshare ESP32-C5-Pico RGB Status LED Location" decoding="async" />
@@ -1062,12 +1067,12 @@
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
   </p>
 
-  <div class="hextra-alert-content"><p>The ESP32-C5-Pico also has hardwired <strong><code>PWR</code></strong> (red power LED on the right side of the USB-C port) and <strong><code>CHG</code></strong> (green battery-charger LED on the left side of the USB-C port) indicators. Read SlapRF operational status from the centered <strong><code>RGB</code></strong> LED right above the USB-C port.</p></div>
+  <div class="hextra-alert-content"><p>Ignore the hardwired red <strong><code>PWR</code></strong> and green <strong><code>CHG</code></strong> LEDs beside the USB-C port. Read SlapRF status from the centered <strong><code>RGB</code></strong> LED above the USB-C port.</p></div>
 </div>
 
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
-<p>The Waveshare ESP32-C5-WIFI6-KIT uses an onboard RGB LED (<code>RGB</code>, centered right between the <code>USB</code> and <code>UART</code> Type-C ports), pairing the same colors and simple cadences as the ESP32-C5-Zero:</p>
+<p>The Waveshare ESP32-C5-WIFI6-KIT has an onboard <code>RGB</code> LED centered between the <code>USB</code> and <code>UART</code> ports:</p>
 <p class="doc-theme-img-wrap">
   <img class="doc-theme-img-light" src="/docs/images/c5-wifi6-kit-led.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT RGB LED Location" decoding="async" />
   <img class="doc-theme-img-dark" src="/docs/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT RGB LED Location" decoding="async" />
@@ -1078,7 +1083,23 @@
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
   </p>
 
-  <div class="hextra-alert-content"><p>The ESP32-C5-WIFI6-KIT also has two small hardwired power/charger indicator LEDs that cannot be turned off in software: <strong><code>PWR</code></strong> (red power LED next to <code>RST</code>) and <strong><code>CHG</code></strong> (green battery-charger LED next to <code>BOOT</code>). Read SlapRF status from the <strong><code>RGB</code></strong> LED centered between the <code>USB</code> and <code>UART</code> Type-C ports.</p></div>
+  <div class="hextra-alert-content"><p>Ignore the hardwired red <strong><code>PWR</code></strong> and green <strong><code>CHG</code></strong> LEDs. Read SlapRF status from the <strong><code>RGB</code></strong> LED centered between the two USB-C ports.</p></div>
+</div>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>The Waveshare ESP32-P4-NANO-WIFI6-DB has a red <strong><code>5 V</code> Power LED</strong> (labeled <code>USER</code> next to the USB-C port) and built-in <strong>RJ45 Ethernet Link &amp; Activity LEDs</strong>, with no programmable RGB LED:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-wifi6-db-led.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-wifi6-db-led-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" decoding="async" />
+</p>
+<div
+  data-alert="note" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Note</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>The red <code>USER</code> LED stays solid whenever USB-C or PoE power is connected. Check live Hub, Spoke, and radio coprocessor status inside the <strong>Network</strong> and Ethernet screens of the SlapRF app.</p></div>
 </div>
 
 </div>
@@ -1199,6 +1220,31 @@
 </svg>
 </div>
 </div>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Hardware Indicator / Screen</th>
+					<th style="text-align: left">Normal State</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left"><strong>Red Power LED (<code>USER</code>)</strong></td>
+					<td style="text-align: left"><strong>Solid red</strong> whenever <code>5 V</code> power is supplied over <code>802.3af</code> PoE (<code>KIT-B</code> PoE module) or <code>USB-C</code>.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>RJ45 Link &amp; Activity LEDs</strong></td>
+					<td style="text-align: left"><strong>Solid link + blinking activity</strong> when connected to a <code>100 Mbps</code> PoE switch, router, or computer Ethernet port.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>SlapRF App (<code>Network</code> &amp; <code>#/poe</code>)</strong></td>
+					<td style="text-align: left">Shows Hub <code>H1</code> <strong>Active</strong> with live RSSI bars, <code>100 Mbps</code> link status, IPv4 address, and onboard <code>ESP32-C5</code> coprocessor status (<code>Online</code>).</td>
+			</tr>
+	</tbody>
+</table>
 
 </div>
 <h2 data-hextra-search-id="pairing--search">Pairing &amp; Search<span class="hx:absolute hx:-mt-20" id="pairing--search"></span>
@@ -1408,8 +1454,42 @@
 </p>
 
 </div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>When flashed as a <strong>Bluetooth Hub</strong>, the <code>ESP32-P4-NANO-WIFI6-DB</code> advertises for Claim-on-Pair automatically after boot (without an LED blink pattern). To clear a saved Bluetooth bond and pair with a different phone or computer, click <strong>Forget Device</strong> in <strong>Network</strong> while connected, or re-flash the board in <strong>Flasher</strong>.</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-wifi6-db-boot.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" decoding="async" />
+</p>
+
+</div>
 <h2 data-hextra-search-id="diagnostics--faults">Diagnostics &amp; Faults<span class="hx:absolute hx:-mt-20" id="diagnostics--faults"></span>
-    <a href="#diagnostics--faults" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
+    <a href="#diagnostics--faults" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>Because the <code>ESP32-P4-NANO-WIFI6-DB</code> has no programmable RGB LED, check diagnostic state directly in the SlapRF app:</p>
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Screen</th>
+					<th style="text-align: left">What It Shows</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left"><strong>Network (<code>SlapRF (Network)</code> / <code>USB</code>)</strong></td>
+					<td style="text-align: left">Live <code>5.8 GHz</code> RSSI bars, Hub <code>H1</code> online badge, and paired wireless Spokes (<code>T1</code> to <code>T6</code>).</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>Ethernet / PoE (<code>#/poe</code>)</strong></td>
+					<td style="text-align: left"><code>100 Mbps</code> Ethernet link state, active IPv4 address (<code>DHCP</code>, <code>169.254.x.x</code>, or Static), onboard <code>ESP32-C5</code> coprocessor health (<code>Online</code> / <code>Updating</code>), and 1-click coprocessor or PoE Hub restart buttons.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left"><strong>Debug (<code>#/debug</code>)</strong></td>
+					<td style="text-align: left">Live <code>5.8 GHz</code> Raceband spectrum scan, waterfall chart, and raw console telemetry (<code>STATUS?</code>, <code>BRIDGE?</code>).</td>
+			</tr>
+	</tbody>
+</table>
+
+</div>
+<div class="doc-board-only" data-board-only="xiao_c5">
 <div class="led-pattern-card not-prose">
 <div class="led-pattern-top">
 <div class="led-pcb-housing" aria-hidden="true" title="Live simulated yellow user LED">
@@ -1594,10 +1674,10 @@
           <span class="doc-pager-label">Previous</span>
           <span class="doc-pager-title">Flashing Firmware</span>
         </span>
-      </a><a href="/docs/hardware/poe-bridge/" class="doc-pager-link is-next">
+      </a><a href="/docs/hardware/poe-ethernet/" class="doc-pager-link is-next">
         <span class="doc-pager-text">
           <span class="doc-pager-label">Next</span>
-          <span class="doc-pager-title">PoE Ethernet Bridge</span>
+          <span class="doc-pager-title">PoE Ethernet</span>
         </span>
         <svg class="doc-pager-arrow" viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1648,7 +1728,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

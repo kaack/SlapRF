@@ -48,6 +48,7 @@
     "waveshare_c5_mini_kit",
     "waveshare_c5_pico",
     "waveshare_c5_wifi6_kit",
+    "waveshare_p4_nano_wifi6_db",
   ]);
 
   const getStoredBoard = () => {
@@ -81,7 +82,9 @@
       wrap.classList.add("is-open");
       trig.setAttribute("aria-expanded", "true");
       pop.hidden = false;
-      const activeOpt = pop.querySelector('[data-board-tab][data-state="selected"]') || pop.querySelector("[data-board-tab]");
+      const activeOpt =
+        pop.querySelector('[data-board-tab][data-state="selected"]') ||
+        pop.querySelector("[data-board-tab]");
       if (activeOpt && typeof activeOpt.focus === "function") {
         activeOpt.focus({ preventScroll: true });
       }
@@ -102,6 +105,12 @@
           url.searchParams.has("board")
         ) {
           url.searchParams.set("board", clean);
+          getTablistsMeta().forEach((meta) => {
+            const curVal = url.searchParams.get(meta.paramKey);
+            if (curVal && matchTabIndex(meta, curVal) < 0) {
+              url.searchParams.delete(meta.paramKey);
+            }
+          });
           const nextHref = url.pathname + url.search + url.hash;
           const curHref =
             window.location.pathname + window.location.search + window.location.hash;
@@ -110,6 +119,7 @@
           }
         }
       } catch (_) {}
+      restoreTabsFromUrl({ resetMissing: true, scrollHash: false });
     }
     document.querySelectorAll("[data-board-tab]").forEach((el) => {
       const active = el.getAttribute("data-board-tab") === clean;
@@ -150,9 +160,22 @@
     return "";
   };
 
+  const isConditionalBlockActive = (el) => {
+    const boardWrap = el && el.closest && el.closest("[data-board-only]");
+    if (boardWrap) {
+      const activeBoard = document.documentElement.dataset.docBoard || "xiao_c5";
+      const allowed = (boardWrap.getAttribute("data-board-only") || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (allowed.length && !allowed.includes(activeBoard)) return false;
+    }
+    return true;
+  };
+
   const getTablistsMeta = () => {
     const lists = Array.from(document.querySelectorAll('[role="tablist"]')).filter(
-      (el) => el.querySelector(".hextra-tabs-toggle")
+      (el) => el.querySelector(".hextra-tabs-toggle") && isConditionalBlockActive(el)
     );
     const usedKeys = new Map();
     return lists.map((tablist) => {

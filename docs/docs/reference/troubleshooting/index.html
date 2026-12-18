@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-15T22:30:31-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Troubleshooting">
 	<meta itemprop="description" content="Quick diagnostics and fixes for USB firmware flashing, 2.4 GHz wireless Spoke links, power banks, and 5.8 GHz gate crossing detection.">
-	<meta itemprop="dateModified" content="2026-12-15T22:30:31-08:00">
-	<meta itemprop="wordCount" content="1539">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="1540">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Troubleshooting">
 	<meta name="twitter:description" content="Quick diagnostics and fixes for USB firmware flashing, 2.4 GHz wireless Spoke links, power banks, and 5.8 GHz gate crossing detection.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,7 +70,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -265,10 +265,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -672,10 +672,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -984,7 +984,7 @@
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
-        <a class="hx:ltr:pl-4 hx:rtl:pr-4 hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#poe-bridge-or-ethernet-timer-not-discovered">PoE Bridge or Ethernet Timer Not Discovered
+        <a class="hx:ltr:pl-4 hx:rtl:pr-4 hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#poe-ethernet-hub-not-discovered">PoE Ethernet Hub Not Discovered
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
@@ -1036,22 +1036,23 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">C5 Board</span>
+      <span class="doc-board-selector-label">Timer Board</span>
       <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select C5 Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>
         <span data-board-label="waveshare_c5_mini_kit">Waveshare ESP32-C5-MINI-KIT</span>
         <span data-board-label="waveshare_c5_pico">Waveshare ESP32-C5-Pico</span>
         <span data-board-label="waveshare_c5_wifi6_kit">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <span data-board-label="waveshare_p4_nano_wifi6_db">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
       </span>
       <span class="doc-board-select-caret" aria-hidden="true"></span>
     </button>
-    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="C5 Gate Timer Board" hidden>
+    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="Gate Timer Board" hidden>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="xiao_c5" data-state="selected" aria-selected="true">
         <span class="doc-board-opt-name">Seeed Studio XIAO ESP32-C5</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
@@ -1070,6 +1071,10 @@
       </button>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_c5_wifi6_kit" data-state="" aria-selected="false">
         <span class="doc-board-opt-name">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
+      </button>
+      <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_p4_nano_wifi6_db" data-state="" aria-selected="false">
+        <span class="doc-board-opt-name">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
       </button>
     </div>
@@ -1128,6 +1133,21 @@
 </p>
 
 </div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<div
+  data-alert="important" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Important</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>Plug your USB-C data cable into the top <strong>USB-C</strong> port (<code>USB &amp; Power</code>, <code>USB Single Serial</code>), not the lower USB-A host port. After flashing finishes, keep USB-C connected for <code>10 to 15 seconds</code> so the board completes its onboard <code>ESP32-C5</code> coprocessor update.</p></div>
+</div>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-wifi6-db-boot.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" decoding="async" />
+</p>
+
+</div>
 <h3 data-hextra-search-id="interrupted-flash">Interrupted Flash<span class="hx:absolute hx:-mt-20" id="interrupted-flash"></span>
     <a href="#interrupted-flash" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If flashing halts partway through or boards reset randomly on USB, unplug any extra XIAO boards so only one board is connected at a time. Multiple ESP32-C5 radios calibrating on 2.4 GHz simultaneously can droop a shared laptop <code>5 V</code> rail.</p>
 <h2 data-hextra-search-id="wireless-hubs--spokes">Wireless Hubs &amp; Spokes<span class="hx:absolute hx:-mt-20" id="wireless-hubs--spokes"></span>
@@ -1140,17 +1160,17 @@
 <li>On Linux, SlapRF powers on the default BlueZ adapter automatically. If your host has more than one Bluetooth controller, run <code>bluetoothctl list</code> and set <code>SLAPRF_BLE_ADAPTER=hci1</code> (or your active adapter name) if needed.</li>
 </ol>
 <h3 data-hextra-search-id="wi-fi-hub-not-found">Wi-Fi Hub Not Found<span class="hx:absolute hx:-mt-20" id="wi-fi-hub-not-found"></span>
-    <a href="#wi-fi-hub-not-found" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If <strong>Connect</strong> or <strong>Discover</strong> in <strong>Network</strong> (<code>SlapRF (Wi-Fi)</code>) does not find your Wi-Fi Hub:</p>
+    <a href="#wi-fi-hub-not-found" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If <strong>Connect</strong> or <strong>Discover</strong> in <strong>Network</strong> does not find your Wi-Fi Hub:</p>
 <ol>
-<li>Verify the Hub (<code>H1</code>) was flashed with <strong>Create Hotspot</strong> or <strong>Join Wi-Fi Network</strong> in <strong>Flasher</strong>, and that <strong>Timing system</strong> in <strong>Network</strong> is set to <strong><code>SlapRF (Wi-Fi)</code></strong>.</li>
-<li>In <strong>Create Hotspot</strong> mode, open your operating system Wi-Fi settings and join the Hub&rsquo;s <code>2.4 GHz</code> network (<code>SlapRF-H1-xxxx</code> or your custom <strong>Wi-Fi Network ID</strong>), then click <strong>Connect</strong>.</li>
-<li>In <strong>Join Wi-Fi Network</strong> mode, confirm the router broadcasts a <code>2.4 GHz</code> network (not <code>5 GHz</code>-only) with client isolation turned off, connect your phone, tablet, or computer to the same network, and click <strong>Discover</strong>.</li>
-<li>Disconnect any other phone, tablet, or laptop already connected to the Hub. A SlapRF Wi-Fi Hub allows only one active host connection at a time so nearby devices cannot take over race control.</li>
+<li>Verify the Hub was flashed with <strong>Create Hotspot</strong> or <strong>Join Wi-Fi Network</strong> in <strong>Flasher</strong>, and that <strong>Timing system</strong> in <strong>Network</strong> is set to <strong><code>SlapRF (Wi-Fi)</code></strong>.</li>
+<li>In <strong>Create Hotspot</strong> mode, open your device&rsquo;s Wi-Fi settings, join the Hub&rsquo;s <code>2.4 GHz</code> hotspot (<code>SlapRF-H1-xxxx</code> or your custom name), and click <strong>Connect</strong>.</li>
+<li>In <strong>Join Wi-Fi Network</strong> mode, confirm the router broadcasts <code>2.4 GHz</code> Wi-Fi with client isolation turned off, join that same network on your device, and click <strong>Discover</strong>.</li>
+<li>Disconnect any other phone, tablet, or laptop already connected to the Hub. A Wi-Fi Hub allows only one active host connection at a time.</li>
 </ol>
 <h3 data-hextra-search-id="raspberry-pi-bluetooth-fails-to-connect-or-drops">Raspberry Pi Bluetooth Fails to Connect or Drops<span class="hx:absolute hx:-mt-20" id="raspberry-pi-bluetooth-fails-to-connect-or-drops"></span>
-    <a href="#raspberry-pi-bluetooth-fails-to-connect-or-drops" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>On Raspberry Pi 4 (<code>CYW43455</code>, and other Raspberry Pi models with a shared wireless chip), <code>2.4 GHz</code> Wi-Fi and Bluetooth LE share a single onboard <code>2.4 GHz</code> radio and unshielded PCB antenna. Both <code>2.4 GHz</code> Wi-Fi traffic and close-range RF overload block Bluetooth Hub (<code>slaprf_ble</code>) connections (<code>le-connection-abort-by-local</code>):</p>
+    <a href="#raspberry-pi-bluetooth-fails-to-connect-or-drops" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>On Raspberry Pi 4, <code>2.4 GHz</code> Wi-Fi and Bluetooth LE share a single radio and PCB antenna. Both <code>2.4 GHz</code> Wi-Fi traffic and close-range RF overload can block Bluetooth Hub connections:</p>
 <ol>
-<li><strong>Do not use <code>2.4 GHz</code> Wi-Fi on the Raspberry Pi.</strong> Connect the Pi to <strong><code>5 GHz</code> Wi-Fi or wired Ethernet</strong> and disable <code>2.4 GHz</code> Wi-Fi autoconnect so live browser traffic does not preempt Bluetooth LE packets:
+<li><strong>Do not use <code>2.4 GHz</code> Wi-Fi on the Raspberry Pi.</strong> Connect the Pi to <strong><code>5 GHz</code> Wi-Fi or wired Ethernet</strong> and disable <code>2.4 GHz</code> Wi-Fi autoconnect so browser traffic does not interrupt Bluetooth:
 <div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
 
 <div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="c1"># Check active Wi-Fi frequency (~5xxx MHz = 5 GHz, ~24xx MHz = 2.4 GHz)</span>
@@ -1168,16 +1188,16 @@
   </button>
 </div>
 </div>
-If only <code>2.4 GHz</code> Wi-Fi is available at your track, re-flash the Hub (<code>H1</code>) in <strong>USB cable</strong> mode and connect it to the Raspberry Pi with a USB-C data cable instead of Bluetooth.</li>
-<li><strong>Move the Hub <code>30 cm</code> to <code>1 m</code> (<code>1</code> to <code>3 ft</code>) away from the Raspberry Pi.</strong> Setting the XIAO ESP32-C5 whip antenna within a few inches of the Raspberry Pi drives <code>2.4 GHz</code> RSSI above <code>-30 dBm</code>, saturating the Pi&rsquo;s receiver and dropping GATT handshakes.</li>
-<li><strong>Use a dedicated <code>5 V / 3 A</code> USB-C power supply.</strong> Do not power both a Raspberry Pi and XIAO ESP32-C5 timers from the same computer USB hub, as <code>2.4 GHz</code> radio calibration bursts can droop a shared <code>5 V</code> rail.</li>
+If only <code>2.4 GHz</code> Wi-Fi is available at your track, re-flash the Hub in <strong>USB cable</strong> mode and connect it to the Raspberry Pi with a USB-C data cable instead.</li>
+<li><strong>Keep <code>30 cm</code> to <code>1 m</code> between the Hub and the Raspberry Pi.</strong> Placing the timer antenna right next to the Raspberry Pi saturates its <code>2.4 GHz</code> receiver and drops Bluetooth handshakes.</li>
+<li><strong>Use a dedicated <code>5 V / 3 A</code> USB-C power supply.</strong> Do not power both a Raspberry Pi and gate timers from the same USB hub.</li>
 </ol>
 <h3 data-hextra-search-id="spoke-stays-offline">Spoke Stays Offline<span class="hx:absolute hx:-mt-20" id="spoke-stays-offline"></span>
-    <a href="#spoke-stays-offline" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If a Spoke (<code>T1</code>-<code>T6</code>) blinks slowly at <code>1 Hz</code> and stays offline in <strong>Network</strong>:</p>
+    <a href="#spoke-stays-offline" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If a Spoke blinks slowly at <code>1 Hz</code> and stays offline in <strong>Network</strong>:</p>
 <ol>
-<li>Power on the Hub (<code>H1</code>) first and verify it is online.</li>
-<li>Re-flash the Hub and all Spokes from the same SlapRF release so their ESP-NOW packet versions match.</li>
-<li>Check the <code>2.4 / 5 GHz</code> antenna setup on both boards and verify that no two Spokes share the same slot ID (<code>T1</code>-<code>T6</code>):</li>
+<li>Power on the Hub first and verify it is online.</li>
+<li>Re-flash the Hub and all Spokes from the same SlapRF release so their wireless protocol matches.</li>
+<li>Check the antenna setup on both boards and verify that no two Spokes share the same slot ID:</li>
 </ol>
 <div class="doc-board-only" data-board-only="xiao_c5">
 <p class="doc-theme-img-wrap">
@@ -1242,15 +1262,29 @@ If only <code>2.4 GHz</code> Wi-Fi is available at your track, re-flash the Hub 
 </div>
 
 </div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<div
+  data-alert="important" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="hextra-alert-title-text">Important</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>Verify that the included dual-band <code>2.4 / 5 GHz</code> <code>IPEX-4</code> (<code>MHF4</code>) antenna is clicked firmly onto the onboard <code>ESP32-C5-MINI-1U</code> socket. Without the antenna attached, both <code>5.8 GHz</code> VTX sensitivity and <code>2.4 GHz</code> Spoke range drop sharply.</p></div>
+</div>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-wifi6-db-antenna.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" decoding="async" />
+</p>
+
+</div>
 <h3 data-hextra-search-id="power-bank-shutoff">Power Bank Shutoff<span class="hx:absolute hx:-mt-20" id="power-bank-shutoff"></span>
     <a href="#power-bank-shutoff" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>Because a XIAO ESP32-C5 draws under <code>100 mA</code>, some phone power banks assume nothing is connected and shut off after 30 to 60 seconds. Power gate timers from a 3S-6S LiPo pack with an XT60-to-USB-C <code>5 V</code> BEC (which never auto-sleeps), or enable trickle-charge mode on your power bank.</p>
-<h3 data-hextra-search-id="poe-bridge-or-ethernet-timer-not-discovered">PoE Bridge or Ethernet Timer Not Discovered<span class="hx:absolute hx:-mt-20" id="poe-bridge-or-ethernet-timer-not-discovered"></span>
-    <a href="#poe-bridge-or-ethernet-timer-not-discovered" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If <strong>Discover</strong> in <strong>Network</strong> (<code>SlapRF (Network)</code> or <code>FPVGate (Network)</code>) does not list your <code>ESP32-P4-WIFI6-POE-ETH</code> or <code>Waveshare ESP32-S3-ETH</code> board:</p>
+<h3 data-hextra-search-id="poe-ethernet-hub-not-discovered">PoE Ethernet Hub Not Discovered<span class="hx:absolute hx:-mt-20" id="poe-ethernet-hub-not-discovered"></span>
+    <a href="#poe-ethernet-hub-not-discovered" class="subheading-anchor" aria-label="Permalink for this section"></a></h3><p>If <strong>Discover</strong> in <strong>Network</strong> (<code>SlapRF (Network)</code> or <code>FPVGate (Network)</code>) does not list your <code>Waveshare ESP32-P4-NANO-WIFI6-DB</code> PoE Hub:</p>
 <ol>
 <li>If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign <strong><code>169.254.x.x</code></strong> Link-Local Auto-IP addresses, then click <strong>Discover</strong> again. Confirm your computer&rsquo;s Ethernet adapter is set to <strong>Automatic (DHCP)</strong> rather than a mismatched static subnet.</li>
-<li>Once connected to a SlapRF PoE Bridge, open the <strong>PoE Bridge</strong> tab if you prefer to assign a fixed Static IPv4 address (for example <code>192.168.10.50</code>) instead of <code>169.254.x.x</code>.</li>
-<li>Verify the RJ45 link LEDs on the board are lit. On the <code>ESP32-P4-WIFI6-POE-ETH</code>, confirm Hub <code>H1</code> is plugged into the <strong>USB-A</strong> port with a USB data cable and flashed with the <code>USB cable</code> Hub image (not Bluetooth).</li>
-<li>If needed, re-flash the bridge from <a href="../../hardware/poe-bridge/">PoE Ethernet Bridge</a>.</li>
+<li>Verify both the red <code>USER</code> power LED and the RJ45 link LEDs are lit. Confirm the snap-on PoE module is seated on both the 4-pin <code>PoE</code> header and 2-pin <code>5V/GND</code> header, and that the board was flashed with <strong>Hub -&gt; P4 + C5 Board -&gt; Ethernet</strong>.</li>
+<li>Once connected, open the Ethernet hardware tab (<code>#/poe</code>) if you want to assign a fixed Static IPv4 address (for example <code>192.168.10.50</code>) or inspect onboard <code>ESP32-C5</code> coprocessor status. See <a href="../../hardware/poe-ethernet/">PoE Ethernet</a>.</li>
 </ol>
 <h2 data-hextra-search-id="gate-detection">Gate Detection<span class="hx:absolute hx:-mt-20" id="gate-detection"></span>
     <a href="#gate-detection" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><h3 data-hextra-search-id="false-adjacent-laps">False Adjacent Laps<span class="hx:absolute hx:-mt-20" id="false-adjacent-laps"></span>
@@ -1342,7 +1376,7 @@ If only <code>2.4 GHz</code> Wi-Fi is available at your track, re-flash the Hub 
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

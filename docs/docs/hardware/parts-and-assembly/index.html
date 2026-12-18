@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-15T22:30:31-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Parts &amp; Assembly">
 	<meta itemprop="description" content="Bill of materials, battery options, zero-solder assembly steps, and 3D-printed snap cases for DIY ESP32-C5 SlapRF FPV gate timers.">
-	<meta itemprop="dateModified" content="2026-12-15T22:30:31-08:00">
-	<meta itemprop="wordCount" content="3137">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="3298">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Parts &amp; Assembly">
 	<meta name="twitter:description" content="Bill of materials, battery options, zero-solder assembly steps, and 3D-printed snap cases for DIY ESP32-C5 SlapRF FPV gate timers.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,7 +70,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -302,10 +302,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -678,10 +678,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -1002,22 +1002,23 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">C5 Board</span>
+      <span class="doc-board-selector-label">Timer Board</span>
       <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select C5 Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>
         <span data-board-label="waveshare_c5_mini_kit">Waveshare ESP32-C5-MINI-KIT</span>
         <span data-board-label="waveshare_c5_pico">Waveshare ESP32-C5-Pico</span>
         <span data-board-label="waveshare_c5_wifi6_kit">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <span data-board-label="waveshare_p4_nano_wifi6_db">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
       </span>
       <span class="doc-board-select-caret" aria-hidden="true"></span>
     </button>
-    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="C5 Gate Timer Board" hidden>
+    <div class="doc-board-select-popover" data-doc-board-popover="1" role="listbox" aria-label="Gate Timer Board" hidden>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="xiao_c5" data-state="selected" aria-selected="true">
         <span class="doc-board-opt-name">Seeed Studio XIAO ESP32-C5</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
@@ -1036,6 +1037,10 @@
       </button>
       <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_c5_wifi6_kit" data-state="" aria-selected="false">
         <span class="doc-board-opt-name">Waveshare ESP32-C5-WIFI6-KIT</span>
+        <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
+      </button>
+      <button type="button" role="option" class="doc-board-select-option" data-board-tab="waveshare_p4_nano_wifi6_db" data-state="" aria-selected="false">
+        <span class="doc-board-opt-name">Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B</span>
         <svg class="doc-board-opt-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 10.5 8.2 14.5 16 6.5"/></svg>
       </button>
     </div>
@@ -1083,16 +1088,26 @@
 </p>
 
 </div>
-<h2 data-hextra-search-id="bill-of-materials">Bill of Materials<span class="hx:absolute hx:-mt-20" id="bill-of-materials"></span>
-    <a href="#bill-of-materials" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Choose <strong>Using Field LiPo</strong> (if you already carry spare XT60 flight packs) or <strong>Using Power Bank</strong> (a self-contained <code>10,000 mAh</code> USB-C battery with an included cable that runs one timer for <strong>50 to 60 hours</strong> per charge):</p>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>Use this callout diagram to locate the top <strong>USB-C</strong> port (<code>USB &amp; Power</code>), red <code>5 V</code> power LED (marked <code>USER</code>), <code>BOOT</code> button, <code>RESET</code> button, yellow <strong><code>PoE</code> + <code>5V/GND</code> headers</strong>, <strong><code>100 Mbps</code> RJ45 Ethernet</strong> jack, and <strong><code>IPEX-4</code> (<code>MHF4</code>) antenna socket</strong> on the onboard <code>ESP32-C5</code> module:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-wifi6-db-board-guide.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" decoding="async" />
+</p>
+<p><code>KIT-B</code> includes the snap-on <strong><code>PoE Module (C)</code></strong>, which plugs onto the yellow <code>PoE</code> and <code>5V/GND</code> headers:</p>
+<p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/p4-nano-poe-module-guide.jpg" alt="Waveshare KIT-B PoE Module (C) Layout" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/p4-nano-poe-module-guide-dark.jpg" alt="Waveshare KIT-B PoE Module (C) Layout" decoding="async" />
+</p>
 
-  
-
-  
-<div class="hextra-scrollbar hx:overflow-x-auto hx:overflow-y-hidden hx:overscroll-x-contain">
-  <div class="hx:mt-4 hx:flex hx:w-max hx:min-w-full hx:border-b hx:border-gray-200 hx:pb-px hx:dark:border-neutral-800" role="tablist"><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-06-0" role="tab" type="button" aria-controls="tabs-panel-tabs-06-0" aria-selected="true" tabindex="0" data-state="selected"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Using Field LiPo</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-06-1" role="tab" type="button" aria-controls="tabs-panel-tabs-06-1" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Using Power Bank</span></span></button></div>
 </div>
-<div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-06-0" role="tabpanel" aria-labelledby="tabs-tab-tabs-06-0" aria-hidden="false" tabindex="0" data-state="selected"><div class="doc-board-only" data-board-only="xiao_c5">
+<h2 data-hextra-search-id="bill-of-materials">Bill of Materials<span class="hx:absolute hx:-mt-20" id="bill-of-materials"></span>
+    <a href="#bill-of-materials" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5 waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit">
+<p>Choose <strong>Using Field LiPo</strong> if you already carry spare flight packs, or <strong>Using Power Bank</strong> for a self-contained USB-C battery that runs one timer for 50 to 60 hours per charge.</p>
+<div class="hextra-scrollbar hx:overflow-x-auto hx:overflow-y-hidden hx:overscroll-x-contain">
+  <div class="hx:mt-4 hx:flex hx:w-max hx:min-w-full hx:border-b hx:border-gray-200 hx:pb-px hx:dark:border-neutral-800" role="tablist"><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-0" role="tab" type="button" aria-controls="tabs-panel-tabs-00-0" aria-selected="true" tabindex="0" data-state="selected"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Using Field LiPo</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-1" role="tab" type="button" aria-controls="tabs-panel-tabs-00-1" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Using Power Bank</span></span></button></div>
+</div>
+<div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-0" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-0" aria-hidden="false" tabindex="0" data-state="selected"><div class="doc-board-only" data-board-only="xiao_c5">
 <table>
 	<thead>
 			<tr>
@@ -1340,7 +1355,7 @@
 	</tbody>
 </table>
 </div>
-</div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-06-1" role="tabpanel" aria-labelledby="tabs-tab-tabs-06-1" aria-hidden="true"><div class="doc-board-only" data-board-only="xiao_c5">
+</div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-1" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-1" aria-hidden="true"><div class="doc-board-only" data-board-only="xiao_c5">
 <table>
 	<thead>
 			<tr>
@@ -1510,6 +1525,50 @@
 </div>
 </div></div>
 
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<table>
+	<thead>
+			<tr>
+					<th style="text-align: left">Part</th>
+					<th style="text-align: left">Purpose</th>
+					<th style="text-align: left">Example Source</th>
+					<th style="text-align: right">Est. Cost</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td style="text-align: left">ESP32-P4-NANO-WIFI6-DB-KIT-B</td>
+					<td style="text-align: left">Bundle with <code>ESP32-P4-NANO-WIFI6-DB</code>, snap-on <code>802.3af</code> <code>PoE Module (C)</code>, M2 standoffs, and <code>2.4 / 5 GHz</code> <code>IPEX-4</code> antenna. One PoE cable plugs directly into <code>RJ45</code>.</td>
+					<td style="text-align: left"><a href="https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556" target="_blank" rel="noopener">Waveshare (<code>KIT-B</code>)<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a><br/><a href="https://www.amazon.com/s?k=Waveshare&#43;ESP32-P4-NANO-WIFI6-DB&#43;PoE&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Amazon<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a></td>
+					<td style="text-align: right">$25 - $29</td>
+			</tr>
+			<tr>
+					<td style="text-align: left">802.3af PoE Switch / Injector</td>
+					<td style="text-align: left">Supplies wired power and <code>100 Mbps</code> Ethernet from the pilot bench over one cable.</td>
+					<td style="text-align: left"><a href="https://www.amazon.com/s?k=5&#43;port&#43;802.3af&#43;poe&#43;switch&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">PoE Switch<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a><br/><a href="https://www.amazon.com/s?k=802.3af&#43;poe&#43;injector&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">PoE Injector<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a></td>
+					<td style="text-align: right">$15 - $28</td>
+			</tr>
+			<tr>
+					<td style="text-align: left">Cat5e or Cat6 Cable</td>
+					<td style="text-align: left">Runs power and Ethernet between the pilot bench and the Start / Finish gate (up to <code>100 m</code>).</td>
+					<td style="text-align: left"><a href="https://www.amazon.com/s?k=outdoor&#43;cat6&#43;ethernet&#43;cable&amp;tag=oneeyefpv-20" target="_blank" rel="noopener">Outdoor Cat6<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
+</svg></a></td>
+					<td style="text-align: right">$10 - $25</td>
+			</tr>
+	</tbody>
+</table>
+
+</div>
 <p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
 <div class="doc-board-only" data-board-only="xiao_c5">
 <div
@@ -1584,27 +1643,25 @@
 					<td style="text-align: right">$25 - $34</td>
 			</tr>
 			<tr>
+					<td style="text-align: left">1-Gate Wired PoE</td>
+					<td style="text-align: left">1 <code>ESP32-P4-NANO-WIFI6-DB-KIT-B</code></td>
+					<td style="text-align: right">$25 - $29</td>
+					<td style="text-align: right">$25 - $29</td>
+			</tr>
+			<tr>
 					<td style="text-align: left">3-Gate Wireless</td>
 					<td style="text-align: left">1 Bluetooth or Wi-Fi Hub (<code>H1</code>) + 2 Spokes (<code>T1</code>, <code>T2</code>)</td>
 					<td style="text-align: right">$60 - $108</td>
 					<td style="text-align: right">$75 - $102</td>
 			</tr>
 			<tr>
-					<td style="text-align: left">3-Gate Wired USB</td>
-					<td style="text-align: left">1 USB Hub (laptop-powered) + 3 Spokes (<code>T1</code>-<code>T3</code>)</td>
-					<td style="text-align: right">$67 - $115</td>
-					<td style="text-align: right">$82 - $109</td>
+					<td style="text-align: left">3-Gate Wired PoE</td>
+					<td style="text-align: left">1 <code>ESP32-P4-NANO-WIFI6-DB-KIT-B</code> PoE Hub (<code>H1</code>) + 2 wireless <code>ESP32-C5</code> Spokes (<code>T1</code>, <code>T2</code>)</td>
+					<td style="text-align: right">$65 - $101</td>
+					<td style="text-align: right">$75 - $97</td>
 			</tr>
 	</tbody>
 </table>
-<div
-  data-alert="tip" class="hextra-alert"
->
-  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
-  </p>
-
-  <div class="hextra-alert-content"><p>You can mix <strong>Seeed Studio XIAO ESP32-C5</strong>, <strong>Waveshare ESP32-C5-Zero</strong>, <strong>Waveshare ESP32-C5-MINI-KIT</strong>, <strong>Waveshare ESP32-C5-Pico</strong>, and <strong>Waveshare ESP32-C5-WIFI6-KIT</strong> timers on the same track when all boards run the same SlapRF firmware version.</p></div>
-</div>
 <h2 data-hextra-search-id="hardware-assembly">Hardware Assembly<span class="hx:absolute hx:-mt-20" id="hardware-assembly"></span>
     <a href="#hardware-assembly" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <p>The setup below shows how to assemble a XIAO ESP32-C5 gate timer with a <code>5 V</code> USB-C adapter and a spare LiPo pack. Enclose the board and U.FL antenna in a 3D-printed case (see <a href="#recommended-cases">Recommended Cases</a>) to protect them from prop strikes, dust, and wet grass.</p>
@@ -1780,6 +1837,10 @@
 </div>
 
 </div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>Go to <a href="../poe-ethernet/#setup">PoE Ethernet</a> for antenna, PoE module, firmware flashing, and network setup steps.</p>
+
+</div>
 <h2 data-hextra-search-id="recommended-cases">Recommended Cases<span class="hx:absolute hx:-mt-20" id="recommended-cases"></span>
     <a href="#recommended-cases" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><div class="doc-board-only" data-board-only="xiao_c5">
 <p>Go to <a href="../3d-printed-cases/?board=xiao_c5">3D Printed Cases</a> to view and download the cases available for this board.</p>
@@ -1799,6 +1860,10 @@
 </div>
 <div class="doc-board-only" data-board-only="waveshare_c5_wifi6_kit">
 <p>Go to <a href="../3d-printed-cases/?board=waveshare_c5_wifi6_kit">3D Printed Cases</a> to view and download the cases available for this board.</p>
+
+</div>
+<div class="doc-board-only" data-board-only="waveshare_p4_nano_wifi6_db">
+<p>Go to <a href="../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db">3D Printed Cases</a> to view and download the cases available for this board.</p>
 
 </div>
 <h2 data-hextra-search-id="track-placement">Track Placement<span class="hx:absolute hx:-mt-20" id="track-placement"></span>
@@ -1869,7 +1934,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script><script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" crossorigin="anonymous"></script>
 
 <template id="doc-mermaid-expand-btn-template">

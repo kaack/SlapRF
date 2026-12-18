@@ -47,6 +47,8 @@ channels:
         $ref: "#/components/messages/PracticeUpdatedEventMessage"
       mlStatusUpdatedEvent:
         $ref: "#/components/messages/MLStatusUpdatedEventMessage"
+      benchmarkUpdatedEvent:
+        $ref: "#/components/messages/BenchmarkUpdatedEventMessage"
       uiCommandEvent:
         $ref: "#/components/messages/UICommandEventMessage"
       stateSyncEvent:
@@ -91,7 +93,7 @@ channels:
     description: |
       Bridges an exclusive physical USB serial port (`?port=<name>&baud=115200`) over bidirectional binary + JSON control frames so `esptool-js` and browser tools can flash or erase XIAO ESP32-C5 timers without WebSerial.
       - **Server to Client (`receive`)**: Initial `open` status JSON frame, `ack` / `closed` / `error` JSON frames, and raw RX bytes (`application/octet-stream`).
-      - **Client to Server (`send`)**: `signals` (`dtr`, `rts`) and `close` JSON control frames, plus raw TX bytes (`application/octet-stream`).
+      - **Client to Server (`send`)**: `signals` (`dtr`, `rts`), `baud` (`baud`), and `close` JSON control frames, plus raw TX bytes (`application/octet-stream`).
     messages:
       usbRawOpen:
         $ref: "#/components/messages/UsbRawOpenMessage"
@@ -116,6 +118,7 @@ operations:
       - $ref: "#/channels/liveStream/messages/raceUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/practiceUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/mlStatusUpdatedEvent"
+      - $ref: "#/channels/liveStream/messages/benchmarkUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/uiCommandEvent"
       - $ref: "#/channels/liveStream/messages/stateSyncEvent"
       - $ref: "#/channels/liveStream/messages/uiRpcRequestEvent"
@@ -279,6 +282,14 @@ components:
       contentType: application/json
       payload:
         $ref: "#/components/schemas/MLStatusEnvelope"
+
+    BenchmarkUpdatedEventMessage:
+      name: benchmark
+      title: Desktop Timer Benchmark Paired Passes & Reference Config Updated (JSON Text Frame)
+      summary: Emitted when Timer Benchmark mode is toggled, when Reference timer mode or thresholds change, or when a Primary (`Timer A`) or Reference (`Timer B`) gate crossing updates paired accuracy statistics.
+      contentType: application/json
+      payload:
+        $ref: "#/components/schemas/BenchmarkEnvelope"
 
     UICommandEventMessage:
       name: ui_command
@@ -572,6 +583,17 @@ components:
           type: object
           additionalProperties: true
 
+    BenchmarkEnvelope:
+      type: object
+      required: [type, payload]
+      properties:
+        type:
+          type: string
+          const: benchmark
+        payload:
+          type: object
+          additionalProperties: true
+
     TelemetryBinaryBatch:
       type: string
       format: binary
@@ -628,6 +650,9 @@ components:
         pid:
           type: integer
           example: 4097
+        canSetBaud:
+          type: boolean
+          example: true
         error:
           type: string
 
@@ -654,7 +679,7 @@ components:
       properties:
         type:
           type: string
-          enum: [signals, close]
+          enum: [signals, baud, log, close]
           example: signals
         id:
           type: integer
@@ -665,6 +690,12 @@ components:
         rts:
           type: boolean
           example: true
+        baud:
+          type: integer
+          example: 921600
+        line:
+          type: string
+          description: Optional client flasher diagnostic milestone forwarded to `slaprf.log` at `DEBUG` level when `type` is `log`.
 
     UICommandEnvelope:
       type: object

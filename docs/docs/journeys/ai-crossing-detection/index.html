@@ -4,15 +4,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>AI Crossing Detection &amp; Training – SlapRF Docs</title>
-  <meta name="description" content="SlapRF supports two gate crossing detection modes: an AI neural detector and a traditional DSP (Enter and Exit dBm threshold) detector. Gate timers only collect and stream 5.8 GHz RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the Track tab in Practice or Races.
-AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model) Evaluates the 5.8 GHz RSSI pass shape in the SlapRF app with a 1D convolutional neural network (1D-TCN). Needs no dBm threshold setup. Flying immediately at 25 mW to 200 mW&#43;, multi-gate tracks with varying gate distances, and dipole multipath notches. DSP (Enter and Exit Thresholds) Opens a crossing window when RSSI rises above Enter dBm, tracks the peak, and closes the pass when RSSI drops below Exit dBm. Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate Enter and Exit lines. Fly Out of the Box with SlapRF Base SlapRF ships with a built-in model named SlapRF Base (1P), pre-trained on verified 5.8 GHz multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying." /><link rel="canonical" href="https://slaprf.app/docs/journeys/ai-crossing-detection/" itemprop="url" />
+  <meta name="description" content="SlapRF supports two gate crossing detection modes: an AI detector and a traditional DSP threshold detector. Gate timers stream raw 5.8 GHz signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the Track tab.
+AI vs. DSP Detection Mode How It Works Best For AI Recognizes the shape of a 5.8 GHz gate pass using a neural network (1D-TCN) with no dBm threshold setup. Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues. DSP Starts a crossing when signal rises above Enter dBm, tracks the peak, and closes when it drops below Exit dBm. Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines. Fly Out of the Box with SlapRF Base SlapRF includes a built-in model named SlapRF Base (1P), pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying." /><link rel="canonical" href="https://slaprf.app/docs/journeys/ai-crossing-detection/" itemprop="url" />
 
 <meta property="og:title" content="AI Crossing Detection &amp; Training">
 <meta
   property="og:description"
   content="
     
-      SlapRF supports two gate crossing detection modes: an AI neural detector and a traditional DSP (Enter and Exit dBm threshold) detector. Gate timers only collect and stream 5.8 GHz RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the Track tab in Practice or Races.
+      SlapRF supports two gate crossing detection modes: an AI detector and a traditional DSP threshold detector. Gate timers stream raw 5.8 GHz signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the Track tab.
 AI vs. DSP Detection
     
 	
@@ -24,19 +24,19 @@ AI vs. DSP Detection
 	
 	
 			
-					AI (SlapRF Base or Custom Model)
-					Evaluates the 5.8 GHz RSSI pass shape in the SlapRF app with a 1D convolutional neural network (1D-TCN). Needs no dBm threshold setup.
-					Flying immediately at 25 mW to 200 mW&#43;, multi-gate tracks with varying gate distances, and dipole multipath notches.
+					AI
+					Recognizes the shape of a 5.8 GHz gate pass using a neural network (1D-TCN) with no dBm threshold setup.
+					Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues.
 			
 			
-					DSP (Enter and Exit Thresholds)
-					Opens a crossing window when RSSI rises above Enter dBm, tracks the peak, and closes the pass when RSSI drops below Exit dBm.
-					Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate Enter and Exit lines.
+					DSP
+					Starts a crossing when signal rises above Enter dBm, tracks the peak, and closes when it drops below Exit dBm.
+					Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines.
 			
 	
 
 Fly Out of the Box with SlapRF Base
-    SlapRF ships with a built-in model named SlapRF Base (1P), pre-trained on verified 5.8 GHz multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying.
+    SlapRF includes a built-in model named SlapRF Base (1P), pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.
     
   ">
 <meta
@@ -49,22 +49,22 @@ Fly Out of the Box with SlapRF Base
 
 <meta
   property="article:modified_time"
-  content="2026-12-09T16:57:26-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="AI Crossing Detection &amp; Training">
-	<meta itemprop="description" content="SlapRF supports two gate crossing detection modes: an AI neural detector and a traditional DSP (Enter and Exit dBm threshold) detector. Gate timers only collect and stream 5.8 GHz RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the Track tab in Practice or Races.
-AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model) Evaluates the 5.8 GHz RSSI pass shape in the SlapRF app with a 1D convolutional neural network (1D-TCN). Needs no dBm threshold setup. Flying immediately at 25 mW to 200 mW&#43;, multi-gate tracks with varying gate distances, and dipole multipath notches. DSP (Enter and Exit Thresholds) Opens a crossing window when RSSI rises above Enter dBm, tracks the peak, and closes the pass when RSSI drops below Exit dBm. Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate Enter and Exit lines. Fly Out of the Box with SlapRF Base SlapRF ships with a built-in model named SlapRF Base (1P), pre-trained on verified 5.8 GHz multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying.">
-	<meta itemprop="dateModified" content="2026-12-09T16:57:26-08:00">
-	<meta itemprop="wordCount" content="904">
+	<meta itemprop="description" content="SlapRF supports two gate crossing detection modes: an AI detector and a traditional DSP threshold detector. Gate timers stream raw 5.8 GHz signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the Track tab.
+AI vs. DSP Detection Mode How It Works Best For AI Recognizes the shape of a 5.8 GHz gate pass using a neural network (1D-TCN) with no dBm threshold setup. Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues. DSP Starts a crossing when signal rises above Enter dBm, tracks the peak, and closes when it drops below Exit dBm. Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines. Fly Out of the Box with SlapRF Base SlapRF includes a built-in model named SlapRF Base (1P), pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="815">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="AI Crossing Detection &amp; Training">
-	<meta name="twitter:description" content="SlapRF supports two gate crossing detection modes: an AI neural detector and a traditional DSP (Enter and Exit dBm threshold) detector. Gate timers only collect and stream 5.8 GHz RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the Track tab in Practice or Races.
-AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model) Evaluates the 5.8 GHz RSSI pass shape in the SlapRF app with a 1D convolutional neural network (1D-TCN). Needs no dBm threshold setup. Flying immediately at 25 mW to 200 mW&#43;, multi-gate tracks with varying gate distances, and dipole multipath notches. DSP (Enter and Exit Thresholds) Opens a crossing window when RSSI rises above Enter dBm, tracks the peak, and closes the pass when RSSI drops below Exit dBm. Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate Enter and Exit lines. Fly Out of the Box with SlapRF Base SlapRF ships with a built-in model named SlapRF Base (1P), pre-trained on verified 5.8 GHz multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying.">
+	<meta name="twitter:description" content="SlapRF supports two gate crossing detection modes: an AI detector and a traditional DSP threshold detector. Gate timers stream raw 5.8 GHz signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the Track tab.
+AI vs. DSP Detection Mode How It Works Best For AI Recognizes the shape of a 5.8 GHz gate pass using a neural network (1D-TCN) with no dBm threshold setup. Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues. DSP Starts a crossing when signal rises above Enter dBm, tracks the peak, and closes when it drops below Exit dBm. Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines. Fly Out of the Box with SlapRF Base SlapRF includes a built-in model named SlapRF Base (1P), pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -89,7 +89,7 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -99,7 +99,7 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -294,10 +294,10 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -707,10 +707,10 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -1036,7 +1036,7 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
             </div>
           
           
-          <p>SlapRF supports two gate crossing detection modes: an <strong>AI</strong> neural detector and a traditional <strong>DSP</strong> (<code>Enter</code> and <code>Exit</code> dBm threshold) detector. Gate timers only collect and stream <code>5.8 GHz</code> RSSI telemetry, while the neural network runs in the SlapRF app on your phone, tablet, or computer. You can switch between both modes at any time from the <strong>Track</strong> tab in <strong>Practice</strong> or <strong>Races</strong>.</p>
+          <p>SlapRF supports two gate crossing detection modes: an <strong>AI</strong> detector and a traditional <strong>DSP</strong> threshold detector. Gate timers stream raw <code>5.8 GHz</code> signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the <strong>Track</strong> tab.</p>
 <h2 data-hextra-search-id="ai-vs-dsp-detection">AI vs. DSP Detection<span class="hx:absolute hx:-mt-20" id="ai-vs-dsp-detection"></span>
     <a href="#ai-vs-dsp-detection" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><table>
 	<thead>
@@ -1048,24 +1048,24 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
 	</thead>
 	<tbody>
 			<tr>
-					<td style="text-align: left"><strong>AI (<code>SlapRF Base</code> or Custom Model)</strong></td>
-					<td style="text-align: left">Evaluates the <code>5.8 GHz</code> RSSI pass shape in the SlapRF app with a 1D convolutional neural network (<code>1D-TCN</code>). Needs no dBm threshold setup.</td>
-					<td style="text-align: left">Flying immediately at <code>25 mW</code> to <code>200 mW+</code>, multi-gate tracks with varying gate distances, and dipole multipath notches.</td>
+					<td style="text-align: left"><strong>AI</strong></td>
+					<td style="text-align: left">Recognizes the shape of a <code>5.8 GHz</code> gate pass using a neural network (<code>1D-TCN</code>) with no dBm threshold setup.</td>
+					<td style="text-align: left">Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues.</td>
 			</tr>
 			<tr>
-					<td style="text-align: left"><strong>DSP (<code>Enter</code> and <code>Exit</code> Thresholds)</strong></td>
-					<td style="text-align: left">Opens a crossing window when RSSI rises above <code>Enter dBm</code>, tracks the peak, and closes the pass when RSSI drops below <code>Exit dBm</code>.</td>
-					<td style="text-align: left">Deterministic dBm cutoff control, bench walk-tests, and setups where you want manual per-gate <code>Enter</code> and <code>Exit</code> lines.</td>
+					<td style="text-align: left"><strong>DSP</strong></td>
+					<td style="text-align: left">Starts a crossing when signal rises above <code>Enter dBm</code>, tracks the peak, and closes when it drops below <code>Exit dBm</code>.</td>
+					<td style="text-align: left">Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines.</td>
 			</tr>
 	</tbody>
 </table>
 <h2 data-hextra-search-id="fly-out-of-the-box-with-slaprf-base">Fly Out of the Box with <code>SlapRF Base</code><span class="hx:absolute hx:-mt-20" id="fly-out-of-the-box-with-slaprf-base"></span>
-    <a href="#fly-out-of-the-box-with-slaprf-base" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>SlapRF ships with a built-in model named <strong><code>SlapRF Base (1P)</code></strong>, pre-trained on verified <code>5.8 GHz</code> multi-gate hardware telemetry. You do not need to calibrate dBm thresholds before flying.</p>
+    <a href="#fly-out-of-the-box-with-slaprf-base" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>SlapRF includes a built-in model named <strong><code>SlapRF Base (1P)</code></strong>, pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.</p>
 <ol>
 <li>Open your session&rsquo;s <strong>Track</strong> tab in <strong>Practice</strong> or <strong>Races</strong>.</li>
 <li>In the <strong>Crossing detector</strong> card, select <strong><code>AI</code></strong>.</li>
 <li>Confirm <strong><code>SlapRF Base (1P)</code></strong> is selected in the model menu.</li>
-<li>Under <strong>Timing rules</strong>, set <strong>Beep on crossing</strong> to <strong><code>On</code></strong> (or <strong><code>Off</code></strong>). In <strong>AI</strong> mode, the app plays a confirmation beep each time the model confirms a gate pass.</li>
+<li>Under <strong>Timing rules</strong>, turn <strong>Beep on crossing</strong> on or off.</li>
 </ol>
 <div
   data-alert="tip" class="hextra-alert"
@@ -1073,17 +1073,17 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
   <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
   </p>
 
-  <div class="hextra-alert-content"><p><strong><code>2L Tune</code> (Optional)</strong> · Leave <strong><code>2L Tune</code></strong> off for standard flights with <code>SlapRF Base</code> or a custom trained model. Enable <strong><code>2L Tune</code></strong> only if you want the detector head to adapt on the fly after your first two laps on an unfamiliar gate layout.</p></div>
+  <div class="hextra-alert-content"><p>Leave <strong><code>2L Tune</code></strong> off for normal flights with <code>SlapRF Base</code> or a custom model. Turn it on only if you want the model to adapt on the fly after your first two laps on an unfamiliar gate layout.</p></div>
 </div>
 <h2 data-hextra-search-id="switch-to-traditional-dsp-thresholds">Switch to Traditional DSP Thresholds<span class="hx:absolute hx:-mt-20" id="switch-to-traditional-dsp-thresholds"></span>
-    <a href="#switch-to-traditional-dsp-thresholds" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>If you prefer traditional threshold detection with explicit <code>Enter</code> and <code>Exit</code> dBm lines, switch the detector to <strong>DSP</strong> (see <a href="../../timing-accuracy/signal-filtering">Signal Filtering &amp; Callouts</a> for an interactive view of how DSP cleans up noisy VTX signals):</p>
+    <a href="#switch-to-traditional-dsp-thresholds" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>If you prefer manual <code>Enter</code> and <code>Exit</code> threshold lines, switch the detector to <strong>DSP</strong>. See <a href="../../timing-accuracy/signal-filtering">Signal Filtering &amp; Callouts</a> for an interactive look at how DSP cleans up noisy VTX signals.</p>
 <ol>
 <li>Open the <strong>Track</strong> tab in <strong>Practice</strong> or <strong>Races</strong> and select <strong><code>DSP</code></strong> in the <strong>Crossing detector</strong> card.</li>
 <li>Start your session and fly 2 to 3 passes through the gate. Gates start at <code>-58 dBm</code> Enter and <code>-68 dBm</code> Exit and stay fixed until you change them.</li>
-<li>Open the <strong>Signals</strong> tab within <strong>Practice</strong> (or <strong>Races</strong>) and select a timer chip (<code>H1</code> or <code>T1</code>-<code>T6</code>). Drag the <strong>Enter</strong> and <strong>Exit</strong> pills on the chart, click <strong>Calibrate</strong> to compute static thresholds once from recent passes, or open <strong>Fine-tune</strong>:
+<li>Open <strong>Signals</strong>, select a timer chip, and drag the <strong>Enter</strong> and <strong>Exit</strong> pills, tap <strong>Calibrate</strong>, or open <strong>Fine-tune</strong>:
 <ul>
-<li><strong>Enter Threshold (<code>dBm</code>)</strong>: Raise this value (closer to <code>0 dBm</code>) if adjacent lanes cause false triggers. Lower it if fast or wide passes are missed.</li>
-<li><strong>Exit Threshold (<code>dBm</code>)</strong>: Keep this value <code>6 dB</code> to <code>12 dB</code> below <strong>Enter</strong> so dipole signal dips do not split one pass into two crossings.</li>
+<li><strong>Enter Threshold (<code>dBm</code>)</strong>: Raise it closer to <code>0 dBm</code> if nearby lanes cause false triggers. Lower it if fast or wide passes are missed.</li>
+<li><strong>Exit Threshold (<code>dBm</code>)</strong>: Keep it <code>6 dB</code> to <code>12 dB</code> below <strong>Enter</strong> so brief signal dips do not split one pass into two crossings.</li>
 <li><strong>Beep on crossing</strong>: Choose <strong><code>Off</code></strong>, <strong><code>Enter</code></strong>, <strong><code>Peak</code></strong>, or <strong><code>Exit</code></strong>.</li>
 </ul>
 </li>
@@ -1178,7 +1178,7 @@ AI vs. DSP Detection Mode How It Works Best For AI (SlapRF Base or Custom Model)
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

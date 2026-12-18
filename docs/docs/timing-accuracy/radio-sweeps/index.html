@@ -22,20 +22,20 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-16T01:25:18-08:00">
+  content="2026-12-17T12:07:42-08:00">
 
 
 
 	<meta itemprop="name" content="Radio Sweeps &amp; TDMA">
 	<meta itemprop="description" content="How each ESP32-C5 timer shares its single radio across 20 ms cycles, coordinates Spokes with TDMA, and oversamples 5.8 GHz VTX channels on-chip.">
-	<meta itemprop="dateModified" content="2026-12-16T01:25:18-08:00">
-	<meta itemprop="wordCount" content="1028">
+	<meta itemprop="dateModified" content="2026-12-17T12:07:42-08:00">
+	<meta itemprop="wordCount" content="1236">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Radio Sweeps &amp; TDMA">
 	<meta name="twitter:description" content="How each ESP32-C5 timer shares its single radio across 20 ms cycles, coordinates Spokes with TDMA, and oversamples 5.8 GHz VTX channels on-chip.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" as="style" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
-    <link href="/docs/css/compiled/main.min.d64ae59aee47c01aae020c5f7f1e56f0a3c70544da7a150ff57e817f269e8791.css" rel="stylesheet" integrity="sha256-1krlmu5HwBquAgxffx5W8KPHBUTaehUP9X6Bfyaeh5E=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
+    <link href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" rel="stylesheet" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
 
   
 
@@ -60,7 +60,7 @@
         m === "light" || m === "dark" ? m : "system";
       var qb = new URLSearchParams(location.search).get("board");
       var sb = qb || localStorage.getItem("slaprf.flasher.board");
-      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit"];
+      var vb = ["xiao_c5", "waveshare_c5_zero", "waveshare_c5_mini_kit", "waveshare_c5_pico", "waveshare_c5_wifi6_kit", "waveshare_p4_nano_wifi6_db"];
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
@@ -70,7 +70,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.0a2dbb9b7ff52a91e2e26890cb0c1f1d6535b0f1154723bc2b0a5215025ae934.js" integrity="sha256-Ci27m3/1KpHi4miQywwfHWU1sPEVRyO8KwpSFQJa6TQ="></script><script src="/docs/js/docs-dsp-chart.js?v=1797447687019411441" defer></script></head>
+  <script defer src="/docs/js/theme-switch.dd4094991605674a7e9a33500b20832eb1bb5919d489a05e478ce14df9265da1.js" integrity="sha256-3UCUmRYFZ0p&#43;mjNQCyCDLrG7WRnUiaBeR4zhTfkmXaE="></script><script src="/docs/js/docs-dsp-chart.js?v=1797635525917162324" defer></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Skip to content</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -265,10 +265,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -666,10 +666,10 @@
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
-      href="/docs/hardware/poe-bridge/"
+      href="/docs/hardware/poe-ethernet/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet Bridge</span>
+      <span class="hx:min-w-0 [word-break:break-word]">PoE Ethernet</span>
     </a>
   </div>
               
@@ -971,15 +971,16 @@
             </div>
           
           
-          <p>Each <code>ESP32-C5</code> board has one radio shared between <code>5.8 GHz</code> drone detection and <code>2.4 GHz</code> wireless communication. Because the radio cannot measure <code>5.8 GHz</code> video channels and talk on <code>2.4 GHz</code> at the exact same instant, all timers on the track follow a shared <code>20 ms</code> schedule and oversample each <code>7 ms</code> sensing window on-chip before packing readings for the SlapRF app.</p>
+          <p>Each <code>ESP32-C5</code> board has one radio shared between <code>5.8 GHz</code> drone detection and <code>2.4 GHz</code> wireless communication. Because it cannot listen on <code>5.8 GHz</code> and talk on <code>2.4 GHz</code> at the same instant, all timers on the track follow a synchronized <code>20 ms</code> schedule and oversample each <code>7 ms</code> sensing window on-chip.</p>
 <h2 data-hextra-search-id="how-the-radio-splits-each-20-ms-cycle">How the Radio Splits Each <code>20 ms</code> Cycle<span class="hx:absolute hx:-mt-20" id="how-the-radio-splits-each-20-ms-cycle"></span>
-    <a href="#how-the-radio-splits-each-20-ms-cycle" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Select your connection mode below to see how the Hub timer divides each <code>20 ms</code> cycle between <code>5.8 GHz</code> drone sweeps and <code>2.4 GHz</code> links:</p>
+    <a href="#how-the-radio-splits-each-20-ms-cycle" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Select a connection mode below to see how the Hub divides each <code>20 ms</code> cycle between <code>5.8 GHz</code> drone sweeps and <code>2.4 GHz</code> links:</p>
 
   
   
   
+  
 <div class="hextra-scrollbar hx:overflow-x-auto hx:overflow-y-hidden hx:overscroll-x-contain">
-  <div class="hx:mt-4 hx:flex hx:w-max hx:min-w-full hx:border-b hx:border-gray-200 hx:pb-px hx:dark:border-neutral-800" role="tablist"><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-0" role="tab" type="button" aria-controls="tabs-panel-tabs-00-0" aria-selected="true" tabindex="0" data-state="selected"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Bluetooth Mode</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-1" role="tab" type="button" aria-controls="tabs-panel-tabs-00-1" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Wi-Fi Mode</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-2" role="tab" type="button" aria-controls="tabs-panel-tabs-00-2" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>USB Mode</span></span></button></div>
+  <div class="hx:mt-4 hx:flex hx:w-max hx:min-w-full hx:border-b hx:border-gray-200 hx:pb-px hx:dark:border-neutral-800" role="tablist"><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-0" role="tab" type="button" aria-controls="tabs-panel-tabs-00-0" aria-selected="true" tabindex="0" data-state="selected"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Bluetooth Mode</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-1" role="tab" type="button" aria-controls="tabs-panel-tabs-00-1" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Wi-Fi Mode</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-2" role="tab" type="button" aria-controls="tabs-panel-tabs-00-2" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>USB Mode</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-3" role="tab" type="button" aria-controls="tabs-panel-tabs-00-3" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Ethernet Mode</span></span></button></div>
 </div>
 <div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-0" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-0" aria-hidden="false" tabindex="0" data-state="selected"><div
   class="doc-dsp-chart doc-radio-chart not-prose"
@@ -988,37 +989,76 @@
   data-chart-mode="ble"
 ></div>
 <ul>
-<li><strong><code>0.0 to 7.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Shuts off the <code>2.4 GHz</code> transmitter and sweeps active pilot channels on <code>5.8 GHz</code> (<code>50</code> sweeps/s).</li>
-<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Switches to <code>2.4 GHz</code> to send the sync beacon and collect <code>100 Hz</code> readings from paired Spokes (<code>T1</code> to <code>T6</code>).</li>
+<li><strong><code>0.0 to 7.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Turns off the <code>2.4 GHz</code> transmitter and sweeps active pilot channels at <code>50</code> sweeps/s.</li>
+<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Sends the sync beacon and collects <code>100 Hz</code> readings from paired Spokes.</li>
 <li><strong><code>10.0 to 20.0 ms</code> (<code>2.4 GHz</code> Bluetooth &amp; Guard)</strong>: Listens on <code>2.4 GHz</code> for <code>8.5 ms</code> for Bluetooth LE polls, leaving <code>1.5 ms</code> for Spoke joins and retuning.</li>
 </ul>
-</div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-1" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-1" aria-hidden="true"><div
+<div
+  data-alert="tip" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>With no wireless Spokes paired, the Hub skips the Spoke TDMA slots and expands <code>5.8 GHz</code> sensing to <strong><code>48%</code> duty</strong> (<code>9.6 ms</code> per <code>20 ms</code> cycle), while keeping <code>10.4 ms</code> on <code>2.4 GHz</code> for Bluetooth and automatic Spoke discovery.</p></div>
+</div></div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-1" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-1" aria-hidden="true"><div
   class="doc-dsp-chart doc-radio-chart not-prose"
   data-slaprf-radio-chart="1"
   data-chart-title="Wi-Fi Mode: 20 ms Radio Cycle"
   data-chart-mode="wifi"
 ></div>
 <ul>
-<li><strong><code>0.0 to 7.0 ms</code> &amp; <code>10.0 to 17.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Runs two <code>7 ms</code> <code>5.8 GHz</code> sweeps per cycle (<code>100</code> sweeps/s) and packs both into one <code>20 ms</code> UDP packet.</li>
-<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Switches to <code>2.4 GHz</code> to send the sync beacon and collect <code>100 Hz</code> readings from paired Spokes (<code>T1</code> to <code>T6</code>).</li>
-<li><strong><code>17.0 to 20.0 ms</code> (<code>2.4 GHz</code> Wi-Fi &amp; Guard)</strong>: Sends a <code>2.0 ms</code> Wi-Fi burst to the app (Hotspot or Network), leaving <code>1.0 ms</code> for Spoke joins and retuning.</li>
+<li><strong><code>0.0 to 7.0 ms</code> &amp; <code>10.0 to 17.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Runs two <code>7 ms</code> sweeps per cycle (<code>100</code> sweeps/s) and packs both into one <code>20 ms</code> UDP packet.</li>
+<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Sends the sync beacon and collects <code>100 Hz</code> readings from paired Spokes.</li>
+<li><strong><code>17.0 to 20.0 ms</code> (<code>2.4 GHz</code> Wi-Fi &amp; Guard)</strong>: Sends a <code>2.0 ms</code> Wi-Fi burst to the app, leaving <code>1.0 ms</code> for Spoke joins and retuning.</li>
 </ul>
-</div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-2" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-2" aria-hidden="true"><div
+<div
+  data-alert="tip" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>With no wireless Spokes paired, the Hub skips idle TDMA slots and expands <code>5.8 GHz</code> sensing to <strong><code>83%</code> duty</strong> (<code>16.6 ms</code> per <code>20 ms</code> cycle, <code>700 Hz</code> hop rate), while keeping <code>1.4 ms</code> for Spoke discovery and <code>2.0 ms</code> for Wi-Fi.</p></div>
+</div></div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-2" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-2" aria-hidden="true"><div
   class="doc-dsp-chart doc-radio-chart not-prose"
   data-slaprf-radio-chart="1"
-  data-chart-title="USB &amp; PoE Mode: 20 ms Radio Cycle"
+  data-chart-title="USB Mode: 20 ms Radio Cycle"
   data-chart-mode="usb"
 ></div>
 <ul>
-<li><strong><code>0.0 to 7.0 ms</code> &amp; <code>10.0 to 17.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Runs two <code>7 ms</code> <code>5.8 GHz</code> sweeps per cycle (<code>100</code> sweeps/s) and streams over USB-C or PoE (<code>0 ms</code> airtime).</li>
-<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Switches to <code>2.4 GHz</code> to send the sync beacon and collect <code>100 Hz</code> readings from paired Spokes (<code>T1</code> to <code>T6</code>).</li>
-<li><strong><code>17.0 to 20.0 ms</code> (<code>2.4 GHz</code> Spoke Join &amp; Guard)</strong>: Keeps <code>2.4 GHz</code> open for <code>3.0 ms</code> to accept newly powered Spokes and send LED identify commands.</li>
+<li><strong><code>0.0 to 7.0 ms</code> &amp; <code>10.0 to 17.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: Runs two <code>7 ms</code> sweeps per cycle (<code>100</code> sweeps/s) and streams straight over USB-C with zero <code>2.4 GHz</code> app airtime.</li>
+<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Sends the sync beacon and collects <code>100 Hz</code> readings from paired Spokes.</li>
+<li><strong><code>17.0 to 20.0 ms</code> (<code>2.4 GHz</code> Spoke Join &amp; Guard)</strong>: Keeps <code>2.4 GHz</code> open for <code>3.0 ms</code> to accept newly powered Spokes and send LED commands.</li>
 </ul>
-</div></div>
+<div
+  data-alert="tip" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>With no wireless Spokes paired, the Hub skips idle TDMA slots and expands <code>5.8 GHz</code> sensing to <strong><code>90%</code> duty</strong> (<code>18.0 ms</code> per <code>20 ms</code> cycle, <code>800 Hz</code> hop rate). As soon as a Spoke powers on and joins, the Hub returns to the <code>3.0 ms</code> TDMA schedule automatically.</p></div>
+</div></div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-3" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-3" aria-hidden="true"><div
+  class="doc-dsp-chart doc-radio-chart not-prose"
+  data-slaprf-radio-chart="1"
+  data-chart-title="Ethernet Mode: 20 ms Radio Cycle"
+  data-chart-mode="eth"
+></div>
+<ul>
+<li><strong><code>0.0 to 7.0 ms</code> &amp; <code>10.0 to 17.0 ms</code> (<code>5.8 GHz</code> Sensing)</strong>: The onboard <code>ESP32-C5</code> coprocessor runs two <code>7 ms</code> sweeps per cycle (<code>100</code> sweeps/s) and streams frames to the <code>ESP32-P4</code> Ethernet port with zero <code>2.4 GHz</code> app airtime.</li>
+<li><strong><code>7.0 to 10.0 ms</code> (<code>2.4 GHz</code> Spokes)</strong>: Sends the sync beacon and collects <code>100 Hz</code> readings from paired Spokes.</li>
+<li><strong><code>17.0 to 20.0 ms</code> (<code>2.4 GHz</code> Spoke Join &amp; Guard)</strong>: Keeps <code>2.4 GHz</code> open for <code>3.0 ms</code> to accept newly powered Spokes and send LED commands.</li>
+</ul>
+<div
+  data-alert="tip" class="hextra-alert"
+>
+  <p class="hextra-alert-title"><svg height=16px class="hextra-alert-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg><span class="hextra-alert-title-text">Tip</span>
+  </p>
+
+  <div class="hextra-alert-content"><p>With no wireless Spokes paired, the onboard <code>ESP32-C5</code> coprocessor skips idle TDMA slots and expands <code>5.8 GHz</code> sensing to <strong><code>90%</code> duty</strong> (<code>18.0 ms</code> per <code>20 ms</code> cycle, <code>600-800 Hz</code> hop rate). As soon as a Spoke powers on and joins, it returns to the <code>3.0 ms</code> TDMA schedule automatically.</p></div>
+</div></div></div>
 
 <h2 data-hextra-search-id="spoke-time-division-tdma">Spoke Time-Division (TDMA)<span class="hx:absolute hx:-mt-20" id="spoke-time-division-tdma"></span>
-    <a href="#spoke-time-division-tdma" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>On a multi-gate track, up to <code>7</code> timers (<code>H1</code> plus <code>T1</code> through <code>T6</code>) share one <code>2.4 GHz</code> channel. If Spokes transmitted at random moments, their packets would collide in mid-air, trigger Wi-Fi retries, and spray <code>2.4 GHz</code> radio energy while nearby gates were trying to measure <code>5.8 GHz</code> drones.</p>
-<p>SlapRF avoids collisions with <strong>TDMA (Time-Division Multiple Access)</strong>. Every <code>20 ms</code>, all <code>7</code> timers leave <code>2.4 GHz</code> together to measure <code>5.8 GHz</code> in radio silence, then return to <code>2.4 GHz</code> together at <code>7.0 ms</code> and speak in fixed microsecond turns:</p>
+    <a href="#spoke-time-division-tdma" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>On a multi-gate track, up to <code>7</code> timers share one <code>2.4 GHz</code> channel. If Spokes transmitted at random times, their packets would collide in mid-air and interfere with nearby gates trying to sense <code>5.8 GHz</code> drones.</p>
+<p>SlapRF avoids collisions with <strong>TDMA (Time-Division Multiple Access)</strong>. Every <code>20 ms</code>, all timers leave <code>2.4 GHz</code> together to measure <code>5.8 GHz</code> in radio silence, then return to <code>2.4 GHz</code> at <code>7.0 ms</code> and speak in fixed microsecond turns:</p>
 <div
   class="doc-dsp-chart doc-radio-chart doc-tdma-chart not-prose"
   data-slaprf-tdma-chart="1"
@@ -1032,7 +1072,7 @@
 <li><strong>Separate Join window (<code>19.0 to 19.5 ms</code>)</strong>: Newly powered Spokes send <code>JOIN</code> requests in staggered <code>80 us</code> slots near the end of the <code>20 ms</code> cycle, keeping discovery traffic completely outside the <code>7.3 to 9.7 ms</code> live data slots.</li>
 </ol>
 <h2 data-hextra-search-id="inside-each-7-ms-sweep-on-chip-oversampling">Inside Each <code>7 ms</code> Sweep (On-Chip Oversampling)<span class="hx:absolute hx:-mt-20" id="inside-each-7-ms-sweep-on-chip-oversampling"></span>
-    <a href="#inside-each-7-ms-sweep-on-chip-oversampling" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Every timer sends one compact packet to the SlapRF app every <code>20 ms</code> (<code>50</code> packets per second). USB, Wi-Fi, PoE, and Spoke timers pack <strong>two</strong> <code>7 ms</code> sweeps into each <code>20 ms</code> packet (<code>100 Hz</code>), while a Bluetooth Hub packs <strong>one</strong> <code>7 ms</code> sweep per <code>20 ms</code> packet (<code>50 Hz</code>).</p>
+    <a href="#inside-each-7-ms-sweep-on-chip-oversampling" class="subheading-anchor" aria-label="Permalink for this section"></a></h2><p>Every timer sends one compact packet to the SlapRF app every <code>20 ms</code> (<code>50</code> packets per second). USB, Ethernet, Wi-Fi, and Spoke timers pack <strong>two</strong> <code>7 ms</code> sweeps into each <code>20 ms</code> packet (<code>100 Hz</code>), while a Bluetooth Hub packs <strong>one</strong> <code>7 ms</code> sweep per <code>20 ms</code> packet (<code>50 Hz</code>).</p>
 <p>Even a single <code>7 ms</code> sweep is far more than one instant snapshot. Click <strong>Play</strong> below (or pause and click any visit block) to watch the <code>ESP32-C5</code> ping-pong across a <code>4-pilot</code> heat (<code>R1</code>, <code>R3</code>, <code>R6</code>, <code>R8</code>), collect <code>512</code> samples on each visit, and trim outliers before packing <code>1 byte</code> per pilot:</p>
 <div
   data-slaprf-sweep-chart="1"
@@ -1141,7 +1181,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.a503f4dcc710b25b492cdef65f745b80c2b488a51364c7d50a3a3b0d154519b2.js" integrity="sha256-pQP03McQsltJLN72X3RbgMK0iKUTZMfVCjo7DRVFGbI="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.285c509791e913a6c2dcd42bdabf7afe9e8dd4b4acdb3b0e9989e21494b17ba8.js" integrity="sha256-KFxQl5HpE6bC3NQr2r96/p6N1LSs2zsOmYniFJSxe6g="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>
