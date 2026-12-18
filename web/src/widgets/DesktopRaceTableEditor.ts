@@ -40,6 +40,7 @@ import {
   formatMobileRoundDisplayTitle,
   formatRaceSettingsSubtitle,
   formatRoundTimingSubtitle,
+  getConnectionWarningText,
   getRoundAddHeatRestriction,
   getSortedMobileRounds,
   MobileConstructKind,
@@ -213,10 +214,11 @@ export function renderSetupRaceSubRibbonHtml(
           canEditStructure && !anyHeatStarted
             ? `<button
                 type="button"
-                class="btn btn-ghost btn-sm"
+                class="btn btn-ghost dte-summary-icon-btn"
                 data-dte-open-templates
                 title="Apply tournament template"
-              >${icons.layers(14)}<span>Templates</span></button>`
+                aria-label="Apply tournament template"
+              >${icons.layers(19)}</button>`
             : ""
         }
         ${setupViewToggleHtml}
@@ -228,7 +230,7 @@ export function renderSetupRaceSubRibbonHtml(
                 data-dte-open-defaults
                 title="Race settings"
                 aria-label="Race settings"
-              >${icons.sliders(20)}</button>`
+              >${icons.settings(19)}</button>`
             : ""
         }
         <button
@@ -494,10 +496,7 @@ function renderDesktopRoundColumn(
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
         const srcFullTitle = src?.title || srcTitle;
         const ruleSummary = formatMobileConnectionSummary(c);
-        const invalidText =
-          c.invalid && c.invalidReason
-            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
-            : "";
+        const invalidText = getConnectionWarningText(race, c, roundById, realConnections);
         const warningKey = invalidText
           ? formatConnWarningDismissKey(race.raceId, c.id, invalidText)
           : "";
@@ -603,10 +602,7 @@ function renderDesktopRoundColumn(
           Boolean(c.seededEarly) &&
           !dstStarted;
 
-        const outInvalidText =
-          c.invalid && c.invalidReason
-            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
-            : "";
+        const outInvalidText = getConnectionWarningText(race, c, roundById, realConnections);
         const outWarningKey = outInvalidText
           ? formatConnWarningDismissKey(race.raceId, c.id, outInvalidText)
           : "";

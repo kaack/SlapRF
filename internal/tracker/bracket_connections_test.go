@@ -1254,5 +1254,117 @@ func TestDeleteHeatAutoClearsFinalsConnectionInvalidWarning(t *testing.T) {
 	}
 }
 
+func TestSingleElimFourPilotsTwoHeatsAutoLowersTo1v1AndScalesUp(t *testing.T) {
+	e := NewEngine()
+	for i := 0; i < 6; i++ {
+		if i >= len(e.pilots) {
+			_ = e.AddPilot("", "")
+		}
+		p := e.pilots[i]
+		p.Enabled = true
+		e.UpdatePilotSlot(p)
+	}
+	if _, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "4 Pilot SE"}); err != nil {
+		t.Fatalf("create_race failed: %v", err)
+	}
+	// Apply Single Elimination before checking in pilots -> 2 Semifinal heats -> Finals (Top 2 / heat)
+	st, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		TemplateID: "single_elimination",
+	})
+	if err != nil {
+		t.Fatalf("apply_template failed: %v", err)
+	}
+
+	var semiRoundID, finRoundID string
+	for _, r := range st.Rounds {
+		if r.BracketLane == "finals" {
+			finRoundID = r.ID
+		} else if !domain.IsStagePortalRoundID(r.ID) {
+			semiRoundID = r.ID
+		}
+	}
+	if semiRoundID == "" || finRoundID == "" {
+		t.Fatalf("expected semi and finals rounds, got %+v", st.Rounds)
+	}
+
+	// Simulate user adding a 3rd heat, checking in 4 pilots, and deleting the 3rd heat
+	st, err = e.BracketEditAction(BracketEditPayload{Action: "add_heat", RoundID: semiRoundID})
+	if err != nil {
+		t.Fatalf("add_heat failed: %v", err)
+	}
+	var thirdHeatID string
+	for _, h := range st.Heats {
+		if h.RoundID == semiRoundID {
+			thirdHeatID = h.ID
+		}
+	}
+	checkedTrue := true
+	for slot := 1; slot <= 4; slot++ {
+		st, err = e.EventAction(EventActionPayload{
+			Action:    "update_attendance",
+			SlotIndex: slot,
+			CheckedIn: &checkedTrue,
+		})
+		if err != nil {
+			t.Fatalf("check in slot %d failed: %v", slot, err)
+		}
+	}
+
+	st, err = e.BracketEditAction(BracketEditPayload{Action: "delete_heat", HeatID: thirdHeatID})
+	if err != nil {
+		t.Fatalf("delete_heat failed: %v", err)
+	}
+
+	// Semifinals must keep 2 heats of 2 pilots (1v1 matchups) at Top 1 / heat instead of collapsing to 1 heat!
+	semiHeats := 0
+	for _, h := range st.Heats {
+		if h.RoundID == semiRoundID {
+			semiHeats++
+			ent := 0
+			for _, s := range h.Seats {
+				if s.PilotSlotIndex > 0 {
+					ent++
+				}
+			}
+			if ent != 2 {
+				t.Fatalf("expected 2 pilots in %s for 1v1 Semifinal, got %d", h.ShortLabel, ent)
+			}
+			if h.ExpectedWinners != 1 {
+				t.Fatalf("expected ExpectedWinners=1 on %s, got %d", h.ShortLabel, h.ExpectedWinners)
+			}
+		}
+	}
+	if semiHeats != 2 {
+		t.Fatalf("expected 2 Semifinal heats preserved for 4 pilots, got %d", semiHeats)
+	}
+	for _, c := range st.Connections {
+		if c.FromRoundID == semiRoundID && c.ToRoundID == finRoundID {
+			if c.Invalid || c.Count != 1 {
+				t.Fatalf("expected valid Semi->Fin connection auto-lowered to Top 1 / heat, got %+v", c)
+			}
+		}
+	}
+
+	// Checking in 2 more pilots (6 total -> 3 per Semifinal heat) scales Semi->Fin back up to Top 2 / heat
+	for slot := 5; slot <= 6; slot++ {
+		st, err = e.EventAction(EventActionPayload{
+			Action:    "update_attendance",
+			SlotIndex: slot,
+			CheckedIn: &checkedTrue,
+		})
+		if err != nil {
+			t.Fatalf("check in slot %d failed: %v", slot, err)
+		}
+	}
+	for _, c := range st.Connections {
+		if c.FromRoundID == semiRoundID && c.ToRoundID == finRoundID {
+			if c.Invalid || c.Count != 2 {
+				t.Fatalf("expected Semi->Fin connection to scale back up to Top 2 / heat with 6 pilots, got %+v", c)
+			}
+		}
+	}
+}
+
 
 

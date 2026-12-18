@@ -80,18 +80,69 @@ export function formatConnWarningDismissKey(
   return `${raceId || ""}:${connId}:${invalidText}`;
 }
 
+export function getConnectionWarningText(
+  race: RaceTournamentState,
+  conn: RoundConnection,
+  roundById: Map<string, RaceRound>,
+  realConnections: RoundConnection[]
+): string {
+  if (conn.invalid && conn.invalidReason) {
+    return cleanConnectionInvalidReason(conn.invalidReason) || conn.invalidReason;
+  }
+  if (!conn.invalid && conn.mode === "top_per_heat") {
+    const src = roundById.get(conn.fromRoundId);
+    const dst = roundById.get(conn.toRoundId);
+    if (
+      src &&
+      dst &&
+      dst.bracketLane === "finals" &&
+      src.bracketLane !== "finals" &&
+      src.stageFormat !== "qualifying" &&
+      src.stageFormat !== "open_qualifier"
+    ) {
+      const dstInCount = realConnections.filter(
+        (ic) => !ic.invalid && ic.toRoundId === dst.id
+      ).length;
+      const hasRedemptionOut = realConnections.some(
+        (oc) => !oc.invalid && oc.fromRoundId === src.id && oc.mode === "bottom_per_heat"
+      );
+      if (dstInCount === 1 && !hasRedemptionOut) {
+        const srcHeats = (race.heats ?? []).filter((h) => h.roundId === src.id);
+        if (srcHeats.length === 1 && isHeatUnstarted(srcHeats[0].state)) {
+          const pph = Math.max(2, race.config.pilotsPerHeat || 4);
+          const seated = srcHeats[0].seats.filter((s) => s.pilotSlotIndex > 0).length;
+          if (seated >= 2 && seated <= pph) {
+            return `All ${seated} pilots already fit in one heat — delete ${src.title || "Semifinal"} (or re-apply template) to race Finals directly, or set Top 1 / heat to split into two 1v1 heats.`;
+          }
+        }
+      }
+    }
+  }
+  return "";
+}
+
 export function pruneResolvedConnWarnings(
   dismissed: Set<string> | undefined,
   race: RaceTournamentState
 ): void {
   if (!dismissed || dismissed.size === 0) return;
+  const rounds = getSortedMobileRounds(race);
+  const roundById = new Map<string, RaceRound>();
+  for (const r of rounds) roundById.set(r.id, r);
+  const realConns = (race.connections ?? []).filter(
+    (c) =>
+      !isHandoffInRoundId(c.fromRoundId) &&
+      !isHandoffOutRoundId(c.toRoundId) &&
+      !isPilotsInRoundId(c.fromRoundId) &&
+      c.mode !== "pilots_in" &&
+      c.mode !== "stage_seeds" &&
+      c.mode !== "qual_feed"
+  );
   const activeKeys = new Set<string>();
   for (const c of race.connections ?? []) {
-    if (c.invalid && c.invalidReason) {
-      const txt = cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason;
-      if (txt) {
-        activeKeys.add(formatConnWarningDismissKey(race.raceId, c.id, txt));
-      }
+    const txt = getConnectionWarningText(race, c, roundById, realConns);
+    if (txt) {
+      activeKeys.add(formatConnWarningDismissKey(race.raceId, c.id, txt));
     }
   }
   const prefix = `${race.raceId || ""}:`;
@@ -190,47 +241,81 @@ export function getRoundAddHeatRestriction(
     pilotsConn !== undefined ||
     round.seedSource === "all_active_pilots";
 
-  if (!isAutoFed || outAdv < 1) {
-    return { canAdd: true, reason: "" };
-  }
-
-  let startedCount = 0;
-  let unstartedEntrants = 0;
-  let totalEntrants = 0;
-  for (const h of roundHeats) {
-    let hEntrants = 0;
-    for (const s of h.seats) {
-      if (s.pilotSlotIndex > 0 || (s.feeder && !s.feeder.isBye)) {
-        hEntrants++;
+  if (isAutoFed && outAdv >= 1) {
+    let startedCount = 0;
+    let unstartedEntrants = 0;
+    let totalEntrants = 0;
+    for (const h of roundHeats) {
+      let hEntrants = 0;
+      for (const s of h.seats) {
+        if (s.pilotSlotIndex > 0 || (s.feeder && !s.feeder.isBye)) {
+          hEntrants++;
+        }
+      }
+      totalEntrants += hEntrants;
+      if (isHeatUnstarted(h.state)) {
+        unstartedEntrants += hEntrants;
+      } else {
+        startedCount++;
       }
     }
-    totalEntrants += hEntrants;
-    if (isHeatUnstarted(h.state)) {
-      unstartedEntrants += hEntrants;
-    } else {
-      startedCount++;
+    if (totalEntrants === 0 && (pilotsConn !== undefined || round.seedSource === "all_active_pilots")) {
+      totalEntrants = activePilots.length;
+      unstartedEntrants = activePilots.length;
+    }
+
+    const poolN = startedCount > 0 ? unstartedEntrants : totalEntrants;
+    if (poolN >= 2) {
+      const minHeats = Math.max(1, Math.ceil(poolN / pph));
+      const maxUnstartedHeats = Math.max(minHeats, Math.floor(poolN / (outAdv + 1)));
+      const maxTotalHeats = startedCount + maxUnstartedHeats;
+
+      if (roundHeats.length >= maxTotalHeats) {
+        const minPilotsPerHeat = outAdv + 1;
+        return {
+          canAdd: false,
+          reason: `Cannot add another heat: advancing Top ${outAdv} per heat requires at least ${minPilotsPerHeat} pilots per heat so at least 1 pilot is eliminated (${totalEntrants} pilots in this round, max ${maxTotalHeats} ${maxTotalHeats === 1 ? "heat" : "heats"}).`,
+        };
+      }
     }
   }
-  if (totalEntrants === 0 && (pilotsConn !== undefined || round.seedSource === "all_active_pilots")) {
-    totalEntrants = activePilots.length;
-    unstartedEntrants = activePilots.length;
-  }
 
-  const poolN = startedCount > 0 ? unstartedEntrants : totalEntrants;
-  if (poolN < 2) {
-    return { canAdd: true, reason: "" };
-  }
-
-  const minHeats = Math.max(1, Math.ceil(poolN / pph));
-  const maxUnstartedHeats = Math.max(minHeats, Math.floor(poolN / (outAdv + 1)));
-  const maxTotalHeats = startedCount + maxUnstartedHeats;
-
-  if (roundHeats.length >= maxTotalHeats) {
-    const minPilotsPerHeat = outAdv + 1;
-    return {
-      canAdd: false,
-      reason: `Cannot add another heat: advancing Top ${outAdv} per heat requires at least ${minPilotsPerHeat} pilots per heat so at least 1 pilot is eliminated (${totalEntrants} pilots in this round, max ${maxTotalHeats} ${maxTotalHeats === 1 ? "heat" : "heats"}).`,
-    };
+  // Block adding a heat whenever doing so would overflow a downstream single-group Finals round,
+  // even before pilots are checked in.
+  if (round.bracketLane !== "finals" && round.stageFormat !== "open_qualifier") {
+    for (const c of realConnections) {
+      if (c.invalid || c.fromRoundId !== round.id) continue;
+      if (c.mode !== "top_per_heat" && c.mode !== "bottom_per_heat") continue;
+      const dst = (race.rounds ?? []).find((r) => r.id === c.toRoundId);
+      if (!dst || dst.bracketLane !== "finals") continue;
+      const cnt = c.count && c.count >= 1 ? c.count : defAdv;
+      const nextRoundHeats = Math.max(1, roundHeats.length) + 1;
+      let projectedFinalists = 0;
+      for (const ic of realConnections) {
+        if (ic.invalid || ic.toRoundId !== dst.id) continue;
+        if (ic.mode === "top_per_heat" || ic.mode === "bottom_per_heat") {
+          const icCnt = ic.count && ic.count >= 1 ? ic.count : defAdv;
+          const srcHeats =
+            ic.fromRoundId === round.id
+              ? nextRoundHeats
+              : Math.max(
+                  1,
+                  (race.heats ?? []).filter((h) => h.roundId === ic.fromRoundId).length
+                );
+          projectedFinalists += srcHeats * icCnt;
+        } else if (ic.mode === "standings_top") {
+          projectedFinalists += ic.count && ic.count >= 1 ? ic.count : pph;
+        }
+      }
+      if (projectedFinalists > pph) {
+        const dstTitle = dst.title || "Finals";
+        const modeLbl = c.mode === "bottom_per_heat" ? `Bottom ${cnt}` : `Top ${cnt}`;
+        return {
+          canAdd: false,
+          reason: `Cannot add another heat: ${dstTitle} holds at most ${pph} pilots (adding a heat at ${modeLbl} / heat would advance ${projectedFinalists} finalists). Lower advancement to Top 1 / heat or add an intermediate round first.`,
+        };
+      }
+    }
   }
 
   return { canAdd: true, reason: "" };
@@ -533,10 +618,11 @@ function renderMobileRaceHeaderCard(
               canEditStructure && !anyHeatStarted && roundsCount > 0
                 ? `<button
                     type="button"
-                    class="btn btn-ghost btn-xs mre-top-btn"
+                    class="btn btn-ghost btn-xs mre-icon-btn"
                     data-mre-open-templates
                     title="Apply tournament template"
-                  >${icons.layers(13)}<span>Templates</span></button>`
+                    aria-label="Apply tournament template"
+                  >${icons.layers(18)}</button>`
                 : ""
             }
             ${
@@ -547,7 +633,7 @@ function renderMobileRaceHeaderCard(
                     data-mre-open-defaults
                     title="Race settings"
                     aria-label="Race settings"
-                  >${icons.sliders(19)}</button>`
+                  >${icons.settings(18)}</button>`
                 : ""
             }
             <button
@@ -865,10 +951,7 @@ function renderSingleRoundPage(
         const src = roundById.get(c.fromRoundId);
         const srcTitle = src ? formatMobileRoundDisplayTitle(src) : c.fromRoundId;
         const ruleSummary = formatMobileConnectionSummary(c);
-        const invalidText =
-          c.invalid && c.invalidReason
-            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
-            : "";
+        const invalidText = getConnectionWarningText(race, c, roundById, realConnections);
         const warningKey = invalidText
           ? formatConnWarningDismissKey(race.raceId, c.id, invalidText)
           : "";
@@ -983,10 +1066,7 @@ function renderSingleRoundPage(
           Boolean(c.seededEarly) &&
           !dstStarted;
 
-        const outInvalidText =
-          c.invalid && c.invalidReason
-            ? cleanConnectionInvalidReason(c.invalidReason) || c.invalidReason
-            : "";
+        const outInvalidText = getConnectionWarningText(race, c, roundById, realConnections);
         const outWarningKey = outInvalidText
           ? formatConnWarningDismissKey(race.raceId, c.id, outInvalidText)
           : "";

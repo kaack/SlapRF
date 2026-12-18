@@ -2363,6 +2363,48 @@ function computeAddHeatDisabledReason(
       }
     }
   }
+  if (!isFinals && round.stageFormat !== "open_qualifier") {
+    const realConns = (race.connections ?? []).filter(
+      (c) =>
+        !c.invalid &&
+        !isHandoffInRoundId(c.fromRoundId) &&
+        !isHandoffOutRoundId(c.toRoundId) &&
+        !isPilotsInRoundId(c.fromRoundId) &&
+        c.mode !== "pilots_in" &&
+        c.mode !== "stage_seeds" &&
+        c.mode !== "qual_feed"
+    );
+    for (const c of realConns) {
+      if (c.fromRoundId !== round.id) continue;
+      if (c.mode !== "top_per_heat" && c.mode !== "bottom_per_heat") continue;
+      const dst = (race.rounds ?? []).find((r) => r.id === c.toRoundId);
+      if (!dst || dst.bracketLane !== "finals") continue;
+      const cnt = c.count && c.count >= 1 ? c.count : defAdv;
+      const nextRoundHeats = Math.max(1, heats.length) + 1;
+      let projectedFinalists = 0;
+      for (const ic of realConns) {
+        if (ic.toRoundId !== dst.id) continue;
+        if (ic.mode === "top_per_heat" || ic.mode === "bottom_per_heat") {
+          const icCnt = ic.count && ic.count >= 1 ? ic.count : defAdv;
+          const srcHeats =
+            ic.fromRoundId === round.id
+              ? nextRoundHeats
+              : Math.max(
+                  1,
+                  (race.heats ?? []).filter((h) => h.roundId === ic.fromRoundId).length
+                );
+          projectedFinalists += srcHeats * icCnt;
+        } else if (ic.mode === "standings_top") {
+          projectedFinalists += ic.count && ic.count >= 1 ? ic.count : pph;
+        }
+      }
+      if (projectedFinalists > pph) {
+        const dstTitle = dst.title || "Finals";
+        const modeLbl = c.mode === "bottom_per_heat" ? `Bottom ${cnt}` : `Top ${cnt}`;
+        return `Cannot add another heat: ${dstTitle} holds at most ${pph} pilots (adding a heat at ${modeLbl} / heat would advance ${projectedFinalists} finalists). Lower advancement to Top 1 / heat or add an intermediate round first.`;
+      }
+    }
+  }
   return "";
 }
 

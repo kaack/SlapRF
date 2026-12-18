@@ -4722,6 +4722,28 @@ func (e *Engine) rebalanceAutoConnectionsIntoLocked(toRoundID string) {
 				otherModeCap = pph - oc.Count
 			}
 		}
+		if c.Mode == "top_per_heat" {
+			if srcR := e.findRoundByIDLocked(c.FromRoundID); srcR != nil &&
+				srcR.BracketLane != "finals" &&
+				srcR.StageFormat != domain.FormatQualifying &&
+				srcR.StageFormat != domain.FormatOpenQualifier {
+				nhSrc := e.countRoundHeatsLocked(c.FromRoundID)
+				if nhSrc >= 2 {
+					srcEntrants := 0
+					for hi := range e.raceState.Heats {
+						if e.raceState.Heats[hi].RoundID == c.FromRoundID {
+							srcEntrants += race.HeatEntrants(&e.raceState.Heats[hi])
+						}
+					}
+					if srcEntrants >= 2*nhSrc {
+						maxElimAdv := (srcEntrants / nhSrc) - 1
+						if maxElimAdv >= 1 && maxElimAdv < otherModeCap {
+							otherModeCap = maxElimAdv
+						}
+					}
+				}
+			}
+		}
 		cnt := perHeat
 		if cnt > otherModeCap {
 			cnt = otherModeCap
@@ -6501,6 +6523,52 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 	if effectiveOutAdv < 1 {
 		effectiveOutAdv = defAdv
 	}
+	// When an elimination round explicitly targets 2+ heats and has at least 2 entrants per heat
+	// (e.g. 4 pilots across 2 Semifinal heats), lower outgoing `top_per_heat` advancement (e.g. Top 2 -> Top 1
+	// for 1v1 matchups) rather than collapsing the round's heats down into a single heat.
+	adjustOutAdvForTargetHeats := func(entrants int) {
+		if r.BracketLane == "finals" || r.StageFormat == domain.FormatQualifying || r.StageFormat == domain.FormatOpenQualifier {
+			return
+		}
+		if r.TargetHeats < 2 || outAdv < 2 || entrants < 2*r.TargetHeats {
+			return
+		}
+		if entrants/(outAdv+1) >= r.TargetHeats {
+			return
+		}
+		for _, oc := range e.raceState.Connections {
+			if !oc.Invalid && oc.FromRoundID == roundID && oc.Mode == "bottom_per_heat" {
+				return
+			}
+		}
+		maxFeasibleAdv := (entrants / r.TargetHeats) - 1
+		if maxFeasibleAdv < 1 {
+			return
+		}
+		changed := false
+		for ci := range e.raceState.Connections {
+			c := &e.raceState.Connections[ci]
+			if c.Invalid || c.FromRoundID != roundID || c.Mode != "top_per_heat" {
+				continue
+			}
+			dstR := e.findRoundByIDLocked(c.ToRoundID)
+			isFinalsDst := dstR != nil && dstR.BracketLane == "finals"
+			if (!c.CustomCount || isFinalsDst) && (c.Count < 1 || c.Count > maxFeasibleAdv) {
+				if isFinalsDst && c.CustomCount {
+					c.CustomCount = false
+				}
+				c.Count = maxFeasibleAdv
+				changed = true
+			}
+		}
+		if changed {
+			outAdv = race.OutgoingTopAdvance(e.raceState.Connections, roundID, defAdv)
+			effectiveOutAdv = outAdv
+			if effectiveOutAdv < 1 {
+				effectiveOutAdv = defAdv
+			}
+		}
+	}
 	syncRoundExpectedWinners := func() {
 		if r.StageFormat == domain.FormatQualifying || r.BracketLane == "finals" {
 			return
@@ -6592,6 +6660,7 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 					}
 				}
 			} else {
+				adjustOutAdvForTargetHeats(len(pilots))
 				needed = race.PlanHeatCount(len(pilots), maxPerHeat, outAdv, r.TargetHeats)
 			}
 			if needed < 1 {
@@ -6698,6 +6767,7 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 						otherPrior = append(otherPrior, *h)
 					}
 				}
+				adjustOutAdvForTargetHeats(len(srcPilots))
 				needed := race.PlanHeatCount(len(srcPilots), maxPerHeat, outAdv, r.TargetHeats)
 				if needed < 1 {
 					needed = 1
@@ -7047,6 +7117,7 @@ func (e *Engine) rebuildSingleRoundLocked(roundID string) {
 		return
 	}
 
+	adjustOutAdvForTargetHeats(len(feeders))
 	neededHeats := race.PlanHeatCount(len(feeders), maxPerHeat, outAdv, r.TargetHeats)
 	if neededHeats < 1 {
 		neededHeats = 1
@@ -9038,6 +9109,23 @@ func (e *Engine) deleteUnstartedHeatLocked(heatID string) error {
 		e.cascadeBalancedRoundsFromLocked(delStageIdx, delRoundID)
 		newlyValid := e.validateConnectionsLocked()
 		rebuilt := make(map[string]bool)
+		if delR := e.findRoundByIDLocked(delRoundID); delR != nil &&
+			delR.StageFormat != domain.FormatOpenQualifier &&
+			e.ensureRoundUnstartedLocked(delRoundID) == nil {
+			isAutoFed := delR.SeedSource == "all_active_pilots"
+			if !isAutoFed {
+				for _, c := range e.raceState.Connections {
+					if !c.Invalid && c.ToRoundID == delRoundID {
+						isAutoFed = true
+						break
+					}
+				}
+			}
+			if isAutoFed {
+				rebuilt[delRoundID] = true
+				e.recomputeGraphAndRebuildLocked(delStageIdx, delRoundID)
+			}
+		}
 		for _, tid := range newlyValid {
 			if !rebuilt[tid] && !domain.IsStagePortalRoundID(tid) {
 				rebuilt[tid] = true
@@ -9059,7 +9147,9 @@ func (e *Engine) deleteUnstartedHeatLocked(heatID string) error {
 }
 
 // healResolvedInvalidConnectionsLocked re-evaluates any currently invalid connections on `e.raceState`
-// and rebuilds unstarted downstream target rounds when a previously invalid connection is now valid.
+// and rebuilds unstarted downstream target rounds when a previously invalid connection is now valid,
+// as well as any unstarted auto-seeded elimination round whose heats were previously collapsed below
+// `TargetHeats` while 1v1 elimination heats are feasible.
 func (e *Engine) healResolvedInvalidConnectionsLocked() {
 	hasInvalid := false
 	for _, c := range e.raceState.Connections {
@@ -9068,19 +9158,45 @@ func (e *Engine) healResolvedInvalidConnectionsLocked() {
 			break
 		}
 	}
-	if !hasInvalid {
-		return
-	}
-	newlyValid := e.validateConnectionsLocked()
 	rebuilt := make(map[string]bool)
-	for _, tid := range newlyValid {
-		if !rebuilt[tid] && !domain.IsStagePortalRoundID(tid) {
-			rebuilt[tid] = true
-			stageIdx := 1
-			if r := e.findRoundByIDLocked(tid); r != nil && r.StageIndex > 0 {
-				stageIdx = r.StageIndex
+	if hasInvalid {
+		newlyValid := e.validateConnectionsLocked()
+		for _, tid := range newlyValid {
+			if !rebuilt[tid] && !domain.IsStagePortalRoundID(tid) {
+				rebuilt[tid] = true
+				stageIdx := 1
+				if r := e.findRoundByIDLocked(tid); r != nil && r.StageIndex > 0 {
+					stageIdx = r.StageIndex
+				}
+				e.recomputeGraphAndRebuildLocked(stageIdx, tid)
 			}
-			e.recomputeGraphAndRebuildLocked(stageIdx, tid)
+		}
+	}
+	activeCount := len(e.activeEventPilotsForGenerationLocked())
+	if activeCount >= 4 {
+		for i := range e.raceState.Rounds {
+			r := e.raceState.Rounds[i]
+			if rebuilt[r.ID] || domain.IsStagePortalRoundID(r.ID) {
+				continue
+			}
+			if r.BracketLane == "finals" || r.StageFormat == domain.FormatQualifying || r.StageFormat == domain.FormatOpenQualifier {
+				continue
+			}
+			if r.TargetHeats < 2 || r.SeedSource != "all_active_pilots" {
+				continue
+			}
+			if e.ensureRoundUnstartedLocked(r.ID) != nil {
+				continue
+			}
+			actualHeats := e.countRoundHeatsLocked(r.ID)
+			if actualHeats > 0 && actualHeats < r.TargetHeats && activeCount >= 2*r.TargetHeats {
+				rebuilt[r.ID] = true
+				stgIdx := r.StageIndex
+				if stgIdx < 1 {
+					stgIdx = 1
+				}
+				e.recomputeGraphAndRebuildLocked(stgIdx, r.ID)
+			}
 		}
 	}
 }

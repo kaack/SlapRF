@@ -50,6 +50,7 @@ import {
 import { openHeatLapEditorModal } from "../widgets/HeatLapEditorModal";
 import {
   createDefaultMobileRaceEditorState,
+  getRoundAddHeatRestriction,
   handleMobileRaceEditorClick,
   renderMobileRaceEditorHtml,
 } from "../widgets/MobileRaceEditor";
@@ -522,6 +523,120 @@ describe("widgets/Toast & TimingRulesEditor", () => {
     expect(dteRoot.querySelectorAll(".dte-io-invalid-note")).toHaveLength(0);
     dteRoot.innerHTML = renderDesktopRaceTableEditorHtml(curRace, dteUi, "", "");
     expect(dteRoot.querySelectorAll(".dte-io-invalid-note")).toHaveLength(0);
+
+    // 3. Check C: + Add Heat is blocked up front when 2 Semifinal heats at Top 2 / heat already fill 4-seat Finals (even with 0 checked-in pilots)
+    const twoHeatSemiRace = makeRaceState({
+      raceId: "race-cap-check",
+      rounds: [
+        { ...curRace.rounds![0], targetHeats: 2 },
+        curRace.rounds![1],
+      ],
+      connections: [
+        {
+          id: "c-semi-fin",
+          stageIndex: 1,
+          fromRoundId: "semi",
+          toRoundId: "fin",
+          mode: "top_per_heat",
+          count: 2,
+        },
+      ],
+      heats: [
+        {
+          id: "W1-1",
+          stageIndex: 1,
+          stageName: "Semifinals",
+          stageFormat: "single_elimination",
+          round: 1,
+          column: 1,
+          roundId: "semi",
+          order: 1,
+          bracketLane: "winners",
+          title: "Semifinals · Heat 1",
+          shortLabel: "W1-H1",
+          startMode: "heads_up",
+          targetLaps: 3,
+          timeLimitSec: 120,
+          expectedWinners: 2,
+          state: "waiting",
+          seats: [],
+        },
+        {
+          id: "W1-2",
+          stageIndex: 1,
+          stageName: "Semifinals",
+          stageFormat: "single_elimination",
+          round: 1,
+          column: 1,
+          roundId: "semi",
+          order: 2,
+          bracketLane: "winners",
+          title: "Semifinals · Heat 2",
+          shortLabel: "W1-H2",
+          startMode: "heads_up",
+          targetLaps: 3,
+          timeLimitSec: 120,
+          expectedWinners: 2,
+          state: "waiting",
+          seats: [],
+        },
+      ],
+    });
+    const capRestriction = getRoundAddHeatRestriction(
+      twoHeatSemiRace,
+      twoHeatSemiRace.rounds![0],
+      twoHeatSemiRace.heats!,
+      twoHeatSemiRace.connections!,
+      undefined,
+      []
+    );
+    expect(capRestriction.canAdd).toBe(false);
+    expect(capRestriction.reason).toContain("Finals holds at most 4 pilots");
+
+    // 4. Check A + icon-only Templates & Gears Settings header buttons:
+    //    1-heat Semifinal with 4 seated pilots feeding single_final Finals surfaces dismissible advisory
+    const oneHeatFourPilotRace = makeRaceState({
+      ...twoHeatSemiRace,
+      raceId: "race-one-heat-advisory",
+      heats: [
+        {
+          ...twoHeatSemiRace.heats![0],
+          seats: [1, 2, 3, 4].map((idx) => ({
+            seatIndex: idx,
+            pilotSlotIndex: idx,
+            callsign: `P${idx}`,
+            band: 1,
+            channel: idx,
+            frequencyMhz: 5658,
+            status: "staged" as const,
+            position: 0,
+            lapsCompleted: 0,
+            laps: [],
+          })),
+        },
+      ],
+    });
+    const advUi = createDefaultMobileRaceEditorState();
+    const advRoot = mountHtml(renderMobileRaceEditorHtml(oneHeatFourPilotRace, advUi));
+    expect(advRoot.textContent).toContain("All 4 pilots already fit in one heat");
+    const mreTplBtn = advRoot.querySelector<HTMLButtonElement>("[data-mre-open-templates]")!;
+    const mreSetBtn = advRoot.querySelector<HTMLButtonElement>("[data-mre-open-defaults]")!;
+    expect(mreTplBtn.textContent?.trim()).toBe("");
+    expect(mreTplBtn.querySelector("svg")?.getAttribute("width")).toBe(
+      mreSetBtn.querySelector("svg")?.getAttribute("width")
+    );
+    expect(mreSetBtn.innerHTML).toContain("<circle");
+
+    const dteAdvRoot = mountHtml(
+      renderDesktopRaceTableEditorHtml(oneHeatFourPilotRace, createDefaultDesktopRaceTableState(), "", "")
+    );
+    const dteTplBtn = dteAdvRoot.querySelector<HTMLButtonElement>("[data-dte-open-templates]")!;
+    const dteSetBtn = dteAdvRoot.querySelector<HTMLButtonElement>("[data-dte-open-defaults]")!;
+    expect(dteTplBtn.textContent?.trim()).toBe("");
+    expect(dteTplBtn.querySelector("svg")?.getAttribute("width")).toBe(
+      dteSetBtn.querySelector("svg")?.getAttribute("width")
+    );
+    expect(dteSetBtn.innerHTML).toContain("<circle");
   });
 
   it("renders TimingRulesEditor without session filter counters or override sub-notes and saves global + per-gate overrides", async () => {
