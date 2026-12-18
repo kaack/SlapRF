@@ -63,6 +63,7 @@ func main() {
 			Version:          "dev",
 			DBPath:           strings.TrimSpace(*dbFlag),
 			TeacherDir:       filepath.Join(repoRoot, ".cache", "teacher_models"),
+			FirmwareCacheDir: filepath.Join(repoRoot, ".cache", "firmware"),
 			LogPath:          logPath,
 			LogLevel:         *logLevelFlag,
 			AppLog:           appLogger,
@@ -70,6 +71,7 @@ func main() {
 			EnableMobileBYOK: *mobileBYOK,
 		})
 		pSrv.RegisterAPIRoutes(mux)
+		mux.HandleFunc("/firmware/", pSrv.ServeFirmwareAsset)
 		if mcpSrv := pSrv.MCPServer(); mcpSrv != nil {
 			mux.Handle("/mcp", mcpSrv)
 			mux.Handle("/mcp/", mcpSrv)

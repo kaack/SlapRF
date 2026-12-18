@@ -38,6 +38,7 @@ var precacheExcluded = map[string]bool{
 	"robots.txt":              true,
 	"altstore-source.json":    true,
 	"icons/app-icon-1024.png": true,
+	"firmware/manifest.json":  true,
 }
 
 // buildPrecache hashes every deployable file under outDir (sorted, slash-separated paths) and

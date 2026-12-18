@@ -117,16 +117,21 @@ func main() {
 		if len(keepBytes) == 0 {
 			keepBytes = []byte("# Placeholder so //go:embed all:site in cmd/slaprf-android compiles on a clean checkout before cmd/build-android runs.\n")
 		}
-		runCmd(tc.env(nil), "go", "run", "./cmd/build-web", "-web", "./web", "-out", siteDir, "-skip-wasm", "-skip-docs")
+		runCmd(tc.env(nil), "go", "run", "./cmd/build-web", "-web", "./web", "-out", siteDir, "-skip-wasm", "-skip-docs", "-skip-firmware")
 		_ = os.RemoveAll(filepath.Join(siteDir, "wasm"))
 		_ = os.WriteFile(keepPath, keepBytes, 0o644)
 	}
-	// build-web copies every built firmware image (USB slaprf-xiao-c5.bin and, when present, the
-	// Bluetooth Hub slaprf-xiao-c5-ble.bin) into site/firmware, so both are embedded in the APK.
-	for _, name := range firmware.ImageNames() {
-		if _, err := os.Stat(filepath.Join(siteDir, "firmware", name)); err == nil {
-			log.Printf("[build-android] Embedded firmware image %s", name)
+	// Strip any stale embedded .bin images (keeping firmware/manifest.json); the Go server fetches
+	// requested board .bin images on demand from GitHub Releases CDN and caches them next to slaprf.db.
+	if fwEntries, err := os.ReadDir(filepath.Join(siteDir, "firmware")); err == nil {
+		for _, e := range fwEntries {
+			if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".bin") {
+				_ = os.Remove(filepath.Join(siteDir, "firmware", e.Name()))
+			}
 		}
+	}
+	if _, err := os.Stat(filepath.Join(siteDir, "firmware", firmware.ManifestFilename)); err == nil {
+		log.Printf("[build-android] Embedded firmware/%s (on-demand CDN fetch enabled)", firmware.ManifestFilename)
 	}
 
 	workDir, err := os.MkdirTemp("", "slaprf-android-build-*")

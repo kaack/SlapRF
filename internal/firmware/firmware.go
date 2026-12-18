@@ -1,6 +1,7 @@
 package firmware
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 )
@@ -91,6 +92,10 @@ const (
 	// S3PoEBridgeImageName is the merged ESP32-S3-ETH PoE Ethernet <-> 3.3V UART bridge image
 	// built from firmware/slaprf_s3_poe_bridge and served as web/firmware/<S3PoEBridgeImageName>.
 	S3PoEBridgeImageName = "slaprf-s3-eth-poe-bridge.bin"
+
+	// ManifestFilename is the lightweight JSON catalog (size + SHA-256 per built .bin) embedded
+	// in Portable and Android builds when the 33 MB firmware/*.bin blobs are fetched on demand.
+	ManifestFilename = "manifest.json"
 
 	// SweepHz is the 5.8 GHz sweep rate compiled into the USB/Spoke firmware (SWEEP_HZ in main.c).
 	SweepHz = 100
@@ -216,6 +221,58 @@ func ImageNames() []string {
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 	}
+}
+
+// IsKnownImageName reports whether name is an allowlisted SlapRF firmware binary filename.
+func IsKnownImageName(name string) bool {
+	for _, candidate := range ImageNames() {
+		if name == candidate {
+			return true
+		}
+	}
+	return false
+}
+
+// IsPoEBridgeImageName reports whether name is a standalone PoE Bridge firmware image
+// (which does not carry a 160-byte SLAPRF02 timer config block).
+func IsPoEBridgeImageName(name string) bool {
+	return name == PoEBridgeImageName || name == S3PoEBridgeImageName
+}
+
+// ManifestEntry records build-time metadata for a single compiled firmware .bin asset.
+type ManifestEntry struct {
+	Filename  string `json:"filename"`
+	SizeBytes int    `json:"sizeBytes"`
+	SHA256    string `json:"sha256"`
+}
+
+// Manifest lists build-time hashes and byte sizes for compiled firmware images so Portable
+// and Android builds can answer HEAD probes offline and verify on-demand CDN downloads.
+type Manifest struct {
+	Images map[string]ManifestEntry `json:"images"`
+}
+
+// ValidateBinaryImage verifies that raw bytes represent a plausible ESP firmware image for filename.
+func ValidateBinaryImage(filename string, raw []byte) error {
+	if !IsKnownImageName(filename) {
+		return fmt.Errorf("unknown firmware image %q", filename)
+	}
+	if len(raw) < 4096 {
+		return fmt.Errorf("firmware image %q is too small (%d bytes)", filename, len(raw))
+	}
+	hasMagic := raw[0] == 0xE9 ||
+		(len(raw) > 0x1000 && raw[0x1000] == 0xE9) ||
+		(len(raw) > 0x2000 && raw[0x2000] == 0xE9)
+	if !hasMagic {
+		return fmt.Errorf("firmware image %q is missing Espressif 0xE9 image header", filename)
+	}
+	if !IsPoEBridgeImageName(filename) {
+		off := bytes.Index(raw, []byte(ConfigMagic))
+		if off < 0 || off+configLen > len(raw) {
+			return fmt.Errorf("firmware image %q is missing SLAPRF02 config block", filename)
+		}
+	}
+	return nil
 }
 
 // OptionalImageNames lists optional compiled `.bin` files copied when present in `web/firmware/`

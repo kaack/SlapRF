@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 func main() {
@@ -36,7 +37,7 @@ func main() {
 			keepBytes = []byte("# Placeholder so //go:embed all:site in cmd/slaprf compiles on a clean checkout before cmd/build-portable runs.\n")
 		}
 
-		webArgs := []string{"run", "./cmd/build-web", "-web", "./web", "-out", siteDir, "-skip-docs"}
+		webArgs := []string{"run", "./cmd/build-web", "-web", "./web", "-out", siteDir, "-skip-docs", "-skip-firmware"}
 		if *skipWasm {
 			webArgs = append(webArgs, "-skip-wasm")
 		}
@@ -54,6 +55,14 @@ func main() {
 	}
 	// /docs/ is served online at https://slaprf.app/docs/ — never embed it in the Portable binary.
 	_ = os.RemoveAll(filepath.Join(siteDir, "docs"))
+	// Firmware .bin images are fetched on demand from GitHub Releases CDN and cached on disk; keep only manifest.json.
+	if fwEntries, err := os.ReadDir(filepath.Join(siteDir, "firmware")); err == nil {
+		for _, e := range fwEntries {
+			if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".bin") {
+				_ = os.Remove(filepath.Join(siteDir, "firmware", e.Name()))
+			}
+		}
+	}
 
 	if dir := filepath.Dir(*outBin); dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

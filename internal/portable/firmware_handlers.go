@@ -3,11 +3,7 @@ package portable
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,30 +16,10 @@ type firmwareImageCatalogEntry struct {
 	Target    string `json:"target"`          // "timer" | "p4_poe_bridge" | "s3_eth_poe_bridge"
 	Board     string `json:"board,omitempty"` // TimerBoard when Target == "timer"
 	BoardName string `json:"boardName"`
-	HubLink   string `json:"hubLink,omitempty"` // "usb" | "ble" | "wifi"
+	HubLink   string `json:"hubLink,omitempty"` // "usb" | "ble" | "wifi" | "network"
 	Available bool   `json:"available"`
+	Cached    bool   `json:"cached"`
 	SizeBytes int    `json:"sizeBytes,omitempty"`
-}
-
-func (s *Server) loadStagedFirmwareBytes(filename string) ([]byte, error) {
-	filename = strings.TrimSpace(filename)
-	if filename == "" || strings.Contains(filename, "/") || strings.Contains(filename, "\\") || strings.Contains(filename, "..") {
-		return nil, fmt.Errorf("invalid firmware image filename %q", filename)
-	}
-	if s.cfg.StaticFS != nil {
-		if b, err := fs.ReadFile(s.cfg.StaticFS, "firmware/"+filename); err == nil && len(b) > 0 {
-			return b, nil
-		}
-	}
-	for _, candidate := range []string{
-		filepath.Join("web", "firmware", filename),
-		filepath.Join("_site", "firmware", filename),
-	} {
-		if b, err := os.ReadFile(candidate); err == nil && len(b) > 0 {
-			return b, nil
-		}
-	}
-	return nil, fmt.Errorf("firmware image %q is not staged on this server", filename)
 }
 
 func (s *Server) writeUIRPCOutcome(w http.ResponseWriter, res any, err error) {
@@ -87,15 +63,16 @@ func (s *Server) handleFirmwareImages(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, link := range links {
 			fn := firmware.ImageNameForBoard(b, firmware.RoleHubTimer, link)
-			raw, _ := s.loadStagedFirmwareBytes(fn)
+			avail, cached, sizeBytes := s.inspectFirmwareImageStatus(fn)
 			entries = append(entries, firmwareImageCatalogEntry{
 				Filename:  fn,
 				Target:    "timer",
 				Board:     string(b),
 				BoardName: firmware.BoardDisplayName(b),
 				HubLink:   string(link),
-				Available: len(raw) > 0,
-				SizeBytes: len(raw),
+				Available: avail,
+				Cached:    cached,
+				SizeBytes: sizeBytes,
 			})
 		}
 	}
@@ -107,13 +84,14 @@ func (s *Server) handleFirmwareImages(w http.ResponseWriter, r *http.Request) {
 		{firmware.PoEBridgeImageName, "p4_poe_bridge", "Waveshare ESP32-P4-ETH PoE Bridge"},
 		{firmware.S3PoEBridgeImageName, "s3_eth_poe_bridge", "Waveshare ESP32-S3-ETH PoE Bridge"},
 	} {
-		raw, _ := s.loadStagedFirmwareBytes(br.fn)
+		avail, cached, sizeBytes := s.inspectFirmwareImageStatus(br.fn)
 		entries = append(entries, firmwareImageCatalogEntry{
 			Filename:  br.fn,
 			Target:    br.target,
 			BoardName: br.name,
-			Available: len(raw) > 0,
-			SizeBytes: len(raw),
+			Available: avail,
+			Cached:    cached,
+			SizeBytes: sizeBytes,
 		})
 	}
 	writeJSONNoStore(w, http.StatusOK, map[string]any{

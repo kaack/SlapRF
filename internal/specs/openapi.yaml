@@ -9525,7 +9525,7 @@ paths:
   /v1/firmware/images:
     get:
       tags: [Firmware Flasher]
-      summary: List supported ESP32-C5 timer boards, PoE Ethernet bridges, and staged `.bin` firmware images
+      summary: List supported ESP32-C5 timer boards, PoE Ethernet bridges, and available/cached `.bin` firmware images
       operationId: listFirmwareImages
       responses:
         "200":

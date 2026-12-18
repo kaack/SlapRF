@@ -112,9 +112,12 @@ type Config struct {
 	DisableUSB          bool                   // When true (e.g. native iOS/iPadOS host), reports nativeUsb=false and omits direct USB serial links
 	DisableAuth         bool                   // When true (-no-auth), clears persisted Basic Auth on startup
 	DisableHostAIProbes bool                   // When true (e.g. hermetic E2E tests), skips probing host AI CLIs and user MCP config files
-	NativeAIProvider    NativeAIProvider       // Optional in-process on-device AI engine (e.g. parked Apple FoundationModels via SLAPRF_ENABLE_APPLE_FM=1)
-	EnableMobileBYOK    bool                   // Forces mobile Bring-Your-Own-API-Key (Gemini / Claude / OpenAI) mode (auto-enabled on GOOS=ios|android)
-	RemoteAIEndpoints   RemoteAIEndpoints      // Optional upstream API base URL overrides for hermetic BYOK unit tests
+	NativeAIProvider      NativeAIProvider       // Optional in-process on-device AI engine (e.g. parked Apple FoundationModels via SLAPRF_ENABLE_APPLE_FM=1)
+	EnableMobileBYOK      bool                   // Forces mobile Bring-Your-Own-API-Key (Gemini / Claude / OpenAI) mode (auto-enabled on GOOS=ios|android)
+	RemoteAIEndpoints     RemoteAIEndpoints      // Optional upstream API base URL overrides for hermetic BYOK unit tests
+	FirmwareCacheDir      string                 // Optional directory for on-demand cached firmware/*.bin images (defaults to <dir(DBPath)>/firmware)
+	FirmwareBaseURLs      []string               // Optional ordered upstream base URLs for hermetic firmware download tests
+	DisableRemoteFirmware bool                   // When true, disables on-demand CDN fallback for missing firmware/*.bin files
 }
 
 // Server owns the complete native Go timing engines (`realEngine` + `simEngine`), `TrackSimulator`,
@@ -131,6 +134,7 @@ type Server struct {
 	realTraceStore tracestore.Store
 	simTraceStore  tracestore.Store
 	persistWorker  *storage.PersistenceWorker
+	fwCache        *firmwareCacheState
 
 	simEngine  *tracker.Engine
 	realEngine *tracker.Engine
@@ -282,22 +286,23 @@ func NewServer(cfg Config) *Server {
 	simHubRx.SetLogger(appLogger)
 
 	s := &Server{
-		cfg:        cfg,
-		appLog:     appLogger,
-		ownsAppLog: ownsAppLog,
-		httpClient: hc,
-		hostname:   hostName,
+		cfg:            cfg,
+		appLog:         appLogger,
+		ownsAppLog:     ownsAppLog,
+		httpClient:     hc,
+		hostname:       hostName,
 		tempDBPath:     tempDB,
 		store:          store,
 		realTraceStore: realTraces,
 		simTraceStore:  simTraces,
+		fwCache:        newFirmwareCacheState(cfg, dbPath, tempDB, hc),
 		simEngine:      simEngine,
-		realEngine: realEngine,
-		sim:        sim,
-		realHubRx:  realHubRx,
-		simHubRx:   simHubRx,
-		simHubSubs: make(map[int]func([]byte)),
-		stopCh:     make(chan struct{}),
+		realEngine:     realEngine,
+		sim:            sim,
+		realHubRx:      realHubRx,
+		simHubRx:       simHubRx,
+		simHubSubs:     make(map[int]func([]byte)),
+		stopCh:         make(chan struct{}),
 	}
 	var initialSimHubUSB bool
 	if store != nil {
@@ -1073,6 +1078,9 @@ func (s *Server) Close() {
 	if s.tempDBPath != "" {
 		_ = os.Remove(s.tempDBPath)
 	}
+	if s.fwCache != nil {
+		s.fwCache.close()
+	}
 	if s.ownsAppLog {
 		_ = s.appLog.Close()
 	}
@@ -1218,6 +1226,12 @@ func (s *Server) RegisterAPIRoutes(mux *http.ServeMux) {
 	}
 }
 
+// ServeFirmwareAsset serves `GET /firmware/<filename>` and `HEAD /firmware/<filename>` using
+// local staging/cache first and on-demand GitHub Releases CDN fetch + disk caching when needed.
+func (s *Server) ServeFirmwareAsset(w http.ResponseWriter, r *http.Request) {
+	s.handleStaticFirmwareAsset(w, r)
+}
+
 // Handler returns a complete http.Handler with CORS/Private-Network-Access support, `/v1/*`, `/mcp`, and embedded SPA.
 func (s *Server) Handler() http.Handler {
 	apiMux := http.NewServeMux()
@@ -1227,6 +1241,7 @@ func (s *Server) Handler() http.Handler {
 		apiMux.Handle("/mcp", mcpHandler)
 		apiMux.Handle("/mcp/", mcpHandler)
 	}
+	apiMux.HandleFunc("/firmware/", s.handleStaticFirmwareAsset)
 
 	if s.cfg.StaticFS == nil {
 		return s.withCORSAndPNA(apiMux)
@@ -1234,6 +1249,7 @@ func (s *Server) Handler() http.Handler {
 
 	staticMux := http.NewServeMux()
 	fileServer := http.FileServer(http.FS(s.cfg.StaticFS))
+	staticMux.HandleFunc("/firmware/", s.handleStaticFirmwareAsset)
 	staticMux.HandleFunc("/sw.js", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

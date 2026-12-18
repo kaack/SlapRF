@@ -2,6 +2,7 @@ import { closeCustomSelect, installCustomSelectsInRoot } from "../core/custom_se
 import {
   BLE_IMAGE_MISSING_MESSAGE,
   buildOrPatchFirmwareBin,
+  fetchPoeBridgeFirmwareBin,
   FIRMWARE_BLE_IMAGE_NAME,
   FIRMWARE_IMAGE_NAME,
   FIRMWARE_POE_BRIDGE_IMAGE_NAME,
@@ -1809,5 +1810,40 @@ describe("Flasher Hub connection: USB cable vs Bluetooth hub image", () => {
     const snap = parseStatusSnapshot(stream);
     expect(snap?.fp).toBe("E589C491");
     expect(snap?.freqs).toEqual([5658, 5732]);
+  });
+
+  it("surfaces 502 on-demand download errors on real hardware while allowing offline fallback in Simulation mode", async () => {
+    const originalFetch = window.fetch;
+    const prevBound = boundSimStore();
+    window.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: "Could not download firmware image slaprf-xiao-c5.bin. Connect to the internet once to cache it.",
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      )) as FetchFn;
+    try {
+      const realStore = makeStore({ simulatorRunning: false, timers: [] });
+      bindSimSerialStore(realStore);
+      await expect(
+        buildOrPatchFirmwareBin({ role: "hub", timerLabel: "H1", hubLink: "usb", board: "xiao_c5" })
+      ).rejects.toThrow("Could not download firmware image slaprf-xiao-c5.bin");
+      await expect(fetchPoeBridgeFirmwareBin("esp32p4")).rejects.toThrow(
+        "Could not download firmware image slaprf-xiao-c5.bin"
+      );
+
+      const simStore = makeStore({ simulatorRunning: true, timers: [] });
+      bindSimSerialStore(simStore);
+      const simBuilt = await buildOrPatchFirmwareBin({
+        role: "hub",
+        timerLabel: "H1",
+        hubLink: "usb",
+        board: "xiao_c5",
+      });
+      expect(parseSlaprfConfigBlock(simBuilt.bytes)?.timerLabel).toBe("H1");
+    } finally {
+      window.fetch = originalFetch;
+      if (prevBound) bindSimSerialStore(prevBound);
+    }
   });
 });

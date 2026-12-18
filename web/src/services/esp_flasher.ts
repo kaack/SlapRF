@@ -1,10 +1,9 @@
 /**
- * Espressif ESP32-C5 firmware image helpers, config readback, and the simulation-mode flasher:
- *   - Real hardware flashing and erasing use Espressif's esptool-js over WebSerial
- *     (see `esptool_flasher.ts`), so they behave the same on every OS.
+ * Espressif ESP32-C5 / ESP32-P4 / ESP32-S3 firmware image helpers, config readback, and simulation-mode flasher:
+ *   - Real hardware flashing and erasing use Espressif's esptool-js (`esptool_flasher.ts`) over native
+ *     W3C WebSerial (`navigator.serial`) or the Go/Android USB serial bridge (`BackendRawWebSerialPort`).
  *   - Simulation mode (`isSimulatedUsbMode()`): speaks the SLIP-framed Espressif ROM bootloader
  *     protocol directly to `SimulatedSerialPort` so `#/flasher` works identically in Demo & Sim modes.
- *   - There is no server flasher. Browsers without WebSerial (Firefox, Safari) cannot flash.
  */
 import { capabilitiesSnapshot } from "./capabilities";
 import { isSimulatedUsbMode } from "./sim_serial_port";
@@ -544,6 +543,7 @@ export async function fetchPoeBridgeFirmwareBin(
   chip: PoeBridgeChip = "esp32p4"
 ): Promise<{ bytes: Uint8Array; filename: string }> {
   const filename = poeBridgeImageNameForChip(chip);
+  let upstreamErr: string | null = null;
   try {
     const res = await fetch(poeBridgeImageUrlForChip(chip), { cache: "no-cache" });
     if (res.ok) {
@@ -554,9 +554,15 @@ export async function fetchPoeBridgeFirmwareBin(
           return { bytes: fetched, filename };
         }
       }
+    } else if (res.status === 502 || res.status === 503) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (payload?.error) upstreamErr = payload.error;
     }
   } catch {
     // handled below
+  }
+  if (upstreamErr) {
+    throw new Error(upstreamErr);
   }
   throw new Error(chip === "esp32s3" ? S3_POE_BRIDGE_IMAGE_MISSING_MESSAGE : POE_BRIDGE_IMAGE_MISSING_MESSAGE);
 }
@@ -727,16 +733,21 @@ export async function buildOrPatchFirmwareBin(opts: {
   });
 
   let img: Uint8Array | null = null;
+  let upstreamErr: string | null = null;
   try {
     const res = await fetch(firmwareImageUrlFor(opts.role, opts.hubLink, board), { cache: "no-cache" });
     if (res.ok) {
       const fetched = new Uint8Array(await res.arrayBuffer());
       if (findConfigBlock(fetched) >= 0) img = fetched;
+    } else if ((res.status === 502 || res.status === 503) && !isSimulatedUsbMode()) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (payload?.error) upstreamErr = payload.error;
     }
   } catch {
     // Offline or not built; fall back below when allowed.
   }
   if (!img) {
+    if (upstreamErr) throw new Error(upstreamErr);
     if (ble && board === "xiao_c5") throw new Error(BLE_IMAGE_MISSING_MESSAGE);
     if (wifi && board === "xiao_c5") throw new Error(WIFI_IMAGE_MISSING_MESSAGE);
     if (wifi) {
@@ -750,6 +761,12 @@ export async function buildOrPatchFirmwareBin(opts: {
     if (ble) {
       const wantName = firmwareImageNameFor("hub", "ble", board);
       throw new Error(`The ${spec.name} Bluetooth hub firmware image (${wantName}) is not available in this build.`);
+    }
+    if (capabilitiesSnapshot().portable && !isSimulatedUsbMode()) {
+      const wantName = firmwareImageNameFor(opts.role, opts.hubLink, board);
+      throw new Error(
+        `Could not download firmware image ${wantName}. Connect to the internet once to download and cache it locally, then try again.`
+      );
     }
     img = syntheticBase();
   }

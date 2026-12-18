@@ -1935,6 +1935,11 @@ export class TimerFlasher extends Component {
                   this.antennaMode = targetAnt;
                   storeAntennaMode(targetAnt);
                 }
+                onProgress({
+                  stage: "bootloader",
+                  percent: 13,
+                  detail: `Preparing ${detected.boardName} firmware image…`,
+                });
                 const { bytes } = await this.api.fetchFirmwareImage(
                   this.role,
                   cleanLabel,
@@ -1988,6 +1993,11 @@ export class TimerFlasher extends Component {
                         ? "ble"
                         : "usb";
                 resolvedLink = targetLink;
+                onProgress({
+                  stage: "bootloader",
+                  percent: 13,
+                  detail: `Preparing ${detected.boardName} firmware image…`,
+                });
                 const { bytes } = await this.api.fetchFirmwareImage(
                   this.role,
                   cleanLabel,
@@ -2256,6 +2266,11 @@ export class TimerFlasher extends Component {
                   this.antennaMode = targetAnt;
                   storeAntennaMode(targetAnt);
                 }
+                onProgress({
+                  stage: "bootloader",
+                  percent: 13,
+                  detail: `Preparing ${detected.boardName} firmware image…`,
+                });
                 const { bytes } = await this.api.fetchFirmwareImage(
                   this.role,
                   cleanLabel,
@@ -2295,6 +2310,11 @@ export class TimerFlasher extends Component {
                   );
                 }
                 resolvedLink = this.effectiveHubLink;
+                onProgress({
+                  stage: "bootloader",
+                  percent: 13,
+                  detail: `Preparing ${detected.boardName} firmware image…`,
+                });
                 const { bytes } = await this.api.fetchFirmwareImage(
                   this.role,
                   cleanLabel,

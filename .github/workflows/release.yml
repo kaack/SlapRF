@@ -156,9 +156,9 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Build static web site (without online /docs or pure-browser WASM)
+      - name: Build static web site (without online /docs, pure-browser WASM, or firmware .bin blobs)
         run: |
-          go run ./cmd/build-web -web ./web -out ./_site -skip-docs -skip-wasm
+          go run ./cmd/build-web -web ./web -out ./_site -skip-docs -skip-wasm -skip-firmware
 
       - name: Upload built web bundle
         uses: actions/upload-artifact@v4
@@ -540,6 +540,12 @@ jobs:
           name: firmware-poe-bridge
           path: web/firmware
 
+      - name: Download compiled ESP32-S3-ETH PoE Bridge firmware image
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-s3-poe-bridge
+          path: web/firmware
+
       - name: Download SlapRF Portable binaries
         uses: actions/download-artifact@v4
         with:
@@ -607,6 +613,7 @@ jobs:
             web/firmware/slaprf-waveshare-p4-nano-wifi6-db-ble.bin
             web/firmware/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin
             web/firmware/slaprf-p4-poe-bridge.bin
+            web/firmware/slaprf-s3-eth-poe-bridge.bin
             cases/*/slaprf-case-*.3mf
             dist/slaprf-*
           fail_on_unmatched_files: true
