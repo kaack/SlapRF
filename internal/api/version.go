@@ -20,9 +20,24 @@ type VersionInfo struct {
 }
 
 var (
-	versionOnce sync.Once
-	cachedVer   VersionInfo
+	versionOnce    sync.Once
+	versionMu      sync.RWMutex
+	overrideRelTag string
+	cachedVer      VersionInfo
 )
+
+// SetReleaseTag sets the canonical release tag (e.g. "v0.2.0") stamped by the native host build.
+func SetReleaseTag(tag string) {
+	clean := strings.TrimSpace(tag)
+	clean = strings.TrimSuffix(clean, "+dirty")
+	clean = strings.TrimSuffix(clean, "-dirty")
+	if clean == "" || clean == "dev" || clean == "(devel)" {
+		return
+	}
+	versionMu.Lock()
+	overrideRelTag = clean
+	versionMu.Unlock()
+}
 
 // GetVersionInfo returns the embedded or VCS-stamped backend version metadata.
 func GetVersionInfo() VersionInfo {
@@ -35,8 +50,9 @@ func GetVersionInfo() VersionInfo {
 		_ = json.Unmarshal(embeddedVersionJSON, &cachedVer)
 
 		if info, ok := debug.ReadBuildInfo(); ok {
-			if info.Main.Version != "" && info.Main.Version != "(devel)" && !strings.HasPrefix(info.Main.Version, "v0.0.0-") {
-				cachedVer.ReleaseTag = info.Main.Version
+			v := strings.TrimSuffix(strings.TrimSuffix(info.Main.Version, "+dirty"), "-dirty")
+			if v != "" && v != "(devel)" && !strings.HasPrefix(v, "v0.0.0-") {
+				cachedVer.ReleaseTag = v
 			}
 			for _, s := range info.Settings {
 				if s.Key == "vcs.revision" && len(s.Value) >= 7 {
@@ -45,7 +61,13 @@ func GetVersionInfo() VersionInfo {
 			}
 		}
 	})
-	return cachedVer
+	ver := cachedVer
+	versionMu.RLock()
+	if overrideRelTag != "" {
+		ver.ReleaseTag = overrideRelTag
+	}
+	versionMu.RUnlock()
+	return ver
 }
 
 func (s *Server) handleGetVersion(w http.ResponseWriter, r *http.Request) {

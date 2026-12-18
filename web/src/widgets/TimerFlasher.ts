@@ -2040,12 +2040,10 @@ export class TimerFlasher extends Component {
         }
       }
 
-      const fpNote = written?.fingerprintKept
-        ? `kept its fingerprint ${written.fingerprint}`
-        : `got new fingerprint ${written?.fingerprint ?? ""}`;
       const verified = written?.verified;
+      const versionTag = verified?.firmwareVersion ? ` (${verified.firmwareVersion})` : "";
       const verifyNote = verified
-        ? ` Read back OK: ${verified.timerLabel || cleanLabel} · ${verified.role === "hub" ? "Hub" : "Spoke"} · ${verified.firmwareVersion}.`
+        ? ""
         : " The board did not answer the readback yet.";
       const ssidSuffix = (written?.fingerprint || "").slice(-4).toUpperCase();
       const wifiSsid =
@@ -2060,7 +2058,7 @@ export class TimerFlasher extends Component {
               ? ` Join Wi-Fi network "${wifiSsid}", then connect in SlapRF (Wi-Fi).`
               : "";
       const autoPrefix = autoDetectedLabel ? `Auto-detected ${autoDetectedLabel} · ` : "";
-      this.lastSuccessMsg = `${autoPrefix}${label} flashed (${fpNote}).${verifyNote}${readyNote}`;
+      this.lastSuccessMsg = `${autoPrefix}${label} flashed${versionTag}.${verifyNote}${readyNote}`;
 
       return {
         ok: true,
@@ -2468,16 +2466,12 @@ export class TimerFlasher extends Component {
         }
       }
 
-      const fpNote = written?.fingerprintKept
-        ? `kept its fingerprint ${written.fingerprint}`
-        : `got new fingerprint ${written?.fingerprint ?? ""}`;
       const verified = useEsptool ? (written as { verified?: TimerReadout | null } | null)?.verified : undefined;
+      const versionTag = verified?.firmwareVersion ? ` (${verified.firmwareVersion})` : "";
       const verifyNote =
-        verified === undefined
+        verified === undefined || verified
           ? ""
-          : verified
-            ? ` Read back OK: ${verified.timerLabel || cleanLabel} · ${verified.role === "hub" ? "Hub" : "Spoke"} · ${verified.firmwareVersion}.`
-            : " The board did not answer the readback; unplug and replug it, then use Reader to check.";
+          : " The board did not answer the readback; unplug and replug it, then use Reader to check.";
       const ssidSuffix = (written?.fingerprint || "").slice(-4).toUpperCase();
       const wifiSsid =
         this.wifiSsid.trim() ||
@@ -2492,7 +2486,7 @@ export class TimerFlasher extends Component {
               ? ` Join Wi-Fi network "${wifiSsid}", then connect in SlapRF (Wi-Fi).`
               : "";
       const autoPrefix = autoDetectedLabel ? `Auto-detected ${autoDetectedLabel} · ` : "";
-      this.lastSuccessMsg = `${autoPrefix}${label} flashed (${fpNote}).${verifyNote}${readyNote}`;
+      this.lastSuccessMsg = `${autoPrefix}${label} flashed${versionTag}.${verifyNote}${readyNote}`;
     } catch (err) {
       if (isUnknownEspBoardError(err)) {
         this.errorMsg = null;
@@ -2950,7 +2944,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialRoleHub()}
             </div>
             <p class="flasher-pictorial-desc">
-              Start / Finish gate timer connected over USB-C, Bluetooth, Wi-Fi, or Ethernet. Collects every Spoke's passes over ESP-NOW.
+              Start / Finish gate timer connected over USB-C, Bluetooth, Wi-Fi, or Ethernet. Collects every Spoke's passes wirelessly.
             </p>
           </button>
 
@@ -2972,7 +2966,7 @@ export class TimerFlasher extends Component {
               ${this.renderPictorialRoleSpoke()}
             </div>
             <p class="flasher-pictorial-desc">
-              Placed around the track to time split gates. Sends its passes wirelessly to Hub H1 over ESP-NOW.
+              Placed around the track to time split gates. Sends its passes wirelessly to Hub H1.
             </p>
           </button>
         </div>

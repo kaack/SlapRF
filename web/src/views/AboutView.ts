@@ -21,9 +21,17 @@ const BUILD_INFO: AboutBuildInfo =
     ? __SLAPRF_ABOUT_INFO__
     : {};
 
-const fallbackTag = BUILD_INFO.releaseTag || "(devel)";
-const fallbackCommit = (BUILD_INFO.commitHash || "unknown").substring(0, 7);
-let cachedBackendVersion = `${fallbackTag}-${fallbackCommit}`;
+function formatCanonicalVersion(releaseTag?: string, commitHash?: string): string {
+  const cleanTag = (releaseTag || "").trim().replace(/(?:\+dirty|-dirty)$/, "");
+  if (/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/.test(cleanTag) && !cleanTag.startsWith("v0.0.0-")) {
+    return cleanTag.startsWith("v") ? cleanTag : `v${cleanTag}`;
+  }
+  const base = cleanTag || "(devel)";
+  const shortSha = (commitHash || "").trim().substring(0, 7);
+  return shortSha && shortSha !== "unknown" ? `${base}-${shortSha}` : base;
+}
+
+let cachedBackendVersion = formatCanonicalVersion(BUILD_INFO.releaseTag, BUILD_INFO.commitHash);
 let backendVersionRequested = false;
 
 export function preloadAboutVersion(api: ApiClient): void {
@@ -32,8 +40,8 @@ export function preloadAboutVersion(api: ApiClient): void {
   void api
     .getVersionInfo()
     .then((info) => {
-      if (info && info.release_tag && info.commit_hash) {
-        cachedBackendVersion = `${info.release_tag}-${info.commit_hash.substring(0, 7)}`;
+      if (info && (info.release_tag || info.commit_hash)) {
+        cachedBackendVersion = formatCanonicalVersion(info.release_tag, info.commit_hash);
       }
     })
     .catch(() => undefined);
@@ -125,8 +133,8 @@ export class AboutView extends Component {
   private async loadBackendVersion(): Promise<void> {
     try {
       const info = await this.api.getVersionInfo();
-      if (info && info.release_tag && info.commit_hash) {
-        const nextVer = `${info.release_tag}-${info.commit_hash.substring(0, 7)}`;
+      if (info && (info.release_tag || info.commit_hash)) {
+        const nextVer = formatCanonicalVersion(info.release_tag, info.commit_hash);
         cachedBackendVersion = nextVer;
         if (nextVer !== this.backendVersion) {
           this.backendVersion = nextVer;
@@ -139,7 +147,10 @@ export class AboutView extends Component {
   }
 
   private render(): void {
-    const frontendVersion = BUILD_INFO.frontendVersion || "0.1.0";
+    const frontendVersion = formatCanonicalVersion(
+      BUILD_INFO.releaseTag || BUILD_INFO.frontendVersion,
+      BUILD_INFO.commitHash
+    );
     const licenseSummary = BUILD_INFO.licenseSummary || DEFAULT_LICENSE_SUMMARY;
 
     const modalTitle =
@@ -163,7 +174,6 @@ export class AboutView extends Component {
               <div class="option-row">
                 <div>
                   <div class="option-title">Frontend version</div>
-                  <div class="option-sub">Web SPA client bundle running in this browser.</div>
                 </div>
                 <div class="option-actions">
                   <span class="badge mono">${esc(frontendVersion)}</span>
@@ -174,7 +184,6 @@ export class AboutView extends Component {
               <div class="option-row">
                 <div>
                   <div class="option-title">Engine version</div>
-                  <div class="option-sub">In-browser WebAssembly timing engine (slaprf.wasm) build revision.</div>
                 </div>
                 <div class="option-actions">
                   <span class="badge mono">${esc(this.backendVersion)}</span>

@@ -509,6 +509,7 @@ export class AppShell extends Component {
           cur.hasAttribute("data-rc-viewport") ||
           cur.hasAttribute("data-gc-interactive") ||
           cur.hasAttribute("data-mre-carousel") ||
+          cur.classList.contains("custom-select-popover") ||
           cur.classList.contains("debug-canvas") ||
           cur.classList.contains("debug-canvas-wrap") ||
           cur.classList.contains("scope-canvas") ||

@@ -72,8 +72,13 @@ func buildAboutInfoJSON(webRootAbs string) string {
 		return strings.ReplaceAll(string(b), "\r\n", "\n")
 	}
 
+	frontendVer := ver.ReleaseTag
+	if frontendVer == "" || frontendVer == "(devel)" {
+		frontendVer = "dev"
+	}
+
 	payload := aboutBuildPayload{
-		FrontendVersion:   "0.1.0",
+		FrontendVersion:   frontendVer,
 		ReleaseTag:        ver.ReleaseTag,
 		CommitHash:        ver.CommitHash,
 		BranchName:        ver.BranchName,

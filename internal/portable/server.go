@@ -184,6 +184,8 @@ type Server struct {
 func NewServer(cfg Config) *Server {
 	if cfg.Version == "" {
 		cfg.Version = "dev"
+	} else {
+		api.SetReleaseTag(cfg.Version)
 	}
 	if cfg.MultiGPBaseURL == "" {
 		cfg.MultiGPBaseURL = DefaultMultiGPBaseURL
