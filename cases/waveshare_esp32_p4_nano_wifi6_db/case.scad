@@ -33,9 +33,8 @@ pcb_wid = 52.25;            // caliper-measured PCB width: 52.25 mm (+0.25 mm wi
 pcb_len = 50.05;            // caliper-measured PCB length: 50.05 mm
 pcb_thick = 1.64;           // caliper-measured PCB thickness: 1.64 mm
 pcb_ox = (pcb_wid - 52.00) / 2; // +0.125 mm symmetric offset from nominal 52.00 mm drawing origin
-pcb_clr = 0.58;             // +0.58 mm/side wide upper entry bay above cradle (53.41 mm CAD -> ~53.08 mm printed)
-pcb_clr_y = 0.80;           // +0.80 mm/end wide upper entry bay above cradle (51.65 mm CAD -> ~51.25 mm printed)
-pcb_seat_back = 0.30;       // centers seated PCB inside lower Y cradle pocket (y = 2.65 .. 53.55 mm -> ~50.50 mm printed)
+pcb_clr = 0.30;             // +0.30 mm/side CAD (52.85 mm CAD -> ~52.52 mm printed = +0.135 mm/side snug cradle fit!)
+pcb_clr_y = 0.25;           // +0.25 mm/end CAD (50.55 mm CAD -> ~50.40 mm printed = +0.35 mm snug Y fit, clears 50.08 mm tilt-in!)
 under_h = 2.60;             // clears 2.00 mm tallest underside chip by 0.60 mm (and 1.00 mm microSD shell by 1.60 mm)
 
 // Front (-Y) connectors: 100 Mbps RJ45 Ethernet + Vertical USB-A Host
@@ -135,10 +134,10 @@ bay_x0 = wall + side_slot_w + div_w;            // inner face of left divider wa
 pcb_x0 = bay_x0 + pcb_clr;                      // left edge of PCB
 pcb_x1 = pcb_x0 + pcb_wid;                      // right edge of PCB
 
-pcb_y0 = wall_f + pcb_clr_y + pcb_seat_back;    // 3.55 mm seated front edge of PCB (preloaded rearward against stops)
-pcb_y1 = pcb_y0 + pcb_len;                      // 53.60 mm seated rear edge of PCB (0.25 mm off cavity_y1)
-cavity_y1 = wall_f + pcb_len + 2*pcb_clr_y;     // 53.85 mm inner face of rear wall (outer box length 100% unchanged!)
-out_l = cavity_y1 + wall_r;                     // 56.50 mm ("fpc") / 57.55 mm ("sma") total outer length
+pcb_y0 = wall_f + pcb_clr_y;                    // 2.45 mm seated front edge of PCB
+pcb_y1 = pcb_y0 + pcb_len;                      // 52.50 mm seated rear edge of PCB
+cavity_y1 = pcb_y1 + pcb_clr_y;                 // 52.75 mm inner face of rear wall (50.55 mm CAD -> ~50.40 mm printed!)
+out_l = cavity_y1 + wall_r;                     // 55.40 mm ("fpc") / 56.45 mm ("sma") total outer length
 
 pcb_z = floor_h + under_h;                      // 3.80 mm PCB bottom Z
 pcb_top = pcb_z + pcb_thick;                    // 5.44 mm PCB top Z
@@ -147,8 +146,10 @@ rb = pcb_top + comp_h;                          // 20.79 mm lid underside Z
 total_h = rb + lid_h;                           // 22.39 mm total outer height
 sma_cz = 14.25;                                 // centered between BOOT/RESET tabs (8.34) & lid seam (20.79)!
 
-fpc_y0 = wall_f + 0.65;                         // 2.85 mm (full-length hollow double wall on both "fpc" & "sma")
-fpc_y1 = cavity_y1 - 0.65;                      // 53.20 mm (50.35 mm pocket holds 47 mm FPC antenna with 1.68 mm/end margin)
+fpc_y0 = wall_f;                                // 2.20 mm full-length hollow double-wall channel
+fpc_y1 = cavity_y1;                             // 52.75 mm (50.55 mm open pocket fits 47.00 mm FPC antenna easily!)
+cradle_rail_y0 = wall_f + 0.65;                 // 2.85 mm (0.65 mm front gap lets front snap end flex smoothly!)
+cradle_rail_top = pcb_top + 1.35;               // 6.79 mm clean flat-topped cradle wall (just like XIAO & Pico!)
 
 front_cut = wall_f - lid_over;                  // 1.30 mm
 lid_y0 = front_cut + front_gap;                 // 1.40 mm
@@ -174,12 +175,10 @@ module slot2d(w, h) { hull() for (s = [-1, 1]) translate([s*(w-h)/2, 0]) circle(
 module rrect2d(w, h, r) { offset(r=r) square([w-2*r, h-2*r], center=true); }
 module hex_flat_top(af) { circle(r = af / sqrt(3), $fn = 6); }
 
-// Continuous hollow double-wall snap-cradle Y zones (NO fragile cut-out vertical clip tabs and NO front ramps!):
-//  - Front bare-corner snap-cradle wedges: y = pcb_y0 + 0.75 .. pcb_y0 + 5.35 (4.60 mm long over bare front corners)
-//  - Middle continuous rigid bottom shelf & tall FPC shield wall: y = pcb_y0 + 5.75 .. pcb_y0 + 44.85
-//  - Rear bare-corner snap-cradle wedges: y = pcb_y0 + 45.25 .. pcb_y0 + 49.25 (4.00 mm long over bare rear corners)
-snap_f_y = [pcb_y0 + 0.75, pcb_y0 + 5.35];
-snap_r_y = [pcb_y0 + 45.25, pcb_y0 + 49.25];
+// Front-corner side snap-cradle wedge Y span (4.95 mm long over the bare 5.5 x 5.0 mm front PCB mounting corners;
+// rear of board tilts USB-C-first into the closed rear USB-C bezel opening, then front presses down & clicks home,
+// identical to Pico, XIAO, C5-Zero, WIFI6-KIT, and MINI-KIT!):
+snap_f_y = [cradle_rail_y0, pcb_y0 + 5.35];
 
 // Rear-wall horizontal XY-perimeter cantilever levers for BOOT (hinged left) & RESET (hinged right):
 btn_boot_wx  = bx(btn_boot_x);
@@ -205,43 +204,19 @@ module base() {
             cube([pcb_in_w, cavity_y1 - wall_f, total_h]);
 
         // 2. Symmetric hollow double side walls ("double wall with nothing in between") on BOTH "fpc" and "sma":
-        //    outer 1.60 mm wall + full-length open channel (2.30 mm FPC pocket on "fpc", 1.00 mm air gap on "sma")
-        //    + continuous unbroken 1.20 mm inner snap-cradle wall (zero fragile cut-out clip tabs!).
+        //    outer 1.60 mm wall + full-length empty channel (2.30 mm FPC pocket on "fpc", 1.00 mm air gap on "sma")
+        //    + clean uniform-height 1.20 mm inner cradle rail (z = floor_h .. pcb_top + 1.35 mm, just like XIAO!).
         both_sides() {
+            // Full-length open hollow channel between outer wall and inner cradle rail
             translate([wall, fpc_y0, floor_h])
                 cube([side_slot_w, fpc_y1 - fpc_y0, total_h]);
 
-            // 0.65 mm corner end-relief decoupling slits on the 1.20 mm inner cradle wall (above floor_h + 0.80)
-            // so all 4 corners of the unbroken 50.35 mm cradle wall flex smoothly into the hollow air gap on snap-in
-            translate([bay_x0 - div_w - 0.15, wall_f - 0.05, floor_h + 0.80])
-                cube([div_w + 0.30, (fpc_y0 - wall_f) + 0.10, total_h]);
-            translate([bay_x0 - div_w - 0.15, fpc_y1 - 0.05, floor_h + 0.80])
-                cube([div_w + 0.30, (cavity_y1 - fpc_y1) + 0.10, total_h]);
-
-            // Profile continuous inner cradle wall top: z = pcb_top + 1.50 mm across the front snap-cradle & coax
-            // saddle (y <= pcb_y0 + 13.50) and rear snap-cradle (y >= pcb_y0 + 44.20), ramping at 45 deg up to
-            // rb - 3.60 mm along the middle 2x13 GPIO header span.
-            translate([bay_x0 - div_w - 0.10, wall_f, rb - 3.60])
+            // Trim inner cradle rail cleanly to z = cradle_rail_top (pcb_top + 1.35 mm) across the entire bay,
+            // and leave a 0.65 mm front decoupling gap from wall_f so the front snap end flexes effortlessly!
+            translate([bay_x0 - div_w - 0.10, wall_f, cradle_rail_top])
                 cube([div_w + 0.20, cavity_y1 - wall_f, total_h]);
-            cradle_top_z = pcb_top + 1.50;
-            rise_h = (rb - 3.60) - cradle_top_z;
-            mid_wall_y0 = pcb_y0 + 13.50;
-            mid_wall_y1 = pcb_y0 + 44.20;
-            extrude_x(bay_x0 - div_w - 0.12, bay_x0 + 0.12) {
-                polygon([[wall_f - 0.10, cradle_top_z],
-                         [mid_wall_y0, cradle_top_z],
-                         [mid_wall_y0 + rise_h, rb - 3.55],
-                         [wall_f - 0.10, rb - 3.55]]);
-                polygon([[mid_wall_y1 - rise_h, rb - 3.55],
-                         [mid_wall_y1, cradle_top_z],
-                         [cavity_y1 + 0.10, cradle_top_z],
-                         [cavity_y1 + 0.10, rb - 3.55]]);
-            }
-
-            // Shallow top clearance near the lid underside for the anti-rattle lid spring ribs
-            rib_slot_w = max(side_slot_w, 1.55);
-            translate([wall - 0.05, wall_f, rb - 2.30])
-                cube([rib_slot_w + 0.10, cavity_y1 - wall_f, total_h]);
+            translate([bay_x0 - div_w - 0.10, wall_f - 0.02, floor_h])
+                cube([div_w + 0.25, cradle_rail_y0 - wall_f + 0.02, total_h]);
         }
 
         // 3. Lid space above rb across full symmetric interior width
@@ -268,27 +243,17 @@ module base() {
         translate([(fp_x0 + fp_x1)/2, -0.10, (fp_z0 + fp_z1)/2]) rotate([-90, 0, 0])
             linear_extrude(wall_f + 0.35) rrect2d(fp_x1 - fp_x0, fp_z1 - fp_z0, 0.60);
 
-        // 7. Rear (+Y) USB-C stadium opening + outer plug counterbore + internal vertical drop-in chute!
-        //    The internal vertical drop-in chute (11.00 mm wide x 1.50 mm deep from z = uc_cz up to rb)
-        //    lets the 1.40 mm overhanging USB-C port drop 100% straight down vertically into its rear-seated
-        //    cradle position without tilting, while leaving solid closed outer rear wall above USB-C!
+        // 7. Clean Closed Rear (+Y) USB-C Bezel Opening + Outer Plug Counterbore (NO vertical chute gouge!)
+        //    Just like Pico, XIAO, C5-Zero, WIFI6-KIT, and MINI-KIT: tilt the rear USB-C shell into this
+        //    closed bezel opening first (capturing the rear of the PCB vertically under the solid rear wall),
+        //    then press the front of the board down past the side-wall snap wedges into the cradle!
         uc_wx = bx(usbc_xc);                            // (= cx!)
         uc_cz = pcb_top + usbc_h/2;
-        usbc_chute_w = usbc_w + 2.04;                   // 11.00 mm wide vertical drop-in guide chute
-        usbc_chute_d = 1.50;                            // clears 1.40 mm USB-C overhang at rear-seated pcb_y1 = 53.60!
-        usbc_cbore = wall_r - 1.00;                     // keeps outer counterbore flush for thick USB-C plugs
-        translate([uc_wx - usbc_chute_w/2, cavity_y1 - 0.10, uc_cz])
-            cube([usbc_chute_w, usbc_chute_d + 0.10, rb - uc_cz + 0.20]);
+        usbc_cbore = wall_r - 1.00;                     // 1.00 mm inner bezel lip + flush outer plug counterbore
         translate([uc_wx, cavity_y1 - 0.25, uc_cz]) rotate([-90, 0, 0])
-            linear_extrude(wall_r + 0.50) slot2d(usbc_w + 0.90, usbc_h + 0.85);
+            linear_extrude(wall_r + 0.50) rrect2d(usbc_w + 0.90, usbc_h + 0.85, 0.80);
         translate([uc_wx, out_l - usbc_cbore, uc_cz]) rotate([-90, 0, 0])
             linear_extrude(usbc_cbore + 0.10) slot2d(12.40, 5.80);
-
-        // 7b. Shallow 0.50 mm internal vertical drop-in guide grooves for the 0.65 mm BOOT & RESET stems
-        //     (since rear-seated pcb_y1 = 53.60 puts stem tips at y = 54.25, +0.40 mm past cavity_y1 = 53.85!)
-        for (bsx = [btn_boot_wx, btn_reset_wx])
-            translate([bsx - (btn_d + 0.80)/2, cavity_y1 - 0.10, btn_cz])
-                cube([btn_d + 0.80, 0.50 + 0.10, rb - btn_cz + 0.20]);
 
         // 8b. Reinforced SMA / RP-SMA bulkhead tunnel ("sma" variant, centered directly above BOOT & RESET!)
         if (is_sma) {
@@ -338,91 +303,54 @@ module base() {
         }
     }
 
-    // --- CONTINUOUS HOLLOW DOUBLE-WALL SNAP CRADLE (NO FRAGILE CLIP TABS & NO FRONT RAMPS!) ---
-    // Follows the proven SlapRF snap-cradle architecture (Pico / WIFI6-KIT / MINI-KIT / XIAO), calibrated
-    // directly against physical caliper measurements (52.25 x 50.05 x 1.64 mm PCB; -0.33 mm X / -0.40 mm Y print shrink):
-    //  1. Continuous unbroken 50.35 mm hollow inner cradle walls (cannot snap off at the base!):
-    //     - Wide upper entry bay = 53.41 mm CAD (~53.08 mm printed -> effortless vertical drop-in alignment)
-    //     - Snug lower X cradle pocket = 52.73 mm CAD (~52.40 mm printed = +0.15 mm slip fit on 52.25 mm PCB!)
-    //     - 4 corner snap-cradle wedges = 52.01 mm CAD (~51.68 mm printed = 0.285 mm/side smooth snap click over
-    //       the 4 bare PCB corners, flexing the hollow double wall gently into the open side air gap!)
-    //  2. Non-blocking lower Y cradle pocket (ZERO front snap hooks or spring ramps!):
-    //     - Spans y = 2.65 .. 53.55 mm = 50.90 mm CAD (~50.50 mm printed = +0.45 mm wider than 50.05 mm PCB so
-    //       the board drops straight in without ever hitting a front ramp, while keeping fore/aft play < 0.45 mm!)
-    cradle_in_x = 0.34;                         // lower X cradle wall (53.41 - 2*0.34 = 52.73 CAD -> ~52.40 printed)
-    snap_nose_x = cradle_in_x + 0.36;           // 0.70 mm -> 52.01 CAD (~51.68 printed = 0.285 mm/side snap click!)
-    mid_lp      = cradle_in_x + 0.80;           // 1.14 mm continuous side bottom shelf (clears GPIO solder cones!)
-    cradle_y0   = wall_f + 0.45;                // 2.65 mm smooth front lower cradle sill (NO overhang!)
-    cradle_y1   = cavity_y1 - 0.30;             // 53.55 mm rear lower cradle rail (50.90 CAD -> ~50.50 printed!)
+    // --- STANDARD SLAPRF SNAP CRADLE ON CONTINUOUS HOLLOW DOUBLE WALLS (XIAO / PICO / ZERO STYLE) ---
+    // Exact same proven cradle mechanics as Pico, XIAO, C5-Zero, WIFI6-KIT, and MINI-KIT:
+    //  1. Tilt the board slightly (~10-12 deg) and insert the rear USB-C port into the closed rear USB-C bezel
+    //     opening (the solid rear wall above USB-C locks the rear of the PCB vertically, while cavity_y1 stops it
+    //     right in front of the BOOT & RESET button T-pegs!).
+    //  2. Press the front (-Y) of the board down: RJ45 and USB-A drop freely through the open-top front U-slot,
+    //     the front PCB edge clears the flat front wall sill (50.55 CAD -> ~50.40 printed > 50.08 swing diagonal),
+    //     and the bare front-left & front-right PCB corners SNAP past the two 4.95 mm-long 45-deg side-wall snap
+    //     wedges onto the continuous full-length 45-deg bottom cradle ledges!
+    ledge_w   = pcb_clr + 0.80;                 // 1.10 mm continuous full-length side bottom ledge (0.80 mm under PCB)
+    snap_w    = pcb_clr + 0.48;                 // 0.78 mm snap wedge (0.48 mm/side CAD -> ~0.64 mm/side printed click!)
+    corner_lp = pcb_clr_y + 1.25;               // 1.50 mm front & rear corner bottom support ledges
 
     both_sides() {
-        // Continuous lower X cradle pocket wall along the unbroken 50.35 mm hollow inner wall
-        // (chamfers cleanly below pcb_top along the middle span to clear Speaker JST & 2x13 GPIO housings)
-        extrude_y(fpc_y0, fpc_y1)
-            polygon([[bay_x0 - 0.02, pcb_z - cradle_in_x],
-                     [bay_x0 + cradle_in_x, pcb_z],
-                     [bay_x0 + cradle_in_x, pcb_top - 0.08],
-                     [bay_x0 - 0.02, pcb_top + 0.28]]);
-
-        // Continuous 39.1 mm middle 45-deg bottom PCB support shelf (stops clear of the 4 corner snap zones
-        // so the 1.20 mm hollow inner wall directly under the 4 corner snap wedges flexes smoothly!)
-        extrude_y(snap_f_y[1] + 0.35, snap_r_y[0] - 0.35)
-            polygon([[bay_x0 - 0.02, pcb_z - mid_lp],
-                     [bay_x0 + mid_lp, pcb_z],
+        // Continuous full-length 45-deg bottom PCB support ledge along the entire hollow inner cradle rail
+        extrude_y(cradle_rail_y0, cavity_y1)
+            polygon([[bay_x0 - 0.02, pcb_z - ledge_w],
+                     [bay_x0 + ledge_w, pcb_z],
                      [bay_x0 - 0.02, pcb_z]]);
 
-        // 4 Bare-Corner Snap-Cradle Wedges molded directly onto the continuous hollow inner cradle wall
-        for (rng = [snap_f_y, snap_r_y]) {
-            extrude_y(rng[0], rng[1])
-                polygon([[bay_x0 - 0.02, pcb_top - 0.10],
-                         [bay_x0 + cradle_in_x, pcb_top + 0.04],
-                         [bay_x0 + snap_nose_x, pcb_top + 0.16],
-                         [bay_x0 + snap_nose_x, pcb_top + 0.28],
-                         [bay_x0 - 0.02, pcb_top + 1.50]]);
-        }
+        // Crisp 4.95 mm-long 45-deg snap-cradle wedge on the front of each hollow inner cradle rail
+        // (sits directly over the bare 5.5 x 5.0 mm front PCB mounting corners; flexes smoothly into the
+        // empty double-wall channel and locks flat at pcb_top + 0.06 mm!)
+        extrude_y(snap_f_y[0], snap_f_y[1])
+            polygon([[bay_x0 - 0.02, pcb_top + 0.06],
+                     [bay_x0 + snap_w, pcb_top + 0.06],
+                     [bay_x0 - 0.02, cradle_rail_top]]);
     }
 
-    // Rear (+Y) lower Y cradle rail (y = 53.55 mm) + 45-deg bottom support shelves (interrupted across
-    // bx(6.35)..bx(19.05) so the 1.00 mm underside microSD metal cage sits 100% clear!):
-    uc_half_chute = (usbc_w + 2.04)/2;
-    rear_lp = (cavity_y1 - cradle_y1) + 1.15;   // 1.45 mm bottom support shelf under bare rear PCB zones
-    for (rx_rng = [[bay_x0 + 0.85, cx - uc_half_chute - 0.45],
-                   [cx + uc_half_chute + 0.45, boot_x_hinge - 0.45]]) {
-        extrude_x(rx_rng[0], rx_rng[1])
-            polygon([[cavity_y1 + 0.02, floor_h],
-                     [cradle_y1, floor_h],
-                     [cradle_y1, pcb_top - 0.05],
-                     [cavity_y1 + 0.02, pcb_top + (cavity_y1 - cradle_y1) + 0.05]]);
-    }
-    for (rs_rng = [[bay_x0 + 0.85, bx(6.35)],
-                   [bx(19.05), cx - uc_half_chute - 0.45],
-                   [cx + uc_half_chute + 0.45, boot_x_hinge - 0.45]]) {
-        extrude_x(rs_rng[0], rs_rng[1])
-            polygon([[cavity_y1 + 0.02, max(floor_h, pcb_z - rear_lp)],
-                     [cavity_y1 - rear_lp, pcb_z],
-                     [cavity_y1 + 0.02, pcb_z]]);
-    }
-
-    // Front (-Y) non-blocking lower Y cradle sill (y = 2.65 mm, +0.45 mm wider than 50.05 mm PCB on print!)
-    // + 45-deg front corner bottom PCB support shelves flanking the open RJ45 + USB-A U-slot:
-    front_lp = (cradle_y0 - wall_f) + 1.15;     // 1.60 mm bottom support shelf under front PCB corners
-    for (fx_rng = [[bay_x0 + 0.85, fp_x0 - 0.35],
-                   [fp_x1 + 0.35, out_w - bay_x0 - 0.85]]) {
-        extrude_x(fx_rng[0], fx_rng[1]) {
-            polygon([[wall_f - 0.02, max(floor_h, pcb_z - front_lp)],
-                     [wall_f + front_lp, pcb_z],
+    // Front (-Y) corner 45-deg bottom PCB support ledges flanking the open RJ45 + USB-A U-slot (ZERO top ramp!):
+    for (fx_rng = [[bay_x0 + 0.70, fp_x0 - 0.35],
+                   [fp_x1 + 0.35, out_w - bay_x0 - 0.70]]) {
+        extrude_x(fx_rng[0], fx_rng[1])
+            polygon([[wall_f - 0.02, max(floor_h, pcb_z - corner_lp)],
+                     [wall_f + corner_lp, pcb_z],
                      [wall_f - 0.02, pcb_z]]);
-            polygon([[wall_f - 0.02, floor_h],
-                     [cradle_y0, floor_h],
-                     [cradle_y0, pcb_top - 0.05],
-                     [wall_f - 0.02, pcb_top + (cradle_y0 - wall_f) + 0.05]]);
-        }
     }
+
+    // Rear (+Y) bare-corner 45-deg bottom PCB support shelf (clears microSD cage, USB-C, and BOOT/RESET levers):
+    extrude_x(bay_x0 - 0.02, bx(6.35))
+        polygon([[cavity_y1 + 0.02, max(floor_h, pcb_z - corner_lp)],
+                 [cavity_y1 - corner_lp, pcb_z],
+                 [cavity_y1 + 0.02, pcb_z]]);
 
     // --- REAR (+Y) PRINT-IN-PLACE HORIZONTAL CANTILEVER BUTTON LEVERS & T-PEGS (BOOT & RESET) ---
-    // Rear cradle rail at 53.55 mm + btn_over = 0.65 mm puts rear-most button stem tip at 54.20 mm;
-    // peg_nose_y = 54.26 mm leaves 0.06 mm hair-clearance at rear stop and 1.25-1.75 mm inward stroke!
-    peg_nose_y = cradle_y1 + btn_over + 0.06;   // 54.26 mm
+    // Snug 50.55 mm CAD (~50.40 mm printed) Y cradle keeps rear PCB edge within 0.17..0.35 mm of cavity_y1,
+    // so button stems sit right against peg_nose_y with zero need to push or hold the board backward!
+    peg_nose_y = pcb_y1 + btn_over + 0.12;      // 0.12 mm hair-clearance unpressed, ~1.10+ mm crisp press stroke!
     peg_z0 = btn_cz - 0.72;                     // 7.53 mm
     peg_z1 = btn_cz + 0.72;                     // 8.97 mm
     lev_y_outer = out_l;
@@ -564,8 +492,8 @@ fpc_thick   = 0.26;
 fpc_inner_x = out_w - wall - 0.44;                  // inner (-X) copper-pad face of FPC paddle
 fpc_ay0     = fpc_y0 + ((fpc_y1 - fpc_y0) - ant_l)/2;
 fpc_ym      = fpc_ay0 + ant_l/2;                    // longitudinal center feed of FPC paddle
-fpc_az0     = floor_h + 4.80;                       // 6.00 mm (lifts 10 mm FPC dipole above PCB ground plane!)
-fpc_zm      = fpc_az0 + ant_w/2;                    // 11.00 mm vertical center of 10 mm FPC paddle
+fpc_az0     = floor_h + 2.80;                       // 4.00 mm (bottom captured in pocket, feed above 6.79 mm cradle rail!)
+fpc_zm      = fpc_az0 + ant_w/2;                    // 9.00 mm vertical center of 10 mm FPC paddle
 
 c5_mod_top  = pcb_top + 0.02 + c5_mod_loc[4];       // top of ESP32-C5-MINI-1U substrate PCB
 ipex_plug_z = c5_mod_top + 0.90;                    // center of snapped-on right-angle IPEX-4 plug
