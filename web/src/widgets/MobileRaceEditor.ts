@@ -1224,7 +1224,11 @@ function renderSingleRoundPage(
               </button>
             </div>`
         : outConns.length === 0
-          ? `<div class="mre-io-terminal note">Terminal round (crowns winner / final standings)</div>`
+          ? `<div class="mre-io-item is-empty-input">
+              <button type="button" class="mre-io-main-btn mre-io-empty-btn" disabled>
+                <span class="mre-io-empty-prompt"><span>No output connected</span></span>
+              </button>
+            </div>`
           : "";
 
     outBodyHtml = `

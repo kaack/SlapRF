@@ -722,6 +722,18 @@ describe("widgets/Toast & TimingRulesEditor", () => {
         1
       );
     }
+
+    // Empty OUT on a non-finals round also renders the same outer placeholder box with "Tap to connect next round" / "Click to connect next round"
+    const mreSemiOutRoot = mountHtml(renderMobileRaceEditorHtml(emptyFinRace, rewireUi));
+    expect(
+      mreSemiOutRoot.querySelector<HTMLButtonElement>('[data-mre-connect-out="semi"]')?.textContent
+    ).toContain("Tap to connect next round");
+    const dteSemiOutRoot = mountHtml(
+      renderDesktopRaceTableEditorHtml(emptyFinRace, createDefaultDesktopRaceTableState(), "", "")
+    );
+    expect(
+      dteSemiOutRoot.querySelector<HTMLButtonElement>('[data-dte-connect-out="semi"]')?.textContent
+    ).toContain("Click to connect next round");
     handleMobileRaceEditorClick(
       { target: connectInBtn } as unknown as Event,
       rewireRoot,

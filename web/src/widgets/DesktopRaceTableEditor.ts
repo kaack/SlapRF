@@ -716,7 +716,13 @@ function renderDesktopRoundColumn(
                 <span class="dte-io-empty-prompt">${icons.plus(13)}<span>Click to connect next round</span></span>
               </button>
             </div>`
-        : "";
+        : outConns.length === 0
+          ? `<div class="dte-io-row is-empty-input">
+              <button type="button" class="dte-io-main-btn dte-io-empty-btn" disabled>
+                <span class="dte-io-empty-prompt"><span>No output connected</span></span>
+              </button>
+            </div>`
+          : "";
 
     outSectionHtml = `
       <div class="dte-io-group">
