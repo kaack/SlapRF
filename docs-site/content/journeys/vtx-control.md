@@ -30,10 +30,14 @@ When you push channels for an upcoming heat, SlapRF sends each pilot's assigned 
 If the radio's Backpack version is older than `1.4.0`, update it once over Wi-Fi:
 
 1. Open the ExpressLRS Configurator or ExpressLRS Web Flasher and select the **Backpack** tab.
-2. Select version **`1.5.9`** or newer, choose your TX Backpack target, select **WIFI** as the flashing method, enter the pilot's binding phrase, and download the `.bin.gz` file.
+2. Select version **`1.5.9`** or newer, choose your TX Backpack target, select **WIFI** as the flashing method, leave the binding phrase blank, and download the firmware file (`.bin.gz` for `ESP8285` radios such as Boxer, Pocket, and TX16S; `.bin` for `ESP32-C3` radios such as TX15, TX16S MK3, and GX12).
 3. On the radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**. Select **Backpack WiFi**, not TX WiFi.
 4. Join the `ExpressLRS TX Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-5. Open the **Update** tab, upload the `.bin.gz` file directly without uncompressing it, wait for **Update Success**, and reboot the radio.
+5. Open the **Update** tab, upload the downloaded file (upload `.bin.gz` directly without uncompressing it), wait for **Update Success**, and reboot the radio.
+6. Confirm **Backpack** is **On** in **ExpressLRS Lua -> Backpack**. The main TX module automatically syncs the pilot's Bind UID to the updated Backpack.
+
+> [!TIP]
+> Because the binding phrase is left blank, a single `ESP8285` `.bin.gz` file and a single `ESP32-C3` `.bin` file on your phone can update any pilot's radio at the field without rebuilding per pilot.
 
 ### Set the Radio Binding Phrase Over Wi-Fi
 
