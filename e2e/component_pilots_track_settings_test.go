@@ -577,33 +577,39 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 
 	// 1. Open Pilot 1 ELRS Backpack modal and enter Goggles phrase + separate Radio TX phrase.
 	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
-	h.MustBeVisible(elrsBtn, "Pilot 1 +ELRS button")
+	h.MustBeVisible(elrsBtn, "Pilot 1 ELRS button")
+	h.MilestoneScreenshot("elrs-pilots-table-icon")
 	if err := elrsBtn.Click(); err != nil {
-		t.Fatalf("click Pilot 1 +ELRS: %v", err)
+		t.Fatalf("click Pilot 1 ELRS button: %v", err)
 	}
 
 	modal := h.Page.Locator(`.elrs-pilot-modal`).First()
 	h.MustBeVisible(modal, "Pilot ELRS Backpack modal")
+	time.Sleep(260 * time.Millisecond)
 	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
 	if err := gogglesInp.Fill("slaprf-test"); err != nil {
 		t.Fatalf("fill goggles phrase: %v", err)
 	}
 	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "00:2F:6E:73:01:1E")
+	h.MilestoneScreenshot("elrs-pilot-modal-compact")
 
-	sepRadio := modal.Locator(`input[data-elrs-separate-radio]`).First()
-	if err := sepRadio.Check(); err != nil {
-		t.Fatalf("check separate radio toggle: %v", err)
+	if err := modal.Locator(`button[data-elrs-add-radio]`).First().Click(); err != nil {
+		t.Fatalf("click add separate radio button: %v", err)
 	}
 	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
 	h.MustBeVisible(radioInp, "Separate Radio TX phrase input")
 	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
 		t.Fatalf("fill radio phrase: %v", err)
 	}
-	// Override per-pilot OSD row to Row 2 and toggle Start cues off.
-	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
-	if err := modal.Locator(`input[data-elrs-ov-bool="showStart"]`).First().Uncheck(); err != nil {
-		t.Fatalf("uncheck per-pilot showStart override: %v", err)
+	// Expand Pilot overrides, set OSD row to Row 2, and set Start cues Off via neutral segmented toggle.
+	if err := modal.Locator(`button[data-elrs-toggle-overrides]`).First().Click(); err != nil {
+		t.Fatalf("expand Pilot overrides: %v", err)
 	}
+	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
+	if err := modal.Locator(`button[data-elrs-ov-seg="showStart:false"]`).First().Click(); err != nil {
+		t.Fatalf("click showStart Off segment: %v", err)
+	}
+	h.MilestoneScreenshot("elrs-pilot-modal-expanded")
 	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
 		t.Fatalf("click Save ELRS modal: %v", err)
 	}
