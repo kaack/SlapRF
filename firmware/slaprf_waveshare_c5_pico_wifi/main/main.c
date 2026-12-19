@@ -22,6 +22,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "slaprf_elrs_osd.h"
 #include "slaprf_radio.h"
 #include "wifi_net.h"
 
@@ -34,7 +35,7 @@
 #define TX_POWER_QDBM            80   // +20 dBm
 #define TDMA_SLOT_US             400
 #define SWEEP_BUDGET_US          7000 // Sweep budget when wireless Spokes are active (7.3..9.7 ms TDMA slots)
-#define SWEEP_BUDGET_DED_S0_US   8600 // Solo Wi-Fi Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN/Wi-Fi RX
+#define SWEEP_BUDGET_DED_S0_US   8000 // Solo Wi-Fi Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN/Wi-Fi RX
 #define SWEEP_BUDGET_DED_S1_US   8000 // Solo Wi-Fi Hub (0 Spokes), Sweep 1: 8.0 ms RF + 2.0 ms Wi-Fi UDP TX (83% duty!)
 #define IDENTIFY_GAP1_OFFSET_US  1600 // After the UDP burst at Gap 1 + 0.05 ms
 #define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.4 ms)
@@ -411,6 +412,11 @@ static void hub_run(void) {
                     hub_identify_frame_t f = { FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, configured_hub_group(), id_on ? 1 : 0, 0 };
                     f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
                     espnow_send(&f, sizeof(f));
+                } else if (slaprf_elrs_osd_has_pending()) {
+                    const int64_t t_osd = t_gap + 900;
+                    hub_listen_until(t_osd);
+                    slaprf_sleep_until_us(t_osd);
+                    slaprf_elrs_osd_service_gap1();
                 }
             }
             hub_listen_until(t_sweep + SWEEP_INTERVAL_US - (has_spokes ? 500 : 350));

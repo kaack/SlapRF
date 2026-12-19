@@ -24,6 +24,7 @@
 #include "esp_wifi.h"
 #include "slaprf_ble_espnow.h"
 #include "slaprf_ble_link.h"
+#include "slaprf_elrs_osd.h"
 #include "slaprf_radio.h"
 
 /* ---- Tuning (protocol v4 Spoke compatibility) --------------------------------------------- */
@@ -583,6 +584,12 @@ static void hub_ble_run(void) {
             hub_identify_frame_t f = {FRAME_MAGIC_0, FRAME_MAGIC_IDENTIFY, id_fp, configured_hub_group(), id_on ? 1 : 0, 0};
             f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
             espnow_send(&f, sizeof(f));
+        } else if (slaprf_elrs_osd_has_pending()) {
+            const int64_t t_osd = t_sf + IDENTIFY_SF_OFFSET_US;
+            hub_listen_until(t_osd);
+            slaprf_sleep_until_us(t_osd);
+            hub_drain_rx();
+            slaprf_elrs_osd_service_gap1();
         }
 
         // Listen continuously on 2.4 GHz across the BLE poll and Spoke JOIN window, then flush.

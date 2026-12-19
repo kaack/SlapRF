@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "slaprf_elrs_osd.h"
 #include "slaprf_radio.h"
 
 /* ---- Tuning (protocol v4) ----------------------------------------------------------------- */
@@ -45,8 +46,8 @@
 #define TDMA_SLOT_US             400  // 6 Mbps OFDM 62 B frame + guard; packs all 6 Spokes in Gap 0
 #define SWEEP_BUDGET_US          7000 // Gap 0 sweep budget when wireless Spokes are active (7.3..9.7 ms TDMA slots)
 #define SWEEP_BUDGET_SPOKE_S1_US 8200 // Gap 1 sweep budget with wireless Spokes (leaves 18.6 ms IDENTIFY + 19.0 ms JOIN)
-#define SWEEP_BUDGET_DED_S0_US   8600 // Dedicated wired Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN listen
-#define SWEEP_BUDGET_DED_S1_US   9400 // Dedicated wired Hub (0 Spokes), Sweep 1: 9.4 ms RF (90% total 5.8 GHz duty!)
+#define SWEEP_BUDGET_DED_S0_US   8000 // Dedicated wired Hub (0 Spokes), Sweep 0: 8.0 ms RF + 2.0 ms beacon/JOIN/IDLE yield
+#define SWEEP_BUDGET_DED_S1_US   9200 // Dedicated wired Hub (0 Spokes), Sweep 1: 9.2 ms RF (86% total 5.8 GHz duty)
 #define IDENTIFY_GAP1_OFFSET_US  1600 // Gap 1 + 1.6 ms (18.6 ms), clear of Gap 0 Spoke slots (7.3..9.7 ms)
 #define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.48 ms)
 #define JOIN_REFRESH_STEP_US     80
@@ -430,9 +431,11 @@ static void hub_run(void) {
     for (;;) {
         const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
         for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
+            const bool osd_gap1 = (k == 1) && slaprf_elrs_osd_has_pending();
             const uint32_t budget_us = has_spokes
                                            ? ((k == 0) ? SWEEP_BUDGET_US : SWEEP_BUDGET_SPOKE_S1_US)
-                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_DED_S1_US);
+                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US
+                                                       : (osd_gap1 ? SWEEP_BUDGET_SPOKE_S1_US : SWEEP_BUDGET_DED_S1_US));
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
             const int64_t t_gap = t_sweep + (int64_t)budget_us;
             slaprf_sleep_until_us(t_sweep);
@@ -462,6 +465,8 @@ static void hub_run(void) {
                     f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
                     espnow_send(&f, sizeof(f));
                 }
+                // Send at most 1 queued HDZero / ELRS Backpack OSD frame per 20 ms Gap 1 (0% impact on 5.8 GHz sweeps).
+                slaprf_elrs_osd_service_gap1();
             }
             // Stop listening a little early so queued frames leave before the radio switches back to 5.8 GHz.
             hub_listen_until(t_sweep + SWEEP_INTERVAL_US - 250);

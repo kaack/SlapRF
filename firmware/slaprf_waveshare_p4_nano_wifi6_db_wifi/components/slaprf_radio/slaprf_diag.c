@@ -24,6 +24,7 @@
  * Every reply line except SLAPRF? and mirrored log text starts with '@'.
  */
 #include "c5_mini_kit_board.h"
+#include "slaprf_elrs_osd.h"
 #include "slaprf_radio.h"
 
 #include <stdarg.h>
@@ -1143,6 +1144,8 @@ static bool is_valid_uart_command(const char *s) {
            strncmp(s, "IDENTIFY", 8) == 0 ||
            strncmp(s, "ANTENNA", 7) == 0 ||
            strncmp(s, "RF ", 3) == 0 ||
+           strncmp(s, "ELRSUID ", 8) == 0 ||
+           strncmp(s, "ELRSOSD", 7) == 0 ||
            strncmp(s, "OTA", 3) == 0 ||
            strncmp(s, "SCAN", 4) == 0;
 }
@@ -1439,6 +1442,11 @@ static void handle_command_from(char *line, bool from_usb, int uart_idx) {
         s_scan_stop = (uint16_t)b;
         s_scan_step = (uint16_t)s;
         s_scan_pending = true;
+    } else if (strncmp(line, "ELRSUID ", 8) == 0 || strncmp(line, "ELRSOSD", 7) == 0) {
+        char r[192];
+        if (slaprf_elrs_osd_handle_console(line, r, sizeof(r))) {
+            tx_line(r);
+        }
     } else if (strcmp(line, "REBOOT") == 0) {
         s_live = 0;
         s_scan_live = false;

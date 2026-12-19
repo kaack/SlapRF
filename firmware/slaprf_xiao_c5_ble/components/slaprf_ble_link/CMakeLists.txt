@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "slaprf_ble_link.c" "slaprf_ble_console.c" "slaprf_ble_espnow.c" "slaprf_rf58.c"
+    SRCS "slaprf_ble_link.c" "slaprf_ble_console.c" "slaprf_ble_espnow.c" "slaprf_rf58.c" "slaprf_elrs_osd.c"
     INCLUDE_DIRS "include"
     REQUIRES esp_wifi esp_event esp_timer nvs_flash esp_driver_usb_serial_jtag esp_driver_gpio
              esp_driver_ledc heap esp_phy spi_flash bt

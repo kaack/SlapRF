@@ -31,6 +31,7 @@
  *   REBOOT           restart
  * Every reply line except SLAPRF? and mirrored log text starts with '@'.
  */
+#include "slaprf_elrs_osd.h"
 #include "slaprf_radio.h"
 #include "slaprf_ble_link.h"
 
@@ -1220,6 +1221,11 @@ static void handle_command(char *line) {
         s_scan_stop = (uint16_t)b;
         s_scan_step = (uint16_t)s;
         s_scan_pending = true;
+    } else if (strncmp(line, "ELRSUID ", 8) == 0 || strncmp(line, "ELRSOSD", 7) == 0) {
+        char r[192];
+        if (slaprf_elrs_osd_handle_console(line, r, sizeof(r))) {
+            tx_line(r);
+        }
     } else if (strcmp(line, "REBOOT") == 0) {
         s_live = 0;
         s_scan_live = false;
