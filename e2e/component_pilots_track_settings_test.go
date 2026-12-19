@@ -606,7 +606,15 @@ func TestComponent_AboutViewVersionInfoAndLicenseSwitcher(t *testing.T) {
 
 func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.T) {
 	h := NewHarness(t)
-	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/pilots", nil)
+	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/races/friday-night-brawl/control", nil)
+
+	// 0. Even before any pilot has a saved ELRS UID, Push Channels is visible on staged heats when ELRS Backpack is enabled.
+	pushBtnInitial := h.Page.Locator(`button[data-elrs-push-heat]`).First()
+	h.MustBeVisible(pushBtnInitial, "Staged heat Push Channels button visible with zero configured pilot UIDs")
+
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/pilots"; }`); err != nil {
+		t.Fatalf("navigate to #/pilots: %v", err)
+	}
 
 	// 1. Open Pilot 1 ELRS Backpack modal and enter Goggles phrase + separate Radio TX phrase.
 	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
@@ -718,12 +726,19 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h.MustContainText(osdBody, "Send race countdown and start cues to pilot goggles.")
 	h.MilestoneScreenshot("elrs-settings-osd-expanded")
 
-	// Toggling Enable ExpressLRS Backpack off hides subsections; toggling back on restores them.
+	// Toggling Enable ExpressLRS Backpack off hides subsections AND hides Race Control Push Channels; toggling back on restores both.
 	masterToggle := settingsHost.Locator(`input[name="elrs_enabled"]`).First()
 	if err := masterToggle.Uncheck(); err != nil {
 		t.Fatalf("uncheck Enable ExpressLRS Backpack: %v", err)
 	}
 	h.MustBeHidden(osdSub, "HDZero Goggles OSD callouts subsection hidden when disabled")
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {
+		t.Fatalf("navigate to Race Control while ELRS disabled: %v", err)
+	}
+	h.MustBeHidden(h.Page.Locator(`button[data-elrs-push-heat]`), "Push Channels button hidden when ELRS Backpack is disabled")
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
+		t.Fatalf("return to #/settings/elrs-backpack: %v", err)
+	}
 	if err := masterToggle.Check(); err != nil {
 		t.Fatalf("re-check Enable ExpressLRS Backpack: %v", err)
 	}

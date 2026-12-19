@@ -4263,6 +4263,10 @@ export class RacesView extends Component {
       this.announcer?.settings.enabled ? 1 : 0,
       this.announcer?.settings.qualifierLapCallouts !== false ? 1 : 0,
       this.announcer?.settings.raceLapCallouts !== false ? 1 : 0,
+      this.store.elrsBackpack?.enabled ? 1 : 0,
+      this.store.pilots
+        .map((p) => `${p.slotIndex}:${p.elrsGogglesUid ?? ""}:${p.elrsRadioUid ?? ""}:${p.elrsOverrides?.enabled ?? ""}`)
+        .join(","),
       sharedMultiGPService.isAvailable(this.store) ? 1 : 0,
       race.mgpLink
         ? `${race.mgpLink.raceId}:${race.mgpLink.syncedCycleCount ?? 0}:${race.mgpLink.lastSyncedAt ?? ""}:${Object.keys(race.mgpLink.unsyncedHeats ?? {}).sort().join(",")}`
@@ -12471,9 +12475,11 @@ export class RacesView extends Component {
           ${icons.play(16)}<span>Start Heat</span>
         </button>`
       );
-      const anyRosterElrs = this.store.pilots.some((p) => Boolean(p.elrsGogglesUid || p.elrsRadioUid));
+      const elrsEnabled =
+        Boolean(this.store.elrsBackpack?.enabled) ||
+        this.store.pilots.some((p) => p.elrsOverrides?.enabled === true);
       const slaprfCapable = this.store.simulatorRunning || isSlapRFMode(this.store.timingHardwareMode);
-      if (hasFilledPilot && slaprfCapable && anyRosterElrs) {
+      if (hasFilledPilot && slaprfCapable && elrsEnabled) {
         buttons.push(
           `<button
             type="button"
