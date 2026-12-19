@@ -999,7 +999,12 @@ select.input.is-custom-upgraded {
   backdrop-filter: blur(14px);
   box-shadow: var(--panel-shadow);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior: contain;
+}
+.custom-select-group {
+  flex-shrink: 0;
 }
 .custom-select-group + .custom-select-group {
   margin-top: 4px;
@@ -1016,6 +1021,7 @@ select.input.is-custom-upgraded {
 }
 .custom-select-option {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

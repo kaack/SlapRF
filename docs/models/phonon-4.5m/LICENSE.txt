@@ -1,0 +1,8 @@
+Gradium Phonon 4.5M English (9 Built-in Voices)
+Source: https://huggingface.co/gradium/phonon-4.5m-en-9voices
+Commit: 36894c6cb669fb9ee6cd6c733a019f0263dd7962
+License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/
+
+The Phonon runtime (`web/vendor/phonon-tts`, https://github.com/gradium-ai/xn-ptts)
+is licensed under MIT OR Apache-2.0.

@@ -1,0 +1,124 @@
+{
+  "languages": [
+    "en"
+  ],
+  "embeddings_ext": [
+    "ba7a5a45@300"
+  ],
+  "flow_lm": {
+    "d_model": 256,
+    "num_heads": 4,
+    "num_layers": 6,
+    "dim_feedforward": 480,
+    "max_period": 10000.0,
+    "n_bins": 4000,
+    "lut_dim": 64,
+    "flow_dim": 192,
+    "flow_depth": 4,
+    "ldim": 32,
+    "time_rms_norm": "rms",
+    "gelu": "erf"
+  },
+  "mimi": {
+    "channels": 1,
+    "sample_rate": 24000,
+    "frame_rate": 12.5,
+    "dimension": 512,
+    "quantizer_dimension": 32,
+    "quantizer_output_dimension": 512,
+    "n_filters": 32,
+    "n_residual_layers": 1,
+    "ratios": [
+      6,
+      5,
+      4
+    ],
+    "kernel_size": 3,
+    "last_kernel_size": 3,
+    "residual_kernel_size": 3,
+    "dilation_base": 2,
+    "compress": 2,
+    "transformer_d_model": 128,
+    "transformer_num_heads": 2,
+    "transformer_num_layers": 12,
+    "transformer_layer_scale": 0.01,
+    "transformer_context": 250,
+    "transformer_max_period": 10000.0,
+    "transformer_dim_feedforward": 384,
+    "gelu": "erf",
+    "decoder_dimension": 128
+  },
+  "temp": 0.8,
+  "lsd_decode_steps": 1,
+  "eos_threshold": 4.0,
+  "model_id": {
+    "sig": "67c637d6-e100",
+    "epoch": 15,
+    "mimi_sig": "77f27d6a",
+    "mimi_epoch": 30
+  },
+  "weights_name": "model.safetensors",
+  "tokenizer_name": "tokenizer.model",
+  "conditioners": [
+    {
+      "type": "lut",
+      "lut": {
+        "n_bins": 31,
+        "dim": 16,
+        "tokenizer": "noop",
+        "possible_values": [
+          "0",
+          "1",
+          "2"
+        ]
+      },
+      "name": "num_speakers"
+    },
+    {
+      "type": "continuous",
+      "continuous": {
+        "scale_factor": 1000.0,
+        "dim": 128,
+        "max_period": 10000.0
+      },
+      "name": "duration_delta"
+    },
+    {
+      "type": "lut",
+      "lut": {
+        "n_bins": 9,
+        "dim": 128,
+        "tokenizer": "noop",
+        "default_value": "4rdlkbxRv4m3UQTW.ba7a5a45@300",
+        "possible_values": [
+          "4SZHfMpw-p46Ywgs.ba7a5a45@300",
+          "4rdlkbxRv4m3UQTW.ba7a5a45@300",
+          "6MFfc37kq0sBjBjy.ba7a5a45@300",
+          "Bla6SbVMczYnOhfK.ba7a5a45@300",
+          "CF0NgaMwHMMrHZn0.ba7a5a45@300",
+          "D6COLz20Hw7uh3UK.ba7a5a45@300",
+          "GgfEkEJtxZR7gnpy.ba7a5a45@300",
+          "_6Aslh2DxfmnRLmP.ba7a5a45@300",
+          "dME3IWyZBvmh1n1q.ba7a5a45@300"
+        ]
+      },
+      "name": "voice_name"
+    }
+  ],
+  "fuser": {
+    "cross_attention_pos_emb": false,
+    "cross_attention_pos_emb_scale": 1,
+    "sum": [
+      "num_speakers",
+      "voice_name",
+      "duration_delta"
+    ],
+    "streaming_sum": [],
+    "prepend": [
+      "transcript_in_segment"
+    ],
+    "cross": [],
+    "pad_prepend": false,
+    "trim_prepend": true
+  }
+}

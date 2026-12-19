@@ -1228,7 +1228,12 @@ select.input.is-custom-upgraded {
   backdrop-filter: blur(14px);
   box-shadow: var(--panel-shadow);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior: contain;
+}
+.custom-select-group {
+  flex-shrink: 0;
 }
 .custom-select-group + .custom-select-group {
   margin-top: 4px;
@@ -1245,6 +1250,7 @@ select.input.is-custom-upgraded {
 }
 .custom-select-option {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -8623,6 +8629,8 @@ body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
   .option-row:has(> .switch),
   .option-row:has(> .option-actions > .switch:only-child),
   .option-row:has(> .option-actions > .btn:only-child),
+  .option-row:has(> .option-actions > .badge:only-child),
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child),
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]),
   .option-row:has(> .option-actions > .segmented:only-child),
   .option-row.diag-option-row {
@@ -8631,9 +8639,14 @@ body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
     justify-content: space-between;
     gap: 14px;
   }
+  .option-row:has(> .option-actions > .badge:only-child) {
+    align-items: center;
+  }
   .option-row:has(> .switch) > :first-child,
   .option-row:has(> .option-actions > .switch:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:only-child) > :first-child,
+  .option-row:has(> .option-actions > .badge:only-child) > :first-child,
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child) > :first-child,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > :first-child,
   .option-row:has(> .option-actions > .segmented:only-child) > :first-child,
   .option-row.diag-option-row > :first-child {
@@ -8642,6 +8655,8 @@ body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .badge:only-child) > .option-actions,
+  .option-row:has(> .option-actions > .about-paypal-btn:only-child) > .option-actions,
   .option-row:has(> .option-actions > .btn:first-child:nth-last-child(2) + input[hidden]) > .option-actions,
   .option-row:has(> .option-actions > .segmented:only-child) > .option-actions,
   .option-row.diag-option-row > .option-actions {
@@ -8650,6 +8665,9 @@ body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
     justify-content: flex-end;
     padding-top: 0;
     margin-top: 7px;
+  }
+  .option-row:has(> .option-actions > .badge:only-child) > .option-actions {
+    margin-top: 0;
   }
   .option-row:has(> .option-actions > .switch:only-child) > .option-actions {
     margin-top: 9px;
