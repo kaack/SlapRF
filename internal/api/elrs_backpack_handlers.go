@@ -169,6 +169,37 @@ func (s *Server) handleTestELRSOSD(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleTestELRSVTX(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SlotIndex int    `json:"slotIndex"`
+		UID       string `json:"uid"`
+		Phrase    string `json:"phrase"`
+	}
+	if err := decodeOptionalJSONBody(r, &body); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if body.SlotIndex <= 0 {
+		body.SlotIndex = 1
+	}
+	override := strings.TrimSpace(body.UID)
+	if strings.TrimSpace(body.Phrase) != "" {
+		override = "phrase:" + strings.TrimSpace(body.Phrase)
+	}
+	eng := s.activeEngine()
+	sent, channelCode, err := eng.SendELRSTestVTX(body.SlotIndex, override)
+	if err != nil {
+		writeEngineError(w, err)
+		return
+	}
+	s.logUserAction("Pilots", "Sent ELRS Backpack test VTX %s (slot=%d, sent=%v)", channelCode, body.SlotIndex, sent)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sent":        sent,
+		"channelCode": channelCode,
+		"hub":         s.currentELRSHubStatus(),
+	})
+}
+
 func (s *Server) handlePushELRSVTX(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Scope     string                  `json:"scope"`

@@ -499,6 +499,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/elrs-backpack/config", wrap(s.handlePutELRSBackpackConfig))
 	mux.HandleFunc("POST /v1/elrs-backpack:derive-uid", s.handleDeriveELRSUID)
 	mux.HandleFunc("POST /v1/elrs-backpack:test-osd", s.handleTestELRSOSD)
+	mux.HandleFunc("POST /v1/elrs-backpack:test-vtx", s.handleTestELRSVTX)
 	mux.HandleFunc("POST /v1/elrs-backpack:push-vtx", s.handlePushELRSVTX)
 }
 

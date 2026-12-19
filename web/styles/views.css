@@ -35126,9 +35126,56 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   gap: 8px;
 }
 
-.elrs-input-row > .input {
+.elrs-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.elrs-input-wrap > .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.elrs-input-wrap > .input.has-inline-clear {
+  padding-right: 32px;
+}
+
+.elrs-input-wrap > .input.is-synced-radio {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-color: var(--border);
+  cursor: text;
+}
+
+.elrs-inline-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.elrs-inline-clear[hidden] {
+  display: none;
+}
+
+.elrs-inline-clear:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .elrs-link-btn {
@@ -35145,39 +35192,6 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .elrs-link-btn:hover {
-  color: var(--text);
-}
-
-.elrs-disclosure-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 2px;
-}
-
-.elrs-disclosure-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.elrs-disclosure-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-
-.elrs-disclosure-toggle:hover {
   color: var(--text);
 }
 

@@ -705,7 +705,7 @@ export class PilotSlotsEditor extends Component {
               >
                 <span class="dot" style="--c:${esc(p.color)}"></span>
                 <span class="pilot-dir-mobile-pill-name">${esc(p.callsign)}</span>
-                ${p.elrsGogglesUid || p.elrsRadioUid ? `<span class="badge pilot-elrs-badge mono" title="ExpressLRS Backpack configured">ELRS</span>` : ""}
+                ${p.elrsGogglesUid || p.elrsRadioUid ? `<span class="badge pilot-elrs-badge mono" title="ELRS Backpack configured">ELRS</span>` : ""}
                 ${p.mgpPilotId ? `<span class="badge pilot-mgp-badge mono" title="Linked MultiGP Pilot #${p.mgpPilotId}">MGP</span>` : ""}
               </button>`;
           })
@@ -781,7 +781,7 @@ export class PilotSlotsEditor extends Component {
                       ? `UID ${esc(formatElrsUidColon(p.elrsGogglesUid))}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
                       : p.elrsRadioUid
                         ? `TX ${esc(formatElrsUidColon(p.elrsRadioUid))}`
-                        : "Configure Goggles / Radio UID"
+                        : "Configure ELRS Backpack"
                   }</span>
                 </button>
               </div>
@@ -850,7 +850,7 @@ export class PilotSlotsEditor extends Component {
           ? `UID ${formatElrsUidColon(p.elrsGogglesUid)}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
           : p.elrsRadioUid
             ? `TX ${formatElrsUidColon(p.elrsRadioUid)}`
-            : "Configure Goggles / Radio UID";
+            : "Configure ELRS Backpack";
         elrsSum.closest("button")?.classList.toggle("is-configured", Boolean(p.elrsGogglesUid || p.elrsRadioUid));
       }
     }

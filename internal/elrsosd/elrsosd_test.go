@@ -34,6 +34,29 @@ func TestDeriveAndParseUID(t *testing.T) {
 	if u, err := ParseOrDeriveUID("002F6E73011E"); err != nil || u != "002F6E73011E" {
 		t.Fatalf("ParseOrDeriveUID(bare12) = %q, %v", u, err)
 	}
+	// HDZero Goggles comma-separated decimal Bind UID, plus colon/space decimal & hex variants.
+	for _, raw := range []string{
+		"0,47,110,115,1,30",
+		"0, 47, 110, 115, 1, 30",
+		"1,47,110,115,1,30", // bit 0 multicast cleared -> 0
+		"0:47:110:115:1:30",
+		"0 47 110 115 1 30",
+		"00,2F,6E,73,01,1E",
+		"00 2F 6E 73 01 1E",
+		"0x00,0x2f,0x6e,0x73,0x01,0x1e",
+		"uid:0,47,110,115,1,30",
+	} {
+		if u, err := ParseOrDeriveUID(raw); err != nil || u != "002F6E73011E" {
+			t.Fatalf("ParseOrDeriveUID(%q) = %q, %v; want 002F6E73011E", raw, u, err)
+		}
+	}
+	// Comma-separated 6 decimal bytes < 100 vs colon-separated 6 two-digit hex bytes.
+	if u, err := ParseOrDeriveUID("12,34,56,78,90,12"); err != nil || u != "0C22384E5A0C" {
+		t.Fatalf("ParseOrDeriveUID(comma decimal <100) = %q, %v; want 0C22384E5A0C", u, err)
+	}
+	if u, err := ParseOrDeriveUID("12:34:56:78:90:12"); err != nil || u != "123456789012" {
+		t.Fatalf("ParseOrDeriveUID(colon hex) = %q, %v; want 123456789012", u, err)
+	}
 	if u, err := ParseOrDeriveUID("OFF"); err != nil || u != "" {
 		t.Fatalf("ParseOrDeriveUID(OFF) = %q, %v", u, err)
 	}
@@ -115,12 +138,25 @@ func TestDispatcherDualUIDVTXPushAndLargeRosterRaceFlow(t *testing.T) {
 		{PilotSlotIndex: 19, Callsign: "FAERRY", Band: domain.BandRaceband, Channel: 1, GogglesUID: p19.ELRSGogglesUID},
 		{PilotSlotIndex: 27, Callsign: "OneEye", Band: domain.BandRaceband, Channel: 5, GogglesUID: p27.ELRSGogglesUID, RadioUID: p27.ELRSRadioUID},
 	}, domain.ELRSVTXPowerKeep)
-	if res.PushedCount != 2 || !res.HubConnected {
-		t.Fatalf("unexpected PushVTXChannels result: %+v", res)
+	if !res.HubConnected || res.PushedCount != 2 {
+		t.Fatalf("expected 2 pushed, got %+v", res)
 	}
 	joined = strings.Join(sent, "\n")
 	if !strings.Contains(joined, "ELRSOSD 01 40 200000") || !strings.Contains(joined, "ELRSOSD 02 40 240000") {
 		t.Fatalf("expected VTX push opcodes for R1 and R5, got:\n%s", joined)
+	}
+
+	// SendTestVTX sends MSP_SET_VTX_CONFIG exclusively to the target Radio TX UID and restores saved UIDs.
+	sent = nil
+	ok, chCode, err := d.SendTestVTX(p27, "AABBCCDDEEFF")
+	if err != nil || !ok || chCode != "R5" {
+		t.Fatalf("SendTestVTX = (%v, %q, %v), want (true, R5, nil)", ok, chCode, err)
+	}
+	testJoined := strings.Join(sent, "\n")
+	if !strings.Contains(testJoined, "ELRSUID 2 CLEAR AABBCCDDEEFF") ||
+		!strings.Contains(testJoined, "ELRSOSD 02 40 240000") ||
+		!strings.Contains(testJoined, "ELRSUID 2 123456789ABC 2468ACE01357") {
+		t.Fatalf("unexpected SendTestVTX command sequence:\n%s", testJoined)
 	}
 
 	// Simulate 2-lap Race lifecycle: countdown_start -> countdown_prompt(5) -> start_horn -> holeshot -> Lap 1 (LAST) -> Finish 1ST!

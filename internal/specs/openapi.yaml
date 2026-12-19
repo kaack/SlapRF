@@ -10285,6 +10285,50 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
 
+  /v1/elrs-backpack:test-vtx:
+    post:
+      tags: [Timing Singletons]
+      summary: Transmit a live test VTX channel command to a pilot's ExpressLRS Radio TX Backpack
+      operationId: testELRSBackpackVTX
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slotIndex:
+                  type: integer
+                  example: 1
+                uid:
+                  type: string
+                  example: "00:2F:6E:73:01:1E"
+                phrase:
+                  type: string
+                  example: "slaprf-radio-tx"
+      responses:
+        "200":
+          description: Test VTX channel dispatch result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, channelCode, hub]
+                properties:
+                  sent:
+                    type: boolean
+                  channelCode:
+                    type: string
+                    example: "R1"
+                  hub:
+                    $ref: "#/components/schemas/ELRSHubLiveStatus"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+
   /v1/elrs-backpack:push-vtx:
     post:
       tags: [Timing Singletons]

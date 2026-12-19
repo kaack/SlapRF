@@ -467,6 +467,17 @@ func TestAPI_ELRSBackpackConfigDeriveTestAndPushVTX(t *testing.T) {
 	if derived.UID != "002F6E73011E" || derived.Formatted != "00:2F:6E:73:01:1E" {
 		t.Fatalf("unexpected derived UID for slaprf-test: %+v", derived)
 	}
+	// Verify HDZero Goggles comma-separated decimal Bind UID ("0,47,110,115,1,30") parses to the same UID.
+	var derivedDec struct {
+		UID       string `json:"uid"`
+		Formatted string `json:"formatted"`
+	}
+	h.APIPost("/v1/elrs-backpack:derive-uid", map[string]any{
+		"input": "0,47,110,115,1,30",
+	}, &derivedDec)
+	if derivedDec.UID != "002F6E73011E" || derivedDec.Formatted != "00:2F:6E:73:01:1E" {
+		t.Fatalf("unexpected parsed decimal UID: %+v", derivedDec)
+	}
 
 	// 2. PATCH /v1/elrs-backpack/config updates row and power mode across Host and WASM.
 	var cfgResp struct {
@@ -508,5 +519,18 @@ func TestAPI_ELRSBackpackConfigDeriveTestAndPushVTX(t *testing.T) {
 	}, &pushResp)
 	if !pushResp.HubConnected || pushResp.PushedCount < 1 {
 		t.Fatalf("expected simulated Hub push-vtx to push >= 1 pilot, got %+v", pushResp)
+	}
+
+	// 5. Test Radio TX VTX channel command via POST /v1/elrs-backpack:test-vtx.
+	var testVtxResp struct {
+		Sent        bool   `json:"sent"`
+		ChannelCode string `json:"channelCode"`
+	}
+	h.APIPost("/v1/elrs-backpack:test-vtx", map[string]any{
+		"slotIndex": 1,
+		"uid":       "0,47,110,115,1,30",
+	}, &testVtxResp)
+	if !testVtxResp.Sent || testVtxResp.ChannelCode == "" {
+		t.Fatalf("expected simulated Hub test-vtx sent=true with channelCode, got %+v", testVtxResp)
 	}
 }

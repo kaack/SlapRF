@@ -2804,6 +2804,14 @@ export class ApiClient {
     return this.transport.request("POST", "/v1/elrs-backpack:test-osd", params);
   }
 
+  public async testELRSBackpackVTX(params: {
+    slotIndex: number;
+    uid?: string;
+    phrase?: string;
+  }): Promise<{ sent: boolean; channelCode: string; hub: ELRSBackpackConfigResponse["hub"] }> {
+    return this.transport.request("POST", "/v1/elrs-backpack:test-vtx", params);
+  }
+
   public async pushELRSBackpackVTX(params: {
     scope?: "race" | "practice";
     heatId?: string;

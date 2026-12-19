@@ -103,29 +103,103 @@ export function deriveElrsUidHex(phrase: string): string {
   return bytesToUpperHex(sum);
 }
 
-/** Parses a strict 6-byte hex UID (12 hex digits or colon/hyphen separated) and clears multicast bit 0. */
+function splitSixUidTokens(s: string): { tokens: string[]; sep: string } | null {
+  const tokens: string[] = [];
+  let sep = "";
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "," || c === ":" || c === "-" || c === " " || c === "\t") {
+      const normSep = c === "\t" ? " " : c;
+      if (!sep || (sep === " " && normSep !== " ")) {
+        sep = normSep;
+      }
+      if (cur.length > 0) {
+        tokens.push(cur);
+        cur = "";
+      }
+      continue;
+    }
+    cur += c;
+  }
+  if (cur.length > 0) tokens.push(cur);
+  if (!sep || tokens.length !== 6) return null;
+  return { tokens, sep };
+}
+
+function parseSixTokenUid(s: string): string | null {
+  const split = splitSixUidTokens(s);
+  if (!split) return null;
+
+  let has0x = false;
+  let hasHexAlpha = false;
+  let hasThreeDigits = false;
+  let hasLeadingZero = false;
+  let allTwoChars = true;
+
+  const stripped: string[] = [];
+  for (const tok of split.tokens) {
+    let t = tok;
+    if (t.startsWith("0x") || t.startsWith("0X")) {
+      has0x = true;
+      t = t.slice(2);
+    }
+    if (t.length === 0 || t.length > 3 || !/^[0-9a-fA-F]+$/.test(t)) {
+      return null;
+    }
+    if (t.length !== 2) allTwoChars = false;
+    if (t.length === 3) hasThreeDigits = true;
+    if (t.length >= 2 && t[0] === "0") hasLeadingZero = true;
+    if (/[a-fA-F]/.test(t)) hasHexAlpha = true;
+    stripped.push(t);
+  }
+
+  let useHex = false;
+  if (has0x || hasHexAlpha) {
+    if (hasThreeDigits) return null;
+    useHex = true;
+  } else if (hasThreeDigits) {
+    useHex = false;
+  } else if (allTwoChars && (split.sep === ":" || split.sep === "-" || hasLeadingZero)) {
+    useHex = true;
+  }
+
+  const base = useHex ? 16 : 10;
+  const bytes = new Uint8Array(6);
+  for (let i = 0; i < 6; i++) {
+    const v = parseInt(stripped[i], base);
+    if (!Number.isFinite(v) || v < 0 || v > 255) return null;
+    bytes[i] = v;
+  }
+  bytes[0] &= ~0x01;
+  return bytesToUpperHex(bytes);
+}
+
+/**
+ * Parses a strict 6-byte UID (6 decimal/hex bytes separated by commas, colons, spaces, or hyphens —
+ * such as HDZero Goggles `0,47,110,115,1,30` or `00:2F:6E:73:01:1E` — or 12 contiguous hex digits)
+ * and clears multicast bit 0.
+ */
 export function parseElrsUidHex(raw: string): string | null {
   let s = raw.trim();
   if (!s) return "";
   const upper = s.toUpperCase();
   if (upper === "OFF" || upper === "CLEAR" || upper === "NONE") return "";
   if (upper.startsWith("UID:")) s = s.slice(4).trim();
+  const six = parseSixTokenUid(s);
+  if (six !== null) return six;
   if (s.startsWith("0x") || s.startsWith("0X")) s = s.slice(2);
-  const cleaned = s.replace(/[:\-\s,]/g, "");
-  if (!/^[0-9a-fA-F]{12}$/.test(cleaned)) return null;
+  if (!/^[0-9a-fA-F]{12}$/.test(s)) return null;
   const bytes = new Uint8Array(6);
   for (let i = 0; i < 6; i++) {
-    bytes[i] = parseInt(cleaned.slice(i * 2, i * 2 + 2), 16);
+    bytes[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
   }
   bytes[0] &= ~0x01;
   return bytesToUpperHex(bytes);
 }
 
-function looksLikeExplicitUidHex(s: string): boolean {
+function looksLikeContiguousUidHex(s: string): boolean {
   if (s.startsWith("0x") || s.startsWith("0X")) {
-    return parseElrsUidHex(s) !== null;
-  }
-  if (s.length === 17 && ((s.match(/:/g)?.length ?? 0) === 5 || (s.match(/-/g)?.length ?? 0) === 5)) {
     return parseElrsUidHex(s) !== null;
   }
   if (s.length === 12 && /^[0-9a-fA-F]{12}$/.test(s)) {
@@ -137,8 +211,9 @@ function looksLikeExplicitUidHex(s: string): boolean {
 }
 
 /**
- * Parses either a 6-byte Bind UID hex (`00:2F:6E:73:01:1E` or `002F6E73011E`) or an ExpressLRS
- * binding phrase, returning `{ uid, mode }` where `uid` is 12-char uppercase hex (or `""` if blank).
+ * Parses either a 6-byte Bind UID in hex or decimal (`00:2F:6E:73:01:1E`, `0,47,110,115,1,30`,
+ * `00 2F 6E 73 01 1E`, or `002F6E73011E`) or an ExpressLRS binding phrase, returning `{ uid, mode }`
+ * where `uid` is 12-char uppercase hex (or `""` if blank).
  */
 export function parseOrDeriveElrsUid(input: string): { uid: string; mode: "empty" | "uid" | "phrase" } {
   const s = input.trim();
@@ -155,15 +230,19 @@ export function parseOrDeriveElrsUid(input: string): { uid: string; mode: "empty
     const parsed = parseElrsUidHex(s);
     return parsed ? { uid: parsed, mode: "uid" } : { uid: "", mode: "empty" };
   }
-  if (looksLikeExplicitUidHex(s)) {
+  const six = parseSixTokenUid(s);
+  if (six !== null) {
+    return { uid: six, mode: "uid" };
+  }
+  if (looksLikeContiguousUidHex(s)) {
     const parsed = parseElrsUidHex(s);
     if (parsed) return { uid: parsed, mode: "uid" };
   }
   return { uid: deriveElrsUidHex(s), mode: "phrase" };
 }
 
-/** Formats a 12-char hex UID as `00:2F:6E:73:01:1E`. */
-export function formatElrsUidColon(uid12?: string | null): string {
+/** Formats a 12-char hex UID as `00:2F:6E:73:01:1E` for display. */
+export function formatElrsUidColon(uid12: string | undefined | null): string {
   if (!uid12) return "";
   const norm = parseElrsUidHex(uid12);
   if (!norm || norm.length !== 12) return "";

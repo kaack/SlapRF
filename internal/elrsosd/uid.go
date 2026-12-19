@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"slaprf/internal/domain"
@@ -29,9 +30,123 @@ func DeriveUIDHex(phrase string) string {
 	return strings.ToUpper(hex.EncodeToString(b[:]))
 }
 
-// ParseUIDHex parses a strict 6-byte hex UID (12 hex characters, optionally separated by colons,
-// hyphens, commas, or spaces, or prefixed with "0x"/"uid:") and normalizes it to 12-char uppercase
-// hex with the multicast bit cleared (`uid[0] &^= 0x01`). Empty / "OFF" / "CLEAR" / "NONE" returns "".
+// splitSixUIDTokens splits `s` on commas, colons, hyphens, or whitespace into 6 byte tokens,
+// also returning the primary separator character (',', ':', '-', or ' ').
+func splitSixUIDTokens(s string) (tokens []string, primarySep byte, ok bool) {
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ',' || c == ':' || c == '-' || c == ' ' || c == '\t' {
+			if primarySep == 0 || (primarySep == ' ' && c != ' ' && c != '\t') {
+				if c == '\t' {
+					primarySep = ' '
+				} else {
+					primarySep = c
+				}
+			}
+			if cur.Len() > 0 {
+				tokens = append(tokens, cur.String())
+				cur.Reset()
+			}
+			continue
+		}
+		cur.WriteByte(c)
+	}
+	if cur.Len() > 0 {
+		tokens = append(tokens, cur.String())
+	}
+	if primarySep == 0 || len(tokens) != 6 {
+		return nil, 0, false
+	}
+	return tokens, primarySep, true
+}
+
+// parseSixTokenUID parses 6 byte tokens separated by ',', ':', '-', or whitespace in either
+// decimal (e.g. HDZero Goggles "0,47,110,115,1,30", "0 47 110 115 1 30", "0:47:110:115:1:30")
+// or hex (e.g. "00:2F:6E:73:01:1E", "00,2F,6E,73,01,1E", "00 2F 6E 73 01 1E", "0x00,0x2f,...").
+func parseSixTokenUID(s string) (string, bool) {
+	tokens, sep, ok := splitSixUIDTokens(s)
+	if !ok {
+		return "", false
+	}
+
+	has0x := false
+	hasHexAlpha := false
+	hasThreeDigits := false
+	hasLeadingZero := false
+	allTwoChars := true
+
+	stripped := make([]string, 6)
+	for i, tok := range tokens {
+		t := tok
+		if strings.HasPrefix(t, "0x") || strings.HasPrefix(t, "0X") {
+			has0x = true
+			t = t[2:]
+		}
+		if len(t) == 0 || len(t) > 3 {
+			return "", false
+		}
+		if len(t) != 2 {
+			allTwoChars = false
+		}
+		if len(t) == 3 {
+			hasThreeDigits = true
+		}
+		if len(t) >= 2 && t[0] == '0' {
+			hasLeadingZero = true
+		}
+		for j := 0; j < len(t); j++ {
+			c := t[j]
+			switch {
+			case c >= '0' && c <= '9':
+			case (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'):
+				hasHexAlpha = true
+			default:
+				return "", false
+			}
+		}
+		stripped[i] = t
+	}
+
+	// Determine base (16 vs 10):
+	// - Explicit 0x prefix or any [a-fA-F] nibble -> hex (each token must be 1..2 hex digits).
+	// - Any 3-digit token (100..255) -> decimal.
+	// - Pure digits (1..2 chars each): colon/hyphen with all 2-digit tokens (e.g. "12:34:56:78:90:12"
+	//   or "00:47:60:73:01:30") or leading-zero 2-digit tokens ("00 47 60 73 01 30") -> hex;
+	//   otherwise (e.g. HDZero comma decimal "12,34,56,78,90,12" or "0,47,60,73,1,30" or
+	//   "0 47 60 73 1 30" or "0:47:60:73:1:30") -> decimal.
+	useHex := false
+	if has0x || hasHexAlpha {
+		if hasThreeDigits {
+			return "", false
+		}
+		useHex = true
+	} else if hasThreeDigits {
+		useHex = false
+	} else if allTwoChars && (sep == ':' || sep == '-' || hasLeadingZero) {
+		useHex = true
+	}
+
+	var out [6]byte
+	base := 10
+	if useHex {
+		base = 16
+	}
+	for i, t := range stripped {
+		v, err := strconv.ParseUint(t, base, 16)
+		if err != nil || v > 255 {
+			return "", false
+		}
+		out[i] = byte(v)
+	}
+	out[0] &^= 0x01
+	return strings.ToUpper(hex.EncodeToString(out[:])), true
+}
+
+// ParseUIDHex parses a strict 6-byte UID (either 6 decimal/hex bytes separated by commas, colons,
+// spaces, or hyphens — such as HDZero Goggles "0,47,110,115,1,30" or "00:2F:6E:73:01:1E" — or 12
+// contiguous hex characters) and normalizes it to 12-char uppercase hex with bit 0 cleared.
+// Empty / "OFF" / "CLEAR" / "NONE" returns "".
 func ParseUIDHex(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
@@ -44,15 +159,16 @@ func ParseUIDHex(raw string) (string, error) {
 	if strings.HasPrefix(upper, "UID:") {
 		s = strings.TrimSpace(s[4:])
 	}
+	if uid, ok := parseSixTokenUID(s); ok {
+		return uid, nil
+	}
 	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
 		s = s[2:]
 	}
-	replacer := strings.NewReplacer(":", "", "-", "", " ", "", ",", "")
-	cleaned := replacer.Replace(s)
-	if len(cleaned) != 12 {
-		return "", fmt.Errorf("expected 6-byte (12-hex-digit) ELRS UID, got %q", raw)
+	if len(s) != 12 {
+		return "", fmt.Errorf("expected 6-byte ELRS UID (hex or comma/colon/space-separated bytes), got %q", raw)
 	}
-	decoded, err := hex.DecodeString(cleaned)
+	decoded, err := hex.DecodeString(s)
 	if err != nil || len(decoded) != 6 {
 		return "", fmt.Errorf("invalid hex in ELRS UID %q", raw)
 	}
@@ -60,10 +176,10 @@ func ParseUIDHex(raw string) (string, error) {
 	return strings.ToUpper(hex.EncodeToString(decoded)), nil
 }
 
-// ParseOrDeriveUID accepts either a 6-byte hex UID (e.g. "00:2F:6E:73:01:1E" or "002F6E73011E")
-// or an ExpressLRS binding phrase (hashed immediately via DeriveUIDHex). Prefixing with "phrase:"
-// forces phrase hashing even if the phrase happens to be 12 hex characters; prefixing with "uid:"
-// forces strict hex UID parsing.
+// ParseOrDeriveUID accepts either a 6-byte Bind UID in hex or decimal (e.g. "00:2F:6E:73:01:1E",
+// "0,47,110,115,1,30", "00 2F 6E 73 01 1E", or "002F6E73011E") or an ExpressLRS binding phrase
+// (hashed immediately via DeriveUIDHex). Prefixing with "phrase:" forces phrase hashing; prefixing
+// with "uid:" forces strict UID parsing.
 func ParseOrDeriveUID(input string) (string, error) {
 	s := strings.TrimSpace(input)
 	if s == "" {
@@ -83,7 +199,10 @@ func ParseOrDeriveUID(input string) (string, error) {
 	if strings.HasPrefix(strings.ToLower(s), "uid:") {
 		return ParseUIDHex(s)
 	}
-	if looksLikeExplicitUIDHex(s) {
+	if uid, ok := parseSixTokenUID(s); ok {
+		return uid, nil
+	}
+	if looksLikeContiguousUIDHex(s) {
 		if uid, err := ParseUIDHex(s); err == nil {
 			return uid, nil
 		}
@@ -91,13 +210,8 @@ func ParseOrDeriveUID(input string) (string, error) {
 	return DeriveUIDHex(s), nil
 }
 
-func looksLikeExplicitUIDHex(s string) bool {
+func looksLikeContiguousUIDHex(s string) bool {
 	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
-		_, err := ParseUIDHex(s)
-		return err == nil
-	}
-	// Colon-separated or hyphen-separated 6-byte pairs: XX:XX:XX:XX:XX:XX or XX-XX-XX-XX-XX-XX
-	if len(s) == 17 && (strings.Count(s, ":") == 5 || strings.Count(s, "-") == 5) {
 		_, err := ParseUIDHex(s)
 		return err == nil
 	}

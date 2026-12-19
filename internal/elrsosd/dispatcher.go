@@ -547,6 +547,90 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 	return sent, nil
 }
 
+// SendTestVTX transmits a single MSP_SET_VTX_CONFIG (0x0059) verification packet exclusively to
+// `targetRadioUID` (using the pilot's configured default channel, or R1 if unassigned), restoring
+// the Hub slot's saved Goggles/Radio UIDs immediately after enqueueing.
+func (d *Dispatcher) SendTestVTX(pilot domain.PilotSlot, targetRadioUID string) (bool, string, error) {
+	txUID, err := ParseOrDeriveUID(targetRadioUID)
+	if err != nil {
+		return false, "", err
+	}
+	if txUID == "" {
+		return false, "", fmt.Errorf("pilot %q does not have an ELRS Radio TX UID configured", pilot.Callsign)
+	}
+
+	band := pilot.Band
+	ch := pilot.Channel
+	elrsIdx, ok := BandChannelToELRSIndex(band, ch)
+	if !ok {
+		band = domain.BandRaceband
+		ch = 1
+		elrsIdx, _ = BandChannelToELRSIndex(band, ch)
+	}
+	if band == 0 {
+		band = domain.BandRaceband
+	}
+	channelCode := fmt.Sprintf("%s%d", domain.BandPrefix(band), ch)
+
+	d.mu.Lock()
+	send := d.sendFn
+	if send == nil {
+		d.mu.Unlock()
+		return false, channelCode, nil
+	}
+	if pilot.SlotIndex <= 0 {
+		pilot.SlotIndex = 1
+	}
+	var savedVrx, savedTx string
+	var savedPinned bool
+	if existing, has := d.pilots[pilot.SlotIndex]; has {
+		savedVrx, _ = ParseUIDHex(existing.ELRSGogglesUID)
+		savedTx, _ = ParseUIDHex(existing.ELRSRadioUID)
+		savedPinned = existing.Enabled && (savedVrx != "" || savedTx != "")
+	}
+
+	idx := d.ensureSlotLocked(pilot.SlotIndex, "", txUID, savedPinned)
+	if idx < 0 {
+		d.mu.Unlock()
+		return false, channelCode, fmt.Errorf("no ELRS Hub slot available")
+	}
+
+	eff := d.cfg.ResolveForPilot(pilot.ELRSOverrides)
+	var powerByte uint8
+	if eff.VTXPowerMode == domain.ELRSVTXPower25mW {
+		powerByte = 1
+	}
+
+	cmds := d.collectPendingSyncLocked()
+	curRow := d.sentRow
+	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+		curRow = int(d.cfg.OSDRow)
+	}
+	mask := uint8(1 << uint(idx))
+	cmds = append(cmds, formatEventCommand(mask, OpcodeSetVTX, []byte{elrsIdx, powerByte, 0}))
+
+	// Restore the Hub slot's saved Goggles/Radio UIDs immediately after the VTX frame is queued.
+	if savedVrx == "" && savedTx == "" {
+		d.slots[idx] = hubSlotBinding{}
+		cmds = append(cmds, formatELRSUIDCommand(idx+1, "", ""))
+	} else if savedVrx != "" || savedTx != txUID {
+		d.slots[idx].vrxUID = savedVrx
+		d.slots[idx].txUID = savedTx
+		d.slots[idx].pinned = savedPinned
+		cmds = append(cmds, formatELRSUIDCommand(idx+1, savedVrx, savedTx))
+	}
+	snap := d.slots
+	d.mu.Unlock()
+
+	sent := send(strings.Join(cmds, "\n"))
+	if sent {
+		d.mu.Lock()
+		d.markSyncedLocked(curRow, snap)
+		d.mu.Unlock()
+	}
+	return sent, channelCode, nil
+}
+
 // PushVTXChannels sends MSP_SET_VTX_CONFIG (0x0059) over ESP-NOW for each target pilot to their
 // Goggles VRX Backpack and (if configured separately) their Radio TX Backpack.
 func (d *Dispatcher) PushVTXChannels(targets []VTXPushTarget, modeOverride domain.ELRSVTXPowerMode) VTXPushResult {

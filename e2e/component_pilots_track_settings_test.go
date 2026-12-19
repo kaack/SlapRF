@@ -620,29 +620,36 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h.MustBeVisible(modal, "Pilot ELRS Backpack modal")
 	time.Sleep(260 * time.Millisecond)
 	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
-	if err := gogglesInp.Fill("slaprf-test"); err != nil {
-		t.Fatalf("fill goggles phrase: %v", err)
+	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
+	h.MustBeVisible(gogglesInp, "Goggles phrase/UID input")
+	h.MustBeVisible(radioInp, "Radio TX phrase/UID input (always visible)")
+
+	// Enter HDZero Goggles comma-separated decimal UID -> live-mirrors onto read-only Radio TX input and formats both previews!
+	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
+		t.Fatalf("fill goggles decimal UID: %v", err)
 	}
 	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "00:2F:6E:73:01:1E")
-	h.MilestoneScreenshot("elrs-pilot-modal-compact")
-
-	if err := modal.Locator(`button[data-elrs-add-radio]`).First().Click(); err != nil {
-		t.Fatalf("click add separate radio button: %v", err)
+	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "00:2F:6E:73:01:1E")
+	if mirroredVal, err := radioInp.InputValue(); err != nil || mirroredVal != "0,47,110,115,1,30" {
+		t.Fatalf("expected Radio TX input to mirror Goggles input while synced, got %q (err=%v)", mirroredVal, err)
 	}
-	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
-	h.MustBeVisible(radioInp, "Separate Radio TX phrase input")
+	h.MilestoneScreenshot("elrs-pilot-modal-synced")
+
+	// Click inline clear (X) inside Radio TX input to unlock & enter a separate Radio TX binding phrase.
+	if err := modal.Locator(`button[data-elrs-clear-radio]`).First().Click(); err != nil {
+		t.Fatalf("click inline clear button on Radio TX input: %v", err)
+	}
 	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
 		t.Fatalf("fill radio phrase: %v", err)
 	}
-	// Expand Pilot overrides, set OSD row to Row 2, and set Start cues Off via neutral segmented toggle.
-	if err := modal.Locator(`button[data-elrs-toggle-overrides]`).First().Click(); err != nil {
-		t.Fatalf("expand Pilot overrides: %v", err)
-	}
+	h.MustBeVisible(modal.Locator(`button[data-elrs-test-vtx]`).First(), "Radio TX Test button")
+
+	// Per-pilot settings are shown directly with no collapsible "Pilot overrides" header.
 	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
 	if err := modal.Locator(`button[data-elrs-ov-seg="showStart:false"]`).First().Click(); err != nil {
 		t.Fatalf("click showStart Off segment: %v", err)
 	}
-	h.MilestoneScreenshot("elrs-pilot-modal-expanded")
+	h.MilestoneScreenshot("elrs-pilot-modal-separate-radio")
 	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
 		t.Fatalf("click Save ELRS modal: %v", err)
 	}

@@ -104,6 +104,60 @@ func (e *Engine) SendELRSTestOSD(slotIndex int, overrideUID string, customText s
 	return e.elrsDispatcher.SendTestOSD(target, customText)
 }
 
+// SendELRSTestVTX sends a single MSP_SET_VTX_CONFIG verification packet exclusively to a pilot's
+// Radio TX Backpack UID (or `overrideUID` when testing an unsaved input in the Pilot ELRS modal).
+// Refuses while any Race Heat is actively in countdown or running.
+func (e *Engine) SendELRSTestVTX(slotIndex int, overrideUID string) (bool, string, error) {
+	if e.elrsDispatcher == nil {
+		return false, "", fmt.Errorf("ELRS Backpack dispatcher not initialized")
+	}
+	e.mu.RLock()
+	if e.isLiveRaceHeatActiveLocked() {
+		e.mu.RUnlock()
+		return false, "", fmt.Errorf("cannot test VTX channel push while a race heat is active; pause or finish the heat first")
+	}
+	for i := range e.raceState.Heats {
+		st := e.raceState.Heats[i].State
+		if st == domain.HeatCountdown || st == domain.HeatRunning {
+			e.mu.RUnlock()
+			return false, "", fmt.Errorf("cannot test VTX channel push while heat %s is active; pause or finish the heat first", e.raceState.Heats[i].ID)
+		}
+	}
+	var found *domain.PilotSlot
+	for i := range e.pilots {
+		if e.pilots[i].SlotIndex == slotIndex {
+			cp := e.pilots[i]
+			found = &cp
+			break
+		}
+	}
+	e.mu.RUnlock()
+
+	var target domain.PilotSlot
+	if found != nil {
+		target = *found
+	} else if strings.TrimSpace(overrideUID) != "" {
+		target = domain.PilotSlot{
+			SlotIndex: slotIndex,
+			Callsign:  fmt.Sprintf("Pilot %d", slotIndex),
+			Band:      domain.BandRaceband,
+			Channel:   1,
+		}
+	} else {
+		return false, "", fmt.Errorf("pilot slot %d not found", slotIndex)
+	}
+
+	radioTarget := strings.TrimSpace(overrideUID)
+	if radioTarget == "" {
+		if target.ELRSRadioUID != "" {
+			radioTarget = target.ELRSRadioUID
+		} else {
+			radioTarget = target.ELRSGogglesUID
+		}
+	}
+	return e.elrsDispatcher.SendTestVTX(target, radioTarget)
+}
+
 // PushELRSVTXChannels pushes assigned VTX channels over ExpressLRS Backpack (`MSP_SET_VTX_CONFIG`)
 // for either a staged Race Heat (`scope="race"`) or active Practice session (`scope="practice"`).
 // Refuses with a conflict error whenever a Race Heat is actively in countdown or running so
