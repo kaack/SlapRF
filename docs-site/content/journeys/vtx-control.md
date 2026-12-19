@@ -1,15 +1,14 @@
 ---
-title: VTX Control
+title: Race VTX Control
 weight: 9
 ---
 
-SlapRF pushes race video channels and VTX power settings from your timer to pilot goggles and ExpressLRS radios before a heat starts.
+Race VTX Control is designed for organized races where the race director wants to make sure every pilot is on the right video channel and VTX power before starting a heat.
 
 ## What You Need
 
 | Device | Minimum Version | Recommended | Notes |
 | :--- | :--- | :--- | :--- |
-| **Goggles Backpack** | `v1.4.0` | `v1.5.9+` | Changes the goggles receiver channel directly. See [OSD Lap Timing](../osd-lap-timing/) for goggles setup. |
 | **Radio ELRS TX** | `v3.3.0` | Latest `3.x.x` | Any `3.x.x` TX works with `3.x.x` drones. Stay on `3.x.x` if your drones run `3.x.x`. |
 | **Radio TX Backpack** | `v1.4.0` | `v1.5.9+` | Separate chip from the main TX. Older `1.3.x` factory firmware ignores incoming channel pushes. |
 
@@ -47,7 +46,7 @@ To change the drone's VTX automatically, the pilot's radio must be bound to the 
 4. Choose **VTX power**:
    - **Keep pilot power**: Changes band and channel only.
    - **Set 25 mW**: Also requests `25 mW` output power on the drone VTX.
-5. Click **Push**.
+5. Click **Push**. If a pilot also has a Goggles Backpack configured, SlapRF switches their goggles receiver channel at the same time.
 
 > [!IMPORTANT]
 > **Active-Heat Safety Lock**: SlapRF disables **Push Channels** while any race heat is in countdown or running so airborne pilots never lose video.

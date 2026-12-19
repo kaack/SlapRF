@@ -16,5 +16,5 @@ Step-by-step guides for the eight most common ways pilots and race directors use
   {{< card link="third-party-timers" title="Third-Party Timers" icon="server" subtitle="Run the SlapRF Timing Application with existing FPVGate, RotorHazard, or LapRF hardware." >}}
   {{< card link="ai-and-mcp" title="AI Assistant & MCP Server" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
   {{< card link="osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
-  {{< card link="vtx-control" title="VTX Control" icon="wifi" subtitle="Push heat video channels and VTX power settings to pilot goggles and radios before arming." >}}
+  {{< card link="vtx-control" title="Race VTX Control" icon="wifi" subtitle="Make sure every pilot is on the right video channel and VTX power before starting a heat." >}}
 {{< /cards >}}
