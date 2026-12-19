@@ -628,8 +628,11 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
 		t.Fatalf("fill goggles decimal UID: %v", err)
 	}
-	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "00:2F:6E:73:01:1E")
-	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "00:2F:6E:73:01:1E")
+	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(0x002F6E73011E)")
+	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "(0x002F6E73011E)")
+	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
+		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
+	}
 	if mirroredVal, err := radioInp.InputValue(); err != nil || mirroredVal != "0,47,110,115,1,30" {
 		t.Fatalf("expected Radio TX input to mirror Goggles input while synced, got %q (err=%v)", mirroredVal, err)
 	}

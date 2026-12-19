@@ -35091,7 +35091,7 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 .elrs-clean-foot {
   border-top: 0 !important;
   padding-top: 6px !important;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
 .elrs-modal-body {
@@ -35104,9 +35104,9 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 
 .elrs-field-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
 }
 
 .elrs-field-head-right {

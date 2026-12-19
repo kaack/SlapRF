@@ -75,8 +75,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     const gRes = parseOrDeriveElrsUid(gogglesInput);
     const rText = effectiveRadioText();
     const rRes = parseOrDeriveElrsUid(rText);
-    const ovCount = Object.keys(overrides).length;
-    const hasExisting = Boolean(pilot.elrsGogglesUid || pilot.elrsRadioUid || ovCount > 0);
 
     const effEnabled = overrides.enabled ?? globalCfg.enabled;
     const effShowStart = overrides.showStart ?? globalCfg.showStart;
@@ -113,7 +111,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           <div class="field">
             <div class="elrs-field-head">
               <span>Goggles</span>
-              <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${gRes.uid ? esc(formatElrsUidColon(gRes.uid)) : ""}</span>
+              <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${gRes.uid ? `(0x${esc(gRes.uid)})` : ""}</span>
             </div>
             <div class="elrs-input-row">
               <div class="elrs-input-wrap">
@@ -152,7 +150,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           <div class="field" data-elrs-radio-wrap>
             <div class="elrs-field-head">
               <span>Radio TX</span>
-              <span class="elrs-uid-inline mono" data-elrs-radio-preview>${rRes.uid ? esc(formatElrsUidColon(rRes.uid)) : ""}</span>
+              <span class="elrs-uid-inline mono" data-elrs-radio-preview>${rRes.uid ? `(0x${esc(rRes.uid)})` : ""}</span>
             </div>
             <div class="elrs-input-row">
               <div class="elrs-input-wrap">
@@ -234,11 +232,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           </div>
         </div>
         <div class="slaprf-modal-foot elrs-clean-foot">
-          ${
-            hasExisting
-              ? `<button type="button" class="btn btn-ghost" data-elrs-clear ${saving ? "disabled" : ""}>Clear</button>`
-              : `<span></span>`
-          }
           <div class="elrs-modal-foot-right">
             <button type="button" class="btn btn-ghost" data-elrs-cancel ${saving ? "disabled" : ""}>Cancel</button>
             <button type="button" class="btn elrs-neutral-save" data-elrs-save ${saving ? "disabled" : ""}>
@@ -291,7 +284,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     const testVtxBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]");
 
     const gRes = parseOrDeriveElrsUid(gogglesInput);
-    if (gPrevEl) gPrevEl.textContent = gRes.uid ? formatElrsUidColon(gRes.uid) : "";
+    if (gPrevEl) gPrevEl.textContent = gRes.uid ? `(0x${gRes.uid})` : "";
     if (gInpEl) gInpEl.classList.toggle("has-inline-clear", gogglesInput.length > 0);
     if (gClearBtn) gClearBtn.hidden = gogglesInput.length === 0;
     if (testOsdBtn) {
@@ -310,7 +303,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       rInpEl.classList.toggle("is-synced-radio", !separateRadio);
       rInpEl.classList.toggle("has-inline-clear", rText.length > 0);
     }
-    if (rPrevEl) rPrevEl.textContent = rRes.uid ? formatElrsUidColon(rRes.uid) : "";
+    if (rPrevEl) rPrevEl.textContent = rRes.uid ? `(0x${rRes.uid})` : "";
     if (rClearBtn) rClearBtn.hidden = rText.length === 0;
     if (testVtxBtn) {
       testVtxBtn.disabled = !rRes.uid || testingVtx;
@@ -336,16 +329,15 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     }
   };
 
-  const doSave = async (clearAll = false): Promise<void> => {
+  const doSave = async (): Promise<void> => {
     if (saving) return;
     const latest = opts.store.pilot(opts.slotIndex) ?? pilot;
-    const nextGoggles = clearAll ? "" : parseOrDeriveElrsUid(gogglesInput).uid;
-    let nextRadio =
-      clearAll || !separateRadio ? "" : parseOrDeriveElrsUid(radioInput).uid;
+    const nextGoggles = parseOrDeriveElrsUid(gogglesInput).uid;
+    let nextRadio = !separateRadio ? "" : parseOrDeriveElrsUid(radioInput).uid;
     if (nextRadio && nextRadio === nextGoggles) {
       nextRadio = "";
     }
-    const nextOverrides: ELRSBackpackOverrides = clearAll ? {} : { ...overrides };
+    const nextOverrides: ELRSBackpackOverrides = { ...overrides };
     saving = true;
     const saveBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-save]");
     if (saveBtn) saveBtn.disabled = true;
@@ -356,12 +348,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
         elrsRadioUid: nextRadio,
         elrsOverrides: nextOverrides,
       });
-      showToast(
-        nextGoggles || nextRadio || Object.keys(nextOverrides).length > 0
-          ? `Saved ELRS Backpack for ${latest.callsign}`
-          : `Cleared ELRS Backpack for ${latest.callsign}`,
-        "info"
-      );
       cleanup();
     } catch (err) {
       saving = false;
@@ -377,17 +363,10 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     testingOsd = true;
     syncDomInputsAndPreviews();
     try {
-      const res = await opts.api.testELRSBackpackOSD({
+      await opts.api.testELRSBackpackOSD({
         slotIndex: pilot.slotIndex,
         uid: gRes.uid,
       });
-      if (res.sent) {
-        showToast(`Sent test OSD to ${pilot.callsign} (${formatElrsUidColon(gRes.uid)})`, "info");
-      } else if (res.hub && !res.hub.channelOk && res.hub.blockedReason) {
-        showToast(res.hub.blockedReason, "warn");
-      } else {
-        showToast("Connect a SlapRF Hub timer to transmit live ELRS OSD packets.", "warn");
-      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err), "error");
     } finally {
@@ -403,20 +382,10 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     testingVtx = true;
     syncDomInputsAndPreviews();
     try {
-      const res = await opts.api.testELRSBackpackVTX({
+      await opts.api.testELRSBackpackVTX({
         slotIndex: pilot.slotIndex,
         uid: rRes.uid,
       });
-      if (res.sent) {
-        showToast(
-          `Sent VTX ${res.channelCode} to ${pilot.callsign} Radio TX (${formatElrsUidColon(rRes.uid)}) — check ELRS Lua → VTX Admin or VTX menu`,
-          "info"
-        );
-      } else if (res.hub && !res.hub.channelOk && res.hub.blockedReason) {
-        showToast(res.hub.blockedReason, "warn");
-      } else {
-        showToast("Connect a SlapRF Hub timer to transmit live ELRS VTX packets.", "warn");
-      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err), "error");
     } finally {
@@ -514,11 +483,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       return;
     }
     if (t.closest("[data-elrs-save]")) {
-      void doSave(false);
-      return;
-    }
-    if (t.closest("[data-elrs-clear]")) {
-      void doSave(true);
+      void doSave();
       return;
     }
     if (t.closest("[data-elrs-test-osd]")) {
@@ -636,7 +601,6 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
           </div>
         </div>
         <div class="slaprf-modal-foot elrs-clean-foot">
-          <span></span>
           <div class="elrs-modal-foot-right">
             <button type="button" class="btn btn-ghost" data-push-cancel ${pushing ? "disabled" : ""}>Cancel</button>
             <button
