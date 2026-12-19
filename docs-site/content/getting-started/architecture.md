@@ -135,7 +135,7 @@ Switch tabs below to compare how each Hub mode connects:
   {{< /tab >}}
 {{< /tabs >}}
 
-See [Radio Sweeps & TDMA](../../timing-accuracy/radio-sweeps/) for an interactive look at how the timer radio splits time between 5.8 GHz drone detection and 2.4 GHz wireless communication. During that same `2.4 GHz` window, the Hub can also send live lap times and VTX channel updates directly to pilot HDZero Goggles and ExpressLRS radios with no extra hardware; see [HDZero OSD & ELRS Backpack](../../journeys/elrs-backpack-osd/).
+See [Radio Sweeps & TDMA](../../timing-accuracy/radio-sweeps/) for an interactive look at how the timer radio splits time between 5.8 GHz drone detection and 2.4 GHz wireless communication. During that same `2.4 GHz` window, the Hub can also send live lap times and VTX channel updates directly to pilot goggles and ExpressLRS radios with no extra hardware; see [OSD Lap Timing](../../journeys/elrs-backpack-osd/).
 
 > [!TIP]
 > **Which mode should you choose?**
