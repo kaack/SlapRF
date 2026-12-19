@@ -216,3 +216,58 @@ func TestDispatcherDualUIDVTXPushAndLargeRosterRaceFlow(t *testing.T) {
 		t.Fatalf("expected standalone LAST LAP (0x04) to be suppressed after fused LAP+FINAL, got:\n%s", joined)
 	}
 }
+
+func TestDispatcherPracticeFirstCrossingSendsCrossingOSD(t *testing.T) {
+	var sent []string
+	d := NewDispatcher(func(cmd string) bool {
+		sent = append(sent, cmd)
+		return true
+	})
+	d.SyncPilots([]domain.PilotSlot{
+		{SlotIndex: 1, Callsign: "OneEye", Enabled: true, ELRSGogglesUID: "002F6E73011E"},
+	})
+	sent = nil
+
+	// First Start/Finish pass in Practice (StartedLap=true) -> sends centered "CROSSING" on row 0.
+	d.OnGateCrossing(domain.GateCrossingEvent{
+		SlotIndex:     1,
+		IsStartFinish: true,
+		StartedLap:    true,
+	})
+	joined := strings.Join(sent, "\n")
+	want := "ELRSOSD 01 FE 00FF0343524F5353494E47"
+	if !strings.Contains(joined, want) {
+		t.Fatalf("expected practice initial crossing to send %q, got:\n%s", want, joined)
+	}
+
+	// Subsequent lap-completing Start/Finish pass (StartedLap=false) -> does NOT send "CROSSING".
+	sent = nil
+	d.OnGateCrossing(domain.GateCrossingEvent{
+		SlotIndex:     1,
+		IsStartFinish: true,
+		StartedLap:    false,
+	})
+	if len(sent) != 0 {
+		t.Fatalf("expected non-initial Start/Finish crossing not to send CROSSING, got:\n%s", strings.Join(sent, "\n"))
+	}
+
+	// Heads-up race initial crossing -> yields to Holeshot (does NOT send "CROSSING").
+	d.OnRaceUpdated(domain.RaceTournamentState{
+		ActiveHeatID: "W1-1",
+		Heats: []domain.RaceHeat{{
+			ID:        "W1-1",
+			State:     domain.HeatRunning,
+			StartMode: domain.StartModeHeadsUp,
+			Seats:     []domain.HeatSeat{{PilotSlotIndex: 1}},
+		}},
+	}, domain.EventManagerState{}, nil)
+	sent = nil
+	d.OnGateCrossing(domain.GateCrossingEvent{
+		SlotIndex:     1,
+		IsStartFinish: true,
+		StartedLap:    true,
+	})
+	if len(sent) != 0 {
+		t.Fatalf("expected heads-up race initial crossing to yield to Holeshot, got:\n%s", strings.Join(sent, "\n"))
+	}
+}

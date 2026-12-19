@@ -791,20 +791,46 @@ func (d *Dispatcher) OnArmChanged(armed bool) {
 }
 
 func (d *Dispatcher) OnGateCrossing(ev domain.GateCrossingEvent) {
-	// Intermediate split gates (non-Start/Finish) when ShowSectors is enabled.
-	if ev.IsStartFinish {
+	d.mu.Lock()
+	cfg := d.cfg
+	if p, ok := d.pilots[ev.SlotIndex]; ok {
+		cfg = cfg.ResolveForPilot(p.ELRSOverrides)
+	}
+	inRace := d.raceActive
+	startMode := d.raceStartMode
+	d.mu.Unlock()
+
+	if !cfg.Enabled {
 		return
 	}
-	d.mu.Lock()
-	showSectors := d.cfg.Enabled && d.cfg.ShowSectors
-	beep := d.cfg.BeepOnCross
-	d.mu.Unlock()
-	if !showSectors {
+
+	if ev.IsStartFinish {
+		// Initial Start/Finish crossing that starts a pilot's lap clock (Practice first pass,
+		// post-break first pass, or staggered race start) — display "CROSSING" on the OSD so
+		// the pilot gets immediate confirmation the start gate detected them.
+		if ev.StartedLap && cfg.ShowLaps && (!inRace || startMode == domain.StartModeStaggered) {
+			const label = "CROSSING"
+			pl := make([]byte, 3+len(label))
+			pl[0] = cfg.OSDRow
+			pl[1] = 0xFF // auto-center horizontally on the OSD row
+			pl[2] = CustomFlagClear | CustomFlagDraw
+			copy(pl[3:], label)
+			var beepMs uint16
+			if cfg.BeepOnCross {
+				beepMs = 80
+			}
+			d.dispatchForPilots([]int{ev.SlotIndex}, OpcodeCustom, pl, beepMs)
+		}
+		return
+	}
+
+	// Intermediate split gates (non-Start/Finish) when ShowSectors is enabled.
+	if !cfg.ShowSectors {
 		return
 	}
 	// Note: sector split duration comes on completed LapRecord or split event; if split duration
 	// isn't carried on GateCrossingEvent, pulse beep only if enabled.
-	if beep {
+	if cfg.BeepOnCross {
 		var bp [2]byte
 		binary.LittleEndian.PutUint16(bp[:], 60)
 		d.dispatchForPilots([]int{ev.SlotIndex}, OpcodeBeep, bp[:], 0)

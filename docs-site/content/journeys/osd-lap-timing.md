@@ -24,6 +24,7 @@ Callouts appear centered along the top row of the goggles screen so the center o
 | Random start window | `IN LESS THAN 5` | Until start horn |
 | Fixed countdown | `READY 3` -> `READY 2` -> `READY 1` | `1.0 s` per step |
 | Start horn | `*** GO! ***` | `1.8 s` |
+| First gate pass (practice) | `CROSSING` | `4.0 s` |
 | Holeshot | `HOLESHOT  2.14` | `3.5 s` |
 | Lap pass | `L1  12.34` | `4.5 s` |
 | Personal best lap | `L2  11.87  PB` | `4.5 s` |
