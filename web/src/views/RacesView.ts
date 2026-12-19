@@ -9549,7 +9549,7 @@ export class RacesView extends Component {
                 : `Configure ELRS Backpack for ${pilot.callsign}`
             )}"
             aria-label="Configure ELRS Backpack for ${esc(pilot.callsign)}"
-          >${icons.elrs(14)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
+          >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
         : "";
 
       return `

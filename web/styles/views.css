@@ -35011,14 +35011,14 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 
 .pilot-elrs-btn.is-icon {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   color: var(--text-3);
 }
 
 .pilot-elrs-btn.is-icon:not(.is-configured) {
-  opacity: 0.6;
+  opacity: 0.78;
 }
 
 .pilot-elrs-btn.is-icon:hover {
@@ -35036,8 +35036,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 .pilot-elrs-btn.is-compact {
-  height: 24px;
-  width: 24px;
+  height: 27px;
+  width: 27px;
   padding: 0;
 }
 

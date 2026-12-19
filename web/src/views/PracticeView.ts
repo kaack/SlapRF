@@ -3486,7 +3486,7 @@ export class PracticeView extends Component {
                               data-elrs-dual="${hasDualElrs ? "true" : "false"}"
                               title="${esc(elrsTitle)}"
                               aria-label="Configure ELRS Backpack for ${esc(callsign)}"
-                            >${icons.elrs(14)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
+                            >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
                             ${
                               isActiveInSession
                                 ? `<select
