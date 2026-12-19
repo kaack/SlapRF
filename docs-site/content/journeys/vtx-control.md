@@ -41,7 +41,7 @@ You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal o
 
 1. Open **Pilots** or a race's **Pilot Roster**.
 2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **Configure ELRS Backpack**.
-3. Click into **Radio TX** and enter the pilot's radio binding phrase or Bind UID. If the pilot also uses [OSD Lap Timing](../osd-lap-timing/) with the same phrase, enter it in **Goggles** and **Radio TX** mirrors it automatically.
+3. Click into **Radio TX** and enter the pilot's radio binding phrase or Bind UID.
 4. Click **Test** beside **Radio TX** to send a test channel to the radio. Reopen **ExpressLRS Lua -> VTX Administrator** on the radio to confirm the band and channel changed.
 5. Set per-pilot **VTX push power** if needed, then click **Save**.
 
