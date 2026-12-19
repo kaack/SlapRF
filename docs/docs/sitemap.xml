@@ -3,10 +3,10 @@
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://slaprf.app/docs/reference/ui-reference/</loc>
-    <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+    <lastmod>2026-12-18T20:24:04-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/getting-started/architecture/</loc>
-    <lastmod>2026-12-17T12:23:30-08:00</lastmod>
+    <lastmod>2026-12-18T23:05:00-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/hardware/board-and-antenna-selection/</loc>
     <lastmod>2026-12-17T12:07:42-08:00</lastmod>
@@ -66,13 +66,13 @@
     <lastmod>2026-12-17T12:24:47-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/journeys/race-events/</loc>
-    <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+    <lastmod>2026-12-18T23:05:00-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/timing-accuracy/signal-filtering/</loc>
     <lastmod>2026-12-16T01:04:19-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/journeys/</loc>
-    <lastmod>2026-12-14T03:45:30-08:00</lastmod>
+    <lastmod>2026-12-18T23:05:00-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/journeys/managing-laps/</loc>
     <lastmod>2026-12-09T11:30:45-08:00</lastmod>
@@ -98,10 +98,16 @@
     <loc>https://slaprf.app/docs/journeys/ai-and-mcp/</loc>
     <lastmod>2026-12-15T20:25:58-08:00</lastmod>
   </url><url>
+    <loc>https://slaprf.app/docs/journeys/osd-lap-timing/</loc>
+    <lastmod>2026-12-19T10:03:36-08:00</lastmod>
+  </url><url>
+    <loc>https://slaprf.app/docs/journeys/vtx-control/</loc>
+    <lastmod>2026-12-19T10:03:36-08:00</lastmod>
+  </url><url>
     <loc>https://slaprf.app/docs/downloads/</loc>
     <lastmod>2026-12-06T03:59:02-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/</loc>
-    <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+    <lastmod>2026-12-18T23:05:00-08:00</lastmod>
   </url>
 </urlset>

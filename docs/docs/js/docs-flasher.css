@@ -5217,8 +5217,10 @@ body.is-gate-dragging * {
 .gate-remove-btn {
   width: 26px;
   height: 26px;
-  display: inline-grid;
-  place-items: center;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -7569,16 +7571,33 @@ body.is-gate-dragging * {
 .mcp-provider-settings-box .option-row {
   gap: 10px;
 }
+@media (min-width: 681px) {
+  .mcp-provider-settings-box .option-row {
+    flex-wrap: wrap;
+  }
+  .mcp-provider-settings-box .option-row > :first-child {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+}
 .mcp-provider-settings-box .mgp-key-actions .ai-key-pass-wrap,
 .mcp-provider-settings-box .option-actions > .custom-select-wrap,
-.mcp-provider-settings-box .mcp-ai-model-select,
-.mcp-provider-settings-box .segmented {
+.mcp-provider-settings-box .mcp-ai-model-select {
   width: 232px;
   min-width: 232px;
   flex-shrink: 0;
 }
+.mcp-provider-settings-box .segmented {
+  width: auto;
+  min-width: 232px;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
 .mcp-provider-settings-box .segmented button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
   justify-content: center;
 }
 .ai-key-pass-wrap.has-clear .flasher-pass-input {
@@ -7722,7 +7741,9 @@ body.is-gate-dragging * {
     min-width: 0;
   }
   .mcp-provider-settings-box .segmented button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    padding: 0 6px;
+    font-size: 12px;
     justify-content: center;
   }
 }
@@ -8575,48 +8596,59 @@ body:has(#slaprf-boot-loader:not(.is-ready)) .ai-orb-dock * {
 .mgp-key-actions input:focus::placeholder {
   opacity: 0;
 }
+.mobile-collapsible-card .mobile-card-head {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.mobile-collapsible-card .mobile-card-head > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
 .mobile-card-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: transform 0.16s ease, color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+.mobile-collapsible-card .mobile-card-head:hover .mobile-card-chevron,
+.mobile-card-chevron:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.mobile-collapsible-card.is-mobile-expanded .mobile-card-chevron {
+  transform: rotate(180deg);
+  color: var(--text);
+}
+.mobile-collapsible-card:not(.is-mobile-expanded) .mobile-card-body {
   display: none;
+}
+.mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
+  margin-top: 12px;
+}
+.mcp-settings-card.mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
+  margin-top: 0;
 }
 .option-sub-snippet,
 .option-sub-less {
   display: none;
 }
 @media (max-width: 680px) {
-  .mobile-collapsible-card .mobile-card-head {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    cursor: pointer;
-  }
-  .mobile-collapsible-card .mobile-card-head > :first-child {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
   .mobile-card-chevron {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
     margin-top: 7px;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text-2);
-    cursor: pointer;
-    transition: transform 0.16s ease, color 0.12s ease, background-color 0.12s ease;
-  }
-  .mobile-collapsible-card.is-mobile-expanded .mobile-card-chevron {
-    transform: rotate(180deg);
-    color: var(--text);
-  }
-  .mobile-collapsible-card:not(.is-mobile-expanded) .mobile-card-body {
-    display: none;
   }
   .mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
     margin-top: 10px;
@@ -15299,8 +15331,8 @@ input[type="range"].scope-tune-sens-slider::-moz-range-thumb {
    Unified Pilot Roster Table
    ========================================================================= */
 .slot-row.has-remove {
-  grid-template-columns: minmax(160px, 1.3fr) minmax(140px, 1fr) minmax(170px, 1fr) 32px;
-  min-width: 520px;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(140px, 1fr) minmax(160px, 1fr) auto;
+  min-width: 560px;
 }
 .pilot-seed-badge {
   display: inline-grid;
@@ -15315,7 +15347,13 @@ input[type="range"].scope-tune-sens-slider::-moz-range-thumb {
 }
 .pilot-row-remove-cell {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 6px;
+}
+.pilot-row-remove-cell .gate-remove-btn {
+  width: 30px;
+  height: 30px;
 }
 .gate-remove-btn:disabled {
   opacity: 0.25;
@@ -39137,6 +39175,338 @@ body.has-practice-tiles-fullscreen .outlet > .view {
   .bm-reference-section-wrap {
     display: none !important;
   }
+}
+
+/* =========================================================================
+   ELRS Backpack OSD & VTX Channel Push
+   ========================================================================= */
+.pilot-elrs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.pilot-elrs-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.pilot-elrs-btn.is-configured {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.pilot-elrs-btn.is-icon {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
+}
+
+.pilot-elrs-btn.is-icon:not(.is-configured) {
+  opacity: 0.78;
+}
+
+.pilot-elrs-btn.is-icon.is-configured {
+  opacity: 1;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+}
+
+.pilot-elrs-btn.is-icon:hover {
+  opacity: 1;
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.pilot-elrs-btn.is-compact {
+  height: 27px;
+  width: 27px;
+  padding: 0;
+}
+
+.pilot-elrs-count {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--text-2);
+  color: var(--bg);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
+
+.pilot-elrs-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.elrs-pilot-modal {
+  max-width: 440px;
+  width: min(440px, calc(100vw - 24px));
+}
+
+.elrs-push-modal {
+  max-width: 540px;
+  width: min(540px, calc(100vw - 24px));
+}
+
+.elrs-clean-head {
+  border-bottom: 0 !important;
+  padding-bottom: 4px !important;
+}
+
+.elrs-clean-foot {
+  border-top: 0 !important;
+  padding-top: 6px !important;
+  justify-content: flex-end;
+}
+
+.elrs-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+}
+
+.elrs-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.elrs-field-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.elrs-uid-inline {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.elrs-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elrs-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.elrs-input-wrap > .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.elrs-input-wrap > .input.is-synced-radio {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-color: var(--border);
+  cursor: text;
+}
+
+.elrs-link-btn {
+  align-self: flex-start;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.elrs-link-btn:hover {
+  color: var(--text);
+}
+
+.elrs-overrides-grid,
+.elrs-overrides-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.elrs-setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.elrs-setting-select {
+  width: 176px;
+  flex-shrink: 0;
+}
+
+.elrs-seg {
+  background: var(--bg);
+}
+
+.elrs-seg > .scope-tune-seg-btn {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.elrs-seg > .scope-tune-seg-btn.is-active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.elrs-neutral-save {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.elrs-neutral-save:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-3) 84%, var(--text));
+  border-color: var(--btn-hover-border);
+}
+
+.elrs-modal-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elrs-push-pilot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.elrs-push-pilot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.elrs-push-pilot-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.elrs-push-pilot-target {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.elrs-push-inline-editor {
+  width: 248px;
+  max-width: 100%;
+}
+
+@media (max-width: 520px) {
+  .elrs-push-pilot-row.has-inline-input {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .elrs-push-pilot-row.has-inline-input .elrs-push-pilot-target,
+  .elrs-push-pilot-row.has-inline-input .elrs-push-inline-editor {
+    width: 100%;
+  }
+}
+
+.elrs-target-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.elrs-target-pill:hover {
+  color: var(--text);
+}
+
+.elrs-channel-warn {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--border));
+  background: color-mix(in srgb, #f59e0b 12%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.elrs-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.elrs-settings-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.elrs-settings-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .docs-flasher-theme-root {
