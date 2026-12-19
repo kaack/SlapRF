@@ -1372,13 +1372,24 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     spyOn(announcer.piper, "preloadVoice").mockImplementation(() => Promise.resolve());
     spyOn(announcer.piper, "getDownloadProgress").mockImplementation(() => currentPct);
     spyOn(announcer.piper, "isVoiceCached").mockImplementation(() => isCached);
-    announcer.update({ voiceURI: piperURI });
+    announcer.update({ enabled: false, voiceURI: piperURI });
 
     const root = mountHtml(`<div class="settings" style="width:760px"><div class="settings-cards"></div></div>`);
     const slot = root.querySelector<HTMLElement>(".settings-cards")!;
     const widget = new AnnouncerSettings(slot, announcer);
 
     try {
+      // Sub-cards are hidden while Voice announcer is off
+      expect(slot.querySelectorAll("[data-announcer-subcard]").length).toBe(0);
+      announcer.update({ enabled: true });
+      expect(slot.querySelectorAll("[data-announcer-subcard]").length).toBe(5);
+
+      // Expand Text to speech collapsible card on desktop
+      const ttsCard = slot.querySelector<HTMLElement>("[data-tts-mobile-card]")!;
+      expect(ttsCard.classList.contains("is-mobile-expanded")).toBe(false);
+      slot.querySelector<HTMLButtonElement>('button[data-action="toggle-tts-mobile"]')!.click();
+      expect(ttsCard.classList.contains("is-mobile-expanded")).toBe(true);
+
       const selectBefore = slot.querySelector<HTMLSelectElement>('select[name="voice"]')!;
       const barBefore = slot.querySelector<HTMLElement>(".announcer-dl-note .slaprf-indeterminate-bar")!;
       expect(barBefore).not.toBeNull();
@@ -2120,6 +2131,11 @@ You must not use this voice model inside SlapRF at any commercial event without 
         "phonon:Freya",
       ]);
       expect(ANNOUNCER_PHONON_VOICES.some((v) => v.id === "Harper")).toBe(false);
+
+      // Sub-cards remain hidden while announcer is disabled; enabling reveals Text to speech voice select
+      ann.update({ enabled: false });
+      expect(host.querySelector('select[name="voice"]')).toBeNull();
+      ann.update({ enabled: true });
 
       // Voice select dropdown includes the 8 Phonon options and never includes phonon:Harper
       const voiceSelect = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;

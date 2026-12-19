@@ -86,7 +86,10 @@ export class ElrsBackpackSettingsCard extends Component {
     if (!t) return;
     if (t.closest("[data-elrs-osd-toggle]")) {
       this.osdExpanded = !this.osdExpanded;
-      this.render();
+      const card = this.el.querySelector<HTMLElement>("[data-elrs-subsections]");
+      const btn = this.el.querySelector<HTMLButtonElement>("button[data-elrs-osd-toggle]");
+      if (card) card.classList.toggle("is-mobile-expanded", this.osdExpanded);
+      if (btn) btn.setAttribute("aria-expanded", String(this.osdExpanded));
     }
   };
 
@@ -164,9 +167,26 @@ export class ElrsBackpackSettingsCard extends Component {
         : "";
 
     const activeCuesCount = [c.showStart, c.showLaps, c.showResults].filter(Boolean).length;
-    const osdBodyHtml = this.osdExpanded
+
+    const subSectionsHtml = c.enabled
       ? `
-        <div class="elrs-settings-group-body" data-elrs-osd-body>
+      <div class="card mobile-collapsible-card${this.osdExpanded ? " is-mobile-expanded" : ""}" data-elrs-subsections>
+        <div class="mobile-card-head" data-elrs-osd-toggle>
+          <div>
+            <div class="option-title">HDZero Goggles OSD callouts</div>
+            <div class="option-sub">
+              Row ${c.osdRow} · ${activeCuesCount} of 3 callout types enabled
+            </div>
+          </div>
+          <button
+            type="button"
+            class="mobile-card-chevron"
+            data-elrs-osd-toggle
+            aria-expanded="${this.osdExpanded ? "true" : "false"}"
+            aria-label="Toggle HDZero Goggles OSD callouts settings"
+          >${icons.chevronDown(16)}</button>
+        </div>
+        <div class="mobile-card-body elrs-settings-group-body" data-elrs-osd-body>
           <div class="form-grid">
             <label class="field">
               <span>OSD vertical position</span>
@@ -208,27 +228,7 @@ export class ElrsBackpackSettingsCard extends Component {
               <span></span>
             </label>
           </div>
-        </div>`
-      : "";
-
-    const subSectionsHtml = c.enabled
-      ? `
-      <div class="card elrs-settings-group" data-elrs-subsections>
-        <button
-          type="button"
-          class="elrs-settings-collapse-btn"
-          data-elrs-osd-toggle
-          aria-expanded="${this.osdExpanded ? "true" : "false"}"
-        >
-          <div class="elrs-settings-group-head">
-            <div class="option-title">HDZero Goggles OSD callouts</div>
-            <div class="option-sub">
-              Row ${c.osdRow} · ${activeCuesCount} of 3 callout types enabled
-            </div>
-          </div>
-          <span class="elrs-settings-chevron">${this.osdExpanded ? icons.chevronUp(16) : icons.chevronDown(16)}</span>
-        </button>
-        ${osdBodyHtml}
+        </div>
       </div>
 
       <div class="card elrs-settings-group" data-elrs-vtx-subsection>

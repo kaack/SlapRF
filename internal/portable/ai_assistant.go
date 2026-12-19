@@ -918,7 +918,7 @@ func discoverHostAIProviders() []AIProviderInfo {
 		Version:    agyVer,
 		Detail:     "Signed in via local Antigravity CLI.",
 		Models:     agyModels,
-		Efforts:    []string{"low", "medium", "high", "xhigh"},
+		Efforts:    []string{"low", "medium", "high"},
 	}
 	if agyPath == "" {
 		agyInfo.Detail = "Gemini / Antigravity CLI (agy) is not installed."
@@ -942,7 +942,7 @@ func discoverHostAIProviders() []AIProviderInfo {
 		Version:        claudeVer,
 		Detail:         "Signed in via local Claude CLI.",
 		Models:         defaultClaudeModels(),
-		Efforts:        []string{"low", "medium", "high", "xhigh", "max"},
+		Efforts:        []string{"low", "medium", "high", "max"},
 		FallbackModels: defaultClaudeFallbackModels(),
 	}
 	if claudePath == "" {
@@ -971,7 +971,7 @@ func discoverHostAIProviders() []AIProviderInfo {
 		Version:    codexVer,
 		Detail:     "Signed in via local OpenAI Codex CLI.",
 		Models:     codexModels,
-		Efforts:    []string{"low", "medium", "high", "xhigh", "max"},
+		Efforts:    []string{"low", "medium", "high", "max"},
 	}
 	if codexPath == "" {
 		codexInfo.Detail = "OpenAI Codex / ChatGPT Desktop is not installed."
@@ -1306,17 +1306,17 @@ func (m *aiAssistantManager) snapshot(refreshBinaries bool) AIAssistantStatus {
 			switch cp.ID {
 			case AIProviderClaude:
 				cp.Models = defaultClaudeModels()
-				cp.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+				cp.Efforts = []string{"low", "medium", "high", "max"}
 				cp.FallbackModels = defaultClaudeFallbackModels()
 			case AIProviderCodex:
 				cp.Models = defaultCodexModels()
-				cp.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+				cp.Efforts = []string{"low", "medium", "high", "max"}
 			case AIProviderApple:
 				cp.Models = defaultAppleModels()
 				cp.Efforts = []string{"low", "medium", "high"}
 			default:
 				cp.Models = defaultGeminiModels()
-				cp.Efforts = []string{"low", "medium", "high", "xhigh"}
+				cp.Efforts = []string{"low", "medium", "high"}
 			}
 		}
 		provs[i] = cp

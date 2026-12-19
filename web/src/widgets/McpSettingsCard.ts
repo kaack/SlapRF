@@ -586,16 +586,17 @@ export class AiAssistantSettingsCard extends Component {
       ? models
       : [...models, { id: selectedModel, label: selectedModel }];
 
-    const efforts: AIEffortLevel[] =
+    const rawEfforts: AIEffortLevel[] =
       prov.efforts && prov.efforts.length > 0
         ? prov.efforts
-        : prov.id === "apple"
-          ? ["low", "medium", "high"]
-          : prov.id === "claude" || prov.id === "codex"
-            ? ["low", "medium", "high", "xhigh", "max"]
-            : ["low", "medium", "high", "xhigh"];
-    const selectedEffort: AIEffortLevel = efforts.includes(ps.effort ?? "low")
-      ? (ps.effort ?? "low")
+        : prov.id === "claude" || prov.id === "codex"
+          ? ["low", "medium", "high", "max"]
+          : ["low", "medium", "high"];
+    const efforts: AIEffortLevel[] = rawEfforts.filter((lvl) => lvl !== "xhigh");
+    const normSavedEffort: AIEffortLevel =
+      ps.effort === "xhigh" ? "high" : (ps.effort ?? "low");
+    const selectedEffort: AIEffortLevel = efforts.includes(normSavedEffort)
+      ? normSavedEffort
       : "low";
 
     const isAppleOnDevice = prov.id === "apple";

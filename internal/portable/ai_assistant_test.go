@@ -331,7 +331,7 @@ func TestPerProviderModelEffortSettingsAndClaudeDesktopDiscovery(t *testing.T) {
 			Account:    "pilot@slaprf.app",
 			BinaryPath: "/mock/bin/mock-agy",
 			Models:     defaultGeminiModels(),
-			Efforts:    []string{"low", "medium", "high", "xhigh"},
+			Efforts:    []string{"low", "medium", "high"},
 		},
 		{
 			ID:             AIProviderClaude,
@@ -342,7 +342,7 @@ func TestPerProviderModelEffortSettingsAndClaudeDesktopDiscovery(t *testing.T) {
 			Account:        "pilot@claude.ai",
 			BinaryPath:     "/mock/bin/mock-claude",
 			Models:         defaultClaudeModels(),
-			Efforts:        []string{"low", "medium", "high", "xhigh", "max"},
+			Efforts:        []string{"low", "medium", "high", "max"},
 			FallbackModels: defaultClaudeFallbackModels(),
 		},
 	}
@@ -466,7 +466,7 @@ func TestCodexModelsCacheAndExecJSONStreaming(t *testing.T) {
 			Account:    "ChatGPT",
 			BinaryPath: "/mock/bin/mock-codex",
 			Models:     models,
-			Efforts:    []string{"low", "medium", "high", "xhigh", "max"},
+			Efforts:    []string{"low", "medium", "high", "max"},
 		},
 	}
 	srv.aiMgr.cfg.Enabled = true

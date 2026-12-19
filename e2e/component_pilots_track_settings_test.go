@@ -453,6 +453,22 @@ func TestComponent_AnnouncerSettingsControlsSlidersAndReset(t *testing.T) {
 	annHost := h.Page.Locator(`[data-slot="announcer"]`).First()
 	h.MustBeVisible(annHost, "AnnouncerSettings card")
 
+	// 1. When Voice announcer is OFF by default, all 5 announcer sub-cards are hidden.
+	enabledSwitch := annHost.Locator(`label.switch:has(input[name="enabled"])`).First()
+	h.MustBeVisible(enabledSwitch, "Voice announcer master switch")
+	if cnt, err := annHost.Locator(`[data-announcer-subcard]`).Count(); err != nil || cnt != 0 {
+		t.Fatalf("expected 0 announcer sub-cards when Voice announcer is off, got %d (err=%v)", cnt, err)
+	}
+
+	// 2. Enable Voice announcer -> 5 sub-cards appear, and Text to speech is collapsed by default on desktop too.
+	if err := enabledSwitch.Click(); err != nil {
+		t.Fatalf("enable Voice announcer: %v", err)
+	}
+	h.WaitUntil("5 announcer sub-cards visible when enabled", 5*time.Second, func() (bool, error) {
+		cnt, err := annHost.Locator(`[data-announcer-subcard]`).Count()
+		return err == nil && cnt == 5, nil
+	})
+
 	lapCalloutsSwitch := annHost.Locator(`label.switch:has(input[name="raceLapCallouts"])`).First()
 	lapCalloutsChk := annHost.Locator(`input[name="raceLapCallouts"]`).First()
 	h.MustBeVisible(lapCalloutsSwitch, "Race lap callouts switch")
@@ -464,6 +480,14 @@ func TestComponent_AnnouncerSettingsControlsSlidersAndReset(t *testing.T) {
 		nowChecked, err := lapCalloutsChk.IsChecked()
 		return err == nil && nowChecked != wasChecked, nil
 	})
+
+	ttsBody := annHost.Locator(`[data-tts-mobile-card] .mobile-card-body`).First()
+	ttsChevron := annHost.Locator(`button[data-action="toggle-tts-mobile"]`).First()
+	h.MustBeHidden(ttsBody, "Text to speech body collapsed by default on desktop")
+	if err := ttsChevron.Click(); err != nil {
+		t.Fatalf("expand Text to speech card: %v", err)
+	}
+	h.MustBeVisible(ttsBody, "Text to speech body expanded after chevron click")
 
 	// Customize TTS speed slider and sample testPhrase, then click Restore defaults in TTS card.
 	if _, err := h.Page.Evaluate(`() => {
@@ -502,6 +526,15 @@ func TestComponent_AnnouncerSettingsControlsSlidersAndReset(t *testing.T) {
 	}
 	h.WaitUntil("custom testPhrase inline reset button cleared", 5*time.Second, func() (bool, error) {
 		cnt, err := annHost.Locator(`button[data-action="reset-phrase"]`).Count()
+		return err == nil && cnt == 0, nil
+	})
+
+	// Turning Voice announcer off hides all sub-cards again.
+	if err := enabledSwitch.Click(); err != nil {
+		t.Fatalf("disable Voice announcer: %v", err)
+	}
+	h.WaitUntil("announcer sub-cards hidden when disabled", 5*time.Second, func() (bool, error) {
+		cnt, err := annHost.Locator(`[data-announcer-subcard]`).Count()
 		return err == nil && cnt == 0, nil
 	})
 }
@@ -640,7 +673,7 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h.MustContainText(settingsHost, "1 configured")
 	osdSub := settingsHost.Locator(`[data-elrs-subsections]`).First()
 	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection when enabled")
-	osdToggle := osdSub.Locator(`button[data-elrs-osd-toggle]`).First()
+	osdToggle := osdSub.Locator(`button.mobile-card-chevron[data-elrs-osd-toggle]`).First()
 	osdBody := osdSub.Locator(`[data-elrs-osd-body]`).First()
 	h.MustBeHidden(osdBody, "HDZero Goggles OSD callouts body collapsed by default")
 	if err := osdToggle.Click(); err != nil {
@@ -648,6 +681,7 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	}
 	h.MustBeVisible(osdBody, "HDZero Goggles OSD callouts body visible when expanded")
 	h.MustContainText(osdBody, "Send race countdown and start cues to pilot goggles.")
+	h.MilestoneScreenshot("elrs-settings-osd-expanded")
 
 	// Toggling Enable ExpressLRS Backpack off hides subsections; toggling back on restores them.
 	masterToggle := settingsHost.Locator(`input[name="elrs_enabled"]`).First()

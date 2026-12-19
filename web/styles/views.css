@@ -3375,16 +3375,33 @@ html[data-theme="light"] .bar-time {
 .mcp-provider-settings-box .option-row {
   gap: 10px;
 }
+@media (min-width: 681px) {
+  .mcp-provider-settings-box .option-row {
+    flex-wrap: wrap;
+  }
+  .mcp-provider-settings-box .option-row > :first-child {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+}
 .mcp-provider-settings-box .mgp-key-actions .ai-key-pass-wrap,
 .mcp-provider-settings-box .option-actions > .custom-select-wrap,
-.mcp-provider-settings-box .mcp-ai-model-select,
-.mcp-provider-settings-box .segmented {
+.mcp-provider-settings-box .mcp-ai-model-select {
   width: 232px;
   min-width: 232px;
   flex-shrink: 0;
 }
+.mcp-provider-settings-box .segmented {
+  width: auto;
+  min-width: 232px;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
 .mcp-provider-settings-box .segmented button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
   justify-content: center;
 }
 .ai-key-pass-wrap.has-clear .flasher-pass-input {
@@ -3528,7 +3545,9 @@ html[data-theme="light"] .bar-time {
     min-width: 0;
   }
   .mcp-provider-settings-box .segmented button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    padding: 0 6px;
+    font-size: 12px;
     justify-content: center;
   }
 }
@@ -4381,48 +4400,59 @@ html[data-theme="light"] .ai-chat-mic-btn.is-listening {
 .mgp-key-actions input:focus::placeholder {
   opacity: 0;
 }
+.mobile-collapsible-card .mobile-card-head {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.mobile-collapsible-card .mobile-card-head > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
 .mobile-card-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: transform 0.16s ease, color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+.mobile-collapsible-card .mobile-card-head:hover .mobile-card-chevron,
+.mobile-card-chevron:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.mobile-collapsible-card.is-mobile-expanded .mobile-card-chevron {
+  transform: rotate(180deg);
+  color: var(--text);
+}
+.mobile-collapsible-card:not(.is-mobile-expanded) .mobile-card-body {
   display: none;
+}
+.mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
+  margin-top: 12px;
+}
+.mcp-settings-card.mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
+  margin-top: 0;
 }
 .option-sub-snippet,
 .option-sub-less {
   display: none;
 }
 @media (max-width: 680px) {
-  .mobile-collapsible-card .mobile-card-head {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    cursor: pointer;
-  }
-  .mobile-collapsible-card .mobile-card-head > :first-child {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
   .mobile-card-chevron {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
     margin-top: 7px;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text-2);
-    cursor: pointer;
-    transition: transform 0.16s ease, color 0.12s ease, background-color 0.12s ease;
-  }
-  .mobile-collapsible-card.is-mobile-expanded .mobile-card-chevron {
-    transform: rotate(180deg);
-    color: var(--text);
-  }
-  .mobile-collapsible-card:not(.is-mobile-expanded) .mobile-card-body {
-    display: none;
   }
   .mobile-collapsible-card.is-mobile-expanded .mobile-card-body {
     margin-top: 10px;
@@ -35263,34 +35293,6 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.elrs-settings-collapse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.elrs-settings-chevron {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--text-3);
-  transition: color 120ms ease;
-}
-
-.elrs-settings-collapse-btn:hover .elrs-settings-chevron {
-  color: var(--text);
 }
 
 .elrs-settings-group-head {

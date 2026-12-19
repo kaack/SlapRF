@@ -338,18 +338,9 @@ export class AnnouncerSettings extends Component {
     const ratePct = Math.max(0, Math.min(100, ((rateVal - 0.8) / (1.6 - 0.8)) * 100)).toFixed(1);
     const volPct = Math.max(0, Math.min(100, volVal * 100)).toFixed(1);
 
-    this.el.innerHTML = `
-      <div class="card">
-        <div class="option-row">
-          <div>
-            <div class="option-title">Voice announcer</div>
-            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “MeWo, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
-          </div>
-          <label class="switch switch-lg"><input type="checkbox" name="enabled" ${p.enabled ? "checked" : ""} /><span></span></label>
-        </div>
-      </div>
-
-      <div class="card">
+    const subCardsHtml = p.enabled
+      ? `
+      <div class="card" data-announcer-subcard>
         <div class="option-row">
           <div>
             <div class="option-title">Qualifier lap callouts</div>
@@ -359,7 +350,7 @@ export class AnnouncerSettings extends Component {
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-announcer-subcard>
         <div class="option-row">
           <div>
             <div class="option-title">Race heat lap callouts</div>
@@ -369,7 +360,7 @@ export class AnnouncerSettings extends Component {
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-announcer-subcard>
         <div class="option-row">
           <div>
             <div class="option-title">Idle track easter eggs</div>
@@ -379,7 +370,7 @@ export class AnnouncerSettings extends Component {
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-announcer-subcard>
         <div class="option-row">
           <div>
             <div class="option-title">Keep screen awake</div>
@@ -389,7 +380,7 @@ export class AnnouncerSettings extends Component {
         </div>
       </div>
 
-      <div class="card card-flush mobile-collapsible-card${this.ttsMobileExpanded ? " is-mobile-expanded" : ""}" data-tts-mobile-card>
+      <div class="card card-flush mobile-collapsible-card${this.ttsMobileExpanded ? " is-mobile-expanded" : ""}" data-tts-mobile-card data-announcer-subcard>
         <div class="card-body">
           <div class="mobile-card-head" data-action="toggle-tts-mobile">
             <div>
@@ -477,6 +468,20 @@ export class AnnouncerSettings extends Component {
           </div>
           </div>
         </div>
-      </div>`;
+      </div>`
+      : "";
+
+    this.el.innerHTML = `
+      <div class="card">
+        <div class="option-row">
+          <div>
+            <div class="option-title">Voice announcer</div>
+            <div class="option-sub">Calls out pilot name and lap time at the start timer (e.g. “MeWo, 14.08”). Built-in Piper neural voices run offline in the browser.</div>
+          </div>
+          <label class="switch switch-lg"><input type="checkbox" name="enabled" ${p.enabled ? "checked" : ""} /><span></span></label>
+        </div>
+      </div>
+      ${subCardsHtml}`;
+    scanCustomSelects(this.el);
   }
 }

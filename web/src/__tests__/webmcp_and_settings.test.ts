@@ -2179,7 +2179,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
             { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
             { id: "gemini-4-neon", label: "Gemini 4 Neon" },
           ],
-          efforts: ["low", "medium", "high", "xhigh"],
+          efforts: ["low", "medium", "high"],
         },
         {
           id: "claude",
@@ -2214,7 +2214,7 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
             { id: "", label: "Automatic (Default)" },
             { id: "gpt-6-luna", label: "GPT-6-Luna" },
           ],
-          efforts: ["low", "medium", "high", "xhigh", "max"],
+          efforts: ["low", "medium", "high", "max"],
         },
       ],
       busy: false,
@@ -2357,6 +2357,13 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
       await waitForDom(() => providerSettings.antigravity.model === "gemini-4-neon");
       expect(providerSettings.antigravity.model).toBe("gemini-4-neon");
 
+      // Provider card is collapsible on desktop via chevron and never renders "Extra High"
+      const geminiCard = host.querySelector<HTMLElement>('[data-testid="ai-provider-card-antigravity"]')!;
+      expect(geminiCard.classList.contains("is-mobile-expanded")).toBe(false);
+      geminiCard.querySelector<HTMLButtonElement>("button[data-ai-toggle-provider-mobile]")!.click();
+      expect(geminiCard.classList.contains("is-mobile-expanded")).toBe(true);
+      expect(host.querySelector('[data-testid="ai-provider-effort-antigravity-xhigh"]')).toBe(null);
+
       host
         .querySelector<HTMLButtonElement>('[data-testid="ai-provider-effort-antigravity-high"]')!
         .click();
@@ -2365,9 +2372,12 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       // Switch chooser to Claude (currently NOT signed in):
       // 1) Gemini box disappears and ONLY the Claude box renders with `Sign in with Claude`
-      // 2) Floating orb shows strikethrough microphone (`is-provider-cutoff` + `<line x1="2" y1="2" x2="22" y2="22">`)
+      // 2) Even when backend advertises legacy `xhigh`, UI filters `xhigh` out of Reasoning effort
+      // 3) Floating orb shows strikethrough microphone (`is-provider-cutoff` + `<line x1="2" y1="2" x2="22" y2="22">`)
       host.querySelector<HTMLButtonElement>('[data-testid="ai-provider-option-claude"]')!.click();
       await waitForDom(() => host.querySelector('[data-testid="ai-provider-card-claude"]') !== null);
+      expect(host.querySelector('[data-testid="ai-provider-effort-claude-xhigh"]')).toBe(null);
+      expect(host.querySelector('[data-testid="ai-provider-effort-claude-max"]') !== null).toBe(true);
       expect(host.querySelector('[data-testid="ai-provider-card-antigravity"]')).toBe(null);
       expect(host.querySelector('[data-testid="ai-provider-card-claude"]') !== null).toBe(true);
       expect(drawerEl.classList.contains("is-provider-cutoff")).toBe(true);
