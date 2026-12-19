@@ -890,7 +890,7 @@ export class PilotSlotsEditor extends Component {
             title="${esc(elrsTitle)}"
             aria-label="${esc(elrsTitle)}"
           >${icons.elrs(20)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
-          <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(16)}</button>
+          <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(18)}</button>
         </div>
       </form>`;
   }
