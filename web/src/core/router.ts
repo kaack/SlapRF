@@ -641,6 +641,13 @@ export function parseHashState(hash: string): ParsedHashState | null {
   if (id === "events") {
     return { route: "races", races: { tab: "directory" } };
   }
+  if (id === "settings") {
+    const anchor = safeDecode(parts[1]) || safeDecode(inlineFrag);
+    return {
+      route: "setup",
+      sectionAnchor: anchor || undefined,
+    };
+  }
   if (id === "race-setup") {
     return { route: "races", races: { tab: "format" } };
   }

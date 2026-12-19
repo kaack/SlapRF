@@ -570,3 +570,63 @@ func TestComponent_AboutViewVersionInfoAndLicenseSwitcher(t *testing.T) {
 	h.SelectCustomOption(`select[data-select-license]`, "GNU GPL v3.0")
 	h.MustContainText(h.Page.Locator(`.about-license-box`).First(), "GNU General Public License")
 }
+
+func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.T) {
+	h := NewHarness(t)
+	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/pilots", nil)
+
+	// 1. Open Pilot 1 ELRS Backpack modal and enter Goggles phrase + separate Radio TX phrase.
+	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
+	h.MustBeVisible(elrsBtn, "Pilot 1 +ELRS button")
+	if err := elrsBtn.Click(); err != nil {
+		t.Fatalf("click Pilot 1 +ELRS: %v", err)
+	}
+
+	modal := h.Page.Locator(`.elrs-pilot-modal`).First()
+	h.MustBeVisible(modal, "Pilot ELRS Backpack modal")
+	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
+	if err := gogglesInp.Fill("slaprf-test"); err != nil {
+		t.Fatalf("fill goggles phrase: %v", err)
+	}
+	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "00:2F:6E:73:01:1E")
+
+	sepRadio := modal.Locator(`input[data-elrs-separate-radio]`).First()
+	if err := sepRadio.Check(); err != nil {
+		t.Fatalf("check separate radio toggle: %v", err)
+	}
+	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
+	h.MustBeVisible(radioInp, "Separate Radio TX phrase input")
+	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
+		t.Fatalf("fill radio phrase: %v", err)
+	}
+	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
+		t.Fatalf("click Save ELRS modal: %v", err)
+	}
+	h.WaitUntil("Pilot 1 Goggles and Radio UIDs saved", 5*time.Second, func() (bool, error) {
+		st := h.APIState()
+		return len(st.Pilots) > 0 && st.Pilots[0].ELRSGogglesUID == "002F6E73011E" && st.Pilots[0].ELRSRadioUID != "", nil
+	})
+	h.MustContainText(h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First(), "ELRS×2")
+
+	// 2. Navigate to #/settings/elrs-backpack and verify settings card reflects 1 configured pilot.
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
+		t.Fatalf("navigate to #/settings/elrs-backpack: %v", err)
+	}
+	settingsHost := h.Page.Locator(`[data-slot="elrs-backpack"]`).First()
+	h.MustBeVisible(settingsHost, "Settings ExpressLRS Backpack card")
+	h.MustContainText(settingsHost, "1 configured")
+
+	// 3. Navigate to staged heat on Friday Night Brawl Race Control and open Push Channels modal.
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {
+		t.Fatalf("navigate to #/races/friday-night-brawl/control: %v", err)
+	}
+	pushBtn := h.Page.Locator(`button[data-elrs-push-heat]`).First()
+	h.MustBeVisible(pushBtn, "Staged heat Push Channels button")
+	if err := pushBtn.Click(); err != nil {
+		t.Fatalf("click Push Channels on staged heat: %v", err)
+	}
+	pushModal := h.Page.Locator(`.elrs-push-modal`).First()
+	h.MustBeVisible(pushModal, "Push VTX Channels modal")
+	h.MustContainText(pushModal, "Push VTX Channels")
+	h.MilestoneScreenshot("elrs-push-vtx-modal")
+}

@@ -450,3 +450,63 @@ func TestAPI_HardwareModeSwitchAndSimLapRFDiscoveryAndActions(t *testing.T) {
 		t.Fatalf("expected %d LapRF units after deleting added puck, got %d", baseUnits, len(st.SimState.LapRFUnits))
 	}
 }
+
+func TestAPI_ELRSBackpackConfigDeriveTestAndPushVTX(t *testing.T) {
+	h := NewHarness(t)
+	h.BootClean("#/pilots")
+	h.ConnectSimHubH1()
+
+	// 1. Derive Bind UID from phrase ("slaprf-test" -> "002F6E73011E").
+	var derived struct {
+		UID       string `json:"uid"`
+		Formatted string `json:"formatted"`
+	}
+	h.APIPost("/v1/elrs-backpack:derive-uid", map[string]any{
+		"phrase": "slaprf-test",
+	}, &derived)
+	if derived.UID != "002F6E73011E" || derived.Formatted != "00:2F:6E:73:01:1E" {
+		t.Fatalf("unexpected derived UID for slaprf-test: %+v", derived)
+	}
+
+	// 2. PATCH /v1/elrs-backpack/config updates row and power mode across Host and WASM.
+	var cfgResp struct {
+		Config domain.ELRSBackpackConfig `json:"config"`
+	}
+	h.APIPatch("/v1/elrs-backpack/config", map[string]any{
+		"osdRow":       0,
+		"vtxPowerMode": "25mw",
+	}, &cfgResp)
+	if !cfgResp.Config.Enabled || cfgResp.Config.OSDRow != 0 || cfgResp.Config.VTXPowerMode != domain.ELRSVTXPower25mW {
+		t.Fatalf("unexpected patched ELRS config: %+v", cfgResp.Config)
+	}
+
+	// 3. Configure Pilot 1 with distinct Goggles & Radio phrases via PUT /v1/pilots/1 (plaintext phrase never persisted).
+	st := h.APIState()
+	p1 := st.Pilots[0]
+	h.APIPut("/v1/pilots/1", map[string]any{
+		"slotIndex":         1,
+		"callsign":          p1.Callsign,
+		"phoneticName":      p1.PhoneticName,
+		"band":              p1.Band,
+		"channel":           p1.Channel,
+		"color":             p1.Color,
+		"enabled":           true,
+		"elrsGogglesPhrase": "slaprf-test",
+		"elrsRadioPhrase":   "slaprf-radio",
+	}, &st)
+	if st.Pilots[0].ELRSGogglesUID != "002F6E73011E" || len(st.Pilots[0].ELRSRadioUID) != 12 || st.Pilots[0].ELRSRadioUID == "002F6E73011E" {
+		t.Fatalf("expected hashed Goggles and distinct Radio UIDs on Pilot 1, got %+v", st.Pilots[0])
+	}
+
+	// 4. Push Practice VTX channels against the active simulated SlapRF Hub.
+	var pushResp struct {
+		HubConnected bool `json:"hubConnected"`
+		PushedCount  int  `json:"pushedCount"`
+	}
+	h.APIPost("/v1/elrs-backpack:push-vtx", map[string]any{
+		"scope": "practice",
+	}, &pushResp)
+	if !pushResp.HubConnected || pushResp.PushedCount < 1 {
+		t.Fatalf("expected simulated Hub push-vtx to push >= 1 pilot, got %+v", pushResp)
+	}
+}
