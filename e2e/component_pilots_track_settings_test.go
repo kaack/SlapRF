@@ -563,19 +563,10 @@ func TestComponent_AboutViewVersionInfoAndLicenseSwitcher(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/about")
 
-	gplBtn := h.Page.Locator(`button[data-select-license="gpl"]`).First()
-	fairBtn := h.Page.Locator(`button[data-select-license="fair-source"]`).First()
-	h.MustBeVisible(gplBtn, "GPLv3 license tab")
-	h.MustBeVisible(fairBtn, "Fair Source license tab")
-
-	if err := fairBtn.Click(); err != nil {
-		t.Fatalf("click Fair Source tab: %v", err)
-	}
-	h.MustContainText(h.Page.Locator(`main, #outlet, #app`).First(), "Fair Source")
+	h.SelectCustomOption(`select[data-select-license]`, "Fair Source v0.9")
+	h.MustContainText(h.Page.Locator(`.about-license-box`).First(), "Fair Source")
 	h.MilestoneScreenshot("about-fair-source-license")
 
-	if err := gplBtn.Click(); err != nil {
-		t.Fatalf("click GPLv3 tab: %v", err)
-	}
-	h.MustContainText(h.Page.Locator(`main, #outlet, #app`).First(), "GNU General Public License")
+	h.SelectCustomOption(`select[data-select-license]`, "GNU GPL v3.0")
+	h.MustContainText(h.Page.Locator(`.about-license-box`).First(), "GNU General Public License")
 }

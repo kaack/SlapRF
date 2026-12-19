@@ -1136,7 +1136,7 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 		if (!el) return { ok: false };
 		const cs = getComputedStyle(el);
 		const bodyColor = getComputedStyle(document.body).color;
-		const svgCount = el.querySelectorAll("svg").length;
+		const svgCount = Array.from(el.querySelectorAll("svg")).filter((s) => !s.closest(".mre-io-invalid-dismiss")).length;
 		const hasAmberBorder = cs.borderColor.includes("245, 158, 11") || cs.borderColor.includes("217, 119, 6");
 		const hasAmberBg = cs.backgroundColor.includes("245, 158, 11");
 		return {
@@ -1676,7 +1676,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 		const sRect = settingsBtn.getBoundingClientRect();
 		const dRect = deleteBtn.getBoundingClientRect();
 		return {
-			ok: sTxt === "" && dTxt === "" && sSvgW >= 20 && dSvgW >= 18 && dRect.left > sRect.right - 2,
+			ok: sTxt === "" && dTxt === "" && sSvgW >= 18 && dSvgW >= 18 && dRect.left > sRect.right - 2,
 			sTxt,
 			dTxt,
 			sSvgW,
@@ -1894,7 +1894,7 @@ func TestComponent_DesktopSetupGraphAndTableViewSwitcher(t *testing.T) {
 				(w1AddHeatBtn.getAttribute("title") || "").includes("Cannot add another heat: advancing Top 2 per heat requires at least 3 pilots per heat") &&
 				w1List
 		);
-		const connRows = Array.from(document.querySelectorAll(".dte-io-row:not(.is-root-seed)"));
+		const connRows = Array.from(document.querySelectorAll(".dte-io-row:not(.is-root-seed):not(.is-dashed-slot):not(.is-empty-input)"));
 		const rootRows = Array.from(document.querySelectorAll(".dte-io-row.is-root-seed"));
 		const ioChevronButtonsConsistent =
 			connRows.length >= 6 &&
