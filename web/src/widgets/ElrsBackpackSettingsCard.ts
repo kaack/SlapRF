@@ -1,6 +1,7 @@
 import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
+import { icons } from "../core/icons";
 import { ApiClient } from "../services/api_client";
 import { AppStore } from "../state/store";
 import {
@@ -11,11 +12,12 @@ import {
 } from "../types/models";
 import { showToast } from "./Toast";
 
-/** Settings cards for ExpressLRS Backpack HDZero OSD callouts and VTX channel pushes. */
+/** Settings cards for ELRS Backpack HDZero OSD callouts and VTX channel pushes. */
 export class ElrsBackpackSettingsCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
   private hubStatus: ELRSHubLiveStatus = { connected: false, channelOk: true };
+  private osdExpanded = false;
   private renderedKey = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
@@ -24,6 +26,7 @@ export class ElrsBackpackSettingsCard extends Component {
     this.api = api;
 
     this.listen(el, "change", this.handleChange);
+    this.listen(el, "click", this.handleClick);
     this.onDispose(
       store.subscribe(["config", "status"], () => {
         if (!isCustomSelectOpenWithin(this.el)) {
@@ -68,6 +71,7 @@ export class ElrsBackpackSettingsCard extends Component {
       this.hubStatus.channelOk,
       this.hubStatus.wifiChannel ?? 0,
       this.hubStatus.blockedReason ?? "",
+      this.osdExpanded,
     ].join("|");
   }
 
@@ -76,6 +80,15 @@ export class ElrsBackpackSettingsCard extends Component {
     if (!force && next === this.renderedKey) return;
     this.render();
   }
+
+  private handleClick = (e: Event): void => {
+    const t = e.target as HTMLElement | null;
+    if (!t) return;
+    if (t.closest("[data-elrs-osd-toggle]")) {
+      this.osdExpanded = !this.osdExpanded;
+      this.render();
+    }
+  };
 
   private handleChange = (e: Event): void => {
     const t = e.target;
@@ -150,65 +163,72 @@ export class ElrsBackpackSettingsCard extends Component {
         ? `<div class="card"><div class="elrs-channel-warn">${esc(this.hubStatus.blockedReason)}</div></div>`
         : "";
 
+    const activeCuesCount = [c.showStart, c.showLaps, c.showResults].filter(Boolean).length;
+    const osdBodyHtml = this.osdExpanded
+      ? `
+        <div class="elrs-settings-group-body" data-elrs-osd-body>
+          <div class="form-grid">
+            <label class="field">
+              <span>OSD vertical position</span>
+              <select class="input" name="elrs_osdRow">
+                ${rowOptions.join("")}
+              </select>
+            </label>
+          </div>
+
+          <div class="option-row">
+            <div>
+              <div class="option-title">Start and countdown cues</div>
+              <div class="option-sub">Send race countdown and start cues to pilot goggles.</div>
+            </div>
+            <label class="switch switch-lg">
+              <input type="checkbox" name="elrs_showStart" ${c.showStart ? "checked" : ""} />
+              <span></span>
+            </label>
+          </div>
+
+          <div class="option-row">
+            <div>
+              <div class="option-title">Lap times and personal bests</div>
+              <div class="option-sub">Display holeshot times and completed lap times with personal best and final-lap indicators.</div>
+            </div>
+            <label class="switch switch-lg">
+              <input type="checkbox" name="elrs_showLaps" ${c.showLaps ? "checked" : ""} />
+              <span></span>
+            </label>
+          </div>
+
+          <div class="option-row">
+            <div>
+              <div class="option-title">Last lap and finish results</div>
+              <div class="option-sub">Display final-lap alerts, podium finish rank and total time, and emergency stop warnings.</div>
+            </div>
+            <label class="switch switch-lg">
+              <input type="checkbox" name="elrs_showResults" ${c.showResults ? "checked" : ""} />
+              <span></span>
+            </label>
+          </div>
+        </div>`
+      : "";
+
     const subSectionsHtml = c.enabled
       ? `
       <div class="card elrs-settings-group" data-elrs-subsections>
-        <div class="elrs-settings-group-head">
-          <div class="option-title">HDZero Goggles OSD callouts</div>
-          <div class="option-sub">
-            Display start cues, lap times, personal bests, and finish placements on each pilot's HDZero Goggles.
+        <button
+          type="button"
+          class="elrs-settings-collapse-btn"
+          data-elrs-osd-toggle
+          aria-expanded="${this.osdExpanded ? "true" : "false"}"
+        >
+          <div class="elrs-settings-group-head">
+            <div class="option-title">HDZero Goggles OSD callouts</div>
+            <div class="option-sub">
+              Row ${c.osdRow} · ${activeCuesCount} of 3 callout types enabled
+            </div>
           </div>
-        </div>
-
-        <div class="elrs-settings-divider"></div>
-
-        <div class="form-grid">
-          <label class="field">
-            <span>OSD vertical position</span>
-            <select class="input" name="elrs_osdRow">
-              ${rowOptions.join("")}
-            </select>
-          </label>
-        </div>
-
-        <div class="elrs-settings-divider"></div>
-
-        <div class="option-row">
-          <div>
-            <div class="option-title">Start and countdown cues</div>
-            <div class="option-sub">Display <code>ARMED</code>, <code>IN LESS THAN 5</code>, and <code>GO!</code> on the pilot's goggles.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showStart" ${c.showStart ? "checked" : ""} />
-            <span></span>
-          </label>
-        </div>
-
-        <div class="elrs-settings-divider"></div>
-
-        <div class="option-row">
-          <div>
-            <div class="option-title">Lap times and personal bests</div>
-            <div class="option-sub">Display holeshot times and completed lap times with <code>PB</code>, <code>TOP</code>, and <code>LAST</code> indicators.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showLaps" ${c.showLaps ? "checked" : ""} />
-            <span></span>
-          </label>
-        </div>
-
-        <div class="elrs-settings-divider"></div>
-
-        <div class="option-row">
-          <div>
-            <div class="option-title">Last lap and finish results</div>
-            <div class="option-sub">Display final-lap alerts, podium finish rank and total time, and emergency stop warnings.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showResults" ${c.showResults ? "checked" : ""} />
-            <span></span>
-          </label>
-        </div>
+          <span class="elrs-settings-chevron">${this.osdExpanded ? icons.chevronUp(16) : icons.chevronDown(16)}</span>
+        </button>
+        ${osdBodyHtml}
       </div>
 
       <div class="card elrs-settings-group" data-elrs-vtx-subsection>
@@ -218,14 +238,12 @@ export class ElrsBackpackSettingsCard extends Component {
             Default VTX power mode when pushing heat channels to pilot goggles and ExpressLRS radios.
           </div>
         </div>
-        <div class="elrs-settings-divider"></div>
         <div class="form-grid">
           <label class="field">
             <span>Default VTX channel push power</span>
             <select class="input" name="elrs_vtxPowerMode">
-              <option value="keep" ${c.vtxPowerMode === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
+              <option value="keep" ${c.vtxPowerMode !== "25mw" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
               <option value="25mw" ${c.vtxPowerMode === "25mw" ? "selected" : ""}>Set 25 mW (power index 1)</option>
-              <option value="pitmode" ${c.vtxPowerMode === "pitmode" ? "selected" : ""}>Enable Pitmode</option>
             </select>
           </label>
         </div>

@@ -74,7 +74,6 @@ During organized races, the race director can set both the pilot's HDZero Goggle
 4. Select **VTX Power**:
    - **Keep pilot VTX power** (default): Changes band and channel only.
    - **Set 25 mW (`Index 1`)**: Requests power index `1` on the flight controller VTX table.
-   - **Enable Pitmode**: Requests VTX pitmode on the flight controller.
 5. Click **Push Channels**. SlapRF sends `MSP_SET_VTX_CONFIG` to each pilot's Goggles UID and, when distinct, to their Radio TX Backpack UID.
 
 > [!IMPORTANT]

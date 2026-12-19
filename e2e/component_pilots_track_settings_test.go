@@ -634,6 +634,14 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h.MustContainText(settingsHost, "1 configured")
 	osdSub := settingsHost.Locator(`[data-elrs-subsections]`).First()
 	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection when enabled")
+	osdToggle := osdSub.Locator(`button[data-elrs-osd-toggle]`).First()
+	osdBody := osdSub.Locator(`[data-elrs-osd-body]`).First()
+	h.MustBeHidden(osdBody, "HDZero Goggles OSD callouts body collapsed by default")
+	if err := osdToggle.Click(); err != nil {
+		t.Fatalf("expand HDZero Goggles OSD callouts panel: %v", err)
+	}
+	h.MustBeVisible(osdBody, "HDZero Goggles OSD callouts body visible when expanded")
+	h.MustContainText(osdBody, "Send race countdown and start cues to pilot goggles.")
 
 	// Toggling Enable ExpressLRS Backpack off hides subsections; toggling back on restores them.
 	masterToggle := settingsHost.Locator(`input[name="elrs_enabled"]`).First()

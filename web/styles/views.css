@@ -35087,8 +35087,7 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  padding-top: 2px;
 }
 
 .elrs-override-label {
@@ -35234,7 +35233,35 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 .elrs-settings-group {
   display: flex;
   flex-direction: column;
+  gap: 14px;
+}
+
+.elrs-settings-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.elrs-settings-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color 120ms ease;
+}
+
+.elrs-settings-collapse-btn:hover .elrs-settings-chevron {
+  color: var(--text-1);
 }
 
 .elrs-settings-group-head {
@@ -35243,8 +35270,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   gap: 2px;
 }
 
-.elrs-settings-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 0 -4px;
+.elrs-settings-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }

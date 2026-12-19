@@ -55,7 +55,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   const powerModeLabel = (m: ELRSVTXPowerMode): string => {
     if (m === "25mw") return "Set 25 mW (power index 1)";
-    if (m === "pitmode") return "Enable Pitmode";
     return "Keep pilot VTX power (channel only)";
   };
 
@@ -204,7 +203,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                     <option value="default" ${ovPower === undefined ? "selected" : ""}>Global default (${esc(powerModeLabel(globalCfg.vtxPowerMode))})</option>
                     <option value="keep" ${ovPower === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
                     <option value="25mw" ${ovPower === "25mw" ? "selected" : ""}>Set 25 mW (power index 1)</option>
-                    <option value="pitmode" ${ovPower === "pitmode" ? "selected" : ""}>Enable Pitmode</option>
                   </select>
                 </label>
               </div>
@@ -546,9 +544,8 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
           <label class="field">
             <span>VTX power behavior</span>
             <select class="input" data-push-power-mode>
-              <option value="keep" ${powerMode === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
+              <option value="keep" ${powerMode !== "25mw" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
               <option value="25mw" ${powerMode === "25mw" ? "selected" : ""}>Set 25 mW (power index 1)</option>
-              <option value="pitmode" ${powerMode === "pitmode" ? "selected" : ""}>Enable Pitmode</option>
             </select>
           </label>
         </div>

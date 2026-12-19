@@ -1224,7 +1224,6 @@ export class McpSettingsCard extends Component {
     const clientsSectionHtml =
       enabled && installedClients.length > 0
         ? `
-        <div class="mcp-setup-divider"></div>
         <div class="mcp-clients-section" data-testid="mcp-detected-clients">
           <div class="mcp-clients-header">Detected apps</div>
           ${installedClients.map((c) => this.renderClientRow(c)).join("")}
