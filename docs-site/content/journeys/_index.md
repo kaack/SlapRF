@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-Step-by-step guides for the seven most common ways pilots and race directors use SlapRF.
+Step-by-step guides for the eight most common ways pilots and race directors use SlapRF.
 
 {{< cards cols="2" >}}
   {{< card link="practice" title="Solo & Club Practice" icon="play" subtitle="Set up pilots, connect your timer, and fly with AI detection or calibrated DSP thresholds." >}}
@@ -15,4 +15,5 @@ Step-by-step guides for the seven most common ways pilots and race directors use
   {{< card link="managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
   {{< card link="third-party-timers" title="Third-Party Timers" icon="server" subtitle="Run the SlapRF Timing Application with existing FPVGate, RotorHazard, or LapRF hardware." >}}
   {{< card link="ai-and-mcp" title="AI Assistant & MCP Server" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
+  {{< card link="elrs-backpack-osd" title="HDZero OSD & ELRS Backpack" icon="eye" subtitle="Display live lap times on HDZero Goggles and push heat VTX channels from a single ESP32-C5 Hub." >}}
 {{< /cards >}}

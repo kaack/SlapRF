@@ -10,14 +10,14 @@ Reference guide to the screens, live signal scope controls, and crossing detecti
 | Screen | Purpose |
 | :--- | :--- |
 | Practice | Practice sessions, pilot channels, per-session track layout, live laps, trends, signals, waveform review, and AI model training. |
-| Races | Event creation, MultiGP import, per-race track and timing rules, visual Format Canvas brackets, live Race Control, and heat review. |
-| Pilots | Pilot directory with callsigns, optional phonetic spellings for voice callouts, and default 5.8 GHz channels. |
+| Races | Event creation, MultiGP import, per-race track and timing rules, visual Format Canvas brackets, staged-heat VTX channel push, live Race Control, and heat review. |
+| Pilots | Pilot directory with callsigns, optional phonetic spellings for voice callouts, default 5.8 GHz channels, and ExpressLRS Backpack Goggles / Radio UIDs. |
 | Network | Timing system selector, connection manager, Hub/Spoke topology graph, and live signal bars. |
 | PoE Ethernet | Shown while connected to a PoE Hub in `SlapRF (Network)`. Shows link speed, IPv4 address, DHCP vs. static IP settings, and remote reboot controls. |
 | Flasher | Built-in wizard on Android and desktop for flashing Hub and Spoke firmware, inspecting board configuration, or erasing boards over USB-C. |
 | Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw timer console, and RF health checks. |
 | Simulator | Multi-pilot 5.8 GHz track simulator for testing track layouts, thresholds, and race brackets without hardware. |
-| Settings | Datasource and Simulator toggles, AI Assistant, desktop MCP server, MultiGP API key, Announcer voice and speaker settings, LapRF 8-Way emulator, Authentication, backups, and diagnostic logs. |
+| Settings | Datasource and Simulator toggles, AI Assistant, desktop MCP server, MultiGP API key, Announcer voice and speaker settings, ExpressLRS Backpack OSD and VTX push options, LapRF 8-Way emulator, Authentication, backups, and diagnostic logs. |
 
 On desktop, signing in to a detected local AI harness enables the floating **AI Assistant** button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` for chat). On mobile, entering a Gemini, Claude, or ChatGPT API key enables the same voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
 
