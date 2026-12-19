@@ -628,8 +628,8 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
 		t.Fatalf("fill goggles decimal UID: %v", err)
 	}
-	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(0x002F6E73011E)")
-	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "(0x002F6E73011E)")
+	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(00:2F:6E:73:01:1E)")
+	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "(00:2F:6E:73:01:1E)")
 	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
 		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
 	}
@@ -671,6 +671,21 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	dualAttr, _ := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().GetAttribute("data-elrs-dual")
 	if configuredAttr != "true" || dualAttr != "true" {
 		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true dual=true, got %q / %q", configuredAttr, dualAttr)
+	}
+
+	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview.
+	if err := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().Click(); err != nil {
+		t.Fatalf("reopen Pilot 1 ELRS modal: %v", err)
+	}
+	h.MustBeVisible(modal, "Reopened Pilot ELRS modal")
+	if gPrev, err := modal.Locator(`[data-elrs-goggles-preview]`).First().TextContent(); err != nil || gPrev != "" {
+		t.Fatalf("expected empty goggles preview when input already shows saved colon-hex UID, got %q (err=%v)", gPrev, err)
+	}
+	if rPrev, err := modal.Locator(`[data-elrs-radio-preview]`).First().TextContent(); err != nil || rPrev != "" {
+		t.Fatalf("expected empty radio preview when input already shows saved colon-hex UID, got %q (err=%v)", rPrev, err)
+	}
+	if err := modal.Locator(`button[data-elrs-cancel]`).First().Click(); err != nil {
+		t.Fatalf("close reopened ELRS modal: %v", err)
 	}
 
 	// 2. Navigate to #/settings/elrs-backpack and verify master toggle reveals/hides subsections.

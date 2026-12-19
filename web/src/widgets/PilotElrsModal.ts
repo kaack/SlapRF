@@ -53,6 +53,13 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   const effectiveRadioText = (): string => (separateRadio ? radioInput : gogglesInput);
 
+  const formatPreviewLabel = (rawInput: string, resolvedUid: string): string => {
+    if (!resolvedUid) return "";
+    const colon = formatElrsUidColon(resolvedUid);
+    if (rawInput.trim().toUpperCase() === colon) return "";
+    return `(${colon})`;
+  };
+
   const renderSegToggle = (key: BoolOverrideKey, activeVal: boolean): string => `
     <div class="scope-tune-seg elrs-seg" role="radiogroup">
       <button
@@ -111,7 +118,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           <div class="field">
             <div class="elrs-field-head">
               <span>Goggles</span>
-              <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${gRes.uid ? `(0x${esc(gRes.uid)})` : ""}</span>
+              <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${esc(formatPreviewLabel(gogglesInput, gRes.uid))}</span>
             </div>
             <div class="elrs-input-row">
               <div class="elrs-input-wrap">
@@ -150,7 +157,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           <div class="field" data-elrs-radio-wrap>
             <div class="elrs-field-head">
               <span>Radio TX</span>
-              <span class="elrs-uid-inline mono" data-elrs-radio-preview>${rRes.uid ? `(0x${esc(rRes.uid)})` : ""}</span>
+              <span class="elrs-uid-inline mono" data-elrs-radio-preview>${esc(formatPreviewLabel(rText, rRes.uid))}</span>
             </div>
             <div class="elrs-input-row">
               <div class="elrs-input-wrap">
@@ -284,7 +291,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     const testVtxBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]");
 
     const gRes = parseOrDeriveElrsUid(gogglesInput);
-    if (gPrevEl) gPrevEl.textContent = gRes.uid ? `(0x${gRes.uid})` : "";
+    if (gPrevEl) gPrevEl.textContent = formatPreviewLabel(gogglesInput, gRes.uid);
     if (gInpEl) gInpEl.classList.toggle("has-inline-clear", gogglesInput.length > 0);
     if (gClearBtn) gClearBtn.hidden = gogglesInput.length === 0;
     if (testOsdBtn) {
@@ -303,7 +310,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       rInpEl.classList.toggle("is-synced-radio", !separateRadio);
       rInpEl.classList.toggle("has-inline-clear", rText.length > 0);
     }
-    if (rPrevEl) rPrevEl.textContent = rRes.uid ? `(0x${rRes.uid})` : "";
+    if (rPrevEl) rPrevEl.textContent = formatPreviewLabel(rText, rRes.uid);
     if (rClearBtn) rClearBtn.hidden = rText.length === 0;
     if (testVtxBtn) {
       testVtxBtn.disabled = !rRes.uid || testingVtx;
