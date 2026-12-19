@@ -35065,18 +35065,6 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   color: var(--text-2);
 }
 
-.pilot-mobile-elrs-btn {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 8px;
-  text-align: left;
-}
-
-.pilot-mobile-elrs-btn.is-configured {
-  border-color: var(--border-strong);
-  background: var(--surface-3);
-}
-
 .elrs-pilot-modal {
   max-width: 440px;
   width: min(440px, calc(100vw - 24px));

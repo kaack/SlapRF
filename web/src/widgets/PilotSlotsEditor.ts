@@ -768,26 +768,16 @@ export class PilotSlotsEditor extends Component {
                 <span>Default channel</span>
                 <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
               </div>
-              <div class="field">
-                <span>ELRS Backpack</span>
-                <button
-                  type="button"
-                  class="btn btn-sm pilot-mobile-elrs-btn ${p.elrsGogglesUid || p.elrsRadioUid ? "is-configured" : ""}"
-                  data-open-pilot-elrs="${p.slotIndex}"
-                >
-                  ${icons.elrs(15)}
-                  <span class="mono" data-mobile-elrs-summary>${
-                    p.elrsGogglesUid
-                      ? `UID ${esc(formatElrsUidColon(p.elrsGogglesUid))}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
-                      : p.elrsRadioUid
-                        ? `TX ${esc(formatElrsUidColon(p.elrsRadioUid))}`
-                        : "Configure ELRS Backpack"
-                  }</span>
-                </button>
-              </div>
             </div>
           </form>
-          <div class="dir-mobile-drawer-actions is-single-action">
+          <div class="dir-mobile-drawer-actions">
+            <button
+              type="button"
+              class="btn btn-ghost dir-mobile-drawer-btn"
+              data-open-pilot-elrs="${p.slotIndex}"
+              data-elrs-configured="${p.elrsGogglesUid || p.elrsRadioUid ? "true" : "false"}"
+              aria-label="ELRS Backpack for ${esc(p.callsign)}"
+            >${icons.elrs(15)}<span>ELRS Backpack</span></button>
             <button
               type="button"
               class="btn btn-ghost dir-mobile-drawer-btn"
@@ -844,15 +834,12 @@ export class PilotSlotsEditor extends Component {
         chSelect.innerHTML = nextOpts;
         scanCustomSelects(overlay);
       }
-      const elrsSum = form.querySelector<HTMLElement>("[data-mobile-elrs-summary]");
-      if (elrsSum) {
-        elrsSum.textContent = p.elrsGogglesUid
-          ? `UID ${formatElrsUidColon(p.elrsGogglesUid)}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
-          : p.elrsRadioUid
-            ? `TX ${formatElrsUidColon(p.elrsRadioUid)}`
-            : "Configure ELRS Backpack";
-        elrsSum.closest("button")?.classList.toggle("is-configured", Boolean(p.elrsGogglesUid || p.elrsRadioUid));
-      }
+    }
+
+    const elrsBtn = overlay.querySelector<HTMLButtonElement>("[data-open-pilot-elrs]");
+    if (elrsBtn) {
+      elrsBtn.dataset.elrsConfigured = p.elrsGogglesUid || p.elrsRadioUid ? "true" : "false";
+      elrsBtn.setAttribute("aria-label", `ELRS Backpack for ${p.callsign}`);
     }
 
     const delBtn = overlay.querySelector<HTMLButtonElement>("[data-remove-pilot]");
