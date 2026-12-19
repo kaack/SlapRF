@@ -70,10 +70,10 @@ To set a separate binding phrase on the goggles without a radio:
 
 You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
 
-1. Open **Pilots** or a race's **Pilot Roster**.
-2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **ELRS Backpack**.
+1. Connect your SlapRF timer and verify **Enable ELRS Backpack** is turned **On** in **Settings -> ELRS Backpack**.
+2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the ELRS icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **ELRS Backpack**.
 3. Enter the pilot's **Goggles** binding phrase or Bind UID. Fields stay masked by default; click the eye icon to reveal what you typed.
-4. Power on the goggles and click **Test** beside **Goggles** to display a test lap banner in the OSD.
+4. Power on the goggles and click **Test** beside **Goggles** in the SlapRF dialog to display a test lap banner in the OSD.
 5. Adjust any per-pilot OSD row or callout toggles if needed, then click **Save**.
 
 ## Hub Connection Notes
