@@ -35077,10 +35077,14 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   background: var(--surface-3);
 }
 
-.elrs-pilot-modal,
-.elrs-push-modal {
+.elrs-pilot-modal {
   max-width: 440px;
   width: min(440px, calc(100vw - 24px));
+}
+
+.elrs-push-modal {
+  max-width: 540px;
+  width: min(540px, calc(100vw - 24px));
 }
 
 .elrs-clean-head {
@@ -35221,8 +35225,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 .elrs-push-pilot-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 260px;
+  gap: 8px;
+  max-height: 340px;
   overflow-y: auto;
 }
 
@@ -35230,8 +35234,9 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 12px;
+  min-height: 50px;
+  padding: 10px 12px;
   border-radius: 8px;
   background: var(--surface-2);
 }
@@ -35241,6 +35246,31 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 0 1 auto;
+}
+
+.elrs-push-pilot-target {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.elrs-push-inline-editor {
+  width: 248px;
+  max-width: 100%;
+}
+
+@media (max-width: 520px) {
+  .elrs-push-pilot-row.has-inline-input {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .elrs-push-pilot-row.has-inline-input .elrs-push-pilot-target,
+  .elrs-push-pilot-row.has-inline-input .elrs-push-inline-editor {
+    width: 100%;
+  }
 }
 
 .elrs-target-pill {

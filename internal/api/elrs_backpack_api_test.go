@@ -21,7 +21,7 @@ func TestELRSBackpackRESTContractAndSafetyGuards(t *testing.T) {
 	srv := api.NewServer(simEng, sim, lrf)
 	h := srv.Handler()
 
-	// 1. GET /v1/elrs-backpack/config returns default config (enabled=true, osdRow=0, vtxPowerMode=keep).
+	// 1. GET /v1/elrs-backpack/config returns default config (enabled=true, osdRow=0, vtxPowerMode=25mw).
 	cfgRec := reqJSON(t, h, http.MethodGet, "/v1/elrs-backpack/config", nil)
 	if cfgRec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/elrs-backpack/config = %d, body=%s", cfgRec.Code, cfgRec.Body.String())
@@ -30,14 +30,14 @@ func TestELRSBackpackRESTContractAndSafetyGuards(t *testing.T) {
 	if err := json.Unmarshal(cfgRec.Body.Bytes(), &cfgResp); err != nil {
 		t.Fatalf("unmarshal config response: %v", err)
 	}
-	if !cfgResp.Config.Enabled || cfgResp.Config.OSDRow != 0 || cfgResp.Config.VTXPowerMode != domain.ELRSVTXPowerKeep {
+	if !cfgResp.Config.Enabled || cfgResp.Config.OSDRow != 0 || cfgResp.Config.VTXPowerMode != domain.ELRSVTXPower25mW {
 		t.Fatalf("unexpected default config: %+v", cfgResp.Config)
 	}
 
 	// 2. PATCH /v1/elrs-backpack/config updates partial fields cleanly.
 	patchRec := reqJSON(t, h, http.MethodPatch, "/v1/elrs-backpack/config", map[string]any{
 		"osdRow":       2,
-		"vtxPowerMode": "25mw",
+		"vtxPowerMode": "keep",
 		"beepOnCross":  true,
 	})
 	if patchRec.Code != http.StatusOK {
@@ -46,7 +46,7 @@ func TestELRSBackpackRESTContractAndSafetyGuards(t *testing.T) {
 	if err := json.Unmarshal(patchRec.Body.Bytes(), &cfgResp); err != nil {
 		t.Fatalf("unmarshal patched config: %v", err)
 	}
-	if cfgResp.Config.OSDRow != 2 || cfgResp.Config.VTXPowerMode != domain.ELRSVTXPower25mW || !cfgResp.Config.BeepOnCross {
+	if cfgResp.Config.OSDRow != 2 || cfgResp.Config.VTXPowerMode != domain.ELRSVTXPowerKeep || !cfgResp.Config.BeepOnCross {
 		t.Fatalf("unexpected patched config: %+v", cfgResp.Config)
 	}
 

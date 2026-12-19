@@ -137,7 +137,7 @@ export const DEFAULT_ELRS_BACKPACK_CONFIG: ELRSBackpackConfig = {
   showLastLap: true,
   showResults: true,
   beepOnCross: false,
-  vtxPowerMode: "keep",
+  vtxPowerMode: "25mw",
 };
 
 export interface ELRSBackpackOverrides {

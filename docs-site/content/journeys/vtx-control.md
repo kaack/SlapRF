@@ -48,15 +48,12 @@ You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal o
 
 ## Push VTX Channels Before a Heat
 
-You can set the default VTX push power across all heats in **Settings -> ELRS Backpack -> Default VTX channel push power**, or choose it each time you push a heat:
+By default, SlapRF requests `25 mW` output power alongside the assigned race channel. You can change that default in **Settings -> ELRS Backpack -> Default VTX channel push power** or override it per pilot.
 
 1. Open **Races -> Race** and select an upcoming staged heat.
 2. Click **Push Channels** beside **Start Heat**.
-3. Review the pilots and their assigned channels. If a pilot is missing a UID, click **+ Set UID** right in the list.
-4. Choose **VTX power**:
-   - **Keep pilot power**: Changes band and channel only.
-   - **Set 25 mW**: Also requests `25 mW` output power on the drone VTX.
-5. Click **Push**. If a pilot also has a Goggles Backpack configured, SlapRF switches their goggles receiver channel at the same time.
+3. Review the pilots and their assigned channels. If a pilot is missing a UID, type their Radio TX binding phrase or Bind UID directly into the row.
+4. Click **Push All**. If a pilot also has a Goggles Backpack configured, SlapRF switches their goggles receiver channel at the same time.
 
 > [!IMPORTANT]
 > **Active-Heat Safety Lock**: SlapRF disables **Push Channels** while any race heat is in countdown or running so airborne pilots never lose video.

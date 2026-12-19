@@ -101,7 +101,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       );
     }
 
-    const defaultPowerLabel = globalCfg.vtxPowerMode === "25mw" ? "25 mW" : "Keep power";
+    const defaultPowerLabel = globalCfg.vtxPowerMode === "keep" ? "Keep power" : "25 mW";
     const showGogglesClear = gogglesInput.length > 0;
     const showRadioClear = rText.length > 0;
 
@@ -586,9 +586,16 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
     activeElrsModalCleanup();
   }
 
-  let powerMode: ELRSVTXPowerMode =
-    opts.store.elrsBackpack.vtxPowerMode === "25mw" ? "25mw" : "keep";
   let pushing = false;
+  const draftBySlot = new Map<number, string>();
+  const dirtySlots = new Set<number>();
+  const revealedSlots = new Set<number>();
+
+  for (const s of opts.seats) {
+    const gp = opts.store.pilot(s.slotIndex);
+    const saved = gp?.elrsRadioUid || gp?.elrsGogglesUid || "";
+    draftBySlot.set(s.slotIndex, saved ? formatElrsUidColon(saved) : "");
+  }
 
   const backdrop = document.createElement("div");
   backdrop.className = "slaprf-modal-backdrop";
@@ -596,34 +603,87 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-label", `Push VTX Channels · ${opts.titleLabel}`);
 
-  const renderContent = (): void => {
-    const pilotsBySlot = new Map<number, PilotSlot>();
-    for (const p of opts.store.pilots) pilotsBySlot.set(p.slotIndex, p);
+  const effectiveSlotUid = (slotIndex: number): string => {
+    const draft = draftBySlot.get(slotIndex) ?? "";
+    return parseOrDeriveElrsUid(draft).uid;
+  };
 
-    let readyCount = 0;
+  const computeReadyCount = (): number => {
+    let count = 0;
+    for (const s of opts.seats) {
+      const bandValid = s.channel >= 1 && s.channel <= 8 && s.band !== 5;
+      if (!bandValid) continue;
+      if (effectiveSlotUid(s.slotIndex)) count++;
+    }
+    return count;
+  };
+
+  const syncPushButtonState = (): void => {
+    const btn = backdrop.querySelector<HTMLButtonElement>("[data-push-confirm]");
+    if (!btn) return;
+    const readyCount = computeReadyCount();
+    btn.disabled = readyCount === 0 || pushing;
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = pushing ? "Pushing…" : "Push All";
+  };
+
+  const renderContent = (): void => {
     const rowsHtml = opts.seats
       .map((s) => {
-        const gp = pilotsBySlot.get(s.slotIndex);
-        const vrx = gp?.elrsGogglesUid ?? "";
-        const tx = gp?.elrsRadioUid ?? "";
-        const hasUid = Boolean(vrx || tx);
         const chLabel = s.channel > 0 ? formatBandChannelShort(s.band, s.channel) : "No ch";
         const bandValid = s.channel >= 1 && s.channel <= 8 && s.band !== 5;
-        if (hasUid && bandValid) readyCount++;
 
         let statusHtml = "";
-        if (!hasUid) {
-          statusHtml = `<button type="button" class="elrs-link-btn" data-push-edit-pilot="${s.slotIndex}">+ Set UID</button>`;
-        } else if (!bandValid) {
+        if (!bandValid) {
           statusHtml = `<span class="note mono">${s.channel === 0 ? "Unassigned" : "IMD6 unsupported"}</span>`;
-        } else if (tx && tx !== vrx) {
-          statusHtml = `<button type="button" class="elrs-target-pill" data-push-edit-pilot="${s.slotIndex}" title="Goggles (${formatElrsUidColon(vrx)}) + Radio (${formatElrsUidColon(tx)})">Goggles + Radio</button>`;
         } else {
-          statusHtml = `<button type="button" class="elrs-target-pill" data-push-edit-pilot="${s.slotIndex}" title="Bind UID ${formatElrsUidColon(vrx || tx)}">${esc(formatElrsUidColon(vrx || tx))}</button>`;
+          const draftVal = draftBySlot.get(s.slotIndex) ?? "";
+          const isRevealed = revealedSlots.has(s.slotIndex);
+          const hasClear = draftVal.length > 0;
+          statusHtml = `
+            <div class="elrs-push-inline-editor" data-push-editor-slot="${s.slotIndex}">
+              <div class="elrs-input-wrap ai-key-pass-wrap ${hasClear ? "has-clear" : ""}" data-push-pass-wrap="${s.slotIndex}">
+                <input
+                  type="text"
+                  class="input flasher-pass-input mono ${isRevealed ? "" : "is-masked-key"}"
+                  data-push-uid-input="${s.slotIndex}"
+                  placeholder="Radio phrase or UID"
+                  value="${esc(draftVal)}"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  ${pushing ? "disabled" : ""}
+                />
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn ai-key-clear-btn"
+                    data-push-clear-uid="${s.slotIndex}"
+                    title="Clear Radio TX phrase or UID"
+                    aria-label="Clear Radio TX phrase or UID"
+                    ${hasClear ? "" : "hidden"}
+                    ${pushing ? "disabled" : ""}
+                  >${icons.close(14)}</button>
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn"
+                    data-push-reveal-uid="${s.slotIndex}"
+                    title="${isRevealed ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                    aria-label="${isRevealed ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                    ${pushing ? "disabled" : ""}
+                  >${isRevealed ? icons.eyeOff(15) : icons.eye(15)}</button>
+                </div>
+              </div>
+            </div>`;
         }
 
         return `
-          <div class="elrs-push-pilot-row">
+          <div class="elrs-push-pilot-row ${bandValid ? "has-inline-input" : ""}">
             <div class="elrs-push-pilot-main">
               <span class="dot" style="--c:${esc(s.color)}"></span>
               <strong>${esc(s.callsign)}</strong>
@@ -634,6 +694,7 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
       })
       .join("");
 
+    const readyCount = computeReadyCount();
     const hwWarn =
       !opts.store.simulatorRunning && !isSlapRFMode(opts.store.timingHardwareMode)
         ? `<div class="slaprf-modal-warn">Switch Timing Hardware to a SlapRF Hub to push VTX channels.</div>`
@@ -653,15 +714,6 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
         <div class="slaprf-modal-body elrs-modal-body">
           ${hwWarn}
           <div class="elrs-push-pilot-list">${rowsHtml || `<div class="note">No pilots seated.</div>`}</div>
-          <div class="elrs-setting-line">
-            <span>VTX power</span>
-            <div class="elrs-setting-select">
-              <select class="input" data-push-power-mode>
-                <option value="keep" ${powerMode !== "25mw" ? "selected" : ""}>Keep pilot power</option>
-                <option value="25mw" ${powerMode === "25mw" ? "selected" : ""}>Set 25 mW</option>
-              </select>
-            </div>
-          </div>
         </div>
         <div class="slaprf-modal-foot elrs-clean-foot">
           <div class="elrs-modal-foot-right">
@@ -672,12 +724,11 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
               data-push-confirm
               ${readyCount === 0 || pushing ? "disabled" : ""}
             >
-              <span>${pushing ? "Pushing…" : `Push ${readyCount} ${readyCount === 1 ? "Pilot" : "Pilots"}`}</span>
+              <span>${pushing ? "Pushing…" : "Push All"}</span>
             </button>
           </div>
         </div>
       </div>`;
-    scanCustomSelects(backdrop);
   };
 
   renderContent();
@@ -693,20 +744,67 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
   };
   activeElrsModalCleanup = cleanup;
 
+  const persistSingleSlotDraft = async (slotIndex: number): Promise<void> => {
+    const latest = opts.store.pilot(slotIndex);
+    if (!latest) return;
+    const raw = draftBySlot.get(slotIndex) ?? "";
+    const nextUid = parseOrDeriveElrsUid(raw).uid;
+    const nextGoggles = nextUid === "" ? "" : (latest.elrsGogglesUid ?? "");
+    const nextRadio = nextUid && nextUid === nextGoggles ? "" : nextUid;
+    await opts.api.updatePilotSlot({
+      ...latest,
+      elrsGogglesUid: nextGoggles,
+      elrsRadioUid: nextRadio,
+    });
+    dirtySlots.delete(slotIndex);
+    const saved = nextRadio || nextGoggles;
+    draftBySlot.set(slotIndex, saved ? formatElrsUidColon(saved) : "");
+  };
+
+  const persistAllDirtyDrafts = async (): Promise<void> => {
+    const slots = Array.from(dirtySlots);
+    for (const slot of slots) {
+      await persistSingleSlotDraft(slot);
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       cleanup();
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.hasAttribute("data-push-uid-input")) {
+      e.preventDefault();
+      const slot = Number(e.target.dataset.pushUidInput);
+      if (slot > 0 && dirtySlots.has(slot)) {
+        void persistSingleSlotDraft(slot)
+          .then(() => {
+            if (backdrop.parentNode) {
+              const inp = backdrop.querySelector<HTMLInputElement>(`[data-push-uid-input="${slot}"]`);
+              const nextVal = draftBySlot.get(slot) ?? "";
+              if (inp) inp.value = nextVal;
+            }
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : String(err), "error");
+          });
+      }
     }
   };
   window.addEventListener("keydown", onKeyDown, true);
 
-  backdrop.addEventListener("change", (e) => {
+  backdrop.addEventListener("input", (e) => {
     const t = e.target;
-    if (t instanceof HTMLSelectElement && t.hasAttribute("data-push-power-mode")) {
-      powerMode = t.value === "25mw" ? "25mw" : "keep";
-    }
+    if (!(t instanceof HTMLInputElement) || !t.hasAttribute("data-push-uid-input")) return;
+    const slot = Number(t.dataset.pushUidInput);
+    if (slot <= 0) return;
+    draftBySlot.set(slot, t.value);
+    dirtySlots.add(slot);
+    const wrap = backdrop.querySelector<HTMLElement>(`[data-push-pass-wrap="${slot}"]`);
+    const clrBtn = backdrop.querySelector<HTMLButtonElement>(`[data-push-clear-uid="${slot}"]`);
+    if (wrap) wrap.classList.toggle("has-clear", t.value.length > 0);
+    if (clrBtn) clrBtn.hidden = t.value.length === 0;
+    syncPushButtonState();
   });
 
   backdrop.addEventListener("click", (e) => {
@@ -716,51 +814,67 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
       cleanup();
       return;
     }
-    const editBtn = t.closest<HTMLElement>("[data-push-edit-pilot]");
-    if (editBtn) {
-      const slot = Number(editBtn.dataset.pushEditPilot);
+    const clrBtn = t.closest<HTMLButtonElement>("[data-push-clear-uid]");
+    if (clrBtn) {
+      const slot = Number(clrBtn.dataset.pushClearUid);
       if (slot > 0) {
-        cleanup();
-        openPilotElrsModal({
-          slotIndex: slot,
-          store: opts.store,
-          api: opts.api,
-          onClosed: () => openPushVtxModal(opts),
-        });
+        draftBySlot.set(slot, "");
+        dirtySlots.add(slot);
+        const inp = backdrop.querySelector<HTMLInputElement>(`[data-push-uid-input="${slot}"]`);
+        const wrap = backdrop.querySelector<HTMLElement>(`[data-push-pass-wrap="${slot}"]`);
+        if (inp) {
+          inp.value = "";
+          inp.focus();
+        }
+        if (wrap) wrap.classList.remove("has-clear");
+        clrBtn.hidden = true;
+        syncPushButtonState();
+      }
+      return;
+    }
+    const revBtn = t.closest<HTMLButtonElement>("[data-push-reveal-uid]");
+    if (revBtn) {
+      const slot = Number(revBtn.dataset.pushRevealUid);
+      if (slot > 0) {
+        const nextRev = !revealedSlots.has(slot);
+        if (nextRev) revealedSlots.add(slot);
+        else revealedSlots.delete(slot);
+        const inp = backdrop.querySelector<HTMLInputElement>(`[data-push-uid-input="${slot}"]`);
+        if (inp) inp.classList.toggle("is-masked-key", !nextRev);
+        revBtn.innerHTML = nextRev ? icons.eyeOff(15) : icons.eye(15);
+        const label = nextRev ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID";
+        revBtn.title = label;
+        revBtn.setAttribute("aria-label", label);
       }
       return;
     }
     if (t.closest("[data-push-confirm]")) {
       if (pushing) return;
       pushing = true;
-      renderContent();
-      void opts.api
-        .pushELRSBackpackVTX({
-          scope: opts.scope,
-          heatId: opts.heatId,
-          powerMode,
-        })
-        .then((res) => {
+      syncPushButtonState();
+      void (async () => {
+        try {
+          if (dirtySlots.size > 0) {
+            await persistAllDirtyDrafts();
+          }
+          const res = await opts.api.pushELRSBackpackVTX({
+            scope: opts.scope,
+            heatId: opts.heatId,
+          });
           if (!res.hubConnected || res.pushedCount === 0) {
             const firstReason =
               res.pilots.find((p) => p.skipReason)?.skipReason || "No SlapRF Hub connected";
             showToast(`Could not push VTX channels: ${firstReason}`, "warn");
           } else {
-            const skippedNote = res.skippedCount > 0 ? ` (${res.skippedCount} skipped)` : "";
-            showToast(
-              `Pushed VTX channels to ${res.pushedCount} ${res.pushedCount === 1 ? "pilot" : "pilots"}${skippedNote}`,
-              "info"
-            );
             cleanup();
           }
-        })
-        .catch((err) => {
+        } catch (err) {
           showToast(err instanceof Error ? err.message : String(err), "error");
-        })
-        .finally(() => {
+        } finally {
           pushing = false;
           if (backdrop.parentNode) renderContent();
-        });
+        }
+      })();
     }
   });
 

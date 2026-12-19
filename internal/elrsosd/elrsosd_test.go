@@ -154,7 +154,7 @@ func TestDispatcherDualUIDVTXPushAndLargeRosterRaceFlow(t *testing.T) {
 	}
 	testJoined := strings.Join(sent, "\n")
 	if !strings.Contains(testJoined, "ELRSUID 2 CLEAR AABBCCDDEEFF") ||
-		!strings.Contains(testJoined, "ELRSOSD 02 40 240000") ||
+		!strings.Contains(testJoined, "ELRSOSD 02 40 240100") ||
 		!strings.Contains(testJoined, "ELRSUID 2 123456789ABC 2468ACE01357") {
 		t.Fatalf("unexpected SendTestVTX command sequence:\n%s", testJoined)
 	}

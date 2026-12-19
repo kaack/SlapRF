@@ -12168,7 +12168,7 @@ components:
         vtxPowerMode:
           type: string
           enum: [keep, 25mw, pitmode]
-          example: "keep"
+          example: "25mw"
 
     ELRSHubLiveStatus:
       type: object

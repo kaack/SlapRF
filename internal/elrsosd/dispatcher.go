@@ -642,7 +642,7 @@ func (d *Dispatcher) PushVTXChannels(targets []VTXPushTarget, modeOverride domai
 	switch mode {
 	case domain.ELRSVTXPowerKeep, domain.ELRSVTXPower25mW, domain.ELRSVTXPowerPitmode:
 	default:
-		mode = domain.ELRSVTXPowerKeep
+		mode = domain.ELRSVTXPower25mW
 	}
 
 	var powerByte, pitByte uint8

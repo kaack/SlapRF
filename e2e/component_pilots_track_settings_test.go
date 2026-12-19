@@ -741,5 +741,22 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	pushModal := h.Page.Locator(`.elrs-push-modal`).First()
 	h.MustBeVisible(pushModal, "Push VTX Channels modal")
 	h.MustContainText(pushModal, "Push VTX Channels")
+	h.MustContainText(pushModal.Locator(`button[data-push-confirm]`).First(), "Push All")
+	// Every seated pilot row renders a masked inline Radio TX text field with clear (X) and eye reveal toggle!
+	inlineInp := pushModal.Locator(`input[data-push-uid-input]`).First()
+	h.MustBeVisible(inlineInp, "Inline Radio TX phrase/UID input inside Push VTX Channels row")
+	if err := inlineInp.Fill("oneeyefpv"); err != nil {
+		t.Fatalf("fill inline Radio TX phrase in Push VTX modal: %v", err)
+	}
+	if err := inlineInp.Press("Enter"); err != nil {
+		t.Fatalf("press Enter to save inline Radio TX phrase: %v", err)
+	}
+	h.WaitUntil("inline input normalizes saved UID into colon-hex while remaining a masked text field", 5*time.Second, func() (bool, error) {
+		val, err := inlineInp.InputValue()
+		return err == nil && val == "44:F3:81:E2:9B:0D", nil
+	})
+	if hasMask, _ := inlineInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != true {
+		t.Fatalf("expected saved Push VTX inline input to stay masked by default")
+	}
 	h.MilestoneScreenshot("elrs-push-vtx-modal")
 }

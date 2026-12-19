@@ -21,7 +21,7 @@ type ELRSBackpackConfig struct {
 	ShowLastLap  bool             `json:"showLastLap"`  // LAST LAP banner in multi-lap heats
 	ShowResults  bool             `json:"showResults"`  // Finish rank + total laps/time and STOP banner
 	BeepOnCross  bool             `json:"beepOnCross"`  // Goggles buzzer pulse (MSP 0x030B) on start/pass
-	VTXPowerMode ELRSVTXPowerMode `json:"vtxPowerMode"` // "keep" (default) | "25mw" | "pitmode"
+	VTXPowerMode ELRSVTXPowerMode `json:"vtxPowerMode"` // "25mw" (default) | "keep" | "pitmode"
 }
 
 // DefaultELRSBackpackConfig returns the default ExpressLRS Backpack configuration.
@@ -35,7 +35,7 @@ func DefaultELRSBackpackConfig() ELRSBackpackConfig {
 		ShowLastLap:  true,
 		ShowResults:  true,
 		BeepOnCross:  false,
-		VTXPowerMode: ELRSVTXPowerKeep,
+		VTXPowerMode: ELRSVTXPower25mW,
 	}
 }
 
@@ -47,7 +47,7 @@ func (c ELRSBackpackConfig) Normalize() ELRSBackpackConfig {
 	switch c.VTXPowerMode {
 	case ELRSVTXPowerKeep, ELRSVTXPower25mW, ELRSVTXPowerPitmode:
 	default:
-		c.VTXPowerMode = ELRSVTXPowerKeep
+		c.VTXPowerMode = ELRSVTXPower25mW
 	}
 	return c
 }

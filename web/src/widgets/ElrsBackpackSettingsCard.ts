@@ -123,7 +123,7 @@ export class ElrsBackpackSettingsCard extends Component {
         patch.beepOnCross = (t as HTMLInputElement).checked;
         break;
       case "elrs_vtxPowerMode":
-        patch.vtxPowerMode = (t.value as ELRSVTXPowerMode) || "keep";
+        patch.vtxPowerMode = (t.value as ELRSVTXPowerMode) || "25mw";
         break;
       default:
         return;
@@ -242,8 +242,8 @@ export class ElrsBackpackSettingsCard extends Component {
           <label class="field">
             <span>Default VTX channel push power</span>
             <select class="input" name="elrs_vtxPowerMode">
-              <option value="keep" ${c.vtxPowerMode !== "25mw" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
-              <option value="25mw" ${c.vtxPowerMode === "25mw" ? "selected" : ""}>Set 25 mW (power index 1)</option>
+              <option value="25mw" ${c.vtxPowerMode !== "keep" ? "selected" : ""}>Set 25 mW (power index 1)</option>
+              <option value="keep" ${c.vtxPowerMode === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
             </select>
           </label>
         </div>
