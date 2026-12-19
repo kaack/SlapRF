@@ -4257,6 +4257,7 @@ export class RacesView extends Component {
       race.activeHeatId,
       race.nextReadyHeatId,
       this.store.nodes.length,
+      this.store.detectedTimers.some((t) => t.online) || this.store.nodes.some((n) => n.online) ? 1 : 0,
       this.dirOpenMenuRaceId,
       this.store.timingHardwareMode,
       this.store.simulatorRunning ? (this.store.simState?.speedMultiplier ?? 1) : 0,
@@ -12468,10 +12469,17 @@ export class RacesView extends Component {
         }</button>`
       );
     } else if (heat.state === "ready" || heat.state === "staged") {
+      const hasConnectedTimer =
+        this.store.simulatorRunning ||
+        this.store.detectedTimers.some((t) => t.online) ||
+        this.store.nodes.some((n) => n.online);
       const startDisabled =
-        anyOtherLive || !hasFilledPilot || raceBlocked || stageClosed || stageDepBlocked || !!stagePaused;
+        anyOtherLive || !hasFilledPilot || !hasConnectedTimer || raceBlocked || stageClosed || stageDepBlocked || !!stagePaused;
+      const startTitle = !hasConnectedTimer
+        ? "Connect a timer or enable the simulator before starting a heat"
+        : "";
       buttons.push(
-        `<button type="button" class="btn btn-armed race-btn-primary-slot" data-ctrl="start" data-heat-id="${hid}" ${startDisabled ? "disabled" : ""}>
+        `<button type="button" class="btn btn-armed race-btn-primary-slot" data-ctrl="start" data-heat-id="${hid}" ${startDisabled ? "disabled" : ""}${startTitle ? ` title="${esc(startTitle)}"` : ""}>
           ${icons.play(16)}<span>Start Heat</span>
         </button>`
       );

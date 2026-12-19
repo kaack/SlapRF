@@ -705,7 +705,7 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
         <div class="slaprf-modal-head elrs-clean-head">
           <div class="slaprf-modal-title-row">
             <span class="slaprf-modal-icon">${icons.elrs(16)}</span>
-            <h3>Push VTX Channels · ${esc(opts.titleLabel)}</h3>
+            <h3>Push VTX Channels</h3>
           </div>
           <button type="button" class="btn btn-ghost btn-xs" data-push-cancel aria-label="Close">
             ${icons.close(15)}
