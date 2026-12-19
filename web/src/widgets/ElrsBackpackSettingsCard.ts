@@ -146,35 +146,93 @@ export class ElrsBackpackSettingsCard extends Component {
     }
 
     const warnBanner =
-      !this.hubStatus.channelOk && this.hubStatus.blockedReason
+      c.enabled && !this.hubStatus.channelOk && this.hubStatus.blockedReason
         ? `<div class="card"><div class="elrs-channel-warn">${esc(this.hubStatus.blockedReason)}</div></div>`
         : "";
 
-    this.el.innerHTML = `
-      ${warnBanner}
-      <div class="card">
+    const subSectionsHtml = c.enabled
+      ? `
+      <div class="card elrs-settings-group" data-elrs-subsections>
+        <div class="elrs-settings-group-head">
+          <div class="option-title">HDZero Goggles OSD callouts</div>
+          <div class="option-sub">
+            Display start cues, lap times, personal bests, and finish placements on each pilot's HDZero Goggles.
+          </div>
+        </div>
+
+        <div class="elrs-settings-divider"></div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>OSD vertical position</span>
+            <select class="input" name="elrs_osdRow">
+              ${rowOptions.join("")}
+            </select>
+          </label>
+        </div>
+
+        <div class="elrs-settings-divider"></div>
+
         <div class="option-row">
           <div>
-            <div class="option-title">HDZero Goggles OSD callouts</div>
-            <div class="option-sub">
-              Send start cues, lap times, personal bests, and finish placements directly from the SlapRF ESP32-C5 Hub to pilots with an ExpressLRS Backpack UID configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
-            </div>
+            <div class="option-title">Start and countdown cues</div>
+            <div class="option-sub">Display <code>ARMED</code>, <code>IN LESS THAN 5</code>, and <code>GO!</code> on the pilot's goggles.</div>
           </div>
           <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_enabled" ${c.enabled ? "checked" : ""} />
+            <input type="checkbox" name="elrs_showStart" ${c.showStart ? "checked" : ""} />
+            <span></span>
+          </label>
+        </div>
+
+        <div class="elrs-settings-divider"></div>
+
+        <div class="option-row">
+          <div>
+            <div class="option-title">Lap times and personal bests</div>
+            <div class="option-sub">Display holeshot times and completed lap times with <code>PB</code>, <code>TOP</code>, and <code>LAST</code> indicators.</div>
+          </div>
+          <label class="switch switch-lg">
+            <input type="checkbox" name="elrs_showLaps" ${c.showLaps ? "checked" : ""} />
+            <span></span>
+          </label>
+        </div>
+
+        <div class="elrs-settings-divider"></div>
+
+        <div class="option-row">
+          <div>
+            <div class="option-title">Last lap and finish results</div>
+            <div class="option-sub">Display final-lap alerts, podium finish rank and total time, and emergency stop warnings.</div>
+          </div>
+          <label class="switch switch-lg">
+            <input type="checkbox" name="elrs_showResults" ${c.showResults ? "checked" : ""} />
+            <span></span>
+          </label>
+        </div>
+
+        <div class="elrs-settings-divider"></div>
+
+        <div class="option-row">
+          <div>
+            <div class="option-title">Goggles buzzer pulse</div>
+            <div class="option-sub">Trigger a short goggle beep on the start horn and accepted gate crossings.</div>
+          </div>
+          <label class="switch switch-lg">
+            <input type="checkbox" name="elrs_beepOnCross" ${c.beepOnCross ? "checked" : ""} />
             <span></span>
           </label>
         </div>
       </div>
 
-      <div class="card">
+      <div class="card elrs-settings-group" data-elrs-vtx-subsection>
+        <div class="elrs-settings-group-head">
+          <div class="option-title">VTX channel push</div>
+          <div class="option-sub">
+            Default VTX power mode when pushing heat channels to pilot goggles and ExpressLRS radios.
+          </div>
+        </div>
+        <div class="elrs-settings-divider"></div>
         <div class="form-grid">
-          <label class="field">
-            <span>OSD vertical position</span>
-            <select class="input" name="elrs_osdRow" ${!c.enabled ? "disabled" : ""}>
-              ${rowOptions.join("")}
-            </select>
-          </label>
           <label class="field">
             <span>Default VTX channel push power</span>
             <select class="input" name="elrs_vtxPowerMode">
@@ -184,59 +242,26 @@ export class ElrsBackpackSettingsCard extends Component {
             </select>
           </label>
         </div>
-      </div>
+      </div>`
+      : "";
 
+    this.el.innerHTML = `
+      ${warnBanner}
       <div class="card">
         <div class="option-row">
           <div>
-            <div class="option-title">Start and countdown cues</div>
-            <div class="option-sub">Display <code>ARMED</code>, <code>IN LESS THAN 5</code>, and <code>GO!</code> on the top row of the pilot's goggles.</div>
+            <div class="option-title">Enable ExpressLRS Backpack</div>
+            <div class="option-sub">
+              Send HDZero Goggles OSD callouts and VTX channel changes directly from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
+            </div>
           </div>
           <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showStart" ${c.showStart ? "checked" : ""} ${!c.enabled ? "disabled" : ""} />
+            <input type="checkbox" name="elrs_enabled" ${c.enabled ? "checked" : ""} />
             <span></span>
           </label>
         </div>
       </div>
-
-      <div class="card">
-        <div class="option-row">
-          <div>
-            <div class="option-title">Lap times and personal bests</div>
-            <div class="option-sub">Display holeshot times and completed lap times with <code>PB</code>, <code>TOP</code>, and <code>LAST</code> indicators.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showLaps" ${c.showLaps ? "checked" : ""} ${!c.enabled ? "disabled" : ""} />
-            <span></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="option-row">
-          <div>
-            <div class="option-title">Last lap and finish results</div>
-            <div class="option-sub">Display final-lap alerts, podium finish rank and total time, and emergency stop warnings.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_showResults" ${c.showResults ? "checked" : ""} ${!c.enabled ? "disabled" : ""} />
-            <span></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="option-row">
-          <div>
-            <div class="option-title">Goggles buzzer pulse</div>
-            <div class="option-sub">Trigger a short goggle beep on the start horn and accepted gate crossings.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_beepOnCross" ${c.beepOnCross ? "checked" : ""} ${!c.enabled ? "disabled" : ""} />
-            <span></span>
-          </label>
-        </div>
-      </div>`;
+      ${subSectionsHtml}`;
 
     scanCustomSelects(this.el);
   }

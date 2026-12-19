@@ -608,13 +608,27 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	})
 	h.MustContainText(h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First(), "ELRS×2")
 
-	// 2. Navigate to #/settings/elrs-backpack and verify settings card reflects 1 configured pilot.
+	// 2. Navigate to #/settings/elrs-backpack and verify master toggle reveals/hides subsections.
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
 		t.Fatalf("navigate to #/settings/elrs-backpack: %v", err)
 	}
 	settingsHost := h.Page.Locator(`[data-slot="elrs-backpack"]`).First()
 	h.MustBeVisible(settingsHost, "Settings ExpressLRS Backpack card")
+	h.MustContainText(settingsHost, "Enable ExpressLRS Backpack")
 	h.MustContainText(settingsHost, "1 configured")
+	osdSub := settingsHost.Locator(`[data-elrs-subsections]`).First()
+	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection when enabled")
+
+	// Toggling Enable ExpressLRS Backpack off hides subsections; toggling back on restores them.
+	masterToggle := settingsHost.Locator(`input[name="elrs_enabled"]`).First()
+	if err := masterToggle.Uncheck(); err != nil {
+		t.Fatalf("uncheck Enable ExpressLRS Backpack: %v", err)
+	}
+	h.MustBeHidden(osdSub, "HDZero Goggles OSD callouts subsection hidden when disabled")
+	if err := masterToggle.Check(); err != nil {
+		t.Fatalf("re-check Enable ExpressLRS Backpack: %v", err)
+	}
+	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection visible again when re-enabled")
 
 	// 3. Navigate to staged heat on Friday Night Brawl Race Control and open Push Channels modal.
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {

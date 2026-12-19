@@ -35132,3 +35132,21 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   font-size: 13px;
   line-height: 1.45;
 }
+
+.elrs-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.elrs-settings-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.elrs-settings-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 -4px;
+}
