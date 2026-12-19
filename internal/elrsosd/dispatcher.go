@@ -387,35 +387,79 @@ func formatEventCommand(mask uint8, opcode uint8, payload []byte) string {
 	return fmt.Sprintf("ELRSOSD %02X %02X %s", mask, opcode, strings.ToUpper(hex.EncodeToString(payload)))
 }
 
+func opcodeAllowedForConfig(opcode uint8, cfg domain.ELRSBackpackConfig) bool {
+	if !cfg.Enabled {
+		return false
+	}
+	switch opcode {
+	case OpcodeArmed, OpcodeRandomStart, OpcodeCountdown, OpcodeGo:
+		return cfg.ShowStart
+	case OpcodeHoleshot, OpcodeLap:
+		return cfg.ShowLaps
+	case OpcodeLastLap:
+		return cfg.ShowLastLap && cfg.ShowResults
+	case OpcodeResult, OpcodeFinished, OpcodeStop:
+		return cfg.ShowResults
+	case OpcodeClear, OpcodeBeep, OpcodeCustom:
+		return true
+	default:
+		return true
+	}
+}
+
 func (d *Dispatcher) dispatchForPilots(pilotSlots []int, opcode uint8, payload []byte, alsoBeepMs uint16) bool {
 	d.mu.Lock()
-	if !d.cfg.Enabled || d.sendFn == nil {
+	if d.sendFn == nil {
 		d.mu.Unlock()
 		return false
 	}
-	var mask uint8
+	// Group eligible pilots by their effective OSD row so pilots sharing the same row
+	// still transmit in a single batched mask command while per-pilot row overrides are honored.
+	rowMasks := make(map[uint8]uint8)
+	var rowsOrder []uint8
 	for _, pid := range pilotSlots {
 		p, ok := d.pilots[pid]
 		if !ok || p.ELRSGogglesUID == "" {
 			continue
 		}
-		idx := d.ensureSlotLocked(pid, p.ELRSGogglesUID, p.ELRSRadioUID, p.Enabled)
-		if idx >= 0 {
-			mask |= 1 << uint(idx)
+		eff := d.cfg.ResolveForPilot(p.ELRSOverrides)
+		if !opcodeAllowedForConfig(opcode, eff) {
+			continue
 		}
+		idx := d.ensureSlotLocked(pid, p.ELRSGogglesUID, p.ELRSRadioUID, p.Enabled)
+		if idx < 0 {
+			continue
+		}
+		if _, seen := rowMasks[eff.OSDRow]; !seen {
+			rowsOrder = append(rowsOrder, eff.OSDRow)
+		}
+		rowMasks[eff.OSDRow] |= 1 << uint(idx)
 	}
-	if mask == 0 {
+	if len(rowsOrder) == 0 {
 		d.mu.Unlock()
 		return false
 	}
 	cmds := d.collectPendingSyncLocked()
-	row := int(d.cfg.OSDRow)
+	curRow := d.sentRow
+	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+		// collectPendingSyncLocked already emitted ELRSOSD ROW for global default
+		curRow = int(d.cfg.OSDRow)
+	}
 	snap := d.slots
-	cmds = append(cmds, formatEventCommand(mask, opcode, payload))
-	if alsoBeepMs > 0 {
+	var allMask uint8
+	for _, r := range rowsOrder {
+		mask := rowMasks[r]
+		allMask |= mask
+		if int(r) != curRow {
+			cmds = append(cmds, fmt.Sprintf("ELRSOSD ROW %d", r))
+			curRow = int(r)
+		}
+		cmds = append(cmds, formatEventCommand(mask, opcode, payload))
+	}
+	if alsoBeepMs > 0 && allMask != 0 {
 		var bp [2]byte
 		binary.LittleEndian.PutUint16(bp[:], alsoBeepMs)
-		cmds = append(cmds, formatEventCommand(mask, OpcodeBeep, bp[:]))
+		cmds = append(cmds, formatEventCommand(allMask, OpcodeBeep, bp[:]))
 	}
 	send := d.sendFn
 	d.mu.Unlock()
@@ -423,7 +467,7 @@ func (d *Dispatcher) dispatchForPilots(pilotSlots []int, opcode uint8, payload [
 	ok := send(strings.Join(cmds, "\n"))
 	if ok {
 		d.mu.Lock()
-		d.markSyncedLocked(row, snap)
+		d.markSyncedLocked(curRow, snap)
 		d.mu.Unlock()
 	}
 	return ok
@@ -458,8 +502,17 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 		d.mu.Unlock()
 		return false, fmt.Errorf("no ELRS Hub slot available")
 	}
+	eff := d.cfg.ResolveForPilot(pilot.ELRSOverrides)
 	cmds := d.collectPendingSyncLocked()
-	row := d.cfg.OSDRow
+	curRow := d.sentRow
+	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+		curRow = int(d.cfg.OSDRow)
+	}
+	row := eff.OSDRow
+	if int(row) != curRow {
+		cmds = append(cmds, fmt.Sprintf("ELRSOSD ROW %d", row))
+		curRow = int(row)
+	}
 	snap := d.slots
 	mask := uint8(1 << uint(idx))
 	if strings.TrimSpace(customText) == "" {
@@ -478,7 +531,7 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 		pl := append([]byte{row, 0xFF, CustomFlagClear | CustomFlagDraw}, []byte(txt)...)
 		cmds = append(cmds, formatEventCommand(mask, OpcodeCustom, pl))
 	}
-	if d.cfg.BeepOnCross {
+	if eff.BeepOnCross {
 		var bp [2]byte
 		binary.LittleEndian.PutUint16(bp[:], 90)
 		cmds = append(cmds, formatEventCommand(mask, OpcodeBeep, bp[:]))
@@ -488,7 +541,7 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 	sent := send(strings.Join(cmds, "\n"))
 	if sent {
 		d.mu.Lock()
-		d.markSyncedLocked(int(row), snap)
+		d.markSyncedLocked(curRow, snap)
 		d.mu.Unlock()
 	}
 	return sent, nil
@@ -579,7 +632,19 @@ func (d *Dispatcher) PushVTXChannels(targets []VTXPushTarget, modeOverride domai
 			out.Targets = append(out.Targets, "radio_shared")
 		}
 		mask := uint8(1 << uint(hubIdx))
-		pushCmds = append(pushCmds, formatEventCommand(mask, OpcodeSetVTX, []byte{elrsIdx, powerByte, pitByte}))
+		pilotPowerByte, pilotPitByte := powerByte, pitByte
+		if modeOverride == "" {
+			if cached, ok := d.pilots[t.PilotSlotIndex]; ok && cached.ELRSOverrides != nil && cached.ELRSOverrides.VTXPowerMode != nil {
+				pilotPowerByte, pilotPitByte = 0, 0
+				switch *cached.ELRSOverrides.VTXPowerMode {
+				case domain.ELRSVTXPower25mW:
+					pilotPowerByte = 1
+				case domain.ELRSVTXPowerPitmode:
+					pilotPitByte = 1
+				}
+			}
+		}
+		pushCmds = append(pushCmds, formatEventCommand(mask, OpcodeSetVTX, []byte{elrsIdx, pilotPowerByte, pilotPitByte}))
 		pendingIndices = append(pendingIndices, len(res.Pilots))
 		res.Pilots = append(res.Pilots, out)
 	}
@@ -622,7 +687,6 @@ func (d *Dispatcher) OnConfigUpdated(pilots []domain.PilotSlot, _ []domain.Track
 
 func (d *Dispatcher) OnArmChanged(armed bool) {
 	d.mu.Lock()
-	cfg := d.cfg
 	inRace := d.raceActive
 	var enabledPilots []int
 	for _, p := range d.pilots {
@@ -632,12 +696,12 @@ func (d *Dispatcher) OnArmChanged(armed bool) {
 	}
 	d.mu.Unlock()
 
-	if !cfg.Enabled || inRace || len(enabledPilots) == 0 {
+	if inRace || len(enabledPilots) == 0 {
 		return
 	}
-	if armed && cfg.ShowStart {
+	if armed {
 		d.dispatchForPilots(enabledPilots, OpcodeArmed, nil, 0)
-	} else if !armed {
+	} else {
 		d.dispatchForPilots(enabledPilots, OpcodeClear, nil, 0)
 	}
 }
@@ -669,6 +733,9 @@ func (d *Dispatcher) OnLapCompleted(lap domain.LapRecord, summaries []domain.Pil
 	}
 	d.mu.Lock()
 	cfg := d.cfg
+	if p, ok := d.pilots[lap.SlotIndex]; ok {
+		cfg = cfg.ResolveForPilot(p.ELRSOverrides)
+	}
 	inRace := d.raceActive
 	targetLaps := d.raceTargetLaps
 	d.mu.Unlock()
@@ -781,12 +848,8 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 	}
 	d.mu.Unlock()
 
-	if !cfg.Enabled {
-		return
-	}
-
 	// Check per-pilot holeshot display in heads-up heats (every pilot gets their own holeshot time on first pass!)
-	if h != nil && h.State == domain.HeatRunning && h.StartMode != domain.StartModeStaggered && cfg.ShowLaps {
+	if h != nil && h.State == domain.HeatRunning && h.StartMode != domain.StartModeStaggered {
 		for _, seat := range h.Seats {
 			if seat.PilotSlotIndex <= 0 || seat.LapsCompleted > 0 || seat.HoleshotSec <= 0 {
 				continue
@@ -817,11 +880,11 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 	pilots := heatPilotSlots(h)
 	switch ann.Kind {
 	case "countdown_start":
-		if cfg.ShowStart && len(pilots) > 0 {
+		if len(pilots) > 0 {
 			d.dispatchForPilots(pilots, OpcodeArmed, nil, 0)
 		}
 	case "countdown_prompt":
-		if cfg.ShowStart && len(pilots) > 0 {
+		if len(pilots) > 0 {
 			sec := ann.CountdownSec
 			if sec <= 0 {
 				sec = 5
@@ -832,7 +895,7 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 			d.dispatchForPilots(pilots, OpcodeRandomStart, []byte{uint8(sec)}, 0)
 		}
 	case "start_horn":
-		if cfg.ShowStart && len(pilots) > 0 {
+		if len(pilots) > 0 {
 			var beepMs uint16
 			if cfg.BeepOnCross {
 				beepMs = 180
@@ -854,16 +917,20 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 	case "pilot_last_lap":
 		// If ShowLaps already fused `LAST` onto the completed lap banner within the last 250 ms,
 		// avoid wiping the lap time with a standalone LAST LAP banner.
-		if cfg.ShowLastLap && ann.SlotIndex > 0 {
+		if ann.SlotIndex > 0 {
 			d.mu.Lock()
-			recentLap := cfg.ShowLaps && time.Since(d.lastLapSentAt[ann.SlotIndex]) < 250*time.Millisecond
+			eff := d.cfg
+			if p, ok := d.pilots[ann.SlotIndex]; ok {
+				eff = eff.ResolveForPilot(p.ELRSOverrides)
+			}
+			recentLap := eff.ShowLaps && time.Since(d.lastLapSentAt[ann.SlotIndex]) < 250*time.Millisecond
 			d.mu.Unlock()
-			if !recentLap {
+			if eff.ShowLastLap && !recentLap {
 				d.dispatchForPilots([]int{ann.SlotIndex}, OpcodeLastLap, nil, 0)
 			}
 		}
 	case "pilot_finished":
-		if cfg.ShowResults && ann.SlotIndex > 0 {
+		if ann.SlotIndex > 0 {
 			var pos uint8
 			var laps uint8
 			var totalMs uint32
@@ -896,7 +963,7 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 			}
 		}
 	case "heat_finished":
-		if cfg.ShowResults && ann.TimedOut && h != nil {
+		if ann.TimedOut && h != nil {
 			var unfinished []int
 			for _, s := range h.Seats {
 				if s.PilotSlotIndex > 0 && s.Status != domain.PilotHeatFinished &&

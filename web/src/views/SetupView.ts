@@ -114,7 +114,7 @@ export class SetupView extends Component {
 
         <section class="settings-section" data-section-anchor="elrs-backpack" data-slot="elrs-backpack-section">
           <div class="settings-intro">
-            <h2>ExpressLRS Backpack</h2>
+            <h2>ELRS Backpack</h2>
             <p>Send HDZero Goggles OSD lap times and Race Marshal VTX channel changes directly from the SlapRF ESP32-C5 Hub.</p>
           </div>
           <div class="settings-cards" data-slot="elrs-backpack"></div>

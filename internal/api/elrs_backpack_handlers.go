@@ -239,5 +239,11 @@ func applyOptionalPilotELRSFields(rawMap map[string]json.RawMessage, slot *domai
 	} else if existing != nil {
 		slot.ELRSRadioUID = existing.ELRSRadioUID
 	}
+
+	if _, hasOverrides := rawMap["elrsOverrides"]; hasOverrides {
+		slot.ELRSOverrides = slot.ELRSOverrides.Normalize()
+	} else if existing != nil {
+		slot.ELRSOverrides = existing.ELRSOverrides.Clone()
+	}
 	return nil
 }

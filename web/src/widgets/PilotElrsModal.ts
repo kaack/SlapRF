@@ -5,7 +5,13 @@ import { icons } from "../core/icons";
 import { formatBandChannelShort } from "../core/vtx_channels";
 import { ApiClient } from "../services/api_client";
 import { AppStore } from "../state/store";
-import { ELRSVTXPowerMode, isSlapRFMode, PilotSlot } from "../types/models";
+import {
+  DEFAULT_ELRS_BACKPACK_CONFIG,
+  ELRSBackpackOverrides,
+  ELRSVTXPowerMode,
+  isSlapRFMode,
+  PilotSlot,
+} from "../types/models";
 import { showToast } from "./Toast";
 
 let activeElrsModalCleanup: (() => void) | null = null;
@@ -33,9 +39,11 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     return;
   }
 
+  const globalCfg = opts.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
   let gogglesInput = pilot.elrsGogglesUid ? formatElrsUidColon(pilot.elrsGogglesUid) : "";
   let radioInput = pilot.elrsRadioUid ? formatElrsUidColon(pilot.elrsRadioUid) : "";
   let separateRadio = Boolean(pilot.elrsRadioUid && pilot.elrsRadioUid !== pilot.elrsGogglesUid);
+  let overrides: ELRSBackpackOverrides = { ...(pilot.elrsOverrides ?? {}) };
   let saving = false;
   let testing = false;
 
@@ -43,7 +51,15 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   backdrop.className = "slaprf-modal-backdrop";
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", `ExpressLRS Backpack for ${pilot.callsign}`);
+  backdrop.setAttribute("aria-label", `ELRS Backpack for ${pilot.callsign}`);
+
+  const powerModeLabel = (m: ELRSVTXPowerMode): string => {
+    if (m === "25mw") return "Set 25 mW (power index 1)";
+    if (m === "pitmode") return "Enable Pitmode";
+    return "Keep pilot VTX power (channel only)";
+  };
+
+  const hasAnyOverride = (): boolean => Object.keys(overrides).length > 0;
 
   const resolvePreview = (raw: string): { uid: string; labelHtml: string } => {
     const res = parseOrDeriveElrsUid(raw);
@@ -64,14 +80,38 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   const renderModal = (): void => {
     const gPrev = resolvePreview(gogglesInput);
     const rPrev = resolvePreview(radioInput);
-    const hasExisting = Boolean(pilot.elrsGogglesUid || pilot.elrsRadioUid);
+    const hasExisting = Boolean(pilot.elrsGogglesUid || pilot.elrsRadioUid || hasAnyOverride());
+
+    const effEnabled = overrides.enabled ?? globalCfg.enabled;
+    const effShowStart = overrides.showStart ?? globalCfg.showStart;
+    const effShowLaps = overrides.showLaps ?? globalCfg.showLaps;
+    const effShowResults = overrides.showResults ?? globalCfg.showResults;
+    const ovRow = overrides.osdRow;
+    const ovPower = overrides.vtxPowerMode;
+
+    const rowOptions: string[] = [
+      `<option value="default" ${ovRow === undefined ? "selected" : ""}>Global default (Row ${globalCfg.osdRow})</option>`,
+    ];
+    for (let r = 0; r < 18; r++) {
+      let label = `Row ${r}`;
+      if (r === 0) label = "Row 0 · Top edge";
+      else if (r === 1) label = "Row 1 · Upper top";
+      else if (r === 17) label = "Row 17 · Bottom edge";
+      rowOptions.push(
+        `<option value="${r}" ${ovRow === r ? "selected" : ""}>${esc(label)}</option>`
+      );
+    }
+
+    const customPill = (isCustom: boolean): string =>
+      isCustom ? `<span class="elrs-override-pill">Custom</span>` : "";
 
     backdrop.innerHTML = `
       <div class="slaprf-modal card elrs-pilot-modal" role="document">
         <div class="slaprf-modal-head">
           <div class="slaprf-modal-title-row">
+            <span class="slaprf-modal-icon">${icons.elrs(17)}</span>
             <span class="dot" style="--c:${esc(pilot.color)}"></span>
-            <h3>ExpressLRS Backpack · ${esc(pilot.callsign)}</h3>
+            <h3>ELRS Backpack · ${esc(pilot.callsign)}</h3>
           </div>
           <button type="button" class="btn btn-ghost btn-xs" data-elrs-cancel aria-label="Close">
             ${icons.close(15)}
@@ -126,9 +166,86 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
             <div class="elrs-preview-row" data-elrs-radio-preview>${rPrev.labelHtml}</div>
           </div>
 
+          <div class="elrs-pilot-overrides" data-elrs-pilot-overrides>
+            <div class="elrs-pilot-overrides-head">
+              <div>
+                <div class="option-title">Pilot Settings</div>
+                <div class="note">Override global ELRS Backpack settings for ${esc(pilot.callsign)}.</div>
+              </div>
+              ${
+                hasAnyOverride()
+                  ? `<button type="button" class="btn btn-xs btn-ghost" data-elrs-reset-overrides>Reset to global</button>`
+                  : ""
+              }
+            </div>
+
+            <div class="elrs-override-row">
+              <div class="elrs-override-label">
+                <span>Enable ELRS Backpack</span>
+                ${customPill(overrides.enabled !== undefined)}
+              </div>
+              <label class="switch">
+                <input type="checkbox" data-elrs-ov-bool="enabled" ${effEnabled ? "checked" : ""} />
+                <span></span>
+              </label>
+            </div>
+
+            <div class="elrs-override-sub" style="${effEnabled ? "" : "opacity:0.45;pointer-events:none"}">
+              <div class="form-grid">
+                <label class="field">
+                  <span>OSD vertical position ${customPill(ovRow !== undefined)}</span>
+                  <select class="input" data-elrs-ov-row>
+                    ${rowOptions.join("")}
+                  </select>
+                </label>
+                <label class="field">
+                  <span>VTX channel push power ${customPill(ovPower !== undefined)}</span>
+                  <select class="input" data-elrs-ov-power>
+                    <option value="default" ${ovPower === undefined ? "selected" : ""}>Global default (${esc(powerModeLabel(globalCfg.vtxPowerMode))})</option>
+                    <option value="keep" ${ovPower === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
+                    <option value="25mw" ${ovPower === "25mw" ? "selected" : ""}>Set 25 mW (power index 1)</option>
+                    <option value="pitmode" ${ovPower === "pitmode" ? "selected" : ""}>Enable Pitmode</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="elrs-override-row">
+                <div class="elrs-override-label">
+                  <span>Start and countdown cues</span>
+                  ${customPill(overrides.showStart !== undefined)}
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-elrs-ov-bool="showStart" ${effShowStart ? "checked" : ""} />
+                  <span></span>
+                </label>
+              </div>
+
+              <div class="elrs-override-row">
+                <div class="elrs-override-label">
+                  <span>Lap times and personal bests</span>
+                  ${customPill(overrides.showLaps !== undefined)}
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-elrs-ov-bool="showLaps" ${effShowLaps ? "checked" : ""} />
+                  <span></span>
+                </label>
+              </div>
+
+              <div class="elrs-override-row">
+                <div class="elrs-override-label">
+                  <span>Last lap and finish results</span>
+                  ${customPill(overrides.showResults !== undefined)}
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-elrs-ov-bool="showResults" ${effShowResults ? "checked" : ""} />
+                  <span></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
           <p class="note elrs-privacy-note">
             SlapRF converts binding phrases to a 6-byte Bind UID immediately and stores only the UID.
-            When Goggles and Radio share one binding phrase, leave the separate Radio option unchecked.
           </p>
         </div>
         <div class="slaprf-modal-foot elrs-modal-foot">
@@ -145,6 +262,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           </div>
         </div>
       </div>`;
+    scanCustomSelects(backdrop);
   };
 
   renderModal();
@@ -197,6 +315,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     if (nextRadio && nextRadio === nextGoggles) {
       nextRadio = "";
     }
+    const nextOverrides: ELRSBackpackOverrides = clearAll ? {} : { ...overrides };
     saving = true;
     const saveBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-save]");
     if (saveBtn) saveBtn.disabled = true;
@@ -205,11 +324,12 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
         ...latest,
         elrsGogglesUid: nextGoggles,
         elrsRadioUid: nextRadio,
+        elrsOverrides: nextOverrides,
       });
       showToast(
-        nextGoggles || nextRadio
-          ? `Saved ExpressLRS Backpack UID for ${latest.callsign}`
-          : `Cleared ExpressLRS Backpack UID for ${latest.callsign}`,
+        nextGoggles || nextRadio || Object.keys(nextOverrides).length > 0
+          ? `Saved ELRS Backpack settings for ${latest.callsign}`
+          : `Cleared ELRS Backpack settings for ${latest.callsign}`,
         "info"
       );
       cleanup();
@@ -264,6 +384,34 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       separateRadio = t.checked;
       const wrap = backdrop.querySelector<HTMLElement>("[data-elrs-radio-wrap]");
       if (wrap) wrap.style.display = separateRadio ? "" : "none";
+      return;
+    }
+    if (t instanceof HTMLInputElement && t.dataset.elrsOvBool) {
+      const key = t.dataset.elrsOvBool as "enabled" | "showStart" | "showLaps" | "showResults";
+      if (t.checked === globalCfg[key]) {
+        delete overrides[key];
+      } else {
+        overrides[key] = t.checked;
+      }
+      renderModal();
+      return;
+    }
+    if (t instanceof HTMLSelectElement && t.hasAttribute("data-elrs-ov-row")) {
+      if (t.value === "default") {
+        delete overrides.osdRow;
+      } else {
+        overrides.osdRow = Math.max(0, Math.min(17, Number(t.value) || 0));
+      }
+      renderModal();
+      return;
+    }
+    if (t instanceof HTMLSelectElement && t.hasAttribute("data-elrs-ov-power")) {
+      if (t.value === "default") {
+        delete overrides.vtxPowerMode;
+      } else {
+        overrides.vtxPowerMode = t.value as ELRSVTXPowerMode;
+      }
+      renderModal();
     }
   });
 
@@ -272,6 +420,11 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     if (!t) return;
     if (t === backdrop || t.closest("[data-elrs-cancel]")) {
       cleanup();
+      return;
+    }
+    if (t.closest("[data-elrs-reset-overrides]")) {
+      overrides = {};
+      renderModal();
       return;
     }
     if (t.closest("[data-elrs-save]")) {

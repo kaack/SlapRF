@@ -237,7 +237,7 @@ export class ElrsBackpackSettingsCard extends Component {
       <div class="card">
         <div class="option-row">
           <div>
-            <div class="option-title">Enable ExpressLRS Backpack</div>
+            <div class="option-title">Enable ELRS Backpack</div>
             <div class="option-sub">
               Send HDZero Goggles OSD callouts and VTX channel changes directly from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
             </div>

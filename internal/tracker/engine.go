@@ -597,6 +597,7 @@ func (e *Engine) UpdatePilotSlot(updated domain.PilotSlot) error {
 		} else {
 			updated.ELRSRadioUID = ""
 		}
+		updated.ELRSOverrides = updated.ELRSOverrides.Normalize()
 		if updated.Channel == 0 {
 			updated.FrequencyMHz = 0
 		} else {
@@ -628,6 +629,7 @@ func (e *Engine) UpdatePilotSlot(updated domain.PilotSlot) error {
 					e.practiceSnap.Pilots[i].AttenuationGain = updated.AttenuationGain
 					e.practiceSnap.Pilots[i].ELRSGogglesUID = updated.ELRSGogglesUID
 					e.practiceSnap.Pilots[i].ELRSRadioUID = updated.ELRSRadioUID
+					e.practiceSnap.Pilots[i].ELRSOverrides = updated.ELRSOverrides.Clone()
 				}
 			}
 		} else if updated.Enabled {

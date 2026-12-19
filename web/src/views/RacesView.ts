@@ -9534,14 +9534,17 @@ export class RacesView extends Component {
       const elrsBtnHtml = gp
         ? `<button
             type="button"
-            class="pilot-elrs-btn is-compact mono ${hasElrs ? "is-configured" : ""}"
+            class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""}"
             data-open-pilot-elrs="${pilot.slotIndex}"
+            data-elrs-configured="${hasElrs ? "true" : "false"}"
+            data-elrs-dual="${hasDualElrs ? "true" : "false"}"
             title="${esc(
               hasElrs
-                ? `ExpressLRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
-                : `Configure ExpressLRS Backpack for ${pilot.callsign}`
+                ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                : `Configure ELRS Backpack for ${pilot.callsign}`
             )}"
-          >${hasElrs ? (hasDualElrs ? "ELRS×2" : "ELRS") : "+ELRS"}</button>`
+            aria-label="Configure ELRS Backpack for ${esc(pilot.callsign)}"
+          >${icons.elrs(14)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
         : "";
 
       return `

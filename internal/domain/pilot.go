@@ -283,8 +283,9 @@ type PilotSlot struct {
 	Color            string  `json:"color"`                      // Hex color for waveform and map rendering
 	MultiGPPilotID   int     `json:"mgpPilotId,omitempty"`       // Linked MultiGP global pilotId (when imported/matched)
 	MultiGPUserName  string  `json:"mgpUserName,omitempty"`      // Linked MultiGP userName handle
-	ELRSGogglesUID   string  `json:"elrsGogglesUid,omitempty"`   // 12-char uppercase hex ExpressLRS Goggles/VRX Backpack UID
-	ELRSRadioUID     string  `json:"elrsRadioUid,omitempty"`     // Optional separate 12-char uppercase hex Radio TX Backpack UID
+	ELRSGogglesUID   string                 `json:"elrsGogglesUid,omitempty"`   // 12-char uppercase hex ExpressLRS Goggles/VRX Backpack UID
+	ELRSRadioUID     string                 `json:"elrsRadioUid,omitempty"`     // Optional separate 12-char uppercase hex Radio TX Backpack UID
+	ELRSOverrides    *ELRSBackpackOverrides `json:"elrsOverrides,omitempty"`    // Optional per-pilot overrides of global ELRS Backpack settings
 }
 
 // ChannelLabel returns a human-readable channel code such as "R1 (5658 MHz)" or "Unassigned" when Channel == 0.

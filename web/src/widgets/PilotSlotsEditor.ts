@@ -769,13 +769,13 @@ export class PilotSlotsEditor extends Component {
                 <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
               </div>
               <div class="field">
-                <span>ExpressLRS Backpack</span>
+                <span>ELRS Backpack</span>
                 <button
                   type="button"
                   class="btn btn-sm pilot-mobile-elrs-btn ${p.elrsGogglesUid || p.elrsRadioUid ? "is-configured" : ""}"
                   data-open-pilot-elrs="${p.slotIndex}"
                 >
-                  ${icons.zap(13)}
+                  ${icons.elrs(15)}
                   <span class="mono" data-mobile-elrs-summary>${
                     p.elrsGogglesUid
                       ? `UID ${esc(formatElrsUidColon(p.elrsGogglesUid))}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
@@ -879,9 +879,10 @@ export class PilotSlotsEditor extends Component {
 
     const hasElrs = Boolean(p.elrsGogglesUid || p.elrsRadioUid);
     const hasDualElrs = Boolean(p.elrsGogglesUid && p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid);
+    const hasOverrides = Boolean(p.elrsOverrides && Object.keys(p.elrsOverrides).length > 0);
     const elrsTitle = hasElrs
-      ? `ExpressLRS Backpack (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""})`
-      : `Configure ExpressLRS Backpack for ${p.callsign}`;
+      ? `ELRS Backpack (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""}${hasOverrides ? " · Custom settings" : ""})`
+      : `Configure ELRS Backpack for ${p.callsign}`;
 
     return `
       <form class="slot-row has-remove ${isExactMatch ? "is-exact-match" : ""}" data-pilot="${p.slotIndex}">
@@ -895,11 +896,13 @@ export class PilotSlotsEditor extends Component {
         <div class="pilot-row-remove-cell">
           <button
             type="button"
-            class="pilot-elrs-btn mono ${hasElrs ? "is-configured" : ""}"
+            class="pilot-elrs-btn is-icon ${hasElrs ? "is-configured" : ""}"
             data-open-pilot-elrs="${p.slotIndex}"
+            data-elrs-configured="${hasElrs ? "true" : "false"}"
+            data-elrs-dual="${hasDualElrs ? "true" : "false"}"
             title="${esc(elrsTitle)}"
             aria-label="${esc(elrsTitle)}"
-          >${hasElrs ? (hasDualElrs ? "ELRS×2" : "ELRS") : "+ELRS"}</button>
+          >${icons.elrs(16)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
           <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(14)}</button>
         </div>
       </form>`;

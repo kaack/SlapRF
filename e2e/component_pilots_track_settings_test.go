@@ -599,22 +599,38 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
 		t.Fatalf("fill radio phrase: %v", err)
 	}
+	// Override per-pilot OSD row to Row 2 and toggle Start cues off.
+	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
+	if err := modal.Locator(`input[data-elrs-ov-bool="showStart"]`).First().Uncheck(); err != nil {
+		t.Fatalf("uncheck per-pilot showStart override: %v", err)
+	}
 	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
 		t.Fatalf("click Save ELRS modal: %v", err)
 	}
-	h.WaitUntil("Pilot 1 Goggles and Radio UIDs saved", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Pilot 1 Goggles, Radio UIDs, and per-pilot ELRS overrides saved", 5*time.Second, func() (bool, error) {
 		st := h.APIState()
-		return len(st.Pilots) > 0 && st.Pilots[0].ELRSGogglesUID == "002F6E73011E" && st.Pilots[0].ELRSRadioUID != "", nil
+		if len(st.Pilots) == 0 || st.Pilots[0].ELRSOverrides == nil {
+			return false, nil
+		}
+		ov := st.Pilots[0].ELRSOverrides
+		return st.Pilots[0].ELRSGogglesUID == "002F6E73011E" &&
+			st.Pilots[0].ELRSRadioUID != "" &&
+			ov.OSDRow != nil && *ov.OSDRow == 2 &&
+			ov.ShowStart != nil && !*ov.ShowStart, nil
 	})
-	h.MustContainText(h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First(), "ELRS×2")
+	configuredAttr, _ := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().GetAttribute("data-elrs-configured")
+	dualAttr, _ := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().GetAttribute("data-elrs-dual")
+	if configuredAttr != "true" || dualAttr != "true" {
+		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true dual=true, got %q / %q", configuredAttr, dualAttr)
+	}
 
 	// 2. Navigate to #/settings/elrs-backpack and verify master toggle reveals/hides subsections.
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
 		t.Fatalf("navigate to #/settings/elrs-backpack: %v", err)
 	}
 	settingsHost := h.Page.Locator(`[data-slot="elrs-backpack"]`).First()
-	h.MustBeVisible(settingsHost, "Settings ExpressLRS Backpack card")
-	h.MustContainText(settingsHost, "Enable ExpressLRS Backpack")
+	h.MustBeVisible(settingsHost, "Settings ELRS Backpack card")
+	h.MustContainText(settingsHost, "Enable ELRS Backpack")
 	h.MustContainText(settingsHost, "1 configured")
 	osdSub := settingsHost.Locator(`[data-elrs-subsections]`).First()
 	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection when enabled")

@@ -34982,10 +34982,50 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   color: var(--text-1);
 }
 
+.pilot-elrs-btn.is-icon {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-style: solid;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-3);
+}
+
+.pilot-elrs-btn.is-icon:hover {
+  border-color: var(--text-2);
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+
+.pilot-elrs-btn.is-icon.is-configured {
+  border-color: color-mix(in srgb, var(--accent, #38bdf8) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent, #38bdf8) 14%, transparent);
+  color: var(--accent, #38bdf8);
+}
+
 .pilot-elrs-btn.is-compact {
-  height: 22px;
-  padding: 0 6px;
+  height: 24px;
+  width: 24px;
+  padding: 0;
   font-size: 10px;
+}
+
+.pilot-elrs-count {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--accent, #38bdf8);
+  color: var(--bg, #0b0f17);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
 }
 
 .pilot-elrs-badge {
@@ -35009,8 +35049,66 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 
 .elrs-pilot-modal,
 .elrs-push-modal {
-  max-width: 500px;
-  width: min(500px, calc(100vw - 24px));
+  max-width: 520px;
+  width: min(520px, calc(100vw - 24px));
+}
+
+.elrs-pilot-modal > .elrs-modal-body {
+  max-height: calc(100dvh - 170px);
+  overflow-y: auto;
+}
+
+.elrs-pilot-overrides {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.elrs-pilot-overrides-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.elrs-override-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 140ms ease;
+}
+
+.elrs-override-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.elrs-override-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.elrs-override-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent, #38bdf8) 16%, transparent);
+  color: var(--accent, #38bdf8);
+  border: 1px solid color-mix(in srgb, var(--accent, #38bdf8) 40%, var(--border));
 }
 
 .elrs-modal-body {

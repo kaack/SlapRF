@@ -111,6 +111,7 @@ export interface PilotSlot {
   mgpUserName?: string;
   elrsGogglesUid?: string;
   elrsRadioUid?: string;
+  elrsOverrides?: ELRSBackpackOverrides;
 }
 
 export type ELRSVTXPowerMode = "keep" | "25mw" | "pitmode";
@@ -138,6 +139,15 @@ export const DEFAULT_ELRS_BACKPACK_CONFIG: ELRSBackpackConfig = {
   beepOnCross: false,
   vtxPowerMode: "keep",
 };
+
+export interface ELRSBackpackOverrides {
+  enabled?: boolean;
+  osdRow?: number;
+  showStart?: boolean;
+  showLaps?: boolean;
+  showResults?: boolean;
+  vtxPowerMode?: ELRSVTXPowerMode;
+}
 
 export interface ELRSHubLiveStatus {
   connected: boolean;

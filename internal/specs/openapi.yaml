@@ -10549,6 +10549,25 @@ components:
           type: string
           description: "Optional separate 12-character uppercase hex ExpressLRS Radio TX Backpack UID"
           example: "123456789ABC"
+        elrsOverrides:
+          type: object
+          description: "Optional per-pilot overrides of global ELRS Backpack settings (omitted fields inherit global defaults)"
+          properties:
+            enabled:
+              type: boolean
+            osdRow:
+              type: integer
+              minimum: 0
+              maximum: 17
+            showStart:
+              type: boolean
+            showLaps:
+              type: boolean
+            showResults:
+              type: boolean
+            vtxPowerMode:
+              type: string
+              enum: [keep, 25mw, pitmode]
 
     DetectedTimer:
       type: object
