@@ -25,7 +25,7 @@ Callouts appear centered along the top row of the goggles screen so the center o
 | Fixed countdown | `READY 3` -> `READY 2` -> `READY 1` | `1.0 s` per step |
 | Start horn | `*** GO! ***` | `1.8 s` |
 | First gate pass (practice) | `CROSSING` | `4.0 s` |
-| Holeshot | `HOLESHOT  2.14` | `3.5 s` |
+| Holeshot | `HS  2.14` | `3.0 s` |
 | Lap pass | `L1  12.34` | `4.5 s` |
 | Personal best lap | `L2  11.87  PB` | `4.5 s` |
 | Final lap warning | `L2  12.10  LAST` | `4.5 s` |
@@ -43,10 +43,11 @@ You can change the vertical row, toggle individual callouts, or turn ELRS Backpa
 ### Flash the Goggles Backpack Once (HDZero Goggles)
 
 1. Open the ExpressLRS Configurator or ExpressLRS Web Flasher and select the **Backpack** tab.
-2. Select version **`1.5.9`** or newer, choose **HDZero Goggles**, enter your binding phrase, and click **Build** to create `firmware.bin`.
-3. Format a microSD card as `FAT32`. If you use original HDZero Goggles v1, keep the partition at `32 GB` or smaller.
-4. Create an `ELRS` folder at the root of the SD card and copy `firmware.bin` inside it.
-5. Insert the SD card into your goggles, open **Firmware -> Update ELRS**, wait for the update to finish, and reboot.
+2. Select version **`1.5.9`** or newer, choose **HDZero Goggles**, enter your binding phrase, and click **Build** to download the `.zip` file.
+3. Extract the contents of the downloaded `.zip` file.
+4. Format a microSD card as `FAT32`. If you use original HDZero Goggles v1, keep the partition at `32 GB` or smaller.
+5. Create an `ELRS` folder at the top level of the SD card and copy the extracted files into it.
+6. Insert the SD card into your goggles, open **Firmware -> Update ELRS**, wait for the update to finish, and reboot.
 
 ### Turn On and Bind the Backpack
 
