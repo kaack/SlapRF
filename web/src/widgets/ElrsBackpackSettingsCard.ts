@@ -209,19 +209,6 @@ export class ElrsBackpackSettingsCard extends Component {
             <span></span>
           </label>
         </div>
-
-        <div class="elrs-settings-divider"></div>
-
-        <div class="option-row">
-          <div>
-            <div class="option-title">Goggles buzzer pulse</div>
-            <div class="option-sub">Trigger a short goggle beep on the start horn and accepted gate crossings.</div>
-          </div>
-          <label class="switch switch-lg">
-            <input type="checkbox" name="elrs_beepOnCross" ${c.beepOnCross ? "checked" : ""} />
-            <span></span>
-          </label>
-        </div>
       </div>
 
       <div class="card elrs-settings-group" data-elrs-vtx-subsection>
