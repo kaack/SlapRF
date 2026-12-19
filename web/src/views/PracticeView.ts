@@ -48,8 +48,10 @@ import {
 } from "../state/selectors";
 import { AppStore } from "../state/store";
 import { PracticeSession } from "../types/models";
+import { formatElrsUidColon } from "../core/elrs_uid";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { openConfirmPreemptModal } from "../widgets/ConfirmPreemptModal";
+import { openPilotElrsModal } from "../widgets/PilotElrsModal";
 import {
   computePilotBestMetrics,
   renderEmpty,
@@ -1841,6 +1843,19 @@ export class PracticeView extends Component {
       return;
     }
 
+    const elrsPilotBtn = target.closest<HTMLButtonElement>("[data-open-pilot-elrs]");
+    if (elrsPilotBtn && !elrsPilotBtn.disabled) {
+      const slotIndex = Number(elrsPilotBtn.dataset.openPilotElrs);
+      if (slotIndex > 0) {
+        openPilotElrsModal({
+          slotIndex,
+          store: this.store,
+          api: this.api,
+        });
+      }
+      return;
+    }
+
     if (target.closest("[data-practice-pilot-backdrop]")) {
       this.dismissPilotPopoverOrDrawer();
       return;
@@ -3437,6 +3452,13 @@ export class PracticeView extends Component {
                           })
                         : "";
                       const inactiveChLabel = formatBandChannelShort(gp.band, gp.channel) || "No ch";
+                      const hasElrs = Boolean(gp.elrsGogglesUid || gp.elrsRadioUid);
+                      const hasDualElrs = Boolean(
+                        gp.elrsGogglesUid && gp.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid
+                      );
+                      const elrsTitle = hasElrs
+                        ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                        : `Configure ELRS Backpack for ${callsign}`;
                       return `
                         <div
                           class="practice-pop-row practice-toggle-row ${isActiveInSession ? "is-active-pilot" : ""}"
@@ -3456,6 +3478,15 @@ export class PracticeView extends Component {
                             }
                           </div>
                           <div class="practice-pop-row-actions">
+                            <button
+                              type="button"
+                              class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""}"
+                              data-open-pilot-elrs="${gp.slotIndex}"
+                              data-elrs-configured="${hasElrs ? "true" : "false"}"
+                              data-elrs-dual="${hasDualElrs ? "true" : "false"}"
+                              title="${esc(elrsTitle)}"
+                              aria-label="Configure ELRS Backpack for ${esc(callsign)}"
+                            >${icons.elrs(14)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
                             ${
                               isActiveInSession
                                 ? `<select
@@ -3520,7 +3551,7 @@ export class PracticeView extends Component {
       .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}`)
       .join(",");
     const globalKey = this.store.pilots
-      .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}`)
+      .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}:${p.elrsGogglesUid ?? ""}:${p.elrsRadioUid ?? ""}`)
       .join(",");
     const lapCountsBySlot = new Map<number, number>();
     for (const lap of sess.laps) {
@@ -3617,7 +3648,7 @@ export class PracticeView extends Component {
       .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}`)
       .join(",");
     const globalKey = this.store.pilots
-      .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}`)
+      .map((p) => `${p.slotIndex}:${p.callsign}:${p.band ?? 1}:${p.channel}:${p.elrsGogglesUid ?? ""}:${p.elrsRadioUid ?? ""}`)
       .join(",");
     const lapCountsBySlot = new Map<number, number>();
     for (const lap of sess.laps) {
