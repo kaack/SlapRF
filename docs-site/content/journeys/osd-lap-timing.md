@@ -47,24 +47,29 @@ You can change the vertical row, toggle individual callouts, or turn ELRS Backpa
 4. Create an `ELRS` folder at the root of the SD card and copy `firmware.bin` inside it.
 5. Insert the SD card into your goggles, open **Firmware -> Update ELRS**, wait for the update to finish, and reboot.
 
-### Turn On the Backpack
+### Turn On and Bind the Backpack
 
 1. Open your goggles menu and select **ELRS**.
 2. Set **Backpack** to **On**.
-3. Note your binding phrase or the Bind UID shown in the **ELRS** menu.
 
-To change your goggles binding phrase later without an SD card:
+To copy your ExpressLRS radio's binding phrase to the goggles over the air:
+
+1. On your goggles, select **ELRS -> Bind**.
+2. On your radio, open the **ExpressLRS Lua script** and select **Bind**.
+3. Wait a few seconds until the goggles **Bind UID** updates to match your radio.
+
+To set a separate binding phrase on the goggles without a radio:
 
 1. Select **WiFi** inside the goggles **ELRS** menu.
 2. Join the `ExpressLRS Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-3. Enter your new binding phrase, click **Save**, and reboot the goggles.
+3. Enter your binding phrase, click **Save**, and reboot the goggles.
 
 ## Configure Pilots in SlapRF
 
 You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
 
 1. Open **Pilots** or a race's **Pilot Roster**.
-2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **Configure ELRS Backpack**.
+2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **ELRS Backpack**.
 3. Enter the pilot's **Goggles** binding phrase or Bind UID. Fields stay masked by default; click the eye icon to reveal what you typed.
 4. Power on the goggles and click **Test** beside **Goggles** to display a test lap banner in the OSD.
 5. Adjust any per-pilot OSD row or callout toggles if needed, then click **Save**.
