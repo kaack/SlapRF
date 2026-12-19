@@ -1023,8 +1023,10 @@ body.is-gate-dragging * {
 .gate-remove-btn {
   width: 26px;
   height: 26px;
-  display: inline-grid;
-  place-items: center;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -11154,6 +11156,10 @@ html[data-theme="light"] .net-mnode.is-selected {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+.pilot-row-remove-cell .gate-remove-btn {
+  width: 30px;
+  height: 30px;
 }
 .gate-remove-btn:disabled {
   opacity: 0.25;
@@ -35014,6 +35020,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   width: 30px;
   height: 30px;
   padding: 0;
+  border-color: transparent;
+  background: transparent;
   color: var(--text-3);
 }
 
@@ -35021,18 +35029,18 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   opacity: 0.78;
 }
 
+.pilot-elrs-btn.is-icon.is-configured {
+  opacity: 1;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+}
+
 .pilot-elrs-btn.is-icon:hover {
   opacity: 1;
   border-color: var(--border-strong);
   color: var(--text);
-  background: var(--surface-2);
-}
-
-.pilot-elrs-btn.is-icon.is-configured {
-  opacity: 1;
-  border-color: var(--border-strong);
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .pilot-elrs-btn.is-compact {
