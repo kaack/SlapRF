@@ -1,0 +1,182 @@
+package elrsosd
+
+import (
+	"strings"
+	"testing"
+
+	"slaprf/internal/domain"
+)
+
+func TestDeriveAndParseUID(t *testing.T) {
+	// Verified live against ExpressLRS Backpack v1.5.9 on physical HDZero Goggles v1:
+	// phrase "slaprf-test" -> UID 002F6E73011E.
+	got := DeriveUIDHex("slaprf-test")
+	if got != "002F6E73011E" {
+		t.Fatalf("DeriveUIDHex(slaprf-test) = %q, want 002F6E73011E", got)
+	}
+
+	// Multicast bit (LSB of byte 0) must always be cleared on explicit hex UIDs.
+	parsed, err := ParseUIDHex("01:2f:6e:73:01:1e")
+	if err != nil {
+		t.Fatalf("ParseUIDHex failed: %v", err)
+	}
+	if parsed != "002F6E73011E" {
+		t.Fatalf("ParseUIDHex multicast clear = %q, want 002F6E73011E", parsed)
+	}
+
+	// ParseOrDeriveUID handles phrases, colon hex, bare 12-hex, and clear tokens.
+	if u, err := ParseOrDeriveUID("slaprf-test"); err != nil || u != "002F6E73011E" {
+		t.Fatalf("ParseOrDeriveUID(phrase) = %q, %v", u, err)
+	}
+	if u, err := ParseOrDeriveUID("00:2F:6E:73:01:1E"); err != nil || u != "002F6E73011E" {
+		t.Fatalf("ParseOrDeriveUID(colon) = %q, %v", u, err)
+	}
+	if u, err := ParseOrDeriveUID("002F6E73011E"); err != nil || u != "002F6E73011E" {
+		t.Fatalf("ParseOrDeriveUID(bare12) = %q, %v", u, err)
+	}
+	if u, err := ParseOrDeriveUID("OFF"); err != nil || u != "" {
+		t.Fatalf("ParseOrDeriveUID(OFF) = %q, %v", u, err)
+	}
+	if fmtColon := FormatUIDColon("002F6E73011E"); fmtColon != "00:2F:6E:73:01:1E" {
+		t.Fatalf("FormatUIDColon = %q", fmtColon)
+	}
+}
+
+func TestBandChannelToELRSIndex(t *testing.T) {
+	cases := []struct {
+		band domain.Band
+		ch   uint8
+		want uint8
+		ok   bool
+	}{
+		{domain.BandBoscamA, 1, 0, true},
+		{domain.BandBoscamB, 3, 10, true},
+		{domain.BandBoscamE, 8, 23, true},
+		{domain.BandFatshark, 4, 27, true},
+		{domain.BandRaceband, 1, 32, true},
+		{domain.BandRaceband, 8, 39, true},
+		{domain.BandIMD6, 1, 0, false},
+		{domain.BandRaceband, 0, 0, false},
+	}
+	for _, tc := range cases {
+		idx, ok := BandChannelToELRSIndex(tc.band, tc.ch)
+		if ok != tc.ok || idx != tc.want {
+			t.Fatalf("BandChannelToELRSIndex(%v, %d) = (%d, %v), want (%d, %v)",
+				tc.band, tc.ch, idx, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestDispatcherDualUIDVTXPushAndLargeRosterRaceFlow(t *testing.T) {
+	var sent []string
+	d := NewDispatcher(func(cmd string) bool {
+		for _, line := range strings.Split(cmd, "\n") {
+			if strings.TrimSpace(line) != "" {
+				sent = append(sent, line)
+			}
+		}
+		return true
+	})
+
+	// Simulate a large tournament where Pilot #19 has shared Goggles/Radio UID and Pilot #27 has separate Goggles + Radio UIDs.
+	p19 := domain.PilotSlot{
+		SlotIndex:      19,
+		Callsign:       "FAERRY",
+		Enabled:        true,
+		Band:           domain.BandRaceband,
+		Channel:        1,
+		ELRSGogglesUID: "002F6E73011E",
+	}
+	p27 := domain.PilotSlot{
+		SlotIndex:      27,
+		Callsign:       "OneEye",
+		Enabled:        true,
+		Band:           domain.BandRaceband,
+		Channel:        5,
+		ELRSGogglesUID: "123456789ABC",
+		ELRSRadioUID:   "2468ACE01357",
+	}
+	d.SyncPilots([]domain.PilotSlot{p19, p27})
+
+	joined := strings.Join(sent, "\n")
+	if !strings.Contains(joined, "ELRSOSD ROW 0") {
+		t.Fatalf("expected ELRSOSD ROW 0 sync, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "ELRSUID 1 002F6E73011E") {
+		t.Fatalf("expected slot 1 sync for Pilot #19, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "ELRSUID 2 123456789ABC 2468ACE01357") {
+		t.Fatalf("expected dual-UID slot 2 sync for Pilot #27, got:\n%s", joined)
+	}
+
+	// Push VTX channels (R1 => 32 = 0x20, R5 => 36 = 0x24; keep power => 00 00).
+	sent = nil
+	res := d.PushVTXChannels([]VTXPushTarget{
+		{PilotSlotIndex: 19, Callsign: "FAERRY", Band: domain.BandRaceband, Channel: 1, GogglesUID: p19.ELRSGogglesUID},
+		{PilotSlotIndex: 27, Callsign: "OneEye", Band: domain.BandRaceband, Channel: 5, GogglesUID: p27.ELRSGogglesUID, RadioUID: p27.ELRSRadioUID},
+	}, domain.ELRSVTXPowerKeep)
+	if res.PushedCount != 2 || !res.HubConnected {
+		t.Fatalf("unexpected PushVTXChannels result: %+v", res)
+	}
+	joined = strings.Join(sent, "\n")
+	if !strings.Contains(joined, "ELRSOSD 01 40 200000") || !strings.Contains(joined, "ELRSOSD 02 40 240000") {
+		t.Fatalf("expected VTX push opcodes for R1 and R5, got:\n%s", joined)
+	}
+
+	// Simulate 2-lap Race lifecycle: countdown_start -> countdown_prompt(5) -> start_horn -> holeshot -> Lap 1 (LAST) -> Finish 1ST!
+	heat := domain.RaceHeat{
+		ID:          "W1-1",
+		StageFormat: domain.FormatDoubleElimination,
+		State:       domain.HeatCountdown,
+		TargetLaps:  2,
+		StartMode:   domain.StartModeHeadsUp,
+		Seats: []domain.HeatSeat{
+			{SeatIndex: 1, PilotSlotIndex: 19, Callsign: "FAERRY", Status: domain.PilotHeatStaged},
+			{SeatIndex: 2, PilotSlotIndex: 27, Callsign: "OneEye", Status: domain.PilotHeatStaged},
+		},
+	}
+	state := domain.RaceTournamentState{ActiveHeatID: "W1-1", Heats: []domain.RaceHeat{heat}}
+
+	sent = nil
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "countdown_start", HeatID: "W1-1", CountdownSec: 5})
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "countdown_prompt", HeatID: "W1-1", CountdownSec: 5})
+	state.Heats[0].State = domain.HeatRunning
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "start_horn", HeatID: "W1-1"})
+
+	// Holeshot pass for Pilot #27 (0.62s => 620 ms = 0x026C LE = 6C02)
+	state.Heats[0].Seats[1].HoleshotSec = 0.62
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "holeshot", HeatID: "W1-1", SlotIndex: 27})
+
+	// Lap 1 of 2 for Pilot #27 -> should fuse LapFlagFinal (0x04) and suppress duplicate standalone LAST LAP!
+	d.OnLapCompleted(domain.LapRecord{SlotIndex: 27, LapNumber: 1, LapTimeSec: 12.34}, []domain.PilotTrackSummary{
+		{SlotIndex: 27, LapsCompleted: 1, BestLapSec: 12.34},
+	})
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "pilot_last_lap", HeatID: "W1-1", SlotIndex: 27})
+
+	// Lap 2 of 2 (final lap!) -> OnLapCompleted yields to OnRaceUpdated("pilot_finished") 1ST 2L!
+	d.OnLapCompleted(domain.LapRecord{SlotIndex: 27, LapNumber: 2, LapTimeSec: 11.90}, []domain.PilotTrackSummary{
+		{SlotIndex: 27, LapsCompleted: 2, BestLapSec: 11.90},
+	})
+	state.Heats[0].Seats[1].Status = domain.PilotHeatFinished
+	state.Heats[0].Seats[1].Position = 1
+	state.Heats[0].Seats[1].LapsCompleted = 2
+	state.Heats[0].Seats[1].TotalTimeSec = 24.86
+	d.OnRaceUpdated(state, domain.EventManagerState{}, &domain.RaceAnnouncement{Kind: "pilot_finished", HeatID: "W1-1", SlotIndex: 27, Position: 1})
+
+	joined = strings.Join(sent, "\n")
+	for _, want := range []string{
+		"ELRSOSD 03 02",                 // ARMED to both slots (0x01 | 0x02)
+		"ELRSOSD 03 11 05",              // IN LESS THAN 5
+		"ELRSOSD 03 03",                 // GO!
+		"ELRSOSD 02 12 6C02",            // Holeshot 620 ms to slot 2
+		"ELRSOSD 02 20 01343000000004",  // Lap 1 = 12340 ms (0x00003034 LE) with LapFlagFinal (0x04)
+		"ELRSOSD 02 22 01021C610000",    // Result: 1st, 2 laps, 24860 ms (0x0000611C LE)
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing expected command %q in:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "ELRSOSD 02 04") {
+		t.Fatalf("expected standalone LAST LAP (0x04) to be suppressed after fused LAP+FINAL, got:\n%s", joined)
+	}
+}

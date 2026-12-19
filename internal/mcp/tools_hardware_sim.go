@@ -968,6 +968,75 @@ func (s *Server) registerHardwareSimAndStreamTools() {
 			return out, nil
 		},
 	})
+
+	// ExpressLRS Backpack HDZero OSD & VTX Channel Push
+	s.registerTool(Tool{
+		Name:        "elrs_backpack_manage",
+		Description: "Configure ExpressLRS Backpack HDZero OSD callouts and VTX channel push (/v1/elrs-backpack/*): inspect or update settings ('get_config', 'set_config'), derive a 6-byte UID from a binding phrase ('derive_uid'), send a live test OSD banner ('test_osd'), or push assigned VTX channels for a staged race heat or practice session ('push_vtx').",
+		InputSchema: objSchema(map[string]any{
+			"action":       propEnum("ELRS Backpack operation", "get_config", "set_config", "derive_uid", "test_osd", "push_vtx"),
+			"enabled":      propBool("Enable or disable ELRS Backpack OSD callouts when action='set_config'"),
+			"osdRow":       propInt("HDZero OSD row (0..17, default 0 = top row) when action='set_config'"),
+			"showStart":    propBool("Show start/countdown callouts when action='set_config'"),
+			"showLaps":     propBool("Show holeshot and lap time callouts when action='set_config'"),
+			"showSectors":  propBool("Show intermediate split callouts when action='set_config'"),
+			"showLastLap":  propBool("Show LAST LAP banner when action='set_config'"),
+			"showResults":  propBool("Show finish rank and STOP banners when action='set_config'"),
+			"beepOnCross":  propBool("Pulse goggles buzzer on start/pass when action='set_config'"),
+			"vtxPowerMode": propEnum("VTX push power mode ('keep', '25mw', 'pitmode') for 'set_config' or 'push_vtx'", "keep", "25mw", "pitmode"),
+			"input":        propString("Binding phrase or 6-byte UID hex when action='derive_uid'"),
+			"slotIndex":    propInt("1-based pilot slotIndex for 'test_osd' or single-pilot 'push_vtx'"),
+			"uid":          propString("Optional override UID/phrase for 'test_osd'"),
+			"text":         propString("Optional custom text for 'test_osd'"),
+			"scope":        propEnum("Target scope for 'push_vtx'", "race", "practice"),
+			"heatId":       propString("Optional race heatId for 'push_vtx' (defaults to active/staged heat)"),
+		}, "action"),
+		Annotations: mutAnnotations("Manage ExpressLRS Backpack OSD & VTX", false),
+		Handler: func(ctx context.Context, args map[string]any) (any, error) {
+			switch strings.ToLower(argStr(args, "action")) {
+			case "get_config":
+				_, val, err := s.callAPIJSON(ctx, "GET", "/v1/elrs-backpack/config", nil)
+				return val, err
+			case "set_config":
+				body := map[string]any{}
+				for _, k := range []string{"enabled", "showStart", "showLaps", "showSectors", "showLastLap", "showResults", "beepOnCross"} {
+					if b, ok := argBool(args, k); ok {
+						body[k] = b
+					}
+				}
+				if _, hasRow := args["osdRow"]; hasRow {
+					body["osdRow"] = argInt(args, "osdRow", 0)
+				}
+				if pm := argStr(args, "vtxPowerMode"); pm != "" {
+					body["vtxPowerMode"] = pm
+				}
+				_, val, err := s.callAPIJSON(ctx, "PATCH", "/v1/elrs-backpack/config", body)
+				return val, err
+			case "derive_uid":
+				_, val, err := s.callAPIJSON(ctx, "POST", "/v1/elrs-backpack:derive-uid", map[string]any{
+					"input": argStr(args, "input"),
+				})
+				return val, err
+			case "test_osd":
+				_, val, err := s.callAPIJSON(ctx, "POST", "/v1/elrs-backpack:test-osd", map[string]any{
+					"slotIndex": argInt(args, "slotIndex", 1),
+					"uid":       argStr(args, "uid"),
+					"text":      argStr(args, "text"),
+				})
+				return val, err
+			case "push_vtx":
+				_, val, err := s.callAPIJSON(ctx, "POST", "/v1/elrs-backpack:push-vtx", map[string]any{
+					"scope":     argStr(args, "scope"),
+					"heatId":    argStr(args, "heatId"),
+					"slotIndex": argInt(args, "slotIndex", 0),
+					"powerMode": argStr(args, "vtxPowerMode"),
+				})
+				return val, err
+			default:
+				return nil, fmt.Errorf("unknown action %q", argStr(args, "action"))
+			}
+		},
+	})
 }
 
 func summarizePracticeMaybe(v any) any {

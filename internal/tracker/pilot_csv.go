@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"slaprf/internal/domain"
+	"slaprf/internal/elrsosd"
 )
 
 func formatPilotCSVChannelCode(p domain.PilotSlot) string {
@@ -127,6 +128,8 @@ func (e *Engine) ExportPilotsCSV() string {
 		"laprf_threshold",
 		"rh_enter_threshold",
 		"rh_exit_threshold",
+		"elrs_goggles_uid",
+		"elrs_radio_uid",
 	})
 	for _, p := range pilots {
 		enterDbm := p.EnterThreshold
@@ -163,6 +166,8 @@ func (e *Engine) ExportPilotsCSV() string {
 			strconv.Itoa(int(math.Round(float64(laprfThr)))),
 			strconv.Itoa(int(math.Round(float64(rhEn)))),
 			strconv.Itoa(int(math.Round(float64(rhEx)))),
+			p.ELRSGogglesUID,
+			p.ELRSRadioUID,
 		})
 	}
 	w.Flush()
@@ -189,6 +194,10 @@ type parsedPilotCSVRow struct {
 	rhEnter    float32
 	hasRHExit  bool
 	rhExit     float32
+	hasELRSG   bool
+	elrsG      string
+	hasELRSR   bool
+	elrsR      string
 }
 
 // ImportPilotsCSV performs a non-destructive upsert/merge of CSV pilot rows into the global directory:
@@ -239,6 +248,8 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 	colLaprfThr := -1
 	colRHEnter := -1
 	colRHExit := -1
+	colELRSGoggles := -1
+	colELRSRadio := -1
 
 	headerRecognized := false
 	for idx, rawCol := range rawRows[0] {
@@ -286,6 +297,16 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 		case "rh_exit_threshold", "rh_exit", "rotorhazard_exit":
 			if colRHExit < 0 {
 				colRHExit = idx
+				headerRecognized = true
+			}
+		case "elrs_goggles_uid", "elrs_uid", "elrs_backpack_uid", "elrs_goggles_phrase", "elrs_phrase", "elrs_backpack":
+			if colELRSGoggles < 0 {
+				colELRSGoggles = idx
+				headerRecognized = true
+			}
+		case "elrs_radio_uid", "elrs_tx_uid", "elrs_radio_phrase", "elrs_tx_phrase", "elrs_radio_backpack":
+			if colELRSRadio < 0 {
+				colELRSRadio = idx
 				headerRecognized = true
 			}
 		}
@@ -386,6 +407,22 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 				item.rhExit = float32(v)
 			}
 		}
+		if colELRSGoggles >= 0 {
+			if raw := cellAt(rec, colELRSGoggles); raw != "" {
+				if uid, err := elrsosd.ParseOrDeriveUID(raw); err == nil {
+					item.hasELRSG = true
+					item.elrsG = uid
+				}
+			}
+		}
+		if colELRSRadio >= 0 {
+			if raw := cellAt(rec, colELRSRadio); raw != "" {
+				if uid, err := elrsosd.ParseOrDeriveUID(raw); err == nil {
+					item.hasELRSR = true
+					item.elrsR = uid
+				}
+			}
+		}
 		parsed = append(parsed, item)
 	}
 
@@ -459,6 +496,12 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 				}
 				cur.RHExitThreshold = clampRHExitThreshold(cur.RHExitThreshold, cur.RHEnterThreshold)
 			}
+			if row.hasELRSG {
+				cur.ELRSGogglesUID = row.elrsG
+			}
+			if row.hasELRSR {
+				cur.ELRSRadioUID = row.elrsR
+			}
 			if row.hasChan && !rfLocked {
 				cur.Band = row.band
 				cur.Channel = row.channel
@@ -483,6 +526,8 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 					e.practiceSnap.Pilots[k].LapRFThreshold = cur.LapRFThreshold
 					e.practiceSnap.Pilots[k].RHEnterThreshold = cur.RHEnterThreshold
 					e.practiceSnap.Pilots[k].RHExitThreshold = cur.RHExitThreshold
+					e.practiceSnap.Pilots[k].ELRSGogglesUID = cur.ELRSGogglesUID
+					e.practiceSnap.Pilots[k].ELRSRadioUID = cur.ELRSRadioUID
 					if row.hasChan {
 						e.practiceSnap.Pilots[k].Band = row.band
 						e.practiceSnap.Pilots[k].Channel = row.channel
@@ -551,6 +596,8 @@ func (e *Engine) ImportPilotsCSV(csvText string) (domain.PilotCSVImportSummary, 
 			RHExitThreshold:  rhEx,
 			AttenuationGain:  gain,
 			Color:            domain.PilotColorForSlot(newSlot),
+			ELRSGogglesUID:   row.elrsG,
+			ELRSRadioUID:     row.elrsR,
 		}
 		e.pilots = append(e.pilots, np)
 		if e.practiceSnap.Saved {

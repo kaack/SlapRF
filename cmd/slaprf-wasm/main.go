@@ -347,6 +347,7 @@ func main() {
 
 	var hubCmdMu sync.RWMutex
 	var hubCmdCb js.Value
+	var hubTextCmdCb js.Value
 	simHubRx.SetOutboundSender(func(pkt []byte) {
 		hubCmdMu.RLock()
 		cb := hubCmdCb
@@ -361,6 +362,24 @@ func main() {
 
 	laprfSrv := laprf.NewServer(simEngine)
 	srv := api.NewServer(simEngine, sim, laprfSrv, simEngine)
+	// Override simEngine's default ELRS sender so any registered browser/simulated Hub console also receives ELRSUID/ELRSOSD lines.
+	simEngine.SetELRSHubSender(func(cmd string) bool {
+		hubCmdMu.RLock()
+		tcb := hubTextCmdCb
+		hubCmdMu.RUnlock()
+		if !tcb.IsUndefined() && !tcb.IsNull() {
+			tcb.Invoke(cmd)
+		}
+		if simHubUSBConnected.Load() {
+			return true
+		}
+		for _, t := range simEngine.DetectedTimersSnapshot() {
+			if t.IsHub && t.Online {
+				return true
+			}
+		}
+		return false
+	})
 	srv.SetLogger(appLogger)
 	// Enforce Simulator ON even if PATCH /v1/sim is called inside Demo WASM
 	srv.SetHooks(api.ServerHooks{
@@ -555,8 +574,20 @@ func main() {
 		return nil
 	}))
 
+	apiObj.Set("onHubTextCommand", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		hubCmdMu.Lock()
+		if len(args) > 0 {
+			hubTextCmdCb = args[0]
+		} else {
+			hubTextCmdCb = js.Undefined()
+		}
+		hubCmdMu.Unlock()
+		return nil
+	}))
+
 	apiObj.Set("pushHubChannels", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		simHubRx.PushActiveChannels()
+		simEngine.NotifyELRSHubConnected()
 		return nil
 	}))
 

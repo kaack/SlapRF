@@ -21,6 +21,7 @@ import {
   PersistenceSettings,
 } from "../widgets/DataSourceCard";
 import { DiagnosticsSettings } from "../widgets/DiagnosticsSettings";
+import { ElrsBackpackSettingsCard } from "../widgets/ElrsBackpackSettingsCard";
 import { GateCamSettingsCard } from "../widgets/GateCamSettingsCard";
 import { LapRFEmulatorCard } from "../widgets/LapRFEmulatorCard";
 import { AiAssistantSettingsCard, McpSettingsCard } from "../widgets/McpSettingsCard";
@@ -54,6 +55,7 @@ export class SetupView extends Component {
   private readonly store: AppStore;
   private readonly aiSvc: AiAssistantService;
   private readonly mcpCard: McpSettingsCard;
+  private readonly elrsCard: ElrsBackpackSettingsCard;
   private developerMode: boolean;
 
   constructor(
@@ -108,6 +110,14 @@ export class SetupView extends Component {
             <p>Calls out lap times at the start timer using offline voices built into the app and browser.</p>
           </div>
           <div class="settings-cards" data-slot="announcer"></div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="elrs-backpack" data-slot="elrs-backpack-section">
+          <div class="settings-intro">
+            <h2>ExpressLRS Backpack</h2>
+            <p>Send HDZero Goggles OSD lap times and Race Marshal VTX channel changes directly from the SlapRF ESP32-C5 Hub.</p>
+          </div>
+          <div class="settings-cards" data-slot="elrs-backpack"></div>
         </section>
 
         <section class="settings-section" data-section-anchor="authentication">
@@ -191,6 +201,7 @@ export class SetupView extends Component {
     this.mcpCard = this.adopt(new McpSettingsCard(this.slot("mcp"), aiSvc));
     this.adopt(new MultiGPSettingsCard(this.slot("multigp"), store, api));
     this.adopt(new AnnouncerSettings(this.slot("announcer"), announcer));
+    this.elrsCard = this.adopt(new ElrsBackpackSettingsCard(this.slot("elrs-backpack"), store, api));
     this.adopt(new AuthenticationSettingsCard(this.slot("authentication")));
     this.adopt(new PersistenceSettings(this.slot("persistence"), api, announcer));
     this.adopt(new DiagnosticsSettings(this.slot("diagnostics"), api));
@@ -210,6 +221,7 @@ export class SetupView extends Component {
   public onActivate(): void {
     void this.aiSvc.refreshNow(false);
     void this.mcpCard.refresh();
+    void this.elrsCard.refreshStatus();
   }
 
   private syncVisibility(): void {

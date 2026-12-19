@@ -95,8 +95,10 @@ import {
   stagePilotsInId,
   suggestNewRoundSpawnPosition,
 } from "../widgets/BracketDiagram";
+import { formatElrsUidColon } from "../core/elrs_uid";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { openConfirmPreemptModal } from "../widgets/ConfirmPreemptModal";
+import { openPilotElrsModal, openPushVtxModal } from "../widgets/PilotElrsModal";
 import {
   bindFormatDragAndDrop,
   collectFormatStagePositions,
@@ -7817,6 +7819,49 @@ export class RacesView extends Component {
       return;
     }
 
+    const elrsPilotBtn = target.closest<HTMLButtonElement>("[data-open-pilot-elrs]");
+    if (elrsPilotBtn && !elrsPilotBtn.disabled) {
+      const slotIndex = Number(elrsPilotBtn.dataset.openPilotElrs);
+      if (slotIndex > 0) {
+        openPilotElrsModal({
+          slotIndex,
+          store: this.store,
+          api: this.api,
+        });
+      }
+      return;
+    }
+
+    const pushVtxBtn = target.closest<HTMLButtonElement>("[data-elrs-push-heat]");
+    if (pushVtxBtn && !pushVtxBtn.disabled) {
+      const race = this.currentRace;
+      const heatId = pushVtxBtn.dataset.elrsPushHeat ?? "";
+      const heat = race?.heats.find((h) => h.id === heatId);
+      if (race && heat) {
+        const seats = heat.seats
+          .filter((s) => s.pilotSlotIndex > 0 && s.status !== "dns" && s.status !== "dq")
+          .map((s) => {
+            const gp = this.store.pilot(s.pilotSlotIndex);
+            return {
+              slotIndex: s.pilotSlotIndex,
+              callsign: s.callsign || gp?.callsign || `Pilot ${s.pilotSlotIndex}`,
+              color: s.color || gp?.color || "#94a3b8",
+              band: s.band || BAND_RACEBAND,
+              channel: s.channel || 0,
+            };
+          });
+        openPushVtxModal({
+          scope: "race",
+          heatId: heat.id,
+          titleLabel: heat.shortLabel || heat.name || heat.id,
+          seats,
+          store: this.store,
+          api: this.api,
+        });
+      }
+      return;
+    }
+
     const ctrlBtn = target.closest<HTMLButtonElement>("[data-ctrl]");
     if (ctrlBtn && !ctrlBtn.disabled) {
       const action = ctrlBtn.dataset.ctrl ?? "";
@@ -9484,6 +9529,21 @@ export class RacesView extends Component {
             </div>`
           : "";
 
+      const hasElrs = Boolean(gp?.elrsGogglesUid || gp?.elrsRadioUid);
+      const hasDualElrs = Boolean(gp?.elrsGogglesUid && gp?.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid);
+      const elrsBtnHtml = gp
+        ? `<button
+            type="button"
+            class="pilot-elrs-btn is-compact mono ${hasElrs ? "is-configured" : ""}"
+            data-open-pilot-elrs="${pilot.slotIndex}"
+            title="${esc(
+              hasElrs
+                ? `ExpressLRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                : `Configure ExpressLRS Backpack for ${pilot.callsign}`
+            )}"
+          >${hasElrs ? (hasDualElrs ? "ELRS×2" : "ELRS") : "+ELRS"}</button>`
+        : "";
+
       return `
         <div
           class="rc-pilot-row ${showPrefCh ? "has-pref-ch" : ""} ${isActive ? "is-active-pilot" : "is-out-pilot"} ${isExact ? "is-exact-match" : ""}"
@@ -9497,6 +9557,7 @@ export class RacesView extends Component {
           </div>
           ${prefChHtml}
           <div class="rc-pilot-row-right">
+            ${elrsBtnHtml}
             ${seatActionHtml}
             ${attControlsHtml}
           </div>
@@ -12407,6 +12468,21 @@ export class RacesView extends Component {
           ${icons.play(16)}<span>Start Heat</span>
         </button>`
       );
+      const anyRosterElrs = this.store.pilots.some((p) => Boolean(p.elrsGogglesUid || p.elrsRadioUid));
+      const slaprfCapable = this.store.simulatorRunning || isSlapRFMode(this.store.timingHardwareMode);
+      if (hasFilledPilot && slaprfCapable && anyRosterElrs) {
+        buttons.push(
+          `<button
+            type="button"
+            class="btn btn-ghost"
+            data-elrs-push-heat="${hid}"
+            ${anyOtherLive || raceBlocked || stageClosed ? "disabled" : ""}
+            title="${anyOtherLive ? "Cannot push VTX channels while another heat is live" : "Push assigned VTX channels over ExpressLRS Backpack"}"
+          >
+            ${icons.zap(15)}<span class="rc-lbl-full">Push Channels</span><span class="rc-lbl-short">Push VTX</span>
+          </button>`
+        );
+      }
     } else if (heat.state === "countdown") {
       buttons.push(
         `<button type="button" class="btn btn-armed race-btn-primary-slot" disabled>

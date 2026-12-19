@@ -10156,6 +10156,179 @@ paths:
               schema:
                 $ref: "#/components/schemas/BenchmarkSnapshot"
 
+  /v1/elrs-backpack/config:
+    get:
+      tags: [Timing Singletons]
+      summary: Read ExpressLRS Backpack HDZero OSD and VTX channel push settings plus live Hub status
+      operationId: getELRSBackpackConfig
+      responses:
+        "200":
+          description: Active ExpressLRS Backpack settings and Hub Channel 1 status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ELRSBackpackConfigResponse"
+    put:
+      tags: [Timing Singletons]
+      summary: Replace or update ExpressLRS Backpack HDZero OSD and VTX push settings
+      operationId: putELRSBackpackConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ELRSBackpackConfig"
+      responses:
+        "200":
+          description: Updated ExpressLRS Backpack settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ELRSBackpackConfigResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+    patch:
+      tags: [Timing Singletons]
+      summary: Partially update ExpressLRS Backpack HDZero OSD and VTX push settings
+      operationId: patchELRSBackpackConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ELRSBackpackConfig"
+      responses:
+        "200":
+          description: Updated ExpressLRS Backpack settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ELRSBackpackConfigResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/elrs-backpack:derive-uid:
+    post:
+      tags: [Timing Singletons]
+      summary: Derive or normalize a 6-byte ExpressLRS Backpack UID from a binding phrase or hex string
+      operationId: deriveELRSBackpackUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: string
+                  example: "slaprf-test"
+                phrase:
+                  type: string
+                  example: "slaprf-test"
+      responses:
+        "200":
+          description: Derived 12-character hex UID and colon-formatted representation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uid, formatted]
+                properties:
+                  uid:
+                    type: string
+                    example: "002F6E73011E"
+                  formatted:
+                    type: string
+                    example: "00:2F:6E:73:01:1E"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+
+  /v1/elrs-backpack:test-osd:
+    post:
+      tags: [Timing Singletons]
+      summary: Transmit a live test OSD banner to a pilot's ExpressLRS Goggles Backpack
+      operationId: testELRSBackpackOSD
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slotIndex:
+                  type: integer
+                  example: 1
+                uid:
+                  type: string
+                  example: "00:2F:6E:73:01:1E"
+                phrase:
+                  type: string
+                  example: "slaprf-test"
+                text:
+                  type: string
+                  example: "L1  12.34  PB"
+      responses:
+        "200":
+          description: Test transmission dispatch result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, hub]
+                properties:
+                  sent:
+                    type: boolean
+                  hub:
+                    $ref: "#/components/schemas/ELRSHubLiveStatus"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /v1/elrs-backpack:push-vtx:
+    post:
+      tags: [Timing Singletons]
+      summary: Push assigned 5.8 GHz VTX channels over ExpressLRS Backpack for a staged heat or practice session
+      operationId: pushELRSBackpackVTXChannels
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope:
+                  type: string
+                  enum: [race, practice]
+                  example: "race"
+                heatId:
+                  type: string
+                  example: "W1-1"
+                slotIndex:
+                  type: integer
+                  example: 0
+                powerMode:
+                  type: string
+                  enum: [keep, 25mw, pitmode]
+                  example: "keep"
+      responses:
+        "200":
+          description: Per-pilot VTX push summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ELRSVTXPushResult"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          description: Blocked because a race heat is actively in countdown or running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     basicAuth:
@@ -10368,6 +10541,14 @@ components:
         mgpUserName:
           type: string
           example: "VortexFPV"
+        elrsGogglesUid:
+          type: string
+          description: "12-character uppercase hex ExpressLRS Goggles/VRX Backpack UID"
+          example: "002F6E73011E"
+        elrsRadioUid:
+          type: string
+          description: "Optional separate 12-character uppercase hex ExpressLRS Radio TX Backpack UID"
+          example: "123456789ABC"
 
     DetectedTimer:
       type: object
@@ -10877,6 +11058,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        elrsBackpack:
+          $ref: "#/components/schemas/ELRSBackpackConfig"
         benchmark:
           $ref: "#/components/schemas/BenchmarkSnapshot"
 
@@ -10949,6 +11132,8 @@ components:
           additionalProperties: true
           example:
             selectedSessionId: "prac-1"
+        elrsBackpack:
+          $ref: "#/components/schemas/ELRSBackpackConfig"
         benchmark:
           $ref: "#/components/schemas/BenchmarkSnapshot"
 
@@ -11887,3 +12072,109 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/BenchmarkStats"
+
+    ELRSBackpackConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          example: true
+        osdRow:
+          type: integer
+          minimum: 0
+          maximum: 17
+          example: 0
+        showStart:
+          type: boolean
+          example: true
+        showLaps:
+          type: boolean
+          example: true
+        showSectors:
+          type: boolean
+          example: false
+        showLastLap:
+          type: boolean
+          example: true
+        showResults:
+          type: boolean
+          example: true
+        beepOnCross:
+          type: boolean
+          example: false
+        vtxPowerMode:
+          type: string
+          enum: [keep, 25mw, pitmode]
+          example: "keep"
+
+    ELRSHubLiveStatus:
+      type: object
+      required: [connected, channelOk]
+      properties:
+        connected:
+          type: boolean
+          example: true
+        transport:
+          type: string
+          example: "usb"
+        wifiChannel:
+          type: integer
+          example: 1
+        channelOk:
+          type: boolean
+          example: true
+        blockedReason:
+          type: string
+          example: ""
+
+    ELRSBackpackConfigResponse:
+      type: object
+      required: [config, hub]
+      properties:
+        config:
+          $ref: "#/components/schemas/ELRSBackpackConfig"
+        hub:
+          $ref: "#/components/schemas/ELRSHubLiveStatus"
+
+    ELRSVTXPushPilotOutcome:
+      type: object
+      required: [slotIndex, callsign, band, channel, channelLabel, elrsIndex, pushed]
+      properties:
+        slotIndex:
+          type: integer
+        callsign:
+          type: string
+        band:
+          type: integer
+        channel:
+          type: integer
+        channelLabel:
+          type: string
+        elrsIndex:
+          type: integer
+        pushed:
+          type: boolean
+        targets:
+          type: array
+          items:
+            type: string
+        skipReason:
+          type: string
+
+    ELRSVTXPushResult:
+      type: object
+      required: [pushedCount, skippedCount, hubConnected, powerMode, pilots]
+      properties:
+        pushedCount:
+          type: integer
+        skippedCount:
+          type: integer
+        hubConnected:
+          type: boolean
+        powerMode:
+          type: string
+          enum: [keep, 25mw, pitmode]
+        pilots:
+          type: array
+          items:
+            $ref: "#/components/schemas/ELRSVTXPushPilotOutcome"

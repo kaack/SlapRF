@@ -14,7 +14,9 @@ import {
   BenchmarkSnapshot,
   DEFAULT_BENCHMARK_SNAPSHOT,
   DEFAULT_BENCHMARK_STATS,
+  DEFAULT_ELRS_BACKPACK_CONFIG,
   DetectedTimer,
+  ELRSBackpackConfig,
   EventManagerState,
   FilteredDetection,
   FullStateResponse,
@@ -496,6 +498,7 @@ export class AppStore {
   private _eventState: EventManagerState = DEFAULT_EVENT_STATE;
   private _practiceState: PracticeManagerState = DEFAULT_PRACTICE_STATE;
   private _mlStatus: MLStatus = DEFAULT_ML_STATUS;
+  private _elrsBackpack: ELRSBackpackConfig = { ...DEFAULT_ELRS_BACKPACK_CONFIG };
   private _benchmark: BenchmarkSnapshot = { ...DEFAULT_BENCHMARK_SNAPSHOT };
   private readonly sessionTraces = new Map<
     string,
@@ -692,6 +695,15 @@ export class AppStore {
 
   public get mlStatus(): MLStatus {
     return this._mlStatus;
+  }
+
+  public get elrsBackpack(): ELRSBackpackConfig {
+    return this._elrsBackpack;
+  }
+
+  public setElrsBackpack(cfg: ELRSBackpackConfig): void {
+    this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...cfg };
+    this.emit("config");
   }
 
   public ingestMLStatus(status: MLStatus): void {
@@ -2827,6 +2839,9 @@ export class AppStore {
     if (state.mlStatus) {
       this._mlStatus = state.mlStatus;
     }
+    if (state.elrsBackpack) {
+      this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...state.elrsBackpack };
+    }
     if (modeChanged) {
       this._comparison = { lapId: null, reference: "best" };
       this._playheadUs = 0;
@@ -2872,6 +2887,9 @@ export class AppStore {
     this.anchorServerClock(status.serverTimestampUs, false);
     if (status.benchmark) {
       this._benchmark = this.normalizeBenchmarkSnapshot(status.benchmark);
+    }
+    if (status.elrsBackpack) {
+      this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...status.elrsBackpack };
     }
     if (status.timingHardwareMode) {
       const nextHw: TimingHardwareMode = normalizeTimingHardwareMode(status.timingHardwareMode);

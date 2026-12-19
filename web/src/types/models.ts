@@ -109,6 +109,67 @@ export interface PilotSlot {
   color: string;
   mgpPilotId?: number;
   mgpUserName?: string;
+  elrsGogglesUid?: string;
+  elrsRadioUid?: string;
+}
+
+export type ELRSVTXPowerMode = "keep" | "25mw" | "pitmode";
+
+export interface ELRSBackpackConfig {
+  enabled: boolean;
+  osdRow: number;
+  showStart: boolean;
+  showLaps: boolean;
+  showSectors: boolean;
+  showLastLap: boolean;
+  showResults: boolean;
+  beepOnCross: boolean;
+  vtxPowerMode: ELRSVTXPowerMode;
+}
+
+export const DEFAULT_ELRS_BACKPACK_CONFIG: ELRSBackpackConfig = {
+  enabled: true,
+  osdRow: 0,
+  showStart: true,
+  showLaps: true,
+  showSectors: false,
+  showLastLap: true,
+  showResults: true,
+  beepOnCross: false,
+  vtxPowerMode: "keep",
+};
+
+export interface ELRSHubLiveStatus {
+  connected: boolean;
+  transport?: string;
+  wifiChannel?: number;
+  channelOk: boolean;
+  blockedReason?: string;
+}
+
+export interface ELRSBackpackConfigResponse {
+  config: ELRSBackpackConfig;
+  hub: ELRSHubLiveStatus;
+}
+
+export interface ELRSVTXPushPilotOutcome {
+  slotIndex: number;
+  callsign: string;
+  band: number;
+  channel: number;
+  channelLabel: string;
+  elrsIndex: number;
+  pushed: boolean;
+  targets?: string[];
+  skipReason?: string;
+}
+
+export interface ELRSVTXPushResult {
+  pushedCount: number;
+  skippedCount: number;
+  hubConnected: boolean;
+  powerMode: ELRSVTXPowerMode;
+  pilots: ELRSVTXPushPilotOutcome[];
 }
 
 export interface DetectedTimer {
@@ -1566,6 +1627,7 @@ export interface FullStateResponse {
   eventState?: EventManagerState;
   practiceState?: PracticeManagerState;
   mlStatus?: MLStatus;
+  elrsBackpack?: ELRSBackpackConfig;
   benchmark?: BenchmarkSnapshot;
   importSummary?: PilotCSVImportSummary;
 }
@@ -1584,6 +1646,7 @@ export interface StatusResponse {
   raceState?: RaceTournamentState;
   eventState?: EventManagerState;
   practiceState?: PracticeManagerState;
+  elrsBackpack?: ELRSBackpackConfig;
   benchmark?: BenchmarkSnapshot;
 }
 

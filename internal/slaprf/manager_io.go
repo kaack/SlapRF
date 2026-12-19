@@ -58,6 +58,9 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 		if m.targetHubRx() != nil {
 			m.targetHubRx().PushActiveChannels()
 		}
+		if !m.cfg.SkipHubOutbound && m.targetEngine() != nil {
+			m.targetEngine().NotifyELRSHubConnected()
+		}
 		return m.Snapshot().Slots[slotIndex], nil
 	}
 	_ = m.closeSlotInternal(slot, false)
@@ -294,6 +297,9 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 	m.registerConnectedHubInEngine(stAfter, cfgAfter)
 	if m.targetHubRx() != nil {
 		m.targetHubRx().PushActiveChannels()
+	}
+	if !m.cfg.SkipHubOutbound && m.targetEngine() != nil {
+		m.targetEngine().NotifyELRSHubConnected()
 	}
 	if stAfter != nil {
 		fp, _ := stAfter["fp"].(string)
@@ -938,6 +944,51 @@ func (m *Manager) SendToHub(cmd string) bool {
 		}
 	}
 	return sent
+}
+
+// HubELRSStatus inspects the active Hub connection slot and reports whether a Hub is online and
+// whether its 2.4 GHz radio can transmit ExpressLRS Backpack ESP-NOW packets on Channel 1.
+func (m *Manager) HubELRSStatus() (connected bool, wifiChannel int, channelOk bool, blockedReason string) {
+	needAuthFirst := m.traits.HandshakePrefix != nil
+	for i := 0; i < MaxConnections; i++ {
+		s := m.slots[i]
+		s.mu.Lock()
+		isConn := s.port != nil && (!needAuthFirst || !s.probing)
+		isHub := false
+		var st map[string]any
+		if s.lastStatus != nil {
+			st = s.lastStatus
+			if rNum, ok := asInt(st["role"]); ok && rNum == 1 {
+				isHub = true
+			}
+		} else if s.lastConfig != nil && s.lastConfig.Role == "hub" {
+			isHub = true
+		} else if i == 0 && isConn {
+			isHub = true
+		}
+		s.mu.Unlock()
+		if !isConn || !isHub {
+			continue
+		}
+		ch := 1
+		netMode := ""
+		if st != nil {
+			if c, ok := asInt(st["channel"]); ok && c > 0 {
+				ch = c
+			}
+			if netObj, ok := st["net"].(map[string]any); ok {
+				netMode, _ = netObj["mode"].(string)
+			}
+		}
+		// In Wi-Fi Router Station mode ("network" transport + net.mode=="sta"), the radio is
+		// locked to the external router's channel. All other modes (USB, BLE, PoE Bridge, and
+		// Wi-Fi Hotspot on Channel 1) can transmit on Channel 1 directly or hop per packet.
+		if m.tr.Name() == "network" && strings.EqualFold(netMode, "sta") && ch != 1 {
+			return true, ch, false, fmt.Sprintf("Wi-Fi Hub is connected to a router on Channel %d. ExpressLRS Backpack uses 2.4 GHz Channel 1.", ch)
+		}
+		return true, ch, true, ""
+	}
+	return false, 0, true, ""
 }
 
 func (m *Manager) runSlotLoops(ctx context.Context, slot *connSlot, port firmware.SerialPort, portName string, doneCh chan struct{}) {
@@ -2121,6 +2172,9 @@ func (m *Manager) RebindConnectedTimers() {
 	}
 	if rebound && m.targetHubRx() != nil {
 		m.targetHubRx().PushActiveChannels()
+	}
+	if rebound && !m.cfg.SkipHubOutbound && m.targetEngine() != nil {
+		m.targetEngine().NotifyELRSHubConnected()
 	}
 }
 

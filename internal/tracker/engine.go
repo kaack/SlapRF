@@ -11,6 +11,7 @@ import (
 
 	"slaprf/internal/domain"
 	"slaprf/internal/dsp"
+	"slaprf/internal/elrsosd"
 	"slaprf/internal/ml"
 	"slaprf/internal/tracestore"
 )
@@ -142,6 +143,8 @@ type Engine struct {
 	mlTrainCancel          func()
 	mlLabelCancel          func()
 	mlTeacher              *ml.TeacherManager
+	elrsBackpack           domain.ELRSBackpackConfig
+	elrsDispatcher         *elrsosd.Dispatcher
 	subscribers            []EventSubscriber
 }
 
@@ -149,6 +152,7 @@ type Engine struct {
 // the same Hub/Spoke model as real hardware: the simulated Hub is a collector dongle registered
 // as a timer with no gate, and simulated Spokes time every gate (the first one is start/finish).
 func NewEngine() *Engine {
+	disp := elrsosd.NewDispatcher(nil)
 	e := &Engine{
 		isSimEngine:    true,
 		bootTime:       time.Now(),
@@ -160,12 +164,16 @@ func NewEngine() *Engine {
 		detectors:      make(map[detKey]*dsp.ChannelDetector),
 		passingNumbers: make(map[uint8]uint32),
 		raceState:      newDefaultRaceState(),
+		elrsBackpack:   domain.DefaultELRSBackpackConfig(),
+		elrsDispatcher: disp,
+		subscribers:    []EventSubscriber{disp},
 	}
 	e.seedSimTimersLocked()
 	e.resetSessionLocked()
 	e.initDetectorsLocked()
 	e.ensureEventStateInitializedLocked()
 	e.ensurePracticeStateInitializedLocked()
+	disp.SyncPilots(e.pilots)
 	return e
 }
 
@@ -230,6 +238,7 @@ func (e *Engine) seedSimTimersLocked() {
 // NewRealEngine creates a clean real-world timing engine with no simulated timers,
 // no pre-populated fake gates, and clean pilot slots ready for hardware or external LapRF clients.
 func NewRealEngine() *Engine {
+	disp := elrsosd.NewDispatcher(nil)
 	e := &Engine{
 		bootTime:       time.Now(),
 		raceArmed:      true,
@@ -240,11 +249,15 @@ func NewRealEngine() *Engine {
 		detectors:      make(map[detKey]*dsp.ChannelDetector),
 		passingNumbers: make(map[uint8]uint32),
 		raceState:      newDefaultRaceState(),
+		elrsBackpack:   domain.DefaultELRSBackpackConfig(),
+		elrsDispatcher: disp,
+		subscribers:    []EventSubscriber{disp},
 	}
 	e.resetSessionLocked()
 	e.initDetectorsLocked()
 	e.ensureEventStateInitializedLocked()
 	e.ensurePracticeStateInitializedLocked()
+	disp.SyncPilots(e.pilots)
 	return e
 }
 
@@ -564,6 +577,26 @@ func (e *Engine) UpdatePilotSlot(updated domain.PilotSlot) error {
 		if updated.MultiGPUserName == "" {
 			updated.MultiGPUserName = e.pilots[targetIdx].MultiGPUserName
 		}
+		if strings.TrimSpace(updated.ELRSGogglesUID) != "" {
+			normUID, err := elrsosd.ParseOrDeriveUID(updated.ELRSGogglesUID)
+			if err != nil {
+				e.mu.Unlock()
+				return err
+			}
+			updated.ELRSGogglesUID = normUID
+		} else {
+			updated.ELRSGogglesUID = ""
+		}
+		if strings.TrimSpace(updated.ELRSRadioUID) != "" {
+			normTxUID, err := elrsosd.ParseOrDeriveUID(updated.ELRSRadioUID)
+			if err != nil {
+				e.mu.Unlock()
+				return err
+			}
+			updated.ELRSRadioUID = normTxUID
+		} else {
+			updated.ELRSRadioUID = ""
+		}
 		if updated.Channel == 0 {
 			updated.FrequencyMHz = 0
 		} else {
@@ -593,6 +626,8 @@ func (e *Engine) UpdatePilotSlot(updated domain.PilotSlot) error {
 					e.practiceSnap.Pilots[i].RHEnterThreshold = updated.RHEnterThreshold
 					e.practiceSnap.Pilots[i].RHExitThreshold = updated.RHExitThreshold
 					e.practiceSnap.Pilots[i].AttenuationGain = updated.AttenuationGain
+					e.practiceSnap.Pilots[i].ELRSGogglesUID = updated.ELRSGogglesUID
+					e.practiceSnap.Pilots[i].ELRSRadioUID = updated.ELRSRadioUID
 				}
 			}
 		} else if updated.Enabled {

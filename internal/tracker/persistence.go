@@ -64,6 +64,7 @@ type PersistedEngineState struct {
 	PracticeState      *domain.PracticeManagerState `json:"practiceState,omitempty"`
 	PracticeSnap       *domain.PracticeSnapshot     `json:"practiceSnap,omitempty"`
 	MLState            *domain.MLPersistedState     `json:"mlState,omitempty"`
+	ELRSBackpack       *domain.ELRSBackpackConfig   `json:"elrsBackpack,omitempty"`
 }
 
 // ExportState returns a deep copy of the engine's persistable configuration and session records.
@@ -161,6 +162,7 @@ func (e *Engine) ExportState() PersistedEngineState {
 	}
 
 	mlCopy := cloneMLPersistedState(e.mlState)
+	elrsCopy := e.elrsBackpack.Normalize()
 
 	return PersistedEngineState{
 		ElapsedUs:          elapsedUs,
@@ -212,6 +214,7 @@ func (e *Engine) ExportState() PersistedEngineState {
 		PracticeState:      &practiceStateCopy,
 		PracticeSnap:       practiceCopy,
 		MLState:            &mlCopy,
+		ELRSBackpack:       &elrsCopy,
 	}
 }
 
@@ -221,7 +224,6 @@ func (e *Engine) ExportState() PersistedEngineState {
 // (real hardware engine), restored timers start offline until live telemetry arrives.
 func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 
 	maxUs := s.ElapsedUs
 	for _, l := range s.Laps {
@@ -748,6 +750,21 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 		domain.PruneTrackGateRuleOverrides(e.eventState.Races[ri].TrackSnapshot, rBase)
 	}
 	e.hydrateShowcasePracticeTracesLocked(s.ElapsedUs)
+
+	if s.ELRSBackpack != nil {
+		e.elrsBackpack = s.ELRSBackpack.Normalize()
+	} else {
+		e.elrsBackpack = domain.DefaultELRSBackpackConfig()
+	}
+	elrsCfg := e.elrsBackpack
+	pilotsCopy := append([]domain.PilotSlot(nil), e.pilots...)
+	disp := e.elrsDispatcher
+	e.mu.Unlock()
+
+	if disp != nil {
+		disp.SetConfig(elrsCfg)
+		disp.SyncPilots(pilotsCopy)
+	}
 }
 
 // ResetToFactoryDefaults wipes all user data (pilots, track gates, detected timers, races,
@@ -783,6 +800,9 @@ func (e *Engine) ResetToFactoryDefaults(_ bool) {
 		Sessions:    []domain.PracticeSession{},
 	}
 	e.practiceSnap = domain.PracticeSnapshot{}
+	e.elrsBackpack = domain.DefaultELRSBackpackConfig()
+	elrsCfg := e.elrsBackpack
+	disp := e.elrsDispatcher
 
 	e.resetSessionLocked()
 	e.initDetectorsLocked()
@@ -792,6 +812,10 @@ func (e *Engine) ResetToFactoryDefaults(_ bool) {
 	gatesCopy := append([]domain.TrackGate(nil), e.gates...)
 	subs := append([]EventSubscriber(nil), e.subscribers...)
 	e.mu.Unlock()
+
+	if disp != nil {
+		disp.SetConfig(elrsCfg)
+	}
 
 	for _, s := range subs {
 		s.OnConfigUpdated(pilotsCopy, gatesCopy)

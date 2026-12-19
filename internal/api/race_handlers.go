@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -42,8 +43,12 @@ func (s *Server) handleGetPilot(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreatePilot(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Callsign     string `json:"callsign"`
-		PhoneticName string `json:"phoneticName"`
+		Callsign          string `json:"callsign"`
+		PhoneticName      string `json:"phoneticName"`
+		ELRSGogglesUID    string `json:"elrsGogglesUid"`
+		ELRSGogglesPhrase string `json:"elrsGogglesPhrase"`
+		ELRSRadioUID      string `json:"elrsRadioUid"`
+		ELRSRadioPhrase   string `json:"elrsRadioPhrase"`
 	}
 	if err := decodeOptionalJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -56,10 +61,44 @@ func (s *Server) handleCreatePilot(w http.ResponseWriter, r *http.Request) {
 	}
 	state := s.buildFullStateResponse()
 	createdSlot := 0
-	for _, p := range state.Pilots {
-		if p.SlotIndex > createdSlot {
-			createdSlot = p.SlotIndex
+	var createdPilot *domain.PilotSlot
+	for i := range state.Pilots {
+		if state.Pilots[i].SlotIndex > createdSlot {
+			createdSlot = state.Pilots[i].SlotIndex
+			cp := state.Pilots[i]
+			createdPilot = &cp
 		}
+	}
+	if createdPilot != nil && (strings.TrimSpace(body.ELRSGogglesUID) != "" ||
+		strings.TrimSpace(body.ELRSGogglesPhrase) != "" ||
+		strings.TrimSpace(body.ELRSRadioUID) != "" ||
+		strings.TrimSpace(body.ELRSRadioPhrase) != "") {
+		raw := make(map[string]json.RawMessage)
+		if strings.TrimSpace(body.ELRSGogglesPhrase) != "" {
+			b, _ := json.Marshal(body.ELRSGogglesPhrase)
+			raw["elrsGogglesPhrase"] = b
+		} else if strings.TrimSpace(body.ELRSGogglesUID) != "" {
+			createdPilot.ELRSGogglesUID = body.ELRSGogglesUID
+			b, _ := json.Marshal(body.ELRSGogglesUID)
+			raw["elrsGogglesUid"] = b
+		}
+		if strings.TrimSpace(body.ELRSRadioPhrase) != "" {
+			b, _ := json.Marshal(body.ELRSRadioPhrase)
+			raw["elrsRadioPhrase"] = b
+		} else if strings.TrimSpace(body.ELRSRadioUID) != "" {
+			createdPilot.ELRSRadioUID = body.ELRSRadioUID
+			b, _ := json.Marshal(body.ELRSRadioUID)
+			raw["elrsRadioUid"] = b
+		}
+		if err := applyOptionalPilotELRSFields(raw, createdPilot, nil); err != nil {
+			writeErrorJSON(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := eng.UpdatePilotSlot(*createdPilot); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		state = s.buildFullStateResponse()
 	}
 	if createdSlot > 0 {
 		w.Header().Set("Location", fmt.Sprintf("/v1/pilots/%d", createdSlot))
@@ -83,8 +122,18 @@ func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var rawMap map[string]json.RawMessage
+	if err := decodeJSONBody(r, &rawMap); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rawBytes, err := json.Marshal(rawMap)
+	if err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	var slot domain.PilotSlot
-	if err := decodeJSONBody(r, &slot); err != nil {
+	if err := json.Unmarshal(rawBytes, &slot); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -92,15 +141,20 @@ func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
 
 	eng := s.activeEngine()
 	pilots, _, _, _, _ := eng.StateSnapshot()
-	exists := false
-	for _, p := range pilots {
-		if p.SlotIndex == slotIndex {
-			exists = true
+	var existing *domain.PilotSlot
+	for i := range pilots {
+		if pilots[i].SlotIndex == slotIndex {
+			cp := pilots[i]
+			existing = &cp
 			break
 		}
 	}
-	if !exists {
+	if existing == nil {
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("pilot slot %d not found", slotIndex))
+		return
+	}
+	if err := applyOptionalPilotELRSFields(rawMap, &slot, existing); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
 

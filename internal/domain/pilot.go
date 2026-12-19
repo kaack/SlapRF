@@ -280,9 +280,11 @@ type PilotSlot struct {
 	RHEnterThreshold float32 `json:"rhEnterThreshold,omitempty"` // RotorHazard EnterAt RSSI (0..255, default 95)
 	RHExitThreshold  float32 `json:"rhExitThreshold,omitempty"`  // RotorHazard ExitAt RSSI (0..255, default 70)
 	AttenuationGain  uint16  `json:"attenuationGain"`           // Digital LNA/VGA gain setting (0..63, default 59 on LapRF)
-	Color           string  `json:"color"`                     // Hex color for waveform and map rendering
-	MultiGPPilotID  int     `json:"mgpPilotId,omitempty"`      // Linked MultiGP global pilotId (when imported/matched)
-	MultiGPUserName string  `json:"mgpUserName,omitempty"`     // Linked MultiGP userName handle
+	Color            string  `json:"color"`                      // Hex color for waveform and map rendering
+	MultiGPPilotID   int     `json:"mgpPilotId,omitempty"`       // Linked MultiGP global pilotId (when imported/matched)
+	MultiGPUserName  string  `json:"mgpUserName,omitempty"`      // Linked MultiGP userName handle
+	ELRSGogglesUID   string  `json:"elrsGogglesUid,omitempty"`   // 12-char uppercase hex ExpressLRS Goggles/VRX Backpack UID
+	ELRSRadioUID     string  `json:"elrsRadioUid,omitempty"`     // Optional separate 12-char uppercase hex Radio TX Backpack UID
 }
 
 // ChannelLabel returns a human-readable channel code such as "R1 (5658 MHz)" or "Unassigned" when Channel == 0.

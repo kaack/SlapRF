@@ -3,6 +3,10 @@ import {
   BenchmarkSnapshot,
   BracketEditPayload,
   DetectedTimer,
+  ELRSBackpackConfig,
+  ELRSBackpackConfigResponse,
+  ELRSVTXPowerMode,
+  ELRSVTXPushResult,
   EventActionPayload,
   EventManagerState,
   FilteredDetection,
@@ -2770,6 +2774,43 @@ export class ApiClient {
       return true;
     }
     return false;
+  }
+
+  public async getELRSBackpackConfig(): Promise<ELRSBackpackConfigResponse> {
+    const resp = await this.transport.request<ELRSBackpackConfigResponse>("GET", "/v1/elrs-backpack/config");
+    if (resp?.config) {
+      this.store.setElrsBackpack(resp.config);
+    }
+    return resp;
+  }
+
+  public async updateELRSBackpackConfig(patch: Partial<ELRSBackpackConfig>): Promise<ELRSBackpackConfigResponse> {
+    const resp = await this.transport.request<ELRSBackpackConfigResponse>("PATCH", "/v1/elrs-backpack/config", patch);
+    if (resp?.config) {
+      this.store.setElrsBackpack(resp.config);
+    }
+    if (!this.backendMode) {
+      await this.persistBrowserEnginesIfDemo();
+    }
+    return resp;
+  }
+
+  public async testELRSBackpackOSD(params: {
+    slotIndex: number;
+    uid?: string;
+    phrase?: string;
+    text?: string;
+  }): Promise<{ sent: boolean; hub: ELRSBackpackConfigResponse["hub"] }> {
+    return this.transport.request("POST", "/v1/elrs-backpack:test-osd", params);
+  }
+
+  public async pushELRSBackpackVTX(params: {
+    scope?: "race" | "practice";
+    heatId?: string;
+    slotIndex?: number;
+    powerMode?: ELRSVTXPowerMode;
+  }): Promise<ELRSVTXPushResult> {
+    return this.transport.request<ELRSVTXPushResult>("POST", "/v1/elrs-backpack:push-vtx", params);
   }
 
   /**

@@ -706,9 +706,13 @@ func (s *Server) registerDomainTools() {
 			"enterThreshold": propNumber("Optional RSSI enter threshold in dBm (e.g. -62)"),
 			"exitThreshold":  propNumber("Optional RSSI exit threshold in dBm (e.g. -72)"),
 			"color":          propString("Optional hex UI color (#rrggbb)"),
-			"enabled":        propBool("Whether the pilot slot is enabled on track"),
-			"active":         propBool("Alias for enabled"),
-			"resetDefaults":  propBool("Reset pilot roster to default slots (/v1/pilots:reset)"),
+			"enabled":           propBool("Whether the pilot slot is enabled on track"),
+			"active":            propBool("Alias for enabled"),
+			"elrsGogglesUid":    propString("Optional 6-byte ExpressLRS Goggles Backpack UID hex (e.g. '00:2F:6E:73:01:1E') or binding phrase"),
+			"elrsGogglesPhrase": propString("Optional ExpressLRS Goggles Backpack binding phrase (hashed to 6-byte UID)"),
+			"elrsRadioUid":      propString("Optional separate 6-byte ExpressLRS Radio TX Backpack UID hex or binding phrase"),
+			"elrsRadioPhrase":   propString("Optional separate ExpressLRS Radio TX Backpack binding phrase"),
+			"resetDefaults":     propBool("Reset pilot roster to default slots (/v1/pilots:reset)"),
 		}),
 		Annotations: mutAnnotations("Create or Update Pilot", false),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -753,7 +757,12 @@ func (s *Server) registerDomainTools() {
 				_, hasColor := args["color"]
 				_, hasActive := args["active"]
 				_, hasEnabled := args["enabled"]
-				if !hasChan && !hasEnter && !hasExit && !hasColor && !hasActive && !hasEnabled {
+				_, hasElrsG := args["elrsGogglesUid"]
+				_, hasElrsGP := args["elrsGogglesPhrase"]
+				_, hasElrsR := args["elrsRadioUid"]
+				_, hasElrsRP := args["elrsRadioPhrase"]
+				if !hasChan && !hasEnter && !hasExit && !hasColor && !hasActive && !hasEnabled &&
+					!hasElrsG && !hasElrsGP && !hasElrsR && !hasElrsRP {
 					s.followUI(ctx, args, "pilots", "", "", "pilots", "practice", "races")
 					return compactStateResult("create_pilot", stateMap, "pilots"), nil
 				}
@@ -791,6 +800,11 @@ func (s *Server) registerDomainTools() {
 				curMap["enabled"] = en
 			} else if act, ok := argBool(args, "active"); ok {
 				curMap["enabled"] = act
+			}
+			for _, k := range []string{"elrsGogglesUid", "elrsGogglesPhrase", "elrsRadioUid", "elrsRadioPhrase"} {
+				if _, ok := args[k]; ok {
+					curMap[k] = argStr(args, k)
+				}
 			}
 
 			updMap, _, err := s.callAPIJSON(ctx, "PUT", fmt.Sprintf("/v1/pilots/%d", slotIndex), curMap)

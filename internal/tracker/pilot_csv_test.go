@@ -38,8 +38,8 @@ func TestUnlimitedPilotRosterAndNonDestructiveCSVMerge(t *testing.T) {
 
 	// 2. Export CSV and verify header + pilot rows.
 	exported := e.ExportPilotsCSV()
-	if !strings.HasPrefix(exported, "callsign,phonetic_name,channel,enter_threshold_dbm,exit_threshold_dbm,laprf_gain,laprf_threshold,rh_enter_threshold,rh_exit_threshold\n") {
-		t.Fatalf("unexpected CSV header: %q", exported[:min(len(exported), 120)])
+	if !strings.HasPrefix(exported, "callsign,phonetic_name,channel,enter_threshold_dbm,exit_threshold_dbm,laprf_gain,laprf_threshold,rh_enter_threshold,rh_exit_threshold,elrs_goggles_uid,elrs_radio_uid\n") {
+		t.Fatalf("unexpected CSV header: %q", exported[:min(len(exported), 160)])
 	}
 	if !strings.Contains(exported, "FAERRY,") || !strings.Contains(exported, "Racer_150,Racer 150,") {
 		t.Fatalf("exported CSV missing expected pilots")

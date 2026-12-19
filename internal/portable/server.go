@@ -515,6 +515,12 @@ func NewServer(cfg Config) *Server {
 	realHubRx.SetOutboundSender(func(pkt []byte) {
 		s.activeSlapRFManager().SendNetChannelsFrame(pkt)
 	})
+	realEngine.SetELRSHubSender(func(cmd string) bool {
+		if sim.IsRunning() || !domain.IsSlapRFMode(realEngine.TimingHardwareMode()) {
+			return false
+		}
+		return s.activeSlapRFManager().SendToHub(cmd)
+	})
 	refSlapRFManagerForMode := func(m domain.TimingHardwareMode) *slaprf.Manager {
 		switch domain.NormalizeTimingHardwareMode(m) {
 		case domain.HardwareModeSlapRFBLE:
@@ -680,6 +686,25 @@ func NewServer(cfg Config) *Server {
 	}
 
 	apiSrv.SetHooks(api.ServerHooks{
+		ELRSHubStatus: func() api.ELRSHubLiveStatus {
+			mode := domain.NormalizeTimingHardwareMode(realEngine.TimingHardwareMode())
+			if !domain.IsSlapRFMode(mode) {
+				return api.ELRSHubLiveStatus{
+					Connected:     false,
+					ChannelOk:     false,
+					BlockedReason: "ExpressLRS Backpack requires a SlapRF ESP32-C5 Hub timer.",
+				}
+			}
+			mgr := s.activeSlapRFManager()
+			conn, ch, chOk, reason := mgr.HubELRSStatus()
+			return api.ELRSHubLiveStatus{
+				Connected:     conn,
+				Transport:     mgr.Transport().Name(),
+				WifiChannel:   ch,
+				ChannelOk:     chOk,
+				BlockedReason: reason,
+			}
+		},
 		OnMutation: func() {
 			if s.persistWorker != nil {
 				s.persistWorker.MarkDirty()

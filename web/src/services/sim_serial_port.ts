@@ -40,6 +40,10 @@ interface SimTimerFirmwareState {
   rfGain: number;
   rfGainTemporary: boolean;
   rfGainSynced: boolean;
+  elrsTxOk?: number;
+  elrsUidMask?: number;
+  elrsTxUidMask?: number;
+  elrsRow?: number;
 }
 
 type SimStoreWindow = Window & {
@@ -1258,6 +1262,68 @@ export class SimulatedSerialPort implements SerialPortLike {
 
     if (upper === "STATUS?") {
       this.emitStatus();
+      return;
+    }
+
+    if (upper === "ELRSOSD?") {
+      this.emitJson({
+        t: "elrsosd",
+        txOk: st.elrsTxOk ?? 0,
+        txErr: 0,
+        qDepth: 0,
+        uidMask: `0x${(st.elrsUidMask ?? 0).toString(16).toUpperCase().padStart(2, "0")}`,
+        txUidMask: `0x${(st.elrsTxUidMask ?? 0).toString(16).toUpperCase().padStart(2, "0")}`,
+        row: st.elrsRow ?? 0,
+        ch: 1,
+        chOk: true,
+      });
+      return;
+    }
+
+    if (upper.startsWith("ELRSUID ")) {
+      const parts = cmd.slice(8).trim().split(/\s+/);
+      const slot = Number(parts[0]);
+      if (Number.isInteger(slot) && slot >= 1 && slot <= 8 && parts.length >= 2) {
+        const bit = 1 << (slot - 1);
+        const a1 = parts[1].toUpperCase();
+        if (a1 === "TX" && parts.length >= 3) {
+          const a2 = parts[2].toUpperCase();
+          if (a2 === "CLEAR" || a2 === "OFF" || a2 === "NONE") {
+            st.elrsTxUidMask = (st.elrsTxUidMask ?? 0) & ~bit;
+            this.emitJson({ t: "ok", cmd: "elrsuid", slot, txEnabled: false });
+          } else {
+            st.elrsTxUidMask = (st.elrsTxUidMask ?? 0) | bit;
+            this.emitJson({ t: "ok", cmd: "elrsuid", slot, txUid: a2 });
+          }
+          return;
+        }
+        const isClear = a1 === "CLEAR" || a1 === "OFF" || a1 === "NONE";
+        st.elrsUidMask = isClear ? (st.elrsUidMask ?? 0) & ~bit : (st.elrsUidMask ?? 0) | bit;
+        if (parts.length >= 3 && !["CLEAR", "OFF", "NONE"].includes(parts[2].toUpperCase())) {
+          st.elrsTxUidMask = (st.elrsTxUidMask ?? 0) | bit;
+        } else {
+          st.elrsTxUidMask = (st.elrsTxUidMask ?? 0) & ~bit;
+        }
+        this.emitJson({ t: "ok", cmd: "elrsuid", slot, enabled: !isClear, uid: isClear ? "" : a1 });
+      } else {
+        this.emitJson({ t: "err", msg: "usage: ELRSUID <1..8> <12hex|CLEAR> [tx_12hex|CLEAR]" });
+      }
+      return;
+    }
+
+    if (upper.startsWith("ELRSOSD ")) {
+      if (upper.startsWith("ELRSOSD ROW ")) {
+        const row = Number(cmd.slice(12).trim());
+        if (Number.isInteger(row) && row >= 0 && row < 18) {
+          st.elrsRow = row;
+          this.emitJson({ t: "ok", cmd: "elrsosd_row", row });
+        } else {
+          this.emitJson({ t: "err", msg: "usage: ELRSOSD ROW <0..17>" });
+        }
+        return;
+      }
+      st.elrsTxOk = (st.elrsTxOk ?? 0) + 1;
+      this.emitJson({ t: "ok", cmd: "elrsosd", queued: 1 });
       return;
     }
 

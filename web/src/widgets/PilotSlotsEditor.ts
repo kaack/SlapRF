@@ -1,5 +1,6 @@
 import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
+import { formatElrsUidColon } from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import {
@@ -13,6 +14,7 @@ import { sharedMultiGPService } from "../services/multigp_service";
 import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
 import { openMultiGPErrorModal } from "./MultiGPRaceModals";
+import { openPilotElrsModal } from "./PilotElrsModal";
 import { showToast } from "./Toast";
 
 const DEFAULT_ENTER_THRESHOLD_DBM = -58;
@@ -168,10 +170,15 @@ export class PilotSlotsEditor extends Component {
     if (!q) return pilots;
     return pilots.filter((p) => {
       const chLabel = pilotChannelSearchTokens(p.band, p.channel, p.frequencyMhz);
+      const hasElrs = Boolean(p.elrsGogglesUid || p.elrsRadioUid);
+      const elrsTokens = hasElrs
+        ? `elrs backpack ${(p.elrsGogglesUid ?? "").toLowerCase()} ${formatElrsUidColon(p.elrsGogglesUid).toLowerCase()} ${(p.elrsRadioUid ?? "").toLowerCase()} ${formatElrsUidColon(p.elrsRadioUid).toLowerCase()}`
+        : "";
       return (
         p.callsign.toLowerCase().includes(q) ||
         (p.phoneticName ?? "").toLowerCase().includes(q) ||
-        chLabel.includes(q)
+        chLabel.includes(q) ||
+        (elrsTokens && elrsTokens.includes(q))
       );
     });
   }
@@ -698,6 +705,7 @@ export class PilotSlotsEditor extends Component {
               >
                 <span class="dot" style="--c:${esc(p.color)}"></span>
                 <span class="pilot-dir-mobile-pill-name">${esc(p.callsign)}</span>
+                ${p.elrsGogglesUid || p.elrsRadioUid ? `<span class="badge pilot-elrs-badge mono" title="ExpressLRS Backpack configured">ELRS</span>` : ""}
                 ${p.mgpPilotId ? `<span class="badge pilot-mgp-badge mono" title="Linked MultiGP Pilot #${p.mgpPilotId}">MGP</span>` : ""}
               </button>`;
           })
@@ -760,6 +768,23 @@ export class PilotSlotsEditor extends Component {
                 <span>Default channel</span>
                 <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
               </div>
+              <div class="field">
+                <span>ExpressLRS Backpack</span>
+                <button
+                  type="button"
+                  class="btn btn-sm pilot-mobile-elrs-btn ${p.elrsGogglesUid || p.elrsRadioUid ? "is-configured" : ""}"
+                  data-open-pilot-elrs="${p.slotIndex}"
+                >
+                  ${icons.zap(13)}
+                  <span class="mono" data-mobile-elrs-summary>${
+                    p.elrsGogglesUid
+                      ? `UID ${esc(formatElrsUidColon(p.elrsGogglesUid))}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
+                      : p.elrsRadioUid
+                        ? `TX ${esc(formatElrsUidColon(p.elrsRadioUid))}`
+                        : "Configure Goggles / Radio UID"
+                  }</span>
+                </button>
+              </div>
             </div>
           </form>
           <div class="dir-mobile-drawer-actions is-single-action">
@@ -819,6 +844,15 @@ export class PilotSlotsEditor extends Component {
         chSelect.innerHTML = nextOpts;
         scanCustomSelects(overlay);
       }
+      const elrsSum = form.querySelector<HTMLElement>("[data-mobile-elrs-summary]");
+      if (elrsSum) {
+        elrsSum.textContent = p.elrsGogglesUid
+          ? `UID ${formatElrsUidColon(p.elrsGogglesUid)}${p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid ? " + TX" : ""}`
+          : p.elrsRadioUid
+            ? `TX ${formatElrsUidColon(p.elrsRadioUid)}`
+            : "Configure Goggles / Radio UID";
+        elrsSum.closest("button")?.classList.toggle("is-configured", Boolean(p.elrsGogglesUid || p.elrsRadioUid));
+      }
     }
 
     const delBtn = overlay.querySelector<HTMLButtonElement>("[data-remove-pilot]");
@@ -843,6 +877,12 @@ export class PilotSlotsEditor extends Component {
       unassignedLabel: "No default",
     });
 
+    const hasElrs = Boolean(p.elrsGogglesUid || p.elrsRadioUid);
+    const hasDualElrs = Boolean(p.elrsGogglesUid && p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid);
+    const elrsTitle = hasElrs
+      ? `ExpressLRS Backpack (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""})`
+      : `Configure ExpressLRS Backpack for ${p.callsign}`;
+
     return `
       <form class="slot-row has-remove ${isExactMatch ? "is-exact-match" : ""}" data-pilot="${p.slotIndex}">
         <div class="input-with-dot ${p.mgpPilotId ? "has-mgp" : ""}">
@@ -853,6 +893,13 @@ export class PilotSlotsEditor extends Component {
         <input class="input" name="phoneticName" value="${esc(p.phoneticName ?? "")}" maxlength="32" autocomplete="off" />
         <select class="input" name="channel" ${pilotLiveLocked ? "disabled" : ""}>${options}</select>
         <div class="pilot-row-remove-cell">
+          <button
+            type="button"
+            class="pilot-elrs-btn mono ${hasElrs ? "is-configured" : ""}"
+            data-open-pilot-elrs="${p.slotIndex}"
+            title="${esc(elrsTitle)}"
+            aria-label="${esc(elrsTitle)}"
+          >${hasElrs ? (hasDualElrs ? "ELRS×2" : "ELRS") : "+ELRS"}</button>
           <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(14)}</button>
         </div>
       </form>`;
@@ -1011,6 +1058,18 @@ export class PilotSlotsEditor extends Component {
       } else if (dir === "next" && this.currentPage < totalPages) {
         this.currentPage++;
         this.render();
+      }
+      return;
+    }
+    const elrsBtn = target.closest<HTMLButtonElement>("[data-open-pilot-elrs]");
+    if (elrsBtn && !elrsBtn.disabled) {
+      const slotIndex = Number(elrsBtn.dataset.openPilotElrs);
+      if (slotIndex > 0) {
+        openPilotElrsModal({
+          slotIndex,
+          store: this.store,
+          api: this.api,
+        });
       }
       return;
     }

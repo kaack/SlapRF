@@ -42,6 +42,7 @@ type FullStateResponse struct {
 	EventState          domain.EventManagerState      `json:"eventState"`
 	PracticeState       domain.PracticeManagerState   `json:"practiceState"`
 	MLStatus            *domain.MLStatus              `json:"mlStatus,omitempty"`
+	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
 	Benchmark           *tracker.BenchmarkSnapshot    `json:"benchmark,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
 }
@@ -61,6 +62,7 @@ type StatusResponse struct {
 	RaceState           *domain.RaceTournamentState   `json:"raceState,omitempty"`
 	EventState          *domain.EventManagerState     `json:"eventState,omitempty"`
 	PracticeState       *domain.PracticeManagerState  `json:"practiceState,omitempty"`
+	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
 }
 
@@ -92,6 +94,7 @@ type ServerHooks struct {
 	OnUICommand        func(cmd UICommandRequest) int
 	OnUIRPC            func(ctx context.Context, method string, params any, timeout time.Duration) (any, error)
 	ConnectedUIClients func() int
+	ELRSHubStatus      func() ELRSHubLiveStatus
 }
 
 // StreamEnvelope wraps a typed real-time message sent to the TypeScript SPA
@@ -153,6 +156,19 @@ func NewServer(
 	// The LapRF 8-Way emulation always serves whichever engine is active, whether the
 	// simulator is updated via PATCH /v1/sim or directly (WASM bridge `setRunning`).
 	laprfServer.Follow(s.activeEngine, simEngine, realEngine)
+
+	// In Simulation Mode, route ELRS Backpack Hub commands when the simulated Hub H1 is online.
+	simEngine.SetELRSHubSender(func(cmd string) bool {
+		for _, t := range simEngine.DetectedTimersSnapshot() {
+			if t.IsHub && t.Online {
+				if s.appLog != nil {
+					s.appLog.Debugf("[SIM][ELRS] Hub TX: %s", strings.ReplaceAll(cmd, "\n", " | "))
+				}
+				return true
+			}
+		}
+		return false
+	})
 	return s
 }
 
@@ -476,6 +492,14 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /v1/benchmark/thresholds", wrap(s.handlePutBenchmarkThresholds))
 	mux.HandleFunc("POST /v1/benchmark:reset", wrap(s.handleResetBenchmark))
 	mux.HandleFunc("POST /v1/benchmark:swap", wrap(s.handleSwapBenchmarkRoles))
+
+	// ExpressLRS Backpack HDZero OSD & VTX Channel Push (`/v1/elrs-backpack/*`)
+	mux.HandleFunc("GET /v1/elrs-backpack/config", s.handleGetELRSBackpackConfig)
+	mux.HandleFunc("PUT /v1/elrs-backpack/config", wrap(s.handlePutELRSBackpackConfig))
+	mux.HandleFunc("PATCH /v1/elrs-backpack/config", wrap(s.handlePutELRSBackpackConfig))
+	mux.HandleFunc("POST /v1/elrs-backpack:derive-uid", s.handleDeriveELRSUID)
+	mux.HandleFunc("POST /v1/elrs-backpack:test-osd", s.handleTestELRSOSD)
+	mux.HandleFunc("POST /v1/elrs-backpack:push-vtx", s.handlePushELRSVTX)
 }
 
 // Handler builds the HTTP multiplexer for the application's `/v1/*` routes.
@@ -504,6 +528,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		simMGP = &mgpExp
 	}
 	mlStatus := eng.MLStatus()
+	elrsCfg := eng.ELRSBackpackConfig()
 	benchSnap := s.activeBenchmark().Snapshot()
 	return FullStateResponse{
 		ServerTimestampUs:   eng.NowUs(),
@@ -525,6 +550,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		EventState:          eventState,
 		PracticeState:       practiceState,
 		MLStatus:            &mlStatus,
+		ELRSBackpack:        &elrsCfg,
 		Benchmark:           &benchSnap,
 	}
 }
@@ -562,9 +588,11 @@ func (s *Server) buildStatusResponse(lite bool) StatusResponse {
 		raceState := eng.RaceSnapshot()
 		eventState := eng.EventSnapshot()
 		practiceState := eng.PracticeSnapshot()
+		elrsCfg := eng.ELRSBackpackConfig()
 		resp.RaceState = &raceState
 		resp.EventState = &eventState
 		resp.PracticeState = &practiceState
+		resp.ELRSBackpack = &elrsCfg
 	}
 	return resp
 }

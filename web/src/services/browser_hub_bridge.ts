@@ -47,6 +47,17 @@ export class BrowserHubBridge {
           hub.sendNetChannelsFromPacket(pkt);
         }
       });
+      // Forward outbound ELRS Backpack console commands (ELRSUID / ELRSOSD) to the connected Hub
+      this.wasm.onHubTextCommand((cmd) => {
+        const hub = usbPool.hubConsole();
+        if (!hub) return;
+        for (const rawLine of cmd.split("\n")) {
+          const line = rawLine.trim();
+          if (line) {
+            void hub.send(line).catch(() => undefined);
+          }
+        }
+      });
     }
 
     for (const c of usbPool.slots) {

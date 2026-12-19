@@ -97,6 +97,7 @@ export interface PersistedEngineStateJson {
   practiceSnap?: unknown;
   practiceBackup?: unknown;
   mlState?: unknown;
+  elrsBackpack?: unknown;
 }
 
 /** `kv` document holding everything of the real engine except the per-event records. */
@@ -150,6 +151,7 @@ export interface RealConfigDoc {
   practiceSnap?: unknown;
   practiceBackup?: unknown;
   mlState?: unknown;
+  elrsBackpack?: unknown;
 }
 
 export interface SimStateDoc {
@@ -247,6 +249,7 @@ export function splitRealState(state: PersistedEngineStateJson): {
       ...(state.practiceSnap !== undefined ? { practiceSnap: state.practiceSnap } : {}),
       ...(state.practiceBackup !== undefined ? { practiceBackup: state.practiceBackup } : {}),
       ...(state.mlState !== undefined ? { mlState: state.mlState } : {}),
+      ...(state.elrsBackpack !== undefined ? { elrsBackpack: state.elrsBackpack } : {}),
     },
     laps: validRecords("laps", state.laps),
     crossings: validRecords("crossings", state.crossings),
@@ -323,6 +326,7 @@ export function assembleRealState(
     ...(config?.practiceSnap !== undefined ? { practiceSnap: config.practiceSnap } : {}),
     ...(config?.practiceBackup !== undefined ? { practiceBackup: config.practiceBackup } : {}),
     ...(config?.mlState !== undefined ? { mlState: config.mlState } : {}),
+    ...(config?.elrsBackpack !== undefined ? { elrsBackpack: config.elrsBackpack } : {}),
     laps: l,
     crossings: c,
     filtered: f,

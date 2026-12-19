@@ -32,6 +32,7 @@ export interface SlaprfWasmBridge {
   /** Many Hub frames in one call, packed as `[len u8][frame bytes]` records. */
   ingestHubPackets?(packed: Uint8Array): number;
   onHubCommand?(cb: ((pkt: Uint8Array) => void) | null): void;
+  onHubTextCommand?(cb: ((cmd: string) => void) | null): void;
   pushHubChannels?(): void;
   setSimHubUsbConnected?(connected: boolean): void;
   onSimHubUsbBytes?(cb: ((raw: Uint8Array) => void) | null): void;
@@ -132,6 +133,7 @@ export class WasmSimTransport implements ApiTransport {
   private readyPromise: Promise<SlaprfWasmBridge> | null = null;
   private streamCallback: ((msg: StreamEnvelope) => void) | null = null;
   private hubCommandCallback: ((pkt: Uint8Array) => void) | null = null;
+  private hubTextCommandCallback: ((cmd: string) => void) | null = null;
   private simRunning = true;
 
   public setSimRunning(running: boolean): void {
@@ -261,6 +263,9 @@ export class WasmSimTransport implements ApiTransport {
     if (this.hubCommandCallback) {
       window.slaprfWasm.onHubCommand?.(this.hubCommandCallback);
     }
+    if (this.hubTextCommandCallback) {
+      window.slaprfWasm.onHubTextCommand?.(this.hubTextCommandCallback);
+    }
     if (this.streamCallback) {
       this.bindStream(window.slaprfWasm, this.streamCallback);
     }
@@ -351,6 +356,13 @@ export class WasmSimTransport implements ApiTransport {
     this.hubCommandCallback = cb;
     if (window.slaprfWasm && typeof window.slaprfWasm.onHubCommand === "function") {
       window.slaprfWasm.onHubCommand(cb);
+    }
+  }
+
+  public onHubTextCommand(cb: ((cmd: string) => void) | null): void {
+    this.hubTextCommandCallback = cb;
+    if (window.slaprfWasm && typeof window.slaprfWasm.onHubTextCommand === "function") {
+      window.slaprfWasm.onHubTextCommand(cb);
     }
   }
 
