@@ -636,6 +636,16 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	if mirroredVal, err := radioInp.InputValue(); err != nil || mirroredVal != "0,47,110,115,1,30" {
 		t.Fatalf("expected Radio TX input to mirror Goggles input while synced, got %q (err=%v)", mirroredVal, err)
 	}
+	// Both inputs start masked (`is-masked-key`) and have eye reveal toggles.
+	if hasMask, _ := gogglesInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != true {
+		t.Fatalf("expected Goggles input to be masked by default")
+	}
+	if err := modal.Locator(`button[data-elrs-toggle-reveal-goggles]`).First().Click(); err != nil {
+		t.Fatalf("click Goggles reveal toggle: %v", err)
+	}
+	if hasMask, _ := gogglesInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != false {
+		t.Fatalf("expected Goggles input to unmask after clicking eye toggle")
+	}
 	h.MilestoneScreenshot("elrs-pilot-modal-synced")
 
 	// Click inline clear (X) inside Radio TX input to unlock & enter a separate Radio TX binding phrase.

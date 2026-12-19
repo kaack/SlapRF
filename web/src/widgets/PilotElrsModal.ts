@@ -44,6 +44,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   let saving = false;
   let testingOsd = false;
   let testingVtx = false;
+  let revealGoggles = false;
+  let revealRadio = false;
 
   const backdrop = document.createElement("div");
   backdrop.className = "slaprf-modal-backdrop";
@@ -121,10 +123,10 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
               <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${esc(formatPreviewLabel(gogglesInput, gRes.uid))}</span>
             </div>
             <div class="elrs-input-row">
-              <div class="elrs-input-wrap">
+              <div class="elrs-input-wrap ai-key-pass-wrap ${showGogglesClear ? "has-clear" : ""}" data-elrs-goggles-wrap>
                 <input
                   type="text"
-                  class="input mono ${showGogglesClear ? "has-inline-clear" : ""}"
+                  class="input flasher-pass-input mono ${revealGoggles ? "" : "is-masked-key"}"
                   data-elrs-goggles-input
                   placeholder="Binding phrase or UID"
                   value="${esc(gogglesInput)}"
@@ -132,15 +134,28 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                 />
-                <button
-                  type="button"
-                  class="elrs-inline-clear"
-                  data-elrs-clear-goggles
-                  title="Clear Goggles phrase or UID"
-                  aria-label="Clear Goggles phrase or UID"
-                  ${showGogglesClear ? "" : "hidden"}
-                >${icons.close(13)}</button>
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn ai-key-clear-btn"
+                    data-elrs-clear-goggles
+                    title="Clear Goggles phrase or UID"
+                    aria-label="Clear Goggles phrase or UID"
+                    ${showGogglesClear ? "" : "hidden"}
+                  >${icons.close(14)}</button>
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn"
+                    data-elrs-toggle-reveal-goggles
+                    title="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
+                    aria-label="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
+                  >${revealGoggles ? icons.eyeOff(15) : icons.eye(15)}</button>
+                </div>
               </div>
               <button
                 type="button"
@@ -160,10 +175,10 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
               <span class="elrs-uid-inline mono" data-elrs-radio-preview>${esc(formatPreviewLabel(rText, rRes.uid))}</span>
             </div>
             <div class="elrs-input-row">
-              <div class="elrs-input-wrap">
+              <div class="elrs-input-wrap ai-key-pass-wrap ${showRadioClear ? "has-clear" : ""}" data-elrs-radio-pass-wrap>
                 <input
                   type="text"
-                  class="input mono ${!separateRadio ? "is-synced-radio" : ""} ${showRadioClear ? "has-inline-clear" : ""}"
+                  class="input flasher-pass-input mono ${!separateRadio ? "is-synced-radio" : ""} ${revealRadio ? "" : "is-masked-key"}"
                   data-elrs-radio-input
                   ${!separateRadio ? "readonly" : ""}
                   placeholder="Binding phrase or UID"
@@ -172,15 +187,28 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                 />
-                <button
-                  type="button"
-                  class="elrs-inline-clear"
-                  data-elrs-clear-radio
-                  title="${separateRadio ? "Clear Radio TX phrase or UID" : "Clear to enter a separate Radio TX phrase or UID"}"
-                  aria-label="Clear Radio TX phrase or UID"
-                  ${showRadioClear ? "" : "hidden"}
-                >${icons.close(13)}</button>
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn ai-key-clear-btn"
+                    data-elrs-clear-radio
+                    title="${separateRadio ? "Clear Radio TX phrase or UID" : "Clear to enter a separate Radio TX phrase or UID"}"
+                    aria-label="Clear Radio TX phrase or UID"
+                    ${showRadioClear ? "" : "hidden"}
+                  >${icons.close(14)}</button>
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn"
+                    data-elrs-toggle-reveal-radio
+                    title="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                    aria-label="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                  >${revealRadio ? icons.eyeOff(15) : icons.eye(15)}</button>
+                </div>
               </div>
               <button
                 type="button"
@@ -280,20 +308,31 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   window.addEventListener("keydown", onKeyDown, true);
 
   const syncDomInputsAndPreviews = (): void => {
+    const gWrapEl = backdrop.querySelector<HTMLElement>("[data-elrs-goggles-wrap]");
     const gInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-goggles-input]");
     const gPrevEl = backdrop.querySelector<HTMLElement>("[data-elrs-goggles-preview]");
     const gClearBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-clear-goggles]");
+    const gRevealBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-toggle-reveal-goggles]");
     const testOsdBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-osd]");
 
+    const rWrapEl = backdrop.querySelector<HTMLElement>("[data-elrs-radio-pass-wrap]");
     const rInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
     const rPrevEl = backdrop.querySelector<HTMLElement>("[data-elrs-radio-preview]");
     const rClearBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-clear-radio]");
+    const rRevealBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-toggle-reveal-radio]");
     const testVtxBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]");
 
     const gRes = parseOrDeriveElrsUid(gogglesInput);
     if (gPrevEl) gPrevEl.textContent = formatPreviewLabel(gogglesInput, gRes.uid);
-    if (gInpEl) gInpEl.classList.toggle("has-inline-clear", gogglesInput.length > 0);
+    if (gWrapEl) gWrapEl.classList.toggle("has-clear", gogglesInput.length > 0);
+    if (gInpEl) gInpEl.classList.toggle("is-masked-key", !revealGoggles);
     if (gClearBtn) gClearBtn.hidden = gogglesInput.length === 0;
+    if (gRevealBtn) {
+      gRevealBtn.innerHTML = revealGoggles ? icons.eyeOff(15) : icons.eye(15);
+      const label = revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID";
+      gRevealBtn.title = label;
+      gRevealBtn.setAttribute("aria-label", label);
+    }
     if (testOsdBtn) {
       testOsdBtn.disabled = !gRes.uid || testingOsd;
       const lbl = testOsdBtn.querySelector("span");
@@ -302,16 +341,23 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
     const rText = effectiveRadioText();
     const rRes = parseOrDeriveElrsUid(rText);
+    if (rWrapEl) rWrapEl.classList.toggle("has-clear", rText.length > 0);
     if (rInpEl) {
       if (!separateRadio && rInpEl.value !== rText) {
         rInpEl.value = rText;
       }
       rInpEl.readOnly = !separateRadio;
       rInpEl.classList.toggle("is-synced-radio", !separateRadio);
-      rInpEl.classList.toggle("has-inline-clear", rText.length > 0);
+      rInpEl.classList.toggle("is-masked-key", !revealRadio);
     }
     if (rPrevEl) rPrevEl.textContent = formatPreviewLabel(rText, rRes.uid);
     if (rClearBtn) rClearBtn.hidden = rText.length === 0;
+    if (rRevealBtn) {
+      rRevealBtn.innerHTML = revealRadio ? icons.eyeOff(15) : icons.eye(15);
+      const label = revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID";
+      rRevealBtn.title = label;
+      rRevealBtn.setAttribute("aria-label", label);
+    }
     if (testVtxBtn) {
       testVtxBtn.disabled = !rRes.uid || testingVtx;
       const lbl = testVtxBtn.querySelector("span");
@@ -418,7 +464,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     const t = e.target;
     if (!(t instanceof HTMLInputElement) || !t.hasAttribute("data-elrs-radio-input")) return;
     const related = (e as FocusEvent).relatedTarget as HTMLElement | null;
-    if (related && related.closest("[data-elrs-clear-radio]")) return;
+    if (related && (related.closest("[data-elrs-clear-radio]") || related.closest("[data-elrs-toggle-reveal-radio]"))) return;
     if (separateRadio) {
       const trimmedRadio = radioInput.trim();
       const trimmedGoggles = gogglesInput.trim();
@@ -456,6 +502,16 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     if (!t) return;
     if (t === backdrop || t.closest("[data-elrs-cancel]")) {
       cleanup();
+      return;
+    }
+    if (t.closest("[data-elrs-toggle-reveal-goggles]")) {
+      revealGoggles = !revealGoggles;
+      syncDomInputsAndPreviews();
+      return;
+    }
+    if (t.closest("[data-elrs-toggle-reveal-radio]")) {
+      revealRadio = !revealRadio;
+      syncDomInputsAndPreviews();
       return;
     }
     if (t.closest("[data-elrs-clear-goggles]")) {
