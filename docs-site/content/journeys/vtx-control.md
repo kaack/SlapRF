@@ -35,12 +35,20 @@ If the radio's Backpack version is older than `1.4.0`, update it once over Wi-Fi
 4. Join the `ExpressLRS TX Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
 5. Open the **Update** tab, upload the `.bin.gz` file directly without uncompressing it, wait for **Update Success**, and reboot the radio.
 
+### Set the Radio Binding Phrase Over Wi-Fi
+
+Your radio's TX Backpack automatically inherits its Bind UID from the main ExpressLRS TX module. To set or change the binding phrase without reflashing:
+
+1. On the radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable WiFi** (select TX Wi-Fi, not Backpack Wi-Fi).
+2. Join the `ExpressLRS TX` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
+3. Enter your **Binding Phrase** and click **Save & Reboot**.
+
 ## Configure Pilots in SlapRF
 
 You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
 
 1. Open **Pilots** or a race's **Pilot Roster**.
-2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **Configure ELRS Backpack**.
+2. Click the ELRS icon on a pilot row. On mobile, tap the pilot and select **ELRS Backpack**.
 3. Click into **Radio TX** and enter the pilot's radio binding phrase or Bind UID.
 4. Click **Test** beside **Radio TX** in the SlapRF dialog to send a test channel to the radio.
 5. Have the pilot open **ExpressLRS Lua -> VTX Administrator** on their radio to confirm the channel change took effect.
