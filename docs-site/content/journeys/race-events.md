@@ -38,7 +38,7 @@ Inside an event workspace, open **Setup** to configure stages, advancement rules
 
 Switch to the **Race** tab when pilots step up to the flight line:
 
-1. Select the upcoming heat and confirm pilot VTX channel assignments. If pilots use ExpressLRS Backpacks, click **Push Channels** to set their goggles and drone VTX channels over the air before arming (see [OSD Lap Timing](../elrs-backpack-osd/)).
+1. Select the upcoming heat and confirm pilot VTX channel assignments. If pilots use ExpressLRS Backpacks, click **Push Channels** to set their goggles and drone VTX channels over the air before arming (see [VTX Control](../vtx-control/)).
 2. Click **Start Heat**. SlapRF plays the staging callout, runs the configured start delay, sounds the start horn, and arms crossing detection.
 3. During the heat, live standings, split deltas, and spoken lead/lap announcements update in real time. When the clock expires, the finish horn sounds while timing stays open until active pilots finish their current lap.
 4. Click **Next Heat** to advance; when a stage completes, downstream brackets seed automatically.

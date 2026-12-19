@@ -15,5 +15,6 @@ Step-by-step guides for the eight most common ways pilots and race directors use
   {{< card link="managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
   {{< card link="third-party-timers" title="Third-Party Timers" icon="server" subtitle="Run the SlapRF Timing Application with existing FPVGate, RotorHazard, or LapRF hardware." >}}
   {{< card link="ai-and-mcp" title="AI Assistant & MCP Server" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
-  {{< card link="elrs-backpack-osd" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times in your goggles OSD and push heat VTX channels over ExpressLRS Backpack." >}}
+  {{< card link="osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
+  {{< card link="vtx-control" title="VTX Control" icon="wifi" subtitle="Push heat video channels and VTX power settings to pilot goggles and radios before arming." >}}
 {{< /cards >}}

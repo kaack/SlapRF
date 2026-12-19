@@ -39,7 +39,8 @@ SlapRF consists of two parts that you can use together or separately:
   {{< card link="journeys/managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
   {{< card link="journeys/third-party-timers" title="Third-Party Timers" icon="server" subtitle="Connect the SlapRF software to existing FPVGate, RotorHazard, or LapRF 8-Way timers." >}}
   {{< card link="journeys/ai-and-mcp" title="AI Assistant & MCP" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
-  {{< card link="journeys/elrs-backpack-osd" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times in your goggles OSD and push heat VTX channels over ExpressLRS Backpack." >}}
+  {{< card link="journeys/osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
+  {{< card link="journeys/vtx-control" title="VTX Control" icon="wifi" subtitle="Push heat video channels and VTX power settings to pilot goggles and radios before arming." >}}
   {{< card link="reference/troubleshooting" title="Troubleshooting" icon="support" subtitle="Fix USB flashing, Bluetooth and Wi-Fi links, calibration, and power issues." >}}
 {{< /cards >}}
 
