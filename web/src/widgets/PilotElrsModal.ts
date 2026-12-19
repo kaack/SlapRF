@@ -16,6 +16,12 @@ import { showToast } from "./Toast";
 
 let activeElrsModalCleanup: (() => void) | null = null;
 
+function hasConnectedElrsHub(store: AppStore): boolean {
+  if (store.simulatorRunning) return true;
+  if (!isSlapRFMode(store.timingHardwareMode)) return false;
+  return store.detectedTimers.some((t) => t.online) || store.nodes.some((n) => n.online);
+}
+
 export interface OpenPilotElrsModalOptions {
   slotIndex: number;
   store: AppStore;
@@ -161,8 +167,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                 type="button"
                 class="btn"
                 data-elrs-test-osd
-                ${!gRes.uid || testingOsd ? "disabled" : ""}
-                title="Send a test lap banner to these goggles"
+                ${!gRes.uid || testingOsd || !hasConnectedElrsHub(opts.store) ? "disabled" : ""}
+                title="${!hasConnectedElrsHub(opts.store) ? "Connect a SlapRF timer before testing" : "Send a test lap banner to these goggles"}"
               >
                 <span>${testingOsd ? "Sending…" : "Test"}</span>
               </button>
@@ -214,8 +220,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                 type="button"
                 class="btn"
                 data-elrs-test-vtx
-                ${!rRes.uid || testingVtx ? "disabled" : ""}
-                title="Push a test VTX channel command to this Radio TX Backpack"
+                ${!rRes.uid || testingVtx || !hasConnectedElrsHub(opts.store) ? "disabled" : ""}
+                title="${!hasConnectedElrsHub(opts.store) ? "Connect a SlapRF timer before testing" : "Push a test VTX channel command to this Radio TX Backpack"}"
               >
                 <span>${testingVtx ? "Sending…" : "Test"}</span>
               </button>
@@ -280,7 +286,12 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   renderModal();
 
+  const unsubStore = opts.store.subscribe(["status", "config", "sim"], () => {
+    syncDomInputsAndPreviews();
+  });
+
   const cleanup = (): void => {
+    unsubStore();
     window.removeEventListener("keydown", onKeyDown, true);
     if (backdrop.parentNode) {
       backdrop.parentNode.removeChild(backdrop);
@@ -333,8 +344,12 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       gRevealBtn.title = label;
       gRevealBtn.setAttribute("aria-label", label);
     }
+    const hubConnected = hasConnectedElrsHub(opts.store);
     if (testOsdBtn) {
-      testOsdBtn.disabled = !gRes.uid || testingOsd;
+      testOsdBtn.disabled = !gRes.uid || testingOsd || !hubConnected;
+      testOsdBtn.title = !hubConnected
+        ? "Connect a SlapRF timer before testing"
+        : "Send a test lap banner to these goggles";
       const lbl = testOsdBtn.querySelector("span");
       if (lbl) lbl.textContent = testingOsd ? "Sending…" : "Test";
     }
@@ -359,7 +374,10 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       rRevealBtn.setAttribute("aria-label", label);
     }
     if (testVtxBtn) {
-      testVtxBtn.disabled = !rRes.uid || testingVtx;
+      testVtxBtn.disabled = !rRes.uid || testingVtx || !hubConnected;
+      testVtxBtn.title = !hubConnected
+        ? "Connect a SlapRF timer before testing"
+        : "Push a test VTX channel command to this Radio TX Backpack";
       const lbl = testVtxBtn.querySelector("span");
       if (lbl) lbl.textContent = testingVtx ? "Sending…" : "Test";
     }
@@ -622,7 +640,9 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
     const btn = backdrop.querySelector<HTMLButtonElement>("[data-push-confirm]");
     if (!btn) return;
     const readyCount = computeReadyCount();
-    btn.disabled = readyCount === 0 || pushing;
+    const hubConnected = hasConnectedElrsHub(opts.store);
+    btn.disabled = readyCount === 0 || pushing || !hubConnected;
+    btn.title = !hubConnected ? "Connect a SlapRF timer before pushing VTX channels" : "";
     const lbl = btn.querySelector("span");
     if (lbl) lbl.textContent = pushing ? "Pushing…" : "Push All";
   };
@@ -722,7 +742,8 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
               type="button"
               class="btn elrs-neutral-save"
               data-push-confirm
-              ${readyCount === 0 || pushing ? "disabled" : ""}
+              ${readyCount === 0 || pushing || !hasConnectedElrsHub(opts.store) ? "disabled" : ""}
+              ${!hasConnectedElrsHub(opts.store) ? 'title="Connect a SlapRF timer before pushing VTX channels"' : ""}
             >
               <span>${pushing ? "Pushing…" : "Push All"}</span>
             </button>
@@ -733,7 +754,12 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
 
   renderContent();
 
+  const unsubStore = opts.store.subscribe(["status", "config", "sim"], () => {
+    syncPushButtonState();
+  });
+
   const cleanup = (): void => {
+    unsubStore();
     window.removeEventListener("keydown", onKeyDown, true);
     if (backdrop.parentNode) {
       backdrop.parentNode.removeChild(backdrop);
