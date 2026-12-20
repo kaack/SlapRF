@@ -3,13 +3,13 @@
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://slaprf.app/docs/reference/ui-reference/</loc>
-    <lastmod>2026-12-18T20:24:04-08:00</lastmod>
+    <lastmod>2026-12-20T04:16:15-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/getting-started/architecture/</loc>
     <lastmod>2026-12-18T23:05:00-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/hardware/board-and-antenna-selection/</loc>
-    <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+    <lastmod>2026-12-20T04:49:53-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/getting-started/</loc>
     <lastmod>2026-12-16T21:40:24-08:00</lastmod>
@@ -21,7 +21,7 @@
     <lastmod>2026-12-06T10:07:41-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/journeys/practice/</loc>
-    <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+    <lastmod>2026-12-20T04:16:15-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/reference/api-reference/</loc>
     <lastmod>2026-11-21T23:52:39-08:00</lastmod>
@@ -39,7 +39,7 @@
     <lastmod>2026-12-17T12:07:42-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/hardware/</loc>
-    <lastmod>2026-12-16T23:20:12-08:00</lastmod>
+    <lastmod>2026-12-20T04:49:53-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/reference/api-reference/async/</loc>
     <lastmod>2026-12-03T21:19:15-08:00</lastmod>
@@ -94,6 +94,9 @@
   </url><url>
     <loc>https://slaprf.app/docs/journeys/third-party-timers/</loc>
     <lastmod>2026-12-17T12:07:42-08:00</lastmod>
+  </url><url>
+    <loc>https://slaprf.app/docs/hardware/fss-shield-box/</loc>
+    <lastmod>2026-12-20T04:49:53-08:00</lastmod>
   </url><url>
     <loc>https://slaprf.app/docs/journeys/ai-and-mcp/</loc>
     <lastmod>2026-12-15T20:25:58-08:00</lastmod>
