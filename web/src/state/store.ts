@@ -530,6 +530,7 @@ export class AppStore {
   private _lastPlayheadPerfMs = 0;
   private _streamAnchorBaseUs = 0;
   private _streamAnchorPerfMs = 0;
+  private _adaptiveJitterUs = 0;
   private _ingestCount = 0;
   private _selectedPilot = 1;
   /** Live view focus: null shows every pilot, a slot index follows that pilot. */
@@ -2646,16 +2647,14 @@ export class AppStore {
       return Math.round(this._playheadUs);
     }
     const speedMult = this._simulatorRunning ? Math.max(1, this._simState?.speedMultiplier || 1) : 1;
-    // If no telemetry has arrived yet (or in the last 500 ms — simulator paused, timers powered off, or BLE link stall),
-    // hold the playhead steady without snapping backward.
-    if (this._lastIngestPerfMs === 0 || nowMs - this._lastIngestPerfMs > 500) {
+    // If no telemetry has arrived yet (or in the last 1500 ms — simulator paused, timers powered off, or extended link stall),
+    // hold the playhead steady without snapping forward into the jitter cushion.
+    if (this._lastIngestPerfMs === 0 || nowMs - this._lastIngestPerfMs > 1500) {
       if (
         this._lastIngestPerfMs === 0 ||
         this._playheadUs === 0 ||
         latest < this._playheadUs - 5_000_000 * speedMult
       ) {
-        this._playheadUs = latest;
-      } else if (latest > this._playheadUs) {
         this._playheadUs = latest;
       }
       this._lastPlayheadPerfMs = nowMs;
@@ -2664,8 +2663,11 @@ export class AppStore {
     const wallDtUs = Math.max(0, Math.min(100_000, (nowMs - this._lastPlayheadPerfMs) * 1000));
     const dtUs = wallDtUs * speedMult;
     this._lastPlayheadPerfMs = nowMs;
-    // Follow the minimum-latency stream clock line with ~195 ms lookback (> 145 ms 1 Hz BLE STATUS
-    // burst gap) so the playhead never outruns incoming batches and advances at near-constant VSync rate.
+    if (this._adaptiveJitterUs > 0) {
+      this._adaptiveJitterUs = Math.max(0, this._adaptiveJitterUs - wallDtUs * 0.035);
+    }
+    // Follow the minimum-latency stream clock line with an adaptive lookback cushion so weak BLE /
+    // Wi-Fi links with bursty packet arrival still scroll smoothly at 60 FPS without stutter/snapping.
     const streamClockUs =
       this._streamAnchorPerfMs > 0
         ? this._streamAnchorBaseUs + Math.max(0, (nowMs - this._streamAnchorPerfMs) * 1000) * speedMult
@@ -2680,7 +2682,8 @@ export class AppStore {
               isNode255Mode(this._timingHardwareMode)
             ? 230_000
             : 195_000;
-    const targetUs = Math.max(0, streamClockUs - baseLookbackUs * speedMult);
+    const effectiveLookbackUs = Math.min(1_250_000, baseLookbackUs + this._adaptiveJitterUs);
+    const targetUs = Math.max(0, streamClockUs - effectiveLookbackUs * speedMult);
     const clockRestarted = latest < this._playheadUs - 5_000_000 * speedMult;
     if (
       this._playheadUs === 0 ||
@@ -2792,6 +2795,7 @@ export class AppStore {
     this._playheadUs = 0;
     this._streamAnchorBaseUs = 0;
     this._streamAnchorPerfMs = 0;
+    this._adaptiveJitterUs = 0;
     this._latestTelemetryTimestampUs = 0;
     this._lastIngestPerfMs = 0;
   }
@@ -3218,6 +3222,15 @@ export class AppStore {
         } else {
           this._streamAnchorBaseUs = predictedUs + diffUs * 0.008;
           this._streamAnchorPerfMs = nowMs;
+        }
+      }
+    }
+    if (this._lastIngestPerfMs > 0) {
+      const gapMs = nowMs - this._lastIngestPerfMs;
+      if (gapMs > 200 && gapMs < 3000) {
+        const extraUs = Math.min(800_000, (gapMs - 190) * 1000 * 1.15);
+        if (extraUs > this._adaptiveJitterUs) {
+          this._adaptiveJitterUs = extraUs;
         }
       }
     }

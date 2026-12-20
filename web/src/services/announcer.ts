@@ -200,9 +200,30 @@ export function spokenName(callsign: string, phoneticName?: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
+/**
+ * Converts `sec` into integer centiseconds (0.01 s units) using deterministic round-half-down on
+ * 0.1 ms ticks (`floor((round(sec * 10000) + 49) / 100)`), matching `roundToCentisecondMs` in Go's
+ * ELRS OSD dispatcher 1-for-1 so `.XX5` times (`6.395s -> 6.39`) never round up to `.40` or diverge
+ * between the Voice Announcer and Goggles OSD due to IEEE-754 binary64 float representation.
+ */
+export function roundToCentiseconds(sec: number): number {
+  if (!(sec > 0) || !Number.isFinite(sec)) return 0;
+  const tenthsMs = Math.round(sec * 10000);
+  if (tenthsMs <= 0) return 0;
+  return Math.floor((tenthsMs + 49) / 100);
+}
+
 /** The whole callout: "Vanover, 14.08" (or "14.8" for `.80`, "14" for `.00`). */
 export function lapCallout(callsign: string, lapTimeSec: number, phoneticName?: string): string {
-  const formatted = lapTimeSec.toFixed(2).replace(/\.?0+$/, "");
+  const cs = roundToCentiseconds(lapTimeSec);
+  const whole = Math.floor(cs / 100);
+  const frac = cs % 100;
+  const formatted =
+    frac === 0
+      ? String(whole)
+      : frac % 10 === 0
+        ? `${whole}.${frac / 10}`
+        : `${whole}.${String(frac).padStart(2, "0")}`;
   return `${spokenName(callsign, phoneticName)}, ${formatted}`;
 }
 
@@ -1076,9 +1097,15 @@ export class Announcer {
       prevLap.completedAtUs > 0 &&
       lap.completedAtUs + 1_000_000 >= prevLap.completedAtUs &&
       lap.completedAtUs - prevLap.completedAtUs < minLapUs;
+    const pilot = this.store.pilot(lap.slotIndex);
+    const callsign = pilot?.callsign ?? lap.callsign;
+    const phrase = lapCallout(callsign, lap.lapTimeSec, pilot?.phoneticName);
+    const nowWallMs = Date.now();
     this.lastAnnouncedLapBySlot.set(lap.slotIndex, {
       lapNumber: lap.lapNumber,
       completedAtUs: lap.completedAtUs,
+      phrase,
+      wallMs: nowWallMs,
     });
     if (!this.isPassiveAudioLeader()) {
       return;
@@ -1102,14 +1129,23 @@ export class Announcer {
         : this.prefs.raceLapCallouts !== false;
       if (!allowLapCallout) return;
     }
-    const pilot = this.store.pilot(lap.slotIndex);
-    const callsign = pilot?.callsign ?? lap.callsign;
-    const phrase = lapCallout(callsign, lap.lapTimeSec, pilot?.phoneticName);
     if (isSupersededSameLap) {
-      // If the superseded lap callout is still queued, update it in place; otherwise avoid repeating.
+      // If the superseded lap callout is still queued, update it in place. If it just popped off
+      // the queue and started speaking a different time (< 2.2 s ago), interrupt and speak the
+      // authoritative replacement time so the Voice Announcer and ELRS OSD always match.
       const queued = this.queue.find((item) => item.slotIndex === lap.slotIndex);
       if (queued) {
         queued.text = phrase;
+        return;
+      }
+      if (
+        prevLap &&
+        prevLap.phrase !== phrase &&
+        nowWallMs - prevLap.wallMs <= 2200 &&
+        (this.neuralSpeaking || this.current !== null) &&
+        this.queue.length === 0
+      ) {
+        this.say(phrase, true, false, lap.slotIndex);
       }
       return;
     }
@@ -1139,10 +1175,11 @@ export class Announcer {
   } | null = null;
   private readonly crossingBeepWallMs = new Map<string, number>();
   private readonly crossingBeepTsUs = new Map<string, number>();
+  private readonly lastAcceptedCrossingTsUs = new Map<string, number>();
   private readonly lastStartPassTsUs = new Map<number, number>();
   private readonly lastAnnouncedLapBySlot = new Map<
     number,
-    { lapNumber: number; completedAtUs: number }
+    { lapNumber: number; completedAtUs: number; phrase: string; wallMs: number }
   >();
   private readonly telemetryBeepStates = new Map<
     string,
@@ -1154,6 +1191,7 @@ export class Announcer {
       enterTsUs: number;
       aboveEnterUs: number;
       aboveEnterAreaDbSec: number;
+      aboveExitAreaDbSec: number;
       peakRssi: number;
       peakTsUs: number;
       prevRssi: number;
@@ -1170,8 +1208,31 @@ export class Announcer {
     this.telemetryBeepStates.clear();
     this.crossingBeepWallMs.clear();
     this.crossingBeepTsUs.clear();
+    this.lastAcceptedCrossingTsUs.clear();
     this.lastStartPassTsUs.clear();
     this.lastAnnouncedLapBySlot.clear();
+  }
+
+  /**
+   * Returns the latest server-accepted crossing timestamp (us) for `(gateId, slotIndex)`,
+   * falling back to `scopedStore.crossings` after a reload so client telemetry beeps never fire
+   * on short passes (`< minLapSec`) that the server filters as `MIN_LAP`.
+   */
+  private getLastAcceptedCrossingUs(scopedStore: AppStore, gateId: number, slotIndex: number): number {
+    const key = `${gateId}:${slotIndex}`;
+    let best = this.lastAcceptedCrossingTsUs.get(key) ?? 0;
+    const list = scopedStore.crossings;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const c = list[i];
+      if (c.slotIndex === slotIndex && c.gateId === gateId && !c.invalidReason && c.timestampUs > 0) {
+        if (c.timestampUs > best) {
+          best = c.timestampUs;
+          this.lastAcceptedCrossingTsUs.set(key, best);
+        }
+        break;
+      }
+    }
+    return best;
   }
 
   private syncScopeResetIfNeeded(): void {
@@ -1363,6 +1424,7 @@ export class Announcer {
           enterTsUs: 0,
           aboveEnterUs: 0,
           aboveEnterAreaDbSec: 0,
+          aboveExitAreaDbSec: 0,
           peakRssi: -127,
           peakTsUs: 0,
           prevRssi: -127,
@@ -1396,12 +1458,22 @@ export class Announcer {
         if (tsUs + 1_000_000 < st.lastSampleTsUs) {
           st.lastBeepTsUs = 0;
           this.crossingBeepTsUs.delete(key);
+          this.lastAcceptedCrossingTsUs.delete(key);
         }
         st.inGate = false;
         st.peakBeepFired = false;
         st.beepFiredSinceExit = false;
         st.awaitingRearm = false;
       }
+      const acceptedTsUs = this.getLastAcceptedCrossingUs(cfg.scopedStore, gateCfg.gateId, p.slotIndex);
+      // Server crossing timestamps use the full-pass centroid (typically ~80-200 ms after client entry/crest).
+      // Guard against `acceptedTsUs` with a small centroid margin when `minLapUs >= 2 s` so a borderline
+      // short lap (e.g. 9.93 s vs 10.00 s minLap) never beeps when the server rejects it as MIN_LAP.
+      const centroidGuardUs = acceptedTsUs > 0 && p.minLapUs >= 2_000_000 ? 150_000 : 0;
+      const isShortPassAt = (candTsUs: number): boolean =>
+        Announcer.isLockedByMinLap(st!.lastBeepTsUs, candTsUs, p.minLapUs) ||
+        (acceptedTsUs > 0 &&
+          Announcer.isLockedByMinLap(acceptedTsUs, candTsUs, p.minLapUs + centroidGuardUs));
       const dtUs =
         st.lastSampleTsUs > 0 && tsUs > st.lastSampleTsUs
           ? Math.min(tsUs - st.lastSampleTsUs, 120_000)
@@ -1435,6 +1507,7 @@ export class Announcer {
           st.enterTsUs = tsUs;
           st.aboveEnterUs = 0;
           st.aboveEnterAreaDbSec = 0;
+          st.aboveExitAreaDbSec = 0;
           st.peakRssi = s;
           st.peakTsUs = tsUs;
           st.prevRssi = s;
@@ -1442,7 +1515,7 @@ export class Announcer {
           if (
             gateCfg.beepMode === "enter" &&
             !st.beepFiredSinceExit &&
-            !Announcer.isLockedByMinLap(st.lastBeepTsUs, tsUs, p.minLapUs)
+            !isShortPassAt(tsUs)
           ) {
             st.beepFiredSinceExit = true;
             st.lastBeepTsUs = tsUs;
@@ -1463,6 +1536,11 @@ export class Announcer {
           const h1 = Math.max(0, s - enterDbm);
           st.aboveEnterAreaDbSec += 0.5 * (h0 + h1) * (dtUs / 1_000_000);
         }
+        if (s > effExit || st.prevRssi > effExit) {
+          const x0 = Math.max(0, st.prevRssi - effExit);
+          const x1 = Math.max(0, s - effExit);
+          st.aboveExitAreaDbSec += 0.5 * (x0 + x1) * (dtUs / 1_000_000);
+        }
       }
 
       if (s >= st.peakRssi) {
@@ -1477,21 +1555,37 @@ export class Announcer {
       st.prevRssi = s;
 
       const minCrossSec = gateCfg.minCrossingSec;
+      const minServerFullAreaDbSec = Math.max(1.0, minCrossSec * 12.0);
+      // Mirror `validateCrossingLocked` (`crossing_rules.go`): shallow passes (< enter + 4.5 dB)
+      // whose full-pass area above exit cannot reach `max(1.0, minCrossingSec * 12.0)` (1.44 dB*s at 0.12 s)
+      // are rejected by the server as `SPIKE`, so do not sound a false peak/exit beep for them.
       const hasGenuinePassEnergy =
-        (st.peakRssi >= enterDbm + 4.2 &&
-          st.aboveEnterUs >= Math.max(80_000, minCrossSec * 650_000)) ||
-        (st.aboveEnterUs >= Math.max(120_000, minCrossSec * 1_000_000) &&
-          st.aboveEnterAreaDbSec >= Math.max(0.18, minCrossSec * 1.5));
+        (st.peakRssi >= enterDbm + 4.0 &&
+          st.aboveEnterUs >= Math.max(70_000, minCrossSec * 600_000) &&
+          st.aboveExitAreaDbSec >= Math.max(0.45, minServerFullAreaDbSec * 0.38)) ||
+        (st.peakRssi >= enterDbm + 1.8 &&
+          st.aboveEnterUs >= Math.max(120_000, minCrossSec * 1_000_000) &&
+          st.aboveEnterAreaDbSec >= Math.max(0.18, minCrossSec * 1.5) &&
+          st.aboveExitAreaDbSec >= Math.max(0.65, minServerFullAreaDbSec * 0.50));
 
-      // In "peak" mode, trigger right as the genuine pass crest turns the corner over the gate and starts dropping away.
+      // In "peak" mode, trigger right as the genuine pass crest turns the corner over the gate and starts
+      // dropping away — or as soon as a broad indoor reflection dome sustains unmistakable gate energy so
+      // 0% "Indoor Whoop" sensitivity passes never wait 1-2 s for room reflections to decay.
       if (gateCfg.beepMode === "peak" && !st.peakBeepFired && !st.beepFiredSinceExit && hasGenuinePassEnergy) {
         const riseAboveEnter = Math.max(0, st.peakRssi - enterDbm);
-        const peakDropDb = Math.min(2.2, Math.max(1.2, riseAboveEnter * 0.28));
+        const peakDropDb = Math.min(1.8, Math.max(0.75, riseAboveEnter * 0.24));
         const droppedFromPeak = st.peakRssi - s;
-        const confirmedFall = st.fallingStreak >= 2 || tsUs - st.peakTsUs >= 35_000;
-        if (droppedFromPeak >= peakDropDb && confirmedFall) {
+        const confirmedFall = st.fallingStreak >= 2 || tsUs - st.peakTsUs >= 28_000;
+        const sustainedCrestDome =
+          st.aboveEnterUs >= 220_000 &&
+          st.aboveEnterAreaDbSec >= Math.max(0.42, minCrossSec * 3.4) &&
+          (droppedFromPeak >= 0.25 ||
+            st.fallingStreak >= 1 ||
+            tsUs - st.peakTsUs >= 22_000 ||
+            st.aboveEnterUs >= 340_000);
+        if ((droppedFromPeak >= peakDropDb && confirmedFall) || sustainedCrestDome) {
           st.peakBeepFired = true;
-          if (!Announcer.isLockedByMinLap(st.lastBeepTsUs, st.peakTsUs, p.minLapUs)) {
+          if (!isShortPassAt(st.peakTsUs)) {
             st.beepFiredSinceExit = true;
             st.lastBeepTsUs = st.peakTsUs;
             this.crossingBeepTsUs.set(key, st.peakTsUs);
@@ -1517,7 +1611,8 @@ export class Announcer {
         if (
           gateCfg.beepMode === "exit" &&
           !hadBeepBeforeExit &&
-          !Announcer.isLockedByMinLap(st.lastBeepTsUs, exitRefTsUs, p.minLapUs)
+          st.aboveExitAreaDbSec >= minServerFullAreaDbSec &&
+          !isShortPassAt(exitRefTsUs)
         ) {
           st.lastBeepTsUs = exitRefTsUs;
           this.crossingBeepTsUs.set(key, exitRefTsUs);
@@ -1527,10 +1622,11 @@ export class Announcer {
           gateCfg.beepMode === "peak" &&
           !st.peakBeepFired &&
           !hadBeepBeforeExit &&
-          hasGenuinePassEnergy
+          hasGenuinePassEnergy &&
+          st.aboveExitAreaDbSec >= minServerFullAreaDbSec
         ) {
           st.peakBeepFired = true;
-          if (!Announcer.isLockedByMinLap(st.lastBeepTsUs, exitRefTsUs, p.minLapUs)) {
+          if (!isShortPassAt(exitRefTsUs)) {
             st.lastBeepTsUs = exitRefTsUs;
             this.crossingBeepTsUs.set(key, exitRefTsUs);
             st.lastAudioWallMs = nowMs;
@@ -1553,7 +1649,7 @@ export class Announcer {
           const exitRefTsUs = st.peakTsUs > 0 ? st.peakTsUs : tsUs;
           if (
             gateCfg.beepMode === "exit" &&
-            !Announcer.isLockedByMinLap(st.lastBeepTsUs, exitRefTsUs, p.minLapUs)
+            !isShortPassAt(exitRefTsUs)
           ) {
             st.beepFiredSinceExit = true;
             st.lastBeepTsUs = exitRefTsUs;
@@ -1573,13 +1669,28 @@ export class Announcer {
    * or RotorHazard), plus safety fallback when Classic client-side telemetry did not already sound.
    */
   private onCrossingBeep(ev: GateCrossingEvent): void {
-    if (ev.invalidReason || !this.isPassiveAudioLeader()) return;
+    if (ev.invalidReason) return;
     this.syncScopeResetIfNeeded();
+    const key = `${ev.gateId}:${ev.slotIndex}`;
+    const prevAcceptedUs = this.lastAcceptedCrossingTsUs.get(key) ?? 0;
+    if (ev.timestampUs > 0) {
+      if (ev.timestampUs + 1_000_000 < prevAcceptedUs) {
+        this.lastAcceptedCrossingTsUs.set(key, ev.timestampUs);
+      } else if (ev.timestampUs > prevAcceptedUs) {
+        this.lastAcceptedCrossingTsUs.set(key, ev.timestampUs);
+      }
+      const stSync = this.telemetryBeepStates.get(key);
+      if (stSync && ev.timestampUs > stSync.lastBeepTsUs) {
+        // Keep client telemetry minLap anchor locked to the authoritative server crossing centroid
+        // (including superseded takeoff passes) so subsequent short laps (< minLapSec) never beep.
+        stSync.lastBeepTsUs = ev.timestampUs;
+      }
+    }
+    if (!this.isPassiveAudioLeader()) return;
     const scopedStore = this.getActiveCrossingScopeStore();
     const eff = pilotGateRulesAt(scopedStore, ev.gateId, ev.slotIndex);
     if (!eff.beepOnCross || eff.beepMode === "off") return;
     const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const key = `${ev.gateId}:${ev.slotIndex}`;
     const minLapUs = Math.max(
       450_000,
       Math.round((eff.minLapSec > 0 ? eff.minLapSec : 0) * 1_000_000)
@@ -1591,7 +1702,7 @@ export class Announcer {
     const st = this.telemetryBeepStates.get(key);
     const prevBeepTsUs = Math.max(
       this.crossingBeepTsUs.get(key) ?? 0,
-      st?.lastBeepTsUs ?? 0
+      prevAcceptedUs
     );
     if (ev.timestampUs > 0 && Announcer.isLockedByMinLap(prevBeepTsUs, ev.timestampUs, minLapUs)) {
       return;

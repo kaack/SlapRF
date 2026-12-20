@@ -47,6 +47,7 @@ In **DSP** mode, gates start at `-58 dBm` Enter and `-68 dBm` Exit and never shi
 
 | Parameter | Adjustment Guide |
 | :--- | :--- |
+| 5.8 GHz RF Sensitivity (`0%`–`100%`) | Hardware 5.8 GHz VTX receive gain (`±20 dB`, `50%` default; 2.4 GHz link unaffected). Slide down toward **`Indoor Whoop` (`0%`)** indoors to suppress wall/ceiling multipath reflections and adjacent-lane crosstalk, or slide up toward **`Open Field` (`100%`)** on wide outdoor gates. |
 | Enter Threshold (`dBm`) | Signal level that starts a crossing. Raise it closer to `0 dBm` if nearby lanes trigger false laps, or lower it if fast passes are missed. |
 | Exit Threshold (`dBm`) | Signal level that closes the crossing window. Keep it `6` to `12 dBm` below Enter to prevent double-triggers. |
 | Min Lap Time (`s`) | Minimum seconds between consecutive valid laps for the same pilot. |

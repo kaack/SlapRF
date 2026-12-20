@@ -102,9 +102,10 @@ type ChannelDetector struct {
 	hasCrossed         bool
 	prevHasCrossed     bool
 	awaitingRearm      bool
-	typicalPeakRSSI    float32
-	prevTypicalPeak    float32
-	lastConfirmedPeak  float32
+	typicalPeakRSSI     float32
+	prevTypicalPeak     float32
+	lastEnterThreshold  float32
+	lastConfirmedPeak   float32
 	prevConfirmedPeak  float32
 	prevMedVal         float32
 	carrierWarm        bool
@@ -358,24 +359,42 @@ func (d *ChannelDetector) ProcessSample(
 	medPt := samplePoint{timestampUs: medCenterTs, rssiDbm: medVal}
 	rawPt := samplePoint{timestampUs: timestampUs, rssiDbm: rawRSSIDbm}
 
-	// Track whether an active VTX carrier is already on the air before entering the gate, vs
-	// dead thermal receiver noise (<= -86.5 dBm) jumping abruptly into a bench VTX power-on.
+	effectiveExit := exitThresholdDbm
+	if effectiveExit == 0 || effectiveExit > enterThresholdDbm-2.0 {
+		effectiveExit = enterThresholdDbm - 2.0
+	}
 	if enterThresholdDbm < 0 {
-		if medVal <= -86.5 {
+		if d.lastEnterThreshold < 0 && math.Abs(float64(enterThresholdDbm-d.lastEnterThreshold)) >= 3.0 {
+			d.typicalPeakRSSI = 0
+		}
+		d.lastEnterThreshold = enterThresholdDbm
+	}
+
+	// Track whether an active VTX carrier is already on the air before entering the gate, vs
+	// dead thermal receiver noise jumping abruptly into a bench VTX power-on.
+	// At low RF sensitivity (e.g. 0% "Indoor Whoop" where Enter ~ -83 dBm, Exit ~ -86 dBm, and
+	// the attenuated floor is ~ -89 dBm), normal far-side track valleys drop to -88..-89 dBm on
+	// every lap, so require `medVal` to sit at least 8 dB below `effectiveExit` (capped at
+	// `-86.5 dBm`) before treating the channel as an unpowered cold receiver.
+	if enterThresholdDbm < 0 {
+		coldFloorDbm := float32(-86.5)
+		if relCold := effectiveExit - 8.0; relCold < coldFloorDbm {
+			coldFloorDbm = relCold
+		}
+		warmFloorDbm := coldFloorDbm + 1.5
+		if warmFloorDbm > effectiveExit-0.5 {
+			warmFloorDbm = effectiveExit - 0.5
+		}
+		if medVal <= coldFloorDbm {
 			d.carrierWarm = false
 			d.warmSinceUs = 0
-		} else if !d.inGate && !d.carrierWarm && medVal > -85.0 && s < enterThresholdDbm {
+		} else if !d.inGate && !d.carrierWarm && medVal > warmFloorDbm && s < enterThresholdDbm {
 			if d.warmSinceUs == 0 {
 				d.warmSinceUs = timestampUs
 			} else if timestampUs >= d.warmSinceUs+350_000 {
 				d.carrierWarm = true
 			}
 		}
-	}
-
-	effectiveExit := exitThresholdDbm
-	if effectiveExit == 0 || effectiveExit > enterThresholdDbm-2.0 {
-		effectiveExit = enterThresholdDbm - 2.0
 	}
 
 	// 2. Check gate entry.
@@ -482,40 +501,80 @@ func (d *ChannelDetector) ProcessSample(
 	// still above `enterThresholdDbm`.
 	exitedBelowThreshold := s <= effectiveExit
 	exited := exitedBelowThreshold
+	hystSpan := enterThresholdDbm - effectiveExit
+	compressedLowSens := enterThresholdDbm < 0 && (enterThresholdDbm <= -75.0 || hystSpan <= 4.5)
+	crestPeak := d.peakRSSI
+	if d.medPeakRSSI > crestPeak {
+		crestPeak = d.medPeakRSSI
+	}
 	allowColdFlyThroughTurnover := !d.enteredFromCold ||
 		(!d.hasAbruptStepUp() &&
-			d.peakRSSI >= enterThresholdDbm+14.0 &&
-			(d.peakRSSI-s) >= 15.0)
-	envelopeLeftCrest := (s <= enterThresholdDbm-0.5 && rawRSSIDbm <= enterThresholdDbm) || (d.peakRSSI-s) >= 5.5
+			((d.peakRSSI >= enterThresholdDbm+14.0 && (d.peakRSSI-s) >= 15.0) ||
+				(compressedLowSens && crestPeak >= enterThresholdDbm+4.2 && (crestPeak-s) >= 3.5)))
+	crestDropReq := float32(5.5)
+	medDropReq := float32(2.6)
+	minEnvPeakMargin := float32(1.8)
+	if compressedLowSens {
+		// At 0% "Indoor Whoop" sensitivity (Enter ~ -83 dBm, Exit ~ -86 dBm, floor ~ -88.5 dBm),
+		// the attenuated front-end compresses the entire pass dynamic range into ~6-11 dB, and the
+		// 2-pole causal envelope peak can sit ~0.8-1.2 dB below medPeakRSSI on brisk passes.
+		crestDropReq = 3.0
+		medDropReq = 1.8
+		minEnvPeakMargin = 0.8
+	}
+	envelopeLeftCrest := (s <= enterThresholdDbm-0.4 && rawRSSIDbm <= enterThresholdDbm) ||
+		((d.peakRSSI-s) >= crestDropReq && (!compressedLowSens || rawRSSIDbm <= crestPeak-3.3))
 	droppedOffCrest := medVal <= enterThresholdDbm+1.8 ||
-		((d.medPeakRSSI-medVal) >= 6.5 && (d.peakRSSI-s) >= 4.5)
+		((d.medPeakRSSI-medVal) >= 6.5 && (d.peakRSSI-s) >= 4.5) ||
+		(compressedLowSens && (d.medPeakRSSI-medVal) >= 3.0 && (d.peakRSSI-s) >= 2.8)
 	if !exited && allowColdFlyThroughTurnover && enterThresholdDbm < 0 &&
 		envelopeLeftCrest &&
-		d.peakRSSI >= enterThresholdDbm+1.8 &&
-		(d.typicalPeakRSSI == 0 || d.peakRSSI >= d.typicalPeakRSSI-8.5 || d.peakRSSI >= enterThresholdDbm+7.5) &&
+		d.peakRSSI >= enterThresholdDbm+minEnvPeakMargin &&
+		crestPeak >= enterThresholdDbm+1.8 &&
+		(d.typicalPeakRSSI == 0 || crestPeak >= d.typicalPeakRSSI-8.5 || crestPeak >= enterThresholdDbm+7.5 ||
+			(s <= enterThresholdDbm-0.15 && medVal <= enterThresholdDbm-0.2)) &&
 		timestampUs >= d.enterTimeUs+140_000 &&
-		medCenterTs >= d.medPeakTimestampUs+160_000 &&
-		(d.medPeakRSSI-medVal) >= 2.6 &&
-		(d.peakRSSI-s) >= 1.5 &&
+		medCenterTs >= d.medPeakTimestampUs+150_000 &&
+		(d.medPeakRSSI-medVal) >= medDropReq &&
+		(crestPeak-s) >= 1.5 &&
+		(d.peakRSSI-s) >= 1.0 &&
 		droppedOffCrest &&
 		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
+	belowEnterMedMargin := float32(2.0)
+	belowEnterEnvMargin := float32(1.0)
+	belowEnterDropReq := float32(2.8)
+	if compressedLowSens {
+		// Once a shallow indoor pass (+2..+4 dB above Enter) has returned back below Enter, confirm
+		// immediately instead of stalling 1-2 s on room reverberations hovering between Enter and Exit.
+		belowEnterMedMargin = 0.2
+		belowEnterEnvMargin = 0.15
+		belowEnterDropReq = 1.8
+	}
 	if !exited && !d.enteredFromCold && enterThresholdDbm < 0 &&
 		rawRSSIDbm <= enterThresholdDbm &&
-		d.peakRSSI >= enterThresholdDbm+1.8 &&
-		medVal <= enterThresholdDbm-2.0 &&
-		s <= enterThresholdDbm-1.0 &&
-		(d.medPeakRSSI-medVal) >= 2.8 &&
-		(d.peakRSSI-s) >= 1.5 &&
+		d.peakRSSI >= enterThresholdDbm+minEnvPeakMargin &&
+		crestPeak >= enterThresholdDbm+1.8 &&
+		medVal <= enterThresholdDbm-belowEnterMedMargin &&
+		s <= enterThresholdDbm-belowEnterEnvMargin &&
+		(d.medPeakRSSI-medVal) >= belowEnterDropReq &&
+		(crestPeak-s) >= 1.5 &&
+		(d.peakRSSI-s) >= 1.0 &&
 		timestampUs >= d.enterTimeUs+140_000 &&
-		medCenterTs >= d.medPeakTimestampUs+160_000 &&
+		medCenterTs >= d.medPeakTimestampUs+150_000 &&
 		medVal <= d.prevMedVal+0.15 &&
 		!d.hasAbruptStepUp() {
 		exited = true
 	}
-	if !exited && d.enteredFromCold && timestampUs-d.enterTimeUs >= 1_100_000 &&
+	coldBenchLimitUs := uint64(1_100_000)
+	if enterThresholdDbm <= -76.0 && !d.hasAbruptStepUp() {
+		// At heavily attenuated Indoor Whoop thresholds (Enter <= -76 dBm, Exit ~ -86 dBm), a
+		// slower 1.4-2.2 s cornering fly-by from the -89 dBm floor is a normal pass, not a bench plug-in.
+		coldBenchLimitUs = 2_600_000
+	}
+	if !exited && d.enteredFromCold && timestampUs-d.enterTimeUs >= coldBenchLimitUs &&
 		(d.hasAbruptStepUp() || d.peakRSSI < enterThresholdDbm+14.0 || (d.peakRSSI-s) < 12.0) {
 		// Stationary VTX power-on / battery plug-in: jumped from thermal noise above enterThresholdDbm
 		// and lingered continuously above effectiveExit for >= 1.1 s without flying away.

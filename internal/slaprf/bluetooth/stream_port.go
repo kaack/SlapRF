@@ -153,8 +153,9 @@ type BLEStreamPort struct {
 	timeout      time.Duration
 	notify       chan struct{}
 
-	writeMu   sync.Mutex
-	closeOnce sync.Once
+	writeMu     sync.Mutex
+	lastWriteAt time.Time
+	closeOnce   sync.Once
 	closeErr  error
 }
 
@@ -280,9 +281,15 @@ func (p *BLEStreamPort) Write(b []byte) (int, error) {
 		if len(chunk) > max {
 			chunk = chunk[:max]
 		}
+		if !p.lastWriteAt.IsZero() {
+			if wait := 15*time.Millisecond - time.Since(p.lastWriteAt); wait > 0 {
+				time.Sleep(wait)
+			}
+		}
 		if err := p.t.WriteWithoutResponse(chunk); err != nil {
 			return total, fmt.Errorf("Bluetooth write failed: %w", err)
 		}
+		p.lastWriteAt = time.Now()
 		total += len(chunk)
 	}
 	return total, nil

@@ -1119,6 +1119,29 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 	cleanSub := strings.Trim(subPath, "/")
 	q := r.URL.Query()
 
+	// Normalize Yii path-parameter routing: `race/assignslot/id/{id}/cycle/{cycle}/heat/{heat}/slot/{slot}`
+	var pathParams map[string]string
+	lowerSub := strings.ToLower(cleanSub)
+	if strings.HasPrefix(lowerSub, "race/assignslot/") {
+		parts := strings.Split(cleanSub, "/")[2:]
+		pathParams = make(map[string]string, len(parts)/2)
+		for i := 0; i+1 < len(parts); i += 2 {
+			pathParams[strings.ToLower(parts[i])] = parts[i+1]
+		}
+		cleanSub = "race/assignSlot"
+	} else if lowerSub == "race/assignslot" {
+		cleanSub = "race/assignSlot"
+	}
+	getParam := func(key string) string {
+		if v := q.Get(key); v != "" {
+			return v
+		}
+		if pathParams != nil {
+			return pathParams[strings.ToLower(key)]
+		}
+		return ""
+	}
+
 	switch cleanSub {
 	case "chapter/findChapterFromApiKey":
 		writeMGPJSON(w, http.StatusOK, FindChapterResponse{
@@ -1127,13 +1150,18 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 			ChapterName: b.state.ChapterName,
 		})
 
-	case "race/listForChapter":
+	case "race/list", "race/listForChapter":
 		out := make([]RaceSummary, 0, len(b.state.Races))
 		for _, rc := range b.state.Races {
+			st := rc.Status
+			if st == "" {
+				st = "Open"
+			}
 			out = append(out, RaceSummary{
 				ID:                        strconv.Itoa(rc.ID),
 				Name:                      rc.Name,
 				StartDate:                 rc.StartDate,
+				Status:                    st,
 				ChapterID:                 strconv.Itoa(rc.ChapterID),
 				ChapterName:               rc.ChapterName,
 				ScoringFormat:             rc.ScoringFormat,
@@ -1197,8 +1225,8 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 			"data":        entries,
 		})
 
-	case "race/view":
-		raceID, _ := strconv.Atoi(q.Get("id"))
+	case "race/view", "race/viewSimple":
+		raceID, _ := strconv.Atoi(getParam("id"))
 		rc := b.findRaceLocked(raceID)
 		if rc == nil {
 			writeMGPJSON(w, http.StatusNotFound, GenericStatusResponse{
@@ -1207,14 +1235,34 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 			})
 			return
 		}
-		rc.CycleCount = len(rc.Schedule.Rounds)
+		cp := *rc
+		cp.CycleCount = len(rc.Schedule.Rounds)
+		if cleanSub == "race/viewSimple" {
+			cp.Schedule = RaceSchedule{}
+		}
 		writeMGPJSON(w, http.StatusOK, RaceViewResponse{
 			Status: true,
-			Data:   *rc,
+			Data:   cp,
+		})
+
+	case "race/getPilotsForRace":
+		raceID, _ := strconv.Atoi(getParam("id"))
+		rc := b.findRaceLocked(raceID)
+		if rc == nil {
+			writeMGPJSON(w, http.StatusNotFound, GenericStatusResponse{
+				Status:            false,
+				StatusDescription: fmt.Sprintf("Race %d not found", raceID),
+			})
+			return
+		}
+		writeMGPJSON(w, http.StatusOK, map[string]any{
+			"status": true,
+			"data":   rc.Entries,
 		})
 
 	case "race/getAdditionalRounds":
-		raceID, _ := strconv.Atoi(q.Get("id"))
+		raceID, _ := strconv.Atoi(getParam("id"))
+		singleRoundMode := q.Get("startFromRound") != "" && q.Get("cycle") == ""
 		startFrom, _ := strconv.Atoi(q.Get("cycle"))
 		if startFrom <= 0 {
 			startFrom, _ = strconv.Atoi(q.Get("startFromRound"))
@@ -1232,8 +1280,15 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 		}
 		var extra []ScheduleRound
 		for _, rnd := range rc.Schedule.Rounds {
-			if rnd.RoundNumber >= startFrom {
-				extra = append(extra, rnd)
+			cpRnd := rnd
+			cpRnd.CurrentRound = rnd.RoundNumber
+			if singleRoundMode {
+				if rnd.RoundNumber == startFrom {
+					extra = append(extra, cpRnd)
+					break
+				}
+			} else if rnd.RoundNumber >= startFrom {
+				extra = append(extra, cpRnd)
 			}
 		}
 		writeMGPJSON(w, http.StatusOK, AdditionalRoundsResponse{
@@ -1294,10 +1349,10 @@ func (b *SimBackend) ServeWebServiceHTTP(w http.ResponseWriter, r *http.Request,
 		})
 
 	case "race/assignSlot":
-		raceID, _ := strconv.Atoi(q.Get("id"))
-		cycle, _ := strconv.Atoi(q.Get("cycle"))
-		heatNum, _ := strconv.Atoi(q.Get("heat"))
-		slotNum, _ := strconv.Atoi(q.Get("slot"))
+		raceID, _ := strconv.Atoi(getParam("id"))
+		cycle, _ := strconv.Atoi(getParam("cycle"))
+		heatNum, _ := strconv.Atoi(getParam("heat"))
+		slotNum, _ := strconv.Atoi(getParam("slot"))
 		rc := b.findRaceLocked(raceID)
 		if rc == nil {
 			writeMGPJSON(w, http.StatusNotFound, GenericStatusResponse{

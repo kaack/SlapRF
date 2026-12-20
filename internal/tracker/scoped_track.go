@@ -1453,10 +1453,15 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 						cur[t.gate].ThresholdsOverridden = true
 					}
 				}
-				cur[t.gate].EnterThresholds = [domain.MaxPilotPoolSize]float32{}
-				cur[t.gate].ExitThresholds = [domain.MaxPilotPoolSize]float32{}
-				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
-				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
+				// Preserve manually customized per-pilot thresholds so adjusting Global ("All pilots")
+				// never wipes individual pilot tweaks; use per-pilot "Reset to All" (EnterDbm=0) to clear one.
+				for pi := 0; pi < domain.MaxPilotPoolSize; pi++ {
+					if !cur[t.gate].PilotCustomThresholds[pi] {
+						cur[t.gate].EnterThresholds[pi] = 0
+						cur[t.gate].ExitThresholds[pi] = 0
+						cur[t.gate].PilotThresholdsOverridden[pi] = false
+					}
+				}
 				if isLiveContext {
 					for pi := 0; pi < len(e.pilots) && pi < domain.MaxPilotPoolSize; pi++ {
 						ps := e.pilots[pi]
@@ -1494,9 +1499,12 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 						cur[t.gate].ThresholdsOverridden = true
 					}
 				}
-				cur[t.gate].LapRFThresholds = [domain.MaxPilotPoolSize]float32{}
-				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
-				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
+				for pi := 0; pi < domain.MaxPilotPoolSize; pi++ {
+					if !cur[t.gate].PilotCustomThresholds[pi] {
+						cur[t.gate].LapRFThresholds[pi] = 0
+						cur[t.gate].PilotThresholdsOverridden[pi] = false
+					}
+				}
 			}
 			if t.hasRH {
 				if t.isAllTimers {
@@ -1528,10 +1536,13 @@ func (e *Engine) applyGateThresholdsToSliceLocked(
 						cur[t.gate].ThresholdsOverridden = true
 					}
 				}
-				cur[t.gate].RHEnterThresholds = [domain.MaxPilotPoolSize]float32{}
-				cur[t.gate].RHExitThresholds = [domain.MaxPilotPoolSize]float32{}
-				cur[t.gate].PilotCustomThresholds = [domain.MaxPilotPoolSize]bool{}
-				cur[t.gate].PilotThresholdsOverridden = [domain.MaxPilotPoolSize]bool{}
+				for pi := 0; pi < domain.MaxPilotPoolSize; pi++ {
+					if !cur[t.gate].PilotCustomThresholds[pi] {
+						cur[t.gate].RHEnterThresholds[pi] = 0
+						cur[t.gate].RHExitThresholds[pi] = 0
+						cur[t.gate].PilotThresholdsOverridden[pi] = false
+					}
+				}
 			}
 		} else if t.slot >= 0 && t.slot < len(cur[t.gate].EnterThresholds) {
 			if t.hasDbm {

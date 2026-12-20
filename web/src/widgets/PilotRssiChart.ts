@@ -3508,17 +3508,21 @@ export class PilotRssiChart extends Component {
             : `Cleared calibrated threshold at ${gateLabel(this.store, effFocus)} for all pilots.`
         : effFocus !== null && glAtFocus?.calibrated
           ? `${pilotName} reset back to All pilots threshold (${glAtFocus.enter}) at ${gateLabel(this.store, effFocus)}.`
-          : effFocus === null
-            ? `Every timer is back on ${who} threshold (${this.pilotDefault()}).`
-            : `${gateLabel(this.store, effFocus)} is back on ${who} threshold (${this.pilotDefault()}).`;
+          : effFocus === null && allBase.calibrated
+            ? `${pilotName} reset back to All pilots threshold (${allBase.enter}) across all timers.`
+            : effFocus === null
+              ? `Every timer is back on ${who} threshold (${this.pilotDefault()}).`
+              : `${gateLabel(this.store, effFocus)} is back on ${who} threshold (${this.pilotDefault()}).`;
       const shortMsg =
         forAll && effFocus !== null && allBase.calibrated
           ? `${gateLabel(this.store, effFocus)}: reset to All timers (${allBase.enter})`
           : !forAll && effFocus !== null && glAtFocus?.calibrated
             ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter})`
-            : effFocus === null
-              ? `Calibration cleared (${this.pilotDefault()})`
-              : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()})`;
+            : !forAll && effFocus === null && allBase.calibrated
+              ? `Reset to All (${allBase.enter})`
+              : effFocus === null
+                ? `Calibration cleared (${this.pilotDefault()})`
+                : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()})`;
       return this.apply(
         targetGateIds.flatMap((gateId) =>
           slots.map((slotIndex) => ({ gateId, slotIndex, enterDbm: 0, laprfThreshold: -1 }))
@@ -3536,17 +3540,21 @@ export class PilotRssiChart extends Component {
             : `Cleared calibrated thresholds at ${gateLabel(this.store, effFocus)} for all pilots.`
         : effFocus !== null && glAtFocus?.calibrated
           ? `${pilotName} reset back to All pilots thresholds (${glAtFocus.enter}/${glAtFocus.exit}) at ${gateLabel(this.store, effFocus)}.`
-          : effFocus === null
-            ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`
-            : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`;
+          : effFocus === null && allBase.calibrated
+            ? `${pilotName} reset back to All pilots thresholds (${allBase.enter}/${allBase.exit}) across all timers.`
+            : effFocus === null
+              ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`
+              : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()}).`;
       const shortMsg =
         forAll && effFocus !== null && allBase.calibrated
           ? `${gateLabel(this.store, effFocus)}: reset to All timers (${allBase.enter}/${allBase.exit})`
           : !forAll && effFocus !== null && glAtFocus?.calibrated
             ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter}/${glAtFocus.exit})`
-            : effFocus === null
-              ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`
-              : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`;
+            : !forAll && effFocus === null && allBase.calibrated
+              ? `Reset to All (${allBase.enter}/${allBase.exit})`
+              : effFocus === null
+                ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`
+                : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()})`;
       return this.apply(
         targetGateIds.flatMap((gateId) =>
           slots.map((slotIndex) => ({
@@ -3569,17 +3577,21 @@ export class PilotRssiChart extends Component {
           : `Cleared calibrated thresholds at ${gateLabel(this.store, effFocus)} for all pilots.`
       : effFocus !== null && glAtFocus?.calibrated
         ? `${pilotName} reset back to All pilots thresholds (${glAtFocus.enter}/${glAtFocus.exit} dBm) at ${gateLabel(this.store, effFocus)}.`
-        : effFocus === null
-          ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`
-          : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`;
+        : effFocus === null && allBase.calibrated
+          ? `${pilotName} reset back to All pilots thresholds (${allBase.enter}/${allBase.exit} dBm) across all timers.`
+          : effFocus === null
+            ? `Every timer is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`
+            : `${gateLabel(this.store, effFocus)} is back on ${who} thresholds (${this.pilotDefault()}/${this.pilotExitDefault()} dBm).`;
     const shortMsg =
       forAll && effFocus !== null && allBase.calibrated
         ? `${gateLabel(this.store, effFocus)}: reset to All timers (${allBase.enter}/${allBase.exit} dBm)`
         : !forAll && effFocus !== null && glAtFocus?.calibrated
           ? `${gateLabel(this.store, effFocus)}: reset to All (${glAtFocus.enter}/${glAtFocus.exit} dBm)`
-          : effFocus === null
-            ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`
-            : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`;
+          : !forAll && effFocus === null && allBase.calibrated
+            ? `Reset to All (${allBase.enter}/${allBase.exit} dBm)`
+            : effFocus === null
+              ? `Calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`
+              : `${gateLabel(this.store, effFocus)}: calibration cleared (${this.pilotDefault()}/${this.pilotExitDefault()} dBm)`;
     return this.apply(
       targetGateIds.flatMap((gateId) =>
         slots.map((slotIndex) => ({ gateId, slotIndex, enterDbm: 0, exitDbm: 0 }))
@@ -5575,11 +5587,29 @@ export class PilotRssiChart extends Component {
             ? `<div class="scope-calib-actions"><button class="btn btn-sm btn-ghost scope-calib-tune-btn ${isAllTuneOpen ? "is-active" : ""}" type="button" data-tune-gate="all" aria-expanded="${isAllTuneOpen}" title="Fine-tune detection rules for all timers">${icons.sliders(17)}<span>Fine-tune</span></button></div>`
             : "";
       } else {
+        const allBase = allTimersThresholdBaseline(this.store);
         const allSum = this.allTimersThresholdSummary();
         const t = this.thresholdOf(0);
         const ex = this.exitThresholdOf(0);
         const isCal = isLapRF ? t.calibrated : t.calibrated || ex.calibrated;
-        const canResetAllTimers = isCal || allSum.overrideGateCount > 0 || allSum.customPilotCount > 0;
+        const hasSelectedPilotOverride =
+          !isAllPilots &&
+          (allSum.customPilotCount > 0 ||
+            this.targetThresholdSlots.some((si) => {
+              const pObj = this.store.pilot(si);
+              const pos = pObj ? this.store.pilots.indexOf(pObj) : -1;
+              if (pos < 0) return false;
+              return this.store.nodes.some((node) =>
+                isLapRF
+                  ? (node.laprfThresholds?.[pos] ?? 0) > 0
+                  : isRH
+                    ? (node.rhEnterThresholds?.[pos] ?? 0) > 0 || (node.rhExitThresholds?.[pos] ?? 0) > 0
+                    : (node.enterThresholds?.[pos] ?? 0) !== 0 || (node.exitThresholds?.[pos] ?? 0) !== 0
+              );
+            }));
+        const canResetAllTimers = isAllPilots
+          ? isCal || allSum.overrideGateCount > 0 || allSum.customPilotCount > 0
+          : hasSelectedPilotOverride || (!allBase.calibrated && isCal);
         const isCalibratingAll = this.store.nodes.some((n) => this.calibratingGates.has(n.gateId));
         const anyGateReady = this.store.nodes.some((n) =>
           isMulti
@@ -5611,9 +5641,13 @@ export class PilotRssiChart extends Component {
                 : `(${ovrParts.join(", ")})`
               : allSum.mixed
                 ? "(mixed)"
-                : isCal
-                  ? "(calibrated)"
-                  : "(default)";
+                : !isAllPilots && allSum.customPilotCount > 0
+                  ? "(custom)"
+                  : !isAllPilots && !hasSelectedPilotOverride && allBase.calibrated
+                    ? "(All pilots)"
+                    : isCal
+                      ? "(calibrated)"
+                      : "(default)";
           const whoLabel = isAllPilots
             ? `All timers (All ${multiCount} pilots)`
             : isSubsetPilots
@@ -6402,8 +6436,8 @@ export class PilotRssiChart extends Component {
       ? `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`
       : `Reset to All timers (${baseSensPct}%)`;
     const sensHelpText = isGlobalScope
-      ? "Adjusts 5.8 GHz VTX gain (±20 dB). Lower indoors to prevent clipping; 2.4 GHz link unaffected."
-      : `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateName)} (inherits ${baseSensPct}%; 2.4 GHz unaffected).`;
+      ? "Adjusts 5.8 GHz VTX gain (±20 dB). Turn down for indoor reflections (Indoor Whoop) or up outdoors (Open Field); 2.4 GHz link unaffected."
+      : `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateName)} (inherits ${baseSensPct}%). Lower indoors for reflections, raise outdoors; 2.4 GHz unaffected.`;
 
     const sensitivityCardHtml = hasSens
       ? `
@@ -6433,6 +6467,10 @@ export class PilotRssiChart extends Component {
               data-tune-sensitivity
               aria-label="5.8 GHz RF sensitivity percentage"
             />
+            <div class="scope-tune-sens-ends" aria-hidden="true">
+              <span>Indoor Whoop</span>
+              <span>Open Field</span>
+            </div>
           </div>
           ${
             sensOverridden
@@ -6464,6 +6502,10 @@ export class PilotRssiChart extends Component {
               data-tune-sensitivity
               aria-label="5.8 GHz RF sensitivity percentage"
             />
+            <div class="scope-tune-sens-ends" aria-hidden="true">
+              <span>Indoor Whoop</span>
+              <span>Open Field</span>
+            </div>
           </div>
           ${
             sensOverridden

@@ -634,6 +634,11 @@ func bleOpenPortContext(
 	}()
 
 	seen, found := h.lookup(fp)
+	if found && time.Since(seen.at) > 5*time.Second {
+		// Refresh stale peripheral handles (especially on macOS CoreBluetooth after power-cycling or
+		// swapping timers) with a quick live scan so Connect() never stalls on an outdated cache entry.
+		found = false
+	}
 	if !found {
 		report(fmt.Sprintf("Scanning for Bluetooth Hub %s…", fp))
 		scanStart := time.Now()
@@ -702,7 +707,7 @@ func bleOpenPortContext(
 		return nil, fmt.Errorf("Bluetooth hub %s not found (is it powered and advertising?)", fp)
 	}
 
-	maxAttempts := 3
+	maxAttempts := 4
 	if runtime.GOOS == "linux" {
 		maxAttempts = 5
 	}
@@ -723,13 +728,14 @@ func bleOpenPortContext(
 		if attempt == 0 {
 			report("Waiting for Bluetooth LE connection…")
 		} else {
-			if (runtime.GOOS == "linux" || runtime.GOOS == "windows") && attempt%2 == 1 {
+			if attempt%2 == 1 {
 				report(fmt.Sprintf("Retrying Bluetooth connection (attempt %d of %d) · scanning…", attempt+1, maxAttempts))
 				refreshSince := time.Now()
+				const retryScanDur = 1500 * time.Millisecond
 				h.mu.Lock()
-				scanDone := h.startScanLocked(900 * time.Millisecond)
+				scanDone := h.startScanLocked(retryScanDur)
 				h.mu.Unlock()
-				waitEnd := refreshSince.Add(900 * time.Millisecond)
+				waitEnd := refreshSince.Add(retryScanDur)
 				for time.Now().Before(waitEnd) {
 					if refreshed, ok := h.lookup(fp); ok && refreshed.at.After(refreshSince) && time.Since(refreshSince) >= 450*time.Millisecond {
 						seen = refreshed
@@ -790,6 +796,10 @@ func bleOpenPortContext(
 		}
 		if err != nil {
 			lastErr = fmt.Errorf("Bluetooth hub %s connect failed: %w", fp, err)
+			continue
+		}
+		if dev == (bluetooth.Device{}) {
+			lastErr = fmt.Errorf("Bluetooth hub %s connect returned empty device handle", fp)
 			continue
 		}
 		report("Subscribing to Hub telemetry…")

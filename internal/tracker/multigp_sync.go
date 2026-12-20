@@ -240,6 +240,49 @@ func buildSeatsFromMultiGPHeatLocked(
 	return seats
 }
 
+func isDummyEmptyMultiGPRound(rnd multigp.ScheduleRound) bool {
+	nameLower := strings.ToLower(strings.TrimSpace(rnd.Name))
+	if nameLower != "round 0" && !(rnd.RoundNumber == 0 && len(rnd.Heats) == 1 && strings.EqualFold(strings.TrimSpace(rnd.Heats[0].Name), "Race 0")) {
+		return false
+	}
+	for _, ht := range rnd.Heats {
+		for _, ent := range ht.Entries {
+			if ent.PilotID > 0 || strings.TrimSpace(ent.UserName) != "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func filterRealMultiGPRounds(rounds []multigp.ScheduleRound) ([]multigp.ScheduleRound, []uint8) {
+	if len(rounds) == 0 {
+		return nil, nil
+	}
+	out := make([]multigp.ScheduleRound, 0, len(rounds))
+	var templateSeats []uint8
+	for _, rnd := range rounds {
+		if isDummyEmptyMultiGPRound(rnd) {
+			if len(templateSeats) == 0 && len(rnd.Heats) > 0 {
+				for idx, ent := range rnd.Heats[0].Entries {
+					if idx >= domain.MaxPilotSlots {
+						break
+					}
+					slotNum := ent.Slot
+					if slotNum < 1 || slotNum > domain.MaxPilotSlots {
+						slotNum = idx + 1
+					}
+					band, ch, _ := parseMultiGPBandChannel(ent.Band, ent.Channel, ent.Frequency, slotNum)
+					templateSeats = append(templateSeats, domain.EncodeBandChannel(band, ch))
+				}
+			}
+			continue
+		}
+		out = append(out, rnd)
+	}
+	return out, templateSeats
+}
+
 func maxInt(a, b int) int {
 	if a > b {
 		return a
@@ -383,8 +426,10 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 		pilotByName[strings.ToLower(strings.TrimSpace(p.Callsign))] = p
 		checkedInSlots[p.SlotIndex] = true
 	}
+	effectiveRounds, templateSeatChannels := filterRealMultiGPRounds(view.Schedule.Rounds)
+
 	// Also ensure any pilots referenced only inside schedule heats are matched/created
-	for _, rnd := range view.Schedule.Rounds {
+	for _, rnd := range effectiveRounds {
 		for _, ht := range rnd.Heats {
 			for _, ent := range ht.Entries {
 				if ent.PilotID == 0 && strings.TrimSpace(ent.UserName) == "" {
@@ -394,10 +439,10 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 					continue
 				}
 				p, err := e.matchOrCreateMultiGPPilotLocked(multigp.RaceEntry{
-					PilotID:  ent.PilotID,
-					UserName: ent.UserName,
-					Band:     ent.Band,
-					Channel:  ent.Channel,
+					PilotID:   ent.PilotID,
+					UserName:  ent.UserName,
+					Band:      ent.Band,
+					Channel:   ent.Channel,
 					Frequency: ent.Frequency,
 				})
 				if err == nil {
@@ -416,8 +461,8 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 	e.syncGlobalPilotsToPracticeSessionsLocked(0)
 
 	hasZippyQRound := false
-	allZippyQRounds := len(view.Schedule.Rounds) > 0
-	for _, rnd := range view.Schedule.Rounds {
+	allZippyQRounds := len(effectiveRounds) > 0
+	for _, rnd := range effectiveRounds {
 		isZq := rnd.IsZippyQ || strings.Contains(strings.ToLower(rnd.Name), "zippyq")
 		if isZq {
 			hasZippyQRound = true
@@ -427,7 +472,7 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(importMode))
-	if mode == "" {
+	if mode == "" || (mode == "schedule" && (view.DisableSlotAutoPopulation == 1 || allZippyQRounds)) {
 		if view.DisableSlotAutoPopulation == 1 || allZippyQRounds {
 			mode = "zippyq"
 		} else {
@@ -439,6 +484,10 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 	cfg := domain.DefaultRaceSetupConfig()
 	cfg.EventName = raceName
 	cfg.QualifyingMetric = mapMultiGPScoringMetric(view.ScoringFormat)
+	if len(templateSeatChannels) >= 2 && len(templateSeatChannels) <= domain.MaxPilotSlots {
+		cfg.PilotsPerHeat = len(templateSeatChannels)
+		cfg.SeatChannels = templateSeatChannels
+	}
 	if view.RaceTimeSec >= 15 {
 		cfg.TimeLimitSec = view.RaceTimeSec
 		cfg.QualifyingTimeLimitSec = view.RaceTimeSec
@@ -522,7 +571,8 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 		case "chase_the_ace":
 			e.raceState.Config.Structure = domain.StructureSingleStage
 			e.raceState.Config.MainFormat = domain.FormatChaseTheAce
-		case "qual_double_elim":
+		case "qual_double_elim", "qualifying_to_double_elim":
+			tpl = "qual_double_elim"
 			e.raceState.Config.Structure = domain.StructureTwoStage
 			e.raceState.Config.MainFormat = domain.FormatDoubleElimination
 		case "qual_single_elim", "cpq_single_elim":
@@ -560,14 +610,23 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 		if len(e.raceState.Stages) > 0 {
 			e.raceState.Stages[0].Title = "ZippyQ Qualifier"
 		}
-		// Replace auto-seeded initial heat with the exact queued MultiGP ZippyQ rounds (if any)
-		if len(view.Schedule.Rounds) > 0 {
-			e.populateImportedScheduleHeatsLocked(view.Schedule.Rounds, pilotByMGPID, pilotByName, domain.FormatOpenQualifier, true)
-			e.raceState.MGPLink.SyncedCycleCount = len(view.Schedule.Rounds)
+		// Replace auto-seeded initial heat with the exact queued MultiGP ZippyQ rounds (if any),
+		// or a clean empty ZQ-1 placeholder ready to hydrate when ZippyQ Round 1 is pulled.
+		if len(effectiveRounds) > 0 {
+			e.populateImportedScheduleHeatsLocked(effectiveRounds, pilotByMGPID, pilotByName, domain.FormatOpenQualifier, true)
+			e.raceState.MGPLink.SyncedCycleCount = len(effectiveRounds)
+		} else {
+			e.populateImportedScheduleHeatsLocked([]multigp.ScheduleRound{{
+				RoundNumber: 1,
+				Name:        "ZippyQ Round 1",
+				IsZippyQ:    true,
+				Heats:       []multigp.ScheduleHeat{{HeatNumber: 1, Name: "Heat 1"}},
+			}}, pilotByMGPID, pilotByName, domain.FormatOpenQualifier, true)
+			e.raceState.MGPLink.SyncedCycleCount = 0
 		}
 
 	default: // "schedule"
-		rc := len(view.Schedule.Rounds)
+		rc := len(effectiveRounds)
 		if rc < 1 {
 			rc = 1
 		}
@@ -576,9 +635,9 @@ func (e *Engine) ImportMultiGPRace(view multigp.RaceViewData, importMode string,
 		e.raceState.Config.QualifyingRounds = minInt(rc, 8)
 		e.raceState.TemplateID = "round_robin"
 		e.regenerateTournamentLocked()
-		if len(view.Schedule.Rounds) > 0 {
-			e.populateImportedScheduleHeatsLocked(view.Schedule.Rounds, pilotByMGPID, pilotByName, domain.FormatQualifying, false)
-			e.raceState.MGPLink.SyncedCycleCount = len(view.Schedule.Rounds)
+		if len(effectiveRounds) > 0 {
+			e.populateImportedScheduleHeatsLocked(effectiveRounds, pilotByMGPID, pilotByName, domain.FormatQualifying, false)
+			e.raceState.MGPLink.SyncedCycleCount = len(effectiveRounds)
 		}
 	}
 
@@ -815,6 +874,9 @@ func (e *Engine) AppendMultiGPZippyQRounds(raceID string, rounds []multigp.Sched
 
 	added := 0
 	for _, rnd := range rounds {
+		if isDummyEmptyMultiGPRound(rnd) {
+			continue
+		}
 		for _, ht := range rnd.Heats {
 			for _, ent := range ht.Entries {
 				if ent.PilotID > 0 {
@@ -876,6 +938,9 @@ func (e *Engine) AppendMultiGPZippyQRounds(raceID string, rounds []multigp.Sched
 					}
 					break
 				}
+			}
+			if rNum > e.raceState.MGPLink.SyncedCycleCount {
+				e.raceState.MGPLink.SyncedCycleCount = rNum
 			}
 			continue
 		}

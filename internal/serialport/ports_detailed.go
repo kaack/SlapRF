@@ -1,4 +1,4 @@
-//go:build (windows || (linux && !android)) && !js
+//go:build (windows || (linux && !android) || (darwin && !ios && cgo)) && !js
 
 package serialport
 
@@ -23,8 +23,21 @@ func listUSBPorts() ([]PortInfo, error) {
 		SortPorts(out)
 		return out, nil
 	}
+	hasCU := make(map[string]bool, len(details))
+	for _, d := range details {
+		if strings.HasPrefix(d.Name, "/dev/cu.") {
+			hasCU[strings.TrimPrefix(d.Name, "/dev/cu.")] = true
+		}
+	}
 	out := make([]PortInfo, 0, len(details))
 	for _, d := range details {
+		if strings.HasPrefix(d.Name, "/dev/tty.") && hasCU[strings.TrimPrefix(d.Name, "/dev/tty.")] {
+			continue
+		}
+		lowerName := strings.ToLower(d.Name)
+		if strings.Contains(lowerName, "bluetooth-incoming-port") || strings.Contains(lowerName, "debug-console") {
+			continue
+		}
 		vid := strings.ToUpper(strings.TrimSpace(d.VID))
 		pid := strings.ToUpper(strings.TrimSpace(d.PID))
 		isCH343P4 := vid == "1A86" && pid == "55D3"

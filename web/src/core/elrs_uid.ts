@@ -95,6 +95,16 @@ function bytesToUpperHex(b: Uint8Array): string {
   return s;
 }
 
+/** Computes the 32-character lowercase hex MD5 digest of `input` (matches `ESPLoader.flashMd5sum`). */
+export function md5LowerHex(input: Uint8Array): string {
+  const sum = md5Bytes(input);
+  let s = "";
+  for (let i = 0; i < sum.length; i++) {
+    s += sum[i].toString(16).padStart(2, "0");
+  }
+  return s;
+}
+
 /** Derives the 12-character uppercase hex ExpressLRS UID for a binding phrase. */
 export function deriveElrsUidHex(phrase: string): string {
   const raw = new TextEncoder().encode(`-DMY_BINDING_PHRASE="${phrase}"`);

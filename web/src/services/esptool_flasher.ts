@@ -9,6 +9,7 @@
  * The browser talks to the board over WebSerial, so this behaves the same on Windows, macOS, Linux,
  * and ChromeOS, with or without a local SlapRF Server.
  */
+import { md5LowerHex } from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { ESPLoader, Transport } from "../vendor/esptool-js/esptool.js";
 import { capabilitiesSnapshot, resolveBackendUrl, resolveBackendWsUrl } from "./capabilities";
@@ -860,6 +861,12 @@ async function waitForP4NanoCoprocessorSync(
 ): Promise<TimerReadout | null> {
   emit("rebooting", 96, `Syncing onboard ESP32-C5 coprocessor on ${boardDisplayName}…`);
   const isWch = isWchSerialPort(port);
+  const pInfo = port.getInfo();
+  // On Waveshare ESP32-P4-NANO-WIFI6-DB, p4_host routes its console exclusively to UART0 (CH343, 1A86:55D3);
+  // native USB-Serial-JTAG (303A:1001) has SECONDARY_NONE so waiting on it only adds an 8s dead timeout.
+  if (!isWch && pInfo.usbVendorId === ESPRESSIF_USB_VID && pInfo.usbProductId === ESPRESSIF_USB_JTAG_PID) {
+    return null;
+  }
   const baudRate = appConsoleBaudForPort(port);
   if (isWch) {
     await sleep(300);
@@ -1148,8 +1155,14 @@ async function openSession(
     const targetBaud = isWchSerialPort(port) ? 921600 : 115200;
     const loader = new ESPLoader({ transport, baudrate: targetBaud, romBaudrate: 115200, terminal });
     installC5WatchdogGuard(loader);
+    // On attempt 2 over native USB-Serial-JTAG (303A:1001), try `no_reset` first in case attempt 1's
+    // UsbJtagSerialReset already latched the ESP32-P4/C5 into ROM download mode after a slower macOS
+    // AppleUSBCDC settle; attempt 3 falls back to a fresh `default_reset`.
+    const info = port.getInfo();
+    const isNativeUsbJtag = info.usbVendorId === ESPRESSIF_USB_VID && info.usbProductId === ESPRESSIF_USB_JTAG_PID;
+    const resetMode = attempt === 2 && isNativeUsbJtag ? "no_reset" : "default_reset";
     try {
-      await loader.main("default_reset");
+      await loader.main(resetMode);
       return { transport, loader };
     } catch (err) {
       lastErr = err;
@@ -1178,6 +1191,62 @@ function friendlyError(err: unknown): Error {
     );
   }
   return err instanceof Error ? err : new Error(msg);
+}
+
+/**
+ * Uses the stub flasher's fast on-chip `ESP_SPI_FLASH_MD5` (~15 ms/MB) to skip unchanged partitions
+ * (such as `p4_host` 628 KB and `p4_prov` 544 KB on ESP32-P4-NANO-WIFI6-DB) and unchanged 64 KB
+ * sub-blocks when only `SLAPRF02` config / Wi-Fi credentials changed.
+ */
+async function filterUnchangedFlashRegions(
+  loader: ESPLoader,
+  regions: Array<{ data: Uint8Array; address: number }>
+): Promise<Array<{ data: Uint8Array; address: number }>> {
+  if (typeof (loader as unknown as { flashMd5sum?: unknown }).flashMd5sum !== "function") {
+    return regions;
+  }
+  const SUB_BLOCK = 0x10000; // 64 KB (16 x 4 KB SPI flash erase sectors)
+  const dirty: Array<{ data: Uint8Array; address: number }> = [];
+
+  for (const reg of regions) {
+    if (reg.data.length === 0) continue;
+    try {
+      const wantMd5 = md5LowerHex(reg.data);
+      const onChipMd5 = String(await loader.flashMd5sum(reg.address, reg.data.length)).trim().toLowerCase();
+      if (onChipMd5 === wantMd5) {
+        debugLog(`skip unchanged flash region 0x${reg.address.toString(16)} (${reg.data.length} B)`);
+        continue;
+      }
+      // If >128 KB and the leading 64 KB code block matches, only config/hash blocks changed (e.g. SSID/role tweak):
+      // probe 64 KB sector-aligned blocks and write only the changed slices!
+      if (reg.data.length > SUB_BLOCK * 2 && (reg.address & 0xfff) === 0) {
+        const headSlice = reg.data.subarray(0, SUB_BLOCK);
+        const headOnChip = String(await loader.flashMd5sum(reg.address, SUB_BLOCK)).trim().toLowerCase();
+        if (headOnChip === md5LowerHex(headSlice)) {
+          let runStart = -1;
+          for (let off = SUB_BLOCK; off < reg.data.length; off += SUB_BLOCK) {
+            const end = Math.min(reg.data.length, off + SUB_BLOCK);
+            const slice = reg.data.subarray(off, end);
+            const blkMd5 = String(await loader.flashMd5sum(reg.address + off, slice.length)).trim().toLowerCase();
+            if (blkMd5 !== md5LowerHex(slice)) {
+              if (runStart < 0) runStart = off;
+            } else if (runStart >= 0) {
+              dirty.push({ address: reg.address + runStart, data: reg.data.subarray(runStart, off) });
+              runStart = -1;
+            }
+          }
+          if (runStart >= 0) {
+            dirty.push({ address: reg.address + runStart, data: reg.data.subarray(runStart) });
+          }
+          continue;
+        }
+      }
+    } catch {
+      // If flashMd5sum is unsupported (e.g. test mock or ROM fallback), write the full region safely.
+    }
+    dirty.push(reg);
+  }
+  return dirty;
 }
 
 /** Splits a merged image (`esptool merge_bin`, offset 0) into the bytes to write and their flash address. */
@@ -1907,36 +1976,39 @@ export async function flashXiaoC5WithEsptool(
       }
     }
 
-    const regions = flashRegions(image);
+    emit("erasing", 13, `Checking unchanged flash blocks…`);
+    const regions = await filterUnchangedFlashRegions(session.loader, flashRegions(image));
     const { totalBytes, kbTotal, prefixBytes } = summarizeFlashRegions(regions);
-    emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
-    let sawProgress = false;
-    let erasePct = 14;
-    const eraseTicker = window.setInterval(() => {
-      if (!sawProgress && erasePct < 17) {
-        erasePct++;
-        emit("erasing", erasePct, `Erasing ${kbTotal} KB of SPI flash…`);
+    if (regions.length > 0) {
+      emit("erasing", 14, `Erasing ${kbTotal} KB of SPI flash…`);
+      let sawProgress = false;
+      let erasePct = 14;
+      const eraseTicker = window.setInterval(() => {
+        if (!sawProgress && erasePct < 17) {
+          erasePct++;
+          emit("erasing", erasePct, `Erasing ${kbTotal} KB of SPI flash…`);
+        }
+      }, 400);
+      try {
+        await session.loader.writeFlash({
+          fileArray: regions,
+          flashMode: "keep",
+          flashFreq: "keep",
+          flashSize: "keep",
+          eraseAll: false,
+          compress: true,
+          reportProgress: (idx, written, total) => {
+            sawProgress = true;
+            const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
+            const curBytes = (prefixBytes[idx] ?? 0) + fileFrac * (regions[idx]?.data.length ?? 0);
+            const frac = totalBytes > 0 ? Math.min(1, curBytes / totalBytes) : 0;
+            const pct = Math.min(94, Math.round(18 + frac * 76));
+            emit("writing", pct, `Writing ${label} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
+          },
+        });
+      } finally {
+        window.clearInterval(eraseTicker);
       }
-    }, 400);
-    try {
-      await session.loader.writeFlash({
-        fileArray: regions,
-        flashMode: "keep",
-        flashFreq: "keep",
-        flashSize: "keep",
-        eraseAll: false,
-        compress: true,
-        reportProgress: (idx, written, total) => {
-          sawProgress = true;
-          const fileFrac = total > 0 ? Math.min(1, written / total) : 0;
-          const curBytes = (prefixBytes[idx] ?? 0) + fileFrac * (regions[idx]?.data.length ?? 0);
-          const frac = totalBytes > 0 ? Math.min(1, curBytes / totalBytes) : 0;
-          const pct = Math.min(94, Math.round(18 + frac * 76));
-          emit("writing", pct, `Writing ${label} (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`);
-        },
-      });
-    } finally {
-      window.clearInterval(eraseTicker);
     }
 
     emit("rebooting", 95, `Rebooting ${boardDisplayName}…`);

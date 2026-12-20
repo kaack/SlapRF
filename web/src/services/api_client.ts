@@ -2539,8 +2539,12 @@ export class ApiClient {
   }
 
   /** Calls a MultiGP WebService v1.0.4 endpoint against the in-memory Simulated MultiGP server. */
-  public async simMultiGPWebService<T = unknown>(subPath: string, body: unknown): Promise<T> {
-    return await this.transport.request<T>("POST", `/v1/sim/multigp/${subPath}`, body);
+  public async simMultiGPWebService<T = unknown>(
+    subPath: string,
+    body: unknown,
+    method: "POST" | "PUT" = "POST"
+  ): Promise<T> {
+    return await this.transport.request<T>(method, `/v1/sim/multigp/${subPath}`, body);
   }
 
   /** Reads or mutates the Simulated MultiGP chapter, API key, races, and ZippyQ queue (`#/sim`). */

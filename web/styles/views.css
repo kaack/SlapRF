@@ -5601,22 +5601,35 @@ html[data-theme="light"] input[type="range"].scope-tune-sens-slider::-moz-range-
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 144px;
-  flex: 0 0 144px;
+  width: 164px;
+  flex: 0 0 164px;
 }
 .scope-tune-sens-stack input[type="range"].scope-tune-sens-slider {
-  width: 144px;
-  min-width: 144px;
+  width: 164px;
+  min-width: 164px;
   flex: 0 0 auto;
   height: 26px;
 }
 .rule-sens-wrap .scope-tune-sens-stack {
-  width: 176px;
-  flex: 0 0 176px;
+  width: 196px;
+  flex: 0 0 196px;
 }
 .rule-sens-wrap .scope-tune-sens-stack input[type="range"].scope-tune-sens-slider {
-  width: 176px;
-  min-width: 176px;
+  width: 196px;
+  min-width: 196px;
+}
+.scope-tune-sens-ends {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--muted);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
 }
 .scope-tune-sens-stack .scope-tune-sens-val {
   min-width: 0;

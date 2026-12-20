@@ -378,6 +378,7 @@ func (e *Engine) replayPilotCrossingsWithBreaksLocked(
 }
 
 func (e *Engine) rebuildPilotLiveProgressFromCrossingsLocked(slotIndex int, orderedGates []domain.TrackGate) {
+	e.clearPilotEarlyPassLocked(slotIndex)
 	suffix := fmt.Sprintf(":%d", slotIndex)
 	for k := range e.lastAcceptedUs {
 		if strings.HasSuffix(k, suffix) {

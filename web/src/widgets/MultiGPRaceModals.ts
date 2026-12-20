@@ -233,14 +233,16 @@ export function openMultiGPImportModal(
                       .map((r) => {
                         const idStr = String(r.id);
                         const sel = idStr === selectedRaceId;
-                        const zippy = r.disableSlotAutoPopulation === 1;
+                        const zippy = Number(r.disableSlotAutoPopulation) === 1;
+                        const pCnt = Number(r.pilotCount ?? 0) || 0;
+                        const cCnt = Number(r.cycleCount ?? 0) || 0;
                         return `
                           <tr class="${sel ? "is-selected-row" : ""}" style="cursor:pointer" data-mgp-select-race="${esc(idStr)}">
                             <td class="mono">#${esc(idStr)}</td>
                             <td><strong>${esc(r.name)}</strong></td>
                             <td><span class="badge">${zippy ? "ZippyQ" : "Controlled"}</span></td>
                             <td class="note">${esc(formatMultiGPScoring(r.scoringFormat))}</td>
-                            <td class="mono note">${r.pilotCount}p · ${r.cycleCount}r</td>
+                            <td class="mono note">${pCnt}p${cCnt > 0 ? ` · ${cCnt}r` : ""}</td>
                           </tr>`;
                       })
                       .join("")}
@@ -253,8 +255,13 @@ export function openMultiGPImportModal(
     let detailHtml = "";
     if (selectedDetail) {
       const d = selectedDetail;
-      const roundCount = d.schedule?.rounds?.length ?? 0;
-      const heatCount = (d.schedule?.rounds ?? []).reduce(
+      const populatedRounds = (d.schedule?.rounds ?? []).filter((r) => {
+        const isR0 = (r.name || "").trim().toLowerCase() === "round 0";
+        if (!isR0) return true;
+        return Boolean(r.heats?.some((h) => h.entries?.some((e) => Number(e.pilotId) > 0)));
+      });
+      const roundCount = populatedRounds.length;
+      const heatCount = populatedRounds.reduce(
         (acc, r) => acc + (r.heats?.length ?? 0),
         0
       );
@@ -878,21 +885,33 @@ export function openMultiGPSyncModal(
     const jsonPayload =
       scope === "overall"
         ? {
-            method: "POST",
+            method: "PUT",
             endpoint: `race/captureOverallRaceResult?id=${plan?.mgpRaceId || 0}`,
             data: {
               raceId: plan?.mgpRaceId || 0,
-              bracketResults: overall,
+              bracketResults: overall.map((entry) => ({
+                orderNumber: entry.orderNumber,
+                pilotId: entry.pilotId,
+              })),
             },
           }
         : {
-            method: "POST",
-            endpoint: "race/assignSlot",
+            method: "PUT",
+            endpoint: "race/assignslot",
             requests: ops.map((op) => ({
-              endpoint: `race/assignSlot?id=${plan?.mgpRaceId || 0}&cycle=${op.cycle}&heat=${op.heat}&slot=${op.slot}`,
+              endpoint: `race/assignslot/id/${plan?.mgpRaceId || 0}/cycle/${op.cycle}/heat/${op.heat}/slot/${op.slot}`,
               data: {
-                ...op.data,
-                pilotCallsign: op.callsign,
+                pilotId: op.data.pilotId,
+                score: op.data.score,
+                totalLaps: op.data.totalLaps,
+                totalTime: op.data.totalTime,
+                ...(op.data.fastestLapTime > 0 ? { fastestLapTime: op.data.fastestLapTime } : {}),
+                ...(op.data.fastest2ConsecutiveLapsTime > 0
+                  ? { fastest2ConsecutiveLapsTime: op.data.fastest2ConsecutiveLapsTime }
+                  : {}),
+                ...(op.data.fastest3ConsecutiveLapsTime > 0
+                  ? { fastest3ConsecutiveLapsTime: op.data.fastest3ConsecutiveLapsTime }
+                  : {}),
               },
             })),
           };

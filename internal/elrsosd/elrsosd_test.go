@@ -228,14 +228,14 @@ func TestDispatcherPracticeFirstCrossingSendsCrossingOSD(t *testing.T) {
 	})
 	sent = nil
 
-	// First Start/Finish pass in Practice (StartedLap=true) -> sends centered "CROSSING" on row 0.
+	// First Start/Finish pass in Practice (StartedLap=true) -> sends compact zero-payload OpcodeCross (0x07).
 	d.OnGateCrossing(domain.GateCrossingEvent{
 		SlotIndex:     1,
 		IsStartFinish: true,
 		StartedLap:    true,
 	})
 	joined := strings.Join(sent, "\n")
-	want := "ELRSOSD 01 FE 00FF0343524F5353494E47"
+	want := "ELRSOSD 01 07"
 	if !strings.Contains(joined, want) {
 		t.Fatalf("expected practice initial crossing to send %q, got:\n%s", want, joined)
 	}
@@ -269,5 +269,105 @@ func TestDispatcherPracticeFirstCrossingSendsCrossingOSD(t *testing.T) {
 	})
 	if len(sent) != 0 {
 		t.Fatalf("expected heads-up race initial crossing to yield to Holeshot, got:\n%s", strings.Join(sent, "\n"))
+	}
+}
+
+func TestCentisecondRoundingMatchesTwoDecimalAnnouncer(t *testing.T) {
+	cases := []struct {
+		sec    float64
+		wantMs uint32
+	}{
+		{14.326, 14330},  // 14.33s (.XX6 rounds to nearest centisecond)
+		{18.466, 18470},  // 18.47s
+		{12.646, 12650},  // 12.65s
+		{10.953, 10950},  // 10.95s
+		{8.996, 9000},    // 9.00s carry across whole-second boundary
+		{14.3249, 14320}, // single-step round to 14.32s
+		{6.395, 6390},    // exact .XX5 stays 6.39s (matching Voice Announcer "6.39", never rounded up to 6.40!)
+		{8.995, 8990},    // exact .XX5 stays 8.99s
+		{9.475, 9470},    // exact .XX5 stays 9.47s
+		{9.645, 9640},    // exact .XX5 stays 9.64s
+		{13.245, 13240},  // exact .XX5 stays 13.24s
+	}
+	for _, tc := range cases {
+		if got := roundToCentisecondMs(tc.sec); got != tc.wantMs {
+			t.Fatalf("roundToCentisecondMs(%.4f) = %d, want %d", tc.sec, got, tc.wantMs)
+		}
+	}
+}
+
+func TestPerPilotOSDRowOverrideDoesNotPingPongRowOnEveryLap(t *testing.T) {
+	var sent []string
+	d := NewDispatcher(func(cmd string) bool {
+		sent = append(sent, cmd)
+		return true
+	})
+	row3 := uint8(3)
+	d.SyncPilots([]domain.PilotSlot{{
+		SlotIndex:      4,
+		Callsign:       "Tomy",
+		Enabled:        true,
+		ELRSGogglesUID: "44F381E29B0D",
+		ELRSOverrides:  &domain.ELRSBackpackOverrides{OSDRow: &row3},
+	}})
+
+	sent = nil
+	d.OnLapCompleted(domain.LapRecord{SlotIndex: 4, LapNumber: 1, LapTimeSec: 10.50}, nil)
+	if len(sent) != 2 || sent[0] != "ELRSOSD ROW 3" {
+		t.Fatalf("Lap 1 expected [ELRSOSD ROW 3, ELRSOSD ...], got %v", sent)
+	}
+
+	sent = nil
+	d.OnLapCompleted(domain.LapRecord{SlotIndex: 4, LapNumber: 2, LapTimeSec: 10.25}, nil)
+	if len(sent) != 1 || !strings.HasPrefix(sent[0], "ELRSOSD ") || strings.HasPrefix(sent[0], "ELRSOSD ROW") {
+		t.Fatalf("Lap 2 expected single ELRSOSD packet without ROW 0->3 ping-pong, got %v", sent)
+	}
+}
+
+func TestEarlyGatePassDroneFlashDeduplicatesStartAndSingleBeepOnLap(t *testing.T) {
+	var sent []string
+	d := NewDispatcher(func(cmd string) bool {
+		sent = append(sent, cmd)
+		return true
+	})
+	cfg := d.Config()
+	cfg.BeepOnCross = true
+	d.SetConfig(cfg)
+	d.SyncPilots([]domain.PilotSlot{{
+		SlotIndex:      4,
+		Callsign:       "Tomy",
+		Enabled:        true,
+		ELRSGogglesUID: "44F381E29B0D",
+	}})
+
+	// 1. Start pass: instant zero-payload `OpcodeCross` (0x07) + beep on crest, then OnGateCrossing(StartedLap=true) does NOT duplicate it.
+	sent = nil
+	d.OnGatePassStarted(4, true)
+	if len(sent) != 2 || sent[0] != "ELRSOSD 08 07" || sent[1] != "ELRSOSD 08 30 5000" {
+		t.Fatalf("expected instant OpcodeCross (0x07) + 80ms beep, got %v", sent)
+	}
+	sent = nil
+	d.OnGateCrossing(domain.GateCrossingEvent{SlotIndex: 4, IsStartFinish: true, StartedLap: true})
+	if len(sent) != 0 {
+		t.Fatalf("expected OnGateCrossing(StartedLap=true) to skip duplicate after early flash, got %v", sent)
+	}
+
+	// 2. Practice Lap 1 (no prior early flash on regular laps): OnLapCompleted emits practice time-only OpcodeLap (`lap=0`) + single 80ms beep!
+	d.mu.Lock()
+	delete(d.lastGatePassSentAt, 4)
+	d.mu.Unlock()
+	sent = nil
+	d.OnLapCompleted(domain.LapRecord{SlotIndex: 4, LapNumber: 1, LapTimeSec: 11.20}, nil)
+	if len(sent) != 2 || sent[0] != "ELRSOSD 08 20 00C02B00000000" || sent[1] != "ELRSOSD 08 30 5000" {
+		t.Fatalf("expected practice OpcodeLap (lap=0) + single beep on regular lap, got %v", sent)
+	}
+
+	// 3. If a rare pass flashes early and is subsequently rejected by timing rules, OnDetectionFiltered clears it immediately.
+	sent = nil
+	d.OnGatePassStarted(4, true)
+	sent = nil
+	d.OnDetectionFiltered(domain.FilteredDetection{SlotIndex: 4, Reason: domain.FilterSpike, Detail: "Rejected spike"})
+	if len(sent) != 1 || sent[0] != "ELRSOSD 08 01" {
+		t.Fatalf("expected OpcodeClear after filtered pass, got %v", sent)
 	}
 }

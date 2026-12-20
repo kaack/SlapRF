@@ -71,8 +71,9 @@ type Engine struct {
 	pilots         []domain.PilotSlot
 	gates          []domain.TrackGate
 	detected       map[uint8]*domain.DetectedTimer // key: physical timerId (1..16)
-	detectors      map[detKey]*dsp.ChannelDetector // key: (gateId, slotIdx)
-	passProfiles   map[detKey]*pilotPassProfile    // key: (gateId, slotIdx) learned pass width & area profile
+	detectors       map[detKey]*dsp.ChannelDetector // key: (gateId, slotIdx)
+	earlyPassStates map[detKey]*earlyPassObs        // key: (gateId, slotIdx) instant OSD gate-pass state
+	passProfiles    map[detKey]*pilotPassProfile    // key: (gateId, slotIdx) learned pass width & area profile
 	progress       map[int]*pilotProgress          // key: 1-based slotIdx
 	lastAcceptedUs map[string]uint64               // key: "gateId:slotIdx" -> last accepted crossing
 	laps           []domain.LapRecord
@@ -818,6 +819,7 @@ func ComputeActivePilotChannels(pilots []domain.PilotSlot) ([domain.MaxPilotSlot
 
 func (e *Engine) resetSessionLocked() {
 	e.progress = make(map[int]*pilotProgress)
+	e.earlyPassStates = make(map[detKey]*earlyPassObs)
 	e.passProfiles = make(map[detKey]*pilotPassProfile)
 	e.lastAcceptedUs = make(map[string]uint64)
 	e.laps = make([]domain.LapRecord, 0, 256)
@@ -836,6 +838,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 
 	var accepted []domain.GateCrossingEvent
 	var passthrough []domain.GateCrossingEvent
+	var earlyPasses []earlyGatePassEvent
 	var filtered []domain.FilteredDetection
 	var completedLaps []domain.LapRecord
 	var summariesSnapshot []domain.PilotTrackSummary
@@ -935,7 +938,14 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 		}
 
 		if pilot.Enabled && pilot.Channel > 0 {
-			e.recordHeatGateRssiSampleLocked(gate.GateID, gate.Role == domain.GateRoleStartFinish, pilot.SlotIndex, frame.TimestampUs, frame.RSSI[i], enter, exit)
+			isSF := gate.Role == domain.GateRoleStartFinish
+			e.recordHeatGateRssiSampleLocked(gate.GateID, isSF, pilot.SlotIndex, frame.TimestampUs, frame.RSSI[i], enter, exit)
+			if e.evaluateEarlyGatePassLocked(pilot, *gate, frame.RSSI[i], frame.TimestampUs, enter, exit, useAIDetector, candidate != nil) {
+				earlyPasses = append(earlyPasses, earlyGatePassEvent{
+					slotIndex:     pilot.SlotIndex,
+					isStartFinish: isSF,
+				})
+			}
 		}
 
 		if candidate == nil || !pilot.Enabled || pilot.Channel == 0 {
@@ -1009,6 +1019,26 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			e.crossings = e.crossings[len(e.crossings)-maxStoredCrossings:]
 		}
 		accepted = append(accepted, ev)
+		if ev.StartedLap && !useAIDetector && !domain.IsNode255ScaleMode(hwMode) {
+			if e.isLiveRaceHeatActiveLocked() {
+				h := e.findLiveRunningHeatLocked()
+				if h == nil || h.StartMode != domain.StartModeStaggered {
+					goto skipFallbackEarlyPass
+				}
+			}
+			if st := e.earlyPassStates[dkey]; st == nil || (!st.flashFired && !st.hadFlashOnLastExit) {
+				if st != nil {
+					st.flashFired = true
+					st.hadFlashOnLastExit = true
+					st.lastFlashTsUs = ev.TimestampUs
+				}
+				earlyPasses = append(earlyPasses, earlyGatePassEvent{
+					slotIndex:     pilot.SlotIndex,
+					isStartFinish: ev.IsStartFinish,
+				})
+			}
+		skipFallbackEarlyPass:
+		}
 
 		if out.note != nil {
 			filtered = append(filtered, e.storeFilteredLocked(*out.note))
@@ -1094,6 +1124,11 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			s.OnConfigUpdated(pilotsCopy, gatesCopy)
 		}
 		s.OnTelemetryFrame(frame)
+		if gps, ok := s.(GatePassStartSubscriber); ok {
+			for _, ep := range earlyPasses {
+				gps.OnGatePassStarted(ep.slotIndex, ep.isStartFinish)
+			}
+		}
 		for _, f := range filtered {
 			s.OnDetectionFiltered(f)
 		}

@@ -188,7 +188,11 @@ func NewServer(cfg Config) *Server {
 		api.SetReleaseTag(cfg.Version)
 	}
 	if cfg.MultiGPBaseURL == "" {
-		cfg.MultiGPBaseURL = DefaultMultiGPBaseURL
+		if envURL := strings.TrimSpace(os.Getenv("SLAPRF_MULTIGP_BASE_URL")); envURL != "" {
+			cfg.MultiGPBaseURL = envURL
+		} else {
+			cfg.MultiGPBaseURL = DefaultMultiGPBaseURL
+		}
 	}
 	cfg.MultiGPBaseURL = strings.TrimRight(cfg.MultiGPBaseURL, "/")
 	hc := cfg.HTTPClient
@@ -515,11 +519,39 @@ func NewServer(cfg Config) *Server {
 	realHubRx.SetOutboundSender(func(pkt []byte) {
 		s.activeSlapRFManager().SendNetChannelsFrame(pkt)
 	})
+	type elrsOutboundJob struct {
+		mgr *slaprf.Manager
+		cmd string
+	}
+	elrsOutboundCh := make(chan elrsOutboundJob, 64)
+	go func() {
+		for job := range elrsOutboundCh {
+			if job.mgr == nil {
+				continue
+			}
+			// Never inject an intermediate CLEAR (`01`) after `[ <drone> ]` (`07`): let the Hub
+			// keep `[ <drone> ]` visible continuously until a finalized lap time (`20`, 6.5 s native
+			// Hub hold) overwrites all 28 centered columns in-place (`WRITE + DRAW`)!
+			job.mgr.SendToHub(job.cmd)
+		}
+	}()
 	realEngine.SetELRSHubSender(func(cmd string) bool {
 		if sim.IsRunning() || !domain.IsSlapRFMode(realEngine.TimingHardwareMode()) {
 			return false
 		}
-		return s.activeSlapRFManager().SendToHub(cmd)
+		mgr := s.activeSlapRFManager()
+		if mgr == nil {
+			return false
+		}
+		if connected, _, _, _ := mgr.HubELRSStatus(); !connected {
+			return false
+		}
+		select {
+		case elrsOutboundCh <- elrsOutboundJob{mgr: mgr, cmd: cmd}:
+			return true
+		default:
+			return mgr.SendToHub(cmd)
+		}
 	})
 	refSlapRFManagerForMode := func(m domain.TimingHardwareMode) *slaprf.Manager {
 		switch domain.NormalizeTimingHardwareMode(m) {

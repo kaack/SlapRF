@@ -1,4 +1,4 @@
-//go:build !windows && !linux && !android && !ios && !js
+//go:build !windows && !linux && !android && !ios && !js && !(darwin && cgo)
 
 package serialport
 

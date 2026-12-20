@@ -1023,8 +1023,8 @@ export class TimingRulesEditor extends Component {
       ? `Reset to All timers (${baseSensPct}%)`
       : `Restore default (${DEFAULT_RF_SENSITIVITY_PCT}%)`;
     const sensHelp = gate
-      ? `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateLabel(this.store, gate.gateId))} (inherits ${baseSensPct}%; 2.4 GHz unaffected).`
-      : "Adjusts 5.8 GHz VTX gain (±20 dB). Lower indoors to prevent clipping; 2.4 GHz link unaffected.";
+      ? `Adjusts 5.8 GHz VTX gain (±20 dB) at ${esc(gateLabel(this.store, gate.gateId))} (inherits ${baseSensPct}%). Lower indoors for reflections, raise outdoors; 2.4 GHz unaffected.`
+      : "Adjusts 5.8 GHz VTX gain (±20 dB). Turn down for indoor reflections (Indoor Whoop) or up outdoors (Open Field); 2.4 GHz link unaffected.";
     const sensRow = hasSens
       ? `
         <div class="rule-row is-sensitivity-row ${sensOverridden ? "is-overridden" : ""}" data-tune-card="rfSensitivityPct">
@@ -1046,6 +1046,10 @@ export class TimingRulesEditor extends Component {
                 data-tune-sensitivity
                 aria-label="5.8 GHz RF sensitivity percentage"
               />
+              <div class="scope-tune-sens-ends" aria-hidden="true">
+                <span>Indoor Whoop</span>
+                <span>Open Field</span>
+              </div>
             </div>
             ${
               sensOverridden && !readOnly
@@ -1208,7 +1212,7 @@ export class TimingRulesEditor extends Component {
                 : ""
             }
           </div>
-          <div class="scope-tune-card-help">Adjusts 5.8 GHz VTX receive gain (±20 dB; 2.4 GHz link unaffected).</div>
+          <div class="scope-tune-card-help">Adjusts 5.8 GHz VTX receive gain (±20 dB). Turn down for indoor reflections (Indoor Whoop) or up outdoors (Open Field); 2.4 GHz link unaffected.</div>
         </div>
         <div class="scope-tune-card-controls is-sens-controls">
           <div class="scope-tune-sens-stack">
@@ -1225,6 +1229,10 @@ export class TimingRulesEditor extends Component {
               aria-label="RF sensitivity percentage"
               ${disAttr}
             />
+            <div class="scope-tune-sens-ends" aria-hidden="true">
+              <span>Indoor Whoop</span>
+              <span>Open Field</span>
+            </div>
           </div>
           ${
             sensOverridden && !readOnly

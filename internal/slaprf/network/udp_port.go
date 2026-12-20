@@ -24,8 +24,9 @@ const (
 	// client OS Wi-Fi drivers (802.11 PSM) in Continuous Active Mode (PM=0) without 102–205 ms DTIM naps.
 	udpKeepaliveInterval = 40 * time.Millisecond
 	udpSilenceTimeout    = 4500 * time.Millisecond
-	udpCmdRetryInterval  = 75 * time.Millisecond
-	udpCmdMaxAttempts    = 6
+	udpCmdRetryInterval  = 35 * time.Millisecond
+	// 24 attempts (~840 ms) at 35 ms retry cadence so control/OSD commands retry on the very next 20 ms superframe.
+	udpCmdMaxAttempts = 24
 )
 
 var (
@@ -75,6 +76,7 @@ type udpSerialPort struct {
 	winMinOffUs   int64
 
 	// Reliable CMD sequence & fragment reassembly
+	writeMu       sync.Mutex
 	nextSeq       uint32
 	scanLive      atomic.Bool
 	cmdMu         sync.Mutex
@@ -215,21 +217,34 @@ func (p *udpSerialPort) keepaliveLoop() {
 		case <-p.closedCh:
 			return
 		case <-ticker.C:
+			p.mu.Lock()
+			dead := p.fatalErr != nil
+			p.mu.Unlock()
+			if dead {
+				return
+			}
 			tick++
 			_ = p.conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
 			// Every 25 keepalive ticks (1.0 s), poll STATUS? via the reliable fragmented SRWC CMD channel
 			// (3.5 KB capacity, multi-fragment reassembled) so >1.5 KB multi-Spoke status lines never truncate.
+			// Use TryLock on writeMu so an active Write("ELRSOSD ...") round-trip never has its single
+			// Hub SRWC reply slot clobbered mid-flight by a background STATUS? poll.
 			if tick%25 == 0 && !p.scanLive.Load() {
-				p.cmdMu.Lock()
-				busy := len(p.cmdWaiters) > 0
-				p.cmdMu.Unlock()
-				if !busy {
-					seq := atomic.AddUint32(&p.nextSeq, 1)
-					if seq == 0 {
-						seq = atomic.AddUint32(&p.nextSeq, 1)
+				if p.writeMu.TryLock() {
+					p.cmdMu.Lock()
+					busy := len(p.cmdWaiters) > 0
+					p.cmdMu.Unlock()
+					if !busy {
+						seq := atomic.AddUint32(&p.nextSeq, 1)
+						if seq == 0 {
+							seq = atomic.AddUint32(&p.nextSeq, 1)
+						}
+						_ = p.conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
+						_, _ = p.conn.Write([]byte(fmt.Sprintf("CMD %d\nSTATUS?\n", seq)))
+						p.writeMu.Unlock()
+						continue
 					}
-					_, _ = p.conn.Write([]byte(fmt.Sprintf("CMD %d\nSTATUS?\n", seq)))
-					continue
+					p.writeMu.Unlock()
 				}
 			}
 			_, _ = p.conn.Write(msg)
@@ -677,6 +692,9 @@ func (p *udpSerialPort) Write(b []byte) (int, error) {
 	} else if strings.Contains(upper, "SCAN STOP") {
 		p.scanLive.Store(false)
 	}
+
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 
 	seq := atomic.AddUint32(&p.nextSeq, 1)
 	if seq == 0 {

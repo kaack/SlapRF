@@ -1449,6 +1449,8 @@ export interface MultiGPRaceSummary {
   id: string;
   name: string;
   startDate?: string;
+  status?: string;
+  raceClassString?: string;
   chapterId?: string;
   chapterName?: string;
   scoringFormat: number;

@@ -645,5 +645,152 @@ func TestShallowPassWithMidPassMultipathNotchLocksToLineOfSightApex(t *testing.T
 	}
 }
 
+func TestLowSensitivityIndoorWhoopSlowPassConfirmsCleanly(t *testing.T) {
+	// Regression for live 0% RF sensitivity Indoor Whoop flight (enter = -83.1 dBm, exit = -86.0 dBm,
+	// attenuated noise floor = -88.8 dBm):
+	// Between laps RSSI drops to -88.8 dBm (below the old hardcoded -86.5 dBm cold threshold), and a
+	// slower 2.0 s cornering pass peaks at -73.8 dBm (+9.3 dB above enter) with a secondary -77 dBm
+	// departure shoulder before dropping below -86.0 dBm exit at +2.0 s. Neither Pass #1 nor Pass #2
+	// may be swallowed by the 1.1 s stationary bench VTX power-on filter.
+	det := NewChannelDetector(1, 4)
+	const frameUs = 10_000
+	ts := uint64(10_000_000)
+
+	runSlowWhoopPass := func() []*CrossingCandidate {
+		var out []*CrossingCandidate
+		// 3.0 s far-side track baseline at -88.8 dBm
+		for i := 0; i < 300; i++ {
+			if c := det.ProcessSample(-88.8, ts, -83.1, -86.0, 1_500_000); c != nil {
+				out = append(out, c)
+			}
+			ts += frameUs
+		}
+		// 2.4 s smooth asymmetric pass: rises -88.8 -> -73.8 dBm over 450 ms, holds a -77 dBm
+		// departure shoulder around +850 ms, and crosses -86.0 dBm exit around +2.01 s.
+		for i := 0; i < 240; i++ {
+			tSec := float64(i) * 0.01
+			mainLobe := 15.0 * math.Exp(-0.5*((tSec-0.45)/0.28)*((tSec-0.45)/0.28))
+			shoulder := 11.8 * math.Exp(-0.5*((tSec-1.05)/0.45)*((tSec-1.05)/0.45))
+			gain := mainLobe
+			if shoulder > gain {
+				gain = shoulder
+			}
+			rssi := float32(-88.8 + gain)
+			if c := det.ProcessSample(rssi, ts, -83.1, -86.0, 1_500_000); c != nil {
+				out = append(out, c)
+			}
+			ts += frameUs
+		}
+		for i := 0; i < 100; i++ {
+			if c := det.ProcessSample(-88.8, ts, -83.1, -86.0, 1_500_000); c != nil {
+				out = append(out, c)
+			}
+			ts += frameUs
+		}
+		return out
+	}
+
+	p1 := runSlowWhoopPass()
+	if len(p1) != 1 {
+		t.Fatalf("Pass #1 (from cold -88.8 dBm floor): expected 1 crossing, got %d", len(p1))
+	}
+	p2 := runSlowWhoopPass()
+	if len(p2) != 1 {
+		t.Fatalf("Pass #2 (after -88.8 dBm far-side valley): expected 1 crossing, got %d", len(p2))
+	}
+}
+
+func TestLowSensitivityShallowPassConfirmsPromptlyDespiteReflectionShelfAndPriorGain(t *testing.T) {
+	// Reproduces live CROSS 1051 (session-72868-1, 0% RF sensitivity, enter = -83.8 dBm, exit = -86.9 dBm):
+	// 1. Detector previously confirmed a -52 dBm pass at higher RF gain (setting typicalPeakRSSI ~ -52 dBm).
+	// 2. User drops RF sensitivity to 0% (enter = -83.8 dBm, exit = -86.9 dBm, floor = -88.6 dBm).
+	// 3. A shallow cornering pass peaks at -81.5 dBm (+2.3 dB above enter) and then lingers for 1.8 s on
+	//    a -84.1 dBm room-reflection shelf (between enter and exit) before finally decaying below -86.9 dBm.
+	// Must confirm within <= 380 ms of the true gate apex (not 2.17 s later!) with 0 duplicate crossings.
+	det := NewChannelDetector(1, 4)
+	const frameUs = 10_000
+	ts := uint64(1_000_000)
+
+	// 1. Prior high-gain pass (-60 enter / -70 exit, peak -51 dBm)
+	for i := 0; i < 60; i++ {
+		det.ProcessSample(-75.0, ts, -60.0, -70.0, 1_500_000)
+		ts += frameUs
+	}
+	for i := 0; i < 30; i++ {
+		tSec := float64(i) * 0.01
+		rssi := float32(-75.0 + 24.0*math.Exp(-0.5*((tSec-0.15)/0.06)*((tSec-0.15)/0.06)))
+		det.ProcessSample(rssi, ts, -60.0, -70.0, 1_500_000)
+		ts += frameUs
+	}
+	for i := 0; i < 60; i++ {
+		det.ProcessSample(-75.0, ts, -60.0, -70.0, 1_500_000)
+		ts += frameUs
+	}
+
+	// 2. Switch to 0% "Indoor Whoop" sensitivity (enter = -83.8, exit = -86.9); warm carrier via Pass #1
+	ts += 3_000_000
+	for i := 0; i < 100; i++ {
+		det.ProcessSample(-88.6, ts, -83.8, -86.9, 1_500_000)
+		ts += frameUs
+	}
+	for i := 0; i < 80; i++ {
+		tSec := float64(i) * 0.01
+		rssi := float32(-88.6 + 10.5*math.Exp(-0.5*((tSec-0.35)/0.14)*((tSec-0.35)/0.14)))
+		det.ProcessSample(rssi, ts, -83.8, -86.9, 1_500_000)
+		ts += frameUs
+	}
+	for i := 0; i < 200; i++ {
+		det.ProcessSample(-88.6, ts, -83.8, -86.9, 1_500_000)
+		ts += frameUs
+	}
+
+	// 3. Shallow pass peaking at -81.5 dBm (+2.3 dB above enter), followed by a 1.8 s -84.1 dBm reflection shelf
+	apexUs := ts + 350_000
+	var confirmedAtUs uint64
+	var got []*CrossingCandidate
+	for i := 0; i < 60; i++ {
+		tSec := float64(i) * 0.01
+		rssi := float32(-88.6 + 7.1*math.Exp(-0.5*((tSec-0.35)/0.13)*((tSec-0.35)/0.13)))
+		if tSec > 0.45 && rssi < -84.1 {
+			rssi = -84.1
+		}
+		if c := det.ProcessSample(rssi, ts, -83.8, -86.9, 1_500_000); c != nil {
+			if confirmedAtUs == 0 {
+				confirmedAtUs = ts
+			}
+			got = append(got, c)
+		}
+		ts += frameUs
+	}
+	for i := 0; i < 180; i++ {
+		if c := det.ProcessSample(-84.1, ts, -83.8, -86.9, 1_500_000); c != nil {
+			if confirmedAtUs == 0 {
+				confirmedAtUs = ts
+			}
+			got = append(got, c)
+		}
+		ts += frameUs
+	}
+	for i := 0; i < 60; i++ {
+		if c := det.ProcessSample(-88.6, ts, -83.8, -86.9, 1_500_000); c != nil {
+			if confirmedAtUs == 0 {
+				confirmedAtUs = ts
+			}
+			got = append(got, c)
+		}
+		ts += frameUs
+	}
+
+	if len(got) != 1 {
+		t.Fatalf("expected 1 crossing across shallow pass + 1.8s reflection shelf, got %d", len(got))
+	}
+	lagMs := float64(int64(confirmedAtUs)-int64(apexUs)) / 1000.0
+	if lagMs > 380.0 {
+		t.Fatalf("expected shallow pass confirmation <= 380 ms post-apex (without waiting 1.8s for -86.9 exit), got %.1f ms", lagMs)
+	}
+}
+
+
+
 
 

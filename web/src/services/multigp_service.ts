@@ -10,10 +10,13 @@
  */
 
 import {
+  MultiGPHeatEntry,
   MultiGPRaceEntry,
   MultiGPRaceSchedule,
   MultiGPRaceSummary,
   MultiGPRaceViewData,
+  MultiGPScheduleHeat,
+  MultiGPScheduleRound,
   MultiGPSyncPlan,
   PilotCSVImportSummary,
 } from "../types/models";
@@ -51,8 +54,52 @@ const DEFAULT_REAL_PREFS: MultiGPStoredPrefs = {
   autoPushOnConfirm: false,
 };
 
-export function formatMultiGPScoring(fmt: number): string {
-  switch (fmt) {
+function toMGPInt(val: unknown, fallback = 0): number {
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? Math.round(val) : fallback;
+  }
+  if (typeof val === "boolean") {
+    return val ? 1 : 0;
+  }
+  if (typeof val === "string") {
+    const clean = val.trim();
+    if (!clean || clean.toLowerCase() === "null" || clean.toLowerCase() === "none") {
+      return fallback;
+    }
+    if (clean.toLowerCase() === "true") return 1;
+    if (clean.toLowerCase() === "false") return 0;
+    const parsed = Number(clean);
+    return Number.isFinite(parsed) ? Math.round(parsed) : fallback;
+  }
+  return fallback;
+}
+
+function toMGPFloat(val: unknown, fallback = 0): number {
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? val : fallback;
+  }
+  if (typeof val === "string") {
+    const clean = val.trim();
+    if (!clean || clean.toLowerCase() === "null" || clean.toLowerCase() === "none") {
+      return fallback;
+    }
+    const parsed = Number(clean);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function toMGPString(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  return String(val).trim();
+}
+
+export function formatMultiGPScoring(fmt: number | string | null | undefined): string {
+  if (fmt === null || fmt === undefined || fmt === "") {
+    return "—";
+  }
+  const num = toMGPInt(fmt, -1);
+  switch (num) {
     case 0:
       return "Aggregate Laps";
     case 1:
@@ -62,8 +109,163 @@ export function formatMultiGPScoring(fmt: number): string {
     case 6:
       return "Fastest 2 Consecutive";
     default:
-      return `Format #${fmt}`;
+      return num >= 0 ? `Format #${num}` : "—";
   }
+}
+
+export function normalizeMultiGPRaceSummary(raw: Record<string, unknown>): MultiGPRaceSummary {
+  const pilotCount =
+    toMGPInt(raw.pilotCount, -1) >= 0
+      ? toMGPInt(raw.pilotCount, 0)
+      : toMGPInt(
+          raw.entryCount ?? raw.raceEntryCount ?? raw.participantCount ?? 0,
+          0
+        );
+  const cycleCount = toMGPInt(raw.cycleCount ?? raw.roundCount ?? 0, 0);
+  return {
+    id: toMGPString(raw.id),
+    name: toMGPString(raw.name) || `Race #${toMGPString(raw.id)}`,
+    startDate: toMGPString(raw.startDate) || undefined,
+    status: toMGPString(raw.status) || undefined,
+    raceClassString: toMGPString(raw.raceClassString) || undefined,
+    chapterId: toMGPString(raw.chapterId) || undefined,
+    chapterName: toMGPString(raw.chapterName) || undefined,
+    scoringFormat: toMGPInt(raw.scoringFormat, 0),
+    disableSlotAutoPopulation: toMGPInt(raw.disableSlotAutoPopulation, 0),
+    pilotCount,
+    cycleCount,
+  };
+}
+
+export function normalizeMultiGPRaceEntry(raw: Record<string, unknown>): MultiGPRaceEntry {
+  const userName = toMGPString(raw.userName) || toMGPString(raw.pilotUserName);
+  const displayName = toMGPString(raw.displayName) || toMGPString(raw.pilotName);
+  const freq = toMGPInt(raw.frequency, 0);
+  const band = toMGPString(raw.band);
+  const ch = toMGPString(raw.channel);
+  return {
+    pilotId: toMGPInt(raw.pilotId ?? raw.id, 0),
+    userName: userName || displayName,
+    firstName: toMGPString(raw.firstName) || undefined,
+    lastName: toMGPString(raw.lastName) || undefined,
+    displayName: displayName || undefined,
+    phonetic: toMGPString(raw.phonetic) || undefined,
+    band: band && band.toLowerCase() !== "none" ? band : undefined,
+    channel: ch && ch.toLowerCase() !== "none" ? ch : undefined,
+    frequency: freq > 0 ? freq : undefined,
+  };
+}
+
+function normalizeMultiGPHeatEntry(raw: Record<string, unknown>, idx: number): MultiGPHeatEntry {
+  const band = toMGPString(raw.band);
+  const ch = toMGPString(raw.channel);
+  const freq = toMGPInt(raw.frequency, 0);
+  const fastest1 = toMGPFloat(raw.fastestLapTime ?? raw.fastestLap, 0);
+  const fastest2 = toMGPFloat(raw.fastest2ConsecutiveLapsTime ?? raw.fastest2Laps, 0);
+  const fastest3 = toMGPFloat(raw.fastest3ConsecutiveLapsTime ?? raw.fastest3Laps, 0);
+  return {
+    slot: toMGPInt(raw.slot ?? raw.groupSlot, idx + 1) || idx + 1,
+    pilotId: toMGPInt(raw.pilotId, 0),
+    userName: toMGPString(raw.userName) || undefined,
+    band: band && band.toLowerCase() !== "none" ? band : undefined,
+    channel: ch && ch.toLowerCase() !== "none" ? ch : undefined,
+    frequency: freq > 0 ? freq : undefined,
+    score: toMGPFloat(raw.score, 0),
+    totalLaps: toMGPInt(raw.totalLaps, 0),
+    totalTime: toMGPFloat(raw.totalTime, 0),
+    fastestLapTime: fastest1 > 0 ? fastest1 : undefined,
+    fastest2ConsecutiveLapsTime: fastest2 > 0 ? fastest2 : undefined,
+    fastest3ConsecutiveLapsTime: fastest3 > 0 ? fastest3 : undefined,
+    syncedAt: toMGPString(raw.syncedAt) || undefined,
+  };
+}
+
+function isDummyEmptyRound0(rnd: MultiGPScheduleRound): boolean {
+  const isR0Name = rnd.name.trim().toLowerCase() === "round 0";
+  const isR0Heat =
+    rnd.roundNumber === 0 &&
+    rnd.heats.length === 1 &&
+    rnd.heats[0].name.trim().toLowerCase() === "race 0";
+  if (!isR0Name && !isR0Heat) return false;
+  return !rnd.heats.some((ht) =>
+    ht.entries.some((ent) => ent.pilotId > 0 || Boolean(ent.userName && ent.userName.trim()))
+  );
+}
+
+export function normalizeMultiGPScheduleRounds(
+  rawRounds: unknown,
+  stripDummyRound0 = false
+): MultiGPScheduleRound[] {
+  if (!Array.isArray(rawRounds)) return [];
+  const parsed: MultiGPScheduleRound[] = rawRounds.map((item, rIdx) => {
+    const rObj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const rawHeats = Array.isArray(rObj.heats) ? rObj.heats : [];
+    const heats: MultiGPScheduleHeat[] = rawHeats.map((hItem, hIdx) => {
+      const hObj = (hItem && typeof hItem === "object" ? hItem : {}) as Record<string, unknown>;
+      const rawEntries = Array.isArray(hObj.entries) ? hObj.entries : [];
+      return {
+        heatNumber: toMGPInt(hObj.heatNumber, hIdx + 1) || hIdx + 1,
+        name: toMGPString(hObj.name) || `Heat ${hIdx + 1}`,
+        entries: rawEntries.map((eItem, eIdx) =>
+          normalizeMultiGPHeatEntry(
+            (eItem && typeof eItem === "object" ? eItem : {}) as Record<string, unknown>,
+            eIdx
+          )
+        ),
+      };
+    });
+    const rName = toMGPString(rObj.name) || `Round ${rIdx + 1}`;
+    const explicitNum = toMGPInt(rObj.roundNumber ?? rObj.currentRound, -1);
+    const roundNumber =
+      explicitNum >= 0
+        ? explicitNum === 0 && rName.toLowerCase() !== "round 0"
+          ? rIdx + 1
+          : explicitNum
+        : rIdx + 1;
+    return {
+      roundNumber,
+      name: rName,
+      isZippyQ: Boolean(rObj.isZippyQ) || rName.toLowerCase().includes("zippyq"),
+      heats,
+    };
+  });
+  return stripDummyRound0 ? parsed.filter((r) => !isDummyEmptyRound0(r)) : parsed;
+}
+
+export function normalizeMultiGPRaceView(raw: Record<string, unknown>): MultiGPRaceViewData {
+  const rawEntries = Array.isArray(raw.entries) ? raw.entries : [];
+  const entries = rawEntries.map((ent) =>
+    normalizeMultiGPRaceEntry((ent && typeof ent === "object" ? ent : {}) as Record<string, unknown>)
+  );
+  const rawSched = raw.schedule;
+  let rawRounds: unknown = [];
+  if (Array.isArray(rawSched)) {
+    rawRounds = rawSched;
+  } else if (rawSched && typeof rawSched === "object") {
+    rawRounds = (rawSched as Record<string, unknown>).rounds;
+  } else if (Array.isArray(raw.rounds)) {
+    rawRounds = raw.rounds;
+  }
+  // Preserve raw Round 0 VTX profile slots so Go's ImportMultiGPRace can adopt the race's seat VTX channels
+  // while stripping dummy 0-pilot Round 0 heats during import.
+  const cleanRounds = normalizeMultiGPScheduleRounds(rawRounds, false);
+  return {
+    id: toMGPInt(raw.id, 0),
+    name: toMGPString(raw.name) || `Race #${toMGPString(raw.id)}`,
+    startDate: toMGPString(raw.startDate) || undefined,
+    chapterId: toMGPInt(raw.chapterId, 0),
+    chapterName: toMGPString(raw.chapterName),
+    raceType: toMGPInt(raw.raceType, 0),
+    scoringFormat: toMGPInt(raw.scoringFormat, 0),
+    scoringDisabled: toMGPInt(raw.scoringDisabled, 0),
+    disableSlotAutoPopulation: toMGPInt(raw.disableSlotAutoPopulation, 0),
+    autoQueueZippyQ: Boolean(raw.autoQueueZippyQ),
+    cycleCount: toMGPInt(raw.cycleCount, cleanRounds.length),
+    maxLaps: toMGPInt(raw.maxLaps, 0),
+    raceTimeSec: toMGPInt(raw.raceTimeSec ?? raw.targetTime, 0),
+    entries,
+    schedule: { rounds: cleanRounds },
+  };
 }
 
 type Listener = () => void;
@@ -220,11 +422,12 @@ export class MultiGPService {
     store: AppStore,
     api: ApiClient,
     subPath: string,
-    body: unknown
+    body: unknown,
+    method: "POST" | "PUT" = "POST"
   ): Promise<T> {
     if (store.simulatorRunning) {
       try {
-        return await api.simMultiGPWebService<T>(subPath, body);
+        return await api.simMultiGPWebService<T>(subPath, body, method);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         const braceIdx = msg.indexOf("{");
@@ -246,7 +449,7 @@ export class MultiGPService {
       throw new Error("Connect to a SlapRF Server to sync with live MultiGP chapters (or enable Simulation active).");
     }
     const resp = await fetch(resolveBackendUrl(`/v1/race/multigp/proxy/${subPath}`), {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
@@ -255,7 +458,16 @@ export class MultiGPService {
     });
     if (!resp.ok) {
       const txt = await resp.text().catch(() => "");
-      throw new Error(`MultiGP HTTP ${resp.status}${txt ? `: ${txt.slice(0, 140)}` : ""}`);
+      let detail = txt.slice(0, 140);
+      try {
+        const parsed = JSON.parse(txt) as { statusDescription?: string };
+        if (parsed && typeof parsed.statusDescription === "string" && parsed.statusDescription.trim()) {
+          detail = parsed.statusDescription.trim();
+        }
+      } catch {
+        // Use raw text snippet
+      }
+      throw new Error(`MultiGP HTTP ${resp.status}${detail ? `: ${detail}` : ""}`);
     }
     return (await resp.json()) as T;
   }
@@ -295,7 +507,7 @@ export class MultiGPService {
       throw new Error(res.statusDescription || "Invalid MultiGP Chapter API Key.");
     }
 
-    const chapterId = Number(res.chapterId ?? 0) || 0;
+    const chapterId = toMGPInt(res.chapterId, 0);
     const chapterName = (res.chapterName || "MultiGP Chapter").trim();
     if (isSim) {
       this.simPrefs = {
@@ -325,15 +537,57 @@ export class MultiGPService {
     if (!key) {
       throw new Error("Configure your MultiGP Chapter API Key in Settings first.");
     }
-    const res = await this.postWebService<{
-      status: boolean;
-      statusDescription?: string;
-      data?: MultiGPRaceSummary[];
-    }>(store, api, "race/listForChapter", { apiKey: key });
-    if (!res.status) {
-      throw new Error(res.statusDescription || "Failed to list chapter races from MultiGP.");
+    let prefs = this.getPrefs(store);
+    if (!prefs.chapterId || prefs.chapterId <= 0) {
+      const verified = await this.verifyChapterKey(store, api, key);
+      prefs = { ...prefs, chapterId: verified.chapterId, chapterName: verified.chapterName };
     }
-    return Array.isArray(res.data) ? res.data : [];
+    const chapterId = prefs.chapterId;
+
+    // Prefer `race/list` filtered by `data.chapterId` (returns full metadata + both Open and Closed races);
+    // fall back to `race/listForChapter?chapterId=...` if needed.
+    let rawList: unknown[] | null = null;
+    let lastError = "";
+    try {
+      const listRes = await this.postWebService<{
+        status: boolean;
+        statusDescription?: string;
+        data?: unknown[];
+      }>(store, api, "race/list?currentPage=0&pageSize=50", {
+        apiKey: key,
+        data: chapterId > 0 ? { chapterId } : {},
+      });
+      if (listRes.status && Array.isArray(listRes.data)) {
+        rawList = listRes.data;
+      } else if (listRes.statusDescription) {
+        lastError = listRes.statusDescription;
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+
+    if (rawList === null) {
+      const subPath =
+        chapterId > 0
+          ? `race/listForChapter?chapterId=${encodeURIComponent(String(chapterId))}`
+          : "race/listForChapter";
+      const fallbackRes = await this.postWebService<{
+        status: boolean;
+        statusDescription?: string;
+        data?: unknown[];
+      }>(store, api, subPath, { apiKey: key });
+      if (!fallbackRes.status) {
+        throw new Error(
+          fallbackRes.statusDescription || lastError || "Failed to list chapter races from MultiGP."
+        );
+      }
+      rawList = Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
+    }
+
+    return rawList
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+      .map((item) => normalizeMultiGPRaceSummary(item))
+      .filter((item) => Boolean(item.id));
   }
 
   public async importChapterPilots(
@@ -350,7 +604,7 @@ export class MultiGPService {
     const seenIds = new Set<number>();
     const seenNames = new Set<string>();
     const pushEntry = (ent: MultiGPRaceEntry) => {
-      const pid = Number(ent.pilotId ?? 0) || 0;
+      const pid = toMGPInt(ent.pilotId, 0);
       const uname = (ent.userName || ent.displayName || "").trim();
       if (!pid && !uname) return;
       if (pid > 0 && seenIds.has(pid)) return;
@@ -361,24 +615,32 @@ export class MultiGPService {
       entries.push({ ...ent, pilotId: pid, userName: uname });
     };
 
-    try {
-      const res = await this.postWebService<{
-        status: boolean;
-        statusDescription?: string;
-        chapterName?: string;
-        data?: MultiGPRaceEntry[];
-      }>(store, api, "pilot/listForChapter", { apiKey: key });
-      if (res.status && Array.isArray(res.data)) {
-        if (res.chapterName) chapterName = res.chapterName;
-        for (const ent of res.data) pushEntry(ent);
+    if (store.simulatorRunning) {
+      try {
+        const res = await this.postWebService<{
+          status: boolean;
+          statusDescription?: string;
+          chapterName?: string;
+          data?: unknown[];
+        }>(store, api, "pilot/listForChapter", { apiKey: key });
+        if (res.status && Array.isArray(res.data)) {
+          if (res.chapterName) chapterName = res.chapterName;
+          for (const rawEnt of res.data) {
+            if (rawEnt && typeof rawEnt === "object") {
+              pushEntry(normalizeMultiGPRaceEntry(rawEnt as Record<string, unknown>));
+            }
+          }
+        }
+      } catch {
+        // Fallback to gathering chapter pilots across chapter races below
       }
-    } catch {
-      // Fallback to gathering chapter pilots across chapter races below if live endpoint is unavailable
     }
 
     if (entries.length === 0) {
       const races = await this.listRaces(store, api);
-      for (const r of races.slice(0, 8)) {
+      const populated = races.filter((r) => r.pilotCount > 0);
+      const candidates = (populated.length > 0 ? populated : races).slice(0, 8);
+      for (const r of candidates) {
         try {
           const v = await this.viewRace(store, api, r.id);
           if (v.chapterName) chapterName = v.chapterName;
@@ -405,12 +667,12 @@ export class MultiGPService {
     const res = await this.postWebService<{
       status: boolean;
       statusDescription?: string;
-      data?: MultiGPRaceViewData;
+      data?: Record<string, unknown>;
     }>(store, api, `race/view?id=${encodeURIComponent(String(mgpRaceId))}`, { apiKey: key });
-    if (!res.status || !res.data) {
+    if (!res.status || !res.data || typeof res.data !== "object") {
       throw new Error(res.statusDescription || `Failed to load MultiGP race #${mgpRaceId}.`);
     }
-    return res.data;
+    return normalizeMultiGPRaceView(res.data);
   }
 
   public async pullZippyQRounds(
@@ -419,34 +681,152 @@ export class MultiGPService {
     slaprfRaceId: string,
     mgpRaceId: number,
     fromCycle = 1,
-    fromHeat = 1
+    _fromHeat = 1
   ): Promise<{ addedHeats: number; cycleCount: number }> {
     const key = this.resolveKey(store);
     if (!key) {
       throw new Error("Configure your MultiGP Chapter API Key in Settings first.");
     }
-    const res = await this.postWebService<{
-      status: boolean;
-      statusDescription?: string;
-      cycleCount?: number;
-      data?: MultiGPRaceSchedule;
-    }>(
-      store,
-      api,
-      `race/getAdditionalRounds?id=${mgpRaceId}&cycle=${Math.max(1, fromCycle)}&heat=${Math.max(
-        1,
-        fromHeat
-      )}`,
-      { apiKey: key }
-    );
-    if (!res.status) {
-      throw new Error(res.statusDescription || "Failed to pull ZippyQ rounds from MultiGP.");
+
+    // Note from MultiGP's official ZippyQ Manual:
+    // Calling `race/getAdditionalRounds?id=<id>&startFromRound=<y>` marks round `<y>` as the
+    // "Currently Running" round in RaceSync for pilots at the field!
+    // - On live MultiGP (`!store.simulatorRunning`), pull ONE round at a time (either hydrating an
+    //   empty Round 1 placeholder, or pulling `maxLocalRound + 1` and falling back to refreshing
+    //   an unstarted `maxLocalRound` if no newer round exists yet) so RaceSync never jumps ahead.
+    // - In Simulation mode, step through any newly queued simulated ZippyQ rounds automatically.
+    const localRace =
+      store.raceState?.raceId === slaprfRaceId
+        ? store.raceState
+        : (store.eventState?.races ?? []).find((r) => r.raceId === slaprfRaceId);
+
+    const fetchOneRound = async (
+      roundNum: number
+    ): Promise<{ batch: MultiGPScheduleRound[]; cycleCount: number }> => {
+      const res = await this.postWebService<{
+        status: boolean;
+        statusDescription?: string;
+        cycleCount?: number | string;
+        data?: MultiGPRaceSchedule | Record<string, unknown>;
+      }>(
+        store,
+        api,
+        `race/getAdditionalRounds?id=${encodeURIComponent(String(mgpRaceId))}&startFromRound=${roundNum}`,
+        { apiKey: key }
+      );
+      if (!res.status) {
+        throw new Error(res.statusDescription || "Failed to pull ZippyQ rounds from MultiGP.");
+      }
+      const rawRounds =
+        res.data && typeof res.data === "object"
+          ? (res.data as Record<string, unknown>).rounds
+          : undefined;
+      return {
+        batch: normalizeMultiGPScheduleRounds(rawRounds, true),
+        cycleCount: res.cycleCount !== undefined ? toMGPInt(res.cycleCount, 0) : 0,
+      };
+    };
+
+    const collected: MultiGPScheduleRound[] = [];
+    let maxCycleSeen = 0;
+
+    if (!store.simulatorRunning) {
+      let maxLocalRound = 0;
+      let latestHeatUnstarted = false;
+      let latestHeatHasPilots = false;
+      if (localRace && Array.isArray(localRace.heats)) {
+        for (const h of localRace.heats) {
+          const rNum = toMGPInt(h.round, 0);
+          if (rNum >= maxLocalRound && rNum > 0) {
+            maxLocalRound = rNum;
+            latestHeatUnstarted = h.state === "ready" || h.state === "staged";
+            latestHeatHasPilots = Boolean(h.seats?.some((s) => Number(s.pilotSlotIndex) > 0));
+          }
+        }
+      }
+      const syncedCycles = toMGPInt(localRace?.mgpLink?.syncedCycleCount, 0);
+      let targetRound = Math.max(1, fromCycle);
+      if (maxLocalRound > 0) {
+        if (syncedCycles === 0 && latestHeatUnstarted && !latestHeatHasPilots) {
+          targetRound = 1;
+        } else {
+          targetRound = Math.max(targetRound, maxLocalRound + 1);
+        }
+      }
+
+      let { batch, cycleCount } = await fetchOneRound(targetRound);
+      maxCycleSeen = Math.max(maxCycleSeen, cycleCount);
+      if (
+        batch.length > 0 &&
+        batch[0].roundNumber > 0 &&
+        batch[0].roundNumber !== targetRound
+      ) {
+        const redirected = await fetchOneRound(batch[0].roundNumber);
+        if (redirected.batch.length > 0) {
+          batch = redirected.batch;
+          maxCycleSeen = Math.max(maxCycleSeen, redirected.cycleCount);
+        }
+      } else if (batch.length === 0 && maxLocalRound > 0 && latestHeatUnstarted && targetRound > maxLocalRound) {
+        // No new round queued yet: refresh the current unstarted round in case walk-up pilots joined open seats
+        const refreshed = await fetchOneRound(maxLocalRound);
+        batch = refreshed.batch;
+        maxCycleSeen = Math.max(maxCycleSeen, refreshed.cycleCount);
+      }
+      for (const rnd of batch) {
+        const rNum = rnd.roundNumber > 0 ? rnd.roundNumber : targetRound;
+        collected.push({ ...rnd, roundNumber: rNum });
+        if (rNum > maxCycleSeen) maxCycleSeen = rNum;
+      }
+    } else {
+      let minActiveRound = Math.max(1, fromCycle);
+      if (localRace && Array.isArray(localRace.heats) && localRace.heats.length > 0) {
+        let maxDoneRound = 0;
+        let earliestOpenRound = Number.POSITIVE_INFINITY;
+        for (const h of localRace.heats) {
+          const rNum = toMGPInt(h.round, 0);
+          if (rNum <= 0) continue;
+          if (h.state === "finished" || h.state === "confirmed") {
+            if (rNum > maxDoneRound) maxDoneRound = rNum;
+          } else if (rNum < earliestOpenRound) {
+            earliestOpenRound = rNum;
+          }
+        }
+        if (Number.isFinite(earliestOpenRound)) {
+          minActiveRound = Math.max(minActiveRound, earliestOpenRound);
+        } else if (maxDoneRound > 0) {
+          minActiveRound = Math.max(minActiveRound, maxDoneRound + 1);
+        }
+      }
+
+      const seenRounds = new Set<number>();
+      let nextRound = minActiveRound;
+      maxCycleSeen = minActiveRound - 1;
+      for (let guard = 0; guard < 32; guard++) {
+        const { batch, cycleCount } = await fetchOneRound(nextRound);
+        maxCycleSeen = Math.max(maxCycleSeen, cycleCount);
+        if (batch.length === 0) break;
+        let highestInBatch = nextRound;
+        let addedInBatch = 0;
+        for (const rnd of batch) {
+          const rNum = rnd.roundNumber > 0 ? rnd.roundNumber : nextRound;
+          const normRnd = { ...rnd, roundNumber: rNum };
+          if (!seenRounds.has(rNum)) {
+            seenRounds.add(rNum);
+            collected.push(normRnd);
+            addedInBatch++;
+          }
+          if (rNum > highestInBatch) highestInBatch = rNum;
+          if (rNum > maxCycleSeen) maxCycleSeen = rNum;
+        }
+        if (addedInBatch === 0) break;
+        nextRound = highestInBatch + 1;
+      }
     }
-    const rounds = res.data?.rounds ?? [];
-    const appended = await api.multiGPAppendZippyQ(slaprfRaceId, rounds);
+
+    const appended = await api.multiGPAppendZippyQ(slaprfRaceId, collected);
     return {
       addedHeats: appended.addedHeats,
-      cycleCount: res.cycleCount ?? rounds.length,
+      cycleCount: Math.max(maxCycleSeen, collected.length),
     };
   }
 
@@ -469,13 +849,18 @@ export class MultiGPService {
     const ops = plan.operations ?? [];
     const hasOverall = Array.isArray(plan.overallResults) && plan.overallResults.length > 0;
     const needsCreate = !targetRaceId || targetRaceId <= 0;
+    if (needsCreate && !store.simulatorRunning) {
+      throw new Error(
+        "This race is not linked to a MultiGP race ID. Create the race on MultiGP RaceSync and download it into SlapRF before uploading results."
+      );
+    }
     const totalSteps = (needsCreate ? 1 : 0) + ops.length + (hasOverall ? 1 : 0);
     let step = 0;
 
     if (needsCreate) {
       step++;
       const raceTitle = (plan.mgpRaceName || "SlapRF Race").trim();
-      onProgress?.(step, Math.max(1, totalSteps), `Creating race "${raceTitle}" on MultiGP…`);
+      onProgress?.(step, Math.max(1, totalSteps), `Creating race "${raceTitle}" on Simulated MultiGP…`);
       const created = await this.postWebService<{
         status: boolean;
         statusDescription?: string;
@@ -502,22 +887,38 @@ export class MultiGPService {
     for (const op of ops) {
       step++;
       onProgress?.(step, Math.max(1, totalSteps), `${op.heatTitle} · Slot ${op.slot} (${op.callsign})`);
+      const slotData: Record<string, unknown> = {
+        pilotId: op.data.pilotId,
+        score: op.data.score,
+        totalLaps: op.data.totalLaps,
+        totalTime: op.data.totalTime,
+      };
+      if (op.data.fastestLapTime > 0) {
+        slotData.fastestLapTime = op.data.fastestLapTime;
+      }
+      if (op.data.fastest2ConsecutiveLapsTime > 0) {
+        slotData.fastest2ConsecutiveLapsTime = op.data.fastest2ConsecutiveLapsTime;
+      }
+      if (op.data.fastest3ConsecutiveLapsTime > 0) {
+        slotData.fastest3ConsecutiveLapsTime = op.data.fastest3ConsecutiveLapsTime;
+      }
+      if (store.simulatorRunning && op.callsign) {
+        slotData.pilotCallsign = op.callsign;
+      }
       const res = await this.postWebService<{ status: boolean; statusDescription?: string }>(
         store,
         api,
-        `race/assignSlot?id=${targetRaceId}&cycle=${op.cycle}&heat=${op.heat}&slot=${op.slot}`,
+        `race/assignslot/id/${targetRaceId}/cycle/${op.cycle}/heat/${op.heat}/slot/${op.slot}`,
         {
           apiKey: key,
-          data: {
-            ...op.data,
-            pilotCallsign: op.callsign,
-          },
-        }
+          data: slotData,
+        },
+        "PUT"
       );
       if (!res.status) {
         throw new Error(
           res.statusDescription ||
-            `MultiGP assignSlot failed on Round ${op.cycle} Heat ${op.heat} Slot ${op.slot}`
+            `MultiGP assignslot failed on Round ${op.cycle} Heat ${op.heat} Slot ${op.slot}`
         );
       }
       if (op.heatId) syncedHeatSet.add(op.heatId);
@@ -527,6 +928,14 @@ export class MultiGPService {
     if (hasOverall && plan.overallResults) {
       step++;
       onProgress?.(step, Math.max(1, totalSteps), "Overall podium standings");
+      const bracketResults = plan.overallResults.map((entry) =>
+        store.simulatorRunning
+          ? entry
+          : {
+              orderNumber: entry.orderNumber,
+              pilotId: entry.pilotId,
+            }
+      );
       const res = await this.postWebService<{ status: boolean; statusDescription?: string }>(
         store,
         api,
@@ -535,9 +944,10 @@ export class MultiGPService {
           apiKey: key,
           data: {
             raceId: targetRaceId,
-            bracketResults: plan.overallResults,
+            bracketResults,
           },
-        }
+        },
+        "PUT"
       );
       if (!res.status) {
         throw new Error(res.statusDescription || "MultiGP captureOverallRaceResult failed.");

@@ -44,6 +44,7 @@ Each Practice session and Race **Track** tab includes a **Crossing detector** ca
 | Parameter | Role |
 | :--- | :--- |
 | Detector Mode (`AI` / `DSP`) | Selects neural waveform pass detection (`SlapRF Base` or custom model) or traditional `Enter` / `Exit` dBm threshold hysteresis. |
+| 5.8 GHz RF Sensitivity (`Indoor Whoop` `0%` ↔ `Open Field` `100%`) | Hardware 5.8 GHz VTX receive gain (`±20 dB`, `50%` default; 2.4 GHz Hub/Spoke link unaffected). Turn down toward **`Indoor Whoop`** in reflective indoor spaces to prevent multipath saturation, or turn up toward **`Open Field`** on large outdoor tracks. |
 | Enter Threshold (`dBm`, DSP) | RSSI level required to open a crossing window in **DSP** mode. |
 | Exit Threshold (`dBm`, DSP) | RSSI level required to close the crossing window and record the peak timestamp in **DSP** mode (`6` to `12 dBm` below Enter prevents double-counting). |
 | Min Crossing Time (`s`, DSP) | Minimum duration RSSI must remain inside the **DSP** crossing window, rejecting brief single-sample RF spikes (`SHORT`). |

@@ -234,6 +234,10 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(lapCallout("VANOVER", 14.8)).toBe("Vanover, 14.8");
     expect(lapCallout("VANOVER", 14.08)).toBe("Vanover, 14.08");
     expect(lapCallout("MCK", 11.4, "MinChan")).toBe("MinChan, 11.4");
+    expect(lapCallout("Tomy", 6.395)).toBe("Tomy, 6.39");
+    expect(lapCallout("Tomy", 8.995)).toBe("Tomy, 8.99");
+    expect(lapCallout("Tomy", 13.245)).toBe("Tomy, 13.24");
+    expect(lapCallout("Tomy", 14.326)).toBe("Tomy, 14.33");
   });
 
   it("sanitizes out-of-range or corrupt localStorage preferences back to safe bounds", () => {
@@ -2037,13 +2041,28 @@ You must not use this voice model inside SlapRF at any commercial event without 
       },
     } as unknown as AudioContext;
 
-    // Integer lap ("OneEye, 14") hits RAM PCM cache in 0 synthesis calls;
-    // Decimal lap ("OneEye, 1.67") reuses cached "OneEye," and synthesizes "1.67." as ONE unbroken clause!
+    // Integer lap ("OneEye, 14") hits RAM clause cache in 0 synthesis calls (2 streamed sources: head + tail);
+    // Decimal lap ("OneEye, 1.67") starts playing cached "OneEye," immediately BEFORE synthesizing "1.67."!
+    let sourcesBeforeDecimalSynth = -1;
+    const origCallWorker = pAny.callWorker;
+    pAny.callWorker = (payload: { type?: string; normalizedText?: string }) => {
+      if (payload.type !== "phonemize-batch") {
+        sourcesBeforeDecimalSynth = startedSources.length;
+      }
+      return origCallWorker(payload);
+    };
     await piper.speak("OneEye, 14", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
     await piper.speak("OneEye, 1.67", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
 
     expect(synthesizedClauses).toEqual(["1.67."]);
-    expect(startedSources.length).toBe(2);
+    // "OneEye, 14" started 2 sources, and "OneEye," (3rd source) was ALREADY playing before "1.67." synthesized!
+    expect(sourcesBeforeDecimalSynth).toBe(3);
+    expect(startedSources.length).toBe(4);
+
+    // Repeating "OneEye, 1.67" hits the stitched full-utterance audioCache in 1 single BufferSource (0 synth calls)
+    await piper.speak("OneEye, 1.67", ORUS_PIPER_VOICE_URI, 1.0, 1.0, fakeCtx);
+    expect(synthesizedClauses).toEqual(["1.67."]);
+    expect(startedSources.length).toBe(5);
   });
 
   it("caps idle easter egg quips to at most once per local calendar day and respects the idleEasterEggs toggle", () => {

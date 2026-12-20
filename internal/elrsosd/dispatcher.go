@@ -20,6 +20,7 @@ const (
 	OpcodeLastLap     uint8 = 0x04
 	OpcodeFinished    uint8 = 0x05
 	OpcodeStop        uint8 = 0x06
+	OpcodeCross       uint8 = 0x07
 	OpcodeCountdown   uint8 = 0x10
 	OpcodeRandomStart uint8 = 0x11
 	OpcodeHoleshot    uint8 = 0x12
@@ -37,6 +38,12 @@ const (
 	CustomFlagClear uint8 = 0x01
 	CustomFlagDraw  uint8 = 0x02
 	CustomFlagHold  uint8 = 0x04
+
+	// HDZeroGlyphDrone is character 0x9C (SYM_FLY_M) in HDZero's BTFL_000.bmp and BTFL_FHD_000.bmp:
+	// a 4-prop FPV quadcopter icon. Framed between '[' (0x5B) and ']' (0x5D), GatePassBanner
+	// renders visually as a drone flying through the gate posts.
+	HDZeroGlyphDrone = "\x9c"
+	GatePassBanner   = "[ " + HDZeroGlyphDrone + " ]"
 )
 
 // VTXPushTarget describes one pilot's assigned channel for a Race Marshal VTX channel push.
@@ -102,21 +109,23 @@ type Dispatcher struct {
 	raceHeatID        string
 	raceTargetLaps    int
 	raceStartMode     domain.StartMode
-	raceSeatLaps      map[int]int // pilotSlotIndex -> completed laps before latest crossing
-	raceHoleshotShown map[int]bool
-	lastLapSentAt     map[int]time.Time
+	raceSeatLaps       map[int]int // pilotSlotIndex -> completed laps before latest crossing
+	raceHoleshotShown  map[int]bool
+	lastLapSentAt      map[int]time.Time
+	lastGatePassSentAt map[int]time.Time
 }
 
 // NewDispatcher creates an ExpressLRS Backpack dispatcher with default settings.
 func NewDispatcher(sendFn func(cmd string) bool) *Dispatcher {
 	return &Dispatcher{
-		cfg:               domain.DefaultELRSBackpackConfig(),
-		sendFn:            sendFn,
-		pilots:            make(map[int]domain.PilotSlot),
-		sentRow:           -1,
-		raceSeatLaps:      make(map[int]int),
-		raceHoleshotShown: make(map[int]bool),
-		lastLapSentAt:     make(map[int]time.Time),
+		cfg:                domain.DefaultELRSBackpackConfig(),
+		sendFn:             sendFn,
+		pilots:             make(map[int]domain.PilotSlot),
+		sentRow:            -1,
+		raceSeatLaps:       make(map[int]int),
+		raceHoleshotShown:  make(map[int]bool),
+		lastLapSentAt:      make(map[int]time.Time),
+		lastGatePassSentAt: make(map[int]time.Time),
 	}
 }
 
@@ -135,6 +144,25 @@ func (d *Dispatcher) Config() domain.ELRSBackpackConfig {
 }
 
 // SetConfig updates the ELRS Backpack configuration and pushes `ELRSOSD ROW` if changed.
+// sendCmdLines sends each Hub console command as an individual write so BLE GATT
+// (WriteWithoutResponse) and UDP/serial transports never drop or truncate a multi-line burst.
+func sendCmdLines(send func(string) bool, cmds []string) bool {
+	if send == nil || len(cmds) == 0 {
+		return false
+	}
+	allOk := true
+	for _, c := range cmds {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if !send(c) {
+			allOk = false
+		}
+	}
+	return allOk
+}
+
 func (d *Dispatcher) SetConfig(cfg domain.ELRSBackpackConfig) domain.ELRSBackpackConfig {
 	norm := cfg.Normalize()
 	var cmds []string
@@ -153,7 +181,7 @@ func (d *Dispatcher) SetConfig(cfg domain.ELRSBackpackConfig) domain.ELRSBackpac
 	d.mu.Unlock()
 
 	if send != nil && len(cmds) > 0 {
-		if send(strings.Join(cmds, "\n")) {
+		if sendCmdLines(send, cmds) {
 			d.mu.Lock()
 			if int(d.cfg.OSDRow) == int(norm.OSDRow) {
 				d.sentRow = int(norm.OSDRow)
@@ -179,7 +207,7 @@ func (d *Dispatcher) ForceResync() {
 	d.mu.Unlock()
 
 	if send != nil && len(cmds) > 0 {
-		if send(strings.Join(cmds, "\n")) {
+		if sendCmdLines(send, cmds) {
 			d.mu.Lock()
 			d.markSyncedLocked(row, snap)
 			d.mu.Unlock()
@@ -236,7 +264,7 @@ func (d *Dispatcher) SyncPilots(pilots []domain.PilotSlot) {
 	d.mu.Unlock()
 
 	if send != nil && len(cmds) > 0 {
-		if send(strings.Join(cmds, "\n")) {
+		if sendCmdLines(send, cmds) {
 			d.mu.Lock()
 			d.markSyncedLocked(row, snap)
 			d.mu.Unlock()
@@ -339,7 +367,7 @@ func (d *Dispatcher) collectPendingSyncLocked() []string {
 			break
 		}
 	}
-	if anyConfigured && int(d.cfg.OSDRow) != d.sentRow {
+	if anyConfigured && d.sentRow < 0 {
 		cmds = append(cmds, fmt.Sprintf("ELRSOSD ROW %d", d.cfg.OSDRow))
 	}
 	for i := range d.slots {
@@ -396,6 +424,8 @@ func opcodeAllowedForConfig(opcode uint8, cfg domain.ELRSBackpackConfig) bool {
 		return cfg.ShowStart
 	case OpcodeHoleshot, OpcodeLap:
 		return cfg.ShowLaps
+	case OpcodeCross, OpcodeSector:
+		return cfg.ShowLaps || cfg.ShowSectors
 	case OpcodeLastLap:
 		return cfg.ShowLastLap && cfg.ShowResults
 	case OpcodeResult, OpcodeFinished, OpcodeStop:
@@ -441,7 +471,7 @@ func (d *Dispatcher) dispatchForPilots(pilotSlots []int, opcode uint8, payload [
 	}
 	cmds := d.collectPendingSyncLocked()
 	curRow := d.sentRow
-	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+	if len(cmds) > 0 && d.sentRow < 0 {
 		// collectPendingSyncLocked already emitted ELRSOSD ROW for global default
 		curRow = int(d.cfg.OSDRow)
 	}
@@ -464,7 +494,7 @@ func (d *Dispatcher) dispatchForPilots(pilotSlots []int, opcode uint8, payload [
 	send := d.sendFn
 	d.mu.Unlock()
 
-	ok := send(strings.Join(cmds, "\n"))
+	ok := sendCmdLines(send, cmds)
 	if ok {
 		d.mu.Lock()
 		d.markSyncedLocked(curRow, snap)
@@ -505,7 +535,7 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 	eff := d.cfg.ResolveForPilot(pilot.ELRSOverrides)
 	cmds := d.collectPendingSyncLocked()
 	curRow := d.sentRow
-	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+	if len(cmds) > 0 && d.sentRow < 0 {
 		curRow = int(d.cfg.OSDRow)
 	}
 	row := eff.OSDRow
@@ -538,7 +568,7 @@ func (d *Dispatcher) SendTestOSD(pilot domain.PilotSlot, customText string) (boo
 	}
 	d.mu.Unlock()
 
-	sent := send(strings.Join(cmds, "\n"))
+	sent := sendCmdLines(send, cmds)
 	if sent {
 		d.mu.Lock()
 		d.markSyncedLocked(curRow, snap)
@@ -603,7 +633,7 @@ func (d *Dispatcher) SendTestVTX(pilot domain.PilotSlot, targetRadioUID string) 
 
 	cmds := d.collectPendingSyncLocked()
 	curRow := d.sentRow
-	if len(cmds) > 0 && int(d.cfg.OSDRow) != d.sentRow {
+	if len(cmds) > 0 && d.sentRow < 0 {
 		curRow = int(d.cfg.OSDRow)
 	}
 	mask := uint8(1 << uint(idx))
@@ -622,7 +652,7 @@ func (d *Dispatcher) SendTestVTX(pilot domain.PilotSlot, targetRadioUID string) 
 	snap := d.slots
 	d.mu.Unlock()
 
-	sent := send(strings.Join(cmds, "\n"))
+	sent := sendCmdLines(send, cmds)
 	if sent {
 		d.mu.Lock()
 		d.markSyncedLocked(curRow, snap)
@@ -763,7 +793,60 @@ func (d *Dispatcher) PushVTXChannels(targets []VTXPushTarget, modeOverride domai
 // ---- Structural subscriber hooks for tracker.Engine ----------------------------------------
 
 func (d *Dispatcher) OnTelemetryFrame(_ domain.TimerTelemetryFrame) {}
-func (d *Dispatcher) OnDetectionFiltered(_ domain.FilteredDetection) {}
+
+func (d *Dispatcher) OnDetectionFiltered(f domain.FilteredDetection) {
+	if strings.HasPrefix(f.Detail, "Superseded ") {
+		return
+	}
+	if f.Reason != domain.FilterSpike && f.Reason != domain.FilterMinLap && f.Reason != domain.FilterOutOfOrder {
+		return
+	}
+	now := time.Now()
+	d.mu.Lock()
+	passAt := d.lastGatePassSentAt[f.SlotIndex]
+	lapAt := d.lastLapSentAt[f.SlotIndex]
+	shouldClear := !passAt.IsZero() && now.Sub(passAt) < 4*time.Second && !lapAt.After(passAt)
+	if shouldClear {
+		delete(d.lastGatePassSentAt, f.SlotIndex)
+	}
+	d.mu.Unlock()
+
+	if shouldClear {
+		d.dispatchForPilots([]int{f.SlotIndex}, OpcodeClear, nil, 0)
+	}
+}
+
+// OnGatePassStarted dispatches the compact zero-payload `OpcodeCross` (`0x07` -> `[ <drone> ]` in
+// Hub firmware) exclusively on the initial Start/Finish crossing that arms a pilot's lap clock
+// (Practice start pass, post-break start pass, or staggered race start). Regular lap completions
+// skip `[ <drone> ]` so the OSD paints the finalized lap time directly.
+func (d *Dispatcher) OnGatePassStarted(slotIndex int, isStartFinish bool) {
+	if !isStartFinish {
+		return
+	}
+	d.mu.Lock()
+	cfg := d.cfg
+	if p, ok := d.pilots[slotIndex]; ok {
+		cfg = cfg.ResolveForPilot(p.ELRSOverrides)
+	}
+	inRace := d.raceActive
+	startMode := d.raceStartMode
+	d.mu.Unlock()
+
+	if !cfg.Enabled || !cfg.ShowLaps || (inRace && startMode != domain.StartModeStaggered) {
+		return
+	}
+
+	var beepMs uint16
+	if cfg.BeepOnCross {
+		beepMs = 80
+	}
+	if d.dispatchForPilots([]int{slotIndex}, OpcodeCross, nil, beepMs) {
+		d.mu.Lock()
+		d.lastGatePassSentAt[slotIndex] = time.Now()
+		d.mu.Unlock()
+	}
+}
 
 func (d *Dispatcher) OnConfigUpdated(pilots []domain.PilotSlot, _ []domain.TrackGate) {
 	d.SyncPilots(pilots)
@@ -791,6 +874,7 @@ func (d *Dispatcher) OnArmChanged(armed bool) {
 }
 
 func (d *Dispatcher) OnGateCrossing(ev domain.GateCrossingEvent) {
+	now := time.Now()
 	d.mu.Lock()
 	cfg := d.cfg
 	if p, ok := d.pilots[ev.SlotIndex]; ok {
@@ -798,49 +882,56 @@ func (d *Dispatcher) OnGateCrossing(ev domain.GateCrossingEvent) {
 	}
 	inRace := d.raceActive
 	startMode := d.raceStartMode
+	alreadyFlashed := !d.lastGatePassSentAt[ev.SlotIndex].IsZero() &&
+		now.Sub(d.lastGatePassSentAt[ev.SlotIndex]) < 4*time.Second
 	d.mu.Unlock()
 
 	if !cfg.Enabled {
 		return
 	}
 
-	if ev.IsStartFinish {
+	if ev.IsStartFinish && ev.StartedLap && cfg.ShowLaps && (!inRace || startMode == domain.StartModeStaggered) && !alreadyFlashed {
 		// Initial Start/Finish crossing that starts a pilot's lap clock (Practice first pass,
-		// post-break first pass, or staggered race start) — display "CROSSING" on the OSD so
-		// the pilot gets immediate confirmation the start gate detected them.
-		if ev.StartedLap && cfg.ShowLaps && (!inRace || startMode == domain.StartModeStaggered) {
-			const label = "CROSSING"
-			pl := make([]byte, 3+len(label))
-			pl[0] = cfg.OSDRow
-			pl[1] = 0xFF // auto-center horizontally on the OSD row
-			pl[2] = CustomFlagClear | CustomFlagDraw
-			copy(pl[3:], label)
-			var beepMs uint16
-			if cfg.BeepOnCross {
-				beepMs = 80
-			}
-			d.dispatchForPilots([]int{ev.SlotIndex}, OpcodeCustom, pl, beepMs)
+		// post-break first pass, or staggered race start) — send zero-payload `OpcodeCross` (`0x07`)
+		// if OnGatePassStarted hasn't already flashed `[ <drone> ]` during pass entry/crest.
+		var beepMs uint16
+		if cfg.BeepOnCross {
+			beepMs = 80
 		}
-		return
+		if d.dispatchForPilots([]int{ev.SlotIndex}, OpcodeCross, nil, beepMs) {
+			d.mu.Lock()
+			d.lastGatePassSentAt[ev.SlotIndex] = time.Now()
+			d.mu.Unlock()
+		}
 	}
+}
 
-	// Intermediate split gates (non-Start/Finish) when ShowSectors is enabled.
-	if !cfg.ShowSectors {
-		return
+// roundToCentisecondMs converts `sec` into integer centiseconds (in milliseconds, `cs * 10`) using
+// deterministic round-half-down on 0.1 ms ticks (`(round(sec*10000) + 49) / 100`). Exact 3-decimal
+// `.XX5` millisecond values (e.g. `6.395s`, `8.995s`, `13.245s`) stay at `.39`, `.99`, `.24` instead
+// of rounding up to `.40`, while `.XX6..9` (`14.326s -> 14.33`) round to the nearest centisecond —
+// matching `roundToCentiseconds` / `lapCallout` in `web/src/services/announcer.ts` with 100% parity.
+func roundToCentisecondMs(sec float64) uint32 {
+	if sec <= 0 || math.IsNaN(sec) || math.IsInf(sec, 0) {
+		return 0
 	}
-	// Note: sector split duration comes on completed LapRecord or split event; if split duration
-	// isn't carried on GateCrossingEvent, pulse beep only if enabled.
-	if cfg.BeepOnCross {
-		var bp [2]byte
-		binary.LittleEndian.PutUint16(bp[:], 60)
-		d.dispatchForPilots([]int{ev.SlotIndex}, OpcodeBeep, bp[:], 0)
+	tenthsMs := int64(math.Round(sec * 10000.0))
+	if tenthsMs <= 0 {
+		return 0
 	}
+	cs := (tenthsMs + 49) / 100
+	ms := cs * 10
+	if ms >= int64(math.MaxUint32) {
+		return math.MaxUint32
+	}
+	return uint32(ms)
 }
 
 func (d *Dispatcher) OnLapCompleted(lap domain.LapRecord, summaries []domain.PilotTrackSummary) {
 	if lap.Invalidated || lap.LapNumber <= 0 {
 		return
 	}
+	now := time.Now()
 	d.mu.Lock()
 	cfg := d.cfg
 	if p, ok := d.pilots[lap.SlotIndex]; ok {
@@ -848,6 +939,9 @@ func (d *Dispatcher) OnLapCompleted(lap domain.LapRecord, summaries []domain.Pil
 	}
 	inRace := d.raceActive
 	targetLaps := d.raceTargetLaps
+	alreadyFlashed := !d.lastGatePassSentAt[lap.SlotIndex].IsZero() &&
+		now.Sub(d.lastGatePassSentAt[lap.SlotIndex]) < 4*time.Second
+	delete(d.lastGatePassSentAt, lap.SlotIndex)
 	d.mu.Unlock()
 
 	if !cfg.Enabled || !cfg.ShowLaps {
@@ -886,10 +980,14 @@ func (d *Dispatcher) OnLapCompleted(lap domain.LapRecord, summaries []domain.Pil
 		flags |= LapFlagFinal
 	}
 
-	durMs := uint32(math.Round(lap.LapTimeSec * 1000))
-	lapNum := uint8(lap.LapNumber)
-	if lap.LapNumber > 255 {
-		lapNum = 255
+	durMs := roundToCentisecondMs(lap.LapTimeSec)
+	var lapNum uint8
+	if inRace {
+		if lap.LapNumber > 255 {
+			lapNum = 255
+		} else {
+			lapNum = uint8(lap.LapNumber)
+		}
 	}
 	var pl [7]byte
 	pl[0] = lapNum
@@ -898,7 +996,7 @@ func (d *Dispatcher) OnLapCompleted(lap domain.LapRecord, summaries []domain.Pil
 	pl[6] = flags
 
 	var beepMs uint16
-	if cfg.BeepOnCross {
+	if cfg.BeepOnCross && !alreadyFlashed {
 		beepMs = 80
 	}
 	if d.dispatchForPilots([]int{lap.SlotIndex}, OpcodeLap, pl[:], beepMs) {
@@ -966,16 +1064,20 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 			}
 			d.mu.Lock()
 			already := d.raceHoleshotShown[seat.PilotSlotIndex]
+			alreadyFlashed := false
 			if !already {
 				d.raceHoleshotShown[seat.PilotSlotIndex] = true
+				alreadyFlashed = !d.lastGatePassSentAt[seat.PilotSlotIndex].IsZero() &&
+					time.Since(d.lastGatePassSentAt[seat.PilotSlotIndex]) < 4*time.Second
+				delete(d.lastGatePassSentAt, seat.PilotSlotIndex)
 			}
 			d.mu.Unlock()
 			if !already {
-				hsMs := uint16(math.Min(65535, math.Round(seat.HoleshotSec*1000)))
+				hsMs := uint16(math.Min(65530, float64(roundToCentisecondMs(seat.HoleshotSec))))
 				var pl [2]byte
 				binary.LittleEndian.PutUint16(pl[:], hsMs)
 				var beepMs uint16
-				if cfg.BeepOnCross {
+				if cfg.BeepOnCross && !alreadyFlashed {
 					beepMs = 60
 				}
 				d.dispatchForPilots([]int{seat.PilotSlotIndex}, OpcodeHoleshot, pl[:], beepMs)
@@ -1041,6 +1143,9 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 		}
 	case "pilot_finished":
 		if ann.SlotIndex > 0 {
+			d.mu.Lock()
+			delete(d.lastGatePassSentAt, ann.SlotIndex)
+			d.mu.Unlock()
 			var pos uint8
 			var laps uint8
 			var totalMs uint32
@@ -1053,7 +1158,7 @@ func (d *Dispatcher) OnRaceUpdated(state domain.RaceTournamentState, _ domain.Ev
 						if s.LapsCompleted > 0 && s.LapsCompleted <= 255 {
 							laps = uint8(s.LapsCompleted)
 						}
-						totalMs = uint32(math.Round(s.TotalTimeSec * 1000))
+						totalMs = roundToCentisecondMs(s.TotalTimeSec)
 						break
 					}
 				}

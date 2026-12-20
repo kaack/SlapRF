@@ -556,6 +556,7 @@ func (e *Engine) syncActivePracticeLapsLocked(target *domain.PracticeSession) {
 
 func (e *Engine) clearActivePilotLapBuffersLocked(slotIndex int) {
 	delete(e.progress, slotIndex)
+	e.clearPilotEarlyPassLocked(slotIndex)
 	suffix := fmt.Sprintf(":%d", slotIndex)
 	for k := range e.lastAcceptedUs {
 		if strings.HasSuffix(k, suffix) {

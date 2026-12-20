@@ -476,11 +476,143 @@ describe("widgets/MultiGPRaceModals — Download & Results Sync Flows", () => {
     const jsonViewer = backdrop.querySelector<HTMLTextAreaElement>("[data-mgp-json-viewer]")!;
     expect(jsonViewer).not.toBeNull();
     expect(jsonViewer.readOnly).toBe(true);
-    expect(jsonViewer.value).toContain('"endpoint": "race/assignSlot"');
+    expect(jsonViewer.value).toContain('"endpoint": "race/assignslot"');
+    expect(jsonViewer.value).toContain('"method": "PUT"');
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector(".slaprf-modal-backdrop")).toBeNull();
     closeActiveMultiGPModal();
+  });
+
+  it("normalizes live PHP MultiGP string/boolean fields, calls race/list with chapterId, paginates getAdditionalRounds via startFromRound, and uses PUT assignslot", async () => {
+    const store = makeStore({ simulatorRunning: true });
+    const { api } = makeMockApiClient(store);
+    const reqs: Array<{ subPath: string; body: unknown; method?: string }> = [];
+
+    spyOn(api, "simMultiGPWebService").mockImplementation(
+      async (subPath: string, body: unknown, method = "POST") => {
+        reqs.push({ subPath, body, method });
+        if (subPath === "chapter/findChapterFromApiKey") {
+          return { status: true, chapterId: "543", chapterName: "Bay Area Racing" };
+        }
+        if (subPath.startsWith("race/list?")) {
+          return {
+            status: true,
+            data: [
+              {
+                id: "32953",
+                name: "Sept Whoop Whoop",
+                scoringFormat: "2",
+                disableSlotAutoPopulation: "1",
+                scoringDisabled: false,
+                raceEntryCount: 12,
+                cycleCount: "42",
+              },
+            ],
+          };
+        }
+        if (subPath === "race/view?id=32953") {
+          return {
+            status: true,
+            data: {
+              id: "32953",
+              name: "Sept Whoop Whoop",
+              chapterId: "543",
+              chapterName: "Bay Area Racing",
+              scoringFormat: "2",
+              scoringDisabled: "1",
+              disableSlotAutoPopulation: "1",
+              entries: null,
+              schedule: {
+                rounds: [
+                  {
+                    name: "Round 0",
+                    roundType: 1,
+                    heats: [{ name: "Race 0", entries: [{ slot: 1, frequency: 5658, band: "R", channel: "1" }] }],
+                  },
+                ],
+              },
+            },
+          };
+        }
+        if (subPath === "race/getAdditionalRounds?id=32953&startFromRound=1") {
+          return {
+            status: true,
+            data: {
+              rounds: [
+                {
+                  name: "Round 1",
+                  currentRound: 1,
+                  heats: [{ name: "Race 1", entries: [{ slot: 1, pilotId: "18749", userName: "Din" }] }],
+                },
+              ],
+            },
+          };
+        }
+        if (subPath === "race/getAdditionalRounds?id=32953&startFromRound=2") {
+          return { status: true, data: { rounds: [] } };
+        }
+        return { status: true };
+      }
+    );
+    spyOn(api, "multiGPAppendZippyQ").mockImplementation(async (_rid, rounds) => ({
+      addedHeats: rounds.length,
+    }));
+    spyOn(api, "multiGPMarkSynced").mockImplementation(async () => undefined);
+
+    const chap = await sharedMultiGPService.verifyChapterKey(store, api, "TEST-KEY");
+    expect(chap.chapterId).toBe(543);
+
+    const races = await sharedMultiGPService.listRaces(store, api);
+    expect(races).toHaveLength(1);
+    expect(races[0].scoringFormat).toBe(2);
+    expect(races[0].disableSlotAutoPopulation).toBe(1);
+    expect(races[0].pilotCount).toBe(12);
+    expect(races[0].cycleCount).toBe(42);
+    expect(reqs.some((r) => r.subPath === "race/list?currentPage=0&pageSize=50")).toBe(true);
+
+    const vw = await sharedMultiGPService.viewRace(store, api, "32953");
+    expect(vw.id).toBe(32953);
+    expect(vw.scoringDisabled).toBe(1);
+    expect(vw.disableSlotAutoPopulation).toBe(1);
+
+    const pulled = await sharedMultiGPService.pullZippyQRounds(store, api, "race-local", 32953, 1);
+    expect(pulled.addedHeats).toBe(1);
+    expect(reqs.some((r) => r.subPath === "race/getAdditionalRounds?id=32953&startFromRound=1")).toBe(true);
+    expect(reqs.some((r) => r.subPath === "race/getAdditionalRounds?id=32953&startFromRound=2")).toBe(true);
+
+    await sharedMultiGPService.pushSyncPlan(store, api, {
+      raceId: "race-local",
+      mgpRaceId: 32953,
+      mgpRaceName: "Sept Whoop Whoop",
+      importMode: "zippyq",
+      operations: [
+        {
+          heatId: "ZQ-1",
+          heatTitle: "ZippyQ Round 1",
+          cycle: 1,
+          heat: 1,
+          slot: 1,
+          callsign: "Din",
+          data: {
+            pilotId: 18749,
+            score: 0,
+            totalLaps: 3,
+            totalTime: 49.638,
+            fastestLapTime: 13.864,
+            fastest2ConsecutiveLapsTime: 30.08,
+            fastest3ConsecutiveLapsTime: 49.638,
+          },
+        },
+      ],
+    });
+    expect(
+      reqs.some(
+        (r) =>
+          r.method === "PUT" &&
+          r.subPath === "race/assignslot/id/32953/cycle/1/heat/1/slot/1"
+      )
+    ).toBe(true);
   });
 
   it("computeBestConsecutiveCrossingIds breaks streaks on scratched laps while skipping ignored false-trigger crossings", () => {

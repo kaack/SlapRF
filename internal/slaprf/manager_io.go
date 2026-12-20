@@ -298,7 +298,7 @@ func (m *Manager) connectInternal(slotIndex int, rawTarget string, allowKeyRecov
 	if m.targetHubRx() != nil {
 		m.targetHubRx().PushActiveChannels()
 	}
-	if !m.cfg.SkipHubOutbound && m.targetEngine() != nil {
+	if m.shouldSyncELRSOutbound() {
 		m.targetEngine().NotifyELRSHubConnected()
 	}
 	if stAfter != nil {
@@ -2046,6 +2046,10 @@ func (m *Manager) healHubChannelsIfDrifted(slot *connSlot, msg map[string]any, n
 		m.logf("[SlapRF:%s] Hub channel table drifted (got mask=%d freqs=%v, want mask=%d freqs=%v); re-syncing NETCHANNELS",
 			m.tr.Name(), gotMask, msg["freqs"], wantMask, wantFreqs)
 		m.targetHubRx().PushActiveChannels()
+		if m.shouldSyncELRSOutbound() {
+			eng := m.targetEngine()
+			go eng.NotifyELRSHubConnected()
+		}
 		return
 	}
 	m.logf("[SlapRF:%s] Hub 5.8 GHz gain drifted (want hubGain=%d default=%d overrides=%d); re-syncing NETGAINS",
@@ -2173,9 +2177,17 @@ func (m *Manager) RebindConnectedTimers() {
 	if rebound && m.targetHubRx() != nil {
 		m.targetHubRx().PushActiveChannels()
 	}
-	if rebound && !m.cfg.SkipHubOutbound && m.targetEngine() != nil {
+	if rebound && m.shouldSyncELRSOutbound() {
 		m.targetEngine().NotifyELRSHubConnected()
 	}
+}
+
+func (m *Manager) shouldSyncELRSOutbound() bool {
+	m.mu.RLock()
+	simRunning := m.simMode
+	inactive := m.activeSet && !m.active
+	m.mu.RUnlock()
+	return !simRunning && !inactive && m.targetEngine() != nil
 }
 
 func (m *Manager) registerConnectedHubInEngine(st map[string]any, cfg *firmware.TimerReadout) {

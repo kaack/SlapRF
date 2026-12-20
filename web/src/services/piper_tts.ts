@@ -1281,20 +1281,30 @@ export class PiperNeuralTts {
 
     let audioBuffer = this.audioCache.get(cacheKey);
     if (!audioBuffer) {
-      // Zero-wait native streaming path: if Clause 0 (e.g. "OneEye,") is already pre-cached in RAM
-      // and Android's sample-accurate streaming AudioTrack is available, begin speaking Clause 0 in
-      // ~0 ms right after the crossing beep while Clause 1 (the lap number) synthesizes in parallel!
+      // Zero-wait streaming path: if Clause 0 (e.g. "Tomy,") is already pre-cached in RAM,
+      // begin speaking Clause 0 in ~0 ms immediately (either on Android's streaming AudioTrack or
+      // Desktop/iOS WebAudio!) while Clause 1 (the lap time) synthesizes in parallel in the worker!
       const bridge = getAndroidBridge();
+      const hasAndroidStream =
+        typeof bridge?.beginPcm16Stream === "function" &&
+        typeof bridge?.appendPcm16Stream === "function";
+      const hasNativeSingleShotOnly =
+        !hasAndroidStream && typeof bridge?.playPcm16Base64 === "function";
       const clauses = splitPiperClauses(normalizedText, clampedRate);
       const clause0Key = clauses.length >= 2 ? `${desc.voiceId}:${rateStr}:${clauses[0].text}` : "";
       if (
         clauses.length >= 2 &&
         this.clauseCache.has(clause0Key) &&
-        typeof bridge?.beginPcm16Stream === "function" &&
-        typeof bridge?.appendPcm16Stream === "function"
+        (hasAndroidStream || !hasNativeSingleShotOnly)
       ) {
         if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
           return;
+        }
+        if (!hasAndroidStream) {
+          await ctx.resume().catch(() => undefined);
+          if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
+            return;
+          }
         }
         const isLapCallout =
           clauses.length === 2 && splitLapNumberIntoVocabWords(clauses[1].text) !== null;
@@ -1302,22 +1312,54 @@ export class PiperNeuralTts {
         const headPadR = isLapCallout ? 0.016 : 0.024;
         const tailPadL = isLapCallout ? 0.014 : 0.018;
         const headTrim = trimPiperClauseEdges(c0.pcm, c0.sampleRate, true, true, 0.008, headPadR);
-        const headDurMs = (headTrim.length / c0.sampleRate) * 1000;
+        const headDurSec = headTrim.length / c0.sampleRate;
+        const headDurMs = headDurSec * 1000;
         const nominalGapMs = isLapCallout
           ? Math.round(LAP_CALLOUT_PAUSE_MS / clampedRate)
           : Math.max(0, clauses[0].pauseAfterMs - 42);
+        const nominalGapSec = nominalGapMs / 1000;
 
         this.stop();
         const mySeq = ++this.speakSeq;
         const streamStartMs = Date.now();
-        // Stream ONLY headTrim first (zero baked trailing silence) so any synthesis time past
-        // headDurMs counts directly toward the natural breath instead of stacking on top of it.
-        bridge.beginPcm16Stream(
-          encodeFloat32ToPcm16Base64(headTrim),
-          c0.sampleRate,
-          clampedVol,
-          false
-        );
+        let webGain: GainNode | null = null;
+        let headStartTimeSec = 0;
+
+        if (hasAndroidStream) {
+          // Stream ONLY headTrim first (zero baked trailing silence) so any synthesis time past
+          // headDurMs counts directly toward the natural breath instead of stacking on top of it.
+          bridge!.beginPcm16Stream!(
+            encodeFloat32ToPcm16Base64(headTrim),
+            c0.sampleRate,
+            clampedVol,
+            false
+          );
+        } else {
+          const headBuf = ctx.createBuffer(1, Math.max(1, headTrim.length), c0.sampleRate);
+          headBuf.getChannelData(0).set(headTrim);
+          const headSource = ctx.createBufferSource();
+          headSource.buffer = headBuf;
+          webGain = ctx.createGain();
+          webGain.gain.value = clampedVol * 2.5;
+          if (typeof ctx.createDynamicsCompressor === "function") {
+            const limiter = ctx.createDynamicsCompressor();
+            limiter.threshold.value = -3;
+            limiter.knee.value = 6;
+            limiter.ratio.value = 12;
+            limiter.attack.value = 0.002;
+            limiter.release.value = 0.08;
+            headSource.connect(webGain).connect(limiter).connect(ctx.destination);
+          } else {
+            headSource.connect(webGain).connect(ctx.destination);
+          }
+          this.activeSources.push(headSource);
+          headSource.onended = () => {
+            const idx = this.activeSources.indexOf(headSource);
+            if (idx >= 0) this.activeSources.splice(idx, 1);
+          };
+          headStartTimeSec = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
+          headSource.start();
+        }
 
         this.liveSpeakDepth++;
         const tailChunks: Float32Array[] = [];
@@ -1355,42 +1397,84 @@ export class PiperNeuralTts {
           fullSamples.set(ch, cacheOff);
           cacheOff += ch.length;
         }
-        const fullBuf = ctx.createBuffer(1, fullSamples.length, c0.sampleRate);
+        const fullBuf = ctx.createBuffer(1, Math.max(1, fullSamples.length), c0.sampleRate);
         fullBuf.getChannelData(0).set(fullSamples);
         this.setCache(cacheKey, fullBuf);
 
         if (this.speakSeq !== mySeq) {
           return;
         }
-        const synthElapsedMs = Date.now() - streamStartMs;
-        const alreadySilentMs = Math.max(0, synthElapsedMs - headDurMs);
-        const liveGapMs = Math.max(0, nominalGapMs - alreadySilentMs);
-        const liveGapSamples = liveGapMs > 0 ? Math.round(c0.sampleRate * (liveGapMs / 1000)) : 0;
-        const restChunk = new Float32Array(liveGapSamples + tailSpeechLen);
-        let off = liveGapSamples;
-        for (const ch of tailChunks) {
-          restChunk.set(ch, off);
-          off += ch.length;
+
+        if (hasAndroidStream) {
+          const synthElapsedMs = Date.now() - streamStartMs;
+          const alreadySilentMs = Math.max(0, synthElapsedMs - headDurMs);
+          const liveGapMs = Math.max(0, nominalGapMs - alreadySilentMs);
+          const liveGapSamples = liveGapMs > 0 ? Math.round(c0.sampleRate * (liveGapMs / 1000)) : 0;
+          const restChunk = new Float32Array(liveGapSamples + tailSpeechLen);
+          let off = liveGapSamples;
+          for (const ch of tailChunks) {
+            restChunk.set(ch, off);
+            off += ch.length;
+          }
+
+          bridge!.appendPcm16Stream!(encodeFloat32ToPcm16Base64(restChunk), true);
+          const spokenBaseMs = Math.max(headDurMs, synthElapsedMs);
+          const restDurMs = (restChunk.length / c0.sampleRate) * 1000;
+          const remainMs = Math.max(20, Math.round(spokenBaseMs + restDurMs - (Date.now() - streamStartMs)));
+          await new Promise<void>((resolve) => {
+            let settled = false;
+            let timer = 0;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              if (timer) window.clearTimeout(timer);
+              if (this.stopCurrentWait === finish) {
+                this.stopCurrentWait = null;
+              }
+              resolve();
+            };
+            this.stopCurrentWait = finish;
+            timer = window.setTimeout(finish, remainMs);
+          });
+          return;
         }
 
-        bridge.appendPcm16Stream(encodeFloat32ToPcm16Base64(restChunk), true);
-        const spokenBaseMs = Math.max(headDurMs, synthElapsedMs);
-        const restDurMs = (restChunk.length / c0.sampleRate) * 1000;
-        const remainMs = Math.max(20, Math.round(spokenBaseMs + restDurMs - (Date.now() - streamStartMs)));
+        if (tailSpeechLen <= 0 || !webGain) {
+          return;
+        }
+        const tailSamples = new Float32Array(tailSpeechLen);
+        let tOff = 0;
+        for (const ch of tailChunks) {
+          tailSamples.set(ch, tOff);
+          tOff += ch.length;
+        }
+        const tailBuf = ctx.createBuffer(1, tailSamples.length, c0.sampleRate);
+        tailBuf.getChannelData(0).set(tailSamples);
+        const tailSource = ctx.createBufferSource();
+        tailSource.buffer = tailBuf;
+        tailSource.connect(webGain);
+        this.activeSources.push(tailSource);
+        const nowCtxSec = typeof ctx.currentTime === "number" ? ctx.currentTime : headStartTimeSec;
+        const targetStartSec = Math.max(nowCtxSec, headStartTimeSec + headDurSec + nominalGapSec);
         await new Promise<void>((resolve) => {
           let settled = false;
-          let timer = 0;
           const finish = () => {
             if (settled) return;
             settled = true;
-            if (timer) window.clearTimeout(timer);
             if (this.stopCurrentWait === finish) {
               this.stopCurrentWait = null;
             }
             resolve();
           };
           this.stopCurrentWait = finish;
-          timer = window.setTimeout(finish, remainMs);
+          tailSource.onended = () => {
+            const idx = this.activeSources.indexOf(tailSource);
+            if (idx >= 0) this.activeSources.splice(idx, 1);
+            if (this.speakSeq === mySeq) {
+              finish();
+            }
+          };
+          tailSource.start(targetStartSec);
         });
         return;
       }
@@ -1463,8 +1547,20 @@ export class PiperNeuralTts {
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       source.buffer = audioBuffer;
-      gain.gain.value = clampedVol;
-      source.connect(gain).connect(ctx.destination);
+      // Boost neural TTS RMS by 2.5x for outdoor/field PA clarity, guarded by a soft limiter so
+      // peaks never harshly clip while preserving the Settings volume slider (0..100%).
+      gain.gain.value = clampedVol * 2.5;
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -3;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.002;
+        limiter.release.value = 0.08;
+        source.connect(gain).connect(limiter).connect(ctx.destination);
+      } else {
+        source.connect(gain).connect(ctx.destination);
+      }
       this.activeSources.push(source);
       source.onended = () => {
         const idx = this.activeSources.indexOf(source);
