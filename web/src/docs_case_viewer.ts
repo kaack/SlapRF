@@ -23,7 +23,8 @@ function mountDocsCaseViewers(): void {
     host.dataset.mounted = "1";
     new CaseViewer3D(host, {
       title: host.dataset.caseTitle || "SlapRF 3D Case",
-      modelUrl,
+      modelUrl: modelUrl,
+      gerberUrl: host.dataset.gerberUrl || undefined,
       makerworldUrl: host.dataset.makerworldUrl || undefined,
       variants: parseVariantsAttr(host.dataset.variants),
     });

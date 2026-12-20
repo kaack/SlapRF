@@ -46,6 +46,7 @@ On indoor tracks, gates often sit `2 to 5 m` apart, walls and metal rafters refl
 
 - **Prevent gate crosstalk**: High-gain antennas pick up strong side-lobe energy when a drone passes an adjacent lane or nearby split gate, raising baseline RSSI and risking false triggers. Low-gain **onboard ceramic** ([WS C5 Zero](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20)) and **onboard PCB trace** boards ([WS C5 Mini Kit](https://www.amazon.com/s?k=Waveshare+ESP32-C5-MINI-KIT&tag=oneeyefpv-20), [WS C5 Pico](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20), [WS C5 WiFi6 Kit](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20)) keep sensitivity concentrated near the gate opening.
 - **Slim cases with zero coax**: Built-in ceramic and PCB antennas have no snap-on coax plug to pop loose in a crash and fit inside flat `Ceramic` and `PCB-ANT` shells.
+- **Optional directional side shielding**: On tight indoor tracks with strong wall reflections or closely spaced lanes, place a compact `WS C5 Zero`, `XIAO ESP32-C5`, or `WS C5 Mini Kit` timer inside the DIY [5.8 GHz FSS Shield Box](../fss-shield-box/) to add `+8.5 dB` of gate-to-room separation without blocking `2.4 GHz` Wi-Fi, Bluetooth, or ExpressLRS OSD links.
 
 ### Outdoor Fields and Long Hub Distances
 

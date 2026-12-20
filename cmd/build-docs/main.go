@@ -139,7 +139,18 @@ func main() {
 
 	caseModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "slaprf-case-*.3mf"))
 	previewModels, _ := filepath.Glob(filepath.Join(filepath.Dir(*webDir), "cases", "*", "preview", "slaprf-case-*.3mf"))
-	for _, srcModel := range append(caseModels, previewModels...) {
+	fssModels := []string{
+		filepath.Join(filepath.Dir(*webDir), "cases", "fss_pcb_shield", "slaprf-fss-pcb-frame.3mf"),
+		filepath.Join(filepath.Dir(*webDir), "cases", "fss_pcb_shield", "preview", "slaprf-fss-pcb-frame-board.3mf"),
+		filepath.Join(filepath.Dir(*webDir), "cases", "fss_pcb_shield", "pcb", "jlcpcb-slaprf-fss-5g8-panel.zip"),
+	}
+	allDocModels := append(append([]string{}, caseModels...), previewModels...)
+	for _, fm := range fssModels {
+		if _, err := os.Stat(fm); err == nil {
+			allDocModels = append(allDocModels, fm)
+		}
+	}
+	for _, srcModel := range allDocModels {
 		name := filepath.Base(srcModel)
 		mustCopy(srcModel, filepath.Join(modelsDir, name))
 		log.Printf("[build-docs] Staged 3D model %s", name)

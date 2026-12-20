@@ -11,6 +11,7 @@ export interface CaseVariantOption {
 export interface CaseViewerConfig {
   title: string;
   modelUrl: string;
+  gerberUrl?: string;
   makerworldUrl?: string;
   variants?: CaseVariantOption[];
 }
@@ -30,6 +31,8 @@ interface RawMeshObject {
 interface ParsedCase3MF {
   base: RawMeshObject;
   lid: RawMeshObject | null;
+  plateItems: RawMeshObject[];
+  plateSpan: [number, number];
   totalTris: number;
 }
 
@@ -367,6 +370,93 @@ function parse3MFObjects(xml: string, keepCoords: boolean): RawMeshObject[] {
   return meshes;
 }
 
+function parse3MFBuildPlate(xml: string): { items: RawMeshObject[]; span: [number, number] } {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const objById = new Map<string, Element>();
+  for (const obj of Array.from(doc.getElementsByTagName("object"))) {
+    const id = obj.getAttribute("id");
+    if (id) objById.set(id, obj);
+  }
+  const itemNodes = Array.from(doc.getElementsByTagName("item"));
+  if (itemNodes.length === 0) return { items: [], span: [0, 0] };
+
+  const rawItems: Array<{ name: string; verts: Float32Array; indices: Uint32Array }> = [];
+  let gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
+
+  for (const item of itemNodes) {
+    const oid = item.getAttribute("objectid") || "";
+    const obj = objById.get(oid);
+    if (!obj) continue;
+    const vNodes = obj.getElementsByTagName("vertex");
+    const tNodes = obj.getElementsByTagName("triangle");
+    if (vNodes.length === 0 || tNodes.length === 0) continue;
+
+    let tx = 0, ty = 0, tz = 0;
+    const tf = (item.getAttribute("transform") || "").trim().split(/\s+/).map(Number);
+    if (tf.length === 12 && tf.every((n) => Number.isFinite(n))) {
+      tx = tf[9];
+      ty = tf[10];
+      tz = tf[11];
+    }
+
+    const vCount = vNodes.length;
+    const verts = new Float32Array(vCount * 3);
+    for (let i = 0; i < vCount; i++) {
+      const vn = vNodes[i];
+      const x = parseFloat(vn.getAttribute("x") || "0") + tx;
+      const y = parseFloat(vn.getAttribute("y") || "0") + ty;
+      const z = parseFloat(vn.getAttribute("z") || "0") + tz;
+      verts[i * 3] = x;
+      verts[i * 3 + 1] = y;
+      verts[i * 3 + 2] = z;
+      if (x < gMinX) gMinX = x;
+      if (y < gMinY) gMinY = y;
+      if (x > gMaxX) gMaxX = x;
+      if (y > gMaxY) gMaxY = y;
+    }
+    const tCount = tNodes.length;
+    const indices = new Uint32Array(tCount * 3);
+    for (let i = 0; i < tCount; i++) {
+      const tn = tNodes[i];
+      indices[i * 3] = parseInt(tn.getAttribute("v1") || "0", 10);
+      indices[i * 3 + 1] = parseInt(tn.getAttribute("v2") || "0", 10);
+      indices[i * 3 + 2] = parseInt(tn.getAttribute("v3") || "0", 10);
+    }
+    rawItems.push({ name: (obj.getAttribute("name") || "").toLowerCase(), verts, indices });
+  }
+  if (rawItems.length === 0) return { items: [], span: [0, 0] };
+
+  const cx = (gMinX + gMaxX) * 0.5;
+  const cy = (gMinY + gMaxY) * 0.5;
+  const out: RawMeshObject[] = [];
+  for (const r of rawItems) {
+    const vCount = r.verts.length / 3;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < vCount; i++) {
+      r.verts[i * 3] -= cx;
+      r.verts[i * 3 + 1] -= cy;
+      const x = r.verts[i * 3], y = r.verts[i * 3 + 1], z = r.verts[i * 3 + 2];
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (z > maxZ) maxZ = z;
+    }
+    const tCount = r.indices.length / 3;
+    const { positions, normals } = buildCreaseWeightedGeometry(r.verts, vCount, r.indices, tCount);
+    out.push({
+      name: r.name,
+      positions,
+      normals,
+      triCount: tCount,
+      size: [maxX - minX, maxY - minY, maxZ - minZ],
+    });
+  }
+  return { items: out, span: [gMaxX - gMinX, gMaxY - gMinY] };
+}
+
 function parse3MFModelXML(xml: string): ParsedCase3MF {
   const meshes = parse3MFObjects(xml, false);
   if (meshes.length === 0) {
@@ -377,9 +467,10 @@ function parse3MFModelXML(xml: string): ParsedCase3MF {
   if (baseIdx < 0) baseIdx = 0;
   const base = meshes[baseIdx];
   const lid = meshes.find((_, idx) => idx !== baseIdx) || null;
+  const plate = parse3MFBuildPlate(xml);
   const totalTris = meshes.reduce((acc, m) => acc + m.triCount, 0);
 
-  return { base, lid, totalTris };
+  return { base, lid, plateItems: plate.items, plateSpan: plate.span, totalTris };
 }
 
 function buildCreaseWeightedGeometry(
@@ -630,13 +721,27 @@ export class CaseViewer3D {
   private gridVao: WebGLVertexArrayObject | null = null;
   private baseGPU: GPUMesh | null = null;
   private lidGPU: GPUMesh | null = null;
+  private plateGPUs: Array<{ kind: string; mesh: GPUMesh }> = [];
   private boardGPUs: Array<{ kind: string; mesh: GPUMesh }> = [];
   private parsedData: ParsedCase3MF | null = null;
+
+  private isFssPcbKit(): boolean {
+    return this.activeModelUrl.toLowerCase().includes("fss-pcb");
+  }
+
+  private maxZoomDistance(): number {
+    return this.isFssPcbKit() ? 420 : 260;
+  }
 
   constructor(host: HTMLElement, cfg: CaseViewerConfig) {
     this.host = host;
     this.cfg = cfg;
     this.activeModelUrl = cfg.variants && cfg.variants.length > 0 ? cfg.variants[0].src : cfg.modelUrl;
+    if (this.isFssPcbKit()) {
+      this.poseMode = "closed";
+      this.openCurr = 0.0;
+      this.openTarget = 0.0;
+    }
     this.buildDOM();
     this.bindObservers();
   }
@@ -689,16 +794,23 @@ export class CaseViewer3D {
       controlsWrap.appendChild(varSeg);
     }
 
-    // Pose switcher: Closed | Open | Print Plate
+    // Pose switcher: Closed/Assembled | Open/Exploded | Print Plate
     const poseSeg = document.createElement("div");
     poseSeg.className = "doc-case-viewer-seg";
     poseSeg.setAttribute("role", "group");
     poseSeg.setAttribute("aria-label", "Enclosure view mode");
-    const poses: Array<{ id: PoseMode; label: string }> = [
-      { id: "closed", label: "Closed" },
-      { id: "open", label: "Open" },
-      { id: "plate", label: "Print Plate" },
-    ];
+    const fssMode = this.isFssPcbKit();
+    const poses: Array<{ id: PoseMode; label: string }> = fssMode
+      ? [
+          { id: "closed", label: "Assembled" },
+          { id: "open", label: "Exploded" },
+          { id: "plate", label: "Print Plate" },
+        ]
+      : [
+          { id: "closed", label: "Closed" },
+          { id: "open", label: "Open" },
+          { id: "plate", label: "Print Plate" },
+        ];
     for (const p of poses) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -743,7 +855,7 @@ export class CaseViewer3D {
       `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
       () => {
         this.camAnimActive = false;
-        this.distance = Math.min(260, this.distance * 1.22);
+        this.distance = Math.min(this.maxZoomDistance(), this.distance * 1.22);
         this.requestRender();
       },
     );
@@ -764,11 +876,17 @@ export class CaseViewer3D {
     legendEl.className = "doc-case-viewer-legend";
     legendEl.setAttribute("role", "group");
     legendEl.setAttribute("aria-label", "Component visibility (click for transparent X-ray or hide)");
-    const legendItems: Array<{ key: PartKey; label: string; swatchClass: string }> = [
-      { key: "base", label: "Base", swatchClass: "is-base" },
-      { key: "lid", label: "Snap Lid", swatchClass: "is-lid" },
-      { key: "board", label: "Board", swatchClass: "is-board" },
-    ];
+    const legendItems: Array<{ key: PartKey; label: string; swatchClass: string }> = fssMode
+      ? [
+          { key: "base", label: "3D Frame", swatchClass: "is-base" },
+          { key: "lid", label: "5 FSS PCBs", swatchClass: "is-lid" },
+          { key: "board", label: "Timer", swatchClass: "is-board" },
+        ]
+      : [
+          { key: "base", label: "Base", swatchClass: "is-base" },
+          { key: "lid", label: "Snap Lid", swatchClass: "is-lid" },
+          { key: "board", label: "Board", swatchClass: "is-board" },
+        ];
     for (const item of legendItems) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -816,6 +934,15 @@ export class CaseViewer3D {
     this.dlLinkEl.setAttribute("download", "");
     this.dlLinkEl.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg><span>Download .3mf</span>`;
     linksWrap.appendChild(this.dlLinkEl);
+
+    if (this.cfg.gerberUrl) {
+      const gerberLink = document.createElement("a");
+      gerberLink.className = "doc-case-viewer-btn is-primary";
+      gerberLink.href = this.cfg.gerberUrl;
+      gerberLink.setAttribute("download", "");
+      gerberLink.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg><span>Download Gerber .zip</span>`;
+      linksWrap.appendChild(gerberLink);
+    }
 
     if (this.cfg.makerworldUrl) {
       const mwLink = document.createElement("a");
@@ -922,13 +1049,14 @@ export class CaseViewer3D {
   }
 
   private updateHintText(): void {
+    const partsLabel = this.isFssPcbKit() ? "3D Frame / 5 FSS PCBs / Timer" : "Base / Snap Lid / Board";
     if (this.expanded) {
-      this.hintEl.textContent = "Drag to rotate · Scroll to zoom · Right-drag to pan · Click Base / Snap Lid / Board for X-ray · Esc to close";
+      this.hintEl.textContent = `Drag to rotate · Scroll to zoom · Right-drag to pan · Click ${partsLabel} for X-ray · Esc to close`;
       return;
     }
     this.hintEl.textContent = this.wheelArmed
       ? "Drag to rotate · Scroll to zoom · Right-drag to pan · Click buttons above for X-ray / hide"
-      : "Drag to rotate · Click viewer to zoom · Click Base / Snap Lid / Board for X-ray";
+      : `Drag to rotate · Click viewer to zoom · Click ${partsLabel} for X-ray`;
   }
 
   private bindPointerControls(): void {
@@ -973,7 +1101,7 @@ export class CaseViewer3D {
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         if (lastPinchDist > 8 && dist > 8) {
           const ratio = lastPinchDist / dist;
-          this.distance = Math.max(28, Math.min(260, this.distance * ratio));
+          this.distance = Math.max(28, Math.min(this.maxZoomDistance(), this.distance * ratio));
         }
         lastPinchDist = dist;
         this.panByScreenDelta(dx * 0.5, dy * 0.5);
@@ -995,7 +1123,7 @@ export class CaseViewer3D {
         e.preventDefault();
         this.camAnimActive = false;
         const factor = Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016);
-        this.distance = Math.max(28, Math.min(260, this.distance * factor));
+        this.distance = Math.max(28, Math.min(this.maxZoomDistance(), this.distance * factor));
         this.requestRender();
       },
       { passive: false },
@@ -1091,7 +1219,7 @@ export class CaseViewer3D {
   }
 
   private syncLegendButtons(): void {
-    const hasLid = this.lidGPU !== null || this.loadedUrl === "";
+    const hasLid = this.lidGPU !== null || this.isFssPcbKit() || this.loadedUrl === "";
     const hasBoard = this.boardGPUs.length > 0 || this.loadedUrl === "";
     for (const [key, entry] of this.legendButtons.entries()) {
       const vis = this.partVis[key];
@@ -1215,7 +1343,12 @@ export class CaseViewer3D {
 
   private disposeGPUMeshes(): void {
     if (!this.gl) return;
-    for (const m of [this.baseGPU, this.lidGPU, ...this.boardGPUs.map((b) => b.mesh)]) {
+    for (const m of [
+      this.baseGPU,
+      this.lidGPU,
+      ...this.plateGPUs.map((p) => p.mesh),
+      ...this.boardGPUs.map((b) => b.mesh),
+    ]) {
       if (!m) continue;
       this.gl.deleteBuffer(m.posBuf);
       this.gl.deleteBuffer(m.nrmBuf);
@@ -1223,6 +1356,7 @@ export class CaseViewer3D {
     }
     this.baseGPU = null;
     this.lidGPU = null;
+    this.plateGPUs = [];
     this.boardGPUs = [];
   }
 
@@ -1253,6 +1387,10 @@ export class CaseViewer3D {
       this.parsedData = parsed;
       this.baseGPU = this.uploadMesh(gl, parsed.base);
       this.lidGPU = parsed.lid ? this.uploadMesh(gl, parsed.lid) : null;
+      this.plateGPUs = parsed.plateItems.map((raw) => ({
+        kind: raw.name,
+        mesh: this.uploadMesh(gl, raw),
+      }));
       this.boardGPUs = boardParts.map((raw) => ({
         kind: raw.name,
         mesh: this.uploadMesh(gl, raw),
@@ -1260,18 +1398,21 @@ export class CaseViewer3D {
       this.loadedUrl = targetUrl;
       this.syncLegendButtons();
 
-      const [wb, lb, hb] = parsed.base.size;
+      const fssKit = this.isFssPcbKit() && boardParts.some((m) => m.name.startsWith("fss_"));
+      const [wb, lb, hb] = fssKit ? [69.28, 69.28, 70.67] : parsed.base.size;
       const firstLoad = this.dimsBadgeEl.dataset.ready !== "1";
       const prevDefault = this.defaultDistance;
       const prevPanY = this.defaultPan[1];
-      this.defaultDistance = Math.max(86, Math.hypot(wb, lb, hb) * 1.72);
-      this.defaultPan = [0, hb * 0.85, 0];
+      this.defaultDistance = fssKit
+        ? 228
+        : Math.max(86, Math.hypot(wb, lb, hb) * 1.72);
+      this.defaultPan = [0, fssKit ? 34.0 : hb * 0.85, 0];
       if (firstLoad) {
         this.distance = this.defaultDistance;
         this.pan = [...this.defaultPan];
         this.dimsBadgeEl.dataset.ready = "1";
       } else if (prevDefault > 0) {
-        this.distance = Math.max(28, Math.min(260, this.distance * (this.defaultDistance / prevDefault)));
+        this.distance = Math.max(28, Math.min(this.maxZoomDistance(), this.distance * (this.defaultDistance / prevDefault)));
         this.pan[1] += this.defaultPan[1] - prevPanY;
       }
 
@@ -1279,7 +1420,9 @@ export class CaseViewer3D {
         const s = n.toFixed(2);
         return s.endsWith("0") ? s.slice(0, -1) : s;
       };
-      this.dimsBadgeEl.textContent = `${fmtMm(wb)} × ${fmtMm(lb)} × ${fmtMm(hb)} mm · Supportless PETG / PLA`;
+      this.dimsBadgeEl.textContent = fssKit
+        ? `69.3 × 69.3 × 70.7 mm · 5 × 62 mm FR-4 PCBs + 9 Supportless PLA / PETG Parts`
+        : `${fmtMm(wb)} × ${fmtMm(lb)} × ${fmtMm(hb)} mm · Supportless PETG / PLA`;
       this.statusEl.hidden = true;
       this.requestRender();
     } catch (err) {
@@ -1366,22 +1509,26 @@ export class CaseViewer3D {
       this.pan[2] + this.distance * cp * cy,
     ];
 
-    const proj = mat4Perspective((36 * Math.PI) / 180, w / h, 1.5, 900.0);
+    const proj = mat4Perspective((36 * Math.PI) / 180, w / h, 1.5, 1100.0);
     const view = mat4LookAt(eye, this.pan);
     const viewProj = mat4Mul(proj, view);
 
-    const [wb, lb, hb] = this.baseGPU!.size;
+    const fssKit = this.isFssPcbKit() && this.boardGPUs.some((b) => b.kind.startsWith("fss_"));
+    const [wb, lb, hb] = fssKit ? [69.28, 69.28, 70.67] : this.baseGPU!.size;
     const [wl, ll, hl] = this.lidGPU ? this.lidGPU.size : [0, 0, 0];
     const plateGap = 6.0;
-    const totalPlateW = this.lidGPU ? wb + plateGap + wl : wb;
+    const totalPlateW = fssKit && this.parsedData
+      ? Math.max(this.parsedData.plateSpan[0], this.parsedData.plateSpan[1], wb)
+      : this.lidGPU ? wb + plateGap + wl : wb;
 
     // Base center in CAD coordinates:
     // Assembled: centered at (0, 0, hb/2)
     // Print Plate: shifted left to (wb/2 - totalPlateW/2, 0, hb/2)
     const p = smoothstep(0, 1, this.plateCurr);
-    const baseTx = p * (wb * 0.5 - totalPlateW * 0.5);
+    const oExp = smoothstep(0, 1, this.openCurr);
+    const baseTx = fssKit ? 0 : p * (wb * 0.5 - totalPlateW * 0.5);
     const baseTy = 0;
-    const baseTz = hb * 0.5;
+    const baseTz = fssKit ? 0 : hb * 0.5;
 
     // Lid pose in CAD coordinates:
     // Closed (o=0, p=0): rotY = pi, center = (0, (lb - ll)/2, hb - hl/2)
@@ -1426,7 +1573,45 @@ export class CaseViewer3D {
       }
     };
 
+    const fssWallOffset = (kind: string): [number, number, number] => {
+      const rOut = oExp * 13.5;
+      const zUp = oExp * 11.0;
+      if (kind.endsWith("_s")) return [0, -rOut, zUp];
+      if (kind.endsWith("_e")) return [rOut, 0, zUp];
+      if (kind.endsWith("_n")) return [0, rOut, zUp];
+      if (kind.endsWith("_w")) return [-rOut, 0, zUp];
+      return [0, 0, 0];
+    };
+
     const drawBaseMesh = (alpha: number) => {
+      if (fssKit) {
+        if (isDark) gl.uniform3f(locBaseColor, 0.30, 0.35, 0.43);
+        else gl.uniform3f(locBaseColor, 0.31, 0.37, 0.46);
+        gl.uniform1f(locRoughness, 0.54);
+        gl.uniform1f(locAlpha, alpha);
+        gl.uniform3f(locPartCenter, 0, 0, 0);
+        gl.uniform1f(locRotY, 0.0);
+        if (p > 0.5) {
+          gl.uniform3f(locTranslate, 0, 0, 0);
+          for (const item of this.plateGPUs) {
+            gl.bindVertexArray(item.mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+          }
+          return;
+        }
+        for (const item of this.boardGPUs) {
+          if (item.kind === "fss_frame_base") {
+            gl.uniform3f(locTranslate, 0, 0, 0);
+            gl.bindVertexArray(item.mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+          } else if (item.kind === "fss_frame_top") {
+            gl.uniform3f(locTranslate, 0, 0, oExp * 26.0);
+            gl.bindVertexArray(item.mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+          }
+        }
+        return;
+      }
       if (isDark) {
         gl.uniform3f(locBaseColor, 0.30, 0.35, 0.43);
       } else {
@@ -1443,6 +1628,21 @@ export class CaseViewer3D {
 
     const drawBoardMeshes = (alpha: number) => {
       if (this.boardGPUs.length === 0) return;
+      if (fssKit) {
+        if (p > 0.5) return;
+        gl.uniform1f(locAlpha, alpha);
+        gl.uniform3f(locPartCenter, 0, 0, 0);
+        gl.uniform3f(locTranslate, 0, 0, oExp * 3.0);
+        gl.uniform1f(locRotY, 0.0);
+        for (const item of this.boardGPUs) {
+          if (item.kind !== "fss_timer") continue;
+          gl.uniform3f(locBaseColor, 0.18, 0.44, 0.84);
+          gl.uniform1f(locRoughness, 0.48);
+          gl.bindVertexArray(item.mesh.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+        }
+        return;
+      }
       const isBluePCB = this.activeModelUrl.toLowerCase().includes("zero");
       gl.uniform1f(locAlpha, alpha);
       gl.uniform3f(locPartCenter, wb * 0.5, lb * 0.5, hb * 0.5);
@@ -1480,6 +1680,30 @@ export class CaseViewer3D {
     };
 
     const drawLidMesh = (alpha: number) => {
+      if (fssKit) {
+        if (p > 0.5) return;
+        gl.uniform1f(locAlpha, alpha);
+        gl.uniform3f(locPartCenter, 0, 0, 0);
+        gl.uniform1f(locRotY, 0.0);
+        for (const item of this.boardGPUs) {
+          if (item.kind.startsWith("fss_pcb_")) {
+            const [dx, dy, dz] = fssWallOffset(item.kind);
+            gl.uniform3f(locBaseColor, 0.09, 0.38, 0.22);
+            gl.uniform1f(locRoughness, 0.50);
+            gl.uniform3f(locTranslate, dx, dy, dz);
+            gl.bindVertexArray(item.mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+          } else if (item.kind.startsWith("fss_copper_")) {
+            const [dx, dy, dz] = fssWallOffset(item.kind);
+            gl.uniform3f(locBaseColor, 0.92, 0.68, 0.18);
+            gl.uniform1f(locRoughness, 0.20);
+            gl.uniform3f(locTranslate, dx, dy, dz);
+            gl.bindVertexArray(item.mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, item.mesh.vertCount);
+          }
+        }
+        return;
+      }
       if (!this.lidGPU) return;
       if (isDark) {
         gl.uniform3f(locBaseColor, 0.26, 0.58, 0.96);
@@ -1497,7 +1721,7 @@ export class CaseViewer3D {
 
     const baseVis = this.partVis.base;
     const boardVis = this.boardGPUs.length > 0 ? this.partVis.board : "hidden";
-    const lidVis = this.lidGPU ? this.partVis.lid : "hidden";
+    const lidVis = this.lidGPU || fssKit ? this.partVis.lid : "hidden";
 
     // 1. Pass 1: Solid opaque components (full depth buffer write)
     bindMeshProgramGlobals();

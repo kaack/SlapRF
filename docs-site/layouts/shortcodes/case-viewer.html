@@ -1,5 +1,6 @@
 {{- $title := .Get "title" | default "SlapRF Slim Snap Case" -}}
 {{- $model := .Get "model" | default "" -}}
+{{- $gerber := .Get "gerber" | default "" -}}
 {{- $makerworld := .Get "makerworld" | default "" -}}
 {{- $variantsRaw := .Get "variants" | default "" -}}
 {{- $resolvedVariants := slice -}}
@@ -18,6 +19,7 @@
   data-slaprf-case-viewer="1"
   data-case-title="{{ $title }}"
   data-model-url="{{ $model | relURL }}"
+  {{- if $gerber }} data-gerber-url="{{ $gerber | relURL }}"{{- end }}
   {{- if $makerworld }} data-makerworld-url="{{ $makerworld }}"{{- end }}
   {{- if gt (len $resolvedVariants) 0 }} data-variants="{{ delimit $resolvedVariants "|" }}"{{- end }}
 ></div>
