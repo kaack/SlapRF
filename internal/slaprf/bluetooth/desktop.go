@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"log"
 	"os"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -798,7 +799,7 @@ func bleOpenPortContext(
 			lastErr = fmt.Errorf("Bluetooth hub %s connect failed: %w", fp, err)
 			continue
 		}
-		if dev == (bluetooth.Device{}) {
+		if reflect.ValueOf(dev).IsZero() {
 			lastErr = fmt.Errorf("Bluetooth hub %s connect returned empty device handle", fp)
 			continue
 		}
