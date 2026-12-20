@@ -1,0 +1,10 @@
+G04 SlapRF 5.8 GHz FSS Panel - Bottom Silkscreen*
+G04 Generated deterministically by SlapRF generate_pcb.py*
+%FSLAX46Y46*%
+%MOMM*%
+%LPD*%
+%ADD10C,0.180000*%
+D10*
+X-7200000Y-22100000D02*
+X7200000Y-22100000D01*
+M02*

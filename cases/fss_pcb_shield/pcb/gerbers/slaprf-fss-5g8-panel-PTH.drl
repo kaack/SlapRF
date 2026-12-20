@@ -1,0 +1,14 @@
+M48
+; DRILL file {SlapRF 5.8 GHz FSS Panel} PTH
+; FORMAT={-:-/ absolute / metric / decimal}
+; #@! TF.FileFunction,Plated,1,2,PTH
+FMAT,2
+METRIC
+T1C1.000
+%
+G90
+G05
+T1
+X-8.900Y-26.500
+X8.900Y-26.500
+M30

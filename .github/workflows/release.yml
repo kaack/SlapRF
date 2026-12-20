@@ -615,6 +615,8 @@ jobs:
             web/firmware/slaprf-p4-poe-bridge.bin
             web/firmware/slaprf-s3-eth-poe-bridge.bin
             cases/*/slaprf-case-*.3mf
+            cases/fss_pcb_shield/slaprf-fss-pcb-frame.3mf
+            cases/fss_pcb_shield/pcb/jlcpcb-slaprf-fss-5g8-panel.zip
             dist/slaprf-*
           fail_on_unmatched_files: true
 

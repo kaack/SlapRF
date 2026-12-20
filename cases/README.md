@@ -21,6 +21,12 @@ Browse real print photos and download published `.3mf` plates on MakerWorld in t
 |---|---|---|---|---|
 | Waveshare ESP32-S3-ETH + PoE HAT + Seeed XIAO ESP32-C5 | `FPC-ANT` (`-fpc`, dual symmetric side-wall FPC antenna pockets) | 31.48 x 78.09 x 25.75 mm | [waveshare_esp32_s3_eth_xiao_c5/](./waveshare_esp32_s3_eth_xiao_c5/) | [MakerWorld #3781330](https://makerworld.com/en/models/3781330-esp32-s3-eth-poe-xiao-esp32-c5-fpv-timer-case) |
 
+### Optional RF Gate Accessories
+
+| Accessory | Description | Size (W x L x H) | Files |
+|---|---|---|---|
+| 5.8 GHz FSS 5-PCB Shield Box | Supportless 9-part friction-fit corner frame (`1` Velcro `Flat Base` + `4` `B` Bottom Corner Caps + `4` `T` Top Corner Caps) + `62 x 62 mm` JLCPCB Gerber `.zip` (`1` 5-pack builds all `5` faces) | 69.3 x 69.3 x 70.7 mm | [fss_pcb_shield/](./fss_pcb_shield/) |
+
 ## Print
 
 Open the `.3mf` in Bambu Studio (or OrcaSlicer / PrusaSlicer). Base and lid load as two separate
