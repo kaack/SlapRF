@@ -5618,6 +5618,20 @@ html[data-theme="light"] input[type="range"].scope-tune-sens-slider::-moz-range-
   width: 176px;
   min-width: 176px;
 }
+.scope-tune-sens-ends {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: var(--muted);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
 .scope-tune-sens-stack .scope-tune-sens-val {
   min-width: 0;
   width: 100%;
